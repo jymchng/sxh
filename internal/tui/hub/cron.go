@@ -58,7 +58,7 @@ func nextRunText(v any, c transcript.RenderCtx) string {
 	if err != nil {
 		return ""
 	}
-	return ", next run " + anim.FormatClock(t.Local(), c.O.Clock24)
+	return ", next run " + anim.FormatClock(t, c.O.Clock)
 }
 
 func cronCreateRows(call, result *state.Item, c transcript.RenderCtx) []string {

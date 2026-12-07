@@ -28,7 +28,7 @@ const ID = "theme"
 
 // Entry is one selectable theme.
 type Entry struct {
-	Name  string // the value saved to tui.json ("auto", "dark", a file name)
+	Name  string // the value saved as the theme setting ("auto", "dark", a file name)
 	Label string
 	Theme *theme.Theme // resolved; never nil
 	// Problem is a diagnostic of a custom theme file (shown dim).
@@ -36,7 +36,7 @@ type Entry struct {
 	Custom  bool
 }
 
-// Builtins are the built-in rows in display order: tui.json name and
+// Builtins are the built-in rows in display order: setting name and
 // label.
 var Builtins = [][2]string{
 	{"auto", "Auto (match terminal)"},

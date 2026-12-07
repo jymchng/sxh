@@ -36,6 +36,16 @@ type WorktreeSpec struct {
 	// Base is the start point of a new branch ("" = HEAD); see
 	// ResolveBaseRef.
 	Base string
+	// SparsePaths, when not empty, checks out only these directories
+	// (git sparse-checkout, cone mode): Claude Code's
+	// worktree.sparsePaths.
+	SparsePaths []string
+	// SymlinkDirs are directories of the main repository linked into the
+	// new worktree instead of being duplicated: Claude Code's
+	// worktree.symlinkDirectories. A directory that is missing in the
+	// repository, already present in the worktree, absolute or climbing
+	// out ("..") is skipped.
+	SymlinkDirs []string
 }
 
 // WorktreeResult describes a created worktree.
@@ -109,6 +119,9 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 
 	res := WorktreeResult{Name: name, Branch: branch, RepoRoot: top}
 	args := []string{"worktree", "add"}
+	if len(spec.SparsePaths) > 0 {
+		args = append(args, "--no-checkout")
+	}
 	if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 		args = append(args, path, branch)
 	} else {
@@ -126,7 +139,72 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 		real = path
 	}
 	res.Path = real
+	if len(spec.SparsePaths) > 0 {
+		if err := sparseCheckout(ctx, top, real, spec.SparsePaths); err != nil {
+			made := ""
+			if res.Created {
+				made = branch
+			}
+			_, _ = RemoveWorktree(ctx, top, real, made)
+			return WorktreeResult{}, err
+		}
+	}
+	linkDirs(top, real, spec.SymlinkDirs)
 	return res, nil
+}
+
+// sparseCheckout limits a worktree made with --no-checkout to the cone
+// of paths, then checks it out (Claude Code 2.1.337: the repository gets
+// extensions.worktreeConfig so the patterns stay the worktree's own).
+func sparseCheckout(ctx context.Context, top, wt string, paths []string) error {
+	g, w := NewGit(top), NewGit(wt)
+	if v, err := g.run(ctx, "config", "--local", "--get", "extensions.worktreeConfig"); err != nil || strings.TrimSpace(v) == "" {
+		if _, err := g.run(ctx, "config", "--local", "extensions.worktreeConfig", "true"); err != nil {
+			return fmt.Errorf("Failed to configure sparse-checkout: %s", gitMessage(err))
+		}
+	}
+	if _, err := w.run(ctx, append([]string{"sparse-checkout", "set", "--cone", "--"}, paths...)...); err != nil {
+		return fmt.Errorf("Failed to configure sparse-checkout: %s", gitMessage(err))
+	}
+	if _, err := w.run(ctx, "read-tree", "-mu", "HEAD"); err != nil {
+		return fmt.Errorf("Failed to checkout sparse worktree: %s", gitMessage(err))
+	}
+	return nil
+}
+
+func gitMessage(err error) string {
+	return strings.TrimSpace(strings.TrimPrefix(err.Error(), "workspace: "))
+}
+
+// linkDirs links each directory of the main repository top into the
+// worktree wt (Claude Code's symlinkDirectories): skipped when the name
+// is absolute or climbs out, when the source does not exist, when the
+// destination exists or when a folder on its way inside the worktree is
+// a symbolic link or missing.
+func linkDirs(top, wt string, dirs []string) {
+	for _, d := range dirs {
+		rel := filepath.Clean(filepath.FromSlash(d))
+		if d == "" || filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		src, dst := filepath.Join(top, rel), filepath.Join(wt, rel)
+		if _, err := os.Lstat(src); err != nil {
+			continue
+		}
+		if _, err := os.Lstat(dst); err == nil {
+			continue
+		}
+		safe := true
+		for p := filepath.Dir(dst); p != wt && strings.HasPrefix(p, wt+string(filepath.Separator)); p = filepath.Dir(p) {
+			if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+				safe = false
+				break
+			}
+		}
+		if safe {
+			_ = os.Symlink(src, dst)
+		}
+	}
 }
 
 // RepoKey identifies the repository a directory belongs to, shared by all

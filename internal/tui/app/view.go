@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -45,8 +47,8 @@ func (m *Model) trOptions() transcript.Options {
 	return transcript.Options{
 		Auto:  m.autoRows,
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
-		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
-		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
+		Header: m.o.Header, Clock: m.o.TimeFormat, Timestamps: m.prefs.Bool(prefs.Timestamps, false), MaxProseWidth: m.maxProseWidth(), PlainVerbs: m.o.PlainVerbs,
+		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose, Chat: m.briefMode(),
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 	}
 }
@@ -380,4 +382,18 @@ func (m *Model) tooSmallView(w, h int) []string {
 	}
 	out = append(out, msg...)
 	return layout.Fit(out, w, h)
+}
+
+// maxProseWidth is maxProseWidth: an integer of at least 40 (anything
+// else is the full width).
+func (m *Model) maxProseWidth() int {
+	raw, ok := m.prefs.Raw(prefs.MaxProseWidth)
+	if !ok {
+		return 0
+	}
+	var n float64
+	if json.Unmarshal(raw, &n) != nil || n != float64(int(n)) || n < 40 {
+		return 0
+	}
+	return int(n)
 }

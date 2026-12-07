@@ -26,6 +26,7 @@ import (
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -93,10 +94,11 @@ func (m *workspaceModule) Init(s *Services) error {
 	s.AddHooks(&agent.Hooks{
 		// Order matters for the prompt: instructions, then memory, then
 		// the output style.
-		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
+		ContextBuilders: []agent.ContextBuilder{agent.DynamicSection(m.instructionsSection), agent.DynamicSection(m.memorySection), m.outputStyleSection, s.doneMeansMergedSection},
 		Identity:        []func(context.Context, agent.TurnInfo) string{m.outputStyleIdentity},
 		Notices:         m.notices(),
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
+		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,
 			ItemLocalCommand:       mapLocalCommand,
@@ -447,10 +449,14 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	}); err != nil {
 		return nil, wt, false, err
 	}
-	wt, err = workspace.CreateSessionWorktree(ctx, workspace.WorktreeSpec{
+	var snap *settings.Snapshot
+	if sm := s.settingsMod(); sm != nil {
+		snap = sm.snapshot(ctx, filepath.Clean(opts.WorkspacePath))
+	}
+	wt, err = workspace.CreateSessionWorktree(ctx, s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
-	})
+	}))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, wt, false, ctx.Err()
@@ -579,6 +585,9 @@ type shellContent struct {
 	OutputSize  int64  `json:"output_size,omitempty"`
 	OutputCut   int64  `json:"output_cut,omitempty"`
 	PreviewMore bool   `json:"preview_more,omitempty"`
+	// MaxChars is the session's bashOutputMaxChars when a settings
+	// source sets it (0: Claude Code's default, 30000).
+	MaxChars int `json:"max_chars,omitempty"`
 }
 
 // SessionShell runs a user-initiated shell command in the session's
@@ -711,8 +720,9 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	// The output of a successful command too large to send inline is
 	// saved here (Claude Code: tool-results/<id>.txt of the session).
 	var spill *outputSpill
+	maxChars := s.bashOutputLimit(sess.ID)
 	if sm := s.shellMod(); sm != nil {
-		spill = newOutputSpill(filepath.Join(sm.outputDir(sess.ID), shellID+".txt"))
+		spill = newOutputSpill(filepath.Join(sm.outputDir(sess.ID), shellID+".txt"), maxChars)
 	}
 	onOutput := func(stream string, p []byte) {
 		outMu.Lock()
@@ -811,6 +821,7 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 		ExitCode: res.ExitCode, TimedOut: res.TimedOut, DurationMS: res.Duration.Milliseconds(),
 		Truncated: written["stdout"] > limit || written["stderr"] > limit,
 		NoReply:   !opts.Respond,
+		MaxChars:  maxChars,
 	}
 	switch {
 	case runErr != nil:
@@ -1080,7 +1091,7 @@ func UserShellText(c shellContent) string {
 	case c.OutputFile != "":
 		stdout = persistedOutputText(c)
 	default:
-		stdout, stderr = userShellStreams(c.Stdout, c.Stderr, c.ExitCode)
+		stdout, stderr = userShellStreams(c.Stdout, c.Stderr, c.ExitCode, c.MaxChars)
 	}
 	return "<bash-stdout>" + stdout + "</bash-stdout><bash-stderr>" + stderr + "</bash-stderr>"
 }
@@ -1104,6 +1115,11 @@ func (m *workspaceModule) todoProvider(_ *workspace.Workspace, info builtin.Sess
 		return []tools.Tool{builtin.NewTodoWrite(nil)}, nil // tools.list
 	}
 	s := m.s
+	if on, set := s.sessionSettings(context.Background(), info.SessionID, info.WorkspacePath).Bool("todoFeatureEnabled"); set && !on {
+		// todoFeatureEnabled false: the todo list feature is off, so
+		// the model is not offered the tool.
+		return nil, nil
+	}
 	return []tools.Tool{builtin.NewTodoWrite(func(ctx context.Context, todos []builtin.TodoItem) error {
 		raw, err := json.Marshal(map[string]any{"todos": todos})
 		if err != nil {
@@ -1201,6 +1217,17 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 	}
 	if opts.ManagedFile == "" {
 		opts.ManagedFile = instructions.DefaultManagedFile
+	}
+	if root := s.inheritedConfig(ctx, sess, ConfigProjectConfigRoot); root != "" {
+		opts.WorkspaceRoot = root
+	}
+	if v := s.inheritedConfig(ctx, sess, ConfigInstructionDirs); v != "" {
+		opts.InstructionDirs, _ = ParseInstructionDirs(v)
+	}
+	if snap := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
+		// claudeMd is managed-only (the merge drops it elsewhere).
+		opts.ManagedText, _ = snap.String("claudeMd")
+		opts.ExcludeFiles = snap.Strings("claudeMdExcludes")
 	}
 	if opts.MaxTotalBytes <= 0 {
 		opts.ContextWindow = s.instructionWindow(ctx, sess, provider, model)

@@ -53,7 +53,7 @@ By default the socket is `<runtime dir>/sxh.sock`. The runtime directory
 is the first of `$SXH_RUNTIME_DIR/<id>`, `$XDG_RUNTIME_DIR/sxh/<id>`,
 `<temp dir>/sxh-<uid>/<id>` and `<data_dir>/run` that passes the
 ownership, mode and symlink checks described in
-[configuration.md](../configuration.md#runtime-directory). A directory
+[configuration.md](../daemon-settings.md#runtime-directory). A directory
 that fails is never used; the daemon logs why and tries the next one.
 
 Capability string: `runtime_dir` in `runtime.capabilities.features`. The

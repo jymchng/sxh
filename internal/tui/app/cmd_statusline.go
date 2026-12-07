@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -17,7 +18,7 @@ import (
 )
 
 // /statusline and the status line command (CMD-33, CFG-07, CFG-08).
-// tui.json's statusLine {type: "command", command, padding,
+// the statusLine setting's {type: "command", command, padding,
 // refreshInterval} names a shell command. It runs off the Update loop
 // with the session as JSON on stdin: when a session is attached, 300 ms
 // after the last session change, and every refreshInterval seconds. The
@@ -26,7 +27,11 @@ import (
 // statuslineRun is the runner state kept on the Model.
 type statuslineRun struct {
 	cfg    statusline.CommandConfig
-	cfgErr string // why tui.json's statusLine is not usable
+	cfgErr string // why the statusLine setting is not usable
+	// raw is the statusLine value last read (a reload with the same
+	// value changes nothing).
+	raw    string
+	loaded bool
 	// gen numbers the scheduled runs: a tick older than gen is dropped
 	// (debounce).
 	gen     int
@@ -66,7 +71,10 @@ func init() {
 			return m.setStatusline(args, args)
 		},
 	})
-	RegisterAttachHook(func(m *Model) tea.Cmd { return m.statuslineReload() })
+	RegisterAttachHook(func(m *Model) tea.Cmd {
+		m.cfg.sl.loaded = false // a new attach runs the command again
+		return m.statuslineReload()
+	})
 	RegisterChangeHook(func(m *Model, ch state.Change) tea.Cmd {
 		// Streaming deltas alone do not re-run the command.
 		if ch.Session || ch.Turns || ch.Usage || ch.Approvals || ch.NewItems > 0 {
@@ -87,10 +95,15 @@ func init() {
 	})
 }
 
-// statuslineReload reads tui.json's statusLine and runs the command once.
+// statuslineReload reads the statusLine setting's and runs the command once.
 func (m *Model) statuslineReload() tea.Cmd {
 	sl := &m.cfg.sl
-	cfg, err := statusline.ParseCommandConfig(m.loadSettings().Raw("statusLine"))
+	raw := m.statuslineSetting()
+	if sl.loaded && string(raw) == sl.raw {
+		return nil
+	}
+	sl.loaded, sl.raw = true, string(raw)
+	cfg, err := statusline.ParseCommandConfig(raw)
 	if cfg != sl.cfg {
 		sl.last = nil
 	}
@@ -109,6 +122,31 @@ func (m *Model) statuslineReload() tea.Cmd {
 	}
 	m.s.SetExt(statusline.ExtCommand, sl.last)
 	return m.statuslineExec()
+}
+
+// statuslineSetting is the statusLine value that may run, under the hook
+// policy as Claude Code applies it: disableAllHooks in the managed
+// settings turns every status line off; disableAllHooks from another
+// file, or allowManagedHooksOnly in the managed settings, leaves only a
+// statusLine of the managed settings.
+func (m *Model) statuslineSetting() json.RawMessage { return m.hookCommandSetting(prefs.StatusLine) }
+
+// hookCommandSetting is a command setting (statusLine,
+// subagentStatusLine, fileSuggestion) under that hook policy.
+func (m *Model) hookCommandSetting(p prefs.Pref) json.RawMessage {
+	if b, ok := m.prefs.In(prefs.DisableAllHooks, "managed"); ok && string(b) == "true" {
+		return nil
+	}
+	managedOnly := m.prefs.Bool(prefs.DisableAllHooks, false)
+	if b, ok := m.prefs.In(prefs.AllowManagedHooksOnly, "managed"); ok && string(b) == "true" {
+		managedOnly = true
+	}
+	if managedOnly {
+		raw, _ := m.prefs.In(p, "managed")
+		return raw
+	}
+	raw, _ := m.prefs.Raw(p)
+	return raw
 }
 
 // statuslineKick schedules a run after the debounce period.
@@ -214,14 +252,15 @@ func (m *Model) statuslineExec() tea.Cmd {
 	}
 }
 
-// setStatusline writes the command into tui.json ("" removes it) and
-// starts using it. Claude Code's /statusline is a prompt command (an
-// agent edits settings.json), so it has no outcome text of its own: sxh
-// keeps "/statusline <args>" and its outcome as a local command record,
-// failures as stderr (docs/cc-parity/local-command-records.md).
+// setStatusline writes the command into the user settings' statusLine
+// ("" removes it) and starts using it. Claude Code's /statusline is a
+// prompt command (an agent edits settings.json), so it has no outcome
+// text of its own: sxh keeps "/statusline <args>" and its outcome as a
+// local command record, failures as stderr
+// (docs/cc-parity/local-command-records.md).
 func (m *Model) setStatusline(command, args string) tea.Cmd {
-	if m.settingsPath() == "" {
-		const text = "No config directory: the status line command cannot be saved"
+	if m.o.Prefs == nil {
+		const text = "No settings store: the status line command cannot be saved"
 		return m.record("statusline", args, text, recStderr, toastFallback(text, 5*time.Second))
 	}
 	var value any
@@ -230,15 +269,17 @@ func (m *Model) setStatusline(command, args string) tea.Cmd {
 		cfg.Type, cfg.Command = "command", command
 		value = cfg
 	}
-	if err := m.saveSetting("statusLine", value); err != nil {
-		text := "statusLine not saved: " + err.Error()
-		return m.record("statusline", args, text, recStderr, toastFallback(text, 6*time.Second))
-	}
-	text := "Status line command saved to " + m.settingsSource()
-	if command == "" {
-		text = "Status line command removed from " + m.settingsSource()
-	}
-	return tea.Batch(m.record("statusline", args, text, recUser, toastFallback(text, 4*time.Second)), m.statuslineReload())
+	return m.setPrefsThen(func(m *Model, err error) tea.Cmd {
+		if err != nil {
+			text := "statusLine not saved: " + prefError(err)
+			return m.record("statusline", args, text, recStderr, toastFallback(text, 6*time.Second))
+		}
+		text := "Status line command saved to " + m.settingsSource()
+		if command == "" {
+			text = "Status line command removed from " + m.settingsSource()
+		}
+		return tea.Batch(m.record("statusline", args, text, recUser, toastFallback(text, 4*time.Second)), m.statuslineReload())
+	}, prefs.Change{Pref: prefs.StatusLine, Value: value})
 }
 
 // statuslinePane is `/statusline` without arguments: the current setup,

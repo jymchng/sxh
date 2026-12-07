@@ -1,0 +1,212 @@
+# sxh command line
+
+`sxh` takes Claude Code 2.1.337's command line: the same options,
+commands, help pages, validation messages and exit codes, with `claude`
+read as `sxh` and `.claude` as `.sxh`. This page lists each Claude Code
+option and command and what sxh does with it. Where sxh has no
+counterpart, the name still exists and answers with one line saying why
+and what to use instead (exit status 1). sxh's own options and commands
+are marked "(sxh only)" in `sxh --help`.
+
+Sources: `claude --help` and each `claude <command> --help` of 2.1.337,
+the study `docs/cc-parity/configuration.md` and its source notes
+`docs/cc-parity/source-notes/configuration-2.1.337.md` (§1, §2).
+
+## Reading a command line
+
+`sxh [options] [command] [prompt]` is parsed as commander parses
+Claude Code's:
+
+- The first operand selects a command when it names one, even after
+  options and after `--` (`sxh -- doctor` runs doctor, as `claude --
+  doctor` does). Otherwise the operands are the prompt.
+- Options given before a command are kept for it where they make sense:
+  `sxh --socket <path> session list` and `sxh --daemon-settings <file>
+  doctor` talk to that daemon; `sxh --model x agents` sets the default
+  model of the hub's sessions.
+- An unknown option fails with `error: unknown option '--x'`; a value
+  outside an option's choices with `error: option '--x <v>' argument 'y'
+  is invalid. Allowed choices are ...`. Both exit with status 1.
+- `-h`/`--help` prints the help of the command it follows; `-v`/
+  `--version` prints the version.
+
+### Words Claude Code removed
+
+`sxh config`, `login`, `logout`, `status`, `help`, `migrate-installer`
+and `code` are not commands (Claude Code 2.1.337 removed `claude
+config`). At a terminal they are a prompt like any other word. When the
+output is not a terminal and `-p` is not given, sxh prints Claude
+Code's two-line notice instead of starting a session nobody would see
+(exit status 0 for `config` and `migrate-installer`, 1 for the others).
+Settings are changed with `/config` in a session or by editing the
+settings files; `sxh doctor` lists invalid settings (it replaces sxh's
+former `sxh config validate`).
+
+### Exit status
+
+| Status | Meaning |
+|---|---|
+| 0 | done |
+| 1 | an error, an invalid command line, or a service sxh does not have |
+| 5 | `-c`/`-r` found no session (`No conversation found to continue`) |
+| 10 | `-p`: the turn failed |
+| 11 | `-p --permission-prompts host`: the turn waits for an approval |
+| 129, 130 | hang-up, interrupt |
+
+## Options
+
+### Same as Claude Code
+
+| Option | sxh |
+|---|---|
+| `--add-dir <directories...>` | more directories for the session |
+| `--agent <agent>` | agent of the session (overrides the `agent` setting) |
+| `--allow-dangerously-skip-permissions`, `--dangerously-skip-permissions` | make `bypassPermissions` available, or start in it |
+| `--allowedTools`, `--disallowedTools <tools...>` | session config `cli_permission_rules`, Claude Code's command-line rule source (scope `cli`, rule syntax `Bash(git *)`): under `allowManagedPermissionRulesOnly` the deny rules stay and the allow rules are ignored, while `--settings` rules are ignored whole |
+| `--append-system-prompt[-file]`, `--system-prompt[-file]` | session config `append_system_prompt`, `system_prompt` + `system_prompt_replace` (one of each pair; both of a pair is Claude Code's error) |
+| `--autocompact <auto\|tokens>` | auto-compact window |
+| `--ax-screen-reader` | flat, append-only output (sxh's `--linear`) |
+| `--bare`, `--safe-mode`, `--restricted` | Claude Code's three reduced modes; `--restricted` refuses `bypassPermissions` |
+| `--bg`, `--background` | start in the background: see [Background sessions](#background-sessions) |
+| `-c`, `--continue`, `-r`, `--resume [value]`, `--fork-session`, `--session-id <uuid>` | Claude Code's rules, including `--session-id` only with `--fork-session` when resuming |
+| `-d`, `--debug [filter]`, `--debug-file <path>`, `--verbose` | debug log, categories as Claude Code's |
+| `--effort <level>` | `low`, `medium`, `high`, `xhigh`, `max` and levels the provider registers |
+| `--fallback-model <model>` | models tried in order when the main one is busy |
+| `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` | stream-json output, with Claude Code's preconditions |
+| `--input-format`, `--output-format` | `text`, `json`, `stream-json` |
+| `--max-budget-usd <amount>`, `--max-turns <turns>` | `-p`: stop with `Error: Exceeded USD budget (X)` / `Error: Reached max turns (N)` (subtypes `error_max_budget_usd`, `error_max_turns`), status 1 |
+| `--mcp-config <configs...>`, `--strict-mcp-config` | JSON strings or files, merged in order, with Claude Code's errors (`MCP config file not found: <path>`, `MCP config is not a valid JSON`, `mcpServers: Invalid input: expected record, received ...`); sent as session config `mcp_config` and `strict_mcp_config` |
+| `--model <model>` | `provider/model`, `provider/`, an alias or a model id, resolved by sxh-daemon |
+| `-n`, `--name <name>` | session name |
+| `--no-session-persistence` | `-p`: the new session is deleted when the run ends |
+| `--permission-mode <mode>` | `acceptEdits`, `auto`, `bypassPermissions`, `manual` (`default`), `dontAsk`, `plan` |
+| `--permission-prompts <host\|none>` | `-p`: who answers prompts; `none` denies them (the run attaches as approver) |
+| `-p`, `--print` | one turn, output to stdout; stream-json input reads Claude Code's SDK user messages |
+| `--prompt-suggestions [value]` | prompt suggestions |
+| `--settings <file-or-json>` | a JSON object (trimmed value starting with `{` and ending with `}`) or a file; `Error: Settings file not found: <path>`, `Error: Invalid JSON provided to --settings` |
+| `--setting-sources <sources>` | `user,project,local`; `Error processing --setting-sources: Invalid setting source: x. Valid options are: user, project, local` |
+| `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or tool names (`Bash,Read`; the former snake_case names are accepted too) |
+| `--tmux`, `--tmux=classic` | with `--worktree`: a tmux session (a new window when inside tmux) running the session; `classic` does the same, sxh has no iTerm2 panes |
+| `-w`, `--worktree [name]` | a git worktree for the session |
+| `--enable-auto-mode` | accepted; auto mode is always available |
+| `--agents <json-or-file>` | session config `agents`: Claude Code's JSON object of agent definitions (a file path only with `-p`), over the file agents (feature `session_agents`) |
+| `--append-subagent-system-prompt[-file]` | session config `subagent_append_system_prompt`: appended to the system prompt of every subagent of the session |
+| `--forward-subagent-text` | `-p --output-format stream-json`: a subagent's text and thinking are printed as assistant/user messages with `parent_tool_use_id` |
+| `--betas <betas...>` | session config `betas`: the `anthropic-beta` header of Anthropic providers |
+| `--brief` | session config `brief`: the `SendUserMessage` tool and the brief-mode section of the system prompt |
+| `--advisor <model>` | session config `advisor_model`: the `Advisor` tool, which asks that model about the transcript |
+| `--channels <servers...>`, `--dangerously-load-development-channels <servers...>` | session config `mcp_channels` (`server:<name>` or `plugin:<name>[@<marketplace>]`): the session receives those MCP servers' channel messages (feature `session_channels`) |
+| `--disable-slash-commands` | session config `slash_commands` = `off`: no skills or custom commands |
+| `--exclude-dynamic-system-prompt-sections` | session config `exclude_dynamic_sections`: the per-user sections (workspace root, instruction files, auto-memory directories and index) move from the system prompt to the first user message |
+| `--from-pr [value]` | resume the session that opened a pull request (`gh pr create` in the session records `pr_url`, `pr_number`, `pr_repository` metadata); `No conversations found linked to PR #N` |
+| `--ide` | connect to the one editor whose lock file is in `~/.sxh/ide` or Claude Code's `ide` directory, as MCP server `ide` |
+| `--init`, `--init-only`, `--maintenance` | run the `Setup` hooks (trigger `init` or `maintenance`, method `hooks.run_setup`); `--init-only` exits after them |
+| `--json-schema <schema>` | `-p`: session config `json_schema`; the model returns its answer with the `StructuredOutput` tool, printed as the result's `structured_output` (subtype `error_max_structured_output_retries` after 5 reminders) |
+| `--managed-settings <json>` | session config `managed_settings`: a policy layer over the session's settings |
+| `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`; the MCP tool answers each permission request (`{"behavior":"allow"\|"deny"}`; an `updatedInput` replaces the call's input) |
+| `--plan-mode-required`, `--plan-mode-instructions <text>` | session config `plan_mode_required` (start in plan mode; leaving it needs an approved plan) and `plan_mode_instructions` (the workflow of the plan-mode section) |
+| `--plugin-dir <path>`, `--plugin-dir-no-mcp <path>`, `--plugin-url <url>` | session config `plugin_dirs`, `plugin_dirs_no_mcp`: plugins for this session only (directories, `.zip` files, or `.zip` URLs unpacked into the cache) |
+| `--prefill <text>`, `--prefill-b64 <b64>` | text put in the prompt box without being sent |
+| `--deep-link-origin`, `--deep-link-cwd-b64`, `--deep-link-repo`, `--deep-link-last-fetch` | Claude Code's deep-link launch: the workspace, and the notice "This session was opened by an external deep link in …" |
+| `--project-config-root <dir>`, `--instruction-dirs <json>` | session config `project_config_root` (project settings, agents and skills come from that folder) and `instruction_dirs` (more folders whose instruction files are read) |
+| `--resume-session-at <message-id>`, `--resume-drops-turn`, `--reply-on-resume`, `--rewind-files` | with `--resume`: `--resume-session-at` keeps the conversation through that message (`session.rewind {to_item_id}`; a tool call keeps its result), `--resume-drops-turn` hides the turn of that message, and `--rewind-files` restores the files to before it and exits; `--reply-on-resume` answers the last prompt again; `Error: --rewind-files requires --resume` |
+| `--system-prompt-snapshot <on\|off>` | session config `system_prompt_snapshot`: `on` keeps the first rendered system prompt until the session compacts (off by default) |
+| `--thinking-display <summarized\|omitted>` | session config `thinking_display`: how the provider returns thinking content |
+| `--ignore-persisted-trust` | session config `ignore_persisted_trust`: remembered permission decisions are not used |
+
+### sxh only
+
+`--daemon-settings <file-or-json>`, `--socket <path>`, `--no-autostart`,
+`--workspace <directory>`, `--role <observer|controller|approver>`,
+`--profile <name>`, `--theme <name>`, `--motion <mode>`,
+`--reduced-motion`, `--linear`, `--no-shell-env`.
+
+### Not available, with the reason
+
+Each answers `sxh: --<flag>: <reason>` and exits with status 1. All are
+Anthropic services or internal options of Anthropic's hosted runners.
+
+| Option | Reason |
+|---|---|
+| `--chrome`, `--no-chrome` | Claude in Chrome is Anthropic's browser extension |
+| `--cloud`, `--remote`, `--environment`, `--pool`, `--teleport`, `--on-branch`, `--ref`, `--forward-home-settings`, `--metadata`, `--correlation-id`, `--attach-serve` | cloud sessions run on Anthropic's servers; sxh sessions run in sxh-daemon on this machine (`--bg`, `--resume`, `--worktree`) |
+| `--desktop` | the Claude desktop app is Anthropic's; `sxh attach <id>` |
+| `--file` | the Files API is Anthropic's; name files in the prompt or use `--add-dir` |
+| `--remote-control`, `--rc`, `--remote-control-session-name-prefix` | Remote Control goes through claude.ai; `sxh attach <id>` or sxh-daemon's HTTP transport |
+| `--watch-artifact` | artifacts are hosted by claude.ai |
+| `--gateway-json`, `--organization-gateway`, `--host-auth-is-org-sign-in`, `--enable-auth-status`, `--client-data-url`, `--allow-other-models` | Anthropic sign-in and signed client configuration; providers authenticate with `apiKeyEnv` or `apiKeyHelper` |
+| `--cowork` | the Cowork plugins directory belongs to the Claude desktop app |
+| `--workload` | Anthropic's billing attribution header |
+| `--sdk-url`, `--await-claim`, `--await-initialize`, `--initialize-fields`, `--managed-settings-in-initialize`, `--hold-repository-while-parked`, `--session-mirror`, `--session-began-as-copy` | internal options of Claude Code's SDK host and Anthropic's hosted session runner; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md) |
+| `--agent-id`, `--agent-name`, `--agent-color`, `--agent-type`, `--team-name`, `--lead-verify-key`, `--parent-session-id` | internal options Claude Code passes to the teammate processes it spawns; sxh's subagents and peers run inside sxh-daemon (`sxh message`, `sxh peers`) |
+
+The old `--config <file>` answers with the new settings place (no
+migration: owner decision).
+
+## Commands
+
+| Claude Code | sxh |
+|---|---|
+| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `id`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status`, `state`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
+| `attach <id\|name>` | the session in this terminal (short id, id, name or part of it) |
+| `logs <id\|name>` | the session's recent output (last 200 lines of its text export) |
+| `stop\|kill <id>` | cancels its turns and shell job, `stopped <short>`; the conversation stays |
+| `rm <id> [--discard-unpushed …] [--force-remove-worktree …]` | archives the session and removes its git worktree when nothing would be lost, as Claude Code |
+| `respawn <id>\|--all` | restarts sxh-daemon in place so sessions run the current binary (running turns are suspended and resumed) |
+| `auth login\|logout\|status` | `status` prints each provider's key source; `login`/`logout` are not available (providers use `apiKeyEnv`/`apiKeyHelper`) |
+| `auto-mode` | auto mode configuration |
+| `doctor` | versions, binaries, daemon settings and state, providers, settings files of the directory and Claude Code's "Invalid settings" list (`- <file> › <key>: <message>`), validated by sxh-daemon's settings package without a running daemon |
+| `install [target] [--force]`, `update\|upgrade` | download the release for this machine from sxh's GitHub releases (`$SXH_DOWNLOAD_BASE`, or the managed `downloadsMirrorUrl`, an https URL, moves the site), check its SHA-256 and replace `sxh` and `sxh-daemon` side by side. Claude Code's updater settings, read through `sxh-daemon updater-settings`: `autoUpdatesChannel` (`install stable\|latest` saves it; sxh's two channels are its one release line, and `stable` skips a release older than the running build), `minimumVersion` and the managed `requiredMaximumVersion` skip an update target; the managed `requiredMinimumVersion` and `requiredMaximumVersion` refuse to start any command but `update`, `install` and `doctor`, with Claude Code's texts |
+| `plugin\|plugins` | sxh-daemon's plugin commands |
+| `mcp` | sxh-daemon's MCP servers (docs of the MCP area) |
+| `purge [path] [--all] [--dry-run] [-i] [-y]` | deletes a project's sessions in sxh-daemon and its files under `~/.sxh` (transcripts, tasks, todos, plans, file history, hook environment, debug logs, prompt history lines, `~/.sxh.json` entry), Claude Code's plan, prompts and messages |
+| `accept-program [path]` | nothing to accept: sxh does not pin program paths (with a path: status 1) |
+| `gateway`, `import`, `setup-token`, `ultrareview` | not available (no enterprise gateway, no importer, no Anthropic sign-in, no cloud review); Claude Code's options parse, status 1 |
+
+sxh only: `daemon`, `session`, `turn`, `events`, `worker`,
+`permission`, `message`, `peers`, `memory`, `instructions`, `profile`,
+`version`.
+
+## Background sessions
+
+`sxh --bg [prompt]` (or `--background`) creates the session in
+sxh-daemon (or continues the one `-r`/`-c` name), applies the session
+options, marks it with metadata `background` = `1`, names it after the
+prompt's first line when no name was given, sets session config
+`background` = `"true"` (the `worktree.bgIsolation` guard, feature
+`session_background`), submits the prompt and
+prints Claude Code's lines:
+
+```
+backgrounded · 93132ea8
+  sxh agents             list sessions
+  sxh attach 93132ea8    open in this terminal
+  sxh logs 93132ea8      show recent output
+  sxh stop 93132ea8      stop this session
+```
+
+`--bg` with `-p` is Claude Code's error. An untrusted folder is
+refused (run `sxh` there once and accept the trust prompt). `sxh stop`
+sets `background` to `stopped`; `sxh rm` archives the session.
+
+## Session configuration from the command line
+
+The client sends the options as `session.configure` keys
+(docs/protocol.md): `permission_mode`, `model`, `effort`,
+`system_prompt`, `system_prompt_replace`, `append_system_prompt`
+(feature `system_prompt_flags`), `tools` (feature `session_tools`),
+`extensions` (`--safe-mode`), `auto_compact`, `auto_compact_ratio`,
+`settings`, `setting_sources`, `profile`, and `mcp_config`,
+`strict_mcp_config` (the MCP area's keys), and the keys of the
+options above (`betas`, `thinking_display`, `ignore_persisted_trust`,
+`slash_commands`, `mcp_non_interactive`, `managed_settings`,
+`plan_mode_required`, `plan_mode_instructions`,
+`subagent_append_system_prompt`, `exclude_dynamic_sections`,
+`json_schema`, `agents`, `plugin_dirs`, `plugin_dirs_no_mcp`,
+`permission_prompt_tool`, `mcp_channels`, `system_prompt_snapshot`,
+`project_config_root`, `instruction_dirs`, `brief`, `advisor_model`).
+A key whose feature sxh-daemon does not advertise answers with the
+option's name. `--allowedTools` and
+`--disallowedTools` become session permission rules; the daemon's
+`disallowed_tools` key, which removes tools from the offer, is there for
+other clients.

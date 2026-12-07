@@ -349,6 +349,8 @@ func (m *Model) interrupt() tea.Cmd {
 
 // submit sends a prompt or runs a slash command.
 func (m *Model) submit(sub composer.Submission) tea.Cmd {
+	// Sending scrolls to the bottom, autoScrollEnabled or not.
+	m.tr.Bottom()
 	if cmd, ok := m.runSubmitHooks(sub); ok {
 		return cmd
 	}

@@ -261,6 +261,8 @@ func TestStatusUsageTab(t *testing.T) {
 	f := statusFixture(t)
 	f.command("/status")
 	f.key("right")
+	// On Config the search line has the focus: ↑ reaches the tab bar.
+	f.key("up")
 	f.key("right")
 	f.mustContain("No usage reported for this session yet.")
 	f.key("esc")

@@ -30,12 +30,19 @@ var shellTurnSeq int
 // Bash call and returns the tool result the model got back.
 func (e *e1) shell(args map[string]any) string {
 	e.t.Helper()
+	return e.shellTool("Bash", args)
+}
+
+// shellTool runs one user turn whose model response is a single call of
+// tool and returns the tool result the model got back.
+func (e *e1) shellTool(tool string, args map[string]any) string {
+	e.t.Helper()
 	shellTurnSeq++
 	name := fmt.Sprintf("sh%d", shellTurnSeq)
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: name, Match: "^" + name,
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_"+name, "Bash", args)}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_"+name, tool, args)}},
 			{Text: []string{"ok"}},
 		},
 	}}})

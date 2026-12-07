@@ -1,0 +1,319 @@
+package settings
+
+import "strings"
+
+// What sxh does with each key of Claude Code's schema: applied (the
+// daemon acts on the value; the note says how or where) or stored (the
+// value is validated, merged, served by settings.get and written by
+// settings.update; the note says why sxh does not act on it). A nested
+// key takes the entry of its nearest listed ancestor.
+
+type keyStatus struct {
+	status string
+	note   string
+}
+
+func applied(note string) keyStatus { return keyStatus{StatusApplied, note} }
+func stored(note string) keyStatus  { return keyStatus{StatusStored, note} }
+
+// Reasons shared by several stored keys.
+const (
+	whyAccount   = "Needs an Anthropic account, organization or claude.ai service; sxh signs in to none."
+	whyRemote    = "Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have."
+	whyPlugins   = "sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md)."
+	whyCloudAuth = "sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper."
+	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
+	byTUI        = "For clients: the TUI acts on it (the daemon serves it with settings.get)."
+	whyWorkflows = "sxh has no dynamic workflows."
+	whyVoice     = "sxh has no voice input."
+	whyPolicy    = "sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry."
+	whyHostOnly  = "Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host."
+	whyUnlisted  = "Stored: validated, merged and served by settings.get."
+	whyDaemon    = "Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file."
+)
+
+var statusTable = map[string]keyStatus{
+	"$schema": stored("Editor support only; no program reads it."),
+
+	// Credentials and providers.
+	"apiKeyHelper":               applied("Daemon-level: the key helper of the default provider when that provider names none (user, flag and managed settings; docs/daemon-settings.md)."),
+	"proxyAuthHelper":            stored(whyCloudAuth),
+	"awsCredentialExport":        stored(whyCloudAuth),
+	"awsAuthRefresh":             stored(whyCloudAuth),
+	"gcpAuthRefresh":             stored(whyCloudAuth),
+	"otelHeadersHelper":          stored("sxh exports no OpenTelemetry data."),
+	"allowedProviders":           stored("Names Anthropic's provider kinds; sxh's providers are the entries of the daemon's `providers` key."),
+	"processWrapper":             stored("sxh starts no background supervisor through a corporate launcher."),
+	"policyHelper":               stored(whyPolicy),
+	"policyHelpers":              stored(whyPolicy),
+	"xaaIdp":                     stored("sxh's MCP client has no cross-app access (XAA) sign-in."),
+	"wslInheritsWindowsSettings": stored(whyPolicy),
+	"parentSettingsBehavior":     stored(whyPolicy),
+	"managedSourcesBehavior":     stored(whyPolicy),
+
+	// Sessions, transcripts, attribution.
+	"cleanupPeriodDays":               applied("Sessions without activity for that many days are deleted with their files (default 30). The sweep is daemon-wide: the user and managed settings count."),
+	"desktopSessionCleanupPeriodDays": stored(whyRemote),
+	"syncClaudeAiSkills":              stored(whyAccount),
+	"syncClaudeAiPlugins":             stored(whyAccount),
+	"skillListingMaxDescChars":        applied("Each skill's description in the model's skill listing (with its when_to_use) is cut at this many characters with … (default 1536)."),
+	"skillListingBudgetFraction":      applied("The skill listing fits in this share (default 0.01) of the model's context window at 4 characters a token (SLASH_COMMAND_TOOL_CHAR_BUDGET replaces it); past it, the remaining skills are listed by name only."),
+	"env":                             applied("Variables of the commands the session runs; they replace inherited values of the same name. Network and provider variables also govern the daemon's requests for the session."),
+	"attribution":                     stored("sxh adds no attribution text to commits or pull requests, so there is nothing to change."),
+	"attributionProject":              stored(whyAccount),
+	"attributionProjectPolicy":        stored(whyAccount),
+	"includeCoAuthoredBy":             stored("sxh adds no co-author trailer to commits, so there is nothing to switch off."),
+	"includeGitInstructions":          stored("sxh's system prompt has no separate commit and pull request section."),
+	"fileSuggestion":                  applied("The TUI runs the command for @ completion (stdin {session_id, cwd, hook_event_name, query}; the paths are its stdout lines), under the statusLine hook policy."),
+	"respectGitignore":                applied("The TUI's @ completion lists ignored files too when false (workspace.files respect_gitignore, feature workspace_files_ignored)."),
+	"breakReminder":                   stored("Claude Code 2.1.337 does not ship the wellbeing nudges (\"Wellbeing settings aren't available in this version\"), so the key has no effect there either."),
+	"quietHours":                      stored("Claude Code 2.1.337 does not ship the wellbeing nudges (\"Wellbeing settings aren't available in this version\"), so the key has no effect there either."),
+
+	// Permissions.
+	"permissions":                                             applied("See the permissions.* keys."),
+	"permissions.allow":                                       applied("Matching tool calls run without asking."),
+	"permissions.deny":                                        applied("Matching tool calls are refused. A deny rule of any source beats every allow rule."),
+	"permissions.ask":                                         applied("Matching tool calls always ask."),
+	"permissions.defaultMode":                                 applied("Permission mode of sessions that have none set; \"manual\" is read as \"default\". bypassPermissions is honoured from the user and managed settings, user profiles and session settings only."),
+	"permissions.disableBypassPermissionsMode":                applied("\"disable\" forbids the bypassPermissions mode."),
+	"permissions.additionalDirectories":                       applied("Directories the file tools may use besides the workspace root."),
+	"permissions.blockReadsOutsideWorkingDirectories":         applied("The file tools refuse reads outside the working directories in every mode; a shell command naming such a path asks. True in any source wins."),
+	"permissions.blockFileToolReadsOutsideWorkingDirectories": stored(whyHostOnly),
+	"permissions.blockWritesOutsideWorkingDirectories":        applied("The file tools refuse writes outside the working directories (and to settings files inside them) in every mode, with Claude Code's text; no allow rule lifts it; the session's plan file, job folder and project memory are let through. true in any source wins and latches for the session."),
+	"permissions.blockReadsExemptPaths":                       stored(whyHostOnly),
+	"permissions.workingDirectoriesAsGiven":                   stored(whyHostOnly),
+	"permissions.workingDirectoriesExclude":                   stored(whyHostOnly),
+	"permissions.disableAutoMode":                             applied("\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."),
+	"permissions.denyInsteadOfPrompting":                      applied("A call that would prompt is denied at once with Claude Code's text after rules, mode, classifier and PermissionRequest hooks; 20 refusals in a row cancel the turn; AskUserQuestion and the plan mode tools are not offered; MCP elicitations are cancelled; subagents inherit it."),
+	"additionalDirectoryConfigRoots":                          stored(whyHostOnly),
+
+	// Models.
+	"model":                  applied("Model of sessions that have none set: an alias, a model id or provider/model. Below --model and the ANTHROPIC_MODEL (SXH_MODEL) environment variable."),
+	"fallbackModel":          applied("The models a turn switches to, in order, when its model stays overloaded (two consecutive 503/529 or 5xx answers) or is not available (unknown model, no access), with Claude Code's notice (model.fallback notice); \"default\" is the default model, references are provider/model, aliases or ids; models outside availableModels or in deniedModels are skipped. --fallback-model (the flag scope) wins over every file. The next turn tries the main model again. Without it the provider's fallback_model applies."),
+	"availableModels":        applied("The models a session may select: session.configure refuses the others and a settings \"model\" outside the list is ignored. The default model stays available unless enforceAvailableModels is true. A managed value replaces every other source's."),
+	"enforceAvailableModels": applied("With true the default model must be in availableModels too. A managed value replaces every other source's."),
+	"availableModelsMatch":   applied("\"exact\" makes availableModels entries match one model id instead of a family or a prefix (managed settings)."),
+	"deniedModels":           applied("Models no session may select, whatever availableModels says: session.configure refuses them and a settings \"model\" naming one is ignored (managed settings)."),
+	"modelOverrides":         stored("sxh maps model names per provider in the daemon's `providers` key (aliases, allowedModels)."),
+	"modelPicker":            applied("Shapes model.list for a session (feature model_picker): the rows follow the provider models in their order with their labels and descriptions, or replace them (replaceBuiltInOptions: only the default model stays); availableModels and deniedModels apply to the rows; model.list picker carries the resolved rows."),
+	"modelPricing":           stored("sxh takes prices from the daemon's `providers` key."),
+	"modelCatalogUrl":        stored(whyAccount),
+	"modelCatalogPublicKey":  stored(whyAccount),
+	"effortLevel":            applied("Reasoning effort of sessions that have none set; modelSettings.<model>.effortLevel beats it for that model."),
+	"maxEffortLevel":         applied("Ceiling of the reasoning effort of every model call, the session's own choice included; the lowest value of any source wins; modelSettings.<model>.maxEffortLevel replaces it for that model."),
+	"modelSettings":          applied("Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored."),
+	"modelSettings.<model>.autoCompactWindow": applied("The auto-compact window of one model, merged as Claude Code merges it (\"auto\" is the model's own window)."),
+	"ultracode":               stored(whyWorkflows),
+	"autoCompactWindow":       applied("Lowers the window of the auto-compact threshold (window - min(max output, 20000) - 13000); CLAUDE_CODE_AUTO_COMPACT_WINDOW wins; below 100000 counts as 100000."),
+	"advisorModel":            stored("sxh has no advisor tool."),
+	"fastMode":                stored(whyAccount),
+	"fastModePerSessionOptIn": stored(whyAccount),
+	"alwaysThinkingEnabled":   applied("false: model calls request no reasoning (Anthropic: no thinking; OpenAI-compatible: no reasoning_effort). Absent or true: models that support thinking think by default, as Claude Code (Anthropic adaptive thinking even without an effort). --thinking sets it in the flag scope."),
+	"promptCacheTtl":          applied("Prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider, its compaction, side questions and auto mode classifier included. Unset: 5m, or 1h under ENABLE_PROMPT_CACHING_1H; CLAUDE_CODE_PROMPT_CACHE_TTL wins."),
+	"subagentPromptCacheTtl":  applied("Prompt cache lifetime (5m or 1h) of subagents' requests on an anthropic provider. Unset: the agent definition's experimental.cacheTtl, else 5m, or 1h under ENABLE_PROMPT_CACHING_1H; CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL wins."),
+
+	// MCP.
+	"enableAllProjectMcpServers":        stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
+	"enabledMcpjsonServers":             stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
+	"disabledMcpjsonServers":            stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
+	"disableClaudeAiConnectors":         stored(whyAccount),
+	"managedMcpServers":                 applied("MCP servers the organization delivers (http and sse only, no ${VAR} reference), merged one level deep from the managed sources; they need no allow-list entry."),
+	"allowedMcpServers":                 applied("The MCP allow list (serverName, serverCommand or serverUrl entries), joined across sources; a set empty list allows no server outside the organization's own."),
+	"deniedMcpServers":                  applied("The MCP deny list, joined across every source; it wins over every allow list and refuses mcp add."),
+	"allowManagedMcpServersOnly":        applied("With true in the managed settings, only the managed allowedMcpServers counts."),
+	"disableLocalMcpServers":            applied("With true in an administrator's managed settings (not --managed-settings), a stdio server other than a managed-mcp.json entry without ${VAR} loads only if the highest managed allowedMcpServers admits it."),
+	"desktopMcpServersListScope":        stored(whyRemote),
+	"allowAllClaudeAiMcps":              stored(whyAccount),
+	"allowClaudeInChromeWithManagedMcp": stored(whyAccount),
+
+	// Skills, hooks, tools.
+	"skillOverrides":                  applied("Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override)."),
+	"disableBundledSkills":            stored("sxh ships no bundled skills or workflows, and its built-in slash commands are never offered to the model: there is nothing to remove."),
+	"disableDirectMcpSkills":          stored("sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off."),
+	"hooks":                           applied("Hook commands by event; the hooks of every source run."),
+	"disableAllHooks":                 applied("true in the managed settings runs no hook; true in another file runs only the managed settings' hooks (hooks.list lists the hooks that run). The TUI's status line command does not honour it yet."),
+	"allowManagedHooksOnly":           applied("In the managed settings: only the managed settings' hooks run; user, project, local, daemon-config and plugin hooks are ignored."),
+	"allowedHttpHookUrls":             stored("sxh runs command hooks only."),
+	"httpHookAllowedEnvVars":          stored("sxh runs command hooks only."),
+	"allowManagedPermissionRulesOnly": applied("Only managed settings add allow rules: allow rules of the other settings files, --allowedTools, grants and the daemon config are listed with not_in_effect; prompts offer only once."),
+	"worktree":                        applied("baseRef picks the branch point, sparsePaths runs a cone-mode sparse checkout (Claude Code's error and cleanup on failure), symlinkDirectories links folders from the main checkout: for -w, EnterWorktree and agent isolation; bgIsolation blocks writes to the shared checkout in background sessions."),
+	"worktree.location":               stored("Read only by Claude Code Desktop for SSH-session worktrees; the CLI, like sxh, does not read it."),
+	"disableReplyCheck":               stored("sxh has no reply check."),
+	"disableAgentView":                applied("The TUI keeps the hub closed (/hub, double ←) and `sxh agents` and --bg exit with the reason; SXH_DISABLE_AGENT_VIEW does the same."),
+	"disableRemoteControl":            stored(whyRemote),
+	"disableWorkflows":                stored(whyWorkflows),
+	"enableWorkflows":                 stored(whyWorkflows),
+	"workflowSizeGuideline":           stored(whyWorkflows),
+	"workflowKeywordTriggerEnabled":   stored(whyWorkflows),
+	"skipWorkflowUsageWarning":        stored(whyWorkflows),
+	"disableArtifact":                 stored(whyAccount),
+	"enableArtifact":                  stored(whyAccount),
+	"disableSkillShellExecution":      applied("Shell expansions of skills and custom commands are not run; each becomes [shell command execution disabled by policy]."),
+	"disableWindowsBashCommandSplit":  stored("sxh does not run on Windows."),
+	"defaultShell":                    stored("sxh's shell tool runs bash; it has no PowerShell tool."),
+	"bashEditDiffEnabled":             applied("After a Bash call the files it changed are diffed and attached as bashEditDiff (also in the PostToolUse tool_response); default on only in auto and bypassPermissions modes; only user, flag or managed settings turn it on elsewhere; CLAUDE_CODE_BASH_EDIT_DIFF wins."),
+	"bashOutputMaxChars":              applied("The output a successful shell command sends inline, for the model's Bash tool and the user's ! commands (clamped to 4000-128000; default 30000, or the daemon's tools.shell_output_limit); above it the output is saved and the model gets a preview."),
+	"taskOutputMaxChars":              stored("Deprecated in Claude Code 2.1.337, which ignores it too (its TaskOutput tool was removed)."),
+	"respondToBashCommands":           applied(byTUI),
+	"skipWebFetchPreflight":           applied("true skips the domain safety check before WebFetch, as the daemon's web.fetch.skip_preflight does."),
+	"strictPluginOnlyCustomization":   applied("Locks MCP to plugin, managed and enterprise servers when the managed settings set true or a list with \"mcp\"; the skills, agents and hooks surfaces are not locked."),
+
+	// Status line and display.
+	"statusLine":                       applied(byTUI),
+	"subagentStatusLine":               applied("The TUI runs the command for the agent panel's rows (JSON on stdin, {id, content} lines back) and shows Claude Code's deprecation notice."),
+	"prUrlTemplate":                    applied("The TUI's pull request badge in the footer (gh pr view) links to the template ({host} {owner} {repo} {number} {url})."),
+	"footerLinksRegexes":               applied("The TUI adds a footer badge for each match in the turn's output (managed, flag, user and daemon settings only; at most 5; /clear removes them)."),
+	"outputStyle":                      applied("Output style of sessions that have none set."),
+	"viewMode":                         applied(byTUI),
+	"language":                         applied("The language of the replies: Claude Code's \"# Language\" section is added to the system prompt."),
+	"feedbackSurveyRate":               stored(whyAccount),
+	"feedbackDrafts":                   stored(whyAccount),
+	"spinnerTipsEnabled":               applied(byTUI),
+	"clawdFileProgressEnabled":         stored("Animates files moving to or from claude.ai connectors; sxh has no claude.ai connectors."),
+	"spinnerVerbs":                     applied(byTUI),
+	"spinnerTipsOverride":              applied(byTUI),
+	"syntaxHighlightingDisabled":       applied(byTUI),
+	"maxProseWidth":                    applied(byTUI),
+	"spellcheck":                       applied("The TUI underlines misspelled prompt words with aspell, hunspell or ispell (managed, flag, user and daemon settings only)."),
+	"terminalTitleFromRename":          applied(byTUI),
+	"promptSuggestionEnabled":          applied("The TUI suggests the next prompt after a turn (session.side_query purpose prompt_suggestion)."),
+	"emojiCompletionEnabled":           applied(byTUI),
+	"awaySummaryEnabled":               applied("The TUI adds a \"※ recap\" when you come back to an idle session (session.side_query purpose away_summary)."),
+	"responseComparisonEnabled":        stored(whyAccount),
+	"showClearContextOnPlanAccept":     applied("The TUI's plan pane offers \"Yes, clear context and …\": the plan is implemented in a new session in that mode."),
+	"askUserQuestionTimeout":           applied(byTUI),
+	"dialogExpiry":                     stored(whyRemote),
+	"agent":                            applied("The named agent runs the main thread: its prompt replaces the system prompt, and its model (unless the session set one), effort, memory, tools and disallowedTools apply."),
+	"modelProposedGoals":               applied("SetGoal, GetGoal and PauseGoal are offered in interactive main sessions: auto sets the goal directly, alwaysAsk asks the user first (forced when project or local settings set the key), disabled withholds the tools."),
+	"companyAnnouncements":             applied(byTUI),
+	"tui":                              applied("Both values map to the TUI's alternate-screen renderer: sxh has no main-screen renderer (plan A5, owner decision); the linear layout is --linear or axScreenReader."),
+	"prefersReducedMotion":             applied(byTUI),
+	"timeFormat":                       applied(byTUI),
+	"timeZone":                         applied(byTUI),
+	"doneMeansMerged":                  applied("true adds a system-prompt section: a task is done only once its change is merged, a resume is armed, or a self-contained next step is handed over."),
+	"totalTokensReminder":              applied("Adds <total_tokens>N tokens left</total_tokens> to the system prompt and after tool results and user prompts (off, infinite, fixed, countdown, padded-countdown); default padded-countdown for Claude models, off for others."),
+	"totalTokensReminderBudget":        applied("The padded countdown's budget (default 15000000); CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET wins."),
+	"totalTokensReminderAfterUserTurn": applied("The reminder also follows each regular user prompt and restarts the padded countdown (default true)."),
+	"showThinkingSummaries":            applied("false asks the model for its reasoning without the summary (Anthropic thinking.display omitted); the TUI then shows \"∴ Thinking\" without text."),
+	"theme":                            applied(byTUI),
+	"editorMode":                       applied(byTUI),
+	"keybindingFlavor":                 stored("Deprecated in Claude Code 2.1.337 and without effect there: the prompt's word-editing keys always follow readline, as in sxh."),
+	"vimInsertModeRemaps":              applied(byTUI),
+	"verbose":                          applied(byTUI),
+	"preferredNotifChannel":            applied(byTUI),
+	"autoScrollEnabled":                applied(byTUI),
+	"wheelScrollAccelerationEnabled":   applied(byTUI),
+	"showTurnDuration":                 applied(byTUI),
+	"showMessageTimestamps":            applied(byTUI),
+	"terminalProgressBarEnabled":       applied(byTUI),
+	"teammateMode":                     stored("Selects how agent teams' teammates run (tmux, iTerm2, in-process); agent teams are an experimental Claude Code feature (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS) that sxh does not have."),
+	"defaultView":                      applied("\"chat\": the TUI runs its sessions in brief mode (session config brief, as --brief) and shows the chat view: \"You\" and \"Claude\" messages without tool calls; ctrl+o shows everything. \"transcript\" is the full view."),
+	"axScreenReader":                   applied("The TUI's linear (screen-reader) layout, from the managed, flag, user and daemon settings only."),
+
+	// Plugins and marketplaces.
+	"enabledPlugins":               stored(whyPlugins),
+	"prependPlugins":               stored(whyPlugins),
+	"appendPlugins":                stored(whyPlugins),
+	"extraKnownMarketplaces":       stored(whyPlugins),
+	"additionalMarketplaces":       stored(whyPlugins),
+	"strictKnownMarketplaces":      stored(whyPlugins),
+	"allowedMarketplaces":          stored(whyPlugins),
+	"blockedMarketplaces":          stored(whyPlugins),
+	"disableCommandPluginSources":  stored(whyPlugins),
+	"disableSideloadFlags":         stored(whyPlugins),
+	"pluginSuggestionMarketplaces": stored(whyPlugins),
+	"pluginConfigs":                stored(whyPlugins),
+	"pluginTrustMessage":           stored(whyPlugins),
+	"channelsEnabled":              stored(whyAccount),
+	"allowedChannelPlugins":        stored(whyAccount),
+
+	// Sign-in and organization.
+	"forceLoginMethod":                      stored(whyAccount),
+	"forceLoginGatewayUrl":                  stored(whyAccount),
+	"gatewayInternalNetworks":               stored(whyAccount),
+	"forceLoginOrgUUID":                     stored(whyAccount),
+	"allowNestedModelAccessUnderForceLogin": stored(whyAccount),
+	"allowedAdminConsoleOrgUUIDs":           stored(whyAccount),
+	"forceRemoteSettingsRefresh":            stored(whyAccount),
+
+	// Sandbox.
+	"sandbox": applied(whyDaemon + " The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored."),
+
+	// Compaction, memory, checkpoints.
+	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),
+	"precomputeCompactionEnabled": applied("From 80% of the effective window the summary is written in the background and used at the threshold (auto-compact on, configured window of at least 200000)."),
+	"precomputeArmTokens":         stored(whyHostOnly),
+	"autoCompactRaisedForLoad":    stored(whyHostOnly),
+	"autoCompactOfferAnswer":      stored(whyHostOnly),
+	"idleCompaction":              applied("An idle interactive session of at least 200000 tokens is compacted at 90% of a 1-hour prompt cache's lifetime; false turns it off. Claude Code's resume-from-summary path needs a claude.ai subscription and never fires with an API key."),
+	"switchModelsOnFlag":          stored(whyAccount),
+	"autoContinueAtUsageLimit":    stored(whyAccount),
+	"fileCheckpointingEnabled":    applied("false: no file pre-images, so rewind cannot restore files; a non-interactive session honours only the managed value."),
+	"todoFeatureEnabled":          applied("false: TodoWrite is not offered to the model."),
+	"autoMemoryEnabled":           applied("false at any scope withholds the memory tools and the memory system-prompt section."),
+	"autoMemoryDirectory":         applied("The auto-memory directory (~ expanded); ignored in project settings; relative and UNC paths are rejected."),
+	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),
+	"plansDirectory":              applied("Plan files go to this folder of the workspace; a value outside it (also through symlinks), with a backslash or naming a reserved folder logs Claude Code's error and keeps the default."),
+	"claudeMd":                    applied("The managed text loads as organization-managed instructions, after the managed instruction file and before the managed rules."),
+	"claudeMdExcludes":            applied("picomatch globs (dot, ! negation) on the absolute and resolved path skip user, project and local instruction files; managed files are never excluded."),
+
+	// Remote, updates, voice, auto mode.
+	"remote":                            stored(whyRemote),
+	"autoUpdatesChannel":                applied("sxh update and sxh install follow the channel (latest or stable); sxh publishes one release line, so both name the latest release."),
+	"minimumVersion":                    applied("sxh update skips a release below it."),
+	"requiredMinimumVersion":            applied("Managed: sxh refuses to start below it, except update, install and doctor."),
+	"requiredMaximumVersion":            applied("Managed: sxh update skips a release above it and sxh refuses to start above it."),
+	"downloadsMirrorUrl":                applied("Managed: an https URL that replaces the release site of sxh install and sxh update."),
+	"voice":                             stored(whyVoice),
+	"voiceEnabled":                      stored(whyVoice),
+	"skipDangerousModePermissionPrompt": applied("The TUI skips the bypassPermissions warning; in bypassPermissions mode the daemon approves the pending .mcp.json servers without asking (user and managed settings)."),
+	"disableAutoMode":                   applied("Same as permissions.disableAutoMode, which Claude Code reads as well."),
+	"skipAutoPermissionPrompt":          applied("The TUI leaves out the one-time auto-mode notice (managed, flag, user and daemon settings only)."),
+	"useAutoModeDuringPlan":             applied("false in any source stops plan mode from sending what it would ask about to the auto mode classifier."),
+	"autoMode":                          applied("The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; \"$defaults\" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only."),
+	"remoteTools":                       stored(whyRemote),
+	"sshConfigs":                        stored(whyRemote),
+	"sshHostCommands":                   stored(whyRemote),
+	"remoteControlAtStartup":            stored(whyRemote),
+	"remoteControl":                     stored(whyRemote),
+	"isolatePeerMachines":               stored(whyRemote),
+	"daemonColdStart":                   stored("Names Claude Code's own background daemon; sxh-daemon is started by its service or by the client."),
+	"crossSessionInbound":               stored(whyRemote),
+	"remoteMessageReceipts":             stored(whyRemote),
+	"autoUploadSessions":                stored(whyAccount),
+	"inputNeededNotifEnabled":           stored(whyAccount),
+	"agentPushNotifEnabled":             stored(whyAccount),
+	"disableDeepLinkRegistration":       stored("sxh registers no URL protocol handler."),
+
+	// sxh's own keys.
+	KeyDefaultProf: applied("Profile of new sessions whose client names none (user and managed settings)."),
+	KeyProviders:   applied(whyDaemon),
+	KeyDaemon:      applied(whyDaemon),
+}
+
+// applyStatus fills Status and Note of a key that was registered without
+// them, from the table: the key's own entry, else its nearest ancestor's.
+func applyStatus(k *Key) {
+	if k.Status != "" {
+		return
+	}
+	name := k.Name
+	for {
+		if st, ok := statusTable[name]; ok {
+			k.Status = st.status
+			if k.Note == "" {
+				k.Note = st.note
+			}
+			return
+		}
+		i := strings.LastIndexByte(name, '.')
+		if i < 0 {
+			break
+		}
+		name = name[:i]
+	}
+	k.Status = StatusStored
+	if k.Note == "" {
+		k.Note = whyUnlisted
+	}
+}

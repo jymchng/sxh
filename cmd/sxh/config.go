@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,57 +12,104 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/app"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
-// tuiConfig is ~/.sxh/tui.json (D21). Every field is
-// optional; flags override it. The app reads three more keys from the
-// same file itself (app.Options.ConfigDir): "verbose", "footerStatus" and
-// "statusLine" {type, command, padding, refreshInterval}; /config, /theme
-// and /statusline write the file, keeping keys they do not know.
+// tuiConfig is what the terminal client reads from its preferences at
+// start. They live where Claude Code keeps its own (internal/tui/prefs):
+// the user settings file (~/.sxh/settings.json, under Claude Code's key
+// names; the sxh-only ones in the "sxhTui" object), read through the
+// daemon, and the global state file (~/.sxh.json). Flags and the
+// environment override them. tui.json is no longer read.
 type tuiConfig struct {
-	Theme        string `json:"theme"`
-	Motion       string `json:"motion"`       // full | reduced | off
-	Clock        string `json:"clock"`        // 12h | 24h
-	SpinnerVerbs string `json:"spinnerVerbs"` // whimsical | plain
-	ScreenReader bool   `json:"screenReader"`
-	Autostart    *bool  `json:"autostart"`
-	Mouse        *bool  `json:"mouse"`
-	Title        *bool  `json:"title"`
-	Socket       string `json:"socket"`
-	// EditorMode is "vim" or "normal" (/vim writes it); editor_mode is
-	// accepted too.
-	EditorMode      string `json:"editorMode"`
-	EditorModeSnake string `json:"editor_mode"`
+	Theme        string
+	Motion       string // full | reduced | off
+	Clock24      bool
+	Clock        anim.TimeFormat
+	SpinnerVerbs string // whimsical | plain
+	ScreenReader bool
+	Mouse        *bool
+	Title        *bool
+	// EditorMode is "vim" or "normal" (/vim and /config write it).
+	EditorMode string
 	// VimInsertModeRemaps maps two-key INSERT sequences to keys, for
-	// example {"jj": "esc"}.
-	VimInsertModeRemaps map[string]string `json:"vimInsertModeRemaps"`
+	// example {"jj": "esc"} (Claude Code writes the target as "<Esc>").
+	VimInsertModeRemaps map[string]string
 	// ApprovalNotify alerts when a request waits for a decision: off
 	// (default, D14), bell, osc9 or osc777. ApprovalTitleBadge prefixes
 	// the window title with the number of waiting requests.
-	ApprovalNotify     string `json:"approvalNotify"`
-	ApprovalTitleBadge bool   `json:"approvalTitleBadge"`
+	ApprovalNotify     string
+	ApprovalTitleBadge bool
 
 	// Terminal integration (TUI-6).
-	TurnNotify         string `json:"turnNotify"`         // turn finished while unfocused: none (default) | bell | osc9 | osc777 | auto (D14)
-	Progress           *bool  `json:"progress"`           // OSC 9;4 while a turn runs (default on where supported)
-	CopyOnSelect       *bool  `json:"copyOnSelect"`       // copy a mouse selection on release (default on)
-	SyntaxHighlighting *bool  `json:"syntaxHighlighting"` // code highlighting (default on)
-	FocusView          bool   `json:"focusView"`          // /focus, persisted
-	HighContrast       bool   `json:"highContrast"`       // stronger dim text and rules
+	TurnNotify         string // preferredNotifChannel, as a term.NotifyChannel name
+	Progress           *bool  // terminalProgressBarEnabled (default on where supported)
+	CopyOnSelect       *bool  // copyOnSelect of ~/.sxh.json (default on)
+	SyntaxHighlighting *bool  // not syntaxHighlightingDisabled (default on)
+	FocusView          bool   // /focus, persisted
+	HighContrast       bool   // stronger dim text and rules
 	// SkipDangerousModePermissionPrompt: the bypassPermissions warning
-	// was accepted (Claude Code's settings key of the same name).
-	SkipDangerousModePermissionPrompt bool `json:"skipDangerousModePermissionPrompt"`
+	// was accepted (Claude Code's user settings key of the same name).
+	SkipDangerousModePermissionPrompt bool
+}
+
+// configFrom builds the start-up configuration from a preference
+// snapshot.
+func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
+	c := tuiConfig{
+		Theme:              strings.TrimSpace(v.String(prefs.Theme)),
+		Motion:             v.String(prefs.Motion),
+		Clock24:            app.Clock24(v.String(prefs.TimeFormat), getenv),
+		Clock:              app.ClockOf(v.String(prefs.TimeFormat), v.String(prefs.TimeZone), getenv),
+		SpinnerVerbs:       v.String(prefs.SpinnerVerbs),
+		ScreenReader:       v.Bool(prefs.ScreenReader, false),
+		EditorMode:         v.String(prefs.EditorMode),
+		ApprovalNotify:     v.String(prefs.ApprovalNotify),
+		ApprovalTitleBadge: v.Bool(prefs.ApprovalTitleBadge, false),
+		TurnNotify:         string(app.NotifyChannelOf(v.String(prefs.NotifChannel))),
+		FocusView:          v.Bool(prefs.FocusView, false),
+		HighContrast:       v.Bool(prefs.HighContrast, false),
+
+		SkipDangerousModePermissionPrompt: v.Bool(prefs.SkipDangerous, false),
+	}
+	// Claude Code's axScreenReader selects the linear layout, from the
+	// managed, flag, user and daemon (system) settings only: a project
+	// cannot turn it on.
+	for _, scope := range []string{"managed", "flag", "user", "system"} {
+		if raw, ok := v.In(prefs.AXScreenReader, scope); ok {
+			c.ScreenReader = c.ScreenReader || string(raw) == "true"
+			break
+		}
+	}
+	if c.Motion == "" && v.Bool(prefs.ReducedMotion, false) {
+		c.Motion = "reduced"
+	}
+	opt := func(p prefs.Pref) *bool {
+		if !v.IsSet(p) {
+			return nil
+		}
+		b := v.Bool(p, false)
+		return &b
+	}
+	c.Mouse, c.Title = opt(prefs.Mouse), opt(prefs.Title)
+	c.Progress, c.CopyOnSelect = opt(prefs.ProgressBar), opt(prefs.CopyOnSelect)
+	if v.IsSet(prefs.SyntaxOff) {
+		on := !v.Bool(prefs.SyntaxOff, false)
+		c.SyntaxHighlighting = &on
+	}
+	if raw, ok := v.Raw(prefs.VimRemaps); ok {
+		c.VimInsertModeRemaps = app.VimRemaps(raw)
+	}
+	return c
 }
 
 // editorMode is the configured composer editing mode ("vim" or "").
 func (c tuiConfig) editorMode() string {
-	m := c.EditorMode
-	if m == "" {
-		m = c.EditorModeSnake
-	}
-	if strings.EqualFold(strings.TrimSpace(m), "vim") {
+	if strings.EqualFold(strings.TrimSpace(c.EditorMode), "vim") {
 		return "vim"
 	}
 	return ""
@@ -73,37 +119,78 @@ func (c tuiConfig) editorMode() string {
 func (c tuiConfig) notify() app.NotifyOptions {
 	mode, err := app.ParseNotifyMode(c.ApprovalNotify)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh: warning: tui.json:", err)
+		fmt.Fprintln(os.Stderr, "sxh: warning: settings.json sxhTui.approvalNotify:", err)
 	}
 	return app.NotifyOptions{Mode: mode, TitleBadge: c.ApprovalTitleBadge}
 }
 
 // sxhConfigDir is sxh's user directory: ~/.sxh, or $SXH_CONFIG_DIR. It
-// holds what the terminal client keeps (tui.json, keybindings.json,
+// holds what the terminal client keeps (settings.json, keybindings.json,
 // themes/, history.jsonl, paste-cache/, tui/, debug/) beside the
 // daemon's files; see internal/sxhhome.
 func sxhConfigDir() string { return sxhhome.Dir() }
 
-// loadTUIConfig reads tui.json; a missing file is not an error. A broken
-// file is reported as a warning and ignored.
-func loadTUIConfig(path string) (tuiConfig, error) {
-	var c tuiConfig
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return c, nil
+// formerFileNotes are the notes about files of older sxh versions still
+// in place: a tui.json of sxh up to 0.1.28 in the user directory, and
+// the daemon's config.json (config.FormerConfigNote). Neither is read
+// nor converted; the notes say where the settings live now, as Claude
+// Code warns about files it no longer reads.
+func formerFileNotes(cfgDir, home string) []string {
+	var out []string
+	if cfgDir != "" {
+		p := filepath.Join(cfgDir, sxhhome.TUIFile)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			settings := term.HomeRel(filepath.Join(cfgDir, sxhhome.SettingsFile), home)
+			out = append(out, term.HomeRel(p, home)+" is not read any more: preferences are in "+settings+
+				` (theme, editorMode, verbose, ...; the sxh-only ones under "`+settingsKeyTUI+`") and `+
+				term.HomeRel(sxhhome.GlobalFile(), home)+" (copyOnSelect, copyFullResponse, ...). Set them again with /config, then delete the file.")
+		}
 	}
+	if note := config.FormerConfigNote(); note != "" {
+		out = append(out, note)
+	}
+	return out
+}
+
+// autostartPref reads sxhTui.autostart from the user settings file. It
+// is the one preference needed before a daemon answers (it says whether
+// sxh may start one), so the file is read here, not through the daemon.
+// A missing or broken file means the default: true.
+func autostartPref(cfgDir string) bool {
+	if cfgDir == "" {
+		return true
+	}
+	raw, err := os.ReadFile(filepath.Join(cfgDir, sxhhome.SettingsFile))
 	if err != nil {
-		return c, err
+		return true
 	}
-	if err := json.Unmarshal(raw, &c); err != nil {
-		return tuiConfig{}, fmt.Errorf("%s: %w", path, err)
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(raw, &doc) != nil {
+		return true
 	}
-	return c, nil
+	var tui struct {
+		Autostart *bool `json:"autostart"`
+	}
+	if json.Unmarshal(doc[settingsKeyTUI], &tui) != nil || tui.Autostart == nil {
+		return true
+	}
+	return *tui.Autostart
+}
+
+// prefStore is the preference store of this client: the daemon for the
+// settings files, ~/.sxh.json for the global ones. Under "go test" only
+// an explicit SXH_CONFIG_DIR is used, never the developer's own file.
+func prefStore(link prefs.Caller, workspace string) *prefs.Store {
+	s := &prefs.Store{Link: link, Workspace: workspace}
+	if !testing.Testing() || sxhhome.Overridden() {
+		s.Home = sxhhome.Default()
+	}
+	return s
 }
 
 // daemonPaths resolves the socket and data dir the way sxh and sxh-daemon do:
-// defaults, then the daemon config file (--config, SXH_CONFIG or the
-// default file: config.ResolvePath), then SXH_* environment, then
+// defaults, then the settings files (the user file, --daemon-settings or
+// SXH_DAEMON_SETTINGS, managed: config.RuntimeSources), then SXH_* environment, then
 // --socket. Without a configured socket path it is the one
 // internal/runtimedir decides for the data dir (sxh passes it as -socket
 // when it autostarts the daemon).
@@ -134,6 +221,9 @@ func daemonPaths(cfgPath, socketFlag string) (socket, dataDir string, err error)
 	runtimedir.ForClient(cfg)
 	return cfg.Socket.Path, cfg.DataDir, err
 }
+
+// settingsKeyTUI is the object of sxh-only client preferences.
+const settingsKeyTUI = "sxhTui"
 
 func expandHome(p string) string {
 	if strings.HasPrefix(p, "~/") {

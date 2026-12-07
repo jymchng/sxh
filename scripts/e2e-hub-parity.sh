@@ -117,10 +117,10 @@ fail=0
 cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
 	tmux -S "$CSOCK" kill-server 2>/dev/null || true
-	[ -n "${BIN:-}" ] && SXH_CONFIG="$W/config.json" SXH_TEST_API_KEY=x "$BIN/sxh" daemon stop >/dev/null 2>&1 || true
-	# `sxh daemon stop` may not reach a daemon started with -config (no pid
-	# file), so also stop it by its private config path.
-	pkill -f -- "$W/config.json" 2>/dev/null || true
+	[ -n "${BIN:-}" ] && SXH_DAEMON_SETTINGS="$W/daemon-settings.json" SXH_TEST_API_KEY=x "$BIN/sxh" daemon stop >/dev/null 2>&1 || true
+	# `sxh daemon stop` may not reach a daemon started with -settings (no pid
+	# file), so also stop it by its private settings path.
+	pkill -f -- "$W/daemon-settings.json" 2>/dev/null || true
 	if [ -d "$W/cc-config" ]; then
 		for id in $(cc_env claude agents --json --all 2>/dev/null | python3 -c 'import json,sys; [print(j["id"]) for j in json.load(sys.stdin)]' 2>/dev/null); do
 			cc_env claude rm "$id" >/dev/null 2>&1 || true
@@ -163,9 +163,9 @@ wait_for() {
 }
 
 # sessions: every session in sxh-daemon (hub holders included).
-sessions() { SXH_CONFIG="$W/config.json" SXH_TEST_API_KEY=x "$BIN/sxh" session list --all 2>/dev/null; }
+sessions() { SXH_DAEMON_SETTINGS="$W/daemon-settings.json" SXH_TEST_API_KEY=x "$BIN/sxh" session list --all 2>/dev/null; }
 # listed: what `sxh session list` prints.
-listed() { SXH_CONFIG="$W/config.json" SXH_TEST_API_KEY=x "$BIN/sxh" session list 2>/dev/null; }
+listed() { SXH_DAEMON_SETTINGS="$W/daemon-settings.json" SXH_TEST_API_KEY=x "$BIN/sxh" session list 2>/dev/null; }
 
 command -v tmux >/dev/null || { echo "tmux is required" >&2; exit 2; }
 curl -sf -m 5 "$GATEWAY/models" -H 'Authorization: Bearer x' >/dev/null ||
@@ -181,11 +181,12 @@ else
 fi
 
 mkdir -p "$W/ws" "$W/state"
-cat >"$W/config.json" <<JSON
-{"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
- "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},"workspace":{"require_trust":false},
- "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
- "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
+cat >"$W/daemon-settings.json" <<JSON
+{"daemon":{"dataDir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allowBypass":true},"workspace":{"requireTrust":false}},
+ "model":"local/$MODEL",
+ "providers":{"local":{"type":"openai",
+ "baseUrl":"$GATEWAY","apiKeyEnv":"SXH_TEST_API_KEY","timeout":"90s"}}}
 JSON
 
 TASK='reply with the single word pong and nothing else'
@@ -193,7 +194,7 @@ NEW=hub-renamed-ctrl-r
 
 say "sxh agents: dispatch a task"
 tmux -S "$SOCK" new-session -d -x 120 -y 36 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws agents"
+	"SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws agents"
 wait_for "$SOCK" 'for shortcuts' 30 || { screen "$SOCK"; echo "sxh agents did not start" >&2; exit 1; }
 # Claude Code's agents view has no session of its own: a fresh start lists
 # nothing. The session that holds the hub is marked and not a row.
@@ -708,7 +709,7 @@ say "sxh: the hub opened from a session"
 tmux -S "$SOCK" kill-server 2>/dev/null || true
 sleep 0.5
 tmux -S "$SOCK" new-session -d -x 120 -y 36 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws; echo exit=\$?; sleep 30"
+	"SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws; echo exit=\$?; sleep 30"
 wait_for "$SOCK" '← for agents|\? for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
 sleep 1
 FROM_N=$(sessions | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))')

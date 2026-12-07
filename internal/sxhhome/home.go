@@ -7,8 +7,7 @@
 // knows one finds its way in the other.
 //
 //	~/.sxh/                        $SXH_CONFIG_DIR replaces it
-//	  settings.json                user settings
-//	  config.json                  daemon configuration
+//	  settings.json                user settings (sessions and the daemon)
 //	  tui.json keybindings.json    terminal client preferences
 //	  themes/ profiles/            terminal themes, settings profiles
 //	  agents/ commands/ skills/    user extensions
@@ -59,7 +58,9 @@ const (
 	DirName    = ".sxh"
 	GlobalName = ".sxh.json"
 
-	SettingsFile    = "settings.json"
+	SettingsFile = "settings.json"
+	// ConfigFile is the daemon configuration of sxh up to 0.1.27. It is
+	// no longer read; the name stays so that tools keep off the file.
 	ConfigFile      = "config.json"
 	TUIFile         = "tui.json"
 	KeybindingsFile = "keybindings.json"

@@ -1,9 +1,9 @@
 package application
 
 import (
-	"cmp"
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/actor/message"
@@ -35,6 +35,70 @@ func (s *Services) hooks() *agent.Hooks {
 	return s.ext.hooks
 }
 
+// ModelSelection is the provider and model a session's next model call
+// uses: the session's own configuration, then the "model" of its
+// settings files, then the provider's default model. The settings'
+// "model" may name a provider ("provider/model", or a model only one
+// provider lists): it selects that provider for a session that
+// configured none.
+func (s *Services) ModelSelection(sess *session.Session) (provider, model string) {
+	provider = sess.Config[ConfigProvider]
+	model = sess.Config[ConfigModel]
+	if model == "" {
+		if ref := s.settingsDefault(sess, ConfigModel); ref != "" {
+			p, m := s.resolveModelRef(context.Background(), provider, ref)
+			if !s.settingsModelAllowed(sess, m, false) {
+				// availableModels or deniedModels refuse it: the
+				// provider's default model applies.
+				p, m = "", ""
+			}
+			switch {
+			case p == "" && m == "":
+			case provider == "":
+				provider, model = p, m
+			case p == provider:
+				model = m
+			}
+			// A settings model of another provider than the one the
+			// session chose does not apply: that provider's default does.
+		}
+	}
+	if provider == "" {
+		provider = s.provReg.DefaultName()
+	}
+	if model == "" {
+		model = s.providerModel(provider)
+	}
+	return provider, model
+}
+
+// ModelRefResolver finds the provider and model a reference names
+// ("provider/model", an alias, a model id), trying current first (""
+// = the default provider).
+type ModelRefResolver func(ctx context.Context, current, ref string) (provider, model string)
+
+// SetModelRefResolver installs the resolver (the models area's
+// catalog). Without one a reference is a model name of the current
+// provider.
+func (s *Services) SetModelRefResolver(r ModelRefResolver) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.modelRef = r
+}
+
+func (s *Services) resolveModelRef(ctx context.Context, current, ref string) (provider, model string) {
+	s.ext.mu.RLock()
+	r := s.ext.modelRef
+	s.ext.mu.RUnlock()
+	if r == nil {
+		if current == "" {
+			current = s.provReg.DefaultName()
+		}
+		return current, ref
+	}
+	return r(ctx, current, ref)
+}
+
 // modelSettings resolves the provider, model, system prompt and effort a
 // session's next model call uses.
 func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, error) {
@@ -48,24 +112,24 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 
 // modelSettingsNoCache is modelSettings without the prompt cache use.
 func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSettings, error) {
-	provName := sess.Config[ConfigProvider]
-	if provName == "" {
-		provName = s.provReg.DefaultName()
-	}
+	// The main-thread agent (setting "agent", agents_main.go) brings its
+	// model, effort and a system prompt that replaces the base one.
+	sess, agentPrompt := s.withMainAgent(sess)
+	provName, model := s.ModelSelection(sess)
 	prov, err := s.provReg.Get(provName)
 	if err != nil {
 		return agent.ModelSettings{}, err
 	}
-	model := sess.Config[ConfigModel]
-	if model == "" {
-		model = s.settingsDefault(sess, ConfigModel) // settings files: "model"
-	}
-	if model == "" {
-		model = s.providerModel(provName)
+	system, replace := sess.Config[ConfigSystemPrompt], sess.Config[ConfigSystemPromptReplace] == "true"
+	if agentPrompt != "" {
+		system, replace = agentPrompt, true
 	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: sess.Config[ConfigSystemPrompt], Effort: cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)), // settings files: "effortLevel"
+		System: s.systemWithLanguage(sess, system), SystemReplace: replace,
+		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
+		Betas: splitList(sess.Config[ConfigBetas]), ThinkingDisplay: sess.Config[ConfigThinkingDisplay],
+		ExcludeDynamic: sess.Config[ConfigExcludeDynamic] == "true",
 	}, nil
 }
 
@@ -217,11 +281,48 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		return nil, nil, err
 	}
 	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
-	builtin.SetSessionFiles(reg, s.sessionFile)   // Read of background logs and saved output
+	if n := s.bashOutputLimit(sess.ID); n > 0 {
+		// bashOutputMaxChars of the session's settings wins over the
+		// daemon's tools.shell_output_limit.
+		builtin.ConfigureShell(reg, func(c *builtin.ShellConfig) { c.OutputLimit = n })
+	}
+	builtin.SetSessionFiles(reg, s.sessionFile) // Read of background logs and saved output
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
 	executor.Emit = func(sessionID, eventType string, payload map[string]any) {
 		s.events.Ephemeral(context.Background(), sessionID, eventType, payload)
 	}
 	return reg, executor, nil
+}
+
+// subagentAppend is the text Claude Code's --append-subagent-system-prompt
+// adds to a subagent's system prompt: the nearest ancestor's
+// subagent_append_system_prompt, for subagents at any depth.
+func (s *Services) subagentAppend(sess *session.Session) string {
+	if sess == nil || sess.Kind != session.KindSubagent {
+		return ""
+	}
+	id := sess.ParentSessionID
+	for depth := 0; id != "" && depth < 16; depth++ {
+		parent, err := s.repos.Sessions.GetTx(context.Background(), s.db.SQL(), id)
+		if err != nil {
+			return ""
+		}
+		if v := parent.Config[ConfigSubagentAppendSystemPrompt]; v != "" {
+			return v
+		}
+		id = parent.ParentSessionID
+	}
+	return ""
+}
+
+// joinAppend joins the texts appended to a system prompt.
+func joinAppend(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if strings.TrimSpace(p) != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, "\n\n")
 }

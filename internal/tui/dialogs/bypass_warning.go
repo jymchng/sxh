@@ -29,7 +29,7 @@ import (
 //	Enter to confirm · Esc to cancel
 //
 // "No, exit" has the focus and ends the program with status 1; Esc ends
-// it with status 0; accepting is remembered (tui.json
+// it with status 0; accepting is remembered (the user setting
 // skipDangerousModePermissionPrompt, Claude Code's settings key).
 type BypassWarning struct {
 	sel  *Select

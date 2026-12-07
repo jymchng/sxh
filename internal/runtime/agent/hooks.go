@@ -24,8 +24,25 @@ type ModelSettings struct {
 	// System is the session/user part of the system prompt; the loop
 	// still appends its base instructions and ContextBuilder sections.
 	System string
+	// SystemReplace makes System the whole base of the system prompt:
+	// the loop's own base instructions are left out (Claude Code's
+	// --system-prompt). The ContextBuilder sections still follow.
+	SystemReplace bool
+	// SystemAppend is added at the end of the system prompt, after the
+	// ContextBuilder sections (Claude Code's --append-system-prompt).
+	SystemAppend string
 	// Effort is sent as providers.Request.Effort.
 	Effort string
+	// Betas is sent as providers.Request.Betas, ThinkingDisplay as
+	// providers.Request.ThinkingDisplay.
+	Betas           []string
+	ThinkingDisplay string
+	// ExcludeDynamic moves the per-user and per-machine sections (the
+	// sections marked DynamicSection: instruction files, auto memory)
+	// from the system prompt into the first user message, so the system
+	// prompt is the same for every user and folder (Claude Code's --exclude-dynamic-system-prompt-sections).
+	// It has no effect with SystemReplace.
+	ExcludeDynamic bool
 	// Cache is the prompt cache use of the call (providers.PromptCache);
 	// the zero value places no breakpoint.
 	Cache providers.PromptCache
@@ -223,6 +240,11 @@ type Hooks struct {
 	// OnTurnEnd runs once when Run returns, on every path. Its context is
 	// not cancelled even when the turn was.
 	OnTurnEnd []func(ctx context.Context, end TurnEnd)
+	// BeforeFinish runs when a response has no tool call, before the
+	// turn completes. A non-empty text keeps the turn going: it is
+	// stored as a context item (source "reminder") and sent to the model
+	// as the next user message. The first non-empty text wins.
+	BeforeFinish []func(ctx context.Context, info TurnInfo) string
 	// ToolFilters narrow the offered tool set each iteration.
 	ToolFilters []ToolFilter
 	// FinalToolFilters run after every ToolFilter, on the set the model
@@ -270,6 +292,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.BeforeToolCall = append(out.BeforeToolCall, x.BeforeToolCall...)
 		out.AfterToolCall = append(out.AfterToolCall, x.AfterToolCall...)
 		out.OnTurnEnd = append(out.OnTurnEnd, x.OnTurnEnd...)
+		out.BeforeFinish = append(out.BeforeFinish, x.BeforeFinish...)
 		out.ToolFilters = append(out.ToolFilters, x.ToolFilters...)
 		out.FinalToolFilters = append(out.FinalToolFilters, x.FinalToolFilters...)
 		out.UnavailableFuncs = append(out.UnavailableFuncs, x.UnavailableFuncs...)
@@ -502,4 +525,17 @@ func (h *Hooks) turnEnd(ctx context.Context, end TurnEnd) {
 			f(ctx, end)
 		}
 	}
+}
+
+// beforeFinish returns the first BeforeFinish text ("" = finish).
+func (h *Hooks) beforeFinish(ctx context.Context, info TurnInfo) string {
+	if h == nil {
+		return ""
+	}
+	for _, f := range h.BeforeFinish {
+		if t := f(ctx, info); t != "" {
+			return t
+		}
+	}
+	return ""
 }

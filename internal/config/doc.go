@@ -25,8 +25,9 @@
 //     ~/.sxh ($SXH_CONFIG_DIR), HTTP is enabled on 127.0.0.1:7600, and the
 //     deterministic "fake" provider is the default provider.
 //   - [Load] builds the final configuration, and [Config.Validate] checks it.
-//   - [LoadRuntime] is what the sxh binaries use: it finds the file with
-//     [ResolvePath] (flag, SXH_CONFIG, ~/.sxh/config.json),
+//   - [LoadRuntime] is what the sxh binaries use: it reads the settings
+//     files ([RuntimeSources]: ~/.sxh/settings.json, the flag settings,
+//     the managed settings),
 //     does not build in the fake provider, detects a provider from
 //     ANTHROPIC_API_KEY or OPENAI_API_KEY when none is configured, and
 //     otherwise installs the "unconfigured" placeholder

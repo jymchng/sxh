@@ -22,7 +22,9 @@ Conventions used below:
 
 | Feature | Covers |
 |---|---|
+| `session_background` | session config key `background` and the `worktree.bgIsolation` guard |
 | `workspace_files` | `workspace.files` |
+| `workspace_files_ignored` | `workspace.files` accepts `respect_gitignore` |
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `add_dir_check` | `session.add_dir {check: true}` |
@@ -85,6 +87,7 @@ Params:
 | `limit` | int | page size, default 200, at most 1000 |
 | `include_dirs` | bool | also return the directories that contain listed files |
 | `cursor` | string | `next_cursor` of the previous page |
+| `respect_gitignore` | bool | default true; false also lists the untracked files `.gitignore` excludes (Claude Code's `respectGitignore`; feature `workspace_files_ignored`) |
 
 Result:
 
@@ -326,6 +329,36 @@ move the **session**:
   commit it was entered at, unless `discard_changes` is true, and always
   for a worktree entered with `path`. Outside a worktree session the tool
   is a no-op.
+
+**Worktree settings** (Claude Code 2.1.337's `worktree` object, read from
+the session's merged settings; for `session.create_worktree` from the
+source folder's):
+
+- `worktree.baseRef` (`fresh` | `head`) is where the new branch of
+  `EnterWorktree`, agent isolation (`Agent {isolation: "worktree"}`) and
+  `session.create_worktree` starts; it overrides the daemon config
+  `worktree.base_ref`. `fresh` (the default) is `origin/<default branch>`,
+  fetched when older than a day, falling back to HEAD without an origin.
+- `worktree.sparsePaths` checks out only those directories (git
+  sparse-checkout, cone mode, `extensions.worktreeConfig` set on the
+  repository); a failure removes the new worktree and reports "Failed to
+  configure sparse-checkout: ..." or "Failed to checkout sparse worktree:
+  ...".
+- `worktree.symlinkDirectories` links each named directory of the main
+  repository into the new worktree (for example `node_modules`). A name
+  that is absolute or climbs out, a source missing from the repository, or
+  a destination that already exists or sits under a link is skipped.
+- `worktree.bgIsolation` (`worktree` | `none`): in a background session
+  (session config key `background: "true"`, which `sxh --bg` sets with
+  `session.configure`) and in its subagents, a file tool that writes (Write,
+  Edit) is refused while its path is in the repository's shared checkout,
+  with Claude Code's text ("This background session hasn't isolated its
+  changes yet. Call EnterWorktree first ..."; for a subagent "This
+  subagent's parent bg session hasn't isolated yet ..."). A path in a linked
+  worktree or outside the repository is accepted. `none` turns the guard
+  off; `worktree` is the default.
+- `worktree.location` is read only by Claude Code Desktop for SSH sessions;
+  the CLI does not read it, and neither does sxh.
 
 The active worktree session is kept in the session config key
 `worktree.session` (`{original_path, original_cwd?, worktree_path, branch,
@@ -749,8 +782,12 @@ sxh's own files take the slots Claude Code keeps for extra names:
 
 1. The managed file `/etc/sxh/instructions.md` (config
    `instructions.managed_file`), written by the administrator of the
-   machine, then the rules in `rules/` next to it (`/etc/sxh/rules`) that
-   have no `paths:` frontmatter. They cannot be excluded.
+   machine; then the managed settings' `claudeMd` text (settings key
+   honoured only from managed settings), listed with the pseudo-path
+   `<managed-settings>` and the source "organization-managed policy
+   instructions", as in Claude Code 2.1.337; then the rules in `rules/`
+   next to the managed file (`/etc/sxh/rules`) that have no `paths:`
+   frontmatter. They cannot be excluded.
 2. User files in `~/.sxh` (`$SXH_CONFIG_DIR` when that is set):
    `instructions.md`, `AGENTS.md`, then the rules in `rules/` that have no
    `paths:` frontmatter. When the daemon config sets
@@ -834,6 +871,15 @@ matched against the absolute path of every file, imports included. A
 matching file is not loaded and is reported as `excluded`. The managed file
 cannot be excluded.
 
+The settings key `claudeMdExcludes` (Claude Code's) does the same with
+Claude Code's syntax: picomatch globs with dotfiles matched, or absolute
+paths, matched against the whole absolute path (`*` stays in one segment,
+`**` spans segments, `{a,b}` alternates, a leading `!` negates; a bare
+`CLAUDE.md` matches nothing). An absolute pattern also matches through a
+symbolic link in its literal prefix. It applies to user, project, local,
+rule and nested files; an excluded file's imports are not loaded either.
+Managed files and the managed `claudeMd` text are never excluded.
+
 ### `instructions.list`
 
 Role: observer. Params: `{session_id}`.
@@ -906,6 +952,11 @@ line of at most 1000 bytes; ids are unique; at most 100 items. A missing
 `content`. A list that breaks a rule is rejected as a whole with an error
 result and the stored list does not change. The tool needs no approval and
 is available in plan mode: it changes session state only.
+
+The settings key `todoFeatureEnabled` (Claude Code's "Enable the todo / task
+tracking panel") set to `false` turns the feature off for the session: the
+model is not offered `TodoWrite`, so no new list is
+kept. `session.todos` still returns the last stored list.
 
 Each accepted call persists an item of type `todo_list` with content
 `{todos: […]}` and, in the same transaction, the durable events

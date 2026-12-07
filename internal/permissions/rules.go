@@ -61,6 +61,11 @@ type PolicyRule struct {
 	Text  string
 	Scope string
 	File  string
+	// NotInEffect marks a rule listed but ignored: under
+	// allowManagedPermissionRulesOnly, a rule of a settings file other
+	// than the managed one, and an allow rule given by a grant or the
+	// daemon configuration (managedonly.go). It never matches.
+	NotInEffect bool
 }
 
 // ValidateRule checks the patterns and the effect of a rule.
@@ -222,6 +227,20 @@ type Query struct {
 	BlockOutsideReads    bool
 	BlockSource          string
 	OutsideReadsAnswered bool
+	// BlockOutsideWrites: the file tools refuse writes outside the
+	// working directories and to settings files
+	// (permissions.blockWritesOutsideWorkingDirectories); Session holds
+	// the session's own files it lets through and the settings files
+	// (outside_writes.go).
+	BlockOutsideWrites bool
+	Session            SessionPaths
+	// DenyInsteadOfPrompting: a call that would prompt is denied at once
+	// (permissions.denyInsteadOfPrompting, noprompt.go).
+	DenyInsteadOfPrompting bool
+	// ManagedRulesOnly: only managed settings add allow rules
+	// (allowManagedPermissionRulesOnly): no "don't ask again" option is
+	// offered (managedonly.go).
+	ManagedRulesOnly bool
 }
 
 // RuleSet holds the rule layers consulted for a query.
@@ -316,6 +335,9 @@ func matchCommand(pattern, cmd string) bool {
 // unreadable or redirected to a file; an ask or deny rule applies as soon
 // as the whole command or any part of it matches.
 func ruleMatches(r PolicyRule, q Query) bool {
+	if r.NotInEffect {
+		return false
+	}
 	if ok, err := path.Match(r.ToolPattern, q.Tool); err != nil || !ok {
 		return false
 	}
@@ -555,6 +577,15 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 	}
 
+	// The write block: the file tools refuse a write outside the working
+	// directories, or to a settings file, in every mode; no allow rule
+	// lifts it (outside_writes.go).
+	if q.BlockOutsideWrites {
+		if why := blockedWriteReason(q); why != "" {
+			return set(Deny, SourceSettings, "", why)
+		}
+	}
+
 	// Plan mode: the plan file is the one file the model writes.
 	if planFileCall(q) {
 		return set(Allow, SourceMode, "", "plan file")
@@ -781,8 +812,10 @@ const (
 // high-risk command, can only be approved once.
 func GrantOptions(q Query) []GrantOption {
 	out := []GrantOption{{Scope: ScopeOnce, Label: "Yes"}}
-	if q.Tool == EnterPlanModeTool {
-		return out // asked every time (Evaluate)
+	if q.Tool == EnterPlanModeTool || q.ManagedRulesOnly {
+		// EnterPlanMode is asked every time (Evaluate); under
+		// allowManagedPermissionRulesOnly no answer adds a rule.
+		return out
 	}
 	floor := floorOf(q)
 	if floor != "" || riskOf(q, floor) == RiskHigh {

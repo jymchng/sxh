@@ -74,6 +74,7 @@ func newLiveFixture(t *testing.T) *liveFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	delete(caps.Features, gateSidePurpose) // the fake provider's replies are scripted
 	info, err := link.CreateSession(ctx, "tui2", ws, "tui2-k1")
 	if err != nil {
 		t.Fatal(err)

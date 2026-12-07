@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/settings/prefstest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,6 +52,9 @@ type fixture struct {
 	link  *daemonlink.FakeLink
 	m     *Model
 	clock *anim.FakeClock
+	// prefs is the settings side of the daemon when the fixture has a
+	// preference store (cfgFixture).
+	prefs *prefstest.Daemon
 }
 
 func newFixture(t *testing.T, role daemonlink.Role) *fixture {

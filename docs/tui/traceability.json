@@ -743,7 +743,7 @@
   },
   "CMD-33": {
     "impl": "internal/tui (TUI-4): app/cmd_statusline.go",
-    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code\u2019s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code’s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
     "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
   },
@@ -2690,18 +2690,6 @@
     "status": "done",
     "tests": "TestWrapGraphemes, TestWrapCJKAndEmoji, TestFitPrefixMatchesWidth, TestHugeLineRendersFast, TestAlignTabColumns, TestSanitizeTabStopsUseDisplayWidth, TestRenderersRespectWidth"
   },
-  "BG-29": {
-    "status": "done",
-    "impl": "daemon: task notifications taken at tool rounds and batched at queue drain (internal/application/midturn.go isTaskNotice/midTurnFoldable/foldedItem, actors.go startTurnWith/drainQueue), unwrapped in rebuilt history (internal/runtime/agent/history.go), exactly-once delivery with idempotent retries and held-notice fallback (internal/application/procs.go deliverNotice, used by procs and the agents module), exits during shutdown held (internal/procs/manager.go notifyExit), resultUnread knows a notice taken into the calling turn (messaging.go noticeTakenBy); feature notice_mid_turn; TUI: Esc restores only the user's own prompt (app/cmd_interrupt_restore.go), state.Session.ItemOrigin/ItemFromUser keep folded notices out of the prompt history and the linear `you:` lines; a shell call moved to the background (Ctrl+B, auto-background) whose command ends before the call returns returns its whole result and sends no exit notice, else the exit notice reports it: exactly one report (internal/procs/foreground.go fgState.reported, manager.go finish)",
-    "tests": "internal/runtime/agent: TestTaskNotificationFrame; internal/procs: TestExitNotificationIsClaudeCodeXML; internal/server: TestBGExitNoticeTakenAtTheNextToolRound, TestBGSeveralNoticesQueuedRunAsOneTurn, TestBGNoticeSurvivesACancelledTurn, TestBGNoticeHeldWhileThePausedSessionCannotTakeIt; internal/procs: TestExitWhileClosingIsHeld; internal/agents: TestParentPollingIsRefusedAndNoticeIsSingle, TestChildrenTarget; internal/tui/app: TestInterruptedNoticeTurnRestoresNothing, TestFoldedNoticeIsNotInPromptHistory; internal/procs: TestPromotedRunThatEndsBeforeTheCallReturnsIsReportedOnce, TestPromotedRunReportedByOneExitNotice, TestPromoteForegroundToBackground; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart and TestShellDescriptionInApprovalAndBackgroundNotice no longer race the mid-turn notice (-count=20); internal/tui/app: TestLiveQueuedSubagentNoticeIsHidden (the child now finishes once the parent streams its last step, so its notice queues instead of being taken at the tool round)",
-    "notes": "Root causes (owner report 2026-12-04): Esc on a notification turn restored the notice text into the composer (COMP-32 did not check the source); Enter then sent it as a user prompt (`❯ Background command … ⎿ Queued`), and Esc presses meant to clear that text interrupted the following notification turns (`Interrupted · What should the agent do instead?`). Daemon drop paths closed: a 30 s caller deadline on the enqueue ask (a slow turn-start hook lost the notice), paused sessions and shutdown races. A daemon restart still starts no turn: lost work is a held notice (BG-09). Moved foreground shell (2026-12-04): RunForeground's select could see the promotion and the exit together and return the completed result while the exit notice was also sent (and the output captured stopped at the promotion); now the call and the notice claim the report under the process lock, preferring the call's result as Claude Code does."
-  },
-  "HUB-22": {
-    "impl": "internal/tui/hub: Ctrl+R (and Alt+R) turns the selected row's name cell into the editor (renameField: name-column wide, selection colour, inverse caret, `…` where it scrolls), footer `enter to save · esc to cancel`, Enter saves via session.update with no notice (empty or unchanged: nothing), a stale poll cannot restore the old name, failure restores it with `Couldn't rename: …`; nothing on a header or a starting row; `/rename <name>` in the peek reply | 2026-12-05 (owner capture): the field starts from the session's own name only (Claude Code prefills state.name and leaves an unnamed session's field empty): sxh-daemon records metadata name_source \"user\" when session.update sets a name and session.overview entries carry it (feature session_name_source, internal/application/actors.go, internal/agents/overview.go); the hub (Options.NameSource, renamePrefill) starts empty for a name given at creation; typing that name again saves it as the user's; `sxh --name` marks its name as the user's",
-    "notes": "Owner report 2026-12-04 (claude agents Ctrl+R), 2026-12-05 (empty field in Claude Code). Study: docs/cc-parity/agents-hub-parity.md.",
-    "status": "done",
-    "tests": "internal/tui/hub: TestRenameField, TestHubRenameInPlace, TestHubRenameHeaderNoop, TestHubRenamePendingAndFailure, TestHubPeekSlashRename, TestHubNameColumnWidth, TestHubRenameStartsEmptyForADerivedName; internal/agents: TestOverviewNameSource; tests/tui: TestHubRenameCtrlR; scripts/e2e-hub-parity.sh"
-  },
   "NET-01": {
     "status": "done",
     "impl": "internal/netx/settings.go: proxy order https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY, then network.proxy; NO_PROXY/no_proxy joined",
@@ -3084,31 +3072,31 @@
     "status": "done",
     "impl": "internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers)",
     "tests": "go test ./internal/tools/builtin -run 'TestWorktree|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
   },
   "TOOL-51": {
     "status": "done",
     "impl": "internal/application/worktree_session.go",
     "tests": "go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
   },
   "TOOL-52": {
     "status": "done",
     "impl": "internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md",
     "tests": "go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession|TestEnterExistingWorktreeByPath'; go test ./internal/permissions",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
   },
   "TOOL-53": {
     "status": "done",
     "impl": "internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go",
     "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. Agent-definition frontmatter isolation is still reported as unsupported."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported."
   },
   "TOOL-54": {
     "status": "done",
     "impl": "internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go",
     "tests": "go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
   },
   "TOOL-60": {
     "status": "done",
@@ -3144,7 +3132,7 @@
     "status": "done",
     "impl": "internal/application/worktree_session.go (runningTaskIn)",
     "tests": "go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns",
-    "notes": "docs/cc-parity/tool-audit.md \u00a72.13a."
+    "notes": "docs/cc-parity/tool-audit.md §2.13a."
   },
   "TOOL-73": {
     "status": "done",
@@ -3469,5 +3457,757 @@
     "notes": "Owner 2026-12-07. Bundle oxe, tUo, X_/Rv. docs/cc-parity/prompt-caching.md.",
     "status": "done",
     "tests": "internal/runtime/agent: TestNoticesAsMidConversationSystemMessages; internal/application: TestNoticeTexts; internal/providers: TestAcceptsMidConversationSystem, TestSystemAsReminders; internal/providers/openai: TestMidConversationSystemAsReminder; internal/providers/anthropic: TestPromptCacheGoldens/main_turn, tool_loop, next_prompt, notice_after_compaction, older_model, experimental_betas_disabled_first_request; internal/history: TestL3PromptCacheConversation; internal/extensions/module: TestBuiltinDeferral, TestMCPToolSearch"
+  },
+  "CONF-01": {
+    "impl": "internal/config/settingsfile.go (RuntimeSources, applySources, UserSettingsPath, ManagedSettingsPath, ManagedDropIns, FlagSettings), discovery.go (LoadRuntime, ResolvePath, DefaultPath); cmd/sxh-daemon/main.go (-settings); cmd/sxh/tui.go, dispatch.go (--daemon-settings); internal/cli/main.go (daemon start --settings); internal/tui/daemonlink/autostart.go",
+    "status": "done",
+    "tests": "internal/config: TestSettingsPrecedenceAndMerge, TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile; internal/cli: TestDaemonStartForwardsSettingsAndSocket; cmd/sxh: TestDaemonStopStopsTheConfiguredDaemonOnly; tests/tui: TestDaemonStartHonoursDaemonSettings"
+  },
+  "CONF-02": {
+    "impl": "internal/config/jsonmerge.go (MergeJSON)",
+    "status": "done",
+    "tests": "internal/config: TestMergeJSON, TestSettingsPrecedenceAndMerge"
+  },
+  "CONF-03": {
+    "impl": "internal/config/settingsfile.go (applyDocument, applySystemDocument), rekey.go (CamelKey, rekey, decodeInto), sandboxsettings.go; internal/application/settings.go (system layer from cfg.SystemSettings); docs/daemon-settings.md",
+    "status": "done",
+    "tests": "internal/config: TestSettingsFileProviders, TestCamelKey, TestSettingsPrecedenceAndMerge; internal/usage: TestDaemonFlagSettingsAreTheSystemLayer"
+  },
+  "CONF-04": {
+    "impl": "internal/config/rekey.go (suggestion), settingsfile.go (readSource, describeJSONError, applySources probe)",
+    "status": "done",
+    "tests": "internal/config: TestSettingsErrorsNameFileAndKey"
+  },
+  "CONF-05": {
+    "impl": "internal/config/formerkeys.go (checkFormerKeys, FormerFlagMessage), settingsfile.go (RuntimeSources: SXH_CONFIG refused; FormerConfigNote); internal/application/daemon.go (warning); cmd/sxh-daemon/main.go, cmd/sxh/tui.go, internal/cli/main.go (--config refused); docs/configuration.md (Coming from config.json)",
+    "status": "done",
+    "tests": "internal/config: TestFormerConfigKeysRefused, TestResolvePathOrder; internal/cli: TestDaemonStartForwardsSettingsAndSocket"
+  },
+  "CONF-06": {
+    "impl": "internal/config/settingsfile.go (applyGlobalFile, applyGlobalDocument, GlobalStatePath)",
+    "status": "done",
+    "tests": "internal/config: TestGlobalFileMCPServers"
+  },
+  "CONF-20": {
+    "impl": "internal/config/providersettings.go (applyProviderSettings, expandModelNames, withProviderDefaults), providers.go (ProviderConfig, validation); internal/usage/catalog.go (BuildCatalog); internal/providers/catalog.go (Models, Resolve, EffectiveDefault)",
+    "status": "done",
+    "tests": "internal/config: TestSettingsFileProviders; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs, TestModelListFromDiscovery; internal/providers: TestResolveRef"
+  },
+  "CONF-21": {
+    "impl": "internal/config/providersettings.go (settleDefaultModel, ProviderConfig.Lists)",
+    "status": "done",
+    "tests": "internal/config: TestSettingsDefaultModel"
+  },
+  "CONF-22": {
+    "impl": "internal/providers/catalog.go (ResolveRef); internal/usage/module.go (rewriteModelRef, SetModelRefResolver); internal/application/configure.go (RegisterConfigRewriter), execution.go (ModelSelection); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/providers: TestResolveRef; internal/usage: TestConfigureValidation, TestManyProvidersDiscoveryAllowListAndRefs, TestDaemonFlagSettingsAreTheSystemLayer"
+  },
+  "CONF-23": {
+    "impl": "internal/providers/discovery.go (CachePath, loadCache, saveCache, Refresh, Status); internal/providers/catalog.go (Refresh, Discovery); internal/usage/catalog.go (ModelCachePath), routes.go (modelList, discoveryDTO); pkg/client/models.go (ModelListWith); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/providers: TestDiscoveryDiskCacheAndRefresh; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs, TestCapabilitiesAdvertised"
+  },
+  "CONF-24": {
+    "impl": "internal/config/providersettings.go (MatchModelPatterns, ModelAllowed), providers.go (validation); internal/providers/catalog.go (ProviderSpec.Allowed); internal/usage/catalog.go",
+    "status": "done",
+    "tests": "internal/providers: TestResolveRef; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs"
+  },
+  "CONF-25": {
+    "impl": "internal/config/keyhelper.go (HelperKey), providers.go; internal/providers/keyfunc.go (KeyFunc, SendWithKey); internal/providers/openai, anthropic (Options.Key); internal/application/netenv.go (providerKey), daemon.go; internal/usage/catalog.go (discovery with the helper's key), routes.go (authSource)",
+    "status": "done",
+    "tests": "internal/config: TestHelperKey; internal/providers: TestSendWithKeyRetriesOnceAfter401; internal/usage: TestAPIKeyHelperSuppliesTheKey"
+  },
+  "CONF-60": {
+    "impl": "internal/settings/schema.go, schema_table.go, keys.go (RegisterKey), status.go; docs/config.md (generated key table)",
+    "status": "done",
+    "tests": "internal/settings: TestEveryClaudeCodeKeyIsKnown, TestConfigDocKeyTable"
+  },
+  "CONF-61": {
+    "impl": "internal/settings/schema.go, file.go (Parse), store.go (keepLastValid)",
+    "status": "done",
+    "tests": "internal/settings: TestValidationAsClaudeCode, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues"
+  },
+  "CONF-62": {
+    "impl": "internal/settings/file.go (sourceRestriction), schema_table.go (Sources)",
+    "status": "done",
+    "tests": "internal/settings: TestKeysOnlySomeSourcesMaySet"
+  },
+  "CONF-63": {
+    "impl": "internal/settings/merge.go",
+    "status": "done",
+    "tests": "internal/settings: TestMergeExceptions, TestArraysMergeAcrossScopes"
+  },
+  "CONF-64": {
+    "impl": "internal/settings/store.go (SnapshotFor, Refresh), paths.go (ManagedDropIns)",
+    "status": "done",
+    "tests": "internal/settings: TestManagedDropIns"
+  },
+  "CONF-65": {
+    "impl": "internal/settings/store.go (buildGlobal), env.go, paths.go (Global)",
+    "status": "done",
+    "tests": "internal/settings: TestEnvSourcesAndRefusals"
+  },
+  "CONF-66": {
+    "impl": "internal/settings/store.go (Request.Sources)",
+    "status": "done",
+    "tests": "internal/settings: TestSettingSourcesAsClaudeCode, TestSettingSources"
+  },
+  "CONF-67": {
+    "impl": "internal/settings/policy.go; internal/application/settings_policy.go, execution.go, shell.go, automode.go",
+    "status": "done",
+    "tests": "internal/settings: TestModelPolicy"
+  },
+  "CONF-68": {
+    "impl": "internal/settings/schema_sxh.go (daemonKeyCheck)",
+    "status": "done",
+    "tests": "internal/settings: TestDaemonKeysValidated"
+  },
+  "CONF-69": {
+    "impl": "internal/settings/validation.go (Report, Check, DoctorLines, Dialog); internal/protocol/dto/settings.go; internal/server/routes_settings.go; docs/protocol/settings.md",
+    "status": "done",
+    "tests": "internal/settings: TestValidationReport"
+  },
+  "CONF-80": {
+    "impl": "internal/tui/app/settings_errors.go (dialog, /doctor Invalid settings), cmd_doctor.go; internal/tui/dialogs/doctor/doctor.go (Facts.InvalidSettings)",
+    "status": "done",
+    "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorInvalidSettings"
+  },
+  "CONF-70": {
+    "impl": "internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors"
+  },
+  "CONF-71": {
+    "impl": "internal/usage/module.go (apply), fallback_chain.go (thinkingPref); internal/providers (ThinkingDisabled, ThinkingAlways), anthropic/anthropic.go (applyEffort), openai/openai.go",
+    "status": "done",
+    "tests": "internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch"
+  },
+  "CONF-72": {
+    "impl": "internal/usage/picker.go, routes.go; internal/protocol/dto/models.go (ModelPicker); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/usage: TestModelPickerShapesModelList"
+  },
+  "CONF-73": {
+    "impl": "internal/settings/parent.go, store.go (Request.Managed); internal/application/profiles.go (ConfigManagedSettings), settings.go, automode.go, configure.go; internal/server/routes_core.go; internal/protocol/dto/dto.go",
+    "status": "done",
+    "tests": "internal/settings: TestManagedSettingsParentTier; internal/usage: TestManagedSettingsSessionKey"
+  },
+  "CONF-74": {
+    "impl": "internal/settings/policy.go (ModelAllowed, ModelRestricted, ModelRestrictedNotice); internal/application/settings_policy.go (validateModel)",
+    "status": "done",
+    "tests": "internal/settings: TestAvailableModelsAsClaudeCode, TestModelPolicy; internal/usage: TestManagedSettingsSessionKey"
+  },
+  "CONF-40": {
+    "impl": "cmd/sxh/flags.go (rootOptions), root.go (rootCommand)",
+    "status": "done",
+    "tests": "cmd/sxh: TestHelpListsCommandsAndFlags, TestLaunchValidationErrors"
+  },
+  "CONF-41": {
+    "impl": "internal/cli/cmdline (commander layout); cmd/sxh/testdata/help",
+    "status": "done",
+    "tests": "cmd/sxh: TestCommandHelpMatchesClaudeCode"
+  },
+  "CONF-42": {
+    "impl": "cmd/sxh/launchflags.go, profile.go (--settings, --setting-sources)",
+    "status": "done",
+    "tests": "cmd/sxh: TestSettingsFlagValues, TestSettingsFlagsParseAndEnv, TestApplySettingsFlags, TestLaunchValidationErrors"
+  },
+  "CONF-43": {
+    "impl": "internal/cli/cmdline/cmdline.go (`--` routing, WithParent); cmd/sxh/root.go (dispatch, daemonEnv)",
+    "status": "done",
+    "tests": "internal/cli/cmdline: TestDoubleDashSelectsCommandAndWithParent; cmd/sxh: TestDispatchRouting, TestLeadingDaemonFlagsBeforeASubcommand"
+  },
+  "CONF-44": {
+    "impl": "internal/cli/tree.go (Tree, ownSummaries), cccmds.go; cmd/sxh/root.go (agents, attach)",
+    "status": "done",
+    "tests": "internal/cli: TestTreeHasClaudeCodeCommands"
+  },
+  "CONF-45": {
+    "impl": "cmd/sxh/flags.go (noService), launchflags.go (notYet); internal/cli/cccmds.go (gateway, import, setup-token, ultrareview, accept-program), doctor.go (auth login/logout); docs/cli.md lists each with its reason",
+    "status": "done",
+    "tests": "internal/cli: TestUnavailableCommands, TestAcceptProgram"
+  },
+  "CONF-46": {
+    "impl": "internal/cli/purge.go",
+    "status": "done",
+    "tests": "internal/cli: TestPurgeProject"
+  },
+  "CONF-47": {
+    "impl": "internal/cli/install.go",
+    "status": "done",
+    "tests": "internal/cli: TestInstallAndUpdate"
+  },
+  "CONF-48": {
+    "impl": "cmd/sxh/launchflags.go (mergeMCPConfigs, sessionConfig)",
+    "status": "done",
+    "tests": "cmd/sxh: TestMCPConfigFlags"
+  },
+  "CONF-49": {
+    "impl": "cmd/sxh/launchflags.go (read), background.go (bgPrintConflict)",
+    "status": "done",
+    "tests": "cmd/sxh: TestLaunchValidationErrors"
+  },
+  "CONF-50": {
+    "impl": "cmd/sxh/root.go (removedWords, removedWord); internal/cli/main.go (config removed)",
+    "status": "done",
+    "tests": "cmd/sxh: TestRemovedWords; internal/cli: TestTreeHasClaudeCodeCommands; tests/tui: TestContinueAfterExit"
+  },
+  "CONF-51": {
+    "impl": "cmd/sxh/background.go; internal/cli/bg.go (agents --json, logs, stop, rm, respawn, ResolveSession)",
+    "status": "done",
+    "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey; internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
+  },
+  "CONF-52": {
+    "impl": "cmd/sxh/headless.go (limitHit, runStream, denyPrompts, noPersist), headless_output.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestPrintLimits, TestStreamJSONUserText"
+  },
+  "CONF-53": {
+    "impl": "internal/application/configure.go (system_prompt_replace, append_system_prompt, feature system_prompt_flags); internal/runtime/agent (systemPrompt)",
+    "status": "done",
+    "tests": "internal/server: TestLaunchFlagSessionConfig"
+  },
+  "CONF-54": {
+    "impl": "internal/application/configure.go, agents.go (tools, disallowed_tools, feature session_tools)",
+    "status": "done",
+    "tests": "internal/server: TestLaunchFlagSessionConfig"
+  },
+  "CONF-55": {
+    "impl": "internal/cli/doctor.go; cmd/sxh-daemon/doctor.go (doctor-settings)",
+    "status": "done",
+    "tests": "internal/cli: TestDoctorListsInvalidSettings"
+  },
+  "CONF-56": {
+    "impl": "cmd/sxh/tmux.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestBackgroundedText (tmuxArgs), TestLaunchValidationErrors"
+  },
+  "CONF-57": {
+    "impl": "cmd/sxh/launchflags.go; internal/application/configure.go; internal/providers/anthropic",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestAddBetas"
+  },
+  "CONF-58": {
+    "impl": "cmd/sxh/launchflags.go; internal/tui/app/app.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestPrefillFlags; internal/tui/app: TestPrefillFillsThePromptBox"
+  },
+  "CONF-59": {
+    "impl": "cmd/sxh/launchflags.go; internal/application/permissions.go",
+    "status": "done",
+    "tests": "internal/server: TestIgnorePersistedTrust"
+  },
+  "CONF-140": {
+    "impl": "internal/application/configure.go, execution.go; internal/runtime/agent/loop.go (withDynamic)",
+    "status": "done",
+    "tests": "internal/server: TestExcludeDynamicSections"
+  },
+  "CONF-141": {
+    "impl": "internal/extensions/module",
+    "status": "done",
+    "tests": "internal/extensions/module: TestDisableSlashCommands"
+  },
+  "CONF-142": {
+    "impl": "internal/permissions/modes.go; internal/application/permissions.go; cmd/sxh/tui.go",
+    "status": "done",
+    "tests": "internal/server: TestPlanModeFlags"
+  },
+  "CONF-143": {
+    "impl": "internal/application/execution.go (subagentAppend), configure.go",
+    "status": "done",
+    "tests": "internal/agents: TestSubagentAppendSystemPrompt"
+  },
+  "CONF-144": {
+    "impl": "cmd/sxh/headless.go (forwardSubagent)",
+    "status": "done",
+    "tests": "cmd/sxh: TestForwardSubagentText"
+  },
+  "CONF-145": {
+    "impl": "internal/application/structured.go; cmd/sxh/headless_output.go",
+    "status": "done",
+    "tests": "internal/server: TestStructuredOutput; cmd/sxh: TestJSONSchemaResult"
+  },
+  "CONF-146": {
+    "impl": "internal/agents/jsonagents.go; internal/application/agents.go",
+    "status": "done",
+    "tests": "internal/agents: TestSessionAgents"
+  },
+  "CONF-147": {
+    "impl": "internal/extensions/module/session_plugins.go; cmd/sxh/plugindirs.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestSessionPluginDirs; cmd/sxh: TestPluginArchives"
+  },
+  "CONF-148": {
+    "impl": "internal/extensions/module/prompt_tool.go; internal/tools/updated_input.go, executor.go; internal/permissions/service.go; internal/server/routes_permissions.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestPermissionPromptTool; internal/server: TestApproveUpdatedInput"
+  },
+  "CONF-149": {
+    "impl": "internal/hooks; internal/extensions/module/setup_hooks.go; cmd/sxh/session.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestSetupHooks"
+  },
+  "CONF-150": {
+    "impl": "cmd/sxh/resumeat.go; internal/history/rewind.go (itemBoundary); internal/server/routes_history.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestResumeAtOptions, TestResumeAtMessage"
+  },
+  "CONF-151": {
+    "impl": "internal/application/prompt_snapshot.go",
+    "status": "done",
+    "tests": "internal/server: TestSystemPromptSnapshot"
+  },
+  "CONF-152": {
+    "impl": "internal/application/config_root.go; internal/instructions",
+    "status": "done",
+    "tests": "internal/server: TestProjectConfigFlags"
+  },
+  "CONF-153": {
+    "impl": "internal/application/brief_advisor.go",
+    "status": "done",
+    "tests": "internal/server: TestBriefAndAdvisor"
+  },
+  "CONF-154": {
+    "impl": "internal/application/pr_link.go; cmd/sxh/frompr.go",
+    "status": "done",
+    "tests": "internal/server: TestSessionPRLink; cmd/sxh: TestFromPR"
+  },
+  "CONF-155": {
+    "impl": "cmd/sxh/ide.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestIDELockFiles"
+  },
+  "CONF-156": {
+    "impl": "internal/extensions/module/session_channels.go, mcp_calls.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestSessionChannels"
+  },
+  "CONF-157": {
+    "impl": "cmd/sxh/launchflags.go, profile.go; internal/application/cli_rules.go; internal/permissions/managedonly.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestImplementedFlagsConfig, TestCLIPermissionRules; internal/application: TestPermissionSettingsKeys; internal/permissions: TestManagedRulesOnly"
+  },
+  "CONF-158": {
+    "impl": "internal/cli/updater.go, install.go; cmd/sxh-daemon/updater.go; cmd/sxh/root.go",
+    "status": "done",
+    "tests": "internal/cli: TestUpdaterSettings; cmd/sxh-daemon: TestUpdaterSettingsCommand; cmd/sxh: TestVersionPolicyRefusal"
+  },
+  "CONF-159": {
+    "impl": "cmd/sxh/deeplink.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestDeepLinkOptions"
+  },
+  "CONF-100": {
+    "impl": "internal/mcp/scopes.go (Store, ProjectKey); internal/extensions/module/mcp_scopes.go (loadServers)",
+    "status": "done",
+    "tests": "internal/mcp: TestStoreScopes, TestProjectKeyGitRoot; internal/extensions/module: TestMCPScopesFromGlobalFile, TestMCPOAuthSignInAndLocalScope"
+  },
+  "CONF-101": {
+    "impl": "internal/mcp/entry.go (ParseEntry), config.go",
+    "status": "done",
+    "tests": "internal/mcp: TestEntrySchemaAsClaudeCode, TestParseServersAndFingerprint"
+  },
+  "CONF-102": {
+    "impl": "internal/mcp/resolve.go (Resolve, CheckDynamic)",
+    "status": "done",
+    "tests": "internal/mcp: TestResolvePrecedence; internal/extensions/module: TestMCPScopesFromGlobalFile"
+  },
+  "CONF-103": {
+    "impl": "internal/mcp/resolve.go (Policy); internal/mcp/mcpsettings; internal/mcp/mcpcli/add.go",
+    "status": "done",
+    "tests": "internal/mcp: TestPolicy; internal/mcp/mcpcli: TestAddPolicyAndEnterprise"
+  },
+  "CONF-104": {
+    "impl": "internal/mcp/entry.go (ExpandString, MaskString)",
+    "status": "done",
+    "tests": "internal/mcp: TestExpandAsClaudeCode"
+  },
+  "CONF-105": {
+    "impl": "internal/mcp/mcpcli (parse.go, add.go); cmd/sxh-daemon `mcp`; internal/cli/mcp.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestAddOutputsAndErrors"
+  },
+  "CONF-106": {
+    "impl": "internal/mcp/mcpcli/add.go (cmdAddJSON)",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestAddJSON"
+  },
+  "CONF-107": {
+    "impl": "internal/mcp/mcpcli (load.go, show.go)",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestListAndGet"
+  },
+  "CONF-108": {
+    "impl": "internal/mcp/mcpcli/remove.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestRemove"
+  },
+  "CONF-109": {
+    "impl": "internal/mcp/mcpcli/remove.go (cmdReset); internal/extensions/module/mcp_scopes.go (ResetProjectChoices); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestResetProjectChoices; internal/extensions/module: TestMCPResetProjectChoices"
+  },
+  "CONF-110": {
+    "impl": "internal/mcp/mcpcli/auth.go; internal/mcp/oauth.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestLoginLogout"
+  },
+  "CONF-111": {
+    "impl": "internal/mcp/mcpcli (cli.go, parse.go, desktop.go)",
+    "notes": "No --web/--xaa (claude.ai connectors, cross-app access); add-from-claude-desktop asks with a numbered text prompt; no colours.",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestHelpAndParser"
+  },
+  "CONF-112": {
+    "impl": "internal/mcp/mcpcli/serve.go",
+    "notes": "Offers sxh's built-in tools under sxh's names.",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestServe"
+  },
+  "CONF-113": {
+    "impl": "internal/mcp/headershelper.go; internal/extensions/module/mcp_scopes.go",
+    "status": "done",
+    "tests": "internal/mcp: TestHeadersHelper; internal/extensions/module: TestMCPHeadersHelperNeedsTrust"
+  },
+  "CONF-114": {
+    "impl": "internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPScopesFromGlobalFile"
+  },
+  "CONF-115": {
+    "impl": "internal/extensions/module/mcp_scopes.go (mcpSel.autoApprove, projectSource); internal/mcp/mcpsettings/mcpsettings.go (SkipDangerous); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPNonInteractiveSession, TestMCPSelectionAutoApproval"
+  },
+  "CONF-116": {
+    "impl": "internal/mcp/mcpcli/term.go, picker.go, diag.go, desktop.go, show.go, remove.go, add.go, env.go; internal/mcp/entry.go (SyntaxError, Position); docs/extensions.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestColorLevel, TestWrapText, TestTerminalOutput, TestListDiagnostics, TestDesktopPicker"
+  },
+  "CONF-120": {
+    "impl": "internal/tui/prefs (Store, Values: user settings via settings.get/settings.update, local scope, ~/.sxh.json globals); internal/settings/keys_client.go (client keys, sxhTui object); cmd/sxh/config.go (configFrom, autostartPref, prefStore); cmd/sxh/tui.go; internal/tui/app/prefs.go. tui.json is not read",
+    "status": "done",
+    "tests": "internal/tui/prefs: TestEachPlaceWritesItsFile; cmd/sxh: TestConfigFromSettings; internal/tui/app: TestConfigStartupSettings, TestConfigWithoutStore"
+  },
+  "CONF-121": {
+    "impl": "cmd/sxh/config.go (editorMode, vimInsertModeRemaps, preferredNotifChannel from the settings); internal/tui/app/cmd_vim (editorMode in the user settings)",
+    "status": "done",
+    "tests": "cmd/sxh: TestTUIConfigEditorMode, TestNotifyConfig; internal/tui/app: TestVimCommandPersistsAndLabels"
+  },
+  "CONF-122": {
+    "impl": "internal/tui/prefs/prefs.go (Set/Update: optimistic value, the daemon's merged value wins)",
+    "status": "done",
+    "tests": "internal/tui/prefs: TestOptimisticOverride, TestMergedValueWins"
+  },
+  "CONF-123": {
+    "impl": "internal/tui/prefs/prefs.go (Load: the merged value and its source scope; higher scopes lock a /config row)",
+    "status": "done",
+    "tests": "internal/tui/prefs: TestMergedValueWins"
+  },
+  "CONF-124": {
+    "impl": "internal/tui/prefs/prefs.go (diagnostics and failures kept, never fatal)",
+    "status": "done",
+    "tests": "internal/tui/prefs: TestFailures"
+  },
+  "CONF-125": {
+    "impl": "internal/tui/dialogs/config/config.go (search line, list, tab bar, Claude Code's hints); internal/tui/app/cmd_config.go (configRows: Claude Code 2.1.337's rows, labels, order and values, then sxh's rows)",
+    "status": "done",
+    "tests": "internal/tui/dialogs/config: TestSettingsFocusAndHintsAsClaudeCode; internal/tui/app: TestConfigRowsAndKeysAsClaudeCode, TestGoldenConfig, TestGoldenConfigSearch, TestConfigTabSeam"
+  },
+  "CONF-126": {
+    "impl": "internal/tui/dialogs/config/config.go (Bool/Enum/Menu/Text/Open rows, submenus taking the pane); internal/tui/app/cmd_config.go",
+    "status": "done",
+    "tests": "internal/tui/dialogs/config: TestSettingsChangeIntents; internal/tui/app: TestConfigSubmenusAndText"
+  },
+  "CONF-127": {
+    "impl": "internal/tui/app/cmd_config.go (write targets: user settings, ~/.sxh.json globals, local settings; close summary one line per row)",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigWritesWhereClaudeCodeWrites, TestConfigRecords; tests/tui: TestConfigWritesTheUserSettings"
+  },
+  "CONF-128": {
+    "impl": "internal/tui/app/cmd_config.go (setSettings: /config key=value with Claude Code's messages; refusals alone are a system line; a settings file with syntax errors is never overwritten: the daemon refuses, the toast says why)",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigKeyValueAsClaudeCode, TestConfigRecords, TestConfigBrokenSettingsFileIsNotOverwritten"
+  },
+  "CONF-129": {
+    "impl": "internal/tui/app/cmd_theme.go, cmd_model.go (Theme and Model rows open their pickers; the choice is part of the /config summary)",
+    "status": "done",
+    "tests": "internal/tui/app: TestThemePickerPreviewSaveAndCancel, TestThemeRecords"
+  },
+  "CONF-130": {
+    "impl": "internal/tui/dialogs/modelpick/modelpick.go (Default row, provider groups, Custom model row, s for this session, r to refresh); internal/tui/app/cmd_model.go (model setting, modelSettings.<id>.effortLevel, Default removes the key)",
+    "status": "done",
+    "tests": "internal/tui/app: TestModelPickerSavesAsClaudeCode, TestModelPickerSwitchesModelAndEffort, TestModelRecords, TestGoldenModelPicker, TestUnknownModelWarning, TestModelPickerRowsFromSettings"
+  },
+  "CONF-131": {
+    "impl": "internal/tui/app/model_allow.go (availableModels, deniedModels, availableModelsMatch, enforceAvailableModels; Claude Code's refusal text)",
+    "status": "done",
+    "tests": "internal/tui/app: TestModelAvailableModels, TestModelDeniedModels, TestModelPolicyRefusalFromTheDaemon; internal/tui/prefs: TestModelSettingsMember"
+  },
+  "CONF-132": {
+    "impl": "internal/tui/app/cmd_model.go (/model [provider/]model [effort] saves as the default; provider/model through model_ref)",
+    "status": "done",
+    "tests": "internal/tui/app: TestModelCommandWithArgs, TestModelRecords"
+  },
+  "CONF-133": {
+    "impl": "internal/tui/app/cmd_model.go (refreshModels: model.list {refresh: true}, gate model_refresh); internal/tui/daemonlink/gates_tui4.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestModelPickerSavesAsClaudeCode"
+  },
+  "CONF-134": {
+    "impl": "internal/tui/dialogs/modelpick/modelpick.go (EffortGlyph ○ ◐ ● ◉ ◈, effort row, (default) mark); internal/usage/routes.go (model.list default_effort, feature model_default_effort); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelPickerDefaultEffort; internal/usage: TestNativeDefaultEffort"
+  },
+  "CONF-135": {
+    "impl": "internal/tui/dialogs/doctor/doctor.go (Settings line, Old files checks, Text); internal/tui/app/cmd_doctor.go; cmd/sxh/config.go (formerFileNotes)",
+    "status": "done",
+    "tests": "internal/tui/dialogs/doctor: TestSettingsAndOldFilesInTheReport, TestEveryProblemHasAFix; internal/tui/app: TestDoctorReportsProblemsWithFixes, TestGoldenDoctor, TestGoldenDoctorProblems"
+  },
+  "CONF-136": {
+    "impl": "internal/tui/app/cmd_doctor.go (/doctor [focus]: notice line, then a checkup turn with the local report; the pane when no turn can run)",
+    "status": "done",
+    "tests": "internal/tui/app: TestDoctorIsACheckupTurn, TestDoctorVersionMismatch"
+  },
+  "CONF-137": {
+    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line); read back on attach with events.replay types [model.fallback] (internal/tui/app/model_fallback.go replayFallbacks)",
+    "status": "done",
+    "tests": "internal/tui/app: TestModelFallbackNotice, TestModelFallbackSurvivesResume"
+  },
+  "CONF-138": {
+    "impl": "internal/tui/dialogs/config/config.go (Setting.Group, collapse, group view); internal/tui/app/cmd_config.go (messaging rows)",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigMessagingGroup, TestGoldenConfigSearch"
+  },
+  "CONF-139": {
+    "impl": "internal/tui/app/cmd_config.go (autoUpdatesRow); internal/tui/prefs/prefs.go (AutoUpdatesChannel, MinimumVersion)",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigAutoUpdateChannel, TestGoldenConfig"
+  },
+  "CONF-160": {
+    "impl": "internal/tui/anim/clock.go (TimeFormat, ParseClock, Strftime); internal/tui/app/prefs.go (ClockOf); cmd_config.go pref hook; transcript, dialogs and hub use it",
+    "status": "done",
+    "tests": "internal/tui/anim: TestTimeFormatPresetsPatternsAndZones; internal/tui/app: TestConfigWritesWhereClaudeCodeWrites"
+  },
+  "CONF-161": {
+    "impl": "internal/tui/app/cmd_statusline.go (statuslineSetting, reload on preference reload); internal/tui/app/prefs.go (reloadPrefs)",
+    "status": "done",
+    "tests": "internal/tui/app: TestStatuslineUnderTheHookPolicy"
+  },
+  "CONF-162": {
+    "impl": "internal/tui/app/shell.go (runShell)",
+    "status": "done",
+    "tests": "internal/tui/app: TestShellRespondFollowsRespondToBashCommands"
+  },
+  "CONF-163": {
+    "impl": "internal/tui/anim/anim.go (VerbSet, SpinnerVerb); internal/tui/app/tips.go; internal/tui/app/cmd_config.go pref hook",
+    "status": "done",
+    "tests": "internal/tui/anim: TestSpinnerVerbSet; internal/tui/app: TestSpinnerTips, TestTipChoiceAndSources, TestGoldenScreens"
+  },
+  "CONF-164": {
+    "impl": "internal/tui/transcript/model.go (SetAutoScroll, Sync); internal/tui/app/cmd_config.go pref hook; keys.go submit",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestAutoScrollOffKeepsTheView"
+  },
+  "CONF-165": {
+    "impl": "internal/tui/app/filesuggest.go; mentions.go (fetchFiles); cmd_statusline.go (hookCommandSetting)",
+    "status": "done",
+    "tests": "internal/tui/app: TestFileSuggestionCommand, TestStatuslineUnderTheHookPolicy"
+  },
+  "CONF-166": {
+    "impl": "internal/workspace/files.go (IncludeIgnored); internal/server/routes_workspace.go; internal/tui/app/mentions.go; docs/protocol/workspace.md",
+    "status": "done",
+    "tests": "internal/workspace: TestListFilesIncludeIgnored; internal/server: TestWorkspaceCapabilitiesAdvertised; internal/tui/app: TestRespectGitignoreReachesWorkspaceFiles"
+  },
+  "CONF-167": {
+    "impl": "internal/tui/app/suggest.go; internal/history/sidepurpose.go, sidequery.go; internal/server/routes_history.go; docs/protocol/history.md",
+    "status": "done",
+    "tests": "internal/tui/app: TestPromptSuggestion; internal/history: TestL3SideQueryPurposes, TestCleanSuggestion"
+  },
+  "CONF-168": {
+    "impl": "internal/tui/app/suggest.go; internal/tui/transcript/items.go (recapLine); internal/history/sidepurpose.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestAwayRecap; internal/history: TestL3SideQueryPurposes"
+  },
+  "CONF-169": {
+    "impl": "internal/tui/composer/composer.go, menu.go (SetEmojiCompletion); internal/tui/app/cmd_config.go pref hook",
+    "status": "done",
+    "tests": "internal/tui/composer: TestEmojiCompletionOff"
+  },
+  "CONF-170": {
+    "impl": "internal/tui/app/terminal.go (windowTitle)",
+    "status": "done",
+    "tests": "internal/tui/app: TestTerminalTitleFromRename"
+  },
+  "CONF-171": {
+    "impl": "internal/tui/transcript/items.go, transcript.go (Options.Timestamps); internal/tui/app/view.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestShowMessageTimestamps"
+  },
+  "CONF-172": {
+    "impl": "internal/tui/app/cmd_config.go (start-up pref hook)",
+    "status": "done",
+    "tests": "internal/tui/app: TestViewModeAtStartup"
+  },
+  "CONF-173": {
+    "impl": "internal/tui/app/cmd_config.go (pickAnnouncement); internal/tui/transcript/items.go (Header.Announcement)",
+    "status": "done",
+    "tests": "internal/tui/app: TestCompanyAnnouncements"
+  },
+  "CONF-174": {
+    "impl": "internal/tui/transcript/markdown.go (proseWidth); internal/tui/app/view.go (maxProseWidth)",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestMaxProseWidth"
+  },
+  "CONF-175": {
+    "impl": "internal/tui/dialogs/plan.go (ClearContext); internal/tui/app/interactions.go (planClearContext); host.go (newSessionWith)",
+    "status": "done",
+    "tests": "internal/tui/app: TestPlanClearContext, TestPlanInteractionFlow"
+  },
+  "CONF-176": {
+    "impl": "internal/tui/app/wheel.go; update.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestWheelAcceleration"
+  },
+  "CONF-177": {
+    "impl": "cmd/sxh/config.go (configFrom)",
+    "status": "done",
+    "tests": "cmd/sxh: TestAXScreenReaderSetting, TestConfigFromSettings"
+  },
+  "CONF-178": {
+    "impl": "internal/tui/app/agentview.go, cmd_hub.go, cmd_footer.go; cmd/sxh/tui.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestDisableAgentView"
+  },
+  "CONF-179": {
+    "impl": "internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go; internal/tui/app/chatview.go; internal/tui/transcript/chat.go; internal/tui/theme (briefLabelYou, briefLabelClaude); internal/tui/anim/clock.go (Stamp)",
+    "status": "done",
+    "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable; internal/tui/app: TestDefaultViewChat; internal/tui/transcript: TestChatView, TestChatStamp"
+  },
+  "CONF-117": {
+    "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpsettings: TestStrictPluginOnlyCustomization; internal/mcp/mcpcli: TestStrictPluginOnlyCustomization"
+  },
+  "CONF-75": {
+    "impl": "internal/extensions/skills.go (SkillListing, SkillListingBudget); internal/extensions/module/settings_policy.go (listingOptions), hooks.go (skillContext)",
+    "status": "done",
+    "tests": "internal/extensions: TestSkillListing; internal/extensions/module: TestSkillListingBudget, TestSkillOverridesAndShell"
+  },
+  "CONF-76": {
+    "impl": "internal/extensions/skills.go (ApplyOverride); internal/extensions/module/settings_policy.go, module.go (viewFor), ops.go; internal/protocol/dto/extensions.go; docs/protocol/extensions.md",
+    "status": "done",
+    "tests": "internal/extensions: TestSkillListing; internal/extensions/module: TestSkillOverridesAndShell"
+  },
+  "CONF-77": {
+    "impl": "internal/extensions/commands.go (ShellDisabledPlaceholder, NoShell); internal/extensions/module/settings_policy.go (shellFor), skills.go, ops.go",
+    "status": "done",
+    "tests": "internal/extensions: TestNoShellRender; internal/extensions/module: TestSkillOverridesAndShell"
+  },
+  "CONF-78": {
+    "impl": "internal/extensions/module/settings_policy.go (hookPolicy, filterHooks), module.go, hooks.go; docs/extensions.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestHookSettingsPolicies"
+  },
+  "CONF-79": {
+    "impl": "internal/permissions/outside_writes.go, rules.go; internal/application/permissions_settings.go; internal/settings/parent.go; docs/protocol/permissions.md",
+    "status": "done",
+    "tests": "internal/permissions: TestEvaluateBlockOutsideWrites, TestWritesBlockedLatches; internal/application: TestPermissionSettingsKeys"
+  },
+  "CONF-81": {
+    "impl": "internal/permissions/noprompt.go, check.go, service.go; internal/tools/noprompt.go, executor.go; internal/interactions/module.go; internal/extensions/module/hooks.go (RunPermissionRequest); docs/protocol/permissions.md",
+    "status": "done",
+    "tests": "internal/permissions: TestCheckDenyInsteadOfPrompting; internal/application: TestPermissionSettingsKeys, TestPermissionSettingsSources"
+  },
+  "CONF-82": {
+    "impl": "internal/permissions/managedonly.go, rules.go, grants.go; internal/application/settings.go, permissions_settings.go; internal/server/routes_permissions.go; internal/protocol/dto/permissions.go",
+    "status": "done",
+    "tests": "internal/permissions: TestManagedRulesOnly; internal/application: TestPermissionSettingsKeys"
+  },
+  "CONF-83": {
+    "impl": "internal/settings/compact.go; internal/history/policy.go, compact.go, context.go; docs/protocol/history.md",
+    "status": "done",
+    "tests": "internal/settings: TestAutoCompactWindowMerge, TestParseAutoCompactWindow; internal/history: TestL3AutoCompactEnabledSetting, TestL3AutoCompactWindowSettings"
+  },
+  "CONF-84": {
+    "impl": "internal/history/precompute.go, compact.go, module.go",
+    "status": "done",
+    "tests": "internal/history: TestL3PrecomputedCompaction"
+  },
+  "CONF-85": {
+    "impl": "internal/history/idle.go (mainCacheTTL over the session's providers.PromptCache), module.go, compact.go",
+    "status": "done",
+    "tests": "internal/history: TestL3IdleCompaction; internal/providers: TestCacheEnvResolve (the lifetime idle compaction reads)"
+  },
+  "CONF-86": {
+    "impl": "internal/settings/compact.go (TotalTokensReminder); internal/application/tokenreminder.go; internal/envx",
+    "status": "done",
+    "tests": "internal/settings: TestTotalTokensReminder; internal/application: TestTokensReminderModes, TestTokensReminderPaddedCountdown, TestTokensReminderAfterUserTurnOff"
+  },
+  "CONF-90": {
+    "impl": "internal/application/shell_output.go (bashOutputLimit), execution.go, workspace.go, shell_reply.go, web.go (skipPreflight); internal/settings/merge.go (Snapshot.Int)",
+    "status": "done",
+    "tests": "internal/server: TestBashOutputMaxCharsSetting, TestSkipWebFetchPreflightSetting"
+  },
+  "CONF-91": {
+    "impl": "internal/extensions/module/mcp_disable_local.go, mcp_scopes.go (loadServers)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestDisableLocalMcpServers"
+  },
+  "CONF-87": {
+    "impl": "internal/application/bash_edit_diff.go, steer.go (core AfterToolCall), workspace.go; internal/runtime/agent/loop.go; internal/extensions/module/hooks.go (postToolUse); docs/protocol/shell.md",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsBashEditDiff"
+  },
+  "CONF-88": {
+    "impl": "internal/instructions/instructions.go, excludes.go; internal/application/workspace.go",
+    "status": "done",
+    "tests": "internal/instructions: TestManagedTextFromSettings, TestClaudeMdExcludes, TestClaudeMdExcludesThroughSymlink; internal/application/settingskeys: TestSettingsClaudeMdAndExcludes"
+  },
+  "CONF-89": {
+    "impl": "internal/memory/directory.go; internal/application/memory.go; docs/protocol/memory.md",
+    "status": "done",
+    "tests": "internal/memory: TestExpandDirectory, TestWithProjectRoot; internal/application/settingskeys: TestSettingsAutoMemory"
+  },
+  "CONF-92": {
+    "impl": "internal/interactions/plansdir.go, plans.go, module.go; docs/protocol/interactions.md",
+    "status": "done",
+    "tests": "internal/interactions: TestPlansDirIn, TestPlanStoreDirFor; internal/application/settingskeys: TestSettingsPlansDirectory"
+  },
+  "CONF-93": {
+    "impl": "internal/application/settings_keys.go (FileCheckpointingEnabled); internal/history/capture.go (beforeTool)",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsFileCheckpointingEnabled"
+  },
+  "CONF-94": {
+    "impl": "internal/application/workspace.go",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsTodoFeatureEnabled"
+  },
+  "CONF-95": {
+    "impl": "internal/application/agents_main.go, execution.go, agents.go; docs/protocol/agents.md",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsMainThreadAgent"
+  },
+  "CONF-96": {
+    "impl": "internal/workspace/worktree.go; internal/application/settings_keys.go, worktree_session.go, agents_isolation.go, bg_isolation.go, configure.go (background); docs/protocol/workspace.md",
+    "status": "done",
+    "tests": "internal/workspace: TestWorktreeSparseAndSymlinks; internal/application/settingskeys: TestSettingsWorktreeSparseAndSymlinks, TestSettingsWorktreeBgIsolation"
+  },
+  "CONF-97": {
+    "impl": "internal/tools/builtin/goal_tools.go, aliases.go; internal/goals/goals.go; internal/application/goals_tools.go; internal/interactions/goal_approval.go; internal/permissions/rulesyntax.go; docs/protocol/schedules.md",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestGoalTools; internal/goals: TestGoalPausedByModel; internal/application/settingskeys: TestSettingsModelProposedGoals"
+  },
+  "CONF-98": {
+    "impl": "internal/application/settings_keys.go, workspace.go; docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsDoneMeansMerged"
+  },
+  "CONF-99": {
+    "impl": "internal/extensions/module/settings_policy.go (flagScopeHooks); internal/settings/file.go (sourceRestriction)",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsBashEditDiff (a session-settings PostToolUse hook)"
   }
 }

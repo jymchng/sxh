@@ -1,0 +1,3 @@
+Usage: sxh stop <id>
+
+  Stop a background session. Its conversation is kept; resume it later with `sxh attach <id>`.

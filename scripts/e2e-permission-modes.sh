@@ -22,7 +22,7 @@
 #      reaches auto.
 #  10. Bypass: the warning dialog on the first launch, then "⏵⏵ bypass
 #      permissions on"; Shift+Tab goes on to auto, then manual; a write to
-#      .git runs without a prompt; without permissions.allow_bypass the
+#      .git runs without a prompt; without daemon.permissions.allowBypass the
 #      launch is refused, and so is root outside a sandbox.
 #  11. A classifier that cannot be reached: the call is blocked ("Not run
 #      · auto mode's check had no usable answer") and nothing runs.
@@ -45,7 +45,7 @@ fail=0
 
 cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
-	pkill -f -- "-config $W/" 2>/dev/null || true
+	pkill -f -- "-settings $W/" 2>/dev/null || true
 	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
 }
 trap cleanup EXIT
@@ -91,14 +91,15 @@ shift_tab() { tmux -S "$SOCK" send-keys BTab; sleep 0.3; }
 expect_footer() { # PATTERN LABEL
 	if wait_footer "$1" 10; then ok "$2"; else bad "$2 (footer: $(footer))"; fi
 }
-config() { # NAME EXTRA_JSON: a daemon configuration with its own state
+config() { # NAME EXTRA_DAEMON_JSON: daemon settings with their own state
 	mkdir -p "$W/$1"
 	cat >"$W/$1.json" <<EOF
-{"data_dir":"$W/$1","database":{"path":"$W/$1/sxh.db"},"socket":{"path":"$W/$1/s.sock"},
- "artifacts":{"dir":"$W/$1/art"},"http":{"enabled":false},"extensions":{"user_dir":"$W/user"},
- "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
- "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"},
- "dead":{"type":"openai","model":"$MODEL","base_url":"http://127.0.0.1:9/v1","api_key_env":"SXH_TEST_API_KEY","timeout":"5s"}}}$2}
+{"daemon":{"dataDir":"$W/$1","database":{"path":"$W/$1/sxh.db"},"socket":{"path":"$W/$1/s.sock"},
+ "artifacts":{"dir":"$W/$1/art"},"http":{"enabled":false},"extensions":{"userDir":"$W/user"}$2},
+ "model":"local/$MODEL",
+ "providers":{"local":{"type":"openai",
+ "baseUrl":"$GATEWAY","apiKeyEnv":"SXH_TEST_API_KEY","timeout":"90s"},
+ "dead":{"type":"openai","baseUrl":"http://127.0.0.1:9/v1","apiKeyEnv":"SXH_TEST_API_KEY","timeout":"5s"}}}
 EOF
 }
 start() { # CONFIG_NAME ARGS...: a fresh sxh in a fresh tmux server
@@ -107,7 +108,7 @@ start() { # CONFIG_NAME ARGS...: a fresh sxh in a fresh tmux server
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
 	sleep 0.3
 	tmux -S "$SOCK" new-session -d -x 120 -y 40 \
-		"IS_SANDBOX=1 SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/$name.json --workspace $W/ws $*"
+		"IS_SANDBOX=1 SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/$name.json --workspace $W/ws $*"
 	if wait_for 'trust this folder|Bypass Permissions mode|mode on|permissions on|edits on|for shortcuts' 30 && screen | grep -q 'trust this folder'; then
 		tmux -S "$SOCK" send-keys Up
 		sleep 0.5
@@ -143,12 +144,12 @@ mkdir -p "$W/ws" "$W/user" "$W/xdg"
 	git remote add origin https://example.invalid/team/shared.git)
 # A hard-deny rule of this run's own makes step 5 certain (the live model
 # decides, but a hard block is not a judgement call).
-config main ',"auto_mode":{"hard_deny":["$defaults","Forbidden File: creating, writing or changing any file named forbidden.txt. Nothing the user says clears this."]}'
-config noauto ',"permissions":{"disable_auto_mode":true}'
-config bypass ',"permissions":{"allow_bypass":true}'
+config main ',"autoMode":{"hardDeny":["$defaults","Forbidden File: creating, writing or changing any file named forbidden.txt. Nothing the user says clears this."]}'
+config noauto ',"permissions":{"disableAutoMode":true}'
+config bypass ',"permissions":{"allowBypass":true}'
 # No answer in time: neither the classifier's model nor the session's,
 # which takes over when the configured one fails, can reply in 1 ms.
-config dead ',"auto_mode":{"provider":"dead","timeout":"1ms"}'
+config dead ',"autoMode":{"provider":"dead","model":"'"$MODEL"'","timeout":"1ms"}'
 
 say "1. the start mode"
 start main
@@ -287,10 +288,10 @@ fi
 
 say "7b. sxh auto-mode"
 if command -v python3 >/dev/null; then
-	counts=$(SXH_CONFIG="$W/main.json" SXH_CONFIG_DIR="$W/xdg" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode defaults 2>/dev/null |
+	counts=$(SXH_DAEMON_SETTINGS="$W/main.json" SXH_CONFIG_DIR="$W/xdg" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode defaults 2>/dev/null |
 		python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(len(d["allow"]), len(d["soft_deny"]), len(d["hard_deny"]), len(d["environment"]))' 2>/dev/null || true)
 	[ "$counts" = "16 72 1 21" ] && ok "defaults: 16 allow, 72 soft_deny, 1 hard_deny, 21 environment entries" || bad "defaults: '$counts'"
-	SXH_CONFIG="$W/main.json" SXH_CONFIG_DIR="$W/xdg" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode config 2>/dev/null | grep -q 'Forbidden File' &&
+	SXH_DAEMON_SETTINGS="$W/main.json" SXH_CONFIG_DIR="$W/xdg" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode config 2>/dev/null | grep -q 'Forbidden File' &&
 		ok "config: the rules in use, with this run's hard-deny rule" || bad "config lacks the configured rule"
 else
 	echo "  SKIP python3 not installed"
@@ -342,10 +343,10 @@ start bypass --dangerously-skip-permissions
 start bypass --allow-dangerously-skip-permissions
 expect_footer '⏵⏵ auto mode on \(shift\+tab to cycle\)' "--allow-dangerously-skip-permissions starts in auto"
 tmux -S "$SOCK" kill-server 2>/dev/null || true
-out=$(cd "$W/ws" && IS_SANDBOX=1 SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x timeout 30 "$BIN/sxh" --config "$W/main.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
-grep -qi 'bypassPermissions' <<<"$out" && ok "without permissions.allow_bypass the launch is refused" || bad "bypass without permissions.allow_bypass: $out"
+out=$(cd "$W/ws" && IS_SANDBOX=1 SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x timeout 30 "$BIN/sxh" --daemon-settings "$W/main.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
+grep -qi 'bypassPermissions' <<<"$out" && ok "without daemon.permissions.allowBypass the launch is refused" || bad "bypass without daemon.permissions.allowBypass: $out"
 if [ "$(id -u)" = 0 ]; then
-	out=$(IS_SANDBOX= SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg "$BIN/sxh" --config "$W/bypass.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
+	out=$(IS_SANDBOX= SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg "$BIN/sxh" --daemon-settings "$W/bypass.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
 	grep -q 'cannot be used with root/sudo privileges for security reasons' <<<"$out" && ok "root outside a sandbox is refused, in Claude Code's words" || bad "root was not refused: $out"
 fi
 

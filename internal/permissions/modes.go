@@ -3,6 +3,7 @@ package permissions
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -107,20 +108,40 @@ This is critical - your turn should only end with either using the AskUserQuesti
 // restrictions in Check (the plan file is the one file the model may
 // write); this text tells the model how to work with them.
 func PlanModeInstructions(planFile string, exists bool) string {
+	return PlanModeInstructionsWith(planFile, exists, "")
+}
+
+// PlanModeInstructionsWith is PlanModeInstructions with a custom
+// workflow body (Claude Code's --plan-mode-instructions): it replaces
+// the default plan phases; the read-only preamble, the plan file
+// information and the ExitPlanMode footer stay. "" keeps the default.
+func PlanModeInstructionsWith(planFile string, exists bool, workflow string) string {
+	workflow = strings.TrimSpace(workflow)
 	if planFile == "" {
+		custom := ""
+		if workflow != "" {
+			custom = "## Plan Workflow\n" + workflow + "\n"
+		}
 		return fmt.Sprintf(planModeActive, "") + `
 ## Where Your Plan Goes:
 This session has no plan file. Give your plan to the user as text in your reply, and do not write it to a file.
-` + planModeEnd
+` + custom + planModeEnd
 	}
 	info := "No plan file exists yet. You should create your plan at " + planFile + " using the Write tool."
 	if exists {
 		info = "A plan file already exists at " + planFile + ". You can read it and make incremental edits using the Edit tool."
 	}
-	return fmt.Sprintf(planModeActive, planModeException) + `
+	head := fmt.Sprintf(planModeActive, planModeException) + `
 ## Plan File Info:
 ` + info + `
-You should build your plan incrementally by writing to or editing this file. NOTE that this is the only file you are allowed to edit - other than this you are only allowed to take READ-ONLY actions.
+You should build your plan incrementally by writing to or editing this file. NOTE that this is the only file you are allowed to edit - other than this you are only allowed to take READ-ONLY actions.`
+	if workflow != "" {
+		return head + `
+## Plan Workflow
+` + workflow + `
+` + planModeEnd
+	}
+	return head + `
 ## Plan Workflow
 ### Phase 4: Final Plan
 Goal: Write your final plan to the plan file (the only file you can edit).

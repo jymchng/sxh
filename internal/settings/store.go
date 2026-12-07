@@ -21,6 +21,10 @@ const workspaceIdle = 30 * time.Minute
 // Store caches the scope files, detects their changes and writes them.
 // It is safe for concurrent use.
 type Store struct {
+	// GlobalFile is the path of sxh's global state file (~/.sxh.json),
+	// named by the message about a workspace nobody has trusted.
+	GlobalFile string
+
 	paths  Paths
 	home   string
 	system []SystemValue
@@ -33,14 +37,18 @@ type Store struct {
 	// used records when a workspace was last asked for.
 	used  map[string]time.Time
 	snaps map[snapKey]*Snapshot
+	// dropIns is the last listing of the managed drop-in files.
+	dropIns []string
 }
 
 type snapKey struct {
 	workspace string
 	trusted   bool
+	untrusted bool
 	profile   string
 	inline    string
 	sources   string
+	managed   string
 }
 
 // Request selects the settings of one session: its workspace and trust,
@@ -56,6 +64,15 @@ type Request struct {
 	// all three. The managed policy, the flag scope and the system layer
 	// always load.
 	Sources string
+	// AllowUntrusted: the session was created by a client that could not
+	// ask whether the folder is trusted (a non-interactive run) and
+	// nobody has decided since. Its project and local files then load
+	// without their permissions.allow entries, as in Claude Code's print
+	// mode. Ignored when Trusted.
+	AllowUntrusted bool
+	// Managed is the session's inline managed settings (JSON text,
+	// --managed-settings): Claude Code's SDK parent tier (parent.go).
+	Managed string
 }
 
 // SourcesNone is the Sources value that loads none of the user, project
@@ -175,9 +192,10 @@ func probe(path string) (exists bool, data []byte, problem error) {
 	return true, data, nil
 }
 
-// build turns a probed state into a File, carrying over the last valid
-// values of prev (the previous load of the same path) where the new
-// content is invalid.
+// build turns a probed state into a File. A file with errors is rejected
+// as a whole; when prev (the previous load of the same path) was valid,
+// its content stays in effect until the file is fixed, so that a typo
+// made while the daemon runs does not drop the file's deny rules.
 func build(scope Scope, path string, exists bool, data []byte, problem error, prev *File) *File {
 	var f *File
 	switch {
@@ -188,33 +206,26 @@ func build(scope Scope, path string, exists bool, data []byte, problem error, pr
 	default:
 		f = Parse(scope, path, data)
 	}
-	if prev == nil {
-		return f
-	}
-	if f.SyntaxError {
-		for k, v := range prev.Values {
-			f.Values[k] = v
-			f.Stale[k] = true
-		}
-		if len(prev.Values) > 0 {
-			for i := range f.Diagnostics {
-				f.Diagnostics[i].Message += "; the last valid version of the file stays in effect"
-			}
-		}
-		return f
-	}
-	for k := range f.Invalid {
-		if v, ok := prev.Values[k]; ok {
-			f.Values[k] = v
-			f.Stale[k] = true
-			for i := range f.Diagnostics {
-				if f.Diagnostics[i].Key == k && f.Diagnostics[i].Severity == SeverityError {
-					f.Diagnostics[i].Message += "; the last valid value stays in effect"
-				}
-			}
-		}
-	}
+	keepLastValid(f, prev)
 	return f
+}
+
+// keepLastValid carries the content of the last valid version of a file
+// over to its rejected new version.
+func keepLastValid(f, prev *File) {
+	if prev == nil || !f.Rejected || prev.Tree == nil || len(prev.Tree) == 0 {
+		return
+	}
+	f.Tree = prev.Tree
+	for k, v := range prev.Values {
+		f.Values[k] = v
+		f.Stale[k] = true
+	}
+	for i := range f.Diagnostics {
+		if f.Diagnostics[i].Severity == SeverityError {
+			f.Diagnostics[i].KeptLastValid = true
+		}
+	}
 }
 
 func read(scope Scope, path string, prev *File) *File {
@@ -224,6 +235,9 @@ func read(scope Scope, path string, prev *File) *File {
 
 // buildAny dispatches to the profile builder for profile files.
 func buildAny(old *File, path string, exists bool, data []byte, problem error) *File {
+	if old.Scope == ScopeGlobal {
+		return buildGlobal(path, exists, data, problem)
+	}
 	if old.Scope == ScopeProfile {
 		return buildProfile(old.Profile, old.ProfileScope, path, exists, data, problem, old)
 	}
@@ -261,7 +275,8 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 	if workspace != "" {
 		st.used[workspace] = time.Now()
 	}
-	key := snapKey{workspace, trusted, req.Profile, req.Inline, req.Sources}
+	untrusted := req.AllowUntrusted && !trusted
+	key := snapKey{workspace, trusted, untrusted, req.Profile, req.Inline, req.Sources, req.Managed}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
@@ -291,7 +306,22 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		}
 		path := st.PathFor(scope, workspace)
 		if path == "" {
+			if scope == ScopeManaged && strings.TrimSpace(req.Managed) != "" {
+				files = append(files, FileInfo{File: parentFile(req.Managed), Loaded: true})
+			}
 			continue
+		}
+		if scope == ScopeManaged {
+			// Drop-ins merge over the base file in name order: the
+			// last one is the highest.
+			st.dropIns = ManagedDropIns(path)
+			for i := len(st.dropIns) - 1; i >= 0; i-- {
+				fi := FileInfo{File: st.fileLocked(ScopeManaged, st.dropIns[i], ""), Loaded: true}
+				if fi.Rejected && len(fi.Stale) == 0 {
+					fi.Loaded, fi.Skipped = false, SkippedInvalid
+				}
+				files = append(files, fi)
+			}
 		}
 		ws := ""
 		if scope == ScopeProject || scope == ScopeLocal {
@@ -299,9 +329,28 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		}
 		fi := FileInfo{File: st.fileLocked(scope, path, ws), Loaded: true}
 		if ws != "" && !trusted {
-			fi.Loaded = false
-			if fi.Exists {
-				fi.Skipped = "untrusted workspace"
+			if untrusted {
+				fi.Untrusted = true
+			} else {
+				fi.Loaded = false
+				if fi.Exists {
+					fi.Skipped = "untrusted workspace"
+				}
+			}
+		}
+		if scope == ScopeManaged && strings.TrimSpace(req.Managed) != "" {
+			// The parent tier: under the managed files when they say
+			// "merge", alone when there are none, else left out.
+			admin := append(files[len(files)-len(st.dropIns):len(files):len(files)], fi)
+			pf := FileInfo{File: parentFile(req.Managed), Loaded: true}
+			switch {
+			case !hasAdminTier(admin) || parentBehavior(admin) == "merge":
+				files = append(files, fi)
+				fi = pf
+			default:
+				pf.Loaded, pf.Skipped = false, "left out: the managed settings files are the policy tier (parentSettingsBehavior is not \"merge\")"
+				files = append(files, fi)
+				fi = pf
 			}
 		}
 		if !sourceLoads(req.Sources, scope) {
@@ -310,9 +359,21 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 				fi.Skipped = SkippedBySources
 			}
 		}
+		if fi.Loaded && fi.Rejected && len(fi.Stale) == 0 {
+			// Skipped entirely; its problems are still reported.
+			fi.Loaded, fi.Skipped = false, SkippedInvalid
+		}
 		files = append(files, fi)
 	}
-	s := Merge(workspace, trusted, files, st.system, st.home)
+	if st.paths.Global != "" {
+		files = append(files, FileInfo{File: st.globalLocked(st.paths.Global), Loaded: true})
+	}
+	for i := range files {
+		if fi := &files[i]; fi.Loaded && fi.Rejected && len(fi.Stale) == 0 {
+			fi.Loaded, fi.Skipped = false, SkippedInvalid
+		}
+	}
+	s := mergeWith(workspace, trusted, files, st.system, st.home, st.GlobalFile)
 	s.Profile = req.Profile
 	s.Sources = req.Sources
 	s.Diagnostics = append(s.Diagnostics, extra...)
@@ -419,6 +480,22 @@ func (st *Store) Refresh() []Change {
 			out = append(out, c)
 		}
 	}
+	// A managed drop-in that appeared or went away.
+	if st.paths.Managed != "" {
+		if cur := ManagedDropIns(st.paths.Managed); !reflect.DeepEqual(cur, st.dropIns) {
+			keep := map[string]bool{}
+			for _, d := range cur {
+				keep[d] = true
+			}
+			for _, d := range st.dropIns {
+				if !keep[d] {
+					delete(st.files, d)
+				}
+			}
+			st.dropIns = cur
+			out = append(out, Change{Scope: ScopeManaged, Path: strings.TrimSuffix(st.paths.Managed, ".json") + ".d"})
+		}
+	}
 	if len(out) > 0 {
 		st.snaps = map[snapKey]*Snapshot{}
 	}
@@ -435,4 +512,51 @@ func (st *Store) Workspaces() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// globalLocked returns the cached env layer of the global state file.
+func (st *Store) globalLocked(path string) *File {
+	if f, ok := st.files[path]; ok {
+		return f
+	}
+	exists, data, problem := probe(path)
+	f := buildGlobal(path, exists, data, problem)
+	st.files[path] = f
+	return f
+}
+
+// buildGlobal reads the "env" of the global state file (~/.sxh.json), the
+// lowest source of env as in Claude Code. The file is not a settings
+// file: its other members, and a file that cannot be read, are not
+// reported here.
+func buildGlobal(path string, exists bool, data []byte, problem error) *File {
+	f := missingFile(ScopeGlobal, path)
+	if !exists || problem != nil {
+		return f
+	}
+	f.Exists, f.data = true, data
+	doc, err := decodeJSON(data)
+	top, isObj := doc.(map[string]any)
+	if err != nil || !isObj {
+		return f
+	}
+	env, has := top[KeyEnv]
+	if !has {
+		return f
+	}
+	c := &vctx{}
+	clean, keep := rec(str().coerced()).validate(env, KeyEnv, KeyEnv, c)
+	m, isMap := clean.(map[string]any)
+	if !keep || c.fatal() || !isMap {
+		return f
+	}
+	for _, name := range sortedKeys(m) {
+		val, _ := m[name].(string)
+		if why := envKeyProblem(name, val); why != "" {
+			delete(m, name)
+		}
+	}
+	f.Tree = map[string]any{KeyEnv: m}
+	f.Values = valuesOf(f.Tree)
+	return f
 }

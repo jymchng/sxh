@@ -418,7 +418,7 @@ func TestDetailedStampRow(t *testing.T) {
 	if !found {
 		t.Fatalf("right-aligned stamp %q missing:\n%s", want, strings.Join(rows, "\n"))
 	}
-	o.Clock24 = true
+	o.Clock = anim.Clock24()
 	if scr := screenText(m, f.s, 60, 10, o); !strings.Contains(scr, "11:59:00 · claude-sonnet-4-5") {
 		t.Fatalf("24-hour stamp:\n%s", scr)
 	}

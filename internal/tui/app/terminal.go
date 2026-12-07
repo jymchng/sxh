@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -159,11 +160,27 @@ func (m *Model) SyncOutput() (supported, known bool) { return m.ti.syncOutput, m
 // windowTitle is `sxh · <session name>` with a state badge (TERM-14):
 // `· working`, `· needs you`, `· offline`. At most 60 cells, sanitised.
 func (m *Model) windowTitle() string {
-	name := m.s.Info().Name
+	info := m.s.Info()
+	name := info.Name
 	if name == "" {
 		name = m.s.ID()
 	}
-	title := "sxh · " + term.Sanitize(name, term.Inline)
+	// terminalTitleFromRename false: a name given with /rename leaves the
+	// tab on the generated topic title (the last name this client saw
+	// before the rename; none: plain "sxh").
+	at := feature[autoTitle](m, "auto_title")
+	if info.Metadata["name_source"] != "user" {
+		at.sid, at.name = info.ID, info.Name
+	} else if !m.prefs.Bool(prefs.TitleFromRename, true) {
+		name = ""
+		if at.sid == info.ID {
+			name = at.name
+		}
+	}
+	title := "sxh"
+	if name != "" {
+		title += " · " + term.Sanitize(name, term.Inline)
+	}
 	for _, d := range titleDecorators { // e.g. TUI-3's "(2) " waiting count
 		title = d(m, title)
 	}
@@ -172,6 +189,9 @@ func (m *Model) windowTitle() string {
 	}
 	return term.SanitizeTitle(term.TruncateWith(title, 60, "…"))
 }
+
+// autoTitle is the last generated session name this client saw.
+type autoTitle struct{ sid, name string }
 
 func (m *Model) titleBadge() string {
 	switch {
@@ -325,14 +345,14 @@ func (m *Model) editorArgv() []string {
 // Synchronized output (TERM-13). bubbletea asks the terminal about DEC
 // mode 2026 at start and wraps each paint in begin/end when the terminal
 // says it supports it. For a terminal that misreports the mode (paints
-// that freeze or tear), tui.json "synchronizedOutput": false or
+// that freeze or tear), the setting sxhTui.synchronizedOutput: false or
 // SXH_TUI_SYNC_OUTPUT=0 is the fallback: the answer is dropped, so every
 // paint is written plainly; ctrl+l still clears and repaints in full.
 func (m *Model) syncOutputAllowed() bool {
 	if v, ok := syncOutputEnv(); ok {
 		return v
 	}
-	return m.loadSettings().Bool("synchronizedOutput", true)
+	return m.prefs.Bool(prefs.SynchronizedOutput, true)
 }
 
 var lookupEnv = os.LookupEnv

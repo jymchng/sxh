@@ -10,10 +10,11 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
 // The question pane's idle timeout: Claude Code's askUserQuestionTimeout
-// (TOOL-80, TOOL-81). The setting is the TUI's (tui.json, /config
+// (TOOL-80, TOOL-81). The setting is the TUI's (user settings, /config
 // "Question auto-continue timeout": never, 60s, 5m, 10m; unset = never),
 // because the countdown belongs to the terminal that shows the question
 // and any key in it starts the idle time again. CLAUDE_AFK_TIMEOUT_MS
@@ -21,7 +22,8 @@ import (
 // Code. The pane (dialogs/question_afk.go) owns the timer; this file
 // feeds it the clock, the user's activity and the terminal's focus.
 
-// SettingQuestionTimeout is the tui.json key (Claude Code's name).
+// SettingQuestionTimeout is the /config row id and settings key
+// (Claude Code's name).
 const SettingQuestionTimeout = "askUserQuestionTimeout"
 
 // afkState is what the idle timers need from the app.
@@ -46,7 +48,7 @@ func envMillis(name string) (time.Duration, bool) {
 // questionTimeout is the idle timeout and countdown window of question
 // panes (zero timeout: questions wait until they are answered).
 func (m *Model) questionTimeout() (timeout, countdown time.Duration) {
-	timeout = dialogs.AFKTimeouts[m.loadSettings().String(SettingQuestionTimeout)]
+	timeout = dialogs.AFKTimeouts[m.prefs.String(prefs.QuestionTimeout)]
 	if d, ok := envMillis("CLAUDE_AFK_TIMEOUT_MS"); ok {
 		timeout = d
 	}
@@ -54,9 +56,9 @@ func (m *Model) questionTimeout() (timeout, countdown time.Duration) {
 	return timeout, countdown
 }
 
-// questionTimeoutSetting is the tui.json value as /config shows it.
+// questionTimeoutSetting is the setting as /config shows it.
 func (m *Model) questionTimeoutSetting() string {
-	v := m.loadSettings().String(SettingQuestionTimeout)
+	v := m.prefs.String(prefs.QuestionTimeout)
 	if _, ok := dialogs.AFKTimeouts[v]; ok {
 		return v
 	}

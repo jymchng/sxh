@@ -90,8 +90,8 @@ func TestFirstRunWithoutProvider(t *testing.T) {
 	term.WaitFor(harness.All(promptGlyph, "No model provider is configured"))
 	scr := term.Checkpoint("first-run")
 	for _, want := range []string{
-		"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.sxh/config.json",
-		`"base_url": "http://localhost:4000/v1"`, "sxh daemon stop",
+		"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.sxh/settings.json",
+		`"baseUrl": "http://localhost:4000/v1"`, "sxh daemon stop",
 	} {
 		if !scr.Contains(want) {
 			t.Errorf("first-run screen lacks %q:\n%s", want, scr)
@@ -200,10 +200,10 @@ func TestFirstRunDetectsAPIKey(t *testing.T) {
 	}
 }
 
-// `SXH_CONFIG=... sxh daemon start` starts the daemon on that file (it
+// `SXH_DAEMON_SETTINGS=... sxh daemon start` starts the daemon on that file (it
 // used to start on built-in defaults and hang waiting for the configured
 // socket), and a daemon that cannot start is reported with its log.
-func TestDaemonStartHonoursSXHConfig(t *testing.T) {
+func TestDaemonStartHonoursDaemonSettings(t *testing.T) {
 	harness.Require(t)
 	home := t.TempDir()
 	dir := harness.ShortTempDir(t, "sxh-ds-")
@@ -212,19 +212,22 @@ func TestDaemonStartHonoursSXHConfig(t *testing.T) {
 	cfgPath := filepath.Join(dir, "daemon.json")
 	write := func(httpCfg map[string]any) {
 		raw, _ := json.Marshal(map[string]any{
-			"data_dir": data,
-			"socket":   map[string]any{"path": socket},
-			"http":     httpCfg,
-			"providers": map[string]any{"default": "fake", "registry": map[string]any{
-				"fake": map[string]any{"type": "fake", "model": harness.FakeModel},
-			}},
+			"daemon": map[string]any{
+				"dataDir": data,
+				"socket":  map[string]any{"path": socket},
+				"http":    httpCfg,
+			},
+			"model": "fake/" + harness.FakeModel,
+			"providers": map[string]any{
+				"fake": map[string]any{"type": "fake"},
+			},
 		})
 		if err := os.WriteFile(cfgPath, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	write(map[string]any{"enabled": false})
-	env := installEnv(t, home, "SXH_CONFIG="+cfgPath)
+	env := installEnv(t, home, "SXH_DAEMON_SETTINGS="+cfgPath)
 	t.Cleanup(func() { stopDaemon(t, env) })
 
 	out, code := runSxh(t, env, 30*time.Second, "daemon", "start")
@@ -236,7 +239,7 @@ func TestDaemonStartHonoursSXHConfig(t *testing.T) {
 		t.Fatalf("configured socket missing: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".sxh", "sxh.db")); err == nil {
-		t.Fatal("the daemon also created the default data directory: it ignored SXH_CONFIG")
+		t.Fatal("the daemon also created the default data directory: it ignored SXH_DAEMON_SETTINGS")
 	}
 	status, code := runSxh(t, env, 20*time.Second, "daemon", "status")
 	if code != 0 || !strings.Contains(status, `"status"`) {

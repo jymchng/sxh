@@ -20,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/anthropic"
 	"github.com/sxh-io/sxh/internal/providers/openai"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/web"
@@ -152,7 +153,7 @@ func (m *WebModule) fetcher(lookup netx.Lookup, sessionID string) *web.Fetcher {
 			return saveWebBinary(dir, body, contentType)
 		}
 	}
-	if v, _ := lookup("SXH_SKIP_WEBFETCH_PREFLIGHT"); !truthyEnv(v) && !m.s.cfg.Web.Fetch.SkipPreflight {
+	if v, _ := lookup("SXH_SKIP_WEBFETCH_PREFLIGHT"); !truthyEnv(v) && !m.s.cfg.Web.Fetch.SkipPreflight && !m.skipPreflight(sessionID) {
 		f.Preflight = m.domains
 	}
 	if d, ok := netx.Millis(lookup, "SXH_WEBFETCH_DEADLINE_MS"); ok {
@@ -354,4 +355,18 @@ func (m *WebModule) apiSearcher(backend string, lookup netx.Lookup) web.Searcher
 		Backend: backend, URL: strings.TrimSpace(u), APIKey: strings.TrimSpace(key),
 		Client: func(ctx context.Context) *http.Client { return netx.ClientFor(ctx, 0) },
 	}
+}
+
+// skipPreflight reports skipWebFetchPreflight of the session's settings
+// (Claude Code reads the merged value: true in the winning source).
+func (m *WebModule) skipPreflight(sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	snap, err := m.s.SettingsForSession(context.Background(), sessionID)
+	if err != nil {
+		return false
+	}
+	v, _ := snap.Bool(settings.KeySkipPreflight)
+	return v
 }

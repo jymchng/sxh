@@ -70,8 +70,8 @@ every definition with Claude Code's (`TestDefinitionsAreClaudeCodes` in
 | `SendMessage` | deferred | to another session of the daemon |
 | `TaskStop` | deferred | stops a background shell, monitor, subagent or MCP task |
 | `WebFetch` / `WebSearch` | deferred | ([web-tools](cc-parity/web-tools.md)); WebSearch is absent without a search backend |
-| `Glob` / `Grep` | opt-in | Claude Code's search tools, off by default as in Claude Code (search goes through `Bash`); `tools.opt_in: ["Glob", "Grep"]` (either name turns on both) or `SXH_TOOLS_OPT_IN=Glob,Grep` |
-| `TodoWrite` | opt-in, deferred | `tools.opt_in: ["TodoWrite"]` or `SXH_TOOLS_OPT_IN=TodoWrite` |
+| `Glob` / `Grep` | opt-in | Claude Code's search tools, off by default as in Claude Code (search goes through `Bash`); `daemon.tools.optIn: ["Glob", "Grep"]` (either name turns on both) or `SXH_TOOLS_OPT_IN=Glob,Grep` |
+| `TodoWrite` | opt-in, deferred | `daemon.tools.optIn: ["TodoWrite"]` or `SXH_TOOLS_OPT_IN=TodoWrite` |
 
 Memory has no tool: as in Claude Code, the model writes files in the
 memory directory (`~/.sxh/projects/<slug>/memory/`, index `MEMORY.md`)

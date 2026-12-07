@@ -118,6 +118,28 @@ func (s *toolSearchState) markLoaded(sessionID string, names []string) {
 // isMCPDef reports whether a definition is an MCP tool.
 func isMCPDef(d tools.Definition) bool { return strings.HasPrefix(d.Name, MCPToolPrefix) }
 
+// alwaysLoadServers names the servers of the session whose entry sets
+// "alwaysLoad".
+func (m *Module) alwaysLoadServers(ctx context.Context, sessionID string) map[string]bool {
+	if sessionID == "" || m.app == nil {
+		return nil
+	}
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil || snap == nil {
+		return nil
+	}
+	var out map[string]bool
+	for _, e := range snap.servers {
+		if e.cfg.AlwaysLoad {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[e.cfg.Name] = true
+		}
+	}
+	return out
+}
+
 // defChars is the size of a definition as the model sees it.
 func defChars(d tools.Definition) int {
 	return len(d.Name) + len(d.Description) + len(d.InputSchema)
@@ -166,6 +188,21 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 	var mcpDefs []tools.Definition
 	hasSearch, builtins := false, false
 	deferBuiltins := m.cfg.Tools.DeferBuiltinsOn()
+	// The tools of a server with "alwaysLoad": true are never deferred
+	// (Claude Code's entry key).
+	always := m.alwaysLoadServers(ctx, info.SessionID)
+	isMCPDef := func(d tools.Definition) bool {
+		if !isMCPDef(d) {
+			return false
+		}
+		if len(always) > 0 {
+			server, _, _ := strings.Cut(strings.TrimPrefix(d.Name, MCPToolPrefix), "__")
+			if always[server] {
+				return false
+			}
+		}
+		return true
+	}
 	for _, d := range defs {
 		switch {
 		case isMCPDef(d):

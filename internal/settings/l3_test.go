@@ -227,7 +227,7 @@ func TestL3SettingsGet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.WorkspacePath != e.ws || got.Trusted || strings.Join(got.Precedence, ">") != "managed>flag>profile>local>project>user>system" {
+	if got.WorkspacePath != e.ws || got.Trusted || strings.Join(got.Precedence, ">") != "managed>flag>profile>local>project>user>system>global" {
 		t.Fatalf("view: %+v", got)
 	}
 	scopes := map[string]client.SettingsScopeFile{}
@@ -255,10 +255,12 @@ func TestL3SettingsGet(t *testing.T) {
 	if env := got.Entry("env"); env.Redacted || len(env.Items) != 1 || env.Items[0].Value != "secret" {
 		t.Fatalf("env on an admin connection: %+v", env)
 	}
-	if e := got.Entry("statusLine"); e == nil || e.Status != "stored" || e.Note == "" || e.Set {
+	if e := got.Entry("statusLine"); e == nil || e.Status != "applied" || e.Note == "" || e.Set {
 		t.Fatalf("statusLine: %+v", e)
 	}
-	if len(got.Diagnostics) != 1 || got.Diagnostics[0].Key != "bogus" || got.Diagnostics[0].Severity != "warning" || got.Diagnostics[0].Line != 1 {
+	// Unknown keys ("bogus") are tolerated without a word, as in Claude
+	// Code.
+	if len(got.Diagnostics) != 0 {
 		t.Fatalf("diagnostics: %+v", got.Diagnostics)
 	}
 	if a := got.ToolAliases["Task"]; len(a) != 1 || a[0] != "Agent" {

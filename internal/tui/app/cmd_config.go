@@ -1,10 +1,13 @@
 package app
 
 import (
-	"fmt"
+	"encoding/json"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,18 +16,31 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	styledlg "github.com/sxh-io/sxh/internal/tui/dialogs/outputstyle"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/themepick"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
-	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// /config (alias /settings): the tabbed settings dialog and direct
-// `key=value` changes (CMD-30, CFG-01, CFG-02). The settings are the
-// TUI's own (tui.json in the sxh config directory); session and agent
-// behaviour is daemon state and is not edited here.
+// /config (alias /settings) as Claude Code 2.1.337 (CMD-30, CFG-01,
+// CFG-02, CONF-125..129; docs/cc-parity/source-notes/
+// configuration-2.1.337.md §9): the Config tab lists Claude Code's rows,
+// in its order, with its labels and values, and each row writes where
+// Claude Code writes it (internal/tui/prefs): the user settings, the
+// local settings or the global state file ~/.sxh.json. The rows of
+// Claude Code features sxh does not have (usage-limit continuation,
+// flagged-message model switch, Artifacts, auto-update channel, Claude
+// in Chrome, the custom API key approval) are not listed, as Claude Code
+// hides rows of features that are off. sxh's own preferences (the
+// "sxhTui" object) follow Claude Code's rows.
+//
+// `/config key=value …` sets rows by their Claude Code row id
+// ("verbose=true", "editor=vim"), with Claude Code's messages.
 
 // tuiSettings is the client settings state kept on the Model.
 type tuiSettings struct {
@@ -37,6 +53,10 @@ type tuiSettings struct {
 	started bool
 	// picker holds the theme to restore when /theme is cancelled.
 	picker *theme.Theme
+	// themeFromConfig: the open theme picker came from the Theme row.
+	themeFromConfig bool
+	// styles is output_style.list as last read (the Output style row).
+	styles []styledlg.Style
 	sl     statuslineRun
 }
 
@@ -58,18 +78,372 @@ func RegisterConfigTab(name string, order int, build func(m *Model) cfgdlg.TabVi
 	configTabs = append(configTabs, configTab{name, order, build})
 }
 
+// configRow is one row of the Config tab.
+type configRow struct {
+	id    string // Claude Code's row id, the /config key
+	label string
+	kind  cfgdlg.Kind
+	pref  prefs.Pref
+	// def is the value while the key is unset.
+	def string
+	// opts are the values of an Enum or Menu row (options computes
+	// them when they depend on the session).
+	opts    []cfgdlg.Option
+	options func(m *Model) []cfgdlg.Option
+	// unset is shown while the key is unset ("medium (default)").
+	unset string
+	// remove is the value that removes the key instead of writing it
+	// (Thinking mode on, Dialog expiry default).
+	remove string
+	// panelOnly rows refuse key=value (Claude Code's "can't be enabled
+	// with key=value").
+	panelOnly bool
+	// title, desc, placeholder and footnote head a submenu.
+	title, desc, placeholder, footnote string
+	// value and display read the row (default: the preference).
+	value   func(m *Model) string
+	display func(m *Model) string
+	// write lists the writes of a value (default: pref = value).
+	write func(m *Model, v string) []prefs.Change
+	// apply makes the change visible in this client at once; its
+	// command runs after the write was started.
+	apply func(m *Model, v string) tea.Cmd
+	// hidden leaves the row out.
+	hidden func(m *Model) bool
+	// kindOf is the row's kind when it depends on its value.
+	kindOf func(m *Model) cfgdlg.Kind
+	// group gathers rows under one list row (Claude Code's
+	// "Messaging  2 settings ›").
+	group string
+}
+
+func boolRow(id, label string, p prefs.Pref, def bool) configRow {
+	return configRow{id: id, label: label, kind: cfgdlg.Bool, pref: p, def: cfgdlg.OnOff(def)}
+}
+
+func opts(pairs ...string) []cfgdlg.Option {
+	var out []cfgdlg.Option
+	for i := 0; i+1 < len(pairs); i += 2 {
+		out = append(out, cfgdlg.Option{Value: pairs[i], Label: pairs[i+1]})
+	}
+	return out
+}
+
+// sameOpts are options shown as their values.
+func sameOpts(vals ...string) []cfgdlg.Option {
+	var out []cfgdlg.Option
+	for _, v := range vals {
+		out = append(out, cfgdlg.Option{Value: v, Label: v})
+	}
+	return out
+}
+
+// permissionModeLabels are the Default permission mode values, in
+// Claude Code's cycle order.
+var permissionModeLabels = opts("default", "Manual", "plan", "Plan", "acceptEdits", "Accept edits", "auto", "Auto", "dontAsk", "Don't Ask")
+
+// notifChannelLabels are the Local notifications values.
+var notifChannelLabels = opts("auto", "Auto", "iterm2", "iTerm2 (OSC 9)", "terminal_bell", "Terminal bell (\\a)",
+	"iterm2_with_bell", "iTerm2 with bell", "kitty", "Kitty (OSC 99)", "ghostty", "Ghostty (OSC 777)",
+	"notifications_disabled", "Disabled")
+
+// configRows lists the rows in Claude Code's order, then sxh's own.
+func configRows() []configRow {
+	return []configRow{
+		boolRow("autoCompact", "Auto-compact", prefs.AutoCompact, true),
+		{id: "autoCompactWindow", label: "Auto-compact window", kind: cfgdlg.Menu, pref: prefs.AutoCompactWin, def: "auto",
+			options: compactWindowOptions, desc: "", panelOnly: true,
+			value: func(m *Model) string {
+				if n, ok := m.prefs.Int(prefs.AutoCompactWin); ok {
+					return strconv.FormatInt(n, 10)
+				}
+				return "auto"
+			},
+			write: func(m *Model, v string) []prefs.Change {
+				if v == "auto" {
+					return []prefs.Change{{Pref: prefs.AutoCompactWin}}
+				}
+				n, _ := strconv.ParseInt(v, 10, 64)
+				return []prefs.Change{{Pref: prefs.AutoCompactWin, Value: n}}
+			}},
+		boolRow("idleCompaction", "Idle compaction", prefs.IdleCompaction, true),
+		boolRow("tips", "Show tips", prefs.SpinnerTips, true),
+		{id: "reduceMotion", label: "Reduce motion", kind: cfgdlg.Bool, pref: prefs.ReducedMotion, def: cfgdlg.Off,
+			apply: func(m *Model, v string) tea.Cmd {
+				if !m.prefs.IsSet(prefs.Motion) {
+					m.o.Motion = anim.MotionFull
+					if v == cfgdlg.On {
+						m.o.Motion = anim.MotionReduced
+					}
+				}
+				return nil
+			}},
+		{id: "thinking", label: "Thinking mode", kind: cfgdlg.Bool, pref: prefs.AlwaysThinking, def: cfgdlg.On, remove: cfgdlg.On},
+		{id: "promptSuggestionEnabled", label: "Prompt suggestions", kind: cfgdlg.Bool, pref: prefs.PromptSuggest, def: cfgdlg.On, remove: cfgdlg.On},
+		{id: "recap", label: "Session recap", kind: cfgdlg.Bool, pref: prefs.AwaySummary, def: cfgdlg.On, remove: cfgdlg.On},
+		boolRow("checkpoints", "Rewind code (checkpoints)", prefs.Checkpointing, true),
+		{id: "workflows", label: "Dynamic workflows", kind: cfgdlg.Bool, pref: prefs.EnableWorkflows, def: cfgdlg.On,
+			value: func(m *Model) string {
+				return cfgdlg.OnOff(m.prefs.Bool(prefs.EnableWorkflows, true) && !m.prefs.Bool(prefs.DisableWorkflow, false))
+			},
+			write: func(m *Model, v string) []prefs.Change {
+				return []prefs.Change{{Pref: prefs.EnableWorkflows, Value: v == cfgdlg.On}, {Pref: prefs.DisableWorkflow}}
+			}},
+		boolRow("workflowKeywordTriggerEnabled", "Ultracode keyword trigger", prefs.WorkflowKeyword, true),
+		{id: "workflowSizeGuideline", label: "Dynamic workflow size", kind: cfgdlg.Enum, pref: prefs.WorkflowSize, def: "medium",
+			unset: "medium (default)",
+			opts: opts("unrestricted", "unrestricted", "small", "small (aim for <5 agents)",
+				"medium", "medium (aim for <10 agents)", "large", "large (aim for <50 agents)")},
+		{id: "verbose", label: "Verbose output", kind: cfgdlg.Bool, pref: prefs.Verbose, def: cfgdlg.Off,
+			value: func(m *Model) string { return cfgdlg.OnOff(m.verbose) },
+			apply: func(m *Model, v string) tea.Cmd { m.verbose = v == cfgdlg.On; return nil }},
+		{id: "progressBar", label: "Terminal progress bar", kind: cfgdlg.Bool, pref: prefs.ProgressBar, def: cfgdlg.On,
+			apply: func(m *Model, v string) tea.Cmd { m.o.Progress = v == cfgdlg.On && m.o.Term.Progress; return nil }},
+		{id: "turnDuration", label: "Show turn duration", kind: cfgdlg.Bool, pref: prefs.TurnDuration, def: cfgdlg.On,
+			apply: func(m *Model, v string) tea.Cmd { display(m).hideTurnDuration = v != cfgdlg.On; return nil }},
+		{id: "timeFormat", label: "Time format", kind: cfgdlg.Menu, pref: prefs.TimeFormat, def: "auto",
+			opts: sameOpts("auto", "12-hour", "24-hour", "24-hour-utc"),
+			apply: func(m *Model, v string) tea.Cmd {
+				m.o.TimeFormat = ClockOf(v, m.prefs.String(prefs.TimeZone), os.Getenv)
+				return nil
+			}},
+		{id: "permissionMode", label: "Default permission mode", kind: cfgdlg.Enum, pref: prefs.DefaultMode, def: "auto",
+			unset: "Auto (default)", opts: permissionModeLabels},
+		{id: "worktreeBaseRef", label: "Worktree base ref", kind: cfgdlg.Enum, pref: prefs.WorktreeBaseRef, def: "fresh",
+			opts: sameOpts("fresh", "head")},
+		boolRow("useAutoModeDuringPlan", "Use auto mode during plan", prefs.AutoModeInPlan, true),
+		boolRow("gitignore", "Respect .gitignore in file picker", prefs.RespectGitignore, true),
+		boolRow("copyFullResponse", "Skip the /copy picker", prefs.CopyFullResponse, false),
+		{id: "copyOnSelect", label: "Copy on select", kind: cfgdlg.Bool, pref: prefs.CopyOnSelect, def: cfgdlg.On,
+			apply: func(m *Model, v string) tea.Cmd { m.o.CopyOnSelect = v == cfgdlg.On; return nil }},
+		boolRow("autoScroll", "Auto-scroll", prefs.AutoScroll, true),
+		boolRow("defaultToAgentsView", "Open agents view by default", prefs.DefaultToAgents, false),
+		boolRow("leftArrowOpensAgents", "← opens agents", prefs.LeftArrowAgents, true),
+		autoUpdatesRow(),
+		{id: "theme", label: "Theme", kind: cfgdlg.Open, pref: prefs.Theme, def: "auto",
+			value:   func(m *Model) string { return m.themeName() },
+			display: func(m *Model) string { return themepick.Label(m.themeName()) },
+			apply:   (*Model).applyTheme},
+		{id: "notifChannel", label: "Local notifications", kind: cfgdlg.Enum, pref: prefs.NotifChannel,
+			// Owner decision D14: notifications are opt-in, so an unset
+			// channel is Disabled (Claude Code: Auto).
+			def: "notifications_disabled", opts: notifChannelLabels,
+			apply: func(m *Model, v string) tea.Cmd { m.o.TurnNotify = NotifyChannelOf(v); return nil }},
+		{id: "outputStyle", label: "Output style", kind: cfgdlg.Menu, pref: prefs.OutputStyle, def: "default",
+			title: "Output style", desc: "This changes how sxh communicates with you",
+			options: styleOptions,
+			value: func(m *Model) string {
+				if v := m.prefs.String(prefs.OutputStyle); v != "" {
+					return v
+				}
+				return "default"
+			},
+			display: func(m *Model) string {
+				if v := m.prefs.String(prefs.OutputStyle); v != "" {
+					return v
+				}
+				return "default"
+			},
+			write: func(m *Model, v string) []prefs.Change {
+				return []prefs.Change{{Pref: prefs.OutputStyle, Value: v}}
+			},
+			apply: func(m *Model, v string) tea.Cmd {
+				if !m.gate(string(daemonlink.GateSessionConfigure)) {
+					return nil
+				}
+				return m.configure(map[string]any{"output_style": v}, nil)
+			}},
+		{id: "language", label: "Language", kind: cfgdlg.Text, pref: prefs.Language, def: "",
+			unset: "Default (English)", desc: "Response and voice language",
+			placeholder: "e.g., Japanese, 日本語, Español…", footnote: "Leave empty for default (English)", remove: ""},
+		{id: "editor", label: "Editor mode", kind: cfgdlg.Enum, pref: prefs.EditorMode, def: "normal",
+			opts: sameOpts("normal", "vim"),
+			value: func(m *Model) string {
+				if m.comp.VimEnabled() {
+					return "vim"
+				}
+				return "normal"
+			},
+			apply: func(m *Model, v string) tea.Cmd { m.comp.SetVim(v == "vim", m.o.VimRemaps); return nil }},
+		{id: "askUserQuestionTimeout", label: "Question auto-continue timeout", kind: cfgdlg.Enum, pref: prefs.QuestionTimeout,
+			def: "never", opts: sameOpts("never", "60s", "5m", "10m"), panelOnly: true},
+		boolRow("externalEditorContext", "Show last response in external editor", prefs.ExternalEditorCtx, false),
+		boolRow("prStatus", "Show PR status footer", prefs.PRStatusFooter, true),
+		{id: "model", label: "Model", kind: cfgdlg.Open, pref: prefs.Model,
+			value: func(m *Model) string { return m.modelRowValue() }},
+		boolRow("autoConnectIde", "Auto-connect to IDE (external terminal)", prefs.AutoConnectIDE, false),
+		{id: "dialogExpiry", label: "Dialog expiry", kind: cfgdlg.Enum, pref: prefs.DialogExpiry, def: "default",
+			opts: sameOpts("default", "60s", "5m", "10m", "never"), remove: "default", panelOnly: true},
+		{id: "crossSessionInbound", label: "Messages from your other sessions", kind: cfgdlg.Menu, pref: prefs.CrossSession, def: "default",
+			desc: "With accept, messages from any sender reach the model without your review, also in sessions that run commands without asking.",
+			opts: sameOpts("default", "accept", "hold", "refuse"), remove: "default", panelOnly: true, group: "messaging"},
+		{id: "remoteMessageReceipts", label: "Delivery notices to and from cloud and Remote Control sessions", kind: cfgdlg.Menu,
+			pref: prefs.RemoteReceipts, def: "on", opts: sameOpts("on", "always", "off"), remove: "on", panelOnly: true, group: "messaging",
+			desc: "With always, there is no limit on how often delivery notices, local ones too, wake the model: two sessions can keep waking each other."},
+
+		// sxh's own preferences (the sxhTui object of the user settings).
+		{id: "motion", label: "Motion", kind: cfgdlg.Enum, pref: prefs.Motion, def: "full",
+			opts:  sameOpts("full", "reduced", "off"),
+			value: func(m *Model) string { return m.o.Motion.String() },
+			apply: func(m *Model, v string) tea.Cmd { m.o.Motion, _ = anim.ParseMotion(v); return nil }},
+		{id: "spinnerVerbs", label: "Spinner verbs", kind: cfgdlg.Enum, pref: prefs.SpinnerVerbs, def: "whimsical",
+			opts: sameOpts("whimsical", "plain"),
+			value: func(m *Model) string {
+				if m.o.PlainVerbs {
+					return "plain"
+				}
+				return "whimsical"
+			},
+			apply: func(m *Model, v string) tea.Cmd { m.o.PlainVerbs = v == "plain"; return nil }},
+		{id: "mouse", label: "Mouse", kind: cfgdlg.Bool, pref: prefs.Mouse, def: cfgdlg.On,
+			value: func(m *Model) string { return cfgdlg.OnOff(m.o.Term.Mouse) },
+			apply: func(m *Model, v string) tea.Cmd { m.o.Term.Mouse = v == cfgdlg.On; return nil }},
+		{id: "title", label: "Terminal title", kind: cfgdlg.Bool, pref: prefs.Title, def: cfgdlg.On,
+			value: func(m *Model) string { return cfgdlg.OnOff(m.o.Title) },
+			apply: func(m *Model, v string) tea.Cmd { m.o.Title = v == cfgdlg.On; return nil }},
+		{id: "footerStatus", label: "Footer status", kind: cfgdlg.Bool, pref: prefs.FooterStatus, def: cfgdlg.On,
+			value: func(m *Model) string { return cfgdlg.OnOff(!m.cfg.hideRight) },
+			apply: func(m *Model, v string) tea.Cmd {
+				m.cfg.hideRight = v != cfgdlg.On
+				m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
+				return nil
+			}},
+	}
+}
+
+// compactWindowOptions are auto and 100k steps up to the context window
+// of the session's model (1m when it is unknown).
+func compactWindowOptions(m *Model) []cfgdlg.Option {
+	limit := int64(1000000)
+	if p, name := state.EffectiveModel(m.s); name != "" {
+		if info, ok := state.FindModel(state.ModelCatalog(m.s), p, name); ok && info.ContextWindow > 0 {
+			limit = int64(info.ContextWindow)
+		}
+	}
+	out := []cfgdlg.Option{{Value: "auto", Label: "auto"}}
+	for n := int64(100000); n <= limit && n <= 1000000; n += 100000 {
+		label := strconv.FormatInt(n/1000, 10) + "k tokens"
+		if n == 1000000 {
+			label = "1m tokens"
+		}
+		out = append(out, cfgdlg.Option{Value: strconv.FormatInt(n, 10), Label: label})
+	}
+	return out
+}
+
+// styleOptions are the output styles the daemon lists (read when
+// /config opens), Default first.
+func styleOptions(m *Model) []cfgdlg.Option {
+	out := []cfgdlg.Option{{Value: "default", Label: "Default", Desc: "The model completes coding tasks efficiently and provides concise responses"}}
+	for _, s := range m.cfg.styles {
+		if styledlg.Normalize(s.Name) == styledlg.Default {
+			continue
+		}
+		out = append(out, cfgdlg.Option{Value: s.Name, Label: kit.Clean(s.Name), Desc: kit.Clean(s.Description)})
+	}
+	return out
+}
+
+// modelRowValue is the Model row: the session's own model (--model,
+// /model), else the model setting, else the model the session uses.
+func (m *Model) modelRowValue() string {
+	if v := m.s.Info().Config["model"]; v != "" {
+		return v
+	}
+	if v := m.prefs.String(prefs.Model); v != "" {
+		return v
+	}
+	if _, name := state.EffectiveModel(m.s); name != "" {
+		return name
+	}
+	return "Default (recommended)"
+}
+
+// findRow looks a row up by id.
+func findRow(id string) (configRow, bool) {
+	for _, r := range configRows() {
+		if r.id == id {
+			return r, true
+		}
+	}
+	return configRow{}, false
+}
+
+// rowValue is the row's current value.
+func (m *Model) rowValue(r configRow) string {
+	if r.value != nil {
+		return r.value(m)
+	}
+	switch r.kind {
+	case cfgdlg.Bool:
+		if !m.prefs.IsSet(r.pref) {
+			return r.def
+		}
+		return cfgdlg.OnOff(m.prefs.Bool(r.pref, r.def == cfgdlg.On))
+	}
+	if v := m.prefs.String(r.pref); v != "" {
+		return v
+	}
+	return r.def
+}
+
+// rowOptions are the row's values.
+func (m *Model) rowOptions(r configRow) []cfgdlg.Option {
+	if r.options != nil {
+		return r.options(m)
+	}
+	return r.opts
+}
+
+// setting builds the dialog row of r.
+func (m *Model) setting(r configRow) cfgdlg.Setting {
+	s := cfgdlg.Setting{Key: r.id, Label: r.label, Kind: r.kind, Group: r.group, Value: m.rowValue(r), Options: m.rowOptions(r),
+		Title: r.title, Desc: r.desc, Placeholder: r.placeholder, Footnote: r.footnote}
+	if r.kindOf != nil {
+		s.Kind = r.kindOf(m)
+	}
+	switch {
+	case r.display != nil:
+		s.Display = r.display(m)
+	case r.unset != "" && r.value == nil && !m.prefs.IsSet(r.pref):
+		s.Display = r.unset
+	case r.kind == cfgdlg.Open && r.id == "model":
+		s.Display = s.Value
+	}
+	if r.id == "autoUpdatesChannel" {
+		s.Desc = "The stable channel may be older than the version you're running (" + m.o.Version + "). Which version do you want?"
+	}
+	if r.id == "autoCompactWindow" {
+		_, name := state.EffectiveModel(m.s)
+		if name != "" {
+			s.Desc = "Applies to " + kit.Clean(name) + ". Larger sizes use more tokens, especially when resuming long sessions."
+		}
+	}
+	if src := m.prefs.Source(r.pref); r.pref.Place != prefs.Global && src != "" && src != "user" && src != "local" && r.pref.Place == prefs.User {
+		s.Locked = "set in " + src + " settings"
+	}
+	return s
+}
+
+// settingRows builds the Config tab rows from the live state.
+func (m *Model) settingRows() []cfgdlg.Setting {
+	var out []cfgdlg.Setting
+	for _, r := range configRows() {
+		if r.hidden != nil && r.hidden(m) {
+			continue
+		}
+		out = append(out, m.setting(r))
+	}
+	return out
+}
+
 func init() {
 	RegisterConfigTab(ConfigTabName, 20, func(m *Model) cfgdlg.TabView {
-		f := m.loadSettings()
-		s := cfgdlg.NewSettings(m.settingRows(), m.settingsSource())
-		if f.Err != nil {
-			s.Problem = f.Err.Error()
-		}
-		return s
+		return cfgdlg.NewSettings(m.settingRows())
 	})
 	commands.Register(&commands.Command{
 		Name: "config", Aliases: []string{"settings"}, ArgHint: "[key=value …]",
-		Description: "Open settings, or set sxh settings directly",
+		Description: "Open config panel",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -79,53 +453,121 @@ func init() {
 				m.openedBy(cfgdlg.ID, "config", "")
 				return m.OpenConfig(ConfigTabName)
 			}
-			return m.setSettings(strings.Fields(args))
+			return m.setSettings(args)
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
-		if _, ok := msg.(cfgdlg.Changed); !ok {
-			return nil
-		}
-		return func(m *Model, msg tea.Msg) tea.Cmd {
-			c := msg.(cfgdlg.Changed)
-			note, err := m.applySetting(c.Key, c.Value)
-			m.refreshSettings()
-			if o := m.opener(cfgdlg.ID); o != nil && m.gate(string(GateLocalCommands)) {
-				// Kept as one record when /config closes, as Claude Code
-				// does ("Set Show tips to off"); the toast still says so
-				// at once.
-				switch {
-				case err != nil:
-					o.changes = append(o.changes, err.Error())
-				default:
-					o.changes = append(o.changes, "Set "+m.settingLabel(c.Key)+" to "+c.Value)
-					if note != "" {
-						o.changes = append(o.changes, note)
-					}
+		switch msg.(type) {
+		case cfgdlg.Changed:
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				c := msg.(cfgdlg.Changed)
+				r, ok := findRow(c.Key)
+				if !ok {
+					return nil
 				}
+				cmd := m.setRow(r, c.Value)
+				m.noteConfigChange(r.id, "Set "+r.label+" to "+m.setting(r).Shown())
+				m.refreshSettings()
+				return cmd
 			}
-			switch {
-			case err != nil:
-				m.toast(err.Error(), 6*time.Second)
-			case note != "":
-				m.toast(note, 4*time.Second)
+		case cfgdlg.Opened:
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				switch msg.(cfgdlg.Opened).Key {
+				case "theme":
+					return m.fetchPluginThemes(func(m *Model) tea.Cmd {
+						cmd := m.openThemePicker()
+						m.cfg.themeFromConfig = true
+						return cmd
+					})
+				case "model":
+					if !m.gate(string(daemonlink.GateModelSwitch)) {
+						return m.unavailable("switching models", string(daemonlink.GateModelSwitch))
+					}
+					feature[modelPickState](m, "modelpick").from = pickFromConfig
+					return m.openModelPicker()
+				}
+				return nil
 			}
-			return nil
 		}
-	})
-	// Start-up settings the app reads from tui.json itself.
-	RegisterAttachHook(func(m *Model) tea.Cmd {
-		f := m.loadSettings()
-		if !m.cfg.started {
-			m.cfg.started = true
-			if f.Bool("verbose", false) {
-				m.verbose = true
-			}
-			m.cfg.hideRight = !f.Bool("footerStatus", true)
-		}
-		m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
 		return nil
 	})
+	// Start-up settings the app reads from the preferences itself.
+	RegisterPrefHook(func(m *Model) {
+		if !m.cfg.started {
+			m.cfg.started = true
+			if m.prefs.Bool(prefs.Verbose, false) {
+				m.verbose = true
+			}
+			m.o.Header.Announcement = pickAnnouncement(m.prefs, rand.IntN)
+			// Claude Code's viewMode (default, verbose, focus) is the
+			// view at start-up; it wins over sxhTui.focusView.
+			switch m.prefs.String(prefs.ViewMode) {
+			case "verbose":
+				m.verbose, m.ti.focusView = true, false
+			case "focus":
+				m.ti.focusView = true
+			case "default":
+				m.ti.focusView = false
+			}
+		}
+		m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
+		m.comp.SetEmojiCompletion(m.prefs.Bool(prefs.EmojiCompletion, true))
+		// Claude Code's spinnerVerbs {mode, verbs} wins over the sxhTui
+		// alias ("whimsical" or "plain").
+		var vs anim.VerbSet
+		if raw, ok := m.prefs.Raw(prefs.CCSpinnerVerbs); ok && json.Unmarshal(raw, &vs) == nil && vs.Set() {
+			m.o.SpinnerVerbs, m.o.PlainVerbs = vs, false
+		} else {
+			m.o.SpinnerVerbs = anim.VerbSet{}
+		}
+		// timeFormat and timeZone apply at once (a settings file edit too).
+		if m.prefs.IsSet(prefs.TimeFormat) || m.prefs.IsSet(prefs.TimeZone) {
+			m.o.TimeFormat = ClockOf(m.prefs.String(prefs.TimeFormat), m.prefs.String(prefs.TimeZone), os.Getenv)
+		}
+		m.cfg.hideRight = !m.prefs.Bool(prefs.FooterStatus, true)
+		m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
+	})
+}
+
+// noteConfigChange keeps one line per row for the record /config leaves
+// when it closes: Claude Code lists each row it changed once, in the
+// order they were first changed, with the final value.
+func (m *Model) noteConfigChange(id, line string) {
+	o := m.opener(cfgdlg.ID)
+	if o == nil {
+		return
+	}
+	for i, k := range o.keys {
+		if k == id {
+			o.changes[i] = line
+			return
+		}
+	}
+	o.keys = append(o.keys, id)
+	o.changes = append(o.changes, line)
+}
+
+// setRow applies a value of r now and writes it.
+func (m *Model) setRow(r configRow, v string) tea.Cmd {
+	var changes []prefs.Change
+	switch {
+	case r.write != nil:
+		changes = r.write(m, v)
+	case v == r.remove && (r.remove != "" || r.kind == cfgdlg.Text):
+		changes = []prefs.Change{{Pref: r.pref}}
+	case r.kind == cfgdlg.Bool:
+		changes = []prefs.Change{{Pref: r.pref, Value: v == cfgdlg.On}}
+	default:
+		changes = []prefs.Change{{Pref: r.pref, Value: v}}
+	}
+	if r.id == "model" {
+		return m.saveModelSetting(v)
+	}
+	var after tea.Cmd
+	if r.apply != nil {
+		after = r.apply(m, v)
+	}
+	return tea.Batch(m.setPrefs(changes...), after)
 }
 
 // OpenConfig opens the /config dialog on the tab called tab.
@@ -136,31 +578,134 @@ func (m *Model) OpenConfig(tab string) tea.Cmd {
 			tabs = append(tabs, cfgdlg.Tab{Name: t.name, Order: t.order, View: v})
 		}
 	}
-	return m.Push(cfgdlg.New(tabs, tab))
+	open := m.Push(cfgdlg.New(tabs, tab))
+	if !m.gate(string(daemonlink.GateOutputStyles)) {
+		return open
+	}
+	// The Output style row lists the daemon's styles.
+	return tea.Batch(open, call(m, "output_style.list", map[string]any{"session_id": m.sid()}, func(m *Model, l styledlg.List, err error) tea.Cmd {
+		if err == nil {
+			m.cfg.styles = l.Styles
+			m.refreshSettings()
+		}
+		return nil
+	}))
 }
 
-// settingsPath is tui.json ("" without a config directory).
-func (m *Model) settingsPath() string {
-	if m.o.ConfigDir == "" {
+// refreshSettings pushes the live values back into an open dialog.
+func (m *Model) refreshSettings() {
+	d, ok := m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog)
+	if !ok {
+		return
+	}
+	if s, ok := d.Tab(ConfigTabName).(*cfgdlg.Settings); ok {
+		s.SetRows(m.settingRows())
+	}
+}
+
+// parseBool reads a boolean of `/config key=value`.
+func parseBool(v string) (bool, bool) {
+	switch strings.ToLower(v) {
+	case "on", "true", "yes", "1":
+		return true, true
+	case "off", "false", "no", "0":
+		return false, true
+	}
+	return false, false
+}
+
+// setSettings handles `/config key=value …` with Claude Code's messages:
+// each pair is set or refused on its own line.
+func (m *Model) setSettings(args string) tea.Cmd {
+	var lines []string
+	var cmds []tea.Cmd
+	for _, p := range strings.Fields(args) {
+		k, v, ok := strings.Cut(p, "=")
+		if !ok {
+			lines = append(lines, `Expected key=value, got "`+kit.Clean(p)+`". Run /config to open settings.`)
+			continue
+		}
+		r, ok := findRow(k)
+		if !ok || (r.hidden != nil && r.hidden(m)) {
+			lines = append(lines, kit.Clean(k)+" isn't a /config setting. Run /config to see what's available.")
+			continue
+		}
+		if r.panelOnly {
+			lines = append(lines, r.label+" can't be enabled with key=value — open /config to change it from the panel.")
+			continue
+		}
+		shown := v
+		switch r.kind {
+		case cfgdlg.Bool:
+			b, ok := parseBool(v)
+			if !ok {
+				lines = append(lines, r.label+` takes true or false, not "`+kit.Clean(v)+`".`)
+				continue
+			}
+			shown, v = strconv.FormatBool(b), cfgdlg.OnOff(b)
+		case cfgdlg.Enum, cfgdlg.Menu:
+			if msg := m.checkEnum(r, v); msg != "" {
+				lines = append(lines, msg)
+				continue
+			}
+		case cfgdlg.Open:
+			if r.id == "theme" {
+				if msg := m.checkTheme(v); msg != "" {
+					lines = append(lines, msg)
+					continue
+				}
+			}
+		}
+		cmds = append(cmds, m.setRow(r, v))
+		lines = append(lines, "Set "+r.label+" to "+kit.Clean(shown))
+	}
+	m.refreshSettings()
+	text := strings.Join(lines, "\n")
+	// Claude Code shows refusals alone as a system line.
+	o := recUser
+	if len(cmds) == 0 {
+		o = recSystem
+	}
+	return tea.Batch(append(cmds, m.record("config", args, text, o, toastFallback(text, 5*time.Second)))...)
+}
+
+// checkEnum is Claude Code's refusal of a value an Enum or Menu row does
+// not take ("" when it takes it).
+func (m *Model) checkEnum(r configRow, v string) string {
+	var vals []string
+	for _, o := range m.rowOptions(r) {
+		if o.Value == v {
+			return ""
+		}
+		vals = append(vals, o.Value)
+	}
+	if r.id == "outputStyle" {
+		// The daemon decides which styles exist.
 		return ""
 	}
-	return filepath.Join(m.o.ConfigDir, cfgdlg.FileName)
+	return r.label + " takes one of: " + strings.Join(vals, ", ") + "."
 }
 
-// settingsSource is the path as shown to the user.
-func (m *Model) settingsSource() string {
-	if p := m.settingsPath(); p != "" {
-		return term.HomeRel(p, m.o.Term.Home)
+// themeSettingNames are the theme values /config key=value takes (Claude
+// Code's list); custom and plugin themes are /theme's.
+var themeSettingNames = []string{"auto", "dark", "light", "light-daltonized", "dark-daltonized", "light-ansi", "dark-ansi"}
+
+func (m *Model) checkTheme(v string) string {
+	for _, n := range themeSettingNames {
+		if n == v {
+			return ""
+		}
 	}
-	return "this session only (no config directory)"
+	return "Theme takes one of: " + strings.Join(themeSettingNames, ", ") + ". For custom themes, use /theme."
 }
 
-// loadSettings reads tui.json (an empty File without a config directory).
-func (m *Model) loadSettings() cfgdlg.File {
-	if p := m.settingsPath(); p != "" {
-		return cfgdlg.Load(p)
-	}
-	return cfgdlg.File{}
+// /config's dialog closes with the settings it changed as one user record
+// (Claude Code 2.1.337); unchanged, it keeps nothing ("Config dialog
+// dismissed" is dropped in Claude Code's fullscreen presentation).
+func init() {
+	recordOnClose(cfgdlg.ID, func(_ *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
+		return strings.Join(o.changes, "\n"), recUser, len(o.changes) > 0
+	})
 }
 
 // themesDir holds the custom theme files.
@@ -196,20 +741,29 @@ func (m *Model) customThemes() []string {
 	return out
 }
 
-// themeName is the theme in use, by its tui.json name.
+// settingsSource is the user settings file as shown to the user.
+func (m *Model) settingsSource() string { return prefs.User.String() }
+
+// savedTheme is the theme setting ("" when unset).
+func (m *Model) savedTheme() string { return strings.TrimSpace(m.prefs.String(prefs.Theme)) }
+
+// themeName is the theme in use, by its setting name.
 func (m *Model) themeName() string {
 	if m.cfg.themeName != "" {
 		return m.cfg.themeName
 	}
-	if n := m.loadSettings().String("theme"); n != "" {
+	if n := m.savedTheme(); n != "" {
 		if t, _ := m.resolveTheme(n); t != nil && t.Name == m.th.Name {
 			return n
 		}
 	}
+	if m.th.Name == "ansi16" {
+		return "dark-ansi"
+	}
 	return m.th.Name
 }
 
-// resolveTheme maps a tui.json theme name to a theme. Auto follows the
+// resolveTheme maps a theme setting to a theme. Auto follows the
 // terminal: the 16-colour theme on 16-colour terminals, else dark (the
 // terminal's background is not probed). The theme is always usable; the
 // error is a diagnostic of a custom theme file.
@@ -237,225 +791,121 @@ func (m *Model) showTheme(t *theme.Theme) {
 	m.comp.SetTheme(t)
 }
 
-func themeValues(custom []string) []string {
-	var out []string
-	for _, b := range themepick.Builtins {
-		out = append(out, b[0])
+// applyTheme shows the theme named v (the Theme row's apply).
+func (m *Model) applyTheme(v string) tea.Cmd {
+	t, err := m.resolveTheme(v)
+	m.showTheme(t)
+	m.cfg.themeName = v
+	if err != nil {
+		m.toast(m.themeProblem(err), 6*time.Second)
 	}
-	return append(out, custom...)
+	return nil
 }
 
-// settingRows builds the Settings tab rows from the live state.
-func (m *Model) settingRows() []cfgdlg.Setting {
-	clock, verbs := "12h", "whimsical"
-	if m.o.Clock24 {
-		clock = "24h"
+// setTheme applies and saves a theme; the note is a theme file problem.
+func (m *Model) setTheme(name string) (note string, cmd tea.Cmd) {
+	t, err := m.resolveTheme(name)
+	m.showTheme(t)
+	m.cfg.themeName = name
+	if err != nil {
+		note = m.themeProblem(err)
 	}
-	if m.o.PlainVerbs {
-		verbs = "plain"
-	}
-	return []cfgdlg.Setting{
-		{Key: "theme", Label: "Theme", Kind: cfgdlg.Enum, Values: themeValues(m.themeChoices()), Value: m.themeName(),
-			Help: "/theme shows a preview"},
-		{Key: "motion", Label: "Motion", Kind: cfgdlg.Enum, Values: []string{"full", "reduced", "off"}, Value: m.o.Motion.String(),
-			Help: "spinner and shimmer animation"},
-		{Key: "verbose", Label: "Verbose output", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.verbose),
-			Help: "detailed transcript (ctrl+o)"},
-		{Key: "clock", Label: "Time format", Kind: cfgdlg.Enum, Values: []string{"12h", "24h"}, Value: clock,
-			Help: "timestamps in the transcript"},
-		{Key: "spinnerVerbs", Label: "Spinner verbs", Kind: cfgdlg.Enum, Values: []string{"whimsical", "plain"}, Value: verbs,
-			Help: "the word next to the spinner"},
-		{Key: "showTurnDuration", Label: "Show turn duration", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(!display(m).hideTurnDuration),
-			Help: "the line after each turn: how long it took and when it ended"},
-		{Key: "mouse", Label: "Mouse", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.o.Term.Mouse),
-			Help: "wheel scrolling; off leaves selection to the terminal"},
-		{Key: "title", Label: "Terminal title", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.o.Title),
-			Help: "set the window title to the session name"},
-		{Key: "footerStatus", Label: "Footer status", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(!m.cfg.hideRight),
-			Help: "model and context on the right of the footer"},
-		{Key: "copyFullResponse", Label: "Skip the /copy picker", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.loadSettings().Bool("copyFullResponse", false)),
-			Help: "/copy copies the whole reply, code blocks included"},
-		{Key: SettingQuestionTimeout, Label: "Question auto-continue timeout", Kind: cfgdlg.Enum, Values: dialogs.AFKTimeoutValues, Value: m.questionTimeoutSetting(),
-			Help: "idle time before a question continues with the answers selected so far"},
-	}
+	return note, m.setPref(prefs.Theme, name)
 }
 
-// refreshSettings pushes the live values back into an open dialog.
-func (m *Model) refreshSettings() {
-	d, ok := m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog)
-	if !ok {
-		return
-	}
-	if s, ok := d.Tab(ConfigTabName).(*cfgdlg.Settings); ok {
-		s.SetRows(m.settingRows())
-		s.Problem = ""
-		if f := m.loadSettings(); f.Err != nil {
-			s.Problem = f.Err.Error()
-		}
-	}
-}
-
-// parseOnOff reads a boolean setting value.
-func parseOnOff(v string) (bool, bool) {
-	switch strings.ToLower(v) {
-	case "on", "true", "yes", "1":
-		return true, true
-	case "off", "false", "no", "0":
-		return false, true
-	}
-	return false, false
-}
-
-// applySetting validates value, applies it to the running TUI and saves
-// it to tui.json. note is a remark for the user ("" = nothing to add);
-// err means the value was rejected, or applied but not saved.
-func (m *Model) applySetting(key, value string) (note string, err error) {
-	var stored any = value
-	enum := func(vals ...string) error {
-		for _, v := range vals {
-			if v == value {
-				return nil
+// autoUpdatesRow is Claude Code's "Auto-update channel" row: the user
+// settings' autoUpdatesChannel, which sxh update follows. On latest,
+// Enter asks "Switch to stable channel" (stable may be older than the
+// running version: take it, or stay until stable catches up, which
+// records minimumVersion); on stable, Enter goes back to latest and
+// removes both keys.
+func autoUpdatesRow() configRow {
+	return configRow{id: "autoUpdatesChannel", label: "Auto-update channel", kind: cfgdlg.Menu, pref: prefs.AutoUpdatesChannel,
+		def: "latest", panelOnly: true, title: "Switch to stable channel",
+		kindOf: func(m *Model) cfgdlg.Kind {
+			if m.rowValueOf("autoUpdatesChannel") == "latest" {
+				return cfgdlg.Menu
 			}
-		}
-		return fmt.Errorf("%s: %q is not one of %s", key, value, strings.Join(vals, ", "))
+			return cfgdlg.Enum
+		},
+		options: func(m *Model) []cfgdlg.Option {
+			if m.rowValueOf("autoUpdatesChannel") != "latest" {
+				return sameOpts("latest")
+			}
+			return opts("downgrade", "Use the stable version, even if older",
+				"stay", "Stay on "+m.o.Version+" until stable catches up")
+		},
+		display: func(m *Model) string { return m.rowValueOf("autoUpdatesChannel") },
+		write: func(m *Model, v string) []prefs.Change {
+			switch v {
+			case "downgrade":
+				return []prefs.Change{{Pref: prefs.AutoUpdatesChannel, Value: "stable"}}
+			case "stay":
+				return []prefs.Change{{Pref: prefs.AutoUpdatesChannel, Value: "stable"}, {Pref: prefs.MinimumVersion, Value: m.o.Version}}
+			}
+			return []prefs.Change{{Pref: prefs.AutoUpdatesChannel}, {Pref: prefs.MinimumVersion}}
+		},
 	}
-	boolean := func() (bool, error) {
-		b, ok := parseOnOff(value)
+}
+
+// rowValueOf is the current value of the row with Claude Code's id.
+func (m *Model) rowValueOf(id string) string {
+	r, ok := findRow(id)
+	if !ok {
+		return ""
+	}
+	if v := m.prefs.String(r.pref); v != "" {
+		return v
+	}
+	return r.def
+}
+
+// Caps of companyAnnouncements (Claude Code 2.1.337).
+const (
+	announcementMax  = 10
+	announcementRune = 500
+)
+
+var announcementCtl = regexp.MustCompile(`[\x00-\x1f\x7f-\x9f\x{00ad}\x{061c}\x{200b}-\x{200f}\x{2028}-\x{202e}\x{2060}-\x{2064}\x{feff}]`)
+
+// pickAnnouncement chooses the start-up line of companyAnnouncements: the
+// first one on the first start, a random one afterwards. Tabs and line
+// breaks become spaces; empty entries are dropped.
+func pickAnnouncement(v *prefs.Values, intn func(int) int) string {
+	raw, ok := v.Raw(prefs.Announcements)
+	if !ok {
+		return ""
+	}
+	var list []any
+	if json.Unmarshal(raw, &list) != nil {
+		return ""
+	}
+	var keep []string
+	for _, e := range list {
+		s, ok := e.(string)
 		if !ok {
-			return false, fmt.Errorf("%s: %q is not on or off", key, value)
+			continue
 		}
-		stored = b
-		return b, nil
-	}
-	switch key {
-	case "theme":
-		if err := enum(themeValues(m.themeChoices())...); err != nil {
-			return "", err
+		s = announcementCtl.ReplaceAllString(regexp.MustCompile(`[\t\n\r]+`).ReplaceAllString(s, " "), "")
+		if r := []rune(s); len(r) > announcementRune {
+			s = string(r[:announcementRune])
 		}
-		t, terr := m.resolveTheme(value)
-		m.showTheme(t)
-		m.cfg.themeName = value
-		if terr != nil {
-			note = m.themeProblem(terr)
+		if strings.TrimSpace(s) != "" {
+			keep = append(keep, s)
 		}
-	case "motion":
-		if err := enum("full", "reduced", "off"); err != nil {
-			return "", err
-		}
-		m.o.Motion, _ = anim.ParseMotion(value)
-	case "clock":
-		if err := enum("12h", "24h"); err != nil {
-			return "", err
-		}
-		m.o.Clock24 = value == "24h"
-	case "spinnerVerbs":
-		if err := enum("whimsical", "plain"); err != nil {
-			return "", err
-		}
-		m.o.PlainVerbs = value == "plain"
-	case "showTurnDuration":
-		b, err := boolean()
-		if err != nil {
-			return "", err
-		}
-		display(m).hideTurnDuration = !b
-	case "verbose":
-		b, err := boolean()
-		if err != nil {
-			return "", err
-		}
-		m.verbose = b
-	case "mouse":
-		b, err := boolean()
-		if err != nil {
-			return "", err
-		}
-		m.o.Term.Mouse = b
-	case "title":
-		b, err := boolean()
-		if err != nil {
-			return "", err
-		}
-		m.o.Title = b
-	case "footerStatus":
-		b, err := boolean()
-		if err != nil {
-			return "", err
-		}
-		m.cfg.hideRight = !b
-		m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
-	case "copyFullResponse":
-		if _, err := boolean(); err != nil {
-			return "", err
-		}
-	case SettingQuestionTimeout:
-		// Read when a question opens (question_afk.go).
-		if err := enum(dialogs.AFKTimeoutValues...); err != nil {
-			return "", err
-		}
-	default:
-		var keys []string
-		for _, r := range m.settingRows() {
-			keys = append(keys, r.Key)
-		}
-		return "", fmt.Errorf("unknown setting %q (settings: %s)", key, strings.Join(keys, ", "))
-	}
-	if err := m.saveSetting(key, stored); err != nil {
-		return "", fmt.Errorf("%s applied for this session, not saved: %v", key, err)
-	}
-	return note, nil
-}
-
-// saveSetting writes one key to tui.json (nil removes it).
-func (m *Model) saveSetting(key string, value any) error {
-	p := m.settingsPath()
-	if p == "" {
-		return fmt.Errorf("no config directory")
-	}
-	return cfgdlg.Set(p, key, value)
-}
-
-// setSettings handles `/config key=value …`.
-func (m *Model) setSettings(pairs []string) tea.Cmd {
-	var done []string
-	for _, p := range pairs {
-		k, v, ok := strings.Cut(p, "=")
-		if !ok || k == "" || v == "" {
-			m.refreshSettings()
-			const usage = "Usage: /config key=value … (for example /config motion=reduced)"
-			return m.record("config", strings.Join(pairs, " "), usage, recSystem, toastFallback(usage, 6*time.Second))
-		}
-		note, err := m.applySetting(k, v)
-		if err != nil {
-			m.refreshSettings()
-			// Claude Code: "x isn't a /config setting…" as a system record.
-			return m.record("config", strings.Join(pairs, " "), err.Error(), recSystem, toastFallback(err.Error(), 6*time.Second))
-		}
-		done = append(done, k+" to "+v)
-		if note != "" {
-			done = append(done, note)
+		if len(keep) == announcementMax {
+			break
 		}
 	}
-	m.refreshSettings()
-	text := "Set " + strings.Join(done, " · ")
-	return m.record("config", strings.Join(pairs, " "), text, recUser, toastFallback(text, 4*time.Second))
-}
-
-// settingLabel is the Settings tab's name of a key.
-func (m *Model) settingLabel(key string) string {
-	for _, s := range m.settingRows() {
-		if s.Key == key && s.Label != "" {
-			return s.Label
-		}
+	if len(keep) == 0 {
+		return ""
 	}
-	return key
-}
-
-// /config's dialog closes with the settings it changed as one user record
-// (Claude Code 2.1.336); unchanged, it keeps nothing ("Config dialog
-// dismissed" is dropped in Claude Code's fullscreen presentation).
-func init() {
-	recordOnClose(cfgdlg.ID, func(_ *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
-		return strings.Join(o.changes, "\n"), recUser, len(o.changes) > 0
-	})
+	var n int
+	if r, ok := v.Raw(prefs.NumStartups); ok {
+		_ = json.Unmarshal(r, &n)
+	}
+	if n <= 1 {
+		return keep[0]
+	}
+	return keep[intn(len(keep))]
 }

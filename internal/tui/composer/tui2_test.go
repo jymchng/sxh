@@ -596,3 +596,19 @@ func TestContextsFollowState(t *testing.T) {
 		t.Fatalf("disabled %v", m.Contexts())
 	}
 }
+
+// CONF-169: emojiCompletionEnabled false: no shortcode menu and no
+// ":name:" replacement.
+func TestEmojiCompletionOff(t *testing.T) {
+	m := newTest(t)
+	m.SetEmojiCompletion(false)
+	typeText(m, "nice :smil")
+	if m.MenuOpen() {
+		t.Fatal("emoji menu with emojiCompletionEnabled false")
+	}
+	m.SetValue("")
+	typeText(m, "ok :tada:")
+	if m.Value() != "ok :tada:" {
+		t.Fatalf("replaced: %q", m.Value())
+	}
+}

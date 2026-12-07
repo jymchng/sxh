@@ -33,6 +33,16 @@ func renderItem(it *state.Item, c RenderCtx) []string {
 	if it.Missing {
 		return renderMissing(c)
 	}
+	switch it.Type {
+	case state.ItemToolCall:
+		if ls, ok := renderBrief(it, c); ok {
+			return ls
+		}
+	case state.ItemUser:
+		if _, retry := retryOfUser(it); !retry && chatView(c) {
+			return renderChatPrompt(it, c)
+		}
+	}
 	for _, o := range overridesFor(it.Type) {
 		if lines, ok := o(it, c); ok {
 			return lines
@@ -209,18 +219,20 @@ func renderAssistant(it *state.Item, c RenderCtx) []string {
 		return nil
 	}
 	out := bulletMarkdown(txt, c)
-	if c.O.Detailed && !it.CreatedAt.IsZero() {
+	switch {
+	case it.CreatedAt.IsZero():
+	case c.O.Detailed:
 		out = append([]string{stampRow(it, c)}, out...)
+	case c.O.Timestamps:
+		stamp := term.Truncate(c.O.Clock.Format(it.CreatedAt), c.W)
+		out = append([]string{c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, c.W))}, out...)
 	}
 	return out
 }
 
 // stampRow is the right-aligned "HH:MM:SS · model" row of the detailed view.
 func stampRow(it *state.Item, c RenderCtx) string {
-	stamp := it.CreatedAt.Local().Format("15:04:05")
-	if !c.O.Clock24 {
-		stamp = it.CreatedAt.Local().Format("03:04:05 PM")
-	}
+	stamp := c.O.Clock.FormatSeconds(it.CreatedAt)
 	model := ""
 	if c.S != nil {
 		if t := c.S.Turn(it.TurnID); t != nil && t.Model != "" {
@@ -244,7 +256,7 @@ func bulletMarkdown(txt string, c RenderCtx) []string {
 // bulletMD renders sanitised Markdown at the width left beside the bullet.
 func bulletMD(txt string, c RenderCtx) []sline {
 	bw := term.Width(c.O.Glyphs.Bullet) + 1
-	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax})
+	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth})
 }
 
 // bulletLines puts the bullet before the first line (when first) and
@@ -321,7 +333,70 @@ func reasoningDuration(it *state.Item) (time.Duration, bool) {
 
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
+	var lv struct {
+		Level   string `json:"level"`
+		Subtype string `json:"subtype"`
+	}
+	_ = json.Unmarshal(it.Content, &lv)
+	if lv.Subtype == "away_summary" {
+		return recapLine(it.Text(), c)
+	}
+	if lv.Level == "warning" {
+		return warningLine(it.Text(), c)
+	}
 	return dimIndented(it.Text(), c)
+}
+
+// recapLine is the session recap as Claude Code 2.1.337 draws it:
+// "※ recap: <text>", the label bold and the text italic, all dim.
+func recapLine(txt string, c RenderCtx) []string {
+	txt = strings.TrimSpace(term.Sanitize(txt, term.Inline))
+	if txt == "" {
+		return nil
+	}
+	sub := c.O.Theme.Spec(theme.Subtle)
+	label, body := sub, sub
+	label.Bold, body.Italic = true, true
+	mark := "※ "
+	if c.O.Glyphs.ASCII {
+		mark = "* "
+	}
+	ls := wrapSpans([]span{{text: mark, sp: sub}, {text: "recap: ", sp: label}, {text: txt, sp: body}}, c.W-2, c.W-4)
+	for i, l := range ls {
+		pad := "  "
+		if i > 0 {
+			pad = "    "
+		}
+		if len(l) > 0 {
+			ls[i] = l.prefixed(plainSpan(pad))
+		}
+	}
+	return fitLines(ls, c.W)
+}
+
+// warningLine is a warning system line, as Claude Code shows one: "⚠" and
+// the text in the warning colour, wrapped under its first column.
+func warningLine(txt string, c RenderCtx) []string {
+	txt = strings.TrimSpace(term.Sanitize(txt, term.Inline))
+	if txt == "" {
+		return nil
+	}
+	sp := c.O.Theme.Spec(theme.Warning)
+	mark := "⚠ "
+	if c.O.Glyphs.ASCII {
+		mark = "! "
+	}
+	ls := wrapSpans([]span{{text: mark + txt, sp: sp}}, c.W-2, c.W-4)
+	for i, l := range ls {
+		pad := "  "
+		if i > 0 {
+			pad = "    "
+		}
+		if len(l) > 0 {
+			ls[i] = l.prefixed(plainSpan(pad))
+		}
+	}
+	return fitLines(ls, c.W)
 }
 
 // renderUnknown renders an item type this client does not know as a
@@ -396,7 +471,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo {
 		n = max(n, len(g.Logo))
 	}
-	if n == 0 && h.Notice == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -414,7 +489,17 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 		out[i] = trimRightSpaces(l)
 	}
-	return append(fitLines(out, c.W), headerNotice(h.Notice, len(out) > 0, c)...)
+	lines := append(fitLines(out, c.W), headerNotice(h.Notice, len(out) > 0, c)...)
+	if a := strings.TrimSpace(term.Sanitize(h.Announcement, term.Inline)); a != "" {
+		// companyAnnouncements: the chosen line under the header.
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		for _, l := range term.Wrap(a, c.W) {
+			lines = append(lines, th.Render(theme.Text, l))
+		}
+	}
+	return lines
 }
 
 // headerNotice renders Header.Notice: wrapped lines under a blank line.
@@ -478,7 +563,7 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			txt += " for " + elapsed
 		}
 		if t.CompletedAt != nil {
-			txt += " " + g.Sep + " done " + anim.FormatClock(t.CompletedAt.Local(), c.O.Clock24)
+			txt += " " + g.Sep + " done " + anim.FormatClock(*t.CompletedAt, c.O.Clock)
 		}
 		if c.O.HideTurnDuration {
 			txt = g.Summary

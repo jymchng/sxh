@@ -147,10 +147,24 @@ type Request struct {
 	// Thinking selects how reasoning is requested when Effort is set
 	// (ThinkingAdaptive, ThinkingBudget or "" for the adapter default).
 	// Only the Anthropic adapter distinguishes the modes.
+	// ThinkingDisabled turns reasoning off whatever Effort says.
 	Thinking string
+	// ThinkingAlways asks for reasoning even when Effort is empty, as
+	// Claude Code thinks by default on models that support it
+	// (alwaysThinkingEnabled absent or true; adaptive models only).
+	ThinkingAlways bool
 	// ThinkingBudget overrides the reasoning token budget derived from
 	// Effort in ThinkingBudget mode (0 = derive).
 	ThinkingBudget int
+	// Betas are extra Anthropic beta feature names for this call (Claude
+	// Code's --betas): the Anthropic adapter adds them to the
+	// anthropic-beta header; other adapters ignore them.
+	Betas []string
+	// ThinkingDisplay is how thinking content comes back: "" (adapter
+	// default, summarized), "summarized" or "omitted" (Claude Code's
+	// --thinking-display; ThinkingOmitted also for showThinkingSummaries
+	// false). Only the Anthropic adapter sends it.
+	ThinkingDisplay string
 	// SystemBlocks cuts System into the blocks a provider with explicit
 	// cache breakpoints sends (cache.go). It is used only when the blocks
 	// add up to System; otherwise System is one block.
@@ -160,6 +174,9 @@ type Request struct {
 	// it.
 	Cache PromptCache
 }
+
+// ThinkingOmitted asks for reasoning without its summary text.
+const ThinkingOmitted = "omitted"
 
 // Usage reports token consumption for one response. Cache figures are
 // zero when the provider does not report them.

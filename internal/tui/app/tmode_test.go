@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -399,5 +400,87 @@ func TestReconnectKeepsScroll(t *testing.T) {
 	f.send(daemonlink.EventsMsg{SessionID: "ses-1", Replay: true})
 	if after := f.screen(); strings.Join(strings.Split(after, "\n")[:10], "\n") != strings.Join(strings.Split(before, "\n")[:10], "\n") {
 		t.Fatalf("reattach moved the view (tui/94):\n%s\nwas:\n%s", after, before)
+	}
+}
+
+// CONF-170: terminalTitleFromRename false: a /rename name leaves the tab
+// on the generated title.
+func TestTerminalTitleFromRename(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Title = true
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "fix-parser", "metadata": map[string]any{"name_source": "auto"}}))
+	if v := f.m.View(); v.WindowTitle != "sxh · fix-parser" {
+		t.Fatalf("auto: %q", v.WindowTitle)
+	}
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "mine", "metadata": map[string]any{"name_source": "user"}}))
+	if v := f.m.View(); v.WindowTitle != "sxh · mine" {
+		t.Fatalf("renamed (default): %q", v.WindowTitle)
+	}
+	f.m.prefs = f.m.prefs.With(prefs.TitleFromRename, false)
+	if v := f.m.View(); v.WindowTitle != "sxh · fix-parser" {
+		t.Fatalf("renamed, terminalTitleFromRename false: %q", v.WindowTitle)
+	}
+}
+
+// CONF-171: showMessageTimestamps: a dim arrival time above each
+// assistant message in the normal view.
+func TestShowMessageTimestamps(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	ev := f.ev("message.created", map[string]any{"item_id": "a-ts", "type": state.ItemAssistant})
+	ev.Item = item("a-ts", "", state.ItemAssistant, 900, map[string]any{"text": "Stamped reply."})
+	f.emit(ev)
+	stamp := f.m.o.TimeFormat.Format(fixedNow)
+	above := func() bool {
+		lines := strings.Split(f.screen(), "\n")
+		for i := 1; i < len(lines); i++ {
+			if strings.Contains(lines[i], "Stamped reply.") && strings.HasSuffix(strings.TrimRight(lines[i-1], " "), stamp) {
+				return true
+			}
+		}
+		return false
+	}
+	if above() {
+		t.Fatalf("a stamp without the setting:\n%s", f.screen())
+	}
+	f.m.prefs = f.m.prefs.With(prefs.Timestamps, true)
+	if !above() {
+		t.Fatalf("no stamp %q above the message:\n%s", stamp, f.screen())
+	}
+}
+
+// CONF-172: viewMode is the view at start-up (verbose, focus, default);
+// it wins over sxhTui.focusView.
+func TestViewModeAtStartup(t *testing.T) {
+	for mode, want := range map[string][2]bool{"verbose": {true, false}, "focus": {false, true}, "default": {false, false}} {
+		f := newFixture(t, daemonlink.RoleApprover)
+		f.m.cfg.started = false
+		f.m.ti.focusView = true
+		f.m.prefs = f.m.prefs.With(prefs.ViewMode, mode)
+		f.m.runPrefHooks()
+		if f.m.verbose != want[0] || f.m.ti.focusView != want[1] {
+			t.Errorf("viewMode %s: verbose %v focus %v", mode, f.m.verbose, f.m.ti.focusView)
+		}
+	}
+}
+
+// CONF-173: companyAnnouncements: the first entry on the first start, a
+// random one afterwards, shown under the welcome header; tabs and line
+// breaks become spaces.
+func TestCompanyAnnouncements(t *testing.T) {
+	var v *prefs.Values
+	v = v.With(prefs.Announcements, []any{"Welcome\tto\nAcme", "", 3, "Second"})
+	if got := pickAnnouncement(v, func(int) int { return 1 }); got != "Welcome to Acme" {
+		t.Fatalf("first start: %q", got)
+	}
+	v = v.With(prefs.NumStartups, 5)
+	if got := pickAnnouncement(v, func(n int) int { return n - 1 }); got != "Second" {
+		t.Fatalf("later start: %q", got)
+	}
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.cfg.started = false
+	f.m.prefs = f.m.prefs.With(prefs.Announcements, []any{"Deploy freeze until Friday"})
+	f.m.runPrefHooks()
+	if !strings.Contains(f.screen(), "Deploy freeze until Friday") {
+		t.Fatalf("no announcement:\n%s", f.screen())
 	}
 }

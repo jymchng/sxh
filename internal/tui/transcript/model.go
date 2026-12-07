@@ -54,7 +54,9 @@ type cacheKey struct {
 	links     bool
 	noSyntax  bool
 	glyphs    string
-	clock24   bool
+	clock     anim.TimeFormat
+	stamps    bool
+	prose     int
 	plain     bool
 	motion    anim.Motion
 	blinkOff  bool  // animating block in the off phase of its blink
@@ -65,6 +67,8 @@ type cacheKey struct {
 	bgHint    string
 	extra     string // summary block: background work the row names
 	auto      int    // AutoRows generation
+	chat      bool   // chat view layout
+	day       int    // chat view: the day its time labels count from
 }
 
 type cacheEntry struct {
@@ -92,7 +96,11 @@ type Model struct {
 	cache  map[string]*cacheEntry
 	calls  map[string]callMemo // item id → call id (tool calls and results)
 
-	follow    bool
+	follow bool
+	// noGrowth: autoScrollEnabled false (Claude Code's followGrowth
+	// off): new content does not scroll the view; it stays where it is
+	// and the pill counts what arrived.
+	noGrowth  bool
 	anchorKey string
 	anchorIdx int
 	anchorOff int
@@ -102,6 +110,7 @@ type Model struct {
 	built   bool
 	header  Header
 	focus   bool // focus view (rebuild shows only the current turn)
+	chat    bool // chat view (rebuild shows the conversation only, chat.go)
 	w, h    int
 	o       Options
 	visible []string // keys of the blocks drawn by the last View
@@ -139,6 +148,12 @@ func (m *Model) Sync(s *state.Session, ch state.Change) {
 	if ch.Reset || s != m.s {
 		clear(m.cache)
 		clear(m.calls)
+	}
+	if m.noGrowth && m.follow && m.built && m.h > 0 && !ch.Reset && s == m.s &&
+		(ch.NewItems > 0 || ch.Stream || len(ch.Items) > 0) {
+		// Keep the view where it is: anchor at its current top.
+		m.setAnchor(m.bottomTop())
+		m.follow = false
 	}
 	if !m.follow && !ch.Reset && ch.NewItems > 0 {
 		m.newMsgs += ch.NewItems
@@ -221,6 +236,9 @@ func (m *Model) rebuild() {
 		if active != nil && !streamed {
 			m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
 		}
+		if m.chat {
+			m.blocks = chatBlocks(m.blocks)
+		}
 		m.blocks = m.groupBlocks(m.blocks)
 		if m.focus {
 			m.blocks = m.focusBlocks(m.blocks)
@@ -291,11 +309,12 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 		clear(m.cache)
 		clear(m.calls)
 	}
-	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus {
+	chat := o.Chat && !o.Detailed
+	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus || chat != m.chat {
 		if s != m.s {
 			clear(m.thoughts)
 		}
-		m.s, m.header, m.focus = s, o.Header, o.Focus
+		m.s, m.header, m.focus, m.chat = s, o.Header, o.Focus, chat
 		m.rebuild()
 	}
 	if w != m.w || o.Detailed != m.o.Detailed || o.ShowAll != m.o.ShowAll {
@@ -394,9 +413,13 @@ func (m *Model) key(b *block) cacheKey {
 	o := m.o
 	k := cacheKey{
 		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed || m.expanded[b.key], glyphs: o.Glyphs.Name,
-		clock24: o.Clock24, plain: o.PlainVerbs, motion: o.Motion,
+		clock: o.Clock, stamps: o.Timestamps, prose: o.MaxProseWidth, plain: o.PlainVerbs, motion: o.Motion,
 		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
 		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint, auto: o.Auto.Gen(),
+		chat: m.chat,
+	}
+	if m.chat {
+		k.day = o.Now.YearDay() + 400*o.Now.Year()
 	}
 	switch b.kind {
 	case blockHeader:
@@ -410,6 +433,14 @@ func (m *Model) key(b *block) cacheKey {
 		}
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
+		}
+		if b.item.Type == state.ItemToolCall {
+			// A SendUserMessage call shows once its result arrives.
+			if cid, n, _ := toolCall(b.item); n == BriefTool {
+				if res := m.s.ToolResult(cid); res != nil {
+					k.extra = "sent:" + itoa(int(res.Rev))
+				}
+			}
 		}
 		k.flash = m.flashing(b.item)
 		if blinks, ticks, start := m.animation(b.item); blinks || ticks {
@@ -743,6 +774,10 @@ func (m *Model) Bottom() {
 	m.follow = true
 	m.newMsgs = 0
 }
+
+// SetAutoScroll is autoScrollEnabled: off, new content leaves the view
+// where it is.
+func (m *Model) SetAutoScroll(on bool) { m.noGrowth = !on }
 
 // Following reports whether the view sticks to the bottom.
 func (m *Model) Following() bool { return m.follow }

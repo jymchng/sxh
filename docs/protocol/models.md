@@ -22,9 +22,13 @@ free. Line counts exist only for edits whose delta is derivable.
 | `effort` | `session.configure {effort}` and `turn.submit {effort}` |
 | `usage` | `session.usage`, `runtime.usage`, `usage.recorded.session_totals` |
 | `cost` | prices from configuration; `cost_micro_usd` / `priced` fields |
-| `model_fallback` | `fallback_model` configuration and the `model.fallback` event |
+| `model_fallback` | `fallback_model` configuration, the `fallbackModel` setting (and `--fallback-model`) and the `model.fallback` event with `notice` and `fallback_reason` |
+| `model_default_effort` | `model.list` `models[].default_effort`: the level a call reasons at when no effort is chosen |
+| `model_picker` | `model.list` with `session_id` applies the session's `availableModels`, `deniedModels` and `modelPicker` settings and returns `picker` |
 | `provider_base_url` | `model.list` `providers[].base_url` |
 | `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
+| `model_refresh` | `model.list {refresh, provider}` fetches the endpoint listings again; `providers[].discovery`, `allowed_models`, `auth` |
+| `model_ref` | `session.configure {model}` takes `provider/model`, `provider/`, and an id or alias of any provider |
 | `cost_basis` | `by_model[].cost_basis` / `multiplier` in `session.usage` and `runtime.usage`; `pricing.multiplier` in `model.list` |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
@@ -33,7 +37,7 @@ free. Line counts exist only for edits whose delta is derivable.
 
 | Method | Params | Result | Role |
 |---|---|---|---|
-| `model.list` | `{session_id?}` | `ModelList` | observer |
+| `model.list` | `{session_id?, refresh?, provider?}` | `ModelList` | observer |
 | `session.usage` | `{session_id, include_children?}` | `SessionUsage` | observer |
 | `runtime.usage` | `{since?}` | `RuntimeUsage` | observer |
 | `session.configure` | `{session_id, provider?, model?, effort?, …}` | `Session` | controller (core method; this area validates the keys) |
@@ -54,7 +58,7 @@ free. Line counts exist only for edits whose delta is derivable.
     {"provider": "openai", "model": "gpt-6-luna", "display": "GPT-6 Luna",
      "context_window": 400000, "max_output": 128000,
      "supports_effort": true, "supports_thinking": true,
-     "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+     "effort_levels": ["low", "medium", "high", "xhigh", "max"], "default_effort": "medium",
      "aliases": ["luna"], "priced": true,
      "pricing": {"input_per_mtok": 1.25, "output_per_mtok": 10,
                  "cache_read_per_mtok": 0.125, "cache_write_per_mtok": 1.25},
@@ -80,22 +84,86 @@ free. Line counts exist only for edits whose delta is derivable.
   `https://api.anthropic.com`), with user info, query and fragment
   removed so no credential reaches a client; omitted for `fake`.
 - `providers[].authoritative`: the provider's list is complete
-  (configured entries or a successful discovery). Only then does
+  (configured entries, a successful discovery or an allow list). Only then does
   `session.configure` reject model names that are not listed. A
   provider with just its single default model accepts any name.
+- `refresh: true` (feature `model_refresh`) fetches the listing of every
+  provider that discovers its models again before answering, whatever
+  the age of the listing in memory; `provider` limits the fetch to one
+  provider (unknown name: -32602). The call waits up to 15 s for the
+  fetches. A fetch that fails keeps the previous listing; the failure
+  is in `providers[].discovery.error`. Without `refresh` a listing is
+  served from memory (and from `<dataDir>/cache/models/<provider>.json`
+  after a daemon restart) and fetched again in the background once it
+  is older than the provider's `discoveryTtl`.
+- `providers[].discovery` (only for a provider with `discoverModels`):
+  `state` is `ok` (a listing younger than its time to live), `stale`
+  (an older one, being refreshed), `failed` (none; `error` says why)
+  or `pending` (not fetched yet); `fetched_at` is the RFC 3339 time of
+  the listing in use; `error` is the last fetch error, also beside a
+  listing that is still served.
+- `providers[].allowed_models`: the provider's allow list (ids and `*`
+  `?` patterns) when it has one. Models outside it are neither listed
+  nor accepted, and the list is then authoritative.
+- `providers[].auth`: where the provider's credentials come from:
+  `env` (`apiKeyEnv`), `helper` (`apiKeyHelper`), `headers` (an
+  authorization header) or absent. Never the credentials.
+- `providers[].default_model` of a provider that names no model is the
+  first model it lists (empty until its first listing arrives).
 - `session` is present when `session_id` was given (not found:
-  -32001). It is what the session's next model call uses: `model` is
+  -32001). It is what the session's next model call uses (the session's
+  own configuration, else the `model` of its settings files, else the
+  daemon's default): `model` is
   the canonical id (aliases resolved; `configured` is the raw setting
   when it was an alias), `effort` the configured session effort, and
   `effort_applies: false` means the model takes no effort (it is then
   not sent). It does not include a pending per-turn override.
+
+#### `picker` and the model settings
+
+- `default_effort` (feature `model_default_effort`) is the level a call
+  to the model reasons at when neither the session, the turn nor the
+  settings choose one: `high` for Anthropic models with adaptive
+  thinking (the API's default), `medium` for OpenAI-compatible reasoning
+  models (`reasoning_effort`); absent when the provider's default is not
+  known. Clients mark it "(default)" in their effort control, as Claude
+  Code's `/model` does.
+
+With `session_id`, `model.list` follows the session's settings as Claude
+Code's `/model` picker does (feature `model_picker`): models that
+`availableModels` / `deniedModels` do not allow are left out (the default
+model stays unless `enforceAvailableModels`), and the `modelPicker`
+setting (honoured from the managed, flag and user settings; the highest
+source that sets it wins whole) adds its rows:
+
+```json
+"picker": {
+  "replace_built_in": false,
+  "options": [
+    {"model": "fast", "provider": "work", "resolved": "gpt-6-luna",
+     "label": "Fast", "description": "Everyday work", "behaves_as": "sonnet"}
+  ]
+}
+```
+
+- `options` are the rows in order: `model` as written in the setting,
+  `provider` and `resolved` the model it names (aliases and
+  `provider/model` resolved), `label`, `description` and `behaves_as` as
+  given. Rows whose model the settings do not allow are left out.
+- `models` already reflects the rows: each is listed after the provider
+  models (a provider model a row names is listed once, as the row) with
+  `display` set to the label, `description`, `behaves_as` and
+  `source: "picker"`. With `replace_built_in: true`
+  (`replaceBuiltInOptions`) only the default model and the rows are
+  listed.
+- `picker` is absent when the setting is not set.
 
 ### `session.configure` keys
 
 | Key | Values | Validation (all -32602) |
 |---|---|---|
 | `provider` | a configured provider name, `""` = daemon default | must exist. If the call does not also set `model` and the session has a model configured, that model must exist on the new provider (set both, or clear `model`). |
-| `model` | a model id or alias, `""` = the provider's default | must be listed for the effective provider when its list is authoritative; at most 256 bytes, no control characters |
+| `model` | a model reference (below), `""` = the provider's default | the model must be listed for its provider when that provider's list is authoritative; at most 256 bytes, no control characters |
 | `effort` | `low`, `medium`, `high`, `xhigh`, `max`, `""` = provider default | must be a registered level (areas can add levels) |
 
 Changes apply from the session's next model call, including the next
@@ -103,11 +171,21 @@ call of a turn that is already running. They emit the core
 `session.config_changed` event. Effort is accepted for every model;
 for a model with `supports_effort: false` it is not sent.
 
-`model` takes a bare id or alias; the provider is a separate key. A
-client that accepts `provider/model` input (the TUI's `/model`) splits
-it at the first `/` only when the prefix is a provider name listed in
-`model.list.providers`, and otherwise sends the whole string as `model`
-(gateway ids such as `openai/gpt-4o` contain slashes).
+A model reference (feature `model_ref`) is one of:
+
+| Form | Selects |
+|---|---|
+| `provider/model` | that provider and model (id or alias). The part before the first `/` must be a configured provider name; otherwise the whole string is a model id (gateway ids such as `openai/gpt-4o` contain slashes) |
+| `provider/` | that provider with its default model |
+| an id or alias | the session's current provider when it lists the name; else the default provider, then the other providers in name order, the first that lists it; when none lists it, the current provider (whose list then decides whether the name is accepted) |
+
+A call that sets `model` without `provider` is completed by the daemon:
+the reference is resolved, and when it names another provider than the
+session's, `provider` is set in the same change
+(`session.config_changed` then lists both keys). A call that sets
+`provider` itself is taken as it is. The `model` key of a settings file
+takes the same forms and selects the provider of a session that
+configured none.
 
 ### No provider configured
 
@@ -247,49 +325,75 @@ included).
 | Type | Kind | Payload |
 |---|---|---|
 | `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`) plus `priced`, `cost_micro_usd` (priced calls only) and `session_totals` (`UsageTotals` of the session including this call; children excluded) |
-| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind}` |
+| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.
   The usage row is written in the same transaction as the event, so
   `session.usage` and `session_totals` always agree with the event log.
   `provider` and `model` name the model that actually answered (the
   fallback model after a switch) and `model` is the canonical id.
-- `model.fallback` is emitted once per turn, when the primary model has
-  answered overloaded or unavailable (HTTP 503/529, Anthropic
-  `overloaded_error`) on two consecutive attempts of a call. The rest of
-  the turn uses the fallback; the next turn tries the primary again.
-  `error_kind` is the provider error kind (`overloaded`).
+- `model.fallback` is emitted at each switch of a turn to the next model
+  of its fallback chain: the `fallbackModel` setting (the flag scope,
+  `--fallback-model`, ahead of every file; entries are `provider/model`,
+  aliases, ids or `"default"`; models outside `availableModels` or in
+  `deniedModels`, duplicates and the current model are skipped), else the
+  provider's `fallback_model`. A model switches when it answers
+  overloaded or with a server error (HTTP 503/529, other 5xx) on two
+  consecutive attempts of a call, or at once when it is not available
+  (HTTP 404, or an error naming the model as unknown or not allowed). A
+  call that fails before streaming anything continues on the fallback in
+  the same attempt. The rest of the turn uses the fallback; the next turn
+  tries the primary again. `error_kind` is the provider error kind,
+  `fallback_reason` Claude Code's (`overloaded`, `server_error`,
+  `model_not_found`, `permission_denied`) and `notice` Claude Code's
+  text for clients to show: `Switched to <to> due to high demand for
+  <from>`, or `Switched to <to> because <from> is not available` (with
+  ` (<error>)` for an unknown model).
+  The event is durable and stays in the session's log: a client that
+  attaches later (a resume, a reconnect) reads the notices back with
+  `events.replay {session_id, types: ["model.fallback"]}` and shows them
+  at their place in the conversation, as Claude Code keeps the warning
+  in its transcript.
 
 ## Configuration
 
+Providers and their models are configured under `providers` in the
+daemon's settings: [daemon-settings.md, providers](../daemon-settings.md#providers)
+(keys, defaults) and [configuration.md, Providers](../configuration.md#providers)
+(worked examples).
+
 ```json
-{"providers": {"default": "openai", "registry": {
+{"model": "openai/gpt-6-luna",
+ "providers": {
   "openai": {
-    "type": "openai", "model": "gpt-6-luna",
-    "base_url": "http://localhost:4000/v1", "api_key_env": "OPENAI_API_KEY",
-    "discover_models": true, "discovery_timeout": "3s",
-    "fallback_model": "gpt-6-mini",
-    "effort_map": {"max": "xhigh"},
+    "type": "openai",
+    "baseUrl": "http://localhost:4000/v1", "apiKeyEnv": "OPENAI_API_KEY",
+    "discoverModels": true, "discoveryTimeout": "3s", "discoveryTtl": "10m",
+    "allowedModels": ["gpt-6-*"],
+    "fallbackModel": "gpt-6-mini",
+    "effortMap": {"max": "xhigh"},
     "models": [
       {"id": "gpt-6-luna", "display": "GPT-6 Luna", "aliases": ["luna"],
-       "context_window": 400000, "max_output": 128000,
-       "supports_effort": true, "supports_thinking": true,
-       "pricing": {"input_per_mtok": 1.25, "output_per_mtok": 10,
-                   "cache_read_per_mtok": 0.125}}
+       "contextWindow": 400000, "maxOutput": 128000,
+       "supportsEffort": true, "supportsThinking": true,
+       "pricing": {"inputPerMtok": 1.25, "outputPerMtok": 10,
+                   "cacheReadPerMtok": 0.125}}
     ]
   }
-}}}
+}}
 ```
 
-| Key (`providers.registry.<name>.`) | Meaning |
+| Key (`providers.<name>.`) | Meaning |
 |---|---|
-| `models[]` | `{id, display?, context_window?, max_output?, supports_effort?, supports_thinking?, thinking_mode?, pricing?, aliases?}`. Ids and aliases are unique per provider. |
-| `models[].supports_effort`, `supports_thinking` | unset: derived from the id (Claude 3.7+ and OpenAI o-series/gpt-5+ take effort) |
-| `models[].thinking_mode` | Anthropic only: `adaptive` (`thinking:{type:"adaptive"}` plus `output_config.effort`; current models) or `budget` (`thinking:{type:"enabled", budget_tokens}`; Claude 3.7 to the 4.5 generation). Unset: derived from the id. |
-| `models[].pricing` | `{input_per_mtok, output_per_mtok, cache_read_per_mtok?, cache_write_per_mtok?, cache_write_1h_per_mtok?, multiplier?}` in USD per million tokens. On an `anthropic` provider unset cache prices are the Anthropic API's factors of the input price, as Claude Code prices them: a cache read 0.1, a five-minute cache write 1.25, a one-hour cache write 2 times the input price. On other providers unset cache prices are charged at the input price (a one-hour write at the five-minute write price). `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
-| `fallback_model` | a model id or alias of this provider, or `"<provider>/<model>"`; must differ from the default model |
-| `discover_models` | list further models from `GET <base_url>/models` (openai) or `GET <base_url>/v1/models` (anthropic); cached for 10 minutes, a failed fetch is retried after a minute, each fetch bounded by `discovery_timeout` (default 3s). `max_input_tokens`/`context_length` and `max_output_tokens`/`max_tokens` fill `context_window` and `max_output`. |
-| `effort_map` | rewrites levels before they reach the adapter, e.g. `{"xhigh": "high"}` for an endpoint that rejects `xhigh`; a level mapped to `""` sends no effort |
+| `models[]` | a model id, or `{id, display?, contextWindow?, maxOutput?, supportsEffort?, supportsThinking?, thinkingMode?, pricing?, aliases?}`. Ids and aliases are unique per provider. |
+| `models[].supportsEffort`, `supportsThinking` | unset: derived from the id (Claude 3.7+ and OpenAI o-series/gpt-5+ take effort) |
+| `models[].thinkingMode` | Anthropic only: `adaptive` (`thinking:{type:"adaptive"}` plus `output_config.effort`; current models) or `budget` (`thinking:{type:"enabled", budget_tokens}`; Claude 3.7 to the 4.5 generation). Unset: derived from the id. |
+| `models[].pricing` | `{inputPerMtok, outputPerMtok, cacheReadPerMtok?, cacheWritePerMtok?, cacheWrite1hPerMtok?, multiplier?}` in USD per million tokens. On an `anthropic` provider unset cache prices are the Anthropic API's factors of the input price, as Claude Code prices them: a cache read 0.1, a five-minute cache write 1.25, a one-hour cache write 2 times the input price. On other providers unset cache prices are charged at the input price (a one-hour write at the five-minute write price). `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
+| `fallbackModel` | a model id or alias of this provider, or `"<provider>/<model>"`; must differ from the default model |
+| `discoverModels` | list further models from `GET <baseUrl>/models` (openai) or `GET <baseUrl>/v1/models` (anthropic); served from memory for `discoveryTtl` (default 10 minutes) and kept in `<dataDir>/cache/models/<provider>.json`, a failed fetch is retried after a minute, each fetch bounded by `discoveryTimeout` (default 3s). `max_input_tokens`/`context_length` and `max_output_tokens`/`max_tokens` fill `context_window` and `max_output`. |
+| `allowedModels` | ids and patterns (`*`, `?`) of the models the provider may use; configured and discovered models outside it are dropped |
+| `apiKeyHelper`, `apiKeyHelperTtl` | a command that prints the API key; run when the key is first needed, after the time to live (default 5m) and after a 401 |
+| `effortMap` | rewrites levels before they reach the adapter, e.g. `{"xhigh": "high"}` for an endpoint that rejects `xhigh`; a level mapped to `""` sends no effort |
 
 ### Effort on the wire
 
@@ -302,3 +406,13 @@ included).
 Reasoning text streams as the core ephemeral `agent.thinking` event
 (OpenAI-compatible `reasoning_content`/`reasoning`, Anthropic
 `thinking_delta`).
+
+## Setting `doneMeansMerged`
+
+When the merged settings set `doneMeansMerged` (Claude Code's @internal
+key) to `true`, every model call of the session gets a "Done means merged"
+system-prompt section: keep working until the PR is ready for the user to
+merge, a cron/Monitor is armed to resume later, or the user has a
+self-contained next step. Claude Code 2.1.337 holds no prompt text for the
+key (it reports the value to its host app, which steers the model); the
+section states the key's own description.

@@ -12,7 +12,7 @@ func loadProviders(t *testing.T, providers string) (*Config, error) {
 	dir := t.TempDir()
 	t.Setenv("SXH_DATA_DIR", dir)
 	p := filepath.Join(dir, "config.json")
-	if err := os.WriteFile(p, []byte(`{"providers": `+providers+`}`), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(`{"model": "cc/", "providers": `+providers+`}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return Load(p, nil)
@@ -24,12 +24,12 @@ func loadProviders(t *testing.T, providers string) (*Config, error) {
 func TestProviderHeaders(t *testing.T) {
 	t.Setenv("TEST_CMD_KEY", "Bearer secret-1")
 	t.Setenv("TEST_CUSTOM", "X-Team: core\nX-Trace: on\n\n")
-	cfg, err := loadProviders(t, `{"default": "cc", "registry": {
+	cfg, err := loadProviders(t, `{
 		"fake": {"type": "fake", "model": "f"},
 		"cc": {"type": "openai", "model": "m", "base_url": "http://x/v1",
 		       "headers": {"X-Client": "sxh", "X-Trace": "off"},
 		       "header_env": {"Authorization": "TEST_CMD_KEY", "X-Missing": "TEST_UNSET_VAR"},
-		       "custom_headers_env": "TEST_CUSTOM"}}}`)
+		       "custom_headers_env": "TEST_CUSTOM"}}`)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -75,8 +75,8 @@ func TestProviderHeadersRejected(t *testing.T) {
 // Code's format, like the other SXH_PROVIDER_* overrides.
 func TestProviderCustomHeadersEnvOverride(t *testing.T) {
 	t.Setenv(CustomHeadersEnvOverride, "Authorization: Bearer from-env")
-	cfg, err := loadProviders(t, `{"default": "cc", "registry": {"fake": {"type": "fake", "model": "f"},
-		"cc": {"type": "openai", "model": "m"}}}`)
+	cfg, err := loadProviders(t, `{"fake": {"type": "fake", "model": "f"},
+		"cc": {"type": "openai", "model": "m"}}`)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}

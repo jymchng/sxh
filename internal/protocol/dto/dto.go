@@ -53,7 +53,8 @@ func FromSession(s *session.Session) *Session {
 	// the variable names only.
 	inline, hidden1 := settings.RedactEnv(config["settings"])
 	launch, hidden2 := settings.RedactEnvObject(config["shell.env"])
-	if hidden1 || hidden2 {
+	managed, hidden3 := settings.RedactEnv(config["managed_settings"])
+	if hidden1 || hidden2 || hidden3 {
 		config = make(map[string]string, len(s.Config))
 		for k, v := range s.Config {
 			config[k] = v
@@ -63,6 +64,9 @@ func FromSession(s *session.Session) *Session {
 		}
 		if hidden2 {
 			config["shell.env"] = launch
+		}
+		if hidden3 {
+			config["managed_settings"] = managed
 		}
 	}
 	return &Session{

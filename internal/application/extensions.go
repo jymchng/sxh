@@ -18,30 +18,34 @@ import (
 // extensions holds the per-daemon extension registrations made by
 // modules during Init. Everything here is safe for concurrent use.
 type extensions struct {
-	mu            sync.RWMutex
-	modules       []Module
-	toolProviders []builtin.ToolProvider
-	taskStoppers  []builtin.TaskStopper
-	planFiles     PlanFileFunc
-	agentForker   AgentForker
-	validators    map[string][]ConfigValidator
-	permModes     map[string]bool
-	efforts       []string
-	effortSet     map[string]bool
-	createChecks  []SessionCreateCheck
-	turnStart     []TurnStartHook
-	midTurn       []TurnStartHook // mid-turn prompt hooks (midturn.go)
-	sendNow       sendNowState    // turn.send_now (sendnow.go)
-	hooks         *agent.Hooks
-	attResolvers  []AttachmentResolver
-	shellRunner   builtin.ShellRunner
-	shellEnv      []ShellEnvProvider    // shell.go
-	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
-	styleProvs    []OutputStyleProvider
-	agentProvs    []AgentProvider
-	configObs     []ConfigChangeObserver
-	configGates   []ConfigChangeGate
-	deleteObs     []SessionDeleteObserver // session_delete.go
+	mu                sync.RWMutex
+	modules           []Module
+	toolProviders     []builtin.ToolProvider
+	taskStoppers      []builtin.TaskStopper
+	planFiles         PlanFileFunc
+	agentForker       AgentForker
+	validators        map[string][]ConfigValidator
+	rewriters         []ConfigRewriter
+	modelRef          ModelRefResolver
+	goalApprover      GoalApprover // goals_tools.go
+	permModes         map[string]bool
+	efforts           []string
+	effortSet         map[string]bool
+	createChecks      []SessionCreateCheck
+	turnStart         []TurnStartHook
+	midTurn           []TurnStartHook // mid-turn prompt hooks (midturn.go)
+	sendNow           sendNowState    // turn.send_now (sendnow.go)
+	hooks             *agent.Hooks
+	attResolvers      []AttachmentResolver
+	shellRunner       builtin.ShellRunner
+	shellEnv          []ShellEnvProvider    // shell.go
+	runners           map[string]TurnRunner // turn kind -> runner (turnkinds.go)
+	styleProvs        []OutputStyleProvider
+	agentProvs        []AgentProvider
+	sessionAgentProvs []SessionAgentProvider
+	configObs         []ConfigChangeObserver
+	configGates       []ConfigChangeGate
+	deleteObs         []SessionDeleteObserver // session_delete.go
 }
 
 // ConfigChange describes a settings change that applies to one session
@@ -143,6 +147,29 @@ func (s *Services) CompactionHooks() CompactionHooks {
 	return nil
 }
 
+// PermissionRequestHooks is implemented by the module that runs
+// PermissionRequest hooks (the "extensions" module). Where no prompt is
+// raised (permissions.denyInsteadOfPrompting) the permission gate asks
+// them before it denies a call.
+type PermissionRequestHooks interface {
+	// RunPermissionRequest runs the hooks of one call; decided reports
+	// whether a hook answered.
+	RunPermissionRequest(ctx context.Context, sessionID, turnID, tool string, input json.RawMessage) (decided, approved bool, reason string)
+}
+
+// PermissionRequestHooks returns the registered PermissionRequest hooks
+// runner (nil when no module provides one).
+func (s *Services) PermissionRequestHooks() PermissionRequestHooks {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	for _, m := range s.ext.modules {
+		if h, ok := m.(PermissionRequestHooks); ok {
+			return h
+		}
+	}
+	return nil
+}
+
 // OutputStyleProvider lists the output-style files that plugins enabled
 // for a session's workspace provide (EXT-12, EXT-13).
 type OutputStyleProvider func(ctx context.Context, sess *session.Session) []outputstyles.PluginFile
@@ -185,6 +212,33 @@ func (s *Services) RegisterAgentProvider(p AgentProvider) {
 }
 
 // withPluginAgents adds the plugin definitions to a discovered set.
+// SessionAgentProvider is a source of agent definitions of one session
+// (the agents of its --plugin-dir plugins).
+type SessionAgentProvider func(ctx context.Context, sessionID, workspaceRoot string) []agents.Definition
+
+// RegisterSessionAgentProvider adds a SessionAgentProvider.
+func (s *Services) RegisterSessionAgentProvider(p SessionAgentProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.sessionAgentProvs = append(s.ext.sessionAgentProvs, p)
+}
+
+// withSessionAgents puts the session providers' definitions over set.
+func (s *Services) withSessionAgents(ctx context.Context, sessionID, workspaceRoot string, set agents.Set) agents.Set {
+	s.ext.mu.RLock()
+	provs := append([]SessionAgentProvider(nil), s.ext.sessionAgentProvs...)
+	s.ext.mu.RUnlock()
+	for _, p := range provs {
+		if defs := p(ctx, sessionID, workspaceRoot); len(defs) > 0 {
+			set = agents.Overlay(set, defs)
+		}
+	}
+	return set
+}
+
 func (s *Services) withPluginAgents(ctx context.Context, workspaceRoot string, set agents.Set) agents.Set {
 	s.ext.mu.RLock()
 	provs := append([]AgentProvider(nil), s.ext.agentProvs...)

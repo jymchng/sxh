@@ -61,9 +61,9 @@ cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
 	tmux -S "$CSOCK" kill-server 2>/dev/null || true
 	tmux -S "$W/d.sock" kill-server 2>/dev/null || true
-	# `sxh daemon stop` does not reach a daemon started with -socket/-config
-	# (no pid file), so stop it by its private config path.
-	pkill -f -- "-config $W/config.json" 2>/dev/null || true
+	# `sxh daemon stop` does not reach a daemon started with -socket/-settings
+	# (no pid file), so stop it by its private settings path.
+	pkill -f -- "-settings $W/daemon-settings.json" 2>/dev/null || true
 	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
 }
 trap cleanup EXIT
@@ -103,12 +103,13 @@ else
 fi
 
 mkdir -p "$W/ws" "$W/state"
-cat >"$W/config.json" <<EOF
-{"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
- "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},"workspace":{"require_trust":false},
- "goals":{"checkin_interval":"1m"},
- "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
- "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
+cat >"$W/daemon-settings.json" <<EOF
+{"daemon":{"dataDir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allowBypass":true},"workspace":{"requireTrust":false},
+ "goals":{"checkinInterval":"1m"}},
+ "model":"local/$MODEL",
+ "providers":{"local":{"type":"openai",
+ "baseUrl":"$GATEWAY","apiKeyEnv":"SXH_TEST_API_KEY","timeout":"90s"}}}
 EOF
 
 GOAL='files a.txt b.txt c.txt exist in the workspace, each created by its own shell command that first runs sleep 8'
@@ -116,7 +117,7 @@ QUEUED='keep each file empty'
 
 say "sxh: /goal, then a queued message during the goal's turn"
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
-	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
 wait_for "$SOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
 typeline "$SOCK" "/goal $GOAL"
 wait_for "$SOCK" 'Goal set: files a.txt' 30 && ok "Goal set shown" || bad "no Goal set line"
@@ -158,7 +159,7 @@ if [ "${DEFER:-1}" = 1 ]; then
 	DSOCK=$W/d.sock
 	mkdir -p "$W/ws2"
 	tmux -S "$DSOCK" new-session -d -x 120 -y 50 \
-		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws2 --dangerously-skip-permissions"
+		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws2 --dangerously-skip-permissions"
 	wait_for "$DSOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
 	typeline "$DSOCK" "Run this exact command in the background (Bash with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
 	wait_for "$DSOCK" 'esc to interrupt' 20 || true

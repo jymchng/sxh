@@ -51,6 +51,9 @@ func darkSpecs() [numTokens]Spec {
 	// The "!" band, a shade lighter than the prompt band (Claude Code:
 	// rgb(65,60,65) against rgb(55,55,55)).
 	s[BashMessageBg] = Spec{FG: c(252), BG: c(236)}
+	// Claude Code: rgb(122,180,232) and rgb(215,119,87).
+	s[BriefLabelYou] = Spec{FG: c(110)}
+	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
 	s[Stall] = Spec{FG: c(210)}
@@ -106,6 +109,9 @@ func lightSpecs() [numTokens]Spec {
 	s[DiffContext] = Spec{Faint: true}
 	s[UserMessageBg] = Spec{FG: c(237), BG: c(255)}
 	s[BashMessageBg] = Spec{FG: c(237), BG: c(255)}
+	// Claude Code: rgb(37,99,235) and rgb(215,119,87).
+	s[BriefLabelYou] = Spec{FG: c(27)}
+	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(153)}
 	s[SearchCurrent] = Spec{BG: c(220)}
 	s[Stall] = Spec{FG: c(160)}
@@ -202,7 +208,10 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	// Claude Code draws the "!" band on ANSI black (bright white when
 	// light).
 	s[BashMessageBg] = Spec{FG: ansi.White, BG: ansi.Black}
+	s[BriefLabelYou] = Spec{FG: ansi.BrightWhite}
+	s[BriefLabelClaude] = Spec{FG: ansi.BrightRed}
 	if !dark {
+		s[BriefLabelYou] = Spec{FG: ansi.Blue}
 		s[UserMessageBg] = Spec{FG: ansi.Black, BG: ansi.White}
 		s[BashMessageBg] = Spec{FG: ansi.Black, BG: ansi.BrightWhite}
 	}

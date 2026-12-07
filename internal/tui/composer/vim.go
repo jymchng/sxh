@@ -9,7 +9,7 @@ import (
 )
 
 // Vim mode (COMP-27, design §5.8). Enabled with editor_mode "vim" in
-// tui.json or /vim. INSERT, NORMAL and VISUAL (v, V) modes; the composer
+// editorMode setting or /vim. INSERT, NORMAL and VISUAL (v, V) modes; the composer
 // rule shows `-- INSERT --`, `-- NORMAL --` or `-- VISUAL --` (NORMAL is
 // labelled too, STANCE-14).
 //
@@ -22,7 +22,7 @@ import (
 //   - VISUAL: motions extend the selection, d x y c ~ J act on it, o swaps
 //     its ends;
 //   - Enter submits in INSERT and NORMAL; insert-mode remaps such as
-//     {"jj": "esc"} come from tui.json vimInsertModeRemaps.
+//     {"jj": "esc"} come from the sxhTui.vimInsertModeRemaps setting.
 //
 // Keys that are not vim commands fall through to the composer's fixed
 // keys in NORMAL mode, but never insert text.

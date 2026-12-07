@@ -39,7 +39,7 @@ func pluginThemeLink(t *testing.T) func(l *daemonlink.FakeLink) {
 // EXT-13: /theme offers the themes of enabled plugins after the custom
 // themes; choosing one applies it and saves its namespaced name.
 func TestThemePickerListsPluginThemes(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, pluginThemeLink(t), "plugins")
+	f := cfgFixture(t, nil, pluginThemeLink(t), "plugins")
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
 	f.command("/theme")
 	f.mustContain("ocean (toolkit plugin)")
@@ -51,7 +51,7 @@ func TestThemePickerListsPluginThemes(t *testing.T) {
 	if f.m.th.Name != "toolkit:ocean" || f.m.th.Dark {
 		t.Fatalf("theme %q dark=%v", f.m.th.Name, f.m.th.Dark)
 	}
-	if got := tuiJSON(t, f)["theme"]; got != "toolkit:ocean" {
+	if got := settingsJSON(t, f)["theme"]; got != "toolkit:ocean" {
 		t.Fatalf("saved theme %v", got)
 	}
 	if f.m.themeName() != "toolkit:ocean" {
@@ -70,11 +70,11 @@ func TestThemePickerListsPluginThemes(t *testing.T) {
 // EXT-13: a saved plugin theme is applied once plugin.list arrives; one
 // that is no longer offered is reported and the default stays.
 func TestSavedPluginThemeAppliedAtAttach(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{"theme": "toolkit:ocean"}`}, pluginThemeLink(t), "plugins")
+	f := cfgFixture(t, map[string]string{"settings.json": `{"theme": "toolkit:ocean"}`}, pluginThemeLink(t), "plugins")
 	if f.m.th.Name != "toolkit:ocean" {
 		t.Fatalf("theme %q after attach", f.m.th.Name)
 	}
-	g := cfgFixture(t, map[string]string{"tui.json": `{"theme": "other:sun"}`}, pluginThemeLink(t), "plugins")
+	g := cfgFixture(t, map[string]string{"settings.json": `{"theme": "other:sun"}`}, pluginThemeLink(t), "plugins")
 	g.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	if g.m.th.Name == "other:sun" {
 		t.Fatal("a disabled plugin's theme was applied")

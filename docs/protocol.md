@@ -196,6 +196,21 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   means "not given", other JSON values are stored as compact JSON text.
   An unknown key fails with -32602 listing the accepted keys; any
   rejected value rejects the whole call. Emits `session.config_changed`.
+  With feature `system_prompt_flags` (Claude Code's `--system-prompt` and
+  `--append-system-prompt`, CONF-53): `system_prompt_replace` (`"true"`
+  or `"false"`) makes `system_prompt` replace the daemon's base
+  instructions instead of preceding them (the context sections still
+  follow), and `append_system_prompt` is added at the very end of the
+  system prompt. With feature `session_tools` (Claude Code's `--tools`
+  and `--disallowedTools`, CONF-54): `tools` is a comma-separated
+  allow-list of built-in tools (sxh's names or Claude Code's, `Bash`,
+  `Edit`), `default` (or `""`) every tool and `none` no built-in tool; MCP
+  tools (`mcp__…`) are not built-in and stay. `disallowed_tools` removes
+  the tools it names. Both are at most 8 KiB, on one line.
+  The keys of Claude Code's other launch options (`betas`,
+  `json_schema`, `agents`, `plugin_dirs`, `mcp_channels`, `brief`, …),
+  their features and the method `hooks.run_setup` are in
+  [protocol/launch-flags.md](protocol/launch-flags.md).
 - `session.archive {session_id, reason?}` → `Session` — `reason` (feature
   `session_archive_reason`, EXT-01) is Claude Code's SessionEnd reason:
   `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (default);
@@ -324,7 +339,10 @@ approval, plan files).
 
 - `permission.list {session_id?, state?}` → `{approvals: [Approval]}`
 - `permission.get {approval_id}` → `Approval`
-- `permission.approve {approval_id, note?, scope?, rule?, then_mode?}` → `Approval`
+- `permission.approve {approval_id, note?, scope?, rule?, then_mode?, updated_input?}` → `Approval`
+  — `updated_input` (feature `approval_updated_input`, a JSON object) is
+  the input the tool runs with instead of the model's, Claude Code's
+  `updatedInput`; it is recorded in the approval's `applied`.
 - `permission.deny {approval_id, note?, block_outside_reads?}` → `Approval`
 - `permission.rules.list/add/remove`, `permission.blocked.list/retry`,
   `permission.auto_mode.rules/critique/reset`,
@@ -343,7 +361,7 @@ specific rule wins (see [protocol/permissions.md](protocol/permissions.md#evalua
 
 ### settings
 Area page: [protocol/settings.md](protocol/settings.md); file format and
-keys: [config.md](config.md). Capability: `settings`.
+keys: [config.md](config.md). Capabilities: `settings`, `settings.validation` (`validation_errors`).
 
 - `settings.get {session_id? | workspace_path?}` → the effective value of
   every settings key with the scope and file it comes from, the scope
@@ -410,7 +428,7 @@ events, approvals, grants and rules name them so. Stored items of older
 sessions keep the snake_case names of sxh 0.1.34 and earlier (`execute_shell`,
 `read_file`, ...); a client maps them with the table in
 [tools.md](tools.md#names-before-the-claude-code-names). Glob, Grep and
-TodoWrite are listed only when `tools.opt_in` names them. Feature
+TodoWrite are listed only when `daemon.tools.optIn` names them. Feature
 `agent_fork`: the `Agent` tool takes `subagent_type: "fork"` (the child
 starts with a copy of the caller's conversation;
 [agents](protocol/agents.md#2-tool-agent)).

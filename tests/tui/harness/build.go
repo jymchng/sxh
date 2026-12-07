@@ -244,7 +244,7 @@ func baseEnv(home string) []string {
 // Terminal: baseEnv plus a pinned terminal type, overlaid with extra
 // ("K=V"; "K=" removes K). home is the private home directory (use
 // t.TempDir()). Program settings such as sxh's animation switch go
-// into files under home (the scenarios write ~/.sxh/tui.json).
+// into files under home (the scenarios write ~/.sxh/settings.json).
 //
 // COLORTERM and NO_COLOR are unset, so the colour profile follows TERM.
 func HermeticEnv(home string, extra ...string) []string {

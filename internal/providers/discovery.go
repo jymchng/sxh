@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -15,10 +17,10 @@ import (
 // DiscoveredModel is one entry of a provider's model listing endpoint.
 // Zero numeric fields mean the endpoint did not report the figure.
 type DiscoveredModel struct {
-	ID            string
-	Display       string
-	ContextWindow int
-	MaxOutput     int
+	ID            string `json:"id"`
+	Display       string `json:"display,omitempty"`
+	ContextWindow int    `json:"context_window,omitempty"`
+	MaxOutput     int    `json:"max_output,omitempty"`
 }
 
 // Discoverer lists models from an OpenAI-compatible `GET /v1/models`
@@ -43,6 +45,15 @@ type Discoverer struct {
 	TTL time.Duration
 	// ErrorTTL is the pause after a failed fetch (default 1m).
 	ErrorTTL time.Duration
+	// Request, when set, gives the URL and headers of a fetch in the
+	// daemon's own environment in place of URL and Header (a key that
+	// expires).
+	Request func(ctx context.Context) (string, http.Header)
+	// CachePath, when set, keeps the last successful listing of the
+	// daemon's own environment on disk: a restarted daemon serves it at
+	// once (and refreshes it in the background when it is older than
+	// TTL), and a listing survives an endpoint that is down.
+	CachePath string
 	// FromEnv, when set, re-resolves the URL and headers for a call
 	// whose context carries a session environment (netx.WithEnv). Each
 	// distinct environment (netx.Env.Key) keeps its own cached listing,
@@ -50,6 +61,7 @@ type Discoverer struct {
 	FromEnv func(netx.Lookup) (url string, header http.Header) `json:"-"`
 
 	mu     sync.Mutex
+	loaded bool // CachePath was read
 	byEnv  map[string]*discoveryState
 	envKey []string         // byEnv keys, oldest first
 	now    func() time.Time // tests
@@ -66,6 +78,101 @@ type discoveryState struct {
 	failedAt  time.Time // last failed fetch
 	lastErr   error
 	inflight  chan struct{}
+	persist   bool // the daemon's own environment: kept in CachePath
+}
+
+// diskListing is the content of CachePath.
+type diskListing struct {
+	URL       string            `json:"url"`
+	FetchedAt time.Time         `json:"fetched_at"`
+	Models    []DiscoveredModel `json:"models"`
+}
+
+// loadCache reads CachePath once (d.mu held). A listing of another URL
+// (the provider's endpoint changed) is ignored.
+func (d *Discoverer) loadCache() {
+	if d.loaded || d.CachePath == "" {
+		return
+	}
+	d.loaded = true
+	raw, err := os.ReadFile(d.CachePath)
+	if err != nil {
+		return
+	}
+	var l diskListing
+	if json.Unmarshal(raw, &l) != nil || l.URL != d.URL || l.FetchedAt.IsZero() || d.discoveryState.ok {
+		return
+	}
+	d.discoveryState.models, d.discoveryState.ok, d.discoveryState.fetchedAt = l.Models, true, l.FetchedAt
+}
+
+// saveCache writes a listing to CachePath (best effort).
+func (d *Discoverer) saveCache(url string, models []DiscoveredModel, at time.Time) {
+	if d.CachePath == "" {
+		return
+	}
+	raw, err := json.MarshalIndent(diskListing{URL: url, FetchedAt: at.UTC(), Models: models}, "", "  ")
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(d.CachePath), 0o700); err != nil {
+		return
+	}
+	tmp := d.CachePath + ".tmp"
+	if os.WriteFile(tmp, append(raw, '\n'), 0o600) == nil {
+		_ = os.Rename(tmp, d.CachePath)
+	}
+}
+
+// DiscoveryStatus describes the listing a Discoverer serves.
+type DiscoveryStatus struct {
+	// OK is true when a listing is held (fresh or stale).
+	OK bool
+	// FetchedAt is when the held listing was fetched.
+	FetchedAt time.Time
+	// Stale reports a listing older than the TTL.
+	Stale bool
+	// Err is the last fetch error ("" after a success).
+	Err string
+}
+
+// Status reports the listing of ctx's environment without fetching.
+func (d *Discoverer) Status(ctx context.Context) DiscoveryStatus {
+	_, ttl, _ := d.durations()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st := d.state(ctx)
+	out := DiscoveryStatus{OK: st.ok, FetchedAt: st.fetchedAt}
+	if st.ok {
+		out.Stale = d.clock().Sub(st.fetchedAt) >= ttl
+	}
+	if st.lastErr != nil {
+		out.Err = st.lastErr.Error()
+	}
+	return out
+}
+
+// Refresh fetches the listing of ctx's environment now, whatever its
+// age, and waits for the result. The previous listing stays when the
+// fetch fails; the error is returned.
+func (d *Discoverer) Refresh(ctx context.Context) error {
+	d.mu.Lock()
+	st := d.state(ctx)
+	ch := st.inflight
+	if ch == nil {
+		ch = make(chan struct{})
+		st.inflight = ch
+		go d.refresh(context.WithoutCancel(ctx), st, ch)
+	}
+	d.mu.Unlock()
+	select {
+	case <-ch:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return st.lastErr
 }
 
 // maxDiscoveryEnvs bounds the environments a Discoverer caches.
@@ -76,6 +183,8 @@ func (d *Discoverer) state(ctx context.Context) *discoveryState {
 	e := netx.EnvFrom(ctx)
 	if e == nil || e.Key() == "" || d.FromEnv == nil {
 		d.discoveryState.url, d.discoveryState.header = d.URL, d.Header
+		d.discoveryState.persist = true
+		d.loadCache()
 		return &d.discoveryState
 	}
 	if st, ok := d.byEnv[e.Key()]; ok {
@@ -178,6 +287,11 @@ func (d *Discoverer) refresh(ctx context.Context, st *discoveryState, done chan 
 	d.mu.Lock()
 	url, header := st.url, st.header
 	d.mu.Unlock()
+	if st.persist && d.Request != nil {
+		if u, h := d.Request(ctx); u != "" {
+			header = h
+		}
+	}
 	models, err := d.fetch(ctx, url, header)
 	cancel()
 	d.mu.Lock()
@@ -186,6 +300,9 @@ func (d *Discoverer) refresh(ctx context.Context, st *discoveryState, done chan 
 	} else {
 		st.models, st.ok, st.fetchedAt = models, true, d.clock()
 		st.failedAt, st.lastErr = time.Time{}, nil
+		if st.persist {
+			d.saveCache(url, models, st.fetchedAt)
+		}
 	}
 	st.inflight = nil
 	d.mu.Unlock()

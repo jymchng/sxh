@@ -187,3 +187,13 @@ with `memory.list` when they attach.
 | `memory.disabled` | `false` | no memory section in the prompt, no `memory.*` methods, no memory directory allowance |
 
 The location follows `data_dir`. It cannot be set from a project file.
+
+## Settings keys
+
+Two Claude Code settings keys (Claude Code 2.1.337) change memory per
+session:
+
+| Key | Effect |
+|---|---|
+| `autoMemoryEnabled` | `false` (any scope): the model gets no `memory` tool and no memory section in the prompt, so it neither reads nor writes the memory directories, the agent scope included. The `memory.*` methods keep working for clients. Default `true`. |
+| `autoMemoryDirectory` | the project scope's directory instead of `~/.sxh/projects/<slug>/memory`. `~/` names the home directory; the value must then be an absolute path of at least three characters (not a network path). The first of the managed, flag, profile, local and user settings that sets the key wins; a value in the project settings (`.claude/settings.json`, checked in) is ignored. An unusable value leaves the default directory. The user and agent scopes do not move. |

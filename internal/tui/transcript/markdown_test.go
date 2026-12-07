@@ -185,3 +185,24 @@ func TestMarkdownIssueReferences(t *testing.T) {
 		t.Fatalf("text changed: %q", got)
 	}
 }
+
+// CONF-174: maxProseWidth wraps paragraphs, headings and list items at
+// the cap; code blocks keep the full width.
+func TestMaxProseWidth(t *testing.T) {
+	src := strings.Repeat("word ", 30) + "\n\n- " + strings.Repeat("item ", 20) + "\n\n```\n" + strings.Repeat("x", 90) + "\n```"
+	got := renderLines(renderMarkdown(src, 100, theme.Default(), term.Unicode, mdOpts{prose: 40}), theme.Spec{})
+	code := false
+	for _, l := range got {
+		w := term.Width(strings.TrimRight(ansi.Strip(l), " "))
+		if strings.Contains(l, strings.Repeat("x", 90)) {
+			code = true
+			continue
+		}
+		if w > 40 {
+			t.Fatalf("prose line of %d cells: %q", w, l)
+		}
+	}
+	if !code {
+		t.Fatalf("the code block was wrapped:\n%s", strings.Join(got, "\n"))
+	}
+}

@@ -42,6 +42,8 @@ import (
 type Header struct {
 	Version, DaemonVersion, Model, Provider, Cwd string
 	Notice                                       string
+	// Announcement is the companyAnnouncements line chosen at start-up.
+	Announcement string
 }
 
 // IsZero reports a header with no values.
@@ -49,14 +51,19 @@ func (h Header) IsZero() bool { return h == Header{} }
 
 // Options are the render inputs that do not live in the session mirror.
 type Options struct {
-	Theme      *theme.Theme
-	Glyphs     *term.GlyphSet
-	Now        time.Time // views are pure: all time comes from here
-	Motion     anim.Motion
-	Detailed   bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
-	Header     Header
-	Clock24    bool
-	PlainVerbs bool
+	Theme    *theme.Theme
+	Glyphs   *term.GlyphSet
+	Now      time.Time // views are pure: all time comes from here
+	Motion   anim.Motion
+	Detailed bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
+	Header   Header
+	Clock    anim.TimeFormat
+	// Timestamps is showMessageTimestamps: a dim arrival time above
+	// each assistant message outside the detailed view.
+	Timestamps bool
+	// MaxProseWidth is maxProseWidth (0 = the full width; at least 40).
+	MaxProseWidth int
+	PlainVerbs    bool
 	// Auto tracks the "Allowed by auto mode" rows that show (nil: none).
 	Auto *AutoRows
 	// ShowAll (ctrl+e in transcript mode) also shows what stays summarised
@@ -68,8 +75,11 @@ type Options struct {
 	NoSyntax bool
 	// Focus is the focus view (/focus): only the current turn.
 	Focus bool
+	// Chat is the chat view of a session in brief mode (defaultView
+	// "chat", --brief; chat.go). The detailed view leaves it.
+	Chat bool
 	// HideTurnDuration drops the "Worked for 10s · done 12:58" row of a
-	// finished turn (tui.json showTurnDuration false, Claude Code's
+	// finished turn (showTurnDuration false, Claude Code's
 	// showTurnDuration). Failures, interruptions and "N shells still
 	// running" still show.
 	HideTurnDuration bool

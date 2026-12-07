@@ -1,7 +1,6 @@
 package application
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -375,7 +374,8 @@ func (s *Services) effortEnv(ctx context.Context, sessionID string) []string {
 	if err != nil {
 		return nil
 	}
-	if e := cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)); e != "" {
+	_, model := s.ModelSelection(sess)
+	if e := s.settingsEffort(sess, model); e != "" {
 		return envx.Pair(EnvEffort, e) // SXH_EFFORT and CLAUDE_EFFORT
 	}
 	return nil

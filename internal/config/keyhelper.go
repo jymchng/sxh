@@ -1,0 +1,142 @@
+package config
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/envx"
+)
+
+// A provider's apiKeyHelper: a shell command that prints the API key,
+// as Claude Code's apiKeyHelper setting (2.1.337). The key is kept in
+// memory for apiKeyHelperTtl, else CLAUDE_CODE_API_KEY_HELPER_TTL_MS
+// (SXH_API_KEY_HELPER_TTL_MS), else 5 minutes. After that time the kept
+// key is still returned while one run of the command replaces it in the
+// background; a run that fails keeps the old key for another period. A
+// 401 from the endpoint runs the command at once. The key is never
+// written to disk or to the log.
+
+const (
+	defaultKeyHelperTTL = 5 * time.Minute
+	// keyHelperTimeout is Claude Code's limit for one run.
+	keyHelperTimeout = 10 * time.Minute
+	// EnvKeyHelperTTL is the time to live in milliseconds, Claude Code's
+	// variable (also read under its SXH_ name).
+	EnvKeyHelperTTL = "CLAUDE_CODE_API_KEY_HELPER_TTL_MS"
+)
+
+type helperKey struct {
+	mu         sync.Mutex
+	key        string
+	at         time.Time
+	refreshing bool
+}
+
+var (
+	helperMu   sync.Mutex
+	helperKeys = map[string]*helperKey{}
+	// helperClock and helperRun are replaced in tests.
+	helperClock = time.Now
+	helperRun   = runKeyHelper
+)
+
+func runKeyHelper(ctx context.Context, command string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, keyHelperTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	cmd.WaitDelay = time.Second
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", errors.New("timed out")
+		}
+		// Standard output may hold a credential: only standard error is
+		// reported, cut as Claude Code cuts it.
+		msg := strings.TrimSpace(errb.String())
+		if len(msg) > 500 {
+			msg = msg[:500]
+		}
+		code := -1
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
+		}
+		return "", fmt.Errorf("exited %d: %s", code, msg)
+	}
+	key := strings.TrimSpace(out.String())
+	if key == "" {
+		return "", errors.New("did not return a value")
+	}
+	for _, r := range key {
+		if r < 0x21 || r > 0x7e {
+			return "", errors.New("returned output that cannot be used as an API key: it holds a character that is not printable ASCII. The script must print only the key to stdout.")
+		}
+	}
+	return key, nil
+}
+
+// keyHelperTTL is the time a helper's key is kept.
+func (p ProviderConfig) keyHelperTTL() time.Duration {
+	if d := p.APIKeyHelperTTL.D(); d > 0 {
+		return d
+	}
+	if v := envx.Get(EnvKeyHelperTTL); v != "" {
+		if ms, err := strconv.ParseFloat(v, 64); err == nil && ms >= 0 {
+			return time.Duration(ms * float64(time.Millisecond))
+		}
+	}
+	return defaultKeyHelperTTL
+}
+
+// HelperKey returns the key printed by the provider's apiKeyHelper ("",
+// nil without one). refresh runs the command now and waits for it (the
+// endpoint refused the key in memory).
+func (p ProviderConfig) HelperKey(ctx context.Context, refresh bool) (string, error) {
+	if p.APIKeyHelper == "" {
+		return "", nil
+	}
+	helperMu.Lock()
+	h := helperKeys[p.APIKeyHelper]
+	if h == nil {
+		h = &helperKey{}
+		helperKeys[p.APIKeyHelper] = h
+	}
+	helperMu.Unlock()
+	ttl := p.keyHelperTTL()
+	h.mu.Lock()
+	now := helperClock()
+	if !refresh && h.key != "" {
+		if now.Sub(h.at) >= ttl && !h.refreshing {
+			// Stale: serve it and replace it in the background.
+			h.refreshing = true
+			command := p.APIKeyHelper
+			go func() {
+				key, err := helperRun(context.WithoutCancel(ctx), command)
+				h.mu.Lock()
+				if err == nil {
+					h.key = key
+				}
+				h.at, h.refreshing = helperClock(), false
+				h.mu.Unlock()
+			}()
+		}
+		key := h.key
+		h.mu.Unlock()
+		return key, nil
+	}
+	defer h.mu.Unlock()
+	key, err := helperRun(ctx, p.APIKeyHelper)
+	if err != nil {
+		return "", err
+	}
+	h.key, h.at = key, now
+	return key, nil
+}

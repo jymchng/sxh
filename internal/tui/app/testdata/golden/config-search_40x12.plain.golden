@@ -1,12 +1,12 @@
 ────────────────────────────────────────
   Settings  Status   Config   Usage
+  ⌕ mo
 
-  ╭────────────────────────────────────╮
-  │ ⌕ mo▏                              │
-  ╰────────────────────────────────────╯
-    Motion              full
-    Mouse               off
+  ❯ Reduce motion       off
+    Thinking mode       on
+    Default permission …Auto (default)
+    Use auto mode durin…on
+    Editor mode         normal
+    ↓ 4 more
 
-  Saved to ~/.sxh/tui.json
-
-  ↓ to navigate · ←/→ to switch · Esc to
+  ↓ to navigate · ↑ to switch tabs · Esc

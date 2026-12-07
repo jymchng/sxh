@@ -783,6 +783,26 @@ daemon does not spawn the child itself: the model writes the child's
   removed by the session's agent definition).
 - The input text is not changed: the model also sees the mention as typed.
 
+### Main-thread agent (setting `agent`)
+
+The settings key `agent` (Claude Code's; `sxh --agent <name>` writes it to
+the flag scope) names an agent definition, built-in or custom, that the
+session's own thread runs as (Claude Code 2.1.337):
+
+- its body replaces the base system prompt (`system_prompt_replace`
+  semantics, also over a client `system_prompt`); instruction files, memory
+  and the other sections still follow, and `append_system_prompt` is still
+  added;
+- its `tools` and `disallowedTools` (Claude Code or sxh names) restrict the
+  session's tools as for a subagent;
+- its `model` (unless `inherit`) applies when the session has not chosen a
+  model, and so does its `effort`; its `memory` gives the session the
+  agent memory scope.
+
+Subagent sessions are not affected. A name that matches no definition is
+logged as a warning and the session keeps the default behaviour. The setting
+is read before every model call.
+
 ## 6. Configuration
 
 | Key | Default | Meaning |

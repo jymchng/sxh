@@ -1,8 +1,8 @@
 package app
 
 import (
-	"encoding/json"
 	"errors"
+	"github.com/sxh-io/sxh/internal/settings/prefstest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -450,20 +450,16 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 // ---- /vim, /color (COMP-27, SESS colour) ----
 
 func TestVimCommandPersistsAndLabels(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "tui.json")
-	if err := os.WriteFile(cfg, []byte(`{"theme": "dark", "editor_mode": "normal"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	f := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.ConfigPath = cfg }})
+	f := newFixtureWith(t, fixtureOpts{})
+	d := withPrefStore(t, f, t.TempDir())
 	f.typeText("/vim")
 	f.key("enter")
 	if !f.m.comp.VimEnabled() || !strings.Contains(f.screen(), "-- INSERT --") {
 		t.Fatalf("vim on:\n%s", f.screen())
 	}
-	var got map[string]any
-	raw, _ := os.ReadFile(cfg)
-	if err := json.Unmarshal(raw, &got); err != nil || got["editorMode"] != "vim" || got["theme"] != "dark" || got["editor_mode"] != nil {
-		t.Fatalf("tui.json = %s (%v)", raw, err)
+	// Claude Code keeps editorMode in the user settings.
+	if got := prefstest.ReadJSON(t, d.UserFile()); got["editorMode"] != "vim" {
+		t.Fatalf("settings.json = %v", got)
 	}
 	f.key("esc")
 	if !strings.Contains(f.screen(), "-- NORMAL --") {

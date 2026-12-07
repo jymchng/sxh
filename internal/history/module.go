@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/artifacts"
@@ -58,6 +59,14 @@ type Module struct {
 	autoAt map[string]int
 	// queries are the running side queries by id.
 	queries map[string]*sideQuery
+	// pre is the background compaction summary held per session
+	// (precompute.go); idle the armed idle compaction per session
+	// (idle.go); closed is set by Close.
+	pre    map[string]*precomputed
+	idle   map[string]*idleTimer
+	closed bool
+	// reqAt is the time of each session's latest model request.
+	reqAt map[string]time.Time
 }
 
 type pendingSnap struct {
@@ -79,6 +88,9 @@ func New() *Module {
 		calib:   map[string]calibration{},
 		autoAt:  map[string]int{},
 		queries: map[string]*sideQuery{},
+		pre:     map[string]*precomputed{},
+		idle:    map[string]*idleTimer{},
+		reqAt:   map[string]time.Time{},
 	}
 }
 
@@ -99,11 +111,11 @@ func (m *Module) Init(s *application.Services) error {
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{ItemCompaction: MapCompaction},
 		HistoryViews:    []agent.HistoryView{compactionView},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.autoCompact},
-		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.recordCalibration},
+		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.recordCalibration, m.noteRequest},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.beforeTool},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.afterTool},
 		ToolEvents:      []agent.ToolEventHook{m.toolEvent},
-		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.turnEnd},
+		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.turnEnd, m.armIdle},
 	})
 	s.RegisterTurnRunner(KindCompaction, m.runCompaction)
 	s.SetAgentForker(m.copyForAgentFork)
@@ -140,27 +152,26 @@ func parseRatio(v string) (float64, bool) {
 	return f, f > 0 && f <= 1
 }
 
-// ratioFor is the compaction threshold ratio of a session: its
-// auto_compact_ratio key, else history.auto_compact_ratio (SESS-10).
-func (m *Module) ratioFor(sessCfg map[string]string) float64 {
-	if r, ok := parseRatio(sessCfg[ConfigAutoCompactRatio]); ok {
-		return r
-	}
-	return m.cfg.EffectiveRatio()
-}
-
 // Recover converts the steering input of turns a restart interrupted into
 // queued turns (before queued turns drain).
 func (m *Module) Recover(ctx context.Context) error {
 	return m.svc.RecoverSteerInputs(ctx)
 }
 
-// Close cancels running side queries.
+// Close cancels running side queries, background summaries and idle
+// compaction timers.
 func (m *Module) Close(context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.closed = true
 	for _, q := range m.queries {
 		q.cancel()
+	}
+	for _, p := range m.pre {
+		p.cancel()
+	}
+	for _, t := range m.idle {
+		t.timer.Stop()
 	}
 	return nil
 }
@@ -204,17 +215,6 @@ func (b artifactBlobs) Get(ctx context.Context, id string) ([]byte, error) {
 	}
 	data, _, err := b.store.ReadAll(ctx, id)
 	return data, err
-}
-
-// autoCompactEnabled resolves the daemon switch and the session key.
-func (m *Module) autoCompactEnabled(sessCfg map[string]string) bool {
-	switch sessCfg[ConfigAutoCompact] {
-	case "true":
-		return true
-	case "false":
-		return false
-	}
-	return m.cfg.AutoCompactEnabled()
 }
 
 func (m *Module) callKey(turnID, callID string) string { return turnID + "/" + callID }

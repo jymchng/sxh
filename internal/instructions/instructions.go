@@ -114,6 +114,10 @@ var ruleDirs = []string{filepath.Join(".claude", "rules"), filepath.Join(".sxh",
 // userNames are the user's own files in <user dir>, in load order.
 var userNames = []string{"instructions.md", "AGENTS.md"}
 
+// ManagedSettingsPath is the pseudo-path of the managed settings'
+// claudeMd text (Claude Code's "<managed-settings>").
+const ManagedSettingsPath = "<managed-settings>"
+
 // DefaultManagedFile is the administrator's instruction file.
 const DefaultManagedFile = "/etc/sxh/instructions.md"
 
@@ -177,10 +181,25 @@ type Options struct {
 	// reported as "excluded". A pattern without a slash matches the base
 	// name anywhere.
 	Exclude []string
+	// ManagedText is the managed settings' claudeMd: instructions the
+	// organization injects as managed memory, loaded after the managed
+	// file under the pseudo-path ManagedSettingsPath (Claude Code
+	// 2.1.337). It is exempt from every exclusion.
+	ManagedText string
+	// ExcludeFiles is the merged claudeMdExcludes setting: picomatch
+	// globs (option dot) or absolute paths matched against the absolute
+	// path of every user, project and local file, as written and with
+	// symbolic links resolved. An excluded file is not loaded, nor are
+	// its imports. Managed files are never excluded.
+	ExcludeFiles []string
 	// Activated lists the on-demand files activated for the session
 	// (absolute paths, in activation order). Entries that are no longer
 	// valid on-demand files are ignored.
 	Activated []string
+	// InstructionDirs are more directories whose instruction files
+	// (AGENTS.md, CLAUDE.md and their rules) load as project files
+	// (Claude Code's --instruction-dirs).
+	InstructionDirs []string
 }
 
 // Bundle is the result of a discovery.
@@ -348,6 +367,11 @@ func Discover(opts Options) Bundle {
 	}
 	if opts.ManagedFile != "" {
 		ld.load(opts.ManagedFile, ScopeManaged, nil, nil)
+	}
+	if opts.ManagedText != "" {
+		ld.addText(ManagedSettingsPath, ScopeManaged, opts.ManagedText)
+	}
+	if opts.ManagedFile != "" {
 		rules(managedRules(opts), ScopeManaged)
 	}
 	if opts.UserDir != "" {
@@ -381,6 +405,15 @@ func Discover(opts Options) Bundle {
 		}
 		for _, n := range localNames {
 			ld.load(filepath.Join(dir, n), ScopeLocal, nil, nil)
+		}
+	}
+
+	for _, dir := range opts.InstructionDirs {
+		for _, n := range names {
+			ld.load(filepath.Join(dir, n), ScopeProject, nil, nil)
+		}
+		for _, rd := range ruleDirs {
+			rules(filepath.Join(dir, rd), ScopeRule)
 		}
 	}
 
@@ -614,6 +647,11 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		return
 	}
 	if scope != ScopeManaged {
+		if pat := excludedFile(ld.opts.ExcludeFiles, path, real); pat != "" {
+			ld.seen[real] = true
+			ld.diag(real, DiagExcluded, "the file matches "+pat+" in claudeMdExcludes; it was not loaded", importedBy)
+			return
+		}
 		if pat := ld.excludedBy(real); pat != "" {
 			ld.seen[real] = true
 			ld.diag(real, DiagExcluded, "the file matches the exclusion "+pat+" (instructions.exclude); it was not loaded", importedBy)
@@ -693,6 +731,25 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		}
 		ld.load(target, scope, next, nil)
 	}
+}
+
+// addText adds an in-memory instruction text (the managed settings'
+// claudeMd), within the bundle budget.
+func (ld *loader) addText(name string, scope Scope, text string) {
+	content := strings.TrimSpace(strings.ToValidUTF8(text, "\uFFFD"))
+	if content == "" {
+		return
+	}
+	if len(content) > ld.opts.MaxFileBytes {
+		content = cutText(content, ld.opts.MaxFileBytes)
+		ld.diag(name, DiagTruncated, fmt.Sprintf("the text exceeds %d bytes; only the beginning was loaded", ld.opts.MaxFileBytes), "")
+	}
+	if ld.total+len(content) > ld.opts.MaxTotalBytes {
+		ld.diag(name, DiagBudgetExceeded, fmt.Sprintf("the instruction budget of %d bytes is used up; the text was not loaded", ld.opts.MaxTotalBytes), "")
+		return
+	}
+	ld.total += len(content)
+	ld.bundle.Files = append(ld.bundle.Files, File{Path: name, Scope: scope, Content: content, Bytes: len(content)})
 }
 
 // cutChars cuts s to at most n characters at a line boundary when there
@@ -895,6 +952,9 @@ func OnDemandFor(opts Options, touched string) []string {
 func scopeLabel(f File) string {
 	switch f.Scope {
 	case ScopeManaged:
+		if f.Path == ManagedSettingsPath {
+			return "organization-managed policy instructions"
+		}
 		if len(f.Globs) > 0 {
 			return "rule from the administrator of this machine for files matching " + strings.Join(f.Globs, ", ")
 		}

@@ -26,6 +26,9 @@ func init() {
 	// session.update with a name records metadata name_source "user";
 	// session.overview entries carry it (HUB-22).
 	RegisterFeatures("session_name_source")
+	// session.configure keys for Claude Code's --system-prompt,
+	// --append-system-prompt and --tools (docs/protocol/turns.md).
+	RegisterFeatures("system_prompt_flags", "session_tools", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "structured_output", "session_agents", "system_prompt_snapshot", "project_config_flags", "brief_mode", "advisor", "session_pr_links", "cli_permission_rules", "approval_updated_input")
 	// The model-facing tools have Claude Code 2.1.337's names, schemas and
 	// texts (tools.list, tool events, approvals); the Agent tool's
 	// subagent_type "fork" copies the conversation (TOOL-88, TOOL-90).
@@ -72,6 +75,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// (approver transport role; docs/protocol/profiles.md).
 				Profile  string          `json:"profile"`
 				Settings json.RawMessage `json:"settings"`
+				// ManagedSettings is the inline managed (policy-tier)
+				// settings, "--managed-settings" (approver transport
+				// role; docs/protocol/settings.md).
+				ManagedSettings json.RawMessage `json:"managed_settings"`
 				// Untrusted "allow": the client cannot ask the user (a
 				// non-interactive run), so a workspace nobody decided
 				// about is accepted and stays untrusted
@@ -99,6 +106,16 @@ func coreRoutes(s *Server) []RouteSpec {
 			flagCfg, err := app.FlagScopeConfig(ctx, p.WorkspacePath, p.Profile, p.Settings)
 			if err != nil {
 				return nil, settingsErr(err)
+			}
+			managedCfg, err := app.ManagedScopeConfig(ctx, p.ManagedSettings)
+			if err != nil {
+				return nil, settingsErr(err)
+			}
+			for k, v := range managedCfg {
+				if flagCfg == nil {
+					flagCfg = map[string]string{}
+				}
+				flagCfg[k] = v
 			}
 			for k, v := range flagCfg {
 				if envCfg == nil {

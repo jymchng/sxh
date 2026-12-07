@@ -103,7 +103,7 @@ func (m *Model) loop(args string) tea.Cmd {
 			// Short enough to fit the footer at 80 columns.
 			txt := "Scheduled " + sc.ID + " every " + anim.FormatElapsed(d)
 			if sc.NextRunAt != nil {
-				txt += " · next " + anim.FormatClock(sc.NextRunAt.Local(), m.o.Clock24)
+				txt += " · next " + anim.FormatClock(*sc.NextRunAt, m.o.TimeFormat)
 			}
 			m.toasts.Show(txt, m.now, 6*time.Second)
 			return nil

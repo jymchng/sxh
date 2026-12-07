@@ -22,6 +22,9 @@ type ProviderSpec struct {
 	// FallbackModel ("model" or "provider/model", may be an alias) is
 	// used when the provider stays overloaded after retries. "" = none.
 	FallbackModel string
+	// Allowed is the provider's allow list: when set, only the models
+	// it admits (configured or discovered) are listed and accepted.
+	Allowed func(id string) bool
 }
 
 // Catalog answers "which models exist, what can they do and what do they
@@ -77,12 +80,56 @@ func (c *Catalog) Spec(provider string) (ProviderSpec, bool) {
 }
 
 // DefaultModel returns the provider's default model id ("" when the
-// provider is unknown).
+// provider is unknown or names none).
 func (c *Catalog) DefaultModel(provider string) string {
 	if s, ok := c.specs[provider]; ok {
 		return s.DefaultModel
 	}
 	return ""
+}
+
+// EffectiveDefault is the model a provider uses when none is named: its
+// configured default, else the first model of its list (a provider that
+// only discovers its models).
+func (c *Catalog) EffectiveDefault(ctx context.Context, provider string) string {
+	s, ok := c.specs[provider]
+	if !ok {
+		return ""
+	}
+	if s.DefaultModel != "" {
+		return s.DefaultModel
+	}
+	if ms, _ := c.Models(ctx, provider); len(ms) > 0 {
+		return ms[0].ID
+	}
+	return ""
+}
+
+// Refresh fetches the model listing of a provider's endpoint now
+// ("" = every provider that discovers its models) and returns the
+// errors by provider.
+func (c *Catalog) Refresh(ctx context.Context, provider string) map[string]error {
+	errs := map[string]error{}
+	for _, n := range c.names {
+		s := c.specs[n]
+		if (provider != "" && n != provider) || s.Discoverer == nil {
+			continue
+		}
+		if err := s.Discoverer.Refresh(ctx); err != nil {
+			errs[n] = err
+		}
+	}
+	return errs
+}
+
+// Discovery reports the state of a provider's endpoint listing (ok is
+// false for a provider that does not discover its models).
+func (c *Catalog) Discovery(ctx context.Context, provider string) (st DiscoveryStatus, ok bool) {
+	s, found := c.specs[provider]
+	if !found || s.Discoverer == nil {
+		return DiscoveryStatus{}, false
+	}
+	return s.Discoverer.Status(ctx), true
 }
 
 // Models lists one provider's models: configured entries first (in
@@ -99,12 +146,16 @@ func (c *Catalog) Models(ctx context.Context, provider string) (models []ModelIn
 	}
 	out := make([]ModelInfo, 0, len(s.Models)+1)
 	index := map[string]int{}
+	allowed := func(id string) bool { return s.Allowed == nil || s.Allowed(id) }
 	for _, m := range s.Models {
+		if !allowed(m.ID) {
+			continue
+		}
 		m.Aliases = append([]string(nil), m.Aliases...)
 		index[m.ID] = len(out)
 		out = append(out, m)
 	}
-	authoritative = len(s.Models) > 0
+	authoritative = len(s.Models) > 0 || s.Allowed != nil
 	if s.Discoverer != nil {
 		if found, ok, _ := s.Discoverer.Models(ctx); ok {
 			authoritative = true
@@ -120,6 +171,9 @@ func (c *Catalog) Models(ctx context.Context, provider string) (models []ModelIn
 					if out[i].Display == "" {
 						out[i].Display = d.Display
 					}
+					continue
+				}
+				if !allowed(d.ID) {
 					continue
 				}
 				m := c.synth(s, d.ID, SourceDiscovery)
@@ -177,10 +231,14 @@ func (c *Catalog) Resolve(ctx context.Context, provider, model string) (info Mod
 	if !ok {
 		return ModelInfo{Provider: provider, ID: model}, false, true
 	}
+	ms, auth := c.Models(ctx, provider)
 	if model == "" {
 		model = s.DefaultModel
 	}
-	ms, auth := c.Models(ctx, provider)
+	if model == "" && len(ms) > 0 {
+		// A provider that only discovers its models: the first listed.
+		return ms[0], true, auth
+	}
 	for _, m := range ms {
 		if m.ID == model {
 			return m, true, auth
@@ -206,6 +264,46 @@ func (c *Catalog) SplitRef(ref string) (provider, model string) {
 		}
 	}
 	return "", ref
+}
+
+// ResolveRef finds the provider and model a reference names. A reference
+// is "provider/model", "provider/" (that provider's default model), a
+// model id or an alias. A bare name is looked up on current first (""
+// = the default provider), then on the other providers in name order,
+// the default provider first; a name no provider lists stays with
+// current, so a provider whose list is not authoritative still takes
+// any model name.
+func (c *Catalog) ResolveRef(ctx context.Context, current, ref string) (provider, model string) {
+	if p, m := c.SplitRef(ref); p != "" {
+		return p, m
+	}
+	if current == "" {
+		current = c.defaultProvider
+	}
+	if ref == "" {
+		return current, ""
+	}
+	if _, known, _ := c.Resolve(ctx, current, ref); known {
+		return current, ref
+	}
+	order := make([]string, 0, len(c.names))
+	if c.defaultProvider != current {
+		order = append(order, c.defaultProvider)
+	}
+	for _, n := range c.names {
+		if n != current && n != c.defaultProvider {
+			order = append(order, n)
+		}
+	}
+	for _, n := range order {
+		if _, ok := c.specs[n]; !ok {
+			continue
+		}
+		if _, known, _ := c.Resolve(ctx, n, ref); known {
+			return n, ref
+		}
+	}
+	return current, ref
 }
 
 // Fallback returns the fallback target configured for a provider,

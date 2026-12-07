@@ -242,20 +242,22 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 
 		// Offered tools (registry narrowed by the tool filters) and the
 		// system prompt.
-		asm, err := l.assemble(ctx, info, settings.System)
+		asm, err := l.assemble(ctx, info, settings)
 		if err != nil {
 			return fail(err)
 		}
 		allowed := asm.allowed
 
 		req := providers.Request{
-			Model:     settings.Model,
-			System:    asm.system,
-			Messages:  append([]providers.Message(nil), messages...),
-			Tools:     toProviderDefs(asm.defs),
-			MaxTokens: tr.MaxTokens,
-			Effort:    settings.Effort,
-			Cache:     settings.Cache,
+			Model:           settings.Model,
+			System:          asm.system,
+			Messages:        append([]providers.Message(nil), messages...),
+			Tools:           toProviderDefs(asm.defs),
+			MaxTokens:       tr.MaxTokens,
+			Effort:          settings.Effort,
+			Betas:           settings.Betas,
+			ThinkingDisplay: settings.ThinkingDisplay,
+			Cache:           settings.Cache,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
 
@@ -304,6 +306,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				req.SystemBlocks = providers.IdentityBlocks(req.System)
 			}
 		}
+		req.Messages = withDynamic(req.Messages, asm.dynamic)
 
 		_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageModel), map[string]any{
 			"iteration": iteration,
@@ -365,6 +368,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		if len(uses) == 0 {
+			if more := hooks.beforeFinish(ctx, info); more != "" {
+				// A hook keeps the turn going (structured output not
+				// given yet): its text is the next user message.
+				item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+					"text": more, "source": ContextSourceReminder,
+				}))
+				if err == nil {
+					if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+						return "", fmt.Errorf("agent: persist reminder: %w", err)
+					}
+					messages = append(messages, providers.Message{Role: providers.RoleUser,
+						Blocks: []providers.ContentBlock{providers.TextBlock{Text: more}}})
+					continue
+				}
+			}
 			finalText = text
 			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageComplete), map[string]any{
 				"iteration": iteration,
@@ -579,6 +597,7 @@ func resultParts(parts []tools.Part) []providers.ResultPart {
 var shellResultKeys = []string{
 	"cwd", "cwd_reset", "timed_out", "timeout_ms", "timeout_clamped", "return_code_interpretation",
 	"sandboxed", "sandbox_blocked_hosts", "sandbox_note", "output_bytes", "output_file",
+	"bashEditDiff", // setting bashEditDiffEnabled (application/bash_edit_diff.go)
 }
 
 // ExitCode extracts a process exit code a tool reported in its Data.
@@ -698,9 +717,12 @@ type assembly struct {
 	system  string
 	parts   []SystemPart
 	blocks  []providers.SystemBlock
+	// dynamic is the text moved out of the system prompt into the first
+	// user message (ModelSettings.ExcludeDynamic).
+	dynamic string
 }
 
-func (l *Loop) assemble(ctx context.Context, info TurnInfo, userSystem string) (*assembly, error) {
+func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettings) (*assembly, error) {
 	hooks := l.cfg.Hooks
 	var defs []tools.Definition
 	if l.registry != nil {
@@ -713,11 +735,25 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, userSystem string) (
 		asm.allowed[d.Name] = d
 		names = append(names, d.Name)
 	}
-	sections, err := hooks.contextSections(ctx, info)
+	replace := settings.SystemReplace && settings.System != ""
+	var dyn *dynamicCollector
+	sctx := ctx
+	if settings.ExcludeDynamic && !replace {
+		sctx, dyn = withDynamicCollector(ctx)
+	}
+	sections, err := hooks.contextSections(sctx, info)
 	if err != nil {
 		return nil, fmt.Errorf("agent: context builder: %w", err)
 	}
-	asm.system, asm.parts, asm.blocks = systemPrompt(hooks.identity(ctx, info), userSystem, hooks.static(), names, sections)
+	if settings.SystemAppend != "" {
+		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: settings.SystemAppend})
+	}
+	if dyn != nil {
+		// The workspace root is not in the system prompt: it goes in the
+		// environment notice (a mid-conversation system message).
+		asm.dynamic = dyn.reminder("")
+	}
+	asm.system, asm.parts, asm.blocks = systemPrompt(hooks.identity(ctx, info), settings.System, replace, hooks.static(), names, sections)
 	return asm, nil
 }
 
@@ -756,7 +792,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 		SessionID: tr.SessionID, TurnID: tr.TurnID, WorkspacePath: tr.WorkspacePath,
 		ProviderName: settings.ProviderName, Model: settings.Model,
 	}
-	asm, err := l.assemble(ctx, info, settings.System)
+	asm, err := l.assemble(ctx, info, settings)
 	if err != nil {
 		return nil, err
 	}
@@ -771,8 +807,27 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
 		SystemBlocks: asm.blocks, Cache: settings.Cache,
-		Messages: HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), Items: history,
+		Messages: withDynamic(HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), asm.dynamic), Items: history,
 	}, nil
+}
+
+// withDynamic puts the text moved out of the system prompt
+// (ModelSettings.ExcludeDynamic) at the start of the first user message.
+// The message list is copied, never changed in place.
+func withDynamic(msgs []providers.Message, dynamic string) []providers.Message {
+	if dynamic == "" {
+		return msgs
+	}
+	for i, m := range msgs {
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		out := append([]providers.Message(nil), msgs...)
+		m.Blocks = append([]providers.ContentBlock{providers.TextBlock{Text: dynamic}}, m.Blocks...)
+		out[i] = m
+		return out
+	}
+	return msgs
 }
 
 // abandonCalls records error results for persisted tool calls that will
@@ -980,7 +1035,29 @@ const CodingIdentity = "You are sxh, an autonomous coding agent."
 // loop's base instructions (with the offered tool names) and the context
 // sections. It also returns the prompt split into attributed parts whose
 // texts concatenate to the prompt.
-func systemPrompt(identity, user string, static []string, toolNames []string, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
+//
+// With replace the user text stands in place of the whole default
+// prompt, identity and static part included (Claude Code's
+// --system-prompt): only the context sections follow it.
+func systemPrompt(identity, user string, replace bool, static []string, toolNames []string, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
+	if replace {
+		head := strings.TrimRight(user, "\n") + "\n"
+		parts := []SystemPart{{Kind: "system", Text: head}}
+		system := head
+		for _, s := range sections {
+			text := "\n" + s.Text
+			if !strings.HasSuffix(text, "\n") {
+				text += "\n"
+			}
+			system += text
+			if last := len(parts) - 1; parts[last].Kind == s.Kind {
+				parts[last].Text += text
+			} else {
+				parts = append(parts, SystemPart{Kind: s.Kind, Text: text})
+			}
+		}
+		return system, parts, providers.IdentityBlocks(system)
+	}
 	// The static part: the same bytes in every session and project
 	// (before Claude Code's dynamic boundary).
 	var st strings.Builder

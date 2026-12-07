@@ -322,10 +322,10 @@ func TestFormatClock(t *testing.T) {
 		{time.Date(2026, 1, 1, 9, 30, 0, 0, time.UTC), "9:30 AM", "09:30"},
 	}
 	for _, c := range cases {
-		if got := FormatClock(c.t, false); got != c.h12 {
+		if got := FormatClock(c.t, TimeFormat{Loc: time.UTC}); got != c.h12 {
 			t.Errorf("FormatClock(%v, 12h) = %q, want %q", c.t, got, c.h12)
 		}
-		if got := FormatClock(c.t, true); got != c.h24 {
+		if got := FormatClock(c.t, TimeFormat{H24: true, Loc: time.UTC}); got != c.h24 {
 			t.Errorf("FormatClock(%v, 24h) = %q, want %q", c.t, got, c.h24)
 		}
 	}

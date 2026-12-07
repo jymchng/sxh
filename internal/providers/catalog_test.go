@@ -418,23 +418,50 @@ func TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors(t *testing.T) {
 	if _, err := w.CreateResponse(ctx, Request{Model: "big"}); err == nil || IsOverloaded(err) {
 		t.Fatalf("rate limit must pass through: %v", err)
 	}
-	for i := 0; i < 2; i++ {
-		st, err := w.CreateResponse(ctx, Request{Model: "big"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := drain(t, st); !IsOverloaded(err) {
-			t.Fatalf("stream %d: %v", i, err)
-		}
-	}
-	if !w.State.Active() {
-		t.Fatal("two stream overloads must activate the fallback")
-	}
 	st, err := w.CreateResponse(ctx, Request{Model: "big"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := drain(t, st); !IsOverloaded(err) {
+		t.Fatalf("stream 0: %v", err)
+	}
+	// The second overload, before anything streamed, hands the call
+	// over to the fallback in the same attempt.
+	st, err = w.CreateResponse(ctx, Request{Model: "big"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, err := drain(t, st); err != nil || text != "small" {
+		t.Fatalf("stream 1: %q %v", text, err)
+	}
+	if !w.State.Active() {
+		t.Fatal("two stream overloads must activate the fallback")
+	}
+	st, err = w.CreateResponse(ctx, Request{Model: "big"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if text, _ := drain(t, st); text != "small" {
+		t.Fatalf("answer = %q", text)
+	}
+}
+
+// A model that is not available hands over at once (Claude Code's
+// model_not_found), with Claude Code's reason.
+func TestWithFallbackUnavailableModel(t *testing.T) {
+	nf := Classify("p", 404, nil)
+	if FallbackReason(nf) != FallbackNotFound || FallbackReason(Classify("p", 529, nil)) != FallbackOverloaded ||
+		FallbackReason(Classify("p", 500, nil)) != FallbackServerError || FallbackReason(Classify("p", 429, nil)) != "" {
+		t.Fatal("reasons")
+	}
+	primary := &scripted{name: "p", errs: []error{nf}}
+	fb := &scripted{name: "f"}
+	w := &WithFallback{Primary: primary, Fallback: fb, State: &FallbackState{}, Rewrite: func(r *Request) { r.Model = "small" }}
+	st, err := w.CreateResponse(context.Background(), Request{Model: "big"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := drain(t, st); text != "small" || !w.State.Active() {
 		t.Fatalf("answer = %q", text)
 	}
 }

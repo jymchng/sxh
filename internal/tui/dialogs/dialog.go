@@ -15,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -46,6 +47,8 @@ type Env struct {
 	Session *state.Session
 	// Gate reports daemon feature gates (nil = all closed).
 	Gate func(name string) bool
+	// Clock is how times are shown (timeFormat, timeZone).
+	Clock anim.TimeFormat
 }
 
 // HasGate is a nil-safe Gate call.

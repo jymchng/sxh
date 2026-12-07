@@ -37,7 +37,7 @@ func TestDaemonRestartKeepsTheSocket(t *testing.T) {
 	env := []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + filepath.Join(dir, ".config"),
 		"XDG_RUNTIME_DIR=" + filepath.Join(dir, "run"), "PATH=" + os.Getenv("PATH")}
 	cfg, sock := filepath.Join(dir, "c.json"), filepath.Join(dir, "d.sock")
-	body := fmt.Sprintf(`{"socket":{"path":%q},"database":{"path":%q},"http":{"enabled":false},"log":{"level":"error"}}`,
+	body := fmt.Sprintf(`{"daemon":{"socket":{"path":%q},"database":{"path":%q},"http":{"enabled":false},"log":{"level":"error"}}}`,
 		sock, filepath.Join(dir, "db", "sxh.db"))
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestDaemonRestartKeepsTheSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer logf.Close()
-	d := exec.Command(filepath.Join(bin, "sxh-daemon"), "-config", cfg)
+	d := exec.Command(filepath.Join(bin, "sxh-daemon"), "-settings", cfg)
 	d.Env = env
 	d.Stdout, d.Stderr = logf, logf
 	d.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -81,7 +81,7 @@ func TestDaemonRestartKeepsTheSocket(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	c := exec.CommandContext(ctx, filepath.Join(bin, "sxh"), "daemon", "restart", "-config", cfg, "-drain", "2s")
+	c := exec.CommandContext(ctx, filepath.Join(bin, "sxh"), "daemon", "restart", "-settings", cfg, "-drain", "2s")
 	c.Env = env
 	out, err := c.CombinedOutput()
 	if err != nil {

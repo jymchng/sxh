@@ -20,7 +20,10 @@ type Options struct {
 	Name    string // registry name (defaults to "openai")
 	BaseURL string // e.g. https://api.openai.com/v1
 	APIKey  string // bearer token
-	Model   string // default model when Request.Model is empty
+	// Key, when set, supplies the bearer token instead of APIKey (a
+	// provider's apiKeyHelper).
+	Key   providers.KeyFunc
+	Model string // default model when Request.Model is empty
 	// Timeout bounds the wait for the response headers of one attempt
 	// (Claude Code's API_TIMEOUT_MS); 0 = no limit. IdleTimeout aborts a
 	// response stream silent for that long; 0 = never.
@@ -47,6 +50,7 @@ type Adapter struct {
 	name    string
 	baseURL string
 	apiKey  string
+	key     providers.KeyFunc
 	model   string
 	http    providers.HTTPOptions
 	effort  map[string]string
@@ -64,7 +68,7 @@ func New(opts Options) *Adapter {
 		base = "https://api.openai.com/v1"
 	}
 	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone()}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone()}
 }
 
 // Name implements providers.Provider.
@@ -182,6 +186,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		Temperature:     req.Temperature,
 		ReasoningEffort: a.reasoningEffort(req.Effort),
 	}
+	if req.Thinking == providers.ThinkingDisabled {
+		body.ReasoningEffort = "" // alwaysThinkingEnabled: false
+	}
 	body.StreamOptions = &struct {
 		IncludeUsage bool `json:"include_usage"`
 	}{IncludeUsage: true}
@@ -260,16 +267,18 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	if apiKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+apiKey)
-	}
-	providers.ApplyHeaders(httpReq, header, "Authorization", "Authorization")
-	resp, err := hopts.Send(httpReq)
+	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		if apiKey != "" {
+			httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		providers.ApplyHeaders(httpReq, header, "Authorization", "Authorization")
+		return httpReq, nil
+	})
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}

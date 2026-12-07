@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
@@ -16,8 +18,8 @@ import (
 )
 
 // Capability strings advertised in runtime.capabilities.features.
-var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback",
-	"provider_base_url", "cost_basis", "usage_stats", "prompt_cache",
+var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort",
+	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache",
 	"api_system_items"}
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
@@ -42,6 +44,10 @@ func routes(s *server.Server) []server.RouteSpec {
 		{Method: methods.ModelList, Role: obs, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
+				// Refresh fetches the endpoint listings again before
+				// answering; Provider limits that to one provider.
+				Refresh  bool   `json:"refresh"`
+				Provider string `json:"provider"`
 			}
 			if e := server.DecodeParams(params, &p); e != nil {
 				return nil, e
@@ -50,7 +56,12 @@ func routes(s *server.Server) []server.RouteSpec {
 			if e != nil {
 				return nil, e
 			}
-			res, err := m.ModelList(ctx, p.SessionID)
+			if p.Provider != "" {
+				if _, ok := m.catalog.Spec(p.Provider); !ok {
+					return nil, jsonrpc.InvalidParams("unknown provider " + p.Provider)
+				}
+			}
+			res, err := m.modelList(ctx, p.SessionID, p.Refresh, p.Provider)
 			if err != nil {
 				return nil, server.MapError(err)
 			}
@@ -120,16 +131,36 @@ func routes(s *server.Server) []server.RouteSpec {
 // ModelList builds the model.list result. With sessionID the session's
 // effective selection is included (the session must exist).
 func (m *Module) ModelList(ctx context.Context, sessionID string) (*dto.ModelListResult, error) {
+	return m.modelList(ctx, sessionID, false, "")
+}
+
+// refreshTimeout bounds the fetches of model.list {refresh: true}.
+const refreshTimeout = 15 * time.Second
+
+// modelList is ModelList; refresh fetches the endpoint listings again
+// first (of one provider, or of all when provider is "").
+func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, provider string) (*dto.ModelListResult, error) {
 	var sessCfg map[string]string
 	if sessionID != "" {
 		sess, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
 			return nil, err
 		}
-		sessCfg = sess.Config
+		// What the next call uses: the session's configuration, then
+		// the "model" of its settings files.
+		sessCfg = map[string]string{application.ConfigEffort: sess.Config[application.ConfigEffort]}
+		sessCfg[application.ConfigProvider], sessCfg[application.ConfigModel] = m.app.ModelSelection(sess)
+		if raw := sess.Config[application.ConfigModel]; raw != "" {
+			sessCfg[application.ConfigModel] = raw // keeps "configured" (an alias)
+		}
 		// Discovery for a session goes through its project's settings
 		// env (proxy, key, base URL; NET-23).
 		ctx = m.app.WithSessionEnv(ctx, sess)
+	}
+	if refresh {
+		rctx, rcancel := context.WithTimeout(ctx, refreshTimeout)
+		m.catalog.Refresh(rctx, provider) // failures show in providers[].discovery
+		rcancel()
 	}
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -144,21 +175,64 @@ func (m *Module) ModelList(ctx context.Context, sessionID string) (*dto.ModelLis
 	for _, name := range m.catalog.Providers() {
 		spec, _ := m.catalog.Spec(name)
 		ms, auth := m.catalog.Models(ctx, name)
-		mp := dto.ModelProvider{Name: name, Type: spec.Type, DefaultModel: spec.DefaultModel, Authoritative: auth,
-			BaseURL: publicBaseURL(spec.Type, m.cfg.Providers.Registry[name].BaseURL)}
+		pc := m.cfg.Providers.Registry[name]
+		def := spec.DefaultModel
+		if def == "" && len(ms) > 0 {
+			def = ms[0].ID // a provider that only discovers its models
+		}
+		mp := dto.ModelProvider{Name: name, Type: spec.Type, DefaultModel: def, Authoritative: auth,
+			BaseURL: publicBaseURL(spec.Type, pc.BaseURL), AllowedModels: pc.AllowedModels, Auth: authSource(pc)}
+		if st, ok := m.catalog.Discovery(ctx, name); ok {
+			mp.Discovery = discoveryDTO(st)
+		}
 		if fp, fi, ok := m.catalog.Fallback(ctx, name); ok {
 			mp.FallbackModel = &dto.ModelRef{Provider: fp, Model: fi.ID}
 		}
 		out.Providers = append(out.Providers, mp)
 		for _, mi := range ms {
-			out.Models = append(out.Models, modelDTO(mi, mi.ID == spec.DefaultModel || hasAlias(mi, spec.DefaultModel), levels))
+			out.Models = append(out.Models, modelDTO(mi, mi.ID == def || hasAlias(mi, def), levels))
 		}
+	}
+	if out.Default.Model == "" {
+		out.Default.Model = m.catalog.EffectiveDefault(ctx, defProv)
 	}
 	if sessCfg != nil {
 		sm := m.SessionModel(ctx, sessCfg)
 		out.Session = &sm
+		if snap, err := m.app.SettingsForSession(ctx, sessionID); err == nil && snap != nil {
+			m.applyPickerSettings(ctx, out, snap)
+		}
 	}
 	return out, nil
+}
+
+// authSource names where a provider's credentials come from.
+func authSource(pc config.ProviderConfig) string {
+	switch {
+	case pc.APIKeyHelper != "":
+		return "helper"
+	case pc.APIKeyEnv != "":
+		return "env"
+	case pc.HasAuthHeader():
+		return "headers"
+	}
+	return ""
+}
+
+func discoveryDTO(st providers.DiscoveryStatus) *dto.ModelDiscovery {
+	d := &dto.ModelDiscovery{State: "pending", Error: st.Err}
+	switch {
+	case st.OK && st.Stale:
+		d.State = "stale"
+	case st.OK:
+		d.State = "ok"
+	case st.Err != "":
+		d.State = "failed"
+	}
+	if !st.FetchedAt.IsZero() {
+		d.FetchedAt = st.FetchedAt.UTC().Format(time.RFC3339)
+	}
+	return d
 }
 
 // publicBaseURL is the endpoint a provider adapter calls, for display:
@@ -184,6 +258,28 @@ func publicBaseURL(typ, configured string) string {
 	return strings.TrimSuffix(u.String(), "/")
 }
 
+// nativeDefaultEffort is the level a model reasons at when a call sends
+// no effort: the Anthropic API's default for models with adaptive
+// thinking is high (Claude Code's "High effort (default)"); an
+// OpenAI-compatible reasoning model defaults to medium
+// (reasoning_effort). "" when the provider's default is not known or is
+// not one of the daemon's levels.
+func nativeDefaultEffort(mi providers.ModelInfo, levels []string) string {
+	want := ""
+	switch mi.ThinkingMode {
+	case providers.ThinkingAdaptive:
+		want = "high"
+	case providers.ThinkingNone:
+		want = "medium"
+	}
+	for _, l := range levels {
+		if l == want {
+			return want
+		}
+	}
+	return ""
+}
+
 func hasAlias(mi providers.ModelInfo, name string) bool {
 	for _, a := range mi.Aliases {
 		if a == name {
@@ -202,6 +298,7 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 	}
 	if mi.SupportsEffort {
 		d.EffortLevels = append([]string(nil), levels...)
+		d.DefaultEffort = nativeDefaultEffort(mi, levels)
 	}
 	if p := mi.Pricing; p != nil {
 		d.Pricing = &dto.ModelPricing{

@@ -18,7 +18,7 @@ func cleanEnv(t *testing.T) (xdg string) {
 	t.Setenv("HOME", home)
 	t.Setenv("SXH_CONFIG_DIR", filepath.Join(xdg, "sxh"))
 	for _, k := range []string{
-		"SXH_CONFIG", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_DB_PATH",
+		"SXH_CONFIG", "SXH_DAEMON_SETTINGS", "SXH_SETTINGS_USER_FILE", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_DB_PATH",
 		"SXH_PROVIDER_DEFAULT", "SXH_PROVIDER_TYPE", "SXH_PROVIDER_MODEL",
 		"SXH_PROVIDER_BASE_URL", "SXH_PROVIDER_API_KEY_ENV",
 		EnvAnthropicKey, EnvOpenAIKey, "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL",
@@ -40,37 +40,40 @@ func writeFile(t *testing.T, path, body string) {
 
 func TestResolvePathOrder(t *testing.T) {
 	xdg := cleanEnv(t)
-	def := filepath.Join(xdg, "sxh", "config.json")
+	def := filepath.Join(xdg, "sxh", "settings.json")
 	if got := DefaultPath(); got != def {
 		t.Fatalf("DefaultPath = %q, want %q", got, def)
 	}
-	// Nothing anywhere: no file.
-	if got := ResolvePath(""); got != "" {
-		t.Fatalf("no file: ResolvePath = %q", got)
+	if got := UserSettingsPath(); got != def {
+		t.Fatalf("UserSettingsPath = %q, want %q", got, def)
 	}
-	// The default file is used once it exists.
+	// No flag settings: the user file is read in any case.
 	writeFile(t, def, `{}`)
-	if got := ResolvePath(""); got != def {
-		t.Fatalf("default file: ResolvePath = %q, want %q", got, def)
+	if got := ResolvePath(""); got != "" {
+		t.Fatalf("no flag settings: ResolvePath = %q", got)
 	}
-	// SXH_CONFIG wins over the default file, even when it does not exist
-	// (loading then reports the missing file instead of ignoring it).
+	// SXH_DAEMON_SETTINGS names flag settings, even when the file does
+	// not exist (loading then reports the missing file).
 	env := filepath.Join(t.TempDir(), "env.json")
-	t.Setenv("SXH_CONFIG", env)
+	t.Setenv("SXH_DAEMON_SETTINGS", env)
 	if got := ResolvePath(""); got != env {
-		t.Fatalf("SXH_CONFIG: ResolvePath = %q, want %q", got, env)
+		t.Fatalf("SXH_DAEMON_SETTINGS: ResolvePath = %q, want %q", got, env)
 	}
 	if _, err := LoadRuntime("", nil); err == nil || !strings.Contains(err.Error(), env) {
-		t.Fatalf("missing SXH_CONFIG file: err = %v", err)
+		t.Fatalf("missing SXH_DAEMON_SETTINGS file: err = %v", err)
 	}
-	// An explicit path (the -config flag) wins over both.
+	// It may hold the JSON itself; an explicit value wins.
+	t.Setenv("SXH_DAEMON_SETTINGS", `{"daemon":{"log":{"level":"debug"}}}`)
+	if cfg, err := LoadRuntime("", nil); err != nil || cfg.Log.Level != "debug" {
+		t.Fatalf("inline SXH_DAEMON_SETTINGS: %v", err)
+	}
 	if got := ResolvePath("/flag.json"); got != "/flag.json" {
 		t.Fatalf("flag: ResolvePath = %q", got)
 	}
-	// Without SXH_CONFIG_DIR the default is ~/.sxh/config.json, and
+	// Without SXH_CONFIG_DIR the default is ~/.sxh/settings.json, and
 	// the data directory is ~/.sxh (STORE-01).
 	t.Setenv("SXH_CONFIG_DIR", "")
-	if got, want := DefaultPath(), filepath.Join(os.Getenv("HOME"), ".sxh", "config.json"); got != want {
+	if got, want := DefaultPath(), filepath.Join(os.Getenv("HOME"), ".sxh", "settings.json"); got != want {
 		t.Fatalf("DefaultPath = %q, want %q", got, want)
 	}
 	if d := Default(); d.DataDir != filepath.Join(os.Getenv("HOME"), ".sxh") || d.Database.Path != filepath.Join(os.Getenv("HOME"), ".sxh", "sxh.db") {
@@ -81,7 +84,7 @@ func TestResolvePathOrder(t *testing.T) {
 func TestLoadRuntimeReadsDiscoveredFile(t *testing.T) {
 	xdg := cleanEnv(t)
 	data := t.TempDir()
-	writeFile(t, filepath.Join(xdg, "sxh", "config.json"), `{"data_dir": "`+data+`"}`)
+	writeFile(t, filepath.Join(xdg, "sxh", "settings.json"), `{"daemon": {"dataDir": "`+data+`"}}`)
 	cfg, err := LoadRuntime("", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -89,13 +92,13 @@ func TestLoadRuntimeReadsDiscoveredFile(t *testing.T) {
 	if cfg.DataDir != data || cfg.Socket.Path != filepath.Join(data, "sxh.sock") {
 		t.Fatalf("default file not applied: data_dir=%q socket=%q", cfg.DataDir, cfg.Socket.Path)
 	}
-	// SXH_CONFIG replaces it.
+	// Flag settings win over it.
 	other := t.TempDir()
 	env := filepath.Join(t.TempDir(), "c.json")
-	writeFile(t, env, `{"data_dir": "`+other+`"}`)
-	t.Setenv("SXH_CONFIG", env)
+	writeFile(t, env, `{"daemon": {"dataDir": "`+other+`"}}`)
+	t.Setenv("SXH_DAEMON_SETTINGS", env)
 	if cfg, err = LoadRuntime("", nil); err != nil || cfg.DataDir != other {
-		t.Fatalf("SXH_CONFIG not applied: %v %+v", err, cfg)
+		t.Fatalf("SXH_DAEMON_SETTINGS not applied: %v %+v", err, cfg)
 	}
 }
 
@@ -170,13 +173,13 @@ func TestLoadRuntimeDetectsProviderFromEnv(t *testing.T) {
 func TestLoadRuntimeConfiguredProviderWins(t *testing.T) {
 	xdg := cleanEnv(t)
 	t.Setenv(EnvAnthropicKey, "sk-ant") // must not override the file
-	writeFile(t, filepath.Join(xdg, "sxh", "config.json"), `{"providers": {"registry": {"main": {
-		"type": "openai", "model": "gpt-6-luna", "base_url": "http://localhost:4000/v1", "api_key_env": "MY_KEY"}}}}`)
+	writeFile(t, filepath.Join(xdg, "sxh", "settings.json"), `{"providers": {"main": {
+		"type": "openai", "model": "gpt-6-luna", "baseUrl": "http://localhost:4000/v1", "apiKeyEnv": "MY_KEY"}}}`)
 	cfg, err := LoadRuntime("", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A single registry entry is the default without naming it.
+	// A single provider is the default without naming it.
 	if cfg.Providers.Default != "main" || len(cfg.Providers.Registry) != 1 {
 		t.Fatalf("providers = %+v", cfg.Providers)
 	}
@@ -187,9 +190,9 @@ func TestLoadRuntimeConfiguredProviderWins(t *testing.T) {
 
 func TestLoadRuntimeFakeOnlyWhenNamed(t *testing.T) {
 	xdg := cleanEnv(t)
-	path := filepath.Join(xdg, "sxh", "config.json")
-	// Naming fake as the default is explicit: the built-in entry is supplied.
-	writeFile(t, path, `{"providers": {"default": "fake"}}`)
+	path := filepath.Join(xdg, "sxh", "settings.json")
+	// Naming a fake provider is explicit: its model is supplied.
+	writeFile(t, path, `{"providers": {"fake": {"type": "fake"}}}`)
 	cfg, err := LoadRuntime("", nil)
 	if err != nil {
 		t.Fatal(err)

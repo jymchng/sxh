@@ -1,12 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/resume"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -305,5 +307,35 @@ func TestClearKeepsPermissionMode(t *testing.T) {
 	cfg := f.link.CallsTo("session.configure")
 	if len(cfg) != 1 || cfg[0].Args[0] == "ses-1" || cfg[0].Args[1].(map[string]any)["permission_mode"] != "bypassPermissions" {
 		t.Fatalf("session.configure %+v", cfg)
+	}
+}
+
+// CONF-175: showClearContextOnPlanAccept: the plan pane offers "Yes,
+// clear context and auto-accept edits" first; it declines the plan,
+// stops the turn and implements the plan in a new session.
+func TestPlanClearContext(t *testing.T) {
+	f := newTUI4Fixture(t, nil, tui3Features...)
+	f.m.prefs = f.m.prefs.With(prefs.ShowClearContextPlan, true)
+	f.configChanged("plan")
+	f.turnStarted("turn-1", "plan it")
+	planRequested(f, "int-1")
+	if s := f.screen(); !strings.Contains(s, "1. Yes, clear context and auto-accept edits") || !strings.Contains(s, "2. Yes, auto-accept edits") {
+		t.Fatalf("plan pane:\n%s", s)
+	}
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE", Config: map[string]string{}}}
+	f.key("1")
+	if c := f.link.CallsTo("interaction.cancel"); len(c) != 1 {
+		t.Fatalf("interaction.cancel %+v", c)
+	}
+	cfg := f.link.CallsTo("session.configure")
+	if len(cfg) != 1 || cfg[0].Args[1].(map[string]any)["permission_mode"] != "acceptEdits" {
+		t.Fatalf("session.configure %+v", cfg)
+	}
+	sub := f.link.CallsTo("turn.submit")
+	if len(sub) != 1 || !strings.Contains(fmt.Sprint(sub[0].Args...), "Implement the following plan:\n\n# Plan: Add mod()") {
+		t.Fatalf("turn.submit %+v", sub)
+	}
+	if f.m.sid() != "ses-2" {
+		t.Fatalf("still on %s", f.m.sid())
 	}
 }

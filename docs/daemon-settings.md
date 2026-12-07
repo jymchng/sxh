@@ -1,0 +1,808 @@
+# Daemon settings reference
+
+The keys of a settings file that configure the daemon itself: the
+`daemon` section, `providers`, `model` and `sandbox`. How the files are
+found, which one wins and how they merge is in the guide,
+[configuration.md](configuration.md); the keys of a session (permission
+rules, `env`, hooks, output style) are in [config.md](config.md).
+
+The daemon reads these keys from three places only:
+
+| Source | File |
+|---|---|
+| user | `~/.sxh/settings.json` (`$SXH_CONFIG_DIR/settings.json` when that is set) |
+| flag | `sxh-daemon --settings <file-or-json>`, `sxh daemon start --settings`, `sxh --daemon-settings`, or `$SXH_DAEMON_SETTINGS` |
+| managed | `/etc/sxh/managed-settings.json` and `/etc/sxh/managed-settings.d/*.json` |
+
+Precedence: **defaults < user < flag < managed < `SXH_*` environment <
+command-line flags**. A project's `.sxh/settings.json` cannot set them:
+one daemon serves every project, and a checked-in file must not move the
+daemon's socket or name its providers. Check them with `sxh doctor`
+(`sxh --daemon-settings <file-or-json> doctor` for a flag file).
+
+Keys are camelCase, as Claude Code writes its settings (`baseUrl`,
+`leaseTtl`); the snake_case spelling of the same key is accepted too. A
+key the daemon does not know under `daemon`, `providers` or `sandbox` is
+an error that names the file and the key, with the nearest known key.
+
+The daemon reads the files and the environment once, at start: run
+`sxh daemon restart` after changing them. When `sxh` starts the daemon
+(autostart or `sxh daemon start`) it passes the flag settings and the
+socket explicitly, so both sides agree.
+
+Versions up to 0.1.27 used `~/.config/sxh`, `~/.local/state/sxh` and
+`~/.local/share/sxh`. sxh no longer reads those directories and does not
+move them: move the files by hand, once, with the commands in
+[storage layout, section 7](cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand).
+
+`config.json`, the `--config` flag and `$SXH_CONFIG` of sxh up to 0.1.27
+are gone: see
+[Coming from config.json](configuration.md#coming-from-configjson).
+
+## Runtime directory
+
+The daemon's socket lives in a runtime directory, apart from persistent
+data. `sxh-daemon` (`sxh-daemon`), `sxh` and the TUI resolve it the same way
+(`internal/runtimedir`), so they agree on the default socket path without
+configuration. The candidates, in order:
+
+| # | Directory | Source name |
+|---|---|---|
+| 1 | `$SXH_RUNTIME_DIR/<id>` | `SXH_RUNTIME_DIR` |
+| 2 | `$XDG_RUNTIME_DIR/sxh/<id>` | `XDG_RUNTIME_DIR` |
+| 3 | `<temp dir>/sxh-<uid>/<id>` (`$TMPDIR`, else `/tmp`) | `tmp` |
+| 4 | `<data_dir>/run` | `daemon.dataDir` |
+
+`<id>` is 8 hex digits of the SHA-256 of the data directory's path: two
+daemons of one user on different data directories never share a socket.
+
+A candidate is used only when it passes these checks. Missing
+directories are created with mode `0700`.
+
+- The directory is a real directory, not a symlink, and the current user
+  owns it. A wider mode is tightened to `0700`.
+- Every ancestor is a directory owned by the user or by root that other
+  users cannot write, unless it has the sticky bit (as `/tmp`). A
+  group-writable ancestor passes only when it is the user's own and its
+  group is the user's private group.
+- A symlink among the ancestors belongs to the user or root, and what it
+  points to passes the same checks.
+- The socket path fits a Unix socket address (103 bytes).
+
+A candidate that fails is **never used**. The daemon logs a `WARN` line
+that names the path, its owner and mode and the fix, then tries the next
+candidate:
+
+```
+runtime directory refused: '/tmp/sxh-1000' is owned by another user (owner 0:0, mode 0700) — use a private directory (SXH_RUNTIME_DIR / XDG_RUNTIME_DIR), or pass --socket
+```
+
+When every candidate fails the daemon exits with all the reasons.
+`runtime.capabilities` reports the directory in use and the refused ones
+(`runtime`), and `/doctor` shows them.
+
+An explicit socket path (`daemon.socket.path`, `SXH_SOCKET_PATH`, `--socket`)
+bypasses the resolution. If it points into one of the candidate
+directories, that directory is still verified and a failure is an error.
+
+**Session sockets.** Beside `sxh.sock` the daemon serves one socket per
+open session in `<runtime dir>/s/<short>.sock` (falling back to
+`<temp dir>/sxh-<uid>/<id>/s` when that folder fails the same checks or
+the path would pass 103 bytes), with a registry file and a token file per
+session in `<data_dir>/sessions`. The TUI carries the attached session's
+traffic on it. `socket.no_session_sockets: true` (or
+`SXH_NO_SESSION_SOCKETS=1`) turns them off; protocol details in
+[protocol/transport.md](protocol/transport.md#session-sockets).
+
+A process in a user namespace without a uid mapping (its uid reads as the
+kernel overflow uid) cannot verify ownership: every candidate is refused
+(`uid_collapse`), as in Claude Code; start it with a uid map (`unshare -Ur`)
+or pass `--socket`. A symlink whose target does not exist on the path is
+refused too (`dangling_link`).
+
+**Moved from `<data_dir>/sxh.sock`.** Earlier versions put the socket in
+the data directory. Nothing needs to be migrated:
+
+- a client that finds nothing listening at the new path connects to a
+  daemon that still answers at `<data_dir>/sxh.sock`;
+- a new daemon removes a dead socket file left at the old path;
+- to keep the old location, set `daemon.socket.path` (or `SXH_SOCKET_PATH`) to
+  it.
+
+Scripts that hard-code the old socket path (`~/.local/share/sxh/sxh.sock`
+with the data directory of that time) must read the path
+from `runtime.capabilities` (`runtime.socket`), or set `SXH_SOCKET_PATH`
+for the daemon and themselves.
+
+**The pid file sits beside the socket**: `<socket>.pid`. `sxh daemon stop`
+with the `--settings`/`--socket` the daemon was started with (before or after
+`daemon stop`: `sxh --daemon-settings s.json daemon stop`) signals that daemon,
+or asks it over the socket, and never another daemon that shares the data
+directory.
+
+**Daemon state is closed to tools.** The model's tools cannot write the
+runtime directories, the pid file or the daemon's own files in the data directory
+(the database and its lock, `http.token`, `daemon.log`, `.credentials.json`,
+`~/.sxh.json`, and the `shell`, `shell-snapshots`, `session-env`,
+`file-history`, `procs`, `sessions` and `run` folders), in any permission mode: see
+[permissions](permissions.md#daemon-state).
+
+## Top level
+
+| Key | Env | Default | Meaning |
+|---|---|---|---|
+| `daemon.dataDir` | `SXH_DATA_DIR` | `~/.sxh` (`$SXH_CONFIG_DIR` when that is set) | state directory (db, memory, artifacts); created and kept at mode `0700` |
+| `daemon.shutdownTimeout` | `SXH_SHUTDOWN_TIMEOUT` | `20s` | graceful drain budget |
+| `daemon.database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL), mode `0600` |
+| `daemon.database.busyTimeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |
+| `daemon.database.maxConns` | `SXH_DB_MAX_CONNS` | `8` | pool size |
+| `daemon.socket.path` | `SXH_SOCKET_PATH` | `<runtime dir>/sxh.sock` | Unix transport, mode `0600` ([file modes](protocol/transport.md#unix-socket)). Unset or empty: the socket goes in the [runtime directory](#runtime-directory) |
+| — | `SXH_RUNTIME_DIR` | unset | first choice for the [runtime directory](#runtime-directory) |
+| — | `XDG_RUNTIME_DIR` | set by the login session | second choice: `$XDG_RUNTIME_DIR/sxh` |
+| `daemon.http.enabled` | `SXH_HTTP_ENABLED` | `false` | HTTP/WS transport (opt-in, see [http](#http)) |
+| `daemon.http.listen` | `SXH_HTTP_LISTEN` | `127.0.0.1:7600` | bind address |
+| `daemon.http.allowedHosts` | `SXH_HTTP_ALLOWED_HOSTS` | `[]` | extra accepted `Host` header values |
+| `daemon.http.allowedOrigins` | `SXH_HTTP_ALLOWED_ORIGINS` | `[]` | browser origins allowed to call the transport |
+| `daemon.http.insecureNoAuth` | `SXH_HTTP_INSECURE_NO_AUTH` | `false` | disable the bearer token (loopback only) |
+| `daemon.log.level` | `SXH_LOG_LEVEL` | `info` | debug/info/warn/error |
+| `daemon.log.format` | `SXH_LOG_FORMAT` | `json` | json/text |
+| `daemon.artifacts.dir` | `SXH_ARTIFACTS_DIR` | `<data>/artifacts` | content store |
+| `daemon.artifacts.maxBytes` | — | `64MiB` | per-artifact cap |
+
+Secrets (API keys) are referenced by **environment variable name**
+(`apiKeyEnv`) and never stored in config. Tokens in `daemon.auth.tokens` are
+redacted in logs/errors.
+
+## actor
+
+| Key | Env | Default |
+|---|---|---|
+| `daemon.actor.mailboxCapacity` | `SXH_MAILBOX_CAPACITY` | `1024` |
+| `daemon.actor.mailboxPolicy` | `SXH_MAILBOX_POLICY` | `block` (`fail`, `drop`) |
+| `daemon.actor.supervision.maxRestarts` | `SXH_SUPERVISION_MAX_RESTARTS` | `3` |
+| `daemon.actor.supervision.restartWindow` | — | `30s` |
+| `daemon.actor.supervision.backoffInitial` | — | `50ms` |
+| `daemon.actor.supervision.backoffMax` | — | `2s` |
+
+## workers
+
+| Key | Env | Default |
+|---|---|---|
+| `daemon.workers.embedded` | `SXH_WORKERS_EMBEDDED` | `4` (concurrency bound) |
+| `daemon.workers.leaseTtl` | `SXH_LEASE_TTL` | `30s` |
+| `daemon.workers.heartbeatInterval` | `SXH_HEARTBEAT_INTERVAL` | `10s` |
+| `daemon.workers.approvalWaitTimeout` | `SXH_APPROVAL_WAIT_TIMEOUT` | `5m` |
+| `daemon.workers.maxTurnIterations` | `SXH_MAX_TURN_ITERATIONS` | `0` (no limit) |
+
+`daemon.workers.maxTurnIterations` caps the model calls of one turn (each tool
+round is one call). `0`, the default, means no limit, as in Claude Code's
+interactive mode; any value up to `18446744073709551615` (the largest
+unsigned 64-bit integer) sets a cap, and a turn that reaches it fails with
+`agent: iteration limit N reached`. `daemon.goals.maxIterations` is the same
+kind of limit for `/goal` continuation turns: `0` (default) means a goal
+keeps going until its condition holds, the user clears it, or a turn fails
+or is interrupted.
+
+## providers
+
+sxh talks to as many providers as you name, each with its own endpoint,
+credentials and models. This is the one place where sxh's configuration
+departs from Claude Code's on purpose
+([differences-from-cc.md](differences-from-cc.md)). Worked examples are
+in the guide: [configuration.md, Providers](configuration.md#providers).
+
+```json
+{
+  "model": "claude/claude-opus-5-5",
+  "providers": {
+    "claude":  { "type": "anthropic", "apiKeyEnv": "ANTHROPIC_API_KEY" },
+    "gateway": { "type": "openai",
+                 "baseUrl": "https://llm.example.com/v1",
+                 "apiKeyEnv": "GATEWAY_API_KEY",
+                 "discoverModels": true,
+                 "models": [{ "id": "your-model", "aliases": ["fast"] }] }
+  }
+}
+```
+
+`providers` is an object of providers by name (1 to 64 characters, no
+spaces, no `/`). Keys of one provider:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `type` | string | required | `anthropic`, `openai` (any OpenAI-compatible endpoint through `baseUrl`) or `fake` |
+| `baseUrl` | string | the API of the type | endpoint; for `openai` it ends in `/v1` |
+| `baseUrlEnv` | string | — | name of an environment variable that holds the base URL when set |
+| `apiKeyEnv` | string | — | **name** of the environment variable that holds the API key |
+| `apiKeyHelper` | string | — | shell command that prints the API key (see [API key helper](#api-key-helper)) |
+| `apiKeyHelperTtl` | duration | `5m` | how long the helper's key is kept |
+| `headers`, `headerEnv`, `customHeadersEnv` | | — | [custom request headers](#custom-request-headers) |
+| `model` | string | first entry of `models`, else the first model the endpoint lists | the provider's default model |
+| `models` | list | `[]` | the models you name: ids, or objects with `id`, `aliases`, `display`, `contextWindow`, `maxOutput`, `supportsEffort`, `supportsThinking`, `pricing` |
+| `discoverModels` | bool | `false` | list the models of the endpoint (`GET {baseUrl}/models`; Anthropic: `GET /v1/models`) |
+| `discoveryTimeout` | duration | `3s` | limit of one listing request |
+| `discoveryTtl` | duration | `10m` | age after which a listing is fetched again |
+| `allowedModels` | list of strings | all | allow list for configured and discovered models: ids or patterns with `*` and `?` |
+| `fallbackModel` | string | — | model (`model` or `provider/model`) used when the provider stays overloaded |
+| `effortMap` | object | — | rewrites an effort level for this endpoint (`{"xhigh": "high"}`) |
+| `timeout` | duration | `10m` | limit for the response headers of one request |
+
+A provider must be able to authenticate: `apiKeyEnv`, `apiKeyHelper` or
+an `Authorization` header (`x-api-key` for `anthropic`). Keys are never
+written in a settings file.
+
+**The list of a provider's models** is its `models`, completed by the
+endpoint's listing when `discoverModels` is on, then reduced to
+`allowedModels` when that is set. When the list is complete (`models`
+without discovery, a successful listing, or an allow list) a model name
+outside it is refused; otherwise any name is passed to the endpoint. A
+listing is kept in `<dataDir>/cache/models/<provider>.json`, so a
+restarted daemon and an endpoint that is down still have it; `/model`
+refreshes it on request (`model.list {refresh: true}`).
+
+**The default** is the top-level `model`: `provider/model`, `provider/`
+(that provider's own default), or a bare model id or alias, which
+selects the first provider (in file order) that lists it. Without
+`model` the first provider of the file is the default. The same forms
+work everywhere a model is named: `--model`, `/model`,
+`session.configure {model}` and the `model` of a project's settings.
+
+Environment overrides target the default provider: `SXH_PROVIDER_TYPE`,
+`SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`,
+`SXH_PROVIDER_CUSTOM_HEADERS` (see below); `SXH_PROVIDER_DEFAULT` names
+it.
+
+### API key helper
+
+`apiKeyHelper` is Claude Code's setting of that name, per provider: a
+command run with `/bin/sh -c` that prints the key on its standard
+output (only the key). It behaves as Claude Code's:
+
+- It runs when the provider is first used. The key is kept in memory
+  for `apiKeyHelperTtl`; without that key, for the milliseconds of
+  `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` (`SXH_API_KEY_HELPER_TTL_MS`);
+  without either, 5 minutes.
+- After that time the kept key is still used while the command runs
+  once in the background to replace it; when that run fails the kept
+  key stays for another period.
+- When the endpoint answers 401 the command runs at once and the
+  request is sent again with the new key.
+- A run may take 10 minutes. A failure fails the request with
+  `apiKeyHelper failed: ` and `exited <code>: <standard error>`,
+  `timed out`, `did not return a value` or `returned output that cannot
+  be used as an API key: ...`.
+- A key in the provider's `apiKeyEnv` variable wins over the helper, as
+  `ANTHROPIC_API_KEY` wins over `apiKeyHelper` in Claude Code.
+- The key is never written to disk or to the log.
+
+The top-level `apiKeyHelper` key of a settings file (where Claude Code
+has it) is the helper of the default provider when that provider names
+none; with no provider configured and no key in the environment it
+selects the Anthropic API. The daemon reads it from the user, daemon
+flag and managed settings.
+
+```json
+"vault": { "type": "openai", "baseUrl": "https://llm.example.com/v1",
+           "apiKeyHelper": "/usr/local/bin/print-llm-key", "apiKeyHelperTtl": "15m" }
+```
+
+The `openai` type speaks the OpenAI **Chat Completions** API
+(`POST {base_url}/chat/completions`, streamed), so it works with any
+compatible endpoint: OpenAI, LiteLLM and other gateways, OpenRouter,
+DeepSeek, vLLM, Ollama. The `anthropic` type speaks the Messages API.
+
+### Custom request headers
+
+Some endpoints want extra headers, or the key in a header other than
+`Authorization: Bearer <api_key_env>`. Three settings per provider add
+headers to every model and model-list request, in this order (later wins):
+
+| Key | Value | Use for |
+|---|---|---|
+| `headers` | `{"Name": "value"}` | values that are not secret (they live in the file) |
+| `headerEnv` | `{"Name": "ENV_VAR"}` | secrets: the header's value is read from `ENV_VAR` when the daemon starts; an unset variable adds no header |
+| `customHeadersEnv` | `"ENV_VAR"` | an environment variable holding `Name: Value` lines, Claude Code's `ANTHROPIC_CUSTOM_HEADERS` format (you can name that variable itself) |
+
+`SXH_PROVIDER_CUSTOM_HEADERS`, in the same `Name: Value` format, gives the
+default provider headers without editing the file.
+
+- An `Authorization` header (for `anthropic`, also `x-api-key`) **replaces**
+  the key header sxh builds from `apiKeyEnv`; it is sent once. With such
+  a header, `apiKeyEnv` is optional.
+- `Host`, `Content-Length`, `Content-Type`, `Transfer-Encoding` and
+  `Connection` cannot be set. Names must be valid header names; values
+  must not contain line breaks. Errors are reported at start-up and never
+  repeat a value.
+- Header values are never written to the database, the log or any
+  protocol response.
+
+Example: a gateway whose key variable already holds `Bearer …`:
+
+```json
+"gateway": {
+  "type": "openai",
+  "baseUrl": "https://llm.example.com/v1",
+  "headerEnv": {"Authorization": "GATEWAY_AUTHORIZATION"},
+  "models": ["your-model"],
+  "timeout": "120s"
+}
+```
+
+### When no provider is configured
+
+If neither a settings file nor `SXH_PROVIDER_DEFAULT`/`SXH_PROVIDER_TYPE` names
+a provider, the daemon detects one from its environment:
+
+| Variable set | Provider | Model | Base URL |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | `anthropic` | `claude-opus-5-5` | `ANTHROPIC_BASE_URL`, else the Anthropic API |
+| `OPENAI_API_KEY` (and no Anthropic key) | `openai` | `gpt-5` | `OPENAI_BASE_URL`, else the OpenAI API |
+
+`SXH_PROVIDER_MODEL` selects another model. The key is referenced by the
+variable's name (`apiKeyEnv`) and is never written anywhere.
+
+With no key either, the daemon still starts, with the placeholder
+provider `unconfigured` (type `unconfigured`) as its default. It serves
+sessions and history, rejects `turn.submit` with an explanation, and
+`sxh` shows a first-run notice naming the variables and the file. There
+is no silent fallback to a canned model.
+
+### The fake provider
+
+`fake` is the deterministic, scripted provider the tests use
+(`scriptPath`, `SXH_FAKE_SCRIPT`). It is not part of an installed
+daemon's configuration: it exists only when a settings file defines an
+entry of type `fake` or `SXH_PROVIDER_TYPE=fake` is set.
+Programs that build a configuration with `config.Default()` or
+`config.Load` (in-process test daemons) still get it as the default.
+
+## network
+
+Outbound connections: model providers, model discovery, remote MCP
+servers and their OAuth endpoints, and the sandbox proxy's upstream all
+use one transport (`internal/netx`). Claude Code's environment variables
+work unchanged; the file keys are fallbacks for when no variable is set.
+Comparison with Claude Code, row by row:
+[cc-parity/networking.md](cc-parity/networking.md).
+
+```json
+{ "network": {
+    "proxy": "http://proxy.corp:8080",
+    "noProxy": "localhost,.corp.example,10.0.0.0/8",
+    "extraCaCerts": "/etc/ssl/corp-root.pem",
+    "clientCert": "/etc/sxh/client.crt",
+    "clientKey": "/etc/sxh/client.key",
+    "clientKeyPassphraseEnv": "CORP_KEY_PASS",
+    "maxRetries": 10,
+    "apiTimeout": "10m",
+    "streamIdleTimeout": "5m"
+} }
+```
+
+| Key | Environment (first set wins) | Default | Meaning |
+|---|---|---|---|
+| `proxy` | `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY` | none | One `http://` or `https://` proxy for every request, credentials allowed (`http://user:pass@host:port`). A value without a scheme is read as `http://`. SOCKS is refused at start-up (as in Claude Code). `ALL_PROXY` is not read. |
+| `noProxy` | `NO_PROXY`, `noProxy` (joined when both are set) | none | Hosts reached directly: `*`, `host`, `.domain` or `*.domain` (with subdomains), `host:port`, IP, CIDR; separated by commas or spaces. Loopback addresses are proxied unless listed here. |
+| `extraCaCerts` | `SXH_EXTRA_CA_CERTS`, `NODE_EXTRA_CA_CERTS` | none | PEM file of CAs trusted besides the system store (`SSL_CERT_FILE`, `SSL_CERT_DIR` change the system store). |
+| `certStore` | `SXH_CERT_STORE`, `CLAUDE_CODE_CERT_STORE` | system store | Accepted for compatibility; both sources mean the system store. |
+| `clientCert`, `clientKey` | `SXH_CLIENT_CERT`/`SXH_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_CERT`/`CLAUDE_CODE_CLIENT_KEY` | none | Mutual TLS. The files are re-read when they change. |
+| `clientKeyPassphraseEnv` | `SXH_CLIENT_KEY_PASSPHRASE`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | none | Name of a variable holding the key's passphrase (the passphrase itself never goes in the file). |
+| — | `NODE_TLS_REJECT_UNAUTHORIZED=0`, `SXH_TLS_REJECT_UNAUTHORIZED=0` | verify | Turns certificate verification off (logged as a warning). |
+| `maxRetries` | `SXH_MAX_RETRIES`, `CLAUDE_CODE_MAX_RETRIES` | `10` (at most 15) | Retries of a failed model request: 500 ms doubling to 32 s plus up to 25% jitter; `Retry-After`/`retry-after-ms` honoured, more than 60 s fails at once. `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` / `_MAX_DELAY_MS` (or `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` / `_MAX_DELAY_MS`) tune 529 backoff. |
+| `apiTimeout` | `SXH_API_TIMEOUT` (duration), `API_TIMEOUT_MS` | `10m` (`0` = none) | Wait for a model response's headers. A provider's own `timeout` wins over this key (not over the variables). |
+| `streamIdleTimeout` | `SXH_STREAM_IDLE_TIMEOUT` (duration), `SXH_STREAM_IDLE_TIMEOUT_MS` or `CLAUDE_STREAM_IDLE_TIMEOUT_MS` (milliseconds, raised to 5 min) | `5m` (at most 30 min; `0` off) | Abort a response stream that sends nothing for this long. `API_FORCE_IDLE_TIMEOUT=0` disables it. |
+| — | `SXH_DISABLE_RESPONSE_COMPRESSION`, `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | off | Ask servers for uncompressed responses. |
+
+Also read from the environment:
+
+- `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`
+  (or `SXH_ANTHROPIC_BASE_URL`, `SXH_ANTHROPIC_API_KEY`,
+  `SXH_ANTHROPIC_CUSTOM_HEADERS`) fill the unset `baseUrl`,
+  `apiKeyEnv` and `customHeadersEnv` of every `anthropic` provider
+  (configured values win).
+- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
+  `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
+  `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`,
+  `DISABLE_BUG_COMMAND` are accepted. sxh sends no telemetry, error
+  reports, update checks or feedback, so they change nothing.
+
+Every model request carries an `X-Client-Request-Id` (UUID), quoted in
+provider error messages, and the User-Agent `sxh/<version> (external,
+daemon)`.
+
+**Settings files.** The variables above (the list is
+`netx.SettingsEnvKeys`; each Claude Code name is also accepted under its
+`SXH_` name) may also be set in the `env` object of a settings file, as
+Claude Code users do in `~/.claude/settings.json` or a project's
+`.claude/settings.json`. At start the daemon applies, lowest first:
+`~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), sxh's
+user file (`~/.sxh/settings.json`), Claude Code's managed file
+(`/etc/claude-code/managed-settings.json`, macOS
+`/Library/Application Support/ClaudeCode/managed-settings.json`), sxh's
+managed file. A file's value wins over the launch environment, as in
+Claude Code. Each applied name is logged (`network variable from settings
+env`).
+
+**Per project.** One daemon serves many workspaces, so a project's
+settings never change the daemon's process environment. Instead every
+request the daemon sends for a session (model calls, model discovery,
+remote MCP servers and their OAuth endpoints) uses that session's
+*effective environment*: the daemon's environment overlaid by these
+layers, lowest first (Claude Code's order: user < project < local <
+command line < managed; at each level sxh's file is above Claude Code's):
+
+| Layer | File | Variables taken |
+|---|---|---|
+| claude-user | `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR`) | network variables |
+| user | sxh's user file | all of `env` |
+| claude-project | `<workspace>/.claude/settings.json` | network variables |
+| project | `<workspace>/.sxh/settings.json` | all of `env` |
+| claude-local | `<workspace>/.claude/settings.local.json` | network variables |
+| local | `<workspace>/.sxh/settings.local.json` | all of `env` |
+| profile, flag | the session's profile and `--settings` | all of `env` |
+| claude-managed | Claude Code's managed file | network variables |
+| managed | sxh's managed file | all of `env` |
+
+Workspace files count only for a trusted workspace and when the
+session's setting sources include them. From this environment come the
+proxy and `NO_PROXY`, CA bundle and client certificate, `API_TIMEOUT_MS`
+and the stream idle timeout, the retry variables, the provider's key
+(`apiKeyEnv`), custom headers (`headerEnv`, `customHeadersEnv`,
+`ANTHROPIC_CUSTOM_HEADERS`) and, for an `anthropic` provider without a
+configured `baseUrl`, `ANTHROPIC_BASE_URL`. Sessions whose network
+settings agree share one transport (and its connection pool); a changed
+settings file takes effect from the session's next turn (remote MCP
+servers: from their next connection). An unusable proxy in a project's
+settings (a SOCKS URL) makes that project's requests fail with the
+variable's name, and is logged; other workspaces are unaffected. The
+same `env` still reaches the project's shell commands (sxh's files;
+Claude Code's project files are read for the network variables only).
+
+**Shell commands** inherit the proxy variables and get the derived ones
+other tools read (Yarn, npm, global-agent, Electron, Docker, the Google
+Cloud SDK, fsspec, the JVM); a variable the command already has is kept.
+Sandboxed commands go through the sandbox proxy instead, which forwards
+allowed connections through the corporate proxy (see [sandbox](#sandbox)).
+
+The launch environment and the user and managed files are read once, at
+start: run `sxh daemon stop` after a change there. A bad proxy value in
+them stops the daemon with the variable's name. Project files are read
+per session, as above.
+
+## Environment variables shared with Claude Code
+
+Every variable sxh reads or sets under a Claude Code name (`CLAUDE_CODE_*`,
+`CLAUDE_*`, `ANTHROPIC_*`) has an `SXH_` equivalent with the same
+behaviour: `CLAUDE_CODE_X` is `SXH_X`, `CLAUDE_X` is `SXH_X`, and
+`ANTHROPIC_X` is `SXH_ANTHROPIC_X`. When both names are set in the same
+place, the `SXH_` name wins (an empty value counts as unset when the
+other name has one). In layered environments (a project's settings over
+the daemon's environment, see [network](#network)) the pair is resolved
+per layer: a project file that sets `CLAUDE_CODE_MAX_RETRIES` overrides
+`SXH_MAX_RETRIES` from the launch environment. Both names are accepted
+in a settings file's `env`. Variables sxh *sets* for the processes it
+starts (hooks, MCP servers, monitors, shell commands) are set under both
+names. The table is `internal/envx` (`envx.Aliases`); a test fails when
+the source uses a Claude Code name that has no entry.
+
+| SXH name | Claude Code name | Use | Meaning |
+|---|---|---|---|
+| `SXH_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | reads | API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env) |
+| `SXH_ANTHROPIC_BASE_URL` | `ANTHROPIC_BASE_URL` | reads | base URL of an anthropic provider that configures none |
+| `SXH_ANTHROPIC_CUSTOM_HEADERS` | `ANTHROPIC_CUSTOM_HEADERS` | reads | extra request headers ("Name: Value" lines) of an anthropic provider that configures none |
+| `SXH_MAX_RETRIES` | `CLAUDE_CODE_MAX_RETRIES` | reads | retries of a failed model request (default 10, at most 15) |
+| `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` | reads | base backoff of overloaded (529/503) retries, milliseconds |
+| `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` | reads | backoff cap of overloaded retries, milliseconds |
+| `SXH_STREAM_IDLE_TIMEOUT_MS` | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` | reads | stream idle timeout in milliseconds (raised to 5 min, at most 30); SXH_STREAM_IDLE_TIMEOUT (a duration) wins over both |
+| `SXH_DISABLE_RESPONSE_COMPRESSION` | `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | reads | ask servers for uncompressed responses |
+| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic |
+| `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |
+| `SXH_HTTP_PROXY` | `CLAUDE_CODE_HTTP_PROXY` | reads | last-resort HTTP proxy of the proxy variables derived for shell commands |
+| `SXH_CERT_STORE` | `CLAUDE_CODE_CERT_STORE` | reads | trust sources ("bundled", "system"); both mean the system store |
+| `SXH_CLIENT_CERT` | `CLAUDE_CODE_CLIENT_CERT` | reads | client certificate (PEM) for mutual TLS |
+| `SXH_CLIENT_KEY` | `CLAUDE_CODE_CLIENT_KEY` | reads | client key (PEM) for mutual TLS |
+| `SXH_CLIENT_KEY_PASSPHRASE` | `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | reads | passphrase of an encrypted client key |
+| `SXH_STOP_HOOK_BLOCK_CAP` | `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | reads | consecutive Stop-hook blocks honoured (default 8) |
+| `SXH_SUBAGENT_EFFORT` | `CLAUDE_CODE_SUBAGENT_EFFORT` | reads | default effort of subagents (agents.subagent_effort) |
+| `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
+| `SXH_AUTO_COMPACT_WINDOW` | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | reads | auto-compact window in tokens ("400k", "1m"; at least 100000); wins over the autoCompactWindow settings |
+| `SXH_IDLE_COMPACT_MIN_TOKENS` | `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` | reads | smallest conversation idle compaction handles, tokens (default 200000, at least 100000) |
+| `SXH_TOTAL_TOKENS_REMINDER` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER` | reads | mode of the <total_tokens> reminder (off, infinite, fixed, countdown, padded-countdown); wins over totalTokensReminder |
+| `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
+| `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
+| `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the WebFetch tool |
+| `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long WebFetch reuses a fetched page, milliseconds (default 900000) |
+| `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one WebFetch download, redirects included, milliseconds (default 300000) |
+| `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | WebSearch calls a session may make (default 200) |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads WebFetch pages on an anthropic provider; the haiku model DISABLE_PROMPT_CACHING_HAIKU names (default claude-haiku-4-5) |
+| `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
+| `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
+| `SXH_SUBAGENT_PROMPT_CACHE_TTL` | `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl |
+| `SXH_MESSAGES_PROMPT_CACHE_TTL` | `CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL` | reads | 5m keeps the message cache breakpoints at five minutes under a one-hour lifetime |
+| `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
+| `SXH_ASSUME_FIRST_PARTY_BASE_URL` | `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` | reads | treat the anthropic base URL as first party: global-scope cache breakpoint on the static system prompt, prompt-caching-scope and cache-diagnosis betas |
+| `SXH_FORCE_MID_CONVERSATION_SYSTEM` | `CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM` | reads | send the environment, model, deferred-tool, skill and date notices as mid-conversation system messages to every anthropic model, also those before claude-opus-4-8 (which otherwise get them as <system-reminder> text) |
+| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL` | `ANTHROPIC_DEFAULT_SONNET_MODEL` | reads | the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6) |
+| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL` | `ANTHROPIC_DEFAULT_OPUS_MODEL` | reads | the opus model DISABLE_PROMPT_CACHING_OPUS names (default claude-opus-5-5) |
+| `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL` | `ANTHROPIC_DEFAULT_FABLE_MODEL` | reads | the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too) |
+| `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
+| `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
+| `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
+| `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
+| `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |
+| `SXH_TMUX_TRUECOLOR` | `CLAUDE_CODE_TMUX_TRUECOLOR` | reads | keep 24-bit colour in sxh mcp output inside tmux or screen |
+| `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over the askUserQuestionTimeout setting |
+| `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
+| `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
+| `SXH_SESSION_ID` | `CLAUDECODE` | counterpart | set for the commands a session runs; `sxh mcp add` reads either one to tell that it runs inside a session |
+| `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
+| `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
+| `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |
+| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command environments |
+
+Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
+`SXH_CLIENT_KEY`, `SXH_CLIENT_KEY_PASSPHRASE`,
+`SXH_DISABLE_RESPONSE_COMPRESSION` and `SXH_STOP_HOOK_BLOCK_CAP` already
+existed and are the aliases. `SXH_STREAM_IDLE_TIMEOUT` (a Go duration,
+not raised to 5 minutes) stays distinct from `SXH_STREAM_IDLE_TIMEOUT_MS`
+(the alias of `CLAUDE_STREAM_IDLE_TIMEOUT_MS`) and wins over both.
+`SXH_PROVIDER_CUSTOM_HEADERS` (custom headers of the default provider,
+any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
+`SXH_CONFIG_DIR` is sxh's own directory (`~/.sxh`), the counterpart of
+Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
+`CLAUDE_CONFIG_DIR` never moves sxh's files, and up to version 0.1.27
+`SXH_CONFIG_DIR` was an alias that named Claude Code's directory. `SXH_EXTRA_CA_CERTS` and
+`SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
+`NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
+
+## tools
+
+| Key | Env | Default |
+|---|---|---|
+| `daemon.tools.shellTimeout` | `SXH_SHELL_TIMEOUT` | `2m` |
+| `daemon.tools.shellMaxTimeout` | `SXH_SHELL_MAX_TIMEOUT` | `10m` |
+| `daemon.tools.shell` | `SXH_SHELL` | the user's shell |
+| `daemon.tools.shellSnapshot` | `SXH_SHELL_SNAPSHOT` | `true` |
+| `daemon.tools.shellSnapshotTimeout` | `SXH_SHELL_SNAPSHOT_TIMEOUT` | `10s` |
+| `daemon.tools.shellSnapshotTtl` | — | `24h` |
+| `daemon.tools.shellOutputLimit` | — | `30000` |
+| `daemon.tools.shellEnvAllow` | — | `[]` |
+| `daemon.tools.maxOutputBytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
+| `daemon.tools.deferBuiltins` | `SXH_DEFER_BUILTINS` | `true` (rarely used built-ins load through `ToolSearch`, [protocol/extensions.md](protocol/extensions.md#deferred-built-in-tools)) |
+| `daemon.tools.optIn` | `SXH_TOOLS_OPT_IN` (comma-separated) | none: the tools Claude Code 2.1.337 offers only on request. `Glob` or `Grep` turns on both search tools, `TodoWrite` the todo list ([tools](tools.md#built-in-tools)) |
+| `daemon.tools.askUserQuestion.extended` | — | `false` (Claude Code's extended questions: text and number questions, a title, skipping; [protocol/interactions.md](protocol/interactions.md)) |
+| `daemon.tools.askUserQuestion.previewFormat` | — | `markdown` (`html`: option previews are HTML fragments) |
+
+## worktree
+
+| Key | Default | Meaning |
+|---|---|---|
+| `daemon.worktree.baseRef` | `fresh` | Where `EnterWorktree` branches from, as Claude Code's `worktree.baseRef`: `fresh` = `origin/<default branch>` (fetched, 5 s limit, when older than a day; HEAD when there is no origin or the fetch fails), `head` = the local HEAD. |
+
+## web
+
+The `WebFetch` and `WebSearch` tools, as in Claude Code
+([cc-parity/web-tools.md](cc-parity/web-tools.md)).
+
+```json
+{
+  "web": {
+    "fetch":  { "provider": "", "model": "", "cacheTtl": "15m", "disabled": false,
+                "skipPreflight": false },
+    "search": { "backend": "auto", "provider": "", "model": "",
+                "url": "", "apiKeyEnv": "", "maxPerSession": 200 }
+  }
+}
+```
+
+| Key | Env | Default |
+|---|---|---|
+| `daemon.web.fetch.disabled` | `SXH_DISABLE_WEB_FETCH` | `false` (removes `WebFetch`) |
+| `daemon.web.fetch.provider`, `daemon.web.fetch.model` | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL`, `SXH_ANTHROPIC_SMALL_FAST_MODEL` (anthropic only, when `model` is empty) | the session's provider and model |
+| `daemon.web.fetch.cacheTtl` | `SXH_WEBFETCH_CACHE_TTL_MS` | `15m` |
+| — | `SXH_WEBFETCH_DEADLINE_MS` | `300000` (one fetch, redirects included) |
+| `daemon.web.fetch.skipPreflight` | `SXH_SKIP_WEBFETCH_PREFLIGHT` | `false` (the domain safety check runs) |
+| `daemon.web.fetch.preflightUrl` | — | `https://api.anthropic.com/api/web/domain_info?domain=` |
+| `daemon.web.search.backend` | — | `auto` |
+| `daemon.web.search.provider`, `daemon.web.search.model` | — | the session's provider and model |
+| `daemon.web.search.url` | `SXH_SEARXNG_URL` (searxng) | the API's public endpoint |
+| `daemon.web.search.apiKeyEnv` | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_API_KEY` | per backend |
+| `daemon.web.search.maxPerSession` | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `200` |
+
+**Reading a page.** `WebFetch` gives the page to a small, fast model
+with the call's prompt. The model is `daemon.web.fetch.provider`/`model` when
+set; otherwise the session's provider, with the Haiku model named by
+`ANTHROPIC_DEFAULT_HAIKU_MODEL` (then `ANTHROPIC_SMALL_FAST_MODEL`) on an
+anthropic provider, else the session's model. Pages are fetched through
+the session's network settings (proxy, CA, the session's environment;
+see `daemon.network`).
+
+**Domain safety check.** Before a page is fetched, `WebFetch` asks
+Anthropic's domain service (`preflightUrl` followed by the host) whether
+the host may be fetched, as Claude Code does. An allowed host is
+remembered for 5 minutes; a blocked one is refused with `sxh is unable to
+fetch from <host>`; when the service gives no verdict (network, timeout,
+HTTP error) the fetch is refused with `Unable to verify if domain <host>
+is safe to fetch. …` (a rate-limit text for HTTP 429). Where the service
+cannot be reached (restricted networks, offline use), set
+`daemon.web.fetch.skipPreflight` (Claude Code's `skipWebFetchPreflight`) or
+`SXH_SKIP_WEBFETCH_PREFLIGHT=1`.
+
+**Search backends** (`daemon.web.search.backend`):
+
+| Value | Searches with |
+|---|---|
+| `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `WebSearch` tool** (Claude Code leaves WebSearch out where it cannot search) |
+| `provider` | the provider's own search: `anthropic` (server tool) or `openai` (chat completions `web_search_options`, for OpenAI search models and gateways that map it, e.g. LiteLLM) |
+| `brave`, `tavily`, `searxng` | that search API |
+| `off` | no `WebSearch` tool |
+
+An OpenAI-compatible endpoint that ignores `web_search_options` answers
+from the model's memory, so `auto` does not pick it: set `provider`
+explicitly for a gateway known to search.
+
+## mcp
+
+User-scope MCP servers (every workspace) and the MCP client's limits. How
+to add a server, the server fields and the other scopes (`.mcp.json`,
+`mcp-local.json`, plugins) are in
+[extensions.md, Adding a server](extensions.md#adding-a-server). Read at
+daemon start, like the rest of this file: run `sxh daemon stop` after a
+change.
+
+| Key | Env | Default |
+|---|---|---|
+| `daemon.mcp.servers` | — | `{}` (map of server name to definition) |
+| `daemon.mcp.startupTimeout` | `SXH_MCP_STARTUP_TIMEOUT`, `MCP_TIMEOUT` (ms) | `30s` (connect, handshake and listing) |
+| `daemon.mcp.callTimeout` | `SXH_MCP_CALL_TIMEOUT`, `MCP_TOOL_TIMEOUT` (ms, at least 1 s) | `120s` (one tool call, prompt or resource read) |
+| `daemon.mcp.toolSearch` | — | `auto` (`auto:N`, `true`, `false`) |
+| `daemon.mcp.autoBackground` | — | `2m` (`off` disables) |
+| `daemon.mcp.backgroundTimeout` | — | `30m` |
+| `daemon.mcp.channels` | — | `[]` (servers whose channel messages are delivered) |
+
+The OAuth redirect listener of remote servers binds `127.0.0.1` on a
+random port, or on `SXH_MCP_OAUTH_CALLBACK_PORT` / `MCP_OAUTH_CALLBACK_PORT`
+(register that redirect URI with the authorization server). Credentials
+are sent only to `https` or loopback token endpoints. Remote servers use
+the [network](#network) settings.
+
+```json
+{"mcp": {"servers": {"github": {"command": "github-mcp-server", "args": ["stdio"], "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"}}}}}
+```
+
+## processes and monitors
+
+Background processes and monitors (all keys and their meaning:
+[protocol/processes.md](protocol/processes.md#configuration)). Keys
+added for background-task parity:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `daemon.processes.idleReapAfter` | `0s` (off) | Stop a background process that wrote no output for this long. Off by default: sxh never stops a background process on its own. Monitored processes are exempt. A reap is logged at INFO, recorded in the process detail (`reaped: idle for <d> …`) and held as a notice for the agent's next user turn. |
+| `daemon.processes.logCapBytes` | `8388608` (8 MiB) | Per-process log cap; older output is dropped and the record says `log_truncated`. |
+| `daemon.monitors.wsAllowPrivate` | `false` | Let `Monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
+
+## sandbox
+
+```json
+{ "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "excludedCommands": ["docker *"],
+    "network": { "allowedDomains": ["github.com", "*.npmjs.org"], "deniedDomains": [] },
+    "filesystem": { "allowWrite": ["~/.cache/go-build"] }
+} }
+```
+
+Confines the model's `Bash` commands at the operating-system level
+(bubblewrap on Linux; `sandbox-exec` on macOS, untested). Off by default.
+Semantics, backends and the `sandbox.status` method:
+[protocol/sandbox.md](protocol/sandbox.md).
+
+The key names are Claude Code's. The keys of Claude Code's sandbox
+schema that sxh's sandbox has no function for yet are accepted and not
+applied, so a file written for Claude Code starts the daemon:
+`credentials`, `windows`, `ignoreViolations`,
+`enableWeakerNestedSandbox`, `allowNestedUserNamespaces`,
+`enableWeakerNetworkIsolation`, `allowAppleEvents`,
+`allowManagedExcludedCommandsOnly`, `ripgrep`, `socatPath`,
+`network.{strictAllowlist, allowManagedDomainsOnly, allowUnixSockets,
+allowAllUnixSockets, allowLocalBinding, allowMachLookup, httpProxyPort,
+socksProxyPort, tlsTerminate}`, `filesystem.{denyWrite, denyRead,
+allowRead, allowManagedReadPathsOnly, disabled}`. The sandbox is the
+daemon's: it is read from the user, daemon flag and managed settings,
+not from a project's files.
+
+| Key | Env | Default | Meaning |
+|---|---|---|---|
+| `sandbox.enabled` | `SXH_SANDBOX` | `false` | Run `Bash` commands in the sandbox: writes only below the session's roots, its private `$TMPDIR` and `filesystem.allowWrite`; no network except `network.allowedDomains`. |
+| `sandbox.autoAllowBashIfSandboxed` | — | `false` | Sandboxed commands run without a permission prompt (Claude Code's `autoAllowBashIfSandboxed`). Deny rules, plan mode, `dontAsk`, ask rules that name a command and protected or critical paths still apply. |
+| `sandbox.allowUnsandboxedCommands` | — | `true` | Offer the model `dangerously_disable_sandbox`; such a call always asks. `false` ignores the parameter. |
+| `sandbox.failIfUnavailable` | — | `false` | When enabled but the sandbox cannot start (no `bwrap`, user namespaces off, unsupported platform), refuse shell commands instead of running them unsandboxed. |
+| `sandbox.excludedCommands` | — | `[]` | Command patterns (shell permission-rule syntax, `docker *`) that run outside the sandbox, through the normal permission flow. |
+| `sandbox.network.allowedDomains` | — | `[]` | Hosts sandboxed commands reach through the daemon's proxy: `host`, `*.domain` (subdomains only), IP or `localhost`, optional `:port`. Empty means no network. |
+| `sandbox.network.deniedDomains` | — | `[]` | Always refused, even when an allowed entry matches; a bare `*` is accepted. |
+| `sandbox.filesystem.allowWrite` | — | `[]` | Extra writable directories (absolute or `~/`), for example build caches. |
+| `sandbox.bwrapPath` | — | `bwrap` on `PATH` | The bubblewrap binary (absolute). |
+
+Invalid domain patterns, empty excluded patterns and relative
+`allowWrite` entries are rejected at startup.
+
+## permissions
+
+| Key | Env | Default |
+|---|---|---|
+| `daemon.permissions.defaultEffect` | `SXH_DEFAULT_EFFECT` | `allow` |
+| `permissions.rules[].tools` | — | tool-name globs, e.g. `["Bash"]` |
+| `permissions.rules[].effect` | — | `allow` / `deny` / `ask` |
+
+First matching rule wins; unmatched tools take the default effect.
+Suggested production baseline: allow read-only tools, `ask` for
+`Write`, `Edit`, `Bash`, `EnterWorktree`;
+`deny` for anything unlisted.
+
+## workspace
+
+| Key | Env | Default |
+|---|---|---|
+| `daemon.workspace.requireTrust` | `SXH_REQUIRE_TRUST` | `true` |
+
+With `requireTrust` (the default, as Claude Code always behaves),
+`session.create` refuses a workspace nobody has trusted, and `sxh` asks its
+"Is this a project you created or one you trust?" question first. `false`
+creates sessions anywhere; project-scope configuration (hooks, MCP servers,
+project commands, skills, permission rules) still loads only in a trusted
+workspace. A non-interactive run (`sxh -p`, or stdout not a terminal) shows
+no dialog, as in Claude Code: it works in the folder while the folder stays
+untrusted. The home folder cannot be trusted permanently: its Yes lasts for
+one run of `sxh`. See
+[workspace trust](protocol/permissions.md#workspace-trust).
+
+## auth
+
+```json
+{ "auth": { "tokens": { "<secret>": "admin", "<other>": "approver" } } }
+```
+
+Empty (default) = local trust on the Unix socket: its connections are
+admin. With tokens set, anonymous Unix-socket connections are observers
+and upgrade via `runtime.auth`; `SXH_AUTH_TOKEN` env adds an admin
+token.
+
+HTTP and WebSocket requests always need a bearer token: one of
+`daemon.auth.tokens` (with its role), or, when `daemon.auth.tokens` is empty, the
+token the daemon generates in `<data_dir>/http.token` (admin). There is
+no anonymous HTTP/WS connection.
+
+## http
+
+```json
+{ "http": {
+    "enabled": true,
+    "listen": "127.0.0.1:7600",
+    "allowedHosts": ["sxh.internal"],
+    "allowedOrigins": ["https://app.example"],
+    "insecureNoAuth": false
+} }
+```
+
+Off by default; the Unix socket is the local transport. Details and
+rationale: [protocol/transport.md](protocol/transport.md).
+
+| Key | Meaning |
+|---|---|
+| `enabled` | Serve `POST /rpc`, `GET /ws`, `/healthz` and `/metrics`. |
+| `listen` | `host:port`. A non-loopback address (`0.0.0.0:7600`, `:7600`, a LAN address) requires `daemon.auth.tokens`; otherwise the daemon refuses to start. |
+| `allowedHosts` | `Host` header values accepted besides loopback names (`localhost`, `127.0.0.0/8`, `::1`) and the host of `listen`. An entry is `name` (any port) or `name:port`. Needed when clients reach the daemon under another name, for example behind a reverse proxy or on a wildcard listen address. Other hosts get `403`. Env: comma-separated. |
+| `allowedOrigins` | Exact `Origin` values (`scheme://host[:port]`, no path, no wildcard) of web applications allowed to call the daemon. Every other request that carries an `Origin` header gets `403`, including WebSocket upgrades. Env: comma-separated. |
+| `insecureNoAuth` | `true` removes the bearer-token requirement: every local user and process is admin. Logged as a `WARN` at startup; refused (the daemon does not start) on a non-loopback `listen`. The Host, Origin and content-type checks stay on. |
+
+The generated token file: `<data_dir>/http.token`, mode `0600`, written
+atomically, reused across restarts, removed when `daemon.auth.tokens` or
+`insecureNoAuth` make it unused. Delete it while the daemon is stopped
+to rotate the token. `pkg/client` reads it for loopback URLs when no
+token is given.
+
+The transport is plain HTTP. For remote access put TLS in front of it (a
+reverse proxy or an SSH tunnel) and use `daemon.auth.tokens`.

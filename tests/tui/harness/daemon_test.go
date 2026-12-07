@@ -192,10 +192,10 @@ func TestLiveOpenAIPresetIsOptIn(t *testing.T) {
 	t.Setenv(EnvLiveAPIKey, "")
 	p := LiveOpenAI(t)
 	live := p.registry["live"].(map[string]any)
-	if p.name != "live" || live["base_url"] != "http://localhost:4000/v1" || live["model"] != "gpt-6-luna" || live["type"] != "openai" {
+	if p.name != "live" || live["baseUrl"] != "http://localhost:4000/v1" || live["model"] != "gpt-6-luna" || live["type"] != "openai" {
 		t.Fatalf("default live preset: %+v", p)
 	}
-	if len(p.env) != 1 || p.env[0] != live["api_key_env"].(string)+"=dummy" {
+	if len(p.env) != 1 || p.env[0] != live["apiKeyEnv"].(string)+"=dummy" {
 		t.Fatalf("default live key env: %v", p.env)
 	}
 	if _, ok := p.registry["fake"]; !ok {
@@ -207,7 +207,7 @@ func TestLiveOpenAIPresetIsOptIn(t *testing.T) {
 	t.Setenv(EnvLiveAPIKey, "sk-test")
 	p = LiveOpenAI(t)
 	live = p.registry["live"].(map[string]any)
-	if live["base_url"] != "https://gw.example/v1" || live["model"] != "other-model" || !strings.HasSuffix(p.env[0], "=sk-test") {
+	if live["baseUrl"] != "https://gw.example/v1" || live["model"] != "other-model" || !strings.HasSuffix(p.env[0], "=sk-test") {
 		t.Fatalf("live preset ignores the environment: %+v", p)
 	}
 }

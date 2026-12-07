@@ -1,0 +1,522 @@
+// Package settingskeys_test runs the settings keys of Claude Code 2.1.337
+// against a daemon (daemontest). It is its own package because daemontest
+// registers every module, which the application package tests must not get.
+package settingskeys_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// keysHarness runs one turn in a session created with inline (flag)
+// settings and returns the model request it produced.
+type keysHarness struct {
+	t   *testing.T
+	d   *daemontest.Daemon
+	c   *client.Client
+	ws  string
+	dir string
+}
+
+// startKeys starts a daemon with hermetic user and managed settings
+// files; managed is written to the managed file when not nil.
+func startKeys(t *testing.T, managed string, configure ...func(*config.Config)) *keysHarness {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv(settings.EnvUserFile, filepath.Join(dir, "user-settings.json"))
+	mf := filepath.Join(dir, "managed-settings.json")
+	t.Setenv(settings.EnvManagedFile, mf)
+	if managed != "" {
+		if err := os.WriteFile(mf, []byte(managed), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Agents.UserDir = filepath.Join(dir, "agents")
+		for _, f := range configure {
+			f(c)
+		}
+	}})
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &keysHarness{t: t, d: d, c: d.Client(t, client.Options{ClientID: "owner"}), ws: ws, dir: dir}
+}
+
+// session creates a session whose flag settings are flag (nil = none).
+func (h *keysHarness) session(flag map[string]any) string {
+	h.t.Helper()
+	params := map[string]any{"name": "s", "workspace_path": h.ws}
+	if flag != nil {
+		params["settings"] = flag
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := h.c.Do(context.Background(), "session.create", params, &created); err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err := h.c.SessionAttach(context.Background(), created.ID, "controller"); err != nil {
+		h.t.Fatal(err)
+	}
+	return created.ID
+}
+
+// turn runs one turn answered by steps (a text reply when empty) and
+// returns the first model request of the turn.
+func (h *keysHarness) turn(sid, input string, steps ...fake.Step) providers.Request {
+	h.t.Helper()
+	if len(steps) == 0 {
+		steps = []fake.Step{fake.TextStep{Chunks: []string{"ok"}}}
+	}
+	before := len(h.d.Fake().Requests())
+	h.d.Fake().SetSteps(steps...)
+	tr, err := h.c.TurnSubmitWith(context.Background(), sid, input, client.SubmitOptions{})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		got, err := h.d.App.TurnGet(context.Background(), sid, tr.ID)
+		if err == nil {
+			switch got.Status.String() {
+			case "COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED":
+				return h.firstRequest(before)
+			}
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("turn %s never finished", tr.ID)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (h *keysHarness) firstRequest(before int) providers.Request {
+	h.t.Helper()
+	reqs := h.d.Fake().Requests()
+	if len(reqs) <= before {
+		h.t.Fatal("no model request")
+	}
+	return reqs[before]
+}
+
+func toolNames(r providers.Request) map[string]bool {
+	out := map[string]bool{}
+	for _, d := range r.Tools {
+		out[d.Name] = true
+	}
+	return out
+}
+
+// claudeMd: the managed settings' text joins the prompt as managed
+// memory; claudeMdExcludes keeps a project CLAUDE.md out.
+func TestSettingsClaudeMdAndExcludes(t *testing.T) {
+	h := startKeys(t, `{"claudeMd": "Always answer in French."}`)
+	if err := os.WriteFile(filepath.Join(h.ws, "CLAUDE.md"), []byte("project rule XYZ"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := h.turn(h.session(nil), "hi")
+	if !strings.Contains(r.System, "Always answer in French.") || !strings.Contains(r.System, "organization-managed policy instructions") {
+		t.Fatalf("managed claudeMd missing from the prompt:\n%s", r.System)
+	}
+	if !strings.Contains(r.System, "project rule XYZ") {
+		t.Fatal("project CLAUDE.md missing")
+	}
+	r = h.turn(h.session(map[string]any{"claudeMdExcludes": []any{"**/ws/CLAUDE.md"}}), "hi")
+	if strings.Contains(r.System, "project rule XYZ") {
+		t.Fatal("excluded CLAUDE.md still loaded")
+	}
+	if !strings.Contains(r.System, "Always answer in French.") {
+		t.Fatal("the managed text cannot be excluded")
+	}
+}
+
+// autoMemoryEnabled false: no memory section.
+// autoMemoryDirectory moves the project memory; a project-settings value
+// is ignored.
+func TestSettingsAutoMemory(t *testing.T) {
+	h := startKeys(t, "")
+	r := h.turn(h.session(nil), "hi")
+	if !strings.Contains(r.System, "# Memory") {
+		t.Fatal("memory missing by default")
+	}
+	r = h.turn(h.session(map[string]any{"autoMemoryEnabled": false}), "hi")
+	if strings.Contains(r.System, "# Memory") {
+		t.Fatal("memory still offered with autoMemoryEnabled false")
+	}
+
+	custom := filepath.Join(h.dir, "mem")
+	if err := os.MkdirAll(custom, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(custom, "MEMORY.md"), []byte("- custom index line"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = h.turn(h.session(map[string]any{"autoMemoryDirectory": custom}), "hi")
+	if !strings.Contains(r.System, "custom index line") {
+		t.Fatalf("custom memory directory not used:\n%s", r.System)
+	}
+	if err := os.MkdirAll(filepath.Join(h.ws, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.ws, ".claude", "settings.json"), []byte(`{"autoMemoryDirectory": "`+custom+`"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = h.turn(h.session(nil), "hi")
+	if strings.Contains(r.System, "custom index line") {
+		t.Fatal("autoMemoryDirectory from the project settings must be ignored")
+	}
+}
+
+// plansDirectory puts the session's plan file under the project root.
+func TestSettingsPlansDirectory(t *testing.T) {
+	h := startKeys(t, "")
+	sid := h.session(map[string]any{"plansDirectory": "docs/plans"})
+	var plan struct {
+		Path string `json:"path"`
+	}
+	if err := h.c.Do(context.Background(), "plan.update", map[string]any{"session_id": sid, "content": "# Plan"}, &plan); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(h.ws, "docs", "plans", sid+".md")
+	if real, err := filepath.EvalSymlinks(filepath.Dir(want)); err == nil {
+		want = filepath.Join(real, sid+".md")
+	}
+	if got, _ := filepath.EvalSymlinks(plan.Path); got != want {
+		t.Fatalf("plan at %s, want %s", plan.Path, want)
+	}
+	// Outside the project: the default directory.
+	sid = h.session(map[string]any{"plansDirectory": "../out"})
+	if err := h.c.Do(context.Background(), "plan.update", map[string]any{"session_id": sid, "content": "# Plan"}, &plan); err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(plan.Path, h.ws) || strings.Contains(plan.Path, "out") {
+		t.Fatalf("plan at %s", plan.Path)
+	}
+}
+
+// fileCheckpointingEnabled: the user's false applies to an interactive
+// session only; the administrator's false applies to every session.
+func TestSettingsFileCheckpointingEnabled(t *testing.T) {
+	h := startKeys(t, "")
+	ctx := context.Background()
+	interactive := func(flag map[string]any) string {
+		params := map[string]any{"name": "s", "workspace_path": h.ws, "interactive": true, "settings": flag}
+		var created struct {
+			ID string `json:"id"`
+		}
+		if err := h.c.Do(ctx, "session.create", params, &created); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	}
+	if !h.d.App.FileCheckpointingEnabled(ctx, h.session(nil)) {
+		t.Fatal("off by default")
+	}
+	if h.d.App.FileCheckpointingEnabled(ctx, interactive(map[string]any{"fileCheckpointingEnabled": false})) {
+		t.Fatal("interactive session: false ignored")
+	}
+	if !h.d.App.FileCheckpointingEnabled(ctx, h.session(map[string]any{"fileCheckpointingEnabled": false})) {
+		t.Fatal("program session: only the administrator's false applies")
+	}
+	m := startKeys(t, `{"fileCheckpointingEnabled": false}`)
+	if m.d.App.FileCheckpointingEnabled(ctx, m.session(nil)) {
+		t.Fatal("managed false ignored")
+	}
+}
+
+// todoFeatureEnabled false: TodoWrite (opted in) is not offered.
+func TestSettingsTodoFeatureEnabled(t *testing.T) {
+	h := startKeys(t, "", func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
+	if !toolNames(h.turn(h.session(nil), "hi"))["TodoWrite"] {
+		t.Fatal("TodoWrite missing by default")
+	}
+	if toolNames(h.turn(h.session(map[string]any{"todoFeatureEnabled": false}), "hi"))["TodoWrite"] {
+		t.Fatal("TodoWrite offered with todoFeatureEnabled false")
+	}
+}
+
+// agent: the main thread runs as the named definition: its prompt
+// replaces the base prompt and its tools restrict the session's.
+func TestSettingsMainThreadAgent(t *testing.T) {
+	h := startKeys(t, "")
+	dir := filepath.Join(h.dir, "agents")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := "---\nname: reviewer\ndescription: Reviews code\ntools: Read, Grep\n---\nYou are the REVIEWER agent.\n"
+	if err := os.WriteFile(filepath.Join(dir, "reviewer.md"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := h.turn(h.session(map[string]any{"agent": "reviewer"}), "hi")
+	if !strings.HasPrefix(r.System, "You are the REVIEWER agent.") {
+		t.Fatalf("agent prompt does not replace the base prompt:\n%s", r.System)
+	}
+	names := toolNames(r)
+	if !names["Read"] || names["Bash"] || names["Write"] {
+		t.Fatalf("tools not restricted: %v", names)
+	}
+	// Unknown agent: default behaviour.
+	r = h.turn(h.session(map[string]any{"agent": "nobody"}), "hi")
+	if strings.Contains(r.System, "REVIEWER") || !toolNames(r)["Bash"] {
+		t.Fatal("unknown agent changed the session")
+	}
+}
+
+func gitInit(t *testing.T, dir string, files ...string) {
+	t.Helper()
+	run := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	run("init", "-q")
+	for _, f := range files {
+		p := filepath.Join(dir, f)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte(f), 0o644)
+	}
+	run("add", ".")
+	run("commit", "-qm", "init")
+}
+
+// worktree.sparsePaths and worktree.symlinkDirectories shape the
+// worktree EnterWorktree makes.
+func TestSettingsWorktreeSparseAndSymlinks(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	h := startKeys(t, "")
+	gitInit(t, h.ws, "a/x.txt", "b/y.txt")
+	if err := os.MkdirAll(filepath.Join(h.ws, "deps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sid := h.session(map[string]any{"worktree": map[string]any{"sparsePaths": []any{"a"}, "symlinkDirectories": []any{"deps"}, "baseRef": "head"},
+		"permissions": map[string]any{"allow": []any{"EnterWorktree"}}})
+	args, _ := json.Marshal(map[string]string{"name": "w1"})
+	h.turn(sid, "go", fake.ToolCallStep{CallID: "c1", Tool: "EnterWorktree", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+	real, _ := filepath.EvalSymlinks(h.ws)
+	wt := filepath.Join(real, builtin.WorktreeDir, "w1")
+	if _, err := os.Stat(filepath.Join(wt, "a", "x.txt")); err != nil {
+		reqs := h.d.Fake().Requests()
+		t.Fatalf("worktree missing: %v\n%+v", err, reqs[len(reqs)-1].Messages[len(reqs[len(reqs)-1].Messages)-1])
+	}
+	if _, err := os.Stat(filepath.Join(wt, "b")); err == nil {
+		t.Fatal("sparse checkout ignored")
+	}
+	if fi, err := os.Lstat(filepath.Join(wt, "deps")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("deps not linked")
+	}
+}
+
+// worktree.bgIsolation: a background session cannot write in the shared
+// checkout until it isolates; "none" lifts the guard.
+func TestSettingsWorktreeBgIsolation(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	h := startKeys(t, "")
+	gitInit(t, h.ws, "a.txt")
+	write := func(flag map[string]any) providers.Request {
+		sid := h.session(flag)
+		if err := h.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "background": "true"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		args, _ := json.Marshal(map[string]string{"file_path": filepath.Join(h.ws, "new.txt"), "content": "x"})
+		h.turn(sid, "go", fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+		reqs := h.d.Fake().Requests()
+		return reqs[len(reqs)-1]
+	}
+	allow := map[string]any{"permissions": map[string]any{"allow": []any{"Write"}}}
+	r := write(allow)
+	if !strings.Contains(fmt.Sprint(r.Messages[len(r.Messages)-1]), "This background session hasn't isolated its changes yet") {
+		t.Fatalf("write not blocked: %+v", r.Messages[len(r.Messages)-1])
+	}
+	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err == nil {
+		t.Fatal("file written")
+	}
+	write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
+	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {
+		t.Fatal("bgIsolation none: write refused")
+	}
+}
+
+// bashEditDiffEnabled: a shell command's working-tree changes are
+// recorded on its tool_result item; a project true alone does not turn
+// the diff on in the default mode.
+func TestSettingsBashEditDiff(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	t.Setenv("CLAUDE_CODE_BASH_EDIT_DIFF", "")
+	os.Unsetenv("CLAUDE_CODE_BASH_EDIT_DIFF")
+	h := startKeys(t, "")
+	gitInit(t, h.ws, "a.txt")
+	run := func(flag map[string]any, cmd string) map[string]any {
+		sid := h.session(flag)
+		args, _ := json.Marshal(map[string]string{"command": cmd})
+		h.turn(sid, "go", fake.ToolCallStep{CallID: "s1", Tool: "Bash", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+		list, err := h.d.App.ConversationList(context.Background(), sid, 0, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range list {
+			if it.Type == conversation.ToolResult {
+				var c map[string]any
+				_ = json.Unmarshal(it.Content, &c)
+				return c
+			}
+		}
+		t.Fatal("no tool result")
+		return nil
+	}
+	allow := map[string]any{"allow": []any{"Bash"}}
+	// A PostToolUse hook receives the changed files in tool_response.
+	hookOut := filepath.Join(t.TempDir(), "post.json")
+	hook := map[string]any{"PostToolUse": []any{map[string]any{"matcher": "*",
+		"hooks": []any{map[string]any{"type": "command", "command": "cat > " + hookOut}}}}}
+	c := run(map[string]any{"permissions": allow, "bashEditDiffEnabled": true, "hooks": hook}, "printf 'one\\ntwo\\n' > a.txt && echo new > b.txt")
+	raw, err := os.ReadFile(hookOut)
+	if err != nil || !strings.Contains(string(raw), `"bashEditDiff"`) || !strings.Contains(string(raw), "b.txt") {
+		t.Fatalf("PostToolUse input has no bashEditDiff (%v): %.300s", err, raw)
+	}
+	d, ok := c["bashEditDiff"].(map[string]any)
+	if !ok {
+		t.Fatalf("no bashEditDiff: %v", c)
+	}
+	changed := fmt.Sprint(d["changedFiles"])
+	if !strings.Contains(changed, "a.txt") || !strings.Contains(changed, "b.txt") || !strings.Contains(fmt.Sprint(d["createdFiles"]), "b.txt") {
+		t.Fatalf("diff: %v", d)
+	}
+	if files, _ := d["files"].([]any); len(files) != 2 {
+		t.Fatalf("files: %v", d["files"])
+	}
+	if err := os.MkdirAll(filepath.Join(h.ws, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.ws, ".claude", "settings.json"), []byte(`{"bashEditDiffEnabled": true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c = run(map[string]any{"permissions": allow}, "echo again >> a.txt")
+	if _, ok := c["bashEditDiff"]; ok {
+		t.Fatal("a project true turned the diff on in the default mode")
+	}
+}
+
+// modelProposedGoals: SetGoal sets a goal directly in "auto"
+// with ask_user false; "alwaysAsk" asks the user; "disabled" withholds
+// the goal tools.
+func TestSettingsModelProposedGoals(t *testing.T) {
+	h := startKeys(t, "")
+	ctx := context.Background()
+	interactive := func(flag map[string]any) string {
+		var created struct {
+			ID string `json:"id"`
+		}
+		params := map[string]any{"name": "s", "workspace_path": h.ws, "interactive": true, "settings": flag}
+		if err := h.c.Do(ctx, "session.create", params, &created); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.c.SessionAttach(ctx, created.ID, "controller"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.c.SessionConfigure(ctx, created.ID, client.ConfigureOptions{PermissionMode: client.String("default")}); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	}
+	setArgs, _ := json.Marshal(map[string]any{"condition": "go test ./... exits 0", "ask_user": false})
+
+	sid := interactive(nil)
+	r := h.turn(sid, "go", fake.ToolCallStep{CallID: "g1", Tool: "SetGoal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
+	if n := toolNames(r); !n["SetGoal"] || !n["GetGoal"] || !n["PauseGoal"] {
+		t.Fatalf("goal tools missing: %v", n)
+	}
+	g, err := application.GoalsOf(h.d.App).Get(ctx, sid)
+	if err != nil || g.Condition != "go test ./... exits 0" {
+		t.Fatalf("goal not set directly: %+v %v", g, err)
+	}
+	_, _ = application.GoalsOf(h.d.App).Clear(ctx, sid, "")
+
+	sid = interactive(map[string]any{"modelProposedGoals": "disabled"})
+	if n := toolNames(h.turn(sid, "hi")); n["SetGoal"] || n["PauseGoal"] {
+		t.Fatal("goal tools offered while disabled")
+	}
+
+	// alwaysAsk: the proposal waits for the user's answer.
+	sid = interactive(map[string]any{"modelProposedGoals": "alwaysAsk"})
+	h.d.Fake().SetSteps(fake.ToolCallStep{CallID: "g2", Tool: "SetGoal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
+	tr, err := h.c.TurnSubmitWith(ctx, sid, "go", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var interaction string
+	var question string
+	deadline := time.Now().Add(20 * time.Second)
+	for interaction == "" && time.Now().Before(deadline) {
+		envs, _ := h.d.App.EventsReplay(ctx, sid, 0, 1000, []string{"interaction.requested"})
+		for _, e := range envs {
+			var p struct {
+				ID      string `json:"interaction_id"`
+				Payload struct {
+					Questions []struct {
+						Question string `json:"question"`
+					} `json:"questions"`
+				} `json:"payload"`
+			}
+			_ = json.Unmarshal(e.Payload, &p)
+			interaction = p.ID
+			if len(p.Payload.Questions) > 0 {
+				question = p.Payload.Questions[0].Question
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if interaction == "" {
+		t.Fatal("no approval asked in alwaysAsk")
+	}
+	if _, err := h.c.InteractionAnswer(ctx, interaction, map[string]any{"answers": map[string]any{question: "Yes, set this goal"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	for time.Now().Before(deadline) {
+		if got, err := h.d.App.TurnGet(ctx, sid, tr.ID); err == nil && got.Status.String() == "COMPLETED" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if g, err := application.GoalsOf(h.d.App).Get(ctx, sid); err != nil || g.Condition != "go test ./... exits 0" {
+		t.Fatalf("approved goal not set: %+v %v", g, err)
+	}
+}
+
+// doneMeansMerged adds its section to the system prompt.
+func TestSettingsDoneMeansMerged(t *testing.T) {
+	h := startKeys(t, "")
+	if strings.Contains(h.turn(h.session(nil), "hi").System, "# Done means merged") {
+		t.Fatal("section without the setting")
+	}
+	if !strings.Contains(h.turn(h.session(map[string]any{"doneMeansMerged": true}), "hi").System, application.DoneMeansMergedSection) {
+		t.Fatal("section missing")
+	}
+}

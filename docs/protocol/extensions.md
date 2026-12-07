@@ -32,7 +32,8 @@ Methods, events, tools and capability strings of the extensions area
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
-| `mcp_local` | local-scope MCP servers (`mcp-local.json`, scope `local`) |
+| `mcp_local` | local-scope MCP servers (`projects["<project>"].mcpServers` of `~/.sxh.json`, scope `local`) |
+| `mcp_scopes`, `mcp_dynamic_config`, `mcp_reset_choices`, `mcp_ws` | Claude Code's MCP scopes, the session keys `mcp_config` / `strict_mcp_config` / `mcp_non_interactive`, `mcp.reset_project_choices`, the WebSocket transport ([mcp.md](mcp.md)) |
 | `plugin_monitors` | enabled plugins' `monitors/monitors.json` entries run as session monitors (component kind `monitor`; [extensions.md](../extensions.md#plugin-monitors)) |
 | `mcp_elicitation` | MCP servers can ask the user for input: interactions of kind `elicitation` ([interactions.md](interactions.md#elicitation)) |
 | `mcp_tool_search` | deferred MCP tool definitions and the `ToolSearch` tool (`mcp.tool_search`) |
@@ -183,6 +184,11 @@ connection decides). Result:
     command's output replaces the expansion and `shell_ran` lists what ran.
     A denied or failing command fails the request with `conflict`; the
     remaining commands do not run.
+  - With the setting `disableSkillShellExecution` (Claude Code 2.1.337)
+    nothing runs, with or without `run_shell`: each expansion becomes
+    `[shell command execution disabled by policy]` in `prompt`,
+    `shell_expansion` is false and `shell_ran` empty. `skills.run` renders
+    the same way.
 - `effort` is the skill's `effort` when this daemon accepts the level; the
   client submits the turn with it (`turn.submit {effort}`).
 - `fork: true` (only with `run_shell`): the skill has `context: fork`;
@@ -267,6 +273,14 @@ Frontmatter beyond name and description:
 | `context: fork` | `context` | the skill runs in a subagent; only its result returns. `agent` names the subagent type (default `general-purpose`; plugin agents are `<plugin>:<name>`). Another `context` value is a problem and the skill runs inline. |
 | `paths` | `paths` | glob list (`**`, `{a,b}`; a pattern without `/` matches a base name at any depth). The model is offered the skill (system prompt list, `Skill` tool) only once `Read`, `Write` or `Edit` touched a workspace file that matches; `active` reports it. Activation is per session, lasts for the daemon run and is not persisted. `/name` works at any time. |
 
+`override` is the session's `skillOverrides` setting for the skill
+(`name-only`, `user-invocable-only` or `off`; absent when none applies).
+`model_invocable` and `user_invocable` already include it: an `off` skill
+is listed here with both false, and is not in `commands.list`;
+`commands.render` and `skills.run` refuse it as unknown. Overrides name
+the skills of the user and project directories; a plugin's skills follow
+the plugin, as in Claude Code.
+
 ### `skills.run {session_id, name, arguments}`
 
 Controller; concurrent like `commands.render`. Runs a `context: fork`
@@ -341,16 +355,30 @@ the workspace and only appear in the tools a session offers the model.
 An unknown skill (or one with `disable-model-invocation`, or with `paths`
 that no file of the session matched yet) returns an error result listing
 the available names. A successful load emits durable `skill.loaded`. A
-`# Skills` list (name and description of every skill the model may load
-now, bounded to 16 KiB; what does not fit is counted in a last line) is
-announced in a mid-conversation system message (`api_system` item of kind
-`skills`, as Claude Code sends its skill listing) whenever it changes, so
-a skill activated by a file appears from the next model call.
+The skill list is announced in a mid-conversation system message
+(`api_system` item of kind `skills`, as Claude Code sends its skill
+listing) whenever it changes, so a skill activated by a file appears from
+the next model call. It opens with Claude Code 2.1.337's heading ("The
+following skills are available for use with the Skill tool:") and has its
+listing: one line `- <name>: <description>` (`<description> -
+<when_to_use>` when the skill has `when_to_use`) per skill the model may
+load now, the description cut at `skillListingMaxDescChars` (default 1536)
+characters with `…`; a `skillOverrides` `name-only` skill is `- <name>`.
+The lines must fit in `skillListingBudgetFraction` (default 0.01) of the
+model's context window at 4 characters a token
+(`SLASH_COMMAND_TOOL_CHAR_BUDGET` in the session's `env` or the daemon's
+environment replaces the budget, in characters); over it no skill is
+dropped: descriptions are kept in list order while they fit and the other
+skills are listed by name only.
 
 - **Shell expansions** of the skill run as `Bash` calls of the
   turn (call ids `<skill call id>/sh<n>`, requested by `skill:<name>`),
   through the permission gate. When one is denied or fails the tool
   returns the error `skill <name> was not loaded: …` and no instructions.
+  With the setting `disableSkillShellExecution` none runs: each expansion
+  becomes `[shell command execution disabled by policy]`.
+- **`skillOverrides`** (settings): `user-invocable-only` and `off` skills
+  are not in the list and the tool refuses them as unknown.
 - **`context: fork`**: the tool starts a foreground subagent (as the `Agent`
   tool does) with the rendered skill as prompt and returns the subagent's
   result; result data adds `context: "fork"` and the task data
@@ -376,8 +404,11 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
  "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
 ```
 
-`scope`: `user` (daemon config), `project` (`.sxh/settings.json`),
-`plugin`. `events` lists every supported event: `PreToolUse`,
+`scope`: `user` (daemon config or user settings), `project`
+(`.sxh/settings.json`), `local`, `managed`, `plugin`. The list holds the
+hooks that run in the session: with `disableAllHooks` (any settings file)
+or `allowManagedHooksOnly` (managed settings) only `managed` hooks remain,
+and with `disableAllHooks` in the managed settings none. `events` lists every supported event: `PreToolUse`,
 `PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`,
 `SessionStart`, `SessionEnd`, `Notification`, `PreCompact`, `PostCompact`,
 `InstructionsLoaded`, `ConfigChange`, `PermissionRequest`. The list is read-only: hooks are
@@ -457,13 +488,10 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
 }
 ```
 
-- `scope`: `local` (the user's own servers for this project:
-  `mcp-local.json` in the user extension directory, shape
-  `{"projects": {"<abs workspace>": {"mcpServers": {…}}}}` like Claude
-  Code's `~/.claude.json`; no approval; they shadow servers of the same
-  name), `project` (`.mcp.json`), `user` (daemon config), `plugin`.
-- `transport`: `stdio`, `http` (streamable HTTP) or `sse` (legacy HTTP+SSE:
-  the endpoint the server names must be on the stream's origin).
+- `scope`: `local`, `project`, `user`, `managed`, `enterprise`, `dynamic`
+  or `plugin` ([mcp.md](mcp.md#scopes): files, precedence, policy).
+- `transport`: `stdio`, `http` (streamable HTTP), `sse` (legacy HTTP+SSE:
+  the endpoint the server names must be on the stream's origin) or `ws`.
 - `status`: `idle` (known, not started: servers start lazily on the first
   turn that needs them), `connecting`, `connected`, `failed` (with `error`;
   retried with exponential backoff 1 s → 60 s, five automatic attempts,
@@ -474,9 +502,8 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   `signing_in` (`auth_url` is the page to open) or `authenticated`;
   `auth_error` is the last failed sign-in.
 - `approval`: `approved`, `pending`, `denied` (project servers) or
-  `not_required` (user, local and plugin servers).
-- `enabled`: false when switched off with `mcp.set_enabled` or `disabled:
-  true` in the definition.
+  `not_required` (the other scopes).
+- `enabled`: false when switched off with `mcp.set_enabled`.
 
 ### `mcp.restart {session_id, name}`
 
@@ -520,9 +547,12 @@ Approver. Forgets the stored grant and disconnects the server. Result:
 ### `mcp.approve {session_id, name, approved, all?}`
 
 Approver. Records the decision about a **project** server (`.mcp.json`) for
-the session's workspace (migration 0013, table `mcp_approvals`), atomically
-with the durable `mcp.server_approval_decided` event. The three choices of
-the approval dialog:
+the session's workspace, by name, in Claude Code's settings keys
+(`enabledMcpjsonServers` / `disabledMcpjsonServers`, and
+`enableAllProjectMcpServers` for `all`) of the project's local settings
+file ([mcp.md](mcp.md#scopes)), with the durable
+`mcp.server_approval_decided` event. The three choices of the approval
+dialog:
 
 | Choice | Params |
 |---|---|
@@ -530,19 +560,18 @@ the approval dialog:
 | Use this and all future servers of this project | `approved: true, all: true` |
 | Continue without using this server (default) | `approved: false` |
 
-The decision is bound to the server's definition fingerprint: if the
-command, arguments, environment, URL or headers change, the server is
-pending again (an `all` decision approves changed definitions too). Result:
+The decision names the server: an edited definition stays approved, as in
+Claude Code. `mcp.reset_project_choices` ([mcp.md](mcp.md)) forgets the
+decisions. Result:
 `{server, approved, all, state: MCPServerInfo}`. Not a project server:
 `invalid params`; untrusted workspace: `untrusted_workspace`.
 
 ### `mcp.set_enabled {session_id, name, enabled}`
 
 Approver. Switches any server of the session's workspace off or on
-(`/mcp` enable/disable), stored per workspace (table `mcp_server_states`)
+(`/mcp` enable/disable), stored in `~/.sxh.json` `projects["<project>"].disabledMcpServers`
 atomically with the durable `mcp.server_state_changed`. A disabled server
-is stopped and contributes no tools. Enabling a server whose definition says
-`disabled: true` is `conflict`. Result: `MCPServerInfo`.
+is stopped and contributes no tools. Result: `MCPServerInfo`.
 
 ### `mcp.resources {session_id, server?}`
 
@@ -792,7 +821,6 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `extensions.user_dir` | absolute user extension directory (default `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)). |
 | `extensions.disabled` | turn every extension off daemon-wide |
 | `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
-| `mcp.servers.<name>` | `{command, args, env, cwd}` or `{url, headers}`, optional `type`, `disabled` |
 | `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
 | `mcp.call_timeout` | one call (default 120 s); a tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
 | `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |
@@ -837,6 +865,6 @@ The module is the application module `"extensions"`
 - Plugin LSP servers are not supported. (Plugin themes are
   loaded by the TUI: `/theme` reads the `theme` components' `path` from
   `plugin.list`, same format as a custom theme file, and saves the
-  namespaced name `<plugin>:<theme>` to tui.json.)
+  namespaced name `<plugin>:<theme>` as the `theme` setting.)
 - Skill usage counts are not tracked (`skill.loaded` events are the raw
   record).

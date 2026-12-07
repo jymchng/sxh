@@ -39,6 +39,9 @@ import (
 // settings.changed when one changes; an invalid file keeps its last valid
 // values. Protocol routes live in internal/server/routes_settings.go.
 
+// systemSettingsName names the system layer in snapshots and messages.
+const systemSettingsName = "daemon settings (sxh-daemon --settings)"
+
 // SettingsModuleName is the name of the settings module.
 const SettingsModuleName = "settings"
 
@@ -82,14 +85,42 @@ func (m *settingsModule) Init(s *Services) error {
 	m.sel = map[string]selAnswer{}
 	var system []settings.SystemValue
 	if mode := s.cfg.Permissions.DefaultMode; mode != "" {
-		system = append(system, settings.SystemValue{Key: settings.KeyDefaultMode, Value: mode, File: "daemon configuration (permissions.default_mode)"})
+		system = append(system, settings.SystemValue{Key: settings.KeyDefaultMode, Value: mode, File: systemSettingsName})
+	}
+	// The per-session keys of the daemon's own flag settings
+	// (sxh-daemon --settings) are the lowest layer of every session.
+	if raw := s.cfg.SystemSettings; len(raw) > 0 {
+		f := settings.Parse(settings.ScopeSystem, systemSettingsName, raw)
+		names := make([]string, 0, len(f.Values))
+		for name := range f.Values {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			system = append(system, settings.SystemValue{Key: name, Value: f.Values[name], File: systemSettingsName})
+		}
+		for _, d := range f.Diagnostics {
+			s.log.Warn("daemon settings: " + d.String())
+		}
 	}
 	m.store = settings.NewStore(settings.ResolvePaths(), system, m.home)
 	s.perms.SetSettingsSource(m.policy)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validatePermissionMode)
 	s.RegisterConfigValidator(ConfigProfile, m.validateProfile)
 	s.RegisterConfigValidator(ConfigSettings, m.validateInline)
+	s.RegisterConfigValidator(ConfigCLIPermissionRules, m.validateCLIRules)
 	s.RegisterConfigValidator(ConfigSettingSources, m.validateSources)
+	s.RegisterConfigValidator(ConfigManagedSettings, m.validateManaged)
+	s.RegisterConfigValidator(ConfigModel, m.validateModel)
+	s.registerConfigRoot(m.forget)
+	s.RegisterConfigValidator(ConfigIgnoreTrust, func(_ context.Context, c ConfigCheck) error {
+		m.forget()
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`ignore_persisted_trust must be "true" or "false"`)
+	})
 	// permissions.additionalDirectories: providers run while a turn's
 	// tool registry is built, before the workspace is shared, which is
 	// when extra roots may be set.
@@ -198,7 +229,7 @@ func (m *settingsModule) snapshot(ctx context.Context, workspace string) *settin
 // policy implements permissions.SettingsSource.
 func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string) permissions.SettingsView {
 	snap := m.sessionSnapshot(ctx, sessionID, workspace)
-	v := permissions.SettingsView{Rules: snap.Rules}
+	v := permissions.SettingsView{Rules: m.withCLIRules(ctx, sessionID, workspace, snap.Rules)}
 	if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 		// The system layer is the service's own default mode.
 		if pm, err := permissions.ParseMode(mode); err == nil {
@@ -208,6 +239,7 @@ func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string
 	if d, _ := snap.String(settings.KeyDisableBypass); d == "disable" {
 		v.DisableBypass = true
 	}
+	permissionSettings(snap, &v)
 	return v
 }
 
@@ -218,7 +250,12 @@ func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, 
 		return defs
 	}
 	var whole []string
-	for _, r := range m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath).Rules {
+	snap := m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath)
+	managedOnly, _ := snap.Bool(KeyManagedRulesOnlyPerm)
+	for _, r := range m.withCLIRules(ctx, info.SessionID, info.WorkspacePath, snap.Rules) {
+		if managedOnly && r.Scope != string(settings.ScopeManaged) && r.Scope != permissions.CLIScope {
+			continue // ignored under allowManagedPermissionRulesOnly
+		}
 		if r.Effect == permissions.Deny && r.ResourcePattern == "" {
 			whole = append(whole, r.ToolPattern)
 		}
@@ -583,4 +620,15 @@ func (m *settingsModule) dirs(sessionID, workspacePath string) []string {
 		out = append(out, filepath.Clean(d))
 	}
 	return out
+}
+
+// sessionSettings returns the merged settings of a session, or nil when
+// the daemon runs without the settings module (tests). A nil snapshot
+// answers every accessor as "unset".
+func (s *Services) sessionSettings(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
+	m := s.settingsMod()
+	if m == nil {
+		return nil
+	}
+	return m.sessionSnapshot(ctx, sessionID, workspace)
 }

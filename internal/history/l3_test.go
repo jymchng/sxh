@@ -1026,7 +1026,8 @@ func TestL3RenameBroadcast(t *testing.T) {
 }
 
 // SESS-10: the session key auto_compact_ratio sets the session's own
-// threshold (here 50 % of a 50k window instead of the daemon's 90 %);
+// threshold (here 50 % of the 30k effective window of a 50k window,
+// below Claude Code's 17k: window - 20k for the answer - 13k);
 // session.context reports it; an out-of-range value is refused.
 func TestL3SessionAutoCompactRatio(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
@@ -1042,7 +1043,7 @@ func TestL3SessionAutoCompactRatio(t *testing.T) {
 		Threshold        int64   `json:"threshold"`
 		AutoCompactRatio float64 `json:"auto_compact_ratio"`
 	}
-	if err := e.c.Do(ctx(t), "session.context", map[string]any{"session_id": e.sid}, &rep); err != nil || rep.AutoCompactRatio != 0.5 || rep.Threshold != 25000 {
+	if err := e.c.Do(ctx(t), "session.context", map[string]any{"session_id": e.sid}, &rep); err != nil || rep.AutoCompactRatio != 0.5 || rep.Threshold != 15000 {
 		t.Fatalf("session.context = %+v, %v", rep, err)
 	}
 	f := e.d.Fake()
@@ -1056,5 +1057,48 @@ func TestL3SessionAutoCompactRatio(t *testing.T) {
 	evs, err := e.d.App.EventsReplay(context.Background(), e.sid, 0, 0, []string{"session.compacted"})
 	if err != nil || len(evs) != 1 {
 		t.Fatalf("compacted events = %d, %v (30k of 50k is above the session's 50%% threshold)", len(evs), err)
+	}
+}
+
+// CONF-167/168: side_query purposes run the daemon's own prompts:
+// prompt_suggestion cleans and filters the prediction, away_summary
+// sends the recap prompt.
+func TestL3SideQueryPurposes(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"main answer"}},
+		fake.TextStep{Chunks: []string{"<suggestion>run the tests</suggestion>"}},
+		fake.TextStep{Chunks: []string{"Let me run the tests."}},
+		fake.TextStep{Chunks: []string{"You were fixing the parser; next, run the tests."}},
+	)
+	e.run(t, "main question")
+	var res struct {
+		Answer string `json:"answer"`
+	}
+	ask := func(purpose string) string {
+		t.Helper()
+		if err := e.c.Do(ctx(t), "session.side_query", map[string]any{"session_id": e.sid, "purpose": purpose}, &res); err != nil {
+			t.Fatal(err)
+		}
+		return res.Answer
+	}
+	if got := ask("prompt_suggestion"); got != "run the tests" {
+		t.Fatalf("suggestion = %q", got)
+	}
+	if req := lastRequest(t, f); !strings.Contains(requestText(req), "[SUGGESTION MODE") || strings.Contains(req.System, "side question") {
+		t.Fatalf("suggestion request = %s", requestText(req))
+	}
+	if got := ask("prompt_suggestion"); got != "" {
+		t.Fatalf("Claude-voice suggestion kept: %q", got)
+	}
+	if got := ask("away_summary"); !strings.HasPrefix(got, "You were fixing") {
+		t.Fatalf("recap = %q", got)
+	}
+	if !strings.Contains(requestText(lastRequest(t, f)), "The user stepped away and is coming back") {
+		t.Fatal("recap prompt not sent")
+	}
+	if err := e.c.Do(ctx(t), "session.side_query", map[string]any{"session_id": e.sid, "purpose": "nope"}, &res); err == nil {
+		t.Fatal("unknown purpose accepted")
 	}
 }

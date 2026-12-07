@@ -69,18 +69,113 @@ type UpdateResult struct {
 	File *File
 }
 
-// SplitKey resolves a key address: a key name, or "<map key>.<entry>"
-// ("env.NAME").
+// SplitKey resolves a key address: a key name ("model",
+// "permissions.allow", "statusLine.command"), or a place below one: one
+// entry of a map ("env.NAME", "modelSettings.<model id>.effortLevel") or
+// a member of an object the registry does not list separately. It
+// returns the key's definition and what the address adds to its name.
 func SplitKey(addr string) (k *Key, entry string, err error) {
-	if k, ok := keyIndex[addr]; ok {
-		return k, "", nil
+	k, path, _, err := resolveAddr(addr)
+	if err != nil {
+		return nil, "", err
 	}
-	if i := strings.IndexByte(addr, '.'); i > 0 {
-		if mk, ok := keyIndex[addr[:i]]; ok && mk.Type == TypeStringMap && addr[i+1:] != "" {
-			return mk, addr[i+1:], nil
+	if n := len(k.path()); !k.Wildcard() && len(path) > n {
+		entry = strings.Join(path[n:], ".")
+	}
+	return k, entry, nil
+}
+
+// resolveAddr finds the place a key address names: the registered key it
+// belongs to (the address itself, the family of a map entry, or the
+// nearest listed ancestor), the path of object members to it in a file,
+// and the shape of the value there.
+func resolveAddr(addr string) (*Key, []string, *node, error) {
+	compile()
+	unknown := func() (*Key, []string, *node, error) {
+		return nil, nil, nil, fmt.Errorf("%w %q (the settings reference lists the keys: docs/config.md)", ErrUnknownKey, addr)
+	}
+	if k, ok := keyIndex[addr]; ok && !k.Wildcard() {
+		return k, k.path(), k.node(), nil
+	}
+	if addr == "" || strings.ContainsAny(addr, "<>[]") {
+		return unknown()
+	}
+	segs := strings.Split(addr, ".")
+	var path, pattern []string
+	cur := root
+	for i := 0; i < len(segs); {
+		if cur.kind == kindUnion {
+			for _, a := range cur.alts {
+				if a.kind == kindObject || a.kind == kindRecord {
+					cur = a
+					break
+				}
+			}
+		}
+		switch cur.kind {
+		case kindObject:
+			pn, ok := cur.props[segs[i]]
+			if !ok {
+				// Members the schema does not name are kept in a file
+				// but never written.
+				return unknown()
+			}
+			path, pattern = append(path, segs[i]), append(pattern, segs[i])
+			cur, i = pn, i+1
+		case kindRecord:
+			// The entry name is the rest of the address, less the
+			// members of the entry it goes on to name.
+			rest := segs[i:]
+			take := len(rest)
+			if cur.values.kind == kindObject {
+				for j := 1; j < len(rest); j++ {
+					if walks(cur.values, rest[j:]) {
+						take = j
+						break
+					}
+				}
+			}
+			path, pattern = append(path, strings.Join(rest[:take], ".")), append(pattern, "<>")
+			cur, i = cur.values, i+take
+		default:
+			return unknown()
 		}
 	}
-	return nil, "", fmt.Errorf("%w %q (known keys: %s)", ErrUnknownKey, addr, strings.Join(KeyNames(), ", "))
+	// The registered key: the family the pattern names, else the nearest
+	// listed ancestor.
+	for n := len(pattern); n > 0; n-- {
+		for _, k := range keys {
+			ks := k.path()
+			if len(ks) != n {
+				continue
+			}
+			match := true
+			for j := range ks {
+				wild := strings.HasPrefix(ks[j], "<")
+				match = match && ((pattern[j] == "<>" && wild) || (pattern[j] != "<>" && pattern[j] == ks[j]))
+			}
+			if match {
+				return k, path, cur, nil
+			}
+		}
+	}
+	return unknown()
+}
+
+// walks reports whether a chain of member names leads somewhere below an
+// object node.
+func walks(n *node, segs []string) bool {
+	for _, seg := range segs {
+		if n.kind != kindObject {
+			return false
+		}
+		pn, ok := n.props[seg]
+		if !ok {
+			return false
+		}
+		n = pn
+	}
+	return true
 }
 
 // odoc is a JSON object that keeps the order and the raw text of its
@@ -167,27 +262,28 @@ func (d *odoc) marshal() json.RawMessage {
 	return b.Bytes()
 }
 
-// getPath returns the raw value at a dotted key name (one or two
-// segments).
-func (d *odoc) getPath(name string) (json.RawMessage, bool, error) {
-	head, rest, nested := strings.Cut(name, ".")
-	raw, ok := d.vals[head]
-	if !nested || !ok {
-		return raw, ok, nil
+// getPath returns the raw value at a path of object members.
+func (d *odoc) getPath(path []string) (json.RawMessage, bool, error) {
+	raw, ok := d.vals[path[0]]
+	if len(path) == 1 || !ok {
+		return raw, ok && len(path) == 1, nil
 	}
 	sub, err := parseODoc(raw)
 	if err != nil {
-		return nil, false, fmt.Errorf("%q is not an object", head)
+		return nil, false, fmt.Errorf("%q is not an object", path[0])
 	}
-	v, ok := sub.vals[rest]
+	v, ok, err := sub.getPath(path[1:])
+	if err != nil {
+		return nil, false, fmt.Errorf("%s.%v", path[0], err)
+	}
 	return v, ok, nil
 }
 
-// setPath sets (raw != nil) or deletes (raw == nil) the value at a dotted
-// key name. An emptied parent object is removed.
-func (d *odoc) setPath(name string, raw json.RawMessage) error {
-	head, rest, nested := strings.Cut(name, ".")
-	if !nested {
+// setPath sets (raw != nil) or deletes (raw == nil) the value at a path
+// of object members. An emptied parent object is removed.
+func (d *odoc) setPath(path []string, raw json.RawMessage) error {
+	head := path[0]
+	if len(path) == 1 {
 		if raw == nil {
 			d.del(head)
 		} else {
@@ -201,11 +297,11 @@ func (d *odoc) setPath(name string, raw json.RawMessage) error {
 		if sub, err = parseODoc(cur); err != nil {
 			return fmt.Errorf("%q is not an object", head)
 		}
+	} else if raw == nil {
+		return nil
 	}
-	if raw == nil {
-		sub.del(rest)
-	} else {
-		sub.set(rest, raw)
+	if err := sub.setPath(path[1:], raw); err != nil {
+		return err
 	}
 	if len(sub.keys) == 0 {
 		d.del(head)
@@ -233,64 +329,105 @@ func stringsOf(value json.RawMessage) ([]string, error) {
 	return nil, invalidf("value must be a string or a list of strings")
 }
 
-// nextValue computes the new raw value of a key (nil = delete it) from
-// its current raw value and an operation.
-func nextValue(scope Scope, k *Key, entry string, op Op, cur json.RawMessage, has bool, value json.RawMessage) (json.RawMessage, error) {
+// checkWrite validates a value about to be written at an address: the
+// shape (strictly: a value a file would only tolerate is refused too),
+// then the keys the scope may not set.
+func checkWrite(scope Scope, k *Key, addr string, path []string, n *node, v any) (any, error) {
+	strict := *n
+	strict.lenient, strict.coerce = false, false
+	c := &vctx{}
+	clean, keep := strict.validate(v, addr, addr, c)
+	for _, i := range c.issues {
+		where := i.path
+		if where == "" {
+			where = addr
+		}
+		return nil, invalidf("%s: %s", where, i.message)
+	}
+	if !keep {
+		return nil, invalidf("%s: invalid value", addr)
+	}
+	if msg := sourceRestriction(k, scope, scope, clean); msg != "" {
+		return nil, invalidf("%s: %s", k.Name, msg)
+	}
+	// The listed keys inside the written value.
+	if m, isObj := clean.(map[string]any); isObj {
+		for _, sub := range entryKeys {
+			sp := sub.path()
+			if len(sp) <= len(path) || strings.Join(sp[:len(path)], ".") != strings.Join(path, ".") {
+				continue
+			}
+			if sv, has := lookupPath(m, sp[len(path):]); has {
+				if msg := sourceRestriction(sub, scope, scope, sv); msg != "" {
+					return nil, invalidf("%s: %s", sub.Name, msg)
+				}
+			}
+		}
+	}
+	// env: the names every file refuses, and those a project may not set.
+	checkEnv := func(name string, val any) error {
+		s, _ := val.(string)
+		if why := envKeyProblem(name, s); why != "" {
+			return invalidf("Env key %s is refused: %s", name, why)
+		}
+		if scope == ScopeProject || scope == ScopeLocal {
+			if msg, refused := EnvRefused(name, s, projectFileLabel(scope, scope, "")); refused {
+				return invalidf("%s", msg)
+			}
+		}
+		return nil
+	}
+	switch {
+	case len(path) == 1 && path[0] == KeyEnv:
+		if m, isObj := clean.(map[string]any); isObj {
+			for _, name := range sortedKeys(m) {
+				if err := checkEnv(name, m[name]); err != nil {
+					return nil, err
+				}
+			}
+		}
+	case len(path) == 2 && path[0] == KeyEnv:
+		if err := checkEnv(path[1], clean); err != nil {
+			return nil, err
+		}
+	}
+	return clean, nil
+}
+
+// nextValue computes the new raw value at an address (nil = delete it)
+// from its current raw value and an operation.
+func nextValue(scope Scope, k *Key, addr string, path []string, n *node, op Op, cur json.RawMessage, has bool, value json.RawMessage) (json.RawMessage, error) {
 	needValue := op != OpUnset
 	if needValue && len(bytes.TrimSpace(value)) == 0 {
 		return nil, invalidf("%s needs a value", op)
-	}
-	if entry != "" {
-		// One entry of a map key.
-		m := map[string]json.RawMessage{}
-		if has {
-			if json.Unmarshal(cur, &m) != nil || m == nil {
-				return nil, invalidf("%s in the file is not an object; fix or unset it first", k.Name)
-			}
-		}
-		switch op {
-		case OpSet:
-			var s string
-			if json.Unmarshal(value, &s) != nil {
-				return nil, invalidf("%s.%s must be a string", k.Name, entry)
-			}
-			m[entry] = value
-		case OpUnset:
-			delete(m, entry)
-		default:
-			return nil, invalidf("%s is not supported on %s.%s (use set or unset)", op, k.Name, entry)
-		}
-		if len(m) == 0 {
-			return nil, nil
-		}
-		out, _ := json.Marshal(m)
-		if _, _, err := decodeValue(k, out); err != nil {
-			return nil, invalidf("%s: %v", k.Name, err)
-		}
-		return out, nil
 	}
 	switch op {
 	case OpUnset:
 		return nil, nil
 	case OpSet:
-		v, bad, err := decodeValue(k, value)
+		v, err := decodeJSON(value)
 		if err != nil {
-			return nil, invalidf("%s: %v", k.Name, err)
+			return nil, invalidf("%s: the value is not valid JSON", addr)
 		}
-		for i, msg := range bad {
-			return nil, invalidf("%s[%d]: %s", k.Name, i, msg)
+		if _, isStr := v.(string); !isStr && n.kind == kindString && n.coerce {
+			return nil, invalidf("%s must be a string", addr)
 		}
-		if msg := scopeRestriction(scope, k.Name, v); msg != "" {
-			return nil, invalidf("%s: %s", k.Name, msg)
+		clean, err := checkWrite(scope, k, addr, path, n, v)
+		if err != nil {
+			return nil, err
 		}
-		if k.Type == TypeObject {
-			return v.(json.RawMessage), nil
+		// The client's own text is kept when validation changed nothing
+		// (the order of an object's members matters to people).
+		if jsonEqual(encodeJSON(v), encodeJSON(clean)) {
+			var buf bytes.Buffer
+			if json.Compact(&buf, value) == nil {
+				return buf.Bytes(), nil
+			}
 		}
-		out, _ := json.Marshal(v)
-		return out, nil
+		return encodeJSON(clean), nil
 	case OpAdd, OpRemove:
-		if k.Type != TypeStringList {
-			return nil, invalidf("%s is not supported on %s (not a list; use set or unset)", op, k.Name)
+		if !n.isStringList() {
+			return nil, invalidf("%s is not supported on %s (not a list of strings; use set or unset)", op, addr)
 		}
 		operands, err := stringsOf(value)
 		if err != nil {
@@ -299,7 +436,7 @@ func nextValue(scope Scope, k *Key, entry string, op Op, cur json.RawMessage, ha
 		var items []json.RawMessage
 		if has {
 			if json.Unmarshal(cur, &items) != nil {
-				return nil, invalidf("%s in the file is not a list; fix or unset it first", k.Name)
+				return nil, invalidf("%s in the file is not a list; fix or unset it first", addr)
 			}
 		}
 		text := func(raw json.RawMessage) (string, bool) {
@@ -315,9 +452,21 @@ func nextValue(scope Scope, k *Key, entry string, op Op, cur json.RawMessage, ha
 			}
 			for _, s := range operands {
 				s = strings.TrimSpace(s)
-				if k.checkItem != nil {
-					if err := k.checkItem(s); err != nil {
-						return nil, invalidf("%s: %v", k.Name, err)
+				if n.items.rule != "" {
+					if msg := ruleProblem(s, n.items.rule); msg != "" {
+						return nil, invalidf("%s: Invalid permission rule %q: %s", addr, s, msg)
+					}
+				} else {
+					if s == "" || strings.ContainsRune(s, 0) {
+						return nil, invalidf("%s: empty entry", addr)
+					}
+					c := &vctx{}
+					if _, keep := n.items.validate(s, addr, addr, c); !keep || len(c.issues) > 0 {
+						msg := "invalid entry"
+						if len(c.issues) > 0 {
+							msg = c.issues[0].message
+						}
+						return nil, invalidf("%s: %s", addr, msg)
 					}
 				}
 				if !present[s] {
@@ -325,6 +474,15 @@ func nextValue(scope Scope, k *Key, entry string, op Op, cur json.RawMessage, ha
 					raw, _ := json.Marshal(s)
 					items = append(items, raw)
 				}
+			}
+			var list []any
+			for _, it := range items {
+				if s, ok := text(it); ok {
+					list = append(list, s)
+				}
+			}
+			if _, err := checkWrite(scope, k, addr, path, n, list); err != nil && len(list) == len(items) {
+				return nil, err
 			}
 		} else {
 			drop := map[string]bool{}
@@ -356,7 +514,7 @@ func (st *Store) Update(workspace string, scope Scope, key string, op Op, value 
 	if scope == ScopeManaged {
 		return nil, ErrReadOnly
 	}
-	k, entry, err := SplitKey(key)
+	k, kpath, kn, err := resolveAddr(key)
 	if err != nil {
 		return nil, err
 	}
@@ -379,18 +537,18 @@ func (st *Store) Update(workspace string, scope Scope, key string, op Op, value 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: fix the file, then retry", ErrBrokenFile, path)
 	}
-	cur, has, err := doc.getPath(k.Name)
+	cur, has, err := doc.getPath(kpath)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %v", ErrBrokenFile, path, err)
 	}
-	next, err := nextValue(scope, k, entry, op, cur, has, value)
+	next, err := nextValue(scope, k, key, kpath, kn, op, cur, has, value)
 	if err != nil {
 		return nil, err
 	}
 	res := &UpdateResult{Scope: scope, Path: path, Key: k}
 	same := (next == nil && !has) || (next != nil && has && jsonEqual(cur, next))
 	if !same {
-		if err := doc.setPath(k.Name, next); err != nil {
+		if err := doc.setPath(kpath, next); err != nil {
 			return nil, fmt.Errorf("%w: %s: %v", ErrBrokenFile, path, err)
 		}
 		var out bytes.Buffer

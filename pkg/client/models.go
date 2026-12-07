@@ -62,6 +62,22 @@ type ModelProvider struct {
 	FallbackModel *ModelRef `json:"fallback_model,omitempty"`
 	// BaseURL is the endpoint the provider adapter calls (no credentials).
 	BaseURL string `json:"base_url,omitempty"`
+	// Discovery is the state of the endpoint's model listing (providers
+	// that list their models from GET /v1/models).
+	Discovery *ModelDiscovery `json:"discovery,omitempty"`
+	// AllowedModels is the provider's allow list, when it has one.
+	AllowedModels []string `json:"allowed_models,omitempty"`
+	// Auth is where the credentials come from: "env", "helper",
+	// "headers" or "".
+	Auth string `json:"auth,omitempty"`
+}
+
+// ModelDiscovery is the state of a provider's endpoint listing: State
+// is "ok", "stale", "failed" or "pending".
+type ModelDiscovery struct {
+	State     string `json:"state"`
+	FetchedAt string `json:"fetched_at,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // SessionModel is a session's effective model selection.
@@ -255,9 +271,30 @@ type ModelFallbackEvent struct {
 // ModelList lists the daemon's models. With a non-empty sessionID the
 // result includes that session's effective selection.
 func (c *Client) ModelList(ctx context.Context, sessionID string) (*ModelList, error) {
+	return c.ModelListWith(ctx, ModelListOptions{SessionID: sessionID})
+}
+
+// ModelListOptions are the parameters of model.list.
+type ModelListOptions struct {
+	// SessionID adds the session's effective selection to the result.
+	SessionID string
+	// Refresh fetches the providers' endpoint listings again first
+	// (feature "model_refresh"); Provider limits that to one provider.
+	Refresh  bool
+	Provider string
+}
+
+// ModelListWith is ModelList with every parameter of model.list.
+func (c *Client) ModelListWith(ctx context.Context, o ModelListOptions) (*ModelList, error) {
 	params := map[string]any{}
-	if sessionID != "" {
-		params["session_id"] = sessionID
+	if o.SessionID != "" {
+		params["session_id"] = o.SessionID
+	}
+	if o.Refresh {
+		params["refresh"] = true
+	}
+	if o.Provider != "" {
+		params["provider"] = o.Provider
 	}
 	var out ModelList
 	if err := c.Do(ctx, "model.list", params, &out); err != nil {

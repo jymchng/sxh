@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -420,7 +421,7 @@ func (m *Model) copyReply(arg string) tea.Cmd {
 	blocks := codeBlocks(text)
 	// copyFullResponse (Claude Code's "Skip the /copy picker") copies
 	// the whole reply without asking.
-	if len(blocks) == 0 || m.loadSettings().Bool("copyFullResponse", false) {
+	if len(blocks) == 0 || m.prefs.Bool(prefs.CopyFullResponse, false) {
 		return copyText(text, "Reply")
 	}
 	opts := []dialogs.Option{{Label: "Full response", Value: "all", Detail: kit.Plural(strings.Count(text, "\n")+1, "line")}}
@@ -441,10 +442,7 @@ func (m *Model) copyReply(arg string) tea.Cmd {
 			case "all":
 				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"))
 			case "always":
-				if err := m.saveSetting("copyFullResponse", true); err != nil {
-					m.toast("copyFullResponse not saved: "+err.Error(), 5*time.Second)
-				}
-				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"))
+				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"), m.setPref(prefs.CopyFullResponse, true))
 			}
 			i, _ := strconv.Atoi(o.Value)
 			return tea.Batch(dialogs.Close("copy", ""), copyText(blocks[i].body, fmt.Sprintf("Code block %d", i+1)))

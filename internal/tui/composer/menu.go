@@ -115,7 +115,7 @@ func (m *Model) activeToken() token {
 		}
 		return token{kind: menuSlashMid, start: start, end: m.cur, query: strings.ToLower(q)}
 	case ':':
-		if len([]rune(q)) < 2 || !isShortcodeQuery(q) {
+		if m.noEmoji || len([]rune(q)) < 2 || !isShortcodeQuery(q) {
 			return token{}
 		}
 		return token{kind: menuEmoji, start: start, end: m.cur, query: strings.ToLower(q)}

@@ -6,12 +6,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // /focus toggles the focus view (TERM-10): only the current turn's
 // prompt, a one-line tool summary and the final answer. The setting
-// persists in tui.json when the host can save it.
+// persists in the user settings (sxhTui.focusView) when they can be written.
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "focus",
@@ -25,7 +26,7 @@ func init() {
 	})
 }
 
-// focusSavedMsg reports the tui.json write.
+// focusSavedMsg reports a failed write of the preference.
 type focusSavedMsg struct{ err error }
 
 func init() {
@@ -50,9 +51,13 @@ func (m *Model) toggleFocusView() tea.Cmd {
 		txt = "Focus view enabled"
 	}
 	m.toasts.Show(txt, m.now, 3*time.Second)
-	save, on := m.o.SaveFocus, m.ti.focusView
-	if save == nil {
+	if m.o.Prefs == nil {
 		return nil
 	}
-	return func() tea.Msg { return focusSavedMsg{err: save(on)} }
+	return m.setPrefsThen(func(m *Model, err error) tea.Cmd {
+		if err != nil {
+			return func() tea.Msg { return focusSavedMsg{err: err} }
+		}
+		return nil
+	}, prefs.Change{Pref: prefs.FocusView, Value: m.ti.focusView})
 }

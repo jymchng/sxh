@@ -35,6 +35,17 @@ const (
 	// files that load for the session ("--setting-sources"): a
 	// comma-separated list of user, project, local, or "none".
 	ConfigSettingSources = "setting_sources"
+	// ConfigIgnoreTrust ("true") is Claude Code's
+	// --ignore-persisted-trust: the session reads its workspace's
+	// settings files as a session that cannot show a trust dialog in a
+	// folder nobody trusted, whatever the stored decision. Feature
+	// "ignore_persisted_trust".
+	ConfigIgnoreTrust = "ignore_persisted_trust"
+	// ConfigManagedSettings is the session's inline managed settings as
+	// JSON text ("--managed-settings"): Claude Code's SDK parent tier,
+	// filtered to what restricts and governed by the managed files'
+	// parentSettingsBehavior (internal/settings/parent.go).
+	ConfigManagedSettings = "managed_settings"
 )
 
 // maxInlineSettings bounds a session's inline settings.
@@ -45,9 +56,13 @@ const maxInlineSettings = 256 << 10
 const selCacheTTL = 200 * time.Millisecond
 
 type sessionSel struct {
-	profile string
-	inline  string
-	sources string
+	profile     string
+	inline      string
+	sources     string
+	managed     string
+	ignoreTrust bool
+	configRoot  string
+	cliRules    string
 }
 
 type selAnswer struct {
@@ -80,10 +95,20 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 		if sel.inline == "" {
 			sel.inline = sess.Config[ConfigSettings]
 		}
+		sel.ignoreTrust = sel.ignoreTrust || sess.Config[ConfigIgnoreTrust] == "true"
 		if sel.sources == "" {
 			sel.sources = sess.Config[ConfigSettingSources]
 		}
-		if sel.profile != "" && sel.inline != "" && sel.sources != "" {
+		if sel.managed == "" {
+			sel.managed = sess.Config[ConfigManagedSettings]
+		}
+		if sel.configRoot == "" {
+			sel.configRoot = sess.Config[ConfigProjectConfigRoot]
+		}
+		if sel.cliRules == "" {
+			sel.cliRules = sess.Config[ConfigCLIPermissionRules]
+		}
+		if sel.profile != "" && sel.inline != "" && sel.sources != "" && sel.managed != "" && sel.configRoot != "" && sel.cliRules != "" {
 			break
 		}
 		id = sess.ParentSessionID
@@ -113,9 +138,18 @@ func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspa
 	if sel == (sessionSel{}) {
 		return m.snapshot(ctx, workspace)
 	}
+	if sel.configRoot != "" {
+		workspace = sel.configRoot
+		if sel == (sessionSel{configRoot: sel.configRoot}) {
+			return m.snapshot(ctx, workspace)
+		}
+	}
 	trusted := m.trusted(ctx, workspace)
 	m.snapshot(ctx, workspace) // records the workspace's trust for the poll
-	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources})
+	if sel.ignoreTrust {
+		return m.store.SnapshotFor(settings.Request{Workspace: workspace, AllowUntrusted: true, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
+	}
+	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
 }
 
 // validateSources vets session.configure {setting_sources}. Leaving a
@@ -217,6 +251,61 @@ func (m *settingsModule) validateInline(ctx context.Context, c ConfigCheck) erro
 		return nil
 	}
 	return m.s.checkInline(ctx, c.Value)
+}
+
+// validateManaged vets session.configure {managed_settings}: the approver
+// role (it changes the policy tier) and a valid settings object.
+func (m *settingsModule) validateManaged(ctx context.Context, c ConfigCheck) error {
+	if !approverCaller(ctx) {
+		return NewCodedError(codeDenied, "denied", "approver role required to set managed settings")
+	}
+	m.forget()
+	if c.Value == "" {
+		return nil
+	}
+	return m.s.checkManaged(c.Value)
+}
+
+// checkManaged validates inline managed settings text.
+func (s *Services) checkManaged(text string) error {
+	if len(text) > maxInlineSettings {
+		return fmt.Errorf("managed settings are larger than %d bytes", maxInlineSettings)
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &obj); err != nil || obj == nil {
+		return fmt.Errorf("managed settings must be a JSON object")
+	}
+	f := settings.Parse(settings.ScopeManaged, settings.ParentPath, []byte(text))
+	for _, d := range f.Diagnostics {
+		if d.Severity == settings.SeverityError {
+			return fmt.Errorf("managed settings: %s", d.String())
+		}
+	}
+	return nil
+}
+
+// ManagedScopeConfig vets the managed settings given at session creation
+// (approver role) and returns the session configuration that stores
+// them.
+func (s *Services) ManagedScopeConfig(ctx context.Context, raw json.RawMessage) (map[string]string, error) {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || string(t) == "null" {
+		return nil, nil
+	}
+	if s.settingsMod() == nil {
+		return nil, ErrSettingsUnavailable
+	}
+	if c, ok := CallerFrom(ctx); ok && c.TransportRole.Level() < attachment.Approver.Level() {
+		return nil, NewCodedError(codeDenied, "denied", "approver role required to create a session with managed settings")
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, t); err != nil {
+		return nil, invalidParams("managed_settings must be a JSON object")
+	}
+	if err := s.checkManaged(buf.String()); err != nil {
+		return nil, invalidParams("%s", err.Error())
+	}
+	return map[string]string{ConfigManagedSettings: buf.String()}, nil
 }
 
 // checkInline validates inline settings text.
@@ -325,6 +414,9 @@ func (s *Services) flagScopeChanged(ctx context.Context, before, after *session.
 	var scopes []string
 	if before.Config[ConfigSettings] != after.Config[ConfigSettings] {
 		scopes = append(scopes, string(settings.ScopeFlag))
+	}
+	if before.Config[ConfigManagedSettings] != after.Config[ConfigManagedSettings] {
+		scopes = append(scopes, string(settings.ScopeManaged))
 	}
 	if before.Config[ConfigProfile] != after.Config[ConfigProfile] {
 		scopes = append(scopes, string(settings.ScopeProfile))

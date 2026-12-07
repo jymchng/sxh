@@ -18,7 +18,7 @@ import (
 
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
-	RegisterFeatures("workspace_files", "workspace_git", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "user_shell", "todos")
+	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_git", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "user_shell", "todos")
 	// shell_respond: session.shell {respond} starts the model turn that
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).
@@ -148,6 +148,8 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				Limit       int    `json:"limit"`
 				IncludeDirs bool   `json:"include_dirs"`
 				Cursor      string `json:"cursor"`
+				// RespectGitignore false lists ignored files too.
+				RespectGitignore *bool `json:"respect_gitignore"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
@@ -157,6 +159,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			res, roots, err := app.WorkspaceFiles(ctx, p.SessionID, workspace.ListOptions{
 				Query: p.Query, Limit: p.Limit, IncludeDirs: p.IncludeDirs, Cursor: p.Cursor,
+				IncludeIgnored: p.RespectGitignore != nil && !*p.RespectGitignore,
 			})
 			if err != nil {
 				return nil, MapError(err)

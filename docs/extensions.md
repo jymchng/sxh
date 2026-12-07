@@ -10,7 +10,7 @@ skills, hooks and MCP tools. The protocol side is in
 | Custom command | A prompt template run as `/name args` | `commands/**/*.md` |
 | Skill | Instructions the model loads on demand | `skills/<dir>/SKILL.md` |
 | Hook | A shell command run at fixed points of a session | daemon config `hooks`, `.sxh/settings.json` |
-| MCP server | External tools, prompts and resources | daemon config `mcp.servers`, `.mcp.json`, `mcp-local.json` ([Adding a server](#adding-a-server)) |
+| MCP server | External tools, prompts and resources | `~/.sxh.json`, `.mcp.json`, `sxh mcp add` ([Adding a server](#adding-a-server)) |
 | Plugin | A directory bundling all of the above | `plugins/<name>/plugin.json` |
 
 ## Scopes and trust
@@ -19,8 +19,8 @@ There are two scopes.
 
 - **User scope**: the user extension directory, `~/.sxh`
   (`$SXH_CONFIG_DIR` when that is set; override with the config key
-  `extensions.user_dir` or `SXH_EXTENSIONS_USER_DIR`), plus the `hooks` and
-  `mcp.servers` keys of the daemon configuration. User-scope extensions
+  `extensions.user_dir` or `SXH_EXTENSIONS_USER_DIR`), plus the `hooks` of the
+  settings and the MCP servers of `~/.sxh.json`. User-scope extensions
   always load. Older versions used the XDG configuration directory; its
   content is moved into `~/.sxh` automatically
   ([details](cc-parity/claude-storage.md)).
@@ -39,8 +39,8 @@ a failing trust check: project extensions then never load.
 On top of workspace trust:
 
 - every **project MCP server** needs its own approval (`mcp.approve`) before
-  it is started; the approval is stored per workspace and is bound to the
-  server definition, so editing the command or URL asks again;
+  it is started; the approval names the server and is stored in the
+  project's local settings (`enabledMcpjsonServers`), as in Claude Code;
 - every **plugin** (user or project) is inert until it is enabled
   (`plugin.enable`); enabling is bound to a digest of the plugin's files, so a
   plugin that changed on disk is switched off until it is enabled again.
@@ -146,6 +146,16 @@ Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
 | `disable-model-invocation: true` | Hide the skill from the model; only `/name` runs it. |
 | `user-invocable: false` | Do not list the skill as a slash command. |
 
+Settings that change the skills (Claude Code 2.1.337 keys, from any
+settings file the session reads):
+
+| Setting | Effect |
+|---|---|
+| `skillOverrides` | A record from skill name to `"on"`, `"name-only"` (listed without its description), `"user-invocable-only"` (hidden from the model's list and the `skill` tool, still runs as `/name`) or `"off"` (hidden from both). It names the skills of the user and project directories; a plugin's skills follow the plugin. |
+| `skillListingMaxDescChars` | Cap on one skill's description in the model's list (default 1536); a longer one is cut with `…`. |
+| `skillListingBudgetFraction` | Share of the model's context window, at 4 characters a token, the list may take (default 0.01). Over it no skill is dropped: descriptions are kept in list order while they fit and the other skills are listed by name only. `SLASH_COMMAND_TOOL_CHAR_BUDGET` (the session's `env`, then the daemon's environment) sets the budget in characters instead. |
+| `disableSkillShellExecution` | Shell expansions of skills and commands do not run: each one becomes `[shell command execution disabled by policy]`. |
+
 How a skill is used:
 
 1. Every model call carries a short list of skill names and descriptions.
@@ -184,6 +194,19 @@ Project hooks, in `<workspace>/.sxh/settings.json` under the `hooks` key
 (trusted workspaces only), with the same shape. The Claude Code shape
 `{"matcher": "...", "hooks": [{"type": "command", "command": "..."}]}` is
 accepted too. Only command hooks exist.
+
+Which hooks run follows Claude Code 2.1.337's settings (any settings file
+the session reads: user, project, local, `--settings`, managed):
+
+| Setting | Hooks that run |
+|---|---|
+| `"disableAllHooks": true` in the managed settings | none |
+| `"allowManagedHooksOnly": true` (managed settings only) | the hooks of the managed settings; user, project and local hooks, the daemon configuration's hooks and the hooks of plugins are ignored (sxh's plugins are all enabled by the user, never by managed settings) |
+| `"disableAllHooks": true` in any other file (`sxh --bare` sets it) | the hooks of the managed settings only |
+
+`hooks.list` lists the hooks that run in the session. `disableAllHooks`
+also stops the status line command, which the client runs: it reads the
+key from `settings.get`.
 
 | Field | Meaning |
 |---|---|
@@ -278,138 +301,155 @@ the same tools.
 
 ### Adding a server
 
-sxh has no `mcp add` command (Claude Code's `claude mcp add`): you add a
-server by editing one of the files below. First choose who the server is
-for:
+Use `sxh mcp` (Claude Code's `claude mcp`, same arguments, messages and
+exit codes) or edit the files below. First choose who the server is for:
 
-| Scope | For | File | Key | Approval | Picked up |
-|---|---|---|---|---|---|
-| **local** | you, in one project; kept out of the repository | `mcp-local.json` in the user extension directory (normally `~/.sxh/mcp-local.json`) | `projects["<absolute workspace path>"].mcpServers` | none | within 3 s |
-| **project** | everyone who works in the repository; checked in | `<workspace>/.mcp.json` | `mcpServers` | trusted workspace, then per server (`mcp.approve`) | within 3 s |
-| **user** | you, in every workspace | the daemon configuration file (normally `~/.sxh/config.json`; see [configuration.md](configuration.md#which-file-is-read)) | `mcp.servers` | none | at daemon start: run `sxh daemon stop` |
-| **plugin** | whoever enables the plugin | the plugin's `.mcp.json` or `plugin.json` `mcpServers` ([Plugins](#plugins)) | `mcpServers` | enabling the plugin | when the plugin is enabled |
+| Scope | For | File | Key | Approval |
+|---|---|---|---|---|
+| **local** (default of `sxh mcp add`) | you, in one project; kept out of the repository | `~/.sxh.json` | `projects["<project>"].mcpServers` | none |
+| **project** | everyone who works in the repository; checked in | `<project>/.mcp.json` | `mcpServers` | trusted workspace, then per server |
+| **user** | you, in every project | `~/.sxh.json` | `mcpServers` (top level) | none |
+| **managed** | your organization | the `managedMcpServers` setting of the managed settings | | none |
+| **enterprise** | your organization; read-only | `managed-mcp.json` beside the managed settings (`/etc/sxh/managed-mcp.json` on Linux) | `mcpServers` | none; **exclusive**: when the file exists, no other server is used |
+| **dynamic** | one session | `sxh --mcp-config <file or JSON>` (session key `mcp_config`); `--strict-mcp-config` uses only these | `mcpServers` | none |
+| **plugin** | whoever enables the plugin | the plugin's `.mcp.json` or `plugin.json` `mcpServers` ([Plugins](#plugins)) | `mcpServers` | enabling the plugin |
 
-When two scopes define the same name, the first of **local, project,
-user, plugin** wins and the others are reported as shadowed. (Plugin
-servers are renamed `plugin_<plugin>_<server>`, so they rarely clash.)
+`<project>` is the git root of the directory you work in (for a linked
+worktree, the main checkout), else the directory itself, as in Claude
+Code. Every file is read again when it changes (within 3 s); no restart
+is needed.
 
-Every scope uses the same server definition (fields below). `.mcp.json`
-and `mcp-local.json` have the same shape as Claude Code's `.mcp.json` and
-`~/.claude.json`, so a definition can be copied between the two tools.
+When two scopes define the same name, the stronger one wins, in Claude
+Code's order: plugin < user < project < local < managed < dynamic. The
+weaker definition is reported as shadowed. A local or user server hides a
+project server of the same name only once that one is approved.
 
-**A stdio server for one project, just for you** (`~/.sxh/mcp-local.json`):
-
-```json
-{
-  "projects": {
-    "/home/me/src/app": {
-      "mcpServers": {
-        "scratch": {"command": "npx", "args": ["-y", "scratch-mcp"]}
-      }
-    }
-  }
-}
+```sh
+sxh mcp add scratch -- npx -y scratch-mcp                 # local scope
+sxh mcp add -s user -t http docs https://mcp.example.com/mcp -H "Authorization: Bearer ${DOCS_TOKEN}"
+sxh mcp add -s project db -e DB_URL=${DB_URL} -- ./tools/db-mcp --readonly
+sxh mcp add-json -s user github '{"command":"github-mcp-server","args":["stdio"]}'
+sxh mcp list                                              # with health checks
+sxh mcp get docs
+sxh mcp remove scratch
+sxh mcp login docs                                        # OAuth sign-in
+sxh mcp reset-project-choices                             # forget .mcp.json approvals
+sxh mcp serve                                             # sxh's tools as an MCP server
 ```
 
-The project key is the session's workspace path, absolute, as `sxh`
-shows it; several projects can share the file.
-
-**A server for the team** (`<workspace>/.mcp.json`, checked in):
+**A server for the team** (`<project>/.mcp.json`, checked in; what
+`sxh mcp add -s project` writes):
 
 ```json
 {
   "mcpServers": {
-    "db": {"command": "./tools/db-mcp", "args": ["--readonly"], "cwd": "."}
+    "db": {"type": "stdio", "command": "./tools/db-mcp", "args": ["--readonly"], "env": {}}
   }
 }
 ```
 
-A bare map without the `mcpServers` wrapper is accepted too. Put secrets
-in the daemon's environment and refer to them with `${VAR}`, never in a
-checked-in file.
+Put secrets in the environment and refer to them with `${VAR}`, never in
+a checked-in file.
 
-**A server for every workspace** (daemon configuration file):
-
-```json
-{
-  "mcp": {
-    "servers": {
-      "github": {"command": "github-mcp-server", "args": ["stdio"], "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"}},
-      "docs":   {"url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer ${DOCS_TOKEN}"}}
-    },
-    "startup_timeout": "15s",
-    "call_timeout": "120s"
-  }
-}
-```
-
-Run `sxh config validate` to check the file, then `sxh daemon stop`: the
-daemon reads its configuration once, at start, and the next `sxh` starts
-it again. The other keys of the `mcp` section are listed in
-[configuration.md](configuration.md#mcp).
+The files of sxh 0.1.29 and older are not read: move the servers of
+`mcp-local.json` (`projects[...].mcpServers`) into `~/.sxh.json`
+`projects[...].mcpServers`, and those of the daemon configuration's
+`mcp.servers` into `~/.sxh.json` `mcpServers` (or re-add them with
+`sxh mcp add -s user`).
 
 #### Server fields
 
-| Field | Meaning |
-|---|---|
-| `command`, `args`, `env`, `cwd` | A stdio server process. `cwd` defaults to the workspace; a relative `cwd` is relative to it. The process gets the daemon's environment plus `env`, `SXH_PROJECT_DIR` and `CLAUDE_PROJECT_DIR`. |
-| `url`, `headers` | A remote endpoint (streamable HTTP unless `type` is `sse`). `http` or `https` only. |
-| `type` | Optional: `stdio`, `http` (`streamable-http` is accepted) or `sse` (the legacy HTTP+SSE transport: `url` is the event stream; the endpoint it names must be on the same origin). |
-| `oauth` | Optional, remote servers: `{"clientId": "...", "callbackPort": 8080, "scope": "..."}` for a server that does not support dynamic client registration or needs a fixed redirect port. |
-| `disabled` | `true` keeps the server defined but never started. |
+The entry schema is Claude Code's; unknown keys are dropped.
 
-A server sets either `command` or `url`, never both. `${VAR}` and
-`${VAR:-default}` in `command`, `args`, `env`, `cwd`, `url` and `headers`
-are replaced from the **daemon's** environment (not your shell's, if the
-daemon was started elsewhere). Server names use letters, digits, `-` and
-`_`, at most 64 characters, and may not contain `__` (it separates the
-parts of `mcp__<server>__<tool>`).
+| Transport | Fields |
+|---|---|
+| stdio (`type` optional, `"stdio"`) | `command` (required), `args`, `env`, `timeout` (ms), `alwaysLoad` |
+| `http` (`streamable-http` is accepted), `sse` | `url` (required), `headers`, `headersHelper`, `oauth` `{clientId, callbackPort, authServerMetadataUrl (https), scopes}`, `timeout`, `alwaysLoad` |
+| `ws` | `url` (required), `headers`, `headersHelper`, `timeout`, `alwaysLoad` |
+
+- A remote server needs a `type`: `{"url": …}` alone is refused with
+  "it has a "url" but no "type"".
+- `${VAR}` and `${VAR:-default}` in `command`, `args`, `env`, `url` and
+  `headers` are replaced from the environment of the process that reads
+  the entry; an unset variable without a default stays as written and is
+  reported.
+- `headersHelper` is a shell command whose output is a JSON object of
+  headers (it gets `CLAUDE_CODE_MCP_SERVER_NAME` and
+  `CLAUDE_CODE_MCP_SERVER_URL`); for a local or project server it runs only
+  in a trusted workspace.
+- `alwaysLoad: true` keeps the server's tools out of `ToolSearch`
+  deferral.
+- `timeout` below 1000 ms is ignored, as in Claude Code.
+- Server names use letters, digits, `-` and `_`.
+
+#### Organization policy
+
+The settings `allowedMcpServers` and `deniedMcpServers` (entries
+`{serverName}`, `{serverCommand: [...]}` or `{serverUrl: "https://*.example.com/*"}`)
+decide which servers may run; the deny list wins. `sxh mcp add` refuses a
+server the policy blocks, and `allowManagedMcpServersOnly` keeps only the
+organization's servers.
+
+`strictPluginOnlyCustomization` in the managed settings (`true`, or a
+list that names `mcp`) allows only the servers of plugins and of the
+organization (`managedMcpServers`, `managed-mcp.json`): the user,
+project and local scopes are left out of sessions, `sxh mcp list` and
+`sxh mcp get`, with their warnings (their errors still show), and
+`sxh mcp add`, `add-json` and `add-from-claude-desktop` refuse. `sxh mcp
+remove` still edits the files, and `--mcp-config` servers still run, as
+in Claude Code. A value of the wrong shape locks, as in Claude Code.
 
 #### Checking that it works
 
-1. Open `/mcp` in the TUI. Each server shows its scope, source file and
-   status (connecting, connected with its tool count, failed, needs
-   authentication, needs approval, disabled). A file that does not parse,
-   or a definition that is invalid or shadowed, is listed under
-   **problems** with its file; the server itself is skipped.
+1. `sxh mcp list` connects to each server and shows its status, or open
+   `/mcp` in the TUI. A file that does not parse, or a definition that is
+   invalid or shadowed, is listed under **problems** with its file.
 2. A **project** server waits for approval: the session shows a prompt
-   (`mcp.server_approval_required`); approve this server, or this and all
-   future servers of the project. If the workspace is not trusted, its
-   `.mcp.json` is not read at all: trust the workspace first.
-3. A remote server that needs sign-in shows *needs authentication*:
-   choose **Authenticate** in `/mcp`, or run `/mcp auth <server>`.
+   (`mcp.server_approval_required`); approve this server, or all servers of
+   the project. Approvals are stored in the settings keys
+   `enabledMcpjsonServers`, `disabledMcpjsonServers` and
+   `enableAllProjectMcpServers` (the local settings file), as in Claude
+   Code. If the workspace is not trusted, its `.mcp.json` is not read.
+3. A remote server that needs sign-in shows *needs authentication*: run
+   `sxh mcp login <server>`, choose **Authenticate** in `/mcp`, or run
+   `/mcp auth <server>`.
 4. The server's tools appear as `mcp__<server>__<tool>`. Allow or ask
-   for them with permission rules (`mcp__<server>__*`, see
-   [config.md](config.md)).
+   for them with permission rules (`mcp__<server>__*`).
 
-Editing a server's definition (command, args, env, cwd, URL or headers)
-drops its running connection, and the new definition is used from then
-on; an edited project server is asked about again. `/reload-plugins`
-re-reads every extension file of the session now instead of within 3 s,
-and `/mcp reconnect <server>` reconnects one server at once.
+Editing a server's definition drops its running connection, and the new
+definition is used from then on. `/reload-plugins` re-reads every
+extension file now, and `/mcp reconnect <server>` reconnects one server.
 `/mcp disable <server>` and `/mcp enable <server>` switch a server off
-and on for the workspace without editing the file.
+and on for the project without editing the file.
+
+In a terminal, `sxh mcp` writes as `claude mcp` does: ✔ ✘ ⚠ before its
+messages (words instead in screen reader mode, `SXH_TUI_SCREEN_READER`),
+errors in red, Claude Code's colours at chalk's level (`NO_COLOR`,
+`FORCE_COLOR`, `TERM`, `COLORTERM`, tmux), lines wrapped at the
+terminal's width, and the "Checking MCP server health…" line replaced by
+the result. `sxh mcp list` ends with Claude Code's "MCP config
+diagnostics" block when a file has errors or warnings or a server is
+defined in several scopes with different endpoints.
+`sxh mcp add-from-claude-desktop` opens Claude Code's multi-select
+dialog (↑/↓, Space, Enter, Esc).
 
 #### Differences from Claude Code
 
-- No `claude mcp add`, `add-json`, `remove` or `--mcp-config`: edit the
-  files above.
-- Claude Code's user scope (`~/.claude.json` top-level `mcpServers`) is
-  sxh's `mcp.servers` in the daemon configuration; sxh does not read
-  `~/.claude.json`.
-- `mcpServers` in `settings.json` is not read, and neither are
-  `enableAllProjectMcpServers`, `enabledMcpjsonServers` and
-  `disabledMcpjsonServers` ([config.md](config.md)): project servers are
-  approved one by one, or all at once, with `mcp.approve`, and the
-  decision is stored per workspace in the daemon.
+- `sxh mcp add --web` and `--xaa` (claude.ai connectors, cross-app
+  access) do not exist; neither do claude.ai connectors in `sxh mcp list`.
+- `sxh mcp serve` offers sxh's built-in tools, under sxh's names.
+- When standard input is not a terminal, `sxh mcp add-from-claude-desktop`
+  imports the servers whose names are free (Claude Code waits for keys
+  that cannot come).
 
 ### Behaviour
 
 - **Approval.** A project server is not started until someone with the
   approver role decides (`mcp.approve`): use this server, use this and all
   future servers of this project, or do not use it. Until then the session
-  shows `mcp.server_approval_required`. The decision is stored per workspace.
-  If the server's definition changes, it is asked again.
+  shows `mcp.server_approval_required`. The decision names the server and
+  is stored in the project's local settings; an edited definition keeps it,
+  as in Claude Code.
 - **Lazy start, restart.** A server starts when a session of its workspace
   first needs it. If it fails or exits it is retried with exponential backoff
   (1 s doubling to 60 s, five automatic attempts, then on next use).

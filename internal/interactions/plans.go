@@ -19,6 +19,9 @@ const MaxPlanBytes = 1 << 20
 // the content at approval time is what the model is told to follow.
 type PlanStore struct {
 	dir string
+	// DirFor, when set, returns the plan directory of a session ("" =
+	// the store directory): the plansDirectory setting.
+	DirFor func(sessionID string) string
 }
 
 // NewPlanStore returns a store rooted at dir (conventionally
@@ -43,7 +46,16 @@ func (p *PlanStore) Path(sessionID string) (string, error) {
 	if err := domain.ValidID(domain.PrefixSession, sessionID); err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	return filepath.Join(p.dir, sessionID+".md"), nil
+	return filepath.Join(p.dirOf(sessionID), sessionID+".md"), nil
+}
+
+func (p *PlanStore) dirOf(sessionID string) string {
+	if p.DirFor != nil {
+		if d := p.DirFor(sessionID); d != "" {
+			return d
+		}
+	}
+	return p.dir
 }
 
 // Read returns the session's plan. A session without a plan file yields
@@ -82,10 +94,11 @@ func (p *PlanStore) Write(sessionID, content string) (Plan, error) {
 	if len(content) > MaxPlanBytes {
 		return Plan{}, fmt.Errorf("%w: plan is larger than %d bytes", ErrInvalid, MaxPlanBytes)
 	}
-	if err := os.MkdirAll(p.dir, 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Plan{}, fmt.Errorf("interactions: plan directory: %w", err)
 	}
-	tmp, err := os.CreateTemp(p.dir, "."+sessionID+".*.tmp")
+	tmp, err := os.CreateTemp(dir, "."+sessionID+".*.tmp")
 	if err != nil {
 		return Plan{}, fmt.Errorf("interactions: plan file: %w", err)
 	}

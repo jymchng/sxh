@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/memory"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
@@ -47,8 +48,20 @@ func (m *workspaceModule) storeFor(ctx context.Context, workspacePath string) *m
 }
 
 // storeForSession is storeFor plus the agent scope of a subagent whose
-// definition asked for its own memory (session config agent_memory).
+// definition asked for its own memory (session config agent_memory),
+// with the project scope moved to the autoMemoryDirectory setting when
+// one applies.
 func (m *workspaceModule) storeForSession(ctx context.Context, sessionID, workspacePath string) *memory.Store {
+	st := m.agentStore(ctx, sessionID, workspacePath)
+	if sessionID != "" {
+		if dir := m.s.autoMemoryDirectory(ctx, sessionID, workspacePath); dir != "" {
+			st = st.WithProjectRoot(dir)
+		}
+	}
+	return st
+}
+
+func (m *workspaceModule) agentStore(ctx context.Context, sessionID, workspacePath string) *memory.Store {
 	st := m.storeFor(ctx, workspacePath)
 	if sessionID == "" {
 		return st
@@ -57,6 +70,7 @@ func (m *workspaceModule) storeForSession(ctx context.Context, sessionID, worksp
 	if err != nil {
 		return st
 	}
+	sess, _ = m.s.withMainAgent(sess) // a main-thread agent's memory: key
 	agentType, mode, ok := strings.Cut(sess.Config[ConfigAgentMemory], ":")
 	if !ok {
 		return st
@@ -65,6 +79,47 @@ func (m *workspaceModule) storeForSession(ctx context.Context, sessionID, worksp
 	key := m.repoKeys[workspacePath]
 	m.mu.Unlock()
 	return m.mem.AgentStore(key, agentType, mode)
+}
+
+// autoMemoryEnabled reports whether the model reads and writes the
+// memory directories in a session: setting autoMemoryEnabled, any
+// scope, default true (Claude Code 2.1.337). When false the memory
+// section of the system prompt is left out and Write and Edit get no
+// automatic access to the memory directories; the memory.* client
+// methods keep working.
+func (s *Services) autoMemoryEnabled(ctx context.Context, sessionID, workspacePath string) bool {
+	if sessionID == "" {
+		return true
+	}
+	on, set := s.sessionSettings(ctx, sessionID, workspacePath).Bool("autoMemoryEnabled")
+	return on || !set
+}
+
+// autoMemoryDirectory returns the project memory directory the
+// autoMemoryDirectory setting names ("" = the default directory). As in
+// Claude Code 2.1.337 the first scope that sets the key wins, in the
+// order managed, flag, profile, local, user; the project settings
+// (checked in, so anyone with commit access could point it elsewhere)
+// are ignored. A value that is not a usable absolute path (after "~/"
+// expansion) leaves the default directory.
+func (s *Services) autoMemoryDirectory(ctx context.Context, sessionID, workspacePath string) string {
+	e := s.sessionSettings(ctx, sessionID, workspacePath).Entry("autoMemoryDirectory")
+	if e == nil || !e.Set {
+		return ""
+	}
+	for _, sc := range []settings.Scope{settings.ScopeManaged, settings.ScopeFlag, settings.ScopeProfile, settings.ScopeLocal, settings.ScopeUser} {
+		v, ok := e.ByScope[sc].(string)
+		if !ok {
+			continue
+		}
+		home, _ := os.UserHomeDir()
+		dir, ok := memory.ExpandDirectory(v, home)
+		if !ok {
+			return ""
+		}
+		return dir
+	}
+	return ""
 }
 
 func (s *Services) memoryStore(ctx context.Context, sessionID string) (*memory.Store, error) {
@@ -117,7 +172,7 @@ func (s *Services) emitMemory(ctx context.Context, sessionID, by, turnID string,
 
 // memorySection is the ContextBuilder for the memory guidance and index.
 func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo) (string, error) {
-	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" {
+	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" || !m.s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
 		return "", nil
 	}
 	st := m.storeForSession(ctx, info.SessionID, info.WorkspacePath)
@@ -138,10 +193,11 @@ func (m *workspaceModule) memoryDirs(sessionID string) []string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	st, err := m.s.memoryStore(ctx, sessionID)
-	if err != nil {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil || !m.s.autoMemoryEnabled(ctx, sess.ID, sess.WorkspacePath) {
 		return nil
 	}
+	st := m.storeForSession(ctx, sess.ID, sess.WorkspacePath)
 	var out []string
 	for _, scope := range []string{memory.ScopeProject, memory.ScopeAgent} {
 		if dir := st.Root(scope); dir != "" {

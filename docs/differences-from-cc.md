@@ -1,0 +1,117 @@
+# Differences from Claude Code
+
+sxh follows Claude Code 2.1.337 in its command line, its configuration
+files and its interface. This page lists the places where sxh departs
+from it **on purpose**. Anything not listed here that behaves
+differently is a defect: report it.
+
+The study behind the alignment is
+[cc-parity/configuration.md](cc-parity/configuration.md) (what Claude
+Code does, and the sxh counterpart of every flag and setting).
+
+## 1. Providers and models (owner decision)
+
+Claude Code talks to one API, chosen by environment variables
+(`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, ...). sxh manages
+**any number of providers, each with several models**, in the settings
+key `providers`, which Claude Code does not have.
+
+| | Claude Code | sxh |
+|---|---|---|
+| Where | environment variables | `providers.<name>` in a settings file ([guide](configuration.md#providers), [reference](daemon-settings.md#providers)) |
+| How many | one endpoint per process | any number, by name |
+| Models of a provider | a built-in list, plus `ANTHROPIC_CUSTOM_MODEL_OPTION` | the endpoint's `GET /v1/models` (`discoverModels`), a list you write (`models`, with aliases), or both; `allowedModels` restricts them |
+| Listing | fixed | kept in memory for `discoveryTtl`, kept on disk, fetched again on request (`/model`, `model.list {refresh: true}`) |
+| Naming a model | alias or id (`opus`, `claude-opus-5-5`) | the same, and `provider/model`, `provider/`; an alias or id is looked up across providers |
+| Default | built in | top-level `model` (a reference), else the first provider of the file |
+| Credentials | `ANTHROPIC_API_KEY`, `apiKeyHelper`, OAuth | per provider: `apiKeyEnv` (a variable's name), `apiKeyHelper` (a command, as Claude Code's setting), `headerEnv`; never a key in a file. Claude Code's top-level `apiKeyHelper` serves the default provider |
+| `/model` | one list | the same picker, rows grouped by provider, with each provider's endpoint and listing state |
+
+What stays Claude Code's: `model` as the settings key, `--model`,
+`/model`, `ANTHROPIC_MODEL`, the precedence between them,
+`availableModels`, `fallbackModel`, `modelSettings`, the aliases a
+provider defines for its own models.
+
+A setup with only `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the
+environment and no `providers` key works as one provider, as before.
+
+## 2. The daemon
+
+Claude Code is one process per session. sxh has a daemon
+(`sxh-daemon`) that owns sessions, and clients that attach to it. What
+follows from that:
+
+| | Claude Code | sxh |
+|---|---|---|
+| Settings of the process | none | the `daemon` section of a settings file (socket, HTTP transport, tokens, limits, network, storage): [daemon-settings.md](daemon-settings.md). Keys are camelCase like every settings key |
+| Which files may set them | | only the user file, the managed files and the daemon's own flag settings (`sxh-daemon --settings`, `sxh --daemon-settings`, `$SXH_DAEMON_SETTINGS`); never a project's files, because one daemon serves every project |
+| When they are read | at process start | at daemon start (`sxh daemon restart` applies a change); session settings are re-read while the daemon runs, as before |
+| Unknown key | tolerated | under `daemon`, `providers` and `sandbox`: an error at daemon start that names the file, the key and the nearest known key, because a misspelt key here would silently leave a transport or a limit at its default. Elsewhere unknown keys are tolerated, as in Claude Code |
+| Commands | | `sxh daemon`, `session`, `turn`, `events`, `worker`, `permission`, `message`, `peers`, `memory`, `instructions` exist beside Claude Code's commands; flags `--socket`, `--daemon-settings`, `--no-autostart`, `--workspace`, `--role` |
+| Environment | `CLAUDE_*`, `ANTHROPIC_*` | the same names where sxh has the function, also under `SXH_`; `SXH_*` variables for the `daemon` keys |
+
+## 3. Names and places
+
+| Claude Code | sxh |
+|---|---|
+| `~/.claude/`, `CLAUDE_CONFIG_DIR` | `~/.sxh/`, `SXH_CONFIG_DIR` |
+| `~/.claude.json` | `~/.sxh.json` |
+| `<project>/.claude/` | `<project>/.sxh/` |
+| `/etc/claude-code/` (macOS `/Library/Application Support/ClaudeCode/`) | `/etc/sxh/` (macOS `/Library/Application Support/sxh/`) |
+| `CLAUDE.md` | `CLAUDE.md` and `AGENTS.md` are both read |
+| `managed-mcp.json` beside the managed settings | the same file name beside sxh's managed settings |
+| texts that name the program ("Fix with Claude", "claude mcp add") | the same texts with "sxh" |
+
+sxh does not read Claude Code's own directories, with one exception
+kept from earlier versions: the network variables of the `env` block of
+Claude Code's settings files (proxy, CA bundle) are honoured so that a
+machine set up for Claude Code reaches the network
+([daemon-settings.md, network](daemon-settings.md#network)).
+
+## 4. Profiles
+
+sxh has named sets of settings ("profiles", `--profile`, `/profile`,
+`sxh profile`), which Claude Code does not have. A profile is one more
+settings layer between `--settings` and the local file; with no profile
+selected the precedence is exactly Claude Code's.
+[config.md, Profiles](config.md#profiles).
+
+## 4b. Interface preferences of sxh's own
+
+Preferences Claude Code has no key for (motion, mouse, terminal title,
+footer status, spinner verbs, hyperlinks, ...) are members of one object,
+`sxhTui`, of the user settings, with five `/config` rows of their own
+after Claude Code's rows ([configuration.md](configuration.md#interface-preferences)).
+Notifications are off until you turn them on (owner decision).
+
+## 5. No migration before 1.0 (owner decision)
+
+sxh is not at 1.0. When a file moves or a key is renamed, sxh enforces
+the new place and does not read the old one. A leftover of the old
+arrangement gets one warning or one error that names the new place, and
+the user guide has a "coming from" section:
+[Coming from config.json](configuration.md#coming-from-configjson),
+[moving from the XDG directories](cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand).
+
+## 6. Services sxh has no counterpart for
+
+Flags and commands of Claude Code that need a service operated by
+Anthropic are accepted by name and answer with one line that says so
+(exit code 1). The list, with what to use instead, is in
+[cli.md](cli.md). For MCP this means `sxh mcp add --web` and `--xaa`
+(claude.ai connectors and cross-app access) are not offered, and
+`sxh mcp serve` serves sxh's own tools under sxh's names.
+
+## 7. Releases
+
+`sxh install` and `sxh update` take sxh's releases on GitHub. sxh
+publishes one release line, so the `stable` and `latest` channels of
+`autoUpdatesChannel` name the same release, and `downloadsMirrorUrl`
+accepts any `https` URL (Claude Code accepts only Anthropic's own
+mirror).
+
+## 8. Small behaviours
+
+- `sxh mcp add-from-claude-desktop` with no terminal on standard input
+  imports the servers whose names are free; Claude Code waits for an
+  answer that cannot come.

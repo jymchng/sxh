@@ -33,7 +33,11 @@ type Model struct {
 	SupportsEffort   bool     `json:"supports_effort"`
 	SupportsThinking bool     `json:"supports_thinking"`
 	EffortLevels     []string `json:"effort_levels,omitempty"`
-	Aliases          []string `json:"aliases,omitempty"`
+	// DefaultEffort is the level a call to the model reasons at when
+	// no effort is chosen (feature model_default_effort): Claude Code's
+	// "(default)" mark in the /model effort row. Empty when unknown.
+	DefaultEffort string   `json:"default_effort,omitempty"`
+	Aliases       []string `json:"aliases,omitempty"`
 	// Priced is true when a price list is configured (cost is reported).
 	Priced  bool          `json:"priced"`
 	Pricing *ModelPricing `json:"pricing,omitempty"`
@@ -41,6 +45,31 @@ type Model struct {
 	Source string `json:"source,omitempty"`
 	// Default marks the provider's default model.
 	Default bool `json:"default,omitempty"`
+	// Description and BehavesAs come from a modelPicker row (Source
+	// "picker"): the row's own text and the model whose behaviour the
+	// row stands for.
+	Description string `json:"description,omitempty"`
+	BehavesAs   string `json:"behaves_as,omitempty"`
+}
+
+// ModelPicker is the session's modelPicker setting with its rows resolved
+// (Claude Code's curated /model picker): the rows in order, and whether
+// they replace the built-in list (only the default row stays).
+type ModelPicker struct {
+	Options        []ModelPickerOption `json:"options"`
+	ReplaceBuiltIn bool                `json:"replace_built_in"`
+}
+
+// ModelPickerOption is one row of a modelPicker.
+type ModelPickerOption struct {
+	// Model is the row's model as written; Provider and Resolved the
+	// model it names.
+	Model       string `json:"model"`
+	Provider    string `json:"provider"`
+	Resolved    string `json:"resolved"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+	BehavesAs   string `json:"behaves_as,omitempty"`
 }
 
 // ModelProvider describes one configured provider in model.list.
@@ -58,6 +87,29 @@ type ModelProvider struct {
 	// else the adapter's default), without credentials or query; omitted
 	// for the fake provider.
 	BaseURL string `json:"base_url,omitempty"`
+	// Discovery is the state of the endpoint's model listing, for a
+	// provider that lists its models from GET /v1/models.
+	Discovery *ModelDiscovery `json:"discovery,omitempty"`
+	// AllowedModels is the provider's allow list (ids and patterns),
+	// when it has one.
+	AllowedModels []string `json:"allowed_models,omitempty"`
+	// Auth says where the provider's credentials come from: "env"
+	// (apiKeyEnv), "helper" (apiKeyHelper), "headers" (an authorization
+	// header) or "" (none). Never the credentials themselves.
+	Auth string `json:"auth,omitempty"`
+}
+
+// ModelDiscovery is the state of a provider's endpoint listing
+// (GET /v1/models).
+type ModelDiscovery struct {
+	// State is "ok" (a fresh listing), "stale" (a listing older than its
+	// time to live; a refresh is under way), "failed" (no listing; Error
+	// says why) or "pending" (not fetched yet).
+	State string `json:"state"`
+	// FetchedAt is when the listing in use was fetched (RFC 3339).
+	FetchedAt string `json:"fetched_at,omitempty"`
+	// Error is the last fetch error, when there is one.
+	Error string `json:"error,omitempty"`
 }
 
 // ModelListResult is the result of model.list.
@@ -69,6 +121,10 @@ type ModelListResult struct {
 	// Session is present when session_id was given: the provider, model
 	// and effort the session's next model call uses.
 	Session *SessionModel `json:"session,omitempty"`
+	// Picker is the session's modelPicker (session_id given and the
+	// setting set); Models then already lists its rows (feature
+	// model_picker).
+	Picker *ModelPicker `json:"picker,omitempty"`
 }
 
 // SessionModel is a session's effective model selection.

@@ -49,7 +49,7 @@ fail=0
 
 cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
-	pkill -f -- "-config $W/config.json" 2>/dev/null || true
+	pkill -f -- "-settings $W/daemon-settings.json" 2>/dev/null || true
 	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
 }
 trap cleanup EXIT
@@ -120,16 +120,17 @@ Reply with exactly one line: XMARK $ARGUMENTS
 
 Do not use any tools.
 EOF
-cat >"$W/config.json" <<EOF
-{"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
- "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},"workspace":{"require_trust":true},
- "extensions":{"user_dir":"$W/user"},
- "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
- "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
+cat >"$W/daemon-settings.json" <<EOF
+{"daemon":{"dataDir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allowBypass":true},"workspace":{"requireTrust":true},
+ "extensions":{"userDir":"$W/user"}},
+ "model":"local/$MODEL",
+ "providers":{"local":{"type":"openai",
+ "baseUrl":"$GATEWAY","apiKeyEnv":"SXH_TEST_API_KEY","timeout":"90s"}}}
 EOF
 
 tmux -S "$SOCK" new-session -d -x 120 -y 40 \
-	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
 # The project's skills and commands load only in a trusted workspace:
 # the config asks for a trust decision, answered here.
 wait_for 'trust' 30 || { screen; echo "no trust prompt" >&2; exit 1; }

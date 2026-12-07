@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -49,10 +50,10 @@ type Module struct {
 type turnState struct {
 	effortLoaded bool
 	effort       string // per-turn override ("" = session setting)
-	fb           *providers.FallbackState
-	// fallback target once resolved (for usage attribution).
-	fbProvider string
-	fbModel    string
+	// fbs is the overload bookkeeping of each step of the fallback
+	// chain, chain its targets as last resolved (for usage attribution).
+	fbs   []*providers.FallbackState
+	chain []fbTarget
 	// lines holds the derivable line deltas of successful file-writing
 	// tool calls by call id until their tool_result item is committed.
 	lines map[string]lineDelta
@@ -83,6 +84,12 @@ func (m *Module) Init(s *application.Services) error {
 
 	s.Events().RegisterCommitHook(event.UsageRecorded, m.usage.EnrichEvent)
 	s.Events().RegisterCommitHook(event.MessageCreated, m.recordLines)
+	s.RegisterConfigRewriter(m.rewriteModelRef)
+	s.SetModelRefResolver(func(ctx context.Context, current, ref string) (string, string) {
+		ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+		defer cancel()
+		return m.catalog.ResolveRef(ctx, current, ref)
+	})
 	s.RegisterConfigValidator(application.ConfigProvider, m.validateProvider)
 	s.RegisterConfigValidator(application.ConfigModel, m.validateModel)
 	s.AddHooks(&agent.Hooks{
@@ -116,6 +123,32 @@ func (m *Module) defaultProvider(p string) string {
 		return m.catalog.DefaultProvider()
 	}
 	return p
+}
+
+// rewriteModelRef lets session.configure {model} name a provider: a
+// "provider/model" reference, or an id or alias only another provider
+// lists, becomes the provider and model keys of the call. A call that
+// sets the provider itself is left as it is.
+func (m *Module) rewriteModelRef(ctx context.Context, sess *session.Session, changes map[string]string) {
+	ref, ok := changes[application.ConfigModel]
+	if _, both := changes[application.ConfigProvider]; !ok || both || ref == "" {
+		return
+	}
+	if sess != nil {
+		ctx = m.app.WithSessionEnv(ctx, sess)
+	}
+	ctx, cancel := context.WithTimeout(ctx, resolveTimeout+time.Second)
+	defer cancel()
+	current := ""
+	if sess != nil {
+		current = sess.Config[application.ConfigProvider]
+	}
+	effective := m.defaultProvider(current)
+	p, model := m.catalog.ResolveRef(ctx, effective, ref)
+	changes[application.ConfigModel] = model
+	if p != effective {
+		changes[application.ConfigProvider] = p
+	}
 }
 
 // validateModel checks the model against the effective provider's list
@@ -191,7 +224,7 @@ func (m *Module) turn(turnID string) *turnState {
 	defer m.mu.Unlock()
 	st, ok := m.turns[turnID]
 	if !ok {
-		st = &turnState{fb: &providers.FallbackState{}, lines: map[string]lineDelta{}}
+		st = &turnState{lines: map[string]lineDelta{}}
 		m.turns[turnID] = st
 	}
 	return st
@@ -222,8 +255,8 @@ func (m *Module) turnEffort(ctx context.Context, st *turnState, turnID string) s
 }
 
 // beforeModelCall resolves aliases to canonical model ids, applies the
-// per-turn effort override and the model's effort capability, selects
-// the thinking mode, and installs the fallback model.
+// per-turn effort override, the model's effort capability and the
+// session's thinking switch, and installs the fallback chain.
 func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error {
 	st := m.turn(cs.TurnID)
 	want := cs.Request.Effort
@@ -233,76 +266,51 @@ func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, cs.Request.Model)
 	cancel()
-	m.apply(cs, cs.ProviderName, info, want)
-
-	fbProv, fbInfo, ok := m.catalog.Fallback(ctx, cs.ProviderName)
-	if !ok || (fbProv == cs.ProviderName && fbInfo.ID == info.ID) {
-		return nil
-	}
-	fb, err := m.app.Providers().Get(fbProv)
-	if err != nil {
-		return nil
-	}
-	m.mu.Lock()
-	st.fbProvider, st.fbModel = fbProv, fbInfo.ID
-	m.mu.Unlock()
-	if st.fb.Active() {
-		// The fallback took over earlier in this turn.
-		cs.Provider = fb
-		m.apply(cs, fbProv, fbInfo, want)
-		return nil
-	}
-	from := dto.ModelRef{Provider: cs.ProviderName, Model: info.ID}
-	to := dto.ModelRef{Provider: fbProv, Model: fbInfo.ID}
-	sessionID, turnID, iteration := cs.SessionID, cs.TurnID, cs.Iteration
-	evCtx := context.WithoutCancel(ctx)
-	cs.Provider = &providers.WithFallback{
-		Primary:  cs.Provider,
-		Fallback: fb,
-		State:    st.fb,
-		Rewrite: func(req *providers.Request) {
-			req.Model = fbInfo.ID
-			req.Effort = m.effortFor(fbProv, fbInfo, want)
-			req.Thinking = fbInfo.ThinkingMode
-		},
-		OnSwitch: func(cause error) {
-			kind := ""
-			if pe, ok := providers.AsError(cause); ok {
-				kind = string(pe.Kind)
-			}
-			_ = m.app.Events().Durable(evCtx, sessionID, event.ModelFallback, map[string]any{
-				"turn_id": turnID, "iteration": iteration, "from": from, "to": to,
-				"reason": providers.Sanitize(cause.Error(), 512), "error_kind": kind,
-			})
-		},
-	}
+	snap, _ := m.app.SettingsForSession(ctx, cs.SessionID)
+	think := thinkingPref(snap)
+	m.apply(cs, cs.ProviderName, info, want, think)
+	m.installFallback(ctx, cs, st, snap, info, want, think)
 	return nil
 }
 
 // apply writes a resolved model selection into the call.
-func (m *Module) apply(cs *agent.CallState, provider string, info providers.ModelInfo, want string) {
+func (m *Module) apply(cs *agent.CallState, provider string, info providers.ModelInfo, want string, think thinking) {
 	cs.ProviderName = provider
 	cs.Request.Model = info.ID
 	cs.Model = info.ID
 	cs.Request.Effort = m.effortFor(provider, info, want)
 	cs.Request.Thinking = info.ThinkingMode
+	cs.Request.ThinkingAlways = false
+	// --thinking-display (session config) wins over the setting.
+	if think == thinkingNoSummary && cs.Request.ThinkingDisplay == "" {
+		cs.Request.ThinkingDisplay = providers.ThinkingOmitted
+	}
+	switch {
+	case think == thinkingOff:
+		cs.Request.Thinking = providers.ThinkingDisabled
+	case info.SupportsThinking:
+		cs.Request.ThinkingAlways = true
+	}
 }
 
-// afterModelCall attributes a response served by the fallback model to
+// afterModelCall attributes a response served by a fallback model to
 // that model (usage.recorded reads the call's provider and model).
 func (m *Module) afterModelCall(_ context.Context, cs *agent.CallState, _ *agent.ModelResult) {
 	st := m.peekTurn(cs.TurnID)
-	if st == nil || !st.fb.Active() {
+	if st == nil {
 		return
 	}
 	if _, wrapped := cs.Provider.(*providers.WithFallback); !wrapped {
 		return // already selected the fallback directly
 	}
 	m.mu.Lock()
-	prov, model := st.fbProvider, st.fbModel
+	var t fbTarget
+	if d := activeSteps(st.fbs); d > 0 && d <= len(st.chain) {
+		t = st.chain[d-1]
+	}
 	m.mu.Unlock()
-	if prov != "" {
-		cs.ProviderName, cs.Request.Model, cs.Model = prov, model, model
+	if t.provider != "" {
+		cs.ProviderName, cs.Request.Model, cs.Model = t.provider, t.info.ID, t.info.ID
 	}
 }
 

@@ -206,8 +206,10 @@ func (m *Model) onDialogClose(id, toast string) (tea.Cmd, bool) {
 type dialogOpener struct {
 	command, args string
 	// changes are the outcomes gathered while the dialog was open (the
-	// settings /config changed), kept together when it closes.
+	// settings /config changed), kept together when it closes; keys
+	// name them (one line per /config row).
 	changes []string
+	keys    []string
 }
 
 type dialogOpeners struct{ by map[string]*dialogOpener }

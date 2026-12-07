@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -43,7 +44,22 @@ type selection struct {
 	// session is created with untrusted "allow" when the workspace needs
 	// a trust decision, and the workspace stays untrusted (LAUNCH-07).
 	untrustedOK bool
+	// print: the run is headless (-p). As in Claude Code, -c with
+	// nothing to continue then starts a new session, and -r needs a
+	// value that names a session.
+	print bool
+	// sessionID is --session-id <uuid>: the new session answers to it
+	// (--resume <uuid>), recorded as its metadata key MetaSessionUUID.
+	sessionID string
 }
+
+// MetaSessionUUID is the session metadata key that holds the UUID given
+// with --session-id. sxh-daemon names sessions itself (ses_…); the UUID
+// is a second name the command line resolves.
+const MetaSessionUUID = "cli_session_id"
+
+// errNothingToContinue is -c without a session in the workspace.
+var errNothingToContinue = errors.New("No conversation found to continue")
 
 // errCancelled ends the launch without a session (the picker was left).
 var errCancelled = errors.New("no session chosen")
@@ -63,7 +79,7 @@ func selectSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		return id, code, err
 	}
 	if !sel.cont && !sel.resume {
-		fmt.Fprintln(out, "sxh: warning: --fork-session needs -c or -r; starting a new session")
+		// As in Claude Code, --fork-session alone is ignored.
 		return id, code, nil
 	}
 	return forkSession(ctx, link, sel, id)
@@ -133,6 +149,13 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 			// Several matches: the picker, filtered by the name.
 			return picked(sel.picker(sel.id))
 		}
+		if err != nil && sel.print && amb == nil {
+			// Claude Code's two messages for `-p --resume <value>`.
+			if uuidPattern.MatchString(sel.id) || strings.HasPrefix(sel.id, "ses_") {
+				return "", exitError, fmt.Errorf("No conversation found with session ID: %s", sel.id)
+			}
+			return "", exitError, fmt.Errorf("Error: --resume requires a valid session ID or session title when used with --print. Usage: sxh -p --resume <session-id|title>. Provided value %q is not a UUID and does not match any session title.", sel.id)
+		}
 		if err != nil {
 			return "", exitNotFound, err
 		}
@@ -157,10 +180,18 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		if err != nil {
 			return "", exitError, err
 		}
-		if len(list) == 0 {
-			return "", exitNotFound, fmt.Errorf("no session to continue in %s (start one with sxh)", sel.workspace)
+		if len(list) > 0 {
+			return list[0].ID, exitOK, nil
 		}
-		return list[0].ID, exitOK, nil
+		if !sel.print {
+			return "", exitNotFound, errNothingToContinue
+		}
+		// -p -c with nothing to continue starts a new session, silently.
+	}
+	if sel.sessionID != "" {
+		if _, err := findSession(ctx, link, sel.sessionID); err == nil {
+			return "", exitError, fmt.Errorf("Error: Session ID %s is already in use.", sel.sessionID)
+		}
 	}
 	idem := "tui-new-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	s, err := link.CreateSession(ctx, sel.name, sel.workspace, idem)
@@ -182,6 +213,11 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		// session_name_source), so the hub's Ctrl+R starts from it.
 		_ = link.Call(ctx, "session.update", map[string]any{"session_id": s.ID, "name": sel.name}, nil)
 	}
+	if sel.sessionID != "" {
+		if err := link.Call(ctx, "session.update", map[string]any{"session_id": s.ID, "metadata": map[string]string{MetaSessionUUID: sel.sessionID}}, nil); err != nil {
+			return "", exitError, fmt.Errorf("--session-id: %w", err)
+		}
+	}
 	return s.ID, exitOK, nil
 }
 
@@ -196,7 +232,10 @@ func findSession(ctx context.Context, link daemonlink.Link, id string) (state.Se
 	}
 	var hits []state.SessionInfo
 	for _, s := range all {
-		if strings.HasPrefix(s.ID, id) || s.Name == id {
+		// A full id's prefix, the short id that --bg prints and `sxh
+		// agents --json` lists, the name, or the --session-id UUID.
+		if strings.HasPrefix(s.ID, id) || s.Name == id || runtimedir.SessionShort(s.ID) == id ||
+			(s.Metadata[MetaSessionUUID] != "" && strings.EqualFold(s.Metadata[MetaSessionUUID], id)) {
 			hits = append(hits, s)
 		}
 	}
@@ -264,7 +303,7 @@ func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionI
 			name = "(unnamed)"
 		}
 		fmt.Fprintf(out, "  %2d. %-24s %s · %s · %s\n", i+1, term.Truncate(name, 24), s.ID,
-			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt.Local(), false))
+			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt, anim.TimeFormat{}))
 	}
 	if len(list) > n {
 		fmt.Fprintf(out, "  … %d older sessions (use sxh --resume <id>)\n", len(list)-n)
@@ -295,9 +334,6 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 	changes := map[string]any{}
 	if o.model != "" {
 		changes["model"] = o.model
-	}
-	if o.effort != "" {
-		changes["effort"] = o.effort
 	}
 	mode := o.permMode
 	if mode == "manual" {
@@ -331,6 +367,21 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 				_, err = link.Configure(ctx, sid, changes)
 			}
 		}
+		if notice, ok := restrictedModel(err); ok && o.model != "" {
+			// A model the organization's settings do not allow: Claude
+			// Code prints its notice and goes on with the default model
+			// (on stdout in print mode).
+			if o.print {
+				fmt.Fprintln(os.Stdout, notice)
+			} else {
+				fmt.Fprintln(os.Stderr, notice)
+			}
+			delete(changes, "model")
+			err = nil
+			if len(changes) > 0 {
+				_, err = link.Configure(ctx, sid, changes)
+			}
+		}
 		if err != nil {
 			if mode != "" {
 				fmt.Fprintf(os.Stderr, "sxh: cannot start in %s mode: %v\n", mode, err)
@@ -339,29 +390,37 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 				}
 				return exitError
 			}
-			fmt.Fprintln(os.Stderr, "sxh: warning: "+configFlags(o)+" ignored:", err)
+			fmt.Fprintln(os.Stderr, "sxh: warning: --model ignored:", err)
 		}
+	}
+	if o.effort != "" {
+		// An effort the daemon does not take is a warning, in Claude
+		// Code's words, and the session keeps its default.
+		var err error
+		if !caps.Gate(daemonlink.GateSessionConfigure) {
+			err = errors.New("needs daemon support (session.configure)")
+		} else if _, err = link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+			_, err = link.Configure(ctx, sid, map[string]any{"effort": o.effort})
+		}
+		if err != nil {
+			o.debug.logf("session", "--effort %s: %v", o.effort, err)
+			fmt.Fprintf(os.Stderr, "Warning: Unknown --effort value '%s' — ignoring it and using the default effort. Valid values: %s.\n", o.effort, strings.Join(effortLevels, ", "))
+		}
+	}
+	if code := applyLaunchConfig(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+		return code
 	}
 	applyAddDirs(ctx, link, caps, sid, o)
 	applyLaunchEnv(ctx, link, caps, sid, o, os.Environ(), os.Stderr)
+	if code := runSetupHooks(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+		return code
+	}
 	if o.name != "" && (o.cont || o.resume.set) {
 		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "name": o.name}, nil); err != nil {
 			fmt.Fprintln(os.Stderr, "sxh: warning: rename:", err)
 		}
 	}
 	return 0
-}
-
-// configFlags names the session.configure flags given, for warnings.
-func configFlags(o *options) string {
-	var f []string
-	if o.model != "" {
-		f = append(f, "--model")
-	}
-	if o.effort != "" {
-		f = append(f, "--effort")
-	}
-	return strings.Join(f, " and ")
 }
 
 // applyAddDirs adds each --add-dir directory to the session's workspace
@@ -398,4 +457,61 @@ func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Cap
 			fmt.Fprintf(os.Stderr, "sxh: warning: --add-dir %s: %v\n", d, err)
 		}
 	}
+}
+
+// restrictedModel recognises session.configure's refusal of a model the
+// organization's settings restrict (availableModels): invalid params
+// whose data is Claude Code's line `Model "x" is restricted by your
+// organization's settings. Using <default> instead.`
+func restrictedModel(err error) (string, bool) {
+	var rpcErr *daemonlink.RPCError
+	if err == nil || !errors.As(err, &rpcErr) || rpcErr.Code != -32602 {
+		return "", false
+	}
+	line, ok := rpcErr.Data.(string)
+	if !ok || !strings.HasPrefix(line, "Model ") || !strings.Contains(line, "is restricted by your organization's settings") {
+		return "", false
+	}
+	return line, true
+}
+
+// runSetupHooks runs the session's Setup hooks for --init, --init-only
+// (trigger init) and --maintenance (trigger maintenance). A hook that
+// blocks stops the launch.
+func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options, errw io.Writer) int {
+	trigger := ""
+	switch {
+	case o.initOnly || o.init:
+		trigger = "init"
+	case o.maintenance:
+		trigger = "maintenance"
+	default:
+		return 0
+	}
+	if !caps.HasMethod("hooks.run_setup") {
+		fmt.Fprintln(errw, "sxh: --init and --maintenance need daemon support (feature setup_hooks)")
+		return exitError
+	}
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+		fmt.Fprintln(errw, "sxh: attach:", err)
+		return exitError
+	}
+	var res struct {
+		Ran      int      `json:"ran"`
+		Blocked  bool     `json:"blocked"`
+		Reason   string   `json:"reason"`
+		Messages []string `json:"messages"`
+	}
+	if err := link.Call(ctx, "hooks.run_setup", map[string]any{"session_id": sid, "trigger": trigger, "session_start": o.initOnly}, &res); err != nil {
+		fmt.Fprintln(errw, "sxh: Setup hooks:", err)
+		return exitError
+	}
+	for _, m := range res.Messages {
+		fmt.Fprintln(errw, term.Sanitize(m, term.Prose))
+	}
+	if res.Blocked {
+		fmt.Fprintln(errw, "Setup hook blocked:", term.Sanitize(res.Reason, term.Prose))
+		return exitError
+	}
+	return 0
 }

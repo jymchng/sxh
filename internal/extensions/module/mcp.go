@@ -61,7 +61,8 @@ const maxToolName = 64
 
 // syncPool makes the pool match a fresh snapshot: runnable servers are
 // registered (not started), everything else is removed.
-func (m *Module) syncPool(ws string, snap *snapshot) {
+func (m *Module) syncPool(_ string, snap *snapshot) {
+	ws := snap.key
 	want := map[string]bool{}
 	for _, e := range snap.servers {
 		if e.gate == "" {
@@ -103,7 +104,7 @@ func (m *Module) onMCPChange(st mcp.State) {
 	if st.Error != "" {
 		payload["error"] = st.Error
 	}
-	for _, sid := range m.sessionsOf(st.Workspace) {
+	for _, sid := range m.sessionsOfKey(st.Workspace) {
 		m.app.Events().Ephemeral(context.Background(), sid, EventMCPStatusChanged, payload)
 	}
 }
@@ -145,13 +146,13 @@ func (m *Module) connectAll(ctx context.Context, snap *snapshot) {
 		if e.gate != "" {
 			continue
 		}
-		if st, ok := m.pool.State(snap.workspace, e.cfg.Name); ok && st.Status == mcp.StatusConnected {
+		if st, ok := m.pool.State(snap.key, e.cfg.Name); ok && st.Status == mcp.StatusConnected {
 			continue
 		}
 		wg.Add(1)
 		go func(name string) {
 			defer wg.Done()
-			_, _ = m.pool.Ensure(ctx, snap.workspace, name)
+			_, _ = m.pool.Ensure(ctx, snap.key, name)
 		}(e.cfg.Name)
 	}
 	wg.Wait()
@@ -165,11 +166,11 @@ func (m *Module) kick(snap *snapshot) {
 		if e.gate != "" {
 			continue
 		}
-		if st, ok := m.pool.State(snap.workspace, e.cfg.Name); ok && st.Status == mcp.StatusIdle {
+		if st, ok := m.pool.State(snap.key, e.cfg.Name); ok && st.Status == mcp.StatusIdle {
 			go func(name string) {
 				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 				defer cancel()
-				_, _ = m.pool.Ensure(ctx, snap.workspace, name)
+				_, _ = m.pool.Ensure(ctx, snap.key, name)
 			}(e.cfg.Name)
 		}
 	}
@@ -197,7 +198,7 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 	m.connectAll(ctx, snap)
 	seen := map[string]bool{}
 	var mcpTools []*mcpTool
-	for _, st := range m.pool.States(snap.workspace) {
+	for _, st := range m.pool.States(snap.key) {
 		if st.Status != mcp.StatusConnected {
 			continue
 		}
@@ -208,7 +209,7 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 				continue
 			}
 			seen[name] = true
-			mt := &mcpTool{m: m, workspace: snap.workspace, server: st.Name, tool: t, name: name}
+			mt := &mcpTool{m: m, workspace: snap.key, server: st.Name, tool: t, name: name}
 			mcpTools = append(mcpTools, mt)
 			out = append(out, mt)
 		}

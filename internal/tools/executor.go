@@ -122,6 +122,7 @@ func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, 
 func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	// A Claude Code name of an sxh tool (Registry.RegisterAlias) runs the
 	// sxh tool with its input mapped.
+	asked := c.Name
 	name, input := e.reg.Resolve(c.Name, c.Input)
 	c.Name, c.Input = name, input
 	tool, err := e.reg.Get(name)
@@ -175,7 +176,8 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 
 	autoAllowed := false // the auto mode classifier allowed the call
 	if e.gate != nil {
-		approved, reason, err := e.gate.Check(ctx, CheckRequest{
+		cctx, held := withInputHolder(ctx)
+		approved, reason, err := e.gate.Check(cctx, CheckRequest{
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
 			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: def.Effects,
@@ -194,6 +196,8 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 					data = map[string]any{}
 				}
 				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeBlocked, autoModeReason: AutoDenialReason(reason)}
+			} else if strings.HasPrefix(reason, NoPromptPrefix) {
+				out = reason // permissions.denyInsteadOfPrompting: Claude Code's text, as it is
 			} else if strings.HasPrefix(reason, AutoUnavailablePrefix) || strings.Contains(reason, AutoTemporaryMarker) {
 				out = reason // no verdict: Claude Code's text, as it is
 				if data == nil {
@@ -204,6 +208,20 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			return Result{Output: out, IsError: true, Data: data}, nil
 		}
 		autoAllowed = reason == AutoAllowReason
+		if upd := held.get(); upd != nil {
+			// The approver replaced the input (updatedInput), written in
+			// the spelling of the tool the model called.
+			if n, in := e.reg.Resolve(asked, upd); n == name {
+				c.Input = in
+			}
+			if v, ok := tool.(Validator); ok {
+				vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
+				if refusal := v.Validate(vctx, c.Input); refusal != "" {
+					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
+					return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+				}
+			}
+		}
 	}
 
 	timeout := e.Timeout

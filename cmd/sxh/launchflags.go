@@ -1,0 +1,965 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/cli/cmdline"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+)
+
+// launchFlags are Claude Code's launch options beyond the ones sxh had
+// (docs/cli.md). Each takes one of three routes:
+//
+//   - session configuration: session.configure keys of sxh-daemon
+//     (system_prompt, append_system_prompt, tools, extensions, ...);
+//   - flag settings: the option becomes the settings key Claude Code
+//     documents as its equivalent (permissions.allow, fallbackModel,
+//     agent, verbose, ...) in the session's flag scope, with --settings;
+//   - the client itself (print mode limits, --bg, --tmux, --debug).
+type launchFlags struct {
+	outputFormat string // text | json | stream-json
+	inputFormat  string // text | stream-json
+
+	allowedTools    []string
+	disallowedTools []string
+	// cliRules sends --allowedTools and --disallowedTools (and
+	// --restricted's denials) as session config cli_permission_rules,
+	// Claude Code's command-line rule source, instead of flag settings
+	// (feature cli_permission_rules; set by applySettingsFlags).
+	cliRules bool
+	tools    []string // --tools, resolved names
+	toolsSet bool
+
+	systemPrompt       string
+	systemPromptSet    bool
+	appendSystemPrompt string
+
+	agent          string
+	fallbackModels []string
+	autocompact    string // "" | auto | tokens as given
+	thinking       string
+	maxThinking    string
+	promptSuggest  *bool
+	verbose        bool
+
+	sessionID string // --session-id <uuid>
+	noPersist bool
+
+	maxTurns  int // 0 = no limit
+	maxBudget float64
+
+	includePartial bool
+	includeHooks   bool
+	replayUser     bool
+
+	bare, restricted, safeMode bool
+	background                 bool
+	tmux                       bool
+	tmuxClassic                bool
+	permPrompts                string // host | none
+	inheritMode                string
+	trustWorkspace             bool
+
+	// mcpConfig is the --mcp-config values merged into one
+	// {"mcpServers": {...}} object (JSON text, "" = none); strictMCP is
+	// --strict-mcp-config. They go to the session as the config keys
+	// mcp_config and strict_mcp_config.
+	mcpConfig string
+	strictMCP bool
+	// nonInteractive: a -p run, which nobody watches. The session gets
+	// mcp_non_interactive, so the project's .mcp.json servers still
+	// waiting for approval are used without asking, as in Claude Code.
+	nonInteractive bool
+	// betas are --betas, sent as session config "betas".
+	betas []string
+	// thinkingDisplay is --thinking-display (session config).
+	thinkingDisplay string
+	// prefill is --prefill (or --prefill-b64 decoded): text put in the
+	// prompt box of the terminal UI without being submitted.
+	prefill string
+	// ignoreTrust is --ignore-persisted-trust: no trust dialog, and the
+	// session reads the folder as one nobody trusted (session config
+	// ignore_persisted_trust).
+	ignoreTrust bool
+	// noSlash is --disable-slash-commands (session config
+	// slash_commands "off").
+	noSlash bool
+	// planRequired and planInstructions are --plan-mode-required and
+	// --plan-mode-instructions (session config plan_mode_required,
+	// plan_mode_instructions).
+	planRequired     bool
+	planInstructions string
+	// subagentAppend is --append-subagent-system-prompt[-file] (session
+	// config subagent_append_system_prompt).
+	subagentAppend string
+	// forwardSub is --forward-subagent-text (-p, stream-json).
+	forwardSub bool
+	// excludeDynamic is --exclude-dynamic-system-prompt-sections (session
+	// config exclude_dynamic_sections).
+	excludeDynamic bool
+	// jsonSchema is --json-schema (-p; session config json_schema).
+	jsonSchema string
+	// agents is --agents (session config agents): a JSON object, or with
+	// --print a file holding one.
+	agents string
+	// pluginDirs and pluginDirsNoMCP are --plugin-dir (+ --plugin-url)
+	// and --plugin-dir-no-mcp, resolved to directories (session config
+	// plugin_dirs, plugin_dirs_no_mcp).
+	pluginDirs, pluginDirsNoMCP []string
+	// promptTool is --permission-prompt-tool (-p; session config
+	// permission_prompt_tool).
+	promptTool string
+	// init, initOnly and maintenance run the Setup hooks (--init,
+	// --init-only, --maintenance).
+	init, initOnly, maintenance bool
+	// resumeAt, resumeDrops, rewindFiles and replyOnResume are
+	// --resume-session-at, --resume-drops-turn, --rewind-files and
+	// --reply-on-resume (resumeat.go).
+	resumeAt, resumeDrops, rewindFiles string
+	replyOnResume                      bool
+	// promptSnapshot is --system-prompt-snapshot (session config
+	// system_prompt_snapshot).
+	promptSnapshot string
+	// configRoot and instructionDirs are --project-config-root and
+	// --instruction-dirs (absolute paths; session config
+	// project_config_root, instruction_dirs as a JSON array).
+	configRoot      string
+	instructionDirs []string
+	// brief and advisor are --brief and --advisor <model> (session
+	// config brief, advisor_model).
+	brief   bool
+	advisor string
+	// fromPR is --from-pr [value] (frompr.go).
+	fromPR optValue
+	// deepLink is the notice of a session opened by a deep link
+	// (deeplink.go).
+	deepLink string
+	// channels is --channels plus --dangerously-load-development-channels
+	// (session config mcp_channels).
+	channels []string
+
+	debug *debugLog
+}
+
+// notYet are Claude Code options whose function sxh does not have: the
+// name is accepted and answers with one line (exit status 1). They are
+// not services of Anthropic's (see noService); each names what sxh
+// offers instead. The text follows "sxh: --flag: ".
+var notYet = map[string]string{}
+
+// read fills the launch flags from the parsed command line and applies
+// Claude Code's validation (study 2.1). Errors are returned with their
+// full text.
+func (f *launchFlags) read(p *cmdline.Parsed) error {
+	f.outputFormat, f.inputFormat = formatText, "text"
+	if p.Has("output-format") {
+		f.outputFormat = p.String("output-format")
+	}
+	if p.Has("input-format") {
+		f.inputFormat = p.String("input-format")
+	}
+	print := p.Has("print")
+	f.nonInteractive = print
+	f.betas = splitToolList(p.Strings("betas"))
+	f.thinkingDisplay = p.String("thinking-display")
+	f.prefill = p.String("prefill")
+	f.noSlash = p.Has("disable-slash-commands")
+	f.planRequired = p.Has("plan-mode-required")
+	f.planInstructions = p.String("plan-mode-instructions")
+	f.ignoreTrust = p.Has("ignore-persisted-trust") || (os.Getenv("SXH_IGNORE_PERSISTED_TRUST") != "" && truthy(os.Getenv("SXH_IGNORE_PERSISTED_TRUST")))
+	if p.Has("prefill-b64") {
+		v := strings.TrimRight(p.String("prefill-b64"), "=")
+		b, err := base64.RawURLEncoding.DecodeString(v)
+		if err != nil {
+			if b, err = base64.RawStdEncoding.DecodeString(v); err != nil {
+				return usagef("Error: --prefill-b64 is not base64url: %v", err)
+			}
+		}
+		f.prefill = string(b)
+	}
+	f.allowedTools = splitToolList(p.Strings("allowed-tools"))
+	f.disallowedTools = splitToolList(p.Strings("disallowed-tools"))
+	if p.Has("tools") {
+		f.toolsSet = true
+		f.tools = splitToolList(p.Strings("tools"))
+	}
+
+	// --system-prompt[-file], --append-system-prompt[-file].
+	var err error
+	if f.systemPrompt, f.systemPromptSet, err = promptOrFile(p, "system-prompt", "System prompt"); err != nil {
+		return err
+	}
+	if f.appendSystemPrompt, _, err = promptOrFile(p, "append-system-prompt", "Append system prompt"); err != nil {
+		return err
+	}
+	// --append-subagent-system-prompt[-file] only works with --print.
+	if f.subagentAppend, _, err = promptOrFile(p, "append-subagent-system-prompt", "Append subagent system prompt"); err != nil {
+		return err
+	}
+	if !print {
+		f.subagentAppend = ""
+	}
+	if js := strings.TrimSpace(p.String("json-schema")); js != "" && print {
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(js), &obj); err != nil {
+			return fmt.Errorf("Error: Invalid JSON schema provided to --json-schema: %v", err)
+		}
+		f.jsonSchema = js
+	}
+	if a := strings.TrimSpace(p.String("agents")); a != "" {
+		if print && !strings.HasPrefix(a, "{") {
+			data, err := os.ReadFile(a)
+			if err != nil {
+				return fmt.Errorf("Error: --agents file %s: %v", a, err)
+			}
+			a = strings.TrimSpace(string(data))
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(a), &obj); err != nil {
+			return fmt.Errorf("Error: Invalid JSON provided to --agents: %v", err)
+		}
+		f.agents = a
+	}
+	if f.pluginDirs, err = pluginDirs(p.Strings("plugin-dir")); err != nil {
+		return err
+	}
+	urls, err := pluginURLs(p.Strings("plugin-url"))
+	if err != nil {
+		return err
+	}
+	f.pluginDirs = append(f.pluginDirs, urls...)
+	if f.pluginDirsNoMCP, err = pluginDirs(p.Strings("plugin-dir-no-mcp")); err != nil {
+		return err
+	}
+	if print {
+		f.promptTool = strings.TrimSpace(p.String("permission-prompt-tool"))
+	}
+	f.resumeAt, f.resumeDrops = strings.TrimSpace(p.String("resume-session-at")), strings.TrimSpace(p.String("resume-drops-turn"))
+	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
+	f.promptSnapshot = p.String("system-prompt-snapshot")
+	f.brief, f.advisor = p.Has("brief"), strings.TrimSpace(p.String("advisor"))
+	f.channels = append(splitToolList(p.Strings("channels")), splitToolList(p.Strings("dangerously-load-development-channels"))...)
+	f.fromPR = optValue{set: p.Has("from-pr"), val: p.String("from-pr")}
+	if v := strings.TrimSpace(p.String("project-config-root")); v != "" {
+		if f.configRoot, err = filepath.Abs(v); err != nil {
+			return err
+		}
+		if st, err := os.Stat(f.configRoot); err != nil || !st.IsDir() {
+			return fmt.Errorf("Error: --project-config-root %s is not a directory", v)
+		}
+	}
+	if v := strings.TrimSpace(p.String("instruction-dirs")); v != "" {
+		var dirs []string
+		if err := json.Unmarshal([]byte(v), &dirs); err != nil {
+			return fmt.Errorf("Error: --instruction-dirs must be a JSON array of directories: %v", err)
+		}
+		for _, d := range dirs {
+			abs, err := filepath.Abs(d)
+			if err != nil {
+				return err
+			}
+			f.instructionDirs = append(f.instructionDirs, abs)
+		}
+	}
+	f.init, f.initOnly, f.maintenance = p.Has("init"), p.Has("init-only"), p.Has("maintenance")
+	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
+	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
+
+	f.agent = p.String("agent")
+	for _, m := range strings.Split(p.String("fallback-model"), ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			f.fallbackModels = append(f.fallbackModels, m)
+		}
+	}
+	f.autocompact = p.String("autocompact")
+	f.thinking = p.String("thinking")
+	f.maxThinking = strings.TrimSpace(p.String("max-thinking-tokens"))
+	if p.Has("prompt-suggestions") {
+		on := !p.Has("prompt-suggestions") || p.String("prompt-suggestions") == "" || truthy(p.String("prompt-suggestions"))
+		f.promptSuggest = &on
+	}
+	f.verbose = p.Has("verbose")
+	f.noPersist = p.Has("no-session-persistence")
+	if p.Has("max-turns") {
+		n, _ := strconv.ParseFloat(strings.TrimSpace(p.String("max-turns")), 64)
+		f.maxTurns = int(n)
+	}
+	if p.Has("max-budget-usd") {
+		f.maxBudget, _ = strconv.ParseFloat(strings.TrimSpace(p.String("max-budget-usd")), 64)
+	}
+	f.includePartial = p.Has("include-partial-messages")
+	f.includeHooks = p.Has("include-hook-events")
+	f.replayUser = p.Has("replay-user-messages")
+	f.bare, f.restricted, f.safeMode = p.Has("bare"), p.Has("restricted"), p.Has("safe-mode")
+	f.background = p.Has("background")
+	f.tmux = p.Has("tmux")
+	f.tmuxClassic = p.String("tmux") == "classic"
+	f.permPrompts = "host"
+	if p.Has("permission-prompts") {
+		f.permPrompts = p.String("permission-prompts")
+	}
+	f.inheritMode = p.String("inherit-permission-mode")
+	if f.inheritMode == "manual" {
+		f.inheritMode = "default"
+	}
+	f.trustWorkspace = p.Has("trust-workspace")
+	f.strictMCP = p.Has("strict-mcp-config")
+	mcpValues := p.Strings("mcp-config")
+	if p.Has("ide") {
+		cwd, _ := os.Getwd()
+		if v := ideMCPConfig(ideDirs(), filepath.Clean(cwd)); v != "" {
+			mcpValues = append(mcpValues, v)
+		}
+	}
+	if len(mcpValues) > 0 {
+		cfg, err := mergeMCPConfigs(mcpValues)
+		if err != nil {
+			return err
+		}
+		f.mcpConfig = cfg
+	}
+
+	// Validation, with Claude Code's messages.
+	if f.background && print {
+		return usagef("%s", bgPrintConflict)
+	}
+	if p.Has("session-id") {
+		f.sessionID = strings.ToLower(strings.TrimSpace(p.String("session-id")))
+		if !uuidPattern.MatchString(f.sessionID) {
+			return usagef("Error: Invalid session ID. Must be a valid UUID.")
+		}
+		if (p.Has("continue") || p.Has("resume")) && !p.Has("fork-session") {
+			return usagef("Error: --session-id can only be used with --continue or --resume if --fork-session is also specified.")
+		}
+	}
+	if f.tmux && !p.Has("worktree") {
+		return usagef("Error: --tmux requires --worktree")
+	}
+	if p.Has("tmux") && p.String("tmux") != "" && !f.tmuxClassic {
+		return usagef("Error: --tmux takes no value other than classic (--tmux=classic)")
+	}
+	if print {
+		if f.inputFormat == formatStreamJSON && f.outputFormat != formatStreamJSON {
+			return usagef("Error: --input-format=stream-json requires output-format=stream-json.")
+		}
+		if f.outputFormat == formatStreamJSON && !f.verbose {
+			return usagef("Error: When using --print, --output-format=stream-json requires --verbose")
+		}
+	}
+	if f.includePartial && (!print || f.outputFormat != formatStreamJSON) {
+		return usagef("Error: --include-partial-messages requires --print and --output-format=stream-json.")
+	}
+	if f.replayUser && (f.inputFormat != formatStreamJSON || f.outputFormat != formatStreamJSON) {
+		return usagef("Error: --replay-user-messages requires both --input-format=stream-json and --output-format=stream-json.")
+	}
+	if f.restricted && (p.Has("dangerously-skip-permissions") || p.String("permission-mode") == "bypassPermissions") {
+		return usagef("Error: --restricted cannot be combined with bypassPermissions.")
+	}
+	if p.Has("setting-sources") {
+		if _, err := normalizeSources(p.String("setting-sources")); err != nil {
+			return err
+		}
+	}
+	if p.Has("settings") {
+		if _, err := resolveSettings(p.String("settings")); err != nil {
+			return err
+		}
+	}
+	if p.Has("debug") || p.Has("debug-file") || p.Has("debug-to-stderr") {
+		f.debug = &debugLog{filter: parseDebugFilter(p.String("debug")), path: p.String("debug-file"), stderr: p.Has("debug-to-stderr")}
+	}
+	return nil
+}
+
+// promptOrFile reads --<name> or --<name>-file (hidden in Claude Code's
+// help), which exclude each other.
+func promptOrFile(p *cmdline.Parsed, name, label string) (text string, set bool, err error) {
+	file := name + "-file"
+	switch {
+	case p.Has(name) && p.Has(file):
+		return "", false, usagef("Error: Cannot use both --%s and --%s. Please use only one.", name, file)
+	case p.Has(name):
+		return p.String(name), true, nil
+	case p.Has(file):
+		path := p.String(file)
+		if abs, aerr := filepath.Abs(path); aerr == nil {
+			path = abs
+		}
+		data, rerr := os.ReadFile(path)
+		if rerr != nil {
+			if os.IsNotExist(rerr) {
+				return "", false, usagef("Error: %s file not found: %s", label, path)
+			}
+			return "", false, usagef("Error: Error reading %s file: %v", strings.ToLower(label), rerr)
+		}
+		return string(data), true, nil
+	}
+	return "", false, nil
+}
+
+// splitToolList splits the values of --allowedTools, --disallowedTools
+// and --tools: a comma or space separated list in which a rule's
+// parenthesis may itself hold spaces and commas ("Bash(git *) Edit").
+func splitToolList(values []string) []string {
+	var out []string
+	for _, v := range values {
+		depth, start := 0, 0
+		flush := func(end int) {
+			if s := strings.TrimSpace(v[start:end]); s != "" {
+				out = append(out, s)
+			}
+		}
+		for i, r := range v {
+			switch {
+			case r == '(':
+				depth++
+			case r == ')' && depth > 0:
+				depth--
+			case (r == ',' || r == ' ' || r == '\t' || r == '\n') && depth == 0:
+				flush(i)
+				start = i + 1
+			}
+		}
+		flush(len(v))
+	}
+	return out
+}
+
+// before runs what needs no daemon: the options sxh cannot honour answer
+// with their line, and the debug log opens. done ends the launch.
+func (f *launchFlags) before(o *options) (code int, done bool) {
+	for _, key := range o.parsed.Given() {
+		if why, ok := notYet[key]; ok {
+			fmt.Fprintf(os.Stderr, "sxh: --%s: %s\n", key, why)
+			return exitError, true
+		}
+	}
+	cwd, err := deepLinkCwd(o.parsed)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return exitError, true
+	}
+	if cwd != "" && o.workspace == "" {
+		o.workspace = cwd
+	}
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	f.deepLink = deepLinkNotice(o.parsed, cwd, len(f.prefill), time.Now())
+	if o.permMode == "auto" {
+		// The daemon decides: it refuses a mode it does not have.
+		f.debug.logf("cli", "--permission-mode auto: sxh-daemon decides whether the mode exists")
+	}
+	if f.debug != nil {
+		if err := f.debug.open(sxhConfigDir()); err != nil {
+			fmt.Fprintln(os.Stderr, "sxh: --debug:", err)
+			return exitError, true
+		}
+		f.debug.logf("cli", "sxh %s, arguments: %q", versionLine(), os.Args[1:])
+	}
+	return 0, false
+}
+
+// restrictedTools are the built-in tools --restricted removes unless
+// --tools names them: the ones that run commands or code, and WebFetch.
+var restrictedTools = []string{"Bash", "Monitor", "WebFetch"}
+
+// flagSettings builds the session's flag-scope settings: the --settings
+// object with the settings keys that stand for other options.
+// userSettings is the resolved --settings object ("" = none).
+func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessage, error) {
+	obj := map[string]json.RawMessage{}
+	if len(userSettings) > 0 {
+		if err := json.Unmarshal(userSettings, &obj); err != nil {
+			return nil, err
+		}
+	}
+	set := func(key string, v any) {
+		b, _ := json.Marshal(v)
+		obj[key] = b
+	}
+	sub := func(key string) map[string]json.RawMessage {
+		m := map[string]json.RawMessage{}
+		_ = json.Unmarshal(obj[key], &m)
+		return m
+	}
+	perms := sub("permissions")
+	if f.restricted {
+		perms["disableBypassPermissionsMode"] = json.RawMessage(`"disable"`)
+	}
+	addRules := func(key string, rules []string) {
+		if len(rules) == 0 {
+			return
+		}
+		var have []string
+		_ = json.Unmarshal(perms[key], &have)
+		b, _ := json.Marshal(append(have, rules...))
+		perms[key] = b
+	}
+	if !f.cliRules {
+		addRules("allow", f.allowedTools)
+		addRules("deny", f.cliDeny())
+	}
+	if len(perms) > 0 {
+		set("permissions", perms)
+	}
+	if f.agent != "" {
+		set("agent", f.agent)
+	}
+	if len(f.fallbackModels) > 0 {
+		set("fallbackModel", f.fallbackModels)
+	}
+	if f.verbose {
+		set("verbose", true)
+	}
+	if f.promptSuggest != nil {
+		set("promptSuggestionEnabled", *f.promptSuggest)
+	}
+	if tokens, ok := autocompactTokens(f.autocompact); ok && f.autocompact != "" && tokens > 0 {
+		set("autoCompactWindow", tokens)
+	}
+	switch f.thinking {
+	case "disabled":
+		set("alwaysThinkingEnabled", false)
+	case "enabled", "adaptive":
+		set("alwaysThinkingEnabled", true)
+	}
+	env := sub("env")
+	if f.maxThinking != "" {
+		env["MAX_THINKING_TOKENS"], _ = json.Marshal(f.maxThinking)
+	}
+	if f.bare {
+		set("disableAllHooks", true)
+		set("autoMemoryEnabled", false)
+		env["SXH_SIMPLE"] = json.RawMessage(`"1"`)
+	}
+	if f.safeMode {
+		env["SXH_SAFE_MODE"] = json.RawMessage(`"1"`)
+	}
+	if len(env) > 0 {
+		set("env", env)
+	}
+	if len(obj) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(obj)
+}
+
+// derived reports whether any option other than --settings adds flag
+// settings.
+func (f *launchFlags) derived() bool {
+	b, _ := f.flagSettings(nil)
+	return len(b) > 0 || f.cliRuleSet() != nil
+}
+
+// cliDeny are the command line's deny rules: --disallowedTools and the
+// tools --restricted removes.
+func (f *launchFlags) cliDeny() []string {
+	deny := append([]string(nil), f.disallowedTools...)
+	if f.restricted {
+		named := map[string]bool{}
+		for _, t := range f.tools {
+			named[t] = true
+		}
+		for _, t := range restrictedTools {
+			if !named[t] {
+				deny = append(deny, t)
+			}
+		}
+	}
+	return deny
+}
+
+// cliRuleSet is session config cli_permission_rules: {"allow": […],
+// "deny": […]} (nil without rules or without cliRules).
+func (f *launchFlags) cliRuleSet() json.RawMessage {
+	if !f.cliRules {
+		return nil
+	}
+	allow, deny := f.allowedTools, f.cliDeny()
+	if len(allow) == 0 && len(deny) == 0 {
+		return nil
+	}
+	m := map[string][]string{}
+	if len(allow) > 0 {
+		m["allow"] = allow
+	}
+	if len(deny) > 0 {
+		m["deny"] = deny
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
+// sessionConfig are the session.configure keys the launch flags set.
+// contextWindow is the session model's window (0 = unknown), which
+// --autocompact <tokens> needs to turn tokens into the daemon's ratio.
+func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
+	c := map[string]any{}
+	if f.systemPromptSet {
+		c["system_prompt"] = f.systemPrompt
+		c["system_prompt_replace"] = "true"
+	}
+	if f.appendSystemPrompt != "" {
+		c["append_system_prompt"] = f.appendSystemPrompt
+	}
+	if f.toolsSet {
+		switch {
+		case len(f.tools) == 0:
+			c["tools"] = "none"
+		case len(f.tools) == 1 && f.tools[0] == "default":
+			c["tools"] = "default"
+		default:
+			c["tools"] = strings.Join(f.tools, ",")
+		}
+	}
+	if f.safeMode {
+		c["extensions"] = "off"
+	}
+	if f.mcpConfig != "" {
+		c["mcp_config"] = f.mcpConfig
+	}
+	if f.strictMCP {
+		c["strict_mcp_config"] = "true"
+	}
+	if f.nonInteractive {
+		c["mcp_non_interactive"] = "true"
+	}
+	if len(f.betas) > 0 {
+		c["betas"] = strings.Join(f.betas, ",")
+	}
+	if f.thinkingDisplay != "" {
+		c["thinking_display"] = f.thinkingDisplay
+	}
+	if f.ignoreTrust {
+		c["ignore_persisted_trust"] = "true"
+	}
+	if f.noSlash {
+		c["slash_commands"] = "off"
+	}
+	if f.planRequired {
+		c["plan_mode_required"] = "true"
+	}
+	if f.planInstructions != "" {
+		c["plan_mode_instructions"] = f.planInstructions
+	}
+	if f.subagentAppend != "" {
+		c["subagent_append_system_prompt"] = f.subagentAppend
+	}
+	if f.excludeDynamic {
+		c["exclude_dynamic_sections"] = "true"
+	}
+	if f.jsonSchema != "" {
+		c["json_schema"] = f.jsonSchema
+	}
+	if f.agents != "" {
+		c["agents"] = f.agents
+	}
+	if f.promptTool != "" {
+		c["permission_prompt_tool"] = f.promptTool
+	}
+	if f.promptSnapshot != "" {
+		c["system_prompt_snapshot"] = f.promptSnapshot
+	}
+	if f.configRoot != "" {
+		c["project_config_root"] = f.configRoot
+	}
+	if f.brief {
+		c["brief"] = "true"
+	}
+	if len(f.channels) > 0 {
+		c["mcp_channels"] = strings.Join(f.channels, "\n")
+	}
+	if f.advisor != "" {
+		c["advisor_model"] = f.advisor
+	}
+	if len(f.instructionDirs) > 0 {
+		b, _ := json.Marshal(f.instructionDirs)
+		c["instruction_dirs"] = string(b)
+	}
+	if len(f.pluginDirs) > 0 {
+		c["plugin_dirs"] = strings.Join(f.pluginDirs, "\n")
+	}
+	if len(f.pluginDirsNoMCP) > 0 {
+		c["plugin_dirs_no_mcp"] = strings.Join(f.pluginDirsNoMCP, "\n")
+	}
+	if f.autocompact != "" {
+		c["auto_compact"] = "true"
+		tokens, _ := autocompactTokens(f.autocompact)
+		switch {
+		case tokens == 0:
+			c["auto_compact_ratio"] = "" // auto: the daemon's default
+		case contextWindow > 0:
+			ratio := float64(tokens) / float64(contextWindow)
+			if ratio > 1 {
+				ratio = 1
+			}
+			c["auto_compact_ratio"] = strconv.FormatFloat(ratio, 'f', 4, 64)
+		}
+	}
+	return c
+}
+
+// needs lists the daemon features the session configuration relies on.
+func (f *launchFlags) needs() map[string]string {
+	n := map[string]string{}
+	if f.systemPromptSet {
+		n["--system-prompt"] = "system_prompt_flags"
+	}
+	if f.appendSystemPrompt != "" {
+		n["--append-system-prompt"] = "system_prompt_flags"
+	}
+	if f.toolsSet {
+		n["--tools"] = "session_tools"
+	}
+	if len(f.betas) > 0 {
+		n["--betas"] = "session_betas"
+	}
+	if f.thinkingDisplay != "" {
+		n["--thinking-display"] = "thinking_display"
+	}
+	if f.ignoreTrust {
+		n["--ignore-persisted-trust"] = "ignore_persisted_trust"
+	}
+	if f.noSlash {
+		n["--disable-slash-commands"] = "disable_slash_commands"
+	}
+	if f.planRequired {
+		n["--plan-mode-required"] = "plan_mode_flags"
+	}
+	if f.planInstructions != "" {
+		n["--plan-mode-instructions"] = "plan_mode_flags"
+	}
+	if f.subagentAppend != "" {
+		n["--append-subagent-system-prompt"] = "subagent_system_prompt"
+	}
+	if f.excludeDynamic {
+		n["--exclude-dynamic-system-prompt-sections"] = "exclude_dynamic_sections"
+	}
+	if f.jsonSchema != "" {
+		n["--json-schema"] = "structured_output"
+	}
+	if f.agents != "" {
+		n["--agents"] = "session_agents"
+	}
+	if len(f.pluginDirs) > 0 {
+		n["--plugin-dir"] = "session_plugins"
+	}
+	if f.promptTool != "" {
+		n["--permission-prompt-tool"] = "permission_prompt_tool"
+	}
+	if f.promptSnapshot != "" {
+		n["--system-prompt-snapshot"] = "system_prompt_snapshot"
+	}
+	if f.configRoot != "" {
+		n["--project-config-root"] = "project_config_flags"
+	}
+	if f.brief {
+		n["--brief"] = "brief_mode"
+	}
+	if len(f.channels) > 0 {
+		n["--channels"] = "session_channels"
+	}
+	if f.advisor != "" {
+		n["--advisor"] = "advisor"
+	}
+	if len(f.instructionDirs) > 0 {
+		n["--instruction-dirs"] = "project_config_flags"
+	}
+	if len(f.pluginDirsNoMCP) > 0 {
+		n["--plugin-dir-no-mcp"] = "session_plugins"
+	}
+	return n
+}
+
+// applyLaunchConfig sends the launch flags' session configuration. The
+// user asked for these explicitly, so a refusal ends the launch (the
+// exit code; 0 = go on).
+func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options, stderr io.Writer) int {
+	f := &o.launchFlags
+	for flag, feature := range f.needs() {
+		if !caps.Gate(daemonlink.Gate(feature)) {
+			fmt.Fprintf(stderr, "sxh: %s needs a newer sxh-daemon (feature %s): restart it with `sxh daemon restart`\n", flag, feature)
+			return exitError
+		}
+	}
+	window := 0
+	if tokens, _ := autocompactTokens(f.autocompact); tokens > 0 {
+		var l struct {
+			Session *struct {
+				ContextWindow int `json:"context_window"`
+			} `json:"session"`
+		}
+		if err := link.Call(ctx, "model.list", map[string]any{"session_id": sid}, &l); err == nil && l.Session != nil {
+			window = l.Session.ContextWindow
+		}
+	}
+	changes := f.sessionConfig(window)
+	if o.permMode == "" && !o.skipPerms && f.inheritMode != "" && !o.cont && !o.resume.set {
+		// --inherit-permission-mode: only when nothing else configures one.
+		if !settingsSetMode(ctx, link, sid) {
+			changes["permission_mode"] = f.inheritMode
+		}
+	}
+	if len(changes) == 0 {
+		return 0
+	}
+	f.debug.logf("session", "session.configure %s: %v", sid, keysOf(changes))
+	var err error
+	// mcp_non_interactive approves the project's pending servers: it
+	// needs the approver role (-p attaches as approver by default).
+	role := daemonlink.RoleController
+	if _, ok := changes["mcp_non_interactive"]; ok {
+		if o.role != "approver" {
+			delete(changes, "mcp_non_interactive")
+		} else {
+			role = daemonlink.RoleApprover
+		}
+	}
+	if _, err = link.Attach(ctx, sid, role); err == nil {
+		_, err = link.Configure(ctx, sid, changes)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "sxh: %s: %v\n", flagNames(changes), err)
+		return exitError
+	}
+	return 0
+}
+
+// configFlags names the options behind session.configure keys.
+var configFlags = map[string]string{
+	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
+	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
+	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
+	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
+	"plan_mode_required": "--plan-mode-required", "plan_mode_instructions": "--plan-mode-instructions",
+	"subagent_append_system_prompt": "--append-subagent-system-prompt",
+	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
+	"json_schema":                   "--json-schema",
+	"agents":                        "--agents",
+	"mcp_channels":                  "--channels",
+	"brief":                         "--brief", "advisor_model": "--advisor",
+	"project_config_root": "--project-config-root", "instruction_dirs": "--instruction-dirs",
+	"system_prompt_snapshot": "--system-prompt-snapshot",
+	"permission_prompt_tool": "--permission-prompt-tool",
+	"plugin_dirs":            "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
+}
+
+// flagNames lists the options of a configuration change, for errors.
+func flagNames(changes map[string]any) string {
+	seen := map[string]bool{}
+	var out []string
+	for _, k := range keysOf(changes) {
+		n := configFlags[k]
+		if n == "" {
+			n = k
+		}
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// settingsSetMode reports whether the session's settings name a default
+// permission mode.
+func settingsSetMode(ctx context.Context, link daemonlink.Link, sid string) bool {
+	var view struct {
+		Settings []struct {
+			Key string `json:"key"`
+			Set bool   `json:"set"`
+		} `json:"settings"`
+	}
+	if err := link.Call(ctx, "settings.get", map[string]any{"session_id": sid}, &view); err != nil {
+		return false
+	}
+	for _, s := range view.Settings {
+		if s.Key == "permissions.defaultMode" {
+			return s.Set
+		}
+	}
+	return false
+}
+
+func keysOf(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sortStrings(out)
+	return out
+}
+
+// mergeMCPConfigs reads the values of --mcp-config, as Claude Code
+// does: a value that parses as JSON is the configuration itself,
+// anything else the path of a file holding it; each must be an object
+// with an "mcpServers" object. Later servers replace earlier ones of the
+// same name. The errors are Claude Code's.
+func mergeMCPConfigs(values []string) (string, error) {
+	servers := map[string]json.RawMessage{}
+	fail := func(msg string) (string, error) {
+		return "", usagef("Error: Invalid MCP configuration:\n%s", msg)
+	}
+	for _, v := range values {
+		data := []byte(v)
+		if !json.Valid(data) {
+			path := v
+			if abs, err := filepath.Abs(path); err == nil {
+				path = abs
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return fail("MCP config file not found: " + path)
+			}
+			if !json.Valid(b) {
+				return fail("MCP config is not a valid JSON")
+			}
+			data = b
+		}
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(data, &obj); err != nil || obj == nil {
+			return fail("Invalid input: expected object, received " + jsonKind(data))
+		}
+		raw, ok := obj["mcpServers"]
+		var m map[string]json.RawMessage
+		if !ok {
+			return fail("mcpServers: Invalid input: expected record, received undefined")
+		}
+		if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+			return fail("mcpServers: Invalid input: expected record, received " + jsonKind(raw))
+		}
+		for name, srv := range m {
+			servers[name] = srv
+		}
+	}
+	b, err := json.Marshal(map[string]any{"mcpServers": servers})
+	return string(b), err
+}
+
+// jsonKind names a JSON value's type in Claude Code's (zod's) words.
+func jsonKind(data []byte) string {
+	t := strings.TrimSpace(string(data))
+	switch {
+	case t == "null":
+		return "null"
+	case strings.HasPrefix(t, "["):
+		return "array"
+	case strings.HasPrefix(t, "\""):
+		return "string"
+	case t == "true" || t == "false":
+		return "boolean"
+	case strings.HasPrefix(t, "{"):
+		return "object"
+	}
+	return "number"
+}

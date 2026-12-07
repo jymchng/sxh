@@ -4,8 +4,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -22,11 +22,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/mattn/go-isatty"
+	"golang.org/x/sys/unix"
+
+	"github.com/sxh-io/sxh/internal/cli/cmdline"
 
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -44,146 +47,194 @@ const (
 	exitHangup      = 129
 )
 
-// optValue is a flag with an optional value: `-r` alone or `-r=<id>`.
+// optValue is an option with an optional value: `-r` alone or `-r <id>`.
 type optValue struct {
 	set bool
 	val string
 }
 
-func (o *optValue) String() string   { return o.val }
-func (o *optValue) IsBoolFlag() bool { return true }
-func (o *optValue) Set(s string) error {
-	o.set = true
-	if s != "true" {
-		o.val = s
-	}
-	return nil
-}
-
-// listValue is a repeatable string flag (--add-dir a --add-dir b).
-type listValue []string
-
-func (l *listValue) String() string     { return strings.Join(*l, ",") }
-func (l *listValue) Set(s string) error { *l = append(*l, s); return nil }
-
 type options struct {
-	cont          bool
-	resume        optValue
-	worktree      optValue // -w [name]: a new session in a new git worktree
-	effort        string
-	addDirs       listValue
-	forkSession   bool
-	noShellEnv    bool // --no-shell-env: do not pass the launch environment (launchenv.go)
-	role          string
-	name          string
-	workspace     string
-	model         string
-	permMode      string
-	skipPerms     bool
-	allowSkip     bool
-	socket        string
-	config        string
-	noAutostart   bool
-	reduced       bool
-	motion        string
-	theme         string
-	linear        bool
-	print         bool
-	outputFormat  string
-	version       bool
+	cont        bool
+	resume      optValue
+	worktree    optValue // -w [name]: a new session in a new git worktree
+	effort      string
+	addDirs     []string
+	forkSession bool
+	noShellEnv  bool // --no-shell-env: do not pass the launch environment (launchenv.go)
+	role        string
+	name        string
+	workspace   string
+	model       string
+	permMode    string // the daemon's name: "default" for --permission-mode manual
+	skipPerms   bool
+	allowSkip   bool
+	socket      string
+	config      string
+	noAutostart bool
+	reduced     bool
+	motion      string
+	theme       string
+	linear      bool
+	print       bool
+	version     bool
+	// hub starts the terminal UI on the agent hub (`sxh agents`).
+	hub           bool
 	args          []string
 	settingsFlags // --profile, --settings, --setting-sources (profile.go)
+	launchFlags   // the rest of Claude Code's options (launchflags.go)
+	// parsed is the command line as given, for the checks that need to
+	// know whether an option was present.
+	parsed *cmdline.Parsed
 }
 
-func parseFlags(args []string, stderr io.Writer) (*options, error) {
-	o := &options{}
-	fs := flag.NewFlagSet("sxh", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	both := func(p *bool, short, long, usage string) {
-		fs.BoolVar(p, short, false, usage)
-		fs.BoolVar(p, long, false, usage)
-	}
-	str := func(p *string, short, long, usage string) {
-		if short != "" {
-			fs.StringVar(p, short, "", usage)
-		}
-		fs.StringVar(p, long, "", usage)
-	}
-	both(&o.cont, "c", "continue", "continue the most recent session in this workspace")
-	fs.Var(&o.resume, "r", "resume a session by id (no id: pick one)")
-	fs.Var(&o.resume, "resume", "resume a session by id (no id: pick one)")
-	fs.BoolVar(&o.forkSession, "fork-session", false, "with -c/-r: open a fork of the session (new id, copied history)")
-	str(&o.name, "n", "name", "name for a new session")
-	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
-	str(&o.model, "", "model", "model for the session (needs daemon support)")
-	str(&o.effort, "", "effort", "reasoning effort for the session: low|medium|high|xhigh|max (needs daemon support)")
-	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs daemon workspace_roots)")
-	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
-	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
-	str(&o.permMode, "", "permission-mode", `permission mode to use for the session (choices: "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"; "default" is "manual")`)
-	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxh-daemon must allow it)")
-	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "put bypassPermissions in the shift+tab cycle without starting in it (sxh-daemon must allow it)")
-	fs.BoolVar(&o.noShellEnv, "no-shell-env", false, "do not pass this shell's PATH, virtualenv and similar variables to the session's commands")
-	str(&o.socket, "", "socket", "sxh-daemon socket path")
-	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
-	str(&o.config, "", "config", "sxh-daemon configuration file (default: $SXH_CONFIG, then ~/.sxh/config.json)")
-	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxh-daemon when it is not running")
-	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
-	fs.StringVar(&o.motion, "motion", "", "animation: full|reduced|off (also SXH_TUI_MOTION, tui.json \"motion\")")
-	str(&o.theme, "", "theme", "theme: "+strings.Join(theme.Names(), ", ")+" or a custom theme name")
-	fs.BoolVar(&o.linear, "linear", false, "append-only output (screen readers, logs)")
-	fs.BoolVar(&o.linear, "screen-reader", false, "alias of --linear")
-	both(&o.print, "p", "print", "headless: send the prompt (args or stdin), print the reply, exit")
-	fs.StringVar(&o.outputFormat, "output-format", "text", "headless output: text, json (one result object) or stream-json (NDJSON events, then the result)")
-	fs.BoolVar(&o.version, "version", false, "print the version and exit")
-	registerSettingsFlags(fs, &o.settingsFlags)
-	fs.Usage = func() {
-		usageHeader(stderr)
-		fs.PrintDefaults()
-		fmt.Fprintf(stderr, "\nIf the terminal is left in a bad state:\n  %s\n", term.RecoveryHint)
-	}
-	if err := fs.Parse(args); err != nil {
+// errHelp is parseFlags' error when it printed the help page.
+var errHelp = errors.New("help requested")
+
+// errVersion is parseFlags' error when it printed the version.
+var errVersion = errors.New("version requested")
+
+// usageError is a command-line error with its full text; the launch
+// prints it and exits with status 1, as Claude Code does.
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
+func usagef(format string, args ...any) error { return &usageError{msg: fmt.Sprintf(format, args...)} }
+
+// parseFlags parses the arguments of `sxh [options] [prompt]` (no
+// subcommand). Help and the version go to out; a wrong command line is
+// returned as an error whose text is the message to print.
+func parseFlags(args []string, out io.Writer) (*options, error) {
+	root := rootCommand()
+	root.Commands = nil // every word is the prompt here
+	p, err := root.Parse(args)
+	if err != nil {
 		return nil, err
 	}
-	o.args = fs.Args()
-	// `-r <id>` and `-w <name>` take the next argument as their value.
-	for _, v := range []*optValue{&o.resume, &o.worktree} {
-		if !v.set || v.val != "" || len(o.args) == 0 || o.print || strings.HasPrefix(o.args[0], "-") {
-			continue
-		}
-		v.val, o.args = o.args[0], o.args[1:]
-		// `-r <id> --role observer`: flags after the id still count.
-		if err := fs.Parse(o.args); err != nil {
-			return nil, err
-		}
-		o.args = fs.Args()
+	return optionsOf(p, out)
+}
+
+// optionsOf turns the parsed root options into the launch options,
+// with Claude Code's validation (study 2.1).
+func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
+	if p.Help {
+		fmt.Fprint(out, p.Command.Help(helpWidth(out)))
+		return nil, errHelp
 	}
-	switch o.role {
-	case "observer", "controller", "approver":
-	default:
-		return nil, fmt.Errorf("unknown --role %q (observer, controller or approver)", o.role)
+	if p.Has("version") {
+		fmt.Fprintln(out, versionLine())
+		return nil, errVersion
+	}
+	o := &options{parsed: p, args: p.Args}
+	o.cont = p.Has("continue")
+	o.resume = optValue{set: p.Has("resume"), val: p.String("resume")}
+	o.worktree = optValue{set: p.Has("worktree"), val: p.String("worktree")}
+	o.forkSession = p.Has("fork-session")
+	o.name = p.String("name")
+	o.workspace = p.String("workspace")
+	o.model = p.String("model")
+	o.addDirs = p.Strings("add-dir")
+	o.skipPerms = p.Has("dangerously-skip-permissions")
+	o.allowSkip = p.Has("allow-dangerously-skip-permissions")
+	o.noShellEnv = p.Has("no-shell-env")
+	o.socket = p.String("socket")
+	o.config = p.String("daemon-settings")
+	o.noAutostart = p.Has("no-autostart")
+	o.reduced = p.Has("reduced-motion")
+	o.motion = p.String("motion")
+	o.theme = p.String("theme")
+	o.linear = p.Has("linear") || p.Has("ax-screen-reader") || p.Has("screen-reader")
+	o.print = p.Has("print")
+	o.role = "approver"
+	if p.Has("role") {
+		o.role = p.String("role")
+	}
+	if p.Has("permission-mode") {
+		o.permMode = p.String("permission-mode")
+		if o.permMode == "manual" {
+			o.permMode = "default" // the flag's name of the default mode
+		}
+	}
+	if p.Has("effort") {
+		o.effort = p.String("effort")
+	}
+	if p.Has("profile") {
+		o.profile, o.profileSet = strings.TrimSpace(p.String("profile")), true
+	}
+	o.settings = p.String("settings")
+	o.managed = strings.TrimSpace(p.String("managed-settings"))
+	if o.managed != "" {
+		var m map[string]json.RawMessage
+		if json.Unmarshal([]byte(o.managed), &m) != nil || m == nil {
+			return nil, usagef("Error: Invalid JSON provided to --managed-settings")
+		}
+	}
+	if p.Has("setting-sources") {
+		o.sources, o.sourcesSet = p.String("setting-sources"), true
+	}
+	if err := o.launchFlags.read(p); err != nil {
+		return nil, err
+	}
+	if o.planRequired && o.permMode == "" && !o.skipPerms {
+		// Plan mode is required before implementation: start in it.
+		o.permMode = "plan"
 	}
 	if o.print && o.role == "observer" {
-		return nil, fmt.Errorf("--role observer cannot send a prompt (-p)")
+		return nil, usagef("Error: --role observer cannot send a prompt (--print)")
 	}
 	return o, nil
+}
+
+// versionLine is `sxh --version`: Claude Code's shape, `2.1.337 (Claude
+// Code)`, with sxh's name.
+func versionLine() string { return version.String() + " (sxh)" }
+
+// helpWidth is the width help is wrapped to: the terminal's when out is
+// one, else commander's 80.
+func helpWidth(out io.Writer) int {
+	if f, ok := out.(*os.File); ok && isatty.IsTerminal(f.Fd()) {
+		if ws, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ); err == nil && ws.Col > 0 {
+			return int(ws.Col)
+		}
+	}
+	return cmdline.HelpWidth
 }
 
 func main() {
 	os.Exit(dispatch(os.Args[1:]))
 }
 
+// run starts the terminal UI (or the headless run) for the arguments of
+// `sxh [options] [prompt]`.
 func run(args []string) int {
-	o, err := parseFlags(args, os.Stderr)
-	if errors.Is(err, flag.ErrHelp) {
-		return exitOK
+	o, err := parseFlags(args, os.Stdout)
+	if code, done := parseOutcome(err); done {
+		return code
 	}
-	if err != nil {
-		return 2
+	return launch(o)
+}
+
+// parseOutcome maps a parse result to the exit status: help and the
+// version exit 0, a wrong command line prints its message and exits 1
+// (commander's status, which Claude Code keeps).
+func parseOutcome(err error) (code int, done bool) {
+	switch {
+	case err == nil:
+		return 0, false
+	case errors.Is(err, errHelp), errors.Is(err, errVersion):
+		return exitOK, true
 	}
-	if o.version {
-		fmt.Println("sxh " + version.String())
-		return exitOK
+	fmt.Fprintln(os.Stderr, err.Error())
+	return exitError, true
+}
+
+// launch runs sxh with parsed options.
+func launch(o *options) int {
+	if refuseNoService(o.parsed, os.Stderr) {
+		return exitError
+	}
+	if code, done := o.launchFlags.before(o); done {
+		return code
 	}
 	if wantsBypass(o) && rootOutsideSandbox() {
 		// Claude Code 2.1.337 refuses the same way (its message).
@@ -191,12 +242,12 @@ func run(args []string) int {
 		return exitError
 	}
 	cfgDir := sxhConfigDir()
-	tc, err := loadTUIConfig(filepath.Join(cfgDir, "tui.json"))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh: warning: ignoring tui.json:", err)
-	}
-	if o.socket == "" {
-		o.socket = expandHome(tc.Socket)
+	// Preferences come from the settings files, through the daemon
+	// (config.go); a tui.json left from sxh up to 0.1.28 is not read.
+	userHome, _ := os.UserHomeDir()
+	formerNotes := formerFileNotes(cfgDir, userHome)
+	for _, n := range formerNotes {
+		fmt.Fprintln(os.Stderr, "sxh: warning: "+n)
 	}
 	// The file sxh reads paths from is the file an autostarted daemon gets.
 	o.config = config.ResolvePath(o.config)
@@ -216,7 +267,7 @@ func run(args []string) int {
 	defer cancel()
 
 	clientID := clientIdentity()
-	autostart := tc.Autostart == nil || *tc.Autostart
+	autostart := autostartPref(cfgDir)
 	start := daemonlink.AutostartOptions{
 		Socket: socket, DataDir: dataDir, ConfigPath: o.config, ClientID: clientID,
 		Disabled: o.noAutostart || !autostart,
@@ -251,6 +302,13 @@ func run(args []string) int {
 		return exitError
 	}
 
+	store := prefStore(link, workspace)
+	pv, perr := store.Load(ctx)
+	if perr != nil && caps.Gate(daemonlink.GateSettings) {
+		fmt.Fprintln(os.Stderr, "sxh: warning: preferences not read:", perr)
+	}
+	tc := configFrom(pv, os.Getenv)
+
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)
 	if !o.linear && tc.ScreenReader {
@@ -268,6 +326,17 @@ func run(args []string) int {
 		}
 	}
 
+	if why := app.AgentViewOff(pv, os.Getenv); why != "" && (o.background || o.hub) {
+		what := "--bg"
+		if o.hub {
+			what = "`sxh agents`"
+		}
+		fmt.Fprintln(os.Stderr, "sxh: "+what+" "+why)
+		return exitError
+	}
+	if o.background {
+		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
+	}
 	if o.print {
 		return headless(ctx, link, caps, o, workspace)
 	}
@@ -280,10 +349,15 @@ func run(args []string) int {
 	// session sits behind it (below); with -c or a prompt the latest
 	// session of the workspace (or a new one), with -w a new worktree
 	// session.
-	hubStart := len(o.args) > 0 && o.args[0] == "agents"
-	if hubStart {
-		o.args = o.args[1:]
+	if o.fromPR.set {
+		id, err := fromPR(ctx, link, workspace, o.fromPR.val, isatty.IsTerminal(os.Stdin.Fd()), os.Stdin, os.Stderr)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return exitError
+		}
+		o.resume = optValue{set: true, val: id}
 	}
+	hubStart := o.hub
 	// Plain `sxh agents` has no session of its own, as Claude Code's
 	// agents view (HUB-27): a new session holds the hub, marked so that
 	// no hub lists it, and it is deleted at exit when nothing ran in it.
@@ -296,7 +370,7 @@ func run(args []string) int {
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.
-	sel.untrustedOK = !stdoutTTY
+	sel.untrustedOK = !stdoutTTY || o.ignoreTrust
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
 			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
@@ -336,7 +410,7 @@ func run(args []string) int {
 		case ans == app.BypassCancelled:
 			return exitOK
 		}
-		if err := cfgdlg.Set(filepath.Join(cfgDir, "tui.json"), "skipDangerousModePermissionPrompt", true); err != nil {
+		if _, err := store.Set(ctx, prefs.SkipDangerous, true); err != nil {
 			fmt.Fprintln(os.Stderr, "sxh: warning: the answer was not saved:", err)
 		}
 	}
@@ -362,11 +436,31 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
+	// The settings first: --managed-settings and --settings can
+	// restrict the model --model names.
+	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+		return code
+	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
-	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+	if o.initOnly {
+		return exitOK // --init-only: the Setup and SessionStart hooks ran
+	}
+	if msg := resumeOptionsError(o); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
+	}
+	if code, done := applyResumeAt(ctx, link, caps, sid, o, os.Stdout, os.Stderr); done || code != 0 {
 		return code
+	}
+	if len(o.args) == 0 && o.replyOnResume && (o.resume.set || o.cont) {
+		if p := replyPrompt(ctx, link, sid); p != "" {
+			o.args = []string{p}
+		}
+	}
+	if o.tmux {
+		return tmuxLaunch(ctx, link, sid, os.Stderr)
 	}
 
 	if tcaps.Linear {
@@ -390,6 +484,14 @@ func run(args []string) int {
 				app.SweepHubHolders(sctx, link, sid, time.Now())
 			}()
 		}
+	}
+
+	// With the session known, its own layers (flag settings, profile)
+	// take part in the preferences, and writes are authorized by it.
+	store.SetSession(sid)
+	if v, err := store.Load(ctx); err == nil {
+		pv = v
+		tc = configFrom(pv, os.Getenv)
 	}
 
 	themeName := o.theme
@@ -459,14 +561,15 @@ func run(args []string) int {
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile),
 		Workspace: workspace, Version: version.String(), Socket: socket,
-		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
+		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
-		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
-		ReloadTheme: loadTheme, Warnings: warnings,
-		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
+		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
+		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), deepLinkWarning(o)...), FormerFiles: formerNotes,
+		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:        strings.Join(o.args, " "),
+		Prefill:       o.prefill,
 		Notify:        tc.notify(),
 		BypassInCycle: o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions",
 	}, tea.WithContext(context.Background()))

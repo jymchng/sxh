@@ -91,7 +91,7 @@ func wakeupBody(_, result *state.Item, c RenderCtx) []string {
 	}
 	txt := "Scheduled " + m[1]
 	if at, err := time.Parse(time.RFC3339, strings.TrimSuffix(m[2], ".")); err == nil {
-		txt += " (next run " + anim.FormatClock(at.Local(), c.O.Clock24) + ")"
+		txt += " (next run " + anim.FormatClock(at, c.O.Clock) + ")"
 	}
 	return oneResultRow(txt, theme.Spec{}, c)
 }

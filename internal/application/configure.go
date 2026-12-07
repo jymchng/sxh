@@ -22,6 +22,31 @@ const (
 	ConfigModel          = "model"
 	ConfigEffort         = "effort"
 	ConfigSystemPrompt   = "system_prompt"
+	// ConfigSystemPromptReplace ("true") makes system_prompt replace the
+	// daemon's base instructions instead of preceding them (Claude
+	// Code's --system-prompt); ConfigAppendSystemPrompt is added at the
+	// end of the system prompt (--append-system-prompt). Feature
+	// "system_prompt_flags".
+	ConfigSystemPromptReplace = "system_prompt_replace"
+	ConfigAppendSystemPrompt  = "append_system_prompt"
+	// ConfigBetas is Claude Code's --betas: comma-separated Anthropic
+	// beta feature names sent in the anthropic-beta header of the
+	// session's requests to Anthropic providers. Feature "session_betas".
+	ConfigBetas = "betas"
+	// ConfigThinkingDisplay is Claude Code's --thinking-display:
+	// "summarized" or "omitted", how a provider returns thinking
+	// content. Feature "thinking_display".
+	ConfigThinkingDisplay = "thinking_display"
+	// ConfigSubagentAppendSystemPrompt is Claude Code's
+	// --append-subagent-system-prompt: text added at the end of the
+	// system prompt of every subagent below the session, at any depth.
+	// Feature "subagent_system_prompt".
+	ConfigSubagentAppendSystemPrompt = "subagent_append_system_prompt"
+	// ConfigExcludeDynamic ("true") moves the per-machine lines of the
+	// system prompt into the first user message (Claude Code's
+	// --exclude-dynamic-system-prompt-sections). Feature
+	// "exclude_dynamic_sections".
+	ConfigExcludeDynamic = "exclude_dynamic_sections"
 )
 
 // PermissionModeDefault is the only permission mode accepted without a
@@ -196,6 +221,59 @@ func (s *Services) registerCoreValidators() {
 		}
 		return nil
 	})
+	s.RegisterConfigValidator(ConfigAppendSystemPrompt, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > maxSystemPrompt {
+			return fmt.Errorf("append_system_prompt exceeds %d bytes", maxSystemPrompt)
+		}
+		return nil
+	})
+	s.RegisterConfigValidator(ConfigBetas, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > 4096 {
+			return fmt.Errorf("betas exceeds 4096 bytes")
+		}
+		for _, b := range splitList(c.Value) {
+			for _, r := range b {
+				if !(r == '-' || r == '_' || r == '.' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+					return fmt.Errorf("betas: %q is not a beta name", b)
+				}
+			}
+		}
+		return nil
+	})
+	s.RegisterConfigValidator(ConfigSubagentAppendSystemPrompt, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > maxSystemPrompt {
+			return fmt.Errorf("subagent_append_system_prompt exceeds %d bytes", maxSystemPrompt)
+		}
+		return nil
+	})
+	s.RegisterConfigValidator(ConfigExcludeDynamic, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`exclude_dynamic_sections must be "true" or "false"`)
+	})
+	s.RegisterConfigValidator(ConfigThinkingDisplay, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "summarized", "omitted":
+			return nil
+		}
+		return fmt.Errorf(`thinking_display must be "summarized" or "omitted"`)
+	})
+	s.RegisterConfigValidator(ConfigBackground, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`background must be "true" or "false"`)
+	})
+	s.RegisterConfigValidator(ConfigSystemPromptReplace, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`system_prompt_replace must be "true" or "false"`)
+	})
 }
 
 // SessionConfigure applies configuration changes to a session: every key
@@ -221,6 +299,7 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 	if err != nil {
 		return nil, err
 	}
+	changes = s.rewriteConfig(ctx, before, changes)
 	cmd := cmdConfigure{changes: changes, by: by}
 	cmd.caller, cmd.hasCaller = CallerFrom(ctx)
 	if _, err := s.askActor(ctx, sessionID, cmd); err != nil {
@@ -231,6 +310,39 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 		s.flagScopeChanged(ctx, before, after, by) // settings.changed (profiles.go)
 	}
 	return after, err
+}
+
+// ConfigRewriter completes the change set of a session.configure call
+// before it is validated: a model reference that names a provider
+// ("provider/model") becomes the two keys. It may add and change keys of
+// changes, a private copy.
+type ConfigRewriter func(ctx context.Context, sess *session.Session, changes map[string]string)
+
+// RegisterConfigRewriter adds a rewriter; they run in registration order.
+func (s *Services) RegisterConfigRewriter(r ConfigRewriter) {
+	if r == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.rewriters = append(s.ext.rewriters, r)
+}
+
+func (s *Services) rewriteConfig(ctx context.Context, sess *session.Session, changes map[string]string) map[string]string {
+	s.ext.mu.RLock()
+	rs := append([]ConfigRewriter(nil), s.ext.rewriters...)
+	s.ext.mu.RUnlock()
+	if len(rs) == 0 {
+		return changes
+	}
+	out := make(map[string]string, len(changes)+1)
+	for k, v := range changes {
+		out[k] = v
+	}
+	for _, r := range rs {
+		r(ctx, sess, out)
+	}
+	return out
 }
 
 // ConfigKeys lists the configuration keys accepted by session.configure
@@ -322,7 +434,7 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 			sess.Config[k] = v
 		}
 		changed[k] = v
-		if k == ConfigSettings {
+		if k == ConfigSettings || k == ConfigManagedSettings {
 			// The event is durable and readable by observers: variable
 			// names only (as shell.env_changed).
 			changed[k], _ = settings.RedactEnv(v)
@@ -340,4 +452,14 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 		return s.repos.Sessions.UpdateTx(ctx, tx, sess)
 	}, evm(event.SessionConfigChanged, map[string]any{"session_id": sess.ID, "changed": changed, "by": by}))
 	return nil, err
+}
+
+// splitList splits a comma- or space-separated list, dropping empty
+// entries.
+func splitList(v string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+		out = append(out, f)
+	}
+	return out
 }

@@ -1,0 +1,48 @@
+# Session keys of Claude Code's launch options
+
+Claude Code 2.1.337's launch options that change a session reach
+sxh-daemon as `session.configure` keys (docs/protocol.md, "session").
+The client checks the feature in `runtime.capabilities` first and
+answers with the option's name when the daemon lacks it. A subagent
+inherits each key from the nearest ancestor session that sets it,
+unless noted. Values are strings; `""` clears a key.
+
+| Key | Feature | Option | Value and effect |
+|---|---|---|---|
+| `betas` | `session_betas` | `--betas` | comma-separated beta names, sent as `anthropic-beta` to Anthropic providers |
+| `thinking_display` | `thinking_display` | `--thinking-display` | `summarized` or `omitted`: how the provider returns thinking content |
+| `ignore_persisted_trust` | `ignore_persisted_trust` | `--ignore-persisted-trust` | `"true"`: remembered permission decisions are not used |
+| `slash_commands` | `disable_slash_commands` | `--disable-slash-commands` | `"off"`: no skills or custom commands |
+| `plan_mode_required` | `plan_mode_flags` | `--plan-mode-required` | `"true"`: leaving plan mode is refused (-32001 `denied`, "plan mode is required before implementation: …") until a plan is approved |
+| `plan_mode_instructions` | `plan_mode_flags` | `--plan-mode-instructions` | the workflow lines of the plan-mode section (the preamble and the `ExitPlanMode` footer stay) |
+| `subagent_append_system_prompt` | `subagent_system_prompt` | `--append-subagent-system-prompt[-file]` | appended to the system prompt of every subagent below the session (not to the session itself) |
+| `exclude_dynamic_sections` | `exclude_dynamic_sections` | `--exclude-dynamic-system-prompt-sections` | `"true"`: the per-user and per-machine sections — the workspace root, the instruction files (AGENTS.md, CLAUDE.md, the user's own) and the auto-memory section with its directories and index — leave the system prompt and open the first user message in one `<system-reminder>` block (sxh's system prompt has no environment or git-status section). No effect with `system_prompt_replace` |
+| `json_schema` | `structured_output` | `--json-schema` | a JSON Schema object: the session offers `StructuredOutput` (input schema = the schema); a response without a tool call before it succeeded gets "You MUST call the StructuredOutput tool to complete this request. Call this tool now." (at most 5 times). The validated input is the tool result's data `structured_output` |
+| `agents` | `session_agents` | `--agents` | a JSON object `{name: {description, prompt, tools?, disallowedTools?, model?, …}}`: agent definitions over the file agents (source `flagSettings`) |
+| `plugin_dirs`, `plugin_dirs_no_mcp` | `session_plugins` | `--plugin-dir`, `--plugin-dir-no-mcp`, `--plugin-url` | newline-separated plugin directories (a folder of plugins loads each child) loaded for this session only (scope `session`); `_no_mcp` skips their MCP servers |
+| `permission_prompt_tool` | `permission_prompt_tool` | `--permission-prompt-tool` | `mcp__<server>__<tool>`: each permission request of the session, after the hooks, is sent to that tool as `{tool_name, input, tool_use_id}`; a text result `{"behavior":"allow"}` approves (decider `tool:<name>`), `{"behavior":"deny","message":…}` denies; an `updatedInput` object in an allow answer is the input the call runs with (as `permission.approve {updated_input}`) |
+| `mcp_channels` | `session_channels` | `--channels`, `--dangerously-load-development-channels` | newline- or comma-separated `server:<name>` (or a bare name) and `plugin:<name>[@<marketplace>]`: the session receives those servers' `notifications/claude/channel` messages, besides the daemon-wide `mcp.channels` |
+| `system_prompt_snapshot` | `system_prompt_snapshot` | `--system-prompt-snapshot` | `"on"`: the first rendered system prompt is kept in `<data_dir>/system-prompts/<session>.txt` and reused until the session compacts or its history reloads; `"off"` (default) renders it on every request |
+| `project_config_root` | `project_config_flags` | `--project-config-root` | a directory: the project settings, agents, skills and instructions come from it instead of the workspace |
+| `instruction_dirs` | `project_config_flags` | `--instruction-dirs` | a JSON array of directories whose instruction files are read as well |
+| `brief` | `brief_mode` | `--brief` | `"true"`: the `SendUserMessage` tool (`{message, status?}`; the result's data `message`) and the brief-mode section of the system prompt |
+| `advisor_model` | `advisor` | `--advisor` | a model reference: the `Advisor` tool (`{question?}`) sends the transcript to that model; its usage is `usage.recorded` with `purpose: "advisor"` |
+| `cli_permission_rules` | `cli_permission_rules` | `--allowedTools`, `--disallowedTools`, `--restricted` | `{"allow": [rules], "deny": [rules]}` in Claude Code's rule syntax: Claude Code's command-line rule source, listed with scope `cli` (`permission.rules.list`). Under `allowManagedPermissionRulesOnly` its deny rules stay in effect and its allow rules do not, while every rule of `--settings` (scope `flag`) is ignored like any settings file's. Approver role. A daemon without the feature gets the rules in the flag settings |
+| `managed_settings` | `settings` area | `--managed-settings` | a JSON object: a policy layer over the session's settings |
+| `mcp_non_interactive` | MCP area | `-p` | `"true"`: MCP servers that would ask are not started interactively |
+
+## Setup hooks (feature `setup_hooks`)
+
+`hooks.run_setup {session_id, trigger, session_start?}` → `{context?,
+blocked?, reason?}` runs the `Setup` hooks of the session's settings
+(Claude Code's `--init`, `--init-only`, `--maintenance`). `trigger` is
+`init` or `maintenance` and is the hooks' matcher subject (field
+`trigger` of the hook input). Additional context the hooks return is
+added to the session's next turn. Controller role.
+
+## Pull-request links (feature `session_pr_links`)
+
+When a `Bash` call of a session prints the URL of a pull request that
+`gh pr create` opened, the session's metadata gets `pr_url`,
+`pr_number` and `pr_repository` (`owner/name`). `sxh --from-pr <n|url>`
+resumes the newest session with that pull request.

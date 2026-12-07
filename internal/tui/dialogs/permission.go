@@ -474,11 +474,11 @@ func (p *Permission) Sync(env Env, ch state.Change) tea.Cmd {
 	if a.Pending() {
 		return nil
 	}
-	return Close(p.id, decidedToast(a, p.o.ClientID))
+	return Close(p.id, decidedToast(a, p.o.ClientID, env.Clock))
 }
 
 // decidedToast describes a decision made elsewhere ("" for our own).
-func decidedToast(a *state.Approval, self string) string {
+func decidedToast(a *state.Approval, self string, clock anim.TimeFormat) string {
 	switch {
 	case a.State == state.ApprovalExpired:
 		return "Approval expired"
@@ -495,7 +495,7 @@ func decidedToast(a *state.Approval, self string) string {
 		}
 		t := fmt.Sprintf("%s by %s", verb, term.Sanitize(a.ResolvedBy, term.Inline))
 		if a.ResolvedAt != nil {
-			t += " at " + anim.FormatClock(a.ResolvedAt.Local(), false)
+			t += " at " + anim.FormatClock(*a.ResolvedAt, clock)
 		}
 		return t
 	}

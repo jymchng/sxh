@@ -15,6 +15,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 |---|---|
 | `permission_modes` | `permission_mode` is enforced for every tool call; `runtime.capabilities.permission_modes` lists the accepted modes. |
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
+| `approval_updated_input` | `permission.approve` accepts `updated_input` (a JSON object): the approved call runs with that input instead of the model's (Claude Code's `updatedInput`), in the spelling of the tool the model called; the tool's own validation runs on it again. `applied.updated_input` records it. Any other value is -32602. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
 | `auto_mode` | The `auto` permission mode exists ([Auto mode](#auto-mode)): `session.create` takes `interactive`, `permission.rules.list` returns `auto_mode`, tool results carry `auto_mode`, `permission.blocked` has the source `classifier`, and a plan may be approved with `next_mode: "auto"`. |
@@ -27,6 +28,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `tool_read` | `Read` is Claude Code's Read: `cat -n` numbered lines (`N\t<line>`), `offset`/`limit`, 256 KiB and 25000-token limits with its texts, `allow_large`, empty-file and offset-past-end reminders, images (as image blocks), PDFs (`pages`), notebooks (cells with outputs) ([read-glob-notebook](../cc-parity/read-glob-notebook.md)). |
 | `tool_glob` | `Glob` is Claude Code's Glob: matches sorted by modification time, at most 100 with its truncation note, `No files found`, an absolute pattern searches below its folder. |
 | `tool_notebook_edit` | `NotebookEdit` (Claude Code's NotebookEdit: `replace`, `insert`, `delete` one cell) exists; like `Edit` it needs a prior `Read` of the notebook, unchanged since. `Edit` refuses a `.ipynb` file. |
+| `permission_settings_policy` | The daemon applies `permissions.blockWritesOutsideWorkingDirectories`, `permissions.denyInsteadOfPrompting` and `allowManagedPermissionRulesOnly` ([Settings that tighten the policy](#settings-that-tighten-the-policy)): `permission.rules.list` rules carry `not_in_effect`, and `permission.blocked` carries `deny_instead_of_prompting`. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 | `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
 
@@ -198,6 +200,81 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   ending in ` *` also matches the bare command (`npm test *` matches `npm
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
+
+### Settings that tighten the policy
+
+Three keys of the [settings files](../config.md) tighten the evaluation
+above as in Claude Code 2.1.337.
+
+**`permissions.blockWritesOutsideWorkingDirectories`** (any settings
+file; `true` in any of them wins). The file tools that write (`Write`,
+`Edit` and `NotebookEdit`) refuse, in every mode and whatever the allow rules and
+grants, right after the deny rules (verdict source `settings`):
+
+- a write outside the working directories, or through a link that leads
+  outside them: `<path> is outside <working directories>; the
+  permissions.blockWritesOutsideWorkingDirectories setting blocks writes
+  outside the working directories. Ask the user to add the directory with
+  /add-dir, or to remove that setting.` (`<path> resolves through a
+  symlink to <target>, which is outside …` for a link). The files sxh
+  keeps for the session are not refused: its plan file
+  (`~/.sxh/plans/<session>.md`), its background job folder
+  (`~/.sxh/jobs/<short id>`) and the project's auto-memory folder
+  (`~/.sxh/projects/<project>/memory`); a write there is decided as
+  without the setting. sxh has no scratchpad folder;
+- a write to a settings file, inside the working directories too, since
+  a settings file can lift the block: `.sxh/settings.json`,
+  `.sxh/settings.local.json`, `.claude/settings.json` and
+  `.claude/settings.local.json` in any folder, the user and managed files
+  of sxh and Claude Code, any `.json` file of a managed
+  `managed-settings.d` folder (every `.json` file while that folder
+  cannot be resolved), and those folders themselves: `<path>: Writes to
+  Claude Code settings files are blocked while
+  permissions.blockWritesOutsideWorkingDirectories is on, because a
+  settings file can lift that block. While a managed settings folder
+  cannot be resolved, any .json file counts as one.`
+
+Shell commands, MCP tools and hooks are not limited.
+`EnterWorktree` and `ExitWorktree` are not offered to the model. Once a
+session saw the setting on, the block stays on for it and its subagents
+until the daemon stops: removing the setting during the session does not
+lift it.
+
+**`permissions.denyInsteadOfPrompting`** (user settings, `--settings`
+and managed settings; project and local settings are ignored; `true` in
+any of them wins). Nobody is waited for. Deny and allow rules, grants,
+the permission mode and the auto mode classifier decide first; a call
+that would then prompt goes to the `PermissionRequest` hooks, which may
+still allow or deny it; otherwise it is denied at once, no approval is
+created, a `permission.blocked` event with `deny_instead_of_prompting:
+true` records it, and the model is told, the turn carrying on:
+`Permission for this tool use was denied. It requires approval, and this
+session has no approval surface — nobody can answer a permission prompt
+here — so it was denied automatically. The action was NOT performed; do
+not claim it succeeded, and do not retry it: this action, and anything
+else that requires approval, will be denied the same way for the rest of
+this session. Tell the user what was blocked and why you needed it, then
+continue with the parts of the task that do not require approval. What
+required approval: <the prompt's reason>`. After 20 such refusals in a
+row in a session (no call went through in between) the turn is
+cancelled. `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`
+are not offered to the model, and an MCP server's request for input
+(elicitation) is cancelled. Subagents inherit the setting.
+
+**`allowManagedPermissionRulesOnly`** (managed settings only). Only the
+managed settings add allow rules. The rules of every other settings file
+(user, project, local, a profile, the daemon's `--settings`) are ignored,
+deny and ask rules included, except that the session's `--settings`
+(the flag scope, where `sxh --disallowedTools` writes) keeps its deny and
+ask rules, as Claude Code keeps `--disallowedTools`; its allow rules,
+`--allowedTools` among them, are ignored. Session and workspace grants
+and the daemon configuration's rules keep their deny and ask rules; their
+allow rules are ignored, as Claude Code ignores every permission update
+whose destination is not the managed settings. Prompts offer only `once`
+in `grant_options` and no `then_modes`. Ignored rules stay in
+`permission.rules.list` with `not_in_effect: true`. sxh does not
+pre-approve tools from a skill's or command's `allowed-tools`, so there is
+nothing more to withhold.
 
 ### Paths outside the working directories
 
@@ -455,6 +532,9 @@ With the feature `auto_mode` the result also has `auto_mode`
 `auto_off: true` while the session is in auto mode and the rule is one
 auto mode ignores (an allow rule that would let arbitrary code past the
 classifier); clients leave such rules out of their allow list.
+With `permission_settings_policy` a rule has `not_in_effect: true` when
+managed settings set `allowManagedPermissionRulesOnly` and the rule is one
+it ignores ([Settings that tighten the policy](#settings-that-tighten-the-policy)).
 Errors: `-32602` without `session_id`; `-32001` unknown session.
 
 ### `permission.rules.add`

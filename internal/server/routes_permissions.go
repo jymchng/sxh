@@ -40,6 +40,11 @@ const (
 	// permissions.blockReadsOutsideWorkingDirectories setting, and
 	// auto_block on approvals the daemon blocks at their deadline.
 	FeatureOutsideReadsChoice = "permission_outside_reads_choice"
+	// FeatureSettingsPolicy: the daemon applies
+	// permissions.blockWritesOutsideWorkingDirectories,
+	// permissions.denyInsteadOfPrompting and
+	// allowManagedPermissionRulesOnly; rules carry not_in_effect.
+	FeatureSettingsPolicy = "permission_settings_policy"
 	// FeatureToolPathsOutside: the file tools take any path; one outside
 	// the working directories is decided by the permission policy
 	// (verdict source "working_dirs") instead of refused.
@@ -62,7 +67,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureOutsideReadsChoice, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureOutsideReadsChoice, FeatureSettingsPolicy, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -116,11 +121,22 @@ func permissionRoutes(s *Server) []RouteSpec {
 				Scope      string        `json:"scope"`
 				Rule       *dto.RuleSpec `json:"rule"`
 				ThenMode   string        `json:"then_mode"`
+				// UpdatedInput replaces the call's input (feature
+				// approval_updated_input).
+				UpdatedInput json.RawMessage `json:"updated_input"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
 			}
-			d := application.ApprovalDecision{Approved: true, Note: p.Note, Scope: p.Scope, ThenMode: p.ThenMode}
+			if len(p.UpdatedInput) > 0 && string(p.UpdatedInput) != "null" {
+				var obj map[string]json.RawMessage
+				if json.Unmarshal(p.UpdatedInput, &obj) != nil || obj == nil {
+					return nil, jsonrpc.InvalidParams("updated_input must be a JSON object")
+				}
+			} else {
+				p.UpdatedInput = nil
+			}
+			d := application.ApprovalDecision{Approved: true, Note: p.Note, Scope: p.Scope, ThenMode: p.ThenMode, UpdatedInput: p.UpdatedInput}
 			if p.Rule != nil {
 				d.Rule = &permissions.RuleSpec{ToolPattern: p.Rule.ToolPattern, ResourcePattern: p.Rule.ResourcePattern}
 			}
@@ -360,12 +376,13 @@ func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
 		if g, ok := v.Grants[r.ID]; ok {
 			d := grantRuleDTO(g)
 			d.AutoOff = autoOff
+			d.NotInEffect = r.NotInEffect
 			out.Rules = append(out.Rules, d)
 			continue
 		}
 		out.Rules = append(out.Rules, dto.Rule{
-			AutoOff: autoOff,
-			ID:      r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
+			AutoOff: autoOff, NotInEffect: r.NotInEffect,
+			ID: r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
 			Effect: string(r.Effect), ToolEffects: r.ToolEffects,
 			Rule: r.Text, Scope: r.Scope, File: r.File, Match: r.Match,
 		})

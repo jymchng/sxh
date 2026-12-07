@@ -1,0 +1,103 @@
+package permissions
+
+import (
+	"context"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// permissions.denyInsteadOfPrompting (user, --settings or managed
+// settings; true in any of them wins), as in Claude Code 2.1.337.
+//
+// Nobody is waited for: a call that would raise a permission prompt is
+// denied at once, the model is told with tools.NoPromptMessage, and the
+// turn carries on. Deny and allow rules, grants, the permission mode and
+// auto mode's classifier decide first, as without the setting; then the
+// PermissionRequest hooks are asked (PromptHooksFunc) and may still
+// allow or deny the call. The setting only ever denies. Subagents and
+// teammates inherit it (their settings are their parent's).
+//
+// After MaxRefusedStreak such refusals in a row in a session (no call
+// went through in between), the turn is stopped (StopTurnFunc), as
+// Claude Code ends the turn then.
+//
+// The AskUserQuestion tool and plan mode's tools (EnterPlanMode,
+// ExitPlanMode) are not offered to the model while the setting is on
+// (internal/application).
+
+// MaxRefusedStreak is Claude Code's limit: so many calls in a row refused
+// under the setting end the turn.
+const MaxRefusedStreak = MaxTotalDenials
+
+// PromptHooksFunc runs the PermissionRequest hooks for a call that would
+// prompt. decided reports whether a hook answered; approved and reason
+// are its answer.
+type PromptHooksFunc func(ctx context.Context, req tools.CheckRequest) (decided, approved bool, reason string)
+
+// SetPromptHooks installs the PermissionRequest hooks runner.
+func (s *Service) SetPromptHooks(f PromptHooksFunc) { s.promptHooks = f }
+
+// StopTurnFunc stops a session's turn (the refused streak reached its
+// limit). It must not block on the calling turn.
+type StopTurnFunc func(sessionID, turnID string)
+
+// SetStopTurn installs the turn stopper.
+func (s *Service) SetStopTurn(f StopTurnFunc) { s.stopTurn = f }
+
+// refuseWithoutPrompt answers a call that would prompt while the setting
+// is on: a PermissionRequest hook's answer, else a denial.
+func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckRequest, q Query, v Verdict) (bool, string) {
+	if s.promptHooks != nil && q.Tool != EnterPlanModeTool {
+		if decided, approved, reason := s.promptHooks(ctx, req); decided {
+			if approved {
+				s.callWentThrough(req.SessionID)
+				return true, reason
+			}
+			bv := v
+			bv.Effect, bv.Reason = Deny, reason
+			s.recordBlocked(ctx, req, q, bv)
+			return false, reason
+		}
+	}
+	bv := v
+	bv.Effect = Deny
+	s.recordBlockedWith(ctx, req, q, bv, map[string]any{"deny_instead_of_prompting": true})
+	if s.refusedInARow(req.SessionID) >= MaxRefusedStreak && s.stopTurn != nil && req.TurnID != "" {
+		s.stopTurn(req.SessionID, req.TurnID)
+	}
+	return false, tools.NoPromptMessage(askMessage(q, v))
+}
+
+// askMessage is what the prompt would have asked: the verdict's reason,
+// or, where that only names the rule or default that asks, Claude Code's
+// generic question.
+func askMessage(q Query, v Verdict) string {
+	if v.Reason == "" || v.Reason == "default policy" || strings.HasPrefix(v.Reason, "matched ") {
+		return "sxh requested permissions to use " + q.Tool + ", but you haven't granted it yet."
+	}
+	return v.Reason
+}
+
+// refusedInARow counts a refusal and returns the session's streak; the
+// streak starts again after it reached the limit.
+func (s *Service) refusedInARow(sessionID string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.refused == nil {
+		s.refused = map[string]int{}
+	}
+	s.refused[sessionID]++
+	n := s.refused[sessionID]
+	if n >= MaxRefusedStreak {
+		delete(s.refused, sessionID)
+	}
+	return n
+}
+
+// callWentThrough ends a session's run of refusals.
+func (s *Service) callWentThrough(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.refused, sessionID)
+}

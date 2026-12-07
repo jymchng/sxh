@@ -122,6 +122,10 @@ type SkillInfo struct {
 	// EstimatedTokens approximates the cost of loading the body
 	// (bytes/4).
 	EstimatedTokens int `json:"estimated_tokens"`
+	// Override is the session's skillOverrides value for the skill
+	// ("name-only", "user-invocable-only" or "off"; absent when none
+	// applies). ModelInvocable and UserInvocable already reflect it.
+	Override string `json:"override,omitempty"`
 }
 
 // SkillsListResult is the result of skills.list.

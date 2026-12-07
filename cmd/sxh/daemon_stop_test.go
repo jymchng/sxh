@@ -49,12 +49,12 @@ func TestDaemonStopStopsTheConfiguredDaemonOnly(t *testing.T) {
 	}
 	start := func(name string) *daemon {
 		d := &daemon{cfg: filepath.Join(dir, name+".json"), sock: filepath.Join(dir, name+".sock"), done: make(chan error, 1)}
-		body := fmt.Sprintf(`{"socket":{"path":%q},"database":{"path":%q},"http":{"enabled":false},"log":{"level":"error"}}`,
+		body := fmt.Sprintf(`{"daemon":{"socket":{"path":%q},"database":{"path":%q},"http":{"enabled":false},"log":{"level":"error"}}}`,
 			d.sock, filepath.Join(dir, name, "sxh.db"))
 		if err := os.WriteFile(d.cfg, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		d.cmd = exec.Command(filepath.Join(bin, "sxh-daemon"), "-config", d.cfg)
+		d.cmd = exec.Command(filepath.Join(bin, "sxh-daemon"), "-settings", d.cfg)
 		d.cmd.Env = env
 		var stderr bytes.Buffer
 		d.cmd.Stderr = &stderr
@@ -113,7 +113,7 @@ func TestDaemonStopStopsTheConfiguredDaemonOnly(t *testing.T) {
 		t.Fatal("a daemon wrote the shared <data_dir>/sxh.pid")
 	}
 	// Flags before the subcommand.
-	if out := sxh("--config", a.cfg, "daemon", "stop"); !strings.Contains(out, fmt.Sprintf("stopped, pid %d", a.cmd.Process.Pid)) {
+	if out := sxh("--daemon-settings", a.cfg, "daemon", "stop"); !strings.Contains(out, fmt.Sprintf("stopped, pid %d", a.cmd.Process.Pid)) {
 		t.Fatalf("stop a: %s", out)
 	}
 	if !stopped(a) {
@@ -135,7 +135,7 @@ func TestDaemonStopStopsTheConfiguredDaemonOnly(t *testing.T) {
 	// stop returns once the process is gone (it held the database lock
 	// after closing its socket), so a start right after succeeds.
 	again := start("b")
-	if out := sxh("daemon", "stop", "-config", again.cfg); !strings.Contains(out, "stopped, pid") {
+	if out := sxh("daemon", "stop", "-settings", again.cfg); !strings.Contains(out, "stopped, pid") {
 		t.Fatalf("stop b again: %s", out)
 	}
 	if again2 := start("b"); !alive(again2) {

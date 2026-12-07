@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
@@ -27,12 +28,25 @@ func BuildCatalog(cfg *config.Config, hc *http.Client) *providers.Catalog {
 		for _, mc := range pc.Models {
 			spec.Models = append(spec.Models, modelInfo(name, pc.Type, mc))
 		}
+		if len(pc.AllowedModels) > 0 {
+			patterns := append([]string(nil), pc.AllowedModels...)
+			spec.Allowed = func(id string) bool { return config.MatchModelPatterns(patterns, id) }
+		}
 		if pc.DiscoverModels {
 			spec.Discoverer = discoverer(pc, hc)
+			if spec.Discoverer != nil && cfg.DataDir != "" {
+				spec.Discoverer.CachePath = ModelCachePath(cfg.DataDir, name)
+			}
 		}
 		specs = append(specs, spec)
 	}
 	return providers.NewCatalog(cfg.Providers.Default, specs...)
+}
+
+// ModelCachePath is the file a provider's discovered model listing is
+// kept in: <data_dir>/cache/models/<provider>.json.
+func ModelCachePath(dataDir, provider string) string {
+	return filepath.Join(dataDir, "cache", "models", provider+".json")
 }
 
 // modelInfo resolves one configured entry: stated capabilities win over
@@ -100,10 +114,16 @@ func pricing(typ string, p *config.ModelPricing) *providers.Pricing {
 // discoverer builds the /v1/models client of an openai or anthropic
 // provider (nil for other types).
 func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer {
-	d := &providers.Discoverer{Client: hc, Timeout: pc.DiscoveryTimeout.D()}
+	d := &providers.Discoverer{Client: hc, Timeout: pc.DiscoveryTimeout.D(), TTL: pc.DiscoveryTTL.D()}
 	d.URL, d.Header = discoveryRequest(pc, nil)
 	if d.URL == "" {
 		return nil
+	}
+	if pc.APIKeyHelper != "" && pc.APIKeyFrom(nil) == "" {
+		// The helper's key is asked for at each fetch (it expires).
+		d.Request = func(ctx context.Context) (string, http.Header) {
+			return discoveryRequestKey(pc, nil, helperKey(ctx, pc))
+		}
 	}
 	if hc == nil {
 		// A session's settings "env" can change the key, headers and
@@ -117,6 +137,17 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 // lookup (nil = the process environment); "" for other types.
 func discoveryRequest(pc config.ProviderConfig, lookup netx.Lookup) (string, http.Header) {
 	key := pc.APIKeyFrom(lookup)
+	return discoveryRequestKey(pc, lookup, key)
+}
+
+// helperKey is the key of the provider's apiKeyHelper ("" when it fails:
+// the listing request then fails and says so).
+func helperKey(ctx context.Context, pc config.ProviderConfig) string {
+	key, _ := pc.HelperKey(ctx, false)
+	return key
+}
+
+func discoveryRequestKey(pc config.ProviderConfig, lookup netx.Lookup, key string) (string, http.Header) {
 	h := http.Header{}
 	base := strings.TrimSuffix(pc.BaseURLFrom(lookup), "/")
 	var url string

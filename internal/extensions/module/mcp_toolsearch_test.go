@@ -113,3 +113,27 @@ func TestSearchToolsClaudeCodeNames(t *testing.T) {
 		t.Fatalf("webfetch = %v", names(m))
 	}
 }
+
+// TestMCPSelectionAutoApproval (CONF-115): which sessions use pending
+// .mcp.json servers without asking, as Claude Code decides it.
+func TestMCPSelectionAutoApproval(t *testing.T) {
+	cases := []struct {
+		cfg  map[string]string
+		skip bool
+		want bool
+	}{
+		{map[string]string{}, true, false},
+		{map[string]string{ConfigMCPNonInteractive: "true"}, false, true},
+		{map[string]string{ConfigMCPNonInteractive: "true", "setting_sources": "user"}, false, false},
+		{map[string]string{ConfigMCPNonInteractive: "true", "setting_sources": "user, project"}, false, true},
+		{map[string]string{"permission_mode": "bypassPermissions"}, false, false},
+		{map[string]string{"permission_mode": "bypassPermissions"}, true, true},
+		{map[string]string{"permission_mode": "bypassPermissions", "setting_sources": "none"}, true, false},
+	}
+	for _, c := range cases {
+		sel, _ := selOf(c.cfg)
+		if got := sel.autoApprove(c.skip); got != c.want {
+			t.Errorf("%v skip=%v: %v, want %v", c.cfg, c.skip, got, c.want)
+		}
+	}
+}

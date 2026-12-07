@@ -69,17 +69,20 @@ type RuleContext struct {
 // toolAliases maps the rule names that stand for other tools than the
 // one of the same name (tools are named as in Claude Code 2.1.337):
 // Read rules also govern Glob and Grep, and the older Claude Code names
-// (Task, KillShell, KillBash, ListPeers, MultiEdit) stand for today's
+// (Task, KillShell, KillBash, ListPeers, MultiEdit, Brief, ProposeGoal)
+// stand for today's
 // tools. Any other name stands for the tool of that name; a name no tool
 // has (git_commit, an sxh name of 0.1.34 such as execute_shell) matches
 // nothing.
 var toolAliases = map[string][]string{
-	"Read":      {"Read", "Glob", "Grep"},
-	"MultiEdit": {"Edit"},
-	"Task":      {"Agent"},
-	"KillShell": {"TaskStop"},
-	"KillBash":  {"TaskStop"},
-	"ListPeers": {"ListAgents"},
+	"Read":        {"Read", "Glob", "Grep"},
+	"MultiEdit":   {"Edit"},
+	"Task":        {"Agent"},
+	"KillShell":   {"TaskStop"},
+	"KillBash":    {"TaskStop"},
+	"ListPeers":   {"ListAgents"},
+	"Brief":       {"SendUserMessage"},
+	"ProposeGoal": {"SetGoal"},
 }
 
 // pathTools are the tools whose resource is a file path: a specifier on

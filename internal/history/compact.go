@@ -165,7 +165,10 @@ func (m *Module) runCompaction(ctx context.Context, run application.TurnRun) (st
 		FromSeq: from, ThroughSeq: through, TokensBefore: before, TokensEstimated: estimated,
 		Scope: run.Meta[metaScope], AnchorTurnID: run.Meta[metaAnchor], Instructions: run.Meta[metaInstructions],
 	}
-	item, err := m.summarizeAndCommit(ctx, run.SessionID, run.TurnID, 0, settings.Provider, settings.ProviderName, settings.Model, c, items)
+	if run.Meta[metaTrigger] == TriggerIdle {
+		c.Automatic, c.Trigger, c.Notice = true, TriggerIdle, IdleNotice
+	}
+	item, err := m.summarizeAndCommit(ctx, run.SessionID, run.TurnID, 0, settings.Provider, settings.ProviderName, settings.Model, c, items, nil)
 	if err != nil {
 		return "", err
 	}
@@ -175,7 +178,10 @@ func (m *Module) runCompaction(ctx context.Context, run application.TurnRun) (st
 // summarizeAndCommit runs the summary model call over items and commits
 // the compaction item, message.created, session.compacted and the call's
 // usage.recorded (purpose "compaction") in one transaction.
-func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID string, iteration int, prov providers.Provider, provName, model string, c Compaction, items []conversation.Item) (*conversation.Item, error) {
+//
+// pre, when not nil, is a background summary of exactly items: its text
+// and usage are used instead of a new summary call.
+func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID string, iteration int, prov providers.Provider, provName, model string, c Compaction, items []conversation.Item, pre *precomputed) (*conversation.Item, error) {
 	// PreCompact hooks (EXT-01) run before the summary call and may
 	// cancel the compaction; PostCompact hooks run once it is stored.
 	trigger := "manual"
@@ -185,23 +191,41 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	hooks := m.svc.CompactionHooks()
 	if hooks != nil {
 		if blocked, reason := hooks.RunPreCompact(ctx, sessionID, turnID, trigger, c.Instructions); blocked {
+			if pre != nil {
+				m.recordDropped(sessionID, pre)
+			}
 			return nil, fmt.Errorf("compaction blocked: %s", reason)
 		}
 	}
+	// A compaction changes what any other background summary covers.
+	m.dropPrecompute(sessionID)
 	start := time.Now()
-	sreq := SummaryRequest{
-		Provider: prov, Model: model, Messages: m.svc.HistoryMessages(items),
-		Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens,
-	}
-	if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
-		// The range opens the conversation: fork it, as Claude Code's
-		// /compact does, so the call reads the conversation's cache.
-		r := BuildForkSummaryRequest(sreq, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
-		sreq.Request = &r
-	}
-	summary, usage, err := Summarize(ctx, sreq)
-	if err != nil {
-		return nil, err
+	var (
+		summary string
+		usage   *providers.Usage
+		elapsed time.Duration
+	)
+	if pre != nil {
+		summary, usage, elapsed = pre.summary, pre.usage, pre.elapsed
+		c.Precomputed = true
+		provName, model = pre.provider, pre.model
+	} else {
+		sreq := SummaryRequest{
+			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(items),
+			Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens,
+		}
+		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
+			// The range opens the conversation: fork it, as Claude Code's
+			// /compact does, so the call reads the conversation's cache.
+			r := BuildForkSummaryRequest(sreq, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
+			sreq.Request = &r
+		}
+		var err error
+		summary, usage, err = Summarize(ctx, sreq)
+		if err != nil {
+			return nil, err
+		}
+		elapsed = time.Since(start)
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
 	c.TokensAfter = m.estimateAfter(ctx, sessionID, c)
@@ -218,6 +242,15 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	if c.AnchorTurnID != "" {
 		compacted["anchor_turn_id"] = c.AnchorTurnID
 	}
+	if c.Precomputed {
+		compacted["precomputed"] = true
+	}
+	if c.Trigger != "" {
+		compacted["trigger"] = c.Trigger
+	}
+	if c.Notice != "" {
+		compacted["notice"] = c.Notice
+	}
 	evs := []application.Event{
 		application.NewEvent(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type)}),
 		application.NewEvent(event.SessionCompacted, compacted),
@@ -227,7 +260,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 			"turn_id": turnID, "item_id": item.ID, "iteration": iteration, "provider": provName, "model": model,
 			"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
 			"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens, "cache_write_1h_tokens": usage.CacheWrite1hTokens,
-			"duration_ms": time.Since(start).Milliseconds(), "stop_reason": "", "purpose": "compaction",
+			"duration_ms": elapsed.Milliseconds(), "stop_reason": "", "purpose": "compaction",
 		}))
 	}
 	if _, err := m.svc.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
@@ -366,14 +399,18 @@ func (m *Module) ContextWindow(ctx context.Context, provider, model string) int6
 	return w
 }
 
-// autoCompact is the BeforeModelCall hook of automatic compaction.
+// autoCompact is the BeforeModelCall hook of automatic compaction. It
+// also starts the background summary (precompute.go) once the context
+// reaches the policy's ArmAt.
 func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	sess, err := m.svc.SessionGet(ctx, cs.SessionID)
-	if err != nil || !m.autoCompactEnabled(sess.Config) {
+	if err != nil {
 		return nil
 	}
-	window, _ := m.contextWindowFor(ctx, cs.ProviderName, cs.Request.Model)
-	ratio := m.ratioFor(sess.Config)
+	pol := m.policyFor(ctx, sess, cs.ProviderName, cs.Request.Model)
+	if !pol.Enabled {
+		return nil
+	}
 	est := requestEstimate(cs.Request)
 	current := est
 	m.mu.Lock()
@@ -385,36 +422,45 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 			current = v
 		}
 	}
-	if !ShouldCompact(current, window, ratio) || (done && last == cs.Iteration) {
+	if current < pol.Threshold || pol.Threshold <= 0 || (done && last == cs.Iteration) {
+		if pol.ArmAt > 0 && current >= pol.ArmAt && current < pol.Threshold {
+			m.armPrecompute(ctx, cs, current, calibrated)
+		}
 		return nil
 	}
 	// The system prompt and tool definitions alone crossing the threshold
 	// cannot be fixed by compacting the conversation.
-	if overhead := EstimateText(cs.Request.System) + EstimateTools(cs.Request.Tools); ShouldCompact(overhead, window, ratio) {
+	if overhead := EstimateText(cs.Request.System) + EstimateTools(cs.Request.Tools); overhead >= pol.Threshold {
 		m.svc.Logger().Debug("auto-compaction skipped: system prompt and tools exceed the threshold",
-			"session", cs.SessionID, "overhead", overhead, "threshold", Threshold(window, ratio))
+			"session", cs.SessionID, "overhead", overhead, "threshold", pol.Threshold)
 		return nil
 	}
 	m.mu.Lock()
 	m.autoAt[cs.TurnID] = cs.Iteration
 	m.mu.Unlock()
 
-	// Everything before the running turn; when that is empty, everything
-	// so far (the turn's completed tool rounds included).
-	from, through, items, err := m.autoRange(ctx, cs.SessionID, cs.TurnID)
-	if err != nil || !substantive(items) {
+	// A background summary written earlier covers its own range;
+	// otherwise everything before the running turn, or when that is
+	// empty, everything so far (the turn's completed tool rounds
+	// included).
+	pre := m.takePrecompute(ctx, cs.SessionID)
+	var from, through int64
+	var items []conversation.Item
+	if pre != nil {
+		from, through, items = pre.from, pre.through, pre.items
+	} else if from, through, items, err = m.autoRange(ctx, cs.SessionID, cs.TurnID); err != nil || !substantive(items) {
 		return nil
 	}
 	ev := m.svc.Events()
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
 		"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "started",
-		"tokens": current, "threshold": Threshold(window, ratio),
+		"tokens": current, "threshold": pol.Threshold,
 	})
 	c := Compaction{
 		FromSeq: from, ThroughSeq: through, TokensBefore: current, TokensEstimated: !calibrated,
 		Automatic: true, Scope: ScopeAll,
 	}
-	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, items); err != nil {
+	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, items, pre); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

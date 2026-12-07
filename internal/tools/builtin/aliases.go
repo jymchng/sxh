@@ -10,10 +10,12 @@ import (
 // (tools.Registry.RegisterAlias): they are not listed to the model, and
 // a call by one runs, is gated and is recorded as its tool.
 var claudeCodeAliases = map[string]tools.Alias{
-	"Task":      {Target: TaskToolName},
-	"KillShell": {Target: "TaskStop"},
-	"KillBash":  {Target: "TaskStop"},
-	"ListPeers": {Target: ListAgentsToolName},
+	"Task":        {Target: TaskToolName},
+	"KillShell":   {Target: "TaskStop"},
+	"KillBash":    {Target: "TaskStop"},
+	"ListPeers":   {Target: ListAgentsToolName},
+	"Brief":       {Target: "SendUserMessage"},
+	"ProposeGoal": {Target: ToolSetGoal},
 }
 
 // RegisterClaudeCodeAliases registers the legacy names of the tools the
