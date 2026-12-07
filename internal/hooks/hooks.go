@@ -47,6 +47,9 @@ const (
 	// may answer it (hookSpecificOutput.decision.behavior allow/deny, or
 	// exit 2 to deny).
 	PermissionRequest = "PermissionRequest"
+	// Setup runs on request (Claude Code's --init, --init-only and
+	// --maintenance; matcher: the trigger, "init" or "maintenance").
+	Setup = "Setup"
 )
 
 // MatcherSubject says what the matcher of an event is compared with
@@ -65,6 +68,7 @@ var MatcherSubject = map[string]string{
 	InstructionsLoaded: "load_reason",
 	ConfigChange:       "source",
 	PermissionRequest:  "tool_name",
+	Setup:              "trigger",
 }
 
 // DefaultTimeout bounds a hook without an explicit timeout.

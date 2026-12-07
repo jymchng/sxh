@@ -519,9 +519,15 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
 | `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
+| `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
+| `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
+| `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
+| `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |
+| `SXH_TMUX_TRUECOLOR` | `CLAUDE_CODE_TMUX_TRUECOLOR` | reads | keep 24-bit colour in sxh mcp output inside tmux or screen |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over the askUserQuestionTimeout setting |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
+| `SXH_SESSION_ID` | `CLAUDECODE` | counterpart | set for the commands a session runs; `sxh mcp add` reads either one to tell that it runs inside a session |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |

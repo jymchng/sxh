@@ -643,9 +643,10 @@ func (m *Module) channelEnabled(server string) bool {
 // channel) of a server listed in mcp.channels that declared the
 // capability, as automatic inputs of the workspace's sessions.
 func (m *Module) onMCPNotification(workspace, server, method string, params json.RawMessage) {
-	if method != mcp.MethodChannel || !m.channelEnabled(server) {
+	if method != mcp.MethodChannel {
 		return
 	}
+	daemonWide := m.channelEnabled(server)
 	st, ok := m.pool.State(workspace, server)
 	if !ok || !st.Server.HasChannel {
 		m.app.Logger().Warn("extensions: channel message from a server without the claude/channel capability dropped", "server", server)
@@ -659,7 +660,15 @@ func (m *Module) onMCPNotification(workspace, server, method string, params json
 		return
 	}
 	text := channelText(server, p.Content, p.Meta)
-	sessions := m.sessionsOfKey(workspace)
+	var sessions []string
+	for _, sid := range m.sessionsOfKey(workspace) {
+		if daemonWide || m.sessionChannel(sid, server) {
+			sessions = append(sessions, sid)
+		}
+	}
+	if len(sessions) == 0 {
+		return
+	}
 	go func() {
 		for _, sid := range sessions {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

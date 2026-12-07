@@ -25,6 +25,9 @@ var Features = []string{
 	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
 	// local-scope servers (projects[<path>].mcpServers of ~/.sxh.json).
 	"mcp_oauth", "mcp_sse", "mcp_local",
+	// disable_slash_commands: session config slash_commands "off"
+	// (--disable-slash-commands).
+	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",
 	// CONF-100..119, Claude Code's MCP configuration. mcp_scopes: the
 	// scopes local, user, project, enterprise (managed-mcp.json), managed
 	// (managedMcpServers), dynamic and plugin, with user and local
@@ -113,6 +116,18 @@ func requireSession(id string) error {
 func routes(s *server.Server) []server.RouteSpec {
 	ctl, apr, adm := attachment.Controller, attachment.Approver, attachment.Admin
 	return []server.RouteSpec{
+		{Method: MethodHooksRunSetup, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Trigger   string `json:"trigger"`
+			// SessionStart also runs the SessionStart hooks (source
+			// startup) now, not at the first turn.
+			SessionStart bool `json:"session_start"`
+		}) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.RunSetup(ctx, p.SessionID, p.Trigger, p.SessionStart)
+		})},
 		{Method: methods.CommandsList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
 			if err := requireSession(p.SessionID); err != nil {
 				return nil, err

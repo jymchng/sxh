@@ -196,6 +196,10 @@ type Options struct {
 	// (absolute paths, in activation order). Entries that are no longer
 	// valid on-demand files are ignored.
 	Activated []string
+	// InstructionDirs are more directories whose instruction files
+	// (AGENTS.md, CLAUDE.md and their rules) load as project files
+	// (Claude Code's --instruction-dirs).
+	InstructionDirs []string
 }
 
 // Bundle is the result of a discovery.
@@ -401,6 +405,15 @@ func Discover(opts Options) Bundle {
 		}
 		for _, n := range localNames {
 			ld.load(filepath.Join(dir, n), ScopeLocal, nil, nil)
+		}
+	}
+
+	for _, dir := range opts.InstructionDirs {
+		for _, n := range names {
+			ld.load(filepath.Join(dir, n), ScopeProject, nil, nil)
+		}
+		for _, rd := range ruleDirs {
+			rules(filepath.Join(dir, rd), ScopeRule)
 		}
 	}
 

@@ -108,9 +108,19 @@ func (m *settingsModule) Init(s *Services) error {
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validatePermissionMode)
 	s.RegisterConfigValidator(ConfigProfile, m.validateProfile)
 	s.RegisterConfigValidator(ConfigSettings, m.validateInline)
+	s.RegisterConfigValidator(ConfigCLIPermissionRules, m.validateCLIRules)
 	s.RegisterConfigValidator(ConfigSettingSources, m.validateSources)
 	s.RegisterConfigValidator(ConfigManagedSettings, m.validateManaged)
 	s.RegisterConfigValidator(ConfigModel, m.validateModel)
+	s.registerConfigRoot(m.forget)
+	s.RegisterConfigValidator(ConfigIgnoreTrust, func(_ context.Context, c ConfigCheck) error {
+		m.forget()
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`ignore_persisted_trust must be "true" or "false"`)
+	})
 	// permissions.additionalDirectories: providers run while a turn's
 	// tool registry is built, before the workspace is shared, which is
 	// when extra roots may be set.
@@ -219,7 +229,7 @@ func (m *settingsModule) snapshot(ctx context.Context, workspace string) *settin
 // policy implements permissions.SettingsSource.
 func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string) permissions.SettingsView {
 	snap := m.sessionSnapshot(ctx, sessionID, workspace)
-	v := permissions.SettingsView{Rules: snap.Rules}
+	v := permissions.SettingsView{Rules: m.withCLIRules(ctx, sessionID, workspace, snap.Rules)}
 	if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 		// The system layer is the service's own default mode.
 		if pm, err := permissions.ParseMode(mode); err == nil {
@@ -242,8 +252,8 @@ func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, 
 	var whole []string
 	snap := m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath)
 	managedOnly, _ := snap.Bool(KeyManagedRulesOnlyPerm)
-	for _, r := range snap.Rules {
-		if managedOnly && r.Scope != string(settings.ScopeManaged) && r.Scope != string(settings.ScopeFlag) {
+	for _, r := range m.withCLIRules(ctx, info.SessionID, info.WorkspacePath, snap.Rules) {
+		if managedOnly && r.Scope != string(settings.ScopeManaged) && r.Scope != permissions.CLIScope {
 			continue // ignored under allowManagedPermissionRulesOnly
 		}
 		if r.Effect == permissions.Deny && r.ResourcePattern == "" {

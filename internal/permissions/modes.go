@@ -3,6 +3,7 @@ package permissions
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -88,11 +89,28 @@ func PlanDenyReason(tool string) string {
 // PlanModeInstructions is the system-prompt section added to every model
 // call while a session is in plan mode. The daemon enforces the
 // restrictions in Check; this text tells the model how to work with them.
-const PlanModeInstructions = `Plan mode is active. The user wants you to plan before making any change.
-- Explore and read freely: read files, list and search them, and run read-only shell commands.
-- Do not create, edit or delete files, do not run commands that change anything, and do not commit. The daemon denies such tool calls while plan mode is on.
-- When something is unclear, ask the user with ask_user_question.
-- When your plan is ready, call exit_plan_mode with the complete plan in Markdown. The user reviews it and may edit it. Implement only after it is approved, and follow the approved version.`
+const PlanModeInstructions = planModePreamble + "\n" + planModeWorkflow + "\n" + planModeFooter
+
+// The parts of PlanModeInstructions: the read-only preamble and the
+// exit_plan_mode footer are always sent; the workflow between them is
+// what Claude Code's --plan-mode-instructions replaces.
+const (
+	planModePreamble = `Plan mode is active. The user wants you to plan before making any change.
+- Do not create, edit or delete files, do not run commands that change anything, and do not commit. The daemon denies such tool calls while plan mode is on.`
+	planModeWorkflow = `- Explore and read freely: read files, list and search them, and run read-only shell commands.
+- When something is unclear, ask the user with ask_user_question.`
+	planModeFooter = `- When your plan is ready, call exit_plan_mode with the complete plan in Markdown. The user reviews it and may edit it. Implement only after it is approved, and follow the approved version.`
+)
+
+// PlanModeInstructionsWith is PlanModeInstructions with a custom
+// workflow body (Claude Code's --plan-mode-instructions); "" keeps the
+// default one.
+func PlanModeInstructionsWith(workflow string) string {
+	if strings.TrimSpace(workflow) == "" {
+		return PlanModeInstructions
+	}
+	return planModePreamble + "\n" + strings.TrimSpace(workflow) + "\n" + planModeFooter
+}
 
 // EnterPlanModeTool is the tool through which the model asks to enter
 // plan mode. It asks the user in every mode but plan mode, and no allow

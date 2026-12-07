@@ -45,7 +45,8 @@ func TestPermissionSettingsKeys(t *testing.T) {
 	ctx := context.Background()
 	work := t.TempDir()
 	sess, err := s.SessionCreateWith(ctx, CreateOptions{Name: "p", WorkspacePath: work, AllowUntrusted: true, Config: map[string]string{
-		ConfigSettings: `{"permissions": {"denyInsteadOfPrompting": true, "blockWritesOutsideWorkingDirectories": true, "allow": ["Bash(make *)"]}}`,
+		ConfigSettings:           `{"permissions": {"denyInsteadOfPrompting": true, "blockWritesOutsideWorkingDirectories": true, "allow": ["Bash(make *)"], "deny": ["Bash(wget *)"]}}`,
+		ConfigCLIPermissionRules: `{"allow": ["Bash(ls *)"], "deny": ["Bash(curl *)"]}`,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +79,18 @@ func TestPermissionSettingsKeys(t *testing.T) {
 	}
 	if ne, ok := seen["Bash(git *):managed"]; !ok || ne {
 		t.Errorf("managed allow rule: %v", seen)
+	}
+	// CONF-157: the command line's rules (--allowedTools,
+	// --disallowedTools: scope cli) keep their deny rules, the --settings
+	// deny rules do not, as Claude Code's cliArg and flagSettings sources.
+	if ne, ok := seen["Bash(wget *):flag"]; !ok || !ne {
+		t.Errorf("--settings deny rule: %v", seen)
+	}
+	if ne, ok := seen["Bash(curl *):cli"]; !ok || ne {
+		t.Errorf("--disallowedTools rule: %v", seen)
+	}
+	if ne, ok := seen["Bash(ls *):cli"]; !ok || !ne {
+		t.Errorf("--allowedTools rule: %v", seen)
 	}
 
 	// The tool offer.

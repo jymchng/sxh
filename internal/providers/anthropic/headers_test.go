@@ -25,3 +25,14 @@ func TestAnthropicCustomHeaders(t *testing.T) {
 		t.Fatalf("headers sent: %v", got)
 	}
 }
+
+// CONF-57: --betas reach the anthropic-beta header, after the
+// provider's own, without repeats.
+func TestAddBetas(t *testing.T) {
+	r, _ := http.NewRequest(http.MethodPost, "http://x", nil)
+	r.Header.Set("anthropic-beta", "a, b")
+	addBetas(r, []string{"b", "c"})
+	if got := r.Header.Get("anthropic-beta"); got != "a,b,c" {
+		t.Fatalf("anthropic-beta = %q", got)
+	}
+}

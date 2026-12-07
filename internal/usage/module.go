@@ -281,8 +281,8 @@ func (m *Module) apply(cs *agent.CallState, provider string, info providers.Mode
 	cs.Request.Effort = m.effortFor(provider, info, want)
 	cs.Request.Thinking = info.ThinkingMode
 	cs.Request.ThinkingAlways = false
-	cs.Request.ThinkingDisplay = ""
-	if think == thinkingNoSummary {
+	// --thinking-display (session config) wins over the setting.
+	if think == thinkingNoSummary && cs.Request.ThinkingDisplay == "" {
 		cs.Request.ThinkingDisplay = providers.ThinkingOmitted
 	}
 	switch {

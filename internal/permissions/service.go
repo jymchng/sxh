@@ -126,6 +126,8 @@ type decision struct {
 	// cancelled marks a system cancellation (CancelPendingForTurn): the
 	// owning turn is going away, so the turn hook is not invoked.
 	cancelled bool
+	// updatedInput replaces the call's input (an approval only).
+	updatedInput json.RawMessage
 }
 
 // wake nudges the dispatcher after the service committed events itself.
@@ -275,6 +277,9 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		if v.Classify && dec.approved {
 			s.denials.passed(req.SessionID) // the user reviewed the run of blocks
 		}
+		if dec.approved && dec.updatedInput != nil {
+			tools.SetUpdatedInput(ctx, dec.updatedInput)
+		}
 		return dec.approved, dec.reason, nil
 	case <-timer.C:
 		cur, resolved, err := s.resolveSystem(context.Background(), p.ID, permission.Expired, "approval timeout", event.PermissionExpired, nil)
@@ -374,6 +379,9 @@ type DecideOptions struct {
 	// the setting; BlockNote is appended to what the model is told.
 	BlockOutsideReads bool
 	BlockNote         string
+	// UpdatedInput (an approval only, a JSON object) replaces the
+	// input the tool runs with: Claude Code's updatedInput.
+	UpdatedInput json.RawMessage
 	// InTx runs inside the decision's transaction, after the approval and
 	// the grant were written; an error rolls everything back.
 	InTx func(ctx context.Context, tx *sqlite.Tx, p *permission.Request) error
@@ -400,6 +408,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 	}
 	if !o.Approved && (scope != ScopeOnce || o.Rule != nil || o.ThenMode != "") {
 		return nil, fmt.Errorf("%w: scope, rule and then_mode apply to approvals only", ErrInvalidDecision)
+	}
+	if len(o.UpdatedInput) > 0 && (!o.Approved || !tools.IsJSONObject(o.UpdatedInput)) {
+		return nil, fmt.Errorf("%w: updated_input must be a JSON object, with an approval", ErrInvalidDecision)
 	}
 	if o.Approved && o.BlockOutsideReads {
 		return nil, fmt.Errorf("%w: block_outside_reads applies to refusals only", ErrInvalidDecision)
@@ -454,6 +465,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		if o.ThenMode != "" {
 			applied["then_mode"] = o.ThenMode
 		}
+		if len(o.UpdatedInput) > 0 {
+			applied["updated_input"] = json.RawMessage(o.UpdatedInput)
+		}
 		appliedRaw := marshal(applied)
 		if err := (sqlite.ApprovalDetailRepo{}).SetAppliedTx(ctx, tx, p.ID, appliedRaw); err != nil {
 			return err
@@ -481,6 +495,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 	s.wake()
 
 	dec := decision{approved: o.Approved, reason: "decided by " + resolvedBy}
+	if len(o.UpdatedInput) > 0 {
+		dec.updatedInput = append(json.RawMessage(nil), o.UpdatedInput...)
+	}
 	if o.Note != "" {
 		dec.reason += ": " + o.Note
 	}

@@ -207,6 +207,10 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   `Edit`), `default` (or `""`) every tool and `none` no built-in tool; MCP
   tools (`mcp__…`) are not built-in and stay. `disallowed_tools` removes
   the tools it names. Both are at most 8 KiB, on one line.
+  The keys of Claude Code's other launch options (`betas`,
+  `json_schema`, `agents`, `plugin_dirs`, `mcp_channels`, `brief`, …),
+  their features and the method `hooks.run_setup` are in
+  [protocol/launch-flags.md](protocol/launch-flags.md).
 - `session.archive {session_id, reason?}` → `Session` — `reason` (feature
   `session_archive_reason`, EXT-01) is Claude Code's SessionEnd reason:
   `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (default);
@@ -329,7 +333,10 @@ approval, plan files).
 
 - `permission.list {session_id?, state?}` → `{approvals: [Approval]}`
 - `permission.get {approval_id}` → `Approval`
-- `permission.approve {approval_id, note?, scope?, rule?, then_mode?}` → `Approval`
+- `permission.approve {approval_id, note?, scope?, rule?, then_mode?, updated_input?}` → `Approval`
+  — `updated_input` (feature `approval_updated_input`, a JSON object) is
+  the input the tool runs with instead of the model's, Claude Code's
+  `updatedInput`; it is recorded in the approval's `applied`.
 - `permission.deny {approval_id, note?, block_outside_reads?}` → `Approval`
 - `permission.rules.list/add/remove`, `permission.blocked.list/retry`,
   `permission.auto_mode.rules/critique/reset`,

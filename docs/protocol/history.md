@@ -268,12 +268,18 @@ boundary are soft-hidden (`rewound_at`), excluded from the model context,
 
 ### `session.rewind`
 
-Params: `{session_id, to_turn_id, mode?: "both"|"conversation"|"code", position?: "before"|"after", force?: false, dry_run?: false}`
+Params: `{session_id, to_turn_id | to_item_id, mode?: "both"|"conversation"|"code", position?: "before"|"after", force?: false, dry_run?: false}`
 Role: **controller**; rejected while a turn is active (`session_busy`).
 
 - `position: "before"` (default) restores the state from before the
   turn's prompt and returns the prompt text (`prompt`) so the composer can
   show it again. `"after"` keeps the turn and hides what followed.
+- `to_item_id` (feature `rewind_to_item`, instead of `to_turn_id`)
+  anchors the rewind at one conversation item, a message: `"after"`
+  keeps it and hides what follows, `"before"` hides it too. A tool call
+  is never separated from its result: the boundary moves past the
+  result (`after`) or before the call (`before`). `to_turn_id` in the
+  result is the item's turn. Claude Code's `--resume-session-at`.
 - `mode: "conversation"` hides items; `"code"` restores files only;
   `"both"` (default) does both.
 - Code: every path a write tool (effect `write`) touched after the

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/actor/message"
@@ -116,7 +117,9 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
 		System: s.systemWithLanguage(sess, system), SystemReplace: replace,
-		SystemAppend: sess.Config[ConfigAppendSystemPrompt], Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
+		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
+		Betas: splitList(sess.Config[ConfigBetas]), ThinkingDisplay: sess.Config[ConfigThinkingDisplay],
+		ExcludeDynamic: sess.Config[ConfigExcludeDynamic] == "true",
 	}, nil
 }
 
@@ -278,4 +281,36 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		s.events.Ephemeral(context.Background(), sessionID, eventType, payload)
 	}
 	return reg, executor, nil
+}
+
+// subagentAppend is the text Claude Code's --append-subagent-system-prompt
+// adds to a subagent's system prompt: the nearest ancestor's
+// subagent_append_system_prompt, for subagents at any depth.
+func (s *Services) subagentAppend(sess *session.Session) string {
+	if sess == nil || sess.Kind != session.KindSubagent {
+		return ""
+	}
+	id := sess.ParentSessionID
+	for depth := 0; id != "" && depth < 16; depth++ {
+		parent, err := s.repos.Sessions.GetTx(context.Background(), s.db.SQL(), id)
+		if err != nil {
+			return ""
+		}
+		if v := parent.Config[ConfigSubagentAppendSystemPrompt]; v != "" {
+			return v
+		}
+		id = parent.ParentSessionID
+	}
+	return ""
+}
+
+// joinAppend joins the texts appended to a system prompt.
+func joinAppend(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if strings.TrimSpace(p) != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, "\n\n")
 }

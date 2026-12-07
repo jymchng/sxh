@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/mattn/go-isatty"
@@ -13,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/version"
 )
 
 // rootCommand is sxh's command line: `sxh [options] [command]
@@ -52,6 +54,9 @@ func dispatch(args []string) int {
 		if code, done := removedWord(o, isatty.IsTerminal(os.Stdout.Fd())); done {
 			return code
 		}
+		if refuseVersion("") {
+			return exitError
+		}
 		return launch(o)
 	}
 	if p.Help && !p.Command.Raw {
@@ -61,7 +66,47 @@ func dispatch(args []string) int {
 	for k, v := range daemonEnv(p) {
 		_ = os.Setenv(k, v)
 	}
+	if refuseVersion(topCommand(p)) {
+		return exitError
+	}
 	return p.Command.Run(p)
+}
+
+// versionPolicy is Claude Code's startup check of the organization's
+// requiredMinimumVersion and requiredMaximumVersion (managed settings,
+// read through sxh-daemon): the refusal, or "". Off under go test,
+// where the check would read the machine's policy.
+var versionPolicy = func() string {
+	if testing.Testing() {
+		return ""
+	}
+	return cli.StartupVersionPolicy(version.String())
+}
+
+// refuseVersion prints the version policy's refusal; update, install
+// and doctor are exempt, as in Claude Code, so a refused version can
+// still be replaced or diagnosed.
+func refuseVersion(command string) bool {
+	switch command {
+	case "update", "install", "doctor":
+		return false
+	}
+	if msg := versionPolicy(); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return true
+	}
+	return false
+}
+
+// topCommand is the name of a parsed command's top-level command.
+func topCommand(p *cmdline.Parsed) string {
+	name := ""
+	for q := p; q != nil && q.Command != nil; q = q.Parent {
+		if q.Parent != nil {
+			name = q.Command.Name
+		}
+	}
+	return name
 }
 
 // daemonEnv is the environment the options given before a command set

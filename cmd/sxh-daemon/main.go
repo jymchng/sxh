@@ -44,6 +44,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == doctorSettingsCommand {
 		os.Exit(doctorSettings(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// `sxh install` and `sxh update` read the updater settings here
+	// (updater.go).
+	if len(os.Args) > 1 && os.Args[1] == updaterSettingsCommand {
+		os.Exit(updaterSettings(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// `sxh mcp …` runs here too: it reads the settings files and serves
 	// the built-in tools (internal/mcp/mcpcli).
 	if len(os.Args) > 1 && os.Args[1] == "mcp" {

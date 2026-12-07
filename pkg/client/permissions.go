@@ -132,6 +132,9 @@ type ApproveOptions struct {
 	// ThenMode switches the session's mode (acceptEdits|default) in the
 	// same transaction.
 	ThenMode string `json:"then_mode,omitempty"`
+	// UpdatedInput replaces the call's input (feature
+	// approval_updated_input): Claude Code's updatedInput.
+	UpdatedInput json.RawMessage `json:"updated_input,omitempty"`
 }
 
 // PermissionApprove approves a pending request (approver role).

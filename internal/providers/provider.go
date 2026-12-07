@@ -151,9 +151,13 @@ type Request struct {
 	// ThinkingBudget overrides the reasoning token budget derived from
 	// Effort in ThinkingBudget mode (0 = derive).
 	ThinkingBudget int
-	// ThinkingDisplay is how reasoning comes back: "" (the summary) or
-	// ThinkingOmitted (showThinkingSummaries false; Anthropic's
-	// thinking.display "omitted").
+	// Betas are extra Anthropic beta feature names for this call (Claude
+	// Code's --betas): the Anthropic adapter adds them to the
+	// anthropic-beta header; other adapters ignore them.
+	Betas []string
+	// ThinkingDisplay is how thinking content comes back: "" (adapter
+	// default, summarized), "summarized" or "omitted" (Claude Code's
+	// --thinking-display). Only the Anthropic adapter sends it.
 	ThinkingDisplay string
 }
 

@@ -45,29 +45,6 @@ func doctorCommand() *cmdline.Command {
 	}
 }
 
-// doctorDiagnostic is one settings.get diagnostic.
-type doctorDiagnostic struct {
-	Scope    string `json:"scope"`
-	File     string `json:"file"`
-	Key      string `json:"key"`
-	Severity string `json:"severity"`
-	Message  string `json:"message"`
-}
-
-// invalidSettingsLine is one line of Claude Code's "Invalid settings"
-// list: `- <file> › <key>: <message>`, or `- <file>: <message>` for a
-// problem of the whole file.
-func invalidSettingsLine(d doctorDiagnostic) string {
-	file := d.File
-	if file == "" {
-		file = d.Scope + " settings"
-	}
-	if d.Key == "" {
-		return "- " + file + ": " + d.Message
-	}
-	return "- " + file + " › " + d.Key + ": " + d.Message
-}
-
 func doctor(ctx context.Context, w io.Writer) int {
 	var warnings, invalid []string
 	status := 0
@@ -173,23 +150,19 @@ func doctor(ctx context.Context, w io.Writer) int {
 	if view, err := doctorSettingsView(ctx, cwd); err == nil {
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, "Settings files")
-		for _, s := range view.Scopes {
+		for _, s := range view.Files {
 			state := "not found"
 			switch {
 			case s.Exists && s.Loaded:
 				state = "loaded"
 			case s.Exists && s.Skipped != "":
-				state = "checked, not loaded (" + s.Skipped + ")"
+				state = "not loaded (" + s.Skipped + ")"
 			case s.Exists:
 				state = "not loaded"
 			}
 			fmt.Fprintf(w, "- %s: %s · %s\n", s.Scope, s.Path, state)
 		}
-		for _, d := range view.Diagnostics {
-			if d.Severity == "error" {
-				invalid = append(invalid, invalidSettingsLine(d))
-			}
-		}
+		invalid = append(invalid, view.Lines...)
 	} else {
 		warnings = append(warnings, "the settings files were not checked: "+err.Error())
 	}
@@ -324,16 +297,21 @@ func authStatusCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdlin
 	return nil
 }
 
-// doctorView is what `sxh-daemon doctor-settings` prints.
+// doctorView is what `sxh-daemon doctor-settings` prints: the settings
+// files and Claude Code's "Invalid settings" lines (with their
+// "Suggested fix" lines), built by internal/settings (Check,
+// DoctorLines).
 type doctorView struct {
-	Scopes []struct {
-		Scope   string `json:"scope"`
-		Path    string `json:"path"`
-		Exists  bool   `json:"exists"`
-		Loaded  bool   `json:"loaded"`
-		Skipped string `json:"skipped"`
-	} `json:"scopes"`
-	Diagnostics []doctorDiagnostic `json:"diagnostics"`
+	Files []struct {
+		Scope    string `json:"scope"`
+		Path     string `json:"path"`
+		Exists   bool   `json:"exists"`
+		Loaded   bool   `json:"loaded"`
+		Skipped  string `json:"skipped"`
+		Fatal    int    `json:"fatal"`
+		Warnings int    `json:"warnings"`
+	} `json:"files"`
+	Lines []string `json:"lines"`
 }
 
 // doctorSettingsView validates the settings files of dir with the

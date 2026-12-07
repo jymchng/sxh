@@ -1,0 +1,85 @@
+package extmodule
+
+import (
+	"context"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/hooks"
+)
+
+// Setup hooks (Claude Code's --init, --init-only and --maintenance):
+// hooks.run_setup runs a session's Setup hooks with the trigger "init"
+// or "maintenance" (the matcher). Their additionalContext joins the
+// context of the session's next turn. Feature "setup_hooks".
+
+// MethodHooksRunSetup runs the Setup hooks of a session (controller).
+const MethodHooksRunSetup = "hooks.run_setup"
+
+// SetupResult is the result of hooks.run_setup.
+type SetupResult struct {
+	// Ran is the number of hooks that ran.
+	Ran int `json:"ran"`
+	// Blocked: a hook exited 2 (or answered block); Reason says why.
+	Blocked bool   `json:"blocked"`
+	Reason  string `json:"reason,omitempty"`
+	// Messages are the hooks' messages (failures, stderr), in order.
+	Messages []string `json:"messages,omitempty"`
+}
+
+// RunSetup runs the session's Setup hooks for trigger. With
+// sessionStart it then runs the SessionStart hooks (source "startup")
+// too, which the session's first turn then does not run again (Claude
+// Code's --init-only).
+func (m *Module) RunSetup(ctx context.Context, sessionID, trigger string, sessionStart bool) (SetupResult, error) {
+	if trigger != "init" && trigger != "maintenance" {
+		return SetupResult{}, invalid(`trigger must be "init" or "maintenance"`)
+	}
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return SetupResult{}, nil
+	}
+	var res hooks.Result
+	if len(hooks.Select(snap.hooks, hooks.Setup, trigger)) > 0 {
+		res = m.run(ctx, snap, hookRun{log: sessionID}, hooks.Setup, trigger, snap.workspace, hooks.Payload{
+			SessionID: sessionID, Trigger: trigger,
+		})
+	}
+	if sessionStart && !res.Blocked {
+		m.mu.Lock()
+		first := !m.started[sessionID]
+		m.started[sessionID] = true
+		m.mu.Unlock()
+		if first && len(hooks.Select(snap.hooks, hooks.SessionStart, "startup")) > 0 {
+			ss := m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "SessionStart hooks cannot block"}, hooks.SessionStart, "startup", snap.workspace, hooks.Payload{
+				SessionID: sessionID, Source: "startup",
+			})
+			res.Outcomes = append(res.Outcomes, ss.Outcomes...)
+			res.Context = append(res.Context, ss.Context...)
+		}
+	}
+	out := SetupResult{Ran: len(res.Outcomes), Blocked: res.Blocked, Reason: res.Reason}
+	for _, o := range res.Outcomes {
+		if o.Message != "" {
+			out.Messages = append(out.Messages, o.Message)
+		}
+	}
+	if len(res.Context) > 0 {
+		m.mu.Lock()
+		if m.setupContext == nil {
+			m.setupContext = map[string]string{}
+		}
+		m.setupContext[sessionID] = strings.Join(res.Context, "\n\n")
+		m.mu.Unlock()
+	}
+	return out, nil
+}
+
+// takeSetupContext returns and forgets the Setup hooks' context of a
+// session.
+func (m *Module) takeSetupContext(sessionID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v := m.setupContext[sessionID]
+	delete(m.setupContext, sessionID)
+	return v
+}

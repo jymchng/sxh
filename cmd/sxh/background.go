@@ -22,7 +22,7 @@ const bgPrintConflict = "--bg and --print conflict: --print never starts the int
 // ordinary one nobody is attached to.
 func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string, stdout, stderr io.Writer) int {
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
+		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate, untrustedOK: o.ignoreTrust}
 	if sel.resume && sel.id == "" {
 		fmt.Fprintln(stderr, "Error: --bg with --resume needs a session ID: `sxh --bg --resume <session-id> '<task>'`.")
 		return exitError
@@ -36,11 +36,21 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 		fmt.Fprintln(stderr, "sxh:", err)
 		return code
 	}
+	// The settings first: --managed-settings and --settings can
+	// restrict the model --model names.
+	if code := applySettingsFlags(ctx, link, caps, sid, o, stderr); code != 0 {
+		return code
+	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
-	if code := applySettingsFlags(ctx, link, caps, sid, o, stderr); code != 0 {
-		return code
+	// Session config background drives the worktree.bgIsolation guard
+	// (feature session_background); an older daemon goes without it.
+	if caps.Features["session_background"] {
+		if _, err := link.Configure(ctx, sid, map[string]any{"background": "true"}); err != nil {
+			fmt.Fprintln(stderr, "sxh: --bg:", err)
+			return exitError
+		}
 	}
 	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
 		fmt.Fprintln(stderr, "sxh: attach:", err)

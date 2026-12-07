@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/config"
@@ -161,11 +162,22 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 		o.profile, o.profileSet = strings.TrimSpace(p.String("profile")), true
 	}
 	o.settings = p.String("settings")
+	o.managed = strings.TrimSpace(p.String("managed-settings"))
+	if o.managed != "" {
+		var m map[string]json.RawMessage
+		if json.Unmarshal([]byte(o.managed), &m) != nil || m == nil {
+			return nil, usagef("Error: Invalid JSON provided to --managed-settings")
+		}
+	}
 	if p.Has("setting-sources") {
 		o.sources, o.sourcesSet = p.String("setting-sources"), true
 	}
 	if err := o.launchFlags.read(p); err != nil {
 		return nil, err
+	}
+	if o.planRequired && o.permMode == "" && !o.skipPerms {
+		// Plan mode is required before implementation: start in it.
+		o.permMode = "plan"
 	}
 	if o.print && o.role == "observer" {
 		return nil, usagef("Error: --role observer cannot send a prompt (--print)")
@@ -337,6 +349,14 @@ func launch(o *options) int {
 	// session sits behind it (below); with -c or a prompt the latest
 	// session of the workspace (or a new one), with -w a new worktree
 	// session.
+	if o.fromPR.set {
+		id, err := fromPR(ctx, link, workspace, o.fromPR.val, isatty.IsTerminal(os.Stdin.Fd()), os.Stdin, os.Stderr)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return exitError
+		}
+		o.resume = optValue{set: true, val: id}
+	}
 	hubStart := o.hub
 	// Plain `sxh agents` has no session of its own, as Claude Code's
 	// agents view (HUB-27): a new session holds the hub, marked so that
@@ -350,7 +370,7 @@ func launch(o *options) int {
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.
-	sel.untrustedOK = !stdoutTTY
+	sel.untrustedOK = !stdoutTTY || o.ignoreTrust
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
 			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
@@ -416,11 +436,28 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
+	// The settings first: --managed-settings and --settings can
+	// restrict the model --model names.
+	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+		return code
+	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
-	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+	if o.initOnly {
+		return exitOK // --init-only: the Setup and SessionStart hooks ran
+	}
+	if msg := resumeOptionsError(o); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
+	}
+	if code, done := applyResumeAt(ctx, link, caps, sid, o, os.Stdout, os.Stderr); done || code != 0 {
 		return code
+	}
+	if len(o.args) == 0 && o.replyOnResume && (o.resume.set || o.cont) {
+		if p := replyPrompt(ctx, link, sid); p != "" {
+			o.args = []string{p}
+		}
 	}
 	if o.tmux {
 		return tmuxLaunch(ctx, link, sid, os.Stderr)
@@ -528,10 +565,11 @@ func launch(o *options) int {
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
-		ReloadTheme: loadTheme, Warnings: append(warnings, formerNotes...), FormerFiles: formerNotes,
+		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), deepLinkWarning(o)...), FormerFiles: formerNotes,
 		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:        strings.Join(o.args, " "),
+		Prefill:       o.prefill,
 		Notify:        tc.notify(),
 		BypassInCycle: o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions",
 	}, tea.WithContext(context.Background()))

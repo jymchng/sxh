@@ -20,7 +20,7 @@ func init() {
 	RegisterFeatures(
 		"compaction", "auto_compaction", "context_accounting", "session_auto_compact_ratio",
 		"auto_compact_window", "precomputed_compaction", "idle_compaction", "total_tokens_reminder",
-		"session_fork", "session_rewind", "file_snapshots", "session_changes", "session_export",
+		"session_fork", "session_rewind", "rewind_to_item", "file_snapshots", "session_changes", "session_export",
 		"side_query",
 		"side_query_purpose",
 	)
@@ -90,6 +90,7 @@ func historyRoutes(s *Server) []RouteSpec {
 			var p struct {
 				SessionID string `json:"session_id"`
 				ToTurnID  string `json:"to_turn_id"`
+				ToItemID  string `json:"to_item_id"`
 				Mode      string `json:"mode"`
 				Position  string `json:"position"`
 				Force     bool   `json:"force"`
@@ -99,7 +100,7 @@ func historyRoutes(s *Server) []RouteSpec {
 				return nil, e
 			}
 			res, err := m.Rewind(ctx, history.RewindOptions{
-				SessionID: p.SessionID, ToTurnID: p.ToTurnID, Mode: p.Mode, Position: p.Position,
+				SessionID: p.SessionID, ToTurnID: p.ToTurnID, ToItemID: p.ToItemID, Mode: p.Mode, Position: p.Position,
 				Force: p.Force, DryRun: p.DryRun, By: ClientIDFrom(ctx),
 			})
 			if err != nil {
