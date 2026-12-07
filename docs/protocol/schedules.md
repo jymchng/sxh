@@ -279,6 +279,35 @@ fallback; anything else is an evaluator error, never "met").
   sends one (a queued continuation is dequeued at startup; the goal
   stays active and waits for the user's next turn).
 
+### Goals the model proposes (setting `modelProposedGoals`)
+
+The main thread of an interactive session (`session.create {interactive:
+true}`) gets three tools, Claude Code 2.1.337's (their Claude Code names
+are call aliases):
+
+- `set_goal {condition, ask_user?}` (SetGoal, alias ProposeGoal) sets the
+  goal (`set_by` `model:<turn id>`, no start turn: the turn already running
+  works toward it). The condition is at most 500 characters once invisible
+  characters are removed; a condition that asks to clear the goal is
+  refused, and so is a proposal in plan mode. With `ask_user: false`, the
+  setting `auto` and no goal active, the goal is set directly; otherwise the
+  user is asked with a question interaction (header `Goal`, options "Yes, set
+  this goal" and "No"), and the goal is set only when they approve. A
+  declined proposal leaves any current goal in force. Unlike Claude Code,
+  whose dialog does not block the turn, the call waits for the answer.
+- `get_goal` (GetGoal) reports the goal, whether it is paused, and the
+  evaluator's last reason.
+- `pause_goal {reason}` (PauseGoal) pauses the goal until the user's next
+  message (`goal.paused {cause: "model"}`): the evaluator still runs when a
+  turn ends and still ends a goal it finds met, but sends no continuation.
+  A goal set during the running turn and not yet checked cannot be paused.
+
+The settings key `modelProposedGoals` is read from trusted sources only
+(user, `--settings`, managed): `auto` (default), `alwaysAsk` (every
+proposal asks the user) or `disabled` (the tools are not offered). A value
+only a project or local file sets is not read but makes proposals ask.
+`/goal` works under every value.
+
 ### Background work defers the evaluation (`goal_deferral`)
 
 As in Claude Code 2.1.336, a completed turn that ends while the session

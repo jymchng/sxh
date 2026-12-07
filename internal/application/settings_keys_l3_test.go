@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -409,5 +410,91 @@ func TestSettingsBashEditDiff(t *testing.T) {
 	c = run(map[string]any{"permissions": allow}, "echo again >> a.txt")
 	if _, ok := c["bashEditDiff"]; ok {
 		t.Fatal("a project true turned the diff on in the default mode")
+	}
+}
+
+// modelProposedGoals: set_goal (SetGoal) sets a goal directly in "auto"
+// with ask_user false; "alwaysAsk" asks the user; "disabled" withholds
+// the goal tools.
+func TestSettingsModelProposedGoals(t *testing.T) {
+	h := startKeys(t, "")
+	ctx := context.Background()
+	interactive := func(flag map[string]any) string {
+		var created struct {
+			ID string `json:"id"`
+		}
+		params := map[string]any{"name": "s", "workspace_path": h.ws, "interactive": true, "settings": flag}
+		if err := h.c.Do(ctx, "session.create", params, &created); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.c.SessionAttach(ctx, created.ID, "controller"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.c.SessionConfigure(ctx, created.ID, client.ConfigureOptions{PermissionMode: client.String("default")}); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	}
+	setArgs, _ := json.Marshal(map[string]any{"condition": "go test ./... exits 0", "ask_user": false})
+
+	sid := interactive(nil)
+	r := h.turn(sid, "go", fake.ToolCallStep{CallID: "g1", Tool: "set_goal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
+	if n := toolNames(r); !n["set_goal"] || !n["get_goal"] || !n["pause_goal"] {
+		t.Fatalf("goal tools missing: %v", n)
+	}
+	g, err := application.GoalsOf(h.d.App).Get(ctx, sid)
+	if err != nil || g.Condition != "go test ./... exits 0" {
+		t.Fatalf("goal not set directly: %+v %v", g, err)
+	}
+	_, _ = application.GoalsOf(h.d.App).Clear(ctx, sid, "")
+
+	sid = interactive(map[string]any{"modelProposedGoals": "disabled"})
+	if n := toolNames(h.turn(sid, "hi")); n["set_goal"] || n["pause_goal"] {
+		t.Fatal("goal tools offered while disabled")
+	}
+
+	// alwaysAsk: the proposal waits for the user's answer.
+	sid = interactive(map[string]any{"modelProposedGoals": "alwaysAsk"})
+	h.d.Fake().SetSteps(fake.ToolCallStep{CallID: "g2", Tool: "set_goal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
+	tr, err := h.c.TurnSubmitWith(ctx, sid, "go", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var interaction string
+	var question string
+	deadline := time.Now().Add(20 * time.Second)
+	for interaction == "" && time.Now().Before(deadline) {
+		envs, _ := h.d.App.EventsReplay(ctx, sid, 0, 1000, []string{"interaction.requested"})
+		for _, e := range envs {
+			var p struct {
+				ID      string `json:"interaction_id"`
+				Payload struct {
+					Questions []struct {
+						Question string `json:"question"`
+					} `json:"questions"`
+				} `json:"payload"`
+			}
+			_ = json.Unmarshal(e.Payload, &p)
+			interaction = p.ID
+			if len(p.Payload.Questions) > 0 {
+				question = p.Payload.Questions[0].Question
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if interaction == "" {
+		t.Fatal("no approval asked in alwaysAsk")
+	}
+	if _, err := h.c.InteractionAnswer(ctx, interaction, map[string]any{"answers": map[string]any{question: "Yes, set this goal"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	for time.Now().Before(deadline) {
+		if got, err := h.d.App.TurnGet(ctx, sid, tr.ID); err == nil && got.Status.String() == "COMPLETED" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if g, err := application.GoalsOf(h.d.App).Get(ctx, sid); err != nil || g.Condition != "go test ./... exits 0" {
+		t.Fatalf("approved goal not set: %+v %v", g, err)
 	}
 }
