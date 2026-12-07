@@ -76,6 +76,14 @@ func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 
 		SkipDangerousModePermissionPrompt: v.Bool(prefs.SkipDangerous, false),
 	}
+	// Claude Code's axScreenReader selects the linear layout, from the
+	// managed, flag and user settings only: a project cannot turn it on.
+	for _, scope := range []string{"managed", "flag", "user"} {
+		if raw, ok := v.In(prefs.AXScreenReader, scope); ok {
+			c.ScreenReader = c.ScreenReader || string(raw) == "true"
+			break
+		}
+	}
 	if c.Motion == "" && v.Bool(prefs.ReducedMotion, false) {
 		c.Motion = "reduced"
 	}
