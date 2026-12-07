@@ -101,22 +101,21 @@ func init() {
 	})
 	RegisterFrameHook(func(m *Model) tea.Cmd {
 		st := hubUI(m)
-		// The peeked row left the list and the selection, with the peek,
-		// moved to the row that took its place: load that peek.
-		var peek tea.Cmd
-		if h := m.hub(); h != nil {
-			if id := h.TakePeekWanted(); id != "" {
-				peek = m.peek(id)
-			}
-		}
 		if st.inflight {
-			return peek
+			return nil
 		}
-		if m.hub() != nil {
+		if h := m.hub(); h != nil {
 			if st.pollAt.IsZero() || !m.now.Before(st.pollAt) {
-				return tea.Batch(peek, m.pollHub())
+				return m.pollHub()
 			}
-			return peek
+			// The peeked row left the list and the selection, with the
+			// peek, moved to the row that took its place: load that peek.
+			// Never beside an overview: it would count the peek's own
+			// short attachment as another client (HUB-05 ` ● n`).
+			if id := h.TakePeekWanted(); id != "" {
+				return m.peek(id)
+			}
+			return nil
 		}
 		if m.gate(string(daemonlink.GateOverview)) && (st.bgPollAt.IsZero() || !m.now.Before(st.bgPollAt)) {
 			return m.pollHub()

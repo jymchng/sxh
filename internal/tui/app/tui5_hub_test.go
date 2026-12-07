@@ -262,6 +262,42 @@ func TestTUI5HubStopThenArchive(t *testing.T) {
 	f.has("cannot remove the session you are attached to")
 }
 
+// HUB-23: the peeked row is removed (Ctrl+X twice inside the peek): the
+// selection and the peek move to the row that took its place, and that
+// row's peek is loaded (Claude Code 2.1.337, capture 337-cc-peek-removed).
+func TestTUI5HubPeekFollowsRemoval(t *testing.T) {
+	f := hubFixture(t)
+	var peeked []string
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		if role == daemonlink.RoleObserver {
+			peeked = append(peeked, id)
+		}
+		return peekSnapshot(id), nil
+	}
+	gone := hubRemoval(f) // Working: lint pass (ses-6), docs sweep (ses-3)
+	f.selectRow("ses-6")
+	f.key("space")
+	if f.hub().PeekOpen() != "ses-6" {
+		t.Fatalf("peek %q", f.hub().PeekOpen())
+	}
+	f.key("ctrl+x")
+	f.has("ctrl+x to confirm")
+	f.key("ctrl+x")
+	gone("ses-6")
+	f.advance(0)
+	f.advance(100 * time.Millisecond) // a frame between two overviews
+	if got := f.hub().Selected(); got != "ses-3" {
+		t.Fatalf("after the removal the selection is %q, want ses-3 (the row below)", got)
+	}
+	if got := f.hub().PeekOpen(); got != "ses-3" {
+		t.Fatalf("the peek did not follow: %q", got)
+	}
+	f.has("│ docs sweep", "enter to open · space to close")
+	if len(peeked) == 0 || peeked[len(peeked)-1] != "ses-3" {
+		t.Fatalf("the peek of the new row was not loaded: %v", peeked)
+	}
+}
+
 func TestTUI5HubClosedGates(t *testing.T) {
 	// No overview: session.list + pending approvals, still polling.
 	f := tui5Fixture(t, "subagents")
