@@ -508,8 +508,18 @@ func goalCondition(text, prefix string) string {
 	return strings.TrimSuffix(first, " …")
 }
 
+// A Claude Code <task-notification> (a monitor's event or end) gives
+// its summary as the head and the lines of its <event> as the body.
 func noticeBody(text string) (head string, lines []string) {
 	text = strings.TrimSpace(text)
+	if summary, _, ok := taskNotificationSummary(text); ok {
+		var body []string
+		un := strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&")
+		for _, m := range tnEvent.FindAllStringSubmatch(text, -1) {
+			body = append(body, strings.Split(un.Replace(m[1]), "\n")...)
+		}
+		return summary, body
+	}
 	if i := strings.LastIndex(text, "\n(This is an automatic"); i >= 0 {
 		text = strings.TrimSpace(text[:i])
 	}
@@ -533,6 +543,8 @@ func monitorEventRows(t *state.Turn, text string, c transcript.RenderCtx) []stri
 	if m := monitorHead.FindStringSubmatch(head); m != nil {
 		id = nonEmpty(id, m[1])
 		desc = m[2]
+	} else if m := monitorSummaryRe.FindStringSubmatch(head); m != nil {
+		desc = nonEmpty(m[1], m[2])
 	}
 	desc = monitorDesc(c.S.Background(), id, desc)
 	var lines []string
@@ -579,6 +591,8 @@ func monitorEndedRows(t *state.Turn, text string, c transcript.RenderCtx) []stri
 	if m := monitorHead.FindStringSubmatch(head); m != nil {
 		id = nonEmpty(id, m[1])
 		desc = m[2]
+	} else if m := monitorSummaryRe.FindStringSubmatch(head); m != nil {
+		desc = nonEmpty(m[1], m[2])
 	}
 	mon := c.S.Background().Monitor(id)
 	desc = monitorDesc(c.S.Background(), id, desc)
@@ -682,6 +696,10 @@ func processExitRows(t *state.Turn, text string, c transcript.RenderCtx) []strin
 var (
 	tnSummary = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
 	tnStatus  = regexp.MustCompile(`<status>([^<]*)</status>`)
+	tnEvent   = regexp.MustCompile(`(?s)<event>(.*?)</event>`)
+	// The summary of a monitor's <task-notification>: an event, or the
+	// end of its command (Claude Code's Uhn).
+	monitorSummaryRe = regexp.MustCompile(`^Monitor (?:event: "(.*)"$|"(.*)" (?:stream ended|script failed|ended without producing output|stopped))`)
 )
 
 // taskNotificationSummary reads the summary and status of a background
