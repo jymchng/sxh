@@ -4136,9 +4136,9 @@
     "tests": "internal/history: TestL3PrecomputedCompaction"
   },
   "CONF-85": {
-    "impl": "internal/history/idle.go, module.go, compact.go",
+    "impl": "internal/history/idle.go (mainCacheTTL over the session's providers.PromptCache), module.go, compact.go",
     "status": "done",
-    "tests": "internal/history: TestL3IdleCompaction, TestCacheTTLResolution"
+    "tests": "internal/history: TestL3IdleCompaction; internal/providers: TestCacheEnvResolve (the lifetime idle compaction reads)"
   },
   "CONF-86": {
     "impl": "internal/settings/compact.go (TotalTokensReminder); internal/application/tokenreminder.go; internal/envx",
