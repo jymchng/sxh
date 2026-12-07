@@ -91,13 +91,13 @@ var statusTable = map[string]keyStatus{
 
 	// Models.
 	"model":                  applied("Model of sessions that have none set: an alias, a model id or provider/model. Below --model and the ANTHROPIC_MODEL (SXH_MODEL) environment variable."),
-	"fallbackModel":          stored("sxh's agent loop retries an overloaded call on the same model and has no model fallback; the merged list is served (Snapshot.FallbackModels) for when it does."),
+	"fallbackModel":          applied("The models a turn switches to, in order, when its model stays overloaded (two consecutive 503/529 or 5xx answers) or is not available (unknown model, no access), with Claude Code's notice (model.fallback notice); \"default\" is the default model, references are provider/model, aliases or ids; models outside availableModels or in deniedModels are skipped. --fallback-model (the flag scope) wins over every file. The next turn tries the main model again. Without it the provider's fallback_model applies."),
 	"availableModels":        applied("The models a session may select: session.configure refuses the others and a settings \"model\" outside the list is ignored. The default model stays available unless enforceAvailableModels is true. A managed value replaces every other source's."),
 	"enforceAvailableModels": applied("With true the default model must be in availableModels too. A managed value replaces every other source's."),
 	"availableModelsMatch":   applied("\"exact\" makes availableModels entries match one model id instead of a family or a prefix (managed settings)."),
 	"deniedModels":           applied("Models no session may select, whatever availableModels says: session.configure refuses them and a settings \"model\" naming one is ignored (managed settings)."),
 	"modelOverrides":         stored("sxh maps model names per provider in the daemon's `providers` key (aliases, allowedModels)."),
-	"modelPicker":            stored("sxh's model picker lists the models of the configured providers (model.list, the providers extension); the key is merged as Claude Code does (replaced whole, managed re-asserted) and served."),
+	"modelPicker":            applied("Shapes model.list for a session (feature model_picker): the rows follow the provider models in their order with their labels and descriptions, or replace them (replaceBuiltInOptions: only the default model stays); availableModels and deniedModels apply to the rows; model.list picker carries the resolved rows."),
 	"modelPricing":           stored("sxh takes prices from the daemon's `providers` key."),
 	"modelCatalogUrl":        stored(whyAccount),
 	"modelCatalogPublicKey":  stored(whyAccount),
@@ -110,7 +110,7 @@ var statusTable = map[string]keyStatus{
 	"advisorModel":            stored("sxh has no advisor tool."),
 	"fastMode":                stored(whyAccount),
 	"fastModePerSessionOptIn": stored(whyAccount),
-	"alwaysThinkingEnabled":   stored("sxh's agent loop sends the model's reasoning settings from the provider catalog and the effort; it has no per-call thinking switch to turn off."),
+	"alwaysThinkingEnabled":   applied("false: model calls request no reasoning (Anthropic: no thinking; OpenAI-compatible: no reasoning_effort). Absent or true: models that support thinking think by default, as Claude Code (Anthropic adaptive thinking even without an effort). --thinking sets it in the flag scope."),
 	"promptCacheTtl":          stored(whyNotRead),
 	"subagentPromptCacheTtl":  stored(whyNotRead),
 

@@ -142,7 +142,12 @@ type Request struct {
 	// Thinking selects how reasoning is requested when Effort is set
 	// (ThinkingAdaptive, ThinkingBudget or "" for the adapter default).
 	// Only the Anthropic adapter distinguishes the modes.
+	// ThinkingDisabled turns reasoning off whatever Effort says.
 	Thinking string
+	// ThinkingAlways asks for reasoning even when Effort is empty, as
+	// Claude Code thinks by default on models that support it
+	// (alwaysThinkingEnabled absent or true; adaptive models only).
+	ThinkingAlways bool
 	// ThinkingBudget overrides the reasoning token budget derived from
 	// Effort in ThinkingBudget mode (0 = derive).
 	ThinkingBudget int

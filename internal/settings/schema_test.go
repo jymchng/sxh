@@ -353,3 +353,72 @@ func TestValidationReport(t *testing.T) {
 		t.Fatalf("Check: %+v", rep.Errors)
 	}
 }
+
+// CONF-73: --managed-settings is Claude Code's SDK parent tier: filtered
+// to what restricts; the policy tier alone without managed files; left
+// out under managed files unless they say parentSettingsBehavior "merge",
+// then merged under them.
+func TestManagedSettingsParentTier(t *testing.T) {
+	f := newFixture(t)
+	parent := `{"model": "parent-model", "permissions": {"allow": ["Bash"], "deny": ["WebFetch"], "disableBypassPermissionsMode": "disable"}, "deniedModels": ["opus"], "parentSettingsBehavior": "merge"}`
+	snap := f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true, Managed: parent})
+	if got := snap.Strings(KeyDeny); !reflect.DeepEqual(got, []string{"WebFetch"}) {
+		t.Fatalf("deny %v", got)
+	}
+	if got := snap.Strings(KeyAllow); len(got) != 0 {
+		t.Fatalf("allow is not restrictive: %v", got)
+	}
+	if m, _ := snap.String(KeyModel); m != "" {
+		t.Fatalf("model is not restrictive: %q", m)
+	}
+	if v, sc := snap.String(KeyDisableBypass); v != "disable" || sc != ScopeManaged {
+		t.Fatalf("disableBypassPermissionsMode %q %q", v, sc)
+	}
+	if got := snap.Strings(KeyDeniedModels); !reflect.DeepEqual(got, []string{"opus"}) {
+		t.Fatalf("deniedModels %v", got)
+	}
+	// Under a managed file: left out by default ("first-wins").
+	write(t, f.managed, `{"permissions": {"deny": ["Read(.env)"]}}`)
+	f.store.Refresh()
+	snap = f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true, Managed: parent})
+	if got := snap.Strings(KeyDeny); !reflect.DeepEqual(got, []string{"Read(.env)"}) {
+		t.Fatalf("first-wins deny %v", got)
+	}
+	// "merge": the parent's restrictions join under the managed file.
+	write(t, f.managed, `{"permissions": {"deny": ["Read(.env)"]}, "parentSettingsBehavior": "merge"}`)
+	f.store.Refresh()
+	snap = f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true, Managed: parent})
+	if got := snap.Strings(KeyDeny); !reflect.DeepEqual(got, []string{"WebFetch", "Read(.env)"}) {
+		t.Fatalf("merge deny %v", got)
+	}
+}
+
+// CONF-74: availableModels as study §8.6: unset allows everything, an
+// empty list only the default model; the default is exempt unless
+// enforceAvailableModels; Claude Code's texts.
+func TestAvailableModelsAsClaudeCode(t *testing.T) {
+	f := newFixture(t)
+	write(t, f.user, `{"availableModels": []}`)
+	snap := f.store.Snapshot("", false)
+	if ok, why := snap.ModelAllowed("claude-sonnet-5", false); ok || why != "Model 'claude-sonnet-5' is not available. Your organization restricts model selection." {
+		t.Fatalf("empty list: %v %q", ok, why)
+	}
+	if ok, _ := snap.ModelAllowed("claude-opus-5-5", true); !ok {
+		t.Fatal("empty list keeps the default model")
+	}
+	write(t, f.user, `{"availableModels": ["sonnet", "claude-haiku-5"], "enforceAvailableModels": true}`)
+	f.store.Refresh()
+	snap = f.store.Snapshot("", false)
+	for _, c := range []struct {
+		model string
+		def   bool
+		ok    bool
+	}{{"claude-sonnet-5-5", false, true}, {"claude-haiku-5-5", false, true}, {"claude-opus-5-5", true, false}, {"gpt-6-luna", false, false}} {
+		if ok, _ := snap.ModelAllowed(c.model, c.def); ok != c.ok {
+			t.Fatalf("%s: %v", c.model, ok)
+		}
+	}
+	if got := ModelRestrictedNotice("gpt-6-luna", "claude-opus-5-5"); got != `Model "gpt-6-luna" is restricted by your organization's settings. Using claude-opus-5-5 instead.` {
+		t.Fatal(got)
+	}
+}
