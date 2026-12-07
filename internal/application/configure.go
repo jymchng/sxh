@@ -376,7 +376,7 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 			sess.Config[k] = v
 		}
 		changed[k] = v
-		if k == ConfigSettings {
+		if k == ConfigSettings || k == ConfigManagedSettings {
 			// The event is durable and readable by observers: variable
 			// names only (as shell.env_changed).
 			changed[k], _ = settings.RedactEnv(v)

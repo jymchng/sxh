@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 289 | 32 | 2 | 5 | 1 | 329 |
+| P1 | 294 | 32 | 2 | 5 | 1 | 334 |
 | P2 | 107 | 25 | 7 | 9 | 3 | 151 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 492 | 77 | 26 | 28 | 25 | 648 |
+| all | 497 | 77 | 26 | 28 | 25 | 653 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -719,6 +719,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-67 | P1 | daemon | Model policy keys are applied: availableModels/deniedModels/enforceAvailableModels restrict model selection, … | done | internal/settings/policy.go; internal/application/settings_policy.go, execution.go, shell.go, automode.go | internal/settings: TestModelPolicy |  |
 | CONF-68 | P1 | daemon | sxh's extension keys `providers` and `daemon` live in the same files and are validated by the daemon's own lo… | done | internal/settings/schema_sxh.go (daemonKeyCheck) | internal/settings: TestDaemonKeysValidated |  |
 | CONF-69 | P1 | both | A validation report API (files, Claude Code-ordered errors, notes) serves `settings.get validation_errors` (f… | done | internal/settings/validation.go (Report, Check, DoctorLines, Dialog); internal/protocol/dto/settings.go; internal/server/routes_settings.go; docs/protocol/settings.md | internal/settings: TestValidationReport |  |
+| CONF-70 | P1 | daemon | `fallbackModel` (and `--fallback-model`, which wins over every file) is a chain of models tried in order when… | done | internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md | internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors |  |
+| CONF-71 | P1 | daemon | `alwaysThinkingEnabled: false` turns reasoning off for every call (Anthropic: no thinking; OpenAI-compatible:… | done | internal/usage/module.go (apply), fallback_chain.go (thinkingPref); internal/providers (ThinkingDisabled, ThinkingAlways), anthropic/anthropic.go (applyEffort), openai/openai.go | internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch |  |
+| CONF-72 | P1 | both | `modelPicker` (managed, flag, user; highest wins whole) shapes the session's model list: rows with labels aft… | done | internal/usage/picker.go, routes.go; internal/protocol/dto/models.go (ModelPicker); docs/protocol/models.md | internal/usage: TestModelPickerShapesModelList |  |
+| CONF-73 | P1 | daemon | `--managed-settings` (session config `managed_settings`) is Claude Code's SDK parent tier: restrictive-only, … | done | internal/settings/parent.go, store.go (Request.Managed); internal/application/profiles.go (ConfigManagedSettings), settings.go, automode.go, configure.go; internal/server/routes_core.go; internal/protocol/dto/dto.go | internal/settings: TestManagedSettingsParentTier; internal/usage: TestManagedSettingsSessionKey |  |
+| CONF-74 | P1 | daemon | availableModels as Claude Code (§8.6): unset allows all, empty only the default, default exempt unless enforc… | done | internal/settings/policy.go (ModelAllowed, ModelRestricted, ModelRestrictedNotice); internal/application/settings_policy.go (validateModel) | internal/settings: TestAvailableModelsAsClaudeCode, TestModelPolicy; internal/usage: TestManagedSettingsSessionKey |  |
 | CONF-80 | P1 | client | An interactive start shows Claude Code's Settings Error (a file skipped) or Settings Warning (rules dropped) … | done | internal/tui/app/settings_errors.go (dialog, /doctor Invalid settings), cmd_doctor.go; internal/tui/dialogs/doctor/doctor.go (Facts.InvalidSettings) | internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorInvalidSettings |  |
 | CONF-40 | P1 | client | `sxh` takes every top-level option of Claude Code 2.1.337 under its name (visible, hidden and aliases), with … | done | cmd/sxh/flags.go (rootOptions), root.go (rootCommand) | cmd/sxh: TestHelpListsCommandsAndFlags, TestLaunchValidationErrors |  |
 | CONF-41 | P1 | client | The help page of each Claude Code command is Claude Code's (layout, usage term, options, wording) with sxh's … | done | internal/cli/cmdline (commander layout); cmd/sxh/testdata/help | cmd/sxh: TestCommandHelpMatchesClaudeCode |  |

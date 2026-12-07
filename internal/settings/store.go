@@ -48,6 +48,7 @@ type snapKey struct {
 	profile   string
 	inline    string
 	sources   string
+	managed   string
 }
 
 // Request selects the settings of one session: its workspace and trust,
@@ -69,6 +70,9 @@ type Request struct {
 	// without their permissions.allow entries, as in Claude Code's print
 	// mode. Ignored when Trusted.
 	AllowUntrusted bool
+	// Managed is the session's inline managed settings (JSON text,
+	// --managed-settings): Claude Code's SDK parent tier (parent.go).
+	Managed string
 }
 
 // SourcesNone is the Sources value that loads none of the user, project
@@ -272,7 +276,7 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		st.used[workspace] = time.Now()
 	}
 	untrusted := req.AllowUntrusted && !trusted
-	key := snapKey{workspace, trusted, untrusted, req.Profile, req.Inline, req.Sources}
+	key := snapKey{workspace, trusted, untrusted, req.Profile, req.Inline, req.Sources, req.Managed}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
@@ -302,6 +306,9 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		}
 		path := st.PathFor(scope, workspace)
 		if path == "" {
+			if scope == ScopeManaged && strings.TrimSpace(req.Managed) != "" {
+				files = append(files, FileInfo{File: parentFile(req.Managed), Loaded: true})
+			}
 			continue
 		}
 		if scope == ScopeManaged {
@@ -329,6 +336,21 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 				if fi.Exists {
 					fi.Skipped = "untrusted workspace"
 				}
+			}
+		}
+		if scope == ScopeManaged && strings.TrimSpace(req.Managed) != "" {
+			// The parent tier: under the managed files when they say
+			// "merge", alone when there are none, else left out.
+			admin := append(files[len(files)-len(st.dropIns):len(files):len(files)], fi)
+			pf := FileInfo{File: parentFile(req.Managed), Loaded: true}
+			switch {
+			case !hasAdminTier(admin) || parentBehavior(admin) == "merge":
+				files = append(files, fi)
+				fi = pf
+			default:
+				pf.Loaded, pf.Skipped = false, "left out: the managed settings files are the policy tier (parentSettingsBehavior is not \"merge\")"
+				files = append(files, fi)
+				fi = pf
 			}
 		}
 		if !sourceLoads(req.Sources, scope) {

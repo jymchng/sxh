@@ -178,10 +178,25 @@ func matchesModel(entry, model string, exact, deny bool) bool {
 	return false
 }
 
-// ModelAllowed reports whether a session may select model, with the
-// reason when it may not: deniedModels blocks it whatever availableModels
-// says; a non-empty availableModels allows only what it lists. isDefault
-// marks the default model, which stays available unless
+// ModelRestricted is Claude Code's refusal of a model the settings do not
+// allow (/model, session.configure).
+func ModelRestricted(model string) string {
+	return "Model '" + model + "' is not available. Your organization restricts model selection."
+}
+
+// ModelRestrictedNotice is the line Claude Code prints in print mode when
+// --model names a restricted model, before it runs on the default model.
+func ModelRestrictedNotice(model, def string) string {
+	return "Model \"" + model + "\" is restricted by your organization's settings. Using " + def + " instead."
+}
+
+// ModelAllowed reports whether a session may select model, with Claude
+// Code's refusal when it may not (study §8.6): deniedModels (managed
+// only) blocks it whatever availableModels says; availableModels unset
+// allows everything, a list allows what it names (family aliases the
+// whole family, a version prefix the ids that extend it, exactly with
+// availableModelsMatch "exact"), an empty list only the default model.
+// isDefault marks the default model, exempt from availableModels unless
 // enforceAvailableModels is true.
 func (s *Snapshot) ModelAllowed(model string, isDefault bool) (bool, string) {
 	if model == "" {
@@ -193,15 +208,16 @@ func (s *Snapshot) ModelAllowed(model string, isDefault bool) (bool, string) {
 	}
 	for _, d := range s.Strings(KeyDeniedModels) {
 		if matchesModel(d, model, exact, true) {
-			return false, "Model " + model + " is blocked by deniedModels in your settings"
+			return false, ModelRestricted(model)
 		}
 	}
-	avail := s.Strings(KeyAvailable)
-	if e := s.Entry(KeyAvailable); e == nil || !e.Set || len(avail) == 0 {
+	e := s.Entry(KeyAvailable)
+	if e == nil || !e.Set {
 		return true, ""
 	}
+	avail := s.Strings(KeyAvailable)
 	if isDefault {
-		if v, set := s.Bool(KeyEnforceAvail); !set || !v {
+		if v, set := s.Bool(KeyEnforceAvail); !set || !v || len(avail) == 0 {
 			return true, ""
 		}
 	}
@@ -210,12 +226,37 @@ func (s *Snapshot) ModelAllowed(model string, isDefault bool) (bool, string) {
 			return true, ""
 		}
 	}
-	return false, "Model " + model + " is not in availableModels in your settings"
+	return false, ModelRestricted(model)
 }
 
 // FallbackModels lists fallbackModel: the models tried in order when the
 // session's model is overloaded or unavailable ("default" is the default
-// model).
+// model). The flag scope's list (--fallback-model) wins over every file,
+// managed included, as Claude Code's "CLI --fallback-model takes
+// precedence".
 func (s *Snapshot) FallbackModels() []string {
+	if e := s.Entry(KeyFallbackModel); e != nil {
+		if v, ok := e.ByScope[ScopeFlag]; ok {
+			if l := toStrings(v); len(l) > 0 {
+				return l
+			}
+		}
+	}
 	return s.Strings(KeyFallbackModel)
+}
+
+func toStrings(v any) []string {
+	switch t := v.(type) {
+	case []string:
+		return t
+	case []any:
+		var out []string
+		for _, x := range t {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
 }

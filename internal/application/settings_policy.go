@@ -3,6 +3,8 @@ package application
 import (
 	"context"
 
+	"github.com/sxh-io/sxh/internal/settings"
+
 	"github.com/sxh-io/sxh/internal/domain/session"
 )
 
@@ -12,15 +14,24 @@ import (
 // rules internal/settings implements (policy.go).
 
 // validateModel refuses session.configure {model} for a model the
-// settings do not allow.
+// settings do not allow, with Claude Code's text as the message and, as
+// the error data, the line its print mode shows before it continues on
+// the default model ("Model "x" is restricted by your organization's
+// settings. Using <default> instead.").
 func (m *settingsModule) validateModel(ctx context.Context, c ConfigCheck) error {
 	if c.Value == "" || c.Session == nil {
 		return nil
 	}
 	snap := m.sessionSnapshot(ctx, c.Session.ID, c.Session.WorkspacePath)
-	_, model := m.s.resolveModelRef(ctx, c.Effective(ConfigProvider), c.Value)
-	if ok, why := snap.ModelAllowed(model, false); !ok {
-		return invalidParams("%s", why)
+	prov, model := m.s.resolveModelRef(ctx, c.Effective(ConfigProvider), c.Value)
+	if prov == "" {
+		prov = m.s.provReg.DefaultName()
+	}
+	defProv := m.s.provReg.DefaultName()
+	def := m.s.providerModel(defProv)
+	isDefault := prov == defProv && model == def
+	if ok, _ := snap.ModelAllowed(model, isDefault); !ok {
+		return NewCodedError(codeInvalidParams, settings.ModelRestricted(c.Value), settings.ModelRestrictedNotice(c.Value, def))
 	}
 	return nil
 }
