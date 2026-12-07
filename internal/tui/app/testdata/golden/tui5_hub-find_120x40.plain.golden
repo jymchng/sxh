@@ -1,14 +1,14 @@
 sxh agents · sxh v0.1.0 · sxh-daemon v0.1.0
 new: default model · default effort · /home/dev/src/calc · shared workspace
 1 awaiting input · 2 working · 2 completed · refreshing every 2s
-left calc-mod · enter returns · esc returns
+
+  Your session moved to the background · enter opens it · esc returns to it · ctrl+c twice exits
 
   Needs input
 ❯ ✻ refactor parser  approve execute_shell: go test ./parser/...                                       approval ×1   20m
 
   Working
   · lint pass        Running golangci-lint                                                                            9m
-
 
 
 

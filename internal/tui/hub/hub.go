@@ -2916,7 +2916,11 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 		lines[i] = term.Truncate(l, w)
 	}
 	if b := h.movedNotice(sep); b != "" && hgt >= 16 {
-		lines = append(lines, "", "  "+th.Render(theme.Subtle, term.Truncate(b, w-2)))
+		// Claude Code wraps it at words, indented.
+		lines = append(lines, "")
+		for _, l := range term.Wrap(b, max(w-2, 10)) {
+			lines = append(lines, "  "+th.Render(theme.Subtle, strings.TrimRight(l, " ")))
+		}
 	}
 	return append(lines, "")
 }
@@ -3388,12 +3392,15 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	paint := func(s string) string { return th.Render(theme.Subtle, s) }
 	switch {
 	case h.marked(r.key) && e.SessionID == h.cameFrom() && h.o.Intent:
-		paint = func(s string) string { return th.RenderMerged(th.Render(theme.Suggestion, s), theme.TextStrong) }
+		paint = func(s string) string { return th.Spec(theme.Suggestion).Merge(theme.Spec{Bold: true}).Render(s) }
 	case h.marked(r.key):
 		paint = func(s string) string { return th.Render(theme.Suggestion, s) }
 	case r.key == h.sel:
 		// selected while a task is typed: no marker, the name undimmed
 		paint = func(s string) string { return s }
+	case e.SessionID == h.cameFrom() && h.o.Intent:
+		// Claude Code 2.1.337: bold in the default colour.
+		paint = func(s string) string { return theme.Spec{Bold: true}.Render(s) }
 	case e.SessionID == h.cameFrom():
 		paint = func(s string) string { return th.RenderMerged(s, theme.TextStrong) }
 	}
