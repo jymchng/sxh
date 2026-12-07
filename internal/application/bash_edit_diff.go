@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -97,7 +98,7 @@ var editDiffs sync.Map
 // bashEditDiffEnabled reports whether the session's shell commands are
 // diffed.
 func (s *Services) bashEditDiffEnabled(ctx context.Context, sessionID, workspacePath string) bool {
-	if v, ok := os.LookupEnv("CLAUDE_CODE_BASH_EDIT_DIFF"); ok {
+	if v, ok := envx.Lookup("CLAUDE_CODE_BASH_EDIT_DIFF"); ok {
 		switch strings.ToLower(strings.TrimSpace(v)) {
 		case "1", "true", "yes", "on":
 			return true

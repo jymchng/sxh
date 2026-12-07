@@ -242,7 +242,7 @@ func ColorLevel(lookup func(string) (string, bool), stdoutTTY bool) int {
 			level = 3
 		}
 	}
-	if get("CLAUDE_CODE_TMUX_TRUECOLOR") == "" && (get("TMUX") != "" || get("STY") != "") && level > 2 {
+	if get("CLAUDE_CODE_TMUX_TRUECOLOR") == "" && get("SXH_TMUX_TRUECOLOR") == "" && (get("TMUX") != "" || get("STY") != "") && level > 2 {
 		level = 2
 	}
 	return level

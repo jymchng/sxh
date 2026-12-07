@@ -113,6 +113,13 @@ func TestLayered(t *testing.T) {
 	check(t, "SXH_MAX_RETRIES", Aliased(l), "7")
 }
 
+var nameTables = map[string]bool{
+	"../../internal/settings/env_names.go":    true,
+	"../../internal/settings/env.go":          true,
+	"../../internal/settings/schema_table.go": true,
+	"../../internal/settings/status.go":       true,
+}
+
 var claudeName = regexp.MustCompile(`\b(?:CLAUDE_[A-Z0-9_]*[A-Z0-9]|ANTHROPIC_[A-Z0-9_]*[A-Z0-9]|CLAUDECODE)\b`)
 
 // NET-22: every Claude Code variable name in a string literal of the
@@ -127,6 +134,11 @@ func TestSourceNamesHaveAliases(t *testing.T) {
 				return err
 			}
 			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			// Tables of Claude Code's names as data (the variables project
+			// files may not set, schema texts, key notes): not reads.
+			if nameTables[filepath.ToSlash(path)] {
 				return nil
 			}
 			src, err := os.ReadFile(path)
@@ -199,22 +211,22 @@ func stringLiterals(src []byte) []string {
 	}
 }
 
-// docs/configuration.md lists every pair.
+// docs/daemon-settings.md lists every pair.
 func TestDocumented(t *testing.T) {
-	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "configuration.md"))
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "daemon-settings.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range Aliases {
 		row := "| `" + a.SXH + "` | `" + a.Claude + "` |"
 		if !strings.Contains(string(doc), row) {
-			t.Errorf("docs/configuration.md has no row %q", row)
+			t.Errorf("docs/daemon-settings.md has no row %q", row)
 		}
 	}
 	for claude, c := range Counterparts {
 		row := "| `" + c.SXH + "` | `" + claude + "` | counterpart |"
 		if !strings.Contains(string(doc), row) {
-			t.Errorf("docs/configuration.md has no row %q", row)
+			t.Errorf("docs/daemon-settings.md has no row %q", row)
 		}
 		if _, ok := Find(claude); ok {
 			t.Errorf("%s is both an alias and a counterpart", claude)

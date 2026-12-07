@@ -45,6 +45,12 @@ type Alias struct {
 // ("Environment variables shared with Claude Code") reproduces it; a test
 // fails when a Claude Code name in the source has no entry.
 var Aliases = []Alias{
+	// Settings, MCP and terminal.
+	{"SXH_API_KEY_HELPER_TTL_MS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", Read, "how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins"},
+	{"SXH_BASH_EDIT_DIFF", "CLAUDE_CODE_BASH_EDIT_DIFF", Read, "diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting)"},
+	{"SXH_MCP_SERVER_NAME", "CLAUDE_CODE_MCP_SERVER_NAME", Set, "name of the MCP server a headersHelper command runs for"},
+	{"SXH_MCP_SERVER_URL", "CLAUDE_CODE_MCP_SERVER_URL", Set, "URL of the MCP server a headersHelper command runs for"},
+	{"SXH_TMUX_TRUECOLOR", "CLAUDE_CODE_TMUX_TRUECOLOR", Read, "keep 24-bit colour in sxh mcp output inside tmux or screen"},
 	// Model API (Anthropic provider).
 	{"SXH_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", Read, "API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env)"},
 	{"SXH_ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL", Read, "base URL of an anthropic provider that configures none"},
@@ -110,6 +116,7 @@ var index = func() map[string]Alias {
 // its own data in the same layout under SXH_CONFIG_DIR (~/.sxh), and
 // reads CLAUDE_CONFIG_DIR only to find Claude Code's settings.json env.
 var Counterparts = map[string]Counterpart{
+	"CLAUDECODE":        {SXH: "SXH_SESSION_ID", Note: "set for the commands a session runs; sxh mcp add reads either one to tell that it runs inside a session"},
 	"CLAUDE_CONFIG_DIR": {SXH: "SXH_CONFIG_DIR", Note: "sxh's own directory (default ~/.sxh, with ~/.sxh.json beside it), laid out as Claude Code's ~/.claude; CLAUDE_CONFIG_DIR stays Claude Code's directory, read only for its settings.json env"},
 }
 
