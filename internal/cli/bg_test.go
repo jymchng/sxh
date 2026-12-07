@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,29 +127,17 @@ func TestDoctorListsInvalidSettings(t *testing.T) {
 	old := doctorSettingsView
 	t.Cleanup(func() { doctorSettingsView = old })
 	doctorSettingsView = func(context.Context, string) (*doctorView, error) {
-		v := &doctorView{Diagnostics: []doctorDiagnostic{
-			{Scope: "project", File: "/w/.sxh/settings.json", Key: "permissions.defaultMode", Severity: "error", Message: `Invalid value "x"`},
-			{Scope: "user", File: "/h/settings.json", Severity: "error", Message: "Invalid JSON"},
-			{Scope: "user", File: "/h/settings.json", Key: "foo", Severity: "warning", Message: "unknown key"},
-		}}
-		v.Scopes = append(v.Scopes, struct {
-			Scope   string `json:"scope"`
-			Path    string `json:"path"`
-			Exists  bool   `json:"exists"`
-			Loaded  bool   `json:"loaded"`
-			Skipped string `json:"skipped"`
-		}{Scope: "project", Path: "/w/.sxh/settings.json", Exists: true, Loaded: true})
-		return v, nil
+		var v doctorView
+		err := json.Unmarshal([]byte(`{"files":[{"scope":"project","path":"/w/.sxh/settings.json","exists":true,"loaded":false,"skipped":"invalid","fatal":1}],
+			"lines":["- /w/.sxh/settings.json › permissions.defaultMode: Invalid value \"x\"","  Suggested fix: Use one of: default, plan","- /h/settings.json: Invalid JSON"]}`), &v)
+		return &v, err
 	}
 	var out bytes.Buffer
 	doctor(context.Background(), &out)
-	for _, want := range []string{"sxh doctor\n", "Daemon: not running", "- project: /w/.sxh/settings.json · loaded",
-		"Invalid settings\n- /w/.sxh/settings.json › permissions.defaultMode: Invalid value \"x\"\n- /h/settings.json: Invalid JSON\n"} {
+	for _, want := range []string{"sxh doctor\n", "Daemon: not running", "- project: /w/.sxh/settings.json · not loaded (invalid)",
+		"Invalid settings\n- /w/.sxh/settings.json › permissions.defaultMode: Invalid value \"x\"\n  Suggested fix: Use one of: default, plan\n- /h/settings.json: Invalid JSON\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("doctor output lacks %q:\n%s", want, out.String())
 		}
-	}
-	if strings.Contains(out.String(), "unknown key") {
-		t.Errorf("a warning is listed as invalid:\n%s", out.String())
 	}
 }
