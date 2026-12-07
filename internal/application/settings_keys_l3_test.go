@@ -226,3 +226,14 @@ func TestSettingsFileCheckpointingEnabled(t *testing.T) {
 		t.Fatal("managed false ignored")
 	}
 }
+
+// todoFeatureEnabled false: todo_write (TodoWrite) is not offered.
+func TestSettingsTodoFeatureEnabled(t *testing.T) {
+	h := startKeys(t, "")
+	if !toolNames(h.turn(h.session(nil), "hi"))["todo_write"] {
+		t.Fatal("todo_write missing by default")
+	}
+	if toolNames(h.turn(h.session(map[string]any{"todoFeatureEnabled": false}), "hi"))["todo_write"] {
+		t.Fatal("todo_write offered with todoFeatureEnabled false")
+	}
+}

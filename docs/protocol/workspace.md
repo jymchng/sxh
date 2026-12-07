@@ -922,6 +922,11 @@ line of at most 1000 bytes; ids are unique; at most 100 items. A missing
 result and the stored list does not change. The tool needs no approval and
 is available in plan mode: it changes session state only.
 
+The settings key `todoFeatureEnabled` (Claude Code's "Enable the todo / task
+tracking panel") set to `false` turns the feature off for the session: the
+model is not offered `todo_write` (Claude Code's TodoWrite), so no new list is
+kept. `session.todos` still returns the last stored list.
+
 Each accepted call persists an item of type `todo_list` with content
 `{todos: […]}` and, in the same transaction, the durable events
 `message.created {item_id, turn_id, type: "todo_list"}` and

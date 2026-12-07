@@ -1099,6 +1099,11 @@ func (m *workspaceModule) todoProvider(_ *workspace.Workspace, info builtin.Sess
 		return []tools.Tool{builtin.NewTodoWrite(nil)}, nil // tools.list
 	}
 	s := m.s
+	if on, set := s.sessionSettings(context.Background(), info.SessionID, info.WorkspacePath).Bool("todoFeatureEnabled"); set && !on {
+		// todoFeatureEnabled false: the todo list feature is off, so
+		// the model is not offered the tool.
+		return nil, nil
+	}
 	return []tools.Tool{builtin.NewTodoWrite(func(ctx context.Context, todos []builtin.TodoItem) error {
 		raw, err := json.Marshal(map[string]any{"todos": todos})
 		if err != nil {
