@@ -48,9 +48,9 @@ deleted text`, `esc again to clear`, `◎ /goal active (Ns)`.
   an empty composer on a fresh session; sxh shows none.
 - **Top rule label**: Claude Code showed `sxh, ai-slave3` (source not
   identified); sxh shows the session name.
-- **Default-mode wording**: this Claude Code build has auto mode, so its
-  default reads `⏸ manual mode on`; sxh has no auto mode and shows nothing
-  for the default, as Claude Code does without auto mode.
+- **Default-mode wording**: resolved 2026-12-07 (`footer-parity.md`,
+  COMP-38). Claude Code 2.1.337 reads `⏸ manual mode on` for the default
+  mode with auto mode disabled too, and so does sxh now.
 - **tmux capability row**: sxh's `tmux focus-events off · …` warning row under
   the footer has no Claude Code counterpart (sxh's TERM detection).
 
