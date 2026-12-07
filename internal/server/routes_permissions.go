@@ -21,6 +21,11 @@ const (
 	FeaturePermissionGrants  = "permission_grants"
 	FeaturePermissionRules   = "permission_rules"
 	FeaturePermissionBlocked = "permission_blocked"
+	// FeatureAutoMode: the "auto" permission mode (a classifier answers
+	// in place of the permission prompt), session.create {interactive},
+	// permission.rules.list {auto_mode} and permission.blocked source
+	// "classifier" (docs/protocol/permissions.md, Auto mode).
+	FeatureAutoMode = "auto_mode"
 	// FeatureToolPathsOutside: the file tools take any path; one outside
 	// the working directories is decided by the permission policy
 	// (verdict source "working_dirs") instead of refused.
@@ -43,7 +48,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureAutoMode, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -242,6 +247,22 @@ func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
 		SessionID: v.SessionID, Mode: string(v.Mode), ModeSource: v.ModeSource, Modes: v.Modes,
 		BypassAllowed: v.BypassAllowed, DefaultEffect: string(v.DefaultEffect),
 		Rules: make([]dto.Rule, 0, len(v.Rules)), Protected: dto.ProtectedPaths{Dirs: dirs, Files: files},
+	}
+	if am := v.AutoMode; am != nil {
+		list := func(in []string) []string {
+			if in == nil {
+				return []string{}
+			}
+			return in
+		}
+		out.AutoMode = &dto.AutoMode{
+			Available: am.Available, DisabledBy: am.DisabledBy,
+			ClassifyAllShell: am.ClassifyAllShell, PlanUsesAuto: am.PlanUsesAuto,
+			Rules: dto.AutoModeRules{Allow: list(am.Rules.Allow), SoftDeny: list(am.Rules.SoftDeny),
+				HardDeny: list(am.Rules.HardDeny), Environment: list(am.Rules.Environment)},
+			Custom: am.Custom, Provider: am.Provider, Model: am.Model,
+			MaxConsecutiveDenials: permissions.MaxConsecutiveDenials, MaxTotalDenials: permissions.MaxTotalDenials,
+		}
 	}
 	for _, r := range v.Rules {
 		if g, ok := v.Grants[r.ID]; ok {

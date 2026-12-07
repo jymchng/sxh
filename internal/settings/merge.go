@@ -217,6 +217,47 @@ func (s *Snapshot) Strings(key string) []string {
 	return nil
 }
 
+// StringsFrom returns the elements of a list key that come from the
+// scopes keep accepts, in merge order, and whether any such scope sets
+// the key (an empty list is a value).
+func (s *Snapshot) StringsFrom(key string, keep func(Scope) bool) (list []string, set bool) {
+	e := s.Entry(key)
+	if e == nil || !e.Set {
+		return nil, false
+	}
+	for sc := range e.ByScope {
+		set = set || keep(sc)
+	}
+	if !set {
+		return nil, false
+	}
+	list = []string{}
+	for _, it := range e.Items {
+		if keep(it.Scope) {
+			list = append(list, it.Value)
+		}
+	}
+	return list, true
+}
+
+// BoolFrom returns the value of a bool key in the highest scope keep
+// accepts, and whether any such scope sets it.
+func (s *Snapshot) BoolFrom(key string, keep func(Scope) bool) (value, set bool) {
+	e := s.Entry(key)
+	if e == nil || !e.Set {
+		return false, false
+	}
+	for _, sc := range append(append([]Scope(nil), Precedence...), ScopeSystem) {
+		if !keep(sc) {
+			continue
+		}
+		if v, ok := e.ByScope[sc].(bool); ok {
+			return v, true
+		}
+	}
+	return false, false
+}
+
 // Map returns the merged value of a map key.
 func (s *Snapshot) Map(key string) map[string]string {
 	if e := s.Entry(key); e != nil && e.Set {

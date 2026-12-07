@@ -216,6 +216,8 @@ type PermissionRulesView struct {
 	// configuration rules. Grants maps a grant rule id to its record.
 	Rules  []permissions.PolicyRule
 	Grants map[string]*sqlite.Grant
+	// AutoMode is the auto mode state (nil without the auto mode module).
+	AutoMode *AutoModeView
 }
 
 // PermissionRules lists the mode and every rule that applies to a
@@ -246,6 +248,10 @@ func (s *Services) PermissionRules(ctx context.Context, sessionID, clientID stri
 		}
 	}
 	v.BypassAllowed = s.BypassAllowed(role)
+	if s.autoMode() != nil {
+		am := s.AutoModeState(ctx, sess)
+		v.AutoMode = &am
+	}
 	return v, nil
 }
 

@@ -73,6 +73,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// about is accepted and stays untrusted
 				// (docs/protocol/permissions.md, Enforcement).
 				Untrusted string `json:"untrusted"`
+				// Interactive: a person sits at the client. The session
+				// then starts in the auto permission mode when nothing
+				// chose a mode (docs/protocol/permissions.md, Auto mode).
+				Interactive bool `json:"interactive"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -100,7 +104,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			sess, err := app.SessionCreateWith(ctx, application.CreateOptions{
 				Name: p.Name, WorkspacePath: p.WorkspacePath, IdempotencyKey: p.IdempotencyKey, Config: envCfg,
-				AllowUntrusted: allow,
+				AllowUntrusted: allow, Interactive: p.Interactive,
 			})
 			if err != nil {
 				return nil, appErr(err)

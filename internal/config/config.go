@@ -95,6 +95,9 @@ type Config struct {
 	// Worktree configures the worktrees enter_worktree and isolated
 	// subagents create (config/worktree.go).
 	Worktree Worktree `json:"worktree"`
+	// AutoMode configures the classifier of the auto permission mode
+	// (config/automode.go).
+	AutoMode AutoMode `json:"auto_mode"`
 }
 
 // Database configures the SQLite control-plane store.

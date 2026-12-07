@@ -105,6 +105,9 @@ type RulesList struct {
 	// settings rules (deny, ask, allow), configuration rules.
 	Rules     []Rule         `json:"rules"`
 	Protected ProtectedPaths `json:"protected"`
+	// AutoMode is the state of the auto permission mode (feature
+	// auto_mode).
+	AutoMode *AutoMode `json:"auto_mode,omitempty"`
 }
 
 // TrustEntry is one project configuration file trusting would load.
@@ -134,4 +137,37 @@ type Trust struct {
 	Home bool `json:"home,omitempty"`
 	// Loads lists what trusting the workspace would load.
 	Loads []TrustEntry `json:"loads"`
+}
+
+// AutoMode is the auto permission mode as permission.rules.list reports
+// it (feature auto_mode).
+type AutoMode struct {
+	// Available is false when the mode is turned off; DisabledBy names
+	// what turns it off.
+	Available  bool   `json:"available"`
+	DisabledBy string `json:"disabled_by,omitempty"`
+	// ClassifyAllShell: no allow rule answers for a shell command.
+	// PlanUsesAuto: plan mode sends its prompts to the classifier.
+	ClassifyAllShell bool `json:"classify_all_shell"`
+	PlanUsesAuto     bool `json:"plan_uses_auto"`
+	// Rules are the classifier's rule lists in use; Custom is true when
+	// any of them is configured.
+	Rules  AutoModeRules `json:"rules"`
+	Custom bool          `json:"custom"`
+	// Provider and Model are the configured classifier model ("" = the
+	// session's).
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	// MaxConsecutiveDenials and MaxTotalDenials: after this many blocks
+	// in a row, or in the session, the next blocked call asks the user.
+	MaxConsecutiveDenials int `json:"max_consecutive_denials"`
+	MaxTotalDenials       int `json:"max_total_denials"`
+}
+
+// AutoModeRules are the four rule lists of the auto mode classifier.
+type AutoModeRules struct {
+	Allow       []string `json:"allow"`
+	SoftDeny    []string `json:"soft_deny"`
+	HardDeny    []string `json:"hard_deny"`
+	Environment []string `json:"environment"`
 }

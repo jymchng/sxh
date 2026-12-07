@@ -96,18 +96,27 @@ const (
 	KeyDefaultMode   = "permissions.defaultMode"
 	KeyAdditionalDir = "permissions.additionalDirectories"
 	KeyDisableBypass = "permissions.disableBypassPermissionsMode"
-	KeyEnv           = "env"
-	KeyModel         = "model"
-	KeyOutputStyle   = "outputStyle"
-	KeyHooks         = "hooks"
-	KeyStatusLine    = "statusLine"
-	KeyCoAuthoredBy  = "includeCoAuthoredBy"
-	KeyCleanupDays   = "cleanupPeriodDays"
-	KeyEnableAllMCP  = "enableAllProjectMcpServers"
-	KeyEnabledMCP    = "enabledMcpjsonServers"
-	KeyDisabledMCP   = "disabledMcpjsonServers"
-	KeyEffort        = "effortLevel"
-	KeyDefaultProf   = "defaultProfile"
+	// Auto mode (Claude Code's key names). The autoMode.* keys are not
+	// read from the project scope: AutoModeScopes.
+	KeyDisableAuto     = "permissions.disableAutoMode"
+	KeyAutoAllow       = "autoMode.allow"
+	KeyAutoSoftDeny    = "autoMode.soft_deny"
+	KeyAutoHardDeny    = "autoMode.hard_deny"
+	KeyAutoEnvironment = "autoMode.environment"
+	KeyAutoClassifyAll = "autoMode.classifyAllShell"
+	KeyAutoDuringPlan  = "useAutoModeDuringPlan"
+	KeyEnv             = "env"
+	KeyModel           = "model"
+	KeyOutputStyle     = "outputStyle"
+	KeyHooks           = "hooks"
+	KeyStatusLine      = "statusLine"
+	KeyCoAuthoredBy    = "includeCoAuthoredBy"
+	KeyCleanupDays     = "cleanupPeriodDays"
+	KeyEnableAllMCP    = "enableAllProjectMcpServers"
+	KeyEnabledMCP      = "enabledMcpjsonServers"
+	KeyDisabledMCP     = "disabledMcpjsonServers"
+	KeyEffort          = "effortLevel"
+	KeyDefaultProf     = "defaultProfile"
 )
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -139,7 +148,7 @@ var keys = []*Key{
 	{Name: KeyDeny, Type: TypeStringList, Status: StatusApplied, checkItem: ruleCheck(permissions.Deny),
 		Description: "Rules for tool calls that are refused. A deny rule of any scope beats every allow rule."},
 	{Name: KeyDefaultMode, Type: TypeEnum, Status: StatusApplied,
-		Enum:        []string{"default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"},
+		Enum:        []string{"default", "acceptEdits", "plan", "dontAsk", "bypassPermissions", "auto"},
 		Description: "Permission mode of sessions that have none set."},
 	{Name: KeyAdditionalDir, Type: TypeStringList, Status: StatusApplied,
 		checkItem: func(item string) error {
@@ -157,6 +166,20 @@ var keys = []*Key{
 		Description: "Directories the file tools may use besides the workspace root."},
 	{Name: KeyDisableBypass, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
 		Description: "\"disable\" forbids the bypassPermissions mode."},
+	{Name: KeyDisableAuto, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
+		Description: "\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."},
+	{Name: KeyAutoAllow, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
+		Description: "Auto mode: exceptions the classifier allows, as plain sentences. \"$defaults\" keeps the built-in entries at that position. Not read from the project scope."},
+	{Name: KeyAutoSoftDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
+		Description: "Auto mode: destructive or irreversible actions the classifier blocks unless the user asked for them. \"$defaults\" keeps the built-in entries. Not read from the project scope."},
+	{Name: KeyAutoHardDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
+		Description: "Auto mode: security boundaries the classifier always blocks. \"$defaults\" keeps the built-in entries. Not read from the project scope."},
+	{Name: KeyAutoEnvironment, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("entry"),
+		Description: "Auto mode: what the classifier is told about the setup (trusted repositories, domains, services). \"$defaults\" keeps the built-in entries. Not read from the project scope."},
+	{Name: KeyAutoClassifyAll, Type: TypeBool, Status: StatusApplied,
+		Description: "Auto mode: no allow rule answers for a shell command; every command that is not read-only goes to the classifier. Not read from the project scope."},
+	{Name: KeyAutoDuringPlan, Type: TypeBool, Status: StatusApplied,
+		Description: "Plan mode sends what it would ask about to the auto mode classifier (default true)."},
 	{Name: KeyEnv, Type: TypeStringMap, Status: StatusApplied,
 		check: func(v any) error {
 			for k, val := range v.(map[string]string) {
@@ -236,6 +259,12 @@ var keyIndex = func() map[string]*Key {
 	}
 	return m
 }()
+
+// AutoModeScopes reports whether a scope may configure the auto mode
+// classifier (the autoMode.* keys). The project scope may not: a
+// checked-in settings file could otherwise allow its own actions, as in
+// Claude Code.
+func AutoModeScopes(sc Scope) bool { return sc != ScopeProject }
 
 // Keys lists every known key in display order.
 func Keys() []*Key { return append([]*Key(nil), keys...) }
