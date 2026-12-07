@@ -11,6 +11,7 @@ Feature strings (`runtime.capabilities.features`):
 | `schedules` | `schedule.*` methods and events (recurring and one-shot turns) |
 | `schedule_wakeup` | the `schedule_wakeup` agent tool (self-paced loop) |
 | `cron_tools` | the `cron_create`, `cron_list` and `cron_delete` agent tools |
+| `wakeup_interrupt` | a due wake-up waits for the idle session; `turn.cancel` and `schedule.wakeups.cancel` cancel the session's pending wake-ups (`end_reason: "cancelled"`, ephemeral `schedule.wakeups_cancelled`) |
 | `goals` | `session.goal.*` methods and `goal.*` events |
 | `goal_pause` | a goal blocked on the user pauses (`paused*` fields, `goal.paused`, `goal.resumed`) |
 | `goal_deferral` | the evaluation waits while background work runs, with goal check-ins (`deferred` field, `goal.deferred`, `goal.checkin`, trigger `goal_checkin`) |
@@ -31,7 +32,7 @@ Feature strings (`runtime.capabilities.features`):
   max_runs?,                    // 0/absent = unlimited; a one-shot has 1
   run_count, skipped_count?,
   last_run_at?, last_turn_id?,
-  end_reason?: "completed" | "expired" | "failed" | "missed",
+  end_reason?: "completed" | "expired" | "failed" | "missed" | "cancelled",
   end_detail?,
   created_at, updated_at, ended_at?
 }
@@ -41,6 +42,8 @@ A schedule is **live** while `end_reason` is absent. `completed`:
 `max_runs` reached (a one-shot fired). `expired`: `expires_at` passed.
 `failed`: the session could not take the input (archived, paused).
 `missed`: a one-shot wake-up came due while the daemon was down.
+`cancelled`: a pending wake-up the user's interrupt cancelled
+(`end_detail: "interrupt"`; see [Wake-ups and the interrupt](#wake-ups-and-the-interrupt)).
 
 ### Methods
 
@@ -51,6 +54,7 @@ A schedule is **live** while `end_reason` is absent. `completed`:
 | `schedule.get` | `{schedule_id}` | `Schedule` | read |
 | `schedule.update` | `{schedule_id, enabled?, prompt?}` | `Schedule` | controller (session of `schedule_id`) |
 | `schedule.delete` | `{schedule_id}` | `{deleted: true, schedule: Schedule}` | controller (session of `schedule_id`) |
+| `schedule.wakeups.cancel` | `{session_id}` | `{cancelled: N, schedules: [Schedule], turn_ids?: [id]}` | controller (`session_id`) |
 
 - `schedule.create` takes exactly one of `interval_ms` (≥ 10 000,
   `schedules.min_interval`; ≤ one year), `cron` (five fields `m h dom mon
@@ -86,6 +90,12 @@ session is idle and is queued behind a running turn. Turns carry
 schedule_id}`; an agent wake-up's input is prefixed
 `[scheduled wake-up you set earlier] `.
 
+- A **wake-up** (a one-shot the agent set with `schedule_wakeup`) that
+  comes due while the session has a turn running or queued is **held**:
+  it stays pending (live, `next_run_at` in the past) and fires at the
+  first tick after the session is idle. Claude Code fires no scheduled
+  task while a turn runs. Other schedules are queued behind the running
+  turn as described above.
 - If the schedule's previous turn is still **queued** at its next due
   time, that run is skipped (`skipped_count`) instead of piling up.
 - Runs missed while the daemon was down are **not** made up and **not**
@@ -96,7 +106,36 @@ schedule_id}`; an agent wake-up's input is prefixed
   [processes.md](processes.md#notices-never-a-turn)).
 - Archiving a session deletes its schedules.
 
-### Events (all durable)
+### Wake-ups and the interrupt
+
+As Claude Code 2.1.337 (`docs/cc-parity/goal-deferral.md`, "Wake-ups,
+check-ins and the interrupt"), the user's interrupt cancels the pending
+wake-ups of the session, so the agent does not come back by itself after
+the user stopped it:
+
+- **`turn.cancel`** (and `agent.cancel`, and the cancel that cascades
+  from an interrupted parent to its foreground children) ends every
+  pending wake-up of the turn's session before the turn stops, and once
+  more after the stop was requested (for a wake-up the turn was setting
+  meanwhile). A wake-up turn that had fired and still waits in the queue
+  is dequeued (`turn.cancelled`, error `dequeued`).
+  Cancelling a turn that only waits in the queue interrupts nothing and
+  keeps the wake-ups.
+- **`schedule.wakeups.cancel {session_id}`** does the same for a session
+  with no running turn (Esc or Ctrl+C in the terminal client). The
+  result lists the wake-ups that ended; `cancelled: 0` when none was
+  pending.
+- Each cancelled wake-up emits `schedule.ended {reason: "cancelled",
+  detail: "interrupt"}`. When anything was cancelled the session's
+  subscribers get one ephemeral **`schedule.wakeups_cancelled`**
+  `{session_id, cancelled, schedule_ids?, turn_ids?, reason: "interrupt"}`
+  (the client's notice `Pending wakeup cancelled`).
+- Kept: recurring schedules (`/loop <interval>`, `cron_create`),
+  one-shots created with `schedule.create`, and goal check-ins. Turns
+  the daemon cancels for its own reasons (`turn.send_now`, a parent
+  that stops waiting for a child) cancel no wake-up.
+
+### Events (durable, except `schedule.wakeups_cancelled`)
 
 | Event | Payload |
 |---|---|
@@ -105,6 +144,7 @@ schedule_id}`; an agent wake-up's input is prefixed
 | `schedule.deleted` | `{schedule_id, session_id}` |
 | `schedule.fired` | `{schedule_id, session_id, turn_id, run_count, next_run_at?}` |
 | `schedule.ended` | `{schedule_id, session_id, reason, run_count, detail?}` |
+| `schedule.wakeups_cancelled` (ephemeral) | `{session_id, cancelled, schedule_ids?, turn_ids?, reason: "interrupt"}` |
 
 ### Agent tool `schedule_wakeup`
 
@@ -116,7 +156,8 @@ result names the schedule id and the due time. While the calling session
 has running **background subagents** the call is refused (`IsError`,
 `data.reason: "background_agents_running"`, `data.running: N`): each
 child's completion notification starts the next turn by itself, so a
-wake-up to check on them only adds turns.
+wake-up to check on them only adds turns. A pending wake-up is cancelled
+by the user's interrupt and held while a turn runs (above).
 
 ### Agent tools `cron_create`, `cron_list`, `cron_delete` (BG-22)
 

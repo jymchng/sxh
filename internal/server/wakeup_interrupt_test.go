@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -67,10 +68,37 @@ func TestWakeupInterruptCancelsPendingWakeups(t *testing.T) {
 	if live := e.liveWakeups(); len(live) != 1 {
 		t.Fatalf("pending wake-ups while the turn runs: %+v", live)
 	}
+	// The clients are told once (their notice "Pending wakeup cancelled").
+	sub := e.d.App.Bus().Subscribe(e.sid, subscription.Ephemeral, 64)
+	defer sub.Unsubscribe()
 	if _, err := e.c.TurnCancel(ctx, e.sid, tr.ID); err != nil {
 		t.Fatal(err)
 	}
 	e.waitTurn(tr.ID, "CANCELLED")
+	told := 0
+	for {
+		sctx, stop := context.WithTimeout(ctx, 700*time.Millisecond)
+		env, ok := sub.Next(sctx)
+		stop()
+		if !ok {
+			break
+		}
+		if env.Type != "schedule.wakeups_cancelled" {
+			continue
+		}
+		told++
+		var n struct {
+			Cancelled   int      `json:"cancelled"`
+			ScheduleIDs []string `json:"schedule_ids"`
+			Reason      string   `json:"reason"`
+		}
+		if json.Unmarshal(env.Payload, &n) != nil || n.Cancelled != 1 || len(n.ScheduleIDs) != 1 || n.Reason != "interrupt" {
+			t.Fatalf("schedule.wakeups_cancelled: %s", env.Payload)
+		}
+	}
+	if told != 1 {
+		t.Fatalf("%d schedule.wakeups_cancelled events, want 1", told)
+	}
 	e.assertQuiet(700*time.Millisecond, "interrupted session with a cancelled wake-up")
 	if got := e.turnsFrom("schedule"); len(got) != 0 {
 		t.Fatalf("a wake-up turn started after the interrupt: %+v", got[0])
@@ -197,5 +225,46 @@ func TestWakeupInterruptDuringAWakeupTurn(t *testing.T) {
 	}
 	if live := e.liveWakeups(); len(live) != 0 {
 		t.Fatalf("pending wake-ups after the interrupt: %+v", live)
+	}
+}
+
+// Cancelling a turn that only waits in the queue interrupts nothing: the
+// pending wake-up stays.
+func TestWakeupKeptWhenAQueuedTurnIsCancelled(t *testing.T) {
+	e := startE1(t, nil)
+	f := e.d.Fake()
+	f.SetScript(&fake.Script{Rules: []fake.Rule{{
+		Name: "work", Match: "^work",
+		Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{toolCall("call_w1", "schedule_wakeup", map[string]any{"delay_seconds": 600, "prompt": "wake-check"})}},
+			{Hold: "g1", Text: []string{"done"}},
+		},
+	}, {
+		Name: "later", Match: "^later", Steps: []fake.ScriptStep{{Text: []string{"ok"}}},
+	}}})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	tr, err := e.c.TurnSubmitWith(ctx, e.sid, "work", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.WaitHeld(ctx, "g1"); err != nil {
+		t.Fatal(err)
+	}
+	q, err := e.c.TurnSubmitWith(ctx, e.sid, "later", client.SubmitOptions{Queue: true, Delivery: "turn_end"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.TurnCancel(ctx, e.sid, q.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(q.ID, "CANCELLED")
+	if live := e.liveWakeups(); len(live) != 1 {
+		t.Fatalf("pending wake-ups after a queued turn was cancelled: %+v", live)
+	}
+	f.Release("g1")
+	e.waitTurn(tr.ID, "COMPLETED")
+	if live := e.liveWakeups(); len(live) != 1 {
+		t.Fatalf("pending wake-ups after the turn completed: %+v", live)
 	}
 }

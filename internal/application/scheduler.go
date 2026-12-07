@@ -167,13 +167,19 @@ func (s *Services) CancelWakeups(ctx context.Context, sessionID string) (Wakeups
 // TurnCancel, and the session's pending wake-ups are cancelled with it
 // (CancelWakeups) — before the turn stops, so that none starts when the
 // queue drains, and once more after the stop was requested, for a
-// wake-up the turn was setting meanwhile. Turns the daemon cancels for
+// wake-up the turn was setting meanwhile. Cancelling a queued turn
+// interrupts nothing and keeps them. Turns the daemon cancels for
 // its own reasons (send now, a parent that stopped waiting for a
 // background child) use TurnCancel.
 func (s *Services) TurnInterrupt(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
 	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
 	if err != nil || tr.SessionID != sessionID {
 		return nil, ErrNotFound
+	}
+	if tr.Status.Terminal() || tr.Status == turn.Queued {
+		// Not the session's running turn: nothing was interrupted (a
+		// queued turn taken out of the queue, a turn already over).
+		return s.TurnCancel(ctx, sessionID, turnID)
 	}
 	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
 		s.log.Warn("scheduler: cancel wake-ups on interrupt", "session", sessionID, "err", err)

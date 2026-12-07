@@ -1,0 +1,27 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /tmp/study/ws
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  1 more notice hidden (ctrl+o to expand)
+
+❯ First call the ScheduleWakeup tool with delaySeconds 60, reason 'checking the log', and prompt 'Check
+  /tmp/wki-tests.log'. Then run this exact foreground Bash command and wait for it: sleep 150; echo finished
+
+  Ran 1 shell command · 1 failed
+
+● The wakeup is scheduled to check /tmp/wki-tests.log. The requested foreground command was blocked by the environment,
+  so it did not run.
+
+✻ Sautéed for 12s · done 10:05 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

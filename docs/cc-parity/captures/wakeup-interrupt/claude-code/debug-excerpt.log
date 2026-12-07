@@ -1,0 +1,16 @@
+2026-12-07T09:08:58.706Z [DEBUG] [loop] dynamic wakeup scheduled: 60s — checking the log
+2026-12-07T09:10:27.804Z [DEBUG] [loop/dynamic] cancelled 1 pending loop wakeup(s) on user abort
+2026-12-07T09:11:02.294Z [DEBUG] [loop] dynamic wakeup scheduled: 60s — checking the log
+2026-12-07T09:11:20.201Z [DEBUG] [loop/dynamic] cancelled 1 pending loop wakeup(s) on user abort
+2026-12-07T09:11:34.207Z [DEBUG] [loop] dynamic wakeup scheduled: 1800s — checking the log
+2026-12-07T09:11:52.506Z [DEBUG] [loop/dynamic] cancelled 1 pending loop wakeup(s) on user abort
+2026-12-07T09:14:51.095Z [DEBUG] [goal] evaluation deferred — background work still running
+2026-12-07T09:15:51.486Z [DEBUG] [goal] check-in injected (idle_timer) after 60s deferred
+2026-12-07T09:17:51.495Z [DEBUG] [goal] check-in injected (idle_timer) after 120s deferred
+2026-12-07T09:17:59.398Z [DEBUG] [goal] evaluation deferred — background work still running
+2026-12-07T09:21:51.708Z [DEBUG] [goal] check-in injected (idle_timer) after 240s deferred
+2026-12-07T09:21:57.490Z [DEBUG] [goal] evaluation deferred — background work still running
+2026-12-07T09:31:32.303Z [DEBUG] [loop] dynamic wakeup scheduled: 1800s — checking the log
+2026-12-07T09:31:45.189Z [DEBUG] [loop/dynamic] cancelled 1 pending loop wakeup(s) on user abort
+2026-12-07T09:32:02.513Z [DEBUG] [loop] dynamic wakeup scheduled: 60s — checking the log
+2026-12-07T09:34:00.509Z [DEBUG] [ScheduledTasks] firing c4221cfa
