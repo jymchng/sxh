@@ -159,10 +159,6 @@ const ManagedFileName = "managed-mcp.json"
 // ProjectFileName is the project server file.
 const ProjectFileName = ".mcp.json"
 
-// FormerLocalFileName is the file local-scope servers lived in up to
-// 0.1.28. It is not read: Store.FormerLocalWarning names the new place.
-const FormerLocalFileName = "mcp-local.json"
-
 // ManagedDir is the managed settings directory of this system.
 func ManagedDir() string {
 	if runtime.GOOS == "darwin" {
@@ -465,19 +461,6 @@ func (s *Store) Enterprise() (defs []Definition, diags []Diagnostic, present boo
 		return nil, nil, false
 	}
 	return readConfigFile(p, ScopeEnterprise, false)
-}
-
-// FormerLocalWarning is the warning for a mcp-local.json left in the
-// user directory ("" when there is none): the file is not read.
-func (s *Store) FormerLocalWarning() string {
-	if !s.Home.Valid() {
-		return ""
-	}
-	p := s.Home.Join(FormerLocalFileName)
-	if _, err := os.Stat(p); err != nil {
-		return ""
-	}
-	return fmt.Sprintf("%s is not read any more: local MCP servers are in %s under projects[\"<project path>\"].mcpServers. Add them again with `sxh mcp add <name> ...` (the default scope is local), then delete the file.", p, s.GlobalPath())
 }
 
 // readProjectDocument reads the project root's own .mcp.json for a

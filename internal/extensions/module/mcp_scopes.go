@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -240,19 +241,6 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 			problem(d.File, msg)
 		}
 	}
-	if w := st.FormerLocalWarning(); w != "" {
-		problem(st.Home.Join(mcp.FormerLocalFileName), w)
-	}
-	// The user directory of the extensions (plugins, skills) may differ
-	// from the home of the global file: a mcp-local.json left there is
-	// reported too.
-	if m.userDir != "" && m.userDir != st.Home.Root {
-		if p := filepath.Join(m.userDir, mcp.FormerLocalFileName); fileExists(p) {
-			problem(p, p+" is not read any more: local MCP servers are in "+firstNonEmpty(st.GlobalPath(), "~/.sxh.json")+
-				" under projects[\"<project path>\"].mcpServers. Add them again with `sxh mcp add <name> ...` (the default scope is local), then delete the file.")
-		}
-	}
-
 	in := mcp.Inputs{Strict: sel.strict, Files: map[string]string{
 		mcp.ScopeUser: st.GlobalPath(), mcp.ScopeLocal: st.DescribeFile(mcp.ScopeLocal), mcp.ScopeProject: mcp.ProjectFilePath(workspace),
 		mcp.ScopeEnterprise: st.EnterprisePath(), mcp.ScopeManaged: mcpsettings.ManagedSourceLabel, mcp.ScopeDynamic: "--mcp-config",
@@ -260,9 +248,17 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 	var diags []mcp.Diagnostic
 	in.User, diags = st.User()
 	report(diags)
-	// Servers given in process (tests, embedders) join the user scope.
+	// Servers given in process (tests, embedders) rank with the plugin
+	// servers. The configuration also carries the user scope of
+	// ~/.sxh.json: those names are already in in.User.
+	inUser := map[string]bool{}
+	for _, d := range in.User {
+		inUser[d.Name] = true
+	}
 	for _, c := range mcp.FromConfig(m.cfg.MCP.Servers) {
-		in.Plugin = append(in.Plugin, c)
+		if !inUser[c.Name] {
+			in.Plugin = append(in.Plugin, c)
+		}
 	}
 	if workspace != "" {
 		in.Local, diags = st.Local()
@@ -364,20 +360,6 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
-}
-
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
-}
-
-func firstNonEmpty(vs ...string) string {
-	for _, v := range vs {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // ---- decisions ----
@@ -485,12 +467,7 @@ func stamp(path string) string {
 	if err != nil {
 		return "-"
 	}
-	return st.ModTime().String() + "/" + itoa(st.Size())
-}
-
-func itoa(n int64) string {
-	b, _ := json.Marshal(n)
-	return string(b)
+	return st.ModTime().String() + "/" + strconv.FormatInt(st.Size(), 10)
 }
 
 // watchMCPFiles tells the sessions of a workspace when ~/.sxh.json, a

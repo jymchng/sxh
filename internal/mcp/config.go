@@ -52,7 +52,8 @@ func (c ServerConfig) Transport() string {
 }
 
 // IsWS reports the WebSocket transport (type "ws").
-func (c ServerConfig) IsWS() bool { return c.URL != "" && c.Type == "ws"
+func (c ServerConfig) IsWS() bool {
+	return c.URL != "" && c.Type == "ws"
 }
 
 // Fingerprint identifies the definition (what would run or be

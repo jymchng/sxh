@@ -337,8 +337,8 @@ type snapshot struct {
 	// key is the pool key of the snapshot's MCP servers: the workspace,
 	// or a variant of it for sessions with a dynamic scope
 	// (mcp.WorkspaceKey).
-	key string
-	loadedAt  time.Time
+	key      string
+	loadedAt time.Time
 	// off is true when extensions are disabled (session or daemon).
 	off     bool
 	trusted bool

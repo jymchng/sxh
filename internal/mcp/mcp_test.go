@@ -311,10 +311,15 @@ func TestParseServersAndFingerprint(t *testing.T) {
 		"sse":{"type":"sse","url":"https://a.example/sse"}
 	}}`
 	servers, errs := ParseServers([]byte(doc), ScopeProject, ".mcp.json")
-	if len(servers) != 3 || len(errs) != 2 {
+	// "both" is a stdio server: like Claude Code's schema, the stdio
+	// entry ignores keys it does not know ("url").
+	if len(servers) != 4 || len(errs) != 1 {
 		t.Fatalf("servers=%d errs=%v", len(servers), errs)
 	}
-	db, sse, web := servers[0], servers[1], servers[2]
+	both, db, sse, web := servers[0], servers[1], servers[2], servers[3]
+	if both.Transport() != "stdio" || both.URL != "" {
+		t.Fatalf("both = %+v", both)
+	}
 	if sse.Transport() != "sse" || !sse.IsSSE() {
 		t.Fatalf("sse = %+v", sse)
 	}
@@ -329,7 +334,7 @@ func TestParseServersAndFingerprint(t *testing.T) {
 	}
 	changed := db
 	changed.Args = []string{"--port", "7001"}
-	if db.Fingerprint() == changed.Fingerprint() || db.Fingerprint() != servers[0].Fingerprint() {
+	if db.Fingerprint() == changed.Fingerprint() || db.Fingerprint() != servers[1].Fingerprint() {
 		t.Fatal("fingerprint must change with the definition and be stable otherwise")
 	}
 }
