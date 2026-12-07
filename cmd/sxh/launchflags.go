@@ -112,7 +112,6 @@ var notYet = map[string]string{
 	"reply-on-resume":                        "sxh-daemon keeps running turns itself; a resumed session needs no restart of its turn",
 	"rewind-files":                           "restore files from inside the session with /rewind",
 	"advisor":                                "sxh has no advisor tool",
-	"managed-settings":                       "managed settings are read from /etc/sxh/managed-settings.json only",
 	"project-config-root":                    "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
 	"instruction-dirs":                       "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
 	"append-subagent-system-prompt":          "sxh-daemon builds a subagent's system prompt from its agent definition only",

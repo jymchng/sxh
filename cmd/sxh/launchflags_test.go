@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -194,5 +195,33 @@ func TestPrefillFlags(t *testing.T) {
 	}
 	if _, err := parseFlags([]string{"--prefill-b64", "!!"}, io.Discard); err == nil {
 		t.Fatal("bad base64 accepted")
+	}
+}
+
+// A model the organization restricts: Claude Code's notice, then the run
+// goes on with the default model.
+func TestRestrictedModelNotice(t *testing.T) {
+	line := `Model "big" is restricted by your organization's settings. Using small instead.`
+	if got, ok := restrictedModel(&daemonlink.RPCError{Code: -32602, Message: "Model 'big' is not available", Data: line}); !ok || got != line {
+		t.Fatalf("restricted: %q %v", got, ok)
+	}
+	if _, ok := restrictedModel(&daemonlink.RPCError{Code: -32602, Message: "unknown model"}); ok {
+		t.Fatal("another refusal taken for a restriction")
+	}
+}
+
+// --managed-settings: a JSON object sent as session config
+// managed_settings.
+func TestManagedSettingsFlag(t *testing.T) {
+	o, err := parseFlags([]string{"--managed-settings", `{"permissions":{"deny":["Bash"]}}`}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := o.settingsFlags.changes(true, func(string) string { return "" })
+	if err != nil || string(c["managed_settings"].(json.RawMessage)) != `{"permissions":{"deny":["Bash"]}}` {
+		t.Fatalf("changes %v %v", c, err)
+	}
+	if _, err := parseFlags([]string{"--managed-settings", `[1]`}, io.Discard); err == nil || err.Error() != "Error: Invalid JSON provided to --managed-settings" {
+		t.Fatalf("bad JSON: %v", err)
 	}
 }

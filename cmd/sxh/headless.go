@@ -59,10 +59,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
-	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+	// The settings first: --managed-settings and --settings can
+	// restrict the model --model names.
+	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
 		return code
 	}
-	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,

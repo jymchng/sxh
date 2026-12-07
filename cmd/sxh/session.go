@@ -367,6 +367,21 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 				_, err = link.Configure(ctx, sid, changes)
 			}
 		}
+		if notice, ok := restrictedModel(err); ok && o.model != "" {
+			// A model the organization's settings do not allow: Claude
+			// Code prints its notice and goes on with the default model
+			// (on stdout in print mode).
+			if o.print {
+				fmt.Fprintln(os.Stdout, notice)
+			} else {
+				fmt.Fprintln(os.Stderr, notice)
+			}
+			delete(changes, "model")
+			err = nil
+			if len(changes) > 0 {
+				_, err = link.Configure(ctx, sid, changes)
+			}
+		}
 		if err != nil {
 			if mode != "" {
 				fmt.Fprintf(os.Stderr, "sxh: cannot start in %s mode: %v\n", mode, err)
@@ -439,4 +454,20 @@ func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Cap
 			fmt.Fprintf(os.Stderr, "sxh: warning: --add-dir %s: %v\n", d, err)
 		}
 	}
+}
+
+// restrictedModel recognises session.configure's refusal of a model the
+// organization's settings restrict (availableModels): invalid params
+// whose data is Claude Code's line `Model "x" is restricted by your
+// organization's settings. Using <default> instead.`
+func restrictedModel(err error) (string, bool) {
+	var rpcErr *daemonlink.RPCError
+	if err == nil || !errors.As(err, &rpcErr) || rpcErr.Code != -32602 {
+		return "", false
+	}
+	line, ok := rpcErr.Data.(string)
+	if !ok || !strings.HasPrefix(line, "Model ") || !strings.Contains(line, "is restricted by your organization's settings") {
+		return "", false
+	}
+	return line, true
 }

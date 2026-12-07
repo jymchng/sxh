@@ -37,6 +37,10 @@ type settingsFlags struct {
 	settings   string
 	sources    string
 	sourcesSet bool
+	// managed is --managed-settings: a JSON object, the session's
+	// policy-tier settings from a parent process (session config
+	// managed_settings).
+	managed string
 }
 
 // given reports whether any settings flag (or SXH_PROFILE for a new
@@ -77,6 +81,13 @@ func (f *settingsFlags) changesWith(lf *launchFlags, newSession bool, getenv fun
 	if lf != nil && (lf.restricted) && !f.sourcesSet {
 		// --restricted ignores the user, project and local settings files.
 		changes["setting_sources"] = "none"
+	}
+	if f.managed != "" {
+		var m map[string]json.RawMessage
+		if json.Unmarshal([]byte(f.managed), &m) != nil || m == nil {
+			return nil, usagef("Error: Invalid JSON provided to --managed-settings")
+		}
+		changes["managed_settings"] = json.RawMessage(f.managed)
 	}
 	if f.sourcesSet {
 		src, err := normalizeSources(f.sources)
@@ -183,7 +194,7 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		}
 		names = append(names, fmt.Sprintf("%s %q", flagName, p))
 	}
-	for _, k := range []string{"settings", "setting_sources"} {
+	for _, k := range []string{"settings", "setting_sources", "managed_settings"} {
 		if _, ok := changes[k]; ok {
 			names = append(names, "--"+strings.ReplaceAll(k, "_", "-"))
 		}

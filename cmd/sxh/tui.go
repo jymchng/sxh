@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/config"
@@ -161,6 +162,13 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 		o.profile, o.profileSet = strings.TrimSpace(p.String("profile")), true
 	}
 	o.settings = p.String("settings")
+	o.managed = strings.TrimSpace(p.String("managed-settings"))
+	if o.managed != "" {
+		var m map[string]json.RawMessage
+		if json.Unmarshal([]byte(o.managed), &m) != nil || m == nil {
+			return nil, usagef("Error: Invalid JSON provided to --managed-settings")
+		}
+	}
 	if p.Has("setting-sources") {
 		o.sources, o.sourcesSet = p.String("setting-sources"), true
 	}
@@ -401,10 +409,12 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
-	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+	// The settings first: --managed-settings and --settings can
+	// restrict the model --model names.
+	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
 		return code
 	}
-	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
 	if o.tmux {
