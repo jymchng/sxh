@@ -1421,3 +1421,72 @@ func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 		})
 	}
 }
+
+// TestTUI5FooterWithPanelAsClaudeCode: the footer row beside the agent
+// panel, state by state, as the Claude Code 2.1.337 captures show it
+// (docs/cc-parity/agent-panel.md §3; the captures run in auto mode, the
+// test in accept-edits mode): subagents alone raise no pill and no
+// `← N agents`, only `↓ to manage`; a pill drops the cycle hint; the
+// hints are cut with an ellipsis and the pill is never shortened.
+func TestTUI5FooterWithPanelAsClaudeCode(t *testing.T) {
+	const mode = "  ⏵⏵ accept edits on"
+	shell := func(f *fixture) {
+		f.emit(f.ev("process.started", map[string]any{"process_id": "prc_9", "session_id": "ses-1", "command": "make watch", "started_by": "agent", "pid": 4243}))
+	}
+	done := func(f *fixture) {
+		f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "completed", "duration_ms": 9000}))
+	}
+	view := func(f *fixture) {
+		f.route(agentsRouter())
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+			snap := childSnapshot(id)
+			snap.Session.Config = map[string]string{"permission_mode": "acceptEdits"}
+			snap.Turns = []state.Turn{{ID: "kt", SessionID: id, Status: state.TurnRunning}}
+			return snap, nil
+		}
+		f.run(f.m.viewChild("ses-c2"), 0)
+	}
+	for _, tc := range []struct {
+		name  string
+		w     int
+		setup func(f *fixture)
+		want  string
+	}{
+		// run1-b: a turn with subagents.
+		{"turn", 120, nil, mode + " (shift+tab to cycle) · esc to interrupt · ↓ to manage"},
+		// run1-c: the turn ended, a background agent still runs.
+		{"idle", 120, func(f *fixture) { completeTurn(f, "turn-1") }, mode + " (shift+tab to cycle) · ↓ to manage"},
+		// run2-06-up: a background agent completed.
+		{"completed", 120, done, mode + " (shift+tab to cycle) · /tasks to see subagents · esc to interrupt · ↓ to manage"},
+		// run3-06-up, run3-launch-8: a shell beside the agents.
+		{"pill", 120, shell, mode + " · 2 background tasks · esc to interrupt · ↓ to manage"},
+		// run3-07-one-finish-1: the pill loses the completed agent.
+		{"pill completed", 120, func(f *fixture) { shell(f); done(f); completeTurn(f, "turn-1") }, mode + " · 1 shell · /tasks to see subagents · ↓ to manage"},
+		// run3-08-main-w50, -w40: the hint is cut, then dropped.
+		{"pill w50", 50, func(f *fixture) { shell(f); completeTurn(f, "turn-1") }, mode + " · 2 background tasks · ↓ t…"},
+		{"pill w44", 44, func(f *fixture) { shell(f); completeTurn(f, "turn-1") }, mode + " · 2 background tasks"},
+		// run3-12-draft-in-view: a draft hides the hints, not the pill.
+		{"pill draft", 120, func(f *fixture) { shell(f); completeTurn(f, "turn-1"); f.typeText("hi") }, mode + " · 2 background tasks"},
+		// run2-17-esc: the view of a running agent.
+		{"agent view", 120, view, mode + " (shift+tab to cycle) · esc to stop · ↓ to manage"},
+		// run2-18-view-w63, -w50: cut inside the hints.
+		{"agent view w63", 63, view, mode + " (shift+tab to cycle) · esc to stop · ↓ …"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := footerFixture(t)
+			f.send(tea.WindowSizeMsg{Width: tc.w, Height: 40})
+			f.configChanged("acceptEdits")
+			subagents(f)
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			f.checkFrame()
+			if got := footerRow(f); got != tc.want {
+				t.Fatalf("footer row:\n got %q\nwant %q\n%s", got, tc.want, f.screen())
+			}
+			if !strings.Contains(f.screen(), "\n\n  ● main") && !strings.Contains(f.screen(), "\n\n  ◯ main") {
+				t.Fatalf("no blank row between the footer and the panel:\n%s", f.screen())
+			}
+		})
+	}
+}
