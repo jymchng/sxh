@@ -437,7 +437,14 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	case phaseOK:
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)
-		return append(append(append(outputRows(out, false, c), note...), timeoutRows(v, c)...), notes...)
+		body := outputRows(out, false, c)
+		if en := v.exitNote(); en != "" && strings.TrimSpace(out) == "" {
+			// Claude Code: a quiet command whose exit code is no failure
+			// (grep without a match) shows what the code means in place
+			// of `(No output)`.
+			body = resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, en)}}, c)
+		}
+		return append(append(append(body, note...), timeoutRows(v, c)...), notes...)
 	case phaseError:
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)
@@ -536,6 +543,15 @@ func outputRows(out string, isErr bool, c RenderCtx) []sline {
 		return errorRows(txt, c)
 	}
 	return resultBlock(previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c), c)
+}
+
+// exitNote is what the exit code of a finished command means when it is
+// no failure ("No matches found"), "" otherwise.
+func (v toolView) exitNote() string {
+	if v.name != "execute_shell" || v.result == nil {
+		return ""
+	}
+	return strings.TrimSpace(term.Sanitize(resultOf(v.result).shell.ExitNote, term.Inline))
 }
 
 // timeout is the timeout of a call that asked for one: the one that

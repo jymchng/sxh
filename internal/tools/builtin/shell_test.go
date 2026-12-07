@@ -255,3 +255,86 @@ func TestShellExtraEnvAndPrepareRequest(t *testing.T) {
 		t.Fatalf("prepare request: %+v", got)
 	}
 }
+
+// TOOL-86: a failed command's result starts with "Exit code N", then its
+// output, as Claude Code 2.1.337's Bash result does; a command that
+// failed without output is "Exit code N" alone and never empty (the
+// Anthropic API rejects an empty error result). The texts in the
+// comments are Claude Code's, captured for the same commands.
+func TestShellFailedResultStartsWithExitCode(t *testing.T) {
+	needBash(t)
+	ws, reg := shellRegistry(t, DefaultShellConfig())
+	if err := ws.WriteFile("fa", []byte("a\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		command string
+		want    string
+		code    int
+	}{
+		// The owner's capture: the command kills its own shell (SIGTERM).
+		{`kill -TERM $$`, "Exit code 143", 143},
+		{`exit 143`, "Exit code 143", 143},
+		{`exit 3`, "Exit code 3", 3},                                    // "Exit code 3"
+		{`false`, "Exit code 1", 1},                                     // "Exit code 1"
+		{`printf '  \n\n'; exit 5`, "Exit code 5", 5},                   // "Exit code 5"
+		{`echo only-stderr >&2; exit 7`, "Exit code 7\nonly-stderr", 7}, // the same
+		{`echo out-text; exit 4`, "Exit code 4\nout-text", 4},
+		{`grep zzzqqq fa; echo tail-text; false`, "Exit code 1\ntail-text", 1}, // the same
+		// Exit code 2 of grep is a failure (1 is "no match").
+		{`grep zzzqqq /nonexistent-file-of-sxh 2>/dev/null`, "Exit code 2", 2},
+	} {
+		res := run(t, reg, "execute_shell", `{"command":`+jsonString(tc.command)+`}`)
+		if !res.IsError || res.Output != tc.want || res.Data["exit_code"] != tc.code {
+			t.Errorf("%s: output %q, is_error %v, exit_code %v; want %q, %d", tc.command, res.Output, res.IsError, res.Data["exit_code"], tc.want, tc.code)
+		}
+		if res.Data["return_code_interpretation"] != nil {
+			t.Errorf("%s: a failure has no interpretation: %v", tc.command, res.Data)
+		}
+	}
+	// Both streams follow the exit code line.
+	res := run(t, reg, "execute_shell", `{"command":"echo out-text; echo err-text >&2; exit 4"}`)
+	if !res.IsError || res.Output != "Exit code 4\nout-text\n--- stderr ---\nerr-text" {
+		t.Errorf("both streams: %+v", res)
+	}
+	// A timeout fails with the code of the kill.
+	res = run(t, reg, "execute_shell", `{"command":"sleep 15","timeout":300}`)
+	if !res.IsError || res.Output != "Exit code 137\n[command timed out]" || res.Data["exit_code"] != 137 {
+		t.Errorf("timeout: %q %v", res.Output, res.Data)
+	}
+	// Success is unchanged.
+	if res = run(t, reg, "execute_shell", `{"command":"true"}`); res.IsError || res.Output != "" || res.Data["exit_code"] != 0 {
+		t.Errorf("true: %+v", res)
+	}
+}
+
+// TOOL-86: exit code 1 of grep, rg, find, diff, test and [ (the last
+// command of the line) is no failure, as in Claude Code 2.1.337: the
+// result is not an error and carries what the code means for clients.
+func TestShellExitCodeThatIsNoFailure(t *testing.T) {
+	needBash(t)
+	ws, reg := shellRegistry(t, DefaultShellConfig())
+	for name, content := range map[string]string{"fa": "a\n", "fb": "b\n"} {
+		if err := ws.WriteFile(name, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ command, want, note string }{
+		{`grep zzzqqq fa`, "", "No matches found"},              // "(Bash completed with no output)"
+		{`echo a | grep zzz`, "", "No matches found"},           // the same
+		{`test -f /nonexistent-file`, "", "Condition is false"}, // the same
+		{`[ 1 = 2 ]`, "", "Condition is false"},                 //
+		{`diff fa fb`, "1c1\n< a\n---\n> b", "Files differ"},    // "1c1\n< a\n---\n> b"
+		{`echo before; grep zzzqqq fa`, "before", "No matches found"},
+	} {
+		res := run(t, reg, "execute_shell", `{"command":`+jsonString(tc.command)+`}`)
+		if res.IsError || res.Output != tc.want || res.Data["exit_code"] != 1 || res.Data["return_code_interpretation"] != tc.note {
+			t.Errorf("%s: output %q, is_error %v, data %v; want %q, %q", tc.command, res.Output, res.IsError, res.Data, tc.want, tc.note)
+		}
+	}
+}
+
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}

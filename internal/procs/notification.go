@@ -158,6 +158,14 @@ var (
 	leadingAssign = regexp.MustCompile(`^(?:[A-Za-z_]\w*=[^\s"'` + "`" + `$\\()<>]*[ \t]+)+`)
 )
 
+// ExitSemantics is Claude Code's reading of the exit code of a finished
+// command: note is what an exit code that is no failure means ("No
+// matches found" for exit code 1 of grep), and ok is false when the code
+// is a failure, or 0.
+func ExitSemantics(command string, code int) (note string, ok bool) {
+	return exitSemantics(command, code)
+}
+
 // exitSemantics returns the note of an exit code that is no failure for
 // the command (ok false: the code is a failure).
 func exitSemantics(command string, code int) (string, bool) {

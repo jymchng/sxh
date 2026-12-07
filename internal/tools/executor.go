@@ -251,6 +251,10 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	return res, nil
 }
 
+// ExitCodeText is the first line of a failed command's result, as Claude
+// Code 2.1.337 writes it: "Exit code 143".
+func ExitCodeText(code int) string { return fmt.Sprintf("Exit code %d", code) }
+
 // withExitCode copies a reported process exit code (Result.Data
 // "exit_code") into an event payload.
 func withExitCode(meta, data map[string]any) map[string]any {

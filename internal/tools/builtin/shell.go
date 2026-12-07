@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -422,7 +423,23 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
 
-	data := map[string]any{"exit_code": res.ExitCode, "timed_out": res.TimedOut, "timeout_ms": timeout.Milliseconds()}
+	// A command ended by a signal reports 128+signal, as a shell does
+	// (the process manager already does).
+	code := res.ExitCode
+	if code < 0 && res.Signal > 0 {
+		code = 128 + res.Signal
+	}
+	// Claude Code's reading of the exit code: exit code 1 of grep, diff,
+	// test and a few others is no failure.
+	exitNote, benign := "", false
+	if !res.TimedOut {
+		exitNote, benign = procs.ExitSemantics(a.Command, code)
+	}
+	failed := res.TimedOut || (code != 0 && !benign)
+	data := map[string]any{"exit_code": code, "timed_out": res.TimedOut, "timeout_ms": timeout.Milliseconds()}
+	if benign && exitNote != "" {
+		data["return_code_interpretation"] = exitNote
+	}
 	if a.Description != "" {
 		data["description"] = a.Description
 	}
@@ -448,6 +465,13 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 				out = errOut
 			}
 		}
+	}
+	// A failed command starts with its exit code, as Claude Code's Bash
+	// result does ("Exit code 143", then the output): the model reads the
+	// code, and a command that failed without output has a text. An
+	// empty error result is rejected by the Anthropic API.
+	if failed && code != 0 {
+		out = strings.TrimRight(tools.ExitCodeText(code)+"\n"+out, "\n")
 	}
 	var notes []string
 	if run.Sandboxed {
@@ -483,8 +507,8 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			out = strings.TrimLeft(out, "\n")
 		}
 	}
-	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": res.ExitCode})
-	return tools.Result{Output: out, Data: data, IsError: res.TimedOut || res.ExitCode != 0}, nil
+	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": code})
+	return tools.Result{Output: out, Data: data, IsError: failed}, nil
 }
 
 // outputSpool keeps the head and the tail of a command's output (stdout

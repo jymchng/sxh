@@ -31,7 +31,10 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //     response -> ONE assistant message (text first, then tool uses);
 //     tool_call items are tied to their response by "response_id" (the
 //     assistant item id), falling back to adjacency for older rows;
-//   - consecutive tool_result items -> ONE tool message;
+//   - consecutive tool_result items -> ONE tool message; a stored error
+//     result without text reads "Exit code N" when it holds an exit
+//     code (the adapters give the others a text, see
+//     providers.ToolResultBlock.ModelText);
 //   - system and reasoning items are skipped;
 //   - any other type goes through mappers (a mapper also overrides a
 //     built-in type); unmapped unknown types are skipped;
@@ -89,6 +92,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Arguments  json.RawMessage `json:"arguments"`
 			Output     json.RawMessage `json:"output"`
 			IsError    bool            `json:"is_error"`
+			ExitCode   *int            `json:"exit_code"`
 			ResponseID string          `json:"response_id"`
 			Delivered  string          `json:"delivered"`
 			Source     string          `json:"source"`
@@ -173,6 +177,12 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				}
 			}
 			block := providers.ToolResultBlock{CallID: content.CallID, Content: resultText(content.Output), IsError: content.IsError, Parts: resultParts(content.Parts)}
+			if block.IsError && strings.TrimSpace(block.Content) == "" && !block.HasMedia() && content.ExitCode != nil && *content.ExitCode != 0 {
+				// A command that failed without output, stored before
+				// failed results started with their exit code: the
+				// empty error result made every later request fail.
+				block.Content = tools.ExitCodeText(*content.ExitCode)
+			}
 			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleTool {
 				out[last].Blocks = append(out[last].Blocks, block)
 			} else {
