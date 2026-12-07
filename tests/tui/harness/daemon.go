@@ -210,14 +210,14 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		rules = []Rule{}
 	}
 	cfg := map[string]any{
-		"data_dir":    d.DataDir,
-		"database":    map[string]any{"path": filepath.Join(d.DataDir, "sxh.db")},
-		"socket":      map[string]any{"path": d.Socket},
-		"http":        map[string]any{"enabled": false},
-		"artifacts":   map[string]any{"dir": filepath.Join(d.DataDir, "artifacts")},
-		"log":         map[string]any{"level": "debug", "format": "text"},
-		"workers":     map[string]any{"approval_wait_timeout": "5m"},
-		"providers":   map[string]any{"default": prov.name, "registry": prov.registry},
+		"data_dir":  d.DataDir,
+		"database":  map[string]any{"path": filepath.Join(d.DataDir, "sxh.db")},
+		"socket":    map[string]any{"path": d.Socket},
+		"http":      map[string]any{"enabled": false},
+		"artifacts": map[string]any{"dir": filepath.Join(d.DataDir, "artifacts")},
+		"log":       map[string]any{"level": "debug", "format": "text"},
+		"workers":   map[string]any{"approval_wait_timeout": "5m"},
+		"providers": map[string]any{"default": prov.name, "registry": prov.registry},
 		// The scenarios predate the auto mode and script every model
 		// call: sessions start in the manual mode, as with a configured
 		// default, so no classifier request takes a scripted step. A
