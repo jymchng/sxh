@@ -441,3 +441,18 @@ func respawnRun(p *cmdline.Parsed) int {
 	fmt.Printf("respawned %s (sxh-daemon pid %d -> %d)\n", what, oldPID, newPID)
 	return 0
 }
+
+// ResolveSession resolves the <id|name> of `sxh attach` to a session
+// id (see MatchSession). Without a daemon no session matches.
+func ResolveSession(ctx context.Context, arg string) (string, error) {
+	c, err := connect(ctx)
+	if err != nil {
+		return "", noMatch(arg, true)
+	}
+	defer c.Close()
+	e, err := MatchSession(ctx, c, arg, true)
+	if err != nil {
+		return "", err
+	}
+	return e.SessionID, nil
+}

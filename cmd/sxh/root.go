@@ -1,0 +1,187 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/mattn/go-isatty"
+
+	"github.com/sxh-io/sxh/internal/cli"
+	"github.com/sxh-io/sxh/internal/cli/cmdline"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// rootCommand is sxh's command line: `sxh [options] [command]
+// [prompt]`, Claude Code 2.1.337's (docs/cli.md): its options
+// (flags.go), its commands (internal/cli.Tree, agents and attach here)
+// and sxh's own commands, marked "(sxh only)".
+func rootCommand() *cmdline.Command {
+	root := &cmdline.Command{
+		Name:    "sxh",
+		Desc:    "sxh - starts an interactive session by default, use -p/--print for non-interactive output",
+		Args:    []cmdline.Arg{{Name: "[prompt]", Desc: "Your prompt"}},
+		AnyArgs: true,
+		Options: rootOptions(),
+		After:   "If the terminal is left in a bad state:\n  " + term.RecoveryHint + "\n",
+	}
+	root.Commands = append(cli.Tree(), agentsCommand(), attachCommand())
+	return root
+}
+
+// dispatch runs a command line: a command when the first operand names
+// one (commander's rule: options may come before it, and `--` does not
+// stop it), otherwise a session with the operands as the prompt.
+// Options given before a command apply to it where they make sense:
+// --daemon-settings and --socket name the daemon it talks to.
+func dispatch(args []string) int {
+	root := rootCommand()
+	p, err := root.Parse(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return exitError
+	}
+	if p.Command == root {
+		o, err := optionsOf(p, os.Stdout)
+		if code, done := parseOutcome(err); done {
+			return code
+		}
+		if code, done := removedWord(o, isatty.IsTerminal(os.Stdout.Fd())); done {
+			return code
+		}
+		return launch(o)
+	}
+	if p.Help && !p.Command.Raw {
+		fmt.Fprint(os.Stdout, p.Command.Help(helpWidth(os.Stdout)))
+		return exitOK
+	}
+	for parent := p.Parent; parent != nil; parent = parent.Parent {
+		if parent.Has("daemon-settings") {
+			_ = os.Setenv(config.EnvSettings, parent.String("daemon-settings"))
+		}
+		if parent.Has("socket") {
+			_ = os.Setenv("SXH_SOCKET_PATH", parent.String("socket"))
+		}
+	}
+	return p.Command.Run(p)
+}
+
+// removedWords are words Claude Code answers with advice when they
+// would start a session nobody can see (study 1.3): `claude config` is
+// gone, `claude login` is `claude auth login`, ... The exit status is 0
+// for config and migrate-installer, 1 for the others.
+var removedWords = map[string]string{
+	"help":              "For help, run sxh --help",
+	"login":             "To log in, run sxh auth login",
+	"logout":            "To log out, run sxh auth logout",
+	"status":            "To see whether you are logged in, run sxh auth status",
+	"config":            "To see or change settings, run sxh at a terminal and type /config, or open your settings files",
+	"migrate-installer": "To move to the native installer, run sxh install",
+	"code":              "To run a command, put it right after sxh, without \"code\", as in sxh mcp list",
+}
+
+// removedWord prints Claude Code's notice for a removed word used as
+// the prompt of a launch whose output is not a terminal (`sxh config
+// list > out`): such a launch would start a session nobody sees. At a
+// terminal the word is a prompt like any other.
+func removedWord(o *options, stdoutTTY bool) (code int, done bool) {
+	if o.print || stdoutTTY || len(o.args) == 0 {
+		return 0, false
+	}
+	advice, ok := removedWords[o.args[0]]
+	if !ok {
+		return 0, false
+	}
+	fmt.Fprintf(os.Stderr, "%q isn't an sxh command, so this would have started a session. sxh stopped because output isn't going to a terminal and this folder isn't trusted, so no prompt could ask you to trust it. Nothing from this folder ran.\n", o.args[0])
+	fmt.Fprintf(os.Stderr, "%s. To start a session, run this at a terminal. If you trust this folder, add -p and a prompt instead: -p runs the folder's hooks and settings.\n", advice)
+	if o.args[0] == "config" || o.args[0] == "migrate-installer" {
+		return exitOK, true
+	}
+	return exitError, true
+}
+
+// agentsCommand is `sxh agents`: the agent hub (the terminal UI opens on
+// it), or with --json the sessions as Claude Code's JSON array. Its
+// options are the defaults of the sessions dispatched from the hub.
+func agentsCommand() *cmdline.Command {
+	return &cmdline.Command{
+		Name: "agents", Summary: "Manage background agents",
+		Options: []*cmdline.Option{
+			opt("--add-dir <directory>", "Another directory sxh can access in dispatched sessions (repeatable)"),
+			opt("--agent <agent>", "Default agent for sessions dispatched from agent view. Overrides the 'agent' setting."),
+			opt("--all", "With --json: also include completed background sessions"),
+			opt("--allow-dangerously-skip-permissions", "Make bypass-permissions mode available to dispatched sessions without defaulting to it"),
+			opt("--cwd <path>", "Show only background sessions started under <path>"),
+			opt("--dangerously-skip-permissions", "Alias for --permission-mode bypassPermissions"),
+			opt("--effort <level>", "Default effort level for sessions dispatched from agent view"),
+			opt("--json", "Print active sessions (interactive and background) as a JSON array and exit (for scripts; works without a terminal)"),
+			opt("--mcp-config <config>", "MCP server configuration to apply to dispatched sessions (repeatable)"),
+			opt("--model <model>", "Default model for sessions dispatched from agent view"),
+			opt("--permission-mode <mode>", "Default permission mode for sessions dispatched from agent view"),
+			opt("--plugin-dir <path>", "Load plugins from this directory for the agent view and dispatched sessions; a folder of plugins loads each child (repeatable)"),
+			hidden("--plugin-dir-no-mcp <path>"),
+			opt("--restricted", "Start dispatched sessions in restricted mode"),
+			opt("--setting-sources <sources>", "Comma-separated list of setting sources to load (user, project, local)."),
+			opt("--settings <file-or-json>", "Settings file or JSON string to apply to the agent view and dispatched sessions"),
+			hidden("--managed-settings <json>"),
+			opt("--strict-mcp-config", "Only use MCP servers from --mcp-config in dispatched sessions"),
+		},
+		Run: func(p *cmdline.Parsed) int {
+			if p.Has("json") {
+				return cli.AgentsJSON(os.Stdout, p.Has("all"), p.String("cwd"))
+			}
+			if p.Has("permission-mode") && !contains(permissionModes, p.String("permission-mode")) {
+				fmt.Fprintf(os.Stderr, "error: option '--permission-mode <mode>' argument '%s' is invalid. Allowed choices are %s.\n", p.String("permission-mode"), strings.Join(permissionModes, ", "))
+				return exitError
+			}
+			o, err := optionsOf(p.WithParent(), os.Stdout)
+			if code, done := parseOutcome(err); done {
+				return code
+			}
+			o.hub = true
+			return launch(o)
+		},
+	}
+}
+
+// attachCommand is `sxh attach <id|name>`: the terminal UI on a
+// session, found by the short id `sxh --bg` prints, its id or its name.
+func attachCommand() *cmdline.Command {
+	return &cmdline.Command{
+		Name: "attach", Args: []cmdline.Arg{{Name: "<id|name>"}}, AnyArgs: true,
+		Summary: "Open a background session in this terminal. <id> is the short id that `sxh --bg` prints and `sxh agents` lists. Part of the session name works too",
+		Text:    "Usage: sxh attach <id|name>\n\n  Open the background session in this terminal. ← returns to agent view, Ctrl+Z drops back to your shell. The session keeps running either way. Part of the session name works in place of the id. Put a name with spaces in quotes.\n",
+		Run: func(p *cmdline.Parsed) int {
+			if len(p.Args) != 1 {
+				fmt.Fprintln(os.Stderr, "Usage: sxh attach <id|name>")
+				return exitError
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			sid, err := cli.ResolveSession(ctx, p.Args[0])
+			cancel()
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return exitError
+			}
+			o, err := optionsOf(p.WithParent(), os.Stdout)
+			if code, done := parseOutcome(err); done {
+				return code
+			}
+			o.args = nil
+			o.resume = optValue{set: true, val: sid}
+			return launch(o)
+		},
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}

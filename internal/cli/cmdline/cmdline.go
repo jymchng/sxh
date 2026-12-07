@@ -285,6 +285,18 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 		arg := args[0]
 		args = args[1:]
 		if arg == "--" {
+			// As commander: what follows is operands, and the first one
+			// still selects a subcommand (`claude -- doctor` runs doctor),
+			// which then takes the rest as operands only.
+			if len(p.Args) == 0 && unknown == "" && !p.Help && len(args) > 0 {
+				if sub := c.find(args[0]); sub != nil {
+					rest := args[1:]
+					if !sub.Raw {
+						rest = append([]string{"--"}, rest...)
+					}
+					return sub.parse(rest, p)
+				}
+			}
 			p.Args = append(p.Args, args...)
 			break
 		}
@@ -536,4 +548,28 @@ func editDistance(a, b string) int {
 		}
 	}
 	return d[len(a)][len(b)]
+}
+
+// WithParent is p with the options given before its command's name
+// added (those of the parent commands; p's own win): `sxh -c agents`
+// reads -c with the options of agents.
+func (p *Parsed) WithParent() *Parsed {
+	if p == nil || p.Parent == nil {
+		return p
+	}
+	base := p.Parent.WithParent()
+	out := &Parsed{Command: p.Command, Parent: p.Parent, Args: p.Args, Help: p.Help,
+		values: map[string][]string{}, set: map[string]bool{}}
+	for _, src := range []*Parsed{base, p} {
+		for _, k := range src.order {
+			if !out.set[k] {
+				out.order = append(out.order, k)
+			}
+			out.set[k] = true
+			if v, ok := src.values[k]; ok {
+				out.values[k] = v
+			}
+		}
+	}
+	return out
 }
