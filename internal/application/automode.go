@@ -100,6 +100,14 @@ func (m *AutoModeModule) settings(ctx context.Context, sess *session.Session) pe
 		// behaviour on (Claude Code marks classifyAllShell restrictive
 		// and reads useAutoModeDuringPlan as "no scope says false").
 		as.ClassifyAllShell = as.ClassifyAllShell || snap.AnyBool(settings.KeyAutoClassifyAll, true)
+		if e := snap.Entry(settings.KeyBlockOutsideReads); e != nil && e.Set {
+			for _, sc := range settings.Precedence {
+				if b, ok := e.ByScope[sc].(bool); ok && b {
+					as.BlockOutsideReads, as.BlockSource = true, string(sc)
+					break
+				}
+			}
+		}
 		planSetting = planSetting && !snap.AnyBool(settings.KeyAutoDuringPlan, false)
 		if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 			defMode = mode

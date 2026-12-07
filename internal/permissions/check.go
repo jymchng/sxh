@@ -159,10 +159,19 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			sessionID = sess.ID
 			q.WorkspaceRoot = sess.WorkspacePath
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
+			as := s.AutoSettingsFor(ctx, sess)
 			if q.Mode == ModeAuto || q.Mode == ModePlan {
-				as := s.AutoSettingsFor(ctx, sess)
 				q.ClassifyAllShell = as.ClassifyAllShell
 				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil
+			}
+			q.BlockOutsideReads, q.BlockSource = as.BlockOutsideReads, as.BlockSource
+			s.mu.Lock()
+			if s.outsideBlocked[sess.ID] {
+				q.BlockOutsideReads = true
+			}
+			s.mu.Unlock()
+			if q.Mode == ModeAuto && outsideRead(q) {
+				q.OutsideReadsAnswered = s.outsideReadsAnswered(ctx, sess.ID)
 			}
 		case errors.Is(err, sqlite.ErrNotFound):
 			// No session record: configuration rules and the default mode.
@@ -179,7 +188,11 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 
 // promptDetail builds what the approval prompt shows for a request.
 func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail {
-	opts, err := json.Marshal(GrantOptions(q))
+	offered, title := GrantOptions(q), TitleFor(q)
+	if v.OutsideReads {
+		offered, title = outsideReadsOptions(), OutsideReadsTitle
+	}
+	opts, err := json.Marshal(offered)
 	if err != nil {
 		opts = []byte("[]")
 	}
@@ -188,7 +201,7 @@ func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail 
 		effects = []string{}
 	}
 	return &sqlite.ApprovalDetail{
-		ApprovalID: approvalID, Title: TitleFor(q), Risk: string(v.Risk), Reason: v.Reason,
+		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: v.Reason,
 		Effects: effects, GrantOptions: opts, Applied: json.RawMessage("{}"),
 	}
 }

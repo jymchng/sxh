@@ -67,6 +67,11 @@ type AutoSettings struct {
 	// mode uses the classifier "when auto mode is available").
 	ClassifyAllShell bool
 	PlanAuto         bool
+	// BlockOutsideReads: permissions.blockReadsOutsideWorkingDirectories
+	// is true in a settings file (BlockSource: its scope). It applies in
+	// every mode.
+	BlockOutsideReads bool
+	BlockSource       string
 }
 
 // AutoSettingsFunc returns the auto mode settings of a session. Like

@@ -96,6 +96,9 @@ const (
 	KeyDefaultMode   = "permissions.defaultMode"
 	KeyAdditionalDir = "permissions.additionalDirectories"
 	KeyDisableBypass = "permissions.disableBypassPermissionsMode"
+	// KeyBlockOutsideReads (Claude Code's key): the file tools refuse
+	// reads outside the working directories.
+	KeyBlockOutsideReads = "permissions.blockReadsOutsideWorkingDirectories"
 	// Auto mode (Claude Code's key names). The rule lists are not read
 	// from the project and local scopes: AutoModeScopes.
 	KeyDisableAuto     = "permissions.disableAutoMode"
@@ -166,6 +169,8 @@ var keys = []*Key{
 		Description: "Directories the file tools may use besides the workspace root."},
 	{Name: KeyDisableBypass, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
 		Description: "\"disable\" forbids the bypassPermissions mode."},
+	{Name: KeyBlockOutsideReads, Type: TypeBool, Status: StatusApplied,
+		Description: "The file tools refuse reads outside the working directories, in every mode, unless an allow rule names the path; a shell command that names such a path asks. True in any scope turns it on."},
 	{Name: KeyDisableAuto, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
 		Description: "\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."},
 	{Name: KeyAutoAllow, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),

@@ -69,6 +69,12 @@ type Approval struct {
 	Effects      []string      `json:"effects"`
 	GrantOptions []GrantOption `json:"grant_options"`
 	ThenModes    []string      `json:"then_modes"`
+	// DenyOptions lists the refusals offered beyond the plain one, in
+	// the order to show them (auto mode's choice about reads outside
+	// the working directories). AutoBlock: the daemon blocks the request
+	// by itself at ExpiresAt.
+	DenyOptions []DenyOption `json:"deny_options,omitempty"`
+	AutoBlock   bool         `json:"auto_block,omitempty"`
 	// Applied is what the decision applied: {scope, grant_id?, rule?,
 	// then_mode?}; empty before a decision.
 	Applied json.RawMessage `json:"applied"`
@@ -100,10 +106,26 @@ func (c *Client) PermissionGet(ctx context.Context, approvalID string) (*Approva
 	return &out, nil
 }
 
+// DenyOption is one refusal an approval offers: ID names the
+// permission.deny parameter to set ("" for the plain refusal).
+type DenyOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// ScopeOutsideReads answers auto mode's choice about reads outside the
+// working directories with "keep allowing"; DenyBlockOutsideReads is the
+// deny option that blocks them from now on.
+const (
+	ScopeOutsideReads     = "outside_reads"
+	DenyBlockOutsideReads = "block_outside_reads"
+)
+
 // ApproveOptions are the optional fields of permission.approve.
 type ApproveOptions struct {
 	Note string `json:"note,omitempty"`
-	// Scope is once (default), session or workspace (a grant is created).
+	// Scope is once (default), session or workspace (a grant is created),
+	// or outside_reads where the approval offers it.
 	Scope string `json:"scope,omitempty"`
 	// Rule overrides the rule the daemon offered for Scope.
 	Rule *RuleSpec `json:"rule,omitempty"`
@@ -130,6 +152,27 @@ func (c *Client) PermissionApprove(ctx context.Context, approvalID string, opts 
 func (c *Client) PermissionDeny(ctx context.Context, approvalID, note string) (*Approval, error) {
 	var out Approval
 	if err := c.Do(ctx, "permission.deny", map[string]any{"approval_id": approvalID, "note": note}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DenyOptions are the optional fields of permission.deny.
+type DenyOptions struct {
+	Note string `json:"note,omitempty"`
+	// BlockOutsideReads chooses the deny option block_outside_reads.
+	BlockOutsideReads bool `json:"block_outside_reads,omitempty"`
+}
+
+// PermissionDenyWith denies a pending request with one of the refusals
+// it offers (Approval.DenyOptions).
+func (c *Client) PermissionDenyWith(ctx context.Context, approvalID string, opts DenyOptions) (*Approval, error) {
+	params := struct {
+		ApprovalID string `json:"approval_id"`
+		DenyOptions
+	}{approvalID, opts}
+	var out Approval
+	if err := c.Do(ctx, "permission.deny", params, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

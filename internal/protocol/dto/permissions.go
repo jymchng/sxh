@@ -37,6 +37,11 @@ type ApprovalPrompt struct {
 	// ThenModes lists the modes permission.approve may switch to with
 	// then_mode (empty when none applies).
 	ThenModes []string `json:"then_modes"`
+	// DenyOptions lists the refusals offered beyond the plain one, in
+	// the order to show them: {id, label}; id is the permission.deny
+	// parameter to set ("" for the plain refusal). Empty for an ordinary
+	// prompt.
+	DenyOptions []DenyOption `json:"deny_options,omitempty"`
 	// AutoBlock: the daemon blocks the request by itself at expires_at
 	// (a prompt that must not hold up an unattended session).
 	AutoBlock bool `json:"auto_block,omitempty"`
@@ -209,4 +214,10 @@ type AutoModeRules struct {
 	SoftDeny    []string `json:"soft_deny"`
 	HardDeny    []string `json:"hard_deny"`
 	Environment []string `json:"environment"`
+}
+
+// DenyOption is one refusal an approval offers (ApprovalPrompt.DenyOptions).
+type DenyOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }

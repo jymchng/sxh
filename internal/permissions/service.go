@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,6 +68,11 @@ type Service struct {
 	classify     ClassifyFunc
 	autoSettings AutoSettingsFunc
 	denials      denials
+	// outsideAnswered: the sessions whose user answered "Yes" to the
+	// choice about reads outside the working directories; outsideBlocked:
+	// the sessions fenced without the setting (outside_reads.go).
+	outsideAnswered map[string]bool
+	outsideBlocked  map[string]bool
 	// autoWindow replaces AutoBlockWindow in tests (0: the constant).
 	autoWindow time.Duration
 }
@@ -346,6 +352,11 @@ type DecideOptions struct {
 	// change itself is performed by InTx (the application owns session
 	// configuration).
 	ThenMode string
+	// BlockOutsideReads (a refusal of the choice about reads outside the
+	// working directories): "block reads from now on". The caller writes
+	// the setting; BlockNote is appended to what the model is told.
+	BlockOutsideReads bool
+	BlockNote         string
 	// InTx runs inside the decision's transaction, after the approval and
 	// the grant were written; an error rolls everything back.
 	InTx func(ctx context.Context, tx *sqlite.Tx, p *permission.Request) error
@@ -366,13 +377,20 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		scope = ScopeOnce
 	}
 	switch scope {
-	case ScopeOnce, ScopeSession, ScopeWorkspace:
+	case ScopeOnce, ScopeSession, ScopeWorkspace, ScopeOutsideReads:
 	default:
 		return nil, fmt.Errorf("%w: scope must be once, session or workspace", ErrInvalidDecision)
 	}
 	if !o.Approved && (scope != ScopeOnce || o.Rule != nil || o.ThenMode != "") {
 		return nil, fmt.Errorf("%w: scope, rule and then_mode apply to approvals only", ErrInvalidDecision)
 	}
+	if o.Approved && o.BlockOutsideReads {
+		return nil, fmt.Errorf("%w: block_outside_reads applies to refusals only", ErrInvalidDecision)
+	}
+	if scope == ScopeOutsideReads && (o.Rule != nil || o.ThenMode != "") {
+		return nil, fmt.Errorf("%w: scope outside_reads takes no rule and no then_mode", ErrInvalidDecision)
+	}
+	outsideChoice := false
 	if scope == ScopeOnce && o.Rule != nil {
 		return nil, fmt.Errorf("%w: a rule needs scope session or workspace", ErrInvalidDecision)
 	}
@@ -392,8 +410,23 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		if err := s.repos.Approvals.UpdateTx(ctx, tx, p); err != nil {
 			return err
 		}
+		detail, derr := sqlite.ApprovalDetailRepo{}.GetTx(ctx, tx, p.ID)
+		outsideChoice = derr == nil && offersOutsideReads(detail)
+		if (scope == ScopeOutsideReads || o.BlockOutsideReads) && !outsideChoice {
+			return fmt.Errorf("%w: this approval does not offer the choice about reads outside the working directories", ErrInvalidDecision)
+		}
+		if outsideChoice && scope != ScopeOnce && scope != ScopeOutsideReads {
+			return fmt.Errorf("%w: scope must be once or outside_reads", ErrInvalidDecision)
+		}
 		applied := map[string]any{"scope": scope}
-		if scope != ScopeOnce {
+		if o.BlockOutsideReads {
+			applied[DenyBlockOutsideReads] = true
+		}
+		if scope == ScopeOutsideReads {
+			if err := markOutsideReadsSeenTx(ctx, tx, resolvedBy); err != nil {
+				return err
+			}
+		} else if scope != ScopeOnce {
 			g, err := s.grantForDecisionTx(ctx, tx, p, scope, o.Rule, resolvedBy)
 			if err != nil {
 				return err
@@ -433,6 +466,24 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 	dec := decision{approved: o.Approved, reason: "decided by " + resolvedBy}
 	if o.Note != "" {
 		dec.reason += ": " + o.Note
+	}
+	if outsideChoice {
+		switch {
+		case o.Approved:
+			// Either "Yes" ends the asking for the session.
+			s.mu.Lock()
+			if s.outsideAnswered == nil {
+				s.outsideAnswered = map[string]bool{}
+			}
+			s.outsideAnswered[p.SessionID] = true
+			s.mu.Unlock()
+		case o.BlockOutsideReads:
+			dec.reason = OutsideReadsBlocked + o.BlockNote
+		case o.Note != "":
+			dec.reason = strings.TrimSuffix(OutsideReadsDeclined, ".") + ": " + o.Note
+		default:
+			dec.reason = OutsideReadsDeclined
+		}
 	}
 	s.notifyWaiter(approvalID, dec)
 	return p, nil
@@ -574,6 +625,9 @@ func requestedPayload(p *permission.Request, d *sqlite.ApprovalDetail) json.RawM
 	m["reason"] = d.Reason
 	m["grant_options"] = d.GrantOptions
 	m["then_modes"] = ThenModes(p.Tool, d)
+	if opts := DenyOptions(d); len(opts) > 0 {
+		m["deny_options"] = opts
+	}
 	if d.AutoBlock {
 		m["auto_block"] = true
 	}

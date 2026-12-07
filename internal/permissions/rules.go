@@ -208,6 +208,14 @@ type Query struct {
 	// PlanAuto: plan mode sends what it would ask about to the auto mode
 	// classifier (Claude Code's useAutoModeDuringPlan).
 	PlanAuto bool
+	// BlockOutsideReads: the file tools refuse reads outside the working
+	// directories (permissions.blockReadsOutsideWorkingDirectories in a
+	// settings file; BlockSource names its scope). OutsideReadsAnswered
+	// (auto mode): the choice about such reads was made
+	// (outside_reads.go).
+	BlockOutsideReads    bool
+	BlockSource          string
+	OutsideReadsAnswered bool
 }
 
 // RuleSet holds the rule layers consulted for a query.
@@ -252,6 +260,9 @@ type Verdict struct {
 	// (the prompt after a run of classifier blocks, the confirmation of
 	// a critical removal).
 	AutoBlock string
+	// OutsideReads marks the one-time choice about reads outside the
+	// working directories in auto mode (outside_reads.go).
+	OutsideReads bool
 	// autoBlocked runs when the window ended without an answer.
 	autoBlocked func()
 }
@@ -595,6 +606,17 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return finish(Ask, r.Source, r.ID, "matched "+ruleLabel(r))
 	}
 
+	// The read block: the file tools refuse a read outside the working
+	// directories in every mode, unless an allow rule names the path.
+	if q.BlockOutsideReads && outsideRead(q) {
+		named := func(r PolicyRule) bool {
+			return r.Effect == Allow && r.ResourcePattern != "" && r.ResourcePattern != "*"
+		}
+		if r := bestMatch(rs.All(), q, named); r == nil {
+			return finish(Deny, SourceSettings, "", blockedReadReason(q))
+		}
+	}
+
 	// 4. the other modes.
 	switch q.Mode {
 	case ModeBypass:
@@ -651,8 +673,28 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			// Reading outside the working directories stays the user's
 			// decision, as in Claude Code.
 			readOutside := outsidePath(q) && !mutates(q.Effects)
-			if v.Effect == Ask && v.Floor == "" && !explicitAsk(r) && !readOutside {
+			if v.Effect != Ask || v.Floor != "" || explicitAsk(r) {
+				return v
+			}
+			switch {
+			case !readOutside:
+				if q.BlockOutsideReads && isShellTool(q.Effects) {
+					// The classifier does not answer for a command that
+					// reads where the file tools may not.
+					if why := shellOutsideReason(q); why != "" {
+						v.Source, v.RuleID, v.Reason = SourceWorkingDirs, "", blockedShellReadReason(why)
+						return v
+					}
+				}
 				v.Classify = true
+			case q.Mode == ModeAuto && outsideRead(q):
+				// Auto mode reads outside the working directories
+				// without asking, once the user made the choice.
+				if q.OutsideReadsAnswered {
+					v.Effect, v.Source, v.RuleID, v.Reason = Allow, SourceMode, "", autoOutsideReadReason
+				} else {
+					v.OutsideReads, v.Reason = true, OutsideReadsExplainer
+				}
 			}
 			return v
 		}

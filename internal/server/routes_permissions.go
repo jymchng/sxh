@@ -34,6 +34,12 @@ const (
 	// (the classifier's lists as configured, for the Auto mode tab of
 	// /permissions) and permission.auto_mode.critique.
 	FeatureAutoModeRules = "auto_mode_rules"
+	// FeatureOutsideReadsChoice: auto mode's one-time choice about reads
+	// outside the working directories (grant scope "outside_reads",
+	// deny_options, permission.deny {block_outside_reads}), the
+	// permissions.blockReadsOutsideWorkingDirectories setting, and
+	// auto_block on approvals the daemon blocks at their deadline.
+	FeatureOutsideReadsChoice = "permission_outside_reads_choice"
 	// FeatureToolPathsOutside: the file tools take any path; one outside
 	// the working directories is decided by the permission policy
 	// (verdict source "working_dirs") instead of refused.
@@ -56,7 +62,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureOutsideReadsChoice, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -128,11 +134,15 @@ func permissionRoutes(s *Server) []RouteSpec {
 			var p struct {
 				ApprovalID string `json:"approval_id"`
 				Note       string `json:"note"`
+				// BlockOutsideReads answers the choice about reads
+				// outside the working directories with "block from now
+				// on" (deny_options).
+				BlockOutsideReads bool `json:"block_outside_reads"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
 			}
-			a, detail, err := app.ApprovalDecideWith(ctx, p.ApprovalID, clientOf(ctx), application.ApprovalDecision{Note: p.Note})
+			a, detail, err := app.ApprovalDecideWith(ctx, p.ApprovalID, clientOf(ctx), application.ApprovalDecision{Note: p.Note, BlockOutsideReads: p.BlockOutsideReads})
 			if err != nil {
 				return nil, appErr(err)
 			}
@@ -270,6 +280,9 @@ func approvalView(p *permission.Request, d *sqlite.ApprovalDetail) *dto.Approval
 	}
 	v.ThenModes = permissions.ThenModes(p.Tool, d)
 	v.AutoBlock = p.State == permission.Pending && d.AutoBlock
+	for _, o := range permissions.DenyOptions(d) {
+		v.DenyOptions = append(v.DenyOptions, dto.DenyOption{ID: o.ID, Label: o.Label})
+	}
 	return v
 }
 
