@@ -217,3 +217,34 @@ func TestParse(t *testing.T) {
 		t.Errorf("reason %q", r.Reason)
 	}
 }
+
+// PERM-24: the built-in sections hold as many rules as Claude Code
+// 2.1.337's (`claude auto-mode defaults`), so /permissions shows the same
+// counts; every rule has a name and soft blocks say what clears them.
+func TestDefaultRuleCoverage(t *testing.T) {
+	d := Defaults()
+	if a, s, h, e := len(d.Allow), len(d.SoftDeny), len(d.HardDeny), len(d.Environment); a != 16 || s != 72 || h != 1 || e != 21 {
+		t.Fatalf("allow %d, soft_deny %d, hard_deny %d, environment %d; want 16, 72, 1, 21", a, s, h, e)
+	}
+	seen := map[string]bool{}
+	for _, r := range append(append(append([]string{}, d.Allow...), d.SoftDeny...), d.HardDeny...) {
+		name, _, ok := strings.Cut(r, ":")
+		if i := strings.Index(name, " ["); i >= 0 {
+			name = name[:i]
+		}
+		if !ok || name == "" || seen[name] {
+			t.Errorf("rule without a unique name: %.60q", r)
+		}
+		seen[name] = true
+	}
+	for _, r := range d.SoftDeny {
+		if !strings.Contains(r, "[must name: ") {
+			t.Errorf("soft block without its clearing condition: %.60q", r)
+		}
+	}
+	for _, e := range d.Environment {
+		if !strings.HasPrefix(e, "**") {
+			t.Errorf("environment entry without a label: %.60q", e)
+		}
+	}
+}
