@@ -21,6 +21,9 @@ const (
 	FeaturePermissionGrants  = "permission_grants"
 	FeaturePermissionRules   = "permission_rules"
 	FeaturePermissionBlocked = "permission_blocked"
+	// FeaturePermissionBlockedRetry: permission.blocked.retry (approve
+	// calls auto mode blocked for a retry, as Claude Code's /permissions).
+	FeaturePermissionBlockedRetry = "permission_blocked_retry"
 	// FeatureAutoMode: the "auto" permission mode (a classifier answers
 	// in place of the permission prompt), session.create {interactive},
 	// permission.rules.list {auto_mode} and permission.blocked source
@@ -48,7 +51,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureAutoMode, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -206,6 +209,25 @@ func permissionRoutes(s *Server) []RouteSpec {
 				out = append(out, m)
 			}
 			return map[string]any{"blocked": out}, nil
+		}},
+		{Method: methods.PermissionBlockedRetry, Role: apr, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID      string  `json:"session_id"`
+				Sequences      []int64 `json:"sequences"`
+				Retry          bool    `json:"retry"`
+				IdempotencyKey string  `json:"idempotency_key"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.SessionID == "" {
+				return nil, jsonrpc.InvalidParams("session_id is required")
+			}
+			res, err := app.PermissionBlockedRetry(ctx, p.SessionID, p.Sequences, p.Retry, p.IdempotencyKey)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return res, nil
 		}},
 	}
 }
