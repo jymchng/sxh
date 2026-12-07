@@ -260,6 +260,9 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		// provider sees the scenario's calls only.
 		"promptSuggestionEnabled": false,
 		"awaySummaryEnabled":      false,
+		// The one-time auto-mode notice would change the auto-mode
+		// scenarios' screens: accepted, as after Claude Code's opt-in.
+		"skipAutoPermissionPrompt": true,
 	}
 	mergeMaps(cfg, o.Config)
 	raw, err := json.MarshalIndent(cfg, "", "  ")
