@@ -264,6 +264,36 @@ func VerbFor(turnID string, plain bool) Verb {
 	return Verbs[int(h.Sum32()%uint32(len(Verbs)))]
 }
 
+// VerbSet is Claude Code's spinnerVerbs setting: {mode, verbs}. "replace"
+// with verbs uses only them; "append" (or replace with none) adds them to
+// the built-in list.
+type VerbSet struct {
+	Mode  string   `json:"mode"`
+	Verbs []string `json:"verbs"`
+}
+
+// Set reports whether the setting names any verb.
+func (v VerbSet) Set() bool { return len(v.Verbs) > 0 }
+
+// SpinnerVerb is the spinner's present verb of a turn under set: a
+// custom verb picked deterministically from the turn id, the built-in
+// one otherwise.
+func SpinnerVerb(turnID string, plain bool, set VerbSet) string {
+	if !set.Set() || turnID == "" {
+		return VerbFor(turnID, plain).Present
+	}
+	var list []string
+	if set.Mode != "replace" {
+		for _, v := range Verbs {
+			list = append(list, v.Present)
+		}
+	}
+	list = append(list, set.Verbs...)
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(turnID))
+	return list[int(h.Sum32()%uint32(len(list)))]
+}
+
 // ---- formats ----
 
 // FormatElapsed renders 14s, 1m 27s, 3h 31m 17s (design §4.4).

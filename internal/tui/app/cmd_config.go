@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -495,6 +496,14 @@ func init() {
 			if m.prefs.Bool(prefs.Verbose, false) {
 				m.verbose = true
 			}
+		}
+		// Claude Code's spinnerVerbs {mode, verbs} wins over the sxhTui
+		// alias ("whimsical" or "plain").
+		var vs anim.VerbSet
+		if raw, ok := m.prefs.Raw(prefs.CCSpinnerVerbs); ok && json.Unmarshal(raw, &vs) == nil && vs.Set() {
+			m.o.SpinnerVerbs, m.o.PlainVerbs = vs, false
+		} else {
+			m.o.SpinnerVerbs = anim.VerbSet{}
 		}
 		// timeFormat and timeZone apply at once (a settings file edit too).
 		if m.prefs.IsSet(prefs.TimeFormat) || m.prefs.IsSet(prefs.TimeZone) {

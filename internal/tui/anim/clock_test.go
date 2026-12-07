@@ -34,3 +34,24 @@ func TestTimeFormatPresetsPatternsAndZones(t *testing.T) {
 		}
 	}
 }
+
+// CONF-163: spinnerVerbs {mode, verbs}: replace uses only the verbs,
+// append adds them to the built-in list.
+func TestSpinnerVerbSet(t *testing.T) {
+	only := VerbSet{Mode: "replace", Verbs: []string{"Pondering"}}
+	for _, id := range []string{"t1", "t2", "t3"} {
+		if got := SpinnerVerb(id, false, only); got != "Pondering" {
+			t.Fatalf("replace: %q", got)
+		}
+	}
+	if got := SpinnerVerb("t1", true, VerbSet{}); got != PlainVerb.Present {
+		t.Fatalf("plain: %q", got)
+	}
+	seen := map[string]bool{}
+	for i := 0; i < 400; i++ {
+		seen[SpinnerVerb(string(rune('a'+i%26))+string(rune('A'+i/26)), false, VerbSet{Mode: "append", Verbs: []string{"Pondering"}})] = true
+	}
+	if !seen["Pondering"] || !seen[Verbs[0].Present] && len(seen) < 3 {
+		t.Fatalf("append: %v", seen)
+	}
+}

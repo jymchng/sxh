@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
@@ -154,5 +155,27 @@ func TestShellBlockRendering(t *testing.T) {
 	quietFail := ansi.Strip(strings.Join(shellBlock(userShell{Command: "false", ExitCode: 1}, c, false), "\n"))
 	if !strings.Contains(quietFail, "(No output)") {
 		t.Fatalf("quiet failure: %q", quietFail)
+	}
+}
+
+// CONF-162: respondToBashCommands false: the command's output joins the
+// context and no turn answers it (session.shell without respond).
+func TestShellRespondFollowsRespondToBashCommands(t *testing.T) {
+	link := newScriptLink("user_shell", "shell_respond")
+	var params map[string]any
+	link.on("session.shell", func(p map[string]any) (any, error) {
+		params = p
+		return map[string]any{"shell_id": "sh1", "item_id": "it-sh", "exit_code": 0, "stdout": "x\n"}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.m.prefs = f.m.prefs.With(prefs.RespondToBash, false)
+	f.typeText("!")
+	f.typeText("echo x")
+	f.key("enter")
+	if params == nil {
+		t.Fatal("session.shell not called")
+	}
+	if _, set := params["respond"]; set {
+		t.Fatalf("respond sent with respondToBashCommands false: %v", params)
 	}
 }

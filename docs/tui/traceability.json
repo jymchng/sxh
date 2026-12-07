@@ -3784,6 +3784,16 @@
     "status": "done",
     "tests": "internal/tui/app: TestStatuslineUnderTheHookPolicy"
   },
+  "CONF-162": {
+    "impl": "internal/tui/app/shell.go (runShell)",
+    "status": "done",
+    "tests": "internal/tui/app: TestShellRespondFollowsRespondToBashCommands"
+  },
+  "CONF-163": {
+    "impl": "internal/tui/anim/anim.go (VerbSet, SpinnerVerb); internal/tui/app/tips.go; internal/tui/app/cmd_config.go pref hook",
+    "status": "done",
+    "tests": "internal/tui/anim: TestSpinnerVerbSet; internal/tui/app: TestSpinnerTips, TestTipChoiceAndSources, TestGoldenScreens"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

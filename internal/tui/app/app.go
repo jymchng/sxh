@@ -62,7 +62,10 @@ type Options struct {
 	Version     string
 	Socket      string
 	PlainVerbs  bool
-	TimeFormat  anim.TimeFormat
+	// SpinnerVerbs is Claude Code's spinnerVerbs {mode, verbs}; it wins
+	// over sxhTui.spinnerVerbs.
+	SpinnerVerbs anim.VerbSet
+	TimeFormat   anim.TimeFormat
 	// Title sets the terminal window title from the session name.
 	Title bool
 	// ConfigDir is the sxh config directory holding themes/ and
