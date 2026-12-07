@@ -41,7 +41,12 @@ const (
 	EndExpired   = "expired"   // expires_at passed
 	EndFailed    = "failed"    // the session cannot take inputs any more
 	EndMissed    = "missed"    // a one-shot came due while the daemon was down
+	EndCancelled = "cancelled" // a pending wake-up the user's interrupt cancelled
 )
+
+// DetailInterrupt is the end detail of a wake-up cancelled by an
+// interrupt of its session (Esc, turn.cancel, schedule.wakeups.cancel).
+const DetailInterrupt = "interrupt"
 
 // Schedule is the durable record of one schedule.
 type Schedule struct {
@@ -75,6 +80,12 @@ type Schedule struct {
 
 // Ended reports whether the schedule can never fire again.
 func (s *Schedule) Ended() bool { return s.EndReason != "" }
+
+// Wakeup reports a wake-up the agent set for itself (schedule_wakeup):
+// Claude Code's dynamic /loop wake-up (a session cron task of kind
+// "loop"), as opposed to the schedules of /loop <interval> and the cron
+// tools.
+func (s *Schedule) Wakeup() bool { return s.Kind == KindOnce && s.CreatedBy == CreatedByAgent }
 
 // Event is a durable event committed together with a record change.
 type Event struct {
@@ -172,6 +183,9 @@ type Deps struct {
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// May be nil.
 	TurnQueued func(ctx context.Context, turnID string) bool
+	// SessionBusy reports a turn of the session running or waiting in
+	// its queue. A due wake-up is held while it is true. May be nil.
+	SessionBusy func(ctx context.Context, sessionID string) bool
 	// Notice durably holds a notice for the session's agent, delivered
 	// with its next user-initiated turn (never a turn of its own). May be
 	// nil.
@@ -471,6 +485,45 @@ func (s *Service) Delete(ctx context.Context, id string) (*Schedule, error) {
 	return sch, nil
 }
 
+// CancelWakeups ends every pending wake-up the agent set for itself in
+// the session (reason cancelled, detail DetailInterrupt; durable
+// schedule.ended) and returns them. Claude Code 2.1.337 does this when
+// the user interrupts (Esc or Ctrl+C on a running turn, or on the idle
+// session): "[loop/dynamic] cancelled N pending loop wakeup(s) on user
+// abort". Schedules of /loop <interval>, the cron tools and
+// schedule.create are not wake-ups and stay.
+func (s *Service) CancelWakeups(ctx context.Context, sessionID string) ([]*Schedule, error) {
+	s.tickMu.Lock() // as Delete: no run of a cancelled wake-up starts afterwards
+	defer s.tickMu.Unlock()
+	list, err := s.deps.Store.List(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	var out []*Schedule
+	for _, sch := range list {
+		if sch.Ended() || !sch.Wakeup() || sch.NextRunAt == nil {
+			continue // NextRunAt nil: claimed, its turn exists
+		}
+		now := s.now()
+		cur, err := s.mutate(ctx, sch.ID, func(cur *Schedule) ([]Event, error) {
+			if cur.Ended() || cur.NextRunAt == nil {
+				return nil, errNoChange
+			}
+			return []Event{s.end(cur, EndCancelled, DetailInterrupt, now)}, nil
+		})
+		if err != nil {
+			if !errors.Is(err, ErrNotFound) {
+				s.log.Warn("scheduler: cancel wake-up", "schedule", sch.ID, "err", err)
+			}
+			continue
+		}
+		if cur.EndReason == EndCancelled {
+			out = append(out, cur)
+		}
+	}
+	return out, nil
+}
+
 // DeleteSession removes every schedule of a session (session archived).
 func (s *Service) DeleteSession(ctx context.Context, sessionID string) {
 	list, err := s.deps.Store.List(ctx, sessionID)
@@ -685,6 +738,15 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 			return []Event{s.end(sch, EndExpired, "", now)}, nil
 		}
 		if !sch.Enabled || sch.NextRunAt == nil || sch.NextRunAt.After(now) {
+			return nil, errNoChange
+		}
+		if sch.Wakeup() && s.deps.SessionBusy != nil && s.deps.SessionBusy(ctx, sch.SessionID) {
+			// Claude Code 2.1.337 fires no scheduled task while a turn
+			// runs (the scheduler's check returns at once while the
+			// session is loading) and fires the due ones when the
+			// session goes idle. A wake-up therefore stays pending, not
+			// queued, during a turn: an interrupt of that turn cancels
+			// it (CancelWakeups) instead of starting it.
 			return nil, errNoChange
 		}
 		if sch.LastTurnID != "" && s.deps.TurnQueued != nil && s.deps.TurnQueued(ctx, sch.LastTurnID) {
