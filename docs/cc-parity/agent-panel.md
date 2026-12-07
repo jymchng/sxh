@@ -169,19 +169,24 @@ panel.go and footer.go; internal/tui/app/cmd_footer.go). Tests:
 `TestTUI5PanelPillWalk`, the `tui5_panel-*` goldens, and the e2e
 `TestAgentPanelStaysInChildView`.
 
-Left different:
+Matched in this pass beyond the panel itself:
 
-- **The update notice** (`√ Update installed · /restart to apply`,
-  right-aligned on the footer row) is not drawn: owner decision
-  (2026-12-07).
 - **Shells of subagents.** Claude Code lists a subagent's running Bash
   command under Shells in the tasks dialog (`running · general-purpose
   subagent`) and counts it in the pill (`run3-13-down`, three tasks:
   main's shell, the agent, the agent's shell). sxh children are sessions
-  of their own: their foreground commands are not processes of the
-  parent, so the pill counts the parent's shells and monitors and the
-  running agents.
-- **The 30-column cut.** Where Claude Code's row is cut by the terminal
-  in the middle of the pill, sxh keeps the row inside the width the same
-  way (`term.Truncate`), so the pill may lose its tail like Claude
-  Code's.
+  of their own, so the daemon now tells the parent how many background
+  shells a child runs (ephemeral `subagent.shells`, feature
+  `subagent_shells`), and the TUI counts a child's foreground shell
+  command from its progress (`tool: execute_shell` while the call runs).
+- **An agent's view keeps main's pill** (`run3-11-esc-view-finished`):
+  the pill is counted on the root, whose processes and monitors are
+  polled with its `session.tree` while a child is viewed.
+
+Not drawn, by owner decision (2026-12-07): the update notice
+(`√ Update installed · /restart to apply`, right-aligned on the footer
+row).
+
+Below 40 columns sxh shows its `Terminal too small` screen (a global
+minimum of 40x12), so Claude Code's 30-column cut inside the pill has no
+sxh counterpart; from 40 columns up the row is cut like Claude Code's.
