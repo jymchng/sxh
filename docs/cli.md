@@ -172,7 +172,9 @@ sxh only: `daemon`, `session`, `turn`, `events`, `worker`,
 `sxh --bg [prompt]` (or `--background`) creates the session in
 sxh-daemon (or continues the one `-r`/`-c` name), applies the session
 options, marks it with metadata `background` = `1`, names it after the
-prompt's first line when no name was given, submits the prompt and
+prompt's first line when no name was given, sets session config
+`background` = `"true"` (the `worktree.bgIsolation` guard, feature
+`session_background`), submits the prompt and
 prints Claude Code's lines:
 
 ```

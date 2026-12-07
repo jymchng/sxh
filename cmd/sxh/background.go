@@ -44,6 +44,14 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
+	// Session config background drives the worktree.bgIsolation guard
+	// (feature session_background); an older daemon goes without it.
+	if caps.Features["session_background"] {
+		if _, err := link.Configure(ctx, sid, map[string]any{"background": "true"}); err != nil {
+			fmt.Fprintln(stderr, "sxh: --bg:", err)
+			return exitError
+		}
+	}
 	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
 		fmt.Fprintln(stderr, "sxh: attach:", err)
 		return exitError

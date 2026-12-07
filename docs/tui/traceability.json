@@ -3560,7 +3560,7 @@
   "CONF-51": {
     "impl": "cmd/sxh/background.go; internal/cli/bg.go (agents --json, logs, stop, rm, respawn, ResolveSession)",
     "status": "done",
-    "tests": "cmd/sxh: TestBackgroundedText; internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
+    "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey; internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
   },
   "CONF-52": {
     "impl": "cmd/sxh/headless.go (limitHit, runStream, denyPrompts, noPersist), headless_output.go",
