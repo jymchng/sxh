@@ -129,27 +129,3 @@ func TestCommands(t *testing.T) {
 		t.Error("version should exit 0")
 	}
 }
-
-// `sxh config` is a verb dispatch other streams extend; validate works
-// with the flag before or after the verb.
-func TestConfigValidate(t *testing.T) {
-	isolate(t)
-	cfg := filepath.Join(t.TempDir(), "c.json")
-	writeConfig(t, cfg, t.TempDir())
-	if _, ok := configVerbs["validate"]; !ok {
-		t.Fatal("config validate is not registered")
-	}
-	for _, args := range [][]string{
-		{"config", "validate"},
-		{"config", "validate", "--settings", cfg},
-		{"config", "--settings", cfg, "validate"},
-		{"config", "--settings=" + cfg, "validate"},
-	} {
-		if code := Run(args); code != 0 {
-			t.Errorf("%q: exit %d", args, code)
-		}
-	}
-	if !strings.Contains(configUsage(), "validate") {
-		t.Errorf("usage = %q", configUsage())
-	}
-}

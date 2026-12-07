@@ -29,7 +29,9 @@ func TestParseFlags(t *testing.T) {
 		{args: []string{"-r", "ses-1"}, set: true, id: "ses-1"},
 		{args: []string{"--resume=ses-2"}, set: true, id: "ses-2"},
 		{args: []string{"-c", "--theme", "light"}, cont: true, theme: "light"},
-		{args: []string{"-p", "-r", "list files"}, set: true, print: true, rest: []string{"list files"}},
+		// commander: -r [value] takes the next argument that is not an option.
+		{args: []string{"-p", "-r", "ses-9", "list files"}, set: true, id: "ses-9", print: true, rest: []string{"list files"}},
+		{args: []string{"-p", "-r", "--", "list files"}, set: true, print: true, rest: []string{"list files"}},
 		{args: []string{"--screen-reader", "--socket", "/tmp/s.sock"}, linear: true, socket: "/tmp/s.sock"},
 	}
 	for _, c := range cases {

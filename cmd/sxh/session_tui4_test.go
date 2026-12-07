@@ -55,10 +55,10 @@ func TestSelectSessionPickerAndFork(t *testing.T) {
 	if err == nil || code != exitError || !strings.Contains(err.Error(), "fork support") {
 		t.Fatalf("closed gate: %d %v", code, err)
 	}
-	// Without -c/-r it warns and starts a new session.
+	// Without -c/-r it is ignored, as in Claude Code: a new session.
 	out.Reset()
 	got, _, _ = selectSession(ctx, fakeWithSessions(), selection{fork: true, workspace: "/w/calc"}, nil, &out)
-	if got != "ses-fake" || !strings.Contains(out.String(), "needs -c or -r") {
+	if got != "ses-fake" || out.Len() != 0 {
 		t.Fatalf("no -c/-r: %q %s", got, out.String())
 	}
 }
@@ -186,7 +186,12 @@ func TestEffortAndAddDirFlags(t *testing.T) {
 	if code := applySessionFlags(context.Background(), f, f.Caps, "ses-1", o); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	ch := f.CallsTo("session.configure")[0].Args[1].(map[string]any)
+	ch := map[string]any{}
+	for _, c := range f.CallsTo("session.configure") {
+		for k, v := range c.Args[1].(map[string]any) {
+			ch[k] = v
+		}
+	}
 	if ch["model"] != "luna" || ch["effort"] != "high" {
 		t.Fatalf("configure %v", ch)
 	}

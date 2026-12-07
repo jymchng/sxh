@@ -343,7 +343,7 @@ checked-in file.
 }
 ```
 
-Run `sxh config validate` to check the file, then `sxh daemon stop`: the
+Run `sxh doctor` to check the file, then `sxh daemon stop`: the
 daemon reads its configuration once, at start, and the next `sxh` starts
 it again. The other keys of the `mcp` section are listed in
 [configuration.md](configuration.md#mcp).

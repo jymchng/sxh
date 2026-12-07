@@ -48,6 +48,22 @@ const ConfigAgentTools = "agent_tools"
 // a subagent definition removes (daemon-managed like agent_tools).
 const ConfigAgentDisallowedTools = "agent_disallowed_tools"
 
+// ConfigTools and ConfigDisallowedTools are the session config keys a
+// client sets with session.configure to restrict the built-in tools
+// offered to the session (Claude Code's --tools; feature
+// "session_tools"). Each is a comma-separated list of tool names, sxh's
+// or Claude Code's ("Bash", "Edit"). ConfigTools is an allow-list:
+// "default" (or "") is every tool, "none" no built-in tool; MCP tools
+// (mcp__server__tool) are not built-in and stay. ConfigDisallowedTools
+// removes tools.
+const (
+	ConfigTools           = "tools"
+	ConfigDisallowedTools = "disallowed_tools"
+)
+
+// ToolsNone is the ConfigTools value for "no built-in tool".
+const ToolsNone = "none"
+
 // ConfigAgentMemory is the session config key giving a subagent its
 // agent memory scope: "<agent type>:<user|project|local>", written from
 // its definition's `memory:` key at spawn (daemon-managed, MEM-07).
@@ -189,6 +205,9 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.RegisterAttachmentResolver(m.resolveAttachment)
 	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
 	s.RegisterConfigValidator(ConfigHandle, m.validateHandle)
+	for _, key := range []string{ConfigTools, ConfigDisallowedTools} {
+		s.RegisterConfigValidator(key, m.validateToolList)
+	}
 
 	hooks := &agent.Hooks{
 		ContextBuilders: []agent.ContextBuilder{func(context.Context, agent.TurnInfo) (string, error) {
@@ -473,11 +492,14 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 // definition). It only narrows: a definition never adds tools.
 func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	f := m.toolFilterOf(ctx, info.SessionID)
-	if f.allow == nil && len(f.deny) == 0 {
+	if f.allow == nil && len(f.deny) == 0 && f.builtin == nil {
 		return defs
 	}
 	out := defs[:0:0]
 	for _, d := range defs {
+		if f.builtin != nil && !f.builtin[d.Name] && !strings.HasPrefix(d.Name, "mcp__") {
+			continue
+		}
 		if (f.allow == nil || f.allow[d.Name]) && !f.deny[d.Name] {
 			out = append(out, d)
 		}
@@ -485,10 +507,34 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 	return out
 }
 
-// toolFilter is a subagent's tool restriction: allow nil means no
-// allow-list.
+// toolFilter is a session's tool restriction: allow nil means no
+// allow-list. builtin is the session's own allow-list of built-in tools
+// (session.configure tools); MCP tools pass it.
 type toolFilter struct {
 	allow, deny map[string]bool
+	builtin     map[string]bool
+}
+
+// validateToolList checks session.configure tools / disallowed_tools.
+func (m *AgentsModule) validateToolList(_ context.Context, c ConfigCheck) error {
+	if len(c.Value) > 8<<10 || strings.ContainsAny(c.Value, "\n\r") {
+		return fmt.Errorf("%s: a comma-separated list of tool names (at most 8 KiB)", c.Key)
+	}
+	return nil
+}
+
+// toolNameSet resolves a comma-separated list of tool names, sxh's or
+// Claude Code's, to sxh tool names.
+func toolNameSet(raw string) map[string]bool {
+	aliases := permissions.ToolAliases()
+	set := map[string]bool{}
+	for _, n := range splitIDs(raw) {
+		set[n] = true
+		for _, real := range aliases[n] {
+			set[real] = true
+		}
+	}
+	return set
 }
 
 func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolFilter {
@@ -515,9 +561,30 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)
 	}
-	m.mu.Lock()
-	m.toolAllow[sessionID] = f
-	m.mu.Unlock()
+	// The client's own restriction can change at any time
+	// (session.configure), so a session that has one is not cached.
+	configurable := false
+	switch raw := strings.TrimSpace(sess.Config[ConfigTools]); raw {
+	case "", "default":
+	case ToolsNone:
+		f.builtin, configurable = map[string]bool{}, true
+	default:
+		f.builtin, configurable = toolNameSet(raw), true
+	}
+	if raw := sess.Config[ConfigDisallowedTools]; raw != "" {
+		configurable = true
+		if f.deny == nil {
+			f.deny = map[string]bool{}
+		}
+		for n := range toolNameSet(raw) {
+			f.deny[n] = true
+		}
+	}
+	if !configurable && sess.Kind == session.KindSubagent {
+		m.mu.Lock()
+		m.toolAllow[sessionID] = f
+		m.mu.Unlock()
+	}
 	return f
 }
 

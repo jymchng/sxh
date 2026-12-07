@@ -1,0 +1,14 @@
+Usage: sxh auth [options] [command]
+
+Manage authentication
+
+Options:
+  -h, --help        Display help for command
+
+Commands:
+  help [command]    display help for command
+  login [options]   Not available in sxh: providers authenticate with apiKeyEnv
+                    or apiKeyHelper in ~/.sxh/settings.json
+  logout [options]  Not available in sxh: providers authenticate with apiKeyEnv
+                    or apiKeyHelper in ~/.sxh/settings.json
+  status [options]  Show authentication status
