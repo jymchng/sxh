@@ -1,0 +1,30 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.19 · sxh-daemon v0.1.19
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · local
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /tmp/claude-0/s/246201887044/scratchpad/sx/ws
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1207-0524 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking · tmux extende…

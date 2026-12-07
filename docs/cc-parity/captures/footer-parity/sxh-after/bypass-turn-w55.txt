@@ -1,0 +1,30 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.19 · sxh-daemon v0.1.19
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · local
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /…/s/246201887044/scratchpad/sx/ws
+
+
+❯ Run this shell command in the foreground: sleep 25;
+  echo fg1
+
+● Running 1 shell command · 7s… (ctrl+o to expand)
+  ⎿  $ sleep 25; echo fg1 (7s)
+
+
+
+
+
+
+
+
+
+
+
+
+
+✢ Soldering… (9s · ↓ 37 tokens · running Bash)
+
+──────────────────────────────────────── ws-1207-0542 ─
+❯
+───────────────────────────────────────────────────────
+  ⏵⏵ auto on (shift+tab to cycle) · esc to interrupt
+  tmux focus-events off · add 'set -g focus-events o…

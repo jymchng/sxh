@@ -1,0 +1,30 @@
+[38;5;246m[48;5;237m❯ [38;5;231mRun this in the background with the Bash tool [39m
+  [38;5;231m(run_in_background true): sleep 300. Then, as a separate[39m
+  [38;5;231mforeground Bash call, run: sleep 12; echo fg-done[39m
+
+[49m  [38;5;246mRan [1m2[0m[38;5;246m shell commands [39m
+
+[38;5;231m●[39m Background [38;5;153msleep 300[39m is running (ID: [38;5;153mbp1wbp23f[39m). The
+  foreground command completed and printed [38;5;153mfg-done[39m.
+
+[38;5;246m✻[39m [38;5;246mChurned for 23s · done 5:15 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mRun these as three separate sequential foreground Bash [39m
+  [38;5;231mtool calls: (1) sleep 14; echo a (2) sleep 14; echo b [39m
+  [38;5;231m(3) sleep 14; echo c[39m
+
+[38;5;220m[49m●[39m Task "Wait 300 seconds in background" was stopped by the
+  user
+
+[38;5;246m●[39m Waiting 14 seconds and printing a[38;5;246m · 6s[39m
+[38;5;246m  ⎿  $ sleep 14; echo a (6s)[39m
+     [38;5;246m(ctrl+b ctrl+b (twice) to run in background)[39m
+
+[38;5;174m✶[39m [38;5;216mTransfiguring…[38;5;174m [38;5;246m(13s · ↓[39m [38;5;246m38 tokens)[39m
+[38;5;246m  ⎿  Tip: Use /config to change your default permission [39m
+     [38;5;246mmode (including Plan Mode)[39m
+
+[38;5;244m───────────────────────────────────────────────────────────
+[38;5;246m❯ [7m[39m [0m
+[38;5;244m───────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m · esc to interrupt[39m

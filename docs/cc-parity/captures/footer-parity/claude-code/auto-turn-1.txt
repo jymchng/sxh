@@ -1,0 +1,30 @@
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ Run the shell command: sleep 25 && echo done1. Use the Bash tool, foreground.
+
+  Thought for 9s, ran 1 shell command · 1 failed
+
+● The Bash tool blocked sleep 25 && echo done1, so it didn’t run. The tool requires using Monitor or running the command
+  in the background to wait.
+
+✻ Cooked for 14s · done 5:14 AM
+
+❯ queued one
+
+  Thought for 11s
+
+● It wasn’t queued—the Bash tool blocked it before it ran. I can’t retry that wait as a foreground Bash command.
+
+✻ Churned for 12s · done 5:14 AM
+
+❯ Run this in the background with the Bash tool (run_in_background true): sleep 300. Then, as a separate foreground
+  Bash call, run: sleep 12; echo fg-done
+
+* Shenaniganing…
+  ⎿  Tip: Start small, ask Claude for a plan, and check its edits
+                                                                                          ctrl+y to paste deleted text
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

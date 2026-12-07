@@ -1,0 +1,30 @@
+
+[38;5;246m✻[39m [38;5;246mChurned for 12s · done 5:14 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mRun this in the background with the Bash tool (run_in_background true): sleep 300. Then, as a separate foreground [39m
+  [38;5;231mBash call, run: sleep 12; echo fg-done[39m
+[49m
+  [38;5;246mRan [1m2[0m[38;5;246m shell commands [39m
+
+[38;5;231m●[39m Background [38;5;153msleep 300[39m is running (ID: [38;5;153mbp1wbp23f[39m). The foreground command completed and printed [38;5;153mfg-done[39m.
+
+[38;5;246m✻[39m [38;5;246mChurned for 23s · done 5:15 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mRun these as three separate sequential foreground Bash tool calls: (1) sleep 14; echo a (2) sleep 14; echo b (3) [39m
+  [38;5;231msleep 14; echo c[39m
+
+[38;5;220m[49m●[39m Task "Wait 300 seconds in background" was stopped by the user
+
+[38;5;246m●[39m Waiting 14 seconds and printing c[38;5;246m · 2s[39m
+[38;5;246m  ⎿  $ sleep 14; echo c[39m
+
+[38;5;246m[48;5;237m❯ say hi after[39m
+[38;5;246m[49m  ⎿  Queued · ctrl+x ctrl+s to send now[39m
+
+[38;5;174m✽[39m [38;5;180mTransfiguring…[38;5;174m [38;5;246m(45s · ↓[39m [38;5;246m114 tokens)[39m
+[38;5;246m  ⎿  Tip: Use /btw to ask a side question without interrupting Claude[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [7m[39mP[0;2mress up to edit queued messages[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle) · esc to interrupt[39m
