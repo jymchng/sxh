@@ -8,8 +8,10 @@
   directories of earlier versions (`~/.config/sxh`, `~/.local/state/sxh`,
   `~/.local/share/sxh`) move there at the first start; nothing is
   overwritten, and the old directories stay as symbolic links so old
-  paths keep working. `SXH_NO_MIGRATE=1` turns the move off. Details:
-  `docs/cc-parity/claude-storage.md`.
+  paths keep working. `SXH_NO_MIGRATE=1` turns the move off. Only a
+  published build moves them on its own; a build from source stops when
+  it finds them and moves them only with `SXH_MIGRATE=1`. `sxh -h` and
+  `sxh version` move nothing. Details: `docs/cc-parity/claude-storage.md`.
 - `SXH_CONFIG_DIR` now names sxh's own directory. It was an alias of
   `CLAUDE_CONFIG_DIR`, which alone names Claude Code's directory now.
 - The daemon log is `~/.sxh/daemon.log` (was `sxh-daemon.log`).

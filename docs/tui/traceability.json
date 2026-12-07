@@ -3113,7 +3113,7 @@
   "STORE-03": {
     "status": "done",
     "impl": "internal/sxhhome/migrate.go (MigrateUser, MigrateData, AutoMigrateUser, AutoMigrateData); cmd/sxh/config.go migrateHome, cmd/sxh/dispatch.go; cmd/sxh-daemon/main.go migrateDataDir; internal/memory/store.go adopt",
-    "tests": "internal/sxhhome: TestMigrateUser, TestMigrateData, TestAutoMigrateGuards; internal/memory: TestLegacyMemoryIsAdopted",
+    "tests": "internal/sxhhome: TestMigrateUser, TestMigrateData, TestAutoMigrateGuards, TestAutoModeRules, TestSourceBuildHoldsTheMove, TestReleaseWorkflowStampsTheBuild; cmd/sxh: TestSourceBuildNeverMovesTheFilesOfEarlierVersions; internal/memory: TestLegacyMemoryIsAdopted",
     "notes": "docs/cc-parity/claude-storage.md §7."
   },
   "STORE-04": {

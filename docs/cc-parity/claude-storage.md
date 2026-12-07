@@ -328,11 +328,21 @@ come from the environment, and the tokens of sxh's MCP servers are in
 
 ## 7. Migration from the XDG directories
 
-The first time a version after 0.1.27 starts, the old directories move
-into `~/.sxh`. Nobody has to run anything.
+The first time a published version after 0.1.27 starts, the old
+directories move into `~/.sxh`. Nobody has to run anything.
 
-- `sxh` (any command) and `sxh-daemon` move the configuration and state
-  directories. The daemon also moves the data directory, under the lock
+- Only a release build moves them on its own. A source build (`go
+  build`, `go run`, `make build`, a binary a test builds) never does:
+  when it finds directories of an earlier version it stops and says so,
+  and moves them only with `SXH_MIGRATE=1`. A release build is one the
+  release workflow stamped (`-X internal/sxhhome.Build=release`). The
+  reason is an accident on 2026-12-07: a test ran the built `sxh -h`
+  with the environment of `go test`, and the developer's own
+  `~/.config/sxh` and `~/.local/state/sxh` moved into `~/.sxh`.
+- `sxh -h`, `sxh --version`, `sxh version` and `sxh <command> help` read
+  none of the user's files and move nothing.
+- `sxh` (any other command) and `sxh-daemon` move the configuration and
+  state directories. The daemon also moves the data directory, under the lock
   of the old database, so two daemons never move it at once. A daemon of
   the old version that is still running is asked to stop first and
   waited for.
@@ -352,7 +362,8 @@ into `~/.sxh`. Nobody has to run anything.
 - It prints what it moved and what it kept, once, on standard error (the
   daemon writes it to its log).
 - It is off when `SXH_CONFIG_DIR` is set (an explicit directory is taken
-  as it is), with `SXH_NO_MIGRATE=1`, and under `go test`.
+  as it is), with `SXH_NO_MIGRATE=1`, and under `go test`. These win
+  over `SXH_MIGRATE=1`.
 - Memory directories of the old layout (`memory/<hash>/`,
   `memory/agents/<agent>/...`) move to their new place the first time a
   session of that project uses its memory.

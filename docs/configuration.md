@@ -23,7 +23,9 @@ Versions before the `~/.sxh` layout used `~/.config/sxh`,
 `~/.local/state/sxh` and `~/.local/share/sxh`. On their first start `sxh`
 and `sxh-daemon` move those directories into `~/.sxh` and leave a symbolic
 link in their place (`SXH_NO_MIGRATE=1` disables the move; it is also off
-when `SXH_CONFIG_DIR` is set). See
+when `SXH_CONFIG_DIR` is set). Only a published build does this on its
+own: a build from source stops when it finds those directories and moves
+them only with `SXH_MIGRATE=1`. See
 [storage layout](cc-parity/claude-storage.md).
 
 This file configures the daemon itself. Session behaviour (permission

@@ -48,6 +48,9 @@ func informational(args []string) bool {
 	if len(args) > 0 && (args[0] == "version" || args[0] == "help") {
 		return true
 	}
+	if len(args) > 1 && args[1] == "help" { // sxh profile help
+		return true
+	}
 	for _, a := range args {
 		switch a {
 		case "-h", "-help", "--help":

@@ -79,7 +79,12 @@ func tuiHasFlag(t *testing.T, name string) bool {
 	t.Helper()
 	bin := harness.TUIBinary(t)
 	usageOnce.Do(func() {
-		out, _ := exec.Command(bin, "-h").CombinedOutput()
+		// Never with the environment of the test process: the binary
+		// must not see the developer's HOME (on 2026-12-07 this call
+		// made an earlier sxh move the developer's real directories).
+		cmd := exec.Command(bin, "-h")
+		cmd.Env = harness.HermeticEnv(t.TempDir())
+		out, _ := cmd.CombinedOutput()
 		usageText = string(out)
 	})
 	return regexp.MustCompile(`(?m)^\s+-{1,2}` + regexp.QuoteMeta(name) + `\b`).MatchString(usageText)
