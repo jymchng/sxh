@@ -287,7 +287,9 @@ func TestShellTimeoutKillsWithoutAutoBackground(t *testing.T) {
 	}
 	// TOOL-86: without output the result is not empty either (the
 	// Anthropic API rejects an empty error result).
-	if out = e.shell(map[string]any{"command": "sleep 30", "timeout": 300}); out != "\nExit code 143\nCommand timed out after 300ms" {
+	// (`exec sleep 30`: a silent command Claude Code 2.1.337 does not
+	// block; a leading `sleep 30` is refused as a standalone sleep.)
+	if out = e.shell(map[string]any{"command": "exec sleep 30", "timeout": 300}); out != "\nExit code 143\nCommand timed out after 300ms" {
 		t.Fatalf("timed out without output: %q", out)
 	}
 	if res := e.lastShellResult(); res["timed_out"] != true || res["exit_code"] != float64(143) || res["is_error"] != true || res["timeout_ms"] != float64(300) {

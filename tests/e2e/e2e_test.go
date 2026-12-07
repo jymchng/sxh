@@ -168,8 +168,17 @@ func TestCompleteCodingAgentWorkflow(t *testing.T) {
 			t.Fatalf("missing event %s; seen=%v", required, keys(seen))
 		}
 	}
-	if !seen[event.MessageDelta] {
-		t.Fatalf("no ephemeral deltas observed; seen=%v", keys(seen))
+	// Ephemeral frames ride their own pump (server/subscribe.go: the two
+	// channels may interleave), so the deltas can reach the client after
+	// turn.completed: keep reading for a while.
+	grace := time.After(5 * time.Second)
+	for !seen[event.MessageDelta] {
+		select {
+		case env := <-sub.C:
+			seen[env.Type] = true
+		case <-grace:
+			t.Fatalf("no ephemeral deltas observed; seen=%v", keys(seen))
+		}
 	}
 
 	// Final state: turn COMPLETED with the scripted result.
