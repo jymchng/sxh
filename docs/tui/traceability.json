@@ -436,10 +436,10 @@
     "tests": "internal/tui/dialogs: TestTasksScheduledAndGoalSections; internal/tui/app: TestStopScheduledTaskAndGoal"
   },
   "BG-29": {
-    "status": "done",
     "impl": "daemon: task notifications taken at tool rounds and batched at queue drain (internal/application/midturn.go isTaskNotice/midTurnFoldable/foldedItem, actors.go startTurnWith/drainQueue), unwrapped in rebuilt history (internal/runtime/agent/history.go), exactly-once delivery with idempotent retries and held-notice fallback (internal/application/procs.go deliverNotice, used by procs and the agents module), exits during shutdown held (internal/procs/manager.go notifyExit), resultUnread knows a notice taken into the calling turn (messaging.go noticeTakenBy); feature notice_mid_turn; TUI: Esc restores only the user's own prompt (app/cmd_interrupt_restore.go), state.Session.ItemOrigin/ItemFromUser keep folded notices out of the prompt history and the linear `you:` lines; a shell call moved to the background (Ctrl+B, auto-background) whose command ends before the call returns returns its whole result and sends no exit notice, else the exit notice reports it: exactly one report (internal/procs/foreground.go fgState.reported, manager.go finish)",
-    "tests": "internal/runtime/agent: TestTaskNotificationFrame; internal/procs: TestExitNotificationIsClaudeCodeXML; internal/server: TestBGExitNoticeTakenAtTheNextToolRound, TestBGSeveralNoticesQueuedRunAsOneTurn, TestBGNoticeSurvivesACancelledTurn, TestBGNoticeHeldWhileThePausedSessionCannotTakeIt; internal/procs: TestExitWhileClosingIsHeld; internal/agents: TestParentPollingIsRefusedAndNoticeIsSingle, TestChildrenTarget; internal/tui/app: TestInterruptedNoticeTurnRestoresNothing, TestFoldedNoticeIsNotInPromptHistory; internal/procs: TestPromotedRunThatEndsBeforeTheCallReturnsIsReportedOnce, TestPromotedRunReportedByOneExitNotice, TestPromoteForegroundToBackground; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart and TestShellDescriptionInApprovalAndBackgroundNotice no longer race the mid-turn notice (-count=20); internal/tui/app: TestLiveQueuedSubagentNoticeIsHidden (the child now finishes once the parent streams its last step, so its notice queues instead of being taken at the tool round)",
-    "notes": "Root causes (owner report 2026-12-04): Esc on a notification turn restored the notice text into the composer (COMP-32 did not check the source); Enter then sent it as a user prompt (`❯ Background command … ⎿ Queued`), and Esc presses meant to clear that text interrupted the following notification turns (`Interrupted · What should the agent do instead?`). Daemon drop paths closed: a 30 s caller deadline on the enqueue ask (a slow turn-start hook lost the notice), paused sessions and shutdown races. A daemon restart still starts no turn: lost work is a held notice (BG-09). Moved foreground shell (2026-12-04): RunForeground's select could see the promotion and the exit together and return the completed result while the exit notice was also sent (and the output captured stopped at the promotion); now the call and the notice claim the report under the process lock, preferring the call's result as Claude Code does."
+    "notes": "Root causes (owner report 2026-12-04): Esc on a notification turn restored the notice text into the composer (COMP-32 did not check the source); Enter then sent it as a user prompt (`❯ Background command … ⎿ Queued`), and Esc presses meant to clear that text interrupted the following notification turns (`Interrupted · What should the agent do instead?`). Daemon drop paths closed: a 30 s caller deadline on the enqueue ask (a slow turn-start hook lost the notice), paused sessions and shutdown races. A daemon restart still starts no turn: lost work is a held notice (BG-09). Moved foreground shell (2026-12-04): RunForeground's select could see the promotion and the exit together and return the completed result while the exit notice was also sent (and the output captured stopped at the promotion); now the call and the notice claim the report under the process lock, preferring the call's result as Claude Code does.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestTaskNotificationFrame; internal/procs: TestExitNotificationIsClaudeCodeXML; internal/server: TestBGExitNoticeTakenAtTheNextToolRound, TestBGSeveralNoticesQueuedRunAsOneTurn, TestBGNoticeSurvivesACancelledTurn, TestBGNoticeHeldWhileThePausedSessionCannotTakeIt; internal/procs: TestExitWhileClosingIsHeld; internal/agents: TestParentPollingIsRefusedAndNoticeIsSingle, TestChildrenTarget; internal/tui/app: TestInterruptedNoticeTurnRestoresNothing, TestFoldedNoticeIsNotInPromptHistory; internal/procs: TestPromotedRunThatEndsBeforeTheCallReturnsIsReportedOnce, TestPromotedRunReportedByOneExitNotice, TestPromoteForegroundToBackground; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart and TestShellDescriptionInApprovalAndBackgroundNotice no longer race the mid-turn notice (-count=20); internal/tui/app: TestLiveQueuedSubagentNoticeIsHidden (the child now finishes once the parent streams its last step, so its notice queues instead of being taken at the tool round)"
   },
   "BG-30": {
     "impl": "internal/goals/checkin.go (deferral run, thresholds 30/60/120 min, idle timer with 1 min floor and busy retry, three idle check-ins then the cap texts, user message resets the cap, Claude Code's check-in texts and task-notification form), internal/goals/goals.go OnTurnEnd (defer while BackgroundWork is not empty; first turn end without work evaluates), internal/application/goals.go (backgroundWork: running background subagent runs, running processes, command-monitor processes as monitor, WebSocket monitors not counted; sessionBusy), goal.deferred / goal.checkin events, Goal.deferred in session.goal.get, config goals.checkin_interval, feature goal_deferral (docs/protocol/schedules.md); TUI: internal/tui/hub/rows.go renders the idle check-in as `● Goal check-in: …` and hides the turn-end one",
@@ -447,17 +447,17 @@
     "status": "done",
     "tests": "internal/goals: TestGoalDeferredWhileBackgroundWorkRuns, TestGoalIdleCheckinTimingAndTexts, TestGoalCheckinWorkNoLongerRunning, TestGoalTurnEndCheckin, TestCheckinLineIsCut; internal/server: TestE1GoalDeferredWhileBackgroundWorkRuns, TestE1GoalDeferredWhileBackgroundAgentRuns; internal/tui/app: TestGoalCheckinRows"
   },
-  "BG-32": {
-    "status": "done",
-    "impl": "internal/scheduler/scheduler.go (Schedule.Wakeup, Deps.SessionBusy: a due wake-up is held while the session is busy; CancelWakeups: end reason `cancelled`, detail `interrupt`), internal/application/scheduler.go (Services.CancelWakeups: ends the pending wake-ups, dequeues a queued wake-up turn, ephemeral schedule.wakeups_cancelled; Services.TurnInterrupt used by turn.cancel, agent.cancel and the cascade to foreground children; sessionBusy shared with goals), internal/server/routes_schedule.go (schedule.wakeups.cancel, feature wakeup_interrupt), routes_core.go (turn.cancel), pkg/client (ScheduleWakeupsCancel), internal/tui/app/wakeup_interrupt.go and keys.go (notice `Pending wakeup cancelled` 8 s; Esc and Ctrl+C on the idle session; repeat guard `/loop kept · pause, then Esc to stop it`), internal/tui/daemonlink/gates_wakeup.go, internal/tui/hub/rows.go (scheduleRows: `∷ Agent resuming /loop wakeup (<time>)`), internal/tui/transcript (ToolRenderer.Hidden for schedule_wakeup; noticeRows and NoticeRow; interruptedRows all dim; TurnSummary: `∷ Interrupted · …`; group.go: calls that did not run stay in their group as `no result recorded for N call(s)` and `did not run N call(s)` with the hint, `⎿  Interrupted · …` and `⎿  Not run · rejected` rows; tool.go: a denial that stopped the turn reads as interrupted, the rejected row carries no comment), internal/tui/term/glyphs.go (Notice)",
-    "tests": "go test ./internal/server -run 'TestWakeupInterruptCancelsPendingWakeups|TestWakeupHeldWhileTheTurnRunsFiresWhenIdle|TestWakeupsCancelOnAnIdleSession|TestWakeupInterruptDuringAWakeupTurn|TestWakeupKeptWhenAQueuedTurnIsCancelled'; go test ./internal/scheduler -run 'TestWakeupHeldWhileTheSessionIsBusy|TestCancelWakeups'; go test ./internal/goals -run TestGoalCheckinsSurviveAnInterrupt; go test ./internal/tui/app -run 'TestEscOnIdleCancelsPendingWakeup|TestEscWithADraftKeepsTheWakeup|TestCtrlCOnIdleCancelsPendingWakeup|TestEscWakeupScope'; go test ./internal/tui/hub -run TestRowsWakeupAsClaudeCode; go test ./internal/tui/transcript -run 'TestInterruptedRowsAsClaudeCode|TestClosingRowAfterToolResult|TestOtherToolLines|TestDeniedPromptThatStopsTheTurn|TestDeniedPromptWithAComment|TestDeniedPromptsInAGroup|TestDeniedWriteThatStopsTheTurn|TestInterruptedToolHidesCancellationText|TestGolden/turn_endings|TestGolden/tools' (goldens turn_endings_*, tools_*); go test ./tests/tui -run 'TestToolApprovalDeny|TestToolApprovalDenyWithNote' (pty and tmux); go test ./tests/tui -run 'TestWakeupCancelledByEsc|TestWakeupTurnRow|TestWakeupCancelledByEscWhenIdle' (pty and tmux, script testdata/scripts/wakeup.json)",
-    "notes": "Owner report 2026-12-07: after Esc on a shell call the scheduled wake-ups and a goal check-in each started a turn that had to be interrupted. Root cause: the scheduler fired a due wake-up into the queue of the running turn (it started when Esc drained the queue) and kept the other pending wake-ups; Claude Code fires nothing while a turn runs and cancels pending wake-ups on a user abort. Study, captures and the sxh screens after the fix: docs/cc-parity/goal-deferral.md (Wake-ups, check-ins and the interrupt), docs/cc-parity/captures/wakeup-interrupt/. Protocol: docs/protocol/schedules.md (Wake-ups and the interrupt). Follow-up 2026-12-07 (denied permission prompt, Claude Code rule W10): Esc or `No` on a prompt draws the call as `Did not run 1 call` / `⎿  $ <command>` / `⎿  Interrupted · …` with no rejected row and no `∷` row; `No` with a comment draws `⎿  Not run · rejected` without the comment (replaces the sxh choice of side-by-side 2026-12-03 item 5.6); a call interrupted while it ran is `No result recorded for 1 call`. Kept as before: sxh says `Agent`/`the agent` for `Claude`; schedule_wakeup's own fields (tool-audit.md §2.11)."
-  },
   "BG-31": {
-    "status": "done",
     "impl": "internal/tui/hub/goalrows.go (goalStatusRows: the not-met and achieved rows, statistics with the duration's largest unit, the expand hint, `Goal:` and `Reason:` lines in the detailed transcript, word wrap; registered with transcript.RegisterSummaryLead), internal/tui/hub/rows.go (the goal_continue prompt is a hidden row; summaryExtra keeps the paused and cleared rows), internal/tui/transcript/goalrun.go (goalContinues, goalRunStart: one summary row per goal run, timed from its first turn), transcript.go and model.go (summary leads above the summary row, a blank row apart), internal/tui/state/bg.go (Mark.Condition, Reason, DurationMs, Turns; no not-met mark for a blocked verdict)",
-    "tests": "go test ./internal/tui/hub -run 'TestGoalStatusRows|TestGoalStatusRowsDetailed|TestGoalStatusRowStyles|TestGoalStatusRowsWhenNothingContinues|TestGoalStatusRowsWithoutMarks|TestRowsScheduleAndGoal'; go test ./internal/tui/state -run TestBackgroundSchedulesAndGoal; go test ./internal/tui/app -run 'TestGoalRowsGolden|TestTUI5GoldenLoopAndGoal' (goldens tui5_goal-rows_*, tui5_goal-rows-detailed_*, tui5_goal_*); go test ./tests/tui -run TestGoalStatusRows (pty and tmux, script testdata/scripts/goal_rows.json)",
-    "notes": "Owner report 2026-12-07: Claude Code reads `◯ Goal not yet met… continuing`, sxh read `◯ Goal not met yet: <reason>`. Study and captures: docs/cc-parity/goal-deferral.md (Status rows), docs/cc-parity/captures/goal-rows/. Not in sxh: Claude Code's failed state (`✘ Goal couldn't be achieved (…)` with the reason under it, when its evaluator answers impossible); the sxh evaluator has no such verdict. The /goal status dialog still formats the duration as `1m 1s`. The goal indicator (BG-26) was checked against 2.1.337: unchanged."
+    "notes": "Owner report 2026-12-07: Claude Code reads `◯ Goal not yet met… continuing`, sxh read `◯ Goal not met yet: <reason>`. Study and captures: docs/cc-parity/goal-deferral.md (Status rows), docs/cc-parity/captures/goal-rows/. Not in sxh: Claude Code's failed state (`✘ Goal couldn't be achieved (…)` with the reason under it, when its evaluator answers impossible); the sxh evaluator has no such verdict. The /goal status dialog still formats the duration as `1m 1s`. The goal indicator (BG-26) was checked against 2.1.337: unchanged.",
+    "status": "done",
+    "tests": "go test ./internal/tui/hub -run 'TestGoalStatusRows|TestGoalStatusRowsDetailed|TestGoalStatusRowStyles|TestGoalStatusRowsWhenNothingContinues|TestGoalStatusRowsWithoutMarks|TestRowsScheduleAndGoal'; go test ./internal/tui/state -run TestBackgroundSchedulesAndGoal; go test ./internal/tui/app -run 'TestGoalRowsGolden|TestTUI5GoldenLoopAndGoal' (goldens tui5_goal-rows_*, tui5_goal-rows-detailed_*, tui5_goal_*); go test ./tests/tui -run TestGoalStatusRows (pty and tmux, script testdata/scripts/goal_rows.json)"
+  },
+  "BG-32": {
+    "impl": "internal/scheduler/scheduler.go (Schedule.Wakeup, Deps.SessionBusy: a due wake-up is held while the session is busy; CancelWakeups: end reason `cancelled`, detail `interrupt`), internal/application/scheduler.go (Services.CancelWakeups: ends the pending wake-ups, dequeues a queued wake-up turn, ephemeral schedule.wakeups_cancelled; Services.TurnInterrupt used by turn.cancel, agent.cancel and the cascade to foreground children; sessionBusy shared with goals), internal/server/routes_schedule.go (schedule.wakeups.cancel, feature wakeup_interrupt), routes_core.go (turn.cancel), pkg/client (ScheduleWakeupsCancel), internal/tui/app/wakeup_interrupt.go and keys.go (notice `Pending wakeup cancelled` 8 s; Esc and Ctrl+C on the idle session; repeat guard `/loop kept · pause, then Esc to stop it`), internal/tui/daemonlink/gates_wakeup.go, internal/tui/hub/rows.go (scheduleRows: `∷ Agent resuming /loop wakeup (<time>)`), internal/tui/transcript (ToolRenderer.Hidden for schedule_wakeup; noticeRows and NoticeRow; interruptedRows all dim; TurnSummary: `∷ Interrupted · …`; group.go: calls that did not run stay in their group as `no result recorded for N call(s)` and `did not run N call(s)` with the hint, `⎿  Interrupted · …` and `⎿  Not run · rejected` rows; tool.go: a denial that stopped the turn reads as interrupted, the rejected row carries no comment), internal/tui/term/glyphs.go (Notice)",
+    "notes": "Owner report 2026-12-07: after Esc on a shell call the scheduled wake-ups and a goal check-in each started a turn that had to be interrupted. Root cause: the scheduler fired a due wake-up into the queue of the running turn (it started when Esc drained the queue) and kept the other pending wake-ups; Claude Code fires nothing while a turn runs and cancels pending wake-ups on a user abort. Study, captures and the sxh screens after the fix: docs/cc-parity/goal-deferral.md (Wake-ups, check-ins and the interrupt), docs/cc-parity/captures/wakeup-interrupt/. Protocol: docs/protocol/schedules.md (Wake-ups and the interrupt). Follow-up 2026-12-07 (denied permission prompt, Claude Code rule W10): Esc or `No` on a prompt draws the call as `Did not run 1 call` / `⎿  $ <command>` / `⎿  Interrupted · …` with no rejected row and no `∷` row; `No` with a comment draws `⎿  Not run · rejected` without the comment (replaces the sxh choice of side-by-side 2026-12-03 item 5.6); a call interrupted while it ran is `No result recorded for 1 call`. Kept as before: sxh says `Agent`/`the agent` for `Claude`; schedule_wakeup's own fields (tool-audit.md §2.11).",
+    "status": "done",
+    "tests": "go test ./internal/server -run 'TestWakeupInterruptCancelsPendingWakeups|TestWakeupHeldWhileTheTurnRunsFiresWhenIdle|TestWakeupsCancelOnAnIdleSession|TestWakeupInterruptDuringAWakeupTurn|TestWakeupKeptWhenAQueuedTurnIsCancelled'; go test ./internal/scheduler -run 'TestWakeupHeldWhileTheSessionIsBusy|TestCancelWakeups'; go test ./internal/goals -run TestGoalCheckinsSurviveAnInterrupt; go test ./internal/tui/app -run 'TestEscOnIdleCancelsPendingWakeup|TestEscWithADraftKeepsTheWakeup|TestCtrlCOnIdleCancelsPendingWakeup|TestEscWakeupScope'; go test ./internal/tui/hub -run TestRowsWakeupAsClaudeCode; go test ./internal/tui/transcript -run 'TestInterruptedRowsAsClaudeCode|TestClosingRowAfterToolResult|TestOtherToolLines|TestDeniedPromptThatStopsTheTurn|TestDeniedPromptWithAComment|TestDeniedPromptsInAGroup|TestDeniedWriteThatStopsTheTurn|TestInterruptedToolHidesCancellationText|TestGolden/turn_endings|TestGolden/tools' (goldens turn_endings_*, tools_*); go test ./tests/tui -run 'TestToolApprovalDeny|TestToolApprovalDenyWithNote' (pty and tmux); go test ./tests/tui -run 'TestWakeupCancelledByEsc|TestWakeupTurnRow|TestWakeupCancelledByEscWhenIdle' (pty and tmux, script testdata/scripts/wakeup.json)"
   },
   "CFG-01": {
     "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh config.go",
@@ -719,7 +719,7 @@
   },
   "CMD-33": {
     "impl": "internal/tui (TUI-4): app/cmd_statusline.go",
-    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code\u2019s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code’s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
     "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
   },
@@ -818,6 +818,24 @@
     "notes": "/approvals",
     "status": "done",
     "tests": "TestApprovalsCommand"
+  },
+  "CMD-57": {
+    "impl": "internal/application/command_turn.go; internal/runtime/agent/command.go, history.go; internal/server/command_turn.go, routes_core.go (turn.submit command); internal/extensions/module/ops.go (commands.render invocation); internal/extensions/commands.go (arguments), skills.go (SkillInvocationPrompt); internal/history/export.go; internal/tui/app/customcmds.go, cmd_init.go; docs/protocol/extensions.md (Running a command)",
+    "notes": "docs/cc-parity/skill-invocation.md. Positional arguments now count from 0 ($1 is the second argument). No UserPromptExpansion hook; the model-invoked skill tool is unchanged.",
+    "status": "done",
+    "tests": "go test ./internal/extensions/module -run 'TestCommandTurnSkill|TestCommandTurnValidation|TestCommandTurnPromptHook'; go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'; go test ./internal/tui/app -run 'TestSkillInvocation|TestSkillMenuEnterAndTab|TestInitIsACommandTurn|TestGoldenSkillInvocation'"
+  },
+  "CMD-58": {
+    "impl": "internal/tui/app/customcmds.go (queueWhileBusy), midturn.go (runLocal); internal/application/midturn.go (midTurnEligible), actors.go (no fold into a command turn)",
+    "notes": "The TUI's queue is local: a queued command is lost when the TUI exits, like queued built-in commands.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run TestSkillInvocationQueuedWhileBusy; go test ./internal/extensions/module -run TestCommandTurnQueued"
+  },
+  "CMD-59": {
+    "impl": "internal/tui/app/customcmds.go (skillRan); internal/extensions/module/skills.go (SkillsRun: subagent name and description)",
+    "notes": "Needs local_commands and command_invocation; otherwise the old toast.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run TestForkedSkillRecord; go test ./internal/extensions/module -run TestSkillFork"
   },
   "COMP-01": {
     "impl": "internal/tui (TUI-2)",
@@ -1028,6 +1046,84 @@
     "notes": "Off by default (Claude Code: server flag tengu_jiggly_mochi, off in the binary; its run-time value is not known). Like Claude Code's dGt it takes the cancel path: the turn is interrupted and the queue runs next. Needs turn_send_now (or turn_steer) and a running turn; unit tests only",
     "status": "done",
     "tests": "internal/tui/app: TestQueueRowE2EmptyEnter, TestQueueSelectHintWithEnterSends, TestSendNowUsesTurnSendNow; internal/history: TestL3SendNowInterrupt"
+  },
+  "COMP-38": {
+    "impl": "internal/tui/statusline/segments.go (modeSegment: every mode shows, `⏸ manual mode on` for the default one; cycle hint after every other mode, bypass included; dontAsk and auto glyph and colour), statusline.go (parts: no cycle hint beside the tasks pill; layoutLeft: the cycle hint fits rule)",
+    "notes": "docs/cc-parity/footer-parity.md (Claude Code 2.1.337 bundle and live captures, sxh before and after). Owner report 2026-12-07: Claude Code reads `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` during a turn; sxh in bypass read `⏵⏵ auto on · esc to interrupt`, now `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt`. The default mode used to show nothing. Verified live in tmux against gpt-6-luna. Open point: sxh starts in `default` (manual) where Claude Code 2.1.337 starts in `auto`; not changed.",
+    "status": "done",
+    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterModeColours|TestFooterModeNeedsDaemonSupport|TestFooterModeOnlyFromDaemon|TestFooterBypassReadsAutoOn'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterParityGoldens|TestModeCycleWaitsForDaemon|TestModeCycleBypassAndRefusal|TestLiveModesTodosQuestion'"
+  },
+  "COMP-39": {
+    "impl": "internal/tui/statusline/statusline.go (HintPriority: key hints hide behind a draft unless a pill has the focus; Segment.Fallback for `? for shortcuts`; Segment.Exclusive for `! for shell mode`), segments.go (hint order; `? for shortcuts` only with the default mode and without a custom status line), internal/tui/app/todos.go (`ctrl+t to hide tasks` before `? for shortcuts` and the agents hint)",
+    "notes": "docs/cc-parity/footer-parity.md. Left as is (internal/tui/hub/footer.go, not touched here): the pill's colour and its padded inverse when focused, and sxh's own `← N agents` pill for running subagents (Claude Code shows the panel and `↓ to manage` only).",
+    "status": "done",
+    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterIdleAndBusy|TestRegisterSegmentSeam|TestFooterRightOverride'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterFocusValueName|TestFooterParityGoldens|TestGoldenScreens|TestTUI5Golden'"
+  },
+  "COMP-40": {
+    "impl": "internal/tui/statusline/statusline.go (Footer, layoutLeft, cut: two-column margins, state segments whole, hints cut with `…`, clip at the edge; the right status stays while the state segments fit)",
+    "notes": "docs/cc-parity/footer-parity.md: widths captured on Claude Code 2.1.337 from 120 down to 24 columns. sxh's minimum width is 40 columns.",
+    "status": "done",
+    "tests": "go test ./internal/tui/statusline -run 'TestFooterNarrowAsClaudeCode|TestFooterRightStatusBesideMode|TestFooterModeOnlyFromDaemon'; go test ./internal/tui/app -run 'TestFooterNarrowWidthsAsClaudeCode|TestTUI5FooterShellsPillMidTurn|TestFooterParityGoldens|TestTUI3Goldens'"
+  },
+  "CONF-01": {
+    "impl": "internal/config/settingsfile.go (RuntimeSources, applySources, UserSettingsPath, ManagedSettingsPath, ManagedDropIns, FlagSettings), discovery.go (LoadRuntime, ResolvePath, DefaultPath); cmd/sxh-daemon/main.go (-settings); cmd/sxh/tui.go, dispatch.go (--daemon-settings); internal/cli/main.go (daemon start --settings); internal/tui/daemonlink/autostart.go",
+    "status": "done",
+    "tests": "internal/config: TestSettingsPrecedenceAndMerge, TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile; internal/cli: TestDaemonStartForwardsSettingsAndSocket; cmd/sxh: TestDaemonStopStopsTheConfiguredDaemonOnly; tests/tui: TestDaemonStartHonoursDaemonSettings"
+  },
+  "CONF-02": {
+    "impl": "internal/config/jsonmerge.go (MergeJSON)",
+    "status": "done",
+    "tests": "internal/config: TestMergeJSON, TestSettingsPrecedenceAndMerge"
+  },
+  "CONF-03": {
+    "impl": "internal/config/settingsfile.go (applyDocument, applySystemDocument), rekey.go (CamelKey, rekey, decodeInto), sandboxsettings.go; internal/application/settings.go (system layer from cfg.SystemSettings); docs/daemon-settings.md",
+    "status": "done",
+    "tests": "internal/config: TestSettingsFileProviders, TestCamelKey, TestSettingsPrecedenceAndMerge; internal/usage: TestDaemonFlagSettingsAreTheSystemLayer"
+  },
+  "CONF-04": {
+    "impl": "internal/config/rekey.go (suggestion), settingsfile.go (readSource, describeJSONError, applySources probe)",
+    "status": "done",
+    "tests": "internal/config: TestSettingsErrorsNameFileAndKey"
+  },
+  "CONF-05": {
+    "impl": "internal/config/formerkeys.go (checkFormerKeys, FormerFlagMessage), settingsfile.go (RuntimeSources: SXH_CONFIG refused; FormerConfigNote); internal/application/daemon.go (warning); cmd/sxh-daemon/main.go, cmd/sxh/tui.go, internal/cli/main.go (--config refused); docs/configuration.md (Coming from config.json)",
+    "status": "done",
+    "tests": "internal/config: TestFormerConfigKeysRefused, TestResolvePathOrder; internal/cli: TestDaemonStartForwardsSettingsAndSocket"
+  },
+  "CONF-06": {
+    "impl": "internal/config/settingsfile.go (applyGlobalFile, applyGlobalDocument, GlobalStatePath)",
+    "status": "done",
+    "tests": "internal/config: TestGlobalFileMCPServers"
+  },
+  "CONF-20": {
+    "impl": "internal/config/providersettings.go (applyProviderSettings, expandModelNames, withProviderDefaults), providers.go (ProviderConfig, validation); internal/usage/catalog.go (BuildCatalog); internal/providers/catalog.go (Models, Resolve, EffectiveDefault)",
+    "status": "done",
+    "tests": "internal/config: TestSettingsFileProviders; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs, TestModelListFromDiscovery; internal/providers: TestResolveRef"
+  },
+  "CONF-21": {
+    "impl": "internal/config/providersettings.go (settleDefaultModel, ProviderConfig.Lists)",
+    "status": "done",
+    "tests": "internal/config: TestSettingsDefaultModel"
+  },
+  "CONF-22": {
+    "impl": "internal/providers/catalog.go (ResolveRef); internal/usage/module.go (rewriteModelRef, SetModelRefResolver); internal/application/configure.go (RegisterConfigRewriter), execution.go (ModelSelection); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/providers: TestResolveRef; internal/usage: TestConfigureValidation, TestManyProvidersDiscoveryAllowListAndRefs, TestDaemonFlagSettingsAreTheSystemLayer"
+  },
+  "CONF-23": {
+    "impl": "internal/providers/discovery.go (CachePath, loadCache, saveCache, Refresh, Status); internal/providers/catalog.go (Refresh, Discovery); internal/usage/catalog.go (ModelCachePath), routes.go (modelList, discoveryDTO); pkg/client/models.go (ModelListWith); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/providers: TestDiscoveryDiskCacheAndRefresh; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs, TestCapabilitiesAdvertised"
+  },
+  "CONF-24": {
+    "impl": "internal/config/providersettings.go (MatchModelPatterns, ModelAllowed), providers.go (validation); internal/providers/catalog.go (ProviderSpec.Allowed); internal/usage/catalog.go",
+    "status": "done",
+    "tests": "internal/providers: TestResolveRef; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs"
+  },
+  "CONF-25": {
+    "impl": "internal/config/keyhelper.go (HelperKey), providers.go; internal/providers/keyfunc.go (KeyFunc, SendWithKey); internal/providers/openai, anthropic (Options.Key); internal/application/netenv.go (providerKey), daemon.go; internal/usage/catalog.go (discovery with the helper's key), routes.go (authSource)",
+    "status": "done",
+    "tests": "internal/config: TestHelperKey; internal/providers: TestSendWithKeyRetriesOnceAfter401; internal/usage: TestAPIKeyHelperSuppliesTheKey"
   },
   "EXT-01": {
     "impl": "internal/hooks; internal/extensions/module/hooks.go, stophook.go; internal/extensions/module/module.go (skills ConfigChange); internal/history/compact.go (PreCompact/PostCompact calls); internal/application/extensions.go (CompactionHooks, ConfigChange observer) | internal/tui: app/cmd_hooks.go (hook.progress in the activity line) | PART-D: internal/application/agents_continue.go (ContinueRun), agents.go (run continuation, foreground wait follows it), extensions.go + settings.go (ConfigChangeGate before settings.update), sessions.go (SessionArchiveFor reason); internal/extensions/module/stophook.go (afterSubagentStop), hooks.go (gateConfigChange, SessionEnd reason); pkg/client SessionArchive",
@@ -1899,6 +1995,144 @@
     "status": "n.a.",
     "tests": ""
   },
+  "NET-01": {
+    "impl": "internal/netx/settings.go: proxy order https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY, then network.proxy; NO_PROXY/no_proxy joined",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P1, P2.",
+    "status": "done",
+    "tests": "internal/netx: TestFromEnvProxyPrecedence; live A, C"
+  },
+  "NET-02": {
+    "impl": "internal/netx/transport.go: one shared transport, CONNECT for https, Basic proxy auth, https:// proxies",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P8-P10.",
+    "status": "done",
+    "tests": "internal/netx: TestTransportUsesProxyAndNoProxy, TestTransportTunnelsHTTPS, TestDialVia; live A, C"
+  },
+  "NET-03": {
+    "impl": "internal/netx/proxy.go: NO_PROXY matcher; loopback proxied unless listed; WebSocket never to loopback via proxy",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P3-P5.",
+    "status": "done",
+    "tests": "internal/netx: TestBypassTable, TestWebSocketLoopbackNeverProxied; live B, E"
+  },
+  "NET-04": {
+    "impl": "internal/netx/settings.go, internal/config/network.go: SOCKS/bad proxy refused at start naming the variable; scheme repair with warning",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P6, P7.",
+    "status": "done",
+    "tests": "internal/netx: TestFromEnvRejectsSOCKS; internal/config: TestValidateNetwork; live F"
+  },
+  "NET-05": {
+    "impl": "internal/netx/tls.go: system store + NODE_EXTRA_CA_CERTS/SXH_EXTRA_CA_CERTS/network.extra_ca_certs; CLAUDE_CODE_CERT_STORE; NODE_TLS_REJECT_UNAUTHORIZED=0",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows T1, T2, T5.",
+    "status": "done",
+    "tests": "internal/netx: TestExtraCACerts"
+  },
+  "NET-06": {
+    "impl": "internal/netx/tls.go, pkcs8.go: mTLS from CLAUDE_CODE_CLIENT_*, encrypted keys, reload on change",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows T3, T4.",
+    "status": "done",
+    "tests": "internal/netx: TestMutualTLS"
+  },
+  "NET-07": {
+    "impl": "internal/providers/retry.go: backoff schedule, Retry-After/retry-after-ms, 60 s limit",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A4.",
+    "status": "done",
+    "tests": "internal/providers: TestRetryPolicyDelayTable, TestParseRetryAfter"
+  },
+  "NET-08": {
+    "impl": "internal/providers/retry.go RetryPolicyFromEnv: CLAUDE_CODE_MAX_RETRIES/SXH_MAX_RETRIES/network.max_retries, overloaded delays",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A6.",
+    "status": "done",
+    "tests": "internal/providers: TestRetryPolicyFromEnv; live G"
+  },
+  "NET-09": {
+    "impl": "internal/providers/errors.go: x-should-retry, 408/409/429/5xx, certificate errors not retried, request id in errors",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A5, A7, T6.",
+    "status": "done",
+    "tests": "internal/providers: TestClassifyResponseTable"
+  },
+  "NET-10": {
+    "impl": "internal/runtime/agent/loop.go: provider retry policy in the loop",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestLoopRetryPolicy"
+  },
+  "NET-11": {
+    "impl": "internal/providers/send.go: header timeout (API_TIMEOUT_MS, SXH_API_TIMEOUT, provider timeout, network.api_timeout; 10 min); X-Client-Request-Id",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A1, A7.",
+    "status": "done",
+    "tests": "internal/providers: TestSendHeaderTimeout, TestResolveTimeouts; live G"
+  },
+  "NET-12": {
+    "impl": "internal/providers/send.go: stream idle watchdog",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A2.",
+    "status": "done",
+    "tests": "internal/providers: TestSendIdleTimeout, TestResolveTimeouts"
+  },
+  "NET-13": {
+    "impl": "internal/config/config.go applyAnthropicEnv",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A8, A9.",
+    "status": "done",
+    "tests": "internal/config: TestApplyAnthropicEnv"
+  },
+  "NET-14": {
+    "impl": "internal/netx/settingsenv.go ApplySettingsEnv, internal/settings/paths.go EnvSources, cmd/sxh-daemon/main.go",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows S1, S2.",
+    "status": "done",
+    "tests": "internal/netx: TestApplySettingsEnv; live D, E"
+  },
+  "NET-15": {
+    "impl": "internal/mcp/pool.go CallbackPortFromEnv, oauth.go checkTokenEndpoint; MCP HTTP/SSE/OAuth on netx",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O1, O4, O5.",
+    "status": "done",
+    "tests": "internal/mcp: TestMCPNetworkEnv"
+  },
+  "NET-16": {
+    "impl": "internal/config/network.go applyMCPEnv; internal/mcp/pool.go 30 s start-up default",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O2, O3.",
+    "status": "done",
+    "tests": "internal/config: TestApplyMCPEnv"
+  },
+  "NET-17": {
+    "impl": "internal/netx/toolenv.go ToolProxyEnv, internal/application/shell.go",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O7.",
+    "status": "done",
+    "tests": "internal/netx: TestToolProxyEnv"
+  },
+  "NET-18": {
+    "impl": "internal/sandbox/proxy.go upstream chaining",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8.",
+    "status": "done",
+    "tests": "internal/sandbox: TestProxyChainsThroughUpstream"
+  },
+  "NET-19": {
+    "impl": "internal/sandbox/socks.go",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8.",
+    "status": "done",
+    "tests": "internal/sandbox: TestProxySOCKS5"
+  },
+  "NET-20": {
+    "impl": "internal/sandbox/sandbox.go ProxyEnv",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8.",
+    "status": "done",
+    "tests": "internal/sandbox: TestProxyEnv"
+  },
+  "NET-21": {
+    "impl": "internal/sandbox/bridge.go GIT_SSH_COMMAND through CONNECT",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8.",
+    "status": "done",
+    "tests": "internal/sandbox: TestRunConnect"
+  },
+  "NET-22": {
+    "impl": "internal/envx (alias table, Aliased, Layered, Pair); readers in internal/netx, internal/providers/retry.go, internal/config, internal/settings/paths.go, internal/extensions/module/stophook.go; SXH_EFFORT/CLAUDE_EFFORT in internal/application/shell.go; netx.SettingsEnvKeys accepts both names",
+    "notes": "Owner 2026-12-05. Table in docs/configuration.md (Environment variables shared with Claude Code).",
+    "status": "done",
+    "tests": "internal/envx: TestAliasTable, TestLookupProcessEnv, TestSourceNamesHaveAliases, TestSourceScanFindsKnownNames, TestDocumented"
+  },
+  "NET-23": {
+    "impl": "internal/netx/sessionenv.go (Env, Envs, WithEnv, ClientFor); settings.Snapshot.EnvLayers; internal/application/netenv.go (SessionNetEnv, WorkspaceNetEnv); providers HTTPOptions.FromEnv, Discoverer.FromEnv; mcp PoolOptions.ClientFor",
+    "notes": "Owner 2026-12-05. docs/cc-parity/networking.md row S1.",
+    "status": "done",
+    "tests": "internal/settings: TestL3ProjectSettingsEnvReachesModelRequests; internal/netx: TestEnvsPerProjectProxy, TestEnvsLayersAndFiles, TestEnvsBadProxyFails; internal/envx: TestLayered; internal/providers: TestDiscoveryAndOptionsPerEnv; internal/mcp: TestPoolClientPerWorkspace"
+  },
   "PERM-01": {
     "impl": "approvals carry title, summary, input, call_id, risk, reason, effects, grant_options, then_modes (internal/permissions/check.go, routes_permissions.go) | internal/tui (TUI-3)",
     "notes": "titles, risk focus, hidden-character warnings; compact layout keeps every option visible at 60x20 and 40x12",
@@ -2426,6 +2660,96 @@
     "status": "done",
     "tests": "E2E TestCtrlCTwiceExitsAndRestoresTerminal (?1049 set and restored), TestLinearPipe"
   },
+  "STORE-01": {
+    "impl": "internal/sxhhome/home.go (Dir, Layout, ProjectSlug); resolvers: internal/config (Default data dir, DefaultPath), internal/settings/paths.go (UserConfigDir), internal/agents/discover.go, internal/extensions/module, internal/application/workspace.go, cmd/sxh (config.go, tui.go), pkg/client/token.go; envx.Counterparts (CLAUDE_CONFIG_DIR is not an alias); sandbox: internal/application/sandbox.go daemonStatePaths; write protection: internal/runtimedir/config.go ProtectedPaths",
+    "notes": "Owner 2026-12-07 (~/.claude -> ~/.sxh). SXH_CONFIG_DIR changed meaning (was an alias of CLAUDE_CONFIG_DIR).",
+    "status": "done",
+    "tests": "internal/sxhhome: TestDirAndGlobalFile, TestProjectSlugIsClaudeCodes; internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile; internal/settings: TestResolvePathsUnderTest; internal/envx: TestSourceNamesHaveAliases, TestDocumented; internal/application: TestDaemonStatePathsKeepUserConfigVisible; cmd/sxh: TestFirstRunDetection; tests/tui: TestFirstRunWithoutProvider"
+  },
+  "STORE-02": {
+    "impl": "internal/sxhhome/history.go (EncodeHistory, DecodeHistory, PasteHash); internal/tui/composer/history.go, composer.go (display and pastes at submit)",
+    "notes": "A paste over 1024 bytes goes to paste-cache.",
+    "status": "done",
+    "tests": "internal/sxhhome: TestHistoryCodec; internal/tui/composer: TestHistoryPersistAndBrowse, TestHistoryKeepsPastesLikeClaudeCode"
+  },
+  "STORE-03": {
+    "impl": "internal/sxhhome/home.go (the only places); no migration code; docs/cc-parity/claude-storage.md §7 (old path, new path, commands)",
+    "notes": "Owner decision 2026-12-07: the new places are enforced; the files are moved by hand.",
+    "status": "done",
+    "tests": "cmd/sxh: TestOldDirectoriesAreLeftAlone; internal/sxhhome: TestHistoryCodec (a line converted by hand is read, a line of the old shape is not)"
+  },
+  "STORE-04": {
+    "impl": "internal/sxhhome/global.go (Global, Project, UpdateGlobal, RecordStartup, RecordReleaseNotesSeen); cmd/sxh/config.go recordStartup; internal/tui/app/cmd_release_notes.go",
+    "notes": "tipsHistory and the hint counters are kept when present; sxh shows no tips, so it never writes them.",
+    "status": "done",
+    "tests": "internal/sxhhome: TestGlobalFile"
+  },
+  "STORE-05": {
+    "impl": "internal/homestore/transcript.go (rowFor, syncSession, writeSubagentMeta, writeCustomTitle), module.go (event listener, backfill); migration 0040 home_transcripts; features home_store, session_transcript_file; docs/protocol/storage.md",
+    "notes": "The database stays the source of truth; a removed file is written again.",
+    "status": "done",
+    "tests": "internal/homestore: TestTranscriptFileHasClaudeCodeRows, TestSubagentTranscriptAndMeta, TestTitleTodosAndJobState, TestBackfillAtStart"
+  },
+  "STORE-06": {
+    "impl": "internal/homestore/sidefiles.go writeTodos (todo.updated)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/homestore: TestTitleTodosAndJobState"
+  },
+  "STORE-07": {
+    "impl": "internal/homestore/sidefiles.go linkFileHistory, backupName; migration 0040 home_file_versions",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/homestore: TestFileHistoryFiles"
+  },
+  "STORE-08": {
+    "impl": "internal/homestore/sidefiles.go writeJobState",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/homestore: TestTitleTodosAndJobState"
+  },
+  "STORE-09": {
+    "impl": "internal/homestore/sidefiles.go recordProject (usage_records, usage_line_changes, workspace_trust)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/homestore: TestGlobalFileProjectState"
+  },
+  "STORE-10": {
+    "impl": "internal/application/session_delete.go (RegisterSessionDeleteObserver); internal/homestore/sidefiles.go sessionDeleted, removeSessionFiles",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/homestore: TestDeleteRemovesSessionFiles, TestRetentionSweep"
+  },
+  "STORE-11": {
+    "impl": "internal/homestore/cleanup.go (RetentionDays, Cleanup, sweepSessions, sweepFiles), routes.go (storage.status, storage.cleanup); internal/settings/keys.go (cleanupPeriodDays applied, at least 1); feature retention; docs/protocol/storage.md",
+    "notes": "Owner decision 2026-12-07: the default is 30 days, as Claude Code (homestore.DefaultCleanupPeriodDays).",
+    "status": "done",
+    "tests": "internal/homestore: TestRetentionSweep, TestRetentionDefaultAndPause"
+  },
+  "STORE-12": {
+    "impl": "internal/hooks/hooks.go (Payload.TranscriptPath, Runner.TranscriptPath, Runner.EnvFile); internal/extensions/module/module.go; internal/homestore/sessionenv.go (HookEnvFile, shell env provider), routes.go TranscriptPath; envx alias SXH_ENV_FILE/CLAUDE_ENV_FILE",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/homestore: TestHookTranscriptPathAndEnvFile; internal/envx: TestAliasTable"
+  },
+  "STORE-13": {
+    "impl": "internal/sxhhome/account.go (Secret, Credentials, AccountState, telemetry, statsig, RemoteSettings, PolicyLimits)",
+    "notes": "Stored, unwired: owner 2026-12-07. Nothing is sent anywhere.",
+    "status": "done",
+    "tests": "internal/sxhhome: TestSecretNeverPrints, TestCredentialsFile, TestAccountKeysOfGlobalFile, TestTelemetryStatsigAndServedSettings, TestAccountStorageIsUnwired"
+  },
+  "STORE-14": {
+    "impl": "internal/memory/store.go (ProjectDir, AgentStore); internal/application/shell.go (snapshotDir, outputDir)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/memory: TestStoreLayoutAndScopes; internal/agents: TestChildrenShareInstructionsAndAgentMemoryScope; internal/server: TestShellLargeOutputIsSavedForTheModel, TestShellStatusSnapshotAndCapabilities, TestMemoryMethodsEventsTraversalAndAuthorization"
+  },
+  "STORE-15": {
+    "impl": "internal/homestore/mirror.go (ensureStatic, appendTimeline, writeScheduledTasks, writeStatsCache, writeSessionMeta, writeTeam, linkImages, writeMCPNeedsAuth), sidefiles.go (writeJobState), cleanup.go (sweepFiles); internal/server/sessionsock.go (writeRegistry); internal/extensions/module/mcp.go (MCPAuthStates); docs/protocol/storage.md",
+    "notes": "ide/, cache/model-catalog/ and usage-data/facets/ stay empty: sxh has no editor extension, no published catalog and no /insights.",
+    "status": "done",
+    "tests": "internal/homestore: TestClaudeCodeShapedFiles, TestSubagentTranscriptAndMeta, TestMergeNeedsAuth; internal/server: TestSessionSocketOpensWithFilesAndCapability"
+  },
   "TERM-01": {
     "impl": "internal/tui (TUI-6): transcript.Model.View renders only blocks in the viewport (per-block cache keyed by revision, width, theme, options); app.Render keeps composer and footer at the bottom; scrolling owned by the app",
     "notes": "",
@@ -2582,658 +2906,382 @@
     "status": "done",
     "tests": "TestWrapGraphemes, TestWrapCJKAndEmoji, TestFitPrefixMatchesWidth, TestHugeLineRendersFast, TestAlignTabColumns, TestSanitizeTabStopsUseDisplayWidth, TestRenderersRespectWidth"
   },
-  "BG-29": {
-    "status": "done",
-    "impl": "daemon: task notifications taken at tool rounds and batched at queue drain (internal/application/midturn.go isTaskNotice/midTurnFoldable/foldedItem, actors.go startTurnWith/drainQueue), unwrapped in rebuilt history (internal/runtime/agent/history.go), exactly-once delivery with idempotent retries and held-notice fallback (internal/application/procs.go deliverNotice, used by procs and the agents module), exits during shutdown held (internal/procs/manager.go notifyExit), resultUnread knows a notice taken into the calling turn (messaging.go noticeTakenBy); feature notice_mid_turn; TUI: Esc restores only the user's own prompt (app/cmd_interrupt_restore.go), state.Session.ItemOrigin/ItemFromUser keep folded notices out of the prompt history and the linear `you:` lines; a shell call moved to the background (Ctrl+B, auto-background) whose command ends before the call returns returns its whole result and sends no exit notice, else the exit notice reports it: exactly one report (internal/procs/foreground.go fgState.reported, manager.go finish)",
-    "tests": "internal/runtime/agent: TestTaskNotificationFrame; internal/procs: TestExitNotificationIsClaudeCodeXML; internal/server: TestBGExitNoticeTakenAtTheNextToolRound, TestBGSeveralNoticesQueuedRunAsOneTurn, TestBGNoticeSurvivesACancelledTurn, TestBGNoticeHeldWhileThePausedSessionCannotTakeIt; internal/procs: TestExitWhileClosingIsHeld; internal/agents: TestParentPollingIsRefusedAndNoticeIsSingle, TestChildrenTarget; internal/tui/app: TestInterruptedNoticeTurnRestoresNothing, TestFoldedNoticeIsNotInPromptHistory; internal/procs: TestPromotedRunThatEndsBeforeTheCallReturnsIsReportedOnce, TestPromotedRunReportedByOneExitNotice, TestPromoteForegroundToBackground; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart and TestShellDescriptionInApprovalAndBackgroundNotice no longer race the mid-turn notice (-count=20); internal/tui/app: TestLiveQueuedSubagentNoticeIsHidden (the child now finishes once the parent streams its last step, so its notice queues instead of being taken at the tool round)",
-    "notes": "Root causes (owner report 2026-12-04): Esc on a notification turn restored the notice text into the composer (COMP-32 did not check the source); Enter then sent it as a user prompt (`❯ Background command … ⎿ Queued`), and Esc presses meant to clear that text interrupted the following notification turns (`Interrupted · What should the agent do instead?`). Daemon drop paths closed: a 30 s caller deadline on the enqueue ask (a slow turn-start hook lost the notice), paused sessions and shutdown races. A daemon restart still starts no turn: lost work is a held notice (BG-09). Moved foreground shell (2026-12-04): RunForeground's select could see the promotion and the exit together and return the completed result while the exit notice was also sent (and the output captured stopped at the promotion); now the call and the notice claim the report under the process lock, preferring the call's result as Claude Code does."
-  },
-  "HUB-22": {
-    "impl": "internal/tui/hub: Ctrl+R (and Alt+R) turns the selected row's name cell into the editor (renameField: name-column wide, selection colour, inverse caret, `…` where it scrolls), footer `enter to save · esc to cancel`, Enter saves via session.update with no notice (empty or unchanged: nothing), a stale poll cannot restore the old name, failure restores it with `Couldn't rename: …`; nothing on a header or a starting row; `/rename <name>` in the peek reply | 2026-12-05 (owner capture): the field starts from the session's own name only (Claude Code prefills state.name and leaves an unnamed session's field empty): sxh-daemon records metadata name_source \"user\" when session.update sets a name and session.overview entries carry it (feature session_name_source, internal/application/actors.go, internal/agents/overview.go); the hub (Options.NameSource, renamePrefill) starts empty for a name given at creation; typing that name again saves it as the user's; `sxh --name` marks its name as the user's",
-    "notes": "Owner report 2026-12-04 (claude agents Ctrl+R), 2026-12-05 (empty field in Claude Code). Study: docs/cc-parity/agents-hub-parity.md.",
-    "status": "done",
-    "tests": "internal/tui/hub: TestRenameField, TestHubRenameInPlace, TestHubRenameHeaderNoop, TestHubRenamePendingAndFailure, TestHubPeekSlashRename, TestHubNameColumnWidth, TestHubRenameStartsEmptyForADerivedName; internal/agents: TestOverviewNameSource; tests/tui: TestHubRenameCtrlR; scripts/e2e-hub-parity.sh"
-  },
-  "NET-01": {
-    "status": "done",
-    "impl": "internal/netx/settings.go: proxy order https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY, then network.proxy; NO_PROXY/no_proxy joined",
-    "tests": "internal/netx: TestFromEnvProxyPrecedence; live A, C",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P1, P2."
-  },
-  "NET-02": {
-    "status": "done",
-    "impl": "internal/netx/transport.go: one shared transport, CONNECT for https, Basic proxy auth, https:// proxies",
-    "tests": "internal/netx: TestTransportUsesProxyAndNoProxy, TestTransportTunnelsHTTPS, TestDialVia; live A, C",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P8-P10."
-  },
-  "NET-03": {
-    "status": "done",
-    "impl": "internal/netx/proxy.go: NO_PROXY matcher; loopback proxied unless listed; WebSocket never to loopback via proxy",
-    "tests": "internal/netx: TestBypassTable, TestWebSocketLoopbackNeverProxied; live B, E",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P3-P5."
-  },
-  "NET-04": {
-    "status": "done",
-    "impl": "internal/netx/settings.go, internal/config/network.go: SOCKS/bad proxy refused at start naming the variable; scheme repair with warning",
-    "tests": "internal/netx: TestFromEnvRejectsSOCKS; internal/config: TestValidateNetwork; live F",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P6, P7."
-  },
-  "NET-05": {
-    "status": "done",
-    "impl": "internal/netx/tls.go: system store + NODE_EXTRA_CA_CERTS/SXH_EXTRA_CA_CERTS/network.extra_ca_certs; CLAUDE_CODE_CERT_STORE; NODE_TLS_REJECT_UNAUTHORIZED=0",
-    "tests": "internal/netx: TestExtraCACerts",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows T1, T2, T5."
-  },
-  "NET-06": {
-    "status": "done",
-    "impl": "internal/netx/tls.go, pkcs8.go: mTLS from CLAUDE_CODE_CLIENT_*, encrypted keys, reload on change",
-    "tests": "internal/netx: TestMutualTLS",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows T3, T4."
-  },
-  "NET-07": {
-    "status": "done",
-    "impl": "internal/providers/retry.go: backoff schedule, Retry-After/retry-after-ms, 60 s limit",
-    "tests": "internal/providers: TestRetryPolicyDelayTable, TestParseRetryAfter",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A4."
-  },
-  "NET-08": {
-    "status": "done",
-    "impl": "internal/providers/retry.go RetryPolicyFromEnv: CLAUDE_CODE_MAX_RETRIES/SXH_MAX_RETRIES/network.max_retries, overloaded delays",
-    "tests": "internal/providers: TestRetryPolicyFromEnv; live G",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A6."
-  },
-  "NET-09": {
-    "status": "done",
-    "impl": "internal/providers/errors.go: x-should-retry, 408/409/429/5xx, certificate errors not retried, request id in errors",
-    "tests": "internal/providers: TestClassifyResponseTable",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A5, A7, T6."
-  },
-  "NET-10": {
-    "status": "done",
-    "impl": "internal/runtime/agent/loop.go: provider retry policy in the loop",
-    "tests": "internal/runtime/agent: TestLoopRetryPolicy",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3."
-  },
-  "NET-11": {
-    "status": "done",
-    "impl": "internal/providers/send.go: header timeout (API_TIMEOUT_MS, SXH_API_TIMEOUT, provider timeout, network.api_timeout; 10 min); X-Client-Request-Id",
-    "tests": "internal/providers: TestSendHeaderTimeout, TestResolveTimeouts; live G",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A1, A7."
-  },
-  "NET-12": {
-    "status": "done",
-    "impl": "internal/providers/send.go: stream idle watchdog",
-    "tests": "internal/providers: TestSendIdleTimeout, TestResolveTimeouts",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A2."
-  },
-  "NET-13": {
-    "status": "done",
-    "impl": "internal/config/config.go applyAnthropicEnv",
-    "tests": "internal/config: TestApplyAnthropicEnv",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A8, A9."
-  },
-  "NET-14": {
-    "status": "done",
-    "impl": "internal/netx/settingsenv.go ApplySettingsEnv, internal/settings/paths.go EnvSources, cmd/sxh-daemon/main.go",
-    "tests": "internal/netx: TestApplySettingsEnv; live D, E",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows S1, S2."
-  },
-  "NET-15": {
-    "status": "done",
-    "impl": "internal/mcp/pool.go CallbackPortFromEnv, oauth.go checkTokenEndpoint; MCP HTTP/SSE/OAuth on netx",
-    "tests": "internal/mcp: TestMCPNetworkEnv",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O1, O4, O5."
-  },
-  "NET-16": {
-    "status": "done",
-    "impl": "internal/config/network.go applyMCPEnv; internal/mcp/pool.go 30 s start-up default",
-    "tests": "internal/config: TestApplyMCPEnv",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O2, O3."
-  },
-  "NET-17": {
-    "status": "done",
-    "impl": "internal/netx/toolenv.go ToolProxyEnv, internal/application/shell.go",
-    "tests": "internal/netx: TestToolProxyEnv",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O7."
-  },
-  "NET-18": {
-    "status": "done",
-    "impl": "internal/sandbox/proxy.go upstream chaining",
-    "tests": "internal/sandbox: TestProxyChainsThroughUpstream",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
-  },
-  "NET-19": {
-    "status": "done",
-    "impl": "internal/sandbox/socks.go",
-    "tests": "internal/sandbox: TestProxySOCKS5",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
-  },
-  "NET-20": {
-    "status": "done",
-    "impl": "internal/sandbox/sandbox.go ProxyEnv",
-    "tests": "internal/sandbox: TestProxyEnv",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
-  },
-  "NET-21": {
-    "status": "done",
-    "impl": "internal/sandbox/bridge.go GIT_SSH_COMMAND through CONNECT",
-    "tests": "internal/sandbox: TestRunConnect",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
-  },
-  "NET-22": {
-    "status": "done",
-    "impl": "internal/envx (alias table, Aliased, Layered, Pair); readers in internal/netx, internal/providers/retry.go, internal/config, internal/settings/paths.go, internal/extensions/module/stophook.go; SXH_EFFORT/CLAUDE_EFFORT in internal/application/shell.go; netx.SettingsEnvKeys accepts both names",
-    "tests": "internal/envx: TestAliasTable, TestLookupProcessEnv, TestSourceNamesHaveAliases, TestSourceScanFindsKnownNames, TestDocumented",
-    "notes": "Owner 2026-12-05. Table in docs/configuration.md (Environment variables shared with Claude Code)."
-  },
-  "NET-23": {
-    "status": "done",
-    "impl": "internal/netx/sessionenv.go (Env, Envs, WithEnv, ClientFor); settings.Snapshot.EnvLayers; internal/application/netenv.go (SessionNetEnv, WorkspaceNetEnv); providers HTTPOptions.FromEnv, Discoverer.FromEnv; mcp PoolOptions.ClientFor",
-    "tests": "internal/settings: TestL3ProjectSettingsEnvReachesModelRequests; internal/netx: TestEnvsPerProjectProxy, TestEnvsLayersAndFiles, TestEnvsBadProxyFails; internal/envx: TestLayered; internal/providers: TestDiscoveryAndOptionsPerEnv; internal/mcp: TestPoolClientPerWorkspace",
-    "notes": "Owner 2026-12-05. docs/cc-parity/networking.md row S1."
-  },
   "TOOL-01": {
-    "status": "done",
     "impl": "internal/tools/builtin/filestate.go (per-session read state, LRU 5000 files; ForgetFileReads); fs.go (read_file records reads; writeFile.refusal, editFile.plan, Claude Code texts); internal/tools/context.go (Validator) and executor.go (validation before the gate); internal/history/compact.go (forgets reads after a compaction)",
-    "tests": "internal/tools/builtin: TestEditWriteRequireRead, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadFirstBeforeGate",
-    "notes": "Study and remaining differences: docs/cc-parity/edit-grep.md. Difference: no curly-quote matching in old_string."
+    "notes": "Study and remaining differences: docs/cc-parity/edit-grep.md. Difference: no curly-quote matching in old_string.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestEditWriteRequireRead, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadFirstBeforeGate"
   },
   "TOOL-02": {
-    "status": "done",
     "impl": "internal/tools/builtin/grep.go (input, output modes, context, pagination, Claude Code texts), grep_ignore.go (ripgrep ignore rules), grep_types.go (rg default types); TUI shows Grep(<pattern>) (internal/tui/transcript/tool_grep.go, internal/tui/linear/tools.go)",
-    "tests": "internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate",
-    "notes": "Searches in Go (RE2) instead of running rg; query/regex/max_hits of earlier versions still taken. docs/cc-parity/edit-grep.md."
+    "notes": "Searches in Go (RE2) instead of running rg; query/regex/max_hits of earlier versions still taken. docs/cc-parity/edit-grep.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate"
   },
   "TOOL-10": {
-    "status": "done",
     "impl": "internal/web/tools.go (FetchTool: schema, Validate), internal/web/prompts.go (FetchDescription), internal/web/fetch.go (ValidURL, limits)",
-    "tests": "internal/web: TestFetch, TestFetchTool",
-    "notes": "Study and remaining differences: docs/cc-parity/web-tools.md."
+    "notes": "Study and remaining differences: docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "internal/web: TestFetch, TestFetchTool"
   },
   "TOOL-11": {
-    "status": "done",
     "impl": "internal/web/fetch.go (Fetch, get, PermittedRedirect), internal/web/prompts.go (RedirectText, HTTPErrorText)",
-    "tests": "internal/web: TestFetch, TestPermittedRedirect, TestFetchTool",
-    "notes": "docs/cc-parity/web-tools.md."
+    "notes": "docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "internal/web: TestFetch, TestPermittedRedirect, TestFetchTool"
   },
   "TOOL-12": {
-    "status": "done",
     "impl": "internal/web/markdown.go (HTMLToMarkdown), internal/web/prompts.go (SecondaryPrompt, PartialNote, PastEnd, BinaryNote), internal/application/web.go (summarizer, saveWebBinary)",
-    "tests": "internal/web: TestHTMLToMarkdown, TestFetchTool, TestFetchBinary",
-    "notes": "No domain preflight, no quote-cap experiment. docs/cc-parity/web-tools.md."
+    "notes": "No domain preflight, no quote-cap experiment. docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "internal/web: TestHTMLToMarkdown, TestFetchTool, TestFetchBinary"
   },
   "TOOL-13": {
-    "status": "done",
     "impl": "internal/web/fetch.go (Cache), internal/application/web.go (cacheTTL, fetcher via netx.ClientFor), internal/config/web.go, internal/envx/envx.go",
-    "tests": "internal/web: TestFetch, TestCacheBounds, TestMinutes; internal/application: TestWebToolsListed",
-    "notes": "docs/configuration.md#web."
+    "notes": "docs/configuration.md#web.",
+    "status": "done",
+    "tests": "internal/web: TestFetch, TestCacheBounds, TestMinutes; internal/application: TestWebToolsListed"
   },
   "TOOL-14": {
-    "status": "done",
     "impl": "internal/web/preapproved.go, internal/permissions/preapproved.go (RegisterPreapproved, domain grants), internal/permissions/rules.go (Evaluate, GrantOptions, TitleFor), internal/permissions/grants.go (withDomain)",
-    "tests": "internal/permissions: TestWebFetchPermissions; internal/web: TestPreapproved",
-    "notes": "docs/cc-parity/web-tools.md."
+    "notes": "docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "internal/permissions: TestWebFetchPermissions; internal/web: TestPreapproved"
   },
   "TOOL-15": {
-    "status": "done",
     "impl": "internal/web/tools.go (SearchTool, Budget), internal/web/prompts.go (SearchDescription, SearchSchema, SearchResultText, BudgetText), internal/web/search.go (FromBlocks, filterOutcome)",
-    "tests": "internal/web: TestSearchTool",
-    "notes": "docs/cc-parity/web-tools.md."
+    "notes": "docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "internal/web: TestSearchTool"
   },
   "TOOL-16": {
-    "status": "done",
     "impl": "internal/providers/anthropic/websearch.go, internal/providers/openai/websearch.go, internal/providers/websearch.go, internal/web/search.go (ProviderSearcher, APISearcher), internal/application/web.go (searcher)",
-    "tests": "internal/providers/anthropic: TestWebSearchServerTool; internal/providers/openai: TestWebSearchOptions; internal/web: TestAPISearchers; internal/application: TestWebToolsListed",
-    "notes": "Other providers use web.search.backend (provider, brave, tavily, searxng). docs/cc-parity/web-tools.md."
+    "notes": "Other providers use web.search.backend (provider, brave, tavily, searxng). docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestWebSearchServerTool; internal/providers/openai: TestWebSearchOptions; internal/web: TestAPISearchers; internal/application: TestWebToolsListed"
   },
   "TOOL-17": {
-    "status": "done",
     "impl": "internal/tui/transcript/tool_web.go, internal/tui/linear/tools.go, internal/tui/dialogs/permission.go (describeWeb), internal/runtime/agent/loop.go (tool_result web field), internal/server/routes_web.go (feature web_tools), docs/protocol/turns.md",
-    "tests": "internal/tui/transcript: TestWebToolRows; internal/tui/dialogs: TestPermissionWebPrompts; internal/permissions: TestWebFetchPermissions (titles)",
-    "notes": "docs/cc-parity/web-tools.md."
+    "notes": "docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestWebToolRows; internal/tui/dialogs: TestPermissionWebPrompts; internal/permissions: TestWebFetchPermissions (titles)"
   },
   "TOOL-20": {
-    "status": "done",
     "impl": "internal/tools/builtin/read.go (args, limits, numbering, banners, reminders, EISDIR, did-you-mean), aliases.go (Read maps pages/allow_large), filestate.go (reads recorded)",
-    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode, TestReadFileLimits; internal/runtime/agent: TestOversizedOutputCarriesArtifact; internal/history: TestL3ToolOutputArtifact",
-    "notes": "allow_large lifts to a fixed 100000 tokens (Claude Code: the context room left). docs/cc-parity/read-glob-notebook.md."
+    "notes": "allow_large lifts to a fixed 100000 tokens (Claude Code: the context room left). docs/cc-parity/read-glob-notebook.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode, TestReadFileLimits; internal/runtime/agent: TestOversizedOutputCarriesArtifact; internal/history: TestL3ToolOutputArtifact"
   },
   "TOOL-21": {
-    "status": "done",
     "impl": "internal/tools/tool.go (Result.Parts), internal/tools/builtin/read_image.go; internal/providers/provider.go (ToolResultBlock.Parts), anthropic.go (content blocks), openai.go (user message after the results); internal/runtime/agent/loop.go, history.go (parts kept in the item); internal/history/tokens.go (image estimate); feature tool_result_media",
-    "tests": "internal/tools/builtin: TestReadFileImage; internal/providers/anthropic: TestToolResultMediaBlocks; internal/providers/openai: TestToolResultMediaFollowInUserMessage",
-    "notes": "Scaling in pure Go (re-encoded as JPEG); a WebP over the limits cannot be scaled (no WebP decoder in the Go standard library)."
+    "notes": "Scaling in pure Go (re-encoded as JPEG); a WebP over the limits cannot be scaled (no WebP decoder in the Go standard library).",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadFileImage; internal/providers/anthropic: TestToolResultMediaBlocks; internal/providers/openai: TestToolResultMediaFollowInUserMessage"
   },
   "TOOL-22": {
-    "status": "done",
     "impl": "internal/tools/builtin/read_pdf.go (pages parsing, pdfinfo page count, document block, pdftoppm page images, Claude Code texts)",
-    "tests": "internal/tools/builtin: TestReadFilePages, TestReadFilePDF",
-    "notes": "Page images need poppler-utils; Claude Code's text extraction mode for very long PDFs is not taken."
+    "notes": "Page images need poppler-utils; Claude Code's text extraction mode for very long PDFs is not taken.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadFilePages, TestReadFilePDF"
   },
   "TOOL-23": {
-    "status": "done",
     "impl": "internal/tools/builtin/notebook.go (cells, outputs), read_notebook.go (limits, image outputs)",
-    "tests": "internal/tools/builtin: TestReadFileNotebook",
-    "notes": "docs/cc-parity/read-glob-notebook.md."
+    "notes": "docs/cc-parity/read-glob-notebook.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadFileNotebook"
   },
   "TOOL-24": {
-    "status": "done",
     "impl": "internal/tools/builtin/glob.go (pattern split, walk, mtime sort, 100 cap, texts); feature tool_glob",
-    "tests": "internal/tools/builtin: TestSearchFilesLikeGlob",
-    "notes": "Matching in Go (doublestar-like) instead of running rg --files."
+    "notes": "Matching in Go (doublestar-like) instead of running rg --files.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestSearchFilesLikeGlob"
   },
   "TOOL-25": {
-    "status": "done",
     "impl": "internal/tools/builtin/notebook_edit.go, notebook.go (JSON order kept, one-space indent), fs.go (edit_file refuses .ipynb); feature tool_notebook_edit",
-    "tests": "internal/tools/builtin: TestNotebookEditLikeClaudeCode, TestNotebookEditOldFormat",
-    "notes": "docs/cc-parity/read-glob-notebook.md."
+    "notes": "docs/cc-parity/read-glob-notebook.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestNotebookEditLikeClaudeCode, TestNotebookEditOldFormat"
   },
   "TOOL-26": {
-    "status": "done",
     "impl": "internal/tui/transcript/tool_read.go, tool_search.go, tool_notebook.go, decode.go (read/notebook data); internal/tui/linear/tools.go",
-    "tests": "internal/tui/transcript: TestReadGlobNotebookRows, TestCCBytes",
-    "notes": "docs/cc-parity/read-glob-notebook.md."
+    "notes": "docs/cc-parity/read-glob-notebook.md.",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestReadGlobNotebookRows, TestCCBytes"
   },
   "TOOL-27": {
-    "status": "done",
     "impl": "internal/tools/builtin/fs.go (list_directory kept); read_file description points to it",
-    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode",
-    "notes": "Decision recorded in docs/cc-parity/read-glob-notebook.md."
+    "notes": "Decision recorded in docs/cc-parity/read-glob-notebook.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode"
   },
   "TOOL-30": {
-    "status": "done",
     "impl": "internal/tools/builtin/persisted.go (block, preview, byte formatter, escaping); shell.go (outputSpool.excerpt)",
-    "tests": "internal/tools/builtin: TestShellLargeOutputGoesToAFile, TestPersistedOutput, TestFormatFileSize",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestShellLargeOutputGoesToAFile, TestPersistedOutput, TestFormatFileSize"
   },
   "TOOL-31": {
-    "status": "done",
     "impl": "internal/tools/builtin/process.go (backgroundStartText, backgroundedText); internal/application/procs.go (log path, run time)",
-    "tests": "internal/tools/builtin: TestBackgroundTexts; internal/server: TestE1ToolBackgroundPromotesARunningShellCall, TestShellCallTimeoutIsClampedAndAutoBackgrounds, TestShellCwdPersistsInsideRootsAndSurvivesRestart",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestBackgroundTexts; internal/server: TestE1ToolBackgroundPromotesARunningShellCall, TestShellCallTimeoutIsClampedAndAutoBackgrounds, TestShellCwdPersistsInsideRootsAndSurvivesRestart"
   },
   "TOOL-32": {
-    "status": "done",
     "impl": "internal/tools/builtin/process.go (processStop, stopMonitor); internal/tools/context.go (ResourceKey alternatives); internal/tui/hub/rows.go",
-    "tests": "internal/server: TestE1AgentProcessToolsStayInTheirSession",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/server: TestE1AgentProcessToolsStayInTheirSession"
   },
   "TOOL-33": {
-    "status": "done",
     "impl": "internal/tools/builtin/process.go (monitorTool timeout_ms, monitorStartedText); internal/tui/transcript/tool_more.go (MonitorBody)",
-    "tests": "internal/server and internal/tui/transcript monitor tests (go test ./...)",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/server and internal/tui/transcript monitor tests (go test ./...)"
   },
   "TOOL-34": {
-    "status": "done",
     "impl": "internal/tools/builtin/todo.go (TodoWriteResult)",
-    "tests": "internal/tools/builtin: TestTodoWriteTool",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestTodoWriteTool"
   },
   "TOOL-35": {
-    "status": "done",
     "impl": "internal/tools/builtin/ask.go (schema, description, NormalizeAskInput); internal/interactions/interactions.go (MaxOptions 4, QuestionResult)",
-    "tests": "internal/interactions: TestQuestionResultTexts, TestL3QuestionRoundTrip, TestAskValidation",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/interactions: TestQuestionResultTexts, TestL3QuestionRoundTrip, TestAskValidation"
   },
   "TOOL-36": {
-    "status": "done",
     "impl": "internal/tools/builtin/plan.go (exitPlanModeDescription); internal/interactions/module.go (exitPlanMode)",
-    "tests": "internal/interactions: TestL3EnterPlanMode, TestL3ExitPlanModeOutsidePlanMode",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/interactions: TestL3EnterPlanMode, TestL3ExitPlanModeOutsidePlanMode"
   },
   "TOOL-37": {
-    "status": "done",
     "impl": "internal/tools/builtin/plan.go (enter_plan_mode); internal/interactions/module.go (enterPlanMode, validateEnterPlanMode, filterTools); internal/permissions/rules.go, modes.go (always asks); internal/server/routes_interactions.go (capability); internal/tui/transcript/tool_more.go",
-    "tests": "internal/interactions: TestL3EnterPlanMode; internal/permissions: TestEnterPlanModeAlwaysAsks",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/interactions: TestL3EnterPlanMode; internal/permissions: TestEnterPlanModeAlwaysAsks"
   },
   "TOOL-38": {
-    "status": "done",
     "impl": "internal/tools/builtin/aliases.go (Agent, Task)",
-    "tests": "internal/tools/builtin: TestScheduleWakeupAliasInput, TestClaudeCodeAliases",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestScheduleWakeupAliasInput, TestClaudeCodeAliases"
   },
   "TOOL-39": {
-    "status": "done",
     "impl": "internal/tools/builtin/send_message.go (message), skill.go (skill/args); internal/tui/transcript/tool_more.go",
-    "tests": "go test ./internal/tools/builtin ./internal/agents ./internal/skills",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "go test ./internal/tools/builtin ./internal/agents ./internal/skills"
   },
   "TOOL-40": {
-    "status": "done",
     "impl": "internal/tools/builtin/aliases.go (call aliases); internal/permissions/rulesyntax.go (rule names)",
-    "tests": "internal/tools/builtin: TestClaudeCodeAliases, TestScheduleWakeupAliasInput; internal/permissions: TestParseRuleAliases",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestClaudeCodeAliases, TestScheduleWakeupAliasInput; internal/permissions: TestParseRuleAliases"
   },
   "TOOL-41": {
-    "status": "done",
     "impl": "internal/tools/builtin/git.go (descriptions); docs/tools.md",
-    "tests": "go test ./internal/tools/builtin",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
-  },
-  "TOOL-55": {
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md.",
     "status": "done",
-    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
-    "tests": "internal/extensions/module: TestBuiltinDeferral, TestNotLoadedText, TestMCPToolSearch",
-    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12."
-  },
-  "TOOL-56": {
-    "status": "done",
-    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
-    "tests": "internal/extensions/module: TestBuiltinDeferral, TestNotLoadedText, TestMCPToolSearch",
-    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12."
-  },
-  "TOOL-57": {
-    "status": "done",
-    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
-    "tests": "internal/extensions/module: TestBuiltinDeferral, TestNotLoadedText",
-    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12."
-  },
-  "TOOL-58": {
-    "status": "done",
-    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
-    "tests": "internal/extensions/module: TestBuiltinDeferral, TestMCPToolSearch (defer_builtins off)",
-    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12."
-  },
-  "TOOL-59": {
-    "status": "done",
-    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
-    "tests": "internal/extensions/module: TestBuiltinDeferral (exit_plan_mode hidden outside plan mode is not announced); live 2026-12-06 on the gateway (gpt-6-luna): OpenAI-compatible provider loaded todo_write with ToolSearch select and called it; Anthropic provider (type anthropic, same gateway) loaded and called cron_list",
-    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12."
-  },
-  "TOOL-65": {
-    "status": "done",
-    "impl": "internal/tui/app/cmd_output_style.go; internal/tui/dialogs/outputstyle (Listing; the picker is removed)",
-    "tests": "go test ./internal/tui/app -run TestOutputStyleRecords | go test ./internal/tui/dialogs/outputstyle -run TestListingIsClaudeCodesText",
-    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
-  },
-  "TOOL-66": {
-    "status": "done",
-    "impl": "internal/tui/app/cmd_add_dir.go (openAddDir); internal/tui/dialogs/kit/input.go (Placeholder, Stay, Err)",
-    "tests": "go test ./internal/tui/app -run 'TestAddDirDialogRecords|TestAddDirShowsTheOutcome'",
-    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
-  },
-  "TOOL-67": {
-    "status": "done",
-    "impl": "internal/tui/app/cmd_rewind.go (rewindWarnings)",
-    "tests": "go test ./internal/tui/app -run 'TestRewindRestoresAndPutsPromptBack|TestRewindConflictOffersForce|TestRewindReportsOnlyWhatItCouldNotDo'",
-    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
-  },
-  "TOOL-68": {
-    "status": "done",
-    "impl": "internal/tui/app/cmd_add_dir.go (addDirOutcome); internal/application/workspace.go (SessionAddDir refusals)",
-    "tests": "go test ./internal/tui/app -run 'TestAddDirDialogRecords|TestAddDirShowsTheOutcome' | go test ./internal/server -run TestSessionAddDirRootsToolsAuthorizationRestart",
-    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
-  },
-  "TOOL-69": {
-    "status": "done",
-    "impl": "internal/tui/app/cmd_cd.go",
-    "tests": "go test ./internal/tui/app -run 'TestFeedbackAndCdRecords|TestCdCommand'",
-    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
+    "tests": "go test ./internal/tools/builtin"
   },
   "TOOL-50": {
-    "status": "done",
     "impl": "internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers)",
-    "tests": "go test ./internal/tools/builtin -run 'TestWorktree|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13.",
+    "status": "done",
+    "tests": "go test ./internal/tools/builtin -run 'TestWorktree|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession"
   },
   "TOOL-51": {
-    "status": "done",
     "impl": "internal/application/worktree_session.go",
-    "tests": "go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13.",
+    "status": "done",
+    "tests": "go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput"
   },
   "TOOL-52": {
-    "status": "done",
     "impl": "internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md",
-    "tests": "go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession|TestEnterExistingWorktreeByPath'; go test ./internal/permissions",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree).",
+    "status": "done",
+    "tests": "go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession|TestEnterExistingWorktreeByPath'; go test ./internal/permissions"
   },
   "TOOL-53": {
-    "status": "done",
     "impl": "internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go",
-    "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. Agent-definition frontmatter isolation is still reported as unsupported."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported.",
+    "status": "done",
+    "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput"
   },
   "TOOL-54": {
-    "status": "done",
     "impl": "internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go",
-    "tests": "go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13.",
+    "status": "done",
+    "tests": "go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved"
+  },
+  "TOOL-55": {
+    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
+    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestBuiltinDeferral, TestNotLoadedText, TestMCPToolSearch"
+  },
+  "TOOL-56": {
+    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
+    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestBuiltinDeferral, TestNotLoadedText, TestMCPToolSearch"
+  },
+  "TOOL-57": {
+    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
+    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestBuiltinDeferral, TestNotLoadedText"
+  },
+  "TOOL-58": {
+    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
+    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestBuiltinDeferral, TestMCPToolSearch (defer_builtins off)"
+  },
+  "TOOL-59": {
+    "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
+    "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestBuiltinDeferral (exit_plan_mode hidden outside plan mode is not announced); live 2026-12-06 on the gateway (gpt-6-luna): OpenAI-compatible provider loaded todo_write with ToolSearch select and called it; Anthropic provider (type anthropic, same gateway) loaded and called cron_list"
   },
   "TOOL-60": {
-    "status": "done",
     "impl": "internal/interactions/interactions.go (Option.Preview); internal/tools/builtin/ask.go (schema, preview feature text)",
-    "tests": "go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations",
-    "notes": "docs/cc-parity/tool-audit.md 2.6."
+    "notes": "docs/cc-parity/tool-audit.md 2.6.",
+    "status": "done",
+    "tests": "go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations"
   },
   "TOOL-61": {
-    "status": "done",
     "impl": "internal/interactions/interactions.go (Annotation, ParseQuestionAnswer, QuestionResult); internal/server/routes_interactions.go (question_previews); docs/protocol/interactions.md",
-    "tests": "go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations; go test ./internal/tui/app -run TestQuestionPreviewAnswer",
-    "notes": "Claude Code's unanswered/skipped annotations and text/number questions are not ported."
+    "notes": "Claude Code's unanswered/skipped annotations and text/number questions are not ported.",
+    "status": "done",
+    "tests": "go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations; go test ./internal/tui/app -run TestQuestionPreviewAnswer"
   },
   "TOOL-62": {
-    "status": "done",
     "impl": "internal/tui/dialogs/question.go (previewView, previewBox, notesLine); internal/tui/app/interactions.go",
-    "tests": "go test ./internal/tui/dialogs -run TestQuestionPreview; go test ./internal/tui/app -run 'TestGoldenQuestionPreview|TestQuestionPreviewAnswer'",
-    "notes": "Preview text is drawn verbatim (monospace), not re-rendered as Markdown."
+    "notes": "Preview text is drawn verbatim (monospace), not re-rendered as Markdown.",
+    "status": "done",
+    "tests": "go test ./internal/tui/dialogs -run TestQuestionPreview; go test ./internal/tui/app -run 'TestGoldenQuestionPreview|TestQuestionPreviewAnswer'"
   },
   "TOOL-63": {
-    "status": "done",
     "impl": "internal/web/preflight.go; internal/web/fetch.go (Fetcher.Preflight); internal/application/web.go",
-    "tests": "go test ./internal/web -run 'TestDomainPreflight|TestDomainCheckCacheBounds'",
-    "notes": "Tests use an httptest stand-in; docs/cc-parity/web-tools.md."
+    "notes": "Tests use an httptest stand-in; docs/cc-parity/web-tools.md.",
+    "status": "done",
+    "tests": "go test ./internal/web -run 'TestDomainPreflight|TestDomainCheckCacheBounds'"
   },
   "TOOL-64": {
-    "status": "done",
     "impl": "internal/config/web.go (skip_preflight, preflight_url); internal/application/web.go; docs/configuration.md",
-    "tests": "go test ./internal/web -run TestDomainPreflight; go test ./internal/config",
-    "notes": ""
+    "notes": "",
+    "status": "done",
+    "tests": "go test ./internal/web -run TestDomainPreflight; go test ./internal/config"
+  },
+  "TOOL-65": {
+    "impl": "internal/tui/app/cmd_output_style.go; internal/tui/dialogs/outputstyle (Listing; the picker is removed)",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run TestOutputStyleRecords | go test ./internal/tui/dialogs/outputstyle -run TestListingIsClaudeCodesText"
+  },
+  "TOOL-66": {
+    "impl": "internal/tui/app/cmd_add_dir.go (openAddDir); internal/tui/dialogs/kit/input.go (Placeholder, Stay, Err)",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run 'TestAddDirDialogRecords|TestAddDirShowsTheOutcome'"
+  },
+  "TOOL-67": {
+    "impl": "internal/tui/app/cmd_rewind.go (rewindWarnings)",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run 'TestRewindRestoresAndPutsPromptBack|TestRewindConflictOffersForce|TestRewindReportsOnlyWhatItCouldNotDo'"
+  },
+  "TOOL-68": {
+    "impl": "internal/tui/app/cmd_add_dir.go (addDirOutcome); internal/application/workspace.go (SessionAddDir refusals)",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run 'TestAddDirDialogRecords|TestAddDirShowsTheOutcome' | go test ./internal/server -run TestSessionAddDirRootsToolsAuthorizationRestart"
+  },
+  "TOOL-69": {
+    "impl": "internal/tui/app/cmd_cd.go",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run 'TestFeedbackAndCdRecords|TestCdCommand'"
   },
   "TOOL-72": {
-    "status": "done",
     "impl": "internal/application/worktree_session.go (runningTaskIn)",
-    "tests": "go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns",
-    "notes": "docs/cc-parity/tool-audit.md \u00a72.13a."
+    "notes": "docs/cc-parity/tool-audit.md §2.13a.",
+    "status": "done",
+    "tests": "go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns"
   },
   "TOOL-73": {
-    "status": "done",
     "impl": "internal/workspace/worktree.go (ResolveBaseRef); internal/config/worktree.go; docs/configuration.md",
-    "tests": "go test ./internal/workspace -run TestResolveBaseRef",
-    "notes": "Subagent isolation still starts from HEAD."
+    "notes": "Subagent isolation still starts from HEAD.",
+    "status": "done",
+    "tests": "go test ./internal/workspace -run TestResolveBaseRef"
   },
   "TOOL-74": {
-    "status": "done",
     "impl": "internal/permissions/protected.go; docs/protocol/permissions.md",
-    "tests": "go test ./internal/permissions -run TestClaudeDirNotProtected",
-    "notes": "Owner instruction 2026-12-07: .claude is not a protected directory."
+    "notes": "Owner instruction 2026-12-07: .claude is not a protected directory.",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run TestClaudeDirNotProtected"
   },
   "TOOL-75": {
-    "status": "done",
     "impl": "internal/application/workspace.go (SessionAddDirCheck); internal/server/routes_workspace.go; internal/tui/app/cmd_add_dir.go (addDirAsk)",
-    "tests": "go test ./internal/tui/app -run TestAddDirAsksFirst; go test ./internal/server -run TestSessionAddDirCheck",
-    "notes": "docs/cc-parity/local-command-records.md."
+    "notes": "docs/cc-parity/local-command-records.md.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run TestAddDirAsksFirst; go test ./internal/server -run TestSessionAddDirCheck"
   },
   "TOOL-76": {
-    "status": "done",
     "impl": "internal/tui/dialogs/kit/input.go (Suggest); internal/tui/app/cmd_add_dir.go (dirSuggest)",
-    "tests": "go test ./internal/tui/app -run 'TestDirSuggest|TestAddDirDialogTabCompletes'",
-    "notes": "Completes on the client's file system."
+    "notes": "Completes on the client's file system.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run 'TestDirSuggest|TestAddDirDialogTabCompletes'"
   },
   "TOOL-77": {
-    "status": "done",
     "impl": "internal/application/session_move.go; internal/server/routes_shell.go (session.move); internal/tui/app/cmd_cd.go",
-    "tests": "go test ./internal/tui/app -run TestCdMovesSession; go test ./internal/server -run TestSessionMove",
-    "notes": "Project MCP approval after the move is not ported."
+    "notes": "Project MCP approval after the move is not ported.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run TestCdMovesSession; go test ./internal/server -run TestSessionMove"
   },
   "TOOL-78": {
-    "status": "done",
     "impl": "internal/tools/builtin/ask.go (extended schema); internal/interactions (kinds, skips, result); internal/tui/dialogs/question.go",
-    "tests": "go test ./internal/interactions -run 'TestExtendedQuestions|TestL3ExtendedQuestions'; go test ./internal/tui/dialogs -run TestQuestionExtended; go test ./internal/tools/builtin -run TestAskUserQuestionVariants",
-    "notes": "Behind tools.ask_user_question.extended."
+    "notes": "Behind tools.ask_user_question.extended.",
+    "status": "done",
+    "tests": "go test ./internal/interactions -run 'TestExtendedQuestions|TestL3ExtendedQuestions'; go test ./internal/tui/dialogs -run TestQuestionExtended; go test ./internal/tools/builtin -run TestAskUserQuestionVariants"
   },
   "TOOL-79": {
-    "status": "done",
     "impl": "internal/tools/builtin/ask.go (HTML text); internal/interactions/interactions.go (htmlPreviewError); internal/tui/dialogs/question.go",
-    "tests": "go test ./internal/interactions -run TestExtendedQuestions; go test ./internal/tui/dialogs -run TestQuestionHTMLPreview",
-    "notes": "Behind tools.ask_user_question.preview_format."
-  },
-  "CMD-57": {
+    "notes": "Behind tools.ask_user_question.preview_format.",
     "status": "done",
-    "impl": "internal/application/command_turn.go; internal/runtime/agent/command.go, history.go; internal/server/command_turn.go, routes_core.go (turn.submit command); internal/extensions/module/ops.go (commands.render invocation); internal/extensions/commands.go (arguments), skills.go (SkillInvocationPrompt); internal/history/export.go; internal/tui/app/customcmds.go, cmd_init.go; docs/protocol/extensions.md (Running a command)",
-    "tests": "go test ./internal/extensions/module -run 'TestCommandTurnSkill|TestCommandTurnValidation|TestCommandTurnPromptHook'; go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'; go test ./internal/tui/app -run 'TestSkillInvocation|TestSkillMenuEnterAndTab|TestInitIsACommandTurn|TestGoldenSkillInvocation'",
-    "notes": "docs/cc-parity/skill-invocation.md. Positional arguments now count from 0 ($1 is the second argument). No UserPromptExpansion hook; the model-invoked skill tool is unchanged."
-  },
-  "CMD-58": {
-    "status": "done",
-    "impl": "internal/tui/app/customcmds.go (queueWhileBusy), midturn.go (runLocal); internal/application/midturn.go (midTurnEligible), actors.go (no fold into a command turn)",
-    "tests": "go test ./internal/tui/app -run TestSkillInvocationQueuedWhileBusy; go test ./internal/extensions/module -run TestCommandTurnQueued",
-    "notes": "The TUI's queue is local: a queued command is lost when the TUI exits, like queued built-in commands."
-  },
-  "CMD-59": {
-    "status": "done",
-    "impl": "internal/tui/app/customcmds.go (skillRan); internal/extensions/module/skills.go (SkillsRun: subagent name and description)",
-    "tests": "go test ./internal/tui/app -run TestForkedSkillRecord; go test ./internal/extensions/module -run TestSkillFork",
-    "notes": "Needs local_commands and command_invocation; otherwise the old toast."
+    "tests": "go test ./internal/interactions -run TestExtendedQuestions; go test ./internal/tui/dialogs -run TestQuestionHTMLPreview"
   },
   "TOOL-80": {
-    "status": "done",
     "impl": "internal/interactions/interactions.go (QuestionAnswer.AFKTimeoutMs, ParseQuestionAnswer, QuestionResult, AFKNoResponse); internal/interactions/module.go; internal/server/routes_interactions.go (feature question_afk_timeout); pkg/client/interactions.go",
-    "tests": "go test ./internal/interactions -run 'TestAFKTimeoutAnswer|TestL3QuestionAFKTimeoutAnswer'",
-    "notes": "The answer ends the interaction ANSWERED; permissions.interaction_timeout stays the daemon's own deadline (EXPIRED)."
+    "notes": "The answer ends the interaction ANSWERED; permissions.interaction_timeout stays the daemon's own deadline (EXPIRED).",
+    "status": "done",
+    "tests": "go test ./internal/interactions -run 'TestAFKTimeoutAnswer|TestL3QuestionAFKTimeoutAnswer'"
   },
   "TOOL-81": {
-    "status": "done",
     "impl": "internal/tui/dialogs/question_afk.go (countdown, IdleTick, AFKNotice); internal/tui/app/question_afk.go (setting askUserQuestionTimeout, CLAUDE_AFK_TIMEOUT_MS / CLAUDE_AFK_COUNTDOWN_MS, focus); internal/tui/app/cmd_config.go (/config row); internal/tui/app/interaction_items.go (afkRows); internal/envx/envx.go",
-    "tests": "go test ./internal/tui/dialogs -run 'TestQuestionIdle|TestAFKDuration'; go test ./internal/tui/app -run 'TestQuestionAutoContinue|TestGoldenQuestionCountdown'",
-    "notes": "Setting in tui.json, not in the daemon configuration. Not ported: switching the timer off when another client could answer; the transcript header stays `Question(...)`."
+    "notes": "Setting in tui.json, not in the daemon configuration. Not ported: switching the timer off when another client could answer; the transcript header stays `Question(...)`.",
+    "status": "done",
+    "tests": "go test ./internal/tui/dialogs -run 'TestQuestionIdle|TestAFKDuration'; go test ./internal/tui/app -run 'TestQuestionAutoContinue|TestGoldenQuestionCountdown'"
   },
   "TOOL-82": {
-    "status": "done",
     "impl": "internal/config/config.go (Default: Workspace.RequireTrust true; SXH_REQUIRE_TRUST), internal/config/areas.go; internal/trust/module.go (checkCreate, gatedPath); internal/application/workspace.go (check before the worktree); cmd/sxh/tui.go (asked at every interactive launch), cmd/sxh/trust.go (linearTrust); internal/testutil/daemontest and tests/tui/harness switch the gate off for tests",
-    "tests": "go test ./internal/config -run TestRequireTrustDefaultsToTrue; go test ./internal/trust -run 'TestL3TrustRequiredByDefault|TestL3TrustWorktreeSession|TestL3TrustGatesSessionCreate|TestL3TrustOptionalByDefaultAndSetNeedsAdmin'; go test ./cmd/sxh -run 'TestLinearTrustQuestion|TestWorkspaceTrustGate'",
-    "notes": "An explicit workspace.require_trust false keeps the old behaviour."
+    "notes": "An explicit workspace.require_trust false keeps the old behaviour.",
+    "status": "done",
+    "tests": "go test ./internal/config -run TestRequireTrustDefaultsToTrue; go test ./internal/trust -run 'TestL3TrustRequiredByDefault|TestL3TrustWorktreeSession|TestL3TrustGatesSessionCreate|TestL3TrustOptionalByDefaultAndSetNeedsAdmin'; go test ./cmd/sxh -run 'TestLinearTrustQuestion|TestWorkspaceTrustGate'"
   },
   "TOOL-83": {
-    "status": "done",
     "impl": "internal/server/routes_trust.go (allowUntrusted, feature session_create_untrusted), routes_core.go, routes_workspace.go; internal/application/sessions.go (CreateOptions.AllowUntrusted); internal/trust/module.go; cmd/sxh/session.go (selection.untrustedOK), headless.go, tui.go; pkg/client (CreateOptions.Untrusted, WorktreeOptions.Untrusted)",
-    "tests": "go test ./internal/trust -run TestL3TrustUntrustedAllow; go test ./cmd/sxh -run TestSelectSessionUntrustedWorkspace",
-    "notes": "The workspace stays untrusted: project configuration is not loaded, unlike Claude Code's -p."
+    "notes": "The workspace stays untrusted: project configuration is not loaded, unlike Claude Code's -p.",
+    "status": "done",
+    "tests": "go test ./internal/trust -run TestL3TrustUntrustedAllow; go test ./cmd/sxh -run TestSelectSessionUntrustedWorkspace"
   },
   "TOOL-84": {
-    "status": "done",
     "impl": "internal/trust/trust.go (SetHome, CoversHome, ErrHomeFolder, Status.Home); internal/protocol/dto/permissions.go (Trust.Home); internal/tui/dialogs/trust.go (home sentence, option order); internal/tui/app/trust.go; internal/tui/daemonlink/client.go (AllowUntrusted)",
-    "tests": "go test ./internal/trust -run 'TestTrustHomeFolder|TestL3TrustHomeFolder'; go test ./internal/tui/dialogs -run TestTrustDialog; go test ./internal/tui/app -run 'TestTrustModel|TestTrustGoldens|TestLiveWorkspaceTrust'",
-    "notes": "A Yes recorded for the home folder by an earlier daemon keeps applying. -w in the home folder is not covered by the run-only Yes."
-  },
-  "COMP-38": {
+    "notes": "A Yes recorded for the home folder by an earlier daemon keeps applying. -w in the home folder is not covered by the run-only Yes.",
     "status": "done",
-    "impl": "internal/tui/statusline/segments.go (modeSegment: every mode shows, `⏸ manual mode on` for the default one; cycle hint after every other mode, bypass included; dontAsk and auto glyph and colour), statusline.go (parts: no cycle hint beside the tasks pill; layoutLeft: the cycle hint fits rule)",
-    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterModeColours|TestFooterModeNeedsDaemonSupport|TestFooterModeOnlyFromDaemon|TestFooterBypassReadsAutoOn'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterParityGoldens|TestModeCycleWaitsForDaemon|TestModeCycleBypassAndRefusal|TestLiveModesTodosQuestion'",
-    "notes": "docs/cc-parity/footer-parity.md (Claude Code 2.1.337 bundle and live captures, sxh before and after). Owner report 2026-12-07: Claude Code reads `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` during a turn; sxh in bypass read `⏵⏵ auto on · esc to interrupt`, now `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt`. The default mode used to show nothing. Verified live in tmux against gpt-6-luna. Open point: sxh starts in `default` (manual) where Claude Code 2.1.337 starts in `auto`; not changed."
-  },
-  "COMP-39": {
-    "status": "done",
-    "impl": "internal/tui/statusline/statusline.go (HintPriority: key hints hide behind a draft unless a pill has the focus; Segment.Fallback for `? for shortcuts`; Segment.Exclusive for `! for shell mode`), segments.go (hint order; `? for shortcuts` only with the default mode and without a custom status line), internal/tui/app/todos.go (`ctrl+t to hide tasks` before `? for shortcuts` and the agents hint)",
-    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterIdleAndBusy|TestRegisterSegmentSeam|TestFooterRightOverride'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterFocusValueName|TestFooterParityGoldens|TestGoldenScreens|TestTUI5Golden'",
-    "notes": "docs/cc-parity/footer-parity.md. Left as is (internal/tui/hub/footer.go, not touched here): the pill's colour and its padded inverse when focused, and sxh's own `← N agents` pill for running subagents (Claude Code shows the panel and `↓ to manage` only)."
-  },
-  "COMP-40": {
-    "status": "done",
-    "impl": "internal/tui/statusline/statusline.go (Footer, layoutLeft, cut: two-column margins, state segments whole, hints cut with `…`, clip at the edge; the right status stays while the state segments fit)",
-    "tests": "go test ./internal/tui/statusline -run 'TestFooterNarrowAsClaudeCode|TestFooterRightStatusBesideMode|TestFooterModeOnlyFromDaemon'; go test ./internal/tui/app -run 'TestFooterNarrowWidthsAsClaudeCode|TestTUI5FooterShellsPillMidTurn|TestFooterParityGoldens|TestTUI3Goldens'",
-    "notes": "docs/cc-parity/footer-parity.md: widths captured on Claude Code 2.1.337 from 120 down to 24 columns. sxh's minimum width is 40 columns."
-  },
-  "STORE-01": {
-    "status": "done",
-    "impl": "internal/sxhhome/home.go (Dir, Layout, ProjectSlug); resolvers: internal/config (Default data dir, DefaultPath), internal/settings/paths.go (UserConfigDir), internal/agents/discover.go, internal/extensions/module, internal/application/workspace.go, cmd/sxh (config.go, tui.go), pkg/client/token.go; envx.Counterparts (CLAUDE_CONFIG_DIR is not an alias); sandbox: internal/application/sandbox.go daemonStatePaths; write protection: internal/runtimedir/config.go ProtectedPaths",
-    "tests": "internal/sxhhome: TestDirAndGlobalFile, TestProjectSlugIsClaudeCodes; internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile; internal/settings: TestResolvePathsUnderTest; internal/envx: TestSourceNamesHaveAliases, TestDocumented; internal/application: TestDaemonStatePathsKeepUserConfigVisible; cmd/sxh: TestFirstRunDetection; tests/tui: TestFirstRunWithoutProvider",
-    "notes": "Owner 2026-12-07 (~/.claude -> ~/.sxh). SXH_CONFIG_DIR changed meaning (was an alias of CLAUDE_CONFIG_DIR)."
-  },
-  "STORE-02": {
-    "status": "done",
-    "impl": "internal/sxhhome/history.go (EncodeHistory, DecodeHistory, PasteHash); internal/tui/composer/history.go, composer.go (display and pastes at submit)",
-    "tests": "internal/sxhhome: TestHistoryCodec; internal/tui/composer: TestHistoryPersistAndBrowse, TestHistoryKeepsPastesLikeClaudeCode",
-    "notes": "A paste over 1024 bytes goes to paste-cache."
-  },
-  "STORE-03": {
-    "status": "done",
-    "impl": "internal/sxhhome/home.go (the only places); no migration code; docs/cc-parity/claude-storage.md §7 (old path, new path, commands)",
-    "tests": "cmd/sxh: TestOldDirectoriesAreLeftAlone; internal/sxhhome: TestHistoryCodec (a line converted by hand is read, a line of the old shape is not)",
-    "notes": "Owner decision 2026-12-07: the new places are enforced; the files are moved by hand."
-  },
-  "STORE-04": {
-    "status": "done",
-    "impl": "internal/sxhhome/global.go (Global, Project, UpdateGlobal, RecordStartup, RecordReleaseNotesSeen); cmd/sxh/config.go recordStartup; internal/tui/app/cmd_release_notes.go",
-    "tests": "internal/sxhhome: TestGlobalFile",
-    "notes": "tipsHistory and the hint counters are kept when present; sxh shows no tips, so it never writes them."
-  },
-  "STORE-05": {
-    "status": "done",
-    "impl": "internal/homestore/transcript.go (rowFor, syncSession, writeSubagentMeta, writeCustomTitle), module.go (event listener, backfill); migration 0040 home_transcripts; features home_store, session_transcript_file; docs/protocol/storage.md",
-    "tests": "internal/homestore: TestTranscriptFileHasClaudeCodeRows, TestSubagentTranscriptAndMeta, TestTitleTodosAndJobState, TestBackfillAtStart",
-    "notes": "The database stays the source of truth; a removed file is written again."
-  },
-  "STORE-06": {
-    "status": "done",
-    "impl": "internal/homestore/sidefiles.go writeTodos (todo.updated)",
-    "tests": "internal/homestore: TestTitleTodosAndJobState",
-    "notes": ""
-  },
-  "STORE-07": {
-    "status": "done",
-    "impl": "internal/homestore/sidefiles.go linkFileHistory, backupName; migration 0040 home_file_versions",
-    "tests": "internal/homestore: TestFileHistoryFiles",
-    "notes": ""
-  },
-  "STORE-08": {
-    "status": "done",
-    "impl": "internal/homestore/sidefiles.go writeJobState",
-    "tests": "internal/homestore: TestTitleTodosAndJobState",
-    "notes": ""
-  },
-  "STORE-09": {
-    "status": "done",
-    "impl": "internal/homestore/sidefiles.go recordProject (usage_records, usage_line_changes, workspace_trust)",
-    "tests": "internal/homestore: TestGlobalFileProjectState",
-    "notes": ""
-  },
-  "STORE-10": {
-    "status": "done",
-    "impl": "internal/application/session_delete.go (RegisterSessionDeleteObserver); internal/homestore/sidefiles.go sessionDeleted, removeSessionFiles",
-    "tests": "internal/homestore: TestDeleteRemovesSessionFiles, TestRetentionSweep",
-    "notes": ""
-  },
-  "STORE-11": {
-    "status": "done",
-    "impl": "internal/homestore/cleanup.go (RetentionDays, Cleanup, sweepSessions, sweepFiles), routes.go (storage.status, storage.cleanup); internal/settings/keys.go (cleanupPeriodDays applied, at least 1); feature retention; docs/protocol/storage.md",
-    "tests": "internal/homestore: TestRetentionSweep, TestRetentionDefaultAndPause",
-    "notes": "Owner decision 2026-12-07: the default is 30 days, as Claude Code (homestore.DefaultCleanupPeriodDays)."
-  },
-  "STORE-12": {
-    "status": "done",
-    "impl": "internal/hooks/hooks.go (Payload.TranscriptPath, Runner.TranscriptPath, Runner.EnvFile); internal/extensions/module/module.go; internal/homestore/sessionenv.go (HookEnvFile, shell env provider), routes.go TranscriptPath; envx alias SXH_ENV_FILE/CLAUDE_ENV_FILE",
-    "tests": "internal/homestore: TestHookTranscriptPathAndEnvFile; internal/envx: TestAliasTable",
-    "notes": ""
-  },
-  "STORE-13": {
-    "status": "done",
-    "impl": "internal/sxhhome/account.go (Secret, Credentials, AccountState, telemetry, statsig, RemoteSettings, PolicyLimits)",
-    "tests": "internal/sxhhome: TestSecretNeverPrints, TestCredentialsFile, TestAccountKeysOfGlobalFile, TestTelemetryStatsigAndServedSettings, TestAccountStorageIsUnwired",
-    "notes": "Stored, unwired: owner 2026-12-07. Nothing is sent anywhere."
-  },
-  "STORE-14": {
-    "status": "done",
-    "impl": "internal/memory/store.go (ProjectDir, AgentStore); internal/application/shell.go (snapshotDir, outputDir)",
-    "tests": "internal/memory: TestStoreLayoutAndScopes; internal/agents: TestChildrenShareInstructionsAndAgentMemoryScope; internal/server: TestShellLargeOutputIsSavedForTheModel, TestShellStatusSnapshotAndCapabilities, TestMemoryMethodsEventsTraversalAndAuthorization",
-    "notes": ""
-  },
-  "STORE-15": {
-    "status": "done",
-    "impl": "internal/homestore/mirror.go (ensureStatic, appendTimeline, writeScheduledTasks, writeStatsCache, writeSessionMeta, writeTeam, linkImages, writeMCPNeedsAuth), sidefiles.go (writeJobState), cleanup.go (sweepFiles); internal/server/sessionsock.go (writeRegistry); internal/extensions/module/mcp.go (MCPAuthStates); docs/protocol/storage.md",
-    "tests": "internal/homestore: TestClaudeCodeShapedFiles, TestSubagentTranscriptAndMeta, TestMergeNeedsAuth; internal/server: TestSessionSocketOpensWithFilesAndCapability",
-    "notes": "ide/, cache/model-catalog/ and usage-data/facets/ stay empty: sxh has no editor extension, no published catalog and no /insights."
+    "tests": "go test ./internal/trust -run 'TestTrustHomeFolder|TestL3TrustHomeFolder'; go test ./internal/tui/dialogs -run TestTrustDialog; go test ./internal/tui/app -run 'TestTrustModel|TestTrustGoldens|TestLiveWorkspaceTrust'"
   }
 }
