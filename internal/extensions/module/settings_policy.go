@@ -1,0 +1,213 @@
+package extmodule
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/settings"
+)
+
+// Settings keys this area acts on (Claude Code 2.1.337).
+const (
+	keyDisableAllHooks            = "disableAllHooks"
+	keyAllowManagedHooksOnly      = "allowManagedHooksOnly"
+	keySkillOverrides             = "skillOverrides"
+	keyDisableSkillShellExecution = "disableSkillShellExecution"
+	keySkillListingMaxDescChars   = "skillListingMaxDescChars"
+	keySkillListingBudgetFraction = "skillListingBudgetFraction"
+	// envSkillListingBudget replaces the listing budget (characters), as
+	// in Claude Code: the session's settings env, then the daemon's.
+	envSkillListingBudget = "SLASH_COMMAND_TOOL_CHAR_BUDGET"
+)
+
+// Hook policies of a session's settings.
+const (
+	hooksAll         = ""        // every hook runs
+	hooksManagedOnly = "managed" // only managed-settings hooks run
+	hooksNone        = "none"    // no hook runs
+)
+
+// sessionSettings returns the merged settings of a session (nil when the
+// daemon runs without the settings module or the session is gone).
+func (m *Module) sessionSettings(ctx context.Context, sessionID string) *settings.Snapshot {
+	if sessionID == "" {
+		return nil
+	}
+	snap, err := m.app.SettingsForSession(ctx, sessionID)
+	if err != nil {
+		return nil
+	}
+	return snap
+}
+
+// hookPolicy decides which hooks run, as Claude Code 2.1.337 does:
+//
+//   - disableAllHooks set to true by the managed settings: no hook runs;
+//   - allowManagedHooksOnly (managed settings only): only the hooks of
+//     the managed settings run (and those of plugins the managed
+//     settings enable; sxh has none, its plugins are all enabled by the
+//     user);
+//   - disableAllHooks true in any other settings (user, project, local,
+//     --settings): the user's hooks are off and only managed hooks run.
+func hookPolicy(s *settings.Snapshot) string {
+	if s == nil {
+		return hooksAll
+	}
+	if e := s.Entry(keyDisableAllHooks); e != nil && e.ByScope[settings.ScopeManaged] == true {
+		return hooksNone
+	}
+	if e := s.Entry(keyAllowManagedHooksOnly); e != nil && e.ByScope[settings.ScopeManaged] == true {
+		return hooksManagedOnly
+	}
+	if v, _ := s.Bool(keyDisableAllHooks); v {
+		return hooksManagedOnly
+	}
+	return hooksAll
+}
+
+// filterHooks keeps the hooks a policy lets run.
+func filterHooks(list []hooks.Hook, policy string) []hooks.Hook {
+	switch policy {
+	case hooksNone:
+		return nil
+	case hooksManagedOnly:
+		var out []hooks.Hook
+		for _, h := range list {
+			if h.Scope == string(settings.ScopeManaged) {
+				out = append(out, h)
+			}
+		}
+		return out
+	}
+	return list
+}
+
+// skillOverrides returns the skillOverrides record of the settings.
+func skillOverrides(s *settings.Snapshot) map[string]string {
+	if s == nil {
+		return nil
+	}
+	if m := s.Map(keySkillOverrides); len(m) > 0 {
+		return m
+	}
+	raw, ok := s.Lookup(keySkillOverrides)
+	if !ok {
+		return nil
+	}
+	obj, ok := raw.(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := make(map[string]string, len(obj))
+	for k, v := range obj {
+		if str, ok := v.(string); ok {
+			out[k] = str
+		}
+	}
+	return out
+}
+
+// withSessionSettings returns the snapshot a session sees once its
+// settings apply: hooks filtered by disableAllHooks and
+// allowManagedHooksOnly, skills changed by skillOverrides, shell
+// expansions off with disableSkillShellExecution. The workspace
+// snapshot is shared, so a changed view is a copy.
+func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap *snapshot) *snapshot {
+	if snap == nil || snap.off {
+		return snap
+	}
+	s := m.sessionSettings(ctx, sessionID)
+	if s == nil {
+		return snap
+	}
+	policy := hookPolicy(s)
+	overrides := skillOverrides(s)
+	noShell, _ := s.Bool(keyDisableSkillShellExecution)
+	if policy == hooksAll && len(overrides) == 0 && !noShell {
+		return snap
+	}
+	cp := *snap
+	cp.hooks = filterHooks(snap.hooks, policy)
+	cp.noShell = noShell
+	if len(overrides) > 0 {
+		cp.skills = make([]extensions.Skill, len(snap.skills))
+		copy(cp.skills, snap.skills)
+		for i := range cp.skills {
+			sk := &cp.skills[i]
+			// As in Claude Code, the overrides name the skills of the
+			// user and project directories; a plugin's skills follow the
+			// plugin.
+			if pluginOf(sk.Source) != "" {
+				continue
+			}
+			if v, ok := overrides[sk.Name]; ok {
+				sk.ApplyOverride(v)
+			}
+		}
+	}
+	return &cp
+}
+
+// shellFor returns the ShellFunc of a skill or command rendering:
+// extensions.NoShell when disableSkillShellExecution is on (every
+// expansion becomes Claude Code's placeholder; skills and commands of
+// sxh all come from user, project or plugin sources), else run.
+func (s *snapshot) shellFor(run extensions.ShellFunc) extensions.ShellFunc {
+	if s.noShell {
+		return extensions.NoShell
+	}
+	return run
+}
+
+// listingOptions sizes the skill listing of a model call from the
+// session's settings and the model's context window (tokens; 0 =
+// unknown).
+func listingOptions(s *settings.Snapshot, window int64) extensions.ListingOptions {
+	o := extensions.ListingOptions{MaxDescChars: extensions.DefaultSkillListingMaxDescChars}
+	fraction := 0.0
+	if s != nil {
+		if v, ok := settingNumber(s, keySkillListingMaxDescChars); ok && v > 0 {
+			o.MaxDescChars = int(v)
+		}
+		if v, ok := settingNumber(s, keySkillListingBudgetFraction); ok && v > 0 {
+			fraction = v
+		}
+	}
+	o.Budget = extensions.SkillListingBudget(window, fraction)
+	env := ""
+	if s != nil {
+		env = s.Map("env")[envSkillListingBudget]
+	}
+	if env == "" {
+		env = os.Getenv(envSkillListingBudget)
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(env)); err == nil && n >= 1 {
+		o.Budget = n
+	}
+	return o
+}
+
+// settingNumber reads a numeric setting.
+func settingNumber(s *settings.Snapshot, key string) (float64, bool) {
+	e := s.Entry(key)
+	if e == nil || !e.Set {
+		return 0, false
+	}
+	switch v := e.Value.(type) {
+	case int64:
+		return float64(v), true
+	case int:
+		return float64(v), true
+	case float64:
+		return v, true
+	case json.Number:
+		f, err := v.Float64()
+		return f, err == nil
+	}
+	return 0, false
+}

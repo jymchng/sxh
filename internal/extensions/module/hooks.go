@@ -41,9 +41,6 @@ func init() { event.RegisterEphemeral(EventHookProgress) }
 // maxEventCommand bounds the command text copied into events.
 const maxEventCommand = 512
 
-// skillIndexBytes bounds the skill list added to the system prompt.
-const skillIndexBytes = 16 << 10
-
 func clipText(s string, n int) string {
 	if len(s) > n {
 		return s[:n] + "…"
@@ -167,13 +164,26 @@ func (m *Module) loopHooks() *agent.Hooks {
 	}
 }
 
-// skillContext lists the session's skills in the system prompt.
+// skillContext lists the session's skills in the system prompt, sized
+// as Claude Code 2.1.337 sizes its listing: each description capped at
+// skillListingMaxDescChars, the whole within skillListingBudgetFraction
+// of the model's context window (4 characters a token).
 func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string, error) {
 	snap := m.sessionView(ctx, info.SessionID)
 	if snap == nil || snap.off {
 		return "", nil
 	}
-	return extensions.SkillIndex(m.offeredSkills(ctx, info.SessionID, snap), skillIndexBytes), nil
+	skills := m.offeredSkills(ctx, info.SessionID, snap)
+	o := listingOptions(m.sessionSettings(ctx, info.SessionID), m.contextWindow(ctx, info.ProviderName, info.Model))
+	listing, over := extensions.SkillListing(skills, o)
+	if over {
+		m.app.Logger().Debug("extensions: skill listing over budget; descriptions shortened",
+			"session", info.SessionID, "skills", len(skills), "budget", o.Budget)
+	}
+	if listing == "" {
+		return "", nil
+	}
+	return extensions.SkillIndexHead + listing + "\n", nil
 }
 
 // preToolUse runs PreToolUse hooks. A blocking hook denies the call:
@@ -522,7 +532,9 @@ func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
 	delete(m.instrSeen, env.SessionID)
 	delete(m.instrCompacted, env.SessionID)
 	m.mu.Unlock()
-	snap := m.viewFor(ctx, "", sess.WorkspacePath, sess.Config, false)
+	// The archived session no longer joins the workspace's sessions, but
+	// its settings still decide which hooks run.
+	snap := m.withSessionSettings(ctx, sess.ID, m.viewFor(ctx, "", sess.WorkspacePath, sess.Config, false))
 	if snap.off || len(hooks.Select(snap.hooks, hooks.SessionEnd, reason)) == 0 {
 		return
 	}
