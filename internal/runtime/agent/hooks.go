@@ -36,10 +36,11 @@ type ModelSettings struct {
 	// providers.Request.ThinkingDisplay.
 	Betas           []string
 	ThinkingDisplay string
-	// ExcludeDynamic moves the per-machine lines of the base
-	// instructions (the workspace root) from the system prompt into the
-	// first user message, so the system prompt is the same on every
-	// machine (Claude Code's --exclude-dynamic-system-prompt-sections).
+	// ExcludeDynamic moves the per-user and per-machine sections (the
+	// workspace root and the sections marked DynamicSection: instruction
+	// files, auto memory) from the system prompt into the first user
+	// message, so the system prompt is the same for every user and
+	// folder (Claude Code's --exclude-dynamic-system-prompt-sections).
 	// It has no effect with SystemReplace.
 	ExcludeDynamic bool
 }

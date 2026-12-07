@@ -37,11 +37,16 @@ const (
 type RewindOptions struct {
 	SessionID string
 	ToTurnID  string
-	Mode      string // both (default), conversation, code
-	Position  string // before (default), after
-	Force     bool
-	DryRun    bool
-	By        string
+	// ToItemID anchors the rewind at one conversation item (a message)
+	// instead of a turn (feature rewind_to_item): position after keeps
+	// the item, before hides it. A tool call is never separated from its
+	// result.
+	ToItemID string
+	Mode     string // both (default), conversation, code
+	Position string // before (default), after
+	Force    bool
+	DryRun   bool
+	By       string
 }
 
 // NotRestorable is a tool call after the boundary whose side effects a
@@ -85,8 +90,11 @@ func normalizeRewind(o *RewindOptions) error {
 	default:
 		return fmt.Errorf("%w: position must be before or after", errInvalid)
 	}
-	if o.ToTurnID == "" {
-		return fmt.Errorf("%w: to_turn_id is required", errInvalid)
+	if o.ToTurnID == "" && o.ToItemID == "" {
+		return fmt.Errorf("%w: to_turn_id or to_item_id is required", errInvalid)
+	}
+	if o.ToTurnID != "" && o.ToItemID != "" {
+		return fmt.Errorf("%w: give to_turn_id or to_item_id, not both", errInvalid)
 	}
 	return nil
 }
@@ -122,6 +130,82 @@ func (m *Module) boundary(ctx context.Context, sessionID, turnID, position strin
 	return first - 1, tr, nil
 }
 
+// itemBoundary resolves the sequence a message-anchored rewind keeps:
+// the item's own (after) or the one before it (before). A boundary that
+// would keep a tool call without its result moves past the result
+// (after) or before the call (before).
+func (m *Module) itemBoundary(ctx context.Context, sessionID, itemID, position string) (int64, *turn.Turn, error) {
+	items, err := m.hist.ListTx(ctx, m.svc.DB().SQL(), sessionID, 0, 0, false)
+	if err != nil {
+		return 0, nil, err
+	}
+	at := -1
+	for i, it := range items {
+		if it.ID == itemID {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return 0, nil, fmt.Errorf("%w: message %s is not a visible item of session %s", errInvalid, itemID, sessionID)
+	}
+	tr, err := m.svc.TurnLookup(ctx, items[at].TurnID)
+	if err != nil {
+		return 0, nil, fmt.Errorf("%w: message %s has no turn", errInvalid, itemID)
+	}
+	callOf := func(it *sqlite.HistoryItem) string {
+		var c struct {
+			CallID string `json:"call_id"`
+		}
+		_ = json.Unmarshal(it.Content, &c)
+		return c.CallID
+	}
+	cut := at + 1 // items[:cut] stay
+	if position == PositionBefore {
+		cut = at
+	}
+	// Calls kept whose result is not: after moves the cut past the
+	// results, before moves it before the first such call.
+	for {
+		open := map[string]int{}
+		for i := 0; i < cut; i++ {
+			switch items[i].Type {
+			case conversation.ToolCall:
+				open[callOf(items[i])] = i
+			case conversation.ToolResult:
+				delete(open, callOf(items[i]))
+			}
+		}
+		if len(open) == 0 {
+			break
+		}
+		moved := false
+		if position == PositionAfter {
+			for j := cut; j < len(items); j++ {
+				if _, ok := open[callOf(items[j])]; ok && items[j].Type == conversation.ToolResult {
+					cut, moved = j+1, true
+				}
+			}
+		}
+		if !moved {
+			first := cut
+			for _, i := range open {
+				if i < first {
+					first = i
+				}
+			}
+			if first == cut {
+				break
+			}
+			cut = first
+		}
+	}
+	if cut == 0 {
+		return 0, tr, nil
+	}
+	return items[cut-1].Seq, tr, nil
+}
+
 // Rewind restores the session to a turn boundary (plan D8: in place, the
 // hidden items are retained).
 func (m *Module) Rewind(ctx context.Context, opts RewindOptions) (*RewindResult, error) {
@@ -145,7 +229,13 @@ func (m *Module) rewind(ctx context.Context, opts RewindOptions) (*RewindResult,
 	if err := m.busyCheck(ctx, sess); err != nil {
 		return nil, err
 	}
-	b, tr, err := m.boundary(ctx, sess.ID, opts.ToTurnID, opts.Position)
+	var b int64
+	var tr *turn.Turn
+	if opts.ToItemID != "" {
+		b, tr, err = m.itemBoundary(ctx, sess.ID, opts.ToItemID, opts.Position)
+	} else {
+		b, tr, err = m.boundary(ctx, sess.ID, opts.ToTurnID, opts.Position)
+	}
 	if err != nil {
 		return nil, err
 	}

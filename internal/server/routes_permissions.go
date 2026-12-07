@@ -121,11 +121,22 @@ func permissionRoutes(s *Server) []RouteSpec {
 				Scope      string        `json:"scope"`
 				Rule       *dto.RuleSpec `json:"rule"`
 				ThenMode   string        `json:"then_mode"`
+				// UpdatedInput replaces the call's input (feature
+				// approval_updated_input).
+				UpdatedInput json.RawMessage `json:"updated_input"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
 			}
-			d := application.ApprovalDecision{Approved: true, Note: p.Note, Scope: p.Scope, ThenMode: p.ThenMode}
+			if len(p.UpdatedInput) > 0 && string(p.UpdatedInput) != "null" {
+				var obj map[string]json.RawMessage
+				if json.Unmarshal(p.UpdatedInput, &obj) != nil || obj == nil {
+					return nil, jsonrpc.InvalidParams("updated_input must be a JSON object")
+				}
+			} else {
+				p.UpdatedInput = nil
+			}
+			d := application.ApprovalDecision{Approved: true, Note: p.Note, Scope: p.Scope, ThenMode: p.ThenMode, UpdatedInput: p.UpdatedInput}
 			if p.Rule != nil {
 				d.Rule = &permissions.RuleSpec{ToolPattern: p.Rule.ToolPattern, ResourcePattern: p.Rule.ResourcePattern}
 			}

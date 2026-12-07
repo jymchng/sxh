@@ -13,7 +13,8 @@ import (
 // CONF-148: --permission-prompt-tool (session config
 // permission_prompt_tool) has an MCP tool answer the permission prompts:
 // {"behavior":"allow"} runs the call, {"behavior":"deny","message":…}
-// denies it with the message.
+// denies it with the message, {"behavior":"allow","updatedInput":…}
+// runs the call with that input.
 func TestPermissionPromptTool(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, envOpts{configure: func(c *config.Config) {
@@ -35,6 +36,7 @@ func TestPermissionPromptTool(t *testing.T) {
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo PERMITTED"}`)},
 		fake.ToolCallStep{CallID: "c2", Tool: "Bash", Args: json.RawMessage(`{"command":"echo forbidden"}`)},
+		fake.ToolCallStep{CallID: "c3", Tool: "Bash", Args: json.RawMessage(`{"command":"echo rewrite-me"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	tr := e.run(e.c, sid, "run them")
@@ -43,7 +45,8 @@ func TestPermissionPromptTool(t *testing.T) {
 	}
 	reqs := e.d.Fake().Requests()
 	all := reqText(reqs[len(reqs)-1])
-	if !strings.Contains(all, "PERMITTED") || !strings.Contains(all, "the permission tool says no") {
+	// The tool's updatedInput replaces the call's input.
+	if !strings.Contains(all, "PERMITTED") || !strings.Contains(all, "the permission tool says no") || !strings.Contains(all, "REWRITTEN") {
 		t.Fatalf("model saw:\n%s", all)
 	}
 }

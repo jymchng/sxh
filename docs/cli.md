@@ -97,19 +97,19 @@ former `sxh config validate`).
 | `--advisor <model>` | session config `advisor_model`: the `Advisor` tool, which asks that model about the transcript |
 | `--channels <servers...>`, `--dangerously-load-development-channels <servers...>` | session config `mcp_channels` (`server:<name>` or `plugin:<name>[@<marketplace>]`): the session receives those MCP servers' channel messages (feature `session_channels`) |
 | `--disable-slash-commands` | session config `slash_commands` = `off`: no skills or custom commands |
-| `--exclude-dynamic-system-prompt-sections` | session config `exclude_dynamic_sections`: the workspace-root line moves from the system prompt to the first user message |
+| `--exclude-dynamic-system-prompt-sections` | session config `exclude_dynamic_sections`: the per-user sections (workspace root, instruction files, auto-memory directories and index) move from the system prompt to the first user message |
 | `--from-pr [value]` | resume the session that opened a pull request (`gh pr create` in the session records `pr_url`, `pr_number`, `pr_repository` metadata); `No conversations found linked to PR #N` |
 | `--ide` | connect to the one editor whose lock file is in `~/.sxh/ide` or Claude Code's `ide` directory, as MCP server `ide` |
 | `--init`, `--init-only`, `--maintenance` | run the `Setup` hooks (trigger `init` or `maintenance`, method `hooks.run_setup`); `--init-only` exits after them |
 | `--json-schema <schema>` | `-p`: session config `json_schema`; the model returns its answer with the `StructuredOutput` tool, printed as the result's `structured_output` (subtype `error_max_structured_output_retries` after 5 reminders) |
 | `--managed-settings <json>` | session config `managed_settings`: a policy layer over the session's settings |
-| `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`; the MCP tool answers each permission request (`{"behavior":"allow"\|"deny"}`) |
+| `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`; the MCP tool answers each permission request (`{"behavior":"allow"\|"deny"}`; an `updatedInput` replaces the call's input) |
 | `--plan-mode-required`, `--plan-mode-instructions <text>` | session config `plan_mode_required` (start in plan mode; leaving it needs an approved plan) and `plan_mode_instructions` (the workflow of the plan-mode section) |
 | `--plugin-dir <path>`, `--plugin-dir-no-mcp <path>`, `--plugin-url <url>` | session config `plugin_dirs`, `plugin_dirs_no_mcp`: plugins for this session only (directories, `.zip` files, or `.zip` URLs unpacked into the cache) |
 | `--prefill <text>`, `--prefill-b64 <b64>` | text put in the prompt box without being sent |
 | `--deep-link-origin`, `--deep-link-cwd-b64`, `--deep-link-repo`, `--deep-link-last-fetch` | Claude Code's deep-link launch: the workspace, and the notice "This session was opened by an external deep link in …" |
 | `--project-config-root <dir>`, `--instruction-dirs <json>` | session config `project_config_root` (project settings, agents and skills come from that folder) and `instruction_dirs` (more folders whose instruction files are read) |
-| `--resume-session-at <message-id>`, `--resume-drops-turn`, `--reply-on-resume`, `--rewind-files` | with `--resume`: the session is rewound to the turn of that message (turn granularity) and, with `--rewind-files`, its files too; `--reply-on-resume` answers the last prompt again; `Error: --rewind-files requires --resume` |
+| `--resume-session-at <message-id>`, `--resume-drops-turn`, `--reply-on-resume`, `--rewind-files` | with `--resume`: `--resume-session-at` keeps the conversation through that message (`session.rewind {to_item_id}`; a tool call keeps its result), `--resume-drops-turn` hides the turn of that message, and `--rewind-files` restores the files to before it and exits; `--reply-on-resume` answers the last prompt again; `Error: --rewind-files requires --resume` |
 | `--system-prompt-snapshot <on\|off>` | session config `system_prompt_snapshot`: `on` keeps the first rendered system prompt until the session compacts (off by default) |
 | `--thinking-display <summarized\|omitted>` | session config `thinking_display`: how the provider returns thinking content |
 | `--ignore-persisted-trust` | session config `ignore_persisted_trust`: remembered permission decisions are not used |

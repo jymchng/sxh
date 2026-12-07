@@ -333,7 +333,10 @@ approval, plan files).
 
 - `permission.list {session_id?, state?}` → `{approvals: [Approval]}`
 - `permission.get {approval_id}` → `Approval`
-- `permission.approve {approval_id, note?, scope?, rule?, then_mode?}` → `Approval`
+- `permission.approve {approval_id, note?, scope?, rule?, then_mode?, updated_input?}` → `Approval`
+  — `updated_input` (feature `approval_updated_input`, a JSON object) is
+  the input the tool runs with instead of the model's, Claude Code's
+  `updatedInput`; it is recorded in the approval's `applied`.
 - `permission.deny {approval_id, note?, block_outside_reads?}` → `Approval`
 - `permission.rules.list/add/remove`, `permission.blocked.list/retry`,
   `permission.auto_mode.rules/critique/reset`,

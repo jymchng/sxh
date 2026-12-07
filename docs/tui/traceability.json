@@ -3643,9 +3643,9 @@
     "tests": "internal/extensions/module: TestSessionPluginDirs; cmd/sxh: TestPluginArchives"
   },
   "CONF-148": {
-    "impl": "internal/extensions/module/prompt_tool.go",
+    "impl": "internal/extensions/module/prompt_tool.go; internal/tools/updated_input.go, executor.go; internal/permissions/service.go; internal/server/routes_permissions.go",
     "status": "done",
-    "tests": "internal/extensions/module: TestPermissionPromptTool"
+    "tests": "internal/extensions/module: TestPermissionPromptTool; internal/server: TestApproveUpdatedInput"
   },
   "CONF-149": {
     "impl": "internal/hooks; internal/extensions/module/setup_hooks.go; cmd/sxh/session.go",
@@ -3653,9 +3653,9 @@
     "tests": "internal/extensions/module: TestSetupHooks"
   },
   "CONF-150": {
-    "impl": "cmd/sxh/resumeat.go",
+    "impl": "cmd/sxh/resumeat.go; internal/history/rewind.go (itemBoundary); internal/server/routes_history.go",
     "status": "done",
-    "tests": "cmd/sxh: TestResumeAtOptions"
+    "tests": "cmd/sxh: TestResumeAtOptions, TestResumeAtMessage"
   },
   "CONF-151": {
     "impl": "internal/application/prompt_snapshot.go",

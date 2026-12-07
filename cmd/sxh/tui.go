@@ -443,7 +443,7 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, msg)
 		return exitError
 	}
-	if code, done := applyResumeAt(ctx, link, sid, o, os.Stdout, os.Stderr); done || code != 0 {
+	if code, done := applyResumeAt(ctx, link, caps, sid, o, os.Stdout, os.Stderr); done || code != 0 {
 		return code
 	}
 	if len(o.args) == 0 && o.replyOnResume && (o.resume.set || o.cont) {
