@@ -222,6 +222,7 @@ type proc struct {
 	fg            *fgState
 	virt          *virtualRun   // set for a source without a child process (WebSocket monitor)
 	lastOutput    time.Time     // start, then the last output write (idle reaping)
+	stderrBytes   int64         // bytes written to stderr (a monitor's expiry notice)
 	done          chan struct{} // closed after the exit was recorded
 	groupGone     chan struct{} // set by the first Stop; closed when the group is gone
 
@@ -549,6 +550,8 @@ func (p *proc) outputLocked(stream string, off int64, b []byte) {
 	}
 	if stream == "stdout" {
 		p.feedLinesLocked(b)
+	} else {
+		p.stderrBytes += int64(len(b))
 	}
 }
 
@@ -1007,9 +1010,15 @@ func (m *Manager) StopByUser(ctx context.Context, id, signal string) (*Process, 
 		return nil, err
 	}
 	if before.Status == StatusRunning && (before.StartedBy != StartedByUser || before.NotifyOnExit) {
-		m.AddNotice(ctx, rec.SessionID, NoticeStopped, fmt.Sprintf(
-			"[process manager] The user stopped background process %s%s (%s). Its log is kept: read it with process_output.",
-			rec.ID, quotedName(rec.Name), oneLine(rec.Command, 200)))
+		// Claude Code's notice of a task the user stopped (pno).
+		desc, toolUseID := rec.Name, ""
+		if desc == "" {
+			desc = rec.Command
+		}
+		if rec.StartedBy == StartedByAgent {
+			toolUseID = rec.CallID
+		}
+		m.AddNotice(ctx, rec.SessionID, NoticeStopped, userStopNotification(rec.ID, toolUseID, rec.LogPath, desc).XML())
 	}
 	return rec, nil
 }

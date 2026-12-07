@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -297,8 +299,10 @@ func (t *executeShell) Definition() tools.Definition {
 		`"description":{"type":"string","description":"Short active-voice summary of what the command does, shown to the user."}`,
 		t.maxTimeout().Milliseconds(), t.defaultTimeout().Milliseconds())
 	if t.cfg.Runner != nil {
-		desc += " Set run_in_background to start a long-running command (server, watcher, long build) as a background process: the call returns at once with a process id, output goes to the process log (process_output), and you are notified when it exits."
-		props += `,"run_in_background":{"type":"boolean","description":"Start the command as a managed background process and return immediately."}`
+		// Claude Code 2.1.337's run_in_background bullet, word for
+		// word, with the sxh tool name (background-wakeup.md §3.1).
+		desc += " `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use monitor with an until-loop to wait on a condition."
+		props += `,"run_in_background":{"type":"boolean","description":"Set to true to run this command in the background."}`
 	}
 	if sb := t.cfg.Sandbox; sb.Enabled {
 		desc += " Commands run inside a sandbox: they can read files anywhere but write only below the session's workspace roots and $TMPDIR (write temporary files there, not to /tmp), and they have " + sb.Network + "."
@@ -316,6 +320,62 @@ func (t *executeShell) Definition() tools.Definition {
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
+}
+
+// sleepBlockSeconds is the shortest leading `sleep` a foreground command
+// is refused for (Claude Code 2.1.337: 25).
+const sleepBlockSeconds = 25
+
+var (
+	leadingSleep    = regexp.MustCompile(`^sleep\s+(\d+(?:\.\d*)?)\s*$`)
+	shellSeparators = regexp.MustCompile(`\|\||&&|[;|&\n]`)
+)
+
+// blockedSleep is Claude Code's check of a foreground command that
+// starts by sleeping (the bundle's l8i and u8i): the first simple
+// command is `sleep N` with N of at least 25 seconds. It returns what
+// is blocked ("standalone sleep 30", "sleep 30 followed by: make
+// test"), "" when the command may run.
+func blockedSleep(command string) string {
+	var parts []string
+	for _, p := range shellSeparators.Split(command, -1) {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	m := leadingSleep.FindStringSubmatch(parts[0])
+	if m == nil {
+		return ""
+	}
+	secs, err := strconv.ParseFloat(m[1], 64)
+	if err != nil || secs < sleepBlockSeconds {
+		return ""
+	}
+	n := strconv.FormatFloat(secs, 'f', -1, 64)
+	if rest := strings.Join(parts[1:], " "); rest != "" {
+		return "sleep " + n + " followed by: " + rest
+	}
+	return "standalone sleep " + n
+}
+
+// Validate implements tools.Validator: a foreground command that starts
+// with a long sleep is refused with Claude Code's text, so the model
+// waits with a background command or a monitor (which wake it) instead
+// of holding the turn. Without a process manager there is no background
+// to send it to, and the command runs.
+func (t *executeShell) Validate(_ context.Context, input json.RawMessage) string {
+	var a shellArgs
+	if json.Unmarshal(input, &a) != nil || a.RunInBackground || t.cfg.Runner == nil {
+		return ""
+	}
+	what := blockedSleep(a.Command)
+	if what == "" {
+		return ""
+	}
+	return "Blocked: " + what + ". To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
 }
 
 // CallTimeout implements tools.CallTimeouter: the executor waits for the
@@ -427,6 +487,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			}
 			run.Cleanup = nil // the command still runs
 			out := backgroundedResult(res, bg)
+			out.Output += backgroundCwdHint(a.Command, run.Dir)
 			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
 			return out, nil
 		}

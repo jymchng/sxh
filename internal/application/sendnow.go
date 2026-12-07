@@ -399,7 +399,7 @@ func (s *Services) takeSendNowCut(turnID string) bool {
 // foreground subagent a background one (agent.background).
 func (s *Services) moveHolder(ctx context.Context, sessionID, callID string) bool {
 	if m := ProcsOf(s); m != nil {
-		_, err := m.Background(ctx, sessionID, callID)
+		_, err := m.BackgroundVia(ctx, sessionID, callID, procs.ViaSendNow)
 		if err == nil {
 			return true
 		}

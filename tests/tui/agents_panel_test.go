@@ -118,8 +118,9 @@ func TestBackgroundAgentsByDefaultWaitingLine(t *testing.T) {
 
 	f.d.Release("default-agents")
 	released = true
-	// The notification turn (the script echoes it: "(fake) <notice>").
-	term.WaitFor("(fake)")
+	// The notification turn (the script echoes it: "(fake) <notice>",
+	// Claude Code's <task-notification> in its system notification frame).
+	term.WaitFor("</task-notification>")
 	term.WaitGone("Waiting for")
 	term.Checkpoint("background-default-done")
 }

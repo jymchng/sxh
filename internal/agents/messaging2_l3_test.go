@@ -221,7 +221,7 @@ func TestChildrenTarget(t *testing.T) {
 			calls(taskCall("c1", "alpha", "KID", true), taskCall("c2", "beta", "KID", true)), text("ok"),
 		}},
 		{Name: "kid", Match: "^KID$", Steps: []fake.ScriptStep{text("kid done")}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 		{Name: "all", Match: "^tell all$", Steps: []fake.ScriptStep{
 			calls(sendTool("a1", map[string]any{"to": "children", "text": "stop-now", "wake": false})), text("told"),
 		}},

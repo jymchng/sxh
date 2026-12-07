@@ -225,8 +225,9 @@ All tools act only on processes and monitors of the calling session.
 Automatic inputs are model turns submitted through the session queue
 (`EnqueueInput`): they start at once when the session is idle and are
 queued (`turn.queued`) behind a running turn. Their `Turn.source` and
-`metadata` identify them; the input text ends with
-`(This is an automatic … not a message from the user.)`.
+`metadata` identify them; the input text is Claude Code 2.1.337's
+`<task-notification>` (below), which the model receives in Claude Code's
+system notification frame.
 
 | Trigger | `source` | `metadata.trigger` | other metadata |
 |---|---|---|---|
@@ -248,11 +249,25 @@ queued (`turn.queued`) behind a running turn. Their `Turn.source` and
   never delivered, because progress noise and warnings on stderr would
   otherwise each cost a model turn; a script that wants a line delivered
   prints it to stdout.
+- **Monitor notices** (feature `task_notification_monitor`, BG-33):
+  Claude Code 2.1.337's `<task-notification>`. An event is
+  `<task-id>mon_…</task-id>`, `<summary>Monitor event: "<description>"</summary>`
+  and `<event>` holding the batch's lines (XML-escaped). The end of the
+  watched command adds `tool-use-id` (the `monitor` call), `output-file`
+  (the process log) and `status`, with the summary `Monitor "<d>" stream
+  ended`, `Monitor "<d>" ended without producing output (exit 0)` (no
+  stdout at all) or `Monitor "<d>" script failed (exit N)` (status
+  `failed`); lines not delivered yet go in its `<event>`, and a source
+  without a command adds what ended it (`[WebSocket closed: 1000]`).
 - **End states**: `stream_ended` (exit 0) and `script_failed` (non-zero
-  exit or signal; the input names the exit code and points at the log)
-  and `expired` (`Monitor expired after <t> with N events delivered. …
-  Re-arm it if you still need the watch.`) are delivered with any
-  pending lines and start a turn. `stopped` (user or agent) starts no
+  exit or signal) are delivered with any pending lines and start a turn.
+  `expired` delivers the pending lines as an event, then one event whose
+  text is `[Monitor expired after <t> with N events delivered. Re-arm it
+  if you still need the watch.]` (`… with no events delivered. Re-arm it
+  if you still need the watch — and widen the filter if silence was
+  unexpected.]`, with `Its command wrote to stderr, which isn't delivered
+  as events and may mean it failed: see `<log>`. ` before `Re-arm` when
+  its command wrote only to stderr). `stopped` (user or agent) starts no
   turn. `failed` means the session could not take the input (archived or
   paused).
 - **Process exit trigger**: when a process with `notify_on_exit` (every
@@ -322,13 +337,24 @@ Some facts must reach the agent but must not cost a model turn. They are
 stored durably (table `agent_notices`) and delivered as **additional
 context** of the session's **next user-initiated turn** (`source:
 "user"`), each exactly once: one `context` conversation item
-(`{text, source: "turn_start_hook"}`) whose text starts with
-`[sxh notices held since your last turn]`, followed by the notices
-separated by blank lines. Turns of other sources (monitor, schedule,
+(`{text, source: "turn_start_hook"}`). A held `<task-notification>` (a
+task the user stopped, or an automatic input the session could not take)
+is Claude Code's queued notification delivered with the user's message:
+each goes in Claude Code 2.1.337's in-human-turn frame (feature
+`task_notification_human_turn`, BG-35:
+`<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an
+automated background-task event, NOT a message from the user. It is
+delivered in the same turn as a genuine message from the user — that
+message IS real user input; respond to it as you normally would.\n…`).
+sxh's own notices follow under `[sxh notices held since your last
+turn]`, separated by blank lines. Turns of other sources (monitor, schedule,
 system) never take them.
 
 - a user stopped an agent-started process (`process.stop`) or any
-  monitor (`monitor.stop`);
+  monitor (`monitor.stop`): Claude Code's notice of a stopped task,
+  `<task-notification>` with `task-id`, `tool-use-id` (the model's call,
+  for a process), `output-file`, `<status>killed</status>` and
+  `<summary>Task "<description>" was stopped by the user</summary>`;
 - idle reaping stopped a process (kind `reaped`, below);
 - graceful daemon shutdown stopped agent-started processes and active
   monitors;

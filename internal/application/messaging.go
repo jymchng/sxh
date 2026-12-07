@@ -689,6 +689,9 @@ func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromI
 	}
 	if fromID != "" {
 		meta["from_session_id"] = fromID
+		if cc, ok := tools.CallFrom(ctx); ok && cc.CallID != "" && cc.SessionID == fromID {
+			meta[MetaFromCallID] = cc.CallID
+		}
 	}
 	tr, err := m.s.EnqueueInput(ctx, toID, messaging.WakeInput, SourceMessage, meta)
 	if err != nil {

@@ -3,6 +3,7 @@ package procs
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func intp(v int) *int { return &v }
@@ -98,5 +99,50 @@ func TestCutSummary(t *testing.T) {
 	}
 	if short := strings.Repeat("x", 1000); cutSummary(short) != short {
 		t.Fatal("1000 characters are kept whole")
+	}
+}
+
+// A monitor's notices as Claude Code 2.1.337 queues them (BG-33): the
+// event, the end of its command (Uhn), the expiry (Qci) and the user's
+// stop (pno).
+func TestMonitorNotificationsAreClaudeCodeXML(t *testing.T) {
+	ev := MonitorEventNotification("mon_1", "tick & tock", "a<1>\nb").XML()
+	if want := "<task-notification>\n<task-id>mon_1</task-id>\n<summary>Monitor event: \"tick &amp; tock\"</summary>\n<event>a&lt;1&gt;\nb</event>\n</task-notification>"; ev != want {
+		t.Fatalf("event:\n%s\nwant:\n%s", ev, want)
+	}
+	three, zero := 3, 0
+	for _, c := range []struct {
+		status string
+		code   *int
+		out    bool
+		want   string
+	}{
+		{TaskFailed, &three, true, `Monitor "w" script failed (exit 3)`},
+		{TaskKilled, nil, true, `Monitor "w" stopped`},
+		{TaskCompleted, &zero, false, `Monitor "w" ended without producing output (exit 0)`},
+		{TaskCompleted, &zero, true, `Monitor "w" stream ended`},
+		{TaskCompleted, nil, false, `Monitor "w" stream ended`},
+	} {
+		if got := monitorSummary("w", c.status, c.code, c.out); got != c.want {
+			t.Errorf("monitorSummary(%s) = %q, want %q", c.status, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		events int
+		stderr string
+		want   string
+	}{
+		{0, "", "[Monitor expired after 5m with no events delivered. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]"},
+		{0, "/tmp/x.log", "[Monitor expired after 5m with no events delivered. Its command wrote to stderr, which isn't delivered as events and may mean it failed: see `/tmp/x.log`. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]"},
+		{1, "", "[Monitor expired after 5m with 1 event delivered. Re-arm it if you still need the watch.]"},
+		{4, "", "[Monitor expired after 5m with 4 events delivered. Re-arm it if you still need the watch.]"},
+	} {
+		if got := MonitorExpiredText(5*time.Minute, c.events, c.stderr); got != c.want {
+			t.Errorf("MonitorExpiredText(%d, %q) =\n%s\nwant\n%s", c.events, c.stderr, got, c.want)
+		}
+	}
+	stop := userStopNotification("prc_1", "call_1", "/tmp/p.log", "make slow").XML()
+	if want := "<task-notification>\n<task-id>prc_1</task-id>\n<tool-use-id>call_1</tool-use-id>\n<output-file>/tmp/p.log</output-file>\n<status>killed</status>\n<summary>Task \"make slow\" was stopped by the user</summary>\n</task-notification>"; stop != want {
+		t.Fatalf("user stop:\n%s\nwant:\n%s", stop, want)
 	}
 }
