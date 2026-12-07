@@ -29,15 +29,7 @@ func TestAutoModeAllowedRow(t *testing.T) {
 	run("c3", "task", map[string]any{"description": "look", "prompt": "p"}, "done", allowed)
 	f.finish("T1", "COMPLETED", "")
 	o := opts()
-	// Read back from the stored conversation (no tracker, or a call that
-	// did not run live): no row, as after a resume in Claude Code.
-	if scr := screenText(m, f.s, 100, 40, o); strings.Contains(scr, AutoAllowedText) {
-		t.Fatalf("a row for a call that did not run live:\n%s", scr)
-	}
-	o.Auto = NewAutoRows()
-	for _, id := range []string{"c1", "c2", "c3"} {
-		o.Auto.Live(id)
-	}
+	o.Detailed = true
 	scr := screenText(m, f.s, 100, 40, o)
 	if n := strings.Count(scr, AutoAllowedText); n != 1 {
 		t.Fatalf("%d allowed rows, want 1:\n%s", n, scr)
@@ -48,50 +40,6 @@ func TestAutoModeAllowedRow(t *testing.T) {
 	raw := strings.Join(m.View(f.s, 100, 40, o), "\n")
 	if !strings.Contains(raw, o.Theme.Render(theme.Subtle, AutoAllowedText)) {
 		t.Fatalf("the row is not dim:\n%q", raw)
-	}
-	// It stays while the view stays, and is gone once the transcript is
-	// drawn again (ctrl+o and back), as in Claude Code.
-	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, AutoAllowedText) {
-		t.Fatalf("the row left the live view:\n%s", scr)
-	}
-	o.Auto.SetView(true)
-	o.Detailed = true
-	if scr := screenText(m, f.s, 100, 40, o); strings.Contains(scr, AutoAllowedText) {
-		t.Fatalf("the row survived a redraw:\n%s", scr)
-	}
-}
-
-// PERM-28: a classifier-allowed command folded into a collapsed group has
-// not been drawn; its row shows when ctrl+o first expands it
-// (captures/permission-modes/claude-code/auto-allowed-ctrl-o), and not
-// after that view closes.
-func TestAutoModeAllowedRowInGroup(t *testing.T) {
-	m := New()
-	f := newFx(t).withModel(m)
-	f.at = t0.Add(-time.Minute)
-	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "python3 -c 'print(42)'"})
-	f.toolStarted("T1", "c1", "execute_shell")
-	f.resultWith("T1", "c1", "42", false, map[string]any{"auto_mode": map[string]any{"decision": "allowed"}})
-	f.toolEnded("T1", "c1", "execute_shell", false)
-	f.finish("T1", "COMPLETED", "")
-	o := opts()
-	o.Auto = NewAutoRows()
-	o.Auto.Live("c1")
-	if scr := screenText(m, f.s, 100, 40, o); strings.Contains(scr, AutoAllowedText) || !strings.Contains(scr, "Ran 1 shell command") {
-		t.Fatalf("collapsed group:\n%s", scr)
-	}
-	o.Auto.SetView(true)
-	o.Detailed = true
-	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, "  ⎿  42\n  ⎿  Allowed by auto mode\n") {
-		t.Fatalf("expanded:\n%s", scr)
-	}
-	o.Auto.SetView(false)
-	o.Detailed = false
-	o.Auto.SetView(true)
-	o.Detailed = true
-	if scr := screenText(m, f.s, 100, 40, o); strings.Contains(scr, AutoAllowedText) {
-		t.Fatalf("the row came back:\n%s", scr)
 	}
 }
 

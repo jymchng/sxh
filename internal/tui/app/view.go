@@ -41,9 +41,7 @@ func (m *Model) View() tea.View {
 func (m *Model) title() string { return m.windowTitle() }
 
 func (m *Model) trOptions() transcript.Options {
-	m.autoRows.SetView(m.verbose)
 	return transcript.Options{
-		Auto:  m.autoRows,
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,

@@ -238,10 +238,6 @@ func autoSubject(q Query) string {
 // (tools.AutoDenialMessage).
 func AutoDenialMessage(tool, reason string) string { return tools.AutoDenialMessage(tool, reason) }
 
-// SubagentTool is the tool that starts a subagent. In auto mode the
-// classifier reviews its calls, as Claude Code's reviews Agent calls.
-const SubagentTool = "task"
-
 // interpreters are the commands whose wildcard allow rules auto mode
 // ignores: such a rule would let arbitrary code past the classifier
 // (Claude Code's list of classifier-bypassing Bash allow rules).
@@ -293,20 +289,13 @@ func BypassesClassifier(r PolicyRule) bool {
 // rules that would answer for the classifier (every shell allow rule
 // with ClassifyAllShell).
 func withoutClassifierBypass(rs RuleSet, q Query) RuleSet {
-	shell, agent := isShellTool(q.Effects), q.Tool == SubagentTool
-	if !shell && !agent {
+	if !isShellTool(q.Effects) {
 		return rs
 	}
 	keep := func(in []PolicyRule) []PolicyRule {
 		out := make([]PolicyRule, 0, len(in))
 		for _, r := range in {
-			if shell && r.Effect == Allow && (q.ClassifyAllShell || BypassesClassifier(r)) {
-				continue
-			}
-			// A rule on the whole subagent tool would let any
-			// delegation past the review (Claude Code ignores a bare
-			// Agent allow rule in auto mode).
-			if agent && r.Effect == Allow && r.Match == "" && strings.Trim(r.ResourcePattern, "* ") == "" {
+			if r.Effect == Allow && (q.ClassifyAllShell || BypassesClassifier(r)) {
 				continue
 			}
 			out = append(out, r)
