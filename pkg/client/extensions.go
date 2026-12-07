@@ -131,6 +131,7 @@ type SkillInfo struct {
 	ModelInvocable  bool     `json:"model_invocable"`
 	UserInvocable   bool     `json:"user_invocable"`
 	EstimatedTokens int      `json:"estimated_tokens"`
+	Override        string   `json:"override,omitempty"`
 }
 
 // SkillList is the result of skills.list.

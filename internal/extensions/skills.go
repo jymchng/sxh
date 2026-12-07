@@ -2,10 +2,12 @@ package extensions
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Skill is a SKILL.md package: a name and description the model always
@@ -35,11 +37,17 @@ type Skill struct {
 	// UserInvocable is false when the skill must not appear as a slash
 	// command.
 	UserInvocable bool
-	Source        string
-	Scope         Scope
-	Path          string // the SKILL.md file
-	Dir           string // the skill directory (scripts and references live here)
-	Body          string
+	// ListNameOnly lists the skill without its description (setting
+	// skillOverrides "name-only").
+	ListNameOnly bool
+	// Override is the skillOverrides value applied to the skill ("" when
+	// none).
+	Override string
+	Source   string
+	Scope    Scope
+	Path     string // the SKILL.md file
+	Dir      string // the skill directory (scripts and references live here)
+	Body     string
 }
 
 // EstimatedTokens approximates the context cost of loading the body
@@ -193,39 +201,164 @@ func (s Skill) MatchesPath(rel string, match func(pattern, name string) bool) bo
 	return false
 }
 
-// SkillIndex renders the system-prompt section listing the skills the
-// model may load ("" when there are none). maxBytes bounds the section;
-// entries that do not fit are counted in a trailing line.
-func SkillIndex(skills []Skill, maxBytes int) string {
-	var b strings.Builder
-	n, omitted := 0, 0
+// Skill listing limits of Claude Code 2.1.337.
+const (
+	// DefaultSkillListingMaxDescChars caps one skill's description in the
+	// listing (setting skillListingMaxDescChars).
+	DefaultSkillListingMaxDescChars = 1536
+	// DefaultSkillListingBudgetFraction is the share of the context
+	// window, in characters, the listing may take (setting
+	// skillListingBudgetFraction).
+	DefaultSkillListingBudgetFraction = 0.01
+	// SkillListingCharsPerToken converts the window from tokens to
+	// characters, as Claude Code does.
+	SkillListingCharsPerToken = 4
+	// DefaultSkillListingWindow is the window assumed when the model's is
+	// unknown (tokens).
+	DefaultSkillListingWindow = 200000
+)
+
+// Skill overrides (setting skillOverrides), by skill name.
+const (
+	OverrideOn                = "on"
+	OverrideNameOnly          = "name-only"
+	OverrideUserInvocableOnly = "user-invocable-only"
+	OverrideOff               = "off"
+)
+
+// ApplyOverride applies a skillOverrides value to a skill: "name-only"
+// lists it without its description, "user-invocable-only" hides it
+// from the model (it stays /name), "off" hides it from both. Other
+// values ("on", "") leave it as it is.
+func (s *Skill) ApplyOverride(v string) {
+	switch v {
+	case OverrideNameOnly:
+		s.ListNameOnly = true
+	case OverrideUserInvocableOnly:
+		s.DisableModelInvocation = true
+	case OverrideOff:
+		s.DisableModelInvocation = true
+		s.UserInvocable = false
+	default:
+		return
+	}
+	s.Override = v
+}
+
+// SkillListingBudget is the listing's budget in characters: the context
+// window (tokens; <= 0 means DefaultSkillListingWindow) times
+// SkillListingCharsPerToken times fraction (<= 0 means
+// DefaultSkillListingBudgetFraction), at least 1.
+func SkillListingBudget(windowTokens int64, fraction float64) int {
+	if windowTokens <= 0 {
+		windowTokens = DefaultSkillListingWindow
+	}
+	if fraction <= 0 {
+		fraction = DefaultSkillListingBudgetFraction
+	}
+	b := int(math.Floor(float64(windowTokens) * SkillListingCharsPerToken * fraction))
+	return max(1, b)
+}
+
+// ListingOptions bound the skill listing.
+type ListingOptions struct {
+	// MaxDescChars caps each description (<= 0 means
+	// DefaultSkillListingMaxDescChars); a longer one is cut to
+	// MaxDescChars-1 characters and "…".
+	MaxDescChars int
+	// Budget is the listing's size in characters (<= 0: no budget).
+	Budget int
+}
+
+// SkillListing renders the skill lines of the listing as Claude Code
+// 2.1.337 does: "- <name>: <description>" per skill the model may load
+// ("- <name>" for a name-only override), joined by newlines. When the
+// lines exceed the budget no skill is dropped: descriptions are kept
+// whole, in listing order, while they fit, and the remaining skills are
+// listed by name only. over reports that the budget was exceeded.
+func SkillListing(skills []Skill, o ListingOptions) (listing string, over bool) {
+	maxDesc := o.MaxDescChars
+	if maxDesc <= 0 {
+		maxDesc = DefaultSkillListingMaxDescChars
+	}
+	type entry struct {
+		nameOnly, full string
+		fixed          bool
+	}
+	var entries []entry
+	total := 0
 	for _, s := range skills {
 		if s.DisableModelInvocation {
 			continue
 		}
-		desc := s.Description
-		if s.WhenToUse != "" {
-			desc += " " + s.WhenToUse
+		head := "- " + s.Name
+		e := entry{nameOnly: head, full: head, fixed: s.ListNameOnly}
+		if !s.ListNameOnly {
+			e.full = head + ": " + listingDescription(s, maxDesc)
 		}
-		desc = strings.Join(strings.Fields(desc), " ")
-		if len(desc) > 500 {
-			desc = desc[:500] + "…"
+		entries = append(entries, e)
+		total += utf8.RuneCountInString(e.full)
+	}
+	if len(entries) == 0 {
+		return "", false
+	}
+	total += len(entries) - 1
+	lines := make([]string, len(entries))
+	if o.Budget <= 0 || total <= o.Budget {
+		for i, e := range entries {
+			lines[i] = e.full
 		}
-		line := fmt.Sprintf("- %s: %s\n", s.Name, desc)
-		if maxBytes > 0 && b.Len()+len(line) > maxBytes {
-			omitted++
+		return strings.Join(lines, "\n"), false
+	}
+	// Over budget: every skill keeps its name; descriptions are added in
+	// order while they fit in what is left.
+	used := len(entries) - 1
+	for _, e := range entries {
+		if e.fixed {
+			used += utf8.RuneCountInString(e.full)
+		} else {
+			used += utf8.RuneCountInString(e.nameOnly)
+		}
+	}
+	left := o.Budget - used
+	for i, e := range entries {
+		lines[i] = e.nameOnly
+		if e.fixed {
+			lines[i] = e.full
 			continue
 		}
-		b.WriteString(line)
-		n++
+		if cost := utf8.RuneCountInString(e.full) - utf8.RuneCountInString(e.nameOnly); cost <= left {
+			lines[i] = e.full
+			left -= cost
+		}
 	}
-	if n == 0 && omitted == 0 {
+	return strings.Join(lines, "\n"), true
+}
+
+// listingDescription is a skill's listing text: its description, " - "
+// and its when_to_use when it has one, on one line, cut to maxDesc
+// characters.
+func listingDescription(s Skill, maxDesc int) string {
+	desc := s.Description
+	if s.WhenToUse != "" {
+		desc += " - " + s.WhenToUse
+	}
+	desc = strings.Join(strings.Fields(desc), " ")
+	if r := []rune(desc); len(r) > maxDesc {
+		desc = string(r[:maxDesc-1]) + "…"
+	}
+	return desc
+}
+
+// SkillIndexHead opens the system-prompt section of the skill listing.
+const SkillIndexHead = "# Skills\n\nSkills are packaged instructions for specific kinds of task. When a task matches a skill below, call the `skill` tool with its name BEFORE doing the task; the tool returns the skill's instructions and its directory. Do not guess a skill's content.\n\n"
+
+// SkillIndex renders the system-prompt section listing the skills the
+// model may load ("" when there are none); see SkillListing.
+func SkillIndex(skills []Skill, o ListingOptions) string {
+	listing, _ := SkillListing(skills, o)
+	if listing == "" {
 		return ""
 	}
-	head := "# Skills\n\nSkills are packaged instructions for specific kinds of task. When a task matches a skill below, call the `skill` tool with its name BEFORE doing the task; the tool returns the skill's instructions and its directory. Do not guess a skill's content.\n\n"
-	tail := ""
-	if omitted > 0 {
-		tail = fmt.Sprintf("(%d more skills omitted from this list for size)\n", omitted)
-	}
-	return head + b.String() + tail
+	return SkillIndexHead + listing + "\n"
 }

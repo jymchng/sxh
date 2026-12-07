@@ -271,6 +271,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if inCall && l.sessionID != "" {
 		run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
 	}
+	run = l.snap.shellFor(run)
 	var prompt string
 	var err error
 	if isCommand {
@@ -340,7 +341,7 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		return dto.SkillRun{}, invalid("skill %q does not have context: fork; render it with commands.render and submit the prompt", name)
 	}
 	out := dto.SkillRun{Name: sk.Name, Agent: sk.Agent}
-	prompt, err := extensions.SkillPromptWith(sk, arguments, m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan))
+	prompt, err := extensions.SkillPromptWith(sk, arguments, snap.shellFor(m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan)))
 	if err != nil {
 		if ctx.Err() != nil {
 			return dto.SkillRun{}, ctx.Err()
