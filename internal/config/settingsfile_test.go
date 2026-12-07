@@ -344,3 +344,32 @@ func TestSandboxSettingsTakeClaudeCodeKeys(t *testing.T) {
 		t.Fatalf("stored keys = %v", SandboxStoredKeys())
 	}
 }
+
+// TestTopLevelAPIKeyHelper (CONF-25): Claude Code's apiKeyHelper key
+// serves the default provider that names no helper, and alone selects
+// the Anthropic API.
+func TestTopLevelAPIKeyHelper(t *testing.T) {
+	isolate(t)
+	dir := t.TempDir()
+	write := func(doc string) string {
+		p := filepath.Join(dir, "s.json")
+		writeFile(t, p, doc)
+		return p
+	}
+	cfg, err := LoadRuntime(write(`{"apiKeyHelper": "print-key", "model": "b/",
+	  "providers": {"a": {"type": "openai", "apiKeyHelper": "own", "models": ["m"]},
+	                "b": {"type": "openai", "apiKeyEnv": "B_KEY", "models": ["n"]}}}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b := cfg.Providers.Registry["a"], cfg.Providers.Registry["b"]; a.APIKeyHelper != "own" || b.APIKeyHelper != "print-key" {
+		t.Fatalf("helpers: a=%q b=%q", a.APIKeyHelper, b.APIKeyHelper)
+	}
+	cfg, err = LoadRuntime(write(`{"apiKeyHelper": "print-key"}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pc := cfg.Providers.Registry[cfg.Providers.Default]; pc.Type != "anthropic" || pc.APIKeyHelper != "print-key" || pc.APIKeyEnv != "" {
+		t.Fatalf("helper alone: default %q = %+v", cfg.Providers.Default, pc)
+	}
+}

@@ -256,11 +256,30 @@ it.
 
 `apiKeyHelper` is Claude Code's setting of that name, per provider: a
 command run with `/bin/sh -c` that prints the key on its standard
-output (one line). sxh runs it when the provider is first used, keeps
-the key in memory for `apiKeyHelperTtl`, and runs it again when the
-endpoint answers 401. The command has 30 seconds; when it fails the
-request fails with the first line of its standard error. The key is
-never written to disk or to the log.
+output (only the key). It behaves as Claude Code's:
+
+- It runs when the provider is first used. The key is kept in memory
+  for `apiKeyHelperTtl`; without that key, for the milliseconds of
+  `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` (`SXH_API_KEY_HELPER_TTL_MS`);
+  without either, 5 minutes.
+- After that time the kept key is still used while the command runs
+  once in the background to replace it; when that run fails the kept
+  key stays for another period.
+- When the endpoint answers 401 the command runs at once and the
+  request is sent again with the new key.
+- A run may take 10 minutes. A failure fails the request with
+  `apiKeyHelper failed: ` and `exited <code>: <standard error>`,
+  `timed out`, `did not return a value` or `returned output that cannot
+  be used as an API key: ...`.
+- A key in the provider's `apiKeyEnv` variable wins over the helper, as
+  `ANTHROPIC_API_KEY` wins over `apiKeyHelper` in Claude Code.
+- The key is never written to disk or to the log.
+
+The top-level `apiKeyHelper` key of a settings file (where Claude Code
+has it) is the helper of the default provider when that provider names
+none; with no provider configured and no key in the environment it
+selects the Anthropic API. The daemon reads it from the user, daemon
+flag and managed settings.
 
 ```json
 "vault": { "type": "openai", "baseUrl": "https://llm.example.com/v1",
