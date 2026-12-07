@@ -207,6 +207,10 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   `Edit`), `default` (or `""`) every tool and `none` no built-in tool; MCP
   tools (`mcp__…`) are not built-in and stay. `disallowed_tools` removes
   the tools it names. Both are at most 8 KiB, on one line.
+  The keys of Claude Code's other launch options (`betas`,
+  `json_schema`, `agents`, `plugin_dirs`, `mcp_channels`, `brief`, …),
+  their features and the method `hooks.run_setup` are in
+  [protocol/launch-flags.md](protocol/launch-flags.md).
 - `session.archive {session_id, reason?}` → `Session` — `reason` (feature
   `session_archive_reason`, EXT-01) is Claude Code's SessionEnd reason:
   `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (default);
