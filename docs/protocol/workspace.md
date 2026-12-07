@@ -31,6 +31,7 @@ Conventions used below:
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
 | `shell_async` | `session.shell {async}`: the call returns once the command runs (a shell job); table `shell_jobs`; `session.overview` reports it (features `overview_shell`, `overview_stopped`, `agents.md` §3.5) |
+| `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
@@ -44,7 +45,8 @@ Conventions used below:
 |---|---|---|
 | `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
 | `session.todos`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
-| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.record_local_command` | — | controller (`session_id`) |
+| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_input`, `session.record_local_command` | — | controller (`session_id`) |
+| `session.shell_output` | — | — (read) |
 | `session.create_worktree` | controller | — (like `session.create`) |
 | `session.configure` key `output_style` | — | controller (core rule) |
 
@@ -366,6 +368,7 @@ user-initiated, the permission rules apply to tool calls of the model only.
 | `idempotency_key` | string | a repeated call with the same key returns the first result and does not run the command again |
 | `respond` | bool | feature `shell_respond`: once the command is recorded, start the model turn that answers it (below) |
 | `async` | bool | feature `shell_async`: return as soon as the command runs (below, "Shell jobs") |
+| `job` | bool | feature `shell_terminal`, with `async` only: the session was created for this command (a hub's `!` job). It sets the session metadata key `shell_job`, which `session.update` keeps; `session.overview` reports `shell_job: true` |
 
 The command inherits the daemon's environment. The call returns when the
 command has ended, or has been moved to the background (feature
@@ -534,6 +537,77 @@ table `shell_jobs` (one row per session: `shell_id`, `command`, `state`
 non-empty output line is kept in memory and read from there. A command
 that was running when the daemon stopped is `stopped` after the restart.
 Archiving or terminating the session stops its running command.
+
+### The terminal of a shell job: `session.shell_output`, `session.shell_input`
+
+Feature `shell_terminal` (HUB-30). Claude Code's agents view runs a `!`
+job on a pseudo terminal: Enter on its row opens the raw output, what is
+typed there goes to the job, Ctrl+C interrupts it, and a reply from the
+peek is written to it. With the feature an async command runs the same
+way:
+
+- The command runs on a pseudo terminal in its own session (process
+  group): a program sees a terminal (`test -t 1`), stdout and stderr are
+  one stream, the size is 200x50 until a client sets it. If no pseudo
+  terminal can be opened the command runs on pipes as before and has no
+  terminal (`session.shell_input` then answers a conflict).
+- The recorded `user_shell` item, `process.output` and the overview's
+  `last_line` carry plain lines (`\r\n` is `\n`).
+- A command ended by SIGINT or SIGQUIT from its terminal (Ctrl+C,
+  Ctrl+\ typed into it) is `stopped`, as one stopped by
+  `session.shell_cancel`: no `user_shell` item, `process.output {ended,
+  interrupted}`.
+- The raw output is kept in memory: the last 256 KiB while the command
+  runs and for five minutes after it ended (Claude Code's ring and its
+  retention). The output of a stopped job is dropped at once. It does not
+  survive a daemon restart.
+
+`session.shell_output {session_id, shell_id?, offset?, wait_ms?}` reads
+the raw terminal output (escape sequences included) of the session's
+latest async command from byte `offset` (default 0). `shell_id`, when
+given, must be that command's.
+
+```json
+{ "shell_id": "shl_…", "state": "running|done|failed|stopped",
+  "exit_code": 0, "signal": "",
+  "data": "<base64>", "offset": 0, "next_offset": 1234 }
+```
+
+- `data` is everything from `offset` on; `next_offset` is the offset to
+  ask for next. When `offset` is older than the kept output, `offset` in
+  the answer is the first kept byte: the reader starts its screen again
+  from `data`.
+- `wait_ms` (at most 10,000): when nothing follows `offset` and the
+  command runs, the call waits that long for output or for the end, then
+  answers (possibly with empty `data`). Without it the call answers at
+  once. A client follows a job by calling again with `next_offset`.
+- `state` other than `running` means no more output will come;
+  `exit_code` and `signal` are then set.
+- Errors: not found (`-32001`) when the session has no kept output (it
+  never ran an async command, the job was stopped, it ended more than
+  five minutes ago, or the daemon restarted): Claude Code's "Output no
+  longer available — this shell command has exited".
+- No attachment is needed (a read, as `session.overview`).
+
+`session.shell_input {session_id, shell_id?, input?, cols?, rows?}`
+(controller) writes `input` to the terminal of the session's running job
+as typed: a reply ends with `"\r"`, `"\u0003"` interrupts the job as
+Ctrl+C does. `cols` and `rows` (1 to 1000, both), when given, size the
+terminal first (the job gets SIGWINCH). At least one of `input` and
+`cols`/`rows` is required; `input` is at most 64 KiB. Returns `{ok:
+true}`.
+
+- Conflict (`-32002`): the session has no job running on a terminal (it
+  ended and its output is still kept, or the session never ran one).
+  Claude Code answers such a reply "That session isn't running — restart
+  it first".
+- Not found (`-32001`): a shell job session (`job`) whose output is no
+  longer kept (stopped, or ended more than five minutes ago): Claude
+  Code's "Output no longer available — this shell command has exited".
+
+SDK: `Client.SessionShellOutput`, `Client.SessionShellInput`,
+`ShellOptions.Job`. Tests: `internal/server/shell_terminal_l3_test.go`,
+`internal/execution/pty_test.go`.
 
 ### `session.shell_background`
 
