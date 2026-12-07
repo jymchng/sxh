@@ -1,0 +1,41 @@
+{
+ "source": "Claude Code 2.1.337 request 122 (interactive session, capture proxy, model gpt-6-luna)",
+ "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,dangerous-tool-use-2026-09-03",
+ "fields": [
+  "model",
+  "messages",
+  "system",
+  "tools",
+  "metadata",
+  "max_tokens",
+  "output_config",
+  "stream"
+ ],
+ "model": "gpt-6-luna",
+ "max_tokens": 32000,
+ "output_config": {
+  "effort": "high"
+ },
+ "system": [
+  {
+   "type": "text",
+   "text": "x-anthropic-billing-header: cc_version=2.1.337.982; cc_entrypoint=cli;"
+  },
+  {
+   "type": "text",
+   "text": "You are Claude Code, Anthropic's official CLI for Claude."
+  }
+ ],
+ "tools": [],
+ "messages": [
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "\nWeb page content:\n---\nExample Domain\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\n---\n\nWhat is the page title? Return only the title.\n\nProvide a concise response based only on the content above. In your response:\n - Enforce a strict 125-character maximum for quotes from any source document. Open Source Software is ok as long as we respect the license.\n - Use quotation marks for exact language from articles; any language outside of the quotation should never be word-for-word the same.\n - You are not a lawyer and never comment on the legality of your own prompts and responses.\n - Never produce or reproduce exact song lyrics.\n"
+    }
+   ]
+  }
+ ]
+}
