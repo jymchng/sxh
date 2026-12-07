@@ -96,8 +96,8 @@ func (m *workspaceModule) Init(s *Services) error {
 		// the output style.
 		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
-		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, s.editDiffAfter},
+		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,
 			ItemLocalCommand:       mapLocalCommand,

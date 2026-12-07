@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -354,5 +355,59 @@ func TestSettingsWorktreeBgIsolation(t *testing.T) {
 	write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {
 		t.Fatal("bgIsolation none: write refused")
+	}
+}
+
+// bashEditDiffEnabled: a shell command's working-tree changes are
+// recorded on its tool_result item; a project true alone does not turn
+// the diff on in the default mode.
+func TestSettingsBashEditDiff(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	t.Setenv("CLAUDE_CODE_BASH_EDIT_DIFF", "")
+	os.Unsetenv("CLAUDE_CODE_BASH_EDIT_DIFF")
+	h := startKeys(t, "")
+	gitInit(t, h.ws, "a.txt")
+	run := func(flag map[string]any, cmd string) map[string]any {
+		sid := h.session(flag)
+		args, _ := json.Marshal(map[string]string{"command": cmd})
+		h.turn(sid, "go", fake.ToolCallStep{CallID: "s1", Tool: "execute_shell", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+		list, err := h.d.App.ConversationList(context.Background(), sid, 0, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range list {
+			if it.Type == conversation.ToolResult {
+				var c map[string]any
+				_ = json.Unmarshal(it.Content, &c)
+				return c
+			}
+		}
+		t.Fatal("no tool result")
+		return nil
+	}
+	allow := map[string]any{"allow": []any{"Bash"}}
+	c := run(map[string]any{"permissions": allow, "bashEditDiffEnabled": true}, "printf 'one\\ntwo\\n' > a.txt && echo new > b.txt")
+	d, ok := c["bashEditDiff"].(map[string]any)
+	if !ok {
+		t.Fatalf("no bashEditDiff: %v", c)
+	}
+	changed := fmt.Sprint(d["changedFiles"])
+	if !strings.Contains(changed, "a.txt") || !strings.Contains(changed, "b.txt") || !strings.Contains(fmt.Sprint(d["createdFiles"]), "b.txt") {
+		t.Fatalf("diff: %v", d)
+	}
+	if files, _ := d["files"].([]any); len(files) != 2 {
+		t.Fatalf("files: %v", d["files"])
+	}
+	if err := os.MkdirAll(filepath.Join(h.ws, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.ws, ".claude", "settings.json"), []byte(`{"bashEditDiffEnabled": true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c = run(map[string]any{"permissions": allow}, "echo again >> a.txt")
+	if _, ok := c["bashEditDiff"]; ok {
+		t.Fatal("a project true turned the diff on in the default mode")
 	}
 }
