@@ -61,8 +61,10 @@ func TestE1MonitorBatchesMatchingLinesIntoTurns(t *testing.T) {
 	e.waitIdle()
 	var inputs []string
 	for _, tr := range e.turnsFrom("monitor") {
-		if tr.Status != turn.Completed {
-			t.Fatalf("monitor turn %s is %s", tr.ID, tr.Status)
+		// A monitor notice queued behind another one is taken into it
+		// (a task notification, BG-29): it ends delivered_mid_turn.
+		if tr.Status != turn.Completed && (tr.Status != turn.Cancelled || tr.Error != "delivered_mid_turn") {
+			t.Fatalf("monitor turn %s is %s (%s)", tr.ID, tr.Status, tr.Error)
 		}
 		inputs = append(inputs, tr.Input)
 	}
