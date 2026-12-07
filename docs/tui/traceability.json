@@ -3438,12 +3438,12 @@
   "CONF-70": {
     "impl": "internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md",
     "status": "done",
-    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload"
+    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors"
   },
   "CONF-71": {
     "impl": "internal/usage/module.go (apply), fallback_chain.go (thinkingPref); internal/providers (ThinkingDisabled, ThinkingAlways), anthropic/anthropic.go (applyEffort), openai/openai.go",
     "status": "done",
-    "tests": "internal/usage: TestAlwaysThinkingEnabled"
+    "tests": "internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch"
   },
   "CONF-72": {
     "impl": "internal/usage/picker.go, routes.go; internal/protocol/dto/models.go (ModelPicker); docs/protocol/models.md",
