@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/cli"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
@@ -41,14 +42,23 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 	if code := applySettingsFlags(ctx, link, caps, sid, o, stderr); code != 0 {
 		return code
 	}
-	if prompt := strings.TrimSpace(strings.Join(o.args, " ")); prompt != "" {
-		if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
-			fmt.Fprintln(stderr, "sxh: attach:", err)
-			return exitError
-		}
-		_, err := link.Submit(ctx, sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
-		_ = link.Detach(context.Background(), sid)
-		if err != nil {
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+		fmt.Fprintln(stderr, "sxh: attach:", err)
+		return exitError
+	}
+	defer func() { _ = link.Detach(context.Background(), sid) }()
+	// Marked as a background session: `sxh agents` lists it until
+	// `sxh rm`. Its name is the task, as in Claude Code, unless -n named it.
+	prompt := strings.TrimSpace(strings.Join(o.args, " "))
+	upd := map[string]any{"session_id": sid, "metadata": map[string]string{cli.MetaBackground: cli.BackgroundRunning}}
+	if o.name == "" && prompt != "" && !o.resume.set && !o.cont {
+		upd["name"] = firstLine(prompt)
+	}
+	if err := link.Call(ctx, "session.update", upd, nil); err != nil {
+		o.debug.logf("session", "--bg: session.update: %v", err)
+	}
+	if prompt != "" {
+		if _, err := link.Submit(ctx, sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()}); err != nil {
 			fmt.Fprintln(stderr, "sxh: submit:", err)
 			return exitError
 		}

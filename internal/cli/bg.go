@@ -24,6 +24,14 @@ import (
 // session: the id is the short id `sxh --bg` prints (the first 8 hex
 // digits of the session id), a full id, or part of the session's name.
 
+// MetaBackground is the session metadata key `sxh --bg` sets:
+// BackgroundRunning, then BackgroundStopped after `sxh stop`.
+const (
+	MetaBackground    = "background"
+	BackgroundRunning = "1"
+	BackgroundStopped = "stopped"
+)
+
 // AgentSession is one entry of `sxh agents --json`, Claude Code's
 // shape: `id` is the short id, `sessionId` the full one, `kind`
 // "interactive" while a client is attached and "background" otherwise,
@@ -74,9 +82,10 @@ func listed(ctx context.Context, c *client.Client, archived bool) ([]client.Over
 	return out, nil
 }
 
-// AgentsJSON prints `sxh agents --json`: the active sessions as a JSON
-// array (every session that is not archived with all), optionally only
-// those started under cwd. Without a daemon the list is empty.
+// AgentsJSON prints `sxh agents --json`: the active sessions and the
+// background ones as a JSON array (with all also the stopped background
+// sessions), optionally only those started under cwd. Without a daemon
+// the list is empty.
 func AgentsJSON(w io.Writer, all bool, cwd string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -99,6 +108,17 @@ func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) 
 	if err != nil {
 		return nil, err
 	}
+	// The sessions `sxh --bg` started (metadata background "1", or
+	// "stopped" after `sxh stop`) are listed until `sxh rm`, as Claude
+	// Code's background sessions are; others while they are active.
+	bgState := map[string]string{}
+	if all, err := c.SessionList(ctx, client.SessionListOptions{}); err == nil {
+		for _, s := range all {
+			if v := s.Metadata[MetaBackground]; v != "" {
+				bgState[s.ID] = v
+			}
+		}
+	}
 	pid := daemonProcess()
 	if cwd != "" {
 		if abs, err := filepath.Abs(cwd); err == nil {
@@ -107,7 +127,11 @@ func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) 
 	}
 	out := []AgentSession{}
 	for _, e := range entries {
-		if !all && !activeEntry(e) {
+		bg := bgState[e.SessionID]
+		switch {
+		case activeEntry(e), bg == BackgroundRunning:
+		case all && bg == BackgroundStopped:
+		default:
 			continue
 		}
 		if cwd != "" && e.WorkspacePath != cwd && !strings.HasPrefix(e.WorkspacePath, strings.TrimSuffix(cwd, "/")+"/") {
@@ -120,7 +144,7 @@ func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) 
 		if e.AttachedClients > 0 {
 			s.Kind = "interactive"
 		}
-		if e.Status == "stopped" || e.SessionStatus == "COMPLETED" {
+		if e.Status == "stopped" || e.SessionStatus == "COMPLETED" || bg == BackgroundStopped {
 			s.State = "stopped"
 		}
 		out = append(out, s)
@@ -287,6 +311,12 @@ func stopCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Pars
 		if _, err := c.SessionShellCancel(ctx, e.SessionID, e.Shell.ShellID, ""); err != nil {
 			return err
 		}
+	}
+	var sess struct {
+		Metadata map[string]string `json:"metadata"`
+	}
+	if err := c.Do(ctx, "session.get", map[string]any{"session_id": e.SessionID}, &sess); err == nil && sess.Metadata[MetaBackground] == BackgroundRunning {
+		_ = c.Do(ctx, "session.update", map[string]any{"session_id": e.SessionID, "metadata": map[string]string{MetaBackground: BackgroundStopped}}, nil)
 	}
 	fmt.Fprintf(w, "stopped %s\n", runtimedir.SessionShort(e.SessionID))
 	return nil
