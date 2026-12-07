@@ -115,8 +115,8 @@ from `runtime.capabilities` (`runtime.socket`), or set `SXH_SOCKET_PATH`
 for the daemon and themselves.
 
 **The pid file sits beside the socket**: `<socket>.pid`. `sxh daemon stop`
-with the `-config`/`-socket` the daemon was started with (before or after
-`daemon stop`: `sxh --config cfg.json daemon stop`) signals that daemon,
+with the `--settings`/`--socket` the daemon was started with (before or after
+`daemon stop`: `sxh --daemon-settings s.json daemon stop`) signals that daemon,
 or asks it over the socket, and never another daemon that shares the data
 directory.
 
@@ -512,8 +512,7 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 `SXH_CONFIG_DIR` is sxh's own directory (`~/.sxh`), the counterpart of
 Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 `CLAUDE_CONFIG_DIR` never moves sxh's files, and up to version 0.1.27
-`SXH_CONFIG_DIR` was an alias that named Claude Code's directory
-(`SXH_CONFIG` names sxh's configuration file). `SXH_EXTRA_CA_CERTS` and
+`SXH_CONFIG_DIR` was an alias that named Claude Code's directory. `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
 
@@ -648,7 +647,7 @@ added for background-task parity:
 ```json
 { "sandbox": {
     "enabled": true,
-    "autoAllow": true,
+    "autoAllowBashIfSandboxed": true,
     "excludedCommands": ["docker *"],
     "network": { "allowedDomains": ["github.com", "*.npmjs.org"], "deniedDomains": [] },
     "filesystem": { "allowWrite": ["~/.cache/go-build"] }
@@ -659,6 +658,20 @@ Confines the model's `execute_shell` commands at the operating-system level
 (bubblewrap on Linux; `sandbox-exec` on macOS, untested). Off by default.
 Semantics, backends and the `sandbox.status` method:
 [protocol/sandbox.md](protocol/sandbox.md).
+
+The key names are Claude Code's. The keys of Claude Code's sandbox
+schema that sxh's sandbox has no function for yet are accepted and not
+applied, so a file written for Claude Code starts the daemon:
+`credentials`, `windows`, `ignoreViolations`,
+`enableWeakerNestedSandbox`, `allowNestedUserNamespaces`,
+`enableWeakerNetworkIsolation`, `allowAppleEvents`,
+`allowManagedExcludedCommandsOnly`, `ripgrep`, `socatPath`,
+`network.{strictAllowlist, allowManagedDomainsOnly, allowUnixSockets,
+allowAllUnixSockets, allowLocalBinding, allowMachLookup, httpProxyPort,
+socksProxyPort, tlsTerminate}`, `filesystem.{denyWrite, denyRead,
+allowRead, allowManagedReadPathsOnly, disabled}`. The sandbox is the
+daemon's: it is read from the user, daemon flag and managed settings,
+not from a project's files.
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
