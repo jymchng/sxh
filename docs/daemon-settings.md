@@ -30,6 +30,11 @@ The daemon reads the files and the environment once, at start: run
 (autostart or `sxh daemon start`) it passes the flag settings and the
 socket explicitly, so both sides agree.
 
+Versions up to 0.1.27 used `~/.config/sxh`, `~/.local/state/sxh` and
+`~/.local/share/sxh`. sxh no longer reads those directories and does not
+move them: move the files by hand, once, with the commands in
+[storage layout, section 7](cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand).
+
 `config.json`, the `--config` flag and `$SXH_CONFIG` of sxh up to 0.1.27
 are gone: see
 [Coming from config.json](configuration.md#coming-from-configjson).

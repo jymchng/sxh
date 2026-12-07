@@ -3106,15 +3106,15 @@
   },
   "STORE-02": {
     "status": "done",
-    "impl": "internal/sxhhome/history.go (EncodeHistory, DecodeHistory, ConvertHistory, PasteHash); internal/tui/composer/history.go, composer.go (display and pastes at submit)",
+    "impl": "internal/sxhhome/history.go (EncodeHistory, DecodeHistory, PasteHash); internal/tui/composer/history.go, composer.go (display and pastes at submit)",
     "tests": "internal/sxhhome: TestHistoryCodec; internal/tui/composer: TestHistoryPersistAndBrowse, TestHistoryKeepsPastesLikeClaudeCode",
     "notes": "A paste over 1024 bytes goes to paste-cache."
   },
   "STORE-03": {
     "status": "done",
-    "impl": "internal/sxhhome/migrate.go (MigrateUser, MigrateData, AutoMigrateUser, AutoMigrateData); cmd/sxh/config.go migrateHome, cmd/sxh/dispatch.go; cmd/sxh-daemon/main.go migrateDataDir; internal/memory/store.go adopt",
-    "tests": "internal/sxhhome: TestMigrateUser, TestMigrateData, TestAutoMigrateGuards, TestAutoModeRules, TestSourceBuildHoldsTheMove, TestReleaseWorkflowStampsTheBuild; cmd/sxh: TestSourceBuildNeverMovesTheFilesOfEarlierVersions; internal/memory: TestLegacyMemoryIsAdopted",
-    "notes": "docs/cc-parity/claude-storage.md §7."
+    "impl": "internal/sxhhome/home.go (the only places); no migration code; docs/cc-parity/claude-storage.md §7 (old path, new path, commands)",
+    "tests": "cmd/sxh: TestOldDirectoriesAreLeftAlone; internal/sxhhome: TestHistoryCodec (a line converted by hand is read, a line of the old shape is not)",
+    "notes": "Owner decision 2026-12-07: the new places are enforced; the files are moved by hand."
   },
   "STORE-04": {
     "status": "done",
@@ -3161,8 +3161,8 @@
   "STORE-11": {
     "status": "done",
     "impl": "internal/homestore/cleanup.go (RetentionDays, Cleanup, sweepSessions, sweepFiles), routes.go (storage.status, storage.cleanup); internal/settings/keys.go (cleanupPeriodDays applied, at least 1); feature retention; docs/protocol/storage.md",
-    "tests": "internal/homestore: TestRetentionSweep",
-    "notes": "Owner decision pending: no default (unset keeps everything); Claude Code's default is 30 days (homestore.DefaultCleanupPeriodDays)."
+    "tests": "internal/homestore: TestRetentionSweep, TestRetentionDefaultAndPause",
+    "notes": "Owner decision 2026-12-07: the default is 30 days, as Claude Code (homestore.DefaultCleanupPeriodDays)."
   },
   "STORE-12": {
     "status": "done",
@@ -3179,7 +3179,13 @@
   "STORE-14": {
     "status": "done",
     "impl": "internal/memory/store.go (ProjectDir, AgentStore); internal/application/shell.go (snapshotDir, outputDir)",
-    "tests": "internal/memory: TestStoreLayoutAndScopes, TestLegacyMemoryIsAdopted; internal/agents: TestChildrenShareInstructionsAndAgentMemoryScope; internal/server: TestShellLargeOutputIsSavedForTheModel, TestShellStatusSnapshotAndCapabilities, TestMemoryMethodsEventsTraversalAndAuthorization",
+    "tests": "internal/memory: TestStoreLayoutAndScopes; internal/agents: TestChildrenShareInstructionsAndAgentMemoryScope; internal/server: TestShellLargeOutputIsSavedForTheModel, TestShellStatusSnapshotAndCapabilities, TestMemoryMethodsEventsTraversalAndAuthorization",
     "notes": ""
+  },
+  "STORE-15": {
+    "status": "done",
+    "impl": "internal/homestore/mirror.go (ensureStatic, appendTimeline, writeScheduledTasks, writeStatsCache, writeSessionMeta, writeTeam, linkImages, writeMCPNeedsAuth), sidefiles.go (writeJobState), cleanup.go (sweepFiles); internal/server/sessionsock.go (writeRegistry); internal/extensions/module/mcp.go (MCPAuthStates); docs/protocol/storage.md",
+    "tests": "internal/homestore: TestClaudeCodeShapedFiles, TestSubagentTranscriptAndMeta, TestMergeNeedsAuth; internal/server: TestSessionSocketOpensWithFilesAndCapability",
+    "notes": "ide/, cache/model-catalog/ and usage-data/facets/ stay empty: sxh has no editor extension, no published catalog and no /insights."
   }
 }

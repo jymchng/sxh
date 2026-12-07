@@ -3,15 +3,35 @@
 ## Unreleased — one directory, `~/.sxh`, laid out as Claude Code's (STORE)
 
 ### Changed
-- sxh keeps its files in `~/.sxh` (with `~/.sxh.json` beside it), in the
-  layout of Claude Code's `~/.claude`. The configuration, state and data
-  directories of earlier versions (`~/.config/sxh`, `~/.local/state/sxh`,
-  `~/.local/share/sxh`) move there at the first start; nothing is
-  overwritten, and the old directories stay as symbolic links so old
-  paths keep working. `SXH_NO_MIGRATE=1` turns the move off. Only a
-  published build moves them on its own; a build from source stops when
-  it finds them and moves them only with `SXH_MIGRATE=1`. `sxh -h` and
-  `sxh version` move nothing. Details: `docs/cc-parity/claude-storage.md`.
+- **Files moved to `~/.sxh` in 0.1.28; move yours by hand.** sxh keeps
+  its files in `~/.sxh` (with `~/.sxh.json` beside it), in the layout of
+  Claude Code's `~/.claude`, and reads nothing else. The directories of
+  versions up to 0.1.27 (`~/.config/sxh`, `~/.local/state/sxh`,
+  `~/.local/share/sxh`) are not read and not moved: without them the new
+  version starts empty. Stop the daemon with the old version
+  (`sxh daemon stop`), install the new one, then in short:
+  ```sh
+  mkdir -p ~/.sxh
+  cp -a ~/.config/sxh/. ~/.sxh/
+  cp -a ~/.local/share/sxh/. ~/.sxh/
+  rm -rf ~/.sxh/sxh.db.lock ~/.sxh/sxh.sock ~/.sxh/sxh.pid ~/.sxh/run ~/.sxh/shell
+  cp -a ~/.local/state/sxh/tui ~/.sxh/
+  chmod 700 ~/.sxh
+  ```
+  The prompt history (another line shape), the memory directories
+  (`memory/<hash>/` became `projects/<slug>/memory/`) and git worktrees
+  need the further commands of
+  `docs/cc-parity/claude-storage.md` §7, which lists every old path
+  with its new one.
+- **Sessions without activity for 30 days are deleted.**
+  `cleanupPeriodDays` is applied and defaults to 30 days, as in Claude
+  Code; before, nothing was ever deleted. The first start of this
+  version removes every session (conversation, files, transcript) that
+  had no activity for 30 days. To keep older sessions, put a longer
+  period in `~/.sxh/settings.json` before that start, for example
+  `{"cleanupPeriodDays": 3650}`. Sessions that are working, attached,
+  scheduled, have a goal or a running background process are kept, and
+  memory is never touched.
 - `SXH_CONFIG_DIR` now names sxh's own directory. It was an alias of
   `CLAUDE_CONFIG_DIR`, which alone names Claude Code's directory now.
 - The daemon log is `~/.sxh/daemon.log` (was `sxh-daemon.log`).
@@ -28,11 +48,17 @@
 - Hooks receive `transcript_path`; a `SessionStart` hook gets
   `CLAUDE_ENV_FILE` / `SXH_ENV_FILE`, and what it exports there reaches
   the session's later shell commands.
-- Retention: with `cleanupPeriodDays` set, sessions without activity for
-  that many days are deleted with their files, once a day. Unset, nothing
-  is deleted. Methods `storage.status` and `storage.cleanup`, feature
-  `retention`.
+- Retention: sessions without activity for `cleanupPeriodDays` days (30
+  when unset) are deleted with their files, at daemon start and then
+  once a day; paused while a settings file has errors. Methods
+  `storage.status` and `storage.cleanup`, feature `retention`.
 - Deleting a session removes every file kept for it.
+- The other files Claude Code keeps, written from the database in its
+  shapes: `jobs/<short>/timeline.jsonl`, `scheduled_tasks.json`,
+  `stats-cache.json`, `usage-data/session-meta/`,
+  `teams/session-<id8>/config.json`, `image-cache/<session>/`,
+  `mcp-needs-auth-cache.json`, Claude Code's keys in
+  `sessions/<short>.json`, `cache/changelog.md`.
 - Storage for an Anthropic sign-in, billing and telemetry in Claude
   Code's shapes, unused: nothing reads it, writes it or sends it.
 

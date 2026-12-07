@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -470,12 +472,14 @@ func TestRetentionSweep(t *testing.T) {
 	e.turn(t, "old prompt")
 	old := e.status(t).Session
 
-	// Not configured: a sweep removes nothing but is recorded.
+	// Not configured: Claude Code's default of 30 days applies. A
+	// session of today stays, and the sweep is recorded.
 	var res homestore.CleanupResult
 	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
 		t.Fatal(err)
 	}
-	if res.PeriodDays != 0 || res.Sessions != 0 || !exists(old.TranscriptPath) {
+	if homestore.DefaultCleanupPeriodDays != 30 || res.PeriodDays != 30 || res.Configured || res.Paused != "" ||
+		res.Sessions != 0 || !exists(old.TranscriptPath) {
 		t.Fatalf("unconfigured sweep = %+v", res)
 	}
 	if e.m.LastCleanup().IsZero() || !exists(e.m.Layout().LastCleanup()) {
@@ -547,8 +551,102 @@ func TestRetentionSweep(t *testing.T) {
 	if err := e.c.Do(ctx(t), "storage.status", nil, &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.Retention.PeriodDays != 30 || !st.Retention.Configured || st.Retention.LastCleanup == "" {
+	if st.Retention.PeriodDays != 30 || !st.Retention.Configured || st.Retention.LastCleanup == "" ||
+		st.Retention.DefaultDays != 30 || st.Retention.Paused != "" {
 		t.Fatalf("retention = %+v", st.Retention)
+	}
+}
+
+// STORE-11: without cleanupPeriodDays the default is Claude Code's 30
+// days; a configured longer period keeps what the default would delete;
+// and the sweep is paused, and not recorded, while a settings file has
+// errors.
+func TestRetentionDefaultAndPause(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	t.Setenv("SXH_SETTINGS_USER_FILE", file)
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"old answer"}})
+	e.turn(t, "old prompt")
+	path := e.status(t).Session.TranscriptPath
+	if err := e.c.Detach(ctx(t), e.sid); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-40 * 24 * time.Hour)
+	db := e.d.App.DB().SQL()
+	for _, q := range []string{
+		`UPDATE sessions SET updated_at=? WHERE id=?`,
+		`UPDATE conversation_items SET created_at=? WHERE session_id=?`,
+		`UPDATE turns SET created_at=? WHERE session_id=?`,
+	} {
+		if _, err := db.Exec(q, past.UnixNano(), e.sid); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	sweep := func() homestore.CleanupResult {
+		t.Helper()
+		var res homestore.CleanupResult
+		if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	status := func() homestore.Retention {
+		t.Helper()
+		var st homestore.Status
+		if err := e.c.Do(ctx(t), "storage.status", nil, &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Retention
+	}
+	_ = os.Remove(e.m.Layout().LastCleanup())
+
+	// A settings file that does not parse: nothing is deleted, the
+	// sweep is not recorded, and the status says why.
+	if err := os.WriteFile(file, []byte(`{"cleanupPeriodDays": 3650,`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := sweep()
+	if res.Paused == "" || res.PeriodDays != 0 || res.Sessions != 0 || res.Files != 0 {
+		t.Fatalf("sweep with a broken settings file = %+v", res)
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), e.sid); err != nil || !exists(path) {
+		t.Fatalf("deleted while paused: %v", err)
+	}
+	if exists(e.m.Layout().LastCleanup()) {
+		t.Fatal("a paused sweep was recorded")
+	}
+	if r := status(); r.Paused == "" || r.PeriodDays != 0 || r.DefaultDays != 30 {
+		t.Fatalf("status while paused = %+v", r)
+	}
+
+	// A longer period keeps the session the default would delete.
+	if err := os.WriteFile(file, []byte(`{"cleanupPeriodDays": 3650}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = sweep()
+	if res.Paused != "" || res.PeriodDays != 3650 || !res.Configured || res.Sessions != 0 {
+		t.Fatalf("sweep with 3650 days = %+v", res)
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), e.sid); err != nil {
+		t.Fatalf("deleted with 3650 days: %v", err)
+	}
+
+	// Not set: 30 days, and the session of 40 days ago goes.
+	if err := os.WriteFile(file, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := status(); r.Paused != "" || r.PeriodDays != 30 || r.Configured {
+		t.Fatalf("status with the default = %+v", r)
+	}
+	res = sweep()
+	if res.Paused != "" || res.PeriodDays != 30 || res.Configured || res.Sessions != 1 {
+		t.Fatalf("sweep with the default = %+v", res)
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), e.sid); err == nil || exists(path) {
+		t.Fatal("the old session is still there")
+	}
+	if !exists(e.m.Layout().LastCleanup()) {
+		t.Fatal(".last-cleanup not written")
 	}
 }
 
@@ -661,4 +759,218 @@ func TestSubagentTranscriptAndMeta(t *testing.T) {
 	if matches, _ := filepath.Glob(filepath.Join(filepath.Dir(parent.TranscriptPath), child+".jsonl")); len(matches) != 0 {
 		t.Fatalf("subagent has a top-level transcript: %v", matches)
 	}
+
+	// STORE-15: the session and its subagent are a team, in Claude
+	// Code's teams/session-<id8>/config.json.
+	team := filepath.Join(e.m.Layout().Root, "teams", "session-"+strings.ReplaceAll(e.sid, "-", "")[:8], "config.json")
+	var cfg struct {
+		Name          string `json:"name"`
+		LeadAgentID   string `json:"leadAgentId"`
+		LeadSessionID string `json:"leadSessionId"`
+		CreatedAt     int64  `json:"createdAt"`
+		Members       []struct {
+			AgentID   string `json:"agentId"`
+			Name      string `json:"name"`
+			AgentType string `json:"agentType"`
+			SessionID string `json:"sessionId"`
+			CWD       string `json:"cwd"`
+			JoinedAt  int64  `json:"joinedAt"`
+			IsActive  bool   `json:"isActive"`
+		} `json:"members"`
+	}
+	eventually(t, "team config", func() bool {
+		b, err := os.ReadFile(team)
+		if err != nil || json.Unmarshal(b, &cfg) != nil {
+			return false
+		}
+		return len(cfg.Members) == 2 && !cfg.Members[1].IsActive
+	})
+	if cfg.LeadSessionID != e.sid || cfg.LeadAgentID != cfg.Members[0].AgentID || cfg.Members[0].Name != "team-lead" ||
+		cfg.Members[1].SessionID != child || cfg.Members[1].AgentType == "" || cfg.Members[1].JoinedAt == 0 || cfg.CreatedAt == 0 ||
+		!strings.HasSuffix(cfg.Members[1].AgentID, "@"+cfg.Name) {
+		t.Fatalf("team = %+v", cfg)
+	}
+}
+
+// STORE-15: what sxh keeps in its database is also written in the files
+// Claude Code keeps for it: the timeline of a job, the scheduled tasks,
+// the per-session figures, pasted images, the statistics cache, and the
+// directories Claude Code has from its first start.
+func TestClaudeCodeShapedFiles(t *testing.T) {
+	t.Setenv("SXH_SETTINGS_USER_FILE", filepath.Join(t.TempDir(), "settings.json"))
+	e := setup(t, nil)
+	root := e.m.Layout().Root
+	readJSON := func(path string, v any) bool {
+		b, err := os.ReadFile(path)
+		return err == nil && json.Unmarshal(b, v) == nil
+	}
+
+	// From the first start: ide/, cache/ with the changelog, the empty
+	// directories of features sxh does not have.
+	eventually(t, "static entries", func() bool {
+		for _, p := range []string{"ide", "cache/model-catalog", "usage-data/facets", "cache/changelog.md"} {
+			if !exists(filepath.Join(root, filepath.FromSlash(p))) {
+				return false
+			}
+		}
+		return true
+	})
+	if b, _ := os.ReadFile(filepath.Join(root, "cache", "changelog.md")); !bytes.HasPrefix(b, []byte("# Changelog")) {
+		t.Fatalf("changelog cache starts with %q", b[:min(len(b), 40)])
+	}
+	if ents, _ := os.ReadDir(filepath.Join(root, "ide")); len(ents) != 0 {
+		t.Fatalf("ide/ is not empty: %v", ents)
+	}
+
+	// A pasted image is an artifact of the session.
+	blob := []byte("\x89PNG fake image")
+	sum := sha256.Sum256(blob)
+	sha := hex.EncodeToString(sum[:])
+	artifacts := e.d.Config.Artifacts.Dir
+	if err := sxhhome.WriteFileAtomic(filepath.Join(artifacts, sha[:2], sha), blob, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := e.d.App.DB().SQL()
+	if _, err := db.Exec(`INSERT INTO artifacts (id, session_id, sha256, size, content_type, path, created_at) VALUES (?,?,?,?,?,?,?)`,
+		"art-1", e.sid, sha, len(blob), "image/png", "pasted.png", time.Now().UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"the answer"}})
+	e.turn(t, "the question")
+	st := e.status(t)
+
+	// jobs/<short>/timeline.jsonl: {at, state, detail, text}.
+	timeline := filepath.Join(filepath.Dir(st.Session.JobState), "timeline.jsonl")
+	var rows []map[string]any
+	eventually(t, "job timeline", func() bool {
+		if !exists(timeline) {
+			return false
+		}
+		rows = readRows(t, timeline)
+		return len(rows) >= 2 && rows[len(rows)-1]["state"] == "idle"
+	})
+	sawWorking := false
+	for _, r := range rows {
+		if len(r) != 4 || r["at"] == "" || r["detail"] == nil || r["text"] == nil {
+			t.Fatalf("timeline row = %v", r)
+		}
+		if _, err := time.Parse(time.RFC3339, r["at"].(string)); err != nil {
+			t.Fatalf("timeline time: %v", err)
+		}
+		sawWorking = sawWorking || r["state"] == "working"
+	}
+	if !sawWorking || rows[len(rows)-1]["text"] != "the answer" {
+		t.Fatalf("timeline = %v", rows)
+	}
+
+	// usage-data/session-meta/<session>.json.
+	var meta map[string]any
+	eventually(t, "session meta", func() bool {
+		return readJSON(filepath.Join(root, "usage-data", "session-meta", e.sid+".json"), &meta) && meta["assistant_message_count"] == float64(1)
+	})
+	if meta["session_id"] != e.sid || meta["project_path"] != e.ws || meta["user_message_count"] != float64(1) ||
+		meta["first_prompt"] != "the question" || meta["start_time"] == "" || meta["tool_counts"] == nil ||
+		len(meta["user_message_timestamps"].([]any)) != 1 || len(meta["message_hours"].([]any)) != 1 {
+		t.Fatalf("session meta = %v", meta)
+	}
+	for _, key := range []string{"duration_minutes", "git_commits", "git_pushes", "input_tokens", "output_tokens", "languages",
+		"lines_added", "lines_removed", "files_modified", "tool_errors", "uses_task_agent", "uses_mcp"} {
+		if _, ok := meta[key]; !ok {
+			t.Errorf("session meta has no %s", key)
+		}
+	}
+
+	// image-cache/<session>/1.png is the artifact's content.
+	image := filepath.Join(root, "image-cache", e.sid, "1.png")
+	eventually(t, "image cache", func() bool { return exists(image) })
+	if b, _ := os.ReadFile(image); !bytes.Equal(b, blob) {
+		t.Fatalf("image = %q", b)
+	}
+
+	// scheduled_tasks.json: {"tasks": [{id, cron, prompt, createdAt, ...}]}.
+	sched, err := e.c.ScheduleCreate(ctx(t), e.sid, "check the build", client.ScheduleCreateOptions{Cron: "*/30 * * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tasks struct {
+		Tasks []map[string]any `json:"tasks"`
+	}
+	tasksFile := filepath.Join(root, "scheduled_tasks.json")
+	eventually(t, "scheduled task", func() bool { return readJSON(tasksFile, &tasks) && len(tasks.Tasks) == 1 })
+	task := tasks.Tasks[0]
+	if task["id"] != sched.ID || task["cron"] != "*/30 * * * *" || task["prompt"] != "check the build" || task["recurring"] != true ||
+		task["createdBySessionId"] != e.sid || task["createdInProject"] != e.ws || task["createdAt"].(float64) < 1e12 {
+		t.Fatalf("task = %v", task)
+	}
+	if _, err := e.c.ScheduleDelete(ctx(t), sched.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "scheduled task removed", func() bool { return readJSON(tasksFile, &tasks) && len(tasks.Tasks) == 0 })
+
+	// stats-cache.json holds whole days: nothing of today.
+	var stats map[string]any
+	statsFile := filepath.Join(root, "stats-cache.json")
+	eventually(t, "stats cache", func() bool { return readJSON(statsFile, &stats) })
+	if stats["version"] != float64(5) || stats["totalSessions"] != float64(0) || stats["lastComputedDate"] != nil {
+		t.Fatalf("stats of a first day = %v", stats)
+	}
+	// Two days later the session is in it.
+	past := time.Now().Add(-48 * time.Hour)
+	for _, q := range []string{
+		`UPDATE conversation_items SET created_at=? WHERE session_id=?`,
+		`UPDATE usage_records SET created_at=? WHERE session_id=?`,
+	} {
+		if _, err := db.Exec(q, past.UnixNano(), e.sid); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO usage_records (id, session_id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_micro_usd, created_at)
+		VALUES ('u-1', ?, 'fake', 'model-x', 100, 20, 7, 3, 2500000, ?)`, e.sid, past.UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	var res homestore.CleanupResult
+	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
+		t.Fatal(err)
+	}
+	if !readJSON(statsFile, &stats) {
+		t.Fatal("stats cache unreadable")
+	}
+	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+	day := past.Local().Format("2006-01-02")
+	activity, _ := stats["dailyActivity"].([]any)
+	tokens, _ := stats["dailyModelTokens"].([]any)
+	if stats["totalSessions"] != float64(1) || stats["totalMessages"] != float64(2) || stats["lastComputedDate"] != yesterday ||
+		len(activity) != 1 || len(tokens) != 1 || stats["firstSessionDate"] == nil {
+		t.Fatalf("stats = %v", stats)
+	}
+	if a := activity[0].(map[string]any); a["date"] != day || a["messageCount"] != float64(2) || a["sessionCount"] != float64(1) || a["toolCallCount"] != float64(0) {
+		t.Fatalf("daily activity = %v", a)
+	}
+	usage := stats["modelUsage"].(map[string]any)["model-x"].(map[string]any)
+	if usage["inputTokens"] != float64(100) || usage["outputTokens"] != float64(20) || usage["cacheReadInputTokens"] != float64(7) ||
+		usage["cacheCreationInputTokens"] != float64(3) || usage["costUSD"] != 2.5 {
+		t.Fatalf("model usage = %v", usage)
+	}
+	if by := tokens[0].(map[string]any)["tokensByModel"].(map[string]any); by["model-x"] != float64(120) {
+		t.Fatalf("daily tokens = %v", tokens[0])
+	}
+	longest := stats["longestSession"].(map[string]any)
+	if longest["sessionId"] != e.sid || longest["messageCount"] != float64(2) || len(stats["hourCounts"].(map[string]any)) != 1 {
+		t.Fatalf("longest = %v, hours = %v", longest, stats["hourCounts"])
+	}
+
+	// Deleting the session removes its files.
+	if err := e.c.Detach(ctx(t), e.sid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.App.SessionArchiveFor(ctx(t), e.sid, "other"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.App.SessionDeleteTree(ctx(t), e.sid, ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "files of the deleted session removed", func() bool {
+		return !exists(image) && !exists(timeline) && !exists(filepath.Join(root, "usage-data", "session-meta", e.sid+".json"))
+	})
 }

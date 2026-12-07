@@ -27,6 +27,18 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
 MODEL=${MODEL:-gpt-6-luna}
 W=$(mktemp -d /tmp/sk.XXXXXX)
+# Nothing this script starts may touch the real home: sxh keeps its files
+# in $HOME/.sxh ($SXH_CONFIG_DIR) and ~/.sxh.json (prompt history, drafts,
+# start-up counters), whatever data_dir the configuration names. The
+# binaries get a home of their own under the work directory; Go keeps its
+# own caches and settings for the build below.
+if command -v go >/dev/null 2>&1; then
+	GOCACHE=$(go env GOCACHE) GOMODCACHE=$(go env GOMODCACHE) GOPATH=$(go env GOPATH) GOENV=$(go env GOENV)
+	export GOCACHE GOMODCACHE GOPATH GOENV
+fi
+export HOME="$W/home" SXH_CONFIG_DIR="$W/home/.sxh"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+mkdir -p "$HOME"
 SOCK=$W/t.sock
 fail=0
 

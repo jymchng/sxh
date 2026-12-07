@@ -5,8 +5,9 @@ a transcript file per session, todo and task files, the file versions
 kept for rewind, a state file per session, and per-project state in
 `~/.sxh.json`. The database stays the source of truth; the files are
 written from it after each event of a session and completed at start.
-What Claude Code stores, the mapping and the migration from the XDG
-directories are in [claude-storage](../cc-parity/claude-storage.md).
+What Claude Code stores, the mapping and how to move the files of
+versions up to 0.1.27 by hand are in
+[claude-storage](../cc-parity/claude-storage.md).
 
 Features (`runtime.capabilities.features`):
 
@@ -34,6 +35,17 @@ character that is not a letter or a digit replaced by `-`; a slug over
 | `<dir>/tasks/<session>/<n>.json` | `{id, subject, description, activeForm, status, blocks, blockedBy}`, one per todo | `todo.updated` |
 | `<dir>/file-history/<session>/<hash16>@v<n>` | The bytes of a file before an edit. `<hash16>` is 16 hex digits of the SHA-256 of the workspace-relative path; `n` grows when the content differs from the version before | With the session's transcript |
 | `<dir>/jobs/<short>/state.json` | `{state, detail, tempo, name, nameSource, intent, sessionId, resumeSessionId, daemonShort, cwd, createdAt, updatedAt, backend: "daemon", kind}`. `state` is `working`, `idle`, `stopped` or `failed`; `<short>` is the session's short name (first 8 hex digits of its id) | Session and turn state changes |
+| `<dir>/jobs/<short>/timeline.jsonl` | One line per change of the job's state: `{at, state, detail, text}` (`at` RFC 3339 with milliseconds; `state` and `detail` as in `state.json`; `text` is what the session last said when it stopped working, else `""`) | With `state.json` |
+| `<dir>/scheduled_tasks.json` | `{"tasks": [{id, cron, prompt, createdAt, lastFiredAt?, recurring?, createdBySessionId, createdByPid, createdInProject, intervalMs?, nextRunAt?}]}`: every live schedule ([processes](processes.md)); times in milliseconds; `cron` is `""` and `intervalMs` set for a schedule that repeats by interval | `schedule.*` events, daemon start, after a sweep |
+| `<dir>/stats-cache.json` | `{version: 5, lastComputedDate, dailyActivity: [{date, messageCount, sessionCount, toolCallCount}], dailyModelTokens: [{date, tokensByModel}], dailyModelTokensVersion, modelUsage: {<model>: {inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens, webSearchRequests, costUSD, contextWindow, maxOutputTokens}}, totalSessions, totalMessages, longestSession: {sessionId, duration, messageCount, timestamp}, firstSessionDate, hourCounts}`. Whole days only: everything before today (local time) | Daemon start, once a day, after a sweep |
+| `<dir>/usage-data/session-meta/<session>.json` | `{session_id, project_path, start_time, duration_minutes, user_message_count, assistant_message_count, tool_counts, languages, git_commits, git_pushes, input_tokens, output_tokens, first_prompt, user_interruptions, tool_errors, uses_task_agent, uses_mcp, uses_web_search, uses_web_fetch, lines_added, lines_removed, files_modified, message_hours, user_message_timestamps, permission_mode}` | When a turn or the session ends |
+| `<dir>/usage-data/facets/` | Empty: Claude Code keeps there what `/insights` asks a model about each session; sxh has no `/insights` | Daemon start |
+| `<dir>/teams/session-<id8>/config.json` | `{name, description, createdAt, leadAgentId, leadSessionId, members: [{agentId, name, agentType, model, prompt, joinedAt, cwd, sessionId, isActive, backendType: "in-process"}]}` for a session that started subagents: the lead (`team-lead`) and one member per subagent. `<id8>` is the first 8 characters of the session id without dashes | `subagent.started`, `subagent.completed`, when a turn ends |
+| `<dir>/image-cache/<session>/<n>.<ext>` | The images stored for the session (artifacts with an `image/*` type), numbered from 1 in the order they were stored: a hard link to the artifact's content (a copy when linking fails) | When a turn or the session ends |
+| `<dir>/mcp-needs-auth-cache.json` | `{"<server>": {"timestamp": <ms>}}`: the MCP servers that answered 401 and wait for a sign-in ([extensions](extensions.md)), with the time it was first seen; a server that connects is removed | When a turn or the session ends |
+| `<dir>/sessions/<short>.json` | The registry file of a session socket ([transport](transport.md)); beside its own keys it has Claude Code's for `sessions/<pid>.json`: `pid`, `sessionId`, `cwd`, `startedAt`, `version`, `kind`, `name`, `nameSource`, `status`, `updatedAt`, `statusUpdatedAt`, `messagingSocketPath`, `entrypoint: "daemon"`. Named by the session, not by a pid: all sessions run in the daemon's process | By the session socket |
+| `<dir>/cache/changelog.md` | sxh's changelog as built into the binary (Claude Code downloads its own there) | Daemon start |
+| `<dir>/cache/model-catalog/`, `<dir>/ide/` | Empty: Claude Code keeps there the model catalog its service publishes and the lock files editor extensions write; sxh asks each provider for its models at need and has no editor extension | Daemon start |
 | `<dir>/session-env/<session>/<event>-hook-<n>.sh` | The file a `SessionStart` hook is given in `SXH_ENV_FILE` and `CLAUDE_ENV_FILE` ([extensions](extensions.md)) | By the hook |
 | `<dir>/.last-cleanup` | When the retention sweep last ran (RFC 3339) | By the sweep |
 | `~/.sxh.json` (`<dir>/.sxh.json` for a data directory of its own) | `projects.<workspace>`: `hasTrustDialogAccepted` and the last session's figures (`lastSessionId`, `lastCost`, `lastAPIDuration`, `lastDuration`, `lastStartTime`, `lastLinesAdded`, `lastLinesRemoved`, `lastTotalInputTokens`, `lastTotalOutputTokens`, `lastTotalCacheCreationInputTokens`, `lastTotalCacheReadInputTokens`, `lastModelUsage`, `lastGracefulShutdown`, `lastVersionBase`, `lastSessionFirstPrompt`) | When a turn or the session ends |
@@ -42,7 +54,9 @@ The files are for reading. Editing one changes nothing in the daemon,
 and a file that is removed is written again from the database.
 Deleting a session (`session.delete`, or the retention sweep) removes
 its transcript, its folder, its todo and task files, its plan, its file
-versions, its hook environment and its state file.
+versions, its hook environment, its job folder (state and timeline), its
+images, its figures and its team; its schedules leave
+`scheduled_tasks.json`. Nothing in sxh reads these files back.
 
 ### Transcript rows
 
@@ -93,11 +107,14 @@ Role: observer. Params: `{session_id?: string}`.
   "global_file": string,         // ~/.sxh.json
   "paths": {                     // entries the daemon and its clients write
     "projects", "history", "paste_cache", "todos", "tasks", "plans", "file_history",
-    "shell_snapshots", "session_env", "sessions", "jobs", "backups", "debug", "last_cleanup": string
+    "shell_snapshots", "session_env", "sessions", "jobs", "backups", "debug", "last_cleanup",
+    "scheduled_tasks", "stats_cache", "usage_data", "teams", "image_cache", "mcp_needs_auth", "ide", "cache": string
   },
   "retention": {
-    "period_days": int,          // cleanupPeriodDays; 0: nothing is deleted
-    "configured": bool,          // the setting is set (and the settings files have no error)
+    "period_days": int,          // the cleanupPeriodDays that applies (default_days when unset); 0 while paused
+    "configured": bool,          // the setting is set
+    "default_days": int,         // 30
+    "paused": string,            // why the sweep does not run; absent when it does
     "last_cleanup": string       // RFC 3339, "" when the sweep never ran
   },
   "session": {                   // with session_id
@@ -119,19 +136,20 @@ Transport role: admin. Params: `{}`. Runs the retention sweep now and
 writes `.last-cleanup`.
 
 ```
-{"period_days": int, "sessions": int, "files": int, "at": string}
+{"period_days": int, "configured": bool, "paused": string, "sessions": int, "files": int, "at": string}
 ```
 
 `sessions` counts deleted sessions (their subagents included), `files`
-the other entries removed. With `period_days` 0 nothing is removed.
+the other entries removed. `configured` false means the default period
+applied. With `paused` set (and `period_days` 0) nothing was removed and
+`.last-cleanup` was not written.
 
 ## Retention
 
 `cleanupPeriodDays` (user or managed [settings](settings.md); an integer
 from 1 to 36500) is the number of days a session is kept after its last
-activity. It has no default: unset, nothing is ever deleted (Claude
-Code's default is 30). The sweep runs at daemon start and then once a
-day:
+activity. Unset, it is 30 days, as in Claude Code. The sweep runs at
+daemon start and then once a day:
 
 1. Sessions whose last activity (the session's update, its newest
    conversation item and its newest turn) is older than the period are
@@ -140,14 +158,17 @@ day:
    schedule, a goal or a running background process, or when it holds an
    agent hub.
 2. Entries of `projects/`, `todos/`, `tasks/`, `plans/`, `file-history/`,
-   `session-env/` and `jobs/` that belong to no session of the database
-   and are older than the period are removed. Memory directories are
-   never touched.
-3. Entries of `paste-cache/`, `image-cache/`, `debug/` and
-   `feedback-bundles/` older than the period are removed.
+   `session-env/`, `jobs/`, `image-cache/`, `teams/` and
+   `usage-data/` that belong to no session of the database and are older
+   than the period are removed. Memory directories are never touched.
+3. Entries of `paste-cache/`, `debug/` and `feedback-bundles/` older than
+   the period are removed.
+4. `scheduled_tasks.json` and `stats-cache.json` are written again.
 
-The sweep is skipped while the settings files have errors: the value
-cannot be read reliably then.
+The sweep is paused while a settings file has errors: the value cannot
+be read reliably then, and the file may hold a longer period than the
+default. A paused sweep is not recorded in `.last-cleanup`; it runs
+within the hour after the file is repaired.
 
 ## Hooks
 

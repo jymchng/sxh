@@ -70,7 +70,7 @@ allow rule or grant lifts it. The decision's source is `protected`.
 
 Command output saved for the model stays writable:
 `<data_dir>/projects/<slug>/<session>/tool-results`, and
-`<data_dir>/shell/output` where older versions saved it. The rest of the
+`<data_dir>/shell/output` for a session without a workspace. The rest of the
 data directory (memory, plans, worktrees, artifacts) follows the ordinary
 rules.
 

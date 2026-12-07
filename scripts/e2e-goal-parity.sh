@@ -35,6 +35,19 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
 MODEL=${MODEL:-gpt-6-luna}
 W=$(mktemp -d /tmp/gp.XXXXXX)
+# Nothing this script starts may touch the real home: sxh keeps its files
+# in $HOME/.sxh ($SXH_CONFIG_DIR) and ~/.sxh.json (prompt history, drafts,
+# start-up counters), whatever data_dir the configuration names. The
+# binaries get a home of their own under the work directory; Go keeps its
+# own caches and settings for the build below.
+REAL_HOME=$HOME
+if command -v go >/dev/null 2>&1; then
+	GOCACHE=$(go env GOCACHE) GOMODCACHE=$(go env GOMODCACHE) GOPATH=$(go env GOPATH) GOENV=$(go env GOENV)
+	export GOCACHE GOMODCACHE GOPATH GOENV
+fi
+export HOME="$W/home" SXH_CONFIG_DIR="$W/home/.sxh"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+mkdir -p "$HOME"
 SOCK=$W/t.sock
 CSOCK=$W/c.sock
 fail=0
@@ -167,7 +180,8 @@ if [ "${CC:-0}" = 1 ]; then
 	say "Claude Code: the same steps"
 	mkdir -p "$W/cc"
 	CGOAL='files a.txt b.txt c.txt exist in this directory, each written with the Write tool, listing the directory before each'
-	tmux -S "$CSOCK" new-session -d -x 120 -y 50 -c "$W/cc" "claude --permission-mode acceptEdits"
+	# Claude Code runs as the user: with the real home, where its sign-in is.
+	tmux -S "$CSOCK" new-session -d -x 120 -y 50 -c "$W/cc" "env HOME='$REAL_HOME' claude --permission-mode acceptEdits"
 	wait_for "$CSOCK" 'accept edits on' 40 || { screen "$CSOCK"; echo "claude did not start" >&2; exit 1; }
 	typeline "$CSOCK" "/goal $CGOAL"
 	wait_for "$CSOCK" 'Goal set:' 30 || true

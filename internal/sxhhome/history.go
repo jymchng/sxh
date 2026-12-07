@@ -37,15 +37,6 @@ type PastedContent struct {
 // longer ones go to paste-cache/ (Claude Code's limit).
 const PasteInlineMax = 1024
 
-// legacyHistory is the line shape of sxh versions that kept the history
-// in $XDG_STATE_HOME/sxh/history.jsonl.
-type legacyHistory struct {
-	TS        time.Time `json:"ts"`
-	Workspace string    `json:"workspace"`
-	SessionID string    `json:"session_id"`
-	Text      string    `json:"text"`
-}
-
 // HistoryPrompt is a decoded history line: the full text (pastes
 // expanded) with its origin.
 type HistoryPrompt struct {
@@ -114,25 +105,10 @@ func writePaste(dir, hash, text string) error {
 	return WriteFileAtomic(path, []byte(text), 0o600)
 }
 
-// DecodeHistory reads one history line, in the current shape or the one
-// older sxh versions wrote. ok is false for a line that is neither or
-// that holds no text. A pasted text whose cache file is gone leaves its
-// placeholder in the text.
+// DecodeHistory reads one history line. ok is false for a line of
+// another shape or one that holds no text. A pasted text whose cache
+// file is gone leaves its placeholder in the text.
 func DecodeHistory(pasteDir string, line []byte) (HistoryPrompt, bool) {
-	var probe struct {
-		Display *string `json:"display"`
-		Text    *string `json:"text"`
-	}
-	if json.Unmarshal(line, &probe) != nil {
-		return HistoryPrompt{}, false
-	}
-	if probe.Display == nil {
-		var old legacyHistory
-		if json.Unmarshal(line, &old) != nil || old.Text == "" {
-			return HistoryPrompt{}, false
-		}
-		return HistoryPrompt{Time: old.TS, Project: old.Workspace, SessionID: old.SessionID, Text: old.Text}, true
-	}
 	var rec HistoryRecord
 	if json.Unmarshal(line, &rec) != nil || rec.Display == "" {
 		return HistoryPrompt{}, false
@@ -158,36 +134,6 @@ func DecodeHistory(pasteDir string, line []byte) (HistoryPrompt, bool) {
 		})
 	}
 	return HistoryPrompt{Time: time.UnixMilli(rec.Timestamp).UTC(), Project: rec.Project, SessionID: rec.SessionID, Text: text}, true
-}
-
-// ConvertHistory rewrites the lines of a history file of an older sxh
-// version in the current shape (lines already in it are kept). It
-// returns the converted content.
-func ConvertHistory(data []byte) []byte {
-	var out []byte
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var probe struct {
-			Display *string `json:"display"`
-		}
-		if json.Unmarshal([]byte(line), &probe) == nil && probe.Display != nil {
-			out = append(append(out, line...), '\n')
-			continue
-		}
-		p, ok := DecodeHistory("", []byte(line))
-		if !ok {
-			continue
-		}
-		b, err := EncodeHistory("", p, p.Text, nil)
-		if err != nil {
-			continue
-		}
-		out = append(append(out, b...), '\n')
-	}
-	return out
 }
 
 // WriteFileAtomic writes data to path through a temporary file in the

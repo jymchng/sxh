@@ -52,9 +52,7 @@ jobs:
           VERSION="${TAG#v}"
           OUT="sxh_${VERSION}_${GOOS}_${GOARCH}"
           mkdir -p "dist/$OUT"
-          # sxhhome.Build=release: only a published build moves the files of
-          # earlier versions into ~/.sxh on its own (internal/sxhhome/migrate.go).
-          LDFLAGS="-s -w -X 'github.com/sxh-io/sxh/internal/version.Version=${VERSION}' -X 'github.com/sxh-io/sxh/internal/sxhhome.Build=release'"
+          LDFLAGS="-s -w -X 'github.com/sxh-io/sxh/internal/version.Version=${VERSION}'"
           # sxh is the TUI and the CLI subcommands; sxh-daemon is the daemon
           # sxh starts on demand. install.sh expects both in the archive.
           for cmd in sxh sxh-daemon; do

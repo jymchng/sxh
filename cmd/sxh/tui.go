@@ -186,9 +186,6 @@ func run(args []string) int {
 		fmt.Println("sxh " + version.String())
 		return exitOK
 	}
-	if !migrateHome(os.Stderr) {
-		return exitError
-	}
 	cfgDir := sxhConfigDir()
 	tc, err := loadTUIConfig(filepath.Join(cfgDir, "tui.json"))
 	if err != nil {

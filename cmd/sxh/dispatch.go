@@ -23,44 +23,15 @@ import (
 // instead of starting the terminal UI with the subcommand as its prompt.
 func dispatch(args []string) int {
 	if env, rest, ok := leadingDaemonFlags(args); ok && isCommand(rest) {
-		if !informational(rest) && !migrateHome(os.Stderr) {
-			return exitError
-		}
 		for k, v := range env {
 			_ = os.Setenv(k, v)
 		}
 		return cli.Run(rest)
 	}
 	if isCommand(args) {
-		if !informational(args) && !migrateHome(os.Stderr) {
-			return exitError
-		}
 		return cli.Run(args)
 	}
-	// The terminal UI moves the files after it read its flags (run):
-	// -h and --version never touch the user's directories.
 	return run(args)
-}
-
-// informational reports whether a command only prints what the binary
-// is (its version, its usage). Such a command reads none of the user's
-// files, so it does not move the files of earlier versions either.
-func informational(args []string) bool {
-	if len(args) > 0 && (args[0] == "version" || args[0] == "help") {
-		return true
-	}
-	if len(args) > 1 && args[1] == "help" { // sxh profile help
-		return true
-	}
-	for _, a := range args {
-		switch a {
-		case "-h", "-help", "--help":
-			return true
-		case "--":
-			return false
-		}
-	}
-	return false
 }
 
 // leadingDaemonFlags strips the --daemon-settings/--socket flags (either

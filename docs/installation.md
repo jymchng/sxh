@@ -57,10 +57,15 @@ your installation directory. Session data, logs and settings normally
 remain in `~/.sxh`, with the state file `~/.sxh.json`; remove those
 separately only if you want to erase them.
 
-Versions before the `~/.sxh` layout used `~/.config/sxh`,
-`~/.local/state/sxh` and `~/.local/share/sxh`. The first start of the new
-version moves them into `~/.sxh` and old paths keep working through
-symbolic links; see [storage layout](cc-parity/claude-storage.md).
+Versions up to 0.1.27 used `~/.config/sxh`, `~/.local/state/sxh` and
+`~/.local/share/sxh`. Newer versions read only `~/.sxh` and do not move
+the old files: when upgrading, stop the daemon with the old version
+(`sxh daemon stop`), install, and move the files by hand before the
+first start, with the commands in
+[storage layout, section 7](cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand).
+Sessions without activity for 30 days are deleted at the first start
+unless `cleanupPeriodDays` in `~/.sxh/settings.json` sets a longer
+period.
 
 If the installer cannot find a release, specify an available `SXH_VERSION`;
 if a checksum is missing or does not match, it refuses the install. For

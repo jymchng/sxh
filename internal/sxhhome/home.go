@@ -7,8 +7,7 @@
 // knows one finds its way in the other.
 //
 //	~/.sxh/                        $SXH_CONFIG_DIR replaces it
-//	  settings.json                user settings
-//	  config.json                  daemon configuration
+//	  settings.json                user settings (sessions and the daemon)
 //	  tui.json keybindings.json    terminal client preferences
 //	  themes/ profiles/            terminal themes, settings profiles
 //	  agents/ commands/ skills/    user extensions
@@ -32,10 +31,12 @@
 //	~/.sxh.json                    global and per-project state
 //
 // The package has two parts. This file resolves paths. The rest keeps
-// the files: the global state file (global.go), the move from the
-// directories older versions used (migrate.go), retention (cleanup.go),
-// transcripts (transcript.go) and the account files sxh stores but does
-// not use (account.go).
+// the files: the global state file (global.go), the prompt history
+// (history.go) and the account files sxh stores but does not use
+// (account.go). sxh reads and writes only these places: the directories
+// of versions up to 0.1.27 (~/.config/sxh, ~/.local/state/sxh,
+// ~/.local/share/sxh) are not read, moved or linked; a user moves them
+// by hand (docs/cc-parity/claude-storage.md §7).
 package sxhhome
 
 import (
@@ -57,7 +58,9 @@ const (
 	DirName    = ".sxh"
 	GlobalName = ".sxh.json"
 
-	SettingsFile    = "settings.json"
+	SettingsFile = "settings.json"
+	// ConfigFile is the daemon configuration of sxh up to 0.1.27. It is
+	// no longer read; the name stays so that tools keep off the file.
 	ConfigFile      = "config.json"
 	TUIFile         = "tui.json"
 	KeybindingsFile = "keybindings.json"
