@@ -497,6 +497,7 @@ func init() {
 				m.verbose = true
 			}
 		}
+		m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
 		// Claude Code's spinnerVerbs {mode, verbs} wins over the sxhTui
 		// alias ("whimsical" or "plain").
 		var vs anim.VerbSet

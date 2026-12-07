@@ -3794,6 +3794,11 @@
     "status": "done",
     "tests": "internal/tui/anim: TestSpinnerVerbSet; internal/tui/app: TestSpinnerTips, TestTipChoiceAndSources, TestGoldenScreens"
   },
+  "CONF-164": {
+    "impl": "internal/tui/transcript/model.go (SetAutoScroll, Sync); internal/tui/app/cmd_config.go pref hook; keys.go submit",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestAutoScrollOffKeepsTheView"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

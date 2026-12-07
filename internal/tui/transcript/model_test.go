@@ -533,3 +533,29 @@ func sgrRE(l string) string {
 	}
 	return b.String()
 }
+
+// CONF-164: autoScrollEnabled false: new content leaves a view at the
+// bottom where it is; the pill counts it; Bottom follows again.
+func TestAutoScrollOffKeepsTheView(t *testing.T) {
+	m := New()
+	m.SetAutoScroll(false)
+	f := longSession(t, m, 6)
+	o := opts()
+	const w, h = 60, 10
+	before := strip(m.View(f.s, w, h, o))
+	f.startTurn("T99", "a new question")
+	if m.Following() || m.NewMessages() != 1 {
+		t.Fatalf("following %v, new %d", m.Following(), m.NewMessages())
+	}
+	after := strip(m.View(f.s, w, h, o))
+	// Row 0 carries the sticky prompt header and the last row the pill.
+	if strings.Join(after[1:h-1], "\n") != strings.Join(before[1:h-1], "\n") {
+		t.Fatalf("the view moved:\n%s\nbecame\n%s", strings.Join(before, "\n"), strings.Join(after, "\n"))
+	}
+	m.SetAutoScroll(true)
+	m.Bottom()
+	f.assistant("T99", "x")
+	if !m.Following() {
+		t.Fatal("auto-scroll on: the view must follow")
+	}
+}

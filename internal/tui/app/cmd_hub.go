@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/hub"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -1295,6 +1296,7 @@ func (m *Model) showSession(snap state.Snapshot) tea.Cmd {
 		m.s = state.New()
 		ch = m.s.Load(snap)
 		m.tr = newTranscript()
+		m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
 	}
 	delete(st.parked, snap.Session.ID)
 	// Any other switch (the hub, /resume) leaves a child's view; opening

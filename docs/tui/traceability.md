@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 75 | 15 | 0 | 0 | 0 | 90 |
 | P1 | 341 | 32 | 2 | 5 | 1 | 381 |
-| P2 | 112 | 25 | 7 | 9 | 3 | 156 |
+| P2 | 113 | 25 | 7 | 9 | 3 | 157 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 552 | 77 | 26 | 28 | 25 | 708 |
+| all | 553 | 77 | 26 | 28 | 25 | 709 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -815,6 +815,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-161 | P2 | client | The status line follows the hook policy: `disableAllHooks` in the managed settings runs none; `disableAllHook… | done | internal/tui/app/cmd_statusline.go (statuslineSetting, reload on preference reload); internal/tui/app/prefs.go (reloadPrefs) | internal/tui/app: TestStatuslineUnderTheHookPolicy |  |
 | CONF-162 | P2 | client | `respondToBashCommands` false: an input-box `!` command adds its output to the context and no turn answers it… | done | internal/tui/app/shell.go (runShell) | internal/tui/app: TestShellRespondFollowsRespondToBashCommands |  |
 | CONF-163 | applicable | P2 | Spinner verbs and tips as Claude Code: `spinnerVerbs` {mode: append | done | internal/tui/anim/anim.go (VerbSet, SpinnerVerb); internal/tui/app/tips.go; internal/tui/app/cmd_config.go pref hook | internal/tui/anim: TestSpinnerVerbSet; internal/tui/app: TestSpinnerTips, TestTipChoiceAndSources, TestGoldenScreens |  |
+| CONF-164 | P2 | client | `autoScrollEnabled` false: new content does not scroll the view (Claude Code's followGrowth off); the view st… | done | internal/tui/transcript/model.go (SetAutoScroll, Sync); internal/tui/app/cmd_config.go pref hook; keys.go submit | internal/tui/transcript: TestAutoScrollOffKeepsTheView |  |
 
 ## STANCE
 

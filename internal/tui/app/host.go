@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -235,6 +236,7 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 	}
 	m.comp.SetSession(m.s.ID())
 	m.tr = newTranscript()
+	m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
 	m.autoRows = newAutoRows()
 	m.tr.Sync(m.s, ch)
 	m.toasts.Show("New session · the previous one stays in sxh-daemon", m.now, 4*time.Second)

@@ -92,7 +92,11 @@ type Model struct {
 	cache  map[string]*cacheEntry
 	calls  map[string]callMemo // item id → call id (tool calls and results)
 
-	follow    bool
+	follow bool
+	// noGrowth: autoScrollEnabled false (Claude Code's followGrowth
+	// off): new content does not scroll the view; it stays where it is
+	// and the pill counts what arrived.
+	noGrowth  bool
 	anchorKey string
 	anchorIdx int
 	anchorOff int
@@ -139,6 +143,12 @@ func (m *Model) Sync(s *state.Session, ch state.Change) {
 	if ch.Reset || s != m.s {
 		clear(m.cache)
 		clear(m.calls)
+	}
+	if m.noGrowth && m.follow && m.built && m.h > 0 && !ch.Reset && s == m.s &&
+		(ch.NewItems > 0 || ch.Stream || len(ch.Items) > 0) {
+		// Keep the view where it is: anchor at its current top.
+		m.setAnchor(m.bottomTop())
+		m.follow = false
 	}
 	if !m.follow && !ch.Reset && ch.NewItems > 0 {
 		m.newMsgs += ch.NewItems
@@ -743,6 +753,10 @@ func (m *Model) Bottom() {
 	m.follow = true
 	m.newMsgs = 0
 }
+
+// SetAutoScroll is autoScrollEnabled: off, new content leaves the view
+// where it is.
+func (m *Model) SetAutoScroll(on bool) { m.noGrowth = !on }
 
 // Following reports whether the view sticks to the bottom.
 func (m *Model) Following() bool { return m.follow }
