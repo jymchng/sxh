@@ -84,6 +84,21 @@ func (s *Services) wirePermissionSettings() {
 	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{s.filterPermissionTools}})
 }
 
+// DenyInsteadOfPrompting reports whether permissions.denyInsteadOfPrompting
+// is on for a session: nobody is asked anything (a call that would
+// prompt is denied, an MCP server's request for input is cancelled).
+func (s *Services) DenyInsteadOfPrompting(ctx context.Context, sessionID string) bool {
+	sm := s.settingsMod()
+	if sm == nil || sessionID == "" {
+		return false
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	return sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).AnyBool(KeyDenyInsteadOfPrompt, true)
+}
+
 // noPromptTools are the tools Claude Code stops offering under
 // permissions.denyInsteadOfPrompting: its question tool and plan mode's
 // tools.

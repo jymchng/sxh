@@ -60,6 +60,10 @@ func TestPermissionSettingsKeys(t *testing.T) {
 		t.Fatalf("view: %+v", v)
 	}
 
+	if !s.DenyInsteadOfPrompting(ctx, sess.ID) {
+		t.Error("DenyInsteadOfPrompting is off")
+	}
+
 	// The rule set: the flag allow rule is listed, not in effect.
 	rs, _, err := s.perms.RuleSetFor(ctx, s.db.SQL(), sess.ID, sess.WorkspacePath)
 	if err != nil {
@@ -122,7 +126,6 @@ func TestPermissionSettingsKeys(t *testing.T) {
 // allowManagedPermissionRulesOnly.
 func TestPermissionSettingsSources(t *testing.T) {
 	s := newPermissionSettingsServices(t)
-	ctx := context.Background()
 	work := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(work, ".sxh"), 0o700); err != nil {
 		t.Fatal(err)
