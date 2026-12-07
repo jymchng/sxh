@@ -26,6 +26,7 @@ import (
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -93,9 +94,10 @@ func (m *workspaceModule) Init(s *Services) error {
 	s.AddHooks(&agent.Hooks{
 		// Order matters for the prompt: instructions, then memory, then
 		// the output style.
-		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
+		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection, s.doneMeansMergedSection},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, s.editDiffAfter},
+		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,
 			ItemLocalCommand:       mapLocalCommand,
@@ -446,10 +448,14 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	}); err != nil {
 		return nil, wt, false, err
 	}
-	wt, err = workspace.CreateSessionWorktree(ctx, workspace.WorktreeSpec{
+	var snap *settings.Snapshot
+	if sm := s.settingsMod(); sm != nil {
+		snap = sm.snapshot(ctx, filepath.Clean(opts.WorkspacePath))
+	}
+	wt, err = workspace.CreateSessionWorktree(ctx, s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
-	})
+	}))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, wt, false, ctx.Err()
@@ -1104,6 +1110,11 @@ func (m *workspaceModule) todoProvider(_ *workspace.Workspace, info builtin.Sess
 		return []tools.Tool{builtin.NewTodoWrite(nil)}, nil // tools.list
 	}
 	s := m.s
+	if on, set := s.sessionSettings(context.Background(), info.SessionID, info.WorkspacePath).Bool("todoFeatureEnabled"); set && !on {
+		// todoFeatureEnabled false: the todo list feature is off, so
+		// the model is not offered the tool.
+		return nil, nil
+	}
 	return []tools.Tool{builtin.NewTodoWrite(func(ctx context.Context, todos []builtin.TodoItem) error {
 		raw, err := json.Marshal(map[string]any{"todos": todos})
 		if err != nil {
@@ -1201,6 +1212,11 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 	}
 	if opts.ManagedFile == "" {
 		opts.ManagedFile = instructions.DefaultManagedFile
+	}
+	if snap := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
+		// claudeMd is managed-only (the merge drops it elsewhere).
+		opts.ManagedText, _ = snap.String("claudeMd")
+		opts.ExcludeFiles = snap.Strings("claudeMdExcludes")
 	}
 	if opts.MaxTotalBytes <= 0 {
 		opts.ContextWindow = s.instructionWindow(ctx, sess, provider, model)

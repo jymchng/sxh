@@ -15,6 +15,7 @@ Feature strings (`runtime.capabilities.features`):
 
 | Feature | Meaning |
 |---|---|
+| `bash_edit_diff` | `execute_shell` results carry `bashEditDiff` (setting `bashEditDiffEnabled`) |
 | `shell_user` | commands run in the user's shell (bash or zsh), not `/bin/sh` |
 | `shell_snapshot` | the shell snapshot, `shell.status`, `shell.snapshot.refresh` |
 | `shell_cwd` | the working directory carries over between commands; `session.cwd.set`, `shell.cwd_changed` |
@@ -337,6 +338,43 @@ From the tool result `data` (`tool.execution.completed`, the result item):
 The model-visible output already ends with bracketed notes
 (`[cwd reset to …]`, `[command timed out]`, `[sandbox: …]`); a client that
 renders the fields above may hide those trailing lines.
+
+### Changed files (`bashEditDiff`)
+
+With the settings key `bashEditDiffEnabled` (Claude Code 2.1.337) on, a
+foreground `execute_shell` call (Claude Code's Bash) in a git repository
+records the working-tree changes the command made. The daemon writes the
+working tree (tracked and untracked files, ignored files left out) as a tree
+object through a temporary index before and after the command, so the
+repository's own index is not touched, and compares the two. When anything
+changed, the result data and the `tool_result` item carry:
+
+```json
+"bashEditDiff": {
+  "files": [{"filePath": "/abs/a.txt", "hunks": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 2, "lines": ["-x", "+one", "+two"]}], "created": true, "deleted": true}],
+  "moreFiles": 0,
+  "changedFiles": ["/abs/a.txt"],
+  "changedLines": [{"added": 2, "removed": 1}],
+  "createdFiles": [], "deletedFiles": [],
+  "unavailable": true
+}
+```
+
+`changedFiles` lists every changed file (absolute paths, at most 200) and
+`changedLines` its line counts at the same index (`null` for a binary file);
+`files` holds the diffs of at most 5 of them within 400 lines and 64000
+characters, `moreFiles` the count of changed files not shown. `unavailable`
+says the tree could not be snapshotted (no `files` then); a repository
+tracking more than 300000 files is not diffed. The diff is for clients and
+for PostToolUse hooks (`tool_response.bashEditDiff`); the model does not see
+it.
+
+Enablement, as Claude Code's: the environment variable
+`CLAUDE_CODE_BASH_EDIT_DIFF` (true or false) wins; a `false` in any settings
+scope turns it off; a `true` from the user, flag (`--settings`), profile or
+managed settings turns it on; otherwise it is on only in the `auto` and
+`bypassPermissions` permission modes. A `true` in project or local settings
+alone does not turn it on.
 
 ## Methods
 

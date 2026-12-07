@@ -561,6 +561,16 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)
 	}
+	// The main-thread agent's restrictions (setting "agent",
+	// agents_main.go); the setting can change, so nothing is cached.
+	if def, ok := m.s.mainAgent(ctx, sess); ok {
+		if len(def.Tools) > 0 {
+			f.allow = toolNameSet(strings.Join(def.Tools, ","))
+		}
+		if len(def.DisallowedTools) > 0 {
+			f.deny = toolNameSet(strings.Join(def.DisallowedTools, ","))
+		}
+	}
 	// The client's own restriction can change at any time
 	// (session.configure), so a session that has one is not cached.
 	configurable := false
@@ -733,7 +743,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
-		path, wtMeta, err := isolationWorktree(ctx, parent.WorkspacePath)
+		psnap := m.s.sessionSettings(ctx, parent.ID, parent.WorkspacePath)
+		path, wtMeta, err := isolationWorktree(ctx, parent.WorkspacePath, func(spec workspace.WorktreeSpec) workspace.WorktreeSpec {
+			return m.s.worktreeSpecFor(ctx, psnap, spec)
+		})
 		if err != nil {
 			m.spawnMu.Unlock()
 			return taskError("%s", err.Error())

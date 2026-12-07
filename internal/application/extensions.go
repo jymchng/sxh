@@ -24,6 +24,7 @@ type extensions struct {
 	validators    map[string][]ConfigValidator
 	rewriters     []ConfigRewriter
 	modelRef      ModelRefResolver
+	goalApprover  GoalApprover // goals_tools.go
 	permModes     map[string]bool
 	efforts       []string
 	effortSet     map[string]bool

@@ -66,6 +66,7 @@ func (m *GoalsModule) Init(s *Services) error {
 		return err
 	}
 	m.svc = svc
+	s.RegisterToolProvider(m.goalToolsProvider)
 	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled} {
 		s.OnEvent(typ, m.onTurnEnd)
 	}

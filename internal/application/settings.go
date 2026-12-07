@@ -611,3 +611,14 @@ func (m *settingsModule) dirs(sessionID, workspacePath string) []string {
 	}
 	return out
 }
+
+// sessionSettings returns the merged settings of a session, or nil when
+// the daemon runs without the settings module (tests). A nil snapshot
+// answers every accessor as "unset".
+func (s *Services) sessionSettings(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
+	m := s.settingsMod()
+	if m == nil {
+		return nil
+	}
+	return m.sessionSnapshot(ctx, sessionID, workspace)
+}

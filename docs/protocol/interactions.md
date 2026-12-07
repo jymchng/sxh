@@ -355,7 +355,17 @@ model the user declined, and the turn continues. To stop the turn instead, use
 ### `plan.get`
 
 Role: read. Params `{session_id}`. Result `{session_id, path, content, exists,
-updated_at?}`. The plan file is `<data_dir>/plans/<session-id>.md`.
+updated_at?}`. The plan file is `<data_dir>/plans/<session-id>.md`, or
+`<dir>/<session-id>.md` when the settings key `plansDirectory` (Claude Code's)
+names a directory `<dir>`, relative to the session's workspace (project root).
+As in Claude Code 2.1.337 the directory must be the project root or inside
+it, contain no backslash, resolve (through symbolic links of its closest
+existing ancestor) inside the root's real path, and not lie in a `.claude`
+folder Claude Code loads files from (`agents`, `commands`, `output-styles`,
+`routines`, `rules`, `skills`, `workflows`); otherwise the daemon logs Claude
+Code's error ("plansDirectory must be within project root, ...") and keeps the
+default directory. It is created on first write. The setting is read on every
+access, so a change applies to the next write.
 
 ### `plan.update`
 
