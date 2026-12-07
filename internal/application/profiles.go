@@ -35,6 +35,12 @@ const (
 	// files that load for the session ("--setting-sources"): a
 	// comma-separated list of user, project, local, or "none".
 	ConfigSettingSources = "setting_sources"
+	// ConfigIgnoreTrust ("true") is Claude Code's
+	// --ignore-persisted-trust: the session reads its workspace's
+	// settings files as a session that cannot show a trust dialog in a
+	// folder nobody trusted, whatever the stored decision. Feature
+	// "ignore_persisted_trust".
+	ConfigIgnoreTrust = "ignore_persisted_trust"
 )
 
 // maxInlineSettings bounds a session's inline settings.
@@ -45,9 +51,10 @@ const maxInlineSettings = 256 << 10
 const selCacheTTL = 200 * time.Millisecond
 
 type sessionSel struct {
-	profile string
-	inline  string
-	sources string
+	profile     string
+	inline      string
+	sources     string
+	ignoreTrust bool
 }
 
 type selAnswer struct {
@@ -80,6 +87,7 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 		if sel.inline == "" {
 			sel.inline = sess.Config[ConfigSettings]
 		}
+		sel.ignoreTrust = sel.ignoreTrust || sess.Config[ConfigIgnoreTrust] == "true"
 		if sel.sources == "" {
 			sel.sources = sess.Config[ConfigSettingSources]
 		}
@@ -115,6 +123,9 @@ func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspa
 	}
 	trusted := m.trusted(ctx, workspace)
 	m.snapshot(ctx, workspace) // records the workspace's trust for the poll
+	if sel.ignoreTrust {
+		return m.store.SnapshotFor(settings.Request{Workspace: workspace, AllowUntrusted: true, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources})
+	}
 	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources})
 }
 

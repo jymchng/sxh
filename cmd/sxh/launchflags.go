@@ -80,6 +80,10 @@ type launchFlags struct {
 	// prefill is --prefill (or --prefill-b64 decoded): text put in the
 	// prompt box of the terminal UI without being submitted.
 	prefill string
+	// ignoreTrust is --ignore-persisted-trust: no trust dialog, and the
+	// session reads the folder as one nobody trusted (session config
+	// ignore_persisted_trust).
+	ignoreTrust bool
 
 	debug *debugLog
 }
@@ -116,7 +120,6 @@ var notYet = map[string]string{
 	"forward-subagent-text":                  "a subagent is a session of its own in sxh-daemon; read its messages with `sxh events subscribe -session <child id>`",
 	"json-schema":                            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
 	"disable-slash-commands":                 "sxh cannot turn off skills and commands alone; --safe-mode turns off every customization",
-	"ignore-persisted-trust":                 "sxh-daemon keeps the trust decisions; forget one with /permissions in a session of that folder",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -135,6 +138,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.betas = splitToolList(p.Strings("betas"))
 	f.thinkingDisplay = p.String("thinking-display")
 	f.prefill = p.String("prefill")
+	f.ignoreTrust = p.Has("ignore-persisted-trust") || truthy(os.Getenv("SXH_IGNORE_PERSISTED_TRUST"))
 	if p.Has("prefill-b64") {
 		v := strings.TrimRight(p.String("prefill-b64"), "=")
 		b, err := base64.RawURLEncoding.DecodeString(v)
@@ -480,6 +484,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.thinkingDisplay != "" {
 		c["thinking_display"] = f.thinkingDisplay
 	}
+	if f.ignoreTrust {
+		c["ignore_persisted_trust"] = "true"
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -514,6 +521,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.thinkingDisplay != "" {
 		n["--thinking-display"] = "thinking_display"
+	}
+	if f.ignoreTrust {
+		n["--ignore-persisted-trust"] = "ignore_persisted_trust"
 	}
 	return n
 }
@@ -577,7 +587,7 @@ var configFlags = map[string]string{
 	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
 	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
-	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display",
+	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust",
 }
 
 // flagNames lists the options of a configuration change, for errors.

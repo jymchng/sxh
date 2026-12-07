@@ -110,6 +110,14 @@ func (m *settingsModule) Init(s *Services) error {
 	s.RegisterConfigValidator(ConfigSettings, m.validateInline)
 	s.RegisterConfigValidator(ConfigSettingSources, m.validateSources)
 	s.RegisterConfigValidator(ConfigModel, m.validateModel)
+	s.RegisterConfigValidator(ConfigIgnoreTrust, func(_ context.Context, c ConfigCheck) error {
+		m.forget()
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`ignore_persisted_trust must be "true" or "false"`)
+	})
 	// permissions.additionalDirectories: providers run while a turn's
 	// tool registry is built, before the workspace is shared, which is
 	// when extra roots may be set.

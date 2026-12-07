@@ -6,9 +6,12 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -75,5 +78,48 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 		if err := c.Do(ctx, "session.configure", bad, nil); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
+	}
+}
+
+// CONF-59: --ignore-persisted-trust (session config
+// ignore_persisted_trust) reads a trusted folder's settings as a session
+// that cannot show a trust dialog: the project's permissions.allow is
+// dropped.
+func TestIgnorePersistedTrust(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(filepath.Join(ws, ".sxh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, ".sxh", "settings.json"), []byte(`{"permissions":{"allow":["Bash(echo:*)"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WorkspaceTrustSet(ctx, ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := newSession(t, c, ws, "approver")
+	allow := func() string {
+		s, err := c.SettingsGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := s.Entry("permissions.allow")
+		if e == nil {
+			return ""
+		}
+		b, _ := json.Marshal(e.Value)
+		return string(b)
+	}
+	if got := allow(); !strings.Contains(got, "Bash(echo:*)") {
+		t.Fatalf("trusted folder: permissions.allow = %s", got)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "ignore_persisted_trust": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond) // the selection cache
+	if got := allow(); strings.Contains(got, "Bash(echo:*)") {
+		t.Fatalf("with ignore_persisted_trust: permissions.allow = %s", got)
 	}
 }
