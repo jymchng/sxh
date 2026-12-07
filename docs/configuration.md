@@ -450,7 +450,7 @@ not raised to 5 minutes) stays distinct from `SXH_STREAM_IDLE_TIMEOUT_MS`
 any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 `SXH_CONFIG_DIR` is sxh's own directory (`~/.sxh`), the counterpart of
 Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
-`CLAUDE_CONFIG_DIR` never moves sxh's files, and up to version 0.1.25
+`CLAUDE_CONFIG_DIR` never moves sxh's files, and up to version 0.1.27
 `SXH_CONFIG_DIR` was an alias that named Claude Code's directory
 (`SXH_CONFIG` names sxh's configuration file). `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and

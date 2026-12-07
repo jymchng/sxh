@@ -111,7 +111,7 @@ Beside it: `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`.
 
 ## 2. Where sxh stored things before
 
-Up to version 0.1.25 sxh used three XDG directories and a database:
+Up to version 0.1.27 sxh used three XDG directories and a database:
 
 | Directory | Content |
 |---|---|
@@ -328,7 +328,7 @@ come from the environment, and the tokens of sxh's MCP servers are in
 
 ## 7. Migration from the XDG directories
 
-The first time a version after 0.1.25 starts, the old directories move
+The first time a version after 0.1.27 starts, the old directories move
 into `~/.sxh`. Nobody has to run anything.
 
 - `sxh` (any command) and `sxh-daemon` move the configuration and state
@@ -359,7 +359,7 @@ into `~/.sxh`. Nobody has to run anything.
 - Transcript files of the sessions that existed before are written at
   the first start, in the background.
 
-`SXH_CONFIG_DIR` changed meaning. Up to 0.1.25 it was an alias of
+`SXH_CONFIG_DIR` changed meaning. Up to 0.1.27 it was an alias of
 `CLAUDE_CONFIG_DIR` and named Claude Code's directory, whose
 `settings.json` `env` sxh reads. It now names sxh's own directory, and
 only `CLAUDE_CONFIG_DIR` names Claude Code's. A user who had set
