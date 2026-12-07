@@ -256,8 +256,11 @@ func TestManagedRulesOnly(t *testing.T) {
 	var settingsRules []PolicyRule
 	settingsRules = append(settingsRules, rules("user", Allow, "Bash(make *)")...)
 	settingsRules = append(settingsRules, rules("project", Deny, "Bash(rm *)")...)
-	settingsRules = append(settingsRules, rules("flag", Allow, "Bash(ls *)")...)
-	settingsRules = append(settingsRules, rules("flag", Deny, "Bash(curl *)")...)
+	// The command line's rules (scope cli) keep their deny rules; the
+	// --settings rules (scope flag) are ignored like any settings file's.
+	settingsRules = append(settingsRules, rules(CLIScope, Allow, "Bash(ls *)")...)
+	settingsRules = append(settingsRules, rules(CLIScope, Deny, "Bash(curl *)")...)
+	settingsRules = append(settingsRules, rules("flag", Deny, "Bash(wget *)")...)
 	settingsRules = append(settingsRules, rules("managed", Allow, "Bash(git *)")...)
 	rs := managedRulesOnly(RuleSet{Default: Ask, Settings: settingsRules,
 		Session:   []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "npm *", Effect: Allow}, {ID: "g2", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "dd *", Effect: Deny}},
@@ -268,7 +271,7 @@ func TestManagedRulesOnly(t *testing.T) {
 		cmd  string
 		want Effect
 	}{
-		{"make build", Ask}, {"rm -rf x", Ask}, {"ls", Ask}, {"curl x", Deny}, {"git status", Allow},
+		{"make build", Ask}, {"rm -rf x", Ask}, {"ls", Ask}, {"curl x", Deny}, {"wget x", Ask}, {"git status", Allow},
 		{"npm test", Ask}, {"dd if=x", Deny}, {"go test", Ask}, {"echo hi", Ask},
 	}
 	for _, c := range cases {
@@ -284,7 +287,7 @@ func TestManagedRulesOnly(t *testing.T) {
 			notInEffect++
 		}
 	}
-	if notInEffect != 6 {
+	if notInEffect != 7 {
 		t.Errorf("rules not in effect: %d", notInEffect)
 	}
 	query := q(ModeDefault, "execute_shell", shellFx, "make build")

@@ -44,6 +44,12 @@ const ModuleName = "extensions"
 // ("off") for one session (safe/bare mode). "on" or "" is the default.
 const ConfigKey = "extensions"
 
+// ConfigSlashCommands "off" is Claude Code's --disable-slash-commands:
+// the session sees no skill and no custom command (user, project or
+// plugin); hooks, MCP servers and the rest stay. Feature
+// "disable_slash_commands".
+const ConfigSlashCommands = "slash_commands"
+
 // snapshotTTL bounds how stale a workspace snapshot may be; edits to
 // extension files are picked up within this time without a reload.
 const snapshotTTL = 3 * time.Second
@@ -61,11 +67,14 @@ func init() {
 
 // Module is the extensions application module.
 type Module struct {
-	app     *application.Services
-	cfg     *config.Config
-	userDir string
-	runner  *hooks.Runner
-	pool    *mcp.Pool
+	// setupContext holds the Setup hooks' context of a session until
+	// its next turn (setup_hooks.go).
+	setupContext map[string]string
+	app          *application.Services
+	cfg          *config.Config
+	userDir      string
+	runner       *hooks.Runner
+	pool         *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -219,6 +228,23 @@ func (m *Module) Init(s *application.Services) error {
 		}
 		return application.NewCodedError(-32602, "invalid params", `extensions must be "on" or "off"`)
 	})
+	s.RegisterConfigValidator(ConfigSlashCommands, func(_ context.Context, c application.ConfigCheck) error {
+		switch c.Value {
+		case "", "on", "off":
+			return nil
+		}
+		return application.NewCodedError(-32602, "invalid params", `slash_commands must be "on" or "off"`)
+	})
+	s.RegisterConfigValidator(ConfigPermissionPromptTool, validatePromptTool)
+	s.RegisterConfigValidator(ConfigMCPChannels, validateChannels)
+	for _, key := range []string{ConfigPluginDirs, ConfigPluginDirsNoMCP} {
+		s.RegisterConfigValidator(key, func(_ context.Context, c application.ConfigCheck) error {
+			if err := validatePluginDirs(c.Value); err != nil {
+				return application.NewCodedError(-32602, "invalid params", err.Error())
+			}
+			return nil
+		})
+	}
 	s.AddHooks(m.loopHooks())
 	s.AddHooks(&agent.Hooks{
 		ToolFilters: []agent.ToolFilter{m.filterTaskStop},
@@ -233,6 +259,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.RegisterAgentProvider(m.pluginAgents)
+	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
@@ -392,6 +419,9 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	if m.extensionsOff(sessionConfig) {
 		return &snapshot{workspace: workspace, key: workspace, off: true}
 	}
+	// --project-config-root: the project extensions come from that
+	// directory.
+	workspace = m.app.ConfigRoot(ctx, sessionID, workspace)
 	sel := m.selection(ctx, sessionID, sessionConfig)
 	key := mcp.WorkspaceKey(workspace, sel.variant())
 	if sessionID != "" {
@@ -412,7 +442,14 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)
 	}
-	return m.withSessionSettings(ctx, sessionID, snap)
+	snap = m.withSessionSettings(ctx, sessionID, snap)
+	if sessionConfig[ConfigSlashCommands] == "off" {
+		// A copy: the snapshot is shared by the workspace's sessions.
+		c := *snap
+		c.skills, c.commands = nil, nil
+		return &c
+	}
+	return snap
 }
 
 // view resolves a session and returns its snapshot.
@@ -586,6 +623,9 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 			snap.plugins = append(snap.plugins, e)
 		}
 	}
+	// The session's own plugins (--plugin-dir): enabled for the session
+	// only, and over the installed plugins of the same name.
+	enabled = m.sessionPlugins(snap, sel, enabled, problem)
 
 	// --- commands and skills ---
 	var cmdRoots, skillRoots []extensions.Root

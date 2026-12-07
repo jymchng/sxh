@@ -35,13 +35,26 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		prompt = string(b)
 	}
 	prompt = strings.TrimSpace(prompt)
-	if prompt == "" && !streamIn {
+	if msg := resumeOptionsError(o); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
+	}
+	noPromptOK := o.rewindFiles != "" || o.initOnly || (o.replyOnResume && (o.resume.set || o.cont))
+	if prompt == "" && !streamIn && !noPromptOK {
 		fmt.Fprintln(os.Stderr, "Error: Input must be provided either through stdin or as a prompt argument when using --print")
 		return exitError
 	}
 	if !validOutputFormat(o.outputFormat) {
 		fmt.Fprintf(os.Stderr, "sxh: --output-format %s: want text, json or stream-json\n", o.outputFormat)
 		return exitError
+	}
+	if o.fromPR.set {
+		id, err := fromPR(ctx, link, workspace, o.fromPR.val, false, nil, nil)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return exitError
+		}
+		o.resume = optValue{set: true, val: id}
 	}
 	if o.resume.set && o.resume.val == "" {
 		fmt.Fprintln(os.Stderr, "Error: --resume requires a valid session ID or session title when used with --print. Usage: sxh -p --resume <session-id|title>")
@@ -59,15 +72,28 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
-	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
-		return code
-	}
+	// The settings first: --managed-settings and --settings can
+	// restrict the model --model names.
 	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
 		return code
 	}
+	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+		return code
+	}
+	if o.initOnly {
+		return exitOK // --init-only: the Setup and SessionStart hooks ran
+	}
+	if code, done := applyResumeAt(ctx, link, sid, o, os.Stdout, os.Stderr); done || code != 0 {
+		return code
+	}
+	if prompt == "" && !streamIn && o.replyOnResume {
+		if prompt = replyPrompt(ctx, link, sid); prompt == "" {
+			return exitOK // nothing waits for a reply
+		}
+	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts == "none",
-		partial: o.includePartial, hookEvents: o.includeHooks}
+		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != ""}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -101,6 +127,73 @@ type headlessRun struct {
 	// partial and hookEvents add message.delta and hook.* events to
 	// stream-json (--include-partial-messages, --include-hook-events).
 	partial, hookEvents bool
+	// forwardSub writes the text and thinking of the turn's subagents to
+	// stream-json, each line with the parent_tool_use_id of the call that
+	// started the subagent (--forward-subagent-text).
+	forwardSub bool
+	// schema: --json-schema was given; a successful run without
+	// structured output ends with error_max_structured_output_retries.
+	schema bool
+	// promptTool: an MCP tool answers the permission prompts
+	// (--permission-prompt-tool), so pending approvals are waited for.
+	promptTool bool
+}
+
+// forwardSubagent writes the messages of a subagent once it completed
+// (subagent.completed reaches the parent before the parent goes on):
+// its user, assistant and reasoning items, as Claude Code's stream-json
+// messages, each with the parent_tool_use_id of the call that started
+// it. calls maps the subagent sessions to their call ids
+// (subagent.started).
+func (r headlessRun) forwardSubagent(ctx context.Context, e state.Event, calls map[string]string) {
+	var p struct {
+		Child  string `json:"child_session_id"`
+		CallID string `json:"call_id"`
+	}
+	if e.Decode(&p) != nil || p.Child == "" {
+		return
+	}
+	if e.Type == "subagent.started" {
+		calls[p.Child] = p.CallID
+		return
+	}
+	if p.CallID == "" {
+		p.CallID = calls[p.Child]
+	}
+	snap, err := r.link.Attach(ctx, p.Child, daemonlink.RoleObserver)
+	if err != nil {
+		return
+	}
+	defer r.link.Detach(context.Background(), p.Child)
+	cs := state.New()
+	cs.Load(snap)
+	for _, it := range cs.Items() {
+		r.writeForwarded(p.CallID, it)
+	}
+}
+
+// writeForwarded writes a subagent's text and thinking as Claude Code's
+// stream-json messages: its user, assistant and reasoning items, each
+// with the parent_tool_use_id of the call that started the subagent.
+func (r headlessRun) writeForwarded(callID string, it *state.Item) {
+	{
+		text := strings.TrimSpace(it.Text())
+		if text == "" {
+			return
+		}
+		role, block := "assistant", map[string]any{"type": "text", "text": text}
+		switch it.Type {
+		case state.ItemAssistant:
+		case state.ItemReasoning:
+			block = map[string]any{"type": "thinking", "thinking": text}
+		case state.ItemUser:
+			role = "user"
+		default:
+			return
+		}
+		r.writeLine(map[string]any{"type": role, "message": map[string]any{"role": role, "content": []any{block}},
+			"parent_tool_use_id": callID, "session_id": r.sid})
+	}
 }
 
 // limitHit checks a usage.recorded event of the turn against --max-turns
@@ -180,6 +273,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	calls, cost := 0, 0.0
 	denied := map[string]bool{}
+	subCalls := map[string]string{}
 	for {
 		select {
 		case <-sigs:
@@ -194,6 +288,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			for _, e := range ev.Events {
 				s.Apply(e)
+				if r.forwardSub && r.format == formatStreamJSON && (e.Type == "subagent.started" || e.Type == "subagent.completed") {
+					r.forwardSubagent(ctx, e, subCalls)
+				}
 				if sub, msg := r.limitHit(e, turn.ID, &calls, &cost); sub != "" {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 					fmt.Fprintln(r.errw, msg)
@@ -215,6 +312,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					subject = linear.ToolTitle(name, args)
 				}
 				pending = append(pending, headlessApproval{ApprovalID: a.ID, Tool: a.Tool, Subject: subject})
+			}
+			if len(pending) > 0 && r.promptTool {
+				continue // the permission prompt tool answers them
 			}
 			if len(pending) > 0 && r.denyPrompts {
 				// Nobody answers: anything that would prompt is denied.

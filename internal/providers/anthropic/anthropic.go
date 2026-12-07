@@ -277,6 +277,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			httpReq.Header.Set("x-api-key", apiKey)
 		}
 		providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
+		addBetas(httpReq, req.Betas)
 		return httpReq, nil
 	})
 	if err != nil {
@@ -329,7 +330,11 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 		return
 	}
 	if !budgetMode {
-		body.Thinking = &thinkingParam{Type: "adaptive", Display: "summarized"}
+		display := "summarized"
+		if req.ThinkingDisplay != "" {
+			display = req.ThinkingDisplay
+		}
+		body.Thinking = &thinkingParam{Type: "adaptive", Display: display}
 		body.OutputConfig = &outputConfig{Effort: req.Effort}
 		body.Temperature = 0
 		return
@@ -348,7 +353,7 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 	if body.MaxTokens < budget+4096 {
 		body.MaxTokens = budget + 4096
 	}
-	body.Thinking = &thinkingParam{Type: "enabled", BudgetTokens: budget}
+	body.Thinking = &thinkingParam{Type: "enabled", BudgetTokens: budget, Display: req.ThinkingDisplay}
 	body.Temperature = 0
 }
 
@@ -760,4 +765,30 @@ func streamError(name, data string) *providers.Error {
 		pe.Kind, pe.Retryable = providers.ErrNetwork, true
 	}
 	return pe
+}
+
+// addBetas adds the request's beta names (Claude Code's --betas) to the
+// anthropic-beta header, after the ones the provider's headers set,
+// without repeating one.
+func addBetas(r *http.Request, betas []string) {
+	if len(betas) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	var all []string
+	for _, v := range r.Header.Values("anthropic-beta") {
+		for _, b := range strings.Split(v, ",") {
+			if b = strings.TrimSpace(b); b != "" && !seen[b] {
+				seen[b] = true
+				all = append(all, b)
+			}
+		}
+	}
+	for _, b := range betas {
+		if !seen[b] {
+			seen[b] = true
+			all = append(all, b)
+		}
+	}
+	r.Header.Set("anthropic-beta", strings.Join(all, ","))
 }

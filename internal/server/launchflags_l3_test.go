@@ -6,10 +6,14 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -27,7 +31,7 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 		}
 	}
 	set(map[string]any{"system_prompt": "You are a pirate.", "system_prompt_replace": "true",
-		"append_system_prompt": "Always end with ARRR.", "tools": "Read,Bash", "disallowed_tools": "Bash"})
+		"append_system_prompt": "Always end with ARRR.", "tools": "Read,Bash", "disallowed_tools": "Bash", "betas": "beta-one,beta-two", "thinking_display": "omitted"})
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ahoy"}}}}}})
 	tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
 	if err != nil {
@@ -41,6 +45,9 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	}
 	if !strings.HasSuffix(strings.TrimSpace(req.System), "Always end with ARRR.") {
 		t.Fatalf("appended text is not last:\n%s", req.System)
+	}
+	if strings.Join(req.Betas, ",") != "beta-one,beta-two" || req.ThinkingDisplay != "omitted" {
+		t.Fatalf("betas = %v", req.Betas)
 	}
 	var names []string
 	for _, tl := range req.Tools {
@@ -67,10 +74,346 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	if !strings.HasPrefix(req.System, "You are a pirate.\n\nYou are sxh") {
 		t.Fatalf("without replace the base instructions follow:\n%s", req.System)
 	}
-	for _, bad := range []map[string]any{{"system_prompt_replace": "yes"}, {"tools": "a\nb"}} {
+	for _, bad := range []map[string]any{{"system_prompt_replace": "yes"}, {"tools": "a\nb"}, {"betas": "a b;c"}, {"thinking_display": "full"}} {
 		bad["session_id"] = sid
 		if err := c.Do(ctx, "session.configure", bad, nil); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
+	}
+}
+
+// CONF-59: --ignore-persisted-trust (session config
+// ignore_persisted_trust) reads a trusted folder's settings as a session
+// that cannot show a trust dialog: the project's permissions.allow is
+// dropped.
+func TestIgnorePersistedTrust(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(filepath.Join(ws, ".sxh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, ".sxh", "settings.json"), []byte(`{"permissions":{"allow":["Bash(echo:*)"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WorkspaceTrustSet(ctx, ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := newSession(t, c, ws, "approver")
+	allow := func() string {
+		s, err := c.SettingsGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := s.Entry("permissions.allow")
+		if e == nil {
+			return ""
+		}
+		b, _ := json.Marshal(e.Value)
+		return string(b)
+	}
+	if got := allow(); !strings.Contains(got, "Bash(echo:*)") {
+		t.Fatalf("trusted folder: permissions.allow = %s", got)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "ignore_persisted_trust": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond) // the selection cache
+	if got := allow(); strings.Contains(got, "Bash(echo:*)") {
+		t.Fatalf("with ignore_persisted_trust: permissions.allow = %s", got)
+	}
+}
+
+// CONF-142: --plan-mode-instructions replaces the plan-mode workflow
+// (the read-only preamble and the exit_plan_mode footer stay);
+// --plan-mode-required keeps the session in plan mode until a plan is
+// approved.
+func TestPlanModeFlags(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "plan",
+		"plan_mode_required": "true", "plan_mode_instructions": "1. Write the test first.\n2. Then the plan."}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	sys := reqs[len(reqs)-1].System
+	for _, want := range []string{"Plan mode is active.", "1. Write the test first.", "call exit_plan_mode"} {
+		if !strings.Contains(sys, want) {
+			t.Fatalf("system prompt lacks %q:\n%s", want, sys)
+		}
+	}
+	if strings.Contains(sys, "Explore and read freely") {
+		t.Fatalf("the default workflow is still there:\n%s", sys)
+	}
+	err = c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "default"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "plan mode is required") {
+		t.Fatalf("leaving required plan mode: %v", err)
+	}
+}
+
+// CONF-140: --exclude-dynamic-system-prompt-sections moves the
+// workspace root out of the system prompt into the first user message.
+func TestExcludeDynamicSections(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	sid := newSession(t, c, ws, "controller")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	last := reqs[len(reqs)-1]
+	if strings.Contains(last.System, "Workspace root:") {
+		t.Fatalf("system prompt keeps the workspace root:\n%s", last.System)
+	}
+	if first := last.Messages[0].Text(); !strings.Contains(first, "Workspace root: ") || !strings.Contains(first, "hello") {
+		t.Fatalf("first user message: %q", first)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "maybe"}, nil); err == nil {
+		t.Fatal("a bad value was accepted")
+	}
+}
+
+// CONF-145: --json-schema (session config json_schema) offers the
+// StructuredOutput tool with that schema; a turn that ends without it
+// gets Claude Code's reminder, an input that does not match the schema
+// is an error result, and the valid input is the result's data.
+func TestStructuredOutput(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	schema := `{"type":"object","properties":{"answer":{"type":"integer"}},"required":["answer"]}`
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "json_schema": schema}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "json_schema": "{nope"}, nil); err == nil {
+		t.Fatal("bad schema accepted")
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "^compute$", Steps: []fakeStep{
+		{Text: []string{"the answer is 42"}},
+	}}, {Match: "MUST call the StructuredOutput", Steps: []fakeStep{
+		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "StructuredOutput", Args: json.RawMessage(`{"answer":"42"}`)}}},
+		{ToolCalls: []fake.ToolCall{{ID: "s2", Name: "StructuredOutput", Args: json.RawMessage(`{"answer":42}`)}}},
+		{Text: []string{"done"}},
+	}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "compute", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	if len(reqs) != 4 {
+		for _, r := range reqs {
+			t.Logf("--- %d msgs, sys %.40q, last %.200q", len(r.Messages), r.System, r.Messages[len(r.Messages)-1].Text())
+		}
+		t.Fatalf("%d model calls", len(reqs))
+	}
+	var tool *providers.ToolDef
+	for i := range reqs[0].Tools {
+		if reqs[0].Tools[i].Name == "StructuredOutput" {
+			tool = &reqs[0].Tools[i]
+		}
+	}
+	if tool == nil || !strings.Contains(string(tool.InputSchema), `"required":["answer"]`) {
+		t.Fatalf("StructuredOutput tool: %+v", tool)
+	}
+	all := ""
+	for _, m := range reqs[3].Messages {
+		all += m.Text() + "\n"
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok {
+				all += r.Content + "\n"
+			}
+		}
+	}
+	for _, want := range []string{"You MUST call the StructuredOutput tool to complete this request.", "must be integer", "Structured output provided successfully"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("conversation lacks %q:\n%s", want, all)
+		}
+	}
+}
+
+// CONF-151: --system-prompt-snapshot on (session config
+// system_prompt_snapshot) records the first request's system prompt and
+// sends it as is afterwards, though the prompt would change.
+func TestSystemPromptSnapshot(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	set := func(kv map[string]any) {
+		kv["session_id"] = sid
+		if err := c.Do(ctx, "session.configure", kv, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(map[string]any{"system_prompt_snapshot": "on", "append_system_prompt": "FIRST-APPEND"})
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: ".", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	for i, in := range []string{"one", "two"} {
+		if i == 1 {
+			set(map[string]any{"append_system_prompt": "SECOND-APPEND"})
+		}
+		tr, err := c.TurnSubmitWith(ctx, sid, in, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	}
+	reqs := d.Fake().Requests()
+	last := reqs[len(reqs)-1].System
+	if !strings.Contains(last, "FIRST-APPEND") || strings.Contains(last, "SECOND-APPEND") || last != reqs[0].System {
+		t.Fatalf("the recorded prompt was not reused:\n%s", last)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt_snapshot": "yes"}, nil); err == nil {
+		t.Fatal("a bad value was accepted")
+	}
+}
+
+// CONF-152: --project-config-root reads the project instruction files
+// (and the other project configuration) from another directory, and
+// --instruction-dirs adds the instruction files of more directories.
+func TestProjectConfigFlags(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	root, extra := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, body := range map[string]string{
+		filepath.Join(ws, "AGENTS.md"):    "WORKSPACE-INSTRUCTIONS\n",
+		filepath.Join(root, "AGENTS.md"):  "CONFIG-ROOT-INSTRUCTIONS\n",
+		filepath.Join(extra, "CLAUDE.md"): "EXTRA-DIR-INSTRUCTIONS\n",
+	} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sid := newSession(t, c, ws, "controller")
+	dirs, _ := json.Marshal([]string{extra})
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "project_config_root": root, "instruction_dirs": string(dirs)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "instruction_dirs": "not json"}, nil); err == nil {
+		t.Fatal("bad instruction_dirs accepted")
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: ".", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "hi", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	sys := d.Fake().Requests()[0].System
+	if !strings.Contains(sys, "CONFIG-ROOT-INSTRUCTIONS") || !strings.Contains(sys, "EXTRA-DIR-INSTRUCTIONS") || strings.Contains(sys, "WORKSPACE-INSTRUCTIONS") {
+		t.Fatalf("system prompt:\n%s", sys)
+	}
+}
+
+// CONF-153: --brief (session config brief) offers SendUserMessage and
+// says so in the system prompt; --advisor (advisor_model) offers
+// Advisor, which asks that model about the transcript.
+func TestBriefAndAdvisor(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "brief": "true", "advisor_model": "sxh-fake-1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{
+		{Match: "^work$", Steps: []fakeStep{
+			{ToolCalls: []fake.ToolCall{{ID: "a1", Name: "Advisor", Args: json.RawMessage(`{"question":"is this right?"}`)}}},
+			{ToolCalls: []fake.ToolCall{{ID: "m1", Name: "SendUserMessage", Args: json.RawMessage(`{"message":"All done."}`)}}},
+			{Text: []string{"ok"}},
+		}},
+		{MatchSystem: "advisor of an autonomous coding agent", Steps: []fakeStep{{Text: []string{"ADVICE: test first"}}}},
+	}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "work", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	first := reqs[0]
+	names := map[string]bool{}
+	for _, tl := range first.Tools {
+		names[tl.Name] = true
+	}
+	if !names["SendUserMessage"] || !names["Advisor"] || !strings.Contains(first.System, "Brief mode is on") {
+		t.Fatalf("tools %v", names)
+	}
+	var advisor, after string
+	for _, r := range reqs {
+		if strings.Contains(r.System, "advisor of an autonomous") {
+			advisor = r.Messages[0].Text()
+		}
+	}
+	last := reqs[len(reqs)-1]
+	for _, m := range last.Messages {
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok {
+				after += r.Content + "\n"
+			}
+		}
+	}
+	if !strings.Contains(advisor, "work") || !strings.Contains(advisor, "is this right?") {
+		t.Fatalf("advisor input: %q", advisor)
+	}
+	if !strings.Contains(after, "ADVICE: test first") || !strings.Contains(after, "Message delivered to the user.") {
+		t.Fatalf("tool results: %q", after)
+	}
+}
+
+// CONF-154: a shell command that creates a pull request (gh pr create)
+// links the session to it (metadata pr_url, pr_number, pr_repository),
+// which --from-pr finds.
+func TestSessionPRLink(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "settings": `{"permissions":{"allow":["Bash"]}}`}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "^pr$", Steps: []fakeStep{
+		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "Bash", Args: json.RawMessage(`{"command":"echo https://github.com/acme/widgets/pull/42 # gh pr create"}`)}}},
+		{Text: []string{"opened"}},
+	}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "pr", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s, err := c.SessionGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Metadata["pr_number"] == "42" && s.Metadata["pr_repository"] == "acme/widgets" && s.Metadata["pr_url"] == "https://github.com/acme/widgets/pull/42" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("metadata %v", s.Metadata)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

@@ -1213,6 +1213,12 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 	if opts.ManagedFile == "" {
 		opts.ManagedFile = instructions.DefaultManagedFile
 	}
+	if root := s.inheritedConfig(ctx, sess, ConfigProjectConfigRoot); root != "" {
+		opts.WorkspaceRoot = root
+	}
+	if v := s.inheritedConfig(ctx, sess, ConfigInstructionDirs); v != "" {
+		opts.InstructionDirs, _ = ParseInstructionDirs(v)
+	}
 	if snap := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
 		// claudeMd is managed-only (the merge drops it elsewhere).
 		opts.ManagedText, _ = snap.String("claudeMd")

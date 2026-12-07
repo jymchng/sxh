@@ -43,6 +43,9 @@ type headlessResult struct {
 	Usage         headlessUsage              `json:"usage"`
 	ModelUsage    map[string]headlessModelUs `json:"model_usage"`
 	Error         string                     `json:"error,omitempty"`
+	// StructuredOutput is the input of the turn's successful
+	// StructuredOutput call (--json-schema).
+	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
 	// PendingApprovals: calls this run left waiting for a human (sxh
 	// leaves them pending for another client instead of denying them).
 	PendingApprovals []headlessApproval `json:"pending_approvals,omitempty"`
@@ -115,6 +118,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	if t := s.Turn(turnID); t != nil && t.Error != "" {
 		res.Error = t.Error
+	}
+	res.StructuredOutput = structuredOutput(s, turnID)
+	if r.schema && subtype == "success" && res.StructuredOutput == nil {
+		// The model never gave a valid structured output (Claude Code
+		// stops after the retries with this subtype).
+		res.Subtype, res.IsError = "error_max_structured_output_retries", true
 	}
 	after := r.usageSnap(ctx)
 	if after == nil {
@@ -215,4 +224,27 @@ func replyText(s *state.Session, turnID string) string {
 		}
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// structuredOutput is the input of the last StructuredOutput call of the
+// turn whose result is not an error (nil when there is none).
+func structuredOutput(s *state.Session, turnID string) json.RawMessage {
+	calls := map[string]json.RawMessage{}
+	var out json.RawMessage
+	for _, it := range s.Items() {
+		if it.TurnID != turnID {
+			continue
+		}
+		switch it.Type {
+		case state.ItemToolCall:
+			if id, name, args := it.ToolCall(); name == "StructuredOutput" {
+				calls[id] = args
+			}
+		case state.ItemToolResult:
+			if id, _, isErr := it.ToolResult(); !isErr && calls[id] != nil {
+				out = calls[id]
+			}
+		}
+	}
+	return out
 }

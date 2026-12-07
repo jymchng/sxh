@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/instructions"
+	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -103,26 +104,33 @@ func (m *Module) pluginAgents(ctx context.Context, workspaceRoot string) []agent
 	}
 	var out []agents.Definition
 	for _, e := range snap.plugins {
-		if e.status != "enabled" {
+		if e.status == "enabled" {
+			out = append(out, pluginAgentDefs(e.p)...)
+		}
+	}
+	return out
+}
+
+// pluginAgentDefs reads the agent definitions of a plugin, named
+// "<plugin>:<agent>".
+func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
+	var out []agents.Definition
+	for _, c := range p.Agents {
+		data, err := os.ReadFile(c.Path)
+		if err != nil {
 			continue
 		}
-		for _, c := range e.p.Agents {
-			data, err := os.ReadFile(c.Path)
-			if err != nil {
-				continue
-			}
-			def, err := agents.ParseDefinition(data)
-			if err != nil {
-				continue // reported by plugin.validate and the plugin's problems
-			}
-			def.Name = e.p.Name + ":" + def.Name
-			def.Source, def.Path = "plugin", c.Path
-			if def.PermissionMode != "" {
-				def.Warnings = append(def.Warnings, "permissionMode ignored: a plugin agent keeps the session's permission mode")
-				def.PermissionMode = ""
-			}
-			out = append(out, def)
+		def, err := agents.ParseDefinition(data)
+		if err != nil {
+			continue // reported by plugin.validate and the plugin's problems
 		}
+		def.Name = p.Name + ":" + def.Name
+		def.Source, def.Path = "plugin", c.Path
+		if def.PermissionMode != "" {
+			def.Warnings = append(def.Warnings, "permissionMode ignored: a plugin agent keeps the session's permission mode")
+			def.PermissionMode = ""
+		}
+		out = append(out, def)
 	}
 	return out
 }

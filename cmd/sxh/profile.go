@@ -37,6 +37,10 @@ type settingsFlags struct {
 	settings   string
 	sources    string
 	sourcesSet bool
+	// managed is --managed-settings: a JSON object, the session's
+	// policy-tier settings from a parent process (session config
+	// managed_settings).
+	managed string
 }
 
 // given reports whether any settings flag (or SXH_PROFILE for a new
@@ -74,9 +78,21 @@ func (f *settingsFlags) changesWith(lf *launchFlags, newSession bool, getenv fun
 	if len(obj) > 0 {
 		changes["settings"] = obj
 	}
+	if lf != nil {
+		if r := lf.cliRuleSet(); r != nil {
+			changes["cli_permission_rules"] = r
+		}
+	}
 	if lf != nil && (lf.restricted) && !f.sourcesSet {
 		// --restricted ignores the user, project and local settings files.
 		changes["setting_sources"] = "none"
+	}
+	if f.managed != "" {
+		var m map[string]json.RawMessage
+		if json.Unmarshal([]byte(f.managed), &m) != nil || m == nil {
+			return nil, usagef("Error: Invalid JSON provided to --managed-settings")
+		}
+		changes["managed_settings"] = json.RawMessage(f.managed)
 	}
 	if f.sourcesSet {
 		src, err := normalizeSources(f.sources)
@@ -166,6 +182,7 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		}
 		return exitError
 	}
+	o.launchFlags.cliRules = caps.Features["cli_permission_rules"]
 	changes, err := o.settingsFlags.changesWith(&o.launchFlags, newSession, os.Getenv)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -183,10 +200,13 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		}
 		names = append(names, fmt.Sprintf("%s %q", flagName, p))
 	}
-	for _, k := range []string{"settings", "setting_sources"} {
+	for _, k := range []string{"settings", "setting_sources", "managed_settings"} {
 		if _, ok := changes[k]; ok {
 			names = append(names, "--"+strings.ReplaceAll(k, "_", "-"))
 		}
+	}
+	if _, ok := changes["cli_permission_rules"]; ok {
+		names = append(names, "--allowedTools/--disallowedTools")
 	}
 	o.debug.logf("settings", "session.configure %s: %s", sid, strings.Join(names, ", "))
 	what := strings.Join(names, ", ")

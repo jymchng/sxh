@@ -106,6 +106,9 @@ type Options struct {
 	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
 	// first connection drains.
 	Prompt string
+	// Prefill is put in the prompt box without being submitted (Claude
+	// Code's --prefill).
+	Prefill string
 	// Notify configures the alert when a request waits for a human
 	// (D14: off by default).
 	Notify NotifyOptions
@@ -236,6 +239,9 @@ func New(o Options) *Model {
 	if p := strings.TrimSpace(o.Prompt); p != "" && o.Role.CanSubmit() {
 		m.queue = append(m.queue, promptInput(p))
 		_ = m.comp.History().Append(historyEntry(m, p))
+	}
+	if o.Prefill != "" && o.Role.CanSubmit() {
+		m.comp.SetValue(o.Prefill)
 	}
 	return m
 }
