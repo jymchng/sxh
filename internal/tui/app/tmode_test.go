@@ -462,3 +462,25 @@ func TestViewModeAtStartup(t *testing.T) {
 		}
 	}
 }
+
+// CONF-173: companyAnnouncements: the first entry on the first start, a
+// random one afterwards, shown under the welcome header; tabs and line
+// breaks become spaces.
+func TestCompanyAnnouncements(t *testing.T) {
+	var v *prefs.Values
+	v = v.With(prefs.Announcements, []any{"Welcome\tto\nAcme", "", 3, "Second"})
+	if got := pickAnnouncement(v, func(int) int { return 1 }); got != "Welcome to Acme" {
+		t.Fatalf("first start: %q", got)
+	}
+	v = v.With(prefs.NumStartups, 5)
+	if got := pickAnnouncement(v, func(n int) int { return n - 1 }); got != "Second" {
+		t.Fatalf("later start: %q", got)
+	}
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.cfg.started = false
+	f.m.prefs = f.m.prefs.With(prefs.Announcements, []any{"Deploy freeze until Friday"})
+	f.m.runPrefHooks()
+	if !strings.Contains(f.screen(), "Deploy freeze until Friday") {
+		t.Fatalf("no announcement:\n%s", f.screen())
+	}
+}

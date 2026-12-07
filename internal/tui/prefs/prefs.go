@@ -109,6 +109,7 @@ var (
 	TitleFromRename      = U("terminalTitleFromRename")
 	EmojiCompletion      = U("emojiCompletionEnabled")
 	Announcements        = U("companyAnnouncements")
+	NumStartups          = G("numStartups")
 	MaxProseWidth        = U("maxProseWidth")
 	AXScreenReader       = U("axScreenReader")
 	ViewMode             = U("viewMode")

@@ -2,8 +2,10 @@ package app
 
 import (
 	"encoding/json"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -496,6 +498,7 @@ func init() {
 			if m.prefs.Bool(prefs.Verbose, false) {
 				m.verbose = true
 			}
+			m.o.Header.Announcement = pickAnnouncement(m.prefs, rand.IntN)
 			// Claude Code's viewMode (default, verbose, focus) is the
 			// view at start-up; it wins over sxhTui.focusView.
 			switch m.prefs.String(prefs.ViewMode) {
@@ -855,4 +858,54 @@ func (m *Model) rowValueOf(id string) string {
 		return v
 	}
 	return r.def
+}
+
+// Caps of companyAnnouncements (Claude Code 2.1.337).
+const (
+	announcementMax  = 10
+	announcementRune = 500
+)
+
+var announcementCtl = regexp.MustCompile(`[\x00-\x1f\x7f-\x9f\x{00ad}\x{061c}\x{200b}-\x{200f}\x{2028}-\x{202e}\x{2060}-\x{2064}\x{feff}]`)
+
+// pickAnnouncement chooses the start-up line of companyAnnouncements: the
+// first one on the first start, a random one afterwards. Tabs and line
+// breaks become spaces; empty entries are dropped.
+func pickAnnouncement(v *prefs.Values, intn func(int) int) string {
+	raw, ok := v.Raw(prefs.Announcements)
+	if !ok {
+		return ""
+	}
+	var list []any
+	if json.Unmarshal(raw, &list) != nil {
+		return ""
+	}
+	var keep []string
+	for _, e := range list {
+		s, ok := e.(string)
+		if !ok {
+			continue
+		}
+		s = announcementCtl.ReplaceAllString(regexp.MustCompile(`[\t\n\r]+`).ReplaceAllString(s, " "), "")
+		if r := []rune(s); len(r) > announcementRune {
+			s = string(r[:announcementRune])
+		}
+		if strings.TrimSpace(s) != "" {
+			keep = append(keep, s)
+		}
+		if len(keep) == announcementMax {
+			break
+		}
+	}
+	if len(keep) == 0 {
+		return ""
+	}
+	var n int
+	if r, ok := v.Raw(prefs.NumStartups); ok {
+		_ = json.Unmarshal(r, &n)
+	}
+	if n <= 1 {
+		return keep[0]
+	}
+	return keep[intn(len(keep))]
 }

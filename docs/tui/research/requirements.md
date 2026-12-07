@@ -879,6 +879,8 @@ Study: [docs/cc-parity/networking.md](../../cc-parity/networking.md).
 | CONF-170 | `terminalTitleFromRename` false: after /rename the terminal tab keeps the generated session title (the last generated name this client saw; none: plain "sxh"). | claude 2.1.337 bundle (settings schema; title, message row, start-up view) | observed | applicable | P2 | client |
 | CONF-171 | `showMessageTimestamps`: a dim, right-aligned arrival time (timeFormat, timeZone) above each assistant message in the normal view; the detailed view keeps its time and model row. | claude 2.1.337 bundle (settings schema; title, message row, start-up view) | observed | applicable | P2 | client |
 | CONF-172 | `viewMode` (default, verbose, focus) is the view at start-up and wins over sxhTui.focusView. | claude 2.1.337 bundle (settings schema; title, message row, start-up view) | observed | applicable | P2 | client |
+| CONF-173 | `companyAnnouncements`: the first entry on the first start (numStartups 1), a random one afterwards, shown under the welcome header; tabs and line breaks become spaces, control and invisible characters are dropped, at most 10 entries of 500 characters. | claude 2.1.337 bundle (settings schema; announcements, prose width) | observed | applicable | P2 | client |
+| CONF-174 | `maxProseWidth` (an integer of at least 40): paragraphs and headings of responses, also in lists and blockquotes, wrap at that width; tables and code blocks keep the full width. | claude 2.1.337 bundle (settings schema; announcements, prose width) | observed | applicable | P2 | client |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

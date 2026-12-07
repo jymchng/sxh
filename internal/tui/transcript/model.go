@@ -56,6 +56,7 @@ type cacheKey struct {
 	glyphs    string
 	clock     anim.TimeFormat
 	stamps    bool
+	prose     int
 	plain     bool
 	motion    anim.Motion
 	blinkOff  bool  // animating block in the off phase of its blink
@@ -405,7 +406,7 @@ func (m *Model) key(b *block) cacheKey {
 	o := m.o
 	k := cacheKey{
 		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed || m.expanded[b.key], glyphs: o.Glyphs.Name,
-		clock: o.Clock, stamps: o.Timestamps, plain: o.PlainVerbs, motion: o.Motion,
+		clock: o.Clock, stamps: o.Timestamps, prose: o.MaxProseWidth, plain: o.PlainVerbs, motion: o.Motion,
 		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
 		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint, auto: o.Auto.Gen(),
 	}

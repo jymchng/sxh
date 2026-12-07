@@ -30,12 +30,25 @@ type mdRenderer struct {
 	g   *term.GlyphSet
 	src []byte
 	o   mdOpts
+	top int // the width of the whole rendering
 }
 
 // mdOpts are the Markdown rendering switches.
 type mdOpts struct {
 	links    bool // emit OSC 8 hyperlinks (else "text (url)")
 	noSyntax bool // no code highlighting
+	// prose (maxProseWidth, 0 = none) caps the width of paragraphs and
+	// headings, also inside lists and blockquotes; tables and code
+	// blocks keep the full width.
+	prose int
+}
+
+// proseWidth is the wrap width of prose at w.
+func (r *mdRenderer) proseWidth(w int) int {
+	if r.o.prose <= 0 {
+		return w
+	}
+	return max(min(w, r.o.prose-(r.top-w)), 1)
 }
 
 // renderMarkdown renders sanitised Markdown into lines of at most w cells,
@@ -44,7 +57,7 @@ func renderMarkdown(src string, w int, th *theme.Theme, g *term.GlyphSet, o mdOp
 	w = max(w, 1)
 	b := []byte(src)
 	doc := mdParser.Parse(text.NewReader(b))
-	r := &mdRenderer{th: th, g: g, src: b, o: o}
+	r := &mdRenderer{th: th, g: g, src: b, o: o, top: w}
 	return trimBlank(r.blocks(doc, w, false))
 }
 
@@ -78,13 +91,15 @@ func (r *mdRenderer) blocks(n ast.Node, w int, tight bool) []sline {
 func (r *mdRenderer) block(n ast.Node, w int) []sline {
 	switch n := n.(type) {
 	case *ast.Paragraph, *ast.TextBlock:
-		return wrapSpans(r.inlines(n, theme.Spec{}), w, w)
+		pw := r.proseWidth(w)
+		return wrapSpans(r.inlines(n, theme.Spec{}), pw, pw)
 	case *ast.Heading:
 		tok := theme.Heading
 		if n.Level == 1 {
 			tok = theme.Heading1
 		}
-		return wrapSpans(r.inlines(n, r.th.Spec(tok)), w, w)
+		pw := r.proseWidth(w)
+		return wrapSpans(r.inlines(n, r.th.Spec(tok)), pw, pw)
 	case *ast.ThematicBreak:
 		return []sline{{plainSpan("---")}}
 	case *ast.FencedCodeBlock:

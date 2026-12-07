@@ -3839,6 +3839,16 @@
     "status": "done",
     "tests": "internal/tui/app: TestViewModeAtStartup"
   },
+  "CONF-173": {
+    "impl": "internal/tui/app/cmd_config.go (pickAnnouncement); internal/tui/transcript/items.go (Header.Announcement)",
+    "status": "done",
+    "tests": "internal/tui/app: TestCompanyAnnouncements"
+  },
+  "CONF-174": {
+    "impl": "internal/tui/transcript/markdown.go (proseWidth); internal/tui/app/view.go (maxProseWidth)",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestMaxProseWidth"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

@@ -245,7 +245,7 @@ func bulletMarkdown(txt string, c RenderCtx) []string {
 // bulletMD renders sanitised Markdown at the width left beside the bullet.
 func bulletMD(txt string, c RenderCtx) []sline {
 	bw := term.Width(c.O.Glyphs.Bullet) + 1
-	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax})
+	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth})
 }
 
 // bulletLines puts the bullet before the first line (when first) and
@@ -460,7 +460,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo {
 		n = max(n, len(g.Logo))
 	}
-	if n == 0 && h.Notice == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -478,7 +478,17 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 		out[i] = trimRightSpaces(l)
 	}
-	return append(fitLines(out, c.W), headerNotice(h.Notice, len(out) > 0, c)...)
+	lines := append(fitLines(out, c.W), headerNotice(h.Notice, len(out) > 0, c)...)
+	if a := strings.TrimSpace(term.Sanitize(h.Announcement, term.Inline)); a != "" {
+		// companyAnnouncements: the chosen line under the header.
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		for _, l := range term.Wrap(a, c.W) {
+			lines = append(lines, th.Render(theme.Text, l))
+		}
+	}
+	return lines
 }
 
 // headerNotice renders Header.Notice: wrapped lines under a blank line.

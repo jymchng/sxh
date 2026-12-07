@@ -42,6 +42,8 @@ import (
 type Header struct {
 	Version, DaemonVersion, Model, Provider, Cwd string
 	Notice                                       string
+	// Announcement is the companyAnnouncements line chosen at start-up.
+	Announcement string
 }
 
 // IsZero reports a header with no values.
@@ -59,7 +61,9 @@ type Options struct {
 	// Timestamps is showMessageTimestamps: a dim arrival time above
 	// each assistant message outside the detailed view.
 	Timestamps bool
-	PlainVerbs bool
+	// MaxProseWidth is maxProseWidth (0 = the full width; at least 40).
+	MaxProseWidth int
+	PlainVerbs    bool
 	// Auto tracks the "Allowed by auto mode" rows that show (nil: none).
 	Auto *AutoRows
 	// ShowAll (ctrl+e in transcript mode) also shows what stays summarised
