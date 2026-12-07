@@ -191,7 +191,7 @@ whole layout, the global file included, is inside that directory.
 | `projects/<slug>/memory/` | Same | File (was `memory/<hash>/`). STORE-14 |
 | `agent-memory/<agent>/`; `<project>/.claude/agent-memory[-local]/<agent>/` | `~/.sxh/agent-memory/<agent>/`; `~/.sxh/projects/<slug>/agent-memory/<agent>/` | File. Project agent memory stays outside the repository: the daemon never writes into a workspace on its own. STORE-14 |
 | `history.jsonl`, `paste-cache/` | Same | File, Claude Code's line shape. STORE-02 |
-| `image-cache/<session>/` | `image-cache/<session>/<n>.<ext>`: a hard link to each image artifact of the session | Database + file. STORE-15 |
+| `image-cache/<session>/` | `image-cache/<session>/<n>.<ext>`: a hard link to each image artifact of the session. sxh cannot paste an image yet, so the directory stays empty until something stores an image | Database + file. STORE-15 |
 | `plans/<words>.md` | `plans/<session>.md` | File (named by session; removed with it). STORE-10 |
 | `todos/<session>-agent-<agent>.json` | Same | Database + file. STORE-06 |
 | `tasks/<list>/<n>.json` | `tasks/<session>/<n>.json` | Database + file: one file per todo. STORE-06 |
