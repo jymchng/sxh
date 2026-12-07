@@ -54,7 +54,7 @@ func (t *FetchTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolFetch,
 		Description: FetchDescription(ttl),
-		InputSchema: json.RawMessage(FetchSchema),
+		InputSchema: FetchSchema(),
 		Effects:     []tools.Effect{tools.EffectRead, tools.EffectNetwork},
 		ResourceKey: "url",
 	}
@@ -224,14 +224,10 @@ type searchInput struct {
 
 // Definition implements tools.Tool.
 func (t *SearchTool) Definition() tools.Definition {
-	now := time.Now
-	if t.Now != nil {
-		now = t.Now
-	}
 	return tools.Definition{
 		Name:        ToolSearch,
-		Description: SearchDescription(now().Format("January 2006")),
-		InputSchema: json.RawMessage(SearchSchema),
+		Description: SearchDescription(),
+		InputSchema: SearchSchema(),
 		Effects:     []tools.Effect{tools.EffectRead, tools.EffectNetwork},
 		ResourceKey: "query",
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -262,7 +263,7 @@ func TestFetchTool(t *testing.T) {
 	if msg := tool.Validate(ctx, json.RawMessage(`{"url":"not a url","prompt":"x"}`)); msg != `Error: Invalid URL "not a url". The URL provided could not be parsed.` {
 		t.Fatalf("validate: %q", msg)
 	}
-	if def := tool.Definition(); !strings.Contains(def.Description, "entries expire after 15 minutes") || def.ResourceKey != "url" {
+	if def := tool.Definition(); def.Description != ccdefs.Description("WebFetch") || def.ResourceKey != "url" {
 		t.Fatalf("definition: %+v", def)
 	}
 }
@@ -317,8 +318,8 @@ func TestSearchTool(t *testing.T) {
 	if strings.Contains(res.Output, "other.org") || !strings.Contains(res.Output, "1 result left out by allowed_domains or blocked_domains.") {
 		t.Fatalf("filter: %q", res.Output)
 	}
-	if !strings.Contains(tool.Definition().Description, "The current month is ") {
-		t.Fatal("description lacks the month")
+	if tool.Definition().Description != ccdefs.Description("WebSearch") {
+		t.Fatal("description is not Claude Code's")
 	}
 }
 
