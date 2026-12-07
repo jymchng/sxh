@@ -96,6 +96,10 @@ type block struct {
 	// image and document blocks
 	Source *mediaSource `json:"source,omitempty"`
 
+	// CacheControl is the prompt cache breakpoint ending with this block
+	// (cache.go).
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+
 	// raw, when set, is sent verbatim instead of the fields above
 	// (replayed thinking blocks).
 	raw json.RawMessage
@@ -168,16 +172,18 @@ type anthropicTool struct {
 	InputSchema json.RawMessage `json:"input_schema"`
 }
 
+// anthropicRequest is the request body, its keys in Claude Code's order
+// (model, messages, system, tools, ..., stream).
 type anthropicRequest struct {
 	Model        string             `json:"model"`
-	System       string             `json:"system,omitempty"`
 	Messages     []anthropicMessage `json:"messages"`
+	System       []systemBlock      `json:"system,omitempty"`
 	Tools        []anthropicTool    `json:"tools,omitempty"`
 	MaxTokens    int                `json:"max_tokens"`
 	Temperature  float64            `json:"temperature,omitempty"`
-	Stream       bool               `json:"stream"`
 	Thinking     *thinkingParam     `json:"thinking,omitempty"`
 	OutputConfig *outputConfig      `json:"output_config,omitempty"`
+	Stream       bool               `json:"stream"`
 }
 
 // CreateResponse implements providers.Provider.
@@ -191,7 +197,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		maxTokens = 4096
 	}
 	body := anthropicRequest{
-		Model: model, System: req.System, MaxTokens: maxTokens,
+		Model: model, MaxTokens: maxTokens,
 		Temperature: req.Temperature, Stream: true,
 	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0)
@@ -241,6 +247,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 
 	a.applyEffort(&body, req, budgetMode)
+	applyPromptCache(&body, req)
 
 	payload, err := json.Marshal(body)
 	if err != nil {
@@ -267,6 +274,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		httpReq.Header.Set("x-api-key", apiKey)
 	}
 	providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
+	cacheBetas(httpReq.Header, req.Cache)
 	resp, err := hopts.Send(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
@@ -441,6 +449,11 @@ type wireUsage struct {
 	OutputTokens             int64 `json:"output_tokens"`
 	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	// CacheCreation splits the cache writes by lifetime.
+	CacheCreation *struct {
+		Ephemeral5m int64 `json:"ephemeral_5m_input_tokens"`
+		Ephemeral1h int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 }
 
 // merge applies non-zero figures of a cumulative usage report. Anthropic
@@ -462,6 +475,15 @@ func (s *streamState) merge(u *wireUsage) {
 	}
 	if u.CacheCreationInputTokens > 0 {
 		s.usage.CacheWriteTokens = u.CacheCreationInputTokens
+	}
+	if c := u.CacheCreation; c != nil {
+		if c.Ephemeral1h > 0 {
+			s.usage.CacheWrite1hTokens = c.Ephemeral1h
+		}
+		// A gateway may report the split without the total.
+		if sum := c.Ephemeral5m + c.Ephemeral1h; sum > s.usage.CacheWriteTokens {
+			s.usage.CacheWriteTokens = sum
+		}
 	}
 }
 

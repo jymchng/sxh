@@ -29,13 +29,18 @@ type ModelConfig struct {
 	Aliases []string `json:"aliases,omitempty"`
 }
 
-// ModelPricing is a price list in USD per million tokens. Cache prices
-// default to the input price when omitted.
+// ModelPricing is a price list in USD per million tokens. Omitted cache
+// prices default, on an anthropic provider, to the Anthropic API's
+// factors of the input price (read 0.1, five-minute write 1.25, one-hour
+// write 2) and, on any other provider, to the input price (the one-hour
+// write to the five-minute write).
 type ModelPricing struct {
 	InputPerMTok      float64  `json:"input_per_mtok"`
 	OutputPerMTok     float64  `json:"output_per_mtok"`
 	CacheReadPerMTok  *float64 `json:"cache_read_per_mtok,omitempty"`
 	CacheWritePerMTok *float64 `json:"cache_write_per_mtok,omitempty"`
+	// CacheWrite1hPerMTok prices cache writes with the one-hour lifetime.
+	CacheWrite1hPerMTok *float64 `json:"cache_write_1h_per_mtok,omitempty"`
 	// Multiplier scales every rate (contracted or discounted prices,
 	// SESS-27); unset means 1. It must be positive.
 	Multiplier *float64 `json:"multiplier,omitempty"`
@@ -69,6 +74,7 @@ func ValidateModels(provider, defaultModel string, models []ModelConfig, fallbac
 			for label, v := range map[string]*float64{
 				"input_per_mtok": &p.InputPerMTok, "output_per_mtok": &p.OutputPerMTok,
 				"cache_read_per_mtok": p.CacheReadPerMTok, "cache_write_per_mtok": p.CacheWritePerMTok,
+				"cache_write_1h_per_mtok": p.CacheWrite1hPerMTok,
 			} {
 				if v != nil && *v < 0 {
 					return fmt.Errorf("provider %q: model %q: pricing.%s must not be negative", provider, m.ID, label)

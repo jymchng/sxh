@@ -16,6 +16,9 @@ type ModelPricing struct {
 	OutputPerMTok     float64 `json:"output_per_mtok"`
 	CacheReadPerMTok  float64 `json:"cache_read_per_mtok"`
 	CacheWritePerMTok float64 `json:"cache_write_per_mtok"`
+	// CacheWrite1hPerMTok prices cache writes with the one-hour lifetime;
+	// omitted when it is the five-minute price.
+	CacheWrite1hPerMTok float64 `json:"cache_write_1h_per_mtok,omitempty"`
 	// Multiplier scales the rates above (contracted prices); omitted when 1.
 	Multiplier *float64 `json:"multiplier,omitempty"`
 }

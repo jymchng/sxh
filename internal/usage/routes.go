@@ -206,6 +206,7 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 		d.Pricing = &dto.ModelPricing{
 			InputPerMTok: p.InputPerMTok, OutputPerMTok: p.OutputPerMTok,
 			CacheReadPerMTok: p.CacheReadPerMTok, CacheWritePerMTok: p.CacheWritePerMTok,
+			CacheWrite1hPerMTok: p.CacheWrite1hPerMTok,
 		}
 		if f := p.Factor(); f != 1 {
 			d.Pricing.Multiplier = &f

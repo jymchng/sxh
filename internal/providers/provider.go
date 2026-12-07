@@ -146,6 +146,13 @@ type Request struct {
 	// ThinkingBudget overrides the reasoning token budget derived from
 	// Effort in ThinkingBudget mode (0 = derive).
 	ThinkingBudget int
+	// SystemLayout cuts System into the blocks a provider with explicit
+	// cache breakpoints sends (cache.go); the zero value is one block.
+	SystemLayout SystemLayout
+	// Cache is the request's prompt cache use (cache.go). The zero value
+	// caches for five minutes. Adapters without explicit breakpoints
+	// ignore it.
+	Cache PromptCache
 }
 
 // Usage reports token consumption for one response. Cache figures are
@@ -170,6 +177,10 @@ type Usage struct {
 	// CacheWriteTokens counts prompt tokens written to the prompt cache
 	// (Anthropic cache_creation_input_tokens).
 	CacheWriteTokens int64
+	// CacheWrite1hTokens is the part of CacheWriteTokens written with the
+	// one-hour lifetime (Anthropic cache_creation.ephemeral_1h_input_tokens),
+	// which costs twice the input price instead of 1.25 times.
+	CacheWrite1hTokens int64
 }
 
 // IsZero reports whether no figure was reported at all.
