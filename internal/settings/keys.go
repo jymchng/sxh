@@ -28,6 +28,9 @@ const (
 	// --settings): the lowest layer, not a settings file of a session
 	// (settings.update cannot write it).
 	ScopeSystem Scope = "system"
+	// ScopeGlobal is the "env" of the global state file (~/.sxh.json,
+	// Claude Code's ~/.claude.json): the lowest source of env, read-only.
+	ScopeGlobal Scope = "global"
 )
 
 // Precedence lists the file scopes, highest first.
@@ -210,6 +213,7 @@ const (
 	// Auto mode. The rule lists are not read from the project and local
 	// scopes: AutoModeScopes.
 	KeyDisableAuto     = "permissions.disableAutoMode"
+	KeyDisableAutoTop  = "disableAutoMode"
 	KeyAutoAllow       = "autoMode.allow"
 	KeyAutoSoftDeny    = "autoMode.soft_deny"
 	KeyAutoHardDeny    = "autoMode.hard_deny"

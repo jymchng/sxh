@@ -1,7 +1,11 @@
 package settings
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/config"
 
 	"github.com/sxh-io/sxh/internal/hooks"
 )
@@ -74,10 +78,46 @@ var sxhKeys = []*Key{
 			return ""
 		}),
 		Description: "Profile of sessions that select none."},
-	{Name: KeyProviders, Origin: "sxh", Sources: SourceTrusted, schema: anyv(),
+	{Name: KeyProviders, Origin: "sxh", Sources: SourceTrusted, schema: obj().pass().checked(daemonKeyCheck(KeyProviders)),
 		SourceNote:  "Daemon-level: read from the user, flag and managed settings only.",
 		Description: "The model providers of the daemon, by name (docs/daemon-settings.md)."},
-	{Name: KeyDaemon, Origin: "sxh", Sources: SourceTrusted, schema: anyv(),
+	{Name: KeyDaemon, Origin: "sxh", Sources: SourceTrusted, schema: obj().pass().checked(daemonKeyCheck(KeyDaemon)),
 		SourceNote:  "Daemon-level: read from the user, flag and managed settings only.",
 		Description: "The daemon's own configuration: data directory, socket, limits (docs/daemon-settings.md)."},
+}
+
+// daemonKeyCheck validates sxh's daemon-level keys ("providers",
+// "daemon") with the daemon's own loader (internal/config), so a file
+// sxh-daemon would refuse is reported, with the loader's words, wherever
+// the settings are checked (settings.get, sxh doctor, the Settings Error
+// dialog).
+func daemonKeyCheck(key string) func(v any) string {
+	return func(v any) string {
+		dir, err := os.MkdirTemp("", "sxh-settings-check-")
+		if err != nil {
+			return ""
+		}
+		defer os.RemoveAll(dir)
+		path := filepath.Join(dir, "settings.json")
+		doc := encodeJSON(map[string]any{key: v})
+		if os.WriteFile(path, doc, 0o600) != nil {
+			return ""
+		}
+		_, err = config.Load(path, nil)
+		if err == nil {
+			return ""
+		}
+		msg := err.Error()
+		for {
+			trimmed := strings.TrimPrefix(msg, "config: ")
+			trimmed = strings.TrimPrefix(trimmed, path+": ")
+			if trimmed == msg {
+				break
+			}
+			msg = trimmed
+		}
+		msg = strings.TrimPrefix(msg, key+".")
+		msg = strings.TrimPrefix(msg, key+": ")
+		return strings.ReplaceAll(msg, path, "the settings file")
+	}
 }

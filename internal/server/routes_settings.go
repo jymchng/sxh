@@ -18,9 +18,14 @@ import (
 // settings.changed event.
 const FeatureSettings = "settings"
 
+// FeatureSettingsValidation is the capability string of the validation
+// list of settings.get (validation_errors: Claude Code's settings error
+// list), the global env source and the managed drop-ins.
+const FeatureSettingsValidation = "settings.validation"
+
 func init() {
 	RegisterRoutes("settings", settingsRoutes)
-	RegisterFeatures(FeatureSettings)
+	RegisterFeatures(FeatureSettings, FeatureSettingsValidation)
 }
 
 func settingsErr(err error) *jsonrpc.Error {

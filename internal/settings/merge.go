@@ -328,11 +328,21 @@ func mergeWith(workspace string, trusted bool, files []FileInfo, system []System
 			vals[i], has[i] = lookupPath(l.tree, path)
 		}
 		if k.Merge == MergePolicy {
+			// The managed files (the base file and its drop-ins) merge
+			// among themselves; their result replaces the others'.
+			var pol any
 			for i, l := range layers {
 				if l.scope == ScopeManaged && has[i] {
-					setPath(merged, path, cloneJSON(vals[i]))
+					if pol == nil {
+						pol = cloneJSON(vals[i])
+					} else {
+						pol = mergeValue(pol, vals[i])
+					}
 					special[k.Name] = i
 				}
+			}
+			if pol != nil {
+				setPath(merged, path, pol)
 			}
 			continue
 		}

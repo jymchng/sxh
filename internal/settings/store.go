@@ -37,6 +37,8 @@ type Store struct {
 	// used records when a workspace was last asked for.
 	used  map[string]time.Time
 	snaps map[snapKey]*Snapshot
+	// dropIns is the last listing of the managed drop-in files.
+	dropIns []string
 }
 
 type snapKey struct {
@@ -229,6 +231,9 @@ func read(scope Scope, path string, prev *File) *File {
 
 // buildAny dispatches to the profile builder for profile files.
 func buildAny(old *File, path string, exists bool, data []byte, problem error) *File {
+	if old.Scope == ScopeGlobal {
+		return buildGlobal(path, exists, data, problem)
+	}
 	if old.Scope == ScopeProfile {
 		return buildProfile(old.Profile, old.ProfileScope, path, exists, data, problem, old)
 	}
@@ -299,6 +304,18 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		if path == "" {
 			continue
 		}
+		if scope == ScopeManaged {
+			// Drop-ins merge over the base file in name order: the
+			// last one is the highest.
+			st.dropIns = ManagedDropIns(path)
+			for i := len(st.dropIns) - 1; i >= 0; i-- {
+				fi := FileInfo{File: st.fileLocked(ScopeManaged, st.dropIns[i], ""), Loaded: true}
+				if fi.Rejected && len(fi.Stale) == 0 {
+					fi.Loaded, fi.Skipped = false, SkippedInvalid
+				}
+				files = append(files, fi)
+			}
+		}
 		ws := ""
 		if scope == ScopeProject || scope == ScopeLocal {
 			ws = workspace
@@ -325,6 +342,9 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 			fi.Loaded, fi.Skipped = false, SkippedInvalid
 		}
 		files = append(files, fi)
+	}
+	if st.paths.Global != "" {
+		files = append(files, FileInfo{File: st.globalLocked(st.paths.Global), Loaded: true})
 	}
 	for i := range files {
 		if fi := &files[i]; fi.Loaded && fi.Rejected && len(fi.Stale) == 0 {
@@ -438,6 +458,22 @@ func (st *Store) Refresh() []Change {
 			out = append(out, c)
 		}
 	}
+	// A managed drop-in that appeared or went away.
+	if st.paths.Managed != "" {
+		if cur := ManagedDropIns(st.paths.Managed); !reflect.DeepEqual(cur, st.dropIns) {
+			keep := map[string]bool{}
+			for _, d := range cur {
+				keep[d] = true
+			}
+			for _, d := range st.dropIns {
+				if !keep[d] {
+					delete(st.files, d)
+				}
+			}
+			st.dropIns = cur
+			out = append(out, Change{Scope: ScopeManaged, Path: strings.TrimSuffix(st.paths.Managed, ".json") + ".d"})
+		}
+	}
 	if len(out) > 0 {
 		st.snaps = map[snapKey]*Snapshot{}
 	}
@@ -454,4 +490,51 @@ func (st *Store) Workspaces() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// globalLocked returns the cached env layer of the global state file.
+func (st *Store) globalLocked(path string) *File {
+	if f, ok := st.files[path]; ok {
+		return f
+	}
+	exists, data, problem := probe(path)
+	f := buildGlobal(path, exists, data, problem)
+	st.files[path] = f
+	return f
+}
+
+// buildGlobal reads the "env" of the global state file (~/.sxh.json), the
+// lowest source of env as in Claude Code. The file is not a settings
+// file: its other members, and a file that cannot be read, are not
+// reported here.
+func buildGlobal(path string, exists bool, data []byte, problem error) *File {
+	f := missingFile(ScopeGlobal, path)
+	if !exists || problem != nil {
+		return f
+	}
+	f.Exists, f.data = true, data
+	doc, err := decodeJSON(data)
+	top, isObj := doc.(map[string]any)
+	if err != nil || !isObj {
+		return f
+	}
+	env, has := top[KeyEnv]
+	if !has {
+		return f
+	}
+	c := &vctx{}
+	clean, keep := rec(str().coerced()).validate(env, KeyEnv, KeyEnv, c)
+	m, isMap := clean.(map[string]any)
+	if !keep || c.fatal() || !isMap {
+		return f
+	}
+	for _, name := range sortedKeys(m) {
+		val, _ := m[name].(string)
+		if why := envKeyProblem(name, val); why != "" {
+			delete(m, name)
+		}
+	}
+	f.Tree = map[string]any{KeyEnv: m}
+	f.Values = valuesOf(f.Tree)
+	return f
 }
