@@ -129,10 +129,13 @@ type Model struct {
 	tr *transcript.Model
 	// autoRows: which "Allowed by auto mode" rows show (never nil after New).
 	autoRows *transcript.AutoRows
-	comp     *composer.Model
-	dlg      dialogs.Stack
-	toasts   statusline.Toasts
-	verbose  bool // ctrl+o detailed transcript
+	// autoToasts counts the auto mode notifications that fold
+	// (cmd_automode.go).
+	autoToasts *autoToasts
+	comp       *composer.Model
+	dlg        dialogs.Stack
+	toasts     statusline.Toasts
+	verbose    bool // ctrl+o detailed transcript
 
 	// double-press windows (800 ms)
 	ctrlCAt, ctrlDAt, escAt time.Time

@@ -256,7 +256,7 @@ func (m *Model) renderRule(rule string) string {
 
 // statusCtx builds the footer context.
 func (m *Model) statusCtx() statusline.Ctx {
-	return statusline.Ctx{
+	c := statusline.Ctx{
 		S: m.s, Theme: m.th, Glyphs: m.g, Now: m.now,
 		Keys: func(a string) string {
 			ks := m.keys.KeysFor(keymap.Global, keymap.Action(a))
@@ -273,6 +273,8 @@ func (m *Model) statusCtx() statusline.Ctx {
 		Input:         m.comp.Mode(),
 		Value:         m.statusValue,
 	}
+	c.ToastLead, c.ToastTone = m.toasts.Lead()
+	return c
 }
 
 // StatusCtx returns the footer context (for features drawing footer-like

@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/permissions/automode"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -50,9 +51,28 @@ func (m *AutoModeModule) Init(s *Services) error {
 	m.s = s
 	s.perms.SetClassifier(m.classify)
 	s.perms.SetAutoSettings(m.settings)
+	s.OnEvent(event.PermissionBlocked, m.onBlocked)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validateMode)
 	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{m.context}})
 	return nil
+}
+
+// onBlocked tells the ancestors of a child session that the classifier
+// blocked one of its calls (subagent.blocked): a client attached to the
+// parent shows the notification Claude Code shows for a subagent's call.
+func (m *AutoModeModule) onBlocked(ctx context.Context, env events.Envelope) {
+	ag := m.s.Agents()
+	if ag == nil {
+		return
+	}
+	var p map[string]any
+	if json.Unmarshal(env.Payload, &p) != nil || p["source"] != string(permissions.SourceClassifier) {
+		return
+	}
+	p["child_session_id"] = env.SessionID
+	for _, anc := range ag.ancestors(ctx, env.SessionID) {
+		m.s.events.Ephemeral(ctx, anc, event.SubagentBlocked, p)
+	}
 }
 
 func (*AutoModeModule) Recover(context.Context) error { return nil }

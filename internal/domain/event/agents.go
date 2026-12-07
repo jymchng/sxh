@@ -10,6 +10,12 @@ const (
 	// SubagentProgress (ephemeral) reports a running child's activity.
 	// Payload: {child_session_id, activity, tool?, phase?, tokens?}.
 	SubagentProgress = "subagent.progress"
+	// SubagentBlocked (ephemeral) reports that the auto mode classifier
+	// blocked a call of a child, or gave no verdict for it. It goes to
+	// every ancestor's log subscribers; the durable record is the
+	// child's permission.blocked. Payload: the child's permission.blocked
+	// payload plus {child_session_id}.
+	SubagentBlocked = "subagent.blocked"
 	// SubagentCompleted reports the end of a child run. Payload:
 	// {child_session_id, call_id, child_turn_id, status, result_preview,
 	// error?, usage?, background, duration_ms, run}.
@@ -64,4 +70,4 @@ const (
 	MessageCancelled = "message.cancelled"
 )
 
-func init() { RegisterEphemeral(SubagentProgress) }
+func init() { RegisterEphemeral(SubagentProgress, SubagentBlocked) }

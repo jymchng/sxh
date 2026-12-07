@@ -697,13 +697,50 @@ func TestModeCycleAuto(t *testing.T) {
 func TestAutoModeBlockedToast(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	withCaps(f, append([]string{"auto_mode"}, tui3Features...)...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "policy", "reason": "deny rule"}))
 	if s := f.screen(); strings.Contains(s, "blocked by auto mode") {
 		t.Fatalf("a rule's block raised the auto mode toast:\n%s", s)
 	}
 	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "classifier",
 		"reason": "[Git Destructive] force push to the default branch"}))
-	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] force…") {
+	// The tool's name, then "Auto mode: <reason>" cut to 40 cells.
+	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] force push…") {
 		t.Fatalf("toast:\n%s", s)
+	}
+	if lead, tone := f.m.toasts.Lead(); lead != "bash blocked by auto mode" || tone != theme.Error {
+		t.Fatalf("lead %q tone %v", lead, tone)
+	}
+	// Blocks that follow one another fold into a count.
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "write_file", "source": "classifier", "reason": "[Data Exfiltration] x"}))
+	if s := f.screen(); !strings.Contains(s, "2 recent blocks by auto mode · /permissions · Auto mode: [Data Exfiltration] x") {
+		t.Fatalf("folded toast:\n%s", s)
+	}
+	// A subagent's blocked call notifies the same way; one that did not
+	// run for want of a verdict has its own notice, in the warning colour.
+	f.advance(time.Minute)
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "execute_shell", "source": "classifier", "reason": "[Git Destructive] y"}))
+	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] y") {
+		t.Fatalf("subagent's block:\n%s", s)
+	}
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "execute_shell", "source": "classifier",
+		"reason": "no verdict", "classifier": map[string]any{"unavailable": true}}))
+	if s := f.screen(); !strings.Contains(s, "Agent's bash not run · auto mode's check had no usable answer") {
+		t.Fatalf("subagent's call not run:\n%s", s)
+	}
+	if lead, tone := f.m.toasts.Lead(); lead != "Agent's bash not run" || tone != theme.Warning {
+		t.Fatalf("lead %q tone %v", lead, tone)
+	}
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "read_file", "source": "classifier",
+		"classifier": map[string]any{"unavailable": true}}))
+	if s := f.screen(); !strings.Contains(s, "2 agent actions not run · auto mode's check had no usable answer") {
+		t.Fatalf("folded not-run notice:\n%s", s)
+	}
+	// A call of this session without a verdict has its row only.
+	f.advance(time.Minute)
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "classifier",
+		"classifier": map[string]any{"unavailable": true}}))
+	if s := f.screen(); strings.Contains(s, "not run ·") || strings.Contains(s, "blocked by auto mode ·") {
+		t.Fatalf("own call without a verdict raised a notice:\n%s", s)
 	}
 }
