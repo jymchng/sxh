@@ -56,6 +56,8 @@ func TestEvaluateAutoMode(t *testing.T) {
 		{"write outside", "write_file", writeFx, "/etc/hosts", outside, review},
 		{"read outside", "read_file", readFx, "/etc/hosts", outside, prompt},
 		{"question", "ask_user_question", agentFx, "", nil, run},
+		{"subagent", SubagentTool, agentFx, "", nil, review},
+		{"other agent tool", "list_agents", agentFx, "", nil, run},
 		{"enter plan mode", EnterPlanModeTool, agentFx, "", nil, prompt},
 	}
 	for _, c := range cases {

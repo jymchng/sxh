@@ -296,9 +296,11 @@ const AutoAllowedText = "Allowed by auto mode"
 // of a call the auto mode classifier allowed (PERM-28; Claude Code shows
 // it for a classifier decision only: not for a call a rule allowed, a
 // read-only command or an edit in the working directories, which never
-// reach the classifier, and not under the Agent tool).
+// reach the classifier, and not under the Agent tool). As in Claude
+// Code the row belongs to the live view: AutoRows drops it once the
+// transcript is drawn again.
 func autoAllowedRows(v toolView, c RenderCtx) []sline {
-	if v.phase != phaseOK || v.auto.Decision != autoAllowed || v.name == "task" {
+	if v.phase != phaseOK || v.auto.Decision != autoAllowed || v.name == "task" || !c.O.Auto.show(v.callID) {
 		return nil
 	}
 	return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, AutoAllowedText)}}, c)
