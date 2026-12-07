@@ -3653,9 +3653,9 @@
     "tests": "internal/extensions/module: TestSetupHooks"
   },
   "CONF-150": {
-    "impl": "cmd/sxh/resumeat.go",
+    "impl": "cmd/sxh/resumeat.go; internal/history/rewind.go (itemBoundary); internal/server/routes_history.go",
     "status": "done",
-    "tests": "cmd/sxh: TestResumeAtOptions"
+    "tests": "cmd/sxh: TestResumeAtOptions, TestResumeAtMessage"
   },
   "CONF-151": {
     "impl": "internal/application/prompt_snapshot.go",

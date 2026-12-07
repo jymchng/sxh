@@ -12,9 +12,10 @@ import (
 )
 
 // Claude Code's resume options, on session.rewind (a message id is a
-// conversation item id, or a turn id; sxh rewinds whole turns):
+// conversation item id, or a turn id):
 //   --resume-session-at <id>  keep the conversation up to and including
-//                             the turn of that message, hide what follows
+//                             that message, hide what follows (a tool
+//                             call keeps its result)
 //   --resume-drops-turn <id>  hide the turn of that message and what follows
 //   --rewind-files <id>       restore the files to their state before the
 //                             turn of that user message, then exit
@@ -45,17 +46,34 @@ func rewindTo(ctx context.Context, link daemonlink.Link, sid, msg, mode, positio
 	if err != nil {
 		return nil, err
 	}
-	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+	return rewindCall(ctx, link, map[string]any{"session_id": sid, "to_turn_id": turn, "mode": mode, "position": position})
+}
+
+// rewindAtMessage keeps the conversation through one message (feature
+// rewind_to_item); a turn id, or a daemon without the feature, keeps
+// through the message's turn.
+func rewindAtMessage(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid, msg string) (map[string]any, error) {
+	if strings.HasPrefix(msg, "trn_") || !caps.Features["rewind_to_item"] {
+		return rewindTo(ctx, link, sid, msg, "conversation", "after")
+	}
+	if _, err := turnOfMessage(ctx, link, sid, msg); err != nil {
+		return nil, err
+	}
+	return rewindCall(ctx, link, map[string]any{"session_id": sid, "to_item_id": msg, "mode": "conversation", "position": "after"})
+}
+
+func rewindCall(ctx context.Context, link daemonlink.Link, params map[string]any) (map[string]any, error) {
+	if _, err := link.Attach(ctx, params["session_id"].(string), daemonlink.RoleController); err != nil {
 		return nil, err
 	}
 	var res map[string]any
-	err = link.Call(ctx, "session.rewind", map[string]any{"session_id": sid, "to_turn_id": turn, "mode": mode, "position": position}, &res)
+	err := link.Call(ctx, "session.rewind", params, &res)
 	return res, err
 }
 
 // applyResumeAt applies --resume-session-at, --resume-drops-turn and
 // --rewind-files. done reports that the run ends here (--rewind-files).
-func applyResumeAt(ctx context.Context, link daemonlink.Link, sid string, o *options, out, errw io.Writer) (code int, done bool) {
+func applyResumeAt(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options, out, errw io.Writer) (code int, done bool) {
 	if o.rewindFiles != "" {
 		res, err := rewindTo(ctx, link, sid, o.rewindFiles, "code", "before")
 		if err != nil {
@@ -77,7 +95,7 @@ func applyResumeAt(ctx context.Context, link daemonlink.Link, sid string, o *opt
 		return exitOK, true
 	}
 	if o.resumeAt != "" {
-		if _, err := rewindTo(ctx, link, sid, o.resumeAt, "conversation", "after"); err != nil && !nothingToRewind(err) {
+		if _, err := rewindAtMessage(ctx, link, caps, sid, o.resumeAt); err != nil && !nothingToRewind(err) {
 			fmt.Fprintln(errw, "Error: --resume-session-at:", err)
 			return exitError, true
 		}

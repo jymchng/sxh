@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -66,21 +67,21 @@ func TestResumeAtOptions(t *testing.T) {
 	o := &options{resume: optValue{set: true, val: info.ID}}
 	o.resumeAt = turns[1]
 	var out, errw bytes.Buffer
-	if code, done := applyResumeAt(ctx, link, info.ID, o, &out, &errw); code != 0 || done {
+	if code, done := applyResumeAt(ctx, link, daemonlink.Capabilities{}, info.ID, o, &out, &errw); code != 0 || done {
 		t.Fatalf("resume-session-at: %d %v %s", code, done, errw.String())
 	}
 	if got := items(); len(got) != 2 {
 		t.Fatalf("after --resume-session-at: %v", got)
 	}
 	o.resumeAt, o.resumeDrops = "", turns[1]
-	if code, _ := applyResumeAt(ctx, link, info.ID, o, &out, &errw); code != 0 {
+	if code, _ := applyResumeAt(ctx, link, daemonlink.Capabilities{}, info.ID, o, &out, &errw); code != 0 {
 		t.Fatalf("resume-drops-turn: %s", errw.String())
 	}
 	if got := items(); len(got) != 1 {
 		t.Fatalf("after --resume-drops-turn: %v", got)
 	}
 	o.resumeDrops, o.rewindFiles = "", turns[0]
-	if code, done := applyResumeAt(ctx, link, info.ID, o, &out, &errw); code != 0 || !done || !strings.Contains(out.String(), "Files rewound") {
+	if code, done := applyResumeAt(ctx, link, daemonlink.Capabilities{}, info.ID, o, &out, &errw); code != 0 || !done || !strings.Contains(out.String(), "Files rewound") {
 		t.Fatalf("rewind-files: %d %v %q %q", code, done, out.String(), errw.String())
 	}
 	if replyPrompt(ctx, link, info.ID) != "" {
@@ -99,5 +100,70 @@ func TestResumeAtOptions(t *testing.T) {
 	}
 	if msg := resumeOptionsError(&options{launchFlags: launchFlags{rewindFiles: "x"}}); msg != "Error: --rewind-files requires --resume" {
 		t.Fatalf("msg %q", msg)
+	}
+}
+
+// CONF-150: with feature rewind_to_item, --resume-session-at keeps the
+// conversation through the named message, inside its turn: a tool call
+// keeps its result, what follows is hidden.
+func TestResumeAtMessage(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "resumeatmsg", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	caps, err := link.Capabilities(ctx)
+	if err != nil || !caps.Features["rewind_to_item"] {
+		t.Fatalf("feature rewind_to_item: %v", err)
+	}
+	ws := filepath.Join(d.Dir, "ws")
+	_ = os.MkdirAll(ws, 0o755)
+	_ = os.WriteFile(filepath.Join(ws, "a.txt"), []byte("hello"), 0o644)
+	info, err := link.CreateSession(ctx, "ram", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"` + filepath.Join(ws, "a.txt") + `"}`)},
+		fake.TextStep{Chunks: []string{"it says hello"}},
+	)
+	r := headlessRun{link: link, sid: info.ID, out: &bytes.Buffer{}, errw: &bytes.Buffer{}}
+	if code := r.run(ctx, "read it", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, r.errw)
+	}
+	type item struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	list := func() []item {
+		var out struct {
+			Items []item `json:"items"`
+		}
+		if err := link.Call(ctx, "conversation.list", map[string]any{"session_id": info.ID, "after_seq": 0}, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Items
+	}
+	before := list()
+	call := ""
+	for _, it := range before {
+		if it.Type == "tool_call" {
+			call = it.ID
+		}
+	}
+	if call == "" || before[len(before)-1].Type != "assistant_message" {
+		t.Fatalf("items: %+v", before)
+	}
+	o := &options{resume: optValue{set: true, val: info.ID}}
+	o.resumeAt = call
+	var out, errw bytes.Buffer
+	if code, done := applyResumeAt(ctx, link, caps, info.ID, o, &out, &errw); code != 0 || done {
+		t.Fatalf("resume-session-at: %d %v %s", code, done, errw.String())
+	}
+	after := list()
+	if len(after) != len(before)-1 || after[len(after)-1].Type != "tool_result" {
+		t.Fatalf("after --resume-session-at <tool call>: %+v", after)
 	}
 }

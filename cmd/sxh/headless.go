@@ -83,7 +83,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}
-	if code, done := applyResumeAt(ctx, link, sid, o, os.Stdout, os.Stderr); done || code != 0 {
+	if code, done := applyResumeAt(ctx, link, caps, sid, o, os.Stdout, os.Stderr); done || code != 0 {
 		return code
 	}
 	if prompt == "" && !streamIn && o.replyOnResume {
