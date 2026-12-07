@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -90,13 +91,36 @@ const (
 	MaxTotalDenials       = 20
 )
 
-type denialCount struct{ consecutive, total int }
+type denialCount struct {
+	consecutive, total int
+	// timed: this run of blocks already had its prompt with a deadline.
+	timed bool
+}
+
+// AutoBlockWindow is how long a prompt that must not hold up an
+// unattended session waits for an answer before the request is blocked
+// (Claude Code 2.1.337: 120 seconds, "will automatically block this
+// request in 2:00"). It applies to the first prompt raised after a run of
+// classifier blocks and to the confirmation of a critical removal.
+const AutoBlockWindow = 120 * time.Second
+
+// EnvDisableRemovalTimeout, set in sxh-daemon's environment, makes the
+// confirmation of a critical removal wait for an answer as any other
+// prompt (Claude Code's CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT).
+const EnvDisableRemovalTimeout = "SXH_DISABLE_DANGEROUS_RM_TIMEOUT"
+
+// MaxUnansweredRemovalPrompts: after this many critical-removal prompts
+// nobody answered in a session, such a removal is refused without
+// asking (Claude Code's maxDialogTimeouts).
+const MaxUnansweredRemovalPrompts = 3
 
 // denials counts classifier blocks per session, in memory: a daemon
 // restart starts the counts again, as a new Claude Code process does.
 type denials struct {
 	mu sync.Mutex
 	by map[string]denialCount
+	// removal counts unanswered critical-removal prompts per session.
+	removal map[string]int
 }
 
 // blocked records a block and reports the counts after it.
@@ -113,13 +137,46 @@ func (d *denials) blocked(sessionID string) denialCount {
 	return c
 }
 
+// limitPrompt settles the counts for the prompt raised over the limit
+// and reports whether that prompt has a deadline. As Claude Code: the
+// first prompt of a run of blocks is timed and the later ones of the
+// same run wait; the prompt of the session total waits, and the counts
+// start again after it.
+func (d *denials) limitPrompt(sessionID string) (timed bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	c := d.by[sessionID]
+	switch {
+	case c.total >= MaxTotalDenials:
+		c = denialCount{}
+	case !c.timed:
+		c.timed, timed = true, true
+	}
+	d.by[sessionID] = c
+	return timed
+}
+
+// unanswered counts the critical-removal prompts of a session nobody
+// answered (n reads the count without adding).
+func (d *denials) unanswered(sessionID string, add bool) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.removal == nil {
+		d.removal = map[string]int{}
+	}
+	if add {
+		d.removal[sessionID]++
+	}
+	return d.removal[sessionID]
+}
+
 // passed ends a run of blocks: the classifier allowed a call, or the
 // user approved one.
 func (d *denials) passed(sessionID string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if c, ok := d.by[sessionID]; ok {
-		c.consecutive = 0
+		c.consecutive, c.timed = 0, false
 		d.by[sessionID] = c
 	}
 }
@@ -161,6 +218,16 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		if c := s.denials.blocked(req.SessionID); c.overLimit() {
 			v.Reason = AutoConfirmPrefix + autoSubject(q) + ".\n" + c.limitText() + "\n\nLatest blocked action: " + why
 			v.Source = SourceClassifier
+			if s.denials.limitPrompt(req.SessionID) {
+				// Unanswered, the call stays blocked as the classifier
+				// decided.
+				v.AutoBlock = toModel
+				v.autoBlocked = func() {
+					bv := *v
+					bv.Effect, bv.RuleID, bv.Reason = Deny, "", why
+					s.recordBlockedWith(ctx, req, q, bv, extra)
+				}
+			}
 			return false, false, "", nil
 		}
 		bv := *v
@@ -360,4 +427,26 @@ func OffInAutoMode(r PolicyRule, classifyAllShell bool) bool {
 		return true
 	}
 	return on(SubagentTool, EffectClassAgent) && r.Match == "" && strings.Trim(r.ResourcePattern, "* ") == ""
+}
+
+// RemovalUnansweredMessage is the tool result of a critical removal
+// nobody approved: the prompt timed out, or (unanswered > 0) it was not
+// shown because earlier ones went unanswered. It makes the points of
+// Claude Code's text for the same case.
+func RemovalUnansweredMessage(command string, unanswered int) string {
+	var b strings.Builder
+	b.WriteString("This command was stopped by sxh's check on dangerous removals, not by the user. The check stops removals that can delete far more than intended: a system, home or workspace directory, or a target it cannot resolve. Only a person may approve such a removal, and no person did (the permission prompt timed out, or none was shown). ")
+	if unanswered > 0 {
+		fmt.Fprintf(&b, "The prompt for such removals has already gone unanswered %d times in this session, so it was not shown again. ", unanswered)
+	}
+	b.WriteString("The command was NOT run; do not claim it succeeded. Do not work around the check by splitting, scripting or re-issuing the removal through another tool or shell. Finish the rest of the task without this removal, tell the user what you wanted to delete and why, and leave the removal to them. What was flagged: ")
+	b.WriteString(command)
+	return b.String()
+}
+
+func (s *Service) autoBlockWindow() time.Duration {
+	if s.autoWindow > 0 {
+		return s.autoWindow
+	}
+	return AutoBlockWindow
 }

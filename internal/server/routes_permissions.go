@@ -269,6 +269,7 @@ func approvalView(p *permission.Request, d *sqlite.ApprovalDetail) *dto.Approval
 		v.Applied = d.Applied
 	}
 	v.ThenModes = permissions.ThenModes(p.Tool, d)
+	v.AutoBlock = p.State == permission.Pending && d.AutoBlock
 	return v
 }
 

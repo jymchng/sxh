@@ -206,7 +206,13 @@ func ThenModes(tool string, d *sqlite.ApprovalDetail) []string {
 
 // Detail returns the prompt details of an approval.
 func (s *Service) Detail(ctx context.Context, approvalID string) (*sqlite.ApprovalDetail, error) {
-	return sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
+	d, err := sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
+	if d != nil {
+		s.mu.Lock()
+		d.AutoBlock = s.autoBlocking[approvalID]
+		s.mu.Unlock()
+	}
+	return d, err
 }
 
 // grantForDecisionTx creates the grant of a scoped approval. The scope

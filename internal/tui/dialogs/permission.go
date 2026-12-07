@@ -527,7 +527,16 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if a.Reason != "" && !sp.ownReason {
 		reason = term.Sanitize(a.Reason, term.Inline)
 	}
-	if left := a.ExpiresAt.Sub(env.Now); !a.ExpiresAt.IsZero() && left < 5*time.Minute {
+	// A prompt the daemon answers by itself counts down, as Claude Code
+	// 2.1.337's: "⚠ Claude Code will automatically block this request in
+	// 1:54, to avoid holding up an unattended session".
+	autoBlock := ""
+	if a.AutoBlock && !a.ExpiresAt.IsZero() {
+		left := max(a.ExpiresAt.Sub(env.Now), 0)
+		autoBlock = fmt.Sprintf("%s sxh will automatically block this request in %d:%02d, to avoid holding up an unattended session",
+			g.Warning, int(left/time.Minute), int(left%time.Minute/time.Second))
+	}
+	if left := a.ExpiresAt.Sub(env.Now); autoBlock == "" && !a.ExpiresAt.IsZero() && left < 5*time.Minute {
 		if left < 0 {
 			left = 0
 		}
@@ -563,9 +572,19 @@ func (p *Permission) View(env Env, w, h int) []string {
 				extra = append(extra, Indent(l, w, 1)...)
 			}
 		}
+		if autoBlock != "" {
+			extra = append(extra, Indent(th.Render(theme.Warning, autoBlock), w, 1)...)
+			extra = append(extra, "")
+		}
 		extra = append(extra, "")
-	} else if reason != "" {
-		extra = append(extra, Indent(reason, w, 1)...)
+	} else if reason != "" || autoBlock != "" {
+		if reason != "" {
+			extra = append(extra, Indent(reason, w, 1)...)
+		}
+		if autoBlock != "" {
+			extra = append(extra, Indent(th.Render(theme.Warning, autoBlock), w, 1)...)
+			extra = append(extra, "")
+		}
 		extra = append(extra, "")
 	}
 	var ask []string

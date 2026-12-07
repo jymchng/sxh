@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -42,8 +43,11 @@ type Service struct {
 	ttl      time.Duration
 	turnHook TurnHook
 	waiters  map[string]chan decision
-	mu       sync.Mutex
-	shutdown atomic.Bool
+	// autoBlocking: the pending approvals blocked at their deadline
+	// (Verdict.AutoBlock).
+	autoBlocking map[string]bool
+	mu           sync.Mutex
+	shutdown     atomic.Bool
 	// defaultMode is the mode of sessions without one (config
 	// permissions.default_mode); home is the user's home directory
 	// (critical-path checks).
@@ -63,6 +67,8 @@ type Service struct {
 	classify     ClassifyFunc
 	autoSettings AutoSettingsFunc
 	denials      denials
+	// autoWindow replaces AutoBlockWindow in tests (0: the constant).
+	autoWindow time.Duration
 }
 
 // EventSink publishes durable and ephemeral events (satisfied by the
@@ -140,13 +146,34 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		}
 	}
 
-	p := permission.NewRequest(req.SessionID, req.TurnID, req.Tool, req.Operation, req.Resource, req.RequestedBy, s.ttl)
+	if why := criticalFloor(q); why != "" && v.Floor != "" && v.AutoBlock == "" &&
+		(q.Mode == ModeAuto || q.Mode == ModeBypass) && os.Getenv(EnvDisableRemovalTimeout) == "" {
+		// In the modes that run without prompts (auto, bypassPermissions)
+		// the confirmation of a critical removal does not hold up an
+		// unattended session: it waits AutoBlockWindow, and after
+		// MaxUnansweredRemovalPrompts unanswered ones it is not shown.
+		if n := s.denials.unanswered(req.SessionID, false); n >= MaxUnansweredRemovalPrompts {
+			bv := v
+			bv.Effect, bv.Reason = Deny, why
+			s.recordBlocked(ctx, req, q, bv)
+			return false, RemovalUnansweredMessage(req.Resource, n), nil
+		}
+		v.AutoBlock = RemovalUnansweredMessage(req.Resource, 0)
+		v.autoBlocked = func() { s.denials.unanswered(req.SessionID, true) }
+	}
+
+	ttl := s.ttl
+	if w := s.autoBlockWindow(); v.AutoBlock != "" && (ttl <= 0 || ttl > w) {
+		ttl = w
+	}
+	p := permission.NewRequest(req.SessionID, req.TurnID, req.Tool, req.Operation, req.Resource, req.RequestedBy, ttl)
 	p.CallID = req.CallID
 	p.Summary = req.Summary
 	if len(req.Input) > 0 && json.Valid(req.Input) {
 		p.Input = append(json.RawMessage(nil), req.Input...)
 	}
 	detail := promptDetail(p.ID, q, v)
+	detail.AutoBlock = v.AutoBlock != ""
 	if req.Operation == "monitor" && isShellTool(q.Effects) {
 		// A Monitor command is authorized as a shell command but titled
 		// as Claude Code titles it (BG-15).
@@ -160,10 +187,17 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	ch := make(chan decision, 1)
 	s.mu.Lock()
 	s.waiters[p.ID] = ch
+	if detail.AutoBlock {
+		if s.autoBlocking == nil {
+			s.autoBlocking = map[string]bool{}
+		}
+		s.autoBlocking[p.ID] = true
+	}
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
 		delete(s.waiters, p.ID)
+		delete(s.autoBlocking, p.ID)
 		s.mu.Unlock()
 	}()
 
@@ -227,6 +261,12 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 			return true, "decided by " + cur.ResolvedBy, nil
 		}
 		backToRunning()
+		if v.AutoBlock != "" {
+			if v.autoBlocked != nil {
+				v.autoBlocked()
+			}
+			return false, v.AutoBlock, nil
+		}
 		return false, "approval timed out", nil
 	case <-ctx.Done():
 		if s.shutdown.Load() {
@@ -534,6 +574,9 @@ func requestedPayload(p *permission.Request, d *sqlite.ApprovalDetail) json.RawM
 	m["reason"] = d.Reason
 	m["grant_options"] = d.GrantOptions
 	m["then_modes"] = ThenModes(p.Tool, d)
+	if d.AutoBlock {
+		m["auto_block"] = true
+	}
 	return marshal(m)
 }
 

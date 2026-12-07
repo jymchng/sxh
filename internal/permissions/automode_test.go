@@ -334,3 +334,135 @@ func TestAutoModeDisabled(t *testing.T) {
 		t.Fatalf("disabled auto mode used the classifier (called=%v)", called)
 	}
 }
+
+// PERM-32: the first prompt after a run of classifier blocks waits only
+// AutoBlockWindow (Claude Code 2.1.337: "will automatically block this
+// request in 2:00, to avoid holding up an unattended session"); nobody
+// answering, the call stays blocked as the classifier decided. A later
+// such prompt waits as any other.
+func TestCheckAutoModeLimitPromptAutoBlocks(t *testing.T) {
+	svc, db, sk, req := autoService(t)
+	svc.autoWindow = 150 * time.Millisecond
+	ctx := context.Background()
+	svc.SetClassifier(func(context.Context, ClassifyRequest) (ClassifyResult, error) {
+		return ClassifyResult{Block: true, Reason: "[Code from External] runs a downloaded script"}, nil
+	})
+	for i := 1; i < MaxConsecutiveDenials; i++ {
+		if ok, _, err := svc.Check(ctx, req); err != nil || ok {
+			t.Fatalf("block %d: ok=%v err=%v", i, ok, err)
+		}
+	}
+	start := time.Now()
+	ok, reason, err := svc.Check(ctx, req)
+	if err != nil || ok || !strings.HasPrefix(reason, tools.AutoDenialPrefix) ||
+		!strings.Contains(reason, "[Code from External] runs a downloaded script") {
+		t.Fatalf("unanswered limit prompt: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	if d := time.Since(start); d < 100*time.Millisecond || d > 3*time.Second {
+		t.Fatalf("the prompt waited %s", d)
+	}
+	stored := func(typ string) int { return len(storeTypes(t, db, req.SessionID, typ)) }
+	if stored(event.PermissionRequested) != 1 || stored(event.PermissionExpired) != 1 || sk.durableTypes()[event.PermissionBlocked] != MaxConsecutiveDenials {
+		t.Fatalf("events: requested %d expired %d, %v", stored(event.PermissionRequested), stored(event.PermissionExpired), sk.durableTypes())
+	}
+	// The next prompt of the kind has no deadline of its own.
+	id, done := askFor(t, svc, req)
+	list, err := svc.List(ctx, req.SessionID, "PENDING")
+	if err != nil || len(list) != 1 || list[0].ExpiresAt.Sub(list[0].CreatedAt) < time.Second {
+		t.Fatalf("second limit prompt: %+v (%v)", list, err)
+	}
+	if _, err := svc.Decide(ctx, id, "alice", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+}
+
+// PERM-32: the confirmation of a critical removal waits only
+// AutoBlockWindow; unanswered, the model is told that no person approved
+// it; after MaxUnansweredRemovalPrompts unanswered prompts it is refused
+// without asking. That holds in auto and bypassPermissions; in the modes
+// that prompt anyway, and with SXH_DISABLE_DANGEROUS_RM_TIMEOUT set, the
+// prompt has no deadline of its own.
+func TestCriticalRemovalPromptAutoBlocks(t *testing.T) {
+	svc, db, sk := newTestService(t, 5*time.Second, config.DefaultPermissionRules(), nil)
+	svc.autoWindow = 80 * time.Millisecond
+	ctx := context.Background()
+	sess := session.New("s", "/work/proj")
+	sess.Config = map[string]string{SessionConfigKey: string(ModeBypass)}
+	if err := (sqlite.SessionRepo{}).InsertTx(ctx, db.SQL(), sess); err != nil {
+		t.Fatal(err)
+	}
+	req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "execute_shell",
+		Resource: "rm -rf .", Effects: []tools.Effect{tools.EffectShell}, CallID: "c1"}
+	for i := 0; i < MaxUnansweredRemovalPrompts; i++ {
+		ok, reason, err := svc.Check(ctx, req)
+		if err != nil || ok || !strings.Contains(reason, "Only a person may approve such a removal, and no person did") ||
+			!strings.Contains(reason, "What was flagged: rm -rf .") || strings.Contains(reason, "gone unanswered") {
+			t.Fatalf("unanswered prompt %d: ok=%v reason=%q err=%v", i+1, ok, reason, err)
+		}
+	}
+	prompts := func() int { return len(storeTypes(t, db, sess.ID, event.PermissionRequested)) }
+	if n := prompts(); n != MaxUnansweredRemovalPrompts {
+		t.Fatalf("%d prompts", n)
+	}
+	ok, reason, err := svc.Check(ctx, req)
+	if err != nil || ok || !strings.Contains(reason, "has already gone unanswered 3 times in this session, so it was not shown again") {
+		t.Fatalf("after three unanswered prompts: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	if n := prompts(); n != MaxUnansweredRemovalPrompts {
+		t.Fatalf("a fourth prompt was shown (%d)", n)
+	}
+	if sk.durableTypes()[event.PermissionBlocked] != 1 {
+		t.Fatalf("the refusal was not recorded: %v", sk.durableTypes())
+	}
+	waits := func(name, mode string) {
+		t.Helper()
+		o := session.New(name, "/work/proj")
+		o.Config = map[string]string{SessionConfigKey: mode}
+		if err := (sqlite.SessionRepo{}).InsertTx(ctx, db.SQL(), o); err != nil {
+			t.Fatal(err)
+		}
+		r := req
+		r.SessionID = o.ID
+		id, done := askFor(t, svc, r)
+		list, err := svc.List(ctx, o.ID, "PENDING")
+		d, _ := svc.Detail(ctx, id)
+		if err != nil || len(list) != 1 || list[0].ExpiresAt.Sub(list[0].CreatedAt) < time.Second || d == nil || d.AutoBlock {
+			t.Fatalf("%s prompt: %+v %+v (%v)", name, list, d, err)
+		}
+		if _, err := svc.Decide(ctx, id, "alice", false, ""); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+	}
+	waits("default", string(ModeDefault))
+	t.Setenv(EnvDisableRemovalTimeout, "1")
+	waits("auto with the timeout disabled", string(ModeAuto))
+}
+
+// PERM-32: one timed prompt per run of blocks; the prompt of the session
+// total waits, and the counts start again after it (Claude Code 2.1.337).
+func TestDenialLimitPromptRules(t *testing.T) {
+	var d denials
+	for i := 0; i < MaxConsecutiveDenials; i++ {
+		d.blocked("s")
+	}
+	if !d.limitPrompt("s") || d.limitPrompt("s") {
+		t.Fatal("the first prompt of a run is timed, the second is not")
+	}
+	d.passed("s")
+	for i := 0; i < MaxConsecutiveDenials; i++ {
+		d.blocked("s")
+	}
+	if !d.limitPrompt("s") {
+		t.Fatal("a new run of blocks has its timed prompt again")
+	}
+	for d.blocked("s").total < MaxTotalDenials {
+	}
+	if d.limitPrompt("s") {
+		t.Fatal("the prompt of the session total is not timed")
+	}
+	if c := d.blocked("s"); c.total != 1 || c.consecutive != 1 || c.overLimit() {
+		t.Fatalf("counts after the session total prompt: %+v", c)
+	}
+}

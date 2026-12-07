@@ -15,6 +15,8 @@ type ApprovalPrompt struct {
 	GrantOptions []GrantOption   `json:"grant_options,omitempty"`
 	ThenModes    []string        `json:"then_modes,omitempty"`
 	Applied      json.RawMessage `json:"applied,omitempty"`
+	// AutoBlock: sxh-daemon blocks the request by itself at ExpiresAt.
+	AutoBlock bool `json:"auto_block,omitempty"`
 }
 
 // GrantOption is one way the daemon offers to answer an approval: a scope
@@ -56,6 +58,7 @@ func (p ApprovalPrompt) merge(n ApprovalPrompt) ApprovalPrompt {
 	if len(n.ThenModes) > 0 {
 		p.ThenModes = n.ThenModes
 	}
+	p.AutoBlock = p.AutoBlock || n.AutoBlock
 	if len(n.Applied) > 0 && string(n.Applied) != "null" && string(n.Applied) != "{}" {
 		p.Applied = n.Applied
 	}

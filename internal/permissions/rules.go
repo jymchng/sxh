@@ -247,6 +247,13 @@ type Verdict struct {
 	// protected or critical path, an ask rule the user wrote, or
 	// enter_plan_mode: those prompt in every mode.
 	Classify bool
+	// AutoBlock is set on an Ask verdict whose prompt waits only
+	// AutoBlockWindow: the refusal the model gets when nobody answers
+	// (the prompt after a run of classifier blocks, the confirmation of
+	// a critical removal).
+	AutoBlock string
+	// autoBlocked runs when the window ended without an answer.
+	autoBlocked func()
 }
 
 // Decision converts the verdict to the engine's Decision type.

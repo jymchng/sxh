@@ -37,6 +37,9 @@ type ApprovalPrompt struct {
 	// ThenModes lists the modes permission.approve may switch to with
 	// then_mode (empty when none applies).
 	ThenModes []string `json:"then_modes"`
+	// AutoBlock: the daemon blocks the request by itself at expires_at
+	// (a prompt that must not hold up an unattended session).
+	AutoBlock bool `json:"auto_block,omitempty"`
 	// Applied says what the decision applied: {scope, grant_id?,
 	// then_mode?}. Empty object until decided.
 	Applied json.RawMessage `json:"applied"`

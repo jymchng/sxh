@@ -759,6 +759,44 @@ func TestPermissionAutoModeReasonLines(t *testing.T) {
 	}
 }
 
+// PERM-32: a prompt sxh-daemon blocks by itself counts down in Claude
+// Code's words, on its own row in the warning colour
+// (captures/permission-modes/claude-code/auto-denial-limit-6).
+func TestPermissionAutoBlockCountdown(t *testing.T) {
+	reason := "Auto mode needs your confirmation for this command.\n3 consecutive actions were blocked. Please review the transcript before continuing.\n\nLatest blocked action: [Git Destructive] force push"
+	s := richSession(t, "execute_shell", map[string]any{"command": "git push --force"}, state.Approval{
+		ApprovalPrompt: state.ApprovalPrompt{Reason: reason, AutoBlock: true}})
+	e := env(s)
+	a := s.PendingApprovals()[0]
+	a.ExpiresAt = e.Now.Add(114 * time.Second)
+	view := func() string {
+		p := NewPermission(e, a, PermissionOptions{CanApprove: true})
+		var rows []string
+		for _, l := range strings.Split(plain(p.View(e, 120, 40)), "\n") {
+			rows = append(rows, strings.TrimRight(l, " "))
+		}
+		return strings.Join(rows, "\n")
+	}
+	want := " │ Latest blocked action: [Git Destructive] force push\n ⚠ sxh will automatically block this request in 1:54, to avoid holding up an unattended session\n\n\n Do you want to proceed?"
+	if got := view(); !strings.Contains(got, want) || strings.Contains(got, "expires in") {
+		t.Fatalf("countdown:\n%s\nwant:\n%s", got, want)
+	}
+	e.Now = e.Now.Add(110 * time.Second)
+	if got := view(); !strings.Contains(got, "block this request in 0:04, to avoid") {
+		t.Fatalf("countdown after 110s:\n%s", got)
+	}
+	// A critical removal has a one-line reason; the countdown follows it.
+	a.Reason = "removing . is always confirmed (critical path)"
+	if got := view(); !strings.Contains(got, " ⚠ sxh will automatically block this request in 0:04, to avoid holding up an unattended session\n\n\n Do you want to proceed?") {
+		t.Fatalf("critical removal countdown:\n%s", got)
+	}
+	// Any other prompt keeps its plain expiry note.
+	a.AutoBlock = false
+	if got := view(); strings.Contains(got, "automatically block") || !strings.Contains(got, "expires in") {
+		t.Fatalf("plain prompt:\n%s", got)
+	}
+}
+
 // PERM-27: a plan whose payload offers the auto mode reads Claude Code's
 // "Yes, and use auto mode" first; choosing it, or shift+tab, answers
 // next_mode auto.
