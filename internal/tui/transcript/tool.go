@@ -523,7 +523,14 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	case phaseOK:
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)
-		return append(append(append(outputRows(out, false, c), note...), timeoutRows(v, c)...), notes...)
+		body := outputRows(out, false, c)
+		if en := v.exitNote(); en != "" && strings.TrimSpace(out) == "" {
+			// Claude Code: a quiet command whose exit code is no failure
+			// (grep without a match) shows what the code means in place
+			// of `(No output)`.
+			body = resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, en)}}, c)
+		}
+		return append(append(append(body, note...), timeoutRows(v, c)...), notes...)
 	case phaseError:
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)
@@ -624,6 +631,15 @@ func outputRows(out string, isErr bool, c RenderCtx) []sline {
 	return resultBlock(previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c), c)
 }
 
+// exitNote is what the exit code of a finished command means when it is
+// no failure ("No matches found"), "" otherwise.
+func (v toolView) exitNote() string {
+	if v.name != "execute_shell" || v.result == nil {
+		return ""
+	}
+	return strings.TrimSpace(term.Sanitize(resultOf(v.result).shell.ExitNote, term.Inline))
+}
+
 // timeout is the timeout of a call that asked for one: the one that
 // applied (the daemon clamps it to the maximum) when known, else the
 // requested one. Calls that did not ask show none (tui/20).
@@ -683,7 +699,10 @@ func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
 	}
 	out = strings.Join(lines, "\n")
 	var txt []string
-	if sd.TimedOut {
+	if sd.TimedOut && !saysTimedOut(lines) {
+		// Older results end with "[command timed out]"; newer ones say
+		// "Command timed out after 1m 30s" under the exit code, as
+		// Claude Code's do, and need no row.
 		t := "Timed out"
 		if sd.TimeoutMs > 0 {
 			t += " after " + formatTimeout(time.Duration(sd.TimeoutMs)*time.Millisecond)
@@ -711,6 +730,20 @@ func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
 		rows = append(rows, resultBlock(wrapSpans([]span{{text: t, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)...)
 	}
 	return out, rows
+}
+
+// saysTimedOut reports that a command's result has the timeout line of
+// tools.TimedOutText among its first lines.
+func saysTimedOut(lines []string) bool {
+	for i, l := range lines {
+		if i > 1 {
+			break
+		}
+		if strings.HasPrefix(l, "Command timed out") {
+			return true
+		}
+	}
+	return false
 }
 
 // timeoutRows is the "  ⎿  (timeout 10m)" row of a finished call that

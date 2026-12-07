@@ -16,6 +16,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/shellenv"
@@ -61,6 +62,26 @@ func (e *e1) shell(args map[string]any) string {
 }
 
 func (e *e1) run(cmd string) string { return e.shell(map[string]any{"command": cmd}) }
+
+// lastShellResult is the content of the session's last tool_result item.
+func (e *e1) lastShellResult() map[string]any {
+	e.t.Helper()
+	items, err := e.d.App.ConversationList(context.Background(), e.sid, 0, 1000)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Type == conversation.ToolResult {
+			var c map[string]any
+			if err := json.Unmarshal(items[i].Content, &c); err != nil {
+				e.t.Fatal(err)
+			}
+			return c
+		}
+	}
+	e.t.Fatal("no tool_result item")
+	return nil
+}
 
 func (e *e1) session() *client.Session {
 	e.t.Helper()
@@ -261,8 +282,16 @@ func TestShellCallTimeoutIsClampedAndAutoBackgrounds(t *testing.T) {
 func TestShellTimeoutKillsWithoutAutoBackground(t *testing.T) {
 	e := startE1(t, nil)
 	out := e.shell(map[string]any{"command": "echo begun; sleep 30", "timeout": 300})
-	if out != "\nbegun\n[command timed out]" {
+	if out != "\nExit code 137\nCommand timed out after 300ms\nbegun" {
 		t.Fatalf("timed out: %q", out)
+	}
+	// TOOL-86: without output the result is not empty either (the
+	// Anthropic API rejects an empty error result).
+	if out = e.shell(map[string]any{"command": "sleep 30", "timeout": 300}); out != "\nExit code 137\nCommand timed out after 300ms" {
+		t.Fatalf("timed out without output: %q", out)
+	}
+	if res := e.lastShellResult(); res["timed_out"] != true || res["exit_code"] != float64(137) || res["is_error"] != true || res["timeout_ms"] != float64(300) {
+		t.Fatalf("stored timeout result: %v", res)
 	}
 	if list, _ := e.c.ProcessList(context.Background(), client.ProcessListOptions{SessionID: e.sid}); len(list) != 0 {
 		t.Fatalf("a killed command left processes: %+v", list)
@@ -600,5 +629,43 @@ func TestShellStatusSnapshotAndCapabilities(t *testing.T) {
 	}
 	if spec, _ := e.d.Server.Spec("shell.snapshot.refresh"); string(spec.Transport) != "controller" {
 		t.Fatalf("shell.snapshot.refresh transport = %q", spec.Transport)
+	}
+}
+
+// TOOL-86 (the owner's captures): a command that ends its own shell with
+// SIGTERM, as `pkill -f <words of its own command line>` does, has exit
+// code 143, no output and no timeout. The model reads "Exit code 143",
+// as from Claude Code 2.1.337, and the stored result holds the same
+// text: an empty error result was rejected by the Anthropic API in every
+// later request of the session.
+func TestShellKilledWithoutOutputHasAText(t *testing.T) {
+	needUserShell(t)
+	e := startE1(t, nil)
+	if out := e.shell(map[string]any{"command": "kill -TERM $$", "timeout": 90000}); out != "\nExit code 143" {
+		t.Fatalf("self-killed command: %q", out)
+	}
+	res := e.lastShellResult()
+	if res["output"] != "Exit code 143" || res["exit_code"] != float64(143) || res["is_error"] != true || res["timed_out"] != false || res["timeout_ms"] != float64(90000) {
+		t.Fatalf("stored result: %v", res)
+	}
+	// pkill -f matches the shell that runs the command line (the marker
+	// is unique to this run, so nothing else is matched).
+	marker := fmt.Sprintf("sxh-own-line-%d-%d", os.Getpid(), time.Now().UnixNano())
+	if out := e.run("pkill -f " + marker + "; echo not reached"); out != "\nExit code 143" {
+		t.Fatalf("pkill of the own command line: %q", out)
+	}
+	// Other failures without output, and exit codes that are none.
+	if out := e.run("exit 3"); out != "\nExit code 3" {
+		t.Fatalf("exit 3: %q", out)
+	}
+	if out := e.run("grep sxh-no-such-text /dev/null"); out != "\n" {
+		t.Fatalf("grep without a match: %q", out)
+	}
+	if res = e.lastShellResult(); res["is_error"] != false || res["exit_code"] != float64(1) || res["return_code_interpretation"] != "No matches found" {
+		t.Fatalf("grep without a match, stored: %v", res)
+	}
+	// The session goes on.
+	if out := e.run("echo alive"); out != "\nalive" {
+		t.Fatalf("after the failures: %q", out)
 	}
 }

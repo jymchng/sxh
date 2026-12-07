@@ -153,10 +153,100 @@ var exitNotes = map[string]string{
 	"test": "Condition is false", "[": "Condition is false",
 }
 
-var (
-	cmdSeparators = regexp.MustCompile(`\|\||&&|[;|&\n]`)
-	leadingAssign = regexp.MustCompile(`^(?:[A-Za-z_]\w*=[^\s"'` + "`" + `$\\()<>]*[ \t]+)+`)
-)
+var leadingAssign = regexp.MustCompile(`^(?:[A-Za-z_]\w*=[^\s"'` + "`" + `$\\()<>]*[ \t]+)+`)
+
+// lastCommand returns the last command of a command line: what follows
+// the last ;, newline, |, ||, && or & outside quotes. A redirection's &
+// (2>&1, &>file) and a comment separate nothing: `grep x f 2>&1`,
+// `grep 'a;b' f` and `grep x f # note` are one grep, as Claude Code
+// reads them.
+func lastCommand(command string) string {
+	var last, cur strings.Builder
+	flush := func() {
+		if strings.TrimSpace(cur.String()) != "" {
+			last.Reset()
+			last.WriteString(cur.String())
+		}
+		cur.Reset()
+	}
+	var quote byte // ' or " while inside quotes
+	wordStart := true
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if quote != 0 {
+			cur.WriteByte(c)
+			switch {
+			case c == '\\' && quote == '"' && i+1 < len(command):
+				i++
+				cur.WriteByte(command[i])
+			case c == quote:
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\\':
+			cur.WriteByte(c)
+			if i+1 < len(command) {
+				i++
+				cur.WriteByte(command[i])
+			}
+			wordStart = false
+			continue
+		case '\'', '"':
+			quote = c
+		case '#':
+			if wordStart {
+				// A comment runs to the end of the line.
+				for i < len(command) && command[i] != '\n' {
+					i++
+				}
+				i--
+				continue
+			}
+		case ';', '\n':
+			flush()
+			wordStart = true
+			continue
+		case '|':
+			if i+1 < len(command) && (command[i+1] == '|' || command[i+1] == '&') {
+				i++
+			}
+			flush()
+			wordStart = true
+			continue
+		case '&':
+			prev := byte(0)
+			if i > 0 {
+				prev = command[i-1]
+			}
+			next := byte(0)
+			if i+1 < len(command) {
+				next = command[i+1]
+			}
+			if prev != '>' && prev != '<' && next != '>' {
+				if next == '&' {
+					i++
+				}
+				flush()
+				wordStart = true
+				continue
+			}
+		}
+		cur.WriteByte(c)
+		wordStart = c == ' ' || c == '\t'
+	}
+	flush()
+	return strings.TrimSpace(last.String())
+}
+
+// ExitSemantics is Claude Code's reading of the exit code of a finished
+// command: note is what an exit code that is no failure means ("No
+// matches found" for exit code 1 of grep), and ok is false when the code
+// is a failure, or 0.
+func ExitSemantics(command string, code int) (note string, ok bool) {
+	return exitSemantics(command, code)
+}
 
 // exitSemantics returns the note of an exit code that is no failure for
 // the command (ok false: the code is a failure).
@@ -164,15 +254,7 @@ func exitSemantics(command string, code int) (string, bool) {
 	if code != 1 {
 		return "", false
 	}
-	parts := cmdSeparators.Split(command, -1)
-	last := ""
-	for i := len(parts) - 1; i >= 0; i-- {
-		if strings.TrimSpace(parts[i]) != "" {
-			last = strings.TrimSpace(parts[i])
-			break
-		}
-	}
-	last = leadingAssign.ReplaceAllString(last, "")
+	last := leadingAssign.ReplaceAllString(lastCommand(command), "")
 	words := strings.Fields(last)
 	if len(words) == 0 {
 		return "", false
