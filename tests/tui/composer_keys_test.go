@@ -64,17 +64,21 @@ func TestComposerQueueTakeAllBack(t *testing.T) {
 	if a < 0 || b != a+1 || s.Count("queued-alpha") != 1 {
 		t.Fatalf("want the two prompts back in the composer on consecutive rows (rows %d, %d):\n%s", a, b, s.Framed())
 	}
-	if !s.Contains(hintInterrupt) {
-		t.Fatalf("taking prompts back must not interrupt the turn:\n%s", s.Framed())
+	// With a draft in the composer the footer shows no key hint, the
+	// interrupt hint included (Claude Code 2.1.337, COMP-39): the
+	// daemon says whether the turn still runs.
+	if s.Contains(hintInterrupt) {
+		t.Fatalf("the interrupt hint shows behind a draft:\n%s", s.Framed())
+	}
+	if !f.turnActive(f.sessionID()) {
+		t.Fatalf("taking prompts back must not interrupt the turn (turns %v):\n%s", f.turnStatuses(f.sessionID()), s.Framed())
 	}
 	term.Checkpoint("taken-back")
 
 	// The draft goes out as one prompt once the held turn is done.
-	// (With text in the composer the idle footer hint is not shown, so
-	// the end of the turn is the interrupt hint going away.)
 	f.d.Release("stream")
 	term.WaitFlat(streamCompleteMark)
-	term.WaitGone(hintInterrupt)
+	f.waitTurnsSettled(f.sessionID())
 	term.Send(harness.KeyEnter)
 	term.WaitFlat("(fake) queued-alpha")
 	waitIdle(term)
@@ -152,7 +156,7 @@ func TestComposerQueueSelectAndEdit(t *testing.T) {
 	f.d.Release("stream")
 	term.WaitFlat(streamCompleteMark)
 	term.WaitFlat("(fake) queued-beta")
-	term.WaitGone(hintInterrupt)
+	f.waitTurnsSettled(f.sessionID()) // no interrupt hint behind the draft
 	term.Send(harness.KeyEnter)
 	term.WaitFlat("(fake) queued-alpha-edited")
 	waitIdle(term)

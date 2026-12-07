@@ -1,0 +1,30 @@
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mqueued one[39m
+
+[49m  [38;5;246mThought for [1m11s[0m[38;5;246m [39m
+
+[38;5;231m●[39m It wasn’t queued—the Bash tool blocked it
+  before it ran. I can’t retry that wait as a
+  foreground Bash command.
+
+[38;5;246m✻[39m [38;5;246mChurned for 12s · done 5:14 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mRun this in the background with the Bash [39m
+  [38;5;231mtool (run_in_background true): sleep 300. [39m
+  [38;5;231mThen, as a separate foreground Bash call, [39m
+  [38;5;231mrun: sleep 12; echo fg-done[39m
+
+[49m  [38;5;246mRan [1m2[0m[38;5;246m shell commands [39m
+
+[38;5;231m●[39m Background [38;5;153msleep 300[39m is running (ID:
+  [38;5;153mbp1wbp23f[39m). The foreground command
+  completed and printed [38;5;153mfg-done[39m.
+
+[38;5;246m✻[39m [38;5;246mChurned for 23s · done 5:15 AM · 1 shell [39m
+  [38;5;246mstill running[39m
+
+[38;5;244m─────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m─────────────────────────────────────────────
+[39m  [38;5;147m⏵⏵ accept edits on[38;5;246m · [38;5;44m1 shell[38;5;246m · ↓ to mana…[39m

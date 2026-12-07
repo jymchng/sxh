@@ -135,7 +135,9 @@ func init() {
 		return append(dialogs.TodoBlock(m.th, m.g, l, w, false), "")
 	}})
 
-	statusline.RegisterSegment(statusline.Segment{Name: "todos", Priority: 30, Render: func(c statusline.Ctx) (string, string) {
+	// After `esc to interrupt`, before `? for shortcuts` and the agents
+	// hint, as in Claude Code (`esc to interrupt · ctrl+t to hide tasks`).
+	statusline.RegisterSegment(statusline.Segment{Name: "todos", Priority: 25, Render: func(c statusline.Ctx) (string, string) {
 		if c.S == nil || c.Gate == nil || !c.Gate(string(daemonlink.GateTodos)) {
 			return "", ""
 		}

@@ -995,7 +995,7 @@
   },
   "COMP-35": {
     "impl": "internal/tui (TUI-2); internal/tui/statusline/segments.go (`? for shortcuts` only without the cycle hint), statusline/notice.go and app/view.go (notices on the notifications row above the composer; exit hint replaces the footer)",
-    "notes": "footer hints for busy, shell and search states; notices moved above the composer and `? for shortcuts` beside the cycle hint dropped (Claude Code 2.1.336, 2026-12-04); right-edge move while typing not checked",
+    "notes": "footer hints for busy, shell and search states; notices moved above the composer and `? for shortcuts` beside the cycle hint dropped (Claude Code 2.1.336, 2026-12-04); right-edge move while typing not checked | 2026-12-07: mode indicator, hint order, draft rule and narrow layout aligned with Claude Code 2.1.337 (COMP-38 to COMP-40, docs/cc-parity/footer-parity.md)",
     "status": "partial",
     "tests": "TestFooterWhileBusy, TestFlowSubmitStreamToolApprove, TestFooterModeOnlyFromDaemon, TestGoalIndicatorNoticeRow, TestExitHintReplacesFooter"
   },
@@ -1853,7 +1853,7 @@
   },
   "PERM-08": {
     "impl": "runtime.capabilities.permission_modes; permission.rules.list {mode, modes, bypass_allowed} | internal/tui (TUI-3)",
-    "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced | TUIALIGN (2026-12-05): footer labels checked against Claude Code 2.1.336's mode table (`<symbol> <indicator> on`): bypassPermissions stays `⏵⏵ bypass permissions on` (Claude Code has no `auto on`; `auto mode on` is auto mode); dontAsk now `don't ask on`. | Owner decision 2026-12-05 (overrides Claude Code): bypassPermissions reads `⏵⏵ auto on` (internal/tui/statusline/segments.go, linear mode announcement); recorded in docs/cc-parity/composer-parity.md.",
+    "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced | TUIALIGN (2026-12-05): footer labels checked against Claude Code 2.1.336's mode table (`<symbol> <indicator> on`): bypassPermissions stays `⏵⏵ bypass permissions on` (Claude Code has no `auto on`; `auto mode on` is auto mode); dontAsk now `don't ask on`. | Owner decision 2026-12-05 (overrides Claude Code): bypassPermissions reads `⏵⏵ auto on` (internal/tui/statusline/segments.go, linear mode announcement); recorded in docs/cc-parity/composer-parity.md. | 2026-12-07 (COMP-38): the default mode shows `⏸ manual mode on` and bypass carries `(shift+tab to cycle)`, as Claude Code 2.1.337; dontAsk uses the `⏵⏵` glyph in the error colour.",
     "status": "done",
     "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, internal/tui/app: TestTUI5FooterShellsPillMidTurn; internal/tui/statusline: TestFooterBypassReadsAutoOn; internal/tui/linear: TestModeAnnouncementBypassAutoOn"
   },
@@ -3037,5 +3037,23 @@
     "impl": "internal/trust/trust.go (SetHome, CoversHome, ErrHomeFolder, Status.Home); internal/protocol/dto/permissions.go (Trust.Home); internal/tui/dialogs/trust.go (home sentence, option order); internal/tui/app/trust.go; internal/tui/daemonlink/client.go (AllowUntrusted)",
     "tests": "go test ./internal/trust -run 'TestTrustHomeFolder|TestL3TrustHomeFolder'; go test ./internal/tui/dialogs -run TestTrustDialog; go test ./internal/tui/app -run 'TestTrustModel|TestTrustGoldens|TestLiveWorkspaceTrust'",
     "notes": "A Yes recorded for the home folder by an earlier daemon keeps applying. -w in the home folder is not covered by the run-only Yes."
+  },
+  "COMP-38": {
+    "status": "done",
+    "impl": "internal/tui/statusline/segments.go (modeSegment: every mode shows, `⏸ manual mode on` for the default one; cycle hint after every other mode, bypass included; dontAsk and auto glyph and colour), statusline.go (parts: no cycle hint beside the tasks pill; layoutLeft: the cycle hint fits rule)",
+    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterModeColours|TestFooterModeNeedsDaemonSupport|TestFooterModeOnlyFromDaemon|TestFooterBypassReadsAutoOn'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterParityGoldens|TestModeCycleWaitsForDaemon|TestModeCycleBypassAndRefusal|TestLiveModesTodosQuestion'",
+    "notes": "docs/cc-parity/footer-parity.md (Claude Code 2.1.337 bundle and live captures, sxh before and after). Owner report 2026-12-07: Claude Code reads `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` during a turn; sxh in bypass read `⏵⏵ auto on · esc to interrupt`, now `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt`. The default mode used to show nothing. Verified live in tmux against gpt-6-luna. Open point: sxh starts in `default` (manual) where Claude Code 2.1.337 starts in `auto`; not changed."
+  },
+  "COMP-39": {
+    "status": "done",
+    "impl": "internal/tui/statusline/statusline.go (HintPriority: key hints hide behind a draft unless a pill has the focus; Segment.Fallback for `? for shortcuts`; Segment.Exclusive for `! for shell mode`), segments.go (hint order; `? for shortcuts` only with the default mode and without a custom status line), internal/tui/app/todos.go (`ctrl+t to hide tasks` before `? for shortcuts` and the agents hint)",
+    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterIdleAndBusy|TestRegisterSegmentSeam|TestFooterRightOverride'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterFocusValueName|TestFooterParityGoldens|TestGoldenScreens|TestTUI5Golden'",
+    "notes": "docs/cc-parity/footer-parity.md. Left as is (internal/tui/hub/footer.go, not touched here): the pill's colour and its padded inverse when focused, and sxh's own `← N agents` pill for running subagents (Claude Code shows the panel and `↓ to manage` only)."
+  },
+  "COMP-40": {
+    "status": "done",
+    "impl": "internal/tui/statusline/statusline.go (Footer, layoutLeft, cut: two-column margins, state segments whole, hints cut with `…`, clip at the edge; the right status stays while the state segments fit)",
+    "tests": "go test ./internal/tui/statusline -run 'TestFooterNarrowAsClaudeCode|TestFooterRightStatusBesideMode|TestFooterModeOnlyFromDaemon'; go test ./internal/tui/app -run 'TestFooterNarrowWidthsAsClaudeCode|TestTUI5FooterShellsPillMidTurn|TestFooterParityGoldens|TestTUI3Goldens'",
+    "notes": "docs/cc-parity/footer-parity.md: widths captured on Claude Code 2.1.337 from 120 down to 24 columns. sxh's minimum width is 40 columns."
   }
 }

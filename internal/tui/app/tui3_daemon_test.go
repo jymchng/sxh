@@ -172,7 +172,7 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	l.key("shift+tab")
 	l.waitText("⏸ plan mode on (shift+tab to cycle)")
 	l.key("shift+tab")
-	l.waitFor("default mode", func(s string) bool { return !strings.Contains(s, "mode on") })
+	l.waitText("⏸ manual mode on · ? for shortcuts")
 
 	l.d.Fake().SetSteps(
 		toolStep("t1", "todo_write", map[string]any{"todos": []map[string]any{

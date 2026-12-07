@@ -1,0 +1,30 @@
+[48;5;237m  [38;5;231mseparate sequential [39m
+  [38;5;231mforeground Bash tool [39m
+  [38;5;231mcalls: (1) sleep 14; [39m
+  [38;5;231mecho a (2) sleep 14; [39m
+  [38;5;231mecho b (3) sleep 14; [39m
+  [38;5;231mecho c[39m
+
+[38;5;220m[49m●[39m Task "Wait 300 seconds
+  in background" was
+  stopped by the user
+
+[38;5;246m●[39m Waiting 14 seconds and
+  printing b[38;5;246m · 4s[39m
+[38;5;246m  ⎿  $ sleep 14; echo b
+[39m     [38;5;246m(4s)[39m
+     [38;5;246m(ctrl+b ctrl+b [39m
+     [38;5;246m(twice) to run in [39m
+     [38;5;246mbackground)[39m
+
+[38;5;174m✢[39m [38;5;216mTransfiguring…[38;5;174m [39m
+[38;5;246m  ⎿  Tip: Use /config to
+[39m     [38;5;246mchange your [39m
+     [38;5;246mdefault permission
+[39m     [38;5;246mmode (including [39m
+     [38;5;246mPlan Mode)[39m
+
+[38;5;244m────────────────────────
+[38;5;246m❯ [7m[39m [0m
+[38;5;244m────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m · e…[39m

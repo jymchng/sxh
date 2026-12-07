@@ -1,0 +1,30 @@
+  ran. I can’t retry that wait
+  as a foreground Bash
+  command.
+
+✻ Churned for 12s · done 5:14
+  AM
+
+❯ Run this in the background
+  with the Bash tool
+  (run_in_background true):
+  sleep 300. Then, as a
+  separate foreground Bash
+  call, run: sleep 12; echo
+  fg-done
+
+  Ran 2 shell commands
+
+● Background sleep 300 is
+  running (ID: bp1wbp23f). The
+  foreground command
+  completed and printed
+  fg-done.
+
+✻ Churned for 23s · done 5:15
+  AM · 1 shell still running
+
+──────────────────────────────
+❯ 
+──────────────────────────────
+  ⏵⏵ accept edits on · 1 she

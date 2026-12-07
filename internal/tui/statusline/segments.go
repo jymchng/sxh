@@ -10,6 +10,10 @@ import (
 
 // Built-in segments and warnings. Feature gates are referenced by their
 // daemonlink.Gate names.
+//
+// Order of the hints (Claude Code 2.1.337, `XEe`): `esc to interrupt`,
+// `ctrl+t to hide tasks`, `? for shortcuts`, the agents hint, and the
+// tasks pill's `↓ to manage` last.
 func init() {
 	RegisterSegment(Segment{Name: "mode", Priority: 10, Render: modeSegment})
 	RegisterSegment(Segment{Name: "chord", Priority: 15, Render: func(c Ctx) (string, string) {
@@ -18,7 +22,7 @@ func init() {
 		}
 		return c.Theme.Render(theme.Subtle, c.Chord+" …"), ""
 	}})
-	RegisterSegment(Segment{Name: "interrupt", Priority: 20, Render: func(c Ctx) (string, string) {
+	RegisterSegment(Segment{Name: InterruptSegment, Priority: HintPriority, Render: func(c Ctx) (string, string) {
 		if !c.Busy || c.Chord != "" || c.Role == "observer" {
 			return "", "" // observers cannot interrupt
 		}
@@ -32,25 +36,30 @@ func init() {
 		}
 		return c.Theme.Render(theme.Subtle, k+" to "+verb), ""
 	}})
-	RegisterSegment(Segment{Name: "shell", Priority: 5, Render: func(c Ctx) (string, string) {
+	// Claude Code shows `! for shell mode` alone: no mode, pill or hint.
+	RegisterSegment(Segment{Name: "shell", Priority: 5, Exclusive: true, Render: func(c Ctx) (string, string) {
 		if c.Input != "shell" {
 			return "", ""
 		}
 		return c.Theme.Render(theme.ShellBorder, "! for shell mode"), ""
 	}})
-	RegisterSegment(Segment{Name: "shortcuts", Priority: 60, Render: func(c Ctx) (string, string) {
-		if c.Busy || !c.ComposerEmpty || c.Chord != "" || c.Input == "shell" {
+	// `? for shortcuts` is the fallback hint (Claude Code 2.1.337): it
+	// shows only when no other key hint does (`esc to interrupt`,
+	// `ctrl+t to hide tasks`), there is no background-tasks pill, and the
+	// mode is the default one: `⏸ manual mode on · ? for shortcuts`, but
+	// `⏵⏵ accept edits on (shift+tab to cycle)` and, too narrow for the
+	// cycle hint, `⏵⏵ accept edits on`. A custom status line hides it.
+	RegisterSegment(Segment{Name: "shortcuts", Priority: 26, Fallback: true, Render: func(c Ctx) (string, string) {
+		if c.Busy || !c.ComposerEmpty || c.Chord != "" {
 			return "", ""
 		}
-		if c.S != nil && c.S.Background().RunningShells()+c.S.Background().ActiveMonitors() > 0 {
-			// Claude Code shows no `? for shortcuts` beside the
-			// background-tasks pill (its `↓ to manage` is the hint).
-			return "", ""
-		}
-		if _, cycle := modeSegment(c); cycle != "" {
-			// Claude Code shows `? for shortcuts` only when no other hint
-			// is: `(shift+tab to cycle)` after a mode is one.
-			return "", ""
+		if c.S != nil {
+			if !defaultMode(c.S.PermissionMode()) {
+				return "", ""
+			}
+			if st, ok := c.S.Ext(ExtCommand).(*CommandState); ok && st != nil {
+				return "", ""
+			}
 		}
 		k := c.key("app:shortcuts", "?")
 		if k == "" {
@@ -76,39 +85,62 @@ func init() {
 // (owner decision 2026-12-05; Claude Code says "bypass permissions on").
 const BypassIndicator = "auto on"
 
+// defaultMode reports the default (manual) permission mode; "" is a
+// session whose mode was never set.
+func defaultMode(mode string) bool {
+	return mode == "" || mode == "default" || mode == "manual"
+}
+
 // modeSegment shows the permission mode the daemon reports (session config
 // "permission_mode"; design §2.1 priority 1, PERM-08) in Claude Code
-// 2.1.336's words (`<symbol> <indicator> on`): acceptEdits "accept edits
-// on", plan "plan mode on", dontAsk "don't ask on", auto "auto mode
-// on". bypassPermissions reads "auto on" where Claude Code says "bypass
-// permissions on" (owner decision 2026-12-05, a deliberate difference). The default (manual)
-// mode shows nothing, as in Claude Code without auto mode: the footer
-// keeps "? for shortcuts". Bypass has no cycle hint (it leaves the cycle
-// only through Shift+Tab when launched with it).
+// 2.1.337's words, glyphs and colours (`<symbol> <indicator> on`):
+//
+//	default            ⏸ manual mode on    (inactive grey)
+//	acceptEdits        ⏵⏵ accept edits on  (autoAccept)
+//	plan               ⏸ plan mode on      (planMode)
+//	dontAsk            ⏵⏵ don't ask on     (error)
+//	auto               ⏵⏵ auto mode on     (warning)
+//	bypassPermissions  ⏵⏵ auto on          (error)
+//
+// bypassPermissions reads "auto on" where Claude Code says "bypass
+// permissions on" (owner decision 2026-12-05, a deliberate difference).
+// Claude Code always shows the indicator, the default mode included
+// (`⏸ manual mode on · ? for shortcuts`, with auto mode disabled too);
+// sxh hides it only when the daemon reports no modes at all (a session
+// without "permission_mode" on a daemon without the permission_modes
+// feature).
+//
+// The detail is the cycle hint `(shift+tab to cycle)`, which Claude Code
+// shows after every mode but the default one. Footer decides whether it
+// fits (cycleFits).
 func modeSegment(c Ctx) (string, string) {
 	if c.S == nil {
 		return "", ""
 	}
 	mode := c.S.PermissionMode()
+	if mode == "" && !c.gate("permission_modes") {
+		return "", ""
+	}
 	var glyph, text string
 	tok := theme.ModeManual
-	cycle := true
 	switch mode {
 	case "", "default", "manual":
-		return "", ""
+		glyph, text = c.Glyphs.Pause, "manual mode on"
 	case "acceptEdits":
 		glyph, text, tok = c.Glyphs.AcceptEdits, "accept edits on", theme.ModeAcceptEdits
 	case "plan":
 		glyph, text, tok = c.Glyphs.Pause, "plan mode on", theme.ModePlan
 	case "dontAsk":
-		glyph, text = c.Glyphs.Pause, "don't ask on"
+		glyph, text, tok = c.Glyphs.AcceptEdits, "don't ask on", theme.Error
+	case "auto":
+		glyph, text, tok = c.Glyphs.AcceptEdits, "auto mode on", theme.ModeAuto
 	case "bypassPermissions":
-		glyph, text, tok, cycle = c.Glyphs.AcceptEdits, BypassIndicator, theme.Error, false
+		glyph, text, tok = c.Glyphs.AcceptEdits, BypassIndicator, theme.Error
 	default:
 		glyph, text = c.Glyphs.Pause, mode+" mode on"
 	}
 	detail := ""
-	if k := c.key("app:cycleMode", "shift+tab"); k != "" && cycle && c.gate("session_configure") {
+	if k := c.key("app:cycleMode", "shift+tab"); k != "" && !defaultMode(mode) && c.gate("session_configure") {
 		detail = c.Theme.Render(theme.Subtle, "("+k+" to cycle)")
 	}
 	return c.Theme.Render(tok, glyph+" "+text), detail

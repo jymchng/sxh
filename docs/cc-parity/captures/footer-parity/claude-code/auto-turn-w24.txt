@@ -1,0 +1,30 @@
+  separate sequential
+  foreground Bash tool
+  calls: (1) sleep 14;
+  echo a (2) sleep 14;
+  echo b (3) sleep 14;
+  echo c
+
+● Task "Wait 300 seconds
+  in background" was
+  stopped by the user
+
+● Waiting 14 seconds and
+  printing b · 4s
+  ⎿  $ sleep 14; echo b
+     (4s)
+     (ctrl+b ctrl+b
+     (twice) to run in
+     background)
+
+✢ Transfiguring…
+  ⎿  Tip: Use /config to
+     change your
+     default permission
+     mode (including
+     Plan Mode)
+
+────────────────────────
+❯ 
+────────────────────────
+  ⏵⏵ auto mode on · e…

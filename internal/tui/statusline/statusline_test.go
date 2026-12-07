@@ -39,7 +39,13 @@ func TestFooterIdleAndBusy(t *testing.T) {
 	if got := plain(Footer(c, "", 80)); got != "" {
 		t.Fatalf("typing hides the shortcuts hint, got %q", got)
 	}
+	// Claude Code shows no key hint behind a draft, `esc to interrupt`
+	// included (Esc clears the draft first).
 	c.Busy = true
+	if got := plain(Footer(c, "", 80)); got != "" {
+		t.Fatalf("busy footer with a draft %q", got)
+	}
+	c.ComposerEmpty = true
 	if got := plain(Footer(c, "", 80)); got != "  esc to interrupt" {
 		t.Fatalf("busy footer %q", got)
 	}
@@ -49,29 +55,32 @@ func TestFooterIdleAndBusy(t *testing.T) {
 	}
 }
 
-// The mode indicator appears only when the daemon reports a mode; the
-// cycle hint only when it can be cycled.
+// The mode indicator appears only when the daemon reports modes; the
+// cycle hint only when the mode can be cycled.
 func TestFooterModeOnlyFromDaemon(t *testing.T) {
 	c := ctx(sessionWith(nil))
 	if strings.Contains(plain(Footer(c, "", 120)), "mode on") {
 		t.Fatal("mode shown without daemon data")
 	}
 	c = ctx(sessionWith(map[string]string{"permission_mode": "acceptEdits"}))
-	if got := plain(Footer(c, "", 120)); got != "  ⏵⏵ accept edits on · ? for shortcuts" {
+	// No `? for shortcuts` after a mode other than the default one
+	// (Claude Code 2.1.337), with or without the cycle hint.
+	if got := plain(Footer(c, "", 120)); got != "  ⏵⏵ accept edits on" {
 		t.Fatalf("got %q", got)
 	}
 	c.Gate = func(g string) bool { return g == "session_configure" }
-	// With the cycle hint, no `? for shortcuts` (Claude Code 2.1.336: the
-	// hint shows only when no other does).
 	if got := plain(Footer(c, "", 120)); got != "  ⏵⏵ accept edits on (shift+tab to cycle)" {
 		t.Fatalf("got %q", got)
 	}
-	// At 40 columns the detail goes first.
-	if got := plain(Footer(c, "", 40)); got != "  ⏵⏵ accept edits on (shift+tab to cycle)" && got != "  ⏵⏵ accept edits on" {
-		t.Fatalf("40 cols: %q", got)
+	// The cycle hint shows while it fits between the two-column margins
+	// (39 cells: from 43 columns).
+	if got := plain(Footer(c, "", 43)); got != "  ⏵⏵ accept edits on (shift+tab to cycle)" {
+		t.Fatalf("43 cols: %q", got)
 	}
-	if got := plain(Footer(c, "", 30)); got != "  ⏵⏵ accept edits on" {
-		t.Fatalf("30 cols: %q", got)
+	for _, w := range []int{42, 40, 30} {
+		if got := plain(Footer(c, "", w)); got != "  ⏵⏵ accept edits on" {
+			t.Fatalf("%d cols: %q", w, got)
+		}
 	}
 }
 
@@ -151,19 +160,20 @@ func TestRegisterSegmentSeam(t *testing.T) {
 	}})
 	s := state.New()
 	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "seam"}})
-	if got := plain(Footer(ctx(s), "", 80)); got != "  ← 2 agents · ? for shortcuts" {
+	if got := plain(Footer(ctx(s), "", 80)); got != "  ? for shortcuts · ← 2 agents" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 // PERM-08: bypassPermissions reads "⏵⏵ auto on" (owner decision
 // 2026-12-05; Claude Code says "bypass permissions on"), in the error
-// colour and without a cycle hint.
+// colour, with the cycle hint as every mode but the default one
+// (Claude Code 2.1.337: `⏵⏵ bypass permissions on (shift+tab to cycle)`).
 func TestFooterBypassReadsAutoOn(t *testing.T) {
 	c := ctx(sessionWith(map[string]string{"permission_mode": "bypassPermissions"}))
 	c.Gate = func(g string) bool { return g == "session_configure" }
 	got := plain(Footer(c, "", 120))
-	if got != "  ⏵⏵ auto on · ? for shortcuts" || strings.Contains(got, "bypass") {
+	if got != "  ⏵⏵ auto on (shift+tab to cycle)" || strings.Contains(got, "bypass") {
 		t.Fatalf("got %q", got)
 	}
 	if !strings.Contains(Footer(c, "", 120), c.Theme.Render(theme.Error, "⏵⏵ auto on")) {

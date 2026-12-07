@@ -1,0 +1,30 @@
+❯ Run this in the background with the Bash tool
+  (run_in_background true): sleep 300. Then, as a separate
+  foreground Bash call, run: sleep 12; echo fg-done
+
+  Ran 2 shell commands
+
+● Background sleep 300 is running (ID: bp1wbp23f). The
+  foreground command completed and printed fg-done.
+
+✻ Churned for 23s · done 5:15 AM
+
+❯ Run these as three separate sequential foreground Bash
+  tool calls: (1) sleep 14; echo a (2) sleep 14; echo b
+  (3) sleep 14; echo c
+
+● Task "Wait 300 seconds in background" was stopped by the
+  user
+
+● Waiting 14 seconds and printing a · 6s
+  ⎿  $ sleep 14; echo a (6s)
+     (ctrl+b ctrl+b (twice) to run in background)
+
+✶ Transfiguring… (13s · ↓ 38 tokens)
+  ⎿  Tip: Use /config to change your default permission
+     mode (including Plan Mode)
+
+───────────────────────────────────────────────────────────
+❯ 
+───────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · esc to interrupt

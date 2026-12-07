@@ -1,0 +1,30 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.337[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mgpt-6-luna · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/claude-0/s/246201887044/scratchpad/cc/proj[39m
+
+[38;5;220m⚠[39m [38;5;220mModel "gpt-6-luna" isn't recognized[38;5;246m · context assumed to be 1m tokens · update Claude Code, or see ]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the docs[39m]8;;\
+
+[38;5;246m∷[39m [3m[38;5;246mAuto mode lets Claude handle permission prompts automatically — Claude checks each tool call for risky actions[0m
+  [3m[38;5;246mand prompt injection before executing. Actions Claude identifies as safe are executed, while actions Claude [0m
+  [3m[38;5;246midentifies as risky are blocked and Claude may try a different approach. Ideal for long-running tasks. [0m
+  [3m[38;5;246mSessions are slightly more expensive. Claude can make mistakes that allow harmful commands to run, it's [0m
+  [3m[38;5;246mrecommended to only use in isolated environments. Shift+Tab to change mode.[0m
+
+[38;5;246m∷[39m [3m[38;5;246mSession was started with bypass permissions, so plan mode won't ask before most edits or commands. Start a new[0m
+  [3m[38;5;246msession without bypass permissions for prompts in plan mode.[0m
+
+
+
+
+
+
+
+
+
+
+                                                                                                      [38;5;246m● high · /effort[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [2mTry "write a test for <filepath>"[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle) · ← for agents[39m

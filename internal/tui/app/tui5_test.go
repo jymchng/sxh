@@ -1250,8 +1250,9 @@ func TestTUI5TasksFForegroundsBackgroundAgent(t *testing.T) {
 // The background-tasks pill shows while a turn runs, right after the
 // mode and before the hints, with `↓ to manage` last (Claude Code
 // 2.1.336: `⏵⏵ auto mode on · 33 background tasks · esc to interrupt ·
-// ↓ to manage`). Narrow rows drop the hints first and keep the pill (it
-// used to be the first segment dropped, so `⏵⏵ bypass permissions on ·
+// ↓ to manage`). Narrow rows keep the pill and cut the hints with "…"
+// from the end of the row, as Claude Code does (COMP-40; the pill used
+// to be the first segment dropped, so `⏵⏵ bypass permissions on ·
 // esc to interrupt` showed with a shell running; bypass now reads
 // `⏵⏵ auto on`, owner decision 2026-12-05). BG-02.
 func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
@@ -1263,8 +1264,8 @@ func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 		{100, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
 		{80, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
 		{60, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
-		{50, "  ⏵⏵ auto on · 1 shell · esc to interrupt"},
-		{40, "  ⏵⏵ auto on · 1 shell"},
+		{50, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ t…"},
+		{40, "  ⏵⏵ auto on · 1 shell · esc to inter…"},
 	}
 	for _, c := range cases {
 		t.Run(fmt.Sprint(c.w), func(t *testing.T) {
