@@ -15,6 +15,7 @@ Feature strings (`runtime.capabilities.features`):
 
 | Feature | Meaning |
 |---|---|
+| `bash_edit_diff` | `execute_shell` results carry `bashEditDiff` (setting `bashEditDiffEnabled`) |
 | `shell_user` | commands run in the user's shell (bash or zsh), not `/bin/sh` |
 | `shell_snapshot` | the shell snapshot, `shell.status`, `shell.snapshot.refresh` |
 | `shell_cwd` | the working directory carries over between commands; `session.cwd.set`, `shell.cwd_changed` |

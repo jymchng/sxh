@@ -22,6 +22,7 @@ Conventions used below:
 
 | Feature | Covers |
 |---|---|
+| `session_background` | session config key `background` and the `worktree.bgIsolation` guard |
 | `workspace_files` | `workspace.files` |
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |

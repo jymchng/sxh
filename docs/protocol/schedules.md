@@ -8,6 +8,7 @@ Feature strings (`runtime.capabilities.features`):
 
 | Feature | Meaning |
 |---|---|
+| `goal_tools` | the `set_goal`, `get_goal` and `pause_goal` tools (setting `modelProposedGoals`) |
 | `schedules` | `schedule.*` methods and events (recurring and one-shot turns) |
 | `schedule_wakeup` | the `schedule_wakeup` agent tool (self-paced loop) |
 | `cron_tools` | the `cron_create`, `cron_list` and `cron_delete` agent tools |
