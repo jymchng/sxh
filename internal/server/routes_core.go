@@ -71,6 +71,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// (approver transport role; docs/protocol/profiles.md).
 				Profile  string          `json:"profile"`
 				Settings json.RawMessage `json:"settings"`
+				// ManagedSettings is the inline managed (policy-tier)
+				// settings, "--managed-settings" (approver transport
+				// role; docs/protocol/settings.md).
+				ManagedSettings json.RawMessage `json:"managed_settings"`
 				// Untrusted "allow": the client cannot ask the user (a
 				// non-interactive run), so a workspace nobody decided
 				// about is accepted and stays untrusted
@@ -98,6 +102,16 @@ func coreRoutes(s *Server) []RouteSpec {
 			flagCfg, err := app.FlagScopeConfig(ctx, p.WorkspacePath, p.Profile, p.Settings)
 			if err != nil {
 				return nil, settingsErr(err)
+			}
+			managedCfg, err := app.ManagedScopeConfig(ctx, p.ManagedSettings)
+			if err != nil {
+				return nil, settingsErr(err)
+			}
+			for k, v := range managedCfg {
+				if flagCfg == nil {
+					flagCfg = map[string]string{}
+				}
+				flagCfg[k] = v
 			}
 			for k, v := range flagCfg {
 				if envCfg == nil {

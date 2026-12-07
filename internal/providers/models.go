@@ -40,6 +40,9 @@ const (
 	// ThinkingBudget: reasoning takes an explicit token budget (Anthropic
 	// thinking:{type:"enabled",budget_tokens}); derived from effort.
 	ThinkingBudget = "budget"
+	// ThinkingDisabled: the session turned thinking off
+	// (alwaysThinkingEnabled: false); adapters request no reasoning.
+	ThinkingDisabled = "disabled"
 )
 
 // Pricing is a model's price list in USD per million tokens.

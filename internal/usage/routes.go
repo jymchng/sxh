@@ -19,7 +19,7 @@ import (
 
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback",
-	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref"}
+	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker"}
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
 // bounded; this caps the worst case of several providers).
@@ -198,6 +198,9 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 	if sessCfg != nil {
 		sm := m.SessionModel(ctx, sessCfg)
 		out.Session = &sm
+		if snap, err := m.app.SettingsForSession(ctx, sessionID); err == nil && snap != nil {
+			m.applyPickerSettings(ctx, out, snap)
+		}
 	}
 	return out, nil
 }

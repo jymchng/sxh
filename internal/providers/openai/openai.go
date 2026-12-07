@@ -186,6 +186,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		Temperature:     req.Temperature,
 		ReasoningEffort: a.reasoningEffort(req.Effort),
 	}
+	if req.Thinking == providers.ThinkingDisabled {
+		body.ReasoningEffort = "" // alwaysThinkingEnabled: false
+	}
 	body.StreamOptions = &struct {
 		IncludeUsage bool `json:"include_usage"`
 	}{IncludeUsage: true}

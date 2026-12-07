@@ -109,6 +109,7 @@ func (m *settingsModule) Init(s *Services) error {
 	s.RegisterConfigValidator(ConfigProfile, m.validateProfile)
 	s.RegisterConfigValidator(ConfigSettings, m.validateInline)
 	s.RegisterConfigValidator(ConfigSettingSources, m.validateSources)
+	s.RegisterConfigValidator(ConfigManagedSettings, m.validateManaged)
 	s.RegisterConfigValidator(ConfigModel, m.validateModel)
 	// permissions.additionalDirectories: providers run while a turn's
 	// tool registry is built, before the workspace is shared, which is
