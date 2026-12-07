@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 247 | 32 | 2 | 5 | 1 | 287 |
+| P1 | 262 | 32 | 2 | 5 | 1 | 302 |
 | P2 | 104 | 25 | 7 | 9 | 3 | 148 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 447 | 77 | 26 | 28 | 25 | 603 |
+| all | 462 | 77 | 26 | 28 | 25 | 618 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -709,6 +709,21 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-23 | P1 | daemon | A provider's endpoint listing is cached: served from memory for `discoveryTtl` (default 10 minutes) and refre… | done | internal/providers/discovery.go (CachePath, loadCache, saveCache, Refresh, Status); internal/providers/catalog.go (Refresh, Discovery); internal/usage/catalog.go (ModelCachePath), routes.go (modelList, discoveryDTO); pkg/client/models.go (ModelListWith); docs/protocol/models.md | internal/providers: TestDiscoveryDiskCacheAndRefresh; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs, TestCapabilitiesAdvertised |  |
 | CONF-24 | P1 | daemon | `allowedModels` of a provider (ids and patterns with `*` and `?`, `*` crossing `/`) restricts its configured … | done | internal/config/providersettings.go (MatchModelPatterns, ModelAllowed), providers.go (validation); internal/providers/catalog.go (ProviderSpec.Allowed); internal/usage/catalog.go | internal/providers: TestResolveRef; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs |  |
 | CONF-25 | P1 | daemon | A provider authenticates by the name of an environment variable (`apiKeyEnv`), by header variables (`headerEn… | done | internal/config/keyhelper.go (HelperKey), providers.go; internal/providers/keyfunc.go (KeyFunc, SendWithKey); internal/providers/openai, anthropic (Options.Key); internal/application/netenv.go (providerKey), daemon.go; internal/usage/catalog.go (discovery with the helper's key), routes.go (authSource) | internal/config: TestHelperKey; internal/providers: TestSendWithKeyRetriesOnceAfter401; internal/usage: TestAPIKeyHelperSuppliesTheKey |  |
+| CONF-100 | P1 | both | MCP servers come from Claude Code's scopes: local (`~/.sxh.json` `projects["<project>"].mcpServers`, the defa… | done | internal/mcp/scopes.go (Store, ProjectKey); internal/extensions/module/mcp_scopes.go (loadServers) | internal/mcp: TestStoreScopes, TestProjectKeyGitRoot; internal/extensions/module: TestMCPScopesFromGlobalFile, TestMCPOAuthSignInAndLocalScope |  |
+| CONF-101 | P1 | both | A server entry follows Claude Code's schema for stdio, sse, http (`streamable-http`) and ws, with its validat… | done | internal/mcp/entry.go (ParseEntry), config.go | internal/mcp: TestEntrySchemaAsClaudeCode, TestParseServersAndFingerprint |  |
+| CONF-102 | P1 | daemon | Scopes merge in Claude Code's order (plugin < user < approved project < local < managed < dynamic); a name ke… | done | internal/mcp/resolve.go (Resolve, CheckDynamic) | internal/mcp: TestResolvePrecedence; internal/extensions/module: TestMCPScopesFromGlobalFile |  |
+| CONF-103 | P1 | both | `allowedMcpServers`, `deniedMcpServers` and `allowManagedMcpServersOnly` decide which servers run; `sxh mcp a… | done | internal/mcp/resolve.go (Policy); internal/mcp/mcpsettings; internal/mcp/mcpcli/add.go | internal/mcp: TestPolicy; internal/mcp/mcpcli: TestAddPolicyAndEnterprise |  |
+| CONF-104 | P1 | both | `${VAR}` and `${VAR:-default}` are expanded in command, args, env, url and headers; an unset variable is repo… | done | internal/mcp/entry.go (ExpandString, MaskString) | internal/mcp: TestExpandAsClaudeCode |  |
+| CONF-105 | P1 | client | `sxh mcp add` takes Claude Code's arguments and options (`-s`, `-t`, `-e`, `-H`, `--client-id`, `--client-sec… | done | internal/mcp/mcpcli (parse.go, add.go); cmd/sxh-daemon `mcp`; internal/cli/mcp.go | internal/mcp/mcpcli: TestAddOutputsAndErrors |  |
+| CONF-106 | P1 | client | `sxh mcp add-json <name> <json\|->` as Claude Code's `add-json`. | done | internal/mcp/mcpcli/add.go (cmdAddJSON) | internal/mcp/mcpcli: TestAddJSON |  |
+| CONF-107 | P1 | client | `sxh mcp list` and `sxh mcp get` check health and print Claude Code's statuses and details. | done | internal/mcp/mcpcli (load.go, show.go) | internal/mcp/mcpcli: TestListAndGet |  |
+| CONF-108 | P1 | client | `sxh mcp remove` removes from one scope, from the only scope that has the name, or reports the ambiguity, as … | done | internal/mcp/mcpcli/remove.go | internal/mcp/mcpcli: TestRemove |  |
+| CONF-109 | P1 | both | `sxh mcp reset-project-choices` (and `mcp.reset_project_choices`) forgets the approvals and rejections of `.m… | done | internal/mcp/mcpcli/remove.go (cmdReset); internal/extensions/module/mcp_scopes.go (ResetProjectChoices); docs/protocol/mcp.md | internal/mcp/mcpcli: TestResetProjectChoices; internal/extensions/module: TestMCPResetProjectChoices |  |
+| CONF-110 | P1 | client | `sxh mcp login` / `logout` sign in to and out of an HTTP or SSE server with OAuth, as Claude Code. | done | internal/mcp/mcpcli/auth.go; internal/mcp/oauth.go | internal/mcp/mcpcli: TestLoginLogout |  |
+| CONF-111 | P1 | client | `sxh mcp` help, unknown command and option messages (with suggestions) and `add-from-claude-desktop` follow C… | done | internal/mcp/mcpcli (cli.go, parse.go, desktop.go) | internal/mcp/mcpcli: TestHelpAndParser | No --web/--xaa (claude.ai connectors, cross-app access); add-from-claude-desktop asks with a numbered text prompt; no colours. |
+| CONF-112 | P1 | client | `sxh mcp serve` runs sxh's tools as an MCP server over stdio. | done | internal/mcp/mcpcli/serve.go | internal/mcp/mcpcli: TestServe | Offers sxh's built-in tools under sxh's names. |
+| CONF-113 | P1 | daemon | A remote server's `headersHelper` runs through the shell with the server's name and URL; for a local or proje… | done | internal/mcp/headershelper.go; internal/extensions/module/mcp_scopes.go | internal/mcp: TestHeadersHelper; internal/extensions/module: TestMCPHeadersHelperNeedsTrust |  |
+| CONF-114 | P1 | daemon | The session keys `mcp_config`, `strict_mcp_config` and `mcp_non_interactive` carry `--mcp-config`, `--strict-… | done | internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md | internal/extensions/module: TestMCPScopesFromGlobalFile |  |
 
 ## STANCE
 
