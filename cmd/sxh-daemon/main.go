@@ -39,6 +39,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(plugincli.Run(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// `sxh doctor` validates the settings files here (doctor.go).
+	if len(os.Args) > 1 && os.Args[1] == doctorSettingsCommand {
+		os.Exit(doctorSettings(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	cfgPath := flag.String("settings", "", "extra settings: a settings JSON file or a JSON object (default: $"+config.EnvSettings+"); ~/.sxh/settings.json and the managed settings are read in any case")
 	flag.Func("config", "removed: config.json is no longer read (use -settings with a settings file)", func(string) error {
 		return errors.New(config.FormerFlagMessage)

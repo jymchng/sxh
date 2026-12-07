@@ -163,7 +163,9 @@ func MatchSession(ctx context.Context, c *client.Client, arg string, hint bool) 
 	}
 	lower := strings.ToLower(arg)
 	tests := []func(e client.OverviewEntry) bool{
-		func(e client.OverviewEntry) bool { return e.SessionID == arg || runtimedir.SessionShort(e.SessionID) == arg },
+		func(e client.OverviewEntry) bool {
+			return e.SessionID == arg || runtimedir.SessionShort(e.SessionID) == arg
+		},
 		func(e client.OverviewEntry) bool { return strings.HasPrefix(e.SessionID, arg) },
 		func(e client.OverviewEntry) bool { return strings.EqualFold(entryName(e), arg) },
 		func(e client.OverviewEntry) bool { return strings.Contains(strings.ToLower(entryName(e)), lower) },

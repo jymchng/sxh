@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -73,7 +74,7 @@ func doctor(ctx context.Context, w io.Writer) int {
 	exe, _ := os.Executable()
 	fmt.Fprintln(w, "sxh doctor")
 	fmt.Fprintln(w)
-	fmt.Fprintf(w, "Running: %s\n", version.String())
+	fmt.Fprintf(w, "Running: native (%s)\n", version.String())
 	fmt.Fprintf(w, "Commit: %s\n", version.Commit)
 	fmt.Fprintf(w, "Platform: %s-%s\n", runtime.GOOS, runtime.GOARCH)
 	fmt.Fprintf(w, "Path: %s\n", exe)
@@ -164,47 +165,33 @@ func doctor(ctx context.Context, w io.Writer) int {
 				fmt.Fprintln(w, line)
 			}
 		}
-		// The session settings files of this directory, validated by the
-		// daemon without a trust decision.
-		cwd, _ := os.Getwd()
-		if abs, err := filepath.Abs(cwd); err == nil {
-			cwd = abs
-		}
-		var view struct {
-			Scopes []struct {
-				Scope   string `json:"scope"`
-				Path    string `json:"path"`
-				Exists  bool   `json:"exists"`
-				Loaded  bool   `json:"loaded"`
-				Skipped string `json:"skipped"`
-			} `json:"scopes"`
-			Diagnostics []doctorDiagnostic `json:"diagnostics"`
-		}
-		if err := c.Do(ctx, "settings.get", map[string]any{"workspace_path": cwd}, &view); err == nil {
-			fmt.Fprintln(w)
-			fmt.Fprintln(w, "Settings files")
-			for _, s := range view.Scopes {
-				state := "not found"
-				switch {
-				case s.Exists && s.Loaded:
-					state = "loaded"
-				case s.Exists && s.Skipped != "":
-					state = "checked, not loaded (" + s.Skipped + ")"
-				case s.Exists:
-					state = "not loaded"
-				}
-				fmt.Fprintf(w, "- %s: %s · %s\n", s.Scope, s.Path, state)
+	}
+	// The settings files of this directory, validated by sxh-daemon's
+	// settings package without a trust decision (and without a running
+	// daemon, as Claude Code's doctor).
+	cwd, _ := os.Getwd()
+	if view, err := doctorSettingsView(ctx, cwd); err == nil {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "Settings files")
+		for _, s := range view.Scopes {
+			state := "not found"
+			switch {
+			case s.Exists && s.Loaded:
+				state = "loaded"
+			case s.Exists && s.Skipped != "":
+				state = "checked, not loaded (" + s.Skipped + ")"
+			case s.Exists:
+				state = "not loaded"
 			}
-			for _, d := range view.Diagnostics {
-				if d.Severity == "error" {
-					invalid = append(invalid, invalidSettingsLine(d))
-				}
-			}
-		} else {
-			warnings = append(warnings, "the settings files were not checked: "+err.Error())
+			fmt.Fprintf(w, "- %s: %s · %s\n", s.Scope, s.Path, state)
 		}
-	} else if cfg != nil {
-		warnings = append(warnings, "sxh-daemon is not running, so the session settings files were not checked\n  Fix: Run sxh daemon start, then sxh doctor")
+		for _, d := range view.Diagnostics {
+			if d.Severity == "error" {
+				invalid = append(invalid, invalidSettingsLine(d))
+			}
+		}
+	} else {
+		warnings = append(warnings, "the settings files were not checked: "+err.Error())
 	}
 
 	if len(invalid) > 0 {
@@ -334,4 +321,37 @@ func authStatusCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdlin
 		return exitCode(1)
 	}
 	return nil
+}
+
+// doctorView is what `sxh-daemon doctor-settings` prints.
+type doctorView struct {
+	Scopes []struct {
+		Scope   string `json:"scope"`
+		Path    string `json:"path"`
+		Exists  bool   `json:"exists"`
+		Loaded  bool   `json:"loaded"`
+		Skipped string `json:"skipped"`
+	} `json:"scopes"`
+	Diagnostics []doctorDiagnostic `json:"diagnostics"`
+}
+
+// doctorSettingsView validates the settings files of dir with the
+// sxh-daemon binary (replaced in tests): the validation lives in the
+// daemon's settings package, which the client does not link (ARCH-01).
+var doctorSettingsView = func(ctx context.Context, dir string) (*doctorView, error) {
+	bin, err := daemonlink.FindDaemon()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, bin, "doctor-settings", dir)
+	cmd.Stderr = io.Discard
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("%s doctor-settings: %v", bin, err)
+	}
+	var v doctorView
+	if err := json.Unmarshal(out, &v); err != nil {
+		return nil, fmt.Errorf("%s doctor-settings: %v", bin, err)
+	}
+	return &v, nil
 }
