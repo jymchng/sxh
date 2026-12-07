@@ -46,6 +46,7 @@ func (m *Module) Init(s *application.Services) error {
 	var plans *PlanStore
 	if cfg.DataDir != "" {
 		plans = NewPlanStore(filepath.Join(cfg.DataDir, "plans"))
+		plans.DirFor = m.plansDirectory
 	}
 	m.svc = NewService(s.DB(), committer{ev: s.Events()}, plans, cfg.Permissions.InteractionTimeout.D())
 	m.svc.SetTurnHook(s.SetTurnWaiting)

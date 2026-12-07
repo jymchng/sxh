@@ -169,3 +169,30 @@ func TestSettingsAutoMemory(t *testing.T) {
 		t.Fatal("autoMemoryDirectory from the project settings must be ignored")
 	}
 }
+
+// plansDirectory puts the session's plan file under the project root.
+func TestSettingsPlansDirectory(t *testing.T) {
+	h := startKeys(t, "")
+	sid := h.session(map[string]any{"plansDirectory": "docs/plans"})
+	var plan struct {
+		Path string `json:"path"`
+	}
+	if err := h.c.Do(context.Background(), "plan.update", map[string]any{"session_id": sid, "content": "# Plan"}, &plan); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(h.ws, "docs", "plans", sid+".md")
+	if real, err := filepath.EvalSymlinks(filepath.Dir(want)); err == nil {
+		want = filepath.Join(real, sid+".md")
+	}
+	if got, _ := filepath.EvalSymlinks(plan.Path); got != want {
+		t.Fatalf("plan at %s, want %s", plan.Path, want)
+	}
+	// Outside the project: the default directory.
+	sid = h.session(map[string]any{"plansDirectory": "../out"})
+	if err := h.c.Do(context.Background(), "plan.update", map[string]any{"session_id": sid, "content": "# Plan"}, &plan); err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(plan.Path, h.ws) || strings.Contains(plan.Path, "out") {
+		t.Fatalf("plan at %s", plan.Path)
+	}
+}
