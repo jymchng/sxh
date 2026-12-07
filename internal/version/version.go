@@ -4,7 +4,7 @@ import "fmt"
 
 // Build information. Defaults describe a source build.
 var (
-	Version = "0.1.29"
+	Version = "0.1.30"
 	Commit  = "none"
 	Date    = "unknown"
 )
