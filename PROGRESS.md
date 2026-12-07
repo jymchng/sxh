@@ -4,6 +4,10 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 18:00 CET: release build fixed (v0.1.31)
+
+**Landed on `main`:** `TestUnixSocketIsPrivate` took the home store's `.scheduled_tasks.json.tmp.*` file for the socket's staging directory (both start with `.s`), which failed the release builds of v0.1.29 and v0.1.30 (no binaries published for them). The check now matches only the staging directory. v0.1.31 carries everything of v0.1.29 and v0.1.30.
+
 ## 2026-12-07 17:30 CET: failed tool calls are never sent empty (v0.1.30)
 
 **Landed on `main`:** `worktree-agent-emptyerr`: root cause of the owner's stuck sessions (`tool_result: content cannot be empty if is_error is true`): a command that killed its own shell (`pkill -f`, `xargs kill`) with no output gave the model empty text with `is_error: true`. Now as Claude Code 2.1.337: `Exit code N`, `Command timed out after …`, then the output; `Command failed with no output` / `(<tool> completed with no output)` in both adapters; exit code 1 of grep/diff/test is no error; stored empty results are rebuilt from `exit_code`/`timed_out`/`timeout_ms`, so stuck sessions recover on their next turn (TOOL-85, TOOL-86).
