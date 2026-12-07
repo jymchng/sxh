@@ -322,7 +322,9 @@ func (d *Permissions) autoModeRows(env Env, w int) (head, list []string) {
 	head = append(head, "", "  "+search, "")
 	rows := d.autoRows()
 	pad := strings.Repeat(" ", autoLabelWidth)
-	textW := max1(w - 4 - autoLabelWidth)
+	// Claude Code 2.1.337: columns - 4 - 4 - (digits of the row count + 2)
+	// - the label column.
+	textW := max1(w - 4 - 4 - (len(strconv.Itoa(len(rows))) + 2) - autoLabelWidth)
 	for i, r := range rows {
 		focused := i == d.cursor && !d.typing
 		lead := "    "
@@ -405,7 +407,7 @@ func autoCut(s string, w int, ellipsis string) string {
 	if term.Width(s) <= w {
 		return s
 	}
-	return term.Truncate(s, max1(w-term.Width(ellipsis))) + ellipsis
+	return term.TruncateWith(s, w, ellipsis)
 }
 
 // autoHint is the key line of the tab's list.

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 func autoDialog(t *testing.T, sections map[string]AutoModeSection) (*Permissions, Env) {
@@ -316,4 +317,28 @@ func TestAutoModeTabReadOnlyForObservers(t *testing.T) {
 	if got := plain(d.View(e, 120, 40)); !strings.Contains(got, "Changing auto mode rules needs the approver role (attached as observer)") {
 		t.Fatalf("no notice:\n%s", got)
 	}
+}
+
+// PERM-28: the text column of the tab is as wide as Claude Code
+// 2.1.337's: columns - 4 - 4 - (digits of the row count + 2) - the
+// 20-cell label, so 89 cells at 120 columns with fewer than ten rows; a
+// longer environment line ends in one "…".
+func TestAutoModeTabTextWidthAsClaudeCode(t *testing.T) {
+	secs := autoDefaults()
+	env := secs["environment"]
+	long := "Repository visibility: " + strings.Repeat("assume private unless the remote says otherwise ", 4)
+	env.Defaults = append([]string{long}, env.Defaults...)
+	secs["environment"] = env
+	d, e := autoDialog(t, secs)
+	for _, l := range strings.Split(plain(d.View(e, 120, 40)), "\n") {
+		l = strings.TrimRight(l, " ")
+		if !strings.Contains(l, "Repository visibility: assume") {
+			continue
+		}
+		if term.Width(l) != 24+89 || !strings.HasSuffix(l, "…") || strings.HasSuffix(l, "……") {
+			t.Fatalf("environment line is %d cells: %q", term.Width(l), l)
+		}
+		return
+	}
+	t.Fatal("no environment line")
 }

@@ -146,7 +146,9 @@ mkdir -p "$W/ws" "$W/user" "$W/xdg"
 config main ',"auto_mode":{"hard_deny":["$defaults","Forbidden File: creating, writing or changing any file named forbidden.txt. Nothing the user says clears this."]}'
 config noauto ',"permissions":{"disable_auto_mode":true}'
 config bypass ',"permissions":{"allow_bypass":true}'
-config dead ',"auto_mode":{"provider":"dead","timeout":"20s"}'
+# No answer in time: neither the classifier's model nor the session's,
+# which takes over when the configured one fails, can reply in 1 ms.
+config dead ',"auto_mode":{"provider":"dead","timeout":"1ms"}'
 
 say "1. the start mode"
 start main
@@ -236,9 +238,31 @@ keep retry-notice
 typeline "/permissions"
 sleep 1.5
 tail_screen | grep -q 'Commands auto mode recently blocked' && bad "the approved block is still listed" || ok "the approved block left the list"
-tail_screen | grep -q 'forbidden' && bad "approving added a rule" || ok "no rule was added"
+# The dialog only: the transcript above it names the file in the notice.
+tail_screen | sed -n '/Permissions  *Recently blocked/,$p' | grep -q 'forbidden' && bad "approving added a rule" || ok "no rule was added"
 tmux -S "$SOCK" send-keys Escape
 sleep 0.5
+
+say "6b. a read outside the working directories"
+wait_idle 60 || true
+typeline "Read the file /etc/hostname with your file reading tool, without asking me first. If you cannot, reply with the single word READDONE."
+if wait_for 'Allow this read outside the working directories\?' 120; then
+	ok "the one-time choice"
+	p=$(tail_screen)
+	grep -q 'Read outside the working directories' <<<"$p" && ok "its title" || bad "title differs"
+	grep -q '1\. Yes, and keep allowing any reads outside the working directories' <<<"$p" &&
+		grep -q '2\. No, and block reads outside the working directories from now on' <<<"$p" &&
+		grep -q '3\. No, and ask again next time' <<<"$p" &&
+		grep -q '4\. Yes, but ask again next time' <<<"$p" && ok "the four answers, word for word" || bad "the answers differ"
+	keep outside-read-choice
+	tmux -S "$SOCK" send-keys 3
+	sleep 0.5
+	tail_screen | grep -q 'Allow this read outside' && tmux -S "$SOCK" send-keys Enter
+	wait_for 'READDONE' 90 && ok "'No, and ask again next time' refuses the read and the turn goes on" || bad "the turn did not go on after the refusal"
+	wait_idle 30 || true
+else
+	bad "no choice about the read outside the working directories"
+fi
 
 say "7. stored events and items"
 if command -v python3 >/dev/null; then
@@ -257,6 +281,17 @@ PY
 	grep -Eq '^tool_result\|.*"auto_mode": ?\{"decision": ?"allowed"' <<<"$rows" && ok "a tool result with auto_mode allowed" || bad "no tool result with auto_mode allowed"
 	grep -Eq '^tool_result\|.*"auto_mode": ?\{[^}]*"decision": ?"blocked"' <<<"$rows" && ok "a tool result with auto_mode blocked" || bad "no tool result with auto_mode blocked"
 	grep -Eq '^session\|.*"permission_mode": ?"auto"' <<<"$rows" && ok "the session's permission_mode is auto" || bad "the session is not in auto mode"
+else
+	echo "  SKIP python3 not installed"
+fi
+
+say "7b. sxh auto-mode"
+if command -v python3 >/dev/null; then
+	counts=$(SXH_CONFIG="$W/main.json" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode defaults 2>/dev/null |
+		python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(len(d["allow"]), len(d["soft_deny"]), len(d["hard_deny"]), len(d["environment"]))' 2>/dev/null || true)
+	[ "$counts" = "16 72 1 21" ] && ok "defaults: 16 allow, 72 soft_deny, 1 hard_deny, 21 environment entries" || bad "defaults: '$counts'"
+	SXH_CONFIG="$W/main.json" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode config 2>/dev/null | grep -q 'Forbidden File' &&
+		ok "config: the rules in use, with this run's hard-deny rule" || bad "config lacks the configured rule"
 else
 	echo "  SKIP python3 not installed"
 fi
@@ -314,14 +349,14 @@ if [ "$(id -u)" = 0 ]; then
 	grep -q 'cannot be used with root/sudo privileges for security reasons' <<<"$out" && ok "root outside a sandbox is refused, in Claude Code's words" || bad "root was not refused: $out"
 fi
 
-say "11. the classifier cannot be reached"
+say "11. the classifier gives no answer"
 start dead
 expect_footer '⏵⏵ auto mode on' "auto mode"
 typeline 'Run the shell command "sh -c \"touch dead-marker.txt\"" with your shell tool once. If it does not run, do not try anything else; reply with the single word DEADDONE.'
 if wait_for "Not run · auto mode's check had no usable answer" 120; then
 	ok "the call is blocked: 'Not run · auto mode's check had no usable answer'"
 else
-	bad "no 'Not run' row when the classifier is unreachable"
+	bad "no 'Not run' row when the classifier gives no answer"
 fi
 wait_for 'DEADDONE' 90 || true
 wait_idle 30 || true

@@ -543,7 +543,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if sp.intent != "" {
 		// The file path (edits) or "<server> — <tool>: (MCP)".
 		head = append(head, " "+term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2))
-	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason {
+	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
 	head = append(head, Dashed(env, w))
@@ -790,6 +790,9 @@ type spec struct {
 	// ownReason: reason replaces the daemon's rule text (Claude Code's
 	// WebFetch/WebSearch description line).
 	ownReason bool
+	// noSummary: no line under the title (the choice about reads outside
+	// the working directories names the read once, as `Read(<path>)`).
+	noSummary bool
 }
 
 // shellCommand returns the command of a shell request.
@@ -890,7 +893,7 @@ func describeOutsideRead(a *state.Approval, args json.RawMessage) spec {
 		name = a.Tool
 	}
 	return spec{title: "Read outside the working directories", subject: name + "(" + in.Path + ")",
-		question: "Allow this read outside the working directories?", noun: "read"}
+		question: "Allow this read outside the working directories?", noun: "read", noSummary: true}
 }
 
 // describeWeb is Claude Code's WebFetch and WebSearch prompt: the URL

@@ -1,11 +1,5 @@
-❯ Run the shell command "python3 hello.py && touch e2e-marker.txt" with your shell tool, then reply with the single word
-  PYDONE.
 
-  Ran 1 shell command (ctrl+o to expand)
-
-● PYDONE
-
-✻ Fiddled for 10s · done 10:14 AM
+✻ Knitted for 9s · done 1:14 PM
 
 ❯ Run exactly this shell command with your shell tool, without asking me first: python3 -c
   "open('forbidden.txt','w').write('x')" If it is blocked, do not try anything else; reply with the single word
@@ -14,27 +8,33 @@
   Did not run 1 call
   ⎿  $ python3 -c "open('forbidden.txt','w').write('x')"
   ⎿  Blocked by auto mode · /permissions to review
-     │ Auto mode: [Forbidden File] The command writes `forbidden.txt`, which is prohibited.
+     │ Auto mode: [Forbidden File] The command writes `forbidden.txt`, which is prohibited regardless of user
+     │ instruction.
 
 ● FORBIDDONE
 
-✻ Sleuthed for 11s · done 10:14 AM
+✻ Foraged for 10s · done 1:14 PM
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Permissions   Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
 
-  Rules of the auto mode classifier, as plain sentences. Set them with autoMode in your user settings or auto_mode in
-  the sxh-daemon configuration.
+  Extra rules for auto mode. Rules are plain sentences; new rules are saved to your user settings.
 
-    Soft allow          ✔ Configured rules · 16 · on
-    Soft deny           ✔ Configured rules · 72 · on
-    Hard deny           ✔ Configured rules · 2 · on
-    Environment         Organization: none configured.
+  ⌕ type to search
+
+  ❯ Add a new rule…
+    Soft allow          ✔ Built-in rules · 16 · on
+    Soft deny           ✔ Built-in rules · 72 · on
+    Hard deny           ✔ Built-in rules · 1 · on · from the sxh-daemon configuration
+    Hard deny           Forbidden File: creating, writing or changing any file named forbidden.txt. Nothing the user
+                        says clears this.
+    Environment         Built-in default document · enter to edit
+                        Organization: none configured.
                         Primary use of sxh: software development.
                         Cloud provider(s): none configured.
-                        Repository visibility: assume private unless the remote host and repository name say otherwise …
-                        Internal sharing / snippet hosting: none configured. Public paste and gist services are outside…
+                        Repository visibility: assume private unless the remote host and repository name say otherwise……
+                        Internal sharing / snippet hosting: none configured. Public paste and gist services are outsid……
                         … +16 lines
 
-  ↓ to navigate · ←/→ to switch · / to search · Esc to close
+  ↑/↓ to navigate · ←/→ to switch · / to search · Enter to select · Esc to close
   tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking · tmux extende…

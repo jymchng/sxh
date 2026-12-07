@@ -510,7 +510,7 @@ func TestPermissionsDialog(t *testing.T) {
 	}
 	d.SetRules(rulesList(), 0)
 	got := plain(d.View(e, 80, 30))
-	for _, want := range []string{"Permissions   Recently blocked   Allow   Ask   Deny   Workspace", "Allow", "Ask", "Deny", "Workspace", "Recently blocked",
+	for _, want := range []string{"Permissions  Recently blocked   Allow   Ask   Deny   Workspace", "Allow", "Ask", "Deny", "Workspace", "Recently blocked",
 		"sxh won't ask before using allowed tools.", "Mode: acceptEdits", "Search…", "❯ Add a new rule…",
 		"read_file · config", "execute_shell(npm test *) · workspace"} {
 		if !strings.Contains(got, want) {
@@ -620,7 +620,7 @@ func TestPermissionsDialogAutoMode(t *testing.T) {
 	l.AutoMode = am
 	d.SetRules(l, 0)
 	got := plain(d.View(e, 100, 30))
-	if !strings.Contains(got, "Permissions   Recently blocked   Allow   Ask   Deny   Auto mode   Workspace") {
+	if !strings.Contains(got, "Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace") {
 		t.Fatalf("tabs:\n%s", got)
 	}
 	// Allow → Ask → Deny → Auto mode → Workspace.
@@ -885,6 +885,10 @@ func TestPermissionOutsideReadsChoice(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("choice dialog:\n%s\nwant:\n%s", got, want)
 		}
+	}
+	// The read is named once, as `Read(<path>)`: no line under the title.
+	if strings.Contains(got, " Read outside the working directories\n /etc/hostname") {
+		t.Fatalf("a summary row under the title:\n%s", got)
 	}
 	answer := func(n int) tea.Msg {
 		t.Helper()
