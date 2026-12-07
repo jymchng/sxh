@@ -161,7 +161,8 @@ func TestMCPPromptsAndResources(t *testing.T) {
 // TestMCPProjectServerApproval: a project server (.mcp.json of a
 // trusted workspace) is not started until approved; the pending state
 // is a durable event; the decision is stored per workspace (and
-// survives a restart); a changed definition asks again; an approver
+// survives a restart); the approval names the server (an edited
+// definition keeps it, as in Claude Code); an approver
 // role is required.
 func TestMCPProjectServerApproval(t *testing.T) {
 	t.Parallel()
@@ -275,14 +276,15 @@ func TestMCPProjectServerApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Editing the definition asks again; "continue without" denies.
+	// As in Claude Code, the approval names the server: an edited
+	// definition stays approved. "Continue without" denies.
 	e.write(".mcp.json", mustJSON(map[string]any{"mcpServers": map[string]any{"proj": mcpServerJSON("-test.v=false")}}))
 	if _, err := e.c.ExtensionsReload(ctx, sid); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = e.c.MCPList(ctx, sid)
-	if s := list.Servers[0]; s.Status != "pending_approval" {
-		t.Fatalf("changed definition not pending: %+v", s)
+	if s := list.Servers[0]; s.Status == "pending_approval" || s.Approval != "approved" {
+		t.Fatalf("changed definition: %+v", s)
 	}
 	ap, err = e.c.MCPApprove(ctx, sid, "proj", false, false)
 	if err != nil {

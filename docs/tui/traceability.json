@@ -3519,5 +3519,82 @@
     "impl": "cmd/sxh/tmux.go",
     "status": "done",
     "tests": "cmd/sxh: TestBackgroundedText (tmuxArgs), TestLaunchValidationErrors"
+  },
+  "CONF-100": {
+    "impl": "internal/mcp/scopes.go (Store, ProjectKey); internal/extensions/module/mcp_scopes.go (loadServers)",
+    "status": "done",
+    "tests": "internal/mcp: TestStoreScopes, TestProjectKeyGitRoot; internal/extensions/module: TestMCPScopesFromGlobalFile, TestMCPOAuthSignInAndLocalScope"
+  },
+  "CONF-101": {
+    "impl": "internal/mcp/entry.go (ParseEntry), config.go",
+    "status": "done",
+    "tests": "internal/mcp: TestEntrySchemaAsClaudeCode, TestParseServersAndFingerprint"
+  },
+  "CONF-102": {
+    "impl": "internal/mcp/resolve.go (Resolve, CheckDynamic)",
+    "status": "done",
+    "tests": "internal/mcp: TestResolvePrecedence; internal/extensions/module: TestMCPScopesFromGlobalFile"
+  },
+  "CONF-103": {
+    "impl": "internal/mcp/resolve.go (Policy); internal/mcp/mcpsettings; internal/mcp/mcpcli/add.go",
+    "status": "done",
+    "tests": "internal/mcp: TestPolicy; internal/mcp/mcpcli: TestAddPolicyAndEnterprise"
+  },
+  "CONF-104": {
+    "impl": "internal/mcp/entry.go (ExpandString, MaskString)",
+    "status": "done",
+    "tests": "internal/mcp: TestExpandAsClaudeCode"
+  },
+  "CONF-105": {
+    "impl": "internal/mcp/mcpcli (parse.go, add.go); cmd/sxh-daemon `mcp`; internal/cli/mcp.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestAddOutputsAndErrors"
+  },
+  "CONF-106": {
+    "impl": "internal/mcp/mcpcli/add.go (cmdAddJSON)",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestAddJSON"
+  },
+  "CONF-107": {
+    "impl": "internal/mcp/mcpcli (load.go, show.go)",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestListAndGet"
+  },
+  "CONF-108": {
+    "impl": "internal/mcp/mcpcli/remove.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestRemove"
+  },
+  "CONF-109": {
+    "impl": "internal/mcp/mcpcli/remove.go (cmdReset); internal/extensions/module/mcp_scopes.go (ResetProjectChoices); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestResetProjectChoices; internal/extensions/module: TestMCPResetProjectChoices"
+  },
+  "CONF-110": {
+    "impl": "internal/mcp/mcpcli/auth.go; internal/mcp/oauth.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestLoginLogout"
+  },
+  "CONF-111": {
+    "impl": "internal/mcp/mcpcli (cli.go, parse.go, desktop.go)",
+    "notes": "No --web/--xaa (claude.ai connectors, cross-app access); add-from-claude-desktop asks with a numbered text prompt; no colours.",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestHelpAndParser"
+  },
+  "CONF-112": {
+    "impl": "internal/mcp/mcpcli/serve.go",
+    "notes": "Offers sxh's built-in tools under sxh's names.",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestServe"
+  },
+  "CONF-113": {
+    "impl": "internal/mcp/headershelper.go; internal/extensions/module/mcp_scopes.go",
+    "status": "done",
+    "tests": "internal/mcp: TestHeadersHelper; internal/extensions/module: TestMCPHeadersHelperNeedsTrust"
+  },
+  "CONF-114": {
+    "impl": "internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPScopesFromGlobalFile"
   }
 }

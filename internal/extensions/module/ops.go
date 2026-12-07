@@ -136,7 +136,7 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		if e.gate != "" {
 			continue
 		}
-		st, ok := m.pool.State(snap.workspace, e.cfg.Name)
+		st, ok := m.pool.State(snap.key, e.cfg.Name)
 		if !ok || st.Status != mcp.StatusConnected {
 			continue
 		}
@@ -274,7 +274,7 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		if err != nil {
 			return dto.CommandRender{}, err
 		}
-		res, err := m.pool.GetPrompt(ctx, snap.workspace, e.server, e.prompt.Name, args)
+		res, err := m.pool.GetPrompt(ctx, snap.key, e.server, e.prompt.Name, args)
 		if err != nil {
 			if ctx.Err() != nil {
 				return dto.CommandRender{}, ctx.Err()
@@ -401,7 +401,7 @@ func (m *Module) notifyWorkspace(ctx context.Context, workspace, reason string) 
 	}
 	m.mu.Unlock()
 	for _, ws := range wss {
-		snap := m.snapshotFor(ctx, ws, false)
+		snap := m.snapshotFor(ctx, ws, mcpSel{}, false)
 		for _, sid := range m.sessionsOf(ws) {
 			m.app.Events().Ephemeral(ctx, sid, EventExtensionsReloaded, map[string]any{
 				"reason": reason, "workspace": ws, "counts": countsOf(snap),
@@ -541,7 +541,7 @@ func (m *Module) MCPList(ctx context.Context, sessionID string) (dto.MCPListResu
 		m.kick(snap)
 	}
 	for _, e := range snap.servers {
-		res.Servers = append(res.Servers, m.serverInfo(snap.workspace, e))
+		res.Servers = append(res.Servers, m.serverInfo(snap.key, e))
 	}
 	return res, nil
 }
@@ -592,11 +592,12 @@ func (m *Module) MCPRestart(ctx context.Context, sessionID, name string) (dto.MC
 	}
 	rctx, cancel := context.WithTimeout(ctx, m.pool.StartupTimeout()+5*time.Second)
 	defer cancel()
-	_, _ = m.pool.Restart(rctx, snap.workspace, name)
-	return m.serverInfo(snap.workspace, e), nil
+	_, _ = m.pool.Restart(rctx, snap.key, name)
+	return m.serverInfo(snap.key, e), nil
 }
 
-// MCPApprove implements mcp.approve.
+// MCPApprove implements mcp.approve: the decision on a .mcp.json server
+// is written where Claude Code writes it (storeApproval).
 func (m *Module) MCPApprove(ctx context.Context, sessionID, name string, approved, all bool) (dto.MCPApproveResult, error) {
 	if all && !approved {
 		return dto.MCPApproveResult{}, invalid("all requires approved: true")
@@ -608,43 +609,36 @@ func (m *Module) MCPApprove(ctx context.Context, sessionID, name string, approve
 	if e.cfg.Scope != mcp.ScopeProject {
 		return dto.MCPApproveResult{}, invalid("MCP server %s is not a project server; it needs no approval", name)
 	}
-	now := time.Now()
-	who := by(ctx)
-	_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
-		if err := store.SetApproval(ctx, tx, store.Approval{
-			Workspace: snap.workspace, Server: name, Fingerprint: e.cfg.Fingerprint(),
-			Approved: approved, DecidedBy: who, DecidedAt: now,
-		}); err != nil {
-			return err
-		}
-		if all {
-			return store.SetApproval(ctx, tx, store.Approval{
-				Workspace: snap.workspace, Server: store.AllServers, Approved: true, DecidedBy: who, DecidedAt: now,
-			})
-		}
-		return nil
-	}, application.NewEvent(EventMCPApprovalDecided, map[string]any{
-		"server": name, "workspace": snap.workspace, "approved": approved, "all": all,
-		"fingerprint": e.cfg.Fingerprint(), "by": who,
-	}))
+	where, err := m.storeApproval(ctx, sessionID, snap.workspace, name, approved, all)
 	if err != nil {
 		return dto.MCPApproveResult{}, err
 	}
-	snap = m.decisionChanged(ctx, snap.workspace, "mcp_approval")
+	if err := m.app.Events().Durable(ctx, sessionID, EventMCPApprovalDecided, map[string]any{
+		"server": name, "workspace": snap.workspace, "approved": approved, "all": all,
+		"fingerprint": e.cfg.Fingerprint(), "file": where, "by": by(ctx),
+	}); err != nil {
+		m.app.Logger().Warn("extensions: mcp.server_approval_decided not recorded", "err", err)
+	}
+	snap = m.decisionChanged(ctx, sessionID, snap.workspace, "mcp_approval")
 	e, _ = snap.server(name)
-	return dto.MCPApproveResult{Server: name, Approved: approved, All: all, State: m.serverInfo(snap.workspace, e)}, nil
+	return dto.MCPApproveResult{Server: name, Approved: approved, All: all, State: m.serverInfo(snap.key, e)}, nil
 }
 
 // decisionChanged rebuilds a workspace after a stored decision changed
-// and tells its sessions.
-func (m *Module) decisionChanged(ctx context.Context, workspace, reason string) *snapshot {
-	snap := m.snapshotFor(ctx, workspace, true)
+// and tells its sessions. It returns the snapshot of sessionID.
+func (m *Module) decisionChanged(ctx context.Context, sessionID, workspace, reason string) *snapshot {
+	m.invalidate(workspace)
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		snap = m.snapshotFor(ctx, workspace, mcpSel{}, false)
+	}
 	m.notifyWorkspace(ctx, workspace, reason)
 	m.kick(snap)
 	return snap
 }
 
-// MCPSetEnabled implements mcp.set_enabled.
+// MCPSetEnabled implements mcp.set_enabled: the switch is the project's
+// disabledMcpServers list in the global state file, as in Claude Code.
 func (m *Module) MCPSetEnabled(ctx context.Context, sessionID, name string, enabled bool) (dto.MCPServerInfo, error) {
 	snap, e, err := m.serverOf(ctx, sessionID, name, true)
 	if err != nil {
@@ -653,17 +647,21 @@ func (m *Module) MCPSetEnabled(ctx context.Context, sessionID, name string, enab
 	if enabled && e.cfg.Disabled {
 		return dto.MCPServerInfo{}, conflict("MCP server %s is disabled in its definition (%s)", name, e.cfg.Source)
 	}
-	_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
-		return store.SetServerDisabled(ctx, tx, snap.workspace, name, !enabled, by(ctx), time.Now())
-	}, application.NewEvent(EventMCPServerStateChanged, map[string]any{
-		"server": name, "workspace": snap.workspace, "enabled": enabled, "by": by(ctx),
-	}))
-	if err != nil {
+	st := m.mcpStore(snap.workspace)
+	if !st.Home.Valid() {
+		return dto.MCPServerInfo{}, conflict("no global state file: the switch cannot be stored")
+	}
+	if err := st.SetServerOff(name, !enabled); err != nil {
 		return dto.MCPServerInfo{}, err
 	}
-	snap = m.decisionChanged(ctx, snap.workspace, "mcp_server_state")
+	if err := m.app.Events().Durable(ctx, sessionID, EventMCPServerStateChanged, map[string]any{
+		"server": name, "workspace": snap.workspace, "enabled": enabled, "by": by(ctx),
+	}); err != nil {
+		m.app.Logger().Warn("extensions: mcp.server_state_changed not recorded", "err", err)
+	}
+	snap = m.decisionChanged(ctx, sessionID, snap.workspace, "mcp_server_state")
 	e, _ = snap.server(name)
-	return m.serverInfo(snap.workspace, e), nil
+	return m.serverInfo(snap.key, e), nil
 }
 
 // MCPResources implements mcp.resources (server "" = every server).
@@ -683,7 +681,7 @@ func (m *Module) MCPResources(ctx context.Context, sessionID, server string) (dt
 		if e.gate != "" || (server != "" && e.cfg.Name != server) {
 			continue
 		}
-		st, ok := m.pool.State(snap.workspace, e.cfg.Name)
+		st, ok := m.pool.State(snap.key, e.cfg.Name)
 		if !ok || st.Status != mcp.StatusConnected {
 			continue
 		}
@@ -706,7 +704,7 @@ func (m *Module) MCPReadResource(ctx context.Context, sessionID, server, uri str
 	if e.gate != "" {
 		return dto.MCPReadResourceResult{}, conflict("MCP server %s is %s", server, e.gate)
 	}
-	contents, err := m.pool.ReadResource(ctx, snap.workspace, server, uri)
+	contents, err := m.pool.ReadResource(ctx, snap.key, server, uri)
 	if err != nil {
 		if ctx.Err() != nil {
 			return dto.MCPReadResourceResult{}, ctx.Err()

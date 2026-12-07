@@ -46,13 +46,13 @@ func TestMCPNetworkEnv(t *testing.T) {
 	}
 }
 
-type wsTransport struct {
+type workspaceRoundTripper struct {
 	ws  string
 	mu  *sync.Mutex
 	got map[string]int
 }
 
-func (w wsTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (w workspaceRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
 	w.mu.Lock()
 	w.got[w.ws]++
 	w.mu.Unlock()
@@ -67,7 +67,7 @@ func TestPoolClientPerWorkspace(t *testing.T) {
 	p := NewPool(PoolOptions{
 		StartupTimeout: 2 * time.Second,
 		ClientFor: func(ws string) *http.Client {
-			return &http.Client{Transport: wsTransport{ws: ws, mu: &mu, got: got}}
+			return &http.Client{Transport: workspaceRoundTripper{ws: ws, mu: &mu, got: got}}
 		},
 	})
 	defer p.Close()

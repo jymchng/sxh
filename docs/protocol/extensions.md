@@ -32,7 +32,8 @@ Methods, events, tools and capability strings of the extensions area
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
-| `mcp_local` | local-scope MCP servers (`mcp-local.json`, scope `local`) |
+| `mcp_local` | local-scope MCP servers (`projects["<project>"].mcpServers` of `~/.sxh.json`, scope `local`) |
+| `mcp_scopes`, `mcp_dynamic_config`, `mcp_reset_choices`, `mcp_ws` | Claude Code's MCP scopes, the session keys `mcp_config` / `strict_mcp_config` / `mcp_non_interactive`, `mcp.reset_project_choices`, the WebSocket transport ([mcp.md](mcp.md)) |
 | `plugin_monitors` | enabled plugins' `monitors/monitors.json` entries run as session monitors (component kind `monitor`; [extensions.md](../extensions.md#plugin-monitors)) |
 | `mcp_elicitation` | MCP servers can ask the user for input: interactions of kind `elicitation` ([interactions.md](interactions.md#elicitation)) |
 | `mcp_tool_search` | deferred MCP tool definitions and the `ToolSearch` tool (`mcp.tool_search`) |
@@ -456,13 +457,10 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
 }
 ```
 
-- `scope`: `local` (the user's own servers for this project:
-  `mcp-local.json` in the user extension directory, shape
-  `{"projects": {"<abs workspace>": {"mcpServers": {…}}}}` like Claude
-  Code's `~/.claude.json`; no approval; they shadow servers of the same
-  name), `project` (`.mcp.json`), `user` (daemon config), `plugin`.
-- `transport`: `stdio`, `http` (streamable HTTP) or `sse` (legacy HTTP+SSE:
-  the endpoint the server names must be on the stream's origin).
+- `scope`: `local`, `project`, `user`, `managed`, `enterprise`, `dynamic`
+  or `plugin` ([mcp.md](mcp.md#scopes): files, precedence, policy).
+- `transport`: `stdio`, `http` (streamable HTTP), `sse` (legacy HTTP+SSE:
+  the endpoint the server names must be on the stream's origin) or `ws`.
 - `status`: `idle` (known, not started: servers start lazily on the first
   turn that needs them), `connecting`, `connected`, `failed` (with `error`;
   retried with exponential backoff 1 s → 60 s, five automatic attempts,
@@ -473,9 +471,8 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   `signing_in` (`auth_url` is the page to open) or `authenticated`;
   `auth_error` is the last failed sign-in.
 - `approval`: `approved`, `pending`, `denied` (project servers) or
-  `not_required` (user, local and plugin servers).
-- `enabled`: false when switched off with `mcp.set_enabled` or `disabled:
-  true` in the definition.
+  `not_required` (the other scopes).
+- `enabled`: false when switched off with `mcp.set_enabled`.
 
 ### `mcp.restart {session_id, name}`
 
@@ -519,9 +516,12 @@ Approver. Forgets the stored grant and disconnects the server. Result:
 ### `mcp.approve {session_id, name, approved, all?}`
 
 Approver. Records the decision about a **project** server (`.mcp.json`) for
-the session's workspace (migration 0013, table `mcp_approvals`), atomically
-with the durable `mcp.server_approval_decided` event. The three choices of
-the approval dialog:
+the session's workspace, by name, in Claude Code's settings keys
+(`enabledMcpjsonServers` / `disabledMcpjsonServers`, and
+`enableAllProjectMcpServers` for `all`) of the project's local settings
+file ([mcp.md](mcp.md#scopes)), with the durable
+`mcp.server_approval_decided` event. The three choices of the approval
+dialog:
 
 | Choice | Params |
 |---|---|
@@ -529,19 +529,18 @@ the approval dialog:
 | Use this and all future servers of this project | `approved: true, all: true` |
 | Continue without using this server (default) | `approved: false` |
 
-The decision is bound to the server's definition fingerprint: if the
-command, arguments, environment, URL or headers change, the server is
-pending again (an `all` decision approves changed definitions too). Result:
+The decision names the server: an edited definition stays approved, as in
+Claude Code. `mcp.reset_project_choices` ([mcp.md](mcp.md)) forgets the
+decisions. Result:
 `{server, approved, all, state: MCPServerInfo}`. Not a project server:
 `invalid params`; untrusted workspace: `untrusted_workspace`.
 
 ### `mcp.set_enabled {session_id, name, enabled}`
 
 Approver. Switches any server of the session's workspace off or on
-(`/mcp` enable/disable), stored per workspace (table `mcp_server_states`)
+(`/mcp` enable/disable), stored in `~/.sxh.json` `projects["<project>"].disabledMcpServers`
 atomically with the durable `mcp.server_state_changed`. A disabled server
-is stopped and contributes no tools. Enabling a server whose definition says
-`disabled: true` is `conflict`. Result: `MCPServerInfo`.
+is stopped and contributes no tools. Result: `MCPServerInfo`.
 
 ### `mcp.resources {session_id, server?}`
 
@@ -790,7 +789,6 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `extensions.user_dir` | absolute user extension directory (default `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)). |
 | `extensions.disabled` | turn every extension off daemon-wide |
 | `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
-| `mcp.servers.<name>` | `{command, args, env, cwd}` or `{url, headers}`, optional `type`, `disabled` |
 | `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
 | `mcp.call_timeout` | one call (default 120 s); a tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
 | `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |

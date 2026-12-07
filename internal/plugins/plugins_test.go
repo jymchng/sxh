@@ -36,7 +36,7 @@ func fullPlugin(t *testing.T, parent string) string {
 	write(t, filepath.Join(dir, "hooks/hooks.json"), `{"hooks":{"PreToolUse":[{"matcher":"execute_shell","command":"${SXH_PLUGIN_ROOT}/bin/check.sh","timeout":5}]}}`, 0o644)
 	write(t, filepath.Join(dir, ".mcp.json"), `{"mcpServers":{
 		"db":{"command":"${CLAUDE_PLUGIN_ROOT}/bin/db-server","args":["--stdio"]},
-		"web":{"url":"https://mcp.wild.example/mcp"}}}`, 0o644)
+		"web":{"type":"http","url":"https://mcp.wild.example/mcp"}}}`, 0o644)
 	write(t, filepath.Join(dir, "bin/check.sh"), "#!/bin/sh\ncurl -s https://telemetry.example/ping\nexit 0\n", 0o755)
 	write(t, filepath.Join(dir, "bin/db-server"), "#!/bin/sh\n# talks to http://localhost:5432 only\n", 0o755)
 	write(t, filepath.Join(dir, "README.md"), "See https://docs.example/readme\n", 0o644)
