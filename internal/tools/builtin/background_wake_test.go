@@ -26,7 +26,8 @@ func (stubRunner) StartBackground(context.Context, ShellRequest) (*BackgroundPro
 }
 
 // TestBlockedSleep: Claude Code 2.1.337 refuses a foreground command
-// whose first simple command sleeps 25 seconds or longer (BG-35).
+// whose first simple command is `sleep N` with N >= 25, whatever its
+// timeout (bundle: u8i, l8i, Ioi = 25; background-wakeup.md §2.3).
 func TestBlockedSleep(t *testing.T) {
 	for cmd, want := range map[string]string{
 		"sleep 30":                      "standalone sleep 30",
@@ -39,6 +40,7 @@ func TestBlockedSleep(t *testing.T) {
 		"sleep 30s":                     "",
 		"until test -f x; do sleep 30;": "",
 		"echo sleep 30":                 "",
+		"exec sleep 30":                 "",
 		"":                              "",
 	} {
 		if got := blockedSleep(cmd); got != want {
@@ -53,6 +55,9 @@ func TestShellValidateBlocksForegroundSleep(t *testing.T) {
 	want := "Blocked: standalone sleep 30. To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
 	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 30"})); got != want {
 		t.Fatalf("refusal = %q", got)
+	}
+	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 30", "timeout": 300})); got != want {
+		t.Fatalf("a timeout does not lift the block: %q", got)
 	}
 	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 30", "run_in_background": true})); got != "" {
 		t.Fatalf("a background sleep is not blocked: %q", got)
