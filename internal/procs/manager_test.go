@@ -925,3 +925,60 @@ func TestExitWhileClosingIsHeld(t *testing.T) {
 	h.m.closing = false
 	h.m.mu.Unlock()
 }
+
+// TOOL-87: a foreground run with MergeOutput reads stdout and stderr in
+// the order they were written; at its timeout the group gets SIGTERM
+// (a trap runs), SIGKILL after the grace period for what ignores it,
+// and the result reports 143 as Claude Code 2.1.337 does. Direct and
+// under the shim.
+func TestForegroundMergedOutputAndGracefulTimeout(t *testing.T) {
+	for _, shim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shim=%v", shim), func(t *testing.T) {
+			var mut func(*Config)
+			if shim {
+				mut = shimOn
+			}
+			h := newHarness(t, mut)
+			var want strings.Builder
+			for i := 1; i <= 30; i++ {
+				fmt.Fprintf(&want, "o%d\ne%d\n", i, i)
+			}
+			var mu sync.Mutex
+			streams := map[string]bool{}
+			res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+				SessionID: "ses_1", CallID: "call_m", Cwd: h.dir, MergeOutput: true,
+				Command:  `i=1; while [ $i -le 30 ]; do echo o$i; echo e$i >&2; i=$((i+1)); done`,
+				OnOutput: func(stream string, _ []byte) { mu.Lock(); streams[stream] = true; mu.Unlock() },
+			})
+			if err != nil || string(res.Stdout) != want.String() || len(res.Stderr) != 0 {
+				t.Fatalf("merged output: %q %q %v", res.Stdout, res.Stderr, err)
+			}
+			mu.Lock()
+			if streams["stderr"] {
+				t.Errorf("merged output reported a stderr chunk")
+			}
+			mu.Unlock()
+
+			res, err = h.m.RunForeground(context.Background(), ForegroundSpec{
+				SessionID: "ses_1", CallID: "call_t", Cwd: h.dir, MergeOutput: true, Timeout: 300 * time.Millisecond,
+				Command: `trap 'echo got-term; exit 0' TERM; echo begun; sleep 30 & wait`,
+			})
+			if err != nil || !res.TimedOut || res.ExitCode != 143 || string(res.Stdout) != "begun\ngot-term\n" {
+				t.Fatalf("SIGTERM at the timeout: %+v %q %v", res, res.Stdout, err)
+			}
+
+			start := time.Now()
+			res, err = h.m.RunForeground(context.Background(), ForegroundSpec{
+				SessionID: "ses_1", CallID: "call_k", Cwd: h.dir, MergeOutput: true, Timeout: 200 * time.Millisecond,
+				Command: `trap '' TERM; sleep 30`,
+			})
+			d := time.Since(start)
+			if err != nil || !res.TimedOut || res.ExitCode != 143 {
+				t.Fatalf("SIGTERM ignored: %+v %v", res, err)
+			}
+			if d < 200*time.Millisecond+ForegroundKillGrace-100*time.Millisecond || d > 8*time.Second {
+				t.Fatalf("SIGKILL came after %v: want the timeout plus the grace period", d)
+			}
+		})
+	}
+}

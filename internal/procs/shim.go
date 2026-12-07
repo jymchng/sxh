@@ -156,15 +156,21 @@ var shimWaitDelay = 2 * time.Second
 // RunShim runs the shim (args are os.Args after ShimArg) and returns
 // its exit status.
 func RunShim(args []string) int {
-	if len(args) < 6 || args[4] != "--" {
-		fmt.Fprintln(os.Stderr, "usage: "+ShimArg+" <log> <status> <cap> <managed> -- <argv...>")
+	// An optional "merge" before "--": stdout and stderr share one pipe.
+	merge := len(args) > 4 && args[4] == shimMergeArg
+	sep := 4
+	if merge {
+		sep = 5
+	}
+	if len(args) < sep+2 || args[sep] != "--" {
+		fmt.Fprintln(os.Stderr, "usage: "+ShimArg+" <log> <status> <cap> <managed> ["+shimMergeArg+"] -- <argv...>")
 		return 2
 	}
 	logPath, statusPath := args[0], args[1]
 	capBytes, _ := strconv.ParseInt(args[2], 10, 64)
 	var managed atomic.Bool
 	managed.Store(args[3] == "1")
-	argv := args[5:]
+	argv := args[sep+1:]
 
 	// The group's signals are for the command: the shim stays to record
 	// how it ended (SIGKILL still ends both). Caught signals are reset to
@@ -186,9 +192,11 @@ func RunShim(args []string) int {
 	if err != nil {
 		return 1
 	}
-	errR, errW, err := os.Pipe()
-	if err != nil {
-		return 1
+	errR, errW := outR, outW
+	if !merge {
+		if errR, errW, err = os.Pipe(); err != nil {
+			return 1
+		}
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdout, cmd.Stderr = outW, errW
@@ -201,7 +209,9 @@ func RunShim(args []string) int {
 		return 0
 	}
 	_ = outW.Close()
-	_ = errW.Close()
+	if !merge {
+		_ = errW.Close()
+	}
 
 	// Control pipe: 'P' promotes; end of file means the daemon is gone,
 	// which ends a run nobody manages (no record, nothing to adopt).
@@ -246,9 +256,12 @@ func RunShim(args []string) int {
 			}
 		}
 	}
-	wg.Add(2)
+	wg.Add(1)
 	go pump(outR, 'o')
-	go pump(errR, 'e')
+	if !merge {
+		wg.Add(1)
+		go pump(errR, 'e')
+	}
 
 	waitErr := cmd.Wait()
 	done := make(chan struct{})
@@ -270,15 +283,23 @@ func RunShim(args []string) int {
 }
 
 // shimArgv is the command line of the shim running argv.
-func (m *Manager) shimArgv(logPath string, managed bool, argv []string) []string {
+func (m *Manager) shimArgv(logPath string, managed, merge bool, argv []string) []string {
 	flag := "0"
 	if managed {
 		flag = "1"
 	}
 	out := []string{m.cfg.ShimBinary, ShimArg, logPath, shimStatusPath(logPath),
-		strconv.FormatInt(m.cfg.LogCapBytes, 10), flag, "--"}
+		strconv.FormatInt(m.cfg.LogCapBytes, 10), flag}
+	if merge {
+		out = append(out, shimMergeArg)
+	}
+	out = append(out, "--")
 	return append(out, argv...)
 }
+
+// shimMergeArg asks the shim for one pipe for stdout and stderr
+// (StartSpec.MergeOutput).
+const shimMergeArg = "merge"
 
 // shimAlive reports whether the shim of an adopted process still runs:
 // the recorded pid exists, is not a zombie and has the recorded start

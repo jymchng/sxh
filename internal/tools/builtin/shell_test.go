@@ -59,7 +59,7 @@ func TestShellTimeoutPerCall(t *testing.T) {
 	// The call's own timeout applies instead of the default.
 	start := time.Now()
 	res := run(t, reg, "execute_shell", `{"command":"sleep 15","timeout":300}`)
-	if !res.IsError || res.Data["timed_out"] != true || res.Data["timeout_ms"] != int64(300) || res.Output != "Exit code 137\nCommand timed out after 300ms" {
+	if !res.IsError || res.Data["timed_out"] != true || res.Data["timeout_ms"] != int64(300) || res.Output != "Exit code 143\nCommand timed out after 300ms" {
 		t.Fatalf("per-call timeout: %+v", res)
 	}
 	if d := time.Since(start); d > 10*time.Second {
@@ -70,10 +70,10 @@ func TestShellTimeoutPerCall(t *testing.T) {
 	if res.Data["timeout_ms"] != int64(20000) || res.Data["timeout_clamped"] != nil {
 		t.Fatalf("default timeout: %+v", res.Data)
 	}
-	// A request above the maximum is clamped, and the model is told.
+	// A request above the maximum is clamped, silently for the model as
+	// in Claude Code 2.1.337; clients read timeout_clamped (TOOL-87).
 	res = run(t, reg, "execute_shell", `{"command":"echo ok","timeout":3600000}`)
-	if res.IsError || res.Data["timeout_ms"] != int64(20700) || res.Data["timeout_clamped"] != true ||
-		!strings.Contains(res.Output, "reduced to the maximum of 20.7s") || !strings.HasPrefix(res.Output, "ok\n") {
+	if res.IsError || res.Data["timeout_ms"] != int64(20700) || res.Data["timeout_clamped"] != true || res.Output != "ok" {
 		t.Fatalf("clamped timeout: %+v", res)
 	}
 	if _, err := sh.Execute(context.Background(), json.RawMessage(`{"command":"true","timeout":-5}`)); err == nil {
@@ -245,7 +245,7 @@ func TestShellExtraEnvAndPrepareRequest(t *testing.T) {
 		SessionID: "ses_1", TurnID: "trn_1", CallID: "c1", Name: "execute_shell",
 		Input: json.RawMessage(`{"command":"echo \"$SXH_SETTING\""}`),
 	})
-	if err != nil || res.Output != "v2\n[cwd reset to /elsewhere: the command ended outside the session's workspace roots]" {
+	if err != nil || res.Output != "v2\nShell cwd was reset to /elsewhere" {
 		t.Fatalf("with a ShellEnv: %+v %v", res, err)
 	}
 	if res.Data["cwd"] != "/elsewhere" || res.Data["cwd_reset"] != true {
@@ -292,22 +292,33 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 			t.Errorf("%s: a failure has no interpretation: %v", tc.command, res.Data)
 		}
 	}
-	// Both streams follow the exit code line.
+	// Both streams follow the exit code line, in the order they were
+	// written (TOOL-87): Claude Code's "Exit code 4\nout-text\nerr-text".
 	res := run(t, reg, "execute_shell", `{"command":"echo out-text; echo err-text >&2; exit 4"}`)
-	if !res.IsError || res.Output != "Exit code 4\nout-text\n--- stderr ---\nerr-text" {
+	if !res.IsError || res.Output != "Exit code 4\nout-text\nerr-text" {
 		t.Errorf("both streams: %+v", res)
 	}
-	// A command stopped at its timeout, without and with output:
-	// Claude Code's "Exit code 143\nCommand timed out after 700ms" and
-	// "Exit code 143\nCommand timed out after 1s\nbegun\nerr-begun" (it
-	// stops the command with SIGTERM, sxh with SIGKILL: 137).
+	res = run(t, reg, "execute_shell", `{"command":"echo e1 >&2; echo o1; echo e2 >&2; exit 4"}`)
+	if !res.IsError || res.Output != "Exit code 4\ne1\no1\ne2" {
+		t.Errorf("interleaved streams: %+v", res)
+	}
+	// A command stopped at its timeout, without and with output, as
+	// Claude Code stops it (SIGTERM, exit code 143): its "Exit code
+	// 143\nCommand timed out after 700ms" and "Exit code 143\nCommand
+	// timed out after 1s\nbegun\nerr-begun".
 	res = run(t, reg, "execute_shell", `{"command":"sleep 15","timeout":300}`)
-	if !res.IsError || res.Output != "Exit code 137\nCommand timed out after 300ms" || res.Data["exit_code"] != 137 || res.Data["timed_out"] != true {
+	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 300ms" || res.Data["exit_code"] != 143 || res.Data["timed_out"] != true {
 		t.Errorf("timeout: %q %v", res.Output, res.Data)
 	}
-	res = run(t, reg, "execute_shell", `{"command":"echo begun; sleep 15","timeout":1500}`)
-	if !res.IsError || res.Output != "Exit code 137\nCommand timed out after 1s\nbegun" || res.Data["timed_out"] != true {
+	res = run(t, reg, "execute_shell", `{"command":"echo begun; echo err-begun >&2; sleep 15","timeout":1500}`)
+	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 1s\nbegun\nerr-begun" || res.Data["timed_out"] != true {
 		t.Errorf("timeout with output: %q %v", res.Output, res.Data)
+	}
+	// The timeout sends SIGTERM first: a trap runs; the exit code is 143
+	// whatever the command makes of it.
+	res = run(t, reg, "execute_shell", `{"command":"trap 'echo got-term; exit 0' TERM; sleep 15 & wait","timeout":300}`)
+	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 300ms\ngot-term" || res.Data["exit_code"] != 143 {
+		t.Errorf("SIGTERM trap at the timeout: %q %v", res.Output, res.Data)
 	}
 	// Success is unchanged.
 	if res = run(t, reg, "execute_shell", `{"command":"true"}`); res.IsError || res.Output != "" || res.Data["exit_code"] != 0 {

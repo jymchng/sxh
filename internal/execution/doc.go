@@ -19,17 +19,17 @@
 // [Result]; [RunShell] is shorthand for running a script with
 // "/bin/sh -c". Options are optional: Dir sets the working directory,
 // Env the environment, Timeout bounds the run (default 60s),
-// MaxOutputBytes caps each of stdout and stderr (default 1 MiB), and Grace
-// is the kill grace period (default 2s).
+// MaxOutputBytes caps each of stdout and stderr (default 1 MiB), Grace
+// is the kill grace period (default 1.5s, Claude Code's), and MergeOutput
+// gives stdout and stderr one pipe.
 //
 // # Semantics
 //
 //   - The child is started in its own process group (Setpgid), so
 //     descendants can be terminated as a tree. When the timeout or the
-//     caller's context fires, the runner sends SIGKILL to the whole group
-//     itself. At the time of writing the kill is immediate: Grace is
-//     defaulted but no graceful signal is sent before it, despite what the
-//     summary above says.
+//     caller's context fires, the runner sends SIGTERM to the whole group
+//     itself and SIGKILL to what is left of it after Grace, as Claude
+//     Code 2.1.337 stops a Bash command.
 //   - A non-zero exit status is a result, not an error: Result.ExitCode
 //     carries it, and the error return is nil. A process killed by a signal
 //     reports exit code -1. A failure to start, or another wait error, is

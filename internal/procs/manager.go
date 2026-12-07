@@ -261,6 +261,10 @@ type StartSpec struct {
 	Argv         []string
 	StartedBy    string
 	NotifyOnExit bool
+	// MergeOutput gives the command one pipe for stdout and stderr, so
+	// its output keeps the order it was written in (Claude Code's Bash
+	// tool writes both to one file): every chunk is "stdout".
+	MergeOutput bool
 }
 
 func (s *StartSpec) validate() error {
@@ -400,7 +404,7 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 			removeShimFiles(logPath)
 			return nil, fmt.Errorf("procs: shim pipes: %w", err)
 		}
-		sargv := m.shimArgv(logPath, record && spec.StartedBy != StartedByMonitor, argv)
+		sargv := m.shimArgv(logPath, record && spec.StartedBy != StartedByMonitor, spec.MergeOutput, argv)
 		cmd = exec.Command(sargv[0], sargv[1:]...)
 		// Its own session (and so process group): the shim leads the
 		// group the manager signals; no terminal reaches it.
@@ -430,6 +434,9 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	} else {
 		cmd.Stdout = procWriter{p: p, stream: "stdout"}
 		cmd.Stderr = procWriter{p: p, stream: "stderr"}
+		if spec.MergeOutput {
+			cmd.Stderr = cmd.Stdout // equal writers: exec.Cmd gives the child one pipe
+		}
 	}
 	if pre != nil {
 		pre(p)
