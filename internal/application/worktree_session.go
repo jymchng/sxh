@@ -141,10 +141,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			st.WorktreePath, st.Branch = info.Path, info.Branch
 			verb, note = "Resumed", wtResumed
 		} else {
-			wt, err := workspace.CreateSessionWorktree(ctx, workspace.WorktreeSpec{
+			wt, err := workspace.CreateSessionWorktree(ctx, s.worktreeSpecFor(ctx, s.sessionSettings(ctx, sess.ID, sess.WorkspacePath), workspace.WorktreeSpec{
 				Repo: top, Name: worktreeLabel(name), Branch: branch, Path: path,
-				Base: workspace.ResolveBaseRef(ctx, top, m.s.cfg.Worktree.BaseRef),
-			})
+			}))
 			if err != nil {
 				return wtError("No worktree was made: %s", strings.TrimPrefix(err.Error(), "workspace: "))
 			}

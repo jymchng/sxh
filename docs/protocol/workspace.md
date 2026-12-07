@@ -328,6 +328,36 @@ permission rule names). Unlike `session.create_worktree` and the
   for a worktree entered with `path`. Outside a worktree session the tool
   is a no-op.
 
+**Worktree settings** (Claude Code 2.1.337's `worktree` object, read from
+the session's merged settings; for `session.create_worktree` from the
+source folder's):
+
+- `worktree.baseRef` (`fresh` | `head`) is where the new branch of
+  `enter_worktree`, agent isolation (`task {isolation: "worktree"}`) and
+  `session.create_worktree` starts; it overrides the daemon config
+  `worktree.base_ref`. `fresh` (the default) is `origin/<default branch>`,
+  fetched when older than a day, falling back to HEAD without an origin.
+- `worktree.sparsePaths` checks out only those directories (git
+  sparse-checkout, cone mode, `extensions.worktreeConfig` set on the
+  repository); a failure removes the new worktree and reports "Failed to
+  configure sparse-checkout: ..." or "Failed to checkout sparse worktree:
+  ...".
+- `worktree.symlinkDirectories` links each named directory of the main
+  repository into the new worktree (for example `node_modules`). A name
+  that is absolute or climbs out, a source missing from the repository, or
+  a destination that already exists or sits under a link is skipped.
+- `worktree.bgIsolation` (`worktree` | `none`): in a background session
+  (session config key `background: "true"`, which `sxh --bg` sets with
+  `session.configure`) and in its subagents, a file tool that writes (Write,
+  Edit) is refused while its path is in the repository's shared checkout,
+  with Claude Code's text ("This background session hasn't isolated its
+  changes yet. Call EnterWorktree first ..."; for a subagent "This
+  subagent's parent bg session hasn't isolated yet ..."). A path in a linked
+  worktree or outside the repository is accepted. `none` turns the guard
+  off; `worktree` is the default.
+- `worktree.location` is read only by Claude Code Desktop for SSH sessions;
+  the CLI does not read it, and neither does sxh.
+
 The active worktree session is kept in the session config key
 `worktree.session` (`{original_path, original_cwd?, worktree_path, branch,
 base_commit, repo_root, entered_existing?}`); `session.configure` rejects

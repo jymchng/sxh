@@ -26,6 +26,7 @@ import (
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -96,6 +97,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
+		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,
 			ItemLocalCommand:       mapLocalCommand,
@@ -446,10 +448,14 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	}); err != nil {
 		return nil, wt, false, err
 	}
-	wt, err = workspace.CreateSessionWorktree(ctx, workspace.WorktreeSpec{
+	var snap *settings.Snapshot
+	if sm := s.settingsMod(); sm != nil {
+		snap = sm.snapshot(ctx, filepath.Clean(opts.WorkspacePath))
+	}
+	wt, err = workspace.CreateSessionWorktree(ctx, s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
-	})
+	}))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, wt, false, ctx.Err()

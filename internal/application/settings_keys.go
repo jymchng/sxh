@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 // Session-level readers of Claude Code settings keys that several areas
@@ -33,4 +34,29 @@ func (s *Services) FileCheckpointingEnabled(ctx context.Context, sessionID strin
 	}
 	v, _ := e.Value.(bool)
 	return v
+}
+
+// worktreeSettings returns the worktree.* settings (Claude Code 2.1.337)
+// that shape the worktrees made by --worktree (session.create with a
+// worktree), enter_worktree (EnterWorktree) and agent isolation: the
+// base ref mode (worktree.baseRef, else the daemon config
+// worktree.base_ref), the sparse-checkout cone (worktree.sparsePaths) and
+// the directories linked from the main repository
+// (worktree.symlinkDirectories). snap may be nil.
+func (s *Services) worktreeSettings(snap *settings.Snapshot) (baseRef string, sparse, symlinks []string) {
+	baseRef = s.cfg.Worktree.BaseRef
+	if v, _ := snap.String("worktree.baseRef"); v != "" {
+		baseRef = v
+	}
+	return baseRef, snap.Strings("worktree.sparsePaths"), snap.Strings("worktree.symlinkDirectories")
+}
+
+// worktreeSpecFor fills the settings-driven fields of a worktree spec
+// for a repository whose settings snap gives (Base resolved from the
+// base ref mode).
+func (s *Services) worktreeSpecFor(ctx context.Context, snap *settings.Snapshot, spec workspace.WorktreeSpec) workspace.WorktreeSpec {
+	mode, sparse, links := s.worktreeSettings(snap)
+	spec.Base = workspace.ResolveBaseRef(ctx, spec.Repo, mode)
+	spec.SparsePaths, spec.SymlinkDirs = sparse, links
+	return spec
 }

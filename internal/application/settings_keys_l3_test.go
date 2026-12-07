@@ -2,7 +2,10 @@ package application_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -87,14 +91,21 @@ func (h *keysHarness) turn(sid, input string, steps ...fake.Step) providers.Requ
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		got, err := h.d.App.TurnGet(context.Background(), sid, tr.ID)
-		if err == nil && got.Status.String() != "RUNNING" && got.Status.String() != "QUEUED" && got.Status.String() != "WAITING" {
-			break
+		if err == nil {
+			switch got.Status.String() {
+			case "COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED":
+				return h.firstRequest(before)
+			}
 		}
 		if time.Now().After(deadline) {
 			h.t.Fatalf("turn %s never finished", tr.ID)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+func (h *keysHarness) firstRequest(before int) providers.Request {
+	h.t.Helper()
 	reqs := h.d.Fake().Requests()
 	if len(reqs) <= before {
 		h.t.Fatal("no model request")
@@ -262,5 +273,86 @@ func TestSettingsMainThreadAgent(t *testing.T) {
 	r = h.turn(h.session(map[string]any{"agent": "nobody"}), "hi")
 	if strings.Contains(r.System, "REVIEWER") || !toolNames(r)["execute_shell"] {
 		t.Fatal("unknown agent changed the session")
+	}
+}
+
+func gitInit(t *testing.T, dir string, files ...string) {
+	t.Helper()
+	run := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	run("init", "-q")
+	for _, f := range files {
+		p := filepath.Join(dir, f)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte(f), 0o644)
+	}
+	run("add", ".")
+	run("commit", "-qm", "init")
+}
+
+// worktree.sparsePaths and worktree.symlinkDirectories shape the
+// worktree enter_worktree (EnterWorktree) makes.
+func TestSettingsWorktreeSparseAndSymlinks(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	h := startKeys(t, "")
+	gitInit(t, h.ws, "a/x.txt", "b/y.txt")
+	if err := os.MkdirAll(filepath.Join(h.ws, "deps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sid := h.session(map[string]any{"worktree": map[string]any{"sparsePaths": []any{"a"}, "symlinkDirectories": []any{"deps"}, "baseRef": "head"},
+		"permissions": map[string]any{"allow": []any{"EnterWorktree"}}})
+	args, _ := json.Marshal(map[string]string{"name": "w1"})
+	h.turn(sid, "go", fake.ToolCallStep{CallID: "c1", Tool: "enter_worktree", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+	real, _ := filepath.EvalSymlinks(h.ws)
+	wt := filepath.Join(real, builtin.WorktreeDir, "w1")
+	if _, err := os.Stat(filepath.Join(wt, "a", "x.txt")); err != nil {
+		reqs := h.d.Fake().Requests()
+		t.Fatalf("worktree missing: %v\n%+v", err, reqs[len(reqs)-1].Messages[len(reqs[len(reqs)-1].Messages)-1])
+	}
+	if _, err := os.Stat(filepath.Join(wt, "b")); err == nil {
+		t.Fatal("sparse checkout ignored")
+	}
+	if fi, err := os.Lstat(filepath.Join(wt, "deps")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("deps not linked")
+	}
+}
+
+// worktree.bgIsolation: a background session cannot write in the shared
+// checkout until it isolates; "none" lifts the guard.
+func TestSettingsWorktreeBgIsolation(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	h := startKeys(t, "")
+	gitInit(t, h.ws, "a.txt")
+	write := func(flag map[string]any) providers.Request {
+		sid := h.session(flag)
+		if err := h.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "background": "true"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		args, _ := json.Marshal(map[string]string{"path": filepath.Join(h.ws, "new.txt"), "content": "x"})
+		h.turn(sid, "go", fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+		reqs := h.d.Fake().Requests()
+		return reqs[len(reqs)-1]
+	}
+	allow := map[string]any{"permissions": map[string]any{"allow": []any{"Write"}}}
+	r := write(allow)
+	if !strings.Contains(fmt.Sprint(r.Messages[len(r.Messages)-1]), "This background session hasn't isolated its changes yet") {
+		t.Fatalf("write not blocked: %+v", r.Messages[len(r.Messages)-1])
+	}
+	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err == nil {
+		t.Fatal("file written")
+	}
+	write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
+	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {
+		t.Fatal("bgIsolation none: write refused")
 	}
 }
