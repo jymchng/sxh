@@ -8,7 +8,8 @@ const (
 	// description, subagent_type, background, model, depth, run, source?}.
 	SubagentStarted = "subagent.started"
 	// SubagentProgress (ephemeral) reports a running child's activity.
-	// Payload: {child_session_id, activity, tool?, phase?, tokens?}.
+	// Payload: {child_session_id, activity, tool?, phase?, tokens?,
+	// command?, call_id?, background?} (command for an execute_shell call).
 	SubagentProgress = "subagent.progress"
 	// SubagentCompleted reports the end of a child run. Payload:
 	// {child_session_id, call_id, child_turn_id, status, result_preview,
@@ -21,7 +22,7 @@ const (
 	SubagentWaiting = "subagent.waiting"
 	// SubagentShells (ephemeral) reports how many background shells a
 	// child runs, when one starts or ends. Payload: {child_session_id,
-	// shells}.
+	// shells, processes: [{id, command, name?, started_at}]}.
 	SubagentShells = "subagent.shells"
 	// SubagentBackgrounded reports that a client moved a running
 	// foreground child to the background (agent.background). Payload:

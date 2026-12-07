@@ -552,12 +552,12 @@ log.
 | Event | Payload |
 |---|---|
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source}` |
-| `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
+| `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?}` |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
 | `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
 | `subagent.waiting` | `{child_session_id, call_id, child_turn_id, description, shells, agents, descriptions?, since, run, activity, duration_ms}` (§2.4) |
-| `subagent.shells` (ephemeral) | `{child_session_id, shells}` |
+| `subagent.shells` (ephemeral) | `{child_session_id, shells, processes: [{id, command, name?, started_at}]}` |
 | `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 
 - `subagent.started.turn_id` is the parent turn that spawned the child;
@@ -571,7 +571,17 @@ log.
   `thinking`, `responding` or `tool_output`.
 - `subagent.shells` is sent to the parent whenever a background shell the
   child's agent started begins or ends (`process.started`,
-  `process.exited` in the child): `shells` is how many of them run now.
+  `process.exited` in the child): `shells` is how many of them run now
+  and `processes` lists them (process ids usable with `process.logs` and
+  `process.stop` under the parent's controller attachment).
+- `subagent.progress` for a child's `execute_shell` call (`phase:
+  "tool_call"`, feature `subagent_shells`) carries the call's `command`,
+  its `call_id` and `background: true` when it runs in the background
+  (the child's `agent.progress` carries the same `command` and
+  `background`). A client shows the foreground command as one of the
+  child's running shells until the next progress of the child; the
+  call's `call_id` lets `tool.background` (as controller on the child)
+  promote it to a process.
   Clients count them with the parent's own shells (the footer's
   background-tasks pill; Claude Code counts a subagent's shells there).
 - `subagent.progress.tokens` is the child's input+output token total and is
