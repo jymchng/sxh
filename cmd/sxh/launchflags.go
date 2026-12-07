@@ -102,6 +102,9 @@ type launchFlags struct {
 	excludeDynamic bool
 	// jsonSchema is --json-schema (-p; session config json_schema).
 	jsonSchema string
+	// agents is --agents (session config agents): a JSON object, or with
+	// --print a file holding one.
+	agents string
 
 	debug *debugLog
 }
@@ -117,7 +120,6 @@ var notYet = map[string]string{
 	"plugin-dir-no-mcp":      "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; put the plugin there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
 	"plugin-url":             "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; unpack the archive there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
 	"from-pr":                "sxh does not link sessions to pull requests; resume by id or name with --resume",
-	"agents":                 "sxh-daemon reads agent definitions from files only; write each one as .sxh/agents/<name>.md (or ~/.sxh/agents/<name>.md)",
 	"permission-prompt-tool": "sxh-daemon asks its attached clients for approvals, not an MCP tool; use --permission-prompts none, or decide from another client with `sxh permission approve|deny`",
 	"init":                   "sxh has no Setup hooks",
 	"init-only":              "sxh has no Setup hooks",
@@ -189,6 +191,20 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 			return fmt.Errorf("Error: Invalid JSON schema provided to --json-schema: %v", err)
 		}
 		f.jsonSchema = js
+	}
+	if a := strings.TrimSpace(p.String("agents")); a != "" {
+		if print && !strings.HasPrefix(a, "{") {
+			data, err := os.ReadFile(a)
+			if err != nil {
+				return fmt.Errorf("Error: --agents file %s: %v", a, err)
+			}
+			a = strings.TrimSpace(string(data))
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(a), &obj); err != nil {
+			return fmt.Errorf("Error: Invalid JSON provided to --agents: %v", err)
+		}
+		f.agents = a
 	}
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
 	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
@@ -533,6 +549,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.jsonSchema != "" {
 		c["json_schema"] = f.jsonSchema
 	}
+	if f.agents != "" {
+		c["agents"] = f.agents
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -588,6 +607,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.jsonSchema != "" {
 		n["--json-schema"] = "structured_output"
+	}
+	if f.agents != "" {
+		n["--agents"] = "session_agents"
 	}
 	return n
 }
@@ -656,6 +678,7 @@ var configFlags = map[string]string{
 	"subagent_append_system_prompt": "--append-subagent-system-prompt",
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
 	"json_schema":                   "--json-schema",
+	"agents":                        "--agents",
 }
 
 // flagNames lists the options of a configuration change, for errors.

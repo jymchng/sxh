@@ -205,6 +205,16 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.RegisterAttachmentResolver(m.resolveAttachment)
 	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
 	s.RegisterConfigValidator(ConfigHandle, m.validateHandle)
+	s.RegisterConfigValidator(ConfigAgents, func(_ context.Context, c ConfigCheck) error {
+		if c.Value == "" {
+			return nil
+		}
+		if len(c.Value) > 1<<20 {
+			return fmt.Errorf("agents exceeds 1 MiB")
+		}
+		_, err := agents.ParseJSONAgents([]byte(c.Value))
+		return err
+	})
 	for _, key := range []string{ConfigTools, ConfigDisallowedTools} {
 		s.RegisterConfigValidator(key, m.validateToolList)
 	}
@@ -439,8 +449,46 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 	if err != nil {
 		return agents.Set{}, err
 	}
-	return m.Definitions(ctx, sess.WorkspacePath), nil
+	return m.SessionDefinitions(ctx, sess.ID, sess.WorkspacePath), nil
 }
+
+// SessionDefinitions is Definitions plus the session's own agents
+// (session config "agents", Claude Code's --agents), which take
+// precedence over the files with the same name. A subagent sees the
+// agents of its nearest ancestor that has some.
+func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, workspaceRoot string) agents.Set {
+	set := m.Definitions(ctx, workspaceRoot)
+	raw := m.sessionAgents(ctx, sessionID)
+	if raw == "" {
+		return set
+	}
+	defs, err := agents.ParseJSONAgents([]byte(raw))
+	if err != nil {
+		set.Diagnostics = append(set.Diagnostics, agents.Diagnostic{Path: "--agents", Reason: err.Error()})
+		return set
+	}
+	return agents.Overlay(set, defs)
+}
+
+// sessionAgents is the "agents" config of the session or of its nearest
+// ancestor that has one.
+func (m *AgentsModule) sessionAgents(ctx context.Context, id string) string {
+	for depth := 0; id != "" && depth < 16; depth++ {
+		sess, err := m.s.SessionGet(ctx, id)
+		if err != nil {
+			return ""
+		}
+		if v := sess.Config[ConfigAgents]; v != "" {
+			return v
+		}
+		id = sess.ParentSessionID
+	}
+	return ""
+}
+
+// ConfigAgents holds Claude Code's --agents JSON: custom agent types of
+// the session and its subagents (feature "session_agents").
+const ConfigAgents = "agents"
 
 // mentionContext is the ContextBuilder for @agent mentions (COMP-18):
 // when a user turn's input names an agent definition the session's task
@@ -465,7 +513,7 @@ func (m *AgentsModule) mentionContext(ctx context.Context, info agent.TurnInfo) 
 	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow["task"]) || f.deny["task"] {
 		return "", nil
 	}
-	set := m.Definitions(ctx, info.WorkspacePath)
+	set := m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath)
 	return agents.MentionSection(agents.MentionedAgents(tr.Input, set.Definitions)), nil
 }
 
@@ -482,7 +530,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 		depth = m.depthOf(ctx, info.SessionID)
 	}
 	if depth < m.s.cfg.Agents.Depth() {
-		set := m.Definitions(ctx, ws.Root())
+		set := m.SessionDefinitions(ctx, info.SessionID, ws.Root())
 		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions, !m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
 	}
 	return out, nil
@@ -642,7 +690,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if err != nil {
 		return taskError("task: calling session not found")
 	}
-	set := m.Definitions(ctx, parent.WorkspacePath)
+	set := m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath)
 	typ := req.SubagentType
 	if typ == "" {
 		typ = agents.GeneralPurpose
