@@ -121,10 +121,10 @@ type ToolRenderer struct {
 	// output preview.
 	Body func(call, result *state.Item, c RenderCtx) []string
 	// Denied renders the rows of a call whose approval was denied
-	// ("Rejected update to <file>" and the refused diff). note is the
-	// reviewer's comment, sanitised to one line. nil, or a nil return,
-	// means "Not run · rejected".
-	Denied func(call, result *state.Item, note string, c RenderCtx) []string
+	// ("Rejected update to <file>" and the refused diff). The reviewer's
+	// comment is not drawn (it went to the model; Claude Code draws
+	// none). nil, or a nil return, means "Not run · rejected".
+	Denied func(call, result *state.Item, c RenderCtx) []string
 	// Hidden draws nothing for the tool's calls, in the detailed view
 	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
 	Hidden bool

@@ -129,6 +129,17 @@ func TestToolApprovalDeny(t *testing.T) {
 		// turn (design §2.3).
 		s = term.WaitFor(turnInterrupted)
 		term.Checkpoint("denied")
+		// As Claude Code 2.1.337 (BG-32, W10): the call did not run and
+		// reads as interrupted, under the group row with its command;
+		// no rejected row and no notice row.
+		for _, want := range []string{"Did not run 1 call", "⎿ $ echo sxh-e2e-deny-ok", "⎿ Interrupted · What should the agent do instead?"} {
+			if !s.ContainsFlat(want) {
+				t.Errorf("row %q missing after a plain denial:\n%s", want, s.Framed())
+			}
+		}
+		if s.ContainsFlat("rejected") || s.Contains("∷") || s.Count("Interrupted") != 1 {
+			t.Errorf("rows besides the interrupted call after a plain denial:\n%s", s.Framed())
+		}
 		// Opening the gate now must not revive the cancelled turn.
 		f.d.Release("deny-follow-up")
 		if s := term.WaitStable(); s.ContainsFlat("Denied-without-note-chunk") || s.ContainsFlat("Deny-rule-approved-marker") {
@@ -167,6 +178,17 @@ func TestToolApprovalDenyWithNote(t *testing.T) {
 		term.Checkpoint("denied-with-note")
 		if !toolRejected.MatchString(s.String()) {
 			t.Errorf("the tool row does not say it was not run:\n%s", s.Framed())
+		}
+		// As Claude Code 2.1.337 (BG-32, W10): the group row, the
+		// command, `Not run · rejected`; the note went to the model and
+		// is not on the row.
+		for _, want := range []string{"Did not run 1 call", "⎿ $ echo sxh-e2e-deny-ok", "⎿ Not run · rejected"} {
+			if !s.ContainsFlat(want) {
+				t.Errorf("row %q missing after a denial with a note:\n%s", want, s.Framed())
+			}
+		}
+		if s.ContainsFlat("rejected · deny-note-marker") {
+			t.Errorf("the note is on the rejected row:\n%s", s.Framed())
 		}
 		if turnInterrupted.MatchString(s.String()) {
 			t.Errorf("a denial with a note interrupted the turn:\n%s", s.Framed())

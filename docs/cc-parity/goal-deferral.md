@@ -335,8 +335,9 @@ trigger:schedule_wakeup`.
 | W5 | Esc with a **draft** belongs to the draft: the wake-up is kept. An Esc within 1 s of a press that acted (`pvo = 1000`) is a **repeat**: the wake-up is kept and the notice says `/loop kept · pause, then Esc to stop it` for 3 s (`r1-repeat-kept.txt`); Esc after a pause cancels (`r3-esc-after-pause.txt`). Ctrl+C has no repeat guard for a wake-up. | B, L |
 | W6 | **The ScheduleWakeup call draws no row**, in the detailed view either (`userFacingName(){return""}`, `renderToolUseMessage(){return null}`; `a1-pending.txt`, `w2-wakeup-verbose.txt`). No footer or indicator shows a pending wake-up. Hook payloads: `tool_input {delaySeconds, reason, prompt, noop}`, `tool_response {scheduledFor, clampedDelaySeconds, wasClamped}`; the Stop hook lists `session_crons` (`hooks-excerpt.log`). | B, L |
 | W7 | **The wake-up's turn** starts with the system row `∷ Claude resuming /loop wakeup (Dec 7 10:34am)` (subtype `scheduled_task_fire`; time by `cqe`: `Mon D h:mmam`, local): the glyph U+2237 dim, the text dim italic, at the left edge (`w1-wakeup-done.ansi`). The prompt is not shown (the UserPromptSubmit hook gets it, with no prefix). Other cron fires read `Running scheduled task (<time>)`. | B, L |
-| W8 | **Interrupted rows.** Under the tool call that was running: `  ⎿  Interrupted · What should Claude do instead?`, the whole row dim (`b2-esc.ansi`, `g7-esc-user-tool.txt`). For a turn interrupted with no call in flight (while the model thinks or writes): the notice row `∷ Interrupted · What should Claude do instead?`, dim italic, glyph included, at the left edge, a blank row before (`u2-esc-user-streaming.ansi`, `g3-esc-during-checkin.txt`). | L |
+| W8 | **Interrupted rows.** A call interrupted while it ran, default view: the group row with the part `no result recorded for 1 call` (bundle: `{verb:"no result recorded for",total:…},{verb:"did not run",total:…}`, noun `call`, or `other call` after a part that counts calls), the call's hint and the interrupted row, all dim, the count bold: `  No result recorded for 1 call` / `  ⎿  $ timeout 100 tail -f /dev/null` / `  ⎿  Interrupted · What should Claude do instead?` (`i1-esc-running.txt`; after reasoning `Thought for 7s, no result recorded for 1 call`, `b2-esc.ansi`, `g7-esc-user-tool.txt`). Detailed view (Ctrl+O): `● Bash(timeout 100 tail -f /dev/null)` / `  ⎿  Interrupted · What should Claude do instead?` (`i2-esc-running-verbose.txt`). For a turn interrupted with no call in flight (while the model thinks or writes, also right after a tool result): the notice row `∷ Interrupted · What should Claude do instead?`, dim italic, glyph included, at the left edge, a blank row before (`u2-esc-user-streaming.ansi`, `g3-esc-during-checkin.txt`, `q2-esc-after-tool-result.txt`). | B, L |
 | W9 | **Goal check-ins are kept across an interrupt.** The idle timer is cleared and re-armed only in the stop-hook pass, which an aborted turn never reaches, so the pending check-in and the deferral run survive; the goal is not paused (`paused` is set by the PauseGoal tool only) and the indicator stays `◎ /goal active`. Live, with `CLAUDE_CODE_GOAL_CHECKIN_MINUTES=1`: deferred at 09:14:51Z; check-in at 09:15:51Z, **Esc during its turn**; the next check-in still came at 09:17:51Z (`after 120s deferred`); a user turn with a tool call **interrupted** at 09:18:35Z; the next check-in came at 09:21:51Z (`after 240s deferred`; `g3`, `g5`, `g7`, `g8`, `debug-excerpt.log`). | B, L |
+| W10 | **A denied permission prompt.** The dialog offers `1. Yes`, the allow options and `No`; Tab on `No` turns it into `No, and tell Claude what to do differently` (`p1-dialog.txt`, `p5-amend.txt`). **Esc or `No` without feedback stops the turn**; the call never ran and reads as interrupted, with no `Not run · rejected` row and no `∷` row: default view `  Did not run 1 call` / `  ⎿  $ touch /tmp/study-denied-1.txt` / `  ⎿  Interrupted · What should Claude do instead?`, all dim, the count bold (`p2-esc.ansi`, `p3-no.txt`); after other parts `Read 1 file, did not run 1 other call` (`q0-esc-dialog-after-read.txt`); detailed view `● Bash(touch /tmp/study-denied-1.txt)` / `  ⎿  Interrupted · What should Claude do instead?` (`p4-verbose.txt`). **`No` with feedback lets the turn go on**; the feedback goes to the model and is not drawn: default view `  Did not run 1 call` / `  ⎿  $ touch /tmp/study-denied-4.txt` / `  ⎿  Not run · rejected` (`t2-rejected-done.txt`), detailed `● Bash(…)` / `  ⎿  Not run · rejected` (`t3-rejected-verbose.txt`). In a group with other calls the rejected row counts them, `⎿  1 action not run · rejected` (bundle: `me.length===1?"Not run":`${Aa} ${O(Aa,"action")} not run``), and comes after the interrupted row: `  Thought for 6s, did not run 2 calls` / `  ⎿  $ touch /tmp/study-denied-3.txt` / `  ⎿  Interrupted · What should Claude do instead?` / `  ⎿  1 action not run · rejected` (`p9-esc-second-dialog.txt`; the hint is the first call that did not run). While the group is still live the rejected row comes before the hint (`t1-just-rejected.txt`, `p8-after-feedback.txt`). A tool with its own rejected rows keeps them and gets no interrupted row: `● Write(notes.txt)` / `  ⎿  Rejected write to notes.txt` and the content (`e2-write-esc.txt`); rejected with feedback it reads the same, without the feedback (`e5-write-rejected-feedback.txt`). | B, L |
 
 ## sxh (BG-32)
 
@@ -379,6 +380,28 @@ Terminal client:
   in the error colour), and `∷ Interrupted · What should the agent do
   instead?` in dim italics for a turn with no call in flight (was
   `  ⎿  Interrupted · …`).
+- Calls that did not run, as W8 and W10 (`internal/tui/transcript`
+  `group.go`, `tool.go`): a call interrupted while it ran and a call
+  whose permission prompt was denied stay in their activity group, as
+  the parts `no result recorded for N call(s)` and `did not run N
+  call(s)` (`other call(s)` after a part that counts calls; such calls
+  are not counted under their kind), followed by the hint of the first
+  such call, `⎿  Interrupted · What should the agent do instead?` when
+  the turn stopped there, and `⎿  Not run · rejected` (`⎿  N actions not
+  run · rejected` in a group with other calls) for calls rejected with a
+  comment. The detailed view draws `● Bash(…)` with the same row under
+  it. Before, sxh drew `● Bash(…)` / `⎿  Not run · rejected · cancelled
+  by user` and then an interrupted row after Esc or `No` on a prompt,
+  and `⎿  Not run · rejected · <comment>` after `No` with a comment;
+  the comment is no longer drawn (it replaces the sxh choice recorded
+  as item 5.6 of `research/side-by-side-2026-12-03.md`). The denial
+  stops the turn when its note is empty or the one Esc sends and the
+  model wrote nothing after the call; a comment keeps the turn going,
+  and a later interrupt then draws the `∷` row. A rejected write or
+  edit keeps its own rows (`Rejected write to <file>`, `Rejected update
+  to <file>`) and gets no interrupted row; the comment and Esc's
+  `cancelled by user` are no longer drawn after the file name. sxh's group row keeps its ` (ctrl+o to expand)`
+  hint, as every sxh group row does.
 
 Live after the fix (`captures/wakeup-interrupt/sxh-after/`, same
 scenarios, same gateway): a wake-up due during a 170 s shell call does
@@ -396,6 +419,35 @@ achieved (`g4-esc-user-tool.txt`, `g5-goal-achieved.txt`; the command
 ended before the third check-in was due, so the check-in after an
 interrupted user turn is covered by
 `TestGoalCheckinsSurviveAnInterrupt` only).
+
+Live for the denied prompt (W10; `captures/wakeup-interrupt/sxh-after/`
+`d*`, default permission mode, same gateway): the prompt (`d1-dialog.txt`);
+Esc and `No` give `Did not run 1 call` / `⎿  $ touch …` /
+`⎿  Interrupted · …` (`d2-esc.txt`, `d3-no.txt`; detailed
+`d4-detailed.txt`); `No` with a comment gives `⎿  Not run · rejected`
+and the model goes on (`d5-amend-typed.txt`, `d7-rejected-done.txt`,
+detailed `d8-rejected-detailed.txt`); Esc on a running command gives
+`No result recorded for 1 call` (`d9-esc-running.txt`); a denied write
+keeps `Rejected write to notes.txt` with and without a comment
+(`d10-write-esc.txt`, `d12-write-rejected-feedback.txt`); a read, then a
+denied command gives `Read 1 file, did not run 1 other call`
+(`d11-esc-after-read.txt`); a call rejected with a comment, then Esc on
+the next call's prompt gives `Did not run 2 calls` / hint / interrupted
+/ `⎿  1 action not run · rejected` (`d15-esc-second-dialog.txt`).
+
+Two states that last only while the turn still runs keep sxh's own
+shape, because they come from how sxh draws a prompt that is open and a
+group whose calls have all ended, not from the denial. While a prompt is
+open Claude Code keeps the waiting call in a live group titled with the
+command's description (`● Creating the requested empty file` /
+`⎿  $ touch …`, `p1-dialog.txt`; with an earlier rejected call
+`⎿  1 action not run · rejected` above the hint, `p8-after-feedback.txt`);
+sxh draws `● Bash(…)` / `⎿  Waiting for approval…` (REND-06,
+`d14-second-dialog.txt`). Between a rejection with a comment and the
+model's next output Claude Code still draws that live group
+(`t1-just-rejected.txt`); sxh already draws the finished form
+(`d6-just-rejected.txt`). Once the model answers or the turn stops the
+rows are the same.
 
 Naming and tool shape, as before this study: sxh's rows say `Agent` and
 `the agent` where Claude Code says `Claude`; `schedule_wakeup` keeps its
