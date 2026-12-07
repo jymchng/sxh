@@ -472,3 +472,20 @@ func TestUnknownModelWarning(t *testing.T) {
 		t.Fatalf("warnings %v", f.m.o.Warnings)
 	}
 }
+
+// CONF-130: modelPicker rows, which model.list appends (Source
+// "picker"), show their label and description after the built-in list.
+func TestModelPickerRowsFromSettings(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models": []map[string]any{
+				{"provider": "gateway", "model": "gpt-6-luna", "default": true},
+				{"provider": "gateway", "model": "gpt-6-mini", "display": "Luna Mini", "description": "Local gateway model", "source": "picker"},
+			},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+		})
+	}, "model_switch")
+	f.command("/model")
+	f.mustContain("3. Luna Mini", "Local gateway model")
+}

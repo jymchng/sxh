@@ -187,11 +187,24 @@ func (p *Picker) build() {
 	last := "\x00"
 	found := false
 	for _, m := range p.o.Models {
-		if grouped && m.Provider != last {
+		// modelPicker rows (Source "picker") follow the built-in list
+		// as Claude Code shows them: their label and description, no
+		// group header of their own.
+		custom := m.Source == "picker"
+		if grouped && m.Provider != last && !custom {
 			p.rows = append(p.rows, row{kind: rowHeader, info: state.ModelInfo{Provider: m.Provider}})
 			last = m.Provider
 		}
-		p.rows = append(p.rows, row{kind: rowModel, info: m, label: kit.Clean(m.Model), desc: describe(m)})
+		label, desc := kit.Clean(m.Model), describe(m)
+		if custom {
+			if m.Display != "" {
+				label = kit.Clean(m.Display)
+			}
+			if m.Description != "" {
+				desc = kit.Clean(m.Description)
+			}
+		}
+		p.rows = append(p.rows, row{kind: rowModel, info: m, label: label, desc: desc})
 		if p.isCurrent(m) {
 			found = true
 		}

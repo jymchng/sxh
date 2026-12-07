@@ -3650,7 +3650,7 @@
   "CONF-130": {
     "impl": "internal/tui/dialogs/modelpick/modelpick.go (Default row, provider groups, Custom model row, s for this session, r to refresh); internal/tui/app/cmd_model.go (model setting, modelSettings.<id>.effortLevel, Default removes the key)",
     "status": "done",
-    "tests": "internal/tui/app: TestModelPickerSavesAsClaudeCode, TestModelPickerSwitchesModelAndEffort, TestModelRecords, TestGoldenModelPicker, TestUnknownModelWarning"
+    "tests": "internal/tui/app: TestModelPickerSavesAsClaudeCode, TestModelPickerSwitchesModelAndEffort, TestModelRecords, TestGoldenModelPicker, TestUnknownModelWarning, TestModelPickerRowsFromSettings"
   },
   "CONF-131": {
     "impl": "internal/tui/app/model_allow.go (availableModels, deniedModels, availableModelsMatch, enforceAvailableModels; Claude Code's refusal text)",
