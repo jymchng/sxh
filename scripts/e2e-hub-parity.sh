@@ -68,9 +68,13 @@
 #  20. a job that stopped at a prompt (`read -p 'name? '`: an unfinished
 #      line, 2 s of quiet) moves to Needs input with a steady ✻ and the
 #      prompt as activity; a reply is its input and it works again
-#      (HUB-35).
+#      (HUB-35);
+#  21. a cleared task (HUB-36): Esc twice or Ctrl+C on a typed task read
+#      `Cleared · ctrl+y to restore` and Ctrl+Y brings the text back;
+#  22. Ctrl+C in the peek closes it and the typed reply stays the row's
+#      (HUB-36); the peek's key hints stand over an earlier notice.
 # With WITH_CLAUDE=1 the rename steps, the removal of step 9 and the shell
-# jobs of steps 12, 14 to 17 and 20 also run in `claude agents` (an isolated
+# jobs of steps 12, 14 to 17 and 20 to 22 also run in `claude agents` (an isolated
 # CLAUDE_CONFIG_DIR in the work dir, `!` shell jobs, no model call): the
 # glyph and the activity text of every job row, the output views, the
 # peeks and the notices are compared with sxh's, and both screens are
@@ -352,11 +356,15 @@ pname() { sessions | python3 -c 'import json,sys
 for s in json.load(sys.stdin) or []:
     if s["id"]==sys.argv[1]: print(s.get("name") or "")' "$PID"; }
 prow() { local n; n=$(pname); grep -F -e 'use the task…' ${n:+-e "$n"}; }
-for ((i = 0; i < 12; i++)); do
-	selected "$SOCK" | prow >/dev/null && break
-	tmux -S "$SOCK" send-keys Up
-	sleep 0.3
+# (Up, then Down: the row may change its label while the loop runs.)
+for key in Up Down; do
+	for ((i = 0; i < 16; i++)); do
+		selected "$SOCK" | prow >/dev/null && break 2
+		tmux -S "$SOCK" send-keys $key
+		sleep 0.3
+	done
 done
+sleep 0.5
 selected "$SOCK" | prow >/dev/null && ok "the parent row is selected: $(rowname "$(selected "$SOCK")")" || bad "could not select the parent row: $(selected "$SOCK")"
 PROW=$(rowname "$(selected "$SOCK")")
 tmux -S "$SOCK" send-keys C-x
@@ -481,6 +489,10 @@ shell_jobs() {
 	job "$S" 'true'
 	wait_for "$S" "∙ ${P}true " 20 || bad "$who: true did not finish"
 	J_NONE=$(cells "$(jobrow "$S" "${P}true ")")
+	job "$S" 'nosuchcommand_zz'
+	wait_for "$S" "∙ ${P}nosuchcommand_zz " 20 || bad "$who: nosuchcommand_zz did not finish"
+	J_127=$(cells "$(jobrow "$S" "${P}nosuchcommand_zz")")
+	grep -Eq '^∙\|exit 127 — .*: line 1: nosuchcommand_zz: command not found$' <<<"$J_127" && ok "$who: the shell counts the command's lines from 1: $J_127" || bad "$who: a command that does not exist: $J_127"
 	[ "$J_DONE" = '∙|a1' ] && ok "$who: a finished job reads its last line: $J_DONE" || bad "$who: finished job: $J_DONE"
 	[ "$J_FAIL" = '∙|exit 3 — bad' ] && ok "$who: a failed job reads its exit code and last line: $J_FAIL" || bad "$who: failed job: $J_FAIL"
 	[ "$J_ERR" = '∙|exit 1 — oops' ] && ok "$who: stderr counts as output: $J_ERR" || bad "$who: failed job with stderr: $J_ERR"
@@ -613,18 +625,49 @@ job_view() {
 	tmux -S "$S" send-keys Escape
 	sleep 0.3
 	tmux -S "$S" send-keys Escape
+	# 21. a cleared task: Esc twice, then Ctrl+C
+	wait_for "$S" '^  Cleared · ctrl\+y to restore$' 4 && ok "$who: Esc twice clears the task: $(screen "$S" | tail -1 | sed 's/^ *//')" || bad "$who: after Esc twice: $(screen "$S" | tail -1)"
+	V_ESC=$(screen "$S" | tail -1)
+	tmux -S "$S" send-keys C-y
+	wait_for "$S" '^❯ abc$' 4 && ok "$who: Ctrl+Y brings the text back" || bad "$who: Ctrl+Y after the clear: $(screen "$S" | grep -E '^❯ ' | tail -1)"
+	tmux -S "$S" send-keys -l ' and more'
+	sleep 0.4
+	tmux -S "$S" send-keys C-c
+	wait_for "$S" '^  Cleared · ctrl\+y to restore$' 4 && ok "$who: Ctrl+C clears a typed task: $(screen "$S" | tail -1 | sed 's/^ *//')" || bad "$who: after Ctrl+C on a typed task: $(screen "$S" | tail -1)"
+	V_CTRLC="$(screen "$S" | tail -1)/$(screen "$S" | grep -cE '^❯ abc and more$')"
+	sleep 1.2
+	tmux -S "$S" send-keys C-y
+	wait_for "$S" '^❯ abc and more$' 4 && ok "$who: Ctrl+Y brings it back after Ctrl+C too" || bad "$who: Ctrl+Y after Ctrl+C: $(screen "$S" | grep -E '^❯ ' | tail -1)"
+	V_YANK=$(screen "$S" | grep -cE '^❯ abc and more$')
+	tmux -S "$S" send-keys Escape
+	sleep 0.3
+	tmux -S "$S" send-keys Escape
+	sleep 5.8
+	# 22. Ctrl+C in the peek closes it; the typed reply stays the row's
+	tmux -S "$S" send-keys Space
+	wait_for "$S" '^│ ❯ reply' 5 || bad "$who: no peek for the Ctrl+C step"
+	tmux -S "$S" send-keys -l zz
+	sleep 0.4
+	tmux -S "$S" send-keys C-c
+	for ((i = 0; i < 20; i++)); do screen "$S" | grep -q '^│' || break; sleep 0.1; done
+	V_PEEKC="peek rows $(screen "$S" | grep -c '^│')"
+	sleep 1.5
+	tmux -S "$S" send-keys Space
+	wait_for "$S" '^│ ❯ zz' 5 && ok "$who: Ctrl+C closed the peek and the reply stayed the row's ($V_PEEKC)" || bad "$who: after Ctrl+C in the peek ($V_PEEKC): $(box "$S")"
+	V_PEEKC="$V_PEEKC/$(box "$S" | sed 's/^.*|❯/❯/')"
+	tmux -S "$S" send-keys Escape
 	sleep 0.5
 }
 
 say "sxh agents: shell jobs"
 shell_jobs "$SOCK" '' sxh
-SXH_J="$J_QUIET $J_DONE $J_FAIL $J_ERR $J_NONE $J_STOP $J_STOP2"
+SXH_J="$J_QUIET $J_DONE $J_FAIL $J_ERR $J_NONE $J_127 $J_STOP $J_STOP2"
 SXH_LIVE=$J_LIVE
 SXH_END=$J_END
 
 say "sxh agents: a job's output view, replies to a job, too short"
 job_view "$SOCK" sxh
-SXH_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT" "$V_WAIT" "$V_WAIT_PEEK" "$V_WAIT_REPLY")
+SXH_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT" "$V_WAIT" "$V_WAIT_PEEK" "$V_WAIT_REPLY" "$V_ESC" "$V_CTRLC" "$V_YANK" "$V_PEEKC")
 SXH_VRUN=$V_RUN_SCREEN SXH_VSTOP=$V_STOP_SCREEN SXH_VDONE=$V_DONE_SCREEN SXH_VREF=$V_REFUSED_SCREEN SXH_VWAIT=$V_WAIT_SCREEN
 
 say "sxh agents: leaving the hub deletes its holder session"
@@ -724,14 +767,14 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	CC_REMOVED=$(screen "$CSOCK")
 	say "claude agents: shell jobs"
 	shell_jobs "$CSOCK" '' claude
-	CC_J="$J_QUIET $J_DONE $J_FAIL $J_ERR $J_NONE $J_STOP $J_STOP2"
+	CC_J="$J_QUIET $J_DONE $J_FAIL $J_ERR $J_NONE $J_127 $J_STOP $J_STOP2"
 	[ "$CC_J" = "$SXH_J" ] && ok "sxh and Claude Code agree on the glyph and text of every job row: $SXH_J" ||
 		bad "job rows differ: sxh '$SXH_J', Claude Code '$CC_J'"
 	CC_LIVE=$J_LIVE CC_END=$J_END
 	say "claude agents: a job's output view, replies to a job, too short"
 	job_view "$CSOCK" claude
-	CC_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT" "$V_WAIT" "$V_WAIT_PEEK" "$V_WAIT_REPLY")
-	VNAMES=("the running job's view" "the notice and the row after Ctrl+C" "Enter on a stopped job" "the peek of a stopped job" "a reply to a stopped job" "a finished job's view" "the footer and the row after Ctrl+Z" "the peek of a finished job" "a reply to a finished job" "a reply to a running job" "a 3 character task" "a job that waits at a prompt" "the peek of a waiting job" "a reply to a waiting job")
+	CC_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT" "$V_WAIT" "$V_WAIT_PEEK" "$V_WAIT_REPLY" "$V_ESC" "$V_CTRLC" "$V_YANK" "$V_PEEKC")
+	VNAMES=("the running job's view" "the notice and the row after Ctrl+C" "Enter on a stopped job" "the peek of a stopped job" "a reply to a stopped job" "a finished job's view" "the footer and the row after Ctrl+Z" "the peek of a finished job" "a reply to a finished job" "a reply to a running job" "a 3 character task" "a job that waits at a prompt" "the peek of a waiting job" "a reply to a waiting job" "Esc twice on a typed task" "Ctrl+C on a typed task" "Ctrl+Y after the clear" "Ctrl+C in the peek")
 	for i in "${!VNAMES[@]}"; do
 		[ "${CC_V[$i]}" = "${SXH_V[$i]}" ] && ok "sxh and Claude Code agree on ${VNAMES[$i]}: ${SXH_V[$i]}" ||
 			bad "${VNAMES[$i]} differs: sxh '${SXH_V[$i]}', Claude Code '${CC_V[$i]}'"

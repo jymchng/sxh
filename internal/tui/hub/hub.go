@@ -379,8 +379,10 @@ type Hub struct {
 	// in is the dispatch input and rep the peek reply: both are the
 	// conversation's composer (multi-line, paste, undo, word and line
 	// editing), without history, menus or shell mode.
-	in  *composer.Model
-	rep *composer.Model
+	// peekHid is the notice the open peek hides (hiddenByPeek).
+	peekHid statusline.Notice
+	in      *composer.Model
+	rep     *composer.Model
 	// notes is the one-line notice under the input (errors, results,
 	// "x again" arms): a queue with Claude Code's notification timing
 	// (agents-panel-live.md §7). now is the clock of the last Update-path
@@ -1014,12 +1016,21 @@ func (h *Hub) unsay() {
 // the footer under it.
 func (h *Hub) noticeTakesFooter(now time.Time) bool {
 	n, ok := h.notes.At(now)
-	return ok && n.Text != "" && n.Key != noteProgress
+	return ok && n.Text != "" && n.Key != noteProgress && !h.hiddenByPeek(n)
+}
+
+// hiddenByPeek reports the notice that was on screen when the peek
+// opened, while the peek is open: its row is the peek's key hints.
+func (h *Hub) hiddenByPeek(n statusline.Notice) bool {
+	return h.peekOpen && h.peekHid.Text != "" && n.Key == h.peekHid.Key && n.Text == h.peekHid.Text
 }
 
 // Notice is the notice shown under the input at now ("" when none).
 func (h *Hub) Notice(now time.Time) string {
 	n, _ := h.notes.At(now)
+	if h.hiddenByPeek(n) {
+		return ""
+	}
 	return n.Text
 }
 
@@ -1567,6 +1578,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			}
 			h.in.Clear()
 			h.unsay()
+			h.sayFor(noteCleared, clearedText, clearedFor)
 		default:
 			return true, emit(LeaveIntent{Quit: h.o.Root})
 		}
@@ -1648,21 +1660,51 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 	case h.mode == "find":
 		h.endFind(true)
 		return true, nil
-	case h.peekOpen && !h.rep.Empty():
-		h.rep.Clear()
-		delete(h.drafts, h.peekID)
-		return true, nil
-	case !h.peekOpen && !h.in.Empty():
-		h.in.Clear()
-		return true, nil
 	}
 	if !h.ctrlC.IsZero() && env.Now.Sub(h.ctrlC) < exitArm {
 		return true, emit(LeaveIntent{Quit: true, End: h.endOnExit()})
 	}
+	// Claude Code 2.1.337: the first Ctrl+C always arms the exit. It
+	// also closes the peek (the typed reply stays the row's) or clears
+	// a typed task, which then reads `Cleared · ctrl+y to restore` once
+	// the exit notice left.
+	cleared := false
+	switch {
+	case h.peekOpen:
+		h.stashReply()
+		h.peekOpen, h.peek, h.result = false, nil, ""
+		h.comment, h.qPick, h.armed = false, 0, -1
+	case !h.in.Empty():
+		h.in.Clear()
+		cleared = true
+	}
 	h.ctrlC = env.Now
-	h.sayFor(noteExit, "Press Ctrl-C again to exit · sessions keep running in sxh-daemon", exitArm)
+	h.sayFor(noteExit, h.exitText(), exitArm)
+	if cleared {
+		h.notes.Add(statusline.Notice{Key: noteCleared, Text: clearedText, Priority: statusline.NoticeHigh, Timeout: clearedFor - exitArm}, h.now)
+	}
 	return true, nil
 }
+
+// exitText is Claude Code's line after the first Ctrl+C: `Press Ctrl-C
+// again to exit`, and how many agents keep running (the rows awaiting
+// input and working) when some do.
+func (h *Hub) exitText() string {
+	text := "Press Ctrl-C again to exit"
+	need, working, _ := h.Counts()
+	if n := need + working; n > 0 {
+		text += " · " + plural(n, "agent") + " will keep running"
+	}
+	return text
+}
+
+// Claude Code's hint after a typed task was cleared (Esc twice, Ctrl+C):
+// it lasts 5 s, and Ctrl+Y brings the text back.
+const (
+	noteCleared = "cleared"
+	clearedText = "Cleared · ctrl+y to restore"
+	clearedFor  = 5 * time.Second
+)
 
 // HandleKey handles text input and the peek decision keys.
 func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
@@ -2013,6 +2055,12 @@ func (h *Hub) togglePeek() tea.Cmd {
 	}
 	h.follow()
 	h.peekOpen, h.peekID, h.peek, h.result = true, id, nil, ""
+	// Claude Code: the peek's key hints stand in the footer's row; a
+	// notice that was there shows again when the peek closes.
+	h.peekHid = statusline.Notice{}
+	if n, ok := h.notes.At(h.now); ok && n.Key != noteProgress {
+		h.peekHid = n
+	}
 	h.loadReply(id)
 	h.markSeen(id)
 	return tea.Batch(h.savePrefs(), emit(PeekIntent{SessionID: id}))

@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
-| P1 | 220 | 32 | 2 | 5 | 1 | 260 |
+| P1 | 221 | 32 | 2 | 5 | 1 | 261 |
 | P2 | 93 | 25 | 7 | 9 | 3 | 137 |
 | P3 | 23 | 5 | 17 | 14 | 21 | 80 |
-| all | 403 | 77 | 26 | 28 | 25 | 559 |
+| all | 404 | 77 | 26 | 28 | 25 | 560 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -508,6 +508,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | HUB-33 | P1 | TUI | The session a hub was opened from, as in Claude Code 2.1.337 (owner request 2026-12-07; `cc-parity/agents-hub… | done | internal/tui/hub/hub.go (Options.Moved and CameFrom, the moved notice and its endings, wrapped at words; `current session` and `new session`; never-prompted rows under Needs input; the bold name; LeaveIntent{End}), internal/tui/hub/overview.go (groupOf, neverPrompted), internal/tui/app/cmd_hub.go (openHub: Moved for the session this client started in; LeaveIntent ends a never-prompted session nobody else is attached to), internal/tui/app/app.go (Exit: no resume line for the ended session) | internal/tui/hub: TestHubCurrentSession, TestHubRowLabels; internal/tui/app: the golden screens of a hub opened from a session; tests/tui: TestHubCurrentSessionAndGeneratedTitle, hub_rename_test.go, hub_notice_test.go, hub_glyphs_test.go (`current session`); scripts/e2e-hub-parity.sh (step 18) | Owner request 2026-12-07. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. Kept by HUB-24: no `ctrl+x t… |
 | HUB-34 | P2 | CLI | `sxh session list` leaves out the sessions that only hold an agent hub (metadata `hub_holder`, HUB-27): Claud… | done | internal/cli/main.go (sxh session list hides sessions with metadata hub_holder; --all lists them) | internal/cli: TestListedSessionsHideHubHolders; scripts/e2e-hub-parity.sh (step 19) | Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. |
 | HUB-35 | P1 | both | A `!` job that waits for input, as in Claude Code 2.1.337 (bundle: the exec tracker's `blocked`; `cc-parity/a… | done | internal/application/shell_jobs.go (lineTail.partial, shellJob.waiting, shellJobs fills ShellFacts.Waiting), internal/agents/overview.go (ShellFacts.Waiting, ShellWaitAfter, OverviewStatus needs_input), internal/server/routes_workspace.go (feature overview_shell_waiting), pkg/client (OverviewShell.Waiting); TUI: internal/tui/hub/overview.go (Shell.Waiting), internal/tui/hub/hub.go (a reply puts a waiting job back under Working at once) | internal/application: TestShellJobWaiting; internal/agents: TestOverviewShellJob; internal/server: TestShellJobWaitingForInput; internal/tui/hub: TestHubJobWaitingForInput; tests/tui: TestHubJobWaitsForInputLikeClaudeCode; scripts/e2e-hub-parity.sh (step 20; WITH_CLAUDE=1 compares the row, the peek and the reply) | Found in the same study (capture 337c-cc-22; bundle: the exec tracker's `blocked`). Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-par… |
+| HUB-36 | P1 | TUI | Ctrl+C and a cleared task in the agents view, as in Claude Code 2.1.337 (`cc-parity/agents-hub-parity.md` §10… | done | internal/tui/hub/hub.go (Interrupt and exitText: the first Ctrl+C arms the exit with Claude Code's line, clears a typed task or closes the peek with the reply stashed; noteCleared `Cleared · ctrl+y to restore` after Ctrl+C and after Esc twice; peekHid and hiddenByPeek: the peek's key hints over an earlier notice) | internal/tui/hub: TestHubCtrlCClearsAndClosesPeek; scripts/e2e-hub-parity.sh (steps 16, 21 and 22; WITH_CLAUDE=1 compares the cleared line, Ctrl+Y, the peek after Ctrl+C and the footer's row under a refused reply) | Found in the same study. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. |
 
 ## 1.15 MSG — messaging between agents and sessions
 

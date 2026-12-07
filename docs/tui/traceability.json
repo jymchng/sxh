@@ -1413,6 +1413,12 @@
     "status": "done",
     "tests": "internal/application: TestShellJobWaiting; internal/agents: TestOverviewShellJob; internal/server: TestShellJobWaitingForInput; internal/tui/hub: TestHubJobWaitingForInput; tests/tui: TestHubJobWaitsForInputLikeClaudeCode; scripts/e2e-hub-parity.sh (step 20; WITH_CLAUDE=1 compares the row, the peek and the reply)"
   },
+  "HUB-36": {
+    "impl": "internal/tui/hub/hub.go (Interrupt and exitText: the first Ctrl+C arms the exit with Claude Code's line, clears a typed task or closes the peek with the reply stashed; noteCleared `Cleared · ctrl+y to restore` after Ctrl+C and after Esc twice; peekHid and hiddenByPeek: the peek's key hints over an earlier notice)",
+    "notes": "Found in the same study. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubCtrlCClearsAndClosesPeek; scripts/e2e-hub-parity.sh (steps 16, 21 and 22; WITH_CLAUDE=1 compares the cleared line, Ctrl+Y, the peek after Ctrl+C and the footer's row under a refused reply)"
+  },
   "KEY-01": {
     "impl": "internal/tui/keymap/defaults.go (defaultBindings, defaultHints): enter submit; ctrl+j/alt+enter/shift+enter newline; fixed composer editing keys; ctrl+p/ctrl+n and up/down history; esc and ctrl+c interrupt; ctrl+c/ctrl+d twice quit; shift+tab app:cycleMode; ctrl+o app:toggleTranscript; ctrl+t app:toggleTodos; ctrl+s composer:stash; ctrl+r history:search; ? app:shortcuts; ! shell mode hint; esc esc clear hint | internal/tui/app/keys.go (handleKey, tryAction, ctrlC, ctrlD, escape: Esc stack and Esc Esc clear); internal/tui/app/cmd_footer.go (footerIntercept: Down on an empty composer focuses the footer pill)",
     "notes": "Every UX §7 default listed in the row is bound; the behaviour of each key is tracked in its own COMP/PERM/SESS/KEY row. The footer focus action (footer:focus) has no default key of its own: Down reaches it through the composer interceptor, as in CC.",

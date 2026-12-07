@@ -687,3 +687,131 @@ func TestHubJobWaitingForInput(t *testing.T) {
 		t.Errorf("ctrl+x on a waiting job: %#v", m)
 	}
 }
+
+// lastRow is the last screen row at e.Now.
+func lastRow(h *Hub, e dialogs.Env) string {
+	lines := strings.Split(plain(h.View(e, 100, 24)), "\n")
+	return lines[len(lines)-1]
+}
+
+// HUB-36: the first Ctrl+C always arms the exit, clears a typed task
+// (`Cleared · ctrl+y to restore` for 5 s, Ctrl+Y brings it back; the
+// same after Esc twice) and closes the peek, the typed reply staying the
+// row's; the peek's key hints stand over a notice shown before it opened
+// (Claude Code 2.1.337).
+func TestHubCtrlCClearsAndClosesPeek(t *testing.T) {
+	e := env(term.Unicode)
+	h := jobHub()
+	at := func(d time.Duration) dialogs.Env { e.Now = t0.Add(d); return e }
+	// jobHub has one running job.
+	const exit = "  Press Ctrl-C again to exit · 1 agent will keep running"
+	// A typed task.
+	typeIn(h, e, "some task text")
+	if _, cmd := h.Interrupt(e); cmd != nil || h.Input() != "" {
+		t.Fatalf("first Ctrl+C: input %q, a command %v", h.Input(), cmd != nil)
+	}
+	if r := lastRow(h, e); r != exit {
+		t.Errorf("after Ctrl+C: %q", r)
+	}
+	if r := lastRow(h, at(900*time.Millisecond)); r != "  Cleared · ctrl+y to restore" {
+		t.Errorf("after the exit notice: %q", r)
+	}
+	if r := lastRow(h, at(5100*time.Millisecond)); !strings.Contains(r, "for shortcuts") {
+		t.Errorf("5 s after the clear: %q", r)
+	}
+	key(h, at(5200*time.Millisecond), "ctrl+y")
+	if h.Input() != "some task text" {
+		t.Errorf("ctrl+y restored %q", h.Input())
+	}
+	// A second Ctrl+C inside the window leaves.
+	h.Interrupt(at(6 * time.Second))
+	if _, cmd := h.Interrupt(at(6500 * time.Millisecond)); cmd == nil {
+		t.Fatal("the second Ctrl+C does not leave")
+	} else if m, ok := cmd().(LeaveIntent); !ok || !m.Quit {
+		t.Fatalf("second Ctrl+C: %#v", m)
+	}
+
+	// Nothing running: the plain line.
+	h = New(Options{Intent: true, Root: true})
+	h.SetOverview([]Entry{jobEntry("done", "echo a1", ShellDone, "a1")}, "", t0, false)
+	h.Interrupt(at(0))
+	if r := lastRow(h, e); r != "  Press Ctrl-C again to exit" {
+		t.Errorf("nothing running: %q", r)
+	}
+
+	// Esc twice.
+	h = jobHub()
+	e.Now = t0
+	typeIn(h, e, "another task")
+	key(h, e, "esc")
+	if r := lastRow(h, e); r != "  esc again to clear" {
+		t.Errorf("first Esc: %q", r)
+	}
+	key(h, e, "esc")
+	if r := lastRow(h, e); r != "  Cleared · ctrl+y to restore" || h.Input() != "" {
+		t.Errorf("second Esc: %q, input %q", r, h.Input())
+	}
+	if r := lastRow(h, at(4900*time.Millisecond)); r != "  Cleared · ctrl+y to restore" {
+		t.Errorf("4.9 s later: %q", r)
+	}
+	if r := lastRow(h, at(5100*time.Millisecond)); !strings.Contains(r, "for shortcuts") {
+		t.Errorf("5.1 s later: %q", r)
+	}
+	// Typing takes the hint away at once.
+	e.Now = t0
+	h = jobHub()
+	typeIn(h, e, "abcd")
+	key(h, e, "esc")
+	key(h, e, "esc")
+	typeIn(h, e, "x")
+	if r := lastRow(h, e); !strings.Contains(r, "enter to create") {
+		t.Errorf("typing after the clear: %q", r)
+	}
+
+	// Ctrl+C in the peek closes it and arms the exit; the reply stays
+	// the row's.
+	h = jobHub()
+	e.Now = t0
+	selectRow(t, h, e, "done")
+	key(h, e, "space")
+	typeIn(h, e, "zz")
+	if _, cmd := h.Interrupt(e); cmd != nil {
+		t.Fatal("Ctrl+C in the peek left")
+	}
+	out := plain(h.View(e, 100, 24))
+	if strings.Contains(out, "│") || !strings.HasSuffix(out, exit) {
+		t.Fatalf("Ctrl+C in the peek:\n%s", out)
+	}
+	key(h, at(2*time.Second), "space")
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ ❯ zz ") {
+		t.Fatalf("the reply did not stay the row's:\n%s", out)
+	}
+	key(h, e, "esc")
+
+	// The peek's hints stand over an earlier notice; it is back when the
+	// peek closes.
+	h = jobHub()
+	e.Now = t0
+	selectRow(t, h, e, "stop")
+	h.OutputGone("stop", t0)
+	const gone = "  Output no longer available — this shell command has exited"
+	if r := lastRow(h, e); r != gone {
+		t.Fatalf("the notice: %q", r)
+	}
+	key(h, at(time.Second), "space")
+	if out = plain(h.View(e, 100, 24)); !strings.HasSuffix(out, "\n  enter to open · space to close · ctrl+x to remove") || strings.Count(out, "Output no longer available") != 0 {
+		t.Fatalf("the peek over a notice:\n%s", out)
+	}
+	typeIn(h, e, "again")
+	key(h, e, "enter")
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ Output no longer available — this shell command has exited ") || !strings.HasSuffix(out, "╯\n  enter to send · esc to close · ctrl+x to remove") {
+		t.Fatalf("a refused reply over a notice:\n%s", out)
+	}
+	key(h, at(2*time.Second), "esc")
+	if r := lastRow(h, e); r != gone {
+		t.Errorf("after the peek closed: %q", r)
+	}
+	if r := lastRow(h, at(9*time.Second)); !strings.Contains(r, "for shortcuts") {
+		t.Errorf("the notice did not leave: %q", r)
+	}
+}
