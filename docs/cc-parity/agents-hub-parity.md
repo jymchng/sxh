@@ -700,7 +700,10 @@ drops it at once when the job is stopped (feature `shell_terminal`:
 with a terminal emulator at the screen's size and sizes the job's
 terminal to it; keys, pastes and the terminal's answers go to the job in
 the order typed. The texts, the end line, Ctrl+C, Ctrl+Z and the
-no-scrollback behaviour are Claude Code's (`337c-sxh-02` to `-05`).
+no-scrollback behaviour are Claude Code's (`337c-sxh-02` to `-05`). A
+dispatched job is a job at once: Enter right after the dispatch opens
+its output, not its session, and the hub asks sxh-daemon for the row
+without delay.
 
 ### 10.4 A reply to a job
 
@@ -735,14 +738,14 @@ reply is sent (`337c-sxh-16`).
 
 | | Claude Code 2.1.337 | sxh now |
 |---|---|---|
-| `starting…` | A dispatched row reads `starting…` with the spinner turning: a `!` job until the first sample, 2 s after the start, whatever it printed before (`337c-cc-09`); a model session until its worker runs. | The same for a `!` job; a model session reads `starting…` until sxh-daemon lists its turn (HUB-32). |
-| A dispatched model session | Reads its prompt as activity until its first tool call or text. | The same: a running turn that reports nothing reads its prompt (`session.overview` `activity`, feature `overview_intent`). |
+| `starting…` | A dispatched row reads `starting…` with the spinner turning: a `!` job until the first sample, 2 s after the start, whatever it printed before (`337c-cc-09`); a model session until its worker runs. | The same for a `!` job (`337c-sxh-09`); a model session reads `starting…` until sxh-daemon lists its turn (HUB-32). |
+| A dispatched model session | Reads its prompt as activity until its first tool call or text. | The same: a running turn that reports nothing reads its prompt (`session.overview` `activity`, feature `overview_intent`; `337c-sxh-10`, with the generated title after it). |
 | A finished session's glyph | `✻` (success) while its worker lives; the supervisor retires a settled worker that is not attached and not pinned after an hour of idleness, and the row reads `∙` from then on. | `∙` an hour after the last activity, never for a pinned row, a row another client is attached to or this client's own session (HUB-32). |
-| A task under four characters | Not dispatched; the footer's row reads `Too short. Describe the task` and the text stays (`337c-cc-01`). A `!` command may be shorter. | The same. |
+| A task under four characters | Not dispatched; the footer's row reads `Too short. Describe the task` and the text stays (`337c-cc-01`). A `!` command may be shorter. | The same (`337c-sxh-01`). |
 | Notices | A hint or an error stands in the footer's row; the key hints are back when it leaves. | The same (HUB-32); how long a notice stays is HUB-21 (§10.9). |
 | The peek over a notice | With the peek open its key hints are the last row; a notice shown before is back when the peek closes (`337c-cc-25`). | The same (HUB-36). |
 | Ctrl+C once | Always arms the exit: `Press Ctrl-C again to exit`, and ` · 1 agent will keep running` when rows are working or awaiting input, for 800 ms. It also clears a typed task (`337c-cc-23`) or closes the peek, whose typed reply stays the row's. | The same (HUB-36). |
-| A cleared task | After Ctrl+C or Esc twice: `Cleared · ctrl+y to restore` for 5 s; Ctrl+Y brings the text back; typing or Ctrl+F takes the line away (`337c-cc-24`). | The same. |
+| A cleared task | After Ctrl+C or Esc twice: `Cleared · ctrl+y to restore` for 5 s; Ctrl+Y brings the text back; typing, Ctrl+F or a selection move takes the line away (`337c-cc-24`). | The same (`337c-sxh-18`). |
 | `space to see more` | In the footer of a row that waits for an approval (`approve Bash: …`), its own or a subagent's; every other row reads `space to reply`. | The same. |
 | A command that does not exist | `exit 127 — /bin/bash: line 1: nosuchcommand_zz: command not found`. | The same: sxh-daemon's shell prologue and the command are one script line (`internal/shellenv`), so the shell counts the command's lines from 1, for the Bash tool too. It read `line 13` before. The shell snapshot leaves out the hook for a missing command (`command_not_found_handle`, defined by an interactive shell's rc file on Ubuntu), which printed `nosuchcommand_zz: command not found` without the shell's prefix (`337c-sxh-17`). |
 
@@ -788,8 +791,8 @@ a prompt stays under `Working`.
    hub notices never left): sxh's notices leave after 8 s, or after their
    own time. Claude Code's hint line has no timer; it leaves when the
    task text changes, the selection moves or the find field opens, which
-   take a notice away in sxh too. The times Claude Code does set are the same in sxh (800 ms, 5 s,
-   2 s for the Ctrl+X arm).
+   take a notice away in sxh too. The times Claude Code does set are
+   the same in sxh (800 ms, 5 s, 2 s for the Ctrl+X arm).
 2. **`ctrl+x to remove` on the session this client is attached to**
    (HUB-24): sxh does not offer it, since sxh-daemon refuses to delete a
    session with an attached client.
