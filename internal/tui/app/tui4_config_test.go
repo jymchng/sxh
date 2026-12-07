@@ -31,7 +31,7 @@ func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.F
 	statuslineDelay = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 	t.Cleanup(func() { statuslineDelay = old })
 
-	home := t.TempDir()
+	home := shortTempDir(t) // tests read tui.json's path off the screen
 	dir := filepath.Join(home, ".sxh")
 	for name, body := range files {
 		p := filepath.Join(dir, name)
@@ -225,9 +225,9 @@ func TestConfigRejectsBadValues(t *testing.T) {
 func TestConfigBrokenFileIsNotOverwritten(t *testing.T) {
 	f := cfgFixture(t, map[string]string{"tui.json": `{"theme": "light",`}, nil)
 	f.command("/config")
-	// The problem replaces the storage line; the path's tail may be cut
-	// with "…" when the temp directory is long, so match its stable part.
-	f.mustContain(".sxh/")
+	// The problem replaces the storage line: the file and what is wrong
+	// with it (the line is cut at the dialog's width).
+	f.mustContain(filepath.Join(f.m.o.ConfigDir, "tui.json") + ": ")
 	f.key("down")
 	f.key("down")
 	f.key("right") // motion → reduced: applied, not saved

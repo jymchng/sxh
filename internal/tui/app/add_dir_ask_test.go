@@ -93,7 +93,7 @@ func TestDirSuggest(t *testing.T) {
 
 func TestAddDirDialogTabCompletes(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(nil), append([]string{"workspace_roots"}, recFeatures...)...)
-	dir := t.TempDir()
+	dir := shortTempDir(t) // the completed path is read off an 80-column field
 	if err := os.Mkdir(filepath.Join(dir, "project"), 0o755); err != nil {
 		t.Fatal(err)
 	}

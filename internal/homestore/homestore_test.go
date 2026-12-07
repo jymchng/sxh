@@ -598,6 +598,15 @@ func TestRetentionDefaultAndPause(t *testing.T) {
 		}
 		return st.Retention
 	}
+	// The sweep the daemon runs at start (in the background, after the
+	// backfill) records itself; it is waited for, else it could write
+	// .last-cleanup after the removal below (seen under -cover).
+	for deadline := time.Now().Add(10 * time.Second); !exists(e.m.Layout().LastCleanup()); {
+		if time.Now().After(deadline) {
+			t.Fatal("the sweep at start was not recorded")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	_ = os.Remove(e.m.Layout().LastCleanup())
 
 	// A settings file that does not parse: nothing is deleted, the

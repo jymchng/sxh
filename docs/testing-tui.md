@@ -285,7 +285,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
    | File | Content |
    |---|---|
    | `NN-<checkpoint>.txt` | the screen at each `Checkpoint`, as plain text (`tmux capture-pane -p`) |
-   | `NN-<checkpoint>.ansi` | the same with colours (`capture-pane -e -p`); view with `cat` or `less -R` |
+   | `NN-<checkpoint>.ansi` | the same with colours (`capture-pane -e -N -p`, which keeps the cells at the end of a row, so a background that runs across it is there); view with `cat` or `less -R` |
    | `FAILED.txt`, `FAILED.ansi` | the screen when the test failed |
    | `FAILED.output` | the last 64 KiB the TUI wrote, escape sequences included |
 
