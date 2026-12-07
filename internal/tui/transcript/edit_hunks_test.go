@@ -215,7 +215,9 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 			f.toolEnded("T1", "c1", "execute_shell", true)
 			f.finish("T1", tc.status, "")
 			got := bottomText(m, f, 80, 24)
-			if !strings.Contains(got, "● Bash(sleep 30 && echo finished)\n  ⎿  Interrupted · What should the agent do instead?") {
+			// Claude Code 2.1.337 (BG-32): the group row of a call
+			// interrupted while it ran, its command, the interrupted row.
+			if !strings.Contains(got, "  No result recorded for 1 call (ctrl+o to expand)\n  ⎿  $ sleep 30 && echo finished\n  ⎿  Interrupted · What should the agent do instead?") {
 				t.Errorf("no interrupted row under the call:\n%s", got)
 			}
 			if strings.Contains(got, "Error") || strings.Contains(got, "context canceled") || strings.Contains(got, "killed") {

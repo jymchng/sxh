@@ -1,0 +1,45 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.337[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mgpt-6-luna · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/study/ws[39m
+
+[38;5;220m⚠[39m [38;5;220mModel "gpt-6-luna" isn't recognized[38;5;246m · context assumed to be 1m tokens · update Claude Code, or see ]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the docs[39m]8;;\
+
+[2m▎[0m [38;5;246mDebug mode enabled · logging to /tmp/study/debug.log[39m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m
+[49m
+[38;5;246m[48;5;237m❯ [38;5;231mRead the file /tmp/wki-tests.log with the Read tool, then write a 500 word essay about what it contains.[39m
+[49m
+  [38;5;246mRead [1m1[0m[38;5;246m file, did not run [1m1[0m[38;5;246m other call [39m
+[38;5;246m  ⎿  $ python - <<'PY'[39m
+     [38;5;246mtext = '''The file /tmp/wki-tests.log contains almost no information: it has two lines, the first reading “hello [39m
+     [38;5;246mlog” and the second empty. Its brevity is itself the most important feature. Rather than documenting a test run, [39m
+     [38;5;246mlisting checks, or recording a result, this file offers…[39m
+[38;5;246m  ⎿  Interrupted · What should Claude do instead?[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246m⏸ manual mode on · ? for shortcuts[39m

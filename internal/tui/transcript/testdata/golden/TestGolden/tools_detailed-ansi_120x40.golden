@@ -10,7 +10,7 @@
      \e[38;5;211mmake: *** [Makefile:8: fail] Error 3\e[m
 
 \e[38;5;211m●\e[m \e[1mBash\e[m(rm scratch.txt)
-  \e[38;5;246m⎿\e[m  \e[38;5;246mNot run · rejected · keep the file\e[m
+  \e[38;5;246m⎿\e[m  \e[38;5;246mNot run · rejected\e[m
 
 \e[38;5;246m●\e[m \e[1mGitCommit\e[m(add mod())
   \e[38;5;246m⎿\e[m  \e[38;5;246mWaiting for approval…\e[m

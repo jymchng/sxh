@@ -29,8 +29,18 @@ import (
 //	  Searched for 1 pattern, read 2 files, ran 6 shell commands · 1 failed (ctrl+o to expand)
 //
 // The detailed view (ctrl+o) and a click expand a group into its members.
-// Failed calls stay in the group ("· N failed"); calls waiting for
-// approval, denied, expired and interrupted calls are never grouped.
+// Failed calls stay in the group ("· N failed"). Calls that did not run
+// stay too, as in Claude Code 2.1.337 (BG-32): a call interrupted while
+// it ran is "no result recorded for 1 call", a call whose permission
+// prompt was denied is "did not run 1 call"; the group then shows that
+// call's hint, `⎿  Interrupted · …` when the turn stopped there, and
+// `⎿  Not run · rejected` for calls rejected with a comment:
+//
+//	  Read 1 file, did not run 1 other call (ctrl+o to expand)
+//	  ⎿  $ touch notes.txt
+//	  ⎿  Interrupted · What should the agent do instead?
+//
+// Calls waiting for approval and expired calls are never grouped.
 
 // groupKind classifies a member for the group label.
 type groupKind uint8
@@ -277,8 +287,13 @@ func (m *Model) memberKind(b *block) groupKind {
 				return gkNone
 			}
 			switch inspectTool(m.s, it).phase {
-			case phaseOK, phaseError, phaseRunning, phasePending:
+			case phaseOK, phaseError, phaseRunning, phasePending, phaseInterrupted:
 				return k
+			case phaseDenied:
+				// A tool with its own rejected rows keeps its row.
+				if r, ok := toolRenderer(name); !ok || r.Denied == nil {
+					return k
+				}
 			}
 		}
 	}
@@ -330,6 +345,16 @@ type groupState struct {
 	shell    *toolView     // that call, when it is a running shell command
 	startAt  time.Time     // start of the newest live member (blink phase)
 	runAt    time.Time     // server start of the newest started call (elapsed)
+
+	// Calls that did not run (Claude Code's "no result recorded for" and
+	// "did not run" parts); they are not counted under their kind.
+	calls       int      // tool calls in the group
+	noResult    int      // interrupted while they ran
+	didNotRun   int      // permission prompt denied
+	rejected    int      // of didNotRun: rejected with a comment, the turn went on
+	interrupted bool     // the turn stopped at a call of the group
+	sendNow     bool     // ... cut by send now (no question on the row)
+	unrunHint   []string // hint lines of the first call that did not run
 }
 
 // reads is the "read N files" count: distinct paths, or the number of
@@ -365,6 +390,24 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			}
 			v := inspectTool(m.s, it)
 			k := toolGroupKind(v.name, v.args)
+			g.calls++
+			if v.phase == phaseInterrupted || v.phase == phaseDenied {
+				switch {
+				case v.phase == phaseInterrupted:
+					g.noResult++
+					g.interrupted, g.sendNow = true, v.sendNow
+				case v.stopTurn:
+					g.didNotRun++
+					g.interrupted = true
+				default:
+					g.didNotRun++
+					g.rejected++
+				}
+				if g.unrunHint == nil {
+					g.unrunHint = toolHint(v, it, m.o.Glyphs)
+				}
+				continue
+			}
 			g.counts[k]++
 			if v.name == "read_file" {
 				if p := toolArg(it); p != "" && !slices.Contains(g.paths, p) {
@@ -517,6 +560,21 @@ func (g groupState) parts() []groupPart {
 	if n := g.counts[gkShell]; n > 0 {
 		ps = append(ps, groupPart{verb: verb("running", "ran"), count: n, noun: noun(n, "shell command", "shell commands")})
 	}
+	// Calls without a result, then calls that never ran; "other call"
+	// when a part that counts calls precedes (reasoning does not).
+	for _, u := range []struct {
+		verb string
+		n    int
+	}{{"no result recorded for", g.noResult}, {"did not run", g.didNotRun}} {
+		if u.n == 0 {
+			continue
+		}
+		one, many := "call", "calls"
+		if len(ps) > min(g.counts[gkThought], 1) {
+			one, many = "other call", "other calls"
+		}
+		ps = append(ps, groupPart{verb: u.verb, count: u.n, noun: noun(u.n, one, many)})
+	}
 	// Memory parts close the label (CC "mem-read", "mem-search",
 	// "mem-write"): recalled counts distinct files, a search has no count.
 	if n := len(g.memPaths); n > 0 {
@@ -637,7 +695,7 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 			}
 			lines[i] = l.prefixed(plainSpan("  "))
 		}
-		return fitLines(lines, c.W)
+		return append(fitLines(lines, c.W), fitLines(gs.unrunRows(c), c.W)...)
 	}
 	label := gs.labelSpans(th.Spec(theme.TextStrong))
 	if len(label) == 0 {
@@ -661,6 +719,9 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 		}
 	}
 	out := fitLines(head, c.W)
+	if gs.rejected > 0 {
+		out = append(out, fitLines(rejectedRows(c, gs.rejected, gs.calls == 1), c.W)...)
+	}
 	if len(gs.hint) > 0 {
 		rows := make([]sline, len(gs.hint))
 		for i, h := range gs.hint {
@@ -680,6 +741,28 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 			rows = append(rows, backgroundHintRows(*gs.shell, c)...)
 		}
 		out = append(out, fitLines(resultBlock(rows, c), c.W)...)
+	}
+	return out
+}
+
+// unrunRows are the rows under a finished group's label for its calls
+// that did not run: the first one's hint, the interrupted row when the
+// turn stopped there, and the row of the calls rejected with a comment.
+func (g groupState) unrunRows(c RenderCtx) []sline {
+	var out []sline
+	if len(g.unrunHint) > 0 {
+		sub := c.O.Theme.Spec(theme.Subtle)
+		rows := make([]sline, len(g.unrunHint))
+		for i, h := range g.unrunHint {
+			rows[i] = truncSpans(sline{{text: h, sp: sub}}, c.W-ResultIndent, c.O.Glyphs.Ellipsis)
+		}
+		out = append(out, resultBlock(rows, c)...)
+	}
+	if g.interrupted {
+		out = append(out, interruptedRows(c, g.sendNow)...)
+	}
+	if g.rejected > 0 {
+		out = append(out, rejectedRows(c, g.rejected, g.calls == 1)...)
 	}
 	return out
 }

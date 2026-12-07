@@ -7,7 +7,7 @@
      make: *** [Makefile:8: fail] Error 3
 
 ● Bash(rm scratch.txt)
-  ⎿  Not run · rejected · keep the file
+  ⎿  Not run · rejected
 
 ● GitCommit(add mod())
   ⎿  Waiting for approval…

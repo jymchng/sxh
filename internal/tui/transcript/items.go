@@ -589,7 +589,9 @@ func turnShowedInterrupt(t *state.Turn, s *state.Session) bool {
 		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing || hiddenToolCall(it) {
 			continue
 		}
-		if v := inspectTool(s, it); v.phase == phaseInterrupted {
+		// A call whose denial stopped the turn says so itself (as
+		// interrupted, or with its own rejected rows).
+		if v := inspectTool(s, it); v.phase == phaseInterrupted || v.phase == phaseDenied && v.stopTurn {
 			return true
 		}
 	}

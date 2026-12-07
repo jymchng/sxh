@@ -1,6 +1,7 @@
 \e[38;5;252;48;5;235m❯ run the slow job                                                                                                      \e[m
 
-\e[38;5;211m●\e[m \e[1mBash\e[m(sleep 20 && echo finished)
+  \e[38;5;246mNo result recorded for \e[m\e[1;38;5;246m1\e[m\e[38;5;246m call (ctrl+o to expand)\e[m
+  \e[38;5;246m⎿\e[m  \e[38;5;246m$ sleep 20 && echo finished\e[m
   \e[38;5;246m⎿\e[m  \e[38;5;246mInterrupted · What should the agent do instead?\e[m
 
 \e[38;5;252;48;5;235m❯ try again                                                                                                             \e[m
@@ -16,7 +17,6 @@
   \e[38;5;246mSession resumed after a daemon restart.\e[m
 
 \e[3;38;5;246m∷ Interrupted · What should the agent do instead?\e[m
-
 
 
 

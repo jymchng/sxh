@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /tmp/study/ws
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+▎ Debug mode enabled · logging to /tmp/study/debug.log
+
+❯ /clear
+
+❯ Read the file /tmp/wki-tests.log with the Read tool, then write a 500 word essay about what it contains.
+
+  Read 1 file, did not run 1 other call
+  ⎿  $ python - <<'PY'
+     text = '''The file /tmp/wki-tests.log contains almost no information: it has two lines, the first reading “hello
+     log” and the second empty. Its brevity is itself the most important feature. Rather than documenting a test run,
+     listing checks, or recording a result, this file offers…
+  ⎿  Interrupted · What should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
