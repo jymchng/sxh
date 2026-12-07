@@ -554,3 +554,43 @@ func ensureGitIgnored(workspace, path string) string {
 	}
 	return GitIgnoreAdded
 }
+
+// Member returns the raw value of a top-level member of a settings file
+// (ok is false when the file or the member is missing).
+func Member(path, name string) (raw json.RawMessage, ok bool, err error) {
+	_, data, problem := probe(path)
+	if problem != nil {
+		return nil, false, fmt.Errorf("%w: %s: %v", ErrBrokenFile, path, problem)
+	}
+	doc, err := parseODoc(data)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %s: fix the file, then retry", ErrBrokenFile, path)
+	}
+	raw, ok = doc.vals[name]
+	return raw, ok, nil
+}
+
+// RemoveMember removes a top-level member of a settings file, keeping
+// every other member and their order; the write is atomic. It reports
+// whether the member was there. A running daemon notices the change as
+// it does any edit of the file.
+func RemoveMember(path, name string) (removed bool, err error) {
+	_, data, problem := probe(path)
+	if problem != nil {
+		return false, fmt.Errorf("%w: %s: %v", ErrBrokenFile, path, problem)
+	}
+	doc, err := parseODoc(data)
+	if err != nil {
+		return false, fmt.Errorf("%w: %s: fix the file, then retry", ErrBrokenFile, path)
+	}
+	if _, ok := doc.vals[name]; !ok {
+		return false, nil
+	}
+	doc.del(name)
+	var out bytes.Buffer
+	if err := json.Indent(&out, doc.marshal(), "", "  "); err != nil {
+		return false, fmt.Errorf("settings: encode %s: %w", path, err)
+	}
+	out.WriteByte('\n')
+	return true, writeAtomic(path, "", out.Bytes(), ScopeUser)
+}

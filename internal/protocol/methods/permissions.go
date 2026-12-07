@@ -10,6 +10,9 @@ const (
 	// PermissionBlockedRetry approves calls the auto mode classifier
 	// blocked for a retry (no rule is added).
 	PermissionBlockedRetry = "permission.blocked.retry"
+	// PermissionAutoModeCritique asks a model for feedback on the custom
+	// auto mode rules (`sxh auto-mode critique`).
+	PermissionAutoModeCritique = "permission.auto_mode.critique"
 )
 
 // Workspace trust methods (BE-A). See docs/protocol/permissions.md.

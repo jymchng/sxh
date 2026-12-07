@@ -30,6 +30,10 @@ const (
 	// permission.rules.list {auto_mode} and permission.blocked source
 	// "classifier" (docs/protocol/permissions.md, Auto mode).
 	FeatureAutoMode = "auto_mode"
+	// FeatureAutoModeRules: permission.rules.list {auto_mode.sections}
+	// (the classifier's lists as configured, for the Auto mode tab of
+	// /permissions) and permission.auto_mode.critique.
+	FeatureAutoModeRules = "auto_mode_rules"
 	// FeatureToolPathsOutside: the file tools take any path; one outside
 	// the working directories is decided by the permission policy
 	// (verdict source "working_dirs") instead of refused.
@@ -52,7 +56,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -210,6 +214,19 @@ func permissionRoutes(s *Server) []RouteSpec {
 				out = append(out, m)
 			}
 			return map[string]any{"blocked": out}, nil
+		}},
+		{Method: methods.PermissionAutoModeCritique, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Model string `json:"model"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			res, err := app.AutoModeCritique(ctx, p.Model)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"custom": res.Custom, "text": res.Text, "model": res.Model}, nil
 		}},
 		{Method: methods.PermissionBlockedRetry, Role: apr, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

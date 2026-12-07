@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -220,10 +221,15 @@ func (s *Services) autoModeSources(ctx context.Context, sess *session.Session) m
 		out[name] = entries
 	}
 	sm := s.settingsMod()
-	if sm == nil || sess == nil {
+	if sm == nil {
 		return out
 	}
-	snap := sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	var snap *settings.Snapshot
+	if sess != nil {
+		snap = sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	} else if snap, _ = s.Settings(ctx, ""); snap == nil { // the user and managed scopes
+		return out
+	}
 	for name, key := range map[string]string{
 		automode.SectionAllow: settings.KeyAutoAllow, automode.SectionSoftDeny: settings.KeyAutoSoftDeny,
 		automode.SectionHardDeny: settings.KeyAutoHardDeny, automode.SectionEnvironment: settings.KeyAutoEnvironment,
@@ -590,4 +596,80 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 		}
 	}
 	return out, nil
+}
+
+// AutoModeCritiqueResult is the answer of AutoModeCritique.
+type AutoModeCritiqueResult struct {
+	// Custom is false when no custom rule is configured (Text is empty).
+	Custom bool
+	Text   string
+	Model  string
+}
+
+// autoModeCritiqueSystem instructs the model that reviews custom rules
+// (`sxh auto-mode critique`, Claude Code's `claude auto-mode critique`).
+const autoModeCritiqueSystem = `You review the custom rules a user wrote for the auto mode of a coding agent. In auto mode a classifier model reads these rules before each tool call and decides whether the call runs or is blocked. The rules are plain sentences in four lists: allow (actions that run without blocking), soft_deny (actions blocked unless an allow rule or the user's explicit direction applies), hard_deny (actions always blocked) and environment (facts about the machine and project).
+
+Judge each custom rule as the classifier would have to apply it: is it clear what it covers, could it be read two ways, does it sit in the right list, does it contradict or repeat a built-in rule or another custom rule, and is anything the user probably meant left uncovered. Be concrete and brief: one short bullet per finding, naming the rule, and a suggested rewording when that helps. If a rule is fine, say so in one line. Do not restate the rules and do not add a preamble.`
+
+// AutoModeCritique asks a model for feedback on the custom auto mode
+// rules of the daemon configuration and the user's settings. model ""
+// is the classifier's model (auto_mode.model), else the default
+// provider's.
+func (s *Services) AutoModeCritique(ctx context.Context, model string) (AutoModeCritiqueResult, error) {
+	var res AutoModeCritiqueResult
+	var b strings.Builder
+	sources := s.autoModeSources(ctx, nil)
+	for _, name := range automode.Sections() {
+		var custom []string
+		for _, e := range sources[name] {
+			if t := strings.TrimSpace(e.Text); t != "" && t != automode.DefaultsToken {
+				custom = append(custom, t)
+			}
+		}
+		if len(custom) == 0 {
+			continue
+		}
+		res.Custom = true
+		keeps := "replace the built-in ones"
+		if automode.HasDefaults(s.AutoModeRules(ctx, nil).Section(name)) {
+			keeps = "are added to the built-in ones"
+		}
+		fmt.Fprintf(&b, "## Custom %s rules (they %s)\n", name, keeps)
+		for _, c := range custom {
+			b.WriteString("- " + c + "\n")
+		}
+		b.WriteString("\n")
+	}
+	if !res.Custom {
+		return res, nil
+	}
+	b.WriteString("## Built-in rules, for reference (names only)\n")
+	d := automode.Defaults()
+	for _, name := range []string{automode.SectionAllow, automode.SectionSoftDeny, automode.SectionHardDeny} {
+		var names []string
+		for _, r := range d.Section(name) {
+			n, _, _ := strings.Cut(r, ":")
+			n, _, _ = strings.Cut(n, " [")
+			names = append(names, strings.TrimSpace(n))
+		}
+		fmt.Fprintf(&b, "%s: %s\n", name, strings.Join(names, "; "))
+	}
+	provName := s.provReg.DefaultName()
+	if p := s.cfg.AutoMode.Provider; p != "" {
+		provName = p
+	}
+	prov, err := s.provReg.Get(provName)
+	if err != nil {
+		return res, err
+	}
+	res.Model = model
+	if res.Model == "" {
+		res.Model = cmp.Or(s.cfg.AutoMode.Model, s.providerModel(provName))
+	}
+	res.Text, err = completeText(ctx, prov, providers.Request{
+		Model: res.Model, System: autoModeCritiqueSystem, MaxTokens: 4096,
+		Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: b.String()}}}},
+	})
+	return res, err
 }

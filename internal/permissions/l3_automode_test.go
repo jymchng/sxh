@@ -520,3 +520,43 @@ func TestL3AutoModeSections(t *testing.T) {
 		t.Fatalf("soft_deny after unset = %+v", s)
 	}
 }
+
+// PERM-31: permission.auto_mode.critique reviews the custom rules with a
+// model, and says so when there are none.
+func TestL3AutoModeCritique(t *testing.T) {
+	ctx := context.Background()
+	var out struct {
+		Custom bool   `json:"custom"`
+		Text   string `json:"text"`
+		Model  string `json:"model"`
+	}
+	t.Run("no custom rules", func(t *testing.T) {
+		d := daemontest.Start(t, daemontest.Options{})
+		if err := d.Client(t).Do(ctx, "permission.auto_mode.critique", map[string]any{}, &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Custom || out.Text != "" || len(d.Fake().Requests()) != 0 {
+			t.Fatalf("critique without rules = %+v (%d requests)", out, len(d.Fake().Requests()))
+		}
+	})
+	t.Run("custom rules", func(t *testing.T) {
+		d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+			c.AutoMode.SoftDeny = []string{"$defaults", "Never touch files under /srv/prod"}
+		}})
+		d.Fake().SetSteps(text("- **Never touch**: say which operations."))
+		if err := d.Client(t).Do(ctx, "permission.auto_mode.critique", map[string]any{"model": "review-model"}, &out); err != nil {
+			t.Fatal(err)
+		}
+		if !out.Custom || out.Text != "- **Never touch**: say which operations." || out.Model != "review-model" {
+			t.Fatalf("critique = %+v", out)
+		}
+		reqs := d.Fake().Requests()
+		if len(reqs) != 1 || reqs[0].Model != "review-model" || !strings.Contains(reqs[0].System, "custom rules") {
+			t.Fatalf("requests = %+v", reqs)
+		}
+		if u := userText(reqs[0]); !strings.Contains(u, "## Custom soft_deny rules (they are added to the built-in ones)\n- Never touch files under /srv/prod\n") ||
+			!strings.Contains(u, "Git Destructive") || strings.Contains(u, "$defaults") {
+			t.Fatalf("the model was asked:\n%s", u)
+		}
+	})
+}
