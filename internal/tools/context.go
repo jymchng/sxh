@@ -142,6 +142,22 @@ func ResourceOf(def Definition, input json.RawMessage) string {
 	return ""
 }
 
+// IsPathResource reports whether a ResourceKey names a file path: its
+// fields are file_path, notebook_path or path (the older spelling).
+func IsPathResource(key string) bool {
+	if key == "" {
+		return true
+	}
+	for _, k := range strings.Split(key, "|") {
+		switch k {
+		case "file_path", "notebook_path", "path":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // Summarize renders a one-line human description of a tool call: the
 // tool's own Summary when it implements Summarizer, else the resource
 // value (for Bash the command), else the compact input JSON.

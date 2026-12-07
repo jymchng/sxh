@@ -75,6 +75,59 @@ type monitorRT struct {
 	logPath   string
 	after     time.Duration
 	sawStdout bool
+
+	// Claude Code's rate limit of monitor events (a token bucket of
+	// rateCapacity events, one more every rateRefill): a batch without a
+	// token is held back and counted; the next delivered batch is
+	// preceded by a notice with the held lines, and a monitor held back
+	// for more than suppressKill is stopped.
+	tokens        int
+	refilledAt    time.Time
+	lastBatch     time.Time
+	held          []string
+	heldN         int
+	suppressSince time.Time
+}
+
+// Claude Code 2.1.337's monitor rate limit (pct, mct, qhc in the bundle).
+const (
+	rateCapacity = 10
+	rateRefill   = 2 * time.Second
+	suppressKill = 30 * time.Second
+)
+
+// takeToken refills the bucket and takes one token; false when empty.
+// Called with rt.mu held.
+func (rt *monitorRT) takeToken(now time.Time) bool {
+	rt.refill(now)
+	if rt.tokens > 0 {
+		rt.tokens--
+		return true
+	}
+	return false
+}
+
+func (rt *monitorRT) refill(now time.Time) {
+	if rt.refilledAt.IsZero() {
+		rt.tokens, rt.refilledAt = rateCapacity, now
+		return
+	}
+	if n := int(now.Sub(rt.refilledAt) / rateRefill); n > 0 {
+		rt.tokens = min(rateCapacity, rt.tokens+n)
+		rt.refilledAt = rt.refilledAt.Add(time.Duration(n) * rateRefill)
+	}
+}
+
+// SuppressedText is Claude Code's notice before the lines of monitor
+// events that were held back by the rate limit.
+func SuppressedText(n int) string {
+	return fmt.Sprintf("[%d events suppressed \u2014 output rate too high. Consider using TaskStop to restart this monitor with a more selective filter.]", n)
+}
+
+// TooMuchOutputText is Claude Code's notice of a monitor stopped by the
+// rate limit.
+func TooMuchOutputText(n int, over time.Duration) string {
+	return fmt.Sprintf("[Monitor stopped \u2014 too much output (%d events suppressed over %ds). Restart with a more selective source.]", n, int((over+500*time.Millisecond)/time.Second))
 }
 
 // StartMonitor creates a monitor (durable monitor.started). Each batch
@@ -328,10 +381,48 @@ func (rt *monitorRT) flush() {
 	}
 	lines, dropped := rt.pending, rt.dropped
 	rt.pending, rt.dropped = nil, 0
+	now := time.Now()
+	rt.refill(now)
+	if now.Sub(rt.lastBatch) > 3*rateRefill || rt.tokens == rateCapacity {
+		rt.suppressSince = time.Time{}
+	}
+	rt.lastBatch = now
+	if !rt.takeToken(now) {
+		// Held back: counted, its lines kept for the next notice.
+		rt.held = append(rt.held, lines...)
+		if over := len(rt.held) - rt.m.cfg.MonitorMaxLines; over > 0 {
+			rt.held = rt.held[over:]
+		}
+		rt.heldN++
+		if rt.suppressSince.IsZero() {
+			rt.suppressSince = now
+		} else if since := now.Sub(rt.suppressSince); since > suppressKill {
+			n := rt.heldN
+			rt.held, rt.heldN = nil, 0
+			rt.rec.FiredCount++
+			rec := rt.rec
+			rt.mu.Unlock()
+			rt.deliver(rec, []string{TooMuchOutputText(n, since)}, 0, nil)
+			go rt.end(ReasonStopped, "too much output", nil)
+			return
+		}
+		rt.mu.Unlock()
+		return
+	}
+	var notice []string
+	if rt.heldN > 0 {
+		notice = append([]string{SuppressedText(rt.heldN)}, rt.held...)
+		rt.held, rt.heldN = nil, 0
+		rt.rec.FiredCount++
+	}
+	noticeRec := rt.rec
 	rt.rec.FiredCount++
 	rec := rt.rec
 	rt.mu.Unlock()
 
+	if notice != nil {
+		rt.deliver(noticeRec, notice, 0, nil)
+	}
 	rt.deliver(rec, lines, dropped, nil)
 }
 

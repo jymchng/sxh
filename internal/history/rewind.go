@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tools/toolnames"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -261,14 +263,14 @@ func (m *Module) notRestorable(items []*sqlite.HistoryItem) []NotRestorable {
 		if json.Unmarshal(it.Content, &c) != nil {
 			continue
 		}
-		d, known := defs[c.Name]
+		d, known := defs[toolnames.Current(c.Name)]
 		reason := ""
 		switch {
 		case !known:
 			reason = "unknown tool effects"
 		case hasEffect(d.Effects, tools.EffectShell):
 			reason = "shell side effects are not tracked"
-		case hasEffect(d.Effects, tools.EffectWrite) && d.ResourceKey != "" && d.ResourceKey != "path":
+		case hasEffect(d.Effects, tools.EffectWrite) && !tools.IsPathResource(d.ResourceKey):
 			reason = "not a file write"
 		default:
 			continue
@@ -283,7 +285,8 @@ func argSummary(d tools.Definition, args json.RawMessage) string {
 	if json.Unmarshal(args, &fields) != nil {
 		return ""
 	}
-	for _, k := range []string{d.ResourceKey, "command", "path", "name", "message"} {
+	keys := append(strings.Split(d.ResourceKey, "|"), "command", "file_path", "path", "name", "message")
+	for _, k := range keys {
 		if k == "" {
 			continue
 		}

@@ -17,27 +17,36 @@ type writeFile struct{ ws *workspace.Workspace }
 
 func (t *writeFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "Write",
-		Description: "Create or overwrite a file. path is relative to the workspace root or absolute. " +
-			"To overwrite an existing file, read it with Read first in this conversation: Write refuses a file that you have not read, or that changed on disk since you read it. A new file needs no read. Prefer Edit to change part of an existing file. " +
-			"Writing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
-		InputSchema: schema(`{"path":{"type":"string","description":"The file to write: relative to the workspace root, or absolute."},"content":{"type":"string","description":"The content to write to the file"}}`),
+		Name:        "Write",
+		Description: ClaudeCodeDescription("Write"),
+		InputSchema: ClaudeCodeSchema("Write"),
 		Effects:     []tools.Effect{tools.EffectWrite},
-		ResourceKey: "path",
+		ResourceKey: "file_path|path",
 	}
 }
 
 type writeArgs struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
+	FilePath string `json:"file_path"`
+	Path     string `json:"path"` // sxh 0.1.33's name of file_path
+	Content  string `json:"content"`
+}
+
+// decodeWrite decodes Write's input (file_path, or the older path).
+func decodeWrite(input json.RawMessage) (writeArgs, error) {
+	var a writeArgs
+	err := arg(input, &a)
+	if a.FilePath != "" {
+		a.Path = a.FilePath
+	}
+	return a, err
 }
 
 // Validate implements tools.Validator: Claude Code's Write refuses, before
 // asking for permission, to overwrite a file the session has not read or
 // that changed since.
 func (t *writeFile) Validate(ctx context.Context, input json.RawMessage) string {
-	var a writeArgs
-	if arg(input, &a) != nil || a.Path == "" {
+	a, err := decodeWrite(input)
+	if err != nil || a.Path == "" {
 		return "" // Execute reports bad input
 	}
 	return t.refusal(ctx, t.ws.Locate(a.Path), a.Path)
@@ -76,8 +85,8 @@ func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown s
 }
 
 func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a writeArgs
-	if err := arg(input, &a); err != nil {
+	a, err := decodeWrite(input)
+	if err != nil {
 		return tools.Result{}, err
 	}
 	if a.Path == "" {
@@ -110,14 +119,11 @@ type editFile struct{ ws *workspace.Workspace }
 
 func (t *editFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "Edit",
-		Description: "Replace an exact substring in a file. path is relative to the workspace root or absolute. " +
-			"Read the file with Read first in this conversation: Edit refuses a file that you have not read. " +
-			"old_string must match the file exactly (indentation included) and be unique in it unless replace_all is true; otherwise the edit fails. An empty old_string creates a file that does not exist yet. " +
-			"Editing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
-		InputSchema: schema(`{"path":{"type":"string","description":"The file to edit: relative to the workspace root, or absolute."},"old_string":{"type":"string","description":"The text to replace"},"new_string":{"type":"string","description":"The text to replace it with (must be different from old_string)"},"replace_all":{"type":"boolean","description":"Replace all occurrences of old_string (default false)"}}`),
+		Name:        "Edit",
+		Description: ClaudeCodeDescription("Edit"),
+		InputSchema: ClaudeCodeSchema("Edit"),
 		Effects:     []tools.Effect{tools.EffectWrite},
-		ResourceKey: "path",
+		ResourceKey: "file_path|path",
 	}
 }
 
@@ -132,10 +138,21 @@ const (
 )
 
 type editArgs struct {
-	Path       string `json:"path"`
+	FilePath   string `json:"file_path"`
+	Path       string `json:"path"` // sxh 0.1.33's name of file_path
 	OldString  string `json:"old_string"`
 	NewString  string `json:"new_string"`
 	ReplaceAll bool   `json:"replace_all"`
+}
+
+// decodeEdit decodes Edit's input (file_path, or the older path).
+func decodeEdit(input json.RawMessage) (editArgs, error) {
+	var a editArgs
+	err := arg(input, &a)
+	if a.FilePath != "" {
+		a.Path = a.FilePath
+	}
+	return a, err
 }
 
 // editPlan is a checked Edit call.
@@ -149,8 +166,8 @@ type editPlan struct {
 // Validate implements tools.Validator: Claude Code's Edit checks its input
 // and the read state before asking for permission.
 func (t *editFile) Validate(ctx context.Context, input json.RawMessage) string {
-	var a editArgs
-	if arg(input, &a) != nil || a.Path == "" {
+	a, err := decodeEdit(input)
+	if err != nil || a.Path == "" {
 		return ""
 	}
 	_, msg := t.plan(ctx, t.ws.Locate(a.Path), a)
@@ -221,8 +238,8 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 }
 
 func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a editArgs
-	if err := arg(input, &a); err != nil {
+	a, err := decodeEdit(input)
+	if err != nil {
 		return tools.Result{}, err
 	}
 	if a.Path == "" {
@@ -282,7 +299,8 @@ func reach(ctx context.Context, ws *workspace.Workspace, p string) (workspace.Lo
 }
 
 // pathScope builds a file tool's scope from the input field key ("" in
-// the input means the workspace root).
+// the input means the workspace root); key may list alternatives
+// separated by "|" (file_path|path), the first non-empty wins.
 func pathScope(ws *workspace.Workspace, input json.RawMessage, key string, write bool) tools.Scope {
 	sc := tools.Scope{WorkingDirs: ws.WorkingDirs()}
 	var m map[string]json.RawMessage
@@ -290,8 +308,13 @@ func pathScope(ws *workspace.Workspace, input json.RawMessage, key string, write
 		return sc
 	}
 	var given string
-	if raw, ok := m[key]; ok {
-		_ = json.Unmarshal(raw, &given)
+	for _, k := range strings.Split(key, "|") {
+		if raw, ok := m[k]; ok {
+			_ = json.Unmarshal(raw, &given)
+			if given != "" {
+				break
+			}
+		}
 	}
 	loc := ws.Locate(given)
 	sc.Path = &tools.PathInfo{Given: given, Abs: loc.Abs, Real: loc.Real, Write: write, Outside: !loc.Inside}
@@ -300,11 +323,11 @@ func pathScope(ws *workspace.Workspace, input json.RawMessage, key string, write
 
 // PathScope implements tools.PathScoper for the file tools.
 func (t *writeFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
-	return pathScope(t.ws, in, "path", true)
+	return pathScope(t.ws, in, "file_path|path", true)
 }
 
 func (t *editFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
-	return pathScope(t.ws, in, "path", true)
+	return pathScope(t.ws, in, "file_path|path", true)
 }
 
 func (t *searchText) PathScope(_ context.Context, in json.RawMessage) tools.Scope {

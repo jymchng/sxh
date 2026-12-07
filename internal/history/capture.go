@@ -27,18 +27,10 @@ func snapshotPath(def tools.Definition, input json.RawMessage, root string) stri
 	if !hasEffect(def.Effects, tools.EffectWrite) {
 		return ""
 	}
-	key := def.ResourceKey
-	if key == "" {
-		key = "path"
-	}
-	if key != "path" {
+	if !tools.IsPathResource(def.ResourceKey) {
 		return ""
 	}
-	var fields map[string]any
-	if json.Unmarshal(input, &fields) != nil {
-		return ""
-	}
-	p, _ := fields[key].(string)
+	p := tools.ResourceOf(def, input)
 	if strings.TrimSpace(p) == "" {
 		return ""
 	}

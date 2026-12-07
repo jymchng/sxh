@@ -26,21 +26,11 @@ func NewNotebookEdit(ws *workspace.Workspace) tools.Tool { return &notebookEdit{
 
 func (t *notebookEdit) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "NotebookEdit",
-		Description: "Replaces, inserts, or deletes a single cell in a Jupyter notebook (.ipynb file).\n\n" +
-			"Usage:\n" +
-			"- You must use the Read tool on the notebook in this conversation before editing — this tool will fail otherwise.\n" +
-			"- `path` is relative to the workspace root or absolute.\n" +
-			"- `cell_id` is the `id` attribute shown in the Read tool's `<cell id=\"...\">` output. It is required for `replace` and `delete`.\n" +
-			"- `edit_mode` defaults to `replace`. Use `insert` to add a new cell after the cell with the given `cell_id` (or at the beginning of the notebook if `cell_id` is omitted) — `cell_type` is required when inserting. Use `delete` to remove the cell.\n" +
-			"- Editing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
-		InputSchema: schema(`{"path":{"type":"string","description":"The Jupyter notebook file to edit: relative to the workspace root, or absolute."},` +
-			`"cell_id":{"type":"string","description":"The ID of the cell to edit. When inserting a new cell, the new cell will be inserted after the cell with this ID, or at the beginning if not specified."},` +
-			`"new_source":{"type":"string","description":"The new source for the cell"},` +
-			`"cell_type":{"type":"string","enum":["code","markdown"],"description":"The type of the cell (code or markdown). If not specified, it defaults to the current cell type. If using edit_mode=insert, this is required."},` +
-			`"edit_mode":{"type":"string","enum":["replace","insert","delete"],"description":"The type of edit to make (replace, insert, delete). Defaults to replace."}}`),
+		Name:        "NotebookEdit",
+		Description: ClaudeCodeDescription("NotebookEdit"),
+		InputSchema: ClaudeCodeSchema("NotebookEdit"),
 		Effects:     []tools.Effect{tools.EffectWrite},
-		ResourceKey: "path",
+		ResourceKey: "notebook_path|path",
 	}
 }
 
@@ -77,7 +67,7 @@ func parseNotebookArgs(input json.RawMessage) (notebookArgs, error) {
 
 // PathScope implements tools.PathScoper.
 func (t *notebookEdit) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
-	return pathScope(t.ws, in, "path", true)
+	return pathScope(t.ws, in, "notebook_path|path", true)
 }
 
 // Validate implements tools.Validator: Claude Code's NotebookEdit checks

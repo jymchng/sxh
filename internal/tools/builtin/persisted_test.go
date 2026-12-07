@@ -1,7 +1,6 @@
 package builtin
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -43,16 +42,11 @@ func TestPersistedOutput(t *testing.T) {
 	}
 }
 
-// The Claude Code call aliases added by the tool audit map their input
-// (TOOL-38..40).
-func TestScheduleWakeupAliasInput(t *testing.T) {
-	got := scheduleWakeupInput(json.RawMessage(`{"delaySeconds":120,"prompt":"p","reason":"r","noop":false}`))
-	if string(got) != `{"delay_seconds":120,"prompt":"p"}` {
-		t.Fatalf("%s", got)
-	}
-	for _, name := range []string{"Bash", "TodoWrite", "AskUserQuestion", "EnterPlanMode", "Agent", "Task", "SendMessage", "Skill", "Monitor", "CronCreate", "ScheduleWakeup"} {
-		if _, ok := claudeCodeAliases[name]; !ok {
-			t.Errorf("no alias %s", name)
+// The call aliases are Claude Code's legacy names of its tools.
+func TestClaudeCodeLegacyAliases(t *testing.T) {
+	for name, target := range map[string]string{"Task": "Agent", "KillShell": "TaskStop", "KillBash": "TaskStop", "ListPeers": "ListAgents"} {
+		if a, ok := claudeCodeAliases[name]; !ok || a.Target != target {
+			t.Errorf("alias %s = %+v, want %s", name, a, target)
 		}
 	}
 }

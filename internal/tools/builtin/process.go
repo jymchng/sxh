@@ -306,13 +306,9 @@ type processStop struct{ procTool }
 
 func (t *processStop) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "TaskStop",
-		Description: "\n- Stops a running background task by its ID\n- Takes a task_id parameter identifying the task to stop: a background command (process id) or a monitor (monitor id)\n" +
-			"- A process gets SIGTERM to its process group, then SIGKILL after a grace period; monitors watching it end\n- Returns a success or failure status\n" +
-			"- Use this tool when you need to terminate a long-running task\n",
-		InputSchema: schema(`{"task_id":{"type":"string","description":"The ID of the background task to stop: a process id or a monitor id."},` +
-			`"shell_id":{"type":"string","description":"Deprecated: use task_id instead"},` +
-			`"process_id":{"type":"string","description":"Deprecated: use task_id instead"}}`),
+		Name:        "TaskStop",
+		Description: ClaudeCodeDescription("TaskStop"),
+		InputSchema: ClaudeCodeSchema("TaskStop"),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "task_id|shell_id|process_id",
 	}
@@ -400,21 +396,11 @@ func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result,
 
 type monitorTool struct{ procTool }
 
-// monitorDescription is Claude Code 2.1.337's Monitor description with
-// sxh tool names and the sxh facts where the mechanics differ (batching,
-// no automatic stop for a noisy source), then the sxh extras
-// (docs/cc-parity/background-wakeup.md §3.3).
-//
-//go:embed monitor_description.txt
-var monitorDescription string
-
 func (t *monitorTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "Monitor",
-		Description: strings.TrimRight(monitorDescription, "\n"),
-		InputSchema: schema(`{"description":{"type":"string","description":"Short human-readable description of what you are monitoring (shown in notifications)."},"command":{"type":"string","description":"Shell command or script. Each stdout line is an event; exit ends the watch."},"process_id":{"type":"string","description":"An already running background process of this session to watch instead of a command."},"ws":{"type":"object","description":"WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.","properties":{"url":{"type":"string","description":"ws:// or wss:// URL"},"protocols":{"type":"array","items":{"type":"string"}}},"required":["url"]},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},` +
-			`"timeout_ms":{"type":"number","minimum":1000,"maximum":3600000,"default":300000,"description":"Kill the monitor after this deadline. Default 300000ms. Deadlines above 1800000ms are capped to 1800000ms. You are notified at expiry and can re-arm."},` +
-			`"deadline_seconds":{"type":"integer","minimum":1,"description":"Deprecated: use timeout_ms instead."}}`),
+		Description: ClaudeCodeDescription("Monitor"),
+		InputSchema: ClaudeCodeSchema("Monitor"),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}

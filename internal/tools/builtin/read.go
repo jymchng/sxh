@@ -63,28 +63,11 @@ type readFile struct {
 
 func (t *readFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "Read",
-		Description: "Reads a file from the local filesystem. You can access any file directly by using this tool.\n" +
-			"Assume this tool is able to read all files on the machine. If the User provides a path to a file assume that path is valid. It is okay to read a file that does not exist; an error will be returned.\n" +
-			"- path is relative to the workspace root or absolute; the output file of one of this session's background commands, or a saved command output, can be read by its absolute path\n" +
-			"- By default, it reads up to " + strconv.Itoa(readDefaultLines) + " lines starting from the beginning of the file\n" +
-			"- Results are returned using cat -n format, with line numbers starting at 1\n" +
-			"- When you already know which part of the file you need, only read that part. This can be important for larger files.\n" +
-			"- This tool allows sxh to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as sxh is driven by a multimodal LLM.\n" +
-			"- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), you MUST provide the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). Reading a large PDF without the pages parameter will fail. Maximum 20 pages per request.\n" +
-			"- This tool can read Jupyter notebooks (.ipynb files) and returns all cells with their outputs, combining code, text, and visualizations.\n" +
-			"- This tool can only read files, not directories. To read a directory, use an ls command via the Bash tool.\n" +
-			"- You will regularly be asked to read screenshots. If the User provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n" +
-			"- If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents.\n" +
-			"- Reading outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.\n" +
-			"- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
-		InputSchema: schema(`{"path":{"type":"string","description":"The file to read: relative to the workspace root, or absolute."},` +
-			`"offset":{"type":"integer","minimum":0,"description":"The line number to start reading from. Only provide if the file is too large to read at once"},` +
-			`"limit":{"type":"integer","exclusiveMinimum":0,"description":"The number of lines to read. Only provide if the file is too large to read at once."},` +
-			`"pages":{"type":"string","description":"Page range for PDF files (e.g., \"1-5\", \"3\", \"10-20\"). Only applicable to PDF files. Maximum 20 pages per request."},` +
-			`"allow_large":{"type":"boolean","description":"Set to true to read a text file, or a line range of one, that is over the usual size limits, up to what still fits in your context. Only use this when you genuinely need all of it or the user asked for the whole file; otherwise read it in parts with offset and limit, or search it."}}`),
+		Name:        "Read",
+		Description: ClaudeCodeDescription("Read"),
+		InputSchema: ClaudeCodeSchema("Read"),
 		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "path",
+		ResourceKey: "file_path|path",
 	}
 }
 
@@ -151,9 +134,9 @@ func parseReadArgs(input json.RawMessage) (readArgs, error) {
 		}
 		return 0, false
 	}
-	a.Path, _ = str("path")
+	a.Path, _ = str("file_path")
 	if a.Path == "" {
-		a.Path, _ = str("file_path")
+		a.Path, _ = str("path") // sxh 0.1.33's name of file_path
 	}
 	if n, ok := num("offset"); ok && n > 0 {
 		a.Offset = n
@@ -306,7 +289,7 @@ func underCwd(cwd, abs string) string {
 // PathScope implements tools.PathScoper. A daemon-kept file of the
 // calling session is Internal: readable without asking.
 func (t *readFile) PathScope(ctx context.Context, input json.RawMessage) tools.Scope {
-	sc := pathScope(t.ws, input, "path", false)
+	sc := pathScope(t.ws, input, "file_path|path", false)
 	if p := sc.Path; p != nil && p.Outside && t.isSessionFile(ctx, p.Abs) {
 		p.Outside, p.Internal = false, true
 	}
