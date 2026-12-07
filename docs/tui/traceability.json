@@ -3635,7 +3635,7 @@
   "CONF-127": {
     "impl": "internal/tui/app/cmd_config.go (write targets: user settings, ~/.sxh.json globals, local settings; close summary one line per row)",
     "status": "done",
-    "tests": "internal/tui/app: TestConfigWritesWhereClaudeCodeWrites, TestConfigRecords"
+    "tests": "internal/tui/app: TestConfigWritesWhereClaudeCodeWrites, TestConfigRecords; tests/tui: TestConfigWritesTheUserSettings"
   },
   "CONF-128": {
     "impl": "internal/tui/app/cmd_config.go (setSettings: /config key=value with Claude Code's messages; refusals alone are a system line)",
