@@ -122,7 +122,8 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 		"Auto-scroll=on", "Open agents view by default=off", "← opens agents=on", "Theme=Dark mode", "Local notifications=Disabled",
 		"Output style=default", "Language=Default (English)", "Editor mode=normal", "Question auto-continue timeout=never",
 		"Show last response in external editor=off", "Show PR status footer=on", "Model=gpt-6-luna",
-		"Auto-connect to IDE (external terminal)=off", "Dialog expiry=default", "Messaging=default",
+		"Auto-connect to IDE (external terminal)=off", "Dialog expiry=default", "Messages from your other sessions=default",
+		"Delivery notices to and from cloud and Remote Control sessions=on",
 		"Motion=full", "Spinner verbs=whimsical", "Mouse=off", "Terminal title=off", "Footer status=on"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
@@ -144,6 +145,42 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 // the global state file, the local settings; the change shows at once;
 // closing records one line per row, in the order first changed, with
 // the final value.
+// CONF-138: the messaging rows sit behind one "Messaging  2 settings ›"
+// row as Claude Code's; Enter opens them under a "Messaging" heading,
+// Esc goes back, a search shows them in place; the writes go to the
+// user settings (the default value removes the key).
+func TestConfigMessagingGroup(t *testing.T) {
+	f := plainCfg(t)
+	f.command("/config")
+	if strings.Contains(f.screen(), "Messages from your other sessions") {
+		t.Fatal("the group rows show in the list")
+	}
+	f.key("down")
+	for i := 0; i < 60 && !strings.Contains(f.screen(), "❯ Messaging"); i++ {
+		f.key("down")
+	}
+	f.mustContain("❯ Messaging")
+	f.key("enter")
+	f.mustContain("Messages from your other sessions", "Delivery notices", "Esc to go back")
+	if strings.Contains(f.screen(), "Auto-compact") {
+		t.Fatal("the group shows other rows")
+	}
+	f.key("down")
+	f.key("enter")
+	f.mustContain("always", "two sessions can keep waking each other")
+	f.key("down")
+	f.key("enter")
+	if got := settingsJSON(t, f)["remoteMessageReceipts"]; got != "always" {
+		t.Fatalf("remoteMessageReceipts = %v", got)
+	}
+	f.key("esc")
+	f.mustContain("❯ Messaging", "2 settings ›")
+	f.key("esc")
+	f.command("/config")
+	f.typeText("messages from")
+	f.mustContain("Messages from your other sessions")
+}
+
 func TestConfigWritesWhereClaudeCodeWrites(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config")

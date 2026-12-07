@@ -111,6 +111,7 @@ var (
 	QuestionTimeout = U(settings.KeyQuestionTimeout)
 	DialogExpiry    = U(settings.KeyDialogExpiry)
 	CrossSession    = U(settings.KeyCrossSession)
+	RemoteReceipts  = U("remoteMessageReceipts")
 	SyntaxOff       = U(settings.KeySyntaxOff)
 	Timestamps      = U(settings.KeyTimestamps)
 	Model           = U(settings.KeyModel)
