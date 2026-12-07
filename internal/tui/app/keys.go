@@ -41,6 +41,17 @@ func (m *Model) tooSmall() bool { return (layout.Size{W: m.w, H: m.h}).TooSmall(
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	m.toasts.KeyPressed()
+	// A modal screen that is a terminal of its own (the output view of a
+	// shell job in the hub) takes every key before the keymap.
+	if d := m.dlg.Top(); d != nil && d.Modal() && !m.tooSmall() {
+		if r, ok := d.(interface {
+			RawKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
+		}); ok {
+			if handled, cmd := r.RawKey(m.env(), msg); handled {
+				return cmd
+			}
+		}
+	}
 	res := m.keys.Resolve(m.stack(), msg, m.now)
 	if res.Pending {
 		return nil
@@ -204,6 +215,11 @@ func (m *Model) compResult(r composer.Result) tea.Cmd {
 
 func (m *Model) handlePaste(text string) tea.Cmd {
 	if d := m.dlg.Top(); d != nil && d.Modal() {
+		if h := m.hub(); h != nil && d == dialogs.Dialog(h) && h.OutputRunning() {
+			// The output view of a shell job: a paste is the job's input.
+			h.Paste(text)
+			return m.flushJobInput()
+		}
 		if m.typeaheadPaste(d, text) {
 			return nil
 		}

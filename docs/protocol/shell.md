@@ -68,7 +68,10 @@ with no terminal and no stdin, and captures into
 `<data_dir>/shell-snapshots/snapshot-<shell>-<uid>.sh` (mode 0600):
 
 - the shell functions, except completion helpers whose name starts with one
-  underscore;
+  underscore and the hook for a missing command
+  (`command_not_found_handle`, zsh's `command_not_found_handler`): the
+  shell reports a missing command itself
+  (`/bin/bash: line 1: x: command not found`);
 - the aliases;
 - the shell options (`shopt` in bash, `setopt` in zsh);
 - the environment variables the rc files set or changed, `PATH` included.

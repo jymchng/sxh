@@ -33,6 +33,13 @@ const (
 	// GateShellAsync: session.shell {async} returns once the command has
 	// started and session.overview reports the job (HUB-25).
 	GateShellAsync Gate = "shell_async" // feature shell_async
+	// GateShellTerminal: a shell job runs on a terminal that
+	// session.shell_output reads and session.shell_input writes to, and
+	// session.overview marks shell job sessions (HUB-30).
+	GateShellTerminal Gate = "shell_terminal" // feature shell_terminal
+	// GateOverviewIntent: session.overview entries carry the session's
+	// first prompt (intent), the label of an unnamed row (HUB-29).
+	GateOverviewIntent Gate = "overview_intent" // feature overview_intent
 )
 
 func init() {
@@ -58,4 +65,6 @@ func init() {
 	RegisterGate(GateTerminate, []string{"session.terminate"}, "session_terminate")
 	RegisterGate(GateNameSource, nil)
 	RegisterGate(GateShellAsync, nil)
+	RegisterGate(GateShellTerminal, []string{"session.shell_output", "session.shell_input"})
+	RegisterGate(GateOverviewIntent, nil)
 }

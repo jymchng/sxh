@@ -226,6 +226,10 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 			// trust gate (on by default) is off unless a scenario turns
 			// it on.
 			"workspace": map[string]any{"requireTrust": false},
+			// Generated session titles (HUB-31) are a model call of
+			// their own: off, so a scripted provider sees the scenario's
+			// calls only; a scenario about them turns the switch on.
+			"agents": map[string]any{"autoName": false},
 		},
 		"model":     prov.name + "/",
 		"providers": prov.registry,

@@ -109,6 +109,11 @@ type AgentsModule struct {
 	// results caches the final assistant text of completed turns, by
 	// turn id, for session.overview (agents_hub.go turnResult).
 	results map[string]string
+	// prompts caches the input of turns, by turn id (turnPrompt).
+	prompts map[string]string
+	// namer is the state of the generated session names
+	// (agents_namer.go).
+	namer namerState
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
 	// waitNoticed maps a child waiting on its background work to the
@@ -168,6 +173,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.activity = map[string]liveActivity{}
 	m.turnTokens = map[string]int64{}
 	m.results = map[string]string{}
+	m.prompts = map[string]string{}
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.waitNoticed = map[string]string{}
 	m.continuing = map[string]string{}
@@ -1190,6 +1196,7 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	delete(m.activity, env.SessionID)
 	delete(m.turnTokens, p.TurnID)
 	m.mu.Unlock()
+	m.nameAfterTurn(env.SessionID)
 	if m.subagentParent(ctx, env.SessionID) != "" {
 		m.finishRun(ctx, env.SessionID, p.TurnID, false)
 	}

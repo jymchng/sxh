@@ -123,8 +123,8 @@ func TestHubShellJobSpinsWhileOutputChanges(t *testing.T) {
 	}
 	// A hub opened onto a job that has been silent for long: steady.
 	g := New(Options{Motion: anim.MotionFull})
-	g.SetOverview(job("old line", t0.Add(-time.Hour)), "", t0, false)
-	if spinning(g.Entry("j"), t0) {
+	g.SetOverview(job("old line", t0.Add(-time.Hour)), "", t0.Add(time.Minute), false)
+	if spinning(g.Entry("j"), t0.Add(time.Minute)) {
 		t.Fatal("a long-silent job spins when first seen")
 	}
 }

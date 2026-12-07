@@ -38,6 +38,14 @@ type shellJob struct {
 	tail lineTail
 }
 
+// waiting reports a running job that stopped at an unfinished line:
+// Claude Code calls a job blocked when its output does not end with a
+// newline, it has a last line, and nothing came for 2 s.
+func (j *shellJob) waiting(now time.Time) bool {
+	return j.State == ShellJobRunning && j.tail.partial() && j.LastLine != "" &&
+		!j.OutputAt.IsZero() && now.Sub(j.OutputAt) >= agents.ShellWaitAfter
+}
+
 // lineTail keeps the last non-empty line of an output stream: the line
 // being written when it has text, else the last complete one. Escape
 // sequences and control characters are dropped, as a terminal row shows
@@ -86,6 +94,19 @@ func appendCapped(dst, p []byte) []byte {
 		p = p[:room]
 	}
 	return append(dst, p...)
+}
+
+// partial reports an unfinished line: text after the last newline
+// (escape sequences aside; blanks count, as in Claude Code).
+func (t *lineTail) partial() bool {
+	for i := 0; i < len(t.cur); {
+		if t.cur[i] == 0x1b {
+			i += escapeLen(string(t.cur[i:]))
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 // line is the last non-empty line so far.
@@ -252,9 +273,12 @@ func (m *workspaceModule) shellJobs(ctx context.Context) (map[string]agents.Shel
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	now := time.Now().UTC()
 	m.mu.Lock()
 	for id, j := range m.jobs {
-		out[id] = j.ShellFacts
+		f := j.ShellFacts
+		f.Waiting = j.waiting(now)
+		out[id] = f
 	}
 	m.mu.Unlock()
 	return out, nil

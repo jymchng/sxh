@@ -225,6 +225,9 @@ func (m *Model) Exit() ExitInfo {
 	info.SessionID = m.s.ID()
 	info.Name = m.s.Info().Name
 	info.Active = m.s.ActiveTurn() != nil || len(m.s.QueuedTurns()) > 0 || len(m.queue) > 0
+	if hubUI(m).ended == info.SessionID {
+		info.SessionID = "" // ended on the way out of the hub: nothing to resume
+	}
 	b := m.s.Background()
 	info.Shells, info.Monitors = b.RunningShells(), b.ActiveMonitors()
 	for _, a := range m.s.Agents().All() {

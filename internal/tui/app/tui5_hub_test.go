@@ -106,7 +106,7 @@ func TestTUI5HubDispatch(t *testing.T) {
 	f.advance(0)
 	f.typeText("fi")
 	f.key("enter")
-	f.has("a task needs at least 3 characters")
+	f.has("Too short. Describe the task")
 	f.typeText("x the flaky parser test")
 	f.key("enter")
 	cs := f.link.CallsTo("session.create")

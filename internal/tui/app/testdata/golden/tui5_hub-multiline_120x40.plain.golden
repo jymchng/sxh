@@ -1,7 +1,8 @@
 sxh agents · sxh v0.1.0 · sxh-daemon v0.1.0
 new: default model · default effort · /home/dev/src/calc · shared workspace
 1 awaiting input · 1 working · 2 completed · refreshing every 2s
-left calc-mod · enter returns · esc returns
+
+  Your session moved to the background · enter opens it · esc returns to it · ctrl+c twice exits
 
   Needs input
   ✻ refactor parser  approve execute_shell: go test ./parser/...                                       approval ×1   20m
@@ -12,7 +13,6 @@ left calc-mod · enter returns · esc returns
   Completed
   ∙ calc-mod         idle                                                                                            58m
   ∙ flaky test hunt  provider error: rate limited                                                                     1h
-
 
 
 

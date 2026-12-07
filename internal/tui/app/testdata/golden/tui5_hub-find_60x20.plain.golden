@@ -1,13 +1,13 @@
 1 awaiting input · 2 working · 2 completed · refreshing eve…
-left calc-mod · enter returns · esc returns
+
+  Your session moved to the background · enter opens it ·
+  esc returns to it · ctrl+c twice exits
 
   Needs input
 ❯ ✻ refactor parser  approve execute_she…  approval ×1   20m
 
   Working
   · lint pass        Running golangci-lint                9m
-
-
 
 
 
