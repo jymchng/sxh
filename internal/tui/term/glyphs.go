@@ -21,6 +21,7 @@ type GlyphSet struct {
 	Summary     string   // ✻ turn summary
 	Reasoning   string   // ∴
 	Recap       string   // ※
+	Notice      string   // ∷ system notice row (interrupted turn, wake-up)
 	Message     string   // ›
 	AcceptEdits string   // ⏵⏵
 	Pause       string   // ⏸
@@ -58,7 +59,7 @@ var Unicode = &GlyphSet{
 	Name: "unicode", Prompt: "❯", Bullet: "●", Gutter: "⎿", Sep: "·", Ellipsis: "…",
 	Rule: "─", Dashed: "╌", Bar: "│", UpperRule: "▔", Quote: "▎", Close: "✕",
 	Spinner: []string{"·", "✢", "*", "✶", "✻", "✽"},
-	Summary: "✻", Reasoning: "∴", Recap: "※", Message: "›", AcceptEdits: "⏵⏵", Pause: "⏸",
+	Summary: "✻", Reasoning: "∴", Recap: "※", Notice: "∷", Message: "›", AcceptEdits: "⏵⏵", Pause: "⏸",
 	Warning: "⚠", Check: "✔", Cross: "✘", RadioOn: "◉", RadioOff: "◯",
 	TodoPending: "◻", TodoActive: "◼", Box: "☐", Fork: "⑂", Exited: "∙",
 	Used: "⛁", Free: "⛶", Buffer: "⛝", Search: "⌕",
@@ -79,7 +80,7 @@ var ASCIIGlyphs = &GlyphSet{
 	Name: "ascii", ASCII: true, Prompt: ">", Bullet: "*", Gutter: "L", Sep: "-", Ellipsis: "...",
 	Rule: "-", Dashed: "-", Bar: "|", UpperRule: "-", Quote: "|", Close: "x",
 	Spinner: []string{"-", "\\", "|", "/", "-", "\\"},
-	Summary: "*", Reasoning: ":", Recap: "#", Message: ">", AcceptEdits: ">>", Pause: "||",
+	Summary: "*", Reasoning: ":", Recap: "#", Notice: "::", Message: ">", AcceptEdits: ">>", Pause: "||",
 	Warning: "!", Check: "+", Cross: "x", RadioOn: "(*)", RadioOff: "( )",
 	TodoPending: "[ ]", TodoActive: "[~]", Box: "[ ]", Fork: "Y", Exited: ".",
 	Used: "#", Free: ".", Buffer: "x", Search: "/",

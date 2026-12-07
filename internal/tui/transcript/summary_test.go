@@ -22,7 +22,7 @@ func TestClosingRowAfterToolResult(t *testing.T) {
 	f.result("T1", "c1", "permission denied", true)
 	f.finish("T1", state.TurnInterrupted, "")
 	scr := screenText(m, f.s, 80, 12, opts())
-	if !strings.Contains(scr, "⎿  Interrupted · What should the agent do instead?") {
+	if !strings.Contains(scr, "\n∷ Interrupted · What should the agent do instead?") {
 		t.Fatalf("interrupted row missing after a tool result:\n%s", scr)
 	}
 
@@ -35,4 +35,27 @@ func TestClosingRowAfterToolResult(t *testing.T) {
 	if scr := screenText(m2, g.s, 80, 12, opts()); !strings.Contains(scr, "✻ ") || !strings.Contains(scr, "· done ") {
 		t.Fatalf("summary row missing after a tool result:\n%s", scr)
 	}
+}
+
+// The interrupted rows as Claude Code 2.1.337 (BG-32): under the tool
+// call that was running, `⎿  Interrupted · …` all dim; for a turn
+// interrupted with no call in flight, the notice row `∷ Interrupted · …`
+// in dim italics at the left edge.
+func TestInterruptedRowsAsClaudeCode(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "run it")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 60"})
+	f.finish("T1", state.TurnCancelled, "cancelled")
+	f.startTurn("T2", "write a story")
+	f.assistant("T2", "Once upon a")
+	f.finish("T2", state.TurnCancelled, "cancelled")
+	scr := screenText(m, f.s, 80, 16, opts())
+	if !strings.Contains(scr, "● Bash(sleep 60)\n  ⎿  Interrupted · What should the agent do instead?\n") ||
+		!strings.Contains(scr, "Once upon a\n\n∷ Interrupted · What should the agent do instead?") ||
+		strings.Count(scr, "Interrupted") != 2 {
+		t.Fatalf("interrupted rows:\n%s", scr)
+	}
+	// The colours are in the golden screen turn_endings-ansi.
 }

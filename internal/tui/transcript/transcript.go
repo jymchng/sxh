@@ -123,6 +123,9 @@ type ToolRenderer struct {
 	// reviewer's comment, sanitised to one line. nil, or a nil return,
 	// means "Not run · rejected".
 	Denied func(call, result *state.Item, note string, c RenderCtx) []string
+	// Hidden draws nothing for the tool's calls, in the detailed view
+	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
+	Hidden bool
 }
 
 // LookupTool returns a tool's registered renderer (to wrap it).
