@@ -146,7 +146,7 @@ type HookInfo struct {
 	Matcher   string `json:"matcher"`
 	Command   string `json:"command"`
 	TimeoutMS int64  `json:"timeout_ms"`
-	Scope     string `json:"scope"` // user | project | local | managed | plugin
+	Scope     string `json:"scope"` // local | project | user | managed | enterprise | dynamic | plugin
 	Source    string `json:"source"`
 }
 
@@ -230,10 +230,10 @@ type MCPResource struct {
 // MCPServer is one MCP server of a session's workspace.
 type MCPServer struct {
 	Name      string `json:"name"`
-	Scope     string `json:"scope"` // user | project | local | managed | plugin
+	Scope     string `json:"scope"` // local | project | user | managed | enterprise | dynamic | plugin
 	Source    string `json:"source"`
 	Plugin    string `json:"plugin,omitempty"`
-	Transport string `json:"transport"` // stdio | http | sse
+	Transport string `json:"transport"` // stdio | http | sse | ws
 	Summary   string `json:"summary"`
 	// Status: idle, connecting, connected, failed, needs_auth,
 	// pending_approval, denied or disabled.
