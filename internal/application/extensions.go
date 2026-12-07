@@ -142,6 +142,29 @@ func (s *Services) CompactionHooks() CompactionHooks {
 	return nil
 }
 
+// PermissionRequestHooks is implemented by the module that runs
+// PermissionRequest hooks (the "extensions" module). Where no prompt is
+// raised (permissions.denyInsteadOfPrompting) the permission gate asks
+// them before it denies a call.
+type PermissionRequestHooks interface {
+	// RunPermissionRequest runs the hooks of one call; decided reports
+	// whether a hook answered.
+	RunPermissionRequest(ctx context.Context, sessionID, turnID, tool string, input json.RawMessage) (decided, approved bool, reason string)
+}
+
+// PermissionRequestHooks returns the registered PermissionRequest hooks
+// runner (nil when no module provides one).
+func (s *Services) PermissionRequestHooks() PermissionRequestHooks {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	for _, m := range s.ext.modules {
+		if h, ok := m.(PermissionRequestHooks); ok {
+			return h
+		}
+	}
+	return nil
+}
+
 // OutputStyleProvider lists the output-style files that plugins enabled
 // for a session's workspace provide (EXT-12, EXT-13).
 type OutputStyleProvider func(ctx context.Context, sess *session.Session) []outputstyles.PluginFile

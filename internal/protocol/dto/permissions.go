@@ -73,12 +73,16 @@ type Rule struct {
 	// rules are changed with settings.update, not permission.rules.*.
 	// AutoOff: an allow rule that answers for nothing while the session
 	// is in auto mode (it would let arbitrary code past the classifier).
-	AutoOff bool   `json:"auto_off,omitempty"`
-	Rule    string `json:"rule,omitempty"`
-	Scope   string `json:"scope,omitempty"`
-	File    string `json:"file,omitempty"`
-	Match   string `json:"match,omitempty"`
-	Effect  string `json:"effect"` // allow|ask|deny
+	AutoOff bool `json:"auto_off,omitempty"`
+	// NotInEffect: a rule listed but ignored, because managed settings
+	// set allowManagedPermissionRulesOnly (a rule of another settings
+	// file, or an allow rule of a grant or of the daemon configuration).
+	NotInEffect bool   `json:"not_in_effect,omitempty"`
+	Rule        string `json:"rule,omitempty"`
+	Scope       string `json:"scope,omitempty"`
+	File        string `json:"file,omitempty"`
+	Match       string `json:"match,omitempty"`
+	Effect      string `json:"effect"` // allow|ask|deny
 	// ToolEffects restricts a configuration rule to tools declaring one
 	// of these effects (read|write|shell|network|agent).
 	ToolEffects []string `json:"tool_effects,omitempty"`

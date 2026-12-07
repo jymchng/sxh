@@ -229,6 +229,7 @@ func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string
 	if d, _ := snap.String(settings.KeyDisableBypass); d == "disable" {
 		v.DisableBypass = true
 	}
+	permissionSettings(snap, &v)
 	return v
 }
 
@@ -239,7 +240,12 @@ func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, 
 		return defs
 	}
 	var whole []string
-	for _, r := range m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath).Rules {
+	snap := m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath)
+	managedOnly, _ := snap.Bool(KeyManagedRulesOnlyPerm)
+	for _, r := range snap.Rules {
+		if managedOnly && r.Scope != string(settings.ScopeManaged) && r.Scope != string(settings.ScopeFlag) {
+			continue // ignored under allowManagedPermissionRulesOnly
+		}
 		if r.Effect == permissions.Deny && r.ResourcePattern == "" {
 			whole = append(whole, r.ToolPattern)
 		}

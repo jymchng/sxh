@@ -37,7 +37,7 @@ func restrictiveScalar(path string, v any) bool {
 		return ok
 	case "availableModelsMatch":
 		return v == "exact"
-	case "enforceAvailableModels", "permissions.blockReadsOutsideWorkingDirectories", "autoMode.classifyAllShell",
+	case "enforceAvailableModels", "permissions.blockReadsOutsideWorkingDirectories", "permissions.blockWritesOutsideWorkingDirectories", "autoMode.classifyAllShell",
 		"permissions.denyInsteadOfPrompting", "sandbox.enabled":
 		return v == true
 	case "useAutoModeDuringPlan", "enableArtifact", "enableWorkflows":
