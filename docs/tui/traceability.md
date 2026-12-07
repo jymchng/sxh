@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 312 | 32 | 2 | 5 | 1 | 352 |
+| P1 | 313 | 32 | 2 | 5 | 1 | 353 |
 | P2 | 107 | 25 | 7 | 9 | 3 | 151 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 515 | 77 | 26 | 28 | 25 | 671 |
+| all | 516 | 77 | 26 | 28 | 25 | 672 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -777,6 +777,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-135 | P1 | client | `/doctor` reports the settings files' problems as Claude Code's "Invalid settings" lines and names files of o… | done | internal/tui/dialogs/doctor/doctor.go (Settings line, Old files checks, Text); internal/tui/app/cmd_doctor.go; cmd/sxh/config.go (formerFileNotes) | internal/tui/dialogs/doctor: TestSettingsAndOldFilesInTheReport, TestEveryProblemHasAFix; internal/tui/app: TestDoctorReportsProblemsWithFixes, TestGoldenDoctor, TestGoldenDoctorProblems |  |
 | CONF-136 | P1 | client | `/doctor` is Claude Code's checkup: a notice line, then a model turn given the local report; without a turn t… | done | internal/tui/app/cmd_doctor.go (/doctor [focus]: notice line, then a checkup turn with the local report; the pane when no turn can run) | internal/tui/app: TestDoctorIsACheckupTurn, TestDoctorVersionMismatch |  |
 | CONF-137 | P1 | client | A turn that switches to a fallback model (`model.fallback`) shows Claude Code's warning line at that point of… | done | internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line) | internal/tui/app: TestModelFallbackNotice |  |
+| CONF-117 | P1 | daemon | `strictPluginOnlyCustomization` of the managed settings locking MCP leaves out the user, project and local se… | done | internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md | internal/mcp/mcpsettings: TestStrictPluginOnlyCustomization; internal/mcp/mcpcli: TestStrictPluginOnlyCustomization |  |
 
 ## STANCE
 

@@ -279,9 +279,24 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 		mcp.ScopeUser: st.GlobalPath(), mcp.ScopeLocal: st.DescribeFile(mcp.ScopeLocal), mcp.ScopeProject: mcp.ProjectFilePath(workspace),
 		mcp.ScopeEnterprise: st.EnterprisePath(), mcp.ScopeManaged: mcpsettings.ManagedSourceLabel, mcp.ScopeDynamic: "--mcp-config",
 	}}
+	values, haveSettings := m.mcpSettings(ctx, workspace)
+	// strictPluginOnlyCustomization locking MCP (Claude Code's
+	// Hd("mcp")): the user, project and local scopes are left out, and
+	// so are the warnings about them; their errors still show.
+	userScopes := func(diags []mcp.Diagnostic) {
+		if !values.Locked {
+			report(diags)
+			return
+		}
+		for _, d := range diags {
+			if d.Fatal {
+				report([]mcp.Diagnostic{d})
+			}
+		}
+	}
 	var diags []mcp.Diagnostic
 	in.User, diags = st.User()
-	report(diags)
+	userScopes(diags)
 	// Servers given in process (tests, embedders) rank with the plugin
 	// servers. The configuration also carries the user scope of
 	// ~/.sxh.json: those names are already in in.User.
@@ -296,9 +311,8 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 	}
 	if workspace != "" {
 		in.Local, diags = st.Local()
-		report(diags)
+		userScopes(diags)
 	}
-	values, haveSettings := m.mcpSettings(ctx, workspace)
 	report(values.Diagnostics)
 	in.Policy, in.Managed = values.Policy, values.Managed
 	choices := st.Choices()
@@ -310,7 +324,7 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 	// Claude Code's print mode skips the trust dialog.
 	if snap.trusted || sel.nonInteractive {
 		in.Project, diags = st.ProjectScope()
-		report(diags)
+		userScopes(diags)
 		in.Approval = func(name string) string {
 			a := mcp.Pending
 			if haveSettings {
@@ -333,6 +347,9 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 			}
 			return a
 		}
+	}
+	if values.Locked {
+		in.User, in.Local, in.Project = nil, nil, nil
 	}
 	in.Enterprise, diags, in.EnterprisePresent = st.Enterprise()
 	report(diags)

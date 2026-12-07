@@ -3721,5 +3721,10 @@
     "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line)",
     "status": "done",
     "tests": "internal/tui/app: TestModelFallbackNotice"
+  },
+  "CONF-117": {
+    "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpsettings: TestStrictPluginOnlyCustomization; internal/mcp/mcpcli: TestStrictPluginOnlyCustomization"
   }
 }
