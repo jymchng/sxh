@@ -17,10 +17,10 @@ import (
 // DiscoveredModel is one entry of a provider's model listing endpoint.
 // Zero numeric fields mean the endpoint did not report the figure.
 type DiscoveredModel struct {
-	ID            string
-	Display       string
-	ContextWindow int
-	MaxOutput     int
+	ID            string `json:"id"`
+	Display       string `json:"display,omitempty"`
+	ContextWindow int    `json:"context_window,omitempty"`
+	MaxOutput     int    `json:"max_output,omitempty"`
 }
 
 // Discoverer lists models from an OpenAI-compatible `GET /v1/models`
