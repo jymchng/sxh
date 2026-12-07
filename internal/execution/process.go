@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"sync"
 	"syscall"
 	"time"
 )
@@ -101,26 +100,37 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	stdout.limit = opts.MaxOutputBytes
 	stderr.limit = opts.MaxOutputBytes
 	// The output is taken up to the moment the run is stopped: what the
-	// command writes once it got SIGTERM is not part of the result (nor
+	// command wrote before is kept even when it was still in the pipe,
+	// what it writes once it got SIGTERM is not part of the result (nor
 	// of OnOutput), as in Claude Code 2.1.337, whose result is made when
-	// the stop begins.
-	g := &outputGate{}
-	outW := io.Writer(&stdout)
-	errW := io.Writer(&stderr)
-	if opts.OnOutput != nil {
-		outW = io.MultiWriter(&stdout, streamWriter{name: "stdout", fn: opts.OnOutput})
-		errW = io.MultiWriter(&stderr, streamWriter{name: "stderr", fn: opts.OnOutput})
+	// the stop begins (OutputReader).
+	sink := func(buf *limitedBuffer, stream string) func([]byte) {
+		return func(p []byte) {
+			_, _ = buf.Write(p)
+			if opts.OnOutput != nil {
+				opts.OnOutput(stream, p)
+			}
+		}
 	}
-	if opts.MergeOutput {
-		// One writer for both: exec.Cmd gives the child one pipe.
-		w := &gatedWriter{g: g, w: outW}
-		cmd.Stdout, cmd.Stderr = w, w
-	} else {
-		cmd.Stdout, cmd.Stderr = &gatedWriter{g: g, w: outW}, &gatedWriter{g: g, w: errW}
+	var out OutputReader
+	ow, err := out.Pipe(sink(&stdout, "stdout"))
+	if err != nil {
+		return Result{}, fmt.Errorf("execution: output pipe: %w", err)
 	}
+	ew := ow // MergeOutput: one pipe for both
+	if !opts.MergeOutput {
+		if ew, err = out.Pipe(sink(&stderr, "stderr")); err != nil {
+			out.Abort()
+			return Result{}, fmt.Errorf("execution: output pipe: %w", err)
+		}
+	}
+	cmd.Stdout, cmd.Stderr = ow, ew
 	if err := cmd.Start(); err != nil {
+		out.Abort()
 		return Result{}, fmt.Errorf("execution: start %s: %w", name, err)
 	}
+	out.Start()
+	defer out.Close()
 
 	// kill releases the watcher; when the deadline fires the watcher
 	// terminates the whole process group explicitly (never relying on the
@@ -130,13 +140,14 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	go func() {
 		select {
 		case <-cctx.Done():
-			g.stop()
+			out.Stop()
 			TerminateGroup(cmd.Process.Pid, opts.Grace)
 		case <-kill:
 		}
 	}()
 
 	waitErr := cmd.Wait()
+	out.Wait() // the output to its end (descendants holding the pipe included)
 	close(kill)
 
 	res := Result{
@@ -171,35 +182,6 @@ func RunShell(ctx context.Context, script string, opts Options) (Result, error) 
 	return Run(ctx, "/bin/sh", []string{"-c", script}, opts)
 }
 
-// outputGate stops the capture of a run's output when the run is
-// stopped.
-type outputGate struct {
-	mu      sync.Mutex
-	stopped bool
-}
-
-func (g *outputGate) stop() {
-	g.mu.Lock()
-	g.stopped = true
-	g.mu.Unlock()
-}
-
-// gatedWriter writes to w until its gate is stopped, then drops the
-// output (the child is not blocked).
-type gatedWriter struct {
-	g *outputGate
-	w io.Writer
-}
-
-func (w *gatedWriter) Write(p []byte) (int, error) {
-	w.g.mu.Lock()
-	defer w.g.mu.Unlock()
-	if !w.g.stopped {
-		_, _ = w.w.Write(p)
-	}
-	return len(p), nil
-}
-
 // limitedBuffer caps accumulated output; excess bytes are dropped.
 type limitedBuffer struct {
 	buf   bytes.Buffer
@@ -220,16 +202,5 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func (l *limitedBuffer) data() []byte { return l.buf.Bytes() }
-
-// streamWriter forwards child output to Options.OnOutput.
-type streamWriter struct {
-	name string
-	fn   func(stream string, p []byte)
-}
-
-func (w streamWriter) Write(p []byte) (int, error) {
-	w.fn(w.name, p)
-	return len(p), nil
-}
 
 var _ io.Writer = (*limitedBuffer)(nil)

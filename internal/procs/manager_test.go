@@ -1003,3 +1003,31 @@ func TestForegroundMergedOutputAndGracefulTimeout(t *testing.T) {
 		})
 	}
 }
+
+// TOOL-87: the stop cuts the output at its instant without losing what
+// the command wrote before it, even when that is still in a pipe (or,
+// under the shim, in its frames) because the reader is behind.
+func TestForegroundStopKeepsOutputStillInThePipe(t *testing.T) {
+	for _, shim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shim=%v", shim), func(t *testing.T) {
+			var mut func(*Config)
+			if shim {
+				mut = shimOn
+			}
+			h := newHarness(t, mut)
+			var first sync.Once
+			res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+				SessionID: "ses_1", CallID: "call_p", Cwd: h.dir, MergeOutput: true, Timeout: 1500 * time.Millisecond,
+				Command: `i=1; while [ $i -le 3000 ]; do echo line$i; i=$((i+1)); done; echo err-end >&2; sleep 30`,
+				// The first delivery holds the reader past the stop.
+				OnOutput: func(string, []byte) { first.Do(func() { time.Sleep(2500 * time.Millisecond) }) },
+			})
+			if err != nil || !res.TimedOut {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if out := string(res.Stdout); !strings.Contains(out, "line3000\n") || !strings.HasSuffix(out, "err-end\n") {
+				t.Fatalf("output written before the stop lost: %d bytes", len(out))
+			}
+		})
+	}
+}
