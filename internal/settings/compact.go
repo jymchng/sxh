@@ -161,3 +161,94 @@ func ParseAutoCompactWindow(v string) (tokens int64, ok bool) {
 	}
 	return n, true
 }
+
+// Total tokens reminder modes (totalTokensReminder).
+const (
+	ReminderOff             = "off"
+	ReminderInfinite        = "infinite"
+	ReminderFixed           = "fixed"
+	ReminderCountdown       = "countdown"
+	ReminderPaddedCountdown = "padded-countdown"
+)
+
+// DefaultTotalTokensBudget is the starting budget of the padded
+// countdown (totalTokensReminderBudget).
+const DefaultTotalTokensBudget = 15000000
+
+// TokensReminder is the total tokens reminder of a session's calls.
+type TokensReminder struct {
+	// Mode is one of the Reminder* modes.
+	Mode string
+	// Budget is the padded countdown's starting budget.
+	Budget int64
+	// AfterUserTurn: the reminder follows each regular user prompt too,
+	// and the padded countdown starts again from Budget there.
+	AfterUserTurn bool
+}
+
+func validReminderMode(v string) bool {
+	switch v {
+	case ReminderOff, ReminderInfinite, ReminderFixed, ReminderCountdown, ReminderPaddedCountdown:
+		return true
+	}
+	return false
+}
+
+// TotalTokensReminder resolves the reminder of calls to model as Claude
+// Code 2.1.337 does (bundle: Too, Tne, jMn, Eoo): each setting's
+// environment variable (CLAUDE_CODE_TOTAL_TOKENS_REMINDER,
+// _BUDGET, _AFTER_USER_TURN, read through lookup) wins over the setting
+// (totalTokensReminder, totalTokensReminderBudget,
+// totalTokensReminderAfterUserTurn); unset, the mode is padded-countdown
+// for a Claude model (every model of Claude Code's catalog has the
+// total_tokens_reminder capability; the server-side default of the
+// feature is padded-countdown) and off for any other, the budget is
+// 15000000 and the reminder follows user prompts.
+func (s *Snapshot) TotalTokensReminder(lookup func(string) (string, bool), model string) TokensReminder {
+	get := func(name string) (string, bool) {
+		if lookup == nil {
+			return "", false
+		}
+		v, ok := lookup(name)
+		return strings.TrimSpace(v), ok
+	}
+	r := TokensReminder{Mode: ReminderOff, Budget: DefaultTotalTokensBudget, AfterUserTurn: true}
+	if v, _ := get("CLAUDE_CODE_TOTAL_TOKENS_REMINDER"); validReminderMode(v) {
+		r.Mode = v
+	} else if v, _ := s.String(KeyTotalTokensReminder); validReminderMode(v) {
+		r.Mode = v
+	} else if ClaudeModel(model) {
+		r.Mode = ReminderPaddedCountdown
+	}
+	envBudget := false
+	if v, ok := get("CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET"); ok {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			r.Budget, envBudget = n, true
+		}
+	}
+	if e := s.Entry(KeyTotalTokensBudget); !envBudget && e != nil && e.Set {
+		if n, ok := e.Value.(int64); ok && n > 0 {
+			r.Budget = n
+		}
+	}
+	if v, ok := get("CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN"); ok {
+		switch strings.ToLower(v) {
+		case "1", "true", "yes", "on":
+			r.AfterUserTurn = true
+			return r
+		case "0", "false", "no", "off":
+			r.AfterUserTurn = false
+			return r
+		}
+	}
+	if v, set := s.Bool(KeyTotalTokensAfterUser); set {
+		r.AfterUserTurn = v
+	}
+	return r
+}
+
+// ClaudeModel reports whether a model id names a Claude model (a
+// provider prefix, date or [1m] suffix aside).
+func ClaudeModel(model string) bool {
+	return strings.HasPrefix(canonicalModel(model), "claude-")
+}
