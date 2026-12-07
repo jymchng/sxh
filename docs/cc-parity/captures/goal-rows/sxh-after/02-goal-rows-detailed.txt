@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.22 · sxh-daemon v0.1.22
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · fake
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /tmp/TestGoalStatusRows120x40687031422/001
+
+
+❯ /goal the e2e marker file exists
+  ⎿  Goal set: the e2e marker file exists
+
+                                                                                                07:36:37 AM · sxh-fake-1
+● Goal-work-first-marker.
+
+◯ Goal not yet met… continuing
+  Goal: the e2e marker file exists
+  Reason: goal-judge-not-yet
+
+                                                                                                07:36:38 AM · sxh-fake-1
+● Goal-work-second-marker.
+
+✔ Goal achieved (1s · 2 turns · 2k tokens)
+  Goal: the e2e marker file exists
+  Reason: goal-judge-met
+
+✻ Bushwhacked for 1s · done 7:36 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all · v to open in vi · ? for shortcuts

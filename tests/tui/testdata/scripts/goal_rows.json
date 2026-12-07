@@ -1,0 +1,38 @@
+{
+  "rules": [
+    {
+      "name": "goal-judge-met",
+      "match_system": "strict completion checker",
+      "match": "(?s)Goal-work-second-marker",
+      "steps": [
+        {"text": ["{\"met\": true, \"reason\": \"goal-judge-met\"}"], "usage": {"input": 40, "output": 9}}
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "goal-judge-not-yet",
+      "match_system": "strict completion checker",
+      "steps": [
+        {"text": ["{\"met\": false, \"reason\": \"goal-judge-not-yet\"}"], "usage": {"input": 40, "output": 9}}
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "goal-work",
+      "match": "^Work toward this goal",
+      "steps": [
+        {"text": ["Goal-work-first-marker."], "usage": {"input": 800, "output": 150}}
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "goal-continue",
+      "match": "^Continue toward the goal",
+      "steps": [
+        {"text": ["Goal-work-second-marker."], "usage": {"input": 900, "output": 100}}
+      ],
+      "then": "repeat_last"
+    }
+  ],
+  "on_exhausted": "echo"
+}
