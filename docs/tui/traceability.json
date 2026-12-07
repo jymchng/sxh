@@ -3453,12 +3453,12 @@
   "CONF-73": {
     "impl": "internal/settings/parent.go, store.go (Request.Managed); internal/application/profiles.go (ConfigManagedSettings), settings.go, automode.go, configure.go; internal/server/routes_core.go; internal/protocol/dto/dto.go",
     "status": "done",
-    "tests": "internal/settings: TestManagedSettingsParentTier"
+    "tests": "internal/settings: TestManagedSettingsParentTier; internal/usage: TestManagedSettingsSessionKey"
   },
   "CONF-74": {
     "impl": "internal/settings/policy.go (ModelAllowed, ModelRestricted, ModelRestrictedNotice); internal/application/settings_policy.go (validateModel)",
     "status": "done",
-    "tests": "internal/settings: TestAvailableModelsAsClaudeCode, TestModelPolicy"
+    "tests": "internal/settings: TestAvailableModelsAsClaudeCode, TestModelPolicy; internal/usage: TestManagedSettingsSessionKey"
   },
   "CONF-40": {
     "impl": "cmd/sxh/flags.go (rootOptions), root.go (rootCommand)",
