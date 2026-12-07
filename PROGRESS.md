@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 11:00 CET: agent panel and footer pills (v0.1.25)
+
+**Landed on `main`:** `worktree-agent-agentpanel` (Fable, relaunched on Opus 5.5 after repeated 529s): the agent panel under the footer (`● main`, one row per subagent: type, description, elapsed, tokens; ↓ to the pill, `main`, the agents; Enter views an agent; `x` stops; Esc back), footer pills as Claude Code 2.1.337 (`1 shell`, `N background tasks` once agents run beside shells, a subagent's shells counted; `← N agents` counts other sessions waiting, not subagents), `subagent.shells` event (feature `subagent_shells`), tasks dialog lists a subagent's shells (AGENT-20; AGENT-06, AGENT-07, BG-02 updated).
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed only `TestDaemonStartHonoursSXHConfig` and `TestHubRowGlyphsLikeClaudeCode` under load; both pass alone 2/2.
+
+**Owner decisions:** auto mode stays Claude Code's (classifier-gated; the auto = bypass idea was reverted); bypassPermissions is kept because Claude Code 2.1.337 has it, with its rules. No `√ Update installed` row.
+
+**In flight:** `worktree-agent-automode`, `worktree-agent-hubjobs`, `worktree-agent-wakeint` (automatic turns after an interrupt all read `Interrupted`).
+
 ## 2026-12-07 09:30 CET: hub shell jobs, stopped sessions, start state (v0.1.24)
 
 **Landed on `main`:** `worktree-agent-hubshell` (Fable, resumed after an API 529): `!cmd` jobs dispatch asynchronously (`session.shell {async}`), live under Working with the last output line, end with `∙` and Claude Code's texts (`exit 3 — bad`, `SIGKILL (137)`), Ctrl+X stops them (`session.shell_cancel`); stopped sessions read `stopped`; plain `sxh agents` sits on a hidden `hub_holder` session and starts on `nothing running`; finished model sessions show a steady `✻` with their final text (HUB-25..28; features `shell_async`, `overview_shell`, `overview_stopped`, `overview_result`, `hub_holder`; migration 0034).
