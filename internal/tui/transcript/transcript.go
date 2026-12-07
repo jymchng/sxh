@@ -49,13 +49,16 @@ func (h Header) IsZero() bool { return h == Header{} }
 
 // Options are the render inputs that do not live in the session mirror.
 type Options struct {
-	Theme      *theme.Theme
-	Glyphs     *term.GlyphSet
-	Now        time.Time // views are pure: all time comes from here
-	Motion     anim.Motion
-	Detailed   bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
-	Header     Header
-	Clock      anim.TimeFormat
+	Theme    *theme.Theme
+	Glyphs   *term.GlyphSet
+	Now      time.Time // views are pure: all time comes from here
+	Motion   anim.Motion
+	Detailed bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
+	Header   Header
+	Clock    anim.TimeFormat
+	// Timestamps is showMessageTimestamps: a dim arrival time above
+	// each assistant message outside the detailed view.
+	Timestamps bool
 	PlainVerbs bool
 	// Auto tracks the "Allowed by auto mode" rows that show (nil: none).
 	Auto *AutoRows

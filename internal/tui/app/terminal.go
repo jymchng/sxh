@@ -160,11 +160,27 @@ func (m *Model) SyncOutput() (supported, known bool) { return m.ti.syncOutput, m
 // windowTitle is `sxh · <session name>` with a state badge (TERM-14):
 // `· working`, `· needs you`, `· offline`. At most 60 cells, sanitised.
 func (m *Model) windowTitle() string {
-	name := m.s.Info().Name
+	info := m.s.Info()
+	name := info.Name
 	if name == "" {
 		name = m.s.ID()
 	}
-	title := "sxh · " + term.Sanitize(name, term.Inline)
+	// terminalTitleFromRename false: a name given with /rename leaves the
+	// tab on the generated topic title (the last name this client saw
+	// before the rename; none: plain "sxh").
+	at := feature[autoTitle](m, "auto_title")
+	if info.Metadata["name_source"] != "user" {
+		at.sid, at.name = info.ID, info.Name
+	} else if !m.prefs.Bool(prefs.TitleFromRename, true) {
+		name = ""
+		if at.sid == info.ID {
+			name = at.name
+		}
+	}
+	title := "sxh"
+	if name != "" {
+		title += " · " + term.Sanitize(name, term.Inline)
+	}
 	for _, d := range titleDecorators { // e.g. TUI-3's "(2) " waiting count
 		title = d(m, title)
 	}
@@ -173,6 +189,9 @@ func (m *Model) windowTitle() string {
 	}
 	return term.SanitizeTitle(term.TruncateWith(title, 60, "…"))
 }
+
+// autoTitle is the last generated session name this client saw.
+type autoTitle struct{ sid, name string }
 
 func (m *Model) titleBadge() string {
 	switch {

@@ -208,8 +208,13 @@ func renderAssistant(it *state.Item, c RenderCtx) []string {
 		return nil
 	}
 	out := bulletMarkdown(txt, c)
-	if c.O.Detailed && !it.CreatedAt.IsZero() {
+	switch {
+	case it.CreatedAt.IsZero():
+	case c.O.Detailed:
 		out = append([]string{stampRow(it, c)}, out...)
+	case c.O.Timestamps:
+		stamp := term.Truncate(c.O.Clock.Format(it.CreatedAt), c.W)
+		out = append([]string{c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, c.W))}, out...)
 	}
 	return out
 }

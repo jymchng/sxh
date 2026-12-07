@@ -496,6 +496,16 @@ func init() {
 			if m.prefs.Bool(prefs.Verbose, false) {
 				m.verbose = true
 			}
+			// Claude Code's viewMode (default, verbose, focus) is the
+			// view at start-up; it wins over sxhTui.focusView.
+			switch m.prefs.String(prefs.ViewMode) {
+			case "verbose":
+				m.verbose, m.ti.focusView = true, false
+			case "focus":
+				m.ti.focusView = true
+			case "default":
+				m.ti.focusView = false
+			}
 		}
 		m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
 		m.comp.SetEmojiCompletion(m.prefs.Bool(prefs.EmojiCompletion, true))

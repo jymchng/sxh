@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -45,7 +46,7 @@ func (m *Model) trOptions() transcript.Options {
 	return transcript.Options{
 		Auto:  m.autoRows,
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
-		Header: m.o.Header, Clock: m.o.TimeFormat, PlainVerbs: m.o.PlainVerbs,
+		Header: m.o.Header, Clock: m.o.TimeFormat, Timestamps: m.prefs.Bool(prefs.Timestamps, false), PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 	}

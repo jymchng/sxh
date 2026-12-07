@@ -3824,6 +3824,21 @@
     "status": "done",
     "tests": "internal/tui/composer: TestEmojiCompletionOff"
   },
+  "CONF-170": {
+    "impl": "internal/tui/app/terminal.go (windowTitle)",
+    "status": "done",
+    "tests": "internal/tui/app: TestTerminalTitleFromRename"
+  },
+  "CONF-171": {
+    "impl": "internal/tui/transcript/items.go, transcript.go (Options.Timestamps); internal/tui/app/view.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestShowMessageTimestamps"
+  },
+  "CONF-172": {
+    "impl": "internal/tui/app/cmd_config.go (start-up pref hook)",
+    "status": "done",
+    "tests": "internal/tui/app: TestViewModeAtStartup"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",
