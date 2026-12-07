@@ -1,4 +1,7 @@
-package application_test
+// Package settingskeys_test runs the settings keys of Claude Code 2.1.337
+// against a daemon (daemontest). It is its own package because daemontest
+// registers every module, which the application package tests must not get.
+package settingskeys_test
 
 import (
 	"context"
