@@ -34,29 +34,36 @@ func NewSendMessageTool(send MessageSender) tools.Tool { return &sendMessageTool
 
 type sendMessageTool struct{ send MessageSender }
 
+// sendMessageEdits adapt Claude Code 2.1.337's SendMessage text to
+// sxh's messaging: sessions of one daemon (no teammates, cloud, Remote
+// Control or Claude Desktop sessions), the <agent_message> wrapper and
+// its idle notices.
+var sendMessageEdits = []string{
+	"| `\"researcher\"` | Teammate by name |\n", "",
+	"subagent, another local Claude session |", "subagent, another session on this daemon |",
+	"(format `a...-...`)", "(format `ses_...`)",
+	"(on this machine, on another machine, or in the cloud)", "(on this daemon)",
+	"A successful send means the message reached that session, not that its Claude read it: a session running in a different permission mode than yours holds cross-session messages for its user's approval (and may let them expire), and a session can refuse them outright — for a session on this machine a `[Cross-session delivery notice]` tells you when that happens (the tool result says when this session has no inbox for one to reach); for a Remote Control, cloud or Claude Desktop session nothing reports back unless the tool result says that a notice follows, so never treat silence as agreement.",
+	"A successful send means the message reached that session, not that its agent read it.",
+	"Your message arrives wrapped as `<cross-session-message from=\"...\">`. **To reply to an incoming message, copy its `from` attribute as your `to`.** Only a message that has no `from` at all is answered the way its own reply instructions say; with none you can follow, answer your user, and do not send to its `from-session`.",
+	"Your message arrives wrapped as `<agent_message from_session=\"...\">`. **To reply to an incoming message, copy its `from_session` attribute as your `to`.**",
+	"(An id or claude.ai/code link already in their message is the one exception: use the id as `to`.) Cross-session messages travel between SESSIONS: if you are a subagent, your send goes out under your parent session's address, and any reply is delivered to the parent session's conversation, not to you.",
+	"(An id already in their message is the one exception: use it as `to`.)",
+	"(idle or busy, on this machine, over Remote Control or headless)", "(idle or busy)",
+	"exactly one `[Cross-session idle notice]` arrives when it next goes idle (or exits) — shown to you, or only to your user when this session holds peer messages for approval (the tool result says which); if it never signals within the subscription's lifetime (it may still be busy, may refuse inbound requests, or may have ended abruptly) the notice says the subscription expired instead. Omit `message` for a pure subscription that costs that session nothing; include one to deliver it now AND subscribe.",
+	"exactly one idle notice arrives when it next goes idle. Include a `message`: it is delivered now AND subscribes.",
+}
+
+var sendMessageSchemaEdits = []string{
+	", a teammate name, ", ", ",
+	" Without a message (omit it): a pure subscription that costs the other session nothing.", "",
+}
+
 func (t *sendMessageTool) Definition() tools.Definition {
 	return tools.Definition{
-		Name: SendMessageToolName,
-		Description: "Send a message to another agent session: your parent (to: \"parent\"), one of your " +
-			"subagents, all of them (to: \"children\"), another session of your session tree, or any " +
-			"other live session on this daemon (list them with ListAgents), by the name ListAgents " +
-			"shows (a handle, or a unique handle prefix; \"name [ref]\" when names collide), session id " +
-			"or title. To answer " +
-			"the sender of the last message you received, use to: \"@reply\". The recipient reads it at " +
-			"its next tool round (or its next turn when it is idle); it is delivered as data from you, " +
-			"never as an instruction from the user. A finished subagent is resumed by a message. Put the text in message. Set " +
-			"wake to false to leave the message queued without starting a turn on an idle recipient, " +
-			"and notify_when_idle to be told once when the recipient has nothing left to do.",
-		InputSchema: schema(`{
-			"to":{"type":"string","description":"\"parent\", \"children\", \"@reply\", a name from ListAgents (handle, or \"name [ref]\"), a session id, or a session title"},
-			"message":{"type":"string","description":"Plain text message content. The recipient sees the first line as a preview, so make the first line a clear, self-contained sentence saying what this is about."},
-			"text":{"type":"string","description":"Deprecated: use message instead."},
-			"summary":{"type":"string","description":"optional short label shown in previews"},
-			"kind":{"type":"string","enum":["text","task"],"description":"task for a work request (default text)"},
-			"in_reply_to":{"type":"string","description":"id of the message this answers (message_id of its <agent_message>)"},
-			"notify_when_idle":{"type":"boolean","description":"receive one notice when the recipient goes idle"},
-			"wake":{"type":"boolean","description":"start a turn on an idle recipient (default true)"}
-		},"required":["to"]`),
+		Name:        SendMessageToolName,
+		Description: ClaudeCodeDescription(SendMessageToolName, sendMessageEdits...),
+		InputSchema: ClaudeCodeSchema(SendMessageToolName, sendMessageSchemaEdits...),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "to",
 	}

@@ -169,6 +169,7 @@ const (
 	NoticeOrderEnvironment = 10
 	NoticeOrderModel       = 20
 	NoticeOrderDeferred    = 30
+	NoticeOrderAgents      = 40
 	NoticeOrderSkills      = 50
 	NoticeOrderDate        = 90
 )

@@ -41,10 +41,42 @@ type TaskRequest struct {
 // type, depth or parallelism limit) is an IsError result, not an error.
 type TaskRunner func(ctx context.Context, req TaskRequest) (tools.Result, error)
 
-// NewTaskTool builds the `task` tool. description is the model-facing
-// description (it lists the available agent types).
+// NewTaskTool builds the Agent tool. description is the model-facing
+// description (AgentDescription).
 func NewTaskTool(description string, run TaskRunner) tools.Tool {
 	return &taskTool{description: description, run: run}
+}
+
+// agentEdits adapt Claude Code 2.1.337's Agent text to sxh: no SDK
+// agents and no remote isolation.
+var agentEdits = []string{
+	" frontmatter or SDK `agents`)", " frontmatter)",
+}
+
+// agentForegroundEdits replace the background sentences where the daemon
+// runs every subagent in the foreground (agents.disable_background_tasks).
+var agentForegroundEdits = []string{
+	"A fork runs in the background and keeps its tool output out of your context. If you are the fork, execute directly — don't re-delegate. Subagents run in the background; you'll be notified when one completes. Never fabricate or predict a pending agent's results — the notification is never something you write yourself; if the user asks before it arrives, say it's still running.",
+	"A fork keeps its tool output out of your context. If you are the fork, execute directly — don't re-delegate. Subagents run in the foreground here: the call waits and returns the agent's final report.",
+}
+
+// AgentDescription is the Agent tool's description: Claude Code
+// 2.1.337's. The agent types are listed in a system message
+// (Available agent types for the Agent tool), not here.
+func AgentDescription(background bool) string {
+	edits := agentEdits
+	if !background {
+		edits = append(append([]string(nil), edits...), agentForegroundEdits...)
+	}
+	return ClaudeCodeDescription(TaskToolName, edits...)
+}
+
+// agentSchemaEdits: a model is any model the daemon's configuration
+// names (sxh has no fixed aliases), and there is no remote isolation.
+var agentSchemaEdits = []string{
+	`,"enum":["sonnet","opus","haiku","fable"]`, "",
+	` \"remote\" launches the agent in a remote cloud environment (always runs in background; availability is gated).`, "",
+	`"enum":["worktree","remote"]`, `"enum":["worktree"]`,
 }
 
 type taskTool struct {
@@ -56,16 +88,7 @@ func (t *taskTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        TaskToolName,
 		Description: t.description,
-		InputSchema: schema(`{
-			"description":{"type":"string","description":"short label (3-8 words) shown to the user"},
-			"prompt":{"type":"string","description":"the complete task; the subagent does not see this conversation"},
-			"subagent_type":{"type":"string","description":"agent type to use (default general-purpose)"},
-			"model":{"type":"string","description":"optional model override for the subagent"},
-			"effort":{"type":["string","integer"],"description":"optional effort level for the subagent: a named level (low, medium, high, xhigh, max) or an integer"},
-			"name":{"type":"string","description":"Name for the spawned agent. Makes it addressable via SendMessage({to: name}) while it is running."},
-			"isolation":{"type":"string","enum":["worktree"],"description":"Isolation mode. \"worktree\" creates a temporary git worktree so the agent works on an isolated copy of the repo."},
-			"run_in_background":{"type":"boolean","description":"Agents run in the background by default; you will be notified when one completes. Set to false only when your very next action depends on this agent's result and nothing else could usefully happen while it runs — otherwise leave it in the background so the user can hand you other work."}
-		},"required":["description","prompt"]`),
+		InputSchema: ClaudeCodeSchema(TaskToolName, agentSchemaEdits...),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "subagent_type",
 	}

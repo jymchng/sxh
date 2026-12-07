@@ -178,6 +178,12 @@ func RegistryForSession(ws *workspace.Workspace, cfg ShellConfig, info SessionIn
 // workspace (protocol: tools.list): built-ins, global providers and the
 // given extra providers.
 func Definitions(extra ...ToolProvider) []tools.Definition {
+	return DefinitionsWith(DefaultShellConfig(), extra...)
+}
+
+// DefinitionsWith is Definitions with a shell configuration (the search
+// tools' opt-in, the background runner).
+func DefinitionsWith(cfg ShellConfig, extra ...ToolProvider) []tools.Definition {
 	tmp, err := os.MkdirTemp("", "sxh-defs-*")
 	if err != nil {
 		return nil
@@ -187,7 +193,7 @@ func Definitions(extra ...ToolProvider) []tools.Definition {
 	if err != nil {
 		return nil
 	}
-	reg, err := RegistryForSession(ws, DefaultShellConfig(), SessionInfo{}, extra...)
+	reg, err := RegistryForSession(ws, cfg, SessionInfo{}, extra...)
 	if err != nil {
 		return nil
 	}

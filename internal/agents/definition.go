@@ -25,6 +25,11 @@ const (
 // GeneralPurpose is the name of the built-in default agent type.
 const GeneralPurpose = "general-purpose"
 
+// Fork is the Agent tool's subagent_type that forks the calling agent:
+// the child inherits the caller's whole conversation, model and effort
+// (Claude Code 2.1.337's "fork").
+const Fork = "fork"
+
 // MaxDefinitionBytes bounds one definition file.
 const MaxDefinitionBytes = 256 << 10
 

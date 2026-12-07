@@ -202,6 +202,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		// the system prompt's static part.
 		Static:          []string{messaging.SystemParagraph},
 		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
+		Notices:         []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
 		ToolFilters:     []agent.ToolFilter{m.filterTools},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
@@ -458,6 +459,26 @@ func (m *AgentsModule) mentionContext(ctx context.Context, info agent.TurnInfo) 
 	return agents.MentionSection(agents.MentionedAgents(tr.Input, set.Definitions)), nil
 }
 
+// NoticeAgentTypes is the notice kind of the agent types list.
+const NoticeAgentTypes = "agent_types"
+
+// typesNotice lists the agent types in a system message, as Claude Code
+// 2.1.337 does, for a session that has the Agent tool; again when the
+// list changes.
+func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
+		return "", announced, nil
+	}
+	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+		return "", announced, nil
+	}
+	text := agents.TypesNotice(m.Definitions(ctx, info.WorkspacePath).Definitions)
+	if text == "" || text == announced {
+		return "", announced, nil
+	}
+	return text, text, nil
+}
+
 // ---- tools ----
 
 // toolProvider contributes SendMessage to every session and task to
@@ -471,8 +492,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 		depth = m.depthOf(ctx, info.SessionID)
 	}
 	if depth < m.s.cfg.Agents.Depth() {
-		set := m.Definitions(ctx, ws.Root())
-		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions, !m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
+		out = append(out, builtin.NewTaskTool(builtin.AgentDescription(!m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
 	}
 	return out, nil
 }
@@ -588,9 +608,21 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if typ == "" {
 		typ = agents.GeneralPurpose
 	}
-	def, ok := set.Get(typ)
-	if !ok {
-		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(set.Names(), ", "))
+	fork := typ == agents.Fork
+	var def agents.Definition
+	if fork {
+		if m.s.agentForkerFn() == nil {
+			return taskError("subagent_type %q is not available in this daemon", agents.Fork)
+		}
+		// A fork runs on the caller's model and effort, with its tools
+		// and instructions; it always runs in the background.
+		def = agents.Definition{Name: agents.Fork}
+		req.Model, req.Effort = "", ""
+		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
+	} else if d, ok := set.Get(typ); ok {
+		def = d
+	} else {
+		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
 	}
 
 	m.spawnMu.Lock()
@@ -613,7 +645,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 
 	cfg := map[string]string{}
-	for _, k := range []string{ConfigProvider, ConfigModel, ConfigEffort} {
+	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort}
+	if fork {
+		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL)
+	}
+	for _, k := range inherited {
 		if v := parent.Config[k]; v != "" {
 			cfg[k] = v
 		}
@@ -727,6 +763,12 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return tools.Result{}, fmt.Errorf("task: record run: %w", err)
 	}
 
+	if fork {
+		if err := m.s.agentForkerFn()(ctx, parent.ID, child.ID, cc.CallID); err != nil {
+			m.finishOrphanRun(context.WithoutCancel(ctx), run, "could not copy the conversation: "+err.Error())
+			return taskError("task: could not fork the conversation: %v", err)
+		}
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
 		SessionID: child.ID, Input: req.Prompt, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},

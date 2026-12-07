@@ -311,9 +311,8 @@ func (t *executeShell) Definition() tools.Definition {
 	if t.cfg.Runner == nil {
 		schema = ccdefs.WithoutProperties("Bash", schema, "run_in_background")
 	}
-	if !t.cfg.Sandbox.Enabled || !t.cfg.Sandbox.AllowEscape {
-		// No sandbox to leave: Claude Code offers dangerouslyDisableSandbox
-		// only with a sandbox.
+	if t.cfg.Sandbox.Enabled && !t.cfg.Sandbox.AllowEscape {
+		// A sandbox the configuration does not let a command leave.
 		schema = ccdefs.WithoutProperties("Bash", schema, "dangerouslyDisableSandbox")
 	}
 	return tools.Definition{

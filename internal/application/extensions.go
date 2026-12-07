@@ -23,6 +23,7 @@ type extensions struct {
 	toolProviders []builtin.ToolProvider
 	taskStoppers  []builtin.TaskStopper
 	planFiles     PlanFileFunc
+	agentForker   AgentForker
 	validators    map[string][]ConfigValidator
 	permModes     map[string]bool
 	efforts       []string
@@ -243,6 +244,25 @@ func (s *Services) RegisterTaskStopper(f builtin.TaskStopper) {
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.taskStoppers = append(s.ext.taskStoppers, f)
+}
+
+// AgentForker copies the conversation of a session, as it stands when
+// its tool call callID runs, into another session (the Agent tool's
+// subagent_type "fork").
+type AgentForker func(ctx context.Context, src, dst, callID string) error
+
+// SetAgentForker installs the conversation copy behind subagent_type
+// "fork" (the history module).
+func (s *Services) SetAgentForker(f AgentForker) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.agentForker = f
+}
+
+func (s *Services) agentForkerFn() AgentForker {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return s.ext.agentForker
 }
 
 // PlanFileFunc returns the plan file of a session and whether it exists
