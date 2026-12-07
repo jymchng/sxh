@@ -4,14 +4,21 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
-## 2026-12-07: owner requests in flight (hub, question timeout, trust default, skills)
+## 2026-12-07 05:30 CET: skills, question timeout, trust default and hub alignment merged (v0.1.19 to v0.1.21)
 
-**In flight (Fable implementers):**
-- `worktree-agent-hubalign`: Ctrl+R rename re-verified on Claude Code 2.1.337 (already HUB-22); the cursor after a session is removed or archived, as `claude agents`; full hub UI comparison and alignment on 2.1.337.
-- `worktree-agent-askafk`: Claude Code's `askUserQuestionTimeout` (default: no timeout; 60s/5m/10m with an idle countdown `auto-continue in Ns · any key to stay` and the "No response after Ns" text to the model); `workspace.require_trust` defaults to true.
-- `worktree-agent-skillinvoke`: `/my-skill` shows the command, not the SKILL.md body, and sends the model Claude Code's structure.
+**Landed on `main`:**
+- v0.1.19, `worktree-agent-skillinvoke`: `/my-skill` runs as a command turn. The transcript keeps `/name args`; the model gets Claude Code's `<command-message>`/`<command-name>`/`<command-args>` tags plus the SKILL.md body as a hidden block (`turn.submit {command}`, feature `command_invocation`; CMD-57..59). Template positional arguments now count from 0 (`$0` first), as in Claude Code.
+- v0.1.20, `worktree-agent-askafk`: `askUserQuestionTimeout` (`never`|`60s`|`5m`|`10m`, default none) with the `auto-continue in Ns · any key to stay` countdown and Claude Code's "No response after Ns" text (TOOL-80, TOOL-81); `workspace.require_trust` defaults to true, `-p` and non-interactive creates pass `untrusted: "allow"`, the home folder's Yes lasts one run (TOOL-82..84).
+- v0.1.21, `worktree-agent-hubalign`: selection after a removal as `claude agents` 2.1.337 (same index, clamped; HUB-23); footer, `?` grid, find, peek, headers and empty state aligned (HUB-24). Ctrl+R rename re-verified on 2.1.337 (unchanged).
+- Study: `docs/cc-parity/hooks-lifecycle-study.md` (Claude Code hooks on skills, AskUserQuestion, trust).
 
-**Findings so far (bundle of 2.1.337):** `askUserQuestionTimeout` is unset by default, so Claude Code's terminal waits for an answer forever; sxh's default (`permissions.interaction_timeout` 0) already waits.
+**Tests:** gofmt, vet, build clean at each version. Full `go test ./...` failures were load flakes that pass alone 3/3 (`TestStalledRunningTurn`, `TestMonitorHooksAsShell`, `TestTypedDecodingOfRealTraffic`, `TestLiveTUI5CtrlBPromotes`).
+
+**Blocker:** the release workflow does not start for v0.1.19 onward: GitHub refuses the jobs ("recent account payments have failed or your spending limit needs to be increased"). Owner to fix billing, then re-run the release runs.
+
+**In flight:** `worktree-agent-footer`: session footer as Claude Code's (`⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt`).
+
+**Open:** hub `!` shell jobs dispatch synchronously and show `idle` while running; stopped sessions read `idle` (Claude Code: `stopped`); Claude Code's interactive default permission mode is `auto`, sxh's is not.
 
 ## 2026-12-06 22:05 CET: past session's Claude Code gaps closed (v0.1.18)
 
