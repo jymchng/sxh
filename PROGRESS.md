@@ -4,6 +4,30 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 00:20 CET: v0.1.36, configuration as Claude Code's (CONF)
+
+- **Merged:** `worktree-agent-config` (head 260b5c65), which includes its four sub-branches:
+  - `config-cli` 998861e6;
+  - `config-mcp` 0cbe8be1;
+  - `config-schema` 6a2d35a2, plus the `cfgk-*` helper branches;
+  - `config-tui` 9ca0a1c6.
+- **What it does:**
+  - Settings files as Claude Code (`~/.sxh/settings.json`, project, local, `--settings`, `/etc/sxh/managed-settings.json`, `~/.sxh.json`).
+  - Any number of providers with `/models` discovery and/or whitelists.
+  - Claude Code's command line and `sxh mcp`, `/config`, the `/model` picker, and `defaultView: "chat"`.
+  - No migration code; `docs/configuration.md` is the guide.
+- **Fix at merge:** `TestSessionAgents` failed, because the v0.1.35 agent-types notice listed only file agents. Fixed: `internal/application/agents.go` now lists `--agents` session agents too, and the test uses `Agent` with `run_in_background: false`.
+- **Full suite:** only that failure, now fixed. gofmt, vet and build are clean.
+- **CHANGELOG.md:** the "Unreleased" headings are now labelled with the release that shipped them (v0.1.1, v0.1.29, v0.1.30, v0.1.32, v0.1.35, v0.1.36).
+- **Agents:**
+  - The config lead and config-tui agents finished.
+  - Their last "waiting" state was only shell wait loops (`until ! pgrep -f …`) that matched their own command line and never ended. I killed them; no work was lost.
+  - The `/tmp/bgw.sock` tmux probe was stopped.
+- **Owner decisions open:**
+  - The five tool-rename decisions (ReportFindings/Workflow, Task* tools, user memory, Agent model/remote, DesignSync/artifacts/PushNotification).
+  - The config judgement calls ("Fix with sxh", goal tools, `--managed-settings` filter, `--system-prompt` replace).
+- **Next:** align the system prompt, tool descriptions and other prompts with Claude Code 2.1.337 (owner goal, 00:20).
+
 ## 2026-12-07 17:50 CET: agents in flight
 
 All implementers run on Opus 5.5 since every Fable agent stopped at the Fable limit (resets 2026-12-11 20:00 CET). Worktrees are under `/root/golang_projects/sxh/.claude/worktrees/`; every branch is pushed to `origin` under the same name.

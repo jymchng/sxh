@@ -3,6 +3,33 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 00:20 CET (last subagent, CHANGELOG, tool names)
+
+**Owner:** What is the last subagent waiting for? Also, can you record that in a CHANGELOG.md?
+
+- **The subagents:**
+  - The config lead and the config-tui agent had finished their work. Everything is pushed and merged.
+  - They showed "waiting" only because of leftover shell loops (`until ! pgrep -f "<pattern>"`). Each pattern also matched the loop's own command line, so the loops could never end.
+  - I killed the loops, and both agents then reported finished.
+- **CHANGELOG.md:**
+  - The config release (v0.1.36) is recorded there, with its behaviour changes.
+  - Every older "Unreleased" heading now names the release that shipped it.
+  - The agent status is in PROGRESS.md, which is the progress log.
+
+**Owner (earlier, 2026-12-07):** There are git tools e.g. GitCommit in sxh that are NOT in claude code. Align sxh with claude code. / I want the tools to be renamed to claude code names. / I will install myself.
+
+- Done in v0.1.35 (TOOL-88..93):
+  - sxh offers Claude Code 2.1.337's tool set, names and definitions; the git tools are gone.
+  - Old names map to new ones for stored sessions.
+  - Opt-in tools are set with `tools.opt_in`.
+- Five decisions are open for you:
+  1. Build ReportFindings and Workflow?
+  2. TodoWrite, or the TaskCreate/TaskGet/TaskList/TaskUpdate tools?
+  3. Keep user memory hidden from the model?
+  4. Keep Agent without its model list, and refuse `isolation: "remote"`?
+  5. Keep DesignSync, the artifact tools and PushNotification out?
+- Installing is yours, as you asked.
+
 ## 2026-12-07 20:30 CET (ai-slave3 move, agents, base URLs, this log)
 
 **Owner:** Can you save all my questions and your answers to ANSWERS.md?

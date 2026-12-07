@@ -9,13 +9,13 @@ import (
 )
 
 // CONF-146: --agents (session config agents) defines agent types for
-// the session's task tool, with their own system prompt.
+// the session's Agent tool, with their own system prompt.
 func TestSessionAgents(t *testing.T) {
 	h := start(t)
-	args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "CHILD review it", "subagent_type": "reviewer"})
+	args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "CHILD review it", "subagent_type": "reviewer", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}),
+			calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}),
 			text("done"),
 		}},
 		{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{text("looks fine")}},
@@ -35,13 +35,9 @@ func TestSessionAgents(t *testing.T) {
 	if len(child) == 0 || !strings.Contains(child[0].System, "You are a strict code reviewer.") {
 		t.Fatalf("child requests %d", len(child))
 	}
-	found := false
-	for _, tl := range parent[0].Tools {
-		if tl.Name == "task" && strings.Contains(tl.Description, "reviewer") {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("the task tool does not list the reviewer agent")
+	// The agent types are listed in a system notice, as Claude Code's
+	// agent listing, not in the Agent tool's description.
+	if !strings.Contains(requestText(parent[0]), "- reviewer: Reviews code") {
+		t.Fatal("the agent listing does not name the reviewer agent")
 	}
 }

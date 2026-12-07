@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — configuration as Claude Code's, with any number of providers (CONF)
+## v0.1.36 — 2026-12-08 — configuration as Claude Code's, with any number of providers (CONF)
 
 ### Changed
 - **`config.json` is gone; sxh is configured by settings files, as
@@ -54,7 +54,29 @@
   of the daemon's keys; `docs/differences-from-cc.md` lists where sxh
   departs from Claude Code on purpose.
 
-## Unreleased — Claude Code's tool set and tool names (TOOL-88..TOOL-93)
+- **Command line and `sxh mcp` as Claude Code's**: every flag and
+  command (`-p` limits, stream-json, `--bg`, `agents`/`logs`/`stop`,
+  `doctor`, `install`/`update`) with Claude Code's names, help, errors
+  and exit codes; `sxh mcp add/add-json/get/list/remove/...` with the
+  local/user/project/managed scopes. `sxh config` is removed, with
+  Claude Code's notice.
+- **`/config` and the `/model` picker** show Claude Code's rows; the
+  picker groups models by provider (`r` refreshes).
+- **Settings errors** show Claude Code's Settings Error dialog;
+  `sxh doctor` and `/doctor` list invalid settings.
+- **`defaultView: "chat"`** opens sessions in the chat view (brief
+  mode), as Claude Code; ctrl+o shows everything.
+
+### Behaviour changes
+- A 200k context window auto-compacts at 167,000 tokens (Claude Code's
+  formula), not 180,000.
+- Models that support thinking think by default (`alwaysThinkingEnabled`).
+- Hooks from `--settings` files and profiles now run.
+- `allowManagedPermissionRulesOnly` also ignores `--settings` deny rules;
+  command-line rules are their own `cli` source.
+- `--system-prompt` replaces the whole system prompt, identity included.
+
+## v0.1.35 — 2026-12-07 — Claude Code's tool set and tool names (TOOL-88..TOOL-93)
 
 ### Breaking
 - The model-facing tools are Claude Code 2.1.337's default interactive set,
@@ -106,7 +128,7 @@
   types for the Agent tool:`), as Claude Code does, instead of in the tool
   description.
 
-## Unreleased — shell results as Claude Code's (TOOL-87)
+## v0.1.32 — 2026-12-07 — shell results as Claude Code's (TOOL-87)
 
 ### Changed
 - A command stopped at its timeout gets SIGTERM, then SIGKILL after 1.5 s
@@ -130,7 +152,7 @@
   output)`, `Exit code N`), and `Error: <text>` as the `toolUseResult` of
   an error, as Claude Code's does.
 
-## Unreleased — tool results are never empty (TOOL-85, TOOL-86)
+## v0.1.30 — 2026-12-07 — tool results are never empty (TOOL-85, TOOL-86)
 
 ### Fixed
 - A shell command that failed without output left the session stuck: the
@@ -154,7 +176,7 @@
 - A shell result reports 128+signal for a command ended by a signal in
   every case.
 
-## Unreleased — one directory, `~/.sxh`, laid out as Claude Code's (STORE)
+## v0.1.29 — 2026-12-07 — one directory, `~/.sxh`, laid out as Claude Code's (STORE)
 
 ### Changed
 - **Files moved to `~/.sxh` in 0.1.28; move yours by hand.** sxh keeps
@@ -216,7 +238,7 @@
 - Storage for an Anthropic sign-in, billing and telemetry in Claude
   Code's shapes, unused: nothing reads it, writes it or sends it.
 
-## Unreleased — background tasks (BG)
+## v0.1.1 — 2026-12-05 — background tasks (BG)
 
 ### Added
 - Model tools `cron_create`, `cron_list` and `cron_delete` (Claude Code's
@@ -252,7 +274,7 @@
   payload's `source` names the trigger.
 - The tasks dialog heading for child agents is `Background agents`.
 
-## Unreleased — no iteration limits by default
+## v0.1.1 — 2026-12-05 — no iteration limits by default
 
 ### Changed
 - `sxh daemon stop` accepts `-config` and `-socket` after the subcommand,
@@ -268,7 +290,7 @@
   goal may still set its own `max_iterations`. Goals set before this
   change keep the cap they were stored with.
 
-## Unreleased — custom provider headers
+## v0.1.1 — 2026-12-05 — custom provider headers
 
 ### Added
 - Providers accept custom request headers: `headers` (literal values),
@@ -279,7 +301,7 @@
   anthropic, `x-api-key`) header replaces the key header, and
   `api_key_env` is then optional. See `docs/configuration.md`.
 
-## Unreleased — runtime directory for the socket (RUNDIR-1)
+## v0.1.1 — 2026-12-05 — runtime directory for the socket (RUNDIR-1)
 
 ### Changed
 - The daemon's Unix socket moved out of the data directory. The default
@@ -305,7 +327,7 @@
   file, database and lock, HTTP token, shell snapshots, process
   records), in any permission mode.
 
-## Unreleased — one binary, installer, first run (REL-1)
+## v0.1.1 — 2026-12-05 — one binary, installer, first run (REL-1)
 
 ### Changed (breaking)
 - `sxh-tui` is now `sxh`: the terminal UI is the default action. The
@@ -340,7 +362,7 @@
   fails with the log path when the daemon exits or is not healthy in
   10 s.
 
-## Unreleased — security: HTTP/WebSocket transport (SEC-1)
+## v0.1.1 — 2026-12-05 — security: HTTP/WebSocket transport (SEC-1)
 
 ### Security
 - The HTTP/WebSocket transport was enabled by default on
@@ -381,7 +403,7 @@
   `*HTTPStatusError`. `server.NewHTTPTransport` returns an error.
 - Capability string `http_auth_token`.
 
-## Unreleased — Phase 0 (foundations)
+## v0.1.1 — 2026-12-05 — Phase 0 (foundations)
 
 ### Fixed
 - B1 entering/leaving the approval window emits `turn.status_changed`.

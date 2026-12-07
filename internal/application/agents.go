@@ -539,7 +539,7 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
 		return "", announced, nil
 	}
-	text := agents.TypesNotice(m.Definitions(ctx, info.WorkspacePath).Definitions)
+	text := agents.TypesNotice(m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions)
 	if text == "" || text == announced {
 		return "", announced, nil
 	}
