@@ -170,7 +170,10 @@ func (p *profileRun) session() (string, error) {
 		p.sid = p.f.session
 		return p.sid, nil
 	}
-	sess, err := p.c.SessionCreateWith(p.ctx, client.CreateOptions{Name: "sxh profile", WorkspacePath: p.ws})
+	// A command cannot show the trust dialog: the temporary session is
+	// created without a decision and the workspace stays untrusted (its
+	// project profiles then stay out of reach, error -32006).
+	sess, err := p.c.SessionCreateWith(p.ctx, client.CreateOptions{Name: "sxh profile", WorkspacePath: p.ws, Untrusted: "allow"})
 	if err != nil {
 		return "", fmt.Errorf("create a session for the change: %w", err)
 	}

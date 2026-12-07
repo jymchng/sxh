@@ -174,7 +174,7 @@ default, so a question waits until somebody answers or declines it.
    not run for a role that cannot answer or while the TUI is disconnected.
    The transcript then shows `· <question> → <answer>` for the answers
    selected, or `· <question> (<option> / <option>)` for every question
-   when there were none, and `No response after 1m · continued with the
+   when there were none, and `● No response after 1m · continued with the
    answers selected so far` (or `… continued without an answer`).
 
 2. **The daemon's deadline**, `permissions.interaction_timeout` (default

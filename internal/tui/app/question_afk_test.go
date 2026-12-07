@@ -127,7 +127,7 @@ func TestQuestionAutoContinue(t *testing.T) {
 	}
 	afkAnswered(f, "int-2", map[string]any{"Which colour do you prefer?": "Blue"}, true)
 	s := f.screen()
-	for _, want := range []string{"● Question(Colour +1)", "⎿  · Which colour do you prefer? → Blue", "     No response after 1m · continued with the answers selected so far"} {
+	for _, want := range []string{"● Question(Colour +1)", "⎿  · Which colour do you prefer? → Blue", "     ● No response after 1m · continued with the answers selected so far"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("transcript lacks %q:\n%s", want, s)
 		}
@@ -166,7 +166,7 @@ func TestQuestionAutoContinueFocus(t *testing.T) {
 	}
 	afkAnswered(f, "int-1", map[string]any{}, false)
 	f.mustContain("● Question: Which colour do you prefer?", "· Which colour do you prefer? (Red / Blue)", "· Which size do you prefer? (Small / Large)",
-		"No response after 1m · continued without an answer")
+		"● No response after 1m · continued without an answer")
 }
 
 // TOOL-81: CLAUDE_AFK_TIMEOUT_MS (SXH_AFK_TIMEOUT_MS) wins over the

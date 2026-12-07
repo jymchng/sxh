@@ -245,6 +245,8 @@ var knownKeys = map[string]keySpec{
 	"footerStatus":     {kind: "bool"},
 	"socket":           {kind: "string"},
 	"statusLine":       {kind: "object"},
+	// Claude Code's setting of the same name (TOOL-81).
+	"askUserQuestionTimeout": {kind: "enum", values: []string{"never", "60s", "5m", "10m"}},
 }
 
 // KnownKeys lists the keys sxh reads, sorted.

@@ -4,9 +4,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/mattn/go-isatty"
 
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
@@ -30,6 +36,11 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 	if info.Path == "" {
 		info.Path = path
 	}
+	if !interactive && tcaps.Linear && trustLine != nil {
+		// The linear interface (--linear, a screen reader) has no
+		// dialogs: the same question on a line, No by default.
+		return linearTrust(ctx, link, info, path, tcaps, trustLine(), stderr)
+	}
 	if !interactive {
 		fmt.Fprintf(stderr, "sxh: %s is not trusted yet; run sxh there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
 		return false, exitError
@@ -41,6 +52,63 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 	}
 	if !trusted {
 		return false, exitOK
+	}
+	return true, exitOK
+}
+
+// trustLine returns where the linear interface reads the trust answer
+// from: the terminal, or nil when standard input is not one (then nobody
+// can answer and the launch stops with "not trusted yet").
+var trustLine = func() io.Reader {
+	if isatty.IsTerminal(os.Stdin.Fd()) || isatty.IsCygwinTerminal(os.Stdin.Fd()) {
+		return os.Stdin
+	}
+	return nil
+}
+
+// linearTrust asks the trust question on a line. Only "y" or "yes"
+// trusts; anything else, or the end of input, is "No, exit". The answer
+// is read one byte at a time so nothing after the line is consumed.
+func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustInfo, path string, tcaps term.Caps, in io.Reader, out io.Writer) (bool, int) {
+	if in == nil {
+		fmt.Fprintf(out, "sxh: %s is not trusted yet; run sxh there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
+		return false, exitError
+	}
+	for _, p := range dialogs.TrustText(info, tcaps.Home) {
+		fmt.Fprintln(out, p)
+	}
+	fmt.Fprint(out, "Trust this folder? Type yes to trust it, or press Enter to exit: ")
+	var line []byte
+	for b := make([]byte, 1); len(line) < 64; {
+		n, err := in.Read(b)
+		if n == 1 && b[0] == '\n' {
+			break
+		}
+		if n == 1 {
+			line = append(line, b[0])
+		}
+		if err != nil {
+			break
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(string(line))) {
+	case "y", "yes":
+	default:
+		return false, exitOK
+	}
+	if info.Home {
+		// The home folder: Yes lasts for this run, nothing is recorded.
+		if a, ok := link.(interface{ AllowUntrusted(path string) }); ok {
+			a.AllowUntrusted(info.Path)
+			a.AllowUntrusted(path)
+		}
+		return true, exitOK
+	}
+	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := link.Call(sctx, "workspace.trust.set", map[string]any{"path": info.Path, "trusted": true}, nil); err != nil {
+		fmt.Fprintln(out, "sxh: workspace.trust.set failed:", err)
+		return false, exitError
 	}
 	return true, exitOK
 }

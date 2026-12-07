@@ -158,7 +158,7 @@ func questionCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
 // afkRows are the rows of a question nobody answered in time, as Claude
 // Code shows them (2.1.337, live 2026-12-07): the answers selected so
 // far (`· Question → Answer`), or every question with its options
-// (`· Question (A / B)`), then `No response after 15s · continued with
+// (`· Question (A / B)`), then `● No response after 15s · continued with
 // the answers selected so far` (or `… continued without an answer`).
 func afkRows(in *state.Interaction, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
@@ -182,7 +182,7 @@ func afkRows(in *state.Interaction, c transcript.RenderCtx) []string {
 			rows = append(rows, g.Sep+" "+q.Question+" ("+strings.Join(labels, " / ")+")")
 		}
 	}
-	rows = append(rows, dialogs.AFKNotice(in.AFKTimeoutMs(), answered, g))
+	rows = append(rows, g.Bullet+" "+dialogs.AFKNotice(in.AFKTimeoutMs(), answered, g))
 	var out []string
 	lead := "  " + th.Render(theme.Subtle, g.Gutter) + "  "
 	for _, r := range rows {

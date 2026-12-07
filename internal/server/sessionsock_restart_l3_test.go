@@ -110,7 +110,7 @@ func newRealDaemonWith(t *testing.T, extra string, script ...string) *realDaemon
 	if extra != "" {
 		extra = "," + extra
 	}
-	body := fmt.Sprintf(`{"data_dir":%q,"socket":{"path":%q},"http":{"enabled":false},"log":{"level":"info"},
+	body := fmt.Sprintf(`{"data_dir":%q,"socket":{"path":%q},"http":{"enabled":false},"log":{"level":"info"},"workspace":{"require_trust":false},
 		"providers":{"default":"f","registry":{"f":{"type":"fake","model":"fake-1","script_path":%q}}}%s}`, d.data, d.sock, scriptPath, extra)
 	if err := os.WriteFile(d.cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)

@@ -2992,8 +2992,8 @@
   },
   "TOOL-82": {
     "status": "done",
-    "impl": "internal/config/config.go (Default: Workspace.RequireTrust true; SXH_REQUIRE_TRUST), internal/config/areas.go; internal/trust/module.go (checkCreate, gatedPath); internal/application/workspace.go (check before the worktree); internal/testutil/daemontest and tests/tui/harness switch the gate off for tests",
-    "tests": "go test ./internal/config -run TestRequireTrustDefaultsToTrue; go test ./internal/trust -run 'TestL3TrustRequiredByDefault|TestL3TrustWorktreeSession|TestL3TrustGatesSessionCreate|TestL3TrustOptionalByDefaultAndSetNeedsAdmin'",
+    "impl": "internal/config/config.go (Default: Workspace.RequireTrust true; SXH_REQUIRE_TRUST), internal/config/areas.go; internal/trust/module.go (checkCreate, gatedPath); internal/application/workspace.go (check before the worktree); cmd/sxh/tui.go (asked at every interactive launch), cmd/sxh/trust.go (linearTrust); internal/testutil/daemontest and tests/tui/harness switch the gate off for tests",
+    "tests": "go test ./internal/config -run TestRequireTrustDefaultsToTrue; go test ./internal/trust -run 'TestL3TrustRequiredByDefault|TestL3TrustWorktreeSession|TestL3TrustGatesSessionCreate|TestL3TrustOptionalByDefaultAndSetNeedsAdmin'; go test ./cmd/sxh -run 'TestLinearTrustQuestion|TestWorkspaceTrustGate'",
     "notes": "An explicit workspace.require_trust false keeps the old behaviour."
   },
   "TOOL-83": {

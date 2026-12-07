@@ -135,20 +135,47 @@ func trustWarnings(loads []TrustLoad, root, home string) (warn []string, loaded 
 	return warn, loaded
 }
 
+// The dialog's sentences (Claude Code 2.1.337, with sxh's name).
+const (
+	trustHeading = "Accessing workspace:"
+	trustCheck   = "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first."
+	trustAble    = "sxh will be able to read, edit, and execute files here."
+	// trustHome follows trustAble in the home folder (live 2026-12-07,
+	// HOME = the folder).
+	trustHome = " This is your home folder, so Yes lasts for this session only."
+)
+
+// TrustText is the trust question as plain paragraphs, for an interface
+// without dialogs (the linear interface asks it on a line): the heading,
+// the path, the safety check, what sxh can do, the warnings and what
+// trusting loads.
+func TrustText(info TrustInfo, home string) []string {
+	able := trustAble
+	if info.Home {
+		able += trustHome
+	}
+	out := []string{trustHeading, term.Sanitize(info.Path, term.Inline), trustCheck, able}
+	warn, loaded := trustWarnings(info.Loads, info.Path, home)
+	out = append(out, warn...)
+	if len(loaded) > 0 {
+		out = append(out, "Trusting this folder loads "+strings.Join(loaded, ", ")+".")
+	}
+	return out
+}
+
 // View implements Dialog.
 func (t *Trust) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	path := term.Sanitize(t.info.Path, term.Inline)
 	var body []string
-	body = append(body, " "+th.Render(theme.TextStrong, "Accessing workspace:"), "")
+	body = append(body, " "+th.Render(theme.TextStrong, trustHeading), "")
 	body = append(body, Indent(path, w, 1)...)
 	body = append(body, "")
-	body = append(body, Indent("Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first.", w, 1)...)
+	body = append(body, Indent(trustCheck, w, 1)...)
 	body = append(body, "")
-	able := "sxh will be able to read, edit, and execute files here."
+	able := trustAble
 	if t.info.Home {
-		// Claude Code 2.1.337, live 2026-12-07 (HOME = the folder).
-		able += " This is your home folder, so Yes lasts for this session only."
+		able += trustHome
 	}
 	body = append(body, Indent(able, w, 1)...)
 	warn, loaded := trustWarnings(t.info.Loads, t.info.Path, t.home)

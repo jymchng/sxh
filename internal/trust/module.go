@@ -102,9 +102,7 @@ func gatedPath(opts application.CreateOptions) string {
 	if wt == "" || repo == "" {
 		return opts.WorkspacePath
 	}
-	if r, err := filepath.EvalSymlinks(wt); err == nil {
-		wt = r
-	}
+	// The session's workspace is the worktree or a folder inside it.
 	rel, err := filepath.Rel(wt, opts.WorkspacePath)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return opts.WorkspacePath

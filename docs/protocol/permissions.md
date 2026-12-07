@@ -512,8 +512,19 @@ The difference: Claude Code then runs the folder's project hooks and
 settings without a decision (2.1.337, live 2026-12-07); sxh works in the
 folder with user-scope configuration only, until somebody trusts it in an
 interactive `sxh`. The linear interface on a terminal (`--linear`, a screen
-reader) cannot show the dialog and is not a non-interactive run: it stops with
+reader) is not a non-interactive run and has no dialogs: it prints the same
+text and asks on a line, `Trust this folder? Type yes to trust it, or press
+Enter to exit:`; only `y` or `yes` trusts. When nobody can answer (standard
+input is not a terminal) it stops with
 `sxh: <path> is not trusted yet; run sxh there once to review and trust it`.
+
+`sxh` asks at every interactive launch in a workspace that needs the
+decision, also when it continues a session there (`-c`, the `-r` picker,
+`sxh agents`), as Claude Code does; `-r <id>` does not ask, because that
+session may live in another folder. "No, exit" and Esc record nothing and
+exit with status 0. The dialog is Claude Code's (2.1.337): `No, exit` first
+and focused, then `Yes, I trust this folder`, no numbers, `Enter to confirm ·
+Esc to cancel`, with "sxh" in place of "Claude Code".
 
 #### The home folder
 
