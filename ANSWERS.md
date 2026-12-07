@@ -3,6 +3,39 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-07 20:30 CET (ai-slave3 move, agents, base URLs, this log)
+
+**Owner:** Can you save all my questions and your answers to ANSWERS.md?
+
+- Done: this entry records every question since 16:30 with the answer given in the chat.
+
+**Owner:** What is the behaviour when the base URL is not Anthropic but the API is the Anthropic Messages API?
+
+- Same as Claude Code there: caching stays fully on (breakpoints on the last two messages, 5m by default, 1h with the same settings and the `extended-cache-ttl-2025-04-11` beta, every disable switch). Environment notices go as mid-conversation `role:"system"` messages carrying the last breakpoint; that depends on the model name, not the URL (non-Claude models behind an Anthropic-format gateway get them too, as in Claude Code's captures; Claude models older than opus-4-8 get `<system-reminder>` text).
+- Different from direct to Anthropic: the system prompt is two blocks (identity, then the rest with a plain `ephemeral` marker), no global scope, and neither `prompt-caching-scope-2026-01-05` nor `cache-diagnosis-2026-04-07` is sent.
+- A proxy that forwards to Anthropic can get the first-party layout with `SXH_ASSUME_FIRST_PARTY_BASE_URL=1` (Claude Code's `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL`); leave it off for servers that would reject those betas.
+
+**Owner:** Note down the agents' progress, worktree branch, worktree location; commit and push to the remote in PROGRESS.md.
+
+- Done in `PROGRESS.md` ("2026-12-07 17:50 CET: agents in flight", commit `a1c19348`): a table of the seven running agents with branch, worktree, head commit, push state and progress; the background wake-ups agent was told to commit its 29 uncommitted files.
+
+**Owner:** I see we have 7 background agents.
+
+- Yes, all on Opus 5.5 (Fable limit): prompt caching, background wake-ups, the config lead, and the config lead's four sub-agents (CLI, MCP, schema, TUI) that it started itself to work in parallel. Offered to cap the config lead at two sub-agents if the load is too much.
+
+**Owner:** What are the subagents doing now?
+
+- Shell timeout fix (early SIGKILL under the shim, later found to be a test timing bug), prompt caching (global scope and mid-conversation system messages), background wake-ups (its own test run), config lead with CLI, MCP, schema and TUI sub-agents. The CI agent had finished. The TUI sub-agent had 30 files uncommitted for about 20 minutes; the lead was told to enforce the commit-often rule.
+
+**Owner:** Move ai-slave3's sxh files into `/home/ai-slave3/.sxh` and set `cleanupPeriodDays`: "Yes please do that", then "cleanup period 3 months".
+
+- Done: the 0.1.27 daemon was stopped; a full backup is in `/home/ai-slave3/sxh-backup-20261207-163942` (database byte-identical); the commands of `docs/cc-parity/claude-storage.md` §7 ran as ai-slave3 (config, daemon database and artifacts, client state, all 308 history lines converted); project memory moved for `/root/python_projects/agt` and `/root/claude-code-plugins/remote-subagent-plugins`; `~/.sxh/settings.json` holds `{"cleanupPeriodDays": 90}`. The old directories stay until the new version shows the sessions. The installed sxh is still 0.1.27, so a new version must be installed before starting sxh again (open question to the owner).
+
+**Corrections to earlier answers:**
+
+- The 16:30 entry called `timed_out: false` on the agt session's item a second bug. It is not: that command killed its own shell (`… | xargs -r kill`), it was not stopped by sxh's timeout.
+- v0.1.29 and v0.1.30 published no binaries: `TestUnixSocketIsPrivate` took the home store's `.scheduled_tasks.json.tmp.*` file for the socket's staging directory and failed the release build. v0.1.31 fixed the test and carries both. v0.1.32 (shell results, background wake-ups, CI) followed; prompt caching is next.
+
 ## 2026-12-07 16:30 CET (empty error session, prompt caching, release v0.1.29)
 
 **Owner:** The agt session that has the error (`/status` pasted; a 90 s timeout kill). "Start caching your prompts" (Anthropic console notice). Study how Claude Code does cache control and follow it strictly.
