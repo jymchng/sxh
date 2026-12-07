@@ -81,9 +81,10 @@ func init() {
 	}})
 }
 
-// BypassIndicator is the footer's bypassPermissions indicator: "auto on"
-// (owner decision 2026-12-05; Claude Code says "bypass permissions on").
-const BypassIndicator = "auto on"
+// BypassIndicator is the footer's bypassPermissions indicator, Claude
+// Code's words (owner decision 2026-12-07: the modes read as Claude
+// Code's; "auto on" of 2026-12-05 is withdrawn).
+const BypassIndicator = "bypass permissions on"
 
 // defaultMode reports the default (manual) permission mode; "" is a
 // session whose mode was never set.
@@ -100,10 +101,8 @@ func defaultMode(mode string) bool {
 //	plan               ⏸ plan mode on      (planMode)
 //	dontAsk            ⏵⏵ don't ask on     (error)
 //	auto               ⏵⏵ auto mode on     (warning)
-//	bypassPermissions  ⏵⏵ auto on          (error)
+//	bypassPermissions  ⏵⏵ bypass permissions on  (error)
 //
-// bypassPermissions reads "auto on" where Claude Code says "bypass
-// permissions on" (owner decision 2026-12-05, a deliberate difference).
 // Claude Code always shows the indicator, the default mode included
 // (`⏸ manual mode on · ? for shortcuts`, with auto mode disabled too);
 // sxh hides it only when the daemon reports no modes at all (a session

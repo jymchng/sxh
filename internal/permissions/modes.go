@@ -23,9 +23,17 @@ const (
 	ModePlan Mode = "plan"
 	// ModeDontAsk turns every "ask" into a denial: nothing prompts.
 	ModeDontAsk Mode = "dontAsk"
-	// ModeBypass allows everything except explicit deny rules and
-	// protected or critical paths (those still ask).
+	// ModeBypass allows everything, as Claude Code's bypassPermissions:
+	// deny rules still deny, ask rules of the settings files still ask,
+	// and the removal of a critical path is still confirmed. Writes to
+	// protected paths (.git, .claude, …) run without a prompt.
 	ModeBypass Mode = "bypassPermissions"
+	// ModeAuto replaces the permission prompt with a model classifier
+	// (Claude Code's auto mode, automode.go): what acceptEdits allows and
+	// read-only commands run at once, deny and ask rules keep their
+	// meaning, and every other call that would ask is reviewed by the
+	// classifier, which allows or blocks it.
+	ModeAuto Mode = "auto"
 )
 
 // SessionConfigKey is the session config key holding the mode.
@@ -33,19 +41,24 @@ const SessionConfigKey = "permission_mode"
 
 // Modes lists every mode in display order.
 func Modes() []Mode {
-	return []Mode{ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass}
+	return []Mode{ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass, ModeAuto}
 }
 
+// ModeManualAlias is Claude Code's second name of the default mode
+// ("manual": its footer reads "manual mode on", and --permission-mode
+// and defaultMode take the word).
+const ModeManualAlias = "manual"
+
 // ParseMode converts a protocol/config string into a Mode. The empty
-// string is ModeDefault.
+// string and "manual" are ModeDefault.
 func ParseMode(s string) (Mode, error) {
 	switch Mode(s) {
-	case "":
+	case "", ModeManualAlias:
 		return ModeDefault, nil
-	case ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass:
+	case ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass, ModeAuto:
 		return Mode(s), nil
 	}
-	return "", fmt.Errorf("permissions: unknown permission mode %q (accepted: default, acceptEdits, plan, dontAsk, bypassPermissions)", s)
+	return "", fmt.Errorf("permissions: unknown permission mode %q (accepted: default, acceptEdits, plan, dontAsk, bypassPermissions, auto)", s)
 }
 
 // Tool effect classes, as declared by tools.Definition.Effects. They are
@@ -62,6 +75,8 @@ const (
 	dontAskReason = "dontAsk mode: this action needs approval and prompts are disabled"
 	bypassReason  = "bypassPermissions mode"
 	acceptReason  = "acceptEdits mode"
+	// autoFastReason: auto mode ran the call without the classifier.
+	autoFastReason = "auto mode"
 )
 
 // PlanDenyReason is the denial reason for a tool blocked by plan mode. It

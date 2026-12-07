@@ -109,6 +109,9 @@ type Config struct {
 	// Sources lists the settings documents the configuration was built
 	// from, lowest precedence first (LoadRuntime).
 	Sources []SourceInfo `json:"-"`
+	// AutoMode configures the classifier of the auto permission mode
+	// (config/automode.go).
+	AutoMode AutoMode `json:"auto_mode"`
 }
 
 // SourceInfo names one settings document of a loaded configuration.

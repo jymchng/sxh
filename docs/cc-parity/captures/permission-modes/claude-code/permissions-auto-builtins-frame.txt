@@ -1,0 +1,8 @@
+    […the built-in rule text, not copied here…]
+
+  This section has no configured rules, so the built-ins apply. Add a rule to customize it.
+
+  ❯ View in editor (vi)
+    Cancel
+
+  ↑/↓ to navigate · Enter to select · Esc to go back

@@ -297,7 +297,7 @@ func TestDialogTabsOrderSwitchAndClose(t *testing.T) {
 		t.Fatalf("current %q", d.Current())
 	}
 	view := func() string { return ansi.Strip(strings.Join(d.View(e, 60, d.Height(e, 60)), "\n")) }
-	if v := view(); !strings.Contains(v, "Settings   Status   Config   Usage") || !strings.Contains(v, "body of config") || !strings.Contains(v, "hint of config") {
+	if v := view(); !strings.Contains(v, "Settings  Status   Config   Usage") || !strings.Contains(v, "body of config") || !strings.Contains(v, "hint of config") {
 		t.Fatalf("view:\n%s", v)
 	}
 	d.HandleAction(e, keymap.TabsNext, "")

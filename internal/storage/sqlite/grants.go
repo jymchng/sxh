@@ -145,6 +145,10 @@ type ApprovalDetail struct {
 	Effects      []string
 	GrantOptions json.RawMessage // JSON array
 	Applied      json.RawMessage // JSON object, "{}" until decided
+	// AutoBlock is not stored: the permission service sets it on the
+	// details of a pending approval it blocks by itself at the deadline
+	// (a pending approval does not outlive the daemon process).
+	AutoBlock bool
 }
 
 // ApprovalDetailRepo persists approval details. Stateless.

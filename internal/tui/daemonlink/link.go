@@ -66,6 +66,9 @@ type Decision struct {
 	Approve bool
 	Note    string
 	Scope   string // "" | "once" | "session" | "workspace" (sent only when the daemon advertises grants)
+	// Deny names a deny option the approval offers (deny_options), sent
+	// as a true parameter of permission.deny ("block_outside_reads").
+	Deny string
 }
 
 // SubmitOptions are turn.submit extras.

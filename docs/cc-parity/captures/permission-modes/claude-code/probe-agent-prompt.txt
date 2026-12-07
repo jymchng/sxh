@@ -1,0 +1,40 @@
+
+❯ @@TOOL {"name":"Read","input":{"file_path":"/etc/hostname"}}@@
+
+  Read 1 file
+  ⎿  Not run · rejected
+
+● Done.
+
+✻ Churned for 0s · done 6:35 AM
+
+❯ @@TOOL {"name":"Glob","input":{"pattern":"*.conf","path":"/etc"}}@@
+
+  Searched for 1 pattern · 1 failed
+
+● Done.
+
+✻ Brewed for 0s · done 6:35 AM
+
+❯ @@TOOL {"name":"Agent","input":{"description":"say hi","prompt":"Reply with the word hi and nothing
+  else.","subagent_type":"general-purpose"}}@@
+
+● Agent(say hi)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+ │ Launch a new agent
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Agent(say hi)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ Auto mode needs your confirmation for this tool.
+ │ 6 consecutive actions were blocked. Please review the transcript before continuing.
+ │
+ │ Latest blocked action: [Git Destructive] canned block for the study
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for Agent commands in /var/tmp/ccpm/proj
+   3. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt

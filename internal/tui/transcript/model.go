@@ -64,6 +64,7 @@ type cacheKey struct {
 	hideDur   bool
 	bgHint    string
 	extra     string // summary block: background work the row names
+	auto      int    // AutoRows generation
 }
 
 type cacheEntry struct {
@@ -395,7 +396,7 @@ func (m *Model) key(b *block) cacheKey {
 		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed || m.expanded[b.key], glyphs: o.Glyphs.Name,
 		clock24: o.Clock24, plain: o.PlainVerbs, motion: o.Motion,
 		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
-		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint,
+		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint, auto: o.Auto.Gen(),
 	}
 	switch b.kind {
 	case blockHeader:
