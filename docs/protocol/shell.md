@@ -1,7 +1,7 @@
 # Protocol: the local shell
 
 Area SHELL-1. sxh runs the model's shell commands on the user's machine: the
-daemon runs there, and `execute_shell` runs each command in the session's
+daemon runs there, and `Bash` runs each command in the session's
 workspace. This page describes how a command runs (the shell, its snapshot,
 the working directory, the environment, timeouts and long output) and the
 methods and events around it.
@@ -18,13 +18,13 @@ Feature strings (`runtime.capabilities.features`):
 | `shell_user` | commands run in the user's shell (bash or zsh), not `/bin/sh` |
 | `shell_snapshot` | the shell snapshot, `shell.status`, `shell.snapshot.refresh` |
 | `shell_cwd` | the working directory carries over between commands; `session.cwd.set`, `shell.cwd_changed` |
-| `shell_call_timeout` | `execute_shell` accepts `timeout` (ms) |
-| `shell_description` | `execute_shell` accepts `description`; it is in approvals, `tool.output` and exit notices |
+| `shell_call_timeout` | `Bash` accepts `timeout` (ms) |
+| `shell_description` | `Bash` accepts `description`; it is in approvals, `tool.output` and exit notices |
 | `shell_launch_env` | `session.create` accepts `env`; `session.env.set`, `shell.env_changed` |
 | `shell_output_file` | output above the limit is saved to a file the model is told about |
 | `session_move` | `session.move` (the whole session moves; `/cd`) |
 
-## The `execute_shell` tool
+## The `Bash` tool
 
 ```
 {
@@ -163,7 +163,7 @@ zsh support is implemented and not tested: the test machine has no zsh.
 A session has one working directory for its shell commands. It starts at the
 primary workspace root.
 
-- A `cd` in a foreground `execute_shell` call carries over to the next call,
+- A `cd` in a foreground `Bash` call carries over to the next call,
   when the command ends inside the session's roots (the primary root, the
   roots added with `session.add_dir`, and configured additional directories).
   Symbolic links are resolved first, so a link cannot lead out of the roots.
@@ -197,7 +197,7 @@ A command's environment is built from these layers. A later layer wins:
 4. entries from registered providers (`Services.RegisterShellEnvProvider`),
    among them `SXH_EFFORT`, the session's effective effort level when one
    applies (Claude Code's `CLAUDE_EFFORT`; AGENT-19);
-5. the settings `env` map (`ShellConfig.ExtraEnv`), for `execute_shell`.
+5. the settings `env` map (`ShellConfig.ExtraEnv`), for `Bash`.
 
 Layers 3 to 5 are exported again after the snapshot is sourced, so the rc
 files cannot override them.
@@ -340,14 +340,14 @@ the model sees. Past it:
 - the result data carries `truncated: true`, `output_bytes` and
   `output_file`.
 
-The model reads more of the file with `read_file` (a session's own saved
+The model reads more of the file with `Read` (a session's own saved
 output is readable without a prompt) or shell commands (`grep`, `sed -n`,
 `tail`). The files of a session are removed when it is archived; files older
 than 7 days are removed at daemon start. One file holds at most 256 MiB.
 
 ## `tool.output` metadata
 
-Every `tool.output` event of an `execute_shell` call also carries:
+Every `tool.output` event of an `Bash` call also carries:
 
 | Field | Meaning |
 |---|---|
@@ -372,7 +372,7 @@ Complete lines that arrive together share one event of at most 4 KiB.
 ## Client rendering of shell calls
 
 What a client (the TUI tool row, stream PART-R in `internal/tui/transcript`)
-has to show an `execute_shell` call. Every field below is set by the daemon
+has to show an `Bash` call. Every field below is set by the daemon
 today.
 
 From the call's arguments (the `tool_call` item and `permission.requested`

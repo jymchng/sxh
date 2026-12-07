@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -52,7 +54,16 @@ type scheduleWakeup struct {
 
 // minWakeup is the lower bound in use: minWakeupSeconds, lowered only by
 // tests of the daemon (SetMinWakeupSecondsForTests).
-var minWakeup = func() *atomic.Int64 { var v atomic.Int64; v.Store(minWakeupSeconds); return &v }()
+var minWakeup = func() *atomic.Int64 {
+	var v atomic.Int64
+	v.Store(minWakeupSeconds)
+	// The terminal end-to-end tests run a daemon binary whose wakeups
+	// must fire within seconds.
+	if n, err := strconv.ParseInt(os.Getenv("SXH_TEST_WAKEUP_MIN_SECONDS"), 10, 64); err == nil && n > 0 {
+		v.Store(n)
+	}
+	return &v
+}()
 
 // SetMinWakeupSecondsForTests lowers the wakeup clamp so that a test
 // daemon fires a wakeup within seconds. Never called outside tests.

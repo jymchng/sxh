@@ -208,7 +208,7 @@ Result:
  "position": "before", "mode": "both", "boundary_seq": 41,
  "items_hidden": 12, "prompt": "fix the parser",
  "files": [{"path": "a.go", "action": "restored|deleted|unchanged|conflict|skipped|failed", "reason": "…"}],
- "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "execute_shell", "summary": "go test ./...", "reason": "…"}],
+ "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "Bash", "summary": "go test ./...", "reason": "…"}],
  "forced": false, "dry_run": false}
 ```
 

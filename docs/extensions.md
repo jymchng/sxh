@@ -73,7 +73,7 @@ that runs are always the same string.
 ---
 description: Review a pull request
 argument-hint: [pr-number] [focus]
-allowed-tools: read_file, search_text, execute_shell
+allowed-tools: Read, search_text, Bash
 model: big-model
 ---
 Review pull request $0 with a focus on $1.
@@ -149,7 +149,7 @@ Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
 How a skill is used:
 
 1. Every model call carries a short list of skill names and descriptions.
-2. When a task matches, the model calls the `skill` tool with the name. The
+2. When a task matches, the model calls the `Skill` tool with the name. The
    tool returns the body of `SKILL.md` and the skill's directory, and the
    session records `skill.loaded`.
 3. A user can run a skill directly as `/name args`; the body is then the
@@ -171,10 +171,10 @@ User hooks, in the daemon configuration file:
 {
   "hooks": {
     "PreToolUse": [
-      {"matcher": "execute_shell", "command": "~/.sxh/hooks/check-command.sh", "timeout": 5}
+      {"matcher": "Bash", "command": "~/.sxh/hooks/check-command.sh", "timeout": 5}
     ],
     "PostToolUse": [
-      {"matcher": "write_file|edit_file", "command": "gofmt -l . >&2 || true"}
+      {"matcher": "Write|Edit", "command": "gofmt -l . >&2 || true"}
     ]
   }
 }
@@ -187,7 +187,7 @@ accepted too. Only command hooks exist.
 
 | Field | Meaning |
 |---|---|
-| `matcher` | Which tools the hook applies to: empty or `*` for all, `|` separates alternatives, each alternative is a glob (`mcp__*`, `write_file|edit_file`). For events without a tool the matcher is compared with the trigger (see the table below). |
+| `matcher` | Which tools the hook applies to: empty or `*` for all, `|` separates alternatives, each alternative is a glob (`mcp__*`, `Write|Edit`). For events without a tool the matcher is compared with the trigger (see the table below). |
 | `command` | Run with `sh -c` in the workspace directory, with the daemon's environment plus `SXH_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`, `SXH_HOOK_EVENT` and `SXH_SESSION_ID`. |
 | `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 60 s, maximum 10 min. On timeout the hook's whole process group is killed and the action **continues**. |
 
@@ -212,7 +212,7 @@ The hook receives one JSON object on stdin. Field names follow Claude Code:
 {
   "session_id": "sess_…", "turn_id": "turn_…", "cwd": "/path/to/workspace",
   "hook_event_name": "PreToolUse",
-  "tool_name": "execute_shell", "tool_input": {"command": "rm -rf build"},
+  "tool_name": "Bash", "tool_input": {"command": "rm -rf build"},
   "tool_use_id": "call_…"
 }
 ```
@@ -449,7 +449,7 @@ and on for the workspace without editing the file.
 - **Long calls.** A call still running after 2 minutes moves to the
   background as an MCP task; the turn goes on and the result arrives as an
   automatic message when the call ends. The model stops one with
-  `mcp_task_stop` (`"auto_background": "5m"` or `"off"`;
+  `TaskStop` (`"auto_background": "5m"` or `"off"`;
   `"background_timeout"` bounds a backgrounded call, default 30 min).
 - **Channels.** A server that pushes channel messages (chat bridges,
   alerts; Claude Code's `--channels`) is heard only when listed:

@@ -239,7 +239,8 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 	if err := os.WriteFile(d.ConfigPath, raw, 0o600); err != nil {
 		tb.Fatal(err)
 	}
-	env := []string{"SXH_FAKE_GATE_DIR=" + d.GateDir}
+	// Wakeups fire within seconds (Claude Code clamps them to 60 s).
+	env := []string{"SXH_FAKE_GATE_DIR=" + d.GateDir, "SXH_TEST_WAKEUP_MIN_SECONDS=1"}
 	if prov.script != "" {
 		d.SetScript(prov.script)
 		// The environment variable works on every daemon version that

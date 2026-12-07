@@ -478,6 +478,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 | `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 | `tools.defer_builtins` | `SXH_DEFER_BUILTINS` | `true` (rarely used built-ins load through `ToolSearch`, [protocol/extensions.md](protocol/extensions.md#deferred-built-in-tools)) |
+| `tools.opt_in` | `SXH_TOOLS_OPT_IN` (comma-separated) | none: the tools Claude Code 2.1.337 offers only on request. `Glob` or `Grep` turns on both search tools, `TodoWrite` the todo list ([tools](tools.md#built-in-tools)) |
 | `tools.ask_user_question.extended` | — | `false` (Claude Code's extended questions: text and number questions, a title, skipping; [protocol/interactions.md](protocol/interactions.md)) |
 | `tools.ask_user_question.preview_format` | — | `markdown` (`html`: option previews are HTML fragments) |
 
@@ -485,11 +486,11 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 
 | Key | Default | Meaning |
 |---|---|---|
-| `worktree.base_ref` | `fresh` | Where `enter_worktree` branches from, as Claude Code's `worktree.baseRef`: `fresh` = `origin/<default branch>` (fetched, 5 s limit, when older than a day; HEAD when there is no origin or the fetch fails), `head` = the local HEAD. |
+| `worktree.base_ref` | `fresh` | Where `EnterWorktree` branches from, as Claude Code's `worktree.baseRef`: `fresh` = `origin/<default branch>` (fetched, 5 s limit, when older than a day; HEAD when there is no origin or the fetch fails), `head` = the local HEAD. |
 
 ## web
 
-`web_fetch` and `web_search`, Claude Code's WebFetch and WebSearch
+`WebFetch` and `WebSearch`, Claude Code's WebFetch and WebSearch
 ([cc-parity/web-tools.md](cc-parity/web-tools.md)).
 
 ```json
@@ -505,7 +506,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 
 | Key | Env | Default |
 |---|---|---|
-| `web.fetch.disabled` | `SXH_DISABLE_WEB_FETCH` | `false` (removes `web_fetch`) |
+| `web.fetch.disabled` | `SXH_DISABLE_WEB_FETCH` | `false` (removes `WebFetch`) |
 | `web.fetch.provider`, `web.fetch.model` | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL`, `SXH_ANTHROPIC_SMALL_FAST_MODEL` (anthropic only, when `model` is empty) | the session's provider and model |
 | `web.fetch.cache_ttl` | `SXH_WEBFETCH_CACHE_TTL_MS` | `15m` |
 | — | `SXH_WEBFETCH_DEADLINE_MS` | `300000` (one fetch, redirects included) |
@@ -517,7 +518,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 | `web.search.api_key_env` | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_API_KEY` | per backend |
 | `web.search.max_per_session` | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `200` |
 
-**Reading a page.** `web_fetch` gives the page to a small, fast model
+**Reading a page.** `WebFetch` gives the page to a small, fast model
 with the call's prompt. The model is `web.fetch.provider`/`model` when
 set; otherwise the session's provider, with the Haiku model named by
 `ANTHROPIC_DEFAULT_HAIKU_MODEL` (then `ANTHROPIC_SMALL_FAST_MODEL`) on an
@@ -525,7 +526,7 @@ anthropic provider, else the session's model. Pages are fetched through
 the session's network settings (proxy, CA, the session's environment;
 see `network`).
 
-**Domain safety check.** Before a page is fetched, `web_fetch` asks
+**Domain safety check.** Before a page is fetched, `WebFetch` asks
 Anthropic's domain service (`preflight_url` followed by the host) whether
 the host may be fetched, as Claude Code does. An allowed host is
 remembered for 5 minutes; a blocked one is refused with `sxh is unable to
@@ -540,10 +541,10 @@ cannot be reached (restricted networks, offline use), set
 
 | Value | Searches with |
 |---|---|
-| `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `web_search` tool** (Claude Code leaves WebSearch out where it cannot search) |
+| `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `WebSearch` tool** (Claude Code leaves WebSearch out where it cannot search) |
 | `provider` | the provider's own search: `anthropic` (server tool) or `openai` (chat completions `web_search_options`, for OpenAI search models and gateways that map it, e.g. LiteLLM) |
 | `brave`, `tavily`, `searxng` | that search API |
-| `off` | no `web_search` tool |
+| `off` | no `WebSearch` tool |
 
 An OpenAI-compatible endpoint that ignores `web_search_options` answers
 from the model's memory, so `auto` does not pick it: set `provider`
@@ -588,7 +589,7 @@ added for background-task parity:
 |---|---|---|
 | `processes.idle_reap_after` | `0s` (off) | Stop a background process that wrote no output for this long. Off by default: sxh never stops a background process on its own. Monitored processes are exempt. A reap is logged at INFO, recorded in the process detail (`reaped: idle for <d> …`) and held as a notice for the agent's next user turn. |
 | `processes.log_cap_bytes` | `8388608` (8 MiB) | Per-process log cap; older output is dropped and the record says `log_truncated`. |
-| `monitors.ws_allow_private` | `false` | Let `monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
+| `monitors.ws_allow_private` | `false` | Let `Monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
 
 ## sandbox
 
@@ -602,14 +603,14 @@ added for background-task parity:
 } }
 ```
 
-Confines the model's `execute_shell` commands at the operating-system level
+Confines the model's `Bash` commands at the operating-system level
 (bubblewrap on Linux; `sandbox-exec` on macOS, untested). Off by default.
 Semantics, backends and the `sandbox.status` method:
 [protocol/sandbox.md](protocol/sandbox.md).
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `sandbox.enabled` | `SXH_SANDBOX` | `false` | Run `execute_shell` commands in the sandbox: writes only below the session's roots, its private `$TMPDIR` and `filesystem.allow_write`; no network except `network.allowed_domains`. |
+| `sandbox.enabled` | `SXH_SANDBOX` | `false` | Run `Bash` commands in the sandbox: writes only below the session's roots, its private `$TMPDIR` and `filesystem.allow_write`; no network except `network.allowed_domains`. |
 | `sandbox.auto_allow` | — | `false` | Sandboxed commands run without a permission prompt (Claude Code's `autoAllowBashIfSandboxed`). Deny rules, plan mode, `dontAsk`, ask rules that name a command and protected or critical paths still apply. |
 | `sandbox.allow_unsandboxed_commands` | — | `true` | Offer the model `dangerously_disable_sandbox`; such a call always asks. `false` ignores the parameter. |
 | `sandbox.fail_if_unavailable` | — | `false` | When enabled but the sandbox cannot start (no `bwrap`, user namespaces off, unsupported platform), refuse shell commands instead of running them unsandboxed. |
@@ -627,12 +628,12 @@ Invalid domain patterns, empty excluded patterns and relative
 | Key | Env | Default |
 |---|---|---|
 | `permissions.default_effect` | `SXH_DEFAULT_EFFECT` | `allow` |
-| `permissions.rules[].tools` | — | tool-name globs, e.g. `["execute_shell"]` |
+| `permissions.rules[].tools` | — | tool-name globs, e.g. `["Bash"]` |
 | `permissions.rules[].effect` | — | `allow` / `deny` / `ask` |
 
 First matching rule wins; unmatched tools take the default effect.
 Suggested production baseline: allow read-only tools, `ask` for
-`write_file`, `edit_file`, `execute_shell`, `git_commit`, worktrees;
+`Write`, `Edit`, `Bash`, `EnterWorktree`;
 `deny` for anything unlisted.
 
 ## workspace

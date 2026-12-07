@@ -4,7 +4,7 @@
       "name": "wakeup-interrupt",
       "match": "^e2e wakeup interrupt",
       "steps": [
-        {"tool_calls": [{"id": "call_wk1", "name": "ScheduleWakeup", "args": {"delay_seconds": 2, "prompt": "wakeup-check-marker (prc_e2e)"}}]},
+        {"tool_calls": [{"id": "call_wk1", "name": "ScheduleWakeup", "args": {"delaySeconds": 2, "reason": "check the job", "prompt": "wakeup-check-marker (prc_e2e)"}}]},
         {
           "text": ["Wakeup-armed. "],
           "tool_calls": [{"id": "call_wk2", "name": "Bash", "args": {"command": ": ; sleep 60; echo wakeup-shell-done", "timeout": 120000}}]
@@ -16,7 +16,7 @@
       "name": "wakeup-fire",
       "match": "^e2e wakeup fire",
       "steps": [
-        {"tool_calls": [{"id": "call_wk3", "name": "ScheduleWakeup", "args": {"delay_seconds": 2, "prompt": "wakeup-check-marker (prc_e2e)"}}]},
+        {"tool_calls": [{"id": "call_wk3", "name": "ScheduleWakeup", "args": {"delaySeconds": 2, "reason": "check the job", "prompt": "wakeup-check-marker (prc_e2e)"}}]},
         {"text": ["Wakeup-set-marker."]}
       ]
     },
@@ -24,7 +24,7 @@
       "name": "wakeup-idle",
       "match": "^e2e wakeup idle",
       "steps": [
-        {"tool_calls": [{"id": "call_wk4", "name": "ScheduleWakeup", "args": {"delay_seconds": 600, "prompt": "wakeup-check-marker (prc_e2e)"}}]},
+        {"tool_calls": [{"id": "call_wk4", "name": "ScheduleWakeup", "args": {"delaySeconds": 600, "reason": "check the job", "prompt": "wakeup-check-marker (prc_e2e)"}}]},
         {"text": ["Wakeup-later-marker."]}
       ]
     },

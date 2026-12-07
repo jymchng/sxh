@@ -10,10 +10,10 @@ ordered; approvals are durable, single-decision and auditable.
 Engine.Evaluate(tool, resource string) Decision{Effect, Reason}
 ```
 
-- Rules are tool-name globs (`execute_shell`, `write_*`, `git_*`) with an
+- Rules are tool-name globs (`Bash`, `write_*`, `git_*`) with an
   effect; **first match wins**; unmatched tools take
   `permissions.default_effect`.
-- Defaults: `allow`, with `execute_shell → ask`.
+- Defaults: `allow`, with `Bash → ask`.
 - Resource paths are available for rule extension (v0.1 matches on tool
   name only; resource-aware rules are a planned extension).
 
@@ -23,10 +23,10 @@ Recommended baseline for unattended-but-supervised operation:
 {
   "default_effect": "deny",
   "rules": [
-    { "tools": ["read_file", "list_directory", "search_files", "search_text",
+    { "tools": ["Read", "list_directory", "search_files", "search_text",
                 "git_status", "git_diff"], "effect": "allow" },
-    { "tools": ["write_file", "edit_file", "create_worktree"], "effect": "ask" },
-    { "tools": ["execute_shell", "git_commit", "remove_worktree"], "effect": "ask" }
+    { "tools": ["Write", "Edit", "create_worktree"], "effect": "ask" },
+    { "tools": ["Bash", "git_commit", "remove_worktree"], "effect": "ask" }
   ]
 }
 ```

@@ -404,6 +404,17 @@ last_activity_at}, warned: [workspace_path]}`.
 - `tools.list` → `{tools: [{name, description, input_schema, effects}]}` — `effects ⊆ read, write, shell, network, agent`
 - `tools.get {name}` → tool descriptor
 
+Feature `claude_code_tools`: the tools are Claude Code 2.1.337's, with its
+names (`Bash`, `Read`, `Agent`, ...), input schemas and descriptions; tool
+events, approvals, grants and rules name them so. Stored items of older
+sessions keep the snake_case names of sxh 0.1.34 and earlier (`execute_shell`,
+`read_file`, ...); a client maps them with the table in
+[tools.md](tools.md#names-before-the-claude-code-names). Glob, Grep and
+TodoWrite are listed only when `tools.opt_in` names them. Feature
+`agent_fork`: the `Agent` tool takes `subagent_type: "fork"` (the child
+starts with a copy of the caller's conversation;
+[agents](protocol/agents.md#2-tool-agent)).
+
 ## Event payloads (Phase 0 additions)
 
 Durable:
@@ -428,7 +439,7 @@ Ephemeral:
 |---|---|
 | `message.delta` | `{turn_id, iteration, item_id, index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
 | `agent.thinking` | same shape, reasoning text |
-| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call). `execute_shell` events also carry `cwd`, `timeout_ms` and `description` ([shell](protocol/shell.md)) |
+| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call). `Bash` events also carry `cwd`, `timeout_ms` and `description` ([shell](protocol/shell.md)) |
 
 ## Delivery and consistency guarantees
 

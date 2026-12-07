@@ -26,6 +26,10 @@ func init() {
 	// session.update with a name records metadata name_source "user";
 	// session.overview entries carry it (HUB-22).
 	RegisterFeatures("session_name_source")
+	// The model-facing tools have Claude Code 2.1.337's names, schemas and
+	// texts (tools.list, tool events, approvals); the Agent tool's
+	// subagent_type "fork" copies the conversation (TOOL-88, TOOL-90).
+	RegisterFeatures("claude_code_tools", "agent_fork")
 }
 
 // coreRoutes declares the Phase-0 protocol surface. New areas add their

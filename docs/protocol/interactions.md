@@ -3,8 +3,8 @@
 An **interaction** is a durable request from the model, or from one of its
 MCP servers, to the humans attached to a session. There are three kinds:
 
-- `question`: the model called `ask_user_question`.
-- `plan`: the model called `exit_plan_mode` and waits for its plan to be
+- `question`: the model called `AskUserQuestion`.
+- `plan`: the model called `ExitPlanMode` and waits for its plan to be
   approved.
 - `elicitation`: an MCP server asked for input (`elicitation/create`) while
   one of its tools ran (EXT-10; see [Elicitation](#elicitation)).
@@ -23,9 +23,9 @@ Permission modes, including plan mode enforcement, are in
 
 | String | Meaning |
 |---|---|
-| `questions` | The `ask_user_question` tool and the `interaction.*` methods exist. |
-| `plan_mode` | Plan mode is enforced by the daemon and `exit_plan_mode` exists. |
-| `enter_plan_mode` | The model can ask to enter plan mode with `enter_plan_mode` (an approval of tool `enter_plan_mode`). |
+| `questions` | The `AskUserQuestion` tool and the `interaction.*` methods exist. |
+| `plan_mode` | Plan mode is enforced by the daemon and `ExitPlanMode` exists. |
+| `EnterPlanMode` | The model can ask to enter plan mode with `EnterPlanMode` (an approval of tool `EnterPlanMode`). |
 | `plan_files` | `plan.get` and `plan.update` exist. |
 | `mcp_elicitation` | Interactions of kind `elicitation` exist (MCP servers can ask for input). |
 | `question_previews` | Options carry a `preview`; a question answer takes `annotations`. |
@@ -62,7 +62,7 @@ session's interactions (its plan file stays under `<data_dir>/plans`).
 
 ## Tools
 
-### `ask_user_question`
+### `AskUserQuestion`
 
 ```json
 {
@@ -193,50 +193,65 @@ could answer the same question (Claude Code switches the idle timer off
 when a remote client can); the first answer wins in the daemon either way.
 `sxh -p` and the linear mode show no dialog and have no idle timer.
 
-### `exit_plan_mode`
+### `ExitPlanMode`
 
 ```json
-{"plan": "# Plan\n1. …"}
+{}
 ```
+
+Claude Code 2.1.337's ExitPlanMode: the plan is the session's plan file
+(`<data_dir>/plans/<session-id>.md`), which the model writes with `Write`
+and `Edit` while in plan mode (those calls are allowed for that one file;
+every other write stays refused). The tool takes no plan; its
+`allowedPrompts` parameter is accepted and ignored. A `plan` argument (sxh
+0.1.34 and earlier) is still accepted and written to the plan file first.
 
 Only offered to the model while the session is in plan mode, and only valid
 then (otherwise an error result with Claude Code's text: `You are not in plan
-mode. To enter plan mode, call the enter_plan_mode tool first. …`). In a session whose plan mode is inherited
-from its parent session it is an error result too (the child reports its plan
-to the parent). The daemon writes the plan to the session's plan file, then
-raises a `plan` interaction (payload `{plan, plan_path?, auto_mode?}`;
-`auto_mode: true` says the session may leave plan mode for the
+mode. To enter plan mode, call the EnterPlanMode tool first. …`). In a
+session whose plan mode is inherited from its parent session it is an error
+result too: `Only the main conversation can ask for plan approval in this
+session. Give your plan in your final message.` The daemon reads the plan
+file and raises a `plan` interaction (payload `{plan, plan_path?,
+auto_mode?}`; `auto_mode: true` says the session may leave plan mode for the
 [auto mode](permissions.md#auto-mode), and clients then offer `Yes, and use
-auto mode` first). On approval the session leaves plan mode (the
-answer's `next_mode`) and the tool result contains the plan **as it stands in
-the plan file at that moment** (the user may have edited it), saying whether it
-was edited. On rejection the session stays in plan mode and the (error) result
-carries the feedback.
+auto mode` first). On approval the session leaves plan mode (the answer's
+`next_mode`) and the result is Claude Code's: `User has approved your plan.
+You can now start coding. …`, the plan file's path, and `## Approved Plan:`
+(`## Approved Plan (edited by user):` when the user edited it) followed by
+the plan **as it stands in the plan file at that moment**. With an empty
+plan file the result is `User has approved exiting plan mode. You can now
+proceed.` On rejection the session stays in plan mode and the (error)
+result is Claude Code's `The user doesn't want to proceed with this tool
+use. …`, with `To tell you how to proceed, the user said:` and the feedback
+when there is some.
 
-### `enter_plan_mode`
+### `EnterPlanMode`
 
 `{}` (no parameters). Claude Code's EnterPlanMode. Offered to the model only
 outside plan mode, and only useful in a main session (in a subagent it is an
 error result, `Only the main session can enter plan mode.`, before any
 prompt). It is not an interaction: the permission gate raises an approval of
-tool `enter_plan_mode` with title `Enter plan mode` and summary `Enter plan
+tool `EnterPlanMode` with title `Enter plan mode` and summary `Enter plan
 mode?` in every mode but plan mode, whatever the allow rules and grants; its
 only grant option is `once`. dontAsk denies it; a deny rule blocks it. On
 approval the session's `permission_mode` becomes `plan` (one
 `session.config_changed`, made by `model`) and the result is Claude Code's
 `Entered plan mode. You should now focus on exploring the codebase and
-designing an implementation approach. …`, naming `ask_user_question` and
-`exit_plan_mode`.
+designing an implementation approach. …`, naming `AskUserQuestion` and
+`ExitPlanMode`.
 
-`ask_user_question` and `exit_plan_mode` declare the `agent` effect and never need a permission approval of
+`AskUserQuestion` and `ExitPlanMode` declare the `agent` effect and never need a permission approval of
 their own (only an explicit deny rule blocks them). They are not subject to the
 tool timeout (`tools.shell_timeout`): they wait until answered, cancelled,
 expired (`permissions.interaction_timeout`) or the turn is cancelled.
 
-While the session is in plan mode, every model call's system prompt carries a
-plan-mode section: explore read-only, ask with `ask_user_question` when
-unclear, present the plan with `exit_plan_mode`, implement only after
-approval.
+While the session is in plan mode, every model call's system prompt carries
+Claude Code's plan-mode section: the plan file's path (`No plan file exists
+yet. You should create your plan at <path> using the Write tool.` or `A plan
+file already exists at <path>. …`), explore read-only, ask with
+`AskUserQuestion` when unclear, write the plan to the file, call
+`ExitPlanMode`, implement only after approval.
 
 ## Objects
 

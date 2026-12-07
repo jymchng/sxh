@@ -11,7 +11,7 @@ Capability strings (`runtime.capabilities.features`):
 | `turn_steer` | `turn.steer`, `turn.steered`, leftovers become a queued turn |
 | `tool_output_stream` | ephemeral `tool.started` / `tool.output`, `tool.output_tail` |
 | `artifacts_read` | `artifact.get` |
-| `edit_hunks` | ephemeral `tool.preview`; `edit` in `edit_file` results (§2, "Edit hunks") |
+| `edit_hunks` | ephemeral `tool.preview`; `edit` in `Edit` results (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
@@ -20,7 +20,7 @@ Capability strings (`runtime.capabilities.features`):
 | `queue_batch_start` | queued user prompts still waiting when a turn starts join it as one turn (`delivered: "turn_start"`), as Claude Code's queue processor runs them |
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
-| `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `read_file` summary) and `notebook` (a `notebook_edit` summary) (§2, "Media and read summaries") |
+| `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
 | `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
@@ -198,17 +198,17 @@ Result: `{session_id, turn_id?, outcome, queued_turn_ids?}`:
 Raised prompts are re-checked at once and then every 200 ms:
 
 1. The turn waits for an approval or a question: wait.
-2. A tool call runs. An `execute_shell` call is promoted to a managed
+2. A tool call runs. An `Bash` call is promoted to a managed
    background process (as `tool.background`; durable `process.started`
-   with `promoted`), a foreground `task` child is moved to the background
+   with `promoted`), a foreground `Agent` child is moved to the background
    (as `agent.background`; durable `subagent.backgrounded`, `by_client:
    "send_now"`). Neither is stopped. The call returns at once, the tool
    round ends and the prompts are delivered at its boundary, inside the
    running turn (mid-turn delivery above; durable
    `turn.queued_delivered`). A moved call that has not returned yet is
    waited for (at most 8 checks).
-3. A tool call that cannot move: wait two checks (an `execute_shell` or
-   `task` call that has not started its process or child yet: up to 5 s),
+3. A tool call that cannot move: wait two checks (an `Bash` or
+   `Agent` call that has not started its process or child yet: up to 5 s),
    then interrupt.
 4. A model call is in flight: interrupt (as Claude Code, which aborts the
    request so the raised prompt runs at once).
@@ -247,7 +247,7 @@ callers that steer with text that is not queued).
 | `tool.started` | `{turn_id, iteration, item_id, call_id, name, index, attempt, streamed}` — a tool call of the response `item_id`, announced before it is persisted or run. `streamed: true`: sent while the response streams, as soon as the provider reports the call (OpenAI and Anthropic adapters); `streamed: false`: sent when the response completed, for calls the provider did not announce. Exactly one per call and attempt; a retried attempt (`attempt` > 1) may announce the same `call_id` again |
 | `tool.output` | `{turn_id, call_id, tool, stream: stdout\|stderr, chunk, offset}` — live output (shell), line-oriented chunks of at most 4 KiB; `offset` is the chunk's byte offset **within its stream**. Live output stops at 2 MiB per call with one event `{chunk: "", truncated: true}` (the tool result is unaffected) |
 
-| `tool.preview` | `{turn_id, call_id, tool, preview}` — what the call would do, sent **before** its permission check so a prompt can show it. `edit_file`: `preview = {edit}` ("Edit hunks" below), computed from the file as it is then; absent when `old_string` does not occur |
+| `tool.preview` | `{turn_id, call_id, tool, preview}` — what the call would do, sent **before** its permission check so a prompt can show it. `Edit`: `preview = {edit}` ("Edit hunks" below), computed from the file as it is then; absent when `old_string` does not occur |
 | `usage.estimated` | `{turn_id, iteration, item_id, attempt, output_tokens, approximate: true}` — the output of the model call that is streaming now, estimated as streamed characters ÷ 4 (text and reasoning deltas; tool-call input is added when the response completes). At most one every 250 ms per call, and only when the figure changed. `usage.recorded` for the same call replaces it: a client shows the turn's recorded output tokens plus the estimate of the call in flight, and drops the estimate when `usage.recorded` arrives or a later `attempt`/`iteration` starts |
 | `provider.retrying` | `{turn_id, iteration, attempt, max_attempts, delay_ms, kind, error}` — a model call failed with a retryable error (`kind`: `rate_limit`, `overloaded`, `timeout`, `server`, `network`, …) and attempt `attempt` of `max_attempts` starts after `delay_ms`. Not sent for the first attempt. The turn's own failure, when the retries run out, is the durable `turn.failed` |
 | `turn.send_now` | progress of `turn.send_now` (§1, "Send now") |
@@ -281,7 +281,7 @@ because its turn was cancelled or interrupted (the `output` is then the
 tool's cancellation text, such as `context canceled`): clients show the
 call as interrupted, not as failed.
 
-An `execute_shell` result also carries the fields of its result data that
+An `Bash` result also carries the fields of its result data that
 a client renders (`docs/protocol/shell.md`, "Client rendering of shell
 calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
 `timeout_ms`, `timeout_clamped`, `sandboxed`, `sandbox_blocked_hosts`,
@@ -305,7 +305,7 @@ about the size of the context window.
 #### Media and read summaries
 
 Feature `tool_result_media`. A tool result whose content for the model is
-more than text (Claude Code's tool_result content blocks: `read_file` on
+more than text (Claude Code's tool_result content blocks: `Read` on
 an image, a PDF or a notebook with image outputs) carries it in `parts`,
 in order; `output` is then the text of those parts, for clients and logs:
 
@@ -324,19 +324,19 @@ sends the text and then, after all the results of the round, one user
 message with the images and documents of each result (`Content of the
 tool result <call_id>:`, `image_url` and `file` parts).
 
-`read` summarises a `read_file` call as Claude Code's Read row shows it:
+`read` summarises a `Read` call as Claude Code's Read row shows it:
 `{type: "text", lines, start_line, total_lines}` ("Read 23 lines"),
 `{type: "image", media_type, size}` ("Read image (3KB)"), `{type: "pdf",
 size}` ("Read PDF (1.2MB)"), `{type: "pdf_pages", pages, first_page,
 size}` ("Read 3 pages (1.2MB)"), `{type: "notebook", cells, ...}` ("Read
-4 cells"). `notebook` summarises a `notebook_edit` call: `{edit_mode,
+4 cells"). `notebook` summarises a `NotebookEdit` call: `{edit_mode,
 cell_id, cell_type, language, new_source, old_source?, old_cell_type?}`
 ("Updated cell <cell_id>:" and the new source). The tools themselves are
 described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-notebook.md).
 
 #### Edit hunks
 
-An `edit_file` result that applied, the result of a **denied** `edit_file`
+An `Edit` result that applied, the result of a **denied** `Edit`
 call, and `tool.preview` carry `edit`:
 
 ```json
@@ -357,7 +357,7 @@ exceed 256 KiB; clients then fall back to the call's `old_string` and
 
 #### Web tool summaries
 
-Feature `web_tools`: a `web_fetch` or `web_search` result carries `web`,
+Feature `web_tools`: a `WebFetch` or `WebSearch` result carries `web`,
 the summary a client draws (Claude Code's `Received 12.3KB (200 OK)` and
 `Did 2 searches in 4s`; docs/cc-parity/web-tools.md):
 
@@ -388,7 +388,7 @@ Params: `{session_id, call_id}` — role observer (read).
 Result:
 
 ```json
-{"call_id": "c1", "turn_id": "trn_…", "tool": "execute_shell",
+{"call_id": "c1", "turn_id": "trn_…", "tool": "Bash",
  "data": "…newest output…", "offset": 0, "total": 5120, "done": false,
  "streams": {"stdout": 5000, "stderr": 120}}
 ```

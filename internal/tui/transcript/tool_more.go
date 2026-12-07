@@ -66,10 +66,14 @@ func oneResultRow(txt string, sp theme.Spec, c RenderCtx) []string {
 
 func wakeupArg(a json.RawMessage) string {
 	var v struct {
-		Delay  float64 `json:"delay_seconds"`
+		Delay  float64 `json:"delaySeconds"`
+		Legacy float64 `json:"delay_seconds"` // sxh 0.1.34
 		Prompt string  `json:"prompt"`
 	}
 	_ = json.Unmarshal(a, &v)
+	if v.Delay <= 0 {
+		v.Delay = v.Legacy
+	}
 	if v.Delay <= 0 {
 		return v.Prompt
 	}
