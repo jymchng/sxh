@@ -128,8 +128,10 @@ session had dropped `--dangerously-skip-permissions`).
    command beside the agent. Every `!` command is now followed by a
    model turn that answers it (§6, owner decision 2026-12-04: `!` as in
    Claude Code).
-4. **Interrupt colour.** sxh draws `Interrupted` in the error colour;
-   Claude Code's `Fn` tone is `dim`. Not changed.
+4. **Interrupt colour.** sxh drew `Interrupted` in the error colour;
+   Claude Code's `Fn` tone is `dim`. Aligned since BG-32 (2026-12-07):
+   the row is dim as a whole (`goal-deferral.md`, "Wake-ups, check-ins
+   and the interrupt", W8).
 5. **Esc on an idle session with queued commands.** Claude Code's `cfo`
    pops queued prompts into the draft only when idle; in sxh a queue is
    never left over when idle except local commands waiting for a pane,
