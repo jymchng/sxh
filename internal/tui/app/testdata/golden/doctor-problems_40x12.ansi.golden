@@ -6,7 +6,7 @@
     reconnecting · /tmp/sxh.sock
     [38;5;246mFix: sxh reconnects by itself. If[m
     [38;5;246m     it does not, check that sxh-[m
-  [38;5;246m↓ 52 more[m
+  [38;5;246m↓ 55 more[m
 
   [38;5;246mEsc to close[m
   [38;5;220m⚠ sxh-daemon connection lost[m

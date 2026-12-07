@@ -5,7 +5,7 @@
   Refresh:     on session changes (300
                ms debounce)
   Last output: hi
-  Stored in:   ~/.sxh/tui.json
+  Stored in:   ~/.sxh/settings.json
                "statusLine"
   ↓ 27 more
 

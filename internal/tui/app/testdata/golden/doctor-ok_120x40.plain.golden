@@ -12,7 +12,6 @@
 
 
 
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Doctor
 
@@ -28,13 +27,14 @@
   · Keyboard          kitty keyboard protocol not reported
                       Fix: Shift+Enter may arrive as Enter: type \ then Enter for a newline.
   · Clipboard         OSC 52 cannot be probed; a native tool is tried first
-  · Mouse             off (tui.json "mouse" or SXH_TUI_DISABLE_MOUSE)
+  · Mouse             off (sxhTui.mouse or SXH_TUI_DISABLE_MOUSE)
 
   Configuration
-  ✔ tui.json          not present (defaults) · ~/.sxh/tui.json
+  ✔ Settings          valid · 0 settings files
   ✔ keybindings.json  not present (defaults) · ~/.sxh/keybindings.json
   ✔ Theme             dark
 
   No problems found
 
   Esc to close
+  ⚠ attached as observer · you can read this session but not send prompts or approve tools

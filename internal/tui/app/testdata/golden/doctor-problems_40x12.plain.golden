@@ -6,7 +6,7 @@
     reconnecting · /tmp/sxh.sock
     Fix: sxh reconnects by itself. If
          it does not, check that sxh-
-  ↓ 52 more
+  ↓ 55 more
 
   Esc to close
   ⚠ sxh-daemon connection lost

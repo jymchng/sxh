@@ -18,7 +18,7 @@
                       Fix: Shift+Enter may arrive as Enter: type \ then Enter
                            for a newline.
   · Clipboard         OSC 52 cannot be probed; a native tool is tried first
-  · Mouse             off (tui.json "mouse" or SXH_TUI_DISABLE_MOUSE)
-  ↓ 7 more
+  ↓ 8 more
 
   Esc to close
+  ⚠ attached as observer · you can read this session but not send prompts or ap…

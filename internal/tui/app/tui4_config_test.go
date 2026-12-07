@@ -784,7 +784,7 @@ func TestDoctorReportsProblemsWithFixes(t *testing.T) {
 		"Daemon", "✔ Connection", "connected · /tmp/sxh.sock", "✔ Health", "sxh 0.1.0 · sxh-daemon 0.1.0",
 		"Terminal", "Unicode glyphs", "kitty keyboard protocol not reported",
 		"Configuration", "⚠ Settings", "Invalid settings", "settings.json › permissions.defaultMode",
-		"Files with errors are skipped entirely",
+		"sxh-daemon ignores each invalid setting",
 		"⚠ Old files", "~/.sxh/tui.json is not read any more",
 		"✘ keybindings.json", "delete the file to use the default keys",
 	)

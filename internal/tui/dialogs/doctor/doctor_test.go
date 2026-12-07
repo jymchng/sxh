@@ -208,14 +208,14 @@ func TestSettingsAndOldFilesInTheReport(t *testing.T) {
 	f.Former = []string{"~/.sxh/tui.json is not read any more"}
 	r := Build(f)
 	c := find(t, r, "Settings")
-	if c.Status != Warn || !strings.HasPrefix(c.Detail, "Invalid settings\n~/.sxh/settings.json › cleanupPeriodDays:") || c.Fix != "Files with errors are skipped entirely, not just the invalid settings." {
+	if c.Status != Warn || !strings.HasPrefix(c.Detail, "Invalid settings\n~/.sxh/settings.json › cleanupPeriodDays:") || c.Fix != "sxh-daemon ignores each invalid setting until it is fixed, and a file that is not valid JSON entirely." {
 		t.Fatalf("invalid settings: %+v", c)
 	}
 	if o := find(t, r, "Old files"); o.Status != Warn || o.Fix == "" {
 		t.Fatalf("old files: %+v", o)
 	}
 	text := Text(r)
-	for _, want := range []string{"- Settings (warning): Invalid settings", "  /w/.sxh/settings.json: Invalid or malformed JSON", "  Suggested fix: Files with errors", "- Old files (warning): ~/.sxh/tui.json is not read any more"} {
+	for _, want := range []string{"- Settings (warning): Invalid settings", "  /w/.sxh/settings.json: Invalid or malformed JSON", "  Suggested fix: sxh-daemon ignores each invalid setting", "- Old files (warning): ~/.sxh/tui.json is not read any more"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("text lacks %q:\n%s", want, text)
 		}

@@ -9,12 +9,12 @@
                            /tmp/sxh.sock
   ✘ Health            runtime.health failed: fake outage
                       Fix: Start sxh-daemon (sxh starts it
-                           unless "autostart" is false in
-                           tui.json) and check the socket
-                           path.
+                           unless sxhTui.autostart is false
+                           in ~/.sxh/settings.json) and
+                           check the socket path.
   ✔ Versions          sxh 0.1.0 · sxh-daemon 0.1.0
   · Capabilities      protocol 1.0 · 8 features (see
-  ↓ 30 more
+  ↓ 33 more
 
   Esc to close
   ⚠ sxh-daemon connection lost

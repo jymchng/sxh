@@ -2,8 +2,6 @@
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 
-
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mDoctor[m
 
@@ -12,8 +10,8 @@
                       [38;5;246mFix: sxh reconnects by itself. If it does not, check that sxh-daemon is running: sxh-daemon -[m
                       [38;5;246m     socket /tmp/sxh.sock[m
   [38;5;211m✘[m Health            runtime.health failed: fake outage
-                      [38;5;246mFix: Start sxh-daemon (sxh starts it unless "autostart" is false in tui.json) and check the[m
-                      [38;5;246m     socket path.[m
+                      [38;5;246mFix: Start sxh-daemon (sxh starts it unless sxhTui.autostart is false in ~/.sxh/settings.json)[m
+                      [38;5;246m     and check the socket path.[m
   [38;5;114m✔[m Versions          sxh 0.1.0 · sxh-daemon 0.1.0
   [38;5;246m·[m Capabilities      protocol 1.0 · 8 features (see /status)
 
@@ -23,12 +21,14 @@
   [38;5;246m·[m Keyboard          kitty keyboard protocol not reported
                       [38;5;246mFix: Shift+Enter may arrive as Enter: type \ then Enter for a newline.[m
   [38;5;246m·[m Clipboard         OSC 52 cannot be probed; a native tool is tried first
-  [38;5;246m·[m Mouse             off (tui.json "mouse" or SXH_TUI_DISABLE_MOUSE)
+  [38;5;246m·[m Mouse             off (sxhTui.mouse or SXH_TUI_DISABLE_MOUSE)
 
   [38;5;231mConfiguration[m
-  [38;5;220m⚠[m tui.json          key "motion": "fast" is not one of full, reduced, off
-                      key "colour": unknown key (ignored)
-                      [38;5;246mFix: Remove or correct the entry in ~/.sxh/tui.json (/config writes valid values).[m
+  [38;5;220m⚠[m Settings          Invalid settings
+                      ~/.sxh/settings.json › permissions.defaultMode: must be one of: default, acceptEdits, plan,
+                      dontAsk, bypassPermissions, auto
+                      [38;5;246mFix: sxh-daemon ignores each invalid setting until it is fixed, and a file that is not valid JSON[m
+                      [38;5;246m     entirely.[m
   [38;5;220m⚠[m keybindings.json  nowhere: unknown context "nowhere"
                       [38;5;246mFix: Correct the entry in ~/.sxh/keybindings.json; it is skipped until then.[m
   [38;5;220m⚠[m Theme             nosuch: open nosuch.json: no such file or directory

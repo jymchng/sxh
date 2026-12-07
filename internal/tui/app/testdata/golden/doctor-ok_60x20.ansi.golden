@@ -14,7 +14,7 @@
   [38;5;246m·[m Keyboard          kitty keyboard protocol not reported
                       [38;5;246mFix: Shift+Enter may arrive as Enter:[m
                       [38;5;246m     type \ then Enter for a newline.[m
-  [38;5;246m·[m Clipboard         OSC 52 cannot be probed; a native
   [38;5;246m↓ 12 more[m
 
   [38;5;246mEsc to close[m
+  [38;5;220m⚠ attached as observer · you can read this session but no…[m

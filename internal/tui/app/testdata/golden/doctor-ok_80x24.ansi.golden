@@ -18,7 +18,7 @@
                       [38;5;246mFix: Shift+Enter may arrive as Enter: type \ then Enter[m
                       [38;5;246m     for a newline.[m
   [38;5;246m·[m Clipboard         OSC 52 cannot be probed; a native tool is tried first
-  [38;5;246m·[m Mouse             off (tui.json "mouse" or SXH_TUI_DISABLE_MOUSE)
-  [38;5;246m↓ 7 more[m
+  [38;5;246m↓ 8 more[m
 
   [38;5;246mEsc to close[m
+  [38;5;220m⚠ attached as observer · you can read this session but not send prompts or ap…[m

@@ -388,9 +388,10 @@ func TestModelPickerSavesAsClaudeCode(t *testing.T) {
 	}
 
 	f.command("/model")
-	f.key("2") // gpt-6-luna
+	f.key("down") // the fake link still reports gpt-6-luna in use
+	f.key("down") // fake
 	f.key("s")
-	if ch := configureChanges(t, f.link); ch["model"] != "gpt-6-luna" {
+	if ch := configureChanges(t, f.link); ch["model"] != "fake" {
 		t.Fatalf("changes %v", ch)
 	}
 	if settingsJSON(t, f)["model"] != "anthropic/claude-opus-5-5" {

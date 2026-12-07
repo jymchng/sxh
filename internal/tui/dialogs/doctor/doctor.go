@@ -252,7 +252,7 @@ func Build(f Facts) Report {
 	switch {
 	case len(f.InvalidSettings) > 0:
 		set.Status, set.Detail = Warn, "Invalid settings\n"+strings.Join(f.InvalidSettings, "\n")
-		set.Fix = "Files with errors are skipped entirely, not just the invalid settings."
+		set.Fix = "sxh-daemon ignores each invalid setting until it is fixed, and a file that is not valid JSON entirely."
 	case !f.SettingsRead:
 		set.Status, set.Detail = Info, "not read (sxh-daemon has no settings files support, or is not connected)"
 	default:

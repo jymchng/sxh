@@ -4,13 +4,13 @@
 
 
 
-
 ────────────────────────────────────────────────────────────────────────────────
   Select model
   Your pick is the default for new sessions. For other models, use --model.
 
     1. Default (recommended)    Use the default model (currently gpt-6-luna)
-  gateway
+
+  gateway · default provider
     2. gpt-6-luna ✔             1m context
 
   anthropic

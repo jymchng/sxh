@@ -14,7 +14,7 @@
   · Keyboard          kitty keyboard protocol not reported
                       Fix: Shift+Enter may arrive as Enter:
                            type \ then Enter for a newline.
-  · Clipboard         OSC 52 cannot be probed; a native
   ↓ 12 more
 
   Esc to close
+  ⚠ attached as observer · you can read this session but no…

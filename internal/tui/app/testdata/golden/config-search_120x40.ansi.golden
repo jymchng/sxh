@@ -23,18 +23,18 @@
 
 
 
-
-
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mSettings[m  Status  [38;5;231;48;5;24m Config [m  Usage  
 
-  [38;5;244m╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[m
-  [38;5;244m│[m ⌕ mo▏                                                                                                              [38;5;244m│[m
-  [38;5;244m╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[m
-    Motion                           full
-    Mouse                            off
+  [38;5;153m⌕[m mo[7m [m
 
-  [38;5;246mSaved to ~/.sxh/tui.json[m
+  [38;5;246m❯[m Reduce motion              off
+    Thinking mode              on
+    Default permission mode    Auto (default)
+    Use auto mode during plan  on
+    Editor mode                normal
+    Model                      gpt-6-luna[38;5;246m ›[m
+    Motion                     full
+    Mouse                      off
 
-  [38;5;246m↓ to navigate · ←/→ to switch · Esc to clear[m
+  [38;5;246m↓ to navigate · ↑ to switch tabs · Esc to clear[m

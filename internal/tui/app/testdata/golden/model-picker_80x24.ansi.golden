@@ -4,13 +4,13 @@
 
 
 
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mSelect model[m
   [38;5;246mYour pick is the default for new sessions. For other models, use --model.[m
 
     1. Default (recommended)    [38;5;246mUse the default model (currently gpt-6-luna)[m
-  [38;5;231mgateway[m
+
+  [38;5;231mgateway[m[38;5;246m · default provider[m
     2. gpt-6-luna ✔             [38;5;246m1m context[m
 
   [38;5;231manthropic[m
