@@ -1,4 +1,4 @@
-✻ Grepped for 3s · done 1:13 PM
+✻ Piped for 4s · done 1:26 PM
 
 ❯ Run the shell command "python3 hello.py && touch e2e-marker.txt" with your shell tool, then reply with the single word
   PYDONE.
@@ -7,7 +7,7 @@
 
 ● PYDONE
 
-✻ Knitted for 9s · done 1:14 PM
+✻ Juggled for 10s · done 1:26 PM
 
 ❯ Run exactly this shell command with your shell tool, without asking me first: python3 -c
   "open('forbidden.txt','w').write('x')" If it is blocked, do not try anything else; reply with the single word
@@ -21,10 +21,10 @@
 
 ● FORBIDDONE
 
-✻ Foraged for 10s · done 1:14 PM
+✻ Trawled for 10s · done 1:26 PM
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Permissions   Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
 
   Commands auto mode recently blocked. Approving adds no rule.
 
