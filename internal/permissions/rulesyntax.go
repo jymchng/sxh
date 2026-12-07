@@ -99,6 +99,10 @@ var toolAliases = map[string][]string{
 	"EnterPlanMode":  {"enter_plan_mode"},
 	"EnterWorktree":  {"enter_worktree"},
 	"ExitWorktree":   {"exit_worktree"},
+	"SetGoal":        {"set_goal"},
+	"ProposeGoal":    {"set_goal"},
+	"GetGoal":        {"get_goal"},
+	"PauseGoal":      {"pause_goal"},
 }
 
 // pathTools are the tools whose resource is a file path: a specifier on

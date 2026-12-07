@@ -41,6 +41,14 @@ type Compaction struct {
 	Instructions    string `json:"instructions,omitempty"`
 	Provider        string `json:"provider,omitempty"`
 	Model           string `json:"model,omitempty"`
+	// Precomputed: the summary was written in the background before it
+	// was needed (precomputeCompactionEnabled).
+	Precomputed bool `json:"precomputed,omitempty"`
+	// Trigger is "idle" for a compaction the daemon ran while the
+	// session was idle ("" otherwise), and Notice the line Claude Code
+	// shows for it.
+	Trigger string `json:"trigger,omitempty"`
+	Notice  string `json:"notice,omitempty"`
 }
 
 // DecodeCompaction reads a compaction item.

@@ -76,21 +76,30 @@ func configuredWindow(providerConfig any, model string) int64 {
 
 // ContextReport is the session.context result.
 type ContextReport struct {
-	SessionID           string    `json:"session_id"`
-	Provider            string    `json:"provider"`
-	Model               string    `json:"model"`
-	ContextWindow       int64     `json:"context_window"`
-	ContextWindowSource string    `json:"context_window_source"`
-	EstimatedTokens     int64     `json:"estimated_tokens"`
-	Estimated           bool      `json:"estimated"`
-	LastInputTokens     *int64    `json:"last_input_tokens,omitempty"`
-	LastInputTurnID     string    `json:"last_input_turn_id,omitempty"`
-	Threshold           int64     `json:"threshold"`
-	AutoCompact         bool      `json:"auto_compact"`
-	AutoCompactRatio    float64   `json:"auto_compact_ratio"`
-	Breakdown           Breakdown `json:"breakdown"`
-	Items               int       `json:"items"`
-	Compactions         int       `json:"compactions"`
+	SessionID           string  `json:"session_id"`
+	Provider            string  `json:"provider"`
+	Model               string  `json:"model"`
+	ContextWindow       int64   `json:"context_window"`
+	ContextWindowSource string  `json:"context_window_source"`
+	EstimatedTokens     int64   `json:"estimated_tokens"`
+	Estimated           bool    `json:"estimated"`
+	LastInputTokens     *int64  `json:"last_input_tokens,omitempty"`
+	LastInputTurnID     string  `json:"last_input_turn_id,omitempty"`
+	Threshold           int64   `json:"threshold"`
+	AutoCompact         bool    `json:"auto_compact"`
+	AutoCompactRatio    float64 `json:"auto_compact_ratio"`
+	// AutoCompactWindow is the auto-compact window in force (absent when
+	// none is configured) and AutoCompactWindowSource where it comes
+	// from ("env" or "settings").
+	AutoCompactWindow       int64  `json:"auto_compact_window,omitempty"`
+	AutoCompactWindowSource string `json:"auto_compact_window_source,omitempty"`
+	// EffectiveWindow is the window compaction is computed against: the
+	// context window (or the smaller auto-compact window) minus the
+	// room kept for the answer.
+	EffectiveWindow int64     `json:"effective_window"`
+	Breakdown       Breakdown `json:"breakdown"`
+	Items           int       `json:"items"`
+	Compactions     int       `json:"compactions"`
 }
 
 // Context reports the session's context accounting: an estimate of the
@@ -106,14 +115,15 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 		return nil, err
 	}
 	b := breakdownOf(p)
-	window, source := m.contextWindowFor(ctx, p.ProviderName, p.Model)
-	ratio := m.ratioFor(sess.Config)
+	pol := m.policyFor(ctx, sess, p.ProviderName, p.Model)
 	rep := &ContextReport{
 		SessionID: sessionID, Provider: p.ProviderName, Model: p.Model,
-		ContextWindow: window, ContextWindowSource: source,
+		ContextWindow: pol.Window, ContextWindowSource: pol.WindowSource,
 		EstimatedTokens: b.Total(), Estimated: true,
-		Threshold: Threshold(window, ratio), AutoCompact: m.autoCompactEnabled(sess.Config), AutoCompactRatio: ratio,
-		Breakdown: b, Items: len(p.Items),
+		Threshold: pol.Threshold, AutoCompact: pol.Enabled, AutoCompactRatio: pol.Ratio,
+		AutoCompactWindow: pol.Configured, AutoCompactWindowSource: pol.ConfiguredSource,
+		EffectiveWindow: pol.Effective,
+		Breakdown:       b, Items: len(p.Items),
 	}
 	for _, it := range p.Items {
 		if it.Type == ItemCompaction {

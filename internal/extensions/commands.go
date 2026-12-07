@@ -442,6 +442,15 @@ func SplitShell(body string) []Segment {
 // aborts the rendering (for example a command the user did not allow).
 type ShellFunc func(command string) (string, error)
 
+// ShellDisabledPlaceholder replaces each shell expansion of a skill or
+// command when the setting disableSkillShellExecution is on (Claude Code
+// 2.1.337's text).
+const ShellDisabledPlaceholder = "[shell command execution disabled by policy]"
+
+// NoShell is the ShellFunc of disableSkillShellExecution: no command
+// runs; every expansion becomes ShellDisabledPlaceholder.
+func NoShell(string) (string, error) { return ShellDisabledPlaceholder, nil }
+
 // Render renders a template: arguments are substituted (see
 // RenderTemplate) and, when run is not nil, every shell expansion is
 // replaced by the output of its command. Arguments are substituted into

@@ -406,3 +406,13 @@ daemon's settings: [daemon-settings.md, providers](../daemon-settings.md#provide
 Reasoning text streams as the core ephemeral `agent.thinking` event
 (OpenAI-compatible `reasoning_content`/`reasoning`, Anthropic
 `thinking_delta`).
+
+## Setting `doneMeansMerged`
+
+When the merged settings set `doneMeansMerged` (Claude Code's @internal
+key) to `true`, every model call of the session gets a "Done means merged"
+system-prompt section: keep working until the PR is ready for the user to
+merge, a cron/Monitor is armed to resume later, or the user has a
+self-contained next step. Claude Code 2.1.337 holds no prompt text for the
+key (it reports the value to its host app, which steers the model); the
+section states the key's own description.

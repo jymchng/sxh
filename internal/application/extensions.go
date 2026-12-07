@@ -24,6 +24,7 @@ type extensions struct {
 	validators    map[string][]ConfigValidator
 	rewriters     []ConfigRewriter
 	modelRef      ModelRefResolver
+	goalApprover  GoalApprover // goals_tools.go
 	permModes     map[string]bool
 	efforts       []string
 	effortSet     map[string]bool
@@ -136,6 +137,29 @@ func (s *Services) CompactionHooks() CompactionHooks {
 	defer s.ext.mu.RUnlock()
 	for _, m := range s.ext.modules {
 		if h, ok := m.(CompactionHooks); ok {
+			return h
+		}
+	}
+	return nil
+}
+
+// PermissionRequestHooks is implemented by the module that runs
+// PermissionRequest hooks (the "extensions" module). Where no prompt is
+// raised (permissions.denyInsteadOfPrompting) the permission gate asks
+// them before it denies a call.
+type PermissionRequestHooks interface {
+	// RunPermissionRequest runs the hooks of one call; decided reports
+	// whether a hook answered.
+	RunPermissionRequest(ctx context.Context, sessionID, turnID, tool string, input json.RawMessage) (decided, approved bool, reason string)
+}
+
+// PermissionRequestHooks returns the registered PermissionRequest hooks
+// runner (nil when no module provides one).
+func (s *Services) PermissionRequestHooks() PermissionRequestHooks {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	for _, m := range s.ext.modules {
+		if h, ok := m.(PermissionRequestHooks); ok {
 			return h
 		}
 	}

@@ -184,6 +184,11 @@ connection decides). Result:
     command's output replaces the expansion and `shell_ran` lists what ran.
     A denied or failing command fails the request with `conflict`; the
     remaining commands do not run.
+  - With the setting `disableSkillShellExecution` (Claude Code 2.1.337)
+    nothing runs, with or without `run_shell`: each expansion becomes
+    `[shell command execution disabled by policy]` in `prompt`,
+    `shell_expansion` is false and `shell_ran` empty. `skills.run` renders
+    the same way.
 - `effort` is the skill's `effort` when this daemon accepts the level; the
   client submits the turn with it (`turn.submit {effort}`).
 - `fork: true` (only with `run_shell`): the skill has `context: fork`;
@@ -268,6 +273,14 @@ Frontmatter beyond name and description:
 | `context: fork` | `context` | the skill runs in a subagent; only its result returns. `agent` names the subagent type (default `general-purpose`; plugin agents are `<plugin>:<name>`). Another `context` value is a problem and the skill runs inline. |
 | `paths` | `paths` | glob list (`**`, `{a,b}`; a pattern without `/` matches a base name at any depth). The model is offered the skill (system prompt list, `skill` tool) only once `read_file`, `write_file` or `edit_file` touched a workspace file that matches; `active` reports it. Activation is per session, lasts for the daemon run and is not persisted. `/name` works at any time. |
 
+`override` is the session's `skillOverrides` setting for the skill
+(`name-only`, `user-invocable-only` or `off`; absent when none applies).
+`model_invocable` and `user_invocable` already include it: an `off` skill
+is listed here with both false, and is not in `commands.list`;
+`commands.render` and `skills.run` refuse it as unknown. Overrides name
+the skills of the user and project directories; a plugin's skills follow
+the plugin, as in Claude Code.
+
 ### `skills.run {session_id, name, arguments}`
 
 Controller; concurrent like `commands.render`. Runs a `context: fork`
@@ -342,15 +355,27 @@ the workspace and only appear in the tools a session offers the model.
 An unknown skill (or one with `disable-model-invocation`, or with `paths`
 that no file of the session matched yet) returns an error result listing
 the available names. A successful load emits durable `skill.loaded`. A
-ContextBuilder adds a `# Skills` section (name and description of every
-skill the model may load now, bounded to 16 KiB; what does not fit is
-counted in a last line) to the system prompt of every model call, so a
-skill activated by a file appears from the next model call.
+ContextBuilder adds a `# Skills` section to the system prompt of every
+model call, so a skill activated by a file appears from the next model
+call. It has Claude Code 2.1.337's listing: one line `- <name>:
+<description>` (`<description> - <when_to_use>` when the skill has
+`when_to_use`) per skill the model may load now, the description cut at
+`skillListingMaxDescChars` (default 1536) characters with `…`; a
+`skillOverrides` `name-only` skill is `- <name>`. The lines must fit in
+`skillListingBudgetFraction` (default 0.01) of the model's context window
+at 4 characters a token (`SLASH_COMMAND_TOOL_CHAR_BUDGET` in the session's
+`env` or the daemon's environment replaces the budget, in characters);
+over it no skill is dropped: descriptions are kept in list order while
+they fit and the other skills are listed by name only.
 
 - **Shell expansions** of the skill run as `execute_shell` calls of the
   turn (call ids `<skill call id>/sh<n>`, requested by `skill:<name>`),
   through the permission gate. When one is denied or fails the tool
   returns the error `skill <name> was not loaded: …` and no instructions.
+  With the setting `disableSkillShellExecution` none runs: each expansion
+  becomes `[shell command execution disabled by policy]`.
+- **`skillOverrides`** (settings): `user-invocable-only` and `off` skills
+  are not in the list and the tool refuses them as unknown.
 - **`context: fork`**: the tool starts a foreground subagent (as the `task`
   tool does) with the rendered skill as prompt and returns the subagent's
   result; result data adds `context: "fork"` and the task data
@@ -376,8 +401,11 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
  "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
 ```
 
-`scope`: `user` (daemon config), `project` (`.sxh/settings.json`),
-`plugin`. `events` lists every supported event: `PreToolUse`,
+`scope`: `user` (daemon config or user settings), `project`
+(`.sxh/settings.json`), `local`, `managed`, `plugin`. The list holds the
+hooks that run in the session: with `disableAllHooks` (any settings file)
+or `allowManagedHooksOnly` (managed settings) only `managed` hooks remain,
+and with `disableAllHooks` in the managed settings none. `events` lists every supported event: `PreToolUse`,
 `PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`,
 `SessionStart`, `SessionEnd`, `Notification`, `PreCompact`, `PostCompact`,
 `InstructionsLoaded`, `ConfigChange`, `PermissionRequest`. The list is read-only: hooks are

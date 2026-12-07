@@ -49,6 +49,10 @@ type Goal struct {
 	// `/goal paused`, BG-26).
 	PausedAt     *time.Time `json:"paused_at,omitempty"`
 	PausedReason string     `json:"paused_reason,omitempty"`
+	// PausedBy is PausedModel when the model paused the goal (PauseGoal):
+	// the evaluator still runs when a turn ends and still ends a goal it
+	// finds met, but sends no continuation until the user's next message.
+	PausedBy string `json:"paused_by,omitempty"`
 	// Deferred is set while the evaluation is deferred because
 	// background work runs (checkin.go). Filled by Service.Get; it is
 	// not stored.
@@ -94,7 +98,38 @@ const (
 const (
 	PausedBlocked   = "blocked"
 	PausedTurnError = "turn_error"
+	// PausedModel: the model paused the goal with PauseGoal.
+	PausedModel = "model"
 )
+
+// ErrAlreadyPaused is returned by Pause for a goal that is paused.
+var ErrAlreadyPaused = errors.New("goals: the goal is already paused")
+
+// Pause pauses the session's goal at the model's request (Claude Code's
+// PauseGoal): until the user's next message no continuation is sent, but
+// the evaluator still runs when a turn ends and ends a goal it finds met.
+// It returns ErrNotFound without a goal and ErrAlreadyPaused for a paused
+// one.
+func (s *Service) Pause(ctx context.Context, sessionID, reason string) (*Goal, error) {
+	defer s.lock(sessionID)()
+	g, err := s.deps.Store.Get(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if g.Paused() {
+		return nil, ErrAlreadyPaused
+	}
+	now := s.now()
+	g.PausedAt, g.PausedReason, g.PausedBy, g.UpdatedAt = &now, reason, PausedModel, now
+	if err := s.deps.Store.Put(ctx, g, Event{Type: EventPaused, Payload: map[string]any{
+		"session_id": g.SessionID, "condition": g.Condition, "reason": reason,
+		"cause": PausedModel, "iterations": g.Iterations, "evaluations": g.Evaluations,
+	}}); err != nil {
+		return nil, err
+	}
+	s.stopTimer(g.SessionID)
+	return g, nil
+}
 
 // Store persists goals. Writes commit the record change and the given
 // durable events in ONE transaction.
@@ -434,13 +469,18 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 	if g.PendingTurnID != "" && g.PendingTurnID != end.TurnID && s.deps.TurnQueued != nil && s.deps.TurnQueued(ctx, g.PendingTurnID) {
 		return OutcomeSkipped
 	}
+	modelPaused := false
 	if g.Paused() {
 		// Only the user unblocks a paused goal: a turn they started
-		// resumes it and is evaluated as usual; other turns leave it.
-		if !end.ByUser {
+		// resumes it and is evaluated as usual; other turns leave it
+		// (a goal the model paused is still evaluated, below).
+		if !end.ByUser && g.PausedBy != PausedModel {
 			return OutcomePaused
 		}
-		g.PausedAt, g.PausedReason = nil, ""
+		modelPaused = !end.ByUser
+	}
+	if g.Paused() && end.ByUser {
+		g.PausedAt, g.PausedReason, g.PausedBy = nil, "", ""
 		g.UpdatedAt = s.now()
 		if err := s.deps.Store.Put(ctx, g, Event{Type: EventResumed, Payload: map[string]any{
 			"session_id": g.SessionID, "turn_id": end.TurnID, "condition": g.Condition,
@@ -453,7 +493,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 	// 2.1.336): the work reports back, and the turn that report starts
 	// is evaluated. checkin.go has the rules.
 	s.stopTimer(g.SessionID)
-	if s.deps.BackgroundWork != nil {
+	if s.deps.BackgroundWork != nil && !modelPaused {
 		work, err := s.deps.BackgroundWork(ctx, g.SessionID)
 		if err != nil {
 			s.log.Warn("goals: background work", "session", g.SessionID, "err", err)
@@ -510,6 +550,14 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 			s.log.Warn("goals: record achievement", "session", g.SessionID, "err", err)
 		}
 		return OutcomeAchieved
+	}
+	if modelPaused {
+		// Paused by the model: the verdict is recorded, nothing is sent
+		// until the user's next message.
+		if err := s.deps.Store.Put(ctx, g, evaluated); err != nil {
+			s.log.Warn("goals: record evaluation", "session", g.SessionID, "err", err)
+		}
+		return OutcomePaused
 	}
 	if v.Blocked {
 		// The agent waits on the user: pause, send nothing.

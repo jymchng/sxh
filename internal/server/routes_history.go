@@ -19,6 +19,7 @@ func init() {
 	RegisterRoutes("history", historyRoutes)
 	RegisterFeatures(
 		"compaction", "auto_compaction", "context_accounting", "session_auto_compact_ratio",
+		"auto_compact_window", "precomputed_compaction", "idle_compaction", "total_tokens_reminder",
 		"session_fork", "session_rewind", "file_snapshots", "session_changes", "session_export",
 		"side_query",
 	)

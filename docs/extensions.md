@@ -146,6 +146,16 @@ Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
 | `disable-model-invocation: true` | Hide the skill from the model; only `/name` runs it. |
 | `user-invocable: false` | Do not list the skill as a slash command. |
 
+Settings that change the skills (Claude Code 2.1.337 keys, from any
+settings file the session reads):
+
+| Setting | Effect |
+|---|---|
+| `skillOverrides` | A record from skill name to `"on"`, `"name-only"` (listed without its description), `"user-invocable-only"` (hidden from the model's list and the `skill` tool, still runs as `/name`) or `"off"` (hidden from both). It names the skills of the user and project directories; a plugin's skills follow the plugin. |
+| `skillListingMaxDescChars` | Cap on one skill's description in the model's list (default 1536); a longer one is cut with `…`. |
+| `skillListingBudgetFraction` | Share of the model's context window, at 4 characters a token, the list may take (default 0.01). Over it no skill is dropped: descriptions are kept in list order while they fit and the other skills are listed by name only. `SLASH_COMMAND_TOOL_CHAR_BUDGET` (the session's `env`, then the daemon's environment) sets the budget in characters instead. |
+| `disableSkillShellExecution` | Shell expansions of skills and commands do not run: each one becomes `[shell command execution disabled by policy]`. |
+
 How a skill is used:
 
 1. Every model call carries a short list of skill names and descriptions.
@@ -184,6 +194,19 @@ Project hooks, in `<workspace>/.sxh/settings.json` under the `hooks` key
 (trusted workspaces only), with the same shape. The Claude Code shape
 `{"matcher": "...", "hooks": [{"type": "command", "command": "..."}]}` is
 accepted too. Only command hooks exist.
+
+Which hooks run follows Claude Code 2.1.337's settings (any settings file
+the session reads: user, project, local, `--settings`, managed):
+
+| Setting | Hooks that run |
+|---|---|
+| `"disableAllHooks": true` in the managed settings | none |
+| `"allowManagedHooksOnly": true` (managed settings only) | the hooks of the managed settings; user, project and local hooks, the daemon configuration's hooks and the hooks of plugins are ignored (sxh's plugins are all enabled by the user, never by managed settings) |
+| `"disableAllHooks": true` in any other file (`sxh --bare` sets it) | the hooks of the managed settings only |
+
+`hooks.list` lists the hooks that run in the session. `disableAllHooks`
+also stops the status line command, which the client runs: it reads the
+key from `settings.get`.
 
 | Field | Meaning |
 |---|---|

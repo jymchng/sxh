@@ -229,6 +229,7 @@ func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string
 	if d, _ := snap.String(settings.KeyDisableBypass); d == "disable" {
 		v.DisableBypass = true
 	}
+	permissionSettings(snap, &v)
 	return v
 }
 
@@ -239,7 +240,12 @@ func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, 
 		return defs
 	}
 	var whole []string
-	for _, r := range m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath).Rules {
+	snap := m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath)
+	managedOnly, _ := snap.Bool(KeyManagedRulesOnlyPerm)
+	for _, r := range snap.Rules {
+		if managedOnly && r.Scope != string(settings.ScopeManaged) && r.Scope != string(settings.ScopeFlag) {
+			continue // ignored under allowManagedPermissionRulesOnly
+		}
 		if r.Effect == permissions.Deny && r.ResourcePattern == "" {
 			whole = append(whole, r.ToolPattern)
 		}
@@ -604,4 +610,15 @@ func (m *settingsModule) dirs(sessionID, workspacePath string) []string {
 		out = append(out, filepath.Clean(d))
 	}
 	return out
+}
+
+// sessionSettings returns the merged settings of a session, or nil when
+// the daemon runs without the settings module (tests). A nil snapshot
+// answers every accessor as "unset".
+func (s *Services) sessionSettings(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
+	m := s.settingsMod()
+	if m == nil {
+		return nil
+	}
+	return m.sessionSnapshot(ctx, sessionID, workspace)
 }

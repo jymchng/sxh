@@ -553,6 +553,7 @@ func resultParts(parts []tools.Part) []providers.ResultPart {
 var shellResultKeys = []string{
 	"cwd", "cwd_reset", "timed_out", "timeout_ms", "timeout_clamped", "return_code_interpretation",
 	"sandboxed", "sandbox_blocked_hosts", "sandbox_note", "output_bytes", "output_file",
+	"bashEditDiff", // setting bashEditDiffEnabled (application/bash_edit_diff.go)
 }
 
 // ExitCode extracts a process exit code a tool reported in its Data.
