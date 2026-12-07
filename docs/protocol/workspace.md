@@ -30,6 +30,7 @@ Conventions used below:
 | `worktree_tools` | tools `enter_worktree` and `exit_worktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `task` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
+| `shell_async` | `session.shell {async}`: the call returns once the command runs (a shell job); table `shell_jobs`; `session.overview` reports it (features `overview_shell`, `overview_stopped`, `agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
@@ -364,6 +365,7 @@ user-initiated, the permission rules apply to tool calls of the model only.
 | `timeout_ms` | int | default: the daemon's shell timeout (`tools.shell_timeout`, 2 minutes); at most 10 minutes |
 | `idempotency_key` | string | a repeated call with the same key returns the first result and does not run the command again |
 | `respond` | bool | feature `shell_respond`: once the command is recorded, start the model turn that answers it (below) |
+| `async` | bool | feature `shell_async`: return as soon as the command runs (below, "Shell jobs") |
 
 The command inherits the daemon's environment. The call returns when the
 command has ended, or has been moved to the background (feature
@@ -496,6 +498,42 @@ command has ended, or has been moved to the background (feature
   notice starts the turn that tells the model (`Background command
   "<command>" completed (exit code N)`, [processes](processes.md)), as
   Claude Code's task notification does.
+
+### Shell jobs: `session.shell {async: true}`
+
+Feature `shell_async` (HUB-25). The agent hub starts a `!` command as a
+job of its own session and must not wait for the command to end (a call
+that outlives the client's deadline would read as a failed dispatch). With
+`async: true`:
+
+- The call returns `{shell_id, async: true}` once the command has been
+  started and recorded as the session's shell job. Errors that happen
+  before that (unknown session, no controller role, an untrusted
+  workspace, a paused or ended session) are returned as for the
+  synchronous call. A repeated call with the same `idempotency_key` while
+  the command runs returns the same `shell_id` and does not start it
+  again.
+- The command then runs detached from the call and from the connection:
+  the client may disconnect. It is never moved to the background
+  automatically (there is no foreground to free), and the daemon's
+  shell timeout does not apply: without `timeout_ms` the job is bounded
+  at 30 days (`timeout_ms`, when given, is honoured, at most 10 minutes
+  as for the synchronous call).
+- Everything else is as for the synchronous call: `process.output`
+  events while it runs, the `user_shell` item and the durable events when
+  it ends, `session.shell_cancel {session_id, shell_id}` to stop it,
+  `respond` to start the answering turn when it ends.
+- Its outcome is not returned to the caller. It is in `session.overview`
+  (`OverviewEntry.shell`, feature `overview_shell`, `agents.md` §3.5) and
+  in the session's `user_shell` item.
+
+The latest user command of a session (synchronous or async) is kept in the
+table `shell_jobs` (one row per session: `shell_id`, `command`, `state`
+`running|done|failed|stopped`, `exit_code`, `signal`, `last_line`,
+`started_at`, `output_at`, `ended_at`). While the command runs, the last
+non-empty output line is kept in memory and read from there. A command
+that was running when the daemon stopped is `stopped` after the restart.
+Archiving or terminating the session stops its running command.
 
 ### `session.shell_background`
 

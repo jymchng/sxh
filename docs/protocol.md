@@ -173,6 +173,11 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
 - `session.get {session_id}` → `Session`
 - `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`; with feature `session_name_source` a `name` set here records metadata `name_source: "user"` (unless the call's `metadata` names `name_source`), and a metadata update that leaves `name_source` out keeps it: clients tell a name the user chose from the one given at creation, and prefill a rename only with the former (`session.overview` entries carry `name_source`, [agents](protocol/agents.md#35-sessionoverview))
+  With feature `hub_holder` (HUB-27) the metadata key `hub_holder` marks
+  the session a root agent hub sits on; it is kept the same way (only an
+  update whose `metadata` names it changes it, an empty value clears it)
+  and `session.overview` flags the session
+  ([protocol/agents.md](protocol/agents.md) §3.5).
 - `session.configure {session_id, <key>: <value>, …}` → `Session` —
   sets session configuration; applies from the next model call of a
   running turn. Core keys: `permission_mode`, `provider`, `model`,

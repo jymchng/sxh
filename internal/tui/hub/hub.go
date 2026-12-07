@@ -35,6 +35,11 @@ const spinStep = 120 * time.Millisecond
 // freshFor is how long after its last activity a running row animates.
 const freshFor = 5 * time.Second
 
+// shellFreshFor is how long a running shell job's row animates after the
+// hub saw its output change: one poll period (PollEvery) and a margin, so
+// a job that prints in every period never stops spinning.
+const shellFreshFor = PollEvery + 800*time.Millisecond
+
 // maxAnimating bounds the rows that spin at once (HUB-15).
 const maxAnimating = 12
 
@@ -151,7 +156,8 @@ type (
 		Scope, Note           string
 	}
 	// StopIntent interrupts a session's active turn.
-	StopIntent struct{ SessionID, TurnID string }
+	// ShellID names the running shell job to stop instead (HUB-25).
+	StopIntent struct{ SessionID, TurnID, ShellID string }
 	// DeleteIntent deletes a session for good (Ctrl+X twice, as Claude
 	// Code: session.archive then session.delete).
 	DeleteIntent struct{ SessionID string }
@@ -200,6 +206,10 @@ type Options struct {
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
+	// Holder is the session that only holds this root hub (`sxh agents`,
+	// HUB-27): it is never listed, as Claude Code's agents view has no
+	// session of its own.
+	Holder string
 	// Attached is the session this client is attached to behind the hub
 	// (the one `sxh agents` opened, when there is no CameFrom): it is
 	// never removed from here and does not count as another client.
@@ -593,7 +603,26 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		if e.Kind == "subagent" {
 			continue // children show on their root row (HUB-13)
 		}
+		if e.HubHolder || (h.o.Holder != "" && e.SessionID == h.o.Holder) {
+			// The session behind a root hub is not a job (HUB-27):
+			// Claude Code's agents view has no session of its own.
+			continue
+		}
 		delete(h.starting, e.SessionID)
+		if shellRunning(&e) {
+			// When the hub saw the job's output change (spinning): a
+			// job seen for the first time counts from its own times.
+			e.shellSeen = e.Shell.OutputAt
+			if e.shellSeen.IsZero() {
+				e.shellSeen = e.Shell.StartedAt
+			}
+			if old := h.entries[e.SessionID]; old != nil && shellRunning(old) && old.Shell.ShellID == e.Shell.ShellID {
+				e.shellSeen = at
+				if old.Shell.OutputAt.Equal(e.Shell.OutputAt) && old.Shell.LastLine == e.Shell.LastLine {
+					e.shellSeen = old.shellSeen
+				}
+			}
+		}
 		next[e.SessionID] = &e
 	}
 	for id, t := range h.starting {
@@ -1048,6 +1077,18 @@ func (h *Hub) Animating(now time.Time) bool {
 func spinning(e *Entry, now time.Time) bool {
 	if e.Status == StatusStarting {
 		return true
+	}
+	if shellRunning(e) {
+		// Claude Code samples a job's output every 2 s and turns the
+		// spinner for the period in which the output changed: a job that
+		// prints keeps spinning, a silent one holds a steady ✻. The hub
+		// polls a running job at that period (PollEvery) and counts from
+		// when it saw the change.
+		at := e.shellSeen
+		if at.IsZero() {
+			at = e.LastActivityAt
+		}
+		return !at.IsZero() && now.Sub(at) < shellFreshFor
 	}
 	return e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor
 }
@@ -2411,13 +2452,18 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		return emit(DeleteIntent{SessionID: e.SessionID})
 	}
 	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
+	stopIt := StopIntent{SessionID: e.SessionID, TurnID: e.TurnID}
+	if shellRunning(e) {
+		// A running shell job is stopped as Claude Code stops a `!` job.
+		running, stopIt = true, StopIntent{SessionID: e.SessionID, ShellID: e.Shell.ShellID}
+	}
 	if h.mine(e.SessionID) {
 		// The session the user left stays attached, so it cannot be
 		// removed from here: never promise a second press that is refused.
 		h.disarm()
 		if running {
 			h.unsay()
-			return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
+			return emit(stopIt)
 		}
 		h.say("cannot remove the session you are attached to")
 		return nil
@@ -2426,7 +2472,7 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 	h.stopID, h.stopAt, h.stopGrp = e.SessionID, now, h.groupOf(e)
 	h.unsay()
 	if running {
-		return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
+		return emit(stopIt)
 	}
 	return nil
 }
@@ -2932,7 +2978,9 @@ func (h *Hub) sharedWorkspaces() map[string]bool {
 func (h *Hub) liveByWorkspace() map[string]int {
 	n := map[string]int{}
 	for _, e := range h.entries {
-		if e.WorkspacePath != "" && e.Kind != "subagent" && h.groupOf(e) <= GroupRunning && e.Status != StatusFailed && e.Status != StatusInterrupted {
+		// A shell job is one command, not an agent that edits the
+		// workspace: it neither counts nor carries the warning.
+		if e.WorkspacePath != "" && e.Kind != "subagent" && e.Shell == nil && h.groupOf(e) <= GroupRunning && e.Status != StatusFailed && e.Status != StatusInterrupted {
 			n[filepath.Clean(e.WorkspacePath)]++
 		}
 	}
@@ -2981,7 +3029,14 @@ func (h *Hub) nameWidth(env dialogs.Env, rows []listRow, w int) int {
 		}
 		widest = max(widest, term.Width(h.label(env, r))+badge+indent)
 	}
-	return min(widest, max(nameCap, w/3))
+	limit := max(nameCap, w/3)
+	// Below 80 columns a long name (a shell job is named after its
+	// command) would leave nothing for the activity: keep it room (the
+	// 12 columns an activity needs at 40, HUB-16).
+	if narrow := max(nameMin, w*3/5-8); narrow < limit {
+		limit = narrow
+	}
+	return min(widest, limit)
 }
 
 func nonZero(a, b int) int {
@@ -3144,7 +3199,7 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 			right = append(right, th.Render(theme.Warning, c))
 		}
 	}
-	if r.kind == rowSession && shared[filepath.Clean(e.WorkspacePath)] && grp <= GroupRunning {
+	if r.kind == rowSession && e.Shell == nil && shared[filepath.Clean(e.WorkspacePath)] && grp <= GroupRunning {
 		right = append(right, th.Render(theme.Warning, "shared"))
 	}
 	if e.Children > 0 && r.kind == rowSession {
@@ -3243,10 +3298,12 @@ var spinFrames = []string{"·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "
 var asciiSpinFrames = []string{"-", "\\", "|", "/"}
 
 // rowGlyph is the state glyph (HUB-05, HUB-15), Claude Code's agents
-// view: the spinner while a turn shows activity, a steady ✻ for a live
-// session that is quiet (dim) or needs you (warning), ∙ once the turn
-// ended (success, error, or dim when stopped or never run), ● instead of
-// the spinner with reduced motion. A spinning or ● glyph takes the
+// view (2.1.337, bundle `Zr`): the spinner while a turn or a shell job
+// shows activity, a steady ✻ for a live session that is quiet (dim),
+// needs you (warning) or finished its turn (success), ∙ for a run that
+// left nothing live: a finished shell job (success), a failure (error),
+// a stopped, interrupted or never-run session (dim); ● instead of the
+// spinner with reduced motion. A spinning or ● glyph takes the
 // selection colour on the selected row and is dim elsewhere.
 func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now time.Time, animate, selected bool) (string, theme.Token) {
 	moving := theme.Subtle
@@ -3262,7 +3319,7 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 	switch {
 	case e.Status == StatusFailed:
 		return bad, theme.Error
-	case e.Status == StatusInterrupted:
+	case e.Status == StatusInterrupted || stopped(e):
 		return dot, theme.Subtle
 	case grp == GroupNeedsYou:
 		return need, theme.Warning
@@ -3283,10 +3340,17 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 		i := int(now.UnixNano()/int64(spinStep)) % len(frames)
 		return frames[i], moving
 	}
+	if e.Shell != nil {
+		return dot, theme.Success // a finished shell job: no process is left
+	}
 	if e.TurnID == "" || e.ForkedFrom != "" || e.Kind == "fork" {
 		return dot, theme.Subtle
 	}
-	return dot, theme.Success
+	// A session whose turn completed stays resident in sxh-daemon and
+	// takes a reply at once: Claude Code's finished session with a live
+	// process, a steady ✻ in the success colour (∙ is for a job whose
+	// process is gone).
+	return star, theme.Success
 }
 
 // activityText is the literal activity of a row (HUB-05).
@@ -3302,6 +3366,10 @@ func activityText(e *Entry, grp Group) string {
 		return "failed"
 	case e.Status == StatusInterrupted:
 		return "interrupted"
+	case stopped(e):
+		return "stopped" // Claude Code's word (an older daemon sends none)
+	case shellRunning(e):
+		return "" // a job that printed nothing yet (Claude Code: empty)
 	case e.ForkedFrom != "" || e.Kind == "fork":
 		return "send a prompt to start"
 	case grp == GroupIdle:
@@ -3851,7 +3919,9 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 	for i := len(shown) - 1; i >= 0; i-- {
 		add(theme.Text, shown[i])
 	}
-	if len(shown) == 0 && (d.Turn == nil || d.Turn.Error == "") {
+	// A shell job has no messages: its line is in the head (Claude Code
+	// peeks a shell job as its last line above the reply field).
+	if len(shown) == 0 && (d.Turn == nil || d.Turn.Error == "") && e.Shell == nil {
 		add(theme.Subtle, "no messages yet")
 	}
 	if n := len(d.FilesChanged); n > 0 {

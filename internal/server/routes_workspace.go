@@ -36,7 +36,26 @@ func init() {
 	// "system"} records what Claude Code keeps as system local_command
 	// messages (sent to the model without the caveat).
 	RegisterFeatures(FeatureLocalCommandDisplay)
+	// shell_async: session.shell {async: true} returns once the command
+	// has started and runs it as the session's shell job (Claude Code's
+	// `!` job of the agents view). overview_shell: session.overview
+	// reports a session's latest user shell command (shell, with status
+	// and activity following it). overview_stopped: status "stopped" for
+	// a session whose latest run the user stopped. hub_holder: sessions
+	// with metadata hub_holder are flagged in session.overview.
+	// overview_result: the activity of a session whose latest turn
+	// completed is that turn's final assistant text.
+	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder, FeatureOverviewResult)
 }
+
+// Features of the agent hub's shell jobs (docs/protocol/workspace.md "Shell jobs", agents.md §3.5).
+const (
+	FeatureShellAsync      = "shell_async"
+	FeatureOverviewShell   = "overview_shell"
+	FeatureOverviewStopped = "overview_stopped"
+	FeatureHubHolder       = "hub_holder"
+	FeatureOverviewResult  = "overview_result"
+)
 
 // FeatureLocalCommands advertises session.record_local_command.
 const FeatureLocalCommands = "local_commands"
@@ -208,6 +227,9 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				TimeoutMS      int64  `json:"timeout_ms"`
 				IdempotencyKey string `json:"idempotency_key"`
 				Respond        bool   `json:"respond"`
+				// Async (feature shell_async): answer once the command
+				// has started; it runs on as the session's shell job.
+				Async bool `json:"async"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
@@ -217,10 +239,13 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			res, err := app.SessionShell(ctx, application.ShellOptions{
 				SessionID: p.SessionID, Command: p.Command, Timeout: time.Duration(p.TimeoutMS) * time.Millisecond,
-				IdempotencyKey: p.IdempotencyKey, By: ClientIDFrom(ctx), Respond: p.Respond,
+				IdempotencyKey: p.IdempotencyKey, By: ClientIDFrom(ctx), Respond: p.Respond, Async: p.Async,
 			})
 			if err != nil {
 				return nil, MapError(err)
+			}
+			if res.Async {
+				return &dto.ShellResult{ShellID: res.ShellID, Async: true}, nil
 			}
 			return &dto.ShellResult{
 				ShellID: res.ShellID, ItemID: res.ItemID, ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr,

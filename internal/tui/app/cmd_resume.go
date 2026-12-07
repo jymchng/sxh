@@ -94,8 +94,20 @@ func (m *Model) sessionList(then func(m *Model, list []resume.Session) tea.Cmd) 
 		if err != nil {
 			return m.failed("session.list", err)
 		}
-		return then(m, r.Sessions)
+		return then(m, withoutHubHolders(r.Sessions))
 	})
+}
+
+// withoutHubHolders drops the sessions that only hold an agent hub
+// (HUB-27): there is nothing to resume in them.
+func withoutHubHolders(list []resume.Session) []resume.Session {
+	out := list[:0:0]
+	for _, s := range list {
+		if s.Metadata[MetaHubHolder] == "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func (m *Model) resumeOptions(query string) resume.Options {

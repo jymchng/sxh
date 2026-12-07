@@ -7,12 +7,17 @@ package application
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -34,6 +39,11 @@ type hubData struct {
 	approvalSince map[string]time.Time
 	attached      map[string][]string
 	connected     func(clientID string) bool
+	// shells: the latest user shell command of each session (shell_jobs.go).
+	shells map[string]agents.ShellFacts
+	// results: read the final text of completed turns (session.overview
+	// only; the tree and the peers keep an empty activity when idle).
+	results bool
 }
 
 // connectedClients counts the session's attached clients that are
@@ -81,6 +91,11 @@ func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 	for _, run := range runs {
 		d.runs[run.ChildSessionID] = run
 	}
+	if ws, werr := m.s.wsModule(); werr == nil && ws != nil {
+		if d.shells, err = ws.shellJobs(ctx); err != nil {
+			return nil, err
+		}
+	}
 	pending, err := m.s.perms.List(ctx, "", string(permission.Pending))
 	if err != nil {
 		return nil, err
@@ -119,6 +134,17 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		st := turn.Status(b.Status)
 		f.ActiveTurn = st.Active() && s.CurrentTurnID == b.TurnID
 	}
+	if b, ok := d.latest[s.ID]; ok && d.results && b.Status == string(turn.Completed) && !f.ActiveTurn {
+		f.Result = m.turnResult(ctx, b.TurnID)
+	}
+	f.HubHolder = s.Metadata[session.MetaHubHolder] != ""
+	if job, ok := d.shells[s.ID]; ok && !f.ActiveTurn && job.StartedAt.After(d.latest[s.ID].CreatedAt) {
+		// The session's latest run is a user shell command: the row
+		// follows it, and its output and end count as activity.
+		job := job
+		f.Shell = &job
+		f.LastEventAt = maxTime(f.LastEventAt, maxTime(job.OutputAt, job.EndedAt))
+	}
 	if u, ok := d.usage[s.ID]; ok {
 		uu := usageOf(u)
 		f.Usage = &uu
@@ -146,6 +172,50 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		}
 	}
 	return f
+}
+
+// resultMax bounds the result text of an overview row (bytes).
+const resultMax = 400
+
+// turnResult is the final assistant text of a completed turn on one line
+// ("" when the turn wrote none): the activity of a finished session, as
+// Claude Code's agents view shows a finished session's result. Completed
+// turns do not change, so the text is read once per turn.
+func (m *AgentsModule) turnResult(ctx context.Context, turnID string) string {
+	m.mu.Lock()
+	text, ok := m.results[turnID]
+	m.mu.Unlock()
+	if ok {
+		return text
+	}
+	var raw string
+	err := m.s.db.SQL().QueryRowContext(ctx,
+		`SELECT content FROM conversation_items WHERE turn_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`,
+		turnID, string(conversation.AssistantMessage)).Scan(&raw)
+	if err == nil {
+		var c struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal([]byte(raw), &c) == nil {
+			text = strings.Join(strings.Fields(c.Text), " ")
+			if len(text) > resultMax {
+				cut := resultMax
+				for cut > 0 && !utf8.RuneStart(text[cut]) {
+					cut--
+				}
+				text = text[:cut] + "…"
+			}
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return "" // not cached: the next overview reads it again
+	}
+	m.mu.Lock()
+	if len(m.results) > 4096 {
+		m.results = map[string]string{}
+	}
+	m.results[turnID] = text
+	m.mu.Unlock()
+	return text
 }
 
 // Tree returns the subagent tree rooted at sessionID.
@@ -197,7 +267,7 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 	if err != nil {
 		return nil, err
 	}
-	d.connected = o.Connected
+	d.connected, d.results = o.Connected, true
 	facts := make([]agents.Facts, 0, len(list))
 	for _, s := range list {
 		if s.Status == session.Archived && !o.IncludeArchived {
