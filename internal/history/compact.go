@@ -226,7 +226,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		evs = append(evs, application.NewEvent(event.UsageRecorded, map[string]any{
 			"turn_id": turnID, "item_id": item.ID, "iteration": iteration, "provider": provName, "model": model,
 			"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
-			"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens,
+			"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens, "cache_write_1h_tokens": usage.CacheWrite1hTokens,
 			"duration_ms": time.Since(start).Milliseconds(), "stop_reason": "", "purpose": "compaction",
 		}))
 	}

@@ -487,9 +487,18 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
 	call := func(ms agent.ModelSettings) (string, error) {
 		start := time.Now()
+		// Claude Code's classifier blocks and breakpoints, with the main
+		// conversation's cache lifetime (its "auto_mode" requests count
+		// with the main conversation).
+		var sysBlocks []providers.SystemBlock
+		userBlocks := []providers.ContentBlock{providers.TextBlock{Text: user}}
+		if providers.SendsCacheBreakpoints(ms.Provider) {
+			sysBlocks, userBlocks = automode.CacheBlocks(system, user)
+		}
 		text, usage, err := completeTextUsage(ctx, ms.Provider, providers.Request{
-			Model: ms.Model, System: system, MaxTokens: maxTokens,
-			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
+			Model: ms.Model, System: system, SystemBlocks: sysBlocks, MaxTokens: maxTokens,
+			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: userBlocks}},
+			Cache:    m.s.promptCacheFor(ctx, sess, ms.Model, true),
 		})
 		if usage != nil && !usage.IsZero() {
 			// Recorded with a context of its own: the tokens were spent
@@ -497,7 +506,7 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 			_ = m.s.Events().Durable(context.WithoutCancel(ctx), sess.ID, event.UsageRecorded, map[string]any{
 				"turn_id": turnID, "iteration": 0, "provider": ms.ProviderName, "model": ms.Model,
 				"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
-				"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens,
+				"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens, "cache_write_1h_tokens": usage.CacheWrite1hTokens,
 				"duration_ms": time.Since(start).Milliseconds(), "stop_reason": "", "purpose": UsagePurposeAutoMode,
 			})
 		}

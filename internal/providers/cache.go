@@ -267,3 +267,21 @@ func (e CacheEnv) ttl(q CacheQuery) string {
 	}
 	return CacheTTL5m
 }
+
+// CacheBreakpointer is implemented by adapters that send explicit cache
+// breakpoints (the Anthropic Messages API). A caller that cuts its
+// prompt into blocks only for the breakpoints' sake asks it first:
+// other adapters join text blocks with newlines.
+type CacheBreakpointer interface {
+	CacheBreakpoints() bool
+}
+
+// SendsCacheBreakpoints reports whether p (the primary of a fallback
+// pair) sends explicit cache breakpoints.
+func SendsCacheBreakpoints(p Provider) bool {
+	if w, ok := p.(*WithFallback); ok {
+		p = w.Primary
+	}
+	cb, ok := p.(CacheBreakpointer)
+	return ok && cb.CacheBreakpoints()
+}

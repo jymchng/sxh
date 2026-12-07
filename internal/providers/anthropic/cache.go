@@ -165,3 +165,6 @@ func cacheBetas(h http.Header, cache providers.PromptCache) {
 	}
 	h.Set("anthropic-beta", cur+providers.BetaExtendedCacheTTL)
 }
+
+// CacheBreakpoints implements providers.CacheBreakpointer.
+func (a *Adapter) CacheBreakpoints() bool { return true }
