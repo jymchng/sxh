@@ -974,3 +974,47 @@ func TestClaudeCodeShapedFiles(t *testing.T) {
 		return !exists(image) && !exists(timeline) && !exists(filepath.Join(root, "usage-data", "session-meta", e.sid+".json"))
 	})
 }
+
+// TOOL-87: a tool_result row holds the text the model reads, as Claude
+// Code's transcript does: "(<tool> completed with no output)" for a quiet
+// success, "Exit code N" first for a failed command, and the
+// toolUseResult of an error is "Error: <text>".
+func TestTranscriptToolResultTexts(t *testing.T) {
+	e := setup(t, func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+	})
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "sh1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"true"}`)},
+		fake.TextStep{Chunks: []string{"quiet"}},
+	)
+	e.turn(t, "run true")
+	e.status(t) // the quiet call is written in an earlier pass than the next result
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "sh2", Tool: "execute_shell", Args: json.RawMessage(`{"command":"echo out-text; echo err-text >&2; exit 4"}`)},
+		fake.TextStep{Chunks: []string{"failed"}},
+	)
+	e.turn(t, "run a failing command")
+	e.status(t)
+	rows := readRows(t, filepath.Join(e.d.Dir, "projects", sxhhome.ProjectSlug(e.ws), e.sid+".jsonl"))
+	got := map[string]map[string]any{}
+	results := map[string]any{}
+	for _, r := range rows {
+		msg, _ := r["message"].(map[string]any)
+		blocks, _ := msg["content"].([]any)
+		for _, b := range blocks {
+			if bm, _ := b.(map[string]any); bm["type"] == "tool_result" {
+				id, _ := bm["tool_use_id"].(string)
+				got[id], results[id] = bm, r["toolUseResult"]
+			}
+		}
+	}
+	if b := got["sh1"]; b == nil || b["content"] != "(execute_shell completed with no output)" || b["is_error"] != nil {
+		t.Fatalf("quiet success: %v", b)
+	}
+	if b := got["sh2"]; b == nil || b["content"] != "Exit code 4\nout-text\nerr-text" || b["is_error"] != true {
+		t.Fatalf("failure: %v", b)
+	}
+	if results["sh2"] != "Error: Exit code 4\nout-text\nerr-text" {
+		t.Fatalf("failure toolUseResult: %#v", results["sh2"])
+	}
+}
