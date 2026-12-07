@@ -26,6 +26,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io/fs"
 	"os"
 	"path"
@@ -103,31 +104,69 @@ type Store struct {
 	agent string
 }
 
-// Manager hands out stores below one data directory.
+// Manager hands out stores below one data directory (~/.sxh), in Claude
+// Code's places:
+//
+//	projects/<slug>/memory/               a project's memory
+//	projects/<slug>/agent-memory/<agent>/ an agent's memory of a project
+//	agent-memory/<agent>/                 an agent's memory of the user
+//	memory/user/                          the user's memory
+//
+// <slug> is the repository key with every character that is not a
+// letter or a digit replaced by "-" (sxhhome.ProjectSlug). Versions
+// before this layout kept the scopes under memory/<hash>/ and
+// memory/agents/<agent>/<hash|user>/; such a directory moves to its new
+// place the first time its store is asked for.
 type Manager struct {
-	base string // <data_dir>/memory
+	root string // the data directory
+	base string // <data_dir>/memory: the user scope and the legacy layout
 	mu   sync.Mutex
 }
 
-// NewManager returns a manager rooted at <dataDir>/memory.
+// NewManager returns a manager rooted at dataDir.
 func NewManager(dataDir string) *Manager {
-	return &Manager{base: filepath.Join(dataDir, "memory")}
+	return &Manager{root: dataDir, base: filepath.Join(dataDir, "memory")}
 }
 
-// ProjectKey derives the directory name of a project scope from the
-// repository key (see workspace.RepoKey): a short hash, so the name
-// reveals nothing and needs no escaping.
+// ProjectKey derives the legacy directory name of a project scope from
+// the repository key (see workspace.RepoKey): a short hash.
 func ProjectKey(repoKey string) string {
 	sum := sha256.Sum256([]byte(filepath.Clean(repoKey)))
 	return hex.EncodeToString(sum[:8])
+}
+
+// ProjectDir is the memory directory of a project.
+func (m *Manager) ProjectDir(repoKey string) string {
+	return filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), sxhhome.MemoryDir)
+}
+
+// adopt moves a directory of the legacy layout to its new place when
+// the new place does not exist yet. A failure leaves both as they are:
+// the new directory is then created empty and the old one stays for the
+// user to merge.
+func (m *Manager) adopt(legacy, dir string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, err := os.Lstat(dir); err == nil {
+		return
+	}
+	if fi, err := os.Stat(legacy); err != nil || !fi.IsDir() {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		return
+	}
+	_ = os.Rename(legacy, dir)
 }
 
 // Store returns the store for a project. The manager's lock is shared by
 // all stores it returns, which also serializes the user scope across
 // projects.
 func (m *Manager) Store(repoKey string) *Store {
+	project := m.ProjectDir(repoKey)
+	m.adopt(filepath.Join(m.base, ProjectKey(repoKey)), project)
 	return &Store{mu: &m.mu, roots: map[string]string{
-		ScopeProject: filepath.Join(m.base, ProjectKey(repoKey)),
+		ScopeProject: project,
 		ScopeUser:    filepath.Join(m.base, "user"),
 	}}
 }
@@ -141,11 +180,14 @@ func (m *Manager) AgentStore(repoKey, agent, mode string) *Store {
 	if !agentNameRe.MatchString(agent) || !ValidAgentMemory(mode) {
 		return s
 	}
-	dir := "user"
+	const agentMemory = "agent-memory"
+	dir, legacy := filepath.Join(m.root, agentMemory, agent), "user"
 	if mode != AgentMemoryUser {
-		dir = ProjectKey(repoKey)
+		dir = filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), agentMemory, agent)
+		legacy = ProjectKey(repoKey)
 	}
-	s.roots[ScopeAgent] = filepath.Join(m.base, "agents", agent, dir)
+	m.adopt(filepath.Join(m.base, "agents", agent, legacy), dir)
+	s.roots[ScopeAgent] = dir
 	s.agent = agent
 	return s
 }

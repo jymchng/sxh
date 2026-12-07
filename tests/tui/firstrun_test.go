@@ -90,7 +90,7 @@ func TestFirstRunWithoutProvider(t *testing.T) {
 	term.WaitFor(harness.All(promptGlyph, "No model provider is configured"))
 	scr := term.Checkpoint("first-run")
 	for _, want := range []string{
-		"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.config/sxh/config.json",
+		"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.sxh/config.json",
 		`"base_url": "http://localhost:4000/v1"`, "sxh daemon stop",
 	} {
 		if !scr.Contains(want) {
@@ -235,7 +235,7 @@ func TestDaemonStartHonoursSXHConfig(t *testing.T) {
 	if _, err := os.Stat(socket); err != nil {
 		t.Fatalf("configured socket missing: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".local", "share", "sxh")); err == nil {
+	if _, err := os.Stat(filepath.Join(home, ".sxh", "sxh.db")); err == nil {
 		t.Fatal("the daemon also created the default data directory: it ignored SXH_CONFIG")
 	}
 	status, code := runSxh(t, env, 20*time.Second, "daemon", "status")

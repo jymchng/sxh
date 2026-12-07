@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io"
 	"os"
 	"os/signal"
@@ -123,7 +124,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.noShellEnv, "no-shell-env", false, "do not pass this shell's PATH, virtualenv and similar variables to the session's commands")
 	str(&o.socket, "", "socket", "sxh-daemon socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
-	str(&o.config, "", "config", "sxh-daemon configuration file (default: $SXH_CONFIG, then $XDG_CONFIG_HOME/sxh/config.json)")
+	str(&o.config, "", "config", "sxh-daemon configuration file (default: $SXH_CONFIG, then ~/.sxh/config.json)")
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxh-daemon when it is not running")
 	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
 	fs.StringVar(&o.motion, "motion", "", "animation: full|reduced|off (also SXH_TUI_MOTION, tui.json \"motion\")")
@@ -428,7 +429,7 @@ func run(args []string) int {
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
-		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
+		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile),
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
@@ -538,7 +539,7 @@ func clientIdentity() string {
 
 // writeCrash writes the crash log and tells the user where it is.
 func writeCrash(err error) {
-	dir := filepath.Join(stateHome(), "sxh")
+	dir := filepath.Join(sxhConfigDir(), sxhhome.DebugDir)
 	_ = os.MkdirAll(dir, 0o700)
 	path := filepath.Join(dir, fmt.Sprintf("crash-%s.log", time.Now().Format("20060102-150405")))
 	body := fmt.Sprintf("%v\n\n%s\n", err, debug.Stack())

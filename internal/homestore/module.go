@@ -1,0 +1,173 @@
+// Package homestore keeps the daemon's part of the ~/.sxh directory: the
+// files Claude Code keeps under ~/.claude that sxh has as rows of its
+// database. The database stays the source of truth; this module writes
+// the same facts as files, in Claude Code's shapes and places, so that a
+// user, a script or a tool that reads them finds what it expects:
+//
+//	projects/<slug>/<session>.jsonl                 transcript
+//	projects/<slug>/<session>/subagents/agent-*.jsonl  subagent transcripts (+ .meta.json)
+//	projects/<slug>/<session>/custom-title.json     the name a user gave the session
+//	todos/<session>-agent-<session>.json            the todo list
+//	tasks/<session>/<n>.json                        one file per todo
+//	file-history/<session>/<hash>@v<n>              file versions kept for rewind
+//	jobs/<short>/state.json                         state of a session
+//	~/.sxh.json                                     per-project state (trust, last session figures)
+//
+// It also runs the retention sweep (cleanupPeriodDays) and removes a
+// session's files when the session is deleted. The layout and what
+// Claude Code stores are described in docs/cc-parity/claude-storage.md.
+//
+// Everything here is best effort and after the fact: a file that cannot
+// be written is logged and never fails a turn, and a file that fell
+// behind (the daemon was down, the file was removed) is brought up to
+// date the next time its session has an event, or at start.
+package homestore
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/sxhhome"
+)
+
+// ModuleName is the application module name.
+const ModuleName = "homestore"
+
+func init() {
+	application.RegisterModule(ModuleName, func() application.Module { return &Module{} })
+}
+
+// Module is the home store application module.
+type Module struct {
+	app    *application.Services
+	layout sxhhome.Layout
+	log    *slog.Logger
+	db     *sql.DB
+	// artifactsDir is the blob store file versions are linked from.
+	artifactsDir string
+
+	// mu serializes file writes of one daemon; the files are small and
+	// the writers few, so one lock is enough.
+	mu sync.Mutex
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
+	// now is the clock (tests replace it).
+	now func() time.Time
+}
+
+// FromServices returns the module of a daemon (nil when not loaded).
+func FromServices(s *application.Services) *Module {
+	m, _ := s.Module(ModuleName).(*Module)
+	return m
+}
+
+// Name implements application.Module.
+func (m *Module) Name() string { return ModuleName }
+
+// Layout returns the directory layout the module writes.
+func (m *Module) Layout() sxhhome.Layout { return m.layout }
+
+// Init implements application.Module.
+func (m *Module) Init(s *application.Services) error {
+	m.app = s
+	cfg := s.Config()
+	m.layout = sxhhome.For(cfg.DataDir)
+	m.log = s.Logger()
+	m.db = s.DB().SQL()
+	m.artifactsDir = cfg.Artifacts.Dir
+	m.now = time.Now
+	m.ctx, m.cancel = context.WithCancel(context.Background())
+	if !m.layout.Valid() {
+		return nil
+	}
+	s.OnEvent("*", m.onEvent)
+	s.RegisterSessionDeleteObserver(m.sessionDeleted)
+	return nil
+}
+
+// Recover implements application.Module: files that fell behind while
+// the daemon was down (or that an earlier version never wrote) are
+// brought up to date in the background, then the retention sweep runs
+// and is repeated daily.
+func (m *Module) Recover(context.Context) error {
+	if !m.layout.Valid() {
+		return nil
+	}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		m.backfill(m.ctx)
+		m.cleanupLoop(m.ctx)
+	}()
+	return nil
+}
+
+// Close implements application.Module.
+func (m *Module) Close(context.Context) error {
+	if m.cancel != nil {
+		m.cancel()
+	}
+	m.wg.Wait()
+	return nil
+}
+
+// onEvent brings the files of the event's session up to date.
+func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
+	if env.SessionID == "" || m.ctx.Err() != nil {
+		return
+	}
+	switch env.Type {
+	case event.TodoUpdated:
+		m.writeTodos(env)
+	case event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted,
+		event.SessionCompleted, event.SessionArchived, event.SessionFailed:
+		m.recordProject(ctx, env.SessionID, env.Type)
+	}
+	m.syncSession(ctx, env.SessionID)
+	switch env.Type {
+	case event.SessionCreated, event.SessionUpdated, event.SessionPaused, event.SessionResumed,
+		event.SessionCompleted, event.SessionTerminated, event.SessionArchived, event.SessionFailed,
+		event.TurnStarted, event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted:
+		m.writeJobState(ctx, env.SessionID)
+	}
+}
+
+// backfill writes the files of sessions whose transcript is behind
+// their conversation.
+func (m *Module) backfill(ctx context.Context) {
+	rows, err := m.db.QueryContext(ctx, `
+		SELECT s.id FROM sessions s
+		LEFT JOIN home_transcripts h ON h.session_id = s.id
+		WHERE COALESCE(h.item_seq, 0) < COALESCE((SELECT MAX(seq) FROM conversation_items c WHERE c.session_id = s.id), 0)
+		ORDER BY s.created_at`)
+	if err != nil {
+		m.log.Warn("homestore: backfill", "err", err)
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	_ = rows.Close()
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return
+		}
+		m.syncSession(ctx, id)
+	}
+	if len(ids) > 0 {
+		m.log.Info("homestore: transcripts brought up to date", "sessions", len(ids), "dir", m.layout.Projects())
+	}
+}

@@ -38,6 +38,7 @@ type extensions struct {
 	agentProvs    []AgentProvider
 	configObs     []ConfigChangeObserver
 	configGates   []ConfigChangeGate
+	deleteObs     []SessionDeleteObserver // session_delete.go
 }
 
 // ConfigChange describes a settings change that applies to one session

@@ -1,0 +1,469 @@
+package homestore
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/version"
+)
+
+// Row is one line of a transcript file. Conversation rows (type user,
+// assistant, system, attachment) have Claude Code's fields; every row
+// made from a conversation item also carries the item's place in the
+// daemon's database under "sxh", so the file loses nothing the database
+// has. Rows without a uuid (custom-title, last-prompt, permission-mode)
+// are session facts, as in Claude Code.
+type Row struct {
+	ParentUUID  *string `json:"parentUuid"`
+	IsSidechain bool    `json:"isSidechain"`
+	Type        string  `json:"type"`
+	Subtype     string  `json:"subtype,omitempty"`
+	// Message is the model-facing message of a user or assistant row.
+	Message *Message `json:"message,omitempty"`
+	// Content is the text of a system row.
+	Content string `json:"content,omitempty"`
+	Level   string `json:"level,omitempty"`
+	// Attachment is the content of an attachment row: {type, ...}.
+	Attachment map[string]any `json:"attachment,omitempty"`
+	// ToolUseResult is the tool's own result of a tool_result row.
+	ToolUseResult    json.RawMessage `json:"toolUseResult,omitempty"`
+	IsMeta           bool            `json:"isMeta,omitempty"`
+	IsCompactSummary bool            `json:"isCompactSummary,omitempty"`
+	UUID             string          `json:"uuid"`
+	Timestamp        string          `json:"timestamp"`
+	SessionID        string          `json:"sessionId"`
+	AgentID          string          `json:"agentId,omitempty"`
+	CWD              string          `json:"cwd"`
+	Version          string          `json:"version"`
+	GitBranch        string          `json:"gitBranch,omitempty"`
+	UserType         string          `json:"userType"`
+	Entrypoint       string          `json:"entrypoint"`
+	Sxh              *RowOrigin      `json:"sxh,omitempty"`
+}
+
+// Message is the message of a user or assistant row. Content is a
+// string (a plain user prompt) or a list of content blocks.
+type Message struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+	Model   string `json:"model,omitempty"`
+}
+
+// RowOrigin places a row in the daemon's database.
+type RowOrigin struct {
+	Seq      int64  `json:"seq"`
+	TurnID   string `json:"turnId,omitempty"`
+	ItemType string `json:"itemType"`
+	// Extra holds the item's content keys the row has no field for.
+	Extra map[string]json.RawMessage `json:"extra,omitempty"`
+}
+
+// rowContext is what every row of a session's file shares.
+type rowContext struct {
+	sessionID string
+	agentID   string // set for a subagent's file
+	side      bool
+	cwd       string
+	branch    string
+	model     string
+}
+
+const timeLayout = "2006-01-02T15:04:05.000Z"
+
+// rowFor maps a conversation item to its transcript row.
+func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
+	row := Row{
+		ParentUUID: parent, IsSidechain: rc.side, UUID: it.ID,
+		Timestamp: it.CreatedAt.UTC().Format(timeLayout), SessionID: rc.sessionID, AgentID: rc.agentID,
+		CWD: rc.cwd, Version: version.String(), GitBranch: rc.branch, UserType: "external", Entrypoint: "sxh-daemon",
+		Sxh: &RowOrigin{Seq: it.Seq, TurnID: it.TurnID, ItemType: string(it.Type)},
+	}
+	var c map[string]json.RawMessage
+	_ = json.Unmarshal(it.Content, &c)
+	if c == nil {
+		c = map[string]json.RawMessage{}
+	}
+	str := func(key string) string {
+		var s string
+		_ = json.Unmarshal(c[key], &s)
+		delete(c, key)
+		return s
+	}
+	switch it.Type {
+	case conversation.UserMessage:
+		row.Type = "user"
+		row.Message = &Message{Role: "user", Content: str("text")}
+	case conversation.AssistantMessage:
+		row.Type = "assistant"
+		row.Message = &Message{Role: "assistant", Model: rc.model,
+			Content: []map[string]any{{"type": "text", "text": str("text")}}}
+	case conversation.Reasoning:
+		row.Type = "assistant"
+		row.Message = &Message{Role: "assistant", Model: rc.model,
+			Content: []map[string]any{{"type": "thinking", "thinking": str("summary")}}}
+	case conversation.ToolCall:
+		row.Type = "assistant"
+		input := c["arguments"]
+		delete(c, "arguments")
+		if len(input) == 0 || !json.Valid(input) {
+			input = json.RawMessage("{}")
+		}
+		row.Message = &Message{Role: "assistant", Model: rc.model,
+			Content: []map[string]any{{"type": "tool_use", "id": str("call_id"), "name": str("name"), "input": input}}}
+	case conversation.ToolResult:
+		row.Type = "user"
+		out := c["output"]
+		delete(c, "output")
+		var isErr bool
+		_ = json.Unmarshal(c["is_error"], &isErr)
+		delete(c, "is_error")
+		var text string
+		if json.Unmarshal(out, &text) != nil {
+			text = string(out)
+		}
+		block := map[string]any{"type": "tool_result", "tool_use_id": str("call_id"), "content": text}
+		if isErr {
+			block["is_error"] = true
+		}
+		row.Message = &Message{Role: "user", Content: []map[string]any{block}}
+		if len(out) > 0 && json.Valid(out) {
+			row.ToolUseResult = out
+		}
+	case conversation.System:
+		row.Type, row.Subtype, row.Level = "system", "informational", "info"
+		row.Content = str("text")
+	case conversation.UserShell:
+		// A "!" command, as Claude Code writes it into the conversation.
+		row.Type = "user"
+		row.Message = &Message{Role: "user", Content: "<bash-input>" + str("command") + "</bash-input>\n" +
+			"<bash-stdout>" + str("output") + "</bash-stdout>"}
+	case conversation.Compaction:
+		row.Type, row.IsCompactSummary = "user", true
+		row.Message = &Message{Role: "user", Content: str("summary")}
+	default:
+		// Items Claude Code has no row type for (question, plan,
+		// todo_list, steer, ...) are attachments named after the item.
+		row.Type = "attachment"
+		att := map[string]any{"type": string(it.Type)}
+		for k, v := range c {
+			if k != "type" {
+				att[k] = v
+			}
+		}
+		row.Attachment = att
+		c = nil
+	}
+	if len(c) > 0 {
+		row.Sxh.Extra = c
+	}
+	return row
+}
+
+// transcriptState is a session's row of home_transcripts.
+type transcriptState struct {
+	path    string
+	project string
+	seq     int64
+	title   string
+	mode    string
+	known   bool
+}
+
+func (m *Module) loadState(ctx context.Context, sessionID string) (transcriptState, error) {
+	var st transcriptState
+	err := m.db.QueryRowContext(ctx, `SELECT path, project, item_seq, title, mode FROM home_transcripts WHERE session_id=?`, sessionID).
+		Scan(&st.path, &st.project, &st.seq, &st.title, &st.mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return st, nil
+	}
+	st.known = err == nil
+	return st, err
+}
+
+func (m *Module) saveState(ctx context.Context, sessionID string, st transcriptState) error {
+	_, err := m.db.ExecContext(ctx, `
+		INSERT INTO home_transcripts (session_id, path, project, item_seq, title, mode, updated_at) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(session_id) DO UPDATE SET path=excluded.path, project=excluded.project, item_seq=excluded.item_seq,
+			title=excluded.title, mode=excluded.mode, updated_at=excluded.updated_at`,
+		sessionID, st.path, st.project, st.seq, st.title, st.mode, m.now().UnixMilli())
+	return err
+}
+
+// rootOf walks from a subagent session up to the session a user owns
+// (the first ancestor that is not a subagent).
+func (m *Module) rootOf(ctx context.Context, sess *session.Session) *session.Session {
+	cur := sess
+	for i := 0; i < 16 && cur.Kind == session.KindSubagent && cur.ParentSessionID != ""; i++ {
+		p, err := m.app.SessionGet(ctx, cur.ParentSessionID)
+		if err != nil {
+			break
+		}
+		cur = p
+	}
+	return cur
+}
+
+// place decides the transcript file of a session: its own file in the
+// folder of its project, or, for a subagent, a file in the subagents/
+// folder of the session it works for. The project is the workspace the
+// session had when its file was first written, so the file stays where
+// it is when the session moves into a worktree.
+func (m *Module) place(ctx context.Context, sess *session.Session) (path, project string) {
+	if sess.Kind != session.KindSubagent {
+		return m.layout.Transcript(sess.WorkspacePath, sess.ID), sess.WorkspacePath
+	}
+	root := m.rootOf(ctx, sess)
+	project = root.WorkspacePath
+	if st, err := m.loadState(ctx, root.ID); err == nil && st.known && st.project != "" {
+		project = st.project
+	}
+	return m.layout.SubagentTranscript(project, root.ID, sess.ID), project
+}
+
+// syncSession appends the conversation items a session's transcript
+// does not have yet, and the session facts that changed.
+func (m *Module) syncSession(ctx context.Context, sessionID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.syncLocked(ctx, sessionID); err != nil && ctx.Err() == nil {
+		m.log.Warn("homestore: transcript", "session", sessionID, "err", err)
+	}
+}
+
+func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil // deleted meanwhile
+	}
+	st, err := m.loadState(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !st.known {
+		st.path, st.project = m.place(ctx, sess)
+	}
+	if _, err := os.Stat(st.path); err != nil {
+		// Never written, or removed (by the user or the retention
+		// sweep): it is written again from the start.
+		st.seq, st.title, st.mode = 0, "", ""
+	}
+	rc := rowContext{sessionID: sess.ID, cwd: sess.WorkspacePath, model: sess.Config[application.ConfigModel], branch: gitBranch(sess.WorkspacePath)}
+	if sess.Kind == session.KindSubagent {
+		rc.side, rc.agentID = true, sess.ID
+		rc.sessionID = m.rootOf(ctx, sess).ID
+	}
+
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	var lastPrompt, lastPromptID string
+	const page = 500
+	for {
+		items, err := m.app.ConversationList(ctx, sessionID, st.seq, page)
+		if err != nil {
+			return err
+		}
+		if len(items) == 0 {
+			break
+		}
+		parent := m.parentOf(ctx, sessionID, items[0].Seq)
+		for _, it := range items {
+			row := rowFor(it, parent, rc)
+			if err := enc.Encode(row); err != nil {
+				return err
+			}
+			id := it.ID
+			parent = &id
+			st.seq = it.Seq
+			if it.Type == conversation.UserMessage {
+				if s, ok := row.Message.Content.(string); ok && strings.TrimSpace(s) != "" {
+					lastPrompt, lastPromptID = s, it.ID
+				}
+			}
+		}
+		if len(items) < page {
+			break
+		}
+	}
+	fact := func(v map[string]any) {
+		v["sessionId"] = rc.sessionID
+		_ = enc.Encode(v)
+	}
+	if lastPrompt != "" {
+		fact(map[string]any{"type": "last-prompt", "lastPrompt": clip(lastPrompt, 400), "leafUuid": lastPromptID})
+	}
+	if title := customTitle(sess); title != st.title && sess.Kind != session.KindSubagent {
+		if title != "" {
+			fact(map[string]any{"type": "custom-title", "customTitle": title})
+		}
+		m.writeCustomTitle(st.project, sess, title)
+		st.title = title
+	}
+	if mode, _, err := m.app.PermissionMode(ctx, sessionID); err == nil && string(mode) != st.mode && string(mode) != "" {
+		fact(map[string]any{"type": "permission-mode", "permissionMode": string(mode)})
+		st.mode = string(mode)
+	}
+	if buf.Len() == 0 && st.known {
+		return nil
+	}
+	if buf.Len() > 0 {
+		if err := appendFile(st.path, buf.Bytes()); err != nil {
+			return err
+		}
+	}
+	if sess.Kind == session.KindSubagent {
+		m.writeSubagentMeta(ctx, sess, st.path)
+	}
+	m.linkFileHistory(ctx, sess)
+	return m.saveState(ctx, sessionID, st)
+}
+
+// parentOf is the uuid a row made from the item at seq hangs under: the
+// newest item before it that is still part of the conversation. After a
+// rewind that is the item rewound to, so the file branches there as
+// Claude Code's does.
+func (m *Module) parentOf(ctx context.Context, sessionID string, seq int64) *string {
+	var id string
+	err := m.db.QueryRowContext(ctx, `SELECT id FROM conversation_items
+		WHERE session_id=? AND seq<? AND rewound_at IS NULL ORDER BY seq DESC LIMIT 1`, sessionID, seq).Scan(&id)
+	if err != nil || id == "" {
+		return nil
+	}
+	return &id
+}
+
+// customTitle is the name a user gave the session ("" for a name the
+// client derived).
+func customTitle(sess *session.Session) string {
+	if sess.Metadata[session.MetaNameSource] == session.NameSourceUser {
+		return sess.Name
+	}
+	return ""
+}
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && s[n]&0xC0 == 0x80 { // not in the middle of a rune
+		n--
+	}
+	return s[:n]
+}
+
+// appendFile appends data to a private file, creating it and its
+// directory.
+func appendFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
+}
+
+// writeCustomTitle keeps custom-title.json beside the transcript, as
+// Claude Code does for a renamed session: {customTitle, by, at}.
+func (m *Module) writeCustomTitle(project string, sess *session.Session, title string) {
+	path := m.layout.CustomTitle(project, sess.ID)
+	if title == "" {
+		_ = os.Remove(path)
+		return
+	}
+	b, _ := json.Marshal(map[string]string{"customTitle": title, "by": "user", "at": m.now().UTC().Format(timeLayout)})
+	if err := sxhhome.WriteFileAtomic(path, b, 0o600); err != nil {
+		m.log.Warn("homestore: custom title", "session", sess.ID, "err", err)
+	}
+}
+
+// writeSubagentMeta keeps agent-<id>.meta.json beside a subagent's
+// transcript, with Claude Code's keys.
+func (m *Module) writeSubagentMeta(ctx context.Context, sess *session.Session, transcript string) {
+	var desc, typ, model, callID, status string
+	var background bool
+	err := m.db.QueryRowContext(ctx, `SELECT description, subagent_type, model, parent_call_id, background, status
+		FROM subagent_runs WHERE child_session_id=?`, sess.ID).Scan(&desc, &typ, &model, &callID, &background, &status)
+	if err != nil {
+		typ = sess.Config["agent"]
+		callID = sess.ParentCallID
+	}
+	depth := 0
+	for cur := sess; cur.Kind == session.KindSubagent && cur.ParentSessionID != "" && depth < 16; {
+		depth++
+		p, err := m.app.SessionGet(ctx, cur.ParentSessionID)
+		if err != nil {
+			break
+		}
+		cur = p
+	}
+	meta := map[string]any{
+		"agentType": typ, "description": desc, "toolUseId": callID, "spawnDepth": depth,
+		"model": model, "finished": status != "" && status != "running", "status": status,
+		"sessionId": sess.ID, "name": sess.Name,
+	}
+	if background {
+		meta["requestShape"] = "background"
+	} else {
+		meta["requestShape"] = "foreground"
+	}
+	b, _ := json.Marshal(meta)
+	path := strings.TrimSuffix(transcript, ".jsonl") + ".meta.json"
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) {
+		return
+	}
+	if err := sxhhome.WriteFileAtomic(path, b, 0o600); err != nil {
+		m.log.Warn("homestore: subagent meta", "session", sess.ID, "err", err)
+	}
+}
+
+// gitBranch reads the checked-out branch of the repository holding dir
+// from its HEAD file ("" when there is none or HEAD is detached).
+func gitBranch(dir string) string {
+	for i := 0; i < 64; i++ {
+		git := filepath.Join(dir, ".git")
+		if fi, err := os.Stat(git); err == nil {
+			if !fi.IsDir() {
+				// A worktree: ".git" is a file naming the real directory.
+				b, err := os.ReadFile(git)
+				if err != nil {
+					return ""
+				}
+				git = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(b)), "gitdir:"))
+				if !filepath.IsAbs(git) {
+					git = filepath.Join(dir, git)
+				}
+			}
+			head, err := os.ReadFile(filepath.Join(git, "HEAD"))
+			if err != nil {
+				return ""
+			}
+			ref := strings.TrimSpace(string(head))
+			if strings.HasPrefix(ref, "ref: refs/heads/") {
+				return strings.TrimPrefix(ref, "ref: refs/heads/")
+			}
+			return ""
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+	return ""
+}

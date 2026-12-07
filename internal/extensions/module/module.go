@@ -13,6 +13,7 @@ package extmodule
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -129,7 +130,7 @@ func New() *Module {
 func (m *Module) Name() string { return ModuleName }
 
 // resolveUserDir picks the user extension directory: config, then the
-// environment, then $XDG_CONFIG_HOME/sxh. Under "go test" an unset
+// environment, then ~/.sxh (sxhhome.Dir). Under "go test" an unset
 // directory means "no user scope" so tests never read (or run hooks
 // and plugins from) the developer's real configuration.
 func resolveUserDir(cfg *config.Config) string {
@@ -142,11 +143,7 @@ func resolveUserDir(cfg *config.Config) string {
 	if testing.Testing() {
 		return ""
 	}
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(base, "sxh")
+	return sxhhome.Dir()
 }
 
 // Init implements application.Module.

@@ -104,7 +104,7 @@ func TestLinkResumesAcrossDaemonRestartAndCrash(t *testing.T) {
 			}
 		}
 		if t.Failed() {
-			raw, _ := os.ReadFile(filepath.Join(data, "sxh-daemon.log"))
+			raw, _ := os.ReadFile(filepath.Join(data, "daemon.log"))
 			t.Logf("daemon log:\n%s", raw)
 		}
 		_ = os.RemoveAll(dir)

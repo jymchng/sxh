@@ -77,8 +77,6 @@ var Aliases = []Alias{
 	// Terminal client (sxh).
 	{"SXH_AFK_TIMEOUT_MS", "CLAUDE_AFK_TIMEOUT_MS", Read, "idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json"},
 	{"SXH_AFK_COUNTDOWN_MS", "CLAUDE_AFK_COUNTDOWN_MS", Read, "how long before that the countdown line shows, milliseconds (default 20000, at most the timeout)"},
-	// Files.
-	{"SXH_CONFIG_DIR", "CLAUDE_CONFIG_DIR", Read, "Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory"},
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},

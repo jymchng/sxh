@@ -139,7 +139,7 @@ func TestHelpListsCommandsAndFlags(t *testing.T) {
 // LAUNCH-22: sxh learns from model.list that the daemon has no model
 // provider, and the daemon refuses prompts in that state.
 func TestFirstRunDetection(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", "/home/dev/.config")
+	t.Setenv("SXH_CONFIG_DIR", "/home/dev/.sxh")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -166,7 +166,7 @@ func TestFirstRunDetection(t *testing.T) {
 	}
 	defer ulink.Close()
 	notice := firstRun(ctx, ulink, "/home/dev")
-	for _, want := range []string{"No model provider is configured", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.config/sxh/config.json", "base_url"} {
+	for _, want := range []string{"No model provider is configured", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.sxh/config.json", "base_url"} {
 		if !strings.Contains(notice, want) {
 			t.Errorf("notice lacks %q:\n%s", want, notice)
 		}

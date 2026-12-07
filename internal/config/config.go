@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -187,8 +188,13 @@ type Auth struct {
 
 // Default returns the built-in default configuration.
 func Default() Config {
-	home, _ := os.UserHomeDir()
-	dataDir := filepath.Join(home, ".local", "share", "sxh")
+	// The data directory is sxh's user directory (~/.sxh, or
+	// $SXH_CONFIG_DIR): the daemon's stores sit beside the user's
+	// settings, as Claude Code keeps everything under ~/.claude.
+	dataDir := sxhhome.Dir()
+	if dataDir == "" {
+		dataDir = sxhhome.DirName
+	}
 	return Config{
 		DataDir:         dataDir,
 		ShutdownTimeout: Duration(20 * time.Second),
