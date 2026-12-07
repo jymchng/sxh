@@ -275,6 +275,12 @@ func (m *Model) pollHub() tea.Cmd {
 				if h.TakePrefsDirty() {
 					m.saveHubPrefs(h.Prefs())
 				}
+				// The peek moved to another row while this overview was
+				// on its way (HUB-23): load it now, the frame hook may
+				// not run again on a quiet screen.
+				if id := h.TakePeekWanted(); id != "" {
+					return m.peek(id)
+				}
 			}
 			return nil
 		}
