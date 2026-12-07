@@ -49,6 +49,9 @@ type hubState struct {
 	// jobCols and jobRows a size not sent yet; jobSending: a
 	// session.shell_input call is on its way (one at a time, so the
 	// job reads the keys in the order they were typed).
+	// ended is the session that leaving the hub ended (a session that
+	// never got a prompt, HUB-33): the exit line does not name it.
+	ended            string
 	jobIn            string
 	jobCols, jobRows int
 	jobSending       bool
@@ -382,8 +385,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			end := r.End
 			return async(func() func(*Model) tea.Cmd {
 				_ = link.Detach(ctx, end)
-				_, _ = deleteSession(ctx, link, "", end)
-				return func(*Model) tea.Cmd { return quit }
+				_, err := deleteSession(ctx, link, "", end)
+				return func(m *Model) tea.Cmd {
+					if err == nil {
+						hubUI(m).ended = end // nothing to resume
+					}
+					return quit
+				}
 			})
 		}
 		if r.Quit {

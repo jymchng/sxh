@@ -1,0 +1,598 @@
+package hub
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// Claude Code 2.1.337 parity of the agents hub (docs/cc-parity/
+// agents-hub-parity.md §10): row labels, the retype animation, the
+// output view of a shell job, replies to a job, the session the hub came
+// from, `starting…`, retiring and `Too short`.
+
+func rowOf(t *testing.T, out, text string) string {
+	t.Helper()
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, text) {
+			return l
+		}
+	}
+	t.Fatalf("no row %q:\n%s", text, out)
+	return ""
+}
+
+// HUB-29: Claude Code's label of a row without a real name is the first
+// three words of its prompt or command and `…`, at most 25 columns.
+func TestIntentLabel(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                "",
+		"ls":                              "ls",
+		"sleep 300":                       "sleep 300",
+		"echo a b":                        "echo a b",
+		"reply with the single word":      "reply with the…",
+		"  for   i in 1 2 3; do x; done":  "for i in…",
+		"echo fresh; sleep 4; echo done2": "echo fresh; sleep…",
+		"supercalifragilisticexpialidocious-and-more words x": "supercalifragilisticexpi…",
+	} {
+		if got := intentLabel(in); got != want {
+			t.Errorf("intentLabel(%q) = %q, want %q", in, got, want)
+		}
+		if w := term.Width(intentLabel(in)); w > labelMax {
+			t.Errorf("intentLabel(%q) is %d columns wide", in, w)
+		}
+	}
+}
+
+// HUB-29: on a daemon that reports the intent a row reads its real name
+// (the user's or a generated one), else the intent label; the name given
+// at creation is a placeholder. An older daemon keeps the session title.
+func TestHubRowLabels(t *testing.T) {
+	es := []Entry{
+		{SessionID: "auto", Name: "pong response", NameSource: "auto", Intent: "reply with the single word pong", Status: StatusIdle, TurnID: "t1", Activity: "pong", CreatedAt: t0.Add(-time.Minute), LastActivityAt: t0.Add(-50 * time.Second)},
+		{SessionID: "user", Name: "my name", NameSource: "user", Intent: "do a lot of things", Status: StatusIdle, TurnID: "t2", CreatedAt: t0.Add(-time.Minute)},
+		{SessionID: "plain", Name: "ws-1207-1040", Intent: "fix the flaky parser test", Status: StatusRunning, TurnID: "t3", Activity: "fix the flaky parser test", CreatedAt: t0.Add(-time.Minute)},
+		{SessionID: "job", Name: "! for i in 1 2 3; do echo $i; done", Intent: "for i in 1 2 3; do echo $i; done", ShellJob: true, Status: StatusIdle, Activity: "3",
+			Shell: &Shell{ShellID: "s1", State: ShellDone, LastLine: "3", StartedAt: t0.Add(-time.Minute)}, CreatedAt: t0.Add(-time.Minute)},
+		{SessionID: "other", Name: "ws-1207-0900", Status: StatusIdle, WorkspacePath: "/w/proj", CreatedAt: t0.Add(-time.Minute)},
+	}
+	h := New(Options{Intent: true, Terminal: true, NameSource: true, CanSubmit: true, Root: true})
+	h.SetOverview(es, "", t0, false)
+	out := plain(h.View(env(term.Unicode), 120, 30))
+	for _, want := range []string{"✻ pong response ", "my name ", "fix the flaky… ", "∙ for i in… ", "✻ new session "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+	for _, not := range []string{"ws-1207", "! for i"} {
+		if strings.Contains(out, not) {
+			t.Errorf("placeholder name %q shows:\n%s", not, out)
+		}
+	}
+	// The running model session reads its prompt until it does something.
+	if r := rowOf(t, out, "fix the flaky…"); !strings.Contains(r, "fix the flaky parser test") {
+		t.Errorf("working row: %q", r)
+	}
+	// A session that never got a prompt is under Needs input.
+	if r := rowOf(t, out, "new session"); !strings.Contains(r, "send a prompt to start") {
+		t.Errorf("never prompted: %q", r)
+	}
+	if strings.Index(out, "Needs input") > strings.Index(out, "new session") || !strings.Contains(out, "1 awaiting input") {
+		t.Errorf("the never prompted session is not under Needs input:\n%s", out)
+	}
+	// Ctrl+R starts from a real name only, generated ones included.
+	if h.renamePrefill(h.Entry("auto")) != "pong response" || h.renamePrefill(h.Entry("plain")) != "" {
+		t.Errorf("rename prefill: %q %q", h.renamePrefill(h.Entry("auto")), h.renamePrefill(h.Entry("plain")))
+	}
+
+	old := New(Options{CanSubmit: true, Root: true})
+	old.SetOverview(es, "", t0, false)
+	out = plain(old.View(env(term.Unicode), 120, 30))
+	if !strings.Contains(out, "ws-1207-1040") || strings.Contains(out, "new session") || strings.Contains(out, "Needs input\n") && strings.Contains(out, "send a prompt") {
+		t.Errorf("an older daemon's rows changed:\n%s", out)
+	}
+}
+
+// HUB-31: the first real name of a row is typed over the label it had,
+// one character per step, 360 ms in all (at least 16 ms a step); a
+// reduced-motion terminal shows it at once.
+func TestHubRetypeAnimation(t *testing.T) {
+	if n, step := retypeStep("reply with the…", "pong response"); n != 15 || step != 24*time.Millisecond {
+		t.Fatalf("step: %d x %s", n, step)
+	}
+	if n, step := retypeStep(strings.Repeat("x", 40), "y"); n != 40 || step != 16*time.Millisecond {
+		t.Fatalf("long label step: %d x %s", n, step)
+	}
+	for n, want := range map[int]string{0: "reply with the…", 1: "peply with the…", 4: "pongy with the…", 13: "pong responsee…", 14: "pong response…", 15: "pong response", 99: "pong response"} {
+		if got, _ := retypeFrame("reply with the…", "pong response", n); got != want {
+			t.Errorf("frame %d: %q, want %q", n, got, want)
+		}
+	}
+	// A shorter old label: the new one grows past it.
+	if got, _ := retypeFrame("ls", "list files", 5); got != "list " {
+		t.Errorf("growing frame: %q", got)
+	}
+
+	e := Entry{SessionID: "s", Name: "ws-1", Intent: "reply with the single word pong", Status: StatusIdle, TurnID: "t", Activity: "pong", CreatedAt: t0.Add(-time.Minute)}
+	wide := Entry{SessionID: "w", Name: "a row with a long name", NameSource: "user", Intent: "x y z", Status: StatusIdle, TurnID: "t", CreatedAt: t0.Add(-time.Hour)}
+	h := New(Options{Intent: true, Motion: anim.MotionFull, Root: true})
+	h.SetOverview([]Entry{e, wide}, "", t0, false)
+	if !h.NextFrame(t0).IsZero() {
+		t.Fatalf("a quiet list asks for frames")
+	}
+	e.Name, e.NameSource = "pong response", "auto"
+	h.SetOverview([]Entry{e, wide}, "", t0, false)
+	ev := env(term.Unicode)
+	at := func(d time.Duration) string {
+		ev.Now = t0.Add(d)
+		return rowOf(t, plain(h.View(ev, 100, 24)), "pong")
+	}
+	if r := at(0); !strings.Contains(r, "peply with the…") {
+		t.Errorf("first frame: %q", r)
+	}
+	if nf := h.NextFrame(t0); nf.IsZero() || nf.Sub(t0) > 24*time.Millisecond {
+		t.Errorf("next frame %s", nf.Sub(t0))
+	}
+	if r := at(100 * time.Millisecond); !strings.Contains(r, "pong  with the…") {
+		t.Errorf("frame at 100 ms: %q", r)
+	}
+	if r := at(400 * time.Millisecond); !strings.Contains(r, "✻ pong response ") {
+		t.Errorf("after the animation: %q", r)
+	}
+	if !h.NextFrame(t0.Add(400 * time.Millisecond)).IsZero() {
+		t.Errorf("frames go on after the animation")
+	}
+	// A later rename is shown at once.
+	e.Name, e.NameSource = "renamed", "user"
+	h.SetOverview([]Entry{e, wide}, "", t0.Add(time.Second), false)
+	if r := at(time.Second); !strings.Contains(r, "✻ renamed ") {
+		t.Errorf("rename animated: %q", r)
+	}
+
+	// Reduced motion: no animation.
+	q := New(Options{Intent: true, Motion: anim.MotionReduced, Root: true})
+	e2 := Entry{SessionID: "s", Name: "ws-1", Intent: "reply with pong now", Status: StatusIdle, TurnID: "t", CreatedAt: t0.Add(-time.Minute)}
+	q.SetOverview([]Entry{e2}, "", t0, false)
+	e2.Name, e2.NameSource = "pong response", "auto"
+	q.SetOverview([]Entry{e2}, "", t0, false)
+	if out := plain(q.View(env(term.Unicode), 100, 24)); !strings.Contains(out, "pong response") || !q.NextFrame(t0).IsZero() {
+		t.Errorf("reduced motion animates:\n%s", out)
+	}
+}
+
+// HUB-32: a shell job reads `starting…` and spins until its first output
+// sample (2 s after it started), then its last line or nothing.
+func TestHubJobStartingUntilFirstSample(t *testing.T) {
+	job := func(started time.Duration, line string) []Entry {
+		return []Entry{{SessionID: "j", Name: "! sleep 9", Intent: "sleep 9", ShellJob: true, Status: StatusRunning, Activity: line,
+			CreatedAt: t0.Add(-started), LastActivityAt: t0.Add(-started),
+			Shell: &Shell{ShellID: "s", State: ShellRunning, LastLine: line, StartedAt: t0.Add(-started)}}}
+	}
+	h := New(Options{Intent: true, Terminal: true, Motion: anim.MotionFull, Root: true})
+	h.SetOverview(job(500*time.Millisecond, "first line"), "", t0, false)
+	if r := rowOf(t, plain(h.View(env(term.Unicode), 100, 24)), "sleep 9"); !strings.Contains(r, "starting…") || strings.Contains(r, "first line") {
+		t.Errorf("a job half a second old: %q", r)
+	}
+	if !spinning(h.Entry("j"), t0) {
+		t.Errorf("a starting job does not spin")
+	}
+	if nf := h.NextFrame(t0); nf.IsZero() {
+		t.Errorf("no frame while starting")
+	}
+	h.SetOverview(job(3*time.Second, "first line"), "", t0, false)
+	if r := rowOf(t, plain(h.View(env(term.Unicode), 100, 24)), "sleep 9"); strings.Contains(r, "starting…") || !strings.Contains(r, "first line") {
+		t.Errorf("a job 3 s old: %q", r)
+	}
+	h = New(Options{Intent: true, Terminal: true, Motion: anim.MotionFull, Root: true})
+	h.SetOverview(job(time.Minute, ""), "", t0, false)
+	if r := rowOf(t, plain(h.View(env(term.Unicode), 100, 24)), "sleep 9"); strings.Contains(r, "starting…") || !strings.Contains(r, "✻ sleep 9") {
+		t.Errorf("a silent job: %q", r)
+	}
+}
+
+// HUB-32: a finished session's ✻ becomes ∙ an hour after its last
+// activity (Claude Code retires the idle worker); never for the pinned
+// row, an attached one or this client's own.
+func TestHubFinishedSessionRetires(t *testing.T) {
+	done := func(id string, ago time.Duration) Entry {
+		return Entry{SessionID: id, Name: id + " title", NameSource: "auto", Intent: "x y z", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED",
+			Activity: "done", CreatedAt: t0.Add(-ago - time.Minute), LastActivityAt: t0.Add(-ago)}
+	}
+	watched := done("watched", 2*time.Hour)
+	watched.AttachedClients = 1
+	h := New(Options{Intent: true, Root: true, Attached: "mine"})
+	h.SetOverview([]Entry{done("fresh", 59*time.Minute), done("old", 61*time.Minute), watched, done("mine", 3*time.Hour)}, "", t0, false)
+	out := plain(h.View(env(term.Unicode), 100, 24))
+	for text, glyph := range map[string]string{"fresh title": "✻", "old title": "∙", "watched title": "✻", "mine title": "✻"} {
+		if r := rowOf(t, out, text); !strings.Contains(r, glyph+" "+text) {
+			t.Errorf("%s: %q", text, r)
+		}
+	}
+}
+
+// HUB-32: Claude Code's `Too short. Describe the task` for a task under
+// four characters; the notice stands in the footer's row.
+func TestHubTooShort(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CanShell: true, Intent: true, Root: true})
+	h.SetOverview(nil, "", t0, false)
+	typeIn(h, e, "abc")
+	if m := key(h, e, "enter"); m != nil {
+		t.Fatalf("a 3 character task was dispatched: %#v", m)
+	}
+	lines := strings.Split(plain(h.View(e, 100, 24)), "\n")
+	if last := lines[len(lines)-1]; last != "  Too short. Describe the task" {
+		t.Errorf("last row %q", last)
+	}
+	if h.Input() != "abc" {
+		t.Errorf("input %q", h.Input())
+	}
+	typeIn(h, e, "d")
+	if lines := strings.Split(plain(h.View(e, 100, 24)), "\n"); !strings.Contains(lines[len(lines)-1], "enter to create") {
+		t.Errorf("typing does not bring the footer back: %q", lines[len(lines)-1])
+	}
+	if m, ok := key(h, e, "enter").(DispatchIntent); !ok || m.Text != "abcd" {
+		t.Errorf("a 4 character task: %#v", m)
+	}
+	// A shell job may be shorter.
+	typeIn(h, e, "!ls")
+	if m, ok := key(h, e, "enter").(DispatchIntent); !ok || !m.Shell || m.Text != "ls" {
+		t.Errorf("!ls: %#v", m)
+	}
+}
+
+// HUB-33: the session the hub was opened from reads `current session`
+// under Needs input until its first prompt, with Claude Code's notice;
+// leaving sxh from there ends it.
+func TestHubCurrentSession(t *testing.T) {
+	e := env(term.Unicode)
+	mine := Entry{SessionID: "me", Name: "ws-1207-1040", Status: StatusIdle, WorkspacePath: "/home/dev/proj", AttachedClients: 1, CreatedAt: t0.Add(-9 * time.Second)}
+	other := Entry{SessionID: "o", Name: "x", NameSource: "user", Intent: "a b c", Status: StatusIdle, TurnID: "t", Activity: "done", CreatedAt: t0.Add(-time.Hour), LastActivityAt: t0.Add(-time.Hour)}
+	h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: true})
+	h.SetOverview([]Entry{mine, other}, "", t0, false)
+	out := plain(h.View(e, 120, 30))
+	if !strings.Contains(out, "\n  Your session moved to the background · enter opens it · esc returns to it · ctrl+c twice exits and ends it\n") {
+		t.Errorf("notice:\n%s", out)
+	}
+	// Selected, it reads its directory; `enter to return`.
+	if r := rowOf(t, out, "current session"); !strings.HasPrefix(r, "❯ ✻ current session") || !strings.Contains(r, "  proj ") {
+		t.Errorf("selected row: %q", r)
+	}
+	if !strings.Contains(out, "1 awaiting input · 1 completed") || !strings.Contains(out, "\n  enter to return · space to reply") {
+		t.Errorf("counts or footer:\n%s", out)
+	}
+	key(h, e, "down")
+	key(h, e, "down")
+	if r := rowOf(t, plain(h.View(e, 120, 30)), "current session"); !strings.Contains(r, "send a prompt to start") {
+		t.Errorf("unselected row: %q", r)
+	}
+	// The name is bold, in the default colour when not selected.
+	if r := rowOf(t, strings.Join(h.View(e, 120, 30), "\n"), "current session"); !strings.Contains(r, "\x1b[1mcurrent session") {
+		t.Errorf("not bold: %q", r)
+	}
+	// Ctrl+C twice: quit and end the session.
+	h.Interrupt(e)
+	_, cmd := h.Interrupt(e)
+	if cmd == nil {
+		t.Fatalf("second Ctrl+C does nothing")
+	}
+	if m, ok := cmd().(LeaveIntent); !ok || !m.Quit || m.End != "me" {
+		t.Errorf("leave: %#v", cmd())
+	}
+
+	// Narrow: the notice wraps at words.
+	out = plain(h.View(e, 60, 24))
+	if !strings.Contains(out, "\n  Your session moved to the background · enter opens it ·\n  esc returns to it · ctrl+c twice exits and ends it\n") {
+		t.Errorf("wrapped notice:\n%s", out)
+	}
+
+	// Working: it keeps running; done: nothing more; another client is
+	// attached to a fresh one: it is not ended.
+	for _, c := range []struct {
+		e    Entry
+		tail string
+		end  string
+	}{
+		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusRunning, TurnID: "t", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice exits and it keeps running\n", ""},
+		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice exits\n", ""},
+		{Entry{SessionID: "me", Name: "n", Status: StatusIdle, AttachedClients: 2, CreatedAt: t0}, "ctrl+c twice exits\n", ""},
+	} {
+		h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: true})
+		h.SetOverview([]Entry{c.e}, "", t0, false)
+		if out := plain(h.View(e, 120, 30)); !strings.Contains(out, c.tail) {
+			t.Errorf("notice lacks %q:\n%s", c.tail, out)
+		}
+		if got := h.endOnExit(); got != c.end {
+			t.Errorf("endOnExit %q, want %q", got, c.end)
+		}
+	}
+
+	// A hub reached from a session this client opened through a hub, a
+	// root hub and an older daemon show no notice and end nothing.
+	for _, o := range []Options{
+		{Intent: true, CameFrom: "me"},
+		{Intent: true, Attached: "me", Root: true, Moved: true},
+	} {
+		h := New(o)
+		h.SetOverview([]Entry{mine}, "", t0, false)
+		if out := plain(h.View(e, 120, 30)); strings.Contains(out, "moved to the background") || h.endOnExit() != "" {
+			t.Errorf("%+v: notice or end:\n%s", o, out)
+		}
+	}
+	// Seen from another hub it is `new session`.
+	r := New(Options{Intent: true, Root: true})
+	r.SetOverview([]Entry{mine}, "", t0, false)
+	if row := rowOf(t, plain(r.View(e, 120, 30)), "new session"); !strings.Contains(row, "send a prompt to start") {
+		t.Errorf("from another hub: %q", row)
+	}
+}
+
+func jobEntry(id, cmd, state, line string) Entry {
+	e := Entry{SessionID: id, Name: "! " + cmd, Intent: cmd, ShellJob: true, Status: StatusIdle, Activity: line,
+		CreatedAt: t0.Add(-time.Minute), LastActivityAt: t0.Add(-30 * time.Second),
+		Shell: &Shell{ShellID: "shl_" + id, State: state, LastLine: line, StartedAt: t0.Add(-time.Minute)}}
+	switch state {
+	case ShellRunning:
+		e.Status = StatusRunning
+	case ShellStopped:
+		e.Status, e.Activity = StatusStopped, "stopped"
+	case ShellFailed:
+		e.Status = StatusFailed
+	}
+	return e
+}
+
+func jobHub() *Hub {
+	h := New(Options{Intent: true, Terminal: true, CanSubmit: true, CanShell: true, Root: true})
+	h.SetOverview([]Entry{
+		jobEntry("run", "read x; echo got $x", ShellRunning, ""),
+		jobEntry("done", "echo a1", ShellDone, "a1"),
+		jobEntry("stop", "sleep 500", ShellStopped, ""),
+		{SessionID: "model", Name: "m", NameSource: "user", Intent: "a b c", Status: StatusIdle, TurnID: "t", Activity: "ok", CreatedAt: t0.Add(-time.Hour)},
+	}, "", t0, false)
+	return h
+}
+
+func selectRow(t *testing.T, h *Hub, e dialogs.Env, id string) {
+	t.Helper()
+	for _, k := range []string{"up", "down"} {
+		for i := 0; i < 12 && h.Selected() != id; i++ {
+			key(h, e, k)
+		}
+	}
+	if h.Selected() != id {
+		t.Fatalf("cannot select %s", id)
+	}
+}
+
+// HUB-30: Enter on a shell job opens its output: the job's terminal on
+// the whole screen, every key goes to the job, Ctrl+Z returns to the
+// list with the job marked as the one the user came from.
+func TestHubJobOutputView(t *testing.T) {
+	e := env(term.Unicode)
+	h := jobHub()
+	selectRow(t, h, e, "run")
+	if m, ok := key(h, e, "enter").(OpenJobIntent); !ok || m.SessionID != "run" || m.ShellID != "shl_run" {
+		t.Fatalf("enter on a job: %#v", m)
+	}
+	selectRow(t, h, e, "model")
+	if _, ok := key(h, e, "enter").(AttachIntent); !ok {
+		t.Fatalf("enter on a model session does not attach")
+	}
+	// An older daemon: the job's session is attached to.
+	old := New(Options{CanSubmit: true, Root: true})
+	old.SetOverview([]Entry{jobEntry("run", "sleep 9", ShellRunning, "")}, "", t0, false)
+	if _, ok := key(old, e, "enter").(AttachIntent); !ok {
+		t.Fatalf("an older daemon's job row does not attach")
+	}
+
+	h.OpenOutput("run", "shl_run", []byte("tick 1\r\ntick 2\r\n"), ShellRunning, t0)
+	if sid, shell, open := h.Output(); !open || sid != "run" || shell != "shl_run" || !h.OutputRunning() {
+		t.Fatalf("output: %s %s %v", sid, shell, open)
+	}
+	lines := h.View(e, 60, 10)
+	if out := plain(append([]string{}, lines...)); len(lines) != 10 || !strings.HasPrefix(out, "tick 1\ntick 2\n") || strings.Contains(out, "Working") {
+		t.Fatalf("view (%d rows):\n%s", len(lines), out)
+	}
+	h.OutputData("run", "shl_run", []byte("\x1b[31mred\x1b[0m line\r\n"), false, ShellRunning, t0)
+	if out := plain(h.View(e, 60, 10)); !strings.Contains(out, "tick 2\nred line\n") {
+		t.Fatalf("appended output:\n%s", out)
+	}
+	// Output of another job or after a restart of the ring.
+	h.OutputData("done", "shl_done", []byte("nope\r\n"), false, ShellRunning, t0)
+	if strings.Contains(plain(h.View(e, 60, 10)), "nope") {
+		t.Fatalf("another job's output shows")
+	}
+	h.OutputData("run", "shl_run", []byte("later\r\n"), true, ShellRunning, t0)
+	if out := plain(h.View(e, 60, 10)); !strings.HasPrefix(out, "later\n") {
+		t.Fatalf("restarted output:\n%s", out)
+	}
+
+	// Keys are the job's input, as a terminal sends them.
+	raw := func(msg tea.KeyPressMsg) tea.Msg {
+		handled, cmd := h.RawKey(e, msg)
+		if !handled {
+			t.Fatalf("the view left %q to the hub", msg.Keystroke())
+		}
+		if cmd == nil {
+			return nil
+		}
+		return cmd()
+	}
+	for k, want := range map[string]string{"a": "a", "enter": "\r", "ctrl+c": "\x03", "ctrl+d": "\x04", "esc": "\x1b", "up": "\x1b[A", "space": " ", "?": "?", "ctrl+x": "\x18"} {
+		if m, ok := raw(keyMsg(k)).(JobInputIntent); !ok || m.Data != want || m.SessionID != "run" || m.ShellID != "shl_run" {
+			t.Errorf("%s: %#v, want %q", k, m, want)
+		}
+	}
+	if m, ok := raw(tea.KeyPressMsg{Code: tea.KeyPgUp}).(JobInputIntent); !ok || m.Data != "\x1b[5~" {
+		t.Errorf("pgup: %#v", m)
+	}
+	// A paste is input too; line breaks are Enter.
+	h.Paste("one\ntwo")
+	if data, _, _ := h.TakeOutputInput(); data != "one\rtwo" {
+		t.Errorf("paste: %q", data)
+	}
+	// The view's size is reported once per change.
+	h.OutputSized(0, 0)
+	if _, cols, rows := h.TakeOutputInput(); cols != 60 || rows != 10 {
+		t.Errorf("size: %dx%d", cols, rows)
+	}
+	if _, cols, _ := h.TakeOutputInput(); cols != 0 {
+		t.Errorf("the size is reported twice")
+	}
+
+	// Ctrl+Z returns: the list, the job selected and marked.
+	if m, ok := raw(keyMsg("ctrl+z")).(CloseJobIntent); !ok || m.SessionID != "run" {
+		t.Fatalf("ctrl+z: %#v", m)
+	}
+	if _, _, open := h.Output(); open || h.Selected() != "run" {
+		t.Fatalf("after ctrl+z: open %v, selected %s", open, h.Selected())
+	}
+	out := plain(h.View(e, 100, 24))
+	if !strings.Contains(out, "Working") || !strings.Contains(out, "\n  enter to return · ") {
+		t.Errorf("the list after the view:\n%s", out)
+	}
+	if handled, _ := h.RawKey(e, keyMsg("a")); handled {
+		t.Errorf("the closed view takes keys")
+	}
+}
+
+// HUB-30: the job ends while its output is open: Claude Code's dim line,
+// the view stays and only Ctrl+Z acts; a stopped job closes the view with
+// `That session was stopped`; output that is gone opens no view.
+func TestHubJobOutputEnds(t *testing.T) {
+	e := env(term.Unicode)
+	for state, word := range map[string]string{ShellDone: "done", ShellFailed: "failed"} {
+		h := jobHub()
+		h.OpenOutput("run", "shl_run", []byte("up\r\n"), ShellRunning, t0)
+		h.OutputData("run", "shl_run", []byte("end\r\n"), false, state, t0)
+		out := plain(h.View(e, 60, 10))
+		if !strings.HasPrefix(out, "up\nend\n\n— "+word+" · Ctrl+Z to return —\n") || h.OutputRunning() {
+			t.Fatalf("%s:\n%s", state, out)
+		}
+		if raw := strings.Join(h.View(e, 60, 10), "\n"); !strings.Contains(raw, "\x1b[2m— "+word) {
+			t.Errorf("the end line is not dim: %q", raw)
+		}
+		if handled, cmd := h.RawKey(e, keyMsg("a")); !handled || cmd != nil {
+			t.Errorf("a key acts in an ended view")
+		}
+		if _, cmd := h.RawKey(e, keyMsg("ctrl+z")); cmd == nil {
+			t.Errorf("ctrl+z does not leave an ended view")
+		}
+	}
+	// Opened after the end: the same line.
+	h := jobHub()
+	h.OpenOutput("done", "shl_done", []byte("a1\r\n"), ShellDone, t0)
+	if out := plain(h.View(e, 60, 10)); !strings.HasPrefix(out, "a1\n\n— done · Ctrl+Z to return —\n") {
+		t.Fatalf("an ended job's view:\n%s", out)
+	}
+
+	h = jobHub()
+	h.OpenOutput("run", "shl_run", []byte("up\r\n"), ShellRunning, t0)
+	h.OutputStopped("run", t0)
+	lines := strings.Split(plain(h.View(e, 100, 24)), "\n")
+	if _, _, open := h.Output(); open || lines[len(lines)-1] != "  That session was stopped" {
+		t.Fatalf("stopped: open %v, last row %q", open, lines[len(lines)-1])
+	}
+
+	h = jobHub()
+	h.OutputGone("stop", t0)
+	lines = strings.Split(plain(h.View(e, 100, 24)), "\n")
+	if _, _, open := h.Output(); open || lines[len(lines)-1] != "  Output no longer available — this shell command has exited" {
+		t.Fatalf("gone: open %v, last row %q", open, lines[len(lines)-1])
+	}
+	if raw := h.View(e, 100, 24); !strings.Contains(raw[len(raw)-1], "\x1b[") {
+		t.Errorf("the error line has no colour: %q", raw[len(raw)-1])
+	}
+}
+
+// HUB-30: the peek of a job is its line; a reply to a running job is its
+// input and shows on the row; an ended job refuses it with Claude Code's
+// line under the reply, which stays; each row keeps its own unsent reply.
+func TestHubJobReplies(t *testing.T) {
+	e := env(term.Unicode)
+	h := jobHub()
+	selectRow(t, h, e, "done")
+	key(h, e, "space")
+	out := plain(h.View(e, 100, 24))
+	if !strings.Contains(out, "│ a1 ") || strings.Contains(out, "echo a1 ·") || !strings.Contains(out, "│ ❯ reply ") {
+		t.Fatalf("job peek:\n%s", out)
+	}
+	typeIn(h, e, "what did this print")
+	// The daemon knows whether the output is still kept.
+	m, ok := key(h, e, "enter").(ReplyIntent)
+	if !ok || m.Mode != "job" || m.SessionID != "done" || m.ShellID != "shl_done" || m.Text != "what did this print" {
+		t.Fatalf("reply to an ended job: %#v", m)
+	}
+	h.ReplyRefused("done", "what did this print", false)
+	out = plain(h.View(e, 100, 24))
+	if !strings.Contains(out, "│ ❯ what did this print ") || !strings.Contains(out, "│ That session isn't running — restart it first ") ||
+		!strings.Contains(out, "\n  enter to send · esc to close · ctrl+x to remove") {
+		t.Fatalf("refused reply:\n%s", out)
+	}
+	h.ReplyRefused("done", "what did this print", true)
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ Output no longer available — this shell command has exited ") {
+		t.Fatalf("refused reply, output gone:\n%s", out)
+	}
+	// Esc closes the peek; the reply and the refusal are the row's.
+	key(h, e, "esc")
+	selectRow(t, h, e, "stop")
+	key(h, e, "space")
+	if out = plain(h.View(e, 100, 24)); strings.Contains(out, "what did this print") || !strings.Contains(out, "│ stopped ") {
+		t.Fatalf("another row shows the reply:\n%s", out)
+	}
+	// A stopped job's output is gone at once: refused without a call.
+	typeIn(h, e, "again")
+	if m := key(h, e, "enter"); m != nil {
+		t.Fatalf("reply to a stopped job: %#v", m)
+	}
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ ❯ again ") || !strings.Contains(out, "│ Output no longer available — this shell command has exited ") {
+		t.Fatalf("stopped job reply:\n%s", out)
+	}
+	key(h, e, "esc")
+	selectRow(t, h, e, "done")
+	key(h, e, "space")
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ ❯ what did this print ") || !strings.Contains(out, "Output no longer available") {
+		t.Fatalf("the row's reply did not come back:\n%s", out)
+	}
+	key(h, e, "esc")
+
+	// A running job takes the reply: the row reads it until the job
+	// prints again.
+	selectRow(t, h, e, "run")
+	key(h, e, "space")
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ ❯ reply ") || strings.Contains(out, "steer") {
+		t.Fatalf("running job peek:\n%s", out)
+	}
+	typeIn(h, e, "hello there")
+	m, ok = key(h, e, "enter").(ReplyIntent)
+	if !ok || m.Mode != "job" || m.SessionID != "run" || m.ShellID != "shl_run" || m.Text != "hello there" {
+		t.Fatalf("reply to a running job: %#v", m)
+	}
+	out = plain(h.View(e, 100, 24))
+	if r := rowOf(t, out, "read x; echo…"); !strings.Contains(r, "hello there") {
+		t.Errorf("the row does not read the reply: %q", r)
+	}
+	if !strings.Contains(out, "│ hello there ") || !strings.Contains(out, "│ ❯ reply ") {
+		t.Errorf("the peek after the reply:\n%s", out)
+	}
+	// It ended before the reply arrived: refused, the text is back.
+	h.ReplyRefused("run", "hello there", false)
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ ❯ hello there ") || !strings.Contains(out, "That session isn't running — restart it first") {
+		t.Errorf("late refusal:\n%s", out)
+	}
+	// A model session's reply is a prompt, as before.
+	key(h, e, "esc")
+	selectRow(t, h, e, "model")
+	key(h, e, "space")
+	typeIn(h, e, "thanks")
+	if m, ok := key(h, e, "enter").(ReplyIntent); !ok || m.Mode == "job" {
+		t.Errorf("reply to a model session: %#v", m)
+	}
+}
