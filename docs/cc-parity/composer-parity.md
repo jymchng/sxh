@@ -159,6 +159,11 @@ columns) and does not collide with Claude Code's own `⏵⏵ auto mode on`
 (its auto mode). The captures below predate the decision and show the
 old label.
 
+**Owner decision 2026-12-07 (reverses the one above):** "match Claude
+Code word for word". `bypassPermissions` reads `⏵⏵ bypass permissions on`
+again, and sxh has the auto mode, which reads `⏵⏵ auto mode on`
+(`permission-modes.md`).
+
 Pill: Claude Code's footer row is `mode · … · <tasks pill> · <hints>`;
 the mode and the pill are `flexShrink:0` boxes and the hints
 (`esc to interrupt`, `ctrl+t to hide tasks`, `↓ to manage`) are one
