@@ -59,7 +59,9 @@ type Service struct {
 	daemon *DaemonState
 	// planFile names a session's plan file (planfile.go; nil: none).
 	planFile PlanFileFunc
-	planMu   sync.RWMutex
+	// memoryDirs names a session's memory directories (nil: none).
+	memoryDirs MemoryDirsFunc
+	planMu     sync.RWMutex
 	// settings is the settings-file layer (nil without the settings
 	// module).
 	settings SettingsSource

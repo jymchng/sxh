@@ -41,6 +41,27 @@ type ShellTools struct {
 	// tools behind ToolSearch, as Claude Code does with its shouldDefer
 	// tools (default on; SXH_DEFER_BUILTINS).
 	DeferBuiltins *bool `json:"defer_builtins,omitempty"`
+	// OptIn names the tools Claude Code 2.1.337 offers only when its
+	// --tools or --allowedTools list names them: "Glob" or "Grep" turns
+	// on both search tools, "TodoWrite" the todo list. Default none, as
+	// Claude Code's default set (SXH_TOOLS_OPT_IN, comma-separated).
+	OptIn []string `json:"opt_in,omitempty"`
+}
+
+// SearchToolsOn reports whether Glob and Grep are offered (tools.opt_in
+// names either, as Claude Code's searchToolsOptIn).
+func (t ShellTools) SearchToolsOn() bool { return t.optedIn("Glob") || t.optedIn("Grep") }
+
+// TodoToolOn reports whether TodoWrite is offered (tools.opt_in).
+func (t ShellTools) TodoToolOn() bool { return t.optedIn("TodoWrite") }
+
+func (t ShellTools) optedIn(name string) bool {
+	for _, n := range t.OptIn {
+		if strings.EqualFold(strings.TrimSpace(n), name) {
+			return true
+		}
+	}
+	return false
 }
 
 // DeferBuiltinsOn reports whether built-in tools are deferred.
@@ -136,6 +157,14 @@ func applyShellEnv(c *Config) {
 		on := true
 		envBool("SXH_SHELL_SNAPSHOT", &on)
 		c.Tools.ShellSnapshot = &on
+	}
+	if v, ok := os.LookupEnv("SXH_TOOLS_OPT_IN"); ok {
+		c.Tools.OptIn = nil
+		for _, n := range strings.Split(v, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				c.Tools.OptIn = append(c.Tools.OptIn, n)
+			}
+		}
 	}
 	if _, ok := os.LookupEnv("SXH_DEFER_BUILTINS"); ok {
 		on := true

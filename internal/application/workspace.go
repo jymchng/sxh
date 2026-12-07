@@ -102,8 +102,8 @@ func (m *workspaceModule) Init(s *Services) error {
 			ItemLocalCommand:       mapLocalCommand,
 		},
 	})
+	s.perms.SetMemoryDirs(m.memoryDirs)
 	s.RegisterToolProvider(m.todoProvider)
-	s.RegisterToolProvider(m.memoryProvider)
 	s.RegisterToolProvider(m.worktreeProvider) // EnterWorktree, ExitWorktree (worktree_session.go)
 	s.RegisterConfigValidator(ConfigOutputStyle, m.validateOutputStyle)
 
@@ -1096,6 +1096,10 @@ type TodoSnapshot struct {
 }
 
 func (m *workspaceModule) todoProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+	if !m.s.cfg.Tools.TodoToolOn() {
+		// Claude Code 2.1.337 offers no todo tool by default.
+		return nil, nil
+	}
 	if info.SessionID == "" {
 		return []tools.Tool{builtin.NewTodoWrite(nil)}, nil // tools.list
 	}

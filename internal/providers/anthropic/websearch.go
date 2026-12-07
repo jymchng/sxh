@@ -46,10 +46,10 @@ func (a *Adapter) WebSearch(ctx context.Context, req providers.WebSearchRequest)
 		Model: model, System: req.System, MaxTokens: maxTokens,
 		Messages: []anthropicMessage{{Role: "user", Content: []block{{Type: "text", Text: req.Prompt}}}},
 		Tools: []webSearchTool{{
-			Type: "web_search_20250305", Name: "WebSearch",
+			Type: "web_search_20250305", Name: "web_search",
 			AllowedDomains: req.AllowedDomains, BlockedDomains: req.BlockedDomains, MaxUses: req.MaxUses,
 		}},
-		ToolChoice: map[string]string{"type": "tool", "name": "WebSearch"},
+		ToolChoice: map[string]string{"type": "tool", "name": "web_search"},
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {

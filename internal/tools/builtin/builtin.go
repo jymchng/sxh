@@ -37,6 +37,10 @@ type ShellConfig struct {
 	// (promotable foreground runs, run_in_background). nil runs the
 	// command directly and offers no run_in_background.
 	Runner ShellRunner
+	// HideSearchTools leaves out Glob and Grep: Claude Code 2.1.337
+	// offers them only when its tool list names them (the daemon's
+	// tools.opt_in).
+	HideSearchTools bool
 	// Sandbox, when Enabled, tells the model its commands run inside the
 	// command sandbox (the tool description explains the restrictions).
 	Sandbox ShellSandbox
@@ -64,9 +68,10 @@ func RegisterAll(reg *tools.Registry, ws *workspace.Workspace, cfg ShellConfig) 
 		&writeFile{ws: ws},
 		&editFile{ws: ws},
 		&notebookEdit{ws: ws},
-		&searchFiles{ws: ws},
-		&searchText{ws: ws},
 		&executeShell{ws: ws, cfg: cfg},
+	}
+	if !cfg.HideSearchTools {
+		builtins = append(builtins, &searchFiles{ws: ws}, &searchText{ws: ws})
 	}
 	for _, t := range builtins {
 		if err := reg.Register(t); err != nil {

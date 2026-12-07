@@ -211,6 +211,9 @@ type Query struct {
 	// PlanFile is the session's plan file in plan mode ("" otherwise):
 	// Read, Write and Edit of it are allowed (planfile.go).
 	PlanFile string
+	// MemoryDirs are the session's memory directories: Read, Write and
+	// Edit below them are allowed outside plan mode (planfile.go).
+	MemoryDirs []string
 	// BlockOutsideReads: the file tools refuse reads outside the working
 	// directories (permissions.blockReadsOutsideWorkingDirectories in a
 	// settings file; BlockSource names its scope). OutsideReadsAnswered
@@ -555,6 +558,10 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	// Plan mode: the plan file is the one file the model writes.
 	if planFileCall(q) {
 		return set(Allow, SourceMode, "", "plan file")
+	}
+	// The memory directory: the model keeps its memory there.
+	if memoryFileCall(q) {
+		return set(Allow, SourceDefault, "", "memory directory")
 	}
 
 	// The interaction tools are the question itself.

@@ -17,7 +17,7 @@ type AskUserQuestion struct {
 }
 
 func init() {
-	RegisterValidator("AskUserQuestion", func(c *Config) error {
+	RegisterValidator("ask_user_question", func(c *Config) error {
 		switch c.Tools.AskUserQuestion.PreviewFormat {
 		case "", "markdown", "html":
 			return nil

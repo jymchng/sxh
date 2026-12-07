@@ -167,7 +167,7 @@ type Tools struct {
 	MaxOutputBytes int      `json:"max_output_bytes"`
 	ShellTools              // tools.shell*, see shell.go
 	// AskUserQuestion configures AskUserQuestion (ask.go).
-	AskUserQuestion AskUserQuestion `json:"AskUserQuestion"`
+	AskUserQuestion AskUserQuestion `json:"ask_user_question"`
 }
 
 // Artifacts configures the content-addressed artifact store.
