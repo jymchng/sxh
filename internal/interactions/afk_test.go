@@ -24,9 +24,9 @@ func TestAFKTimeoutAnswer(t *testing.T) {
 		{`{"answers":{},"afk_timeout_ms":15000}`, `{"answers":{},"afk_timeout_ms":15000}`, noResponse},
 		{`{"afk_timeout_ms":15000}`, `{"answers":{},"afk_timeout_ms":15000}`, noResponse},
 		{`{"answers":{"Which colour do you prefer?":"Blue"},"afk_timeout_ms":15000}`, `{"answers":{"Which colour do you prefer?":"Blue"},"afk_timeout_ms":15000}`,
-			noResponse + "\n" + `Before going idle the user had selected: "Which colour do you prefer?"="Blue".`},
+			noResponse + "\n\n" + `Before going idle the user had selected: "Which colour do you prefer?"="Blue".`},
 		{`{"answers":{"Which colour do you prefer?":"Blue","Which sizes?":["Small","Large"]},"annotations":{"Which colour do you prefer?":{"preview":"blue box","notes":"dark one"}},"afk_timeout_ms":15400}`, "",
-			noResponse + "\n" + `Before going idle the user had selected: "Which colour do you prefer?"="Blue" selected preview:` + "\nblue box notes: dark one, " + `"Which sizes?"="Small, Large".`},
+			noResponse + "\n\n" + `Before going idle the user had selected: "Which colour do you prefer?"="Blue" selected preview:` + "\nblue box notes: dark one, " + `"Which sizes?"="Small, Large".`},
 		// Claude Code rounds to the nearest second.
 		{`{"answers":{},"afk_timeout_ms":60000}`, "", strings.Replace(noResponse, "15s", "60s", 1)},
 		{`{"answers":{},"afk_timeout_ms":1500}`, "", strings.Replace(noResponse, "15s", "2s", 1)},

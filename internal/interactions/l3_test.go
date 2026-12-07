@@ -725,7 +725,7 @@ func TestL3QuestionAFKTimeoutAnswer(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	const tail = " — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."
 	res := toolResult(t, d.Fake(), "c1")
-	if want := "No response after 60s" + tail + "\n" + `Before going idle the user had selected: "Which database?"="Postgres".`; res.IsError || res.Content != want {
+	if want := "No response after 60s" + tail + "\n\n" + `Before going idle the user had selected: "Which database?"="Postgres".`; res.IsError || res.Content != want {
 		t.Fatalf("partial result = %+v\nwant %q", res, want)
 	}
 	if res := toolResult(t, d.Fake(), "c2"); res.IsError || res.Content != "No response after 300s"+tail {

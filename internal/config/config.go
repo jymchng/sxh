@@ -220,6 +220,7 @@ func Default() Config {
 		},
 		Tools:       Tools{ShellTimeout: Duration(DefaultShellTimeout), MaxOutputBytes: 1 << 20},
 		Permissions: Permissions{DefaultEffect: "allow", Rules: DefaultPermissionRules()},
+		Workspace:   Workspace{RequireTrust: true}, // as Claude Code: no session in a folder nobody trusted
 		Artifacts:   Artifacts{Dir: filepath.Join(dataDir, "artifacts"), MaxBytes: 64 << 20},
 		Log:         Log{Level: "info", Format: "json"},
 		Auth:        Auth{Tokens: map[string]string{}},
@@ -301,6 +302,7 @@ func applyEnv(c *Config) {
 	applySandboxEnv(c)
 	applyMCPEnv(c)
 	envStr("SXH_DEFAULT_EFFECT", &c.Permissions.DefaultEffect)
+	envBool("SXH_REQUIRE_TRUST", &c.Workspace.RequireTrust)
 	envStr("SXH_ARTIFACTS_DIR", &c.Artifacts.Dir)
 	envStr("SXH_LOG_LEVEL", &c.Log.Level)
 	envStr("SXH_LOG_FORMAT", &c.Log.Format)

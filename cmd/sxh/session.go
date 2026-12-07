@@ -37,6 +37,11 @@ type selection struct {
 	picker func(query string) (string, error)
 	// gate reports daemon feature gates (--fork-session needs "fork").
 	gate func(daemonlink.Gate) bool
+	// untrustedOK: the run cannot show the trust dialog (-p, or stdout is
+	// not a terminal). As in Claude Code the dialog is skipped: a new
+	// session is created with untrusted "allow" when the workspace needs
+	// a trust decision, and the workspace stays untrusted (LAUNCH-07).
+	untrustedOK bool
 }
 
 // errCancelled ends the launch without a session (the picker was left).
@@ -85,7 +90,12 @@ func worktreeSession(ctx context.Context, link daemonlink.Link, sel selection) (
 			Branch string `json:"branch"`
 		} `json:"worktree"`
 	}
-	if err := link.Call(ctx, "session.create_worktree", params, &r); err != nil {
+	err := link.Call(ctx, "session.create_worktree", params, &r)
+	if untrusted(err) && sel.untrustedOK {
+		params["untrusted"] = "allow"
+		err = link.Call(ctx, "session.create_worktree", params, &r)
+	}
+	if err != nil {
 		return "", exitError, fmt.Errorf("create worktree session: %w", err)
 	}
 	if r.ID == "" {
@@ -151,7 +161,17 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		}
 		return list[0].ID, exitOK, nil
 	}
-	s, err := link.CreateSession(ctx, sel.name, sel.workspace, "tui-new-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	idem := "tui-new-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	s, err := link.CreateSession(ctx, sel.name, sel.workspace, idem)
+	if untrusted(err) && sel.untrustedOK {
+		name := sel.name
+		if name == "" {
+			name = daemonlink.DefaultSessionName(sel.workspace, time.Now())
+		}
+		err = link.Call(ctx, "session.create", map[string]any{
+			"name": name, "workspace_path": sel.workspace, "idempotency_key": idem, "untrusted": "allow",
+		}, &s)
+	}
 	if err != nil {
 		return "", exitError, fmt.Errorf("create session: %w", err)
 	}

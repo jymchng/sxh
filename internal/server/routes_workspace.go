@@ -180,13 +180,19 @@ func workspaceRoutes(s *Server) []RouteSpec {
 					Branch string `json:"branch"`
 					Path   string `json:"path"`
 				} `json:"worktree"`
+				Untrusted string `json:"untrusted"` // as session.create
 			}
 			if rerr := DecodeParams(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			allow, rerr := allowUntrusted(ctx, p.Untrusted)
+			if rerr != nil {
 				return nil, rerr
 			}
 			sess, wt, _, err := app.SessionCreateWorktree(ctx, application.WorktreeOptions{
 				Name: p.Name, WorkspacePath: p.WorkspacePath, IdempotencyKey: p.IdempotencyKey,
 				WorktreeName: p.Worktree.Name, Branch: p.Worktree.Branch, Path: p.Worktree.Path,
+				AllowUntrusted: allow,
 			})
 			if err != nil {
 				return nil, MapError(err)

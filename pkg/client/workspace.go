@@ -181,6 +181,8 @@ type WorktreeOptions struct {
 	Branch         string `json:"branch,omitempty"` // default sxh/<name>
 	Path           string `json:"path,omitempty"`   // absolute; default under the data dir
 	IdempotencyKey string `json:"-"`
+	// Untrusted "allow": see CreateOptions.Untrusted.
+	Untrusted string `json:"-"`
 }
 
 // Worktree describes a session's git worktree.
@@ -204,6 +206,9 @@ func (c *Client) SessionCreateWorktree(ctx context.Context, name, workspacePath 
 	params := map[string]any{"name": name, "workspace_path": workspacePath, "worktree": opts}
 	if opts.IdempotencyKey != "" {
 		params["idempotency_key"] = opts.IdempotencyKey
+	}
+	if opts.Untrusted != "" {
+		params["untrusted"] = opts.Untrusted
 	}
 	var out WorktreeSession
 	if err := c.Do(ctx, "session.create_worktree", params, &out); err != nil {

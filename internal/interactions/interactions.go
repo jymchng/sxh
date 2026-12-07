@@ -543,8 +543,8 @@ func RequiredRole(k Kind) string {
 // question N; a skip is not a yes.` for skipped questions. A question's
 // annotation follows its answer: ` selected preview:\n<preview>` and
 // ` notes: <notes>`. An answer with afk_timeout_ms reads `No response
-// after Ns — the user may be away from keyboard. …`, followed on a new
-// line by `Before going idle the user had selected: "Q"="A", ….` when
+// after Ns — the user may be away from keyboard. …`, followed after a
+// blank line by `Before going idle the user had selected: "Q"="A", ….` when
 // some answers were selected.
 func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 	parts := make([]string, 0, len(p.Questions))
@@ -594,7 +594,7 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 		if len(parts) == 0 {
 			return AFKNoResponse(a.AFKTimeoutMs)
 		}
-		return AFKNoResponse(a.AFKTimeoutMs) + "\nBefore going idle the user had selected: " + list + "."
+		return AFKNoResponse(a.AFKTimeoutMs) + "\n\nBefore going idle the user had selected: " + list + "."
 	}
 	if len(parts) == 0 {
 		return "The user did not answer the questions."

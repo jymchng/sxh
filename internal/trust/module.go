@@ -3,6 +3,8 @@ package trust
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
 )
@@ -34,9 +36,10 @@ type Module struct {
 // Name implements application.Module.
 func (m *Module) Name() string { return ModuleName }
 
-// Init implements application.Module. With workspace.require_trust,
-// session.create on a workspace no trust decision covers fails with
-// CodeUntrustedWorkspace.
+// Init implements application.Module. With workspace.require_trust (the
+// default), session.create on a workspace no trust decision covers fails
+// with CodeUntrustedWorkspace, unless the client says it cannot ask
+// (application.CreateOptions.AllowUntrusted).
 func (m *Module) Init(s *application.Services) error {
 	m.svc = New(s.DB())
 	m.required = s.Config().Workspace.RequireTrust
@@ -65,15 +68,46 @@ func (m *Module) Trusted(ctx context.Context, path string) (bool, error) {
 }
 
 func (m *Module) checkCreate(ctx context.Context, opts application.CreateOptions) error {
-	st, err := m.svc.Get(ctx, opts.WorkspacePath)
+	if opts.Lineage.ParentSessionID != "" {
+		// A subagent or a fork of a session that exists: the decision
+		// was made (or waived) when its parent was created.
+		return nil
+	}
+	st, err := m.svc.Get(ctx, gatedPath(opts))
 	if errors.Is(err, ErrBadPath) {
 		return nil // the session layer reports the bad path itself
 	}
 	if err != nil {
 		return err
 	}
+	if !st.Trusted && !st.Decided && opts.AllowUntrusted {
+		// A client that cannot ask (non-interactive, Claude Code's -p):
+		// the session is created and the workspace stays untrusted, so
+		// project-scope configuration is not loaded. A recorded "not
+		// trusted" decision is still a refusal.
+		return nil
+	}
 	if !st.Trusted {
 		return application.NewCodedError(CodeUntrustedWorkspace, "untrusted_workspace", map[string]any{"path": st.Path})
 	}
 	return nil
+}
+
+// gatedPath is the directory whose trust decides a new session: its
+// workspace, or for a session in a new git worktree (-w,
+// session.create_worktree) the folder of the repository the worktree
+// stands for, which is the one the user was asked about.
+func gatedPath(opts application.CreateOptions) string {
+	wt, repo := opts.Metadata[application.MetaWorktreePath], opts.Metadata[application.MetaWorktreeRepo]
+	if wt == "" || repo == "" {
+		return opts.WorkspacePath
+	}
+	if r, err := filepath.EvalSymlinks(wt); err == nil {
+		wt = r
+	}
+	rel, err := filepath.Rel(wt, opts.WorkspacePath)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return opts.WorkspacePath
+	}
+	return filepath.Join(repo, rel)
 }

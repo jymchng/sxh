@@ -48,7 +48,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 |---|---|---|
 | `permissions.default_mode` | `default` | Mode of a session whose `permission_mode` is not set. `bypassPermissions` is only accepted here together with `allow_bypass: true`. |
 | `permissions.allow_bypass` | `false` | Lets a controller select `bypassPermissions`. Without it only a client attached as **admin** may. |
-| `permissions.interaction_timeout` | `0s` (none) | How long a question or plan waits for an answer before it expires (see interactions.md). |
+| `permissions.interaction_timeout` | `0s` (none) | The daemon's deadline for a question, plan approval or elicitation nobody answers in any client: it then expires unanswered. Separate from the terminal's idle timeout of a question (`askUserQuestionTimeout`), see [interactions.md](interactions.md#idle-timeout-of-a-question). |
 | `permissions.rules[].tools` | none | Tool-name globs. |
 | `permissions.rules[].effects` | none | Tool effect classes (`read`, `write`, `shell`, `network`, `agent`). A rule with effects matches only tools declaring one of them. A rule needs `tools`, `effects` or both. |
 | `permissions.rules[].resources` | none | Optional resource patterns. A rule with resources matches only calls whose resource matches one of them. |

@@ -614,6 +614,22 @@ Suggested production baseline: allow read-only tools, `ask` for
 `write_file`, `edit_file`, `execute_shell`, `git_commit`, worktrees;
 `deny` for anything unlisted.
 
+## workspace
+
+| Key | Env | Default |
+|---|---|---|
+| `workspace.require_trust` | `SXH_REQUIRE_TRUST` | `true` |
+
+With `require_trust` (the default, as Claude Code always behaves),
+`session.create` refuses a workspace nobody has trusted, and `sxh` asks its
+"Is this a project you created or one you trust?" question first. `false`
+creates sessions anywhere; project-scope configuration (hooks, MCP servers,
+project commands, skills, permission rules) still loads only in a trusted
+workspace. A non-interactive run (`sxh -p`, or stdout not a terminal) shows
+no dialog, as in Claude Code: it works in the folder while the folder stays
+untrusted. See
+[workspace trust](protocol/permissions.md#workspace-trust).
+
 ## auth
 
 ```json

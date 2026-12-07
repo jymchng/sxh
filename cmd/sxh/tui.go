@@ -273,6 +273,9 @@ func run(args []string) int {
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
 	interactive := !tcaps.Linear && stdoutTTY
+	// Claude Code skips the trust dialog when stdout is not a terminal
+	// (piped or redirected output), as with -p.
+	sel.untrustedOK = !stdoutTTY
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
 			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
@@ -282,7 +285,7 @@ func run(args []string) int {
 			}, tea.WithContext(ctx))
 		}
 	}
-	if !sel.cont && !sel.resume {
+	if !sel.cont && !sel.resume && !sel.untrustedOK {
 		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
 			return code
 		}
@@ -291,8 +294,10 @@ func run(args []string) int {
 	if hubStart && err != nil && code == exitNotFound && !o.cont {
 		// Nothing to continue: a new session sits behind the hub.
 		sel.cont = false
-		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
-			return code
+		if !sel.untrustedOK {
+			if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
+				return code
+			}
 		}
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
 	}

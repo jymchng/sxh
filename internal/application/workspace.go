@@ -398,6 +398,8 @@ type WorktreeOptions struct {
 	WorktreeName   string
 	Branch         string
 	Path           string
+	// AllowUntrusted: see CreateOptions.AllowUntrusted.
+	AllowUntrusted bool
 }
 
 // Session metadata keys describing a worktree session.
@@ -425,6 +427,13 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	if statErr != nil || !info.IsDir() {
 		return nil, wt, false, invalidParams("workspace_path %q is not an existing directory", opts.WorkspacePath)
 	}
+	// The session-create checks (workspace trust) run on the source
+	// folder before git touches it: a refused folder gets no worktree.
+	if err := s.runSessionCreateChecks(ctx, CreateOptions{
+		Name: opts.Name, WorkspacePath: opts.WorkspacePath, AllowUntrusted: opts.AllowUntrusted,
+	}); err != nil {
+		return nil, wt, false, err
+	}
 	wt, err = workspace.CreateSessionWorktree(ctx, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
@@ -447,6 +456,7 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	}
 	sess, err = s.SessionCreateWith(ctx, CreateOptions{
 		Name: opts.Name, WorkspacePath: wsPath, IdempotencyKey: opts.IdempotencyKey,
+		AllowUntrusted: opts.AllowUntrusted,
 		Metadata: map[string]string{
 			MetaWorktreePath: wt.Path, MetaWorktreeBranch: wt.Branch,
 			MetaWorktreeRepo: wt.RepoRoot, MetaWorktreeName: wt.Name,
