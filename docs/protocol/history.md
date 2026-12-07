@@ -428,7 +428,7 @@ linked and has data.
 ```json
 "history": {
   "auto_compact": true,
-  "auto_compact_ratio": 0.9,
+  "auto_compact_ratio": 0,
   "default_context_window": 200000,
   "summary_max_tokens": 0,
   "snapshot_max_file_bytes": 8388608,
@@ -438,7 +438,10 @@ linked and has data.
 }
 ```
 
-Zero values select the defaults shown. `snapshot_retention` bounds the
+Zero values select the defaults shown; `auto_compact_ratio` 0 (unset)
+leaves the threshold to Claude Code's rule (see Automatic compaction), a
+value in (0, 1] lowers it to that share of the effective window.
+`snapshot_retention` bounds the
 snapshot rows kept per session (oldest dropped first; their paths can no
 longer be restored). Session keys `auto_compact` (`"true"`/`"false"`,
 `""` = daemon default) and `auto_compact_ratio` (a number in (0, 1], `""`
