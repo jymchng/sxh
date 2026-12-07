@@ -160,7 +160,7 @@ func TestTUI5HubSessionsApprovalsAndPrefs(t *testing.T) {
 	f.key("esc")
 	f.m.openHub(false)
 	f.advance(0)
-	f.has("Pinned (1)")
+	f.has("  Pinned")
 	if got := f.m.hub().Prefs(); got.GroupBy != hub.GroupByWorkspace {
 		t.Fatalf("prefs not reloaded: %+v", got)
 	}

@@ -4,9 +4,9 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
 left calc-mod · enter returns · esc returns
 
   Needs input
-  ✻ refactor parser  approve execute_shell: go test ./parser/...                                       approval ×1   20m
+❯ ✻ refactor parser  approve execute_shell: go test ./parser/...                                       approval ×1   20m
 
-❯ Working
+  Working
   · docs sweep       Editing docs/protocol.md                                                       ↳2 (1 running)    5m
 
   Completed
@@ -28,13 +28,13 @@ left calc-mod · enter returns · esc returns
 
 
 
-
-
-
-
-
-
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ start a task · @ for agent or workspace
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  enter to collapse · ctrl+x to remove all · ? for shortcuts
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ refactor parser · approve execute_shell: go test ./parser/...                                                        │
+│ approve execute_shell:                                                                                               │
+│   go test ./parser/...                                                                                               │
+│ waiting 41s · expires in 9m 0s                                                                                       │
+│ a approve · s approve for this session · r reject · c comment                                                        │
+│                                                                                                                      │
+│ ❯ reply                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  a to approve · r to reject · c to comment · → to attach · space to close

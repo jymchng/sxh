@@ -2,8 +2,9 @@
 # Live agent hub parity check: `sxh agents` against `claude agents`.
 #
 # Drives the real sxh hub in tmux against the live LLM gateway and checks
-# the hub behaviour Claude Code 2.1.336 has (docs/cc-parity/
-# agents-hub-parity.md, verified 2026-12-04):
+# the hub behaviour Claude Code 2.1.337 has (docs/cc-parity/
+# agents-hub-parity.md, verified 2026-12-04 on 2.1.336 and 2026-12-07 on
+# 2.1.337):
 #   1. a dispatched task runs and its row lands in the list, with Claude
 #      Code's glyphs (spinner · ✢ * ✶ ✻ ✽ or steady ✻ while it works, ∙
 #      once it ended);
@@ -23,11 +24,20 @@
 #      Claude Code's `claude rm` removes the job with its subagents): a
 #      dispatched task starts a background subagent, Ctrl+X twice on the
 #      parent row, and neither the parent nor any subagent remains in
-#      sxh-daemon (session list, every kind).
-# With WITH_CLAUDE=1 the rename steps also run in `claude agents` (an isolated
-# CLAUDE_CONFIG_DIR in the work dir, a `!` shell job, no model call) and
-# both screens are printed for comparison; the isolated sessions and
-# supervisor are removed at the end.
+#      sxh-daemon (session list, every kind);
+#   9. the cursor after a removal (HUB-23): Ctrl+X twice on a row with a
+#      row below selects that row below (the row now at the same place),
+#      checked with shell jobs (`!`, no model call);
+#  10. Claude Code's footer words (HUB-24): a typed task reads "enter to
+#      create · esc×2 to clear · ctrl+f to find", the first Esc "esc
+#      again to clear", the second clears;
+#  11. Ctrl+F turns the input into the name filter "⌕ n:", the footer
+#      reads "enter to open · esc to clear", the first match is selected
+#      and Esc brings the earlier selection back.
+# With WITH_CLAUDE=1 the rename steps and the removal of step 9 also run in
+# `claude agents` (an isolated CLAUDE_CONFIG_DIR in the work dir, `!` shell
+# jobs, no model call) and both screens are printed for comparison; the
+# isolated sessions and supervisor are removed at the end.
 #
 # Usage: scripts/e2e-hub-parity.sh            (sxh only)
 #        WITH_CLAUDE=1 scripts/e2e-hub-parity.sh   (sxh, then Claude Code)
@@ -69,7 +79,11 @@ cleanup() {
 trap cleanup EXIT
 
 cc_env() {
-	(cd "$W/cc" && env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT \
+	# Nothing of a surrounding Claude Code session may leak in (its
+	# messaging socket, pid, entrypoint): drop every CLAUDE*/ANTHROPIC*.
+	local u=() v
+	for v in $(env | grep -E '^(CLAUDE|ANTHROPIC)[A-Z_]*=' | sed 's/=.*//'); do u+=(-u "$v"); done
+	(cd "$W/cc" && env "${u[@]}" \
 		CLAUDE_CONFIG_DIR="$W/cc-config" CLAUDE_CODE_TMPDIR="$W/cc-tmp" \
 		ANTHROPIC_BASE_URL="$CC_GATEWAY" ANTHROPIC_AUTH_TOKEN=unused ANTHROPIC_SMALL_FAST_MODEL="$MODEL" \
 		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK=1 "$@")
@@ -80,6 +94,10 @@ ok() { printf '  PASS %s\n' "$*"; }
 bad() { printf '  FAIL %s\n' "$*"; fail=1; }
 screen() { tmux -S "$1" capture-pane -p -J | sed -e 's/[[:space:]]*$//'; }
 selected() { screen "$1" | grep -E '^❯ [^ ]' | grep -v 'start a task\|describe a task' | head -1; }
+# below SOCK: the list row under the selected one ("" at the end of the list).
+below() { screen "$1" | grep -A1 -E '^❯ [^ ]' | grep -v 'start a task\|describe a task' | sed -n 2p | grep -E '^  [^ ─]' || true; }
+# rowname ROW: a row without its marker, glyph and age.
+rowname() { sed -E 's/^(❯| ) . //; s/ +[0-9]+[smhd]$//; s/  +.*$//' <<<"$1"; }
 
 # wait_for SOCK REGEX SECONDS: wait until the screen matches.
 wait_for() {
@@ -279,6 +297,57 @@ if [ -n "$PID" ]; then
 	[ -z "${rest// /}" ] && ok "sxh-daemon has neither the parent nor its subagents" || bad "still in sxh-daemon: $rest"
 fi
 
+say "sxh agents: the cursor after a removal (shell jobs)"
+for j in k1 k2 k3; do
+	tmux -S "$SOCK" send-keys '!'
+	sleep 0.3
+	tmux -S "$SOCK" send-keys -l -- "echo $j"
+	sleep 0.2
+	tmux -S "$SOCK" send-keys Enter
+	wait_for "$SOCK" "∙ ! echo $j" 20 || bad "the shell job echo $j did not finish"
+done
+# Select the job in the middle (rows above and below it).
+pick() { # pick SOCK REGEX
+	local i
+	for ((i = 0; i < 12; i++)); do selected "$1" | grep -Eq -- "$2" && return 0; tmux -S "$1" send-keys Up; sleep 0.25; done
+	for ((i = 0; i < 24; i++)); do selected "$1" | grep -Eq -- "$2" && return 0; tmux -S "$1" send-keys Down; sleep 0.25; done
+	return 1
+}
+pick "$SOCK" 'echo k2' && ok "selected: $(rowname "$(selected "$SOCK")")" || bad "could not select echo k2: $(selected "$SOCK")"
+SXH_NEXT=$(rowname "$(below "$SOCK")")
+tmux -S "$SOCK" send-keys C-x
+wait_for "$SOCK" 'ctrl\+x again to remove' 3 || bad "no arm on echo k2"
+tmux -S "$SOCK" send-keys C-x
+for ((i = 0; i < 20; i++)); do screen "$SOCK" | grep -q 'echo k2' || break; sleep 0.25; done
+sleep 0.5
+SXH_AFTER=$(rowname "$(selected "$SOCK")")
+SXH_REMOVED=$(screen "$SOCK")
+[ -n "$SXH_NEXT" ] && [ "$SXH_AFTER" = "$SXH_NEXT" ] && ok "the row below is selected after the removal: $SXH_AFTER" ||
+	bad "after the removal the selection is on '$SXH_AFTER', the row below was '$SXH_NEXT'"
+
+say "sxh agents: footer words while typing, Esc twice"
+tmux -S "$SOCK" send-keys -l -- "zz"
+wait_for "$SOCK" 'enter to create · esc×2 to clear · ctrl\+f to find' 3 && ok "typed task: enter to create · esc×2 to clear · ctrl+f to find" || bad "footer while typing: $(screen "$SOCK" | tail -1)"
+screen "$SOCK" | grep -Eq '^❯ [∙✻·]' && bad "a row is marked while a task is typed" || ok "no row is marked while a task is typed"
+tmux -S "$SOCK" send-keys Escape
+wait_for "$SOCK" 'esc again to clear' 3 && ok "first Esc: esc again to clear" || bad "no 'esc again to clear'"
+tmux -S "$SOCK" send-keys Escape
+wait_for "$SOCK" '^❯ start a task' 3 && ok "second Esc cleared the input" || bad "the input was not cleared"
+
+say "sxh agents: Ctrl+F finds"
+BEFORE=$(rowname "$(selected "$SOCK")")
+tmux -S "$SOCK" send-keys C-f
+wait_for "$SOCK" '^⌕ n:' 3 && ok "the input is the name filter: $(screen "$SOCK" | grep -m1 '^⌕')" || bad "no ⌕ n: field"
+screen "$SOCK" | grep -q 'enter to open · esc to clear' && ok "footer: enter to open · esc to clear" || bad "find footer: $(screen "$SOCK" | tail -1)"
+tmux -S "$SOCK" send-keys -l -- "k1"
+sleep 0.5
+selected "$SOCK" | grep -q 'echo k1' && ok "the match is selected: $(rowname "$(selected "$SOCK")")" || bad "find did not select echo k1: $(selected "$SOCK")"
+screen "$SOCK" | grep -q 'echo k3' && bad "a row that does not match is listed" || ok "only matches are listed"
+SXH_FIND=$(screen "$SOCK")
+tmux -S "$SOCK" send-keys Escape
+wait_for "$SOCK" '^❯ start a task' 3 && ok "Esc clears the filter" || bad "Esc did not leave the filter"
+[ "$(rowname "$(selected "$SOCK")")" = "$BEFORE" ] && ok "the earlier selection is back: $BEFORE" || bad "selection after Esc: $(selected "$SOCK") (was $BEFORE)"
+
 if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	command -v claude >/dev/null || { echo "WITH_CLAUDE=1 needs claude on PATH" >&2; exit 2; }
 	say "claude agents (isolated config): Ctrl+R on a shell job"
@@ -286,8 +355,13 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	(cd "$W/cc" && git init -q && git -c user.email=a@b -c user.name=x commit -q --allow-empty -m init)
 	tmux -S "$CSOCK" new-session -d -x 120 -y 30 "$(declare -f cc_env); W=$W CC_GATEWAY=$CC_GATEWAY MODEL=$MODEL cc_env claude agents --model $MODEL"
 	if wait_for "$CSOCK" 'trust this folder' 20; then
-		tmux -S "$CSOCK" send-keys Down
-		sleep 0.3
+		# Enter on the default answer ("No, exit") quits: move first and
+		# check, the dialog may not take keys yet.
+		for ((i = 0; i < 20; i++)); do
+			screen "$CSOCK" | grep -q '❯ Yes, I trust' && break
+			tmux -S "$CSOCK" send-keys Down
+			sleep 0.3
+		done
 		tmux -S "$CSOCK" send-keys Enter
 	fi
 	wait_for "$CSOCK" 'for shortcuts' 30 || { screen "$CSOCK"; echo "claude agents did not start" >&2; exit 1; }
@@ -306,7 +380,28 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	tmux -S "$CSOCK" send-keys '?'
 	sleep 0.5
 	CC_GRID=$(screen "$CSOCK")
-	tmux -S "$CSOCK" send-keys Escape
+	tmux -S "$CSOCK" send-keys '?'
+	sleep 0.4
+	say "claude agents: the cursor after a removal (shell jobs)"
+	for j in k1 k2 k3; do
+		tmux -S "$CSOCK" send-keys '!'
+		sleep 0.3
+		tmux -S "$CSOCK" send-keys -l -- "echo $j"
+		sleep 0.2
+		tmux -S "$CSOCK" send-keys Enter
+		wait_for "$CSOCK" "∙ echo $j" 20 || bad "claude: the shell job echo $j did not finish"
+	done
+	pick "$CSOCK" 'echo k2' || bad "claude: could not select echo k2: $(selected "$CSOCK")"
+	CC_NEXT=$(rowname "$(below "$CSOCK")")
+	tmux -S "$CSOCK" send-keys C-x
+	sleep 0.5
+	tmux -S "$CSOCK" send-keys C-x
+	for ((i = 0; i < 20; i++)); do screen "$CSOCK" | grep -q 'echo k2' || break; sleep 0.25; done
+	sleep 0.5
+	CC_AFTER=$(rowname "$(selected "$CSOCK")")
+	[ -n "$CC_NEXT" ] && [ "$CC_AFTER" = "$CC_NEXT" ] && ok "Claude Code selects the row below too: $CC_AFTER" ||
+		bad "Claude Code selected '$CC_AFTER' after the removal (the row below was '$CC_NEXT'): sxh differs"
+	say "Claude Code after the removal"; screen "$CSOCK" | sed '/^$/d' | head -9; screen "$CSOCK" | tail -1
 	say "Claude Code while renaming"; printf '%s\n' "$CC_EDIT" | sed '/^$/d' | head -12; printf '%s\n' "$CC_EDIT" | tail -1
 	say "Claude Code after Enter"; printf '%s\n' "$CC_SAVED" | sed '/^$/d' | head -8; printf '%s\n' "$CC_SAVED" | tail -1
 	say "Claude Code ? grid"; printf '%s\n' "$CC_GRID" | tail -3
@@ -316,6 +411,8 @@ say "sxh while renaming"; printf '%s\n' "$SXH_EDIT" | sed '/^$/d' | head -12; pr
 say "sxh after Enter"; printf '%s\n' "$SXH_SAVED" | sed '/^$/d' | head -10; printf '%s\n' "$SXH_SAVED" | tail -1
 say "sxh ? grid"; printf '%s\n' "$SXH_GRID" | tail -3
 say "sxh armed row"; printf '%s\n' "$SXH_ARM" | grep -E 'again to remove|to confirm'
+say "sxh after the removal"; printf '%s\n' "$SXH_REMOVED" | sed '/^$/d' | head -10; printf '%s\n' "$SXH_REMOVED" | tail -1
+say "sxh while finding"; printf '%s\n' "$SXH_FIND" | sed '/^$/d' | tail -6
 
 if [ "$fail" = 0 ]; then say "hub parity: PASS"; else say "hub parity: FAIL"; fi
 exit "$fail"

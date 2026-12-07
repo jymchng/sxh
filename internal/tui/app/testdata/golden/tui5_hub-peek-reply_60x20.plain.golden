@@ -6,6 +6,9 @@ left calc-mod · enter returns · esc returns
 
 
 
+
+
+
 ╭──────────────────────────────────────────────────────────╮
 │ flaky test hunt · provider error: rate limited           │
 │ ❯ split the parser into lexer and parser files           │
@@ -14,7 +17,4 @@ left calc-mod · enter returns · esc returns
 │ ❯ Now add a test for division by zero                    │
 │   and run the suite.                                     │
 ╰──────────────────────────────────────────────────────────╯
-────────────────────────────────────────────────────────────
-❯ start a task · @ for agent or workspace
-────────────────────────────────────────────────────────────
-  enter to open · space to close · ctrl+x to remove
+  enter to send · esc to close · ctrl+x to remove

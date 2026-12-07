@@ -11,28 +11,28 @@ nothing running · refreshing every 2s
   Completed
   Finished sessions wait here for you to review
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones
   awaiting input are listed first.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ start a task · @ for agent or workspace

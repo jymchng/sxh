@@ -115,6 +115,18 @@ func (h *Hub) markSeen(id string) {
 
 func (h *Hub) groupOf(e *Entry) Group { return groupOf(e) }
 
+// placeOf is the group a row is listed under: its own, except that the
+// row armed by Ctrl+X stays in the group it had when armed until the arm
+// ends (Claude Code 2.1.337: `deleteConfirm.arm(id, …, group, sortKey)`;
+// a stopped row reads `stopped · ctrl+x again to remove` under Working
+// and moves to Completed two seconds later).
+func (h *Hub) placeOf(e *Entry) Group {
+	if h.stopSec == "" && h.stopID == e.SessionID && h.armed_(h.now) {
+		return h.stopGrp
+	}
+	return h.groupOf(e)
+}
+
 func (h *Hub) pinned(id string) bool {
 	for _, p := range h.prefs.Pinned {
 		if p == id {
@@ -173,7 +185,7 @@ func (h *Hub) sections() []section {
 		for _, k := range keys {
 			rows := by[k]
 			sort.SliceStable(rows, func(i, j int) bool {
-				gi, gj := h.groupOf(rows[i]), h.groupOf(rows[j])
+				gi, gj := h.placeOf(rows[i]), h.placeOf(rows[j])
 				if gi != gj {
 					return gi < gj
 				}
@@ -187,7 +199,7 @@ func (h *Hub) sections() []section {
 	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
 		var rows []*Entry
 		for _, e := range rest {
-			if h.groupOf(e) == g {
+			if h.placeOf(e) == g {
 				rows = append(rows, e)
 			}
 		}
@@ -260,7 +272,7 @@ func rowAt(rows []listRow, key string) *listRow {
 }
 
 // selRow is the selected listed row, or nil.
-func (h *Hub) selRow() *listRow { return rowAt(h.listRows(), h.sel) }
+func (h *Hub) selRow() *listRow { return rowAt(h.syncSel(), h.sel) }
 
 // selEntry is the selected session (a root row; nil on a header or a
 // child row).

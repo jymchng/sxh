@@ -1,0 +1,40 @@
+sxh agents · sxh v0.1.0 · sxh-daemon v0.1.0
+new: default model · default effort · /home/dev/src/calc · shared workspace
+1 awaiting input · 2 working · 2 completed · refreshing every 2s
+left calc-mod · enter returns · esc returns
+
+  Needs input
+  ✻ refactor parser  approve execute_shell: go test ./parser/...                                       approval ×1   20m
+
+  Working
+❯ · lint pass        Running golangci-lint                                                                            9m
+  · docs sweep       Editing docs/protocol.md                                                       ↳2 (1 running)    5m
+
+  Completed
+  ∙ calc-mod         idle                                                                                            58m
+  ∙ flaky test hunt  provider error: rate limited                                                                     1h
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ start a task · @ for agent or workspace
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  shift+↑/↓ to reorder    alt+↑/↓ to jump groups    @ to mention            ctrl+x to stop    f1 for all keys
+  ctrl+r to rename        ctrl+s to switch views    ctrl+t to pin to top    esc to return
+  ctrl+f to find          ctrl+j for newline        alt+1-5 to open         ? to close

@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-07 05:30 CET (hub Ctrl+R and cursor, question timeout, trust default, skills, footer)
+
+**Owner:** Verify Ctrl+R renames in Claude Code's agents hub and implement it; replicate the cursor behaviour after archiving; is there a timeout for AskUserQuestion; `require_trust` should default to true; `/my-skill` + Enter must not send the whole SKILL.md; align the hub UI; align the footer (`⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt`); clean up stale worktrees.
+
+- **Ctrl+R:** yes, Claude Code 2.1.337 renames the selected session in place with Ctrl+R; sxh has done the same since 2026-12-04 (HUB-22), re-verified live.
+- **Cursor after removal:** Claude Code keeps the index and clamps it (headers count as rows): the row below, the next group's header, or the row above at the end of the list. sxh now does the same (HUB-23, v0.1.21); the rest of the hub screen was aligned too (HUB-24).
+- **AskUserQuestion timeout:** none by default in Claude Code. The `askUserQuestionTimeout` user setting (60s, 5m, 10m) shows `auto-continue in Ns · any key to stay` in the last 20 s and then continues with the answers selected so far, telling the model "No response after Ns — the user may be away from keyboard. ...". sxh does the same (v0.1.20); `permissions.interaction_timeout` stays as the daemon-side deadline.
+- **Trust:** `workspace.require_trust` defaults to true (v0.1.20); `sxh -p` skips the question as Claude Code's `-p` does; the home folder's Yes lasts one run.
+- **Skills:** `/my-skill` + Enter shows only `/my-skill args`; the SKILL.md body goes to the model as a hidden block, as in Claude Code (v0.1.19). Positional arguments now count from 0.
+- **Footer:** in progress (`worktree-agent-footer`).
+- **Worktrees:** 67 merged, clean worktrees removed; 12 left with unmerged commits, uncommitted edits or notes, pending your decision.
+- **Release blocker:** GitHub does not start the release jobs for v0.1.19+ (billing: failed payment or spending limit). Fix billing, then `gh run rerun <id>`.
+
 ## 2026-12-06 22:05 CET (what the previous session left undone, and finishing it)
 
 **Owner:** Summarize what was not done in the previous session (and finish it). Isn't the integration owner me (you)?

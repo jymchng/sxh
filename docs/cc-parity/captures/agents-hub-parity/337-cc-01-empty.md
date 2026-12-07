@@ -1,0 +1,23 @@
+# Claude Code 2.1.337: Empty state: the paragraph sits right above the input
+```
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  New sessions: gpt-6-luna · high effort · /tmp/hp/cc
+ ▝▝   ▝▝   nothing running
+
+  Needs input
+  Sessions that have a question or need your decision land here
+
+  Working
+  Sessions at work, even after you exit. New ones default to a git worktree
+
+  Completed
+  Finished sessions wait here for you to review
+
+  A different way to work with Claude: hand off a bigger task than you would chat through, and Claude organizes it in
+  the sections above so you know when it needs you.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  gpt-6-luna · ? for shortcuts
+```

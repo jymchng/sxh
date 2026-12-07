@@ -2,11 +2,11 @@
 
 ╭──────────────────────────────────────╮
 │ flaky test hunt · provider error:    │
+│ ● Split done. Running the parser     │
+│ tests now.                           │
 │                                      │
+│ ❯ Now add a test for division by     │
 │   zero                               │
 │   and run the suite.                 │
 ╰──────────────────────────────────────╯
-────────────────────────────────────────
-❯ start a task · @ for agent or workspa…
-────────────────────────────────────────
-  enter to open · space to close · ctrl…
+  enter to send · esc to close · ctrl+x…

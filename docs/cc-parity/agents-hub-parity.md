@@ -6,8 +6,12 @@ agent views side by side (functionality, keys and confirmations, layout,
 animations and live updates), lists what was aligned and what stays
 different, and names the owner decisions.
 
-Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22
-(`docs/tui/research/requirements.md` §1.14), decision D3.
+Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22, HUB-23,
+HUB-24 (`docs/tui/research/requirements.md` §1.14), decision D3.
+
+Sections 1 to 7 are the study of Claude Code 2.1.336. Section 8 repeats it
+on **Claude Code 2.1.337** (2026-12-07): the cursor after a row leaves the
+list, and a second side-by-side pass over every hub state.
 
 ## 1. Method and evidence
 
@@ -196,3 +200,178 @@ session (was item 6).
 8. **Directory view** (Ctrl+S): Claude Code adds a state word and uses `⏹`
    stopped and `✗` failed there; sxh's workspace grouping keeps the state
    glyphs.
+
+## 8. Claude Code 2.1.337 (2026-12-07)
+
+Owner requests of 2026-12-07: check Ctrl+R again, find where the cursor
+goes after a session is removed and do the same, and align the rest of the
+hub screen.
+
+### 8.1 Method, and what changed in Claude Code since 2.1.336
+
+- **Claude Code 2.1.337**, native build
+  (`~/.local/share/claude/versions/2.1.337`), run as in §1: tmux
+  (`tmux -S <private socket>`, 120x30), an isolated `CLAUDE_CONFIG_DIR`,
+  every `CLAUDE*` and `ANTHROPIC*` variable of the surrounding session
+  dropped, the gateway at `http://127.0.0.1:4000`, model `gpt-6-luna`.
+  Shell jobs (`!echo a1`, `!for i in $(seq 1 600); do echo w1 $i; sleep 1;
+  done`) give finished and working rows with no model call. All jobs, the
+  transient supervisor, the tmux servers and the configuration were
+  removed afterwards.
+- **Bundle**: the agents view's functions were cut out of the 2.1.336 and
+  2.1.337 binaries and compared after normalising the minified names. The
+  selection class (`focusedIdx`, `followId`, `followOrigin`, `syncRows`,
+  `clampFocus`, `navigateTo`, `jumpToHeader`, `beginReorder`; minified
+  `kp`), the delete confirmation (`arm`, `armSection`, `armHeader`,
+  `disarm`; `eh`), the Ctrl+X action (`Yu`), the footer (`Ru`), the `?`
+  grid (`ed`), the group jumps and the rename are the same code (similarity
+  0.99 or more), and no string of the agents view changed. The key context
+  `Agents` is unchanged: `ctrl+s agents:switchView`, `ctrl+t
+  agents:togglePin`, `ctrl+f agents:find`, `ctrl+r agents:rename`,
+  `ctrl+up`/`meta+up agents:previousGroup`, `ctrl+down`/`meta+down
+  agents:nextGroup` (`agents:setGroup` exists behind a gate and shows
+  nowhere).
+- **Conclusion**: nothing in the agents view changed between 2.1.336 and
+  2.1.337. Every difference closed below was a gap of the first study
+  (states it did not open: a typed task, shell mode, the peek's footer,
+  the `?` grid on a working row, a pinned row and a header, a folded
+  group, narrow widths, and the cursor after a removal).
+- **Captures**: `captures/agents-hub-parity/337-cc-NN-*.md` (Claude Code)
+  and `337-sxh-NN-*.md` (sxh after this change), same names for the same
+  state. Runs of empty rows are squeezed to one.
+- **Ctrl+R** (item 1): unchanged in 2.1.337 and sxh still matches. An
+  unnamed job gets an empty field, a renamed one its name, the footer
+  reads `enter to save · esc to cancel`, the dispatch placeholder stays,
+  Enter saves with no notice (`337-cc-14-rename` … `337-cc-17`, and
+  `337-sxh-19-rename` … `337-sxh-22`; `scripts/e2e-hub-parity.sh` checks
+  both live).
+
+### 8.2 The cursor after a row leaves the list
+
+Claude Code keeps an index (`focusedIdx`) and the id of the row it follows
+(`followId`). While the followed row is listed the index is set to it, so
+new rows, a reorder, a pin or a row leaving above do not move the cursor
+off its row. When the followed row is no longer listed, `syncRows` drops
+`followId`, keeps `focusedIdx` and `clampFocus` bounds it to the list.
+Group headers are rows of that list. Run live with shell jobs:
+
+| Case | Claude Code 2.1.337 | sxh now |
+|---|---|---|
+| Ctrl+X twice on a row with a row below | the row below | same (`337-sxh-05-ctrlx-removed`) |
+| … on the last row of a group, a group follows | the next group's header | same (`337-sxh-10-removed-to-header`) |
+| … on the only row of a group (its header leaves too) | the first row of the next group | same (`337-sxh-08-removed-only-row`) |
+| … on the last row of the list | the row above | same |
+| … on the only row | the empty state | same |
+| Ctrl+X twice on the header of the first group | the next group's header | same |
+| … on the header of the last group | the last row of the list | same |
+| A row above or below the selected one is removed elsewhere (`claude rm`) | the selection stays on its row | same |
+| The selected row is removed elsewhere | as Ctrl+X twice: the row now at that place | same |
+| After any of these, a row above is removed elsewhere | the cursor is bound to the index, not to a row, until the user moves it: it slides to the row that takes the place | same |
+| A header reached this way | no group action: footer `enter to collapse · ? for shortcuts`, Ctrl+X does nothing (the header's jobs need `followOrigin` to be the group); ↓ then ↑ gives `ctrl+x to remove all` back | same |
+| The peek is open | the peek follows to the new row (`337-cc-23-peek-removed`); on a header it closes (`337-cc-24`) | same (`337-sxh-29-peek-removed`) |
+| First Ctrl+X on a working row | the row is stopped and armed where it is, under `Working`, for the 2 s of the arm (`337-cc-04-ctrlx-stopped`), then moves to `Completed` with the cursor | same (`337-sxh-06`, `337-sxh-07`) |
+| The cursor moves while a row is armed | the arm ends | same |
+
+`claude agents` has no archive for local jobs (the action is always
+`remove`; archiving exists for cloud sessions only), so there is one rule
+for every way a row leaves.
+
+In sxh the hub's selection is a row key. `syncSel` (`internal/tui/hub/
+hub.go`) records the selected row's index at every look, and when the key
+is gone it selects the row at that index (the last row when the list got
+shorter) and marks the selection as held by index (`selLoose`) until the
+user selects a row. It covers Ctrl+X twice, the group removal, `/archive`
+and `/delete` from the peek reply, and rows that leave on a refresh.
+
+### 8.3 What was aligned in sxh
+
+| Area | Claude Code 2.1.337 | sxh before | sxh now |
+|---|---|---|---|
+| Cursor after a removal | §8.2 | the first row of the list | §8.2 |
+| Armed working row | stays in its group while armed | moved to `Completed` at once | stays |
+| Footer, session row | `enter to open · space to reply · ctrl+x to remove · ? for shortcuts`, the Ctrl+X hint on working rows too | the Ctrl+X hint on finished rows only | same as Claude Code (never on the attached session) |
+| Footer, came-from row | `enter to return` | `enter to open` | `enter to return` |
+| Footer by width | `space to reply` from 55 columns, `ctrl+x …` from 80 (`337-cc-30` … `33`) | every hint, cut with `…` | same thresholds |
+| Footer, header | `enter to collapse` or `enter to expand`, `ctrl+x to remove all`, `? for shortcuts` | `ctrl+x to remove all` also on a header reached by a removal | same as Claude Code |
+| Footer, typed task | `enter to create · esc×2 to clear · ctrl+f to find` | `enter to create · ctrl+enter to open it · esc to clear · ctrl+f to find` | same as Claude Code |
+| Esc on a typed task | first Esc: `esc again to clear`; second clears | one Esc cleared | same as Claude Code |
+| Shell mode | `[ctrl+x to remove ·] ! for shell mode` | the typed-task footer | same as Claude Code |
+| While a task is typed | no row has the marker, the selected name is not dimmed, ↑/↓ stay with the text | the marker stayed, ↑/↓ moved the list on a one-row input | same as Claude Code |
+| Find (Ctrl+F) | the input becomes `⌕ n:<query>`; the first match is selected; Enter opens it; Esc clears and selects the earlier row; a typed task becomes the query | a `filter ❯` line in the header; Enter kept the filter | same as Claude Code (the query still takes `state:`, `ws:`, `agent:`, `tag:`) |
+| Peek | the panel takes the place of the input and its two rules | the panel sat above the input | same as Claude Code |
+| Peek footer | `enter to open · space to close · ctrl+x to remove`; armed `… ctrl+x to confirm`; typed reply `enter to send · esc to close · ctrl+x to remove` | armed: `ctrl+x to confirm` alone; a typed reply kept the plain footer and Esc cleared the reply before it closed the peek | same as Claude Code |
+| `?` grid | by row: rename, pin or `ctrl+t to unpin`, `ctrl+x to stop` (working) or `ctrl+x to remove` (ended) on a session row only; none on a header | one grid for every row | same as Claude Code |
+| Folded group | bold name and dim count: `Working 1` | `▸ Working · 1 session hidden` | `Working 1` |
+| `Pinned` and directory headers | no count | `Pinned (1)`, `/path (4)` | no count |
+| Pin, unpin, switch of view | no message | `pinned …`, `grouped by …` notices | none |
+| A dispatched row | `starting…` | `starting` | `starting…` |
+| Empty state | the paragraph sits right above the input | under the group descriptions | above the input |
+| Nothing to remove under a header | nothing happens | a notice | nothing |
+
+### 8.4 Differences kept, and open points
+
+Kept by earlier owner decisions or sxh requirements (§7 still applies):
+
+1. **Header lines**: sxh names the client, the daemon, the defaults of new
+   sessions and the refresh mode; Claude Code shows its logo block.
+2. **Dispatch placeholder** (HUB-10): `start a task · @ for agent or
+   workspace, ! for a shell job`; Claude Code `describe a task for a new
+   session`.
+3. **Notice line** (HUB-21): sxh shows hints and results on a line above
+   the footer (`Press Ctrl-C again to exit · sessions keep running in
+   sxh-daemon`, `not dispatched: …`); Claude Code swaps the footer row.
+   `esc again to clear` is in the footer row in both.
+4. **Peek content** (HUB-07, HUB-09): sxh shows the last exchange, the
+   pending approval or question with its keys (`a to approve · r to reject
+   · c to comment`); Claude Code shows the last output line.
+5. **Row chips** (HUB-05): `approval ×1`, `shared`, tokens, `↳n`, ` ● n`.
+6. **`f1 for all keys`** in the `?` grid, and `shift+↑/↓ to reorder` on
+   every session row: sxh reorders in every group, Claude Code only pinned
+   rows and the directory view.
+7. **Find**: the caret is the terminal cursor (Claude Code draws an inverse
+   cell); sxh's filter tokens.
+8. **`ctrl+enter to start and open`** is bound in sxh and listed under F1;
+   Claude Code has the hint behind a gate and does not show it, so the grid
+   does not either.
+9. **Narrow header** (HUB-16): which header lines stay at 80, 60 and 40
+   columns is sxh's design.
+
+Open points outside the hub package, for the owner:
+
+10. **Shell jobs (`!`)**. Claude Code runs the job in the background: the
+    row is under `Working` with the last output line as its activity, and
+    `stopped` once stopped. sxh calls `session.shell` and waits for the
+    command (`internal/tui/app/cmd_hub.go`): the row reads `idle` under
+    `Completed` while the command runs, and a command that runs longer
+    than the call's deadline (about 30 s) is reported as not dispatched and
+    put back in the input although it keeps running. Seen live with the
+    `for … sleep 1` job above.
+11. **Activity of a stopped session**: Claude Code `stopped`; sxh-daemon's
+    overview says `idle`.
+12. **The hub's own session**: `sxh agents` is attached to a session (a
+    new `ws-MMDD-HHMM` or the workspace's latest) and lists it, without
+    Ctrl+X; Claude Code's agents view has no session of its own and starts
+    with `nothing running`.
+
+### 8.5 Tests
+
+- `internal/tui/hub` (`hub_select_test.go`, HUB-23):
+  TestHubSelectionAfterRemove, TestHubSelectionAfterRemoveOnlyRowOfGroup,
+  TestHubSelectionWhenRowsLeaveOnRefresh,
+  TestHubSelectionStaysAtIndexUntilMoved, TestHubSelectionAfterGroupRemove,
+  TestHubHeaderReachedByRemovalHasNoGroupAction,
+  TestHubArmedRowStaysInItsGroup, TestHubMovingDisarms,
+  TestHubPeekFollowsRemoval,
+  TestHubSelectionAfterRemovePinnedAndWorkspaceView.
+- `internal/tui/hub` (HUB-24): TestHubFind, TestHubHelpAndOverlays,
+  TestHubHeaderCollapseAndAltDigit, TestHubPinAndReorder,
+  TestHubGroupByWorkspace, TestHubKeysEmitIntents (Esc twice),
+  TestDispatchUpDownCaretVersusList (no marker while typing).
+- `internal/tui/app`: TestTUI5HubPeekFollowsRemoval; golden screens
+  `tui5_hub-armed`, `tui5_hub-removed-group-end`,
+  `tui5_hub-removed-only-row`, `tui5_hub-removed-last-row`,
+  `tui5_hub-find`, `tui5_hub-shortcuts`, `tui5_hub-shortcuts-header`, and
+  the regenerated `tui5_hub`, `tui5_hub-empty`, `tui5_hub-peek`,
+  `tui5_hub-peek-reply`, `tui5_hub-multiline`.
+- Live: `scripts/e2e-hub-parity.sh` (steps 9 to 11; `WITH_CLAUDE=1` runs
+  the removal in `claude agents` too and compares the selected row).
