@@ -177,8 +177,12 @@ Matched in this pass beyond the panel itself:
   main's shell, the agent, the agent's shell). sxh children are sessions
   of their own, so the daemon now tells the parent how many background
   shells a child runs (ephemeral `subagent.shells`, feature
-  `subagent_shells`), and the TUI counts a child's foreground shell
-  command from its progress (`tool: execute_shell` while the call runs).
+  `subagent_shells`, with the processes), and `subagent.progress` carries
+  the command of the child's running `execute_shell` call. The pill
+  counts both, and the tasks dialog lists them under Shells with
+  `running · <type> subagent`; x stops a background one (`process.stop`
+  as controller on the child) and moves a foreground command to the
+  background before stopping it (`tool.background`, then `process.stop`).
 - **An agent's view keeps main's pill** (`run3-11-esc-view-finished`):
   the pill is counted on the root, whose processes and monitors are
   polled with its `session.tree` while a child is viewed.

@@ -1508,3 +1508,60 @@ func TestTUI5FooterWithPanelAsClaudeCode(t *testing.T) {
 		})
 	}
 }
+
+// TestTUI5TasksListsSubagentShells: the tasks dialog lists a subagent's
+// shells under Shells with `running · <type> subagent`, as Claude Code
+// 2.1.337 (capture run3-15-tasks-dialog): its background shells
+// (subagent.shells) and the command it runs in the foreground
+// (subagent.progress). x on the foreground command moves it to the
+// background in the child (tool.background) and stops it; x on a
+// background one stops the process.
+func TestTUI5TasksListsSubagentShells(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"tool.background": okv(map[string]any{"id": "prc_fg", "status": "running", "promoted": true}),
+		"process.stop":    okv(map[string]any{"id": "prc_x"}),
+		"session.tree":    okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	subagents(f)
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell",
+		"phase": "tool_call", "command": "./slow.sh 200 three", "call_id": "k7"}))
+	f.emit(f.eph("subagent.shells", map[string]any{"child_session_id": "ses-c1", "shells": 1,
+		"processes": []map[string]any{{"id": "prc_c1", "command": "sleep 300", "name": "Long wait", "started_at": "2026-12-07T08:00:00Z"}}}))
+	f.typeText("/tasks")
+	f.key("enter")
+	scr := f.screen()
+	for _, want := range []string{"Shells", "Background agents", "Long wait", "./slow.sh 200 three", "running · Explore subagent", "4 background tasks"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("tasks dialog without %q:\n%s", want, scr)
+		}
+	}
+	selected := func() string {
+		for _, l := range strings.Split(f.screen(), "\n") {
+			if strings.Contains(l, "❯") && !strings.Contains(l, "Use two Explore") {
+				return l
+			}
+		}
+		return ""
+	}
+	for i := 0; i < 6 && !strings.Contains(selected(), "./slow.sh"); i++ {
+		f.key("down")
+	}
+	if !strings.Contains(selected(), "./slow.sh 200 three") {
+		t.Fatalf("the subagent's command is not selectable:\n%s", f.screen())
+	}
+	f.key("x")
+	if p := f.lastCall("tool.background"); p["session_id"] != "ses-c2" || p["call_id"] != "k7" {
+		t.Fatalf("tool.background %+v", p)
+	}
+	if p := f.lastCall("process.stop"); p["process_id"] != "prc_fg" {
+		t.Fatalf("process.stop %+v", p)
+	}
+	for i := 0; i < 6 && !strings.Contains(selected(), "Long wait"); i++ {
+		f.key("up")
+	}
+	f.key("x")
+	if p := f.lastCall("process.stop"); p["process_id"] != "prc_c1" {
+		t.Fatalf("process.stop %+v\n%s", p, f.screen())
+	}
+}

@@ -96,12 +96,18 @@ type Subagent struct {
 	// waits on background work it started (subagent.waiting, AGENT-11).
 	WaitingSince time.Time `json:"-"`
 	// Phase is the child's progress phase (subagent.progress: tool_call,
-	// tool_output, thinking, responding); Shells counts the background
-	// shells the child runs (subagent.shells, subagent.waiting).
-	Phase        string `json:"-"`
-	Shells       int    `json:"-"`
-	Rev          int64  `json:"-"`
-	seenStartSeq int64
+	// tool_output, thinking, responding); ShellCommand and ShellCall are
+	// the execute_shell call it runs (ShellBackground: started with
+	// run_in_background); Shells counts the background shells the child
+	// runs and ShellProcs lists them (subagent.shells, subagent.waiting).
+	Phase           string       `json:"-"`
+	ShellCommand    string       `json:"-"`
+	ShellCall       string       `json:"-"`
+	ShellBackground bool         `json:"-"`
+	Shells          int          `json:"-"`
+	ShellProcs      []ChildShell `json:"-"`
+	Rev             int64        `json:"-"`
+	seenStartSeq    int64
 }
 
 // Live reports a running child.
@@ -109,6 +115,21 @@ func (a *Subagent) Live() bool { return a != nil && (a.Status == AgentRunning ||
 
 // ShellTool is the shell tool's name.
 const ShellTool = "execute_shell"
+
+// ChildShell is a background shell a child runs (subagent.shells).
+type ChildShell struct {
+	ID        string    `json:"id"`
+	Command   string    `json:"command"`
+	Name      string    `json:"name,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// ForegroundShell reports that the child runs a shell command in the
+// foreground now (its current execute_shell call).
+func (a *Subagent) ForegroundShell() bool {
+	return a.Live() && a.WaitingSince.IsZero() && a.Tool == ShellTool && !a.ShellBackground &&
+		(a.Phase == "tool_call" || a.Phase == "tool_output")
+}
 
 // RunningShells counts the shells a running child runs: its background
 // shells and the shell command it runs in the foreground. Claude Code
@@ -118,8 +139,8 @@ func (a *Subagent) RunningShells() int {
 	if !a.Live() {
 		return 0
 	}
-	n := a.Shells
-	if a.WaitingSince.IsZero() && a.Tool == ShellTool && (a.Phase == "tool_call" || a.Phase == "tool_output") {
+	n := max(a.Shells, len(a.ShellProcs))
+	if a.ForegroundShell() {
 		n++
 	}
 	return n
@@ -442,18 +463,19 @@ func reduceSubagentWaiting(s *Session, e Event) Change {
 // changed (subagent.shells).
 func reduceSubagentShells(s *Session, e Event) Change {
 	var p struct {
-		ChildID string `json:"child_session_id"`
-		Shells  int    `json:"shells"`
+		ChildID   string       `json:"child_session_id"`
+		Shells    int          `json:"shells"`
+		Processes []ChildShell `json:"processes"`
 	}
 	if e.Decode(&p) != nil || p.ChildID == "" {
 		return Change{}
 	}
 	a := s.Agents()
 	c := a.byID[p.ChildID]
-	if c == nil || c.Shells == p.Shells {
+	if c == nil {
 		return Change{}
 	}
-	c.Shells = max(p.Shells, 0)
+	c.Shells, c.ShellProcs = max(p.Shells, 0), p.Processes
 	c.Rev = s.nextRev()
 	a.Rev = s.nextRev()
 	return Change{Workers: true}
@@ -466,6 +488,9 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		Tool     string `json:"tool"`
 		Phase    string `json:"phase"`
 		Tokens   *int64 `json:"tokens"`
+		Command  string `json:"command"`
+		CallID   string `json:"call_id"`
+		Bg       bool   `json:"background"`
 	}
 	if e.Decode(&p) != nil || p.ChildID == "" {
 		return Change{}
@@ -482,6 +507,9 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		if len(c.ToolCalls) > 5 {
 			c.ToolCalls = c.ToolCalls[len(c.ToolCalls)-5:]
 		}
+	}
+	if p.Tool != c.Tool || p.Phase == "tool_call" {
+		c.ShellCommand, c.ShellCall, c.ShellBackground = p.Command, p.CallID, p.Bg
 	}
 	c.Tool, c.Phase = p.Tool, p.Phase
 	if p.Tokens != nil && *p.Tokens > 0 {
