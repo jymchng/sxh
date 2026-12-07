@@ -68,6 +68,9 @@ func withHelperHeaders(ctx context.Context, cfg ServerConfig) (map[string]string
 	if cfg.HeadersHelper == "" {
 		return cfg.Headers, nil
 	}
+	if cfg.HeadersHelperRefused != "" {
+		return nil, fmt.Errorf("headersHelper not run: %s", cfg.HeadersHelperRefused)
+	}
 	dyn, err := runHeadersHelper(ctx, cfg)
 	if err != nil {
 		return nil, err

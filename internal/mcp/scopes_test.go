@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -227,6 +228,28 @@ func TestPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := p.CheckAdd("y", e, ScopeLocal); err == nil || err.Error() != `Cannot add MCP server "y": not allowed by enterprise policy` {
+		t.Fatal(err)
+	}
+}
+
+// CONF-113: headersHelper: run through the shell with the server's name
+// and URL; its headers replace the static ones; refused in a workspace
+// without persisted trust.
+func TestHeadersHelper(t *testing.T) {
+	cfg := ServerConfig{Name: "h"}
+	cfg.URL, cfg.Type = "https://h.invalid/mcp", "http"
+	cfg.Headers = map[string]string{"A": "static", "B": "kept"}
+	cfg.HeadersHelper = `printf '{"A":"%s","C":"%s"}' "$CLAUDE_CODE_MCP_SERVER_NAME" "$SXH_MCP_SERVER_URL"`
+	got, err := withHelperHeaders(context.Background(), cfg)
+	if err != nil || got["A"] != "h" || got["B"] != "kept" || got["C"] != cfg.URL {
+		t.Fatalf("%v %v", got, err)
+	}
+	cfg.HeadersHelper = "echo nope"
+	if _, err := withHelperHeaders(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "not a JSON object") {
+		t.Fatal(err)
+	}
+	cfg.HeadersHelperRefused = "no trust"
+	if _, err := withHelperHeaders(context.Background(), cfg); err == nil || err.Error() != "headersHelper not run: no trust" {
 		t.Fatal(err)
 	}
 }

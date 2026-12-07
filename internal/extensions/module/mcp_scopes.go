@@ -331,6 +331,13 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 		case mcp.StateDisabled:
 			enabledFlag = false
 		}
+		// A headersHelper is a shell command; one written in the
+		// workspace's configuration (local or project scope) runs only
+		// where the workspace's trust is persisted, as in Claude Code.
+		if s.HeadersHelper != "" && !snap.trusted && (s.Scope == mcp.ScopeLocal || s.Scope == mcp.ScopeProject) {
+			s.HeadersHelperRefused = "this workspace has no persisted trust, so add the server at user scope or in a managed MCP config instead"
+			problem(s.Source, "MCP server "+s.Name+": headersHelper not run: "+s.HeadersHelperRefused)
+		}
 		if !supportedName(s.Name) {
 			problem(s.Source, "MCP server "+s.Name+" is not used: its name cannot be part of a tool name (letters, digits, '-' and '_'; no \"__\")")
 			continue

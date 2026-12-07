@@ -41,6 +41,10 @@ type ServerConfig struct {
 	HeadersHelper         string
 	AlwaysLoad            bool
 	AuthServerMetadataURL string
+	// HeadersHelperRefused, when set, is why the headersHelper is not run
+	// (a local or project server in a workspace without persisted
+	// trust); the connection fails with it.
+	HeadersHelperRefused string
 }
 
 // Transport names the transport: "stdio", "http" or "sse".
@@ -74,6 +78,9 @@ func (c ServerConfig) Fingerprint() string {
 		return out
 	}
 	parts := []any{c.Name, c.Command, c.Args, keys(c.Env), c.Cwd, c.URL, keys(c.Headers)}
+	if c.HeadersHelper != "" {
+		parts = append(parts, "headersHelper", c.HeadersHelper)
+	}
 	if c.IsSSE() {
 		parts = append(parts, "sse")
 	}
