@@ -61,6 +61,9 @@ type Module struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
+	// env caches what the sessions' environment files export.
+	env envCache
+
 	// now is the clock (tests replace it).
 	now func() time.Time
 }
@@ -92,6 +95,7 @@ func (m *Module) Init(s *application.Services) error {
 	}
 	s.OnEvent("*", m.onEvent)
 	s.RegisterSessionDeleteObserver(m.sessionDeleted)
+	s.RegisterShellEnvProvider(m.sessionEnv)
 	return nil
 }
 

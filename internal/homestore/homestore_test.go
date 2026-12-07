@@ -569,3 +569,43 @@ func TestBackfillAtStart(t *testing.T) {
 		return err == nil && bytes.Contains(b, []byte(`"question"`)) && bytes.Contains(b, []byte(`"answer"`))
 	})
 }
+
+// STORE-12: a SessionStart hook receives transcript_path and an
+// environment file (SXH_ENV_FILE / CLAUDE_ENV_FILE) under
+// session-env/<session>/; what it exports there reaches the session's
+// shell commands.
+func TestHookTranscriptPathAndEnvFile(t *testing.T) {
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	e := setup(t, func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Hooks.SessionStart = config.HookList{{Command: `cat > ` + payload + `; test "$SXH_ENV_FILE" = "$CLAUDE_ENV_FILE" && echo 'export STORE_GREETING="hello from the hook"' >> "$CLAUDE_ENV_FILE"`}}
+	})
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "sh1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"printf '%s' \"$STORE_GREETING\" > greeting.txt","timeout":30000,"description":"Write the greeting"}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	e.turn(t, "greet")
+	b, err := os.ReadFile(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(b, &p); err != nil {
+		t.Fatalf("payload %s: %v", b, err)
+	}
+	want := filepath.Join(e.d.Dir, "projects", sxhhome.ProjectSlug(e.ws), e.sid+".jsonl")
+	if p["transcript_path"] != want || p["session_id"] != e.sid || p["hook_event_name"] != "SessionStart" {
+		t.Fatalf("payload = %s, want transcript_path %s", b, want)
+	}
+	envFile := filepath.Join(e.m.Layout().SessionEnv(e.sid), "sessionstart-hook-0.sh")
+	if data, err := os.ReadFile(envFile); err != nil || !bytes.Contains(data, []byte("STORE_GREETING")) {
+		t.Fatalf("env file %s: %q %v", envFile, data, err)
+	}
+	if fi, _ := os.Stat(envFile); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("env file mode %v", fi.Mode())
+	}
+	got, err := os.ReadFile(filepath.Join(e.ws, "greeting.txt"))
+	if err != nil || string(got) != "hello from the hook" {
+		t.Fatalf("greeting.txt = %q (%v)", got, err)
+	}
+}

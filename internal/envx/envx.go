@@ -80,6 +80,7 @@ var Aliases = []Alias{
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
+	{"SXH_ENV_FILE", "CLAUDE_ENV_FILE", Set, "file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports"},
 	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command environments"},
 }
 

@@ -152,6 +152,24 @@ func (m *Module) Init(s *application.Services) error {
 	m.cfg = s.Config()
 	m.userDir = resolveUserDir(m.cfg)
 	m.runner = &hooks.Runner{}
+	// The home store (when loaded) names a session's transcript and the
+	// file a SessionStart hook exports variables to.
+	m.runner.TranscriptPath = func(ctx context.Context, sessionID string) string {
+		if hs, ok := s.Module("homestore").(interface {
+			TranscriptPath(context.Context, string) string
+		}); ok {
+			return hs.TranscriptPath(ctx, sessionID)
+		}
+		return ""
+	}
+	m.runner.EnvFile = func(sessionID, event string, n int) string {
+		if hs, ok := s.Module("homestore").(interface {
+			HookEnvFile(sessionID, event string, n int) string
+		}); ok {
+			return hs.HookEnvFile(sessionID, event, n)
+		}
+		return ""
+	}
 	if m.PolicyFile == "" {
 		if managed := settings.ResolvePaths().Managed; managed != "" {
 			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)
