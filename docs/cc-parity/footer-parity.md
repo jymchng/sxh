@@ -147,6 +147,11 @@ All at 120 columns unless a width is given. File names are in
 | Dialog open (permission request, notice) | no composer and no footer; the dialog's own key row is last | `perm-dialog`, `dialog-automode` |
 | Custom status line configured | the status line on its own row above; `⏸ manual mode on` without `? for shortcuts` | `statusline-default-idle`, `statusline-accept-idle-later` |
 
+A fresh session also shows the agents hint `· ← for agents` at the end of
+the row for its first seconds (first row of the table); the `bypass-idle`,
+`bypass-cycle-*`, `noauto-*` and `statusline-default-idle` captures were
+taken in that window and carry it.
+
 Not reached live (the gateway model had no todo tool): the todo list's
 `ctrl+t to hide tasks`. From the bundle (`KSt`): it follows
 `esc to interrupt`.
