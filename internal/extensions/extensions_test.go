@@ -178,7 +178,7 @@ func TestDiscoverSkillsAndIndex(t *testing.T) {
 		t.Fatalf("problems = %+v", problems)
 	}
 
-	idx := SkillIndex(skills, 0)
+	idx := SkillIndex(skills, ListingOptions{})
 	if !strings.Contains(idx, "- pdf-tools: Work with PDF files") || !strings.Contains(idx, "- notes: Take notes") {
 		t.Fatalf("index = %q", idx)
 	}
@@ -188,15 +188,85 @@ func TestDiscoverSkillsAndIndex(t *testing.T) {
 	if strings.Contains(idx, "extract.py") {
 		t.Fatal("the index must not carry skill bodies")
 	}
-	if SkillIndex(nil, 0) != "" {
+	if SkillIndex(nil, ListingOptions{}) != "" {
 		t.Fatal("empty index must be empty")
 	}
-	if small := SkillIndex(skills, 30); !strings.Contains(small, "more skills omitted") {
+	// Over budget no skill is dropped: they are listed by name.
+	if small := SkillIndex(skills, ListingOptions{Budget: 30}); !strings.Contains(small, "- pdf-tools\n") || !strings.Contains(small, "- notes") {
 		t.Fatalf("bounded index = %q", small)
 	}
 
 	p := SkillPrompt(pdf, "report.pdf")
 	if !strings.Contains(p, "Base directory for this skill: "+pdf.Dir) || !strings.Contains(p, "Use scripts/extract.py on report.pdf") {
 		t.Fatalf("prompt = %q", p)
+	}
+}
+
+// TestSkillListing: Claude Code 2.1.337's listing. Descriptions (with
+// " - " and when_to_use) are cut at skillListingMaxDescChars with "…";
+// within the budget every line is whole; over it, descriptions are kept
+// in order while they fit and the other skills are listed by name only;
+// overrides apply (name-only, user-invocable-only, off).
+func TestSkillListing(t *testing.T) {
+	sk := func(name, desc, when string) Skill {
+		return Skill{Name: name, Description: desc, WhenToUse: when, UserInvocable: true}
+	}
+	a := sk("alpha", "Alpha does things.", "Use for A.")
+	b := sk("beta", strings.Repeat("b", 40), "")
+	c := sk("gamma", "Gamma.", "")
+
+	got, over := SkillListing([]Skill{a, b, c}, ListingOptions{})
+	want := "- alpha: Alpha does things. - Use for A.\n- beta: " + strings.Repeat("b", 40) + "\n- gamma: Gamma."
+	if got != want || over {
+		t.Fatalf("listing = %q (over %v)", got, over)
+	}
+
+	// Per-skill cap: max-1 characters and "…".
+	got, _ = SkillListing([]Skill{b}, ListingOptions{MaxDescChars: 10})
+	if got != "- beta: "+strings.Repeat("b", 9)+"…" {
+		t.Fatalf("capped = %q", got)
+	}
+
+	// Budget: names cost 7+6+7 plus 2 newlines = 22, leaving 48; alpha's
+	// description (+33) fits, beta's (+42) no longer does, gamma's (+8)
+	// does.
+	got, over = SkillListing([]Skill{a, b, c}, ListingOptions{Budget: 70})
+	want = "- alpha: Alpha does things. - Use for A.\n- beta\n- gamma: Gamma."
+	if got != want || !over {
+		t.Fatalf("budgeted = %q (over %v)", got, over)
+	}
+
+	// Overrides.
+	a2, b2, c2 := a, b, c
+	a2.ApplyOverride(OverrideNameOnly)
+	b2.ApplyOverride(OverrideUserInvocableOnly)
+	c2.ApplyOverride(OverrideOff)
+	if !b2.UserInvocable || c2.UserInvocable || !c2.DisableModelInvocation || a2.Override != OverrideNameOnly {
+		t.Fatalf("overrides: %+v %+v %+v", a2, b2, c2)
+	}
+	got, _ = SkillListing([]Skill{a2, b2, c2, sk("delta", "D.", "")}, ListingOptions{})
+	if got != "- alpha\n- delta: D." {
+		t.Fatalf("with overrides = %q", got)
+	}
+
+	// Budget from the window: 200000 tokens * 4 * 1% = 8000 characters.
+	if n := SkillListingBudget(0, 0); n != 8000 {
+		t.Fatalf("default budget = %d", n)
+	}
+	if n := SkillListingBudget(1000000, 0.02); n != 80000 {
+		t.Fatalf("budget = %d", n)
+	}
+}
+
+// TestNoShellRender: with disableSkillShellExecution every expansion,
+// inline or fenced, becomes Claude Code's placeholder.
+func TestNoShellRender(t *testing.T) {
+	out, err := Render("Status: !`git status`\n```!\nls\n```\nend $ARGUMENTS", "x", NoShell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Status: " + ShellDisabledPlaceholder + "\n" + ShellDisabledPlaceholder + "\nend x"
+	if out != want {
+		t.Fatalf("render = %q, want %q", out, want)
 	}
 }

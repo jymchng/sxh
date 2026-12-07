@@ -127,12 +127,12 @@ func (s *Services) flushShellItems(ctx context.Context, sessionID string) {
 // output)" when there is none; one that failed reports it as stderr,
 // untrimmed and cut to bashOutputMaxChars, with stdout empty. Items recorded before the streams were
 // merged keep their order: stdout, then stderr.
-func userShellStreams(stdout, stderr string, exitCode int) (string, string) {
+func userShellStreams(stdout, stderr string, exitCode, maxChars int) (string, string) {
 	out := stdout + stderr
 	if exitCode != 0 {
 		// Claude Code sends the first bashOutputMaxChars characters of a
 		// failed command's output, with no note.
-		return "", utf16Prefix(out, bashOutputMaxChars)
+		return "", utf16Prefix(out, outputChars(maxChars))
 	}
 	out = strings.TrimRight(out, "\n")
 	if strings.TrimSpace(out) == "" {

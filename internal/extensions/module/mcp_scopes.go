@@ -265,6 +265,16 @@ func (m *Module) mcpSettings(ctx context.Context, workspace string) (mcpsettings
 	return mcpsettings.Read(snap), true
 }
 
+// localMCPGate is the disableLocalMcpServers check of the workspace's
+// settings (nil: off, or no settings module).
+func (m *Module) localMCPGate(ctx context.Context, workspace string) func(mcp.Resolved) bool {
+	snap, err := m.app.Settings(ctx, workspace)
+	if err != nil {
+		return nil
+	}
+	return localMCPGate(snap)
+}
+
 // loadServers builds the MCP server set of a snapshot.
 func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, enabled []*plugins.Plugin) {
 	workspace := snap.workspace
@@ -371,6 +381,17 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 		in.Plugin = append(in.Plugin, p.MCPServers...)
 	}
 	res := mcp.Resolve(in)
+	if gate := m.localMCPGate(ctx, workspace); gate != nil {
+		kept := res.Servers[:0]
+		for _, s := range res.Servers {
+			if gate(s) {
+				kept = append(kept, s)
+			} else {
+				res.Blocked = append(res.Blocked, s.Name)
+			}
+		}
+		res.Servers = kept
+	}
 	for _, name := range res.Blocked {
 		problem("settings", "MCP server "+name+" is blocked by your organization's policy (allowedMcpServers / deniedMcpServers)")
 	}

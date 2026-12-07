@@ -225,6 +225,8 @@ const (
 	KeyOutputStyle     = "outputStyle"
 	KeyHooks           = "hooks"
 	KeyStatusLine      = "statusLine"
+	KeyBashOutputMax   = "bashOutputMaxChars"
+	KeySkipPreflight   = "skipWebFetchPreflight"
 	KeyCoAuthoredBy    = "includeCoAuthoredBy"
 	KeyAttribution     = "attribution"
 	KeyCleanupDays     = "cleanupPeriodDays"

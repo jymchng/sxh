@@ -246,6 +246,11 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		if runShell && out.ShellExpansion {
 			run = m.shellRunner(ctx, sessionID, "", "", "command:"+e.info.Name, &out.ShellRan)
 		}
+		if snap.noShell && out.ShellExpansion {
+			// disableSkillShellExecution: nothing runs and nothing is
+			// left to run; each expansion is Claude Code's placeholder.
+			run, out.ShellExpansion = extensions.NoShell, false
+		}
 		if out.Prompt, err = extensions.Render(e.command.Body, arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
@@ -261,6 +266,9 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		var run extensions.ShellFunc
 		if runShell && out.ShellExpansion {
 			run = m.shellRunner(ctx, sessionID, "", "", "skill:"+e.skill.Name, &out.ShellRan)
+		}
+		if snap.noShell && out.ShellExpansion {
+			run, out.ShellExpansion = extensions.NoShell, false
 		}
 		render := extensions.SkillPromptWith
 		if o.Invocation {
@@ -349,7 +357,7 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			Effort: s.Effort, Context: context, Agent: s.Agent, Paths: s.Paths, Active: m.skillOffered(sessionID, s),
 			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),
 			Path: s.Path, Dir: s.Dir, ModelInvocable: !s.DisableModelInvocation,
-			UserInvocable: s.UserInvocable, EstimatedTokens: s.EstimatedTokens(),
+			UserInvocable: s.UserInvocable, EstimatedTokens: s.EstimatedTokens(), Override: s.Override,
 		})
 	}
 	return res, nil

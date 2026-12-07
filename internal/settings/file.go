@@ -464,9 +464,6 @@ func sourceRestriction(k *Key, scope, as Scope, v any) string {
 	if key == KeyDefaultMode && v == "bypassPermissions" && projectLike {
 		return "bypassPermissions as the default mode is only honoured in the user and managed scopes, user profiles and session settings (ignored here)"
 	}
-	if key == KeyHooks && (scope == ScopeProfile || scope == ScopeFlag) {
-		return "hooks of a profile or of session settings are not run yet (ignored here)"
-	}
 	if key == "enableArtifact" && v == true && projectLike {
 		return `"enableArtifact": true is ignored in project and local settings: they can only turn Artifacts off.`
 	}

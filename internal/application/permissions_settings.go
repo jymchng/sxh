@@ -1,0 +1,225 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"syscall"
+
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+)
+
+// The permission settings of Claude Code 2.1.337 that the permissions
+// service applies (internal/permissions: outside_writes.go, noprompt.go,
+// managedonly.go):
+//
+//   - permissions.blockWritesOutsideWorkingDirectories (any scope; true
+//     wins): the file tools refuse writes outside the working
+//     directories and to settings files, and the worktree tools are not
+//     offered;
+//   - permissions.denyInsteadOfPrompting (user, flag and managed
+//     settings; true wins): a call that would prompt is denied at once,
+//     and the question and plan-mode tools are not offered;
+//   - allowManagedPermissionRulesOnly (managed settings): only managed
+//     settings add allow rules.
+const (
+	KeyBlockOutsideWrites   = "permissions.blockWritesOutsideWorkingDirectories"
+	KeyDenyInsteadOfPrompt  = "permissions.denyInsteadOfPrompting"
+	KeyManagedRulesOnlyPerm = "allowManagedPermissionRulesOnly"
+)
+
+// permissionSettings fills the settings view's switches from a session's
+// merged settings.
+func permissionSettings(snap *settings.Snapshot, v *permissions.SettingsView) {
+	if on, _ := snap.Bool(KeyManagedRulesOnlyPerm); on {
+		v.ManagedRulesOnly = true
+	}
+	if snap.AnyBool(KeyDenyInsteadOfPrompt, true) {
+		v.DenyInsteadOfPrompting = true
+	}
+	if e := snap.Entry(KeyBlockOutsideWrites); e != nil && e.Set {
+		for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
+			if b, ok := e.ByScope[sc].(bool); ok && b {
+				v.BlockOutsideWrites, v.BlockWritesSource = true, string(sc)
+				break
+			}
+		}
+	}
+}
+
+// wirePermissionSettings installs the session paths, the
+// PermissionRequest hooks runner, the turn stopper and the tool filter
+// of these settings.
+func (s *Services) wirePermissionSettings() {
+	s.perms.SetSessionPaths(s.permissionSessionPaths)
+	s.perms.SetPromptHooks(func(ctx context.Context, req tools.CheckRequest) (bool, bool, string) {
+		h := s.PermissionRequestHooks()
+		if h == nil || req.SessionID == "" {
+			return false, false, ""
+		}
+		return h.RunPermissionRequest(ctx, req.SessionID, req.TurnID, req.Tool, req.Input)
+	})
+	s.perms.SetStopTurn(func(sessionID, turnID string) {
+		// The turn is the caller's: stop it from another goroutine.
+		go func() {
+			if _, err := s.TurnCancel(context.Background(), sessionID, turnID); err != nil && s.log != nil {
+				s.log.Warn("permissions: could not end the turn after a run of refusals under permissions.denyInsteadOfPrompting",
+					"session_id", sessionID, "turn_id", turnID, "error", err)
+			}
+		}()
+		if s.log != nil {
+			s.log.Warn("permissions: calls in a row refused under permissions.denyInsteadOfPrompting, ending the turn",
+				"session_id", sessionID, "turn_id", turnID, "refused", permissions.MaxRefusedStreak)
+		}
+	})
+	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{s.filterPermissionTools}})
+}
+
+// DenyInsteadOfPrompting reports whether permissions.denyInsteadOfPrompting
+// is on for a session: nobody is asked anything (a call that would
+// prompt is denied, an MCP server's request for input is cancelled).
+func (s *Services) DenyInsteadOfPrompting(ctx context.Context, sessionID string) bool {
+	sm := s.settingsMod()
+	if sm == nil || sessionID == "" {
+		return false
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	return sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).AnyBool(KeyDenyInsteadOfPrompt, true)
+}
+
+// noPromptTools are the tools Claude Code stops offering under
+// permissions.denyInsteadOfPrompting: its question tool and plan mode's
+// tools.
+var noPromptTools = map[string]bool{
+	builtin.ToolAskUserQuestion: true, builtin.ToolEnterPlanMode: true, builtin.ToolExitPlanMode: true,
+}
+
+// writeBlockTools are the tools that move the working directory, which
+// permissions.blockWritesOutsideWorkingDirectories takes out of the offer.
+var writeBlockTools = map[string]bool{builtin.ToolEnterWorktree: true, builtin.ToolExitWorktree: true}
+
+// filterPermissionTools drops the tools these settings take out of the
+// offer.
+func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	sm := s.settingsMod()
+	if sm == nil || info.SessionID == "" {
+		return defs
+	}
+	var v permissions.SettingsView
+	permissionSettings(sm.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath), &v)
+	writes := s.perms.WritesBlocked(ctx, info.SessionID, v.BlockOutsideWrites)
+	if !v.DenyInsteadOfPrompting && !writes {
+		return defs
+	}
+	out := make([]tools.Definition, 0, len(defs))
+	for _, d := range defs {
+		if (v.DenyInsteadOfPrompting && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// permissionSessionPaths implements permissions.SessionPathsFunc: the
+// files sxh keeps for the session (its plan file, its background job
+// folder, the project's auto-memory folder) and the settings files.
+func (s *Services) permissionSessionPaths(ctx context.Context, sess *session.Session) permissions.SessionPaths {
+	var sp permissions.SessionPaths
+	add := func(list *[]string, paths ...string) {
+		for _, p := range paths {
+			if p == "" || !filepath.IsAbs(p) {
+				continue
+			}
+			p = filepath.Clean(p)
+			*list = append(*list, p)
+			if real := linkTarget(p); real != p {
+				*list = append(*list, real)
+			}
+		}
+	}
+	if home := sxhhome.For(s.cfg.DataDir); home.Valid() {
+		add(&sp.WriteExempt, home.Plan(sess.ID), home.Job(runtimedir.SessionShort(sess.ID)))
+	}
+	if !s.cfg.Memory.Disabled && sess.WorkspacePath != "" {
+		if m, err := s.wsModule(); err == nil {
+			add(&sp.WriteExempt, m.projectMemoryDir(ctx, sess.WorkspacePath))
+		}
+	}
+	paths := settings.ResolvePaths()
+	add(&sp.SettingsFiles, paths.User, paths.Managed, settings.ClaudeManagedPath())
+	if d := settings.ClaudeUserDir(); d != "" {
+		add(&sp.SettingsFiles, filepath.Join(d, "settings.json"), filepath.Join(d, "settings.local.json"))
+		add(&sp.SettingsDirs, d)
+	}
+	add(&sp.SettingsDirs, settings.UserConfigDir())
+	for _, managed := range []string{paths.Managed, settings.ClaudeManagedPath()} {
+		if managed == "" {
+			continue
+		}
+		dir := filepath.Dir(managed)
+		dropIns := filepath.Join(dir, "managed-settings.d")
+		add(&sp.SettingsDirs, dir, dropIns)
+		add(&sp.DropInDirs, dropIns)
+		if !resolvable(dropIns) {
+			sp.AnyJSON = true
+		}
+	}
+	return sp
+}
+
+// projectMemoryDir is the auto-memory folder of a workspace's project.
+func (m *workspaceModule) projectMemoryDir(ctx context.Context, workspacePath string) string {
+	m.storeFor(ctx, workspacePath) // resolves and remembers the repository key
+	m.mu.Lock()
+	key, ok := m.repoKeys[workspacePath]
+	m.mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return m.mem.ProjectDir(key)
+}
+
+// linkTarget follows the links of the longest existing part of p.
+func linkTarget(p string) string {
+	rest := ""
+	for cur := p; ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(real, rest)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return p
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
+}
+
+// resolvable reports whether a managed drop-in folder can be compared by
+// path: it resolves, does not exist, or cannot be entered (compared by
+// name, as Claude Code does). Any other failure makes every .json file
+// count as a possible drop-in.
+func resolvable(dir string) bool {
+	_, err := filepath.EvalSymlinks(dir)
+	switch {
+	case err == nil, errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.ENOTDIR):
+		return true
+	}
+	var pe *os.PathError
+	return errors.As(err, &pe) && errors.Is(pe.Err, syscall.ENOTDIR)
+}

@@ -46,10 +46,12 @@ func (m *Module) Init(s *application.Services) error {
 	var plans *PlanStore
 	if cfg.DataDir != "" {
 		plans = NewPlanStore(filepath.Join(cfg.DataDir, "plans"))
+		plans.DirFor = m.plansDirectory
 	}
 	m.svc = NewService(s.DB(), committer{ev: s.Events()}, plans, cfg.Permissions.InteractionTimeout.D())
 	m.svc.SetTurnHook(s.SetTurnWaiting)
 	m.svc.SetShutdownProbe(s.ShuttingDown)
+	s.SetGoalApprover(m.approveGoal)
 	s.RegisterToolProvider(func(*workspace.Workspace, builtin.SessionInfo) ([]tools.Tool, error) {
 		return []tools.Tool{
 			builtin.NewAskUserQuestionWith(m.askQuestion, builtin.AskOptions{
@@ -373,7 +375,14 @@ type ElicitRequest struct {
 // ends (the request was cancelled or the connection closed). An invalid
 // request (unsupported schema) is an error, answered to the server as a
 // JSON-RPC error.
+//
+// Under permissions.denyInsteadOfPrompting nobody is asked: the request
+// is cancelled at once, as in Claude Code (sxh has no Elicitation hook
+// that could answer it).
 func (m *Module) Elicit(ctx context.Context, req ElicitRequest) (map[string]any, error) {
+	if m.app != nil && m.app.DenyInsteadOfPrompting(ctx, req.SessionID) {
+		return map[string]any{"action": ActionCancel}, nil
+	}
 	payload := ElicitationPayload{Server: req.Server, Message: req.Message, RequestedSchema: req.RequestedSchema, Mode: "form", Tool: req.Tool}
 	if len(payload.RequestedSchema) == 0 || string(payload.RequestedSchema) == "null" {
 		payload.RequestedSchema = json.RawMessage(`{"type":"object","properties":{}}`)

@@ -102,14 +102,21 @@ func (s *Services) resolveModelRef(ctx context.Context, current, ref string) (pr
 // modelSettings resolves the provider, model, system prompt and effort a
 // session's next model call uses.
 func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, error) {
+	// The main-thread agent (setting "agent", agents_main.go) brings its
+	// model, effort and a system prompt that replaces the base one.
+	sess, agentPrompt := s.withMainAgent(sess)
 	provName, model := s.ModelSelection(sess)
 	prov, err := s.provReg.Get(provName)
 	if err != nil {
 		return agent.ModelSettings{}, err
 	}
+	system, replace := sess.Config[ConfigSystemPrompt], sess.Config[ConfigSystemPromptReplace] == "true"
+	if agentPrompt != "" {
+		system, replace = agentPrompt, true
+	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: s.systemWithLanguage(sess, sess.Config[ConfigSystemPrompt]), SystemReplace: sess.Config[ConfigSystemPromptReplace] == "true",
+		System: s.systemWithLanguage(sess, system), SystemReplace: replace,
 		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 		Betas: splitList(sess.Config[ConfigBetas]), ThinkingDisplay: sess.Config[ConfigThinkingDisplay],
 		ExcludeDynamic: sess.Config[ConfigExcludeDynamic] == "true",
@@ -262,7 +269,12 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		return nil, nil, err
 	}
 	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
-	builtin.SetSessionFiles(reg, s.sessionFile)   // read_file of background logs and saved output
+	if n := s.bashOutputLimit(sess.ID); n > 0 {
+		// bashOutputMaxChars of the session's settings wins over the
+		// daemon's tools.shell_output_limit.
+		builtin.ConfigureShell(reg, func(c *builtin.ShellConfig) { c.OutputLimit = n })
+	}
+	builtin.SetSessionFiles(reg, s.sessionFile) // read_file of background logs and saved output
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
 	executor.Emit = func(sessionID, eventType string, payload map[string]any) {

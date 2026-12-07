@@ -537,3 +537,34 @@ func TestGoalPausesWhenBlockedOnTheUser(t *testing.T) {
 		t.Fatalf("met+blocked: %+v %v", v, err)
 	}
 }
+
+// PauseGoal: a goal the model paused is still evaluated (and ends when
+// met) but sends no continuation until the user's next message.
+func TestGoalPausedByModel(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.answers = []string{`{"met": false, "reason": "tests still fail"}`, `{"met": false, "reason": "still failing"}`, `{"met": true, "reason": "done"}`}
+	h.set("tests pass", 0)
+	if _, err := h.svc.Pause(context.Background(), "ses_1", "need the API key"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.Pause(context.Background(), "ses_1", "again"); !errors.Is(err, ErrAlreadyPaused) {
+		t.Fatalf("second pause: %v", err)
+	}
+	if p := h.store.last(EventPaused); p["cause"] != PausedModel || p["reason"] != "need the API key" {
+		t.Fatalf("goal.paused: %v", p)
+	}
+	inputs := len(h.inputs)
+	if out := h.end("trn_1"); out != OutcomePaused || len(h.evalSeen) != 1 || len(h.inputs) != inputs {
+		t.Fatalf("model-paused turn end: %s, %d evaluations, %d inputs", out, len(h.evalSeen), len(h.inputs))
+	}
+	// The user's reply resumes it: a continuation follows.
+	if out := h.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_u", FinalText: "ok", ByUser: true}); out != OutcomeContinued {
+		t.Fatalf("user turn: %s", out)
+	}
+	if g, _ := h.svc.Get(context.Background(), "ses_1"); g.Paused() || g.PausedBy != "" {
+		t.Fatalf("still paused: %+v", g)
+	}
+	if _, err := h.svc.Pause(context.Background(), "ses_2", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no goal: %v", err)
+	}
+}

@@ -1,0 +1,288 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// The total tokens reminder (totalTokensReminder, Claude Code 2.1.337's
+// total_tokens_reminder attachment). In every mode but "off" the model
+// sees how many tokens it has left, as
+//
+//	<total_tokens>N tokens left</total_tokens>
+//
+// at the end of the system prompt, and, inside a <system-reminder>, after
+// each batch of tool results and (totalTokensReminderAfterUserTurn, on
+// by default) after each regular user prompt. N is:
+//
+//   - "infinite": the word Infinite;
+//   - "fixed": 5000000;
+//   - "countdown": the model's context window minus the context of the
+//     last model call (input, cache and output tokens); the full window
+//     in the system prompt;
+//   - "padded-countdown": totalTokensReminderBudget (15000000) minus the
+//     context used since the countdown was anchored: at each regular
+//     user prompt when totalTokensReminderAfterUserTurn is on (so it
+//     counts one task), else at the start of the session; the context
+//     compaction removed still counts, and the figure never goes up
+//     between anchors. The system prompt shows the full budget.
+//
+// The reminders after prompts and tool results are stored as context
+// items (source "total_tokens_reminder"), so the conversation keeps them
+// where they were sent. The mode resolution is
+// settings.(*Snapshot).TotalTokensReminder.
+
+// TokenReminderModuleName is the name of the total tokens reminder
+// module.
+const TokenReminderModuleName = "token_reminder"
+
+// ContextSourceTokensReminder is the context item source of a total
+// tokens reminder.
+const ContextSourceTokensReminder = "total_tokens_reminder"
+
+// tokensReminderFixed is the "fixed" mode's figure.
+const tokensReminderFixed = 5000000
+
+func init() {
+	RegisterModule(TokenReminderModuleName, func() Module { return &tokenReminderModule{} })
+}
+
+type tokenReminderModule struct {
+	s *Services
+
+	mu sync.Mutex
+	// budgets are the padded countdowns per session.
+	budgets map[string]*taskBudget
+	// last is the context of each session's last model call.
+	last map[string]int64
+}
+
+// taskBudget is a padded countdown (Claude Code's task budget tracker):
+// rolled is the context compactions removed, base the cumulative size
+// the countdown was anchored at, used the highest figure shown.
+type taskBudget struct {
+	rolled, base, used int64
+}
+
+func (m *tokenReminderModule) Name() string { return TokenReminderModuleName }
+
+func (m *tokenReminderModule) Init(s *Services) error {
+	m.s = s
+	m.budgets = map[string]*taskBudget{}
+	m.last = map[string]int64{}
+	s.AddHooks(&agent.Hooks{
+		Sections:            []agent.Section{{Kind: "system", Build: m.section}},
+		AtToolRoundBoundary: []agent.RoundBoundaryHook{m.boundary},
+		AfterModelCall:      []func(context.Context, *agent.CallState, *agent.ModelResult){m.afterModel},
+	})
+	s.Events().RegisterCommitHook(event.SessionCompacted, m.compacted)
+	return nil
+}
+
+func (m *tokenReminderModule) Recover(context.Context) error { return nil }
+func (m *tokenReminderModule) Close(context.Context) error   { return nil }
+
+// TokensReminderText is the reminder line of a mode with remaining
+// tokens left (Claude Code's I4o).
+func TokensReminderText(mode string, remaining int64) string {
+	n := ""
+	switch mode {
+	case settings.ReminderInfinite:
+		n = "Infinite"
+	case settings.ReminderFixed:
+		n = strconv.Itoa(tokensReminderFixed)
+	default:
+		if remaining < 0 {
+			remaining = 0
+		}
+		n = strconv.FormatInt(remaining, 10)
+	}
+	return "<total_tokens>" + n + " tokens left</total_tokens>"
+}
+
+// reminderOf resolves the reminder of a session's calls to model.
+func (m *tokenReminderModule) reminderOf(ctx context.Context, sess *session.Session, model string) settings.TokensReminder {
+	lookup := netx.Aliased(nil)
+	if e := m.s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
+		lookup = e.Lookup()
+	}
+	var snap *settings.Snapshot
+	if sm := m.s.settingsMod(); sm != nil {
+		snap = sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	}
+	return snap.TotalTokensReminder(lookup, model)
+}
+
+// window is the context window of a model (0 = unknown).
+func (m *tokenReminderModule) window(ctx context.Context, provider, model string) int64 {
+	if cw, ok := m.s.Module("history").(contextWindower); ok {
+		return cw.ContextWindow(ctx, provider, model)
+	}
+	return 0
+}
+
+// section is the reminder at the end of the system prompt.
+func (m *tokenReminderModule) section(ctx context.Context, info agent.TurnInfo) (string, error) {
+	sess, err := m.s.SessionGet(ctx, info.SessionID)
+	if err != nil {
+		return "", nil
+	}
+	r := m.reminderOf(ctx, sess, info.Model)
+	switch r.Mode {
+	case settings.ReminderOff:
+		return "", nil
+	case settings.ReminderPaddedCountdown:
+		return TokensReminderText(r.Mode, r.Budget), nil
+	}
+	return TokensReminderText(r.Mode, m.window(ctx, info.ProviderName, info.Model)), nil
+}
+
+// afterModel keeps the context of the session's last model call.
+func (m *tokenReminderModule) afterModel(_ context.Context, cs *agent.CallState, res *agent.ModelResult) {
+	if res == nil || res.Usage == nil || res.Usage.IsZero() {
+		return
+	}
+	u := res.Usage
+	m.mu.Lock()
+	m.last[cs.SessionID] = u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens + u.OutputTokens
+	m.mu.Unlock()
+}
+
+// lastContext is the context of the session's last model call: kept in
+// memory, else read from its last usage.recorded event (0 when none).
+func (m *tokenReminderModule) lastContext(ctx context.Context, sessionID string) int64 {
+	m.mu.Lock()
+	n, ok := m.last[sessionID]
+	m.mu.Unlock()
+	if ok {
+		return n
+	}
+	rows, err := sqlite.HistoryRepo{}.LatestEventsTx(ctx, m.s.DB().SQL(), sessionID, event.UsageRecorded, 20)
+	if err != nil {
+		return 0
+	}
+	for _, r := range rows {
+		var p map[string]any
+		if json.Unmarshal(r.Payload, &p) != nil || p["purpose"] != nil {
+			continue
+		}
+		return numOf(p["input_tokens"]) + numOf(p["cache_read_tokens"]) + numOf(p["cache_write_tokens"]) + numOf(p["output_tokens"])
+	}
+	return 0
+}
+
+// compacted rolls the context a compaction removed into the session's
+// padded countdowns (Claude Code's rollOverContext).
+func (m *tokenReminderModule) compacted(_ context.Context, _ sqlite.Runner, sessionID string, payload map[string]any) error {
+	before := numOf(payload["tokens_before"])
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if b := m.budgets[sessionID]; b != nil && before > 0 {
+		b.rolled += before
+	}
+	delete(m.last, sessionID)
+	return nil
+}
+
+// remaining is the padded countdown's figure for a context of z tokens;
+// reanchor starts the countdown again from the full budget.
+func (m *tokenReminderModule) remaining(sessionID string, z, budget int64, reanchor bool) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b := m.budgets[sessionID]
+	if b == nil {
+		b = &taskBudget{}
+		m.budgets[sessionID] = b
+	}
+	if reanchor {
+		b.base, b.used = b.rolled+z, 0
+	}
+	used := b.rolled + z - b.base
+	if used > b.used {
+		b.used = used
+	}
+	return budget - b.used
+}
+
+// boundary adds the reminder after the turn's user prompt (iteration 1,
+// a regular prompt, totalTokensReminderAfterUserTurn on) and after each
+// batch of tool results (later iterations).
+func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState) ([]providers.Message, error) {
+	sess, err := m.s.SessionGet(ctx, cs.SessionID)
+	if err != nil {
+		return nil, nil
+	}
+	r := m.reminderOf(ctx, sess, cs.Model)
+	if r.Mode == settings.ReminderOff {
+		return nil, nil
+	}
+	userTurn := false
+	if cs.Iteration == 1 {
+		if !r.AfterUserTurn || !m.regularPrompt(ctx, cs.TurnID) {
+			return nil, nil
+		}
+		userTurn = true
+	}
+	var left int64
+	switch r.Mode {
+	case settings.ReminderCountdown:
+		left = m.window(ctx, cs.ProviderName, cs.Model) - m.lastContext(ctx, cs.SessionID)
+	case settings.ReminderPaddedCountdown:
+		left = m.remaining(cs.SessionID, m.lastContext(ctx, cs.SessionID), r.Budget, userTurn)
+	}
+	text := systemReminder(TokensReminderText(r.Mode, left))
+	item, err := conversation.NewContext(cs.SessionID, cs.TurnID, text, ContextSourceTokensReminder)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := m.s.events.Commit(ctx, cs.SessionID, func(tx *sqlTx) error {
+		return m.s.repos.Items.AppendTx(ctx, tx, item)
+	}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": cs.TurnID, "type": string(item.Type)})); err != nil {
+		return nil, err
+	}
+	return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}}, nil
+}
+
+// regularPrompt reports whether a turn is an ordinary turn started by
+// the user's prompt (not a command, a notice or a scheduled prompt).
+func (m *tokenReminderModule) regularPrompt(ctx context.Context, turnID string) bool {
+	tr, err := m.s.TurnLookup(ctx, turnID)
+	if err != nil || tr.Kind() != turn.KindAgent {
+		return false
+	}
+	src := tr.Metadata[turn.MetaSource]
+	return src == "" || src == SourceUser
+}
+
+// systemReminder wraps a reminder line in <system-reminder> tags, as
+// Claude Code wraps its total_tokens_reminder attachment.
+func systemReminder(line string) string {
+	return "<system-reminder>\n" + line + "\n</system-reminder>"
+}
+
+func numOf(v any) int64 {
+	switch x := v.(type) {
+	case float64:
+		return int64(x)
+	case int64:
+		return x
+	case int:
+		return int64(x)
+	case string:
+		n, _ := strconv.ParseInt(x, 10, 64)
+		return n
+	}
+	return 0
+}

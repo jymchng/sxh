@@ -1019,7 +1019,8 @@ func TestL3RenameBroadcast(t *testing.T) {
 }
 
 // SESS-10: the session key auto_compact_ratio sets the session's own
-// threshold (here 50 % of a 50k window instead of the daemon's 90 %);
+// threshold (here 50 % of the 30k effective window of a 50k window,
+// below Claude Code's 17k: window - 20k for the answer - 13k);
 // session.context reports it; an out-of-range value is refused.
 func TestL3SessionAutoCompactRatio(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
@@ -1035,7 +1036,7 @@ func TestL3SessionAutoCompactRatio(t *testing.T) {
 		Threshold        int64   `json:"threshold"`
 		AutoCompactRatio float64 `json:"auto_compact_ratio"`
 	}
-	if err := e.c.Do(ctx(t), "session.context", map[string]any{"session_id": e.sid}, &rep); err != nil || rep.AutoCompactRatio != 0.5 || rep.Threshold != 25000 {
+	if err := e.c.Do(ctx(t), "session.context", map[string]any{"session_id": e.sid}, &rep); err != nil || rep.AutoCompactRatio != 0.5 || rep.Threshold != 15000 {
 		t.Fatalf("session.context = %+v, %v", rep, err)
 	}
 	f := e.d.Fake()

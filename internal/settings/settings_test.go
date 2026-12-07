@@ -606,7 +606,7 @@ func TestHooksMergeAndObjects(t *testing.T) {
 	if len(merged["Stop"]) != 2 || merged["Stop"][0]["command"] != "echo user" || len(merged["PreToolUse"]) != 1 {
 		t.Fatalf("merged hooks: %v", merged)
 	}
-	if e := snap.Entry(KeyStatusLine); !e.Set || e.Scope != ScopeUser || e.Key.Status != StatusStored {
+	if e := snap.Entry(KeyStatusLine); !e.Set || e.Scope != ScopeUser || e.Key.Status != StatusApplied {
 		t.Fatalf("statusLine: %+v", e)
 	}
 }

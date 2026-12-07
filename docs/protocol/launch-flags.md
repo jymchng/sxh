@@ -12,7 +12,7 @@ unless noted. Values are strings; `""` clears a key.
 | `betas` | `session_betas` | `--betas` | comma-separated beta names, sent as `anthropic-beta` to Anthropic providers |
 | `thinking_display` | `thinking_display` | `--thinking-display` | `summarized` or `omitted`: how the provider returns thinking content |
 | `ignore_persisted_trust` | `ignore_persisted_trust` | `--ignore-persisted-trust` | `"true"`: remembered permission decisions are not used |
-| `slash_commands` | `disable_slash_commands` | `--disable-slash-commands` | `"false"`: no skills or custom commands |
+| `slash_commands` | `disable_slash_commands` | `--disable-slash-commands` | `"off"`: no skills or custom commands |
 | `plan_mode_required` | `plan_mode_flags` | `--plan-mode-required` | `"true"`: leaving plan mode is refused (-32001 `denied`, "plan mode is required before implementation: …") until a plan is approved |
 | `plan_mode_instructions` | `plan_mode_flags` | `--plan-mode-instructions` | the workflow lines of the plan-mode section (the preamble and the `ExitPlanMode` footer stay) |
 | `subagent_append_system_prompt` | `subagent_system_prompt` | `--append-subagent-system-prompt[-file]` | appended to the system prompt of every subagent below the session (not to the session itself) |

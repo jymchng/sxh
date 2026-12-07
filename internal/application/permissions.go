@@ -58,6 +58,7 @@ func (permissionsModule) Init(s *Services) error {
 		return fmt.Errorf(`plan_mode_required must be "true" or "false"`)
 	})
 	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{s.planModeContext}})
+	s.wirePermissionSettings()
 	return nil
 }
 

@@ -1,0 +1,74 @@
+package application
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/session"
+)
+
+// Main-thread agent (setting "agent", Claude Code 2.1.337; sxh --agent
+// writes it to the flag scope): the session's own thread runs as the
+// named agent definition, built-in or custom. Its system prompt replaces
+// the base system prompt (the instruction, memory and other sections
+// still follow, and append_system_prompt is still added), its tools and
+// disallowedTools restrict the session's tools, its model applies unless
+// the session chose one, and its effort and memory apply as they do for
+// a subagent of that type. Subagent sessions are not affected: they run
+// their own definition. A name that matches no definition is ignored (a
+// warning is logged) and the session runs with the default behaviour.
+
+// mainAgent returns the definition the "agent" setting selects for a
+// session (ok=false when none applies).
+func (s *Services) mainAgent(ctx context.Context, sess *session.Session) (agents.Definition, bool) {
+	if sess == nil || sess.Kind == session.KindSubagent {
+		return agents.Definition{}, false
+	}
+	name, _ := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath).String("agent")
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return agents.Definition{}, false
+	}
+	am, ok := s.Module(AgentsModuleName).(*AgentsModule)
+	if !ok {
+		return agents.Definition{}, false
+	}
+	def, ok := am.Definitions(ctx, sess.WorkspacePath).Get(name)
+	if !ok {
+		s.log.Warn("agents: the agent setting names no agent definition; using the default behaviour", "session", sess.ID, "agent", name)
+	}
+	return def, ok
+}
+
+// withMainAgent returns sess with the main-thread agent's model, effort
+// and memory applied to its config (a copy; sess is not modified), and
+// the agent's system prompt ("" when none applies).
+func (s *Services) withMainAgent(sess *session.Session) (*session.Session, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	def, ok := s.mainAgent(ctx, sess)
+	if !ok {
+		return sess, ""
+	}
+	cp := *sess
+	cp.Config = make(map[string]string, len(sess.Config)+3)
+	for k, v := range sess.Config {
+		cp.Config[k] = v
+	}
+	if m := strings.TrimSpace(def.Model); m != "" && m != "inherit" && cp.Config[ConfigModel] == "" {
+		cp.Config[ConfigModel] = m
+	}
+	if def.Effort != "" && cp.Config[ConfigEffort] == "" && s.knownEffort(def.Effort) {
+		cp.Config[ConfigEffort] = def.Effort
+	}
+	if def.Memory != "" && cp.Config[ConfigAgentMemory] == "" {
+		cp.Config[ConfigAgentMemory] = def.Name + ":" + def.Memory
+	}
+	p := def.SystemPrompt
+	if len(p) > maxSystemPrompt {
+		p = p[:maxSystemPrompt]
+	}
+	return &cp, p
+}

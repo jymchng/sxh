@@ -39,7 +39,8 @@ const (
 
 // isolationWorktree makes the worktree of an isolated subagent of a
 // session whose workspace is dir, and returns the metadata to record.
-func isolationWorktree(ctx context.Context, dir string) (path string, meta map[string]string, err error) {
+// prepare fills the settings-driven fields of the spec (nil = none).
+func isolationWorktree(ctx context.Context, dir string, prepare func(workspace.WorktreeSpec) workspace.WorktreeSpec) (path string, meta map[string]string, err error) {
 	top, err := workspace.TopLevel(ctx, dir)
 	if err != nil {
 		return "", nil, fmt.Errorf(`Cannot create a worktree for the agent: %s is not in a git repository. Leave isolation out to run the agent in the current directory.`, dir)
@@ -47,10 +48,14 @@ func isolationWorktree(ctx context.Context, dir string) (path string, meta map[s
 	var b [4]byte
 	_, _ = rand.Read(b[:])
 	name := "agent-" + hex.EncodeToString(b[:])
-	wt, err := workspace.CreateSessionWorktree(ctx, workspace.WorktreeSpec{
+	spec := workspace.WorktreeSpec{
 		Repo: top, Name: name, Branch: builtin.WorktreeBranchPrefix + name,
 		Path: filepath.Join(top, builtin.WorktreeDir, name),
-	})
+	}
+	if prepare != nil {
+		spec = prepare(spec)
+	}
+	wt, err := workspace.CreateSessionWorktree(ctx, spec)
 	if err != nil {
 		return "", nil, fmt.Errorf("Cannot create a worktree for the agent: %s", strings.TrimPrefix(err.Error(), "workspace: "))
 	}
@@ -143,9 +148,10 @@ func (m *AgentsModule) restoreIsolation(ctx context.Context, sessionID string) {
 	}
 	gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
+	_, sparse, links := m.s.worktreeSettings(m.s.sessionSettings(gctx, sess.ID, sess.WorkspacePath))
 	if _, err := workspace.CreateSessionWorktree(gctx, workspace.WorktreeSpec{
 		Repo: sess.Metadata[MetaWorktreeRepo], Name: sess.Metadata[MetaWorktreeName],
-		Branch: sess.Metadata[MetaWorktreeBranch], Path: path,
+		Branch: sess.Metadata[MetaWorktreeBranch], Path: path, SparsePaths: sparse, SymlinkDirs: links,
 	}); err != nil {
 		m.s.log.Warn("agents: recreate an agent worktree", "child", sessionID, "path", path, "err", err)
 	}

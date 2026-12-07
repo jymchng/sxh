@@ -376,6 +376,10 @@ type snapshot struct {
 	servers  []serverEntry
 	plugins  []pluginEntry
 	problems []extensions.Problem
+
+	// noShell is set in a session's view when disableSkillShellExecution
+	// is on (settings_policy.go).
+	noShell bool
 }
 
 func (s *snapshot) skill(name string) (extensions.Skill, bool) {
@@ -438,6 +442,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)
 	}
+	snap = m.withSessionSettings(ctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap

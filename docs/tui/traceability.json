@@ -3893,5 +3893,125 @@
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",
     "tests": "internal/mcp/mcpsettings: TestStrictPluginOnlyCustomization; internal/mcp/mcpcli: TestStrictPluginOnlyCustomization"
+  },
+  "CONF-75": {
+    "impl": "internal/extensions/skills.go (SkillListing, SkillListingBudget); internal/extensions/module/settings_policy.go (listingOptions), hooks.go (skillContext)",
+    "status": "done",
+    "tests": "internal/extensions: TestSkillListing; internal/extensions/module: TestSkillListingBudget, TestSkillOverridesAndShell"
+  },
+  "CONF-76": {
+    "impl": "internal/extensions/skills.go (ApplyOverride); internal/extensions/module/settings_policy.go, module.go (viewFor), ops.go; internal/protocol/dto/extensions.go; docs/protocol/extensions.md",
+    "status": "done",
+    "tests": "internal/extensions: TestSkillListing; internal/extensions/module: TestSkillOverridesAndShell"
+  },
+  "CONF-77": {
+    "impl": "internal/extensions/commands.go (ShellDisabledPlaceholder, NoShell); internal/extensions/module/settings_policy.go (shellFor), skills.go, ops.go",
+    "status": "done",
+    "tests": "internal/extensions: TestNoShellRender; internal/extensions/module: TestSkillOverridesAndShell"
+  },
+  "CONF-78": {
+    "impl": "internal/extensions/module/settings_policy.go (hookPolicy, filterHooks), module.go, hooks.go; docs/extensions.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestHookSettingsPolicies"
+  },
+  "CONF-79": {
+    "impl": "internal/permissions/outside_writes.go, rules.go; internal/application/permissions_settings.go; internal/settings/parent.go; docs/protocol/permissions.md",
+    "status": "done",
+    "tests": "internal/permissions: TestEvaluateBlockOutsideWrites, TestWritesBlockedLatches; internal/application: TestPermissionSettingsKeys"
+  },
+  "CONF-81": {
+    "impl": "internal/permissions/noprompt.go, check.go, service.go; internal/tools/noprompt.go, executor.go; internal/interactions/module.go; internal/extensions/module/hooks.go (RunPermissionRequest); docs/protocol/permissions.md",
+    "status": "done",
+    "tests": "internal/permissions: TestCheckDenyInsteadOfPrompting; internal/application: TestPermissionSettingsKeys, TestPermissionSettingsSources"
+  },
+  "CONF-82": {
+    "impl": "internal/permissions/managedonly.go, rules.go, grants.go; internal/application/settings.go, permissions_settings.go; internal/server/routes_permissions.go; internal/protocol/dto/permissions.go",
+    "status": "done",
+    "tests": "internal/permissions: TestManagedRulesOnly; internal/application: TestPermissionSettingsKeys"
+  },
+  "CONF-83": {
+    "impl": "internal/settings/compact.go; internal/history/policy.go, compact.go, context.go; docs/protocol/history.md",
+    "status": "done",
+    "tests": "internal/settings: TestAutoCompactWindowMerge, TestParseAutoCompactWindow; internal/history: TestL3AutoCompactEnabledSetting, TestL3AutoCompactWindowSettings"
+  },
+  "CONF-84": {
+    "impl": "internal/history/precompute.go, compact.go, module.go",
+    "status": "done",
+    "tests": "internal/history: TestL3PrecomputedCompaction"
+  },
+  "CONF-85": {
+    "impl": "internal/history/idle.go, module.go, compact.go",
+    "status": "done",
+    "tests": "internal/history: TestL3IdleCompaction, TestCacheTTLResolution"
+  },
+  "CONF-86": {
+    "impl": "internal/settings/compact.go (TotalTokensReminder); internal/application/tokenreminder.go; internal/envx",
+    "status": "done",
+    "tests": "internal/settings: TestTotalTokensReminder; internal/application: TestTokensReminderModes, TestTokensReminderPaddedCountdown, TestTokensReminderAfterUserTurnOff"
+  },
+  "CONF-90": {
+    "impl": "internal/application/shell_output.go (bashOutputLimit), execution.go, workspace.go, shell_reply.go, web.go (skipPreflight); internal/settings/merge.go (Snapshot.Int)",
+    "status": "done",
+    "tests": "internal/server: TestBashOutputMaxCharsSetting, TestSkipWebFetchPreflightSetting"
+  },
+  "CONF-91": {
+    "impl": "internal/extensions/module/mcp_disable_local.go, mcp_scopes.go (loadServers)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestDisableLocalMcpServers"
+  },
+  "CONF-87": {
+    "impl": "internal/application/bash_edit_diff.go, steer.go (core AfterToolCall), workspace.go; internal/runtime/agent/loop.go; internal/extensions/module/hooks.go (postToolUse); docs/protocol/shell.md",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsBashEditDiff"
+  },
+  "CONF-88": {
+    "impl": "internal/instructions/instructions.go, excludes.go; internal/application/workspace.go",
+    "status": "done",
+    "tests": "internal/instructions: TestManagedTextFromSettings, TestClaudeMdExcludes, TestClaudeMdExcludesThroughSymlink; internal/application/settingskeys: TestSettingsClaudeMdAndExcludes"
+  },
+  "CONF-89": {
+    "impl": "internal/memory/directory.go; internal/application/memory.go; docs/protocol/memory.md",
+    "status": "done",
+    "tests": "internal/memory: TestExpandDirectory, TestWithProjectRoot; internal/application/settingskeys: TestSettingsAutoMemory"
+  },
+  "CONF-92": {
+    "impl": "internal/interactions/plansdir.go, plans.go, module.go; docs/protocol/interactions.md",
+    "status": "done",
+    "tests": "internal/interactions: TestPlansDirIn, TestPlanStoreDirFor; internal/application/settingskeys: TestSettingsPlansDirectory"
+  },
+  "CONF-93": {
+    "impl": "internal/application/settings_keys.go (FileCheckpointingEnabled); internal/history/capture.go (beforeTool)",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsFileCheckpointingEnabled"
+  },
+  "CONF-94": {
+    "impl": "internal/application/workspace.go",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsTodoFeatureEnabled"
+  },
+  "CONF-95": {
+    "impl": "internal/application/agents_main.go, execution.go, agents.go; docs/protocol/agents.md",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsMainThreadAgent"
+  },
+  "CONF-96": {
+    "impl": "internal/workspace/worktree.go; internal/application/settings_keys.go, worktree_session.go, agents_isolation.go, bg_isolation.go, configure.go (background); docs/protocol/workspace.md",
+    "status": "done",
+    "tests": "internal/workspace: TestWorktreeSparseAndSymlinks; internal/application/settingskeys: TestSettingsWorktreeSparseAndSymlinks, TestSettingsWorktreeBgIsolation"
+  },
+  "CONF-97": {
+    "impl": "internal/tools/builtin/goal_tools.go, aliases.go; internal/goals/goals.go; internal/application/goals_tools.go; internal/interactions/goal_approval.go; internal/permissions/rulesyntax.go; docs/protocol/schedules.md",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestGoalTools; internal/goals: TestGoalPausedByModel; internal/application/settingskeys: TestSettingsModelProposedGoals"
+  },
+  "CONF-98": {
+    "impl": "internal/application/settings_keys.go, workspace.go; docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsDoneMeansMerged"
+  },
+  "CONF-99": {
+    "impl": "internal/extensions/module/settings_policy.go (flagScopeHooks); internal/settings/file.go (sourceRestriction)",
+    "status": "done",
+    "tests": "internal/application/settingskeys: TestSettingsBashEditDiff (a session-settings PostToolUse hook)"
   }
 }

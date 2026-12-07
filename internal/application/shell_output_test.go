@@ -87,12 +87,12 @@ func TestBackgroundTextMatchesClaudeCode(t *testing.T) {
 func TestOutputSpillSavesWholeOutput(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sub", "shl_x.txt")
-	o := newOutputSpill(path)
+	o := newOutputSpill(path, 0)
 	o.write([]byte("small\n"))
 	if _, _, ok := o.saved(); ok {
 		t.Fatal("a small output was saved")
 	}
-	o = newOutputSpill(path)
+	o = newOutputSpill(path, 0)
 	var all strings.Builder
 	for i := 0; i < 5000; i++ {
 		line := "line " + strconv.Itoa(i) + " é😀\n"
@@ -112,7 +112,7 @@ func TestOutputSpillSavesWholeOutput(t *testing.T) {
 	if data, _ := os.ReadFile(path); string(data) != all.String() {
 		t.Fatalf("file holds %d bytes, want %d", len(data), all.Len())
 	}
-	o = newOutputSpill(filepath.Join(dir, "gone.txt"))
+	o = newOutputSpill(filepath.Join(dir, "gone.txt"), 0)
 	o.write([]byte(strings.Repeat("y", 40000)))
 	o.discard()
 	if _, err := os.Stat(filepath.Join(dir, "gone.txt")); !os.IsNotExist(err) {
@@ -122,7 +122,7 @@ func TestOutputSpillSavesWholeOutput(t *testing.T) {
 
 func TestFailedShellOutputIsCut(t *testing.T) {
 	long := strings.Repeat("0123456789", 4000)
-	stdout, stderr := userShellStreams(long, "", 1)
+	stdout, stderr := userShellStreams(long, "", 1, 0)
 	if stdout != "" || stderr != long[:bashOutputMaxChars] {
 		t.Fatalf("failed output: %d/%d chars", len(stdout), len(stderr))
 	}

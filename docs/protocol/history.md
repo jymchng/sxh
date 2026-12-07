@@ -60,8 +60,13 @@ empty. A failed model call ends the turn `FAILED` and stores nothing.
 {"summary": "…", "from_seq": 1, "through_seq": 42,
  "tokens_before": 91000, "tokens_after": 2100, "tokens_estimated": true,
  "automatic": false, "scope": "all|from|up_to", "anchor_turn_id": "trn_…",
- "instructions": "…", "provider": "…", "model": "…"}
+ "instructions": "…", "provider": "…", "model": "…",
+ "precomputed": true, "trigger": "idle", "notice": "…"}
 ```
+
+`precomputed`, `trigger` and `notice` are present only for a compaction
+that used a background summary or ran while the session was idle (see
+below).
 
 The summary replaces the items with `from_seq <= seq <= through_seq` in
 the model context (a later compaction covering an earlier one replaces
@@ -72,8 +77,27 @@ an estimate (4 bytes per token) until the next call.
 ### Automatic compaction
 
 Before every model call of an ordinary turn the daemon compares the
-context size with `context_window × history.auto_compact_ratio` (default
-0.9). The context size is the larger of the estimate of the request
+context size with the session's threshold, computed as Claude Code
+2.1.337 computes it (feature `auto_compact_window`):
+
+- the window is the model's context window (see below), lowered to the
+  auto-compact window when one is configured: the environment variable
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` / `SXH_AUTO_COMPACT_WINDOW` (`"400k"`,
+  `"1m"` or a number; below 100000 counts as 100000), else the settings
+  `modelSettings.<model>.autoCompactWindow` and `autoCompactWindow`
+  (merged as Claude Code merges them: within a file the per-model value
+  wins; a file that sets the top-level value replaces the per-model
+  values of the files below it; `"auto"` configures nothing);
+- the effective window is that window minus the room kept for the
+  answer: the model's maximum output tokens (catalog), at most 20000;
+- the threshold is the effective window minus 13000. The session key
+  `auto_compact_ratio` or `history.auto_compact_ratio`, when set, lowers
+  it to that share of the effective window if that is lower (like Claude
+  Code's `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). For a window too small for
+  these reserves (below about 33000 tokens; no Claude model has one) the
+  threshold is the ratio's share of the window (default 0.9).
+
+The context size is the larger of the estimate of the request
 about to be sent and a calibrated figure: the provider-reported input of
 the session's previous model call (input + cache read + cache write) plus
 the growth of the estimated request since that call. The calibration is
@@ -82,21 +106,63 @@ every compaction), so until the first reported usage the estimate alone
 decides. When the size crosses the threshold the daemon compacts inline,
 inside the running turn, at most once per model call:
 
-- everything before the running turn when that exists (the turn's own
-  prompt and tool rounds stay verbatim), otherwise everything so far;
+- the range of the background summary when one is ready (below),
+  otherwise everything before the running turn when that exists (the
+  turn's own prompt and tool rounds stay verbatim), otherwise everything
+  so far;
 - ephemeral `session.compacting {session_id, turn_id, automatic: true, phase: "started"}`,
   then the `compaction` item and `session.compacted {automatic: true}`;
 - the turn's next model call is built from the compacted history;
 - on failure `session.compacting {phase: "failed", error}` and the turn
   continues uncompacted.
 
-Disable per daemon with `history.auto_compact: false`, per session with
-`session.configure {auto_compact: "false"}`. The threshold ratio is
-`history.auto_compact_ratio` (default 0.9) per daemon and the session key
-`auto_compact_ratio` per session (`session.configure {auto_compact_ratio:
-"0.75"}`; `"75%"` is accepted; `""` = daemon default; anything outside
-(0, 1] fails with `-32602`). `session.context` reports the ratio and
-threshold that apply to the session (feature `session_auto_compact_ratio`).
+Automatic compaction is on unless switched off: the session key
+`auto_compact` (`session.configure {auto_compact: "false"}`) wins, then
+the settings key `autoCompactEnabled`, then the daemon's
+`history.auto_compact`. Manual compaction (`session.compact`) works
+either way. `session.context` reports the threshold, the switch, the
+ratio when one is set, the auto-compact window in force and its source,
+and the effective window.
+
+#### Background summary
+
+With `precomputeCompactionEnabled` (default true, only while automatic
+compaction is on; feature `precomputed_compaction`), once the context
+reaches 80% of the effective window (or the threshold, when that is
+lower) the daemon writes the summary of the conversation so far in the
+background, while the turn goes on. A configured auto-compact window
+below 200000 tokens compacts without one. When the context then crosses
+the threshold, the compaction uses that summary (awaiting it if it is
+still being written): it replaces the range the summary covers, what
+came after stays verbatim, and `session.compacted` carries
+`precomputed: true`. A summary whose range changed since (another
+compaction, a rewind) or that failed is dropped (its usage is still
+recorded, `purpose: "compaction"`) and the compaction summarises as
+usual. PreCompact hooks run when the summary is used.
+
+#### Idle compaction
+
+With `idleCompaction` (default true, only while automatic compaction is
+on; feature `idle_compaction`) the daemon compacts a long conversation
+while its session is idle, shortly before its prompt cache expires, so
+that the next message does not write the whole conversation into the
+cache again. When a turn of an interactive main session
+(`session.create {interactive: true}`) ends, a timer is armed at 90% of
+the cache lifetime after the session's last model request. It applies
+only to a conversation whose cache lives one hour (`promptCacheTtl`
+`"1h"`, `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` or `ENABLE_PROMPT_CACHING_1H`,
+on a provider that sends cache breakpoints) and whose last request held
+at least max(100000, `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` or 200000)
+tokens. When it fires, if no request was made since, the session has no
+turn running or queued and the timer is not more than a minute late,
+the daemon starts a compaction turn (input `/compact`); its
+`session.compacted` carries `trigger: "idle"` and `notice`, Claude
+Code's line `Compacted while idle, before the prompt cache expired
+· turn off with "idleCompaction": false in settings.json` (the space
+after `·` is a no-break space). Claude
+Code's other idle path, the offer to resume a stale session from a
+summary, depends on a claude.ai subscription's usage limits and does not
+apply to sxh's API-key providers.
 
 The context window comes from, in order: a registered window source
 (`history.RegisterWindowSource`; `context_window_source: "provider"`),
@@ -108,7 +174,7 @@ configured models read directly when the usage area is not linked
 
 ### Events
 
-Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?}`.
+Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?, precomputed?, trigger?, notice?}`.
 Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?}`.
 
 ## 2. Context accounting
@@ -122,7 +188,9 @@ Params: `{session_id}` — role observer (read).
  "context_window": 200000, "context_window_source": "provider|catalog|config|default",
  "estimated_tokens": 12345, "estimated": true,
  "last_input_tokens": 11800, "last_input_turn_id": "trn_…",
- "threshold": 180000, "auto_compact": true, "auto_compact_ratio": 0.9,
+ "threshold": 167000, "auto_compact": true, "auto_compact_ratio": 0,
+ "auto_compact_window": 200000, "auto_compact_window_source": "settings",
+ "effective_window": 180000,
  "breakdown": {"system": 900, "instructions": 300, "memory": 0,
                "tools": 2400, "messages": 8600, "compaction_summary": 145},
  "items": 57, "compactions": 1}
@@ -138,6 +206,34 @@ request. `instructions` and `memory` count the system-prompt sections
 registered with those kinds; everything else in the system prompt is
 `system`. `items` is the number of items in the model context and
 `compactions` the compaction summaries among them.
+
+
+### Total tokens reminder
+
+`totalTokensReminder` (feature `total_tokens_reminder`) tells the model
+how many tokens it has left, in Claude Code 2.1.337's words:
+`<total_tokens>N tokens left</total_tokens>`. In every mode but `off`
+the line ends the system prompt, and the same line inside a
+`<system-reminder>` block follows each batch of tool results and, with
+`totalTokensReminderAfterUserTurn` (default true), each regular user
+prompt (an ordinary turn whose input comes from the user). These
+reminders are stored as `context` items with source
+`total_tokens_reminder`, so later requests keep them where they were
+sent. N is:
+
+| Mode | System prompt | Reminders |
+|---|---|---|
+| `infinite` | `Infinite` | `Infinite` |
+| `fixed` | `5000000` | `5000000` |
+| `countdown` | the context window | the context window minus the context of the last model call (input, cache and output tokens) |
+| `padded-countdown` | `totalTokensReminderBudget` (default 15000000) | the budget minus the context used since the countdown was anchored: at each regular user prompt when `totalTokensReminderAfterUserTurn` is on, else at the start of the session; the context a compaction removed still counts, and the figure never goes up between anchors |
+
+Unset, the mode is `padded-countdown` for a Claude model (every model of
+Claude Code's catalog has the reminder capability, and the server-side
+default of the feature is `padded-countdown`) and `off` for any other
+model. `CLAUDE_CODE_TOTAL_TOKENS_REMINDER`, `_BUDGET` and
+`_AFTER_USER_TURN` (or their `SXH_` names) win over the settings; an
+invalid value is ignored.
 
 ## 3. Fork
 
@@ -332,7 +428,7 @@ linked and has data.
 ```json
 "history": {
   "auto_compact": true,
-  "auto_compact_ratio": 0.9,
+  "auto_compact_ratio": 0,
   "default_context_window": 200000,
   "summary_max_tokens": 0,
   "snapshot_max_file_bytes": 8388608,
@@ -342,7 +438,10 @@ linked and has data.
 }
 ```
 
-Zero values select the defaults shown. `snapshot_retention` bounds the
+Zero values select the defaults shown; `auto_compact_ratio` 0 (unset)
+leaves the threshold to Claude Code's rule (see Automatic compaction), a
+value in (0, 1] lowers it to that share of the effective window.
+`snapshot_retention` bounds the
 snapshot rows kept per session (oldest dropped first; their paths can no
 longer be restored). Session keys `auto_compact` (`"true"`/`"false"`,
 `""` = daemon default) and `auto_compact_ratio` (a number in (0, 1], `""`

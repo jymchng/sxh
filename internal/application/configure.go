@@ -260,6 +260,13 @@ func (s *Services) registerCoreValidators() {
 		}
 		return fmt.Errorf(`thinking_display must be "summarized" or "omitted"`)
 	})
+	s.RegisterConfigValidator(ConfigBackground, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`background must be "true" or "false"`)
+	})
 	s.RegisterConfigValidator(ConfigSystemPromptReplace, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {
 		case "", "true", "false":

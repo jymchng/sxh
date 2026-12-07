@@ -213,10 +213,14 @@ func ConfigRuleID(n int) string { return "config:" + strconv.Itoa(n) }
 // configuration rules. It also returns the grants (for listing).
 func (s *Service) RuleSetFor(ctx context.Context, r sqlite.Runner, sessionID, workspacePath string) (RuleSet, []*sqlite.Grant, error) {
 	rs := RuleSet{Default: s.engine.DefaultEffect(), Config: s.engine.PolicyRules()}
-	if v := s.settingsFor(ctx, sessionID, workspacePath); len(v.Rules) > 0 {
+	v := s.settingsFor(ctx, sessionID, workspacePath)
+	if len(v.Rules) > 0 {
 		rs.Settings = v.Rules
 	}
 	if sessionID == "" {
+		if v.ManagedRulesOnly {
+			rs = managedRulesOnly(rs)
+		}
 		return rs, nil, nil
 	}
 	grants, err := sqlite.GrantRepo{}.ActiveForTx(ctx, r, sessionID, workspacePath)
@@ -229,6 +233,9 @@ func (s *Service) RuleSetFor(ctx context.Context, r sqlite.Runner, sessionID, wo
 		} else {
 			rs.Workspace = append(rs.Workspace, grantRule(g))
 		}
+	}
+	if v.ManagedRulesOnly {
+		rs = managedRulesOnly(rs)
 	}
 	return rs, grants, nil
 }
