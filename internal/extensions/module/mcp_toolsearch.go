@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 // Deferred MCP tool definitions (EXT-10, Claude Code's tool search).
@@ -50,16 +51,9 @@ const (
 	deferredSectionKind  = "deferred_tools"
 )
 
-// ToolSearchDescription is the tool's description (Claude Code's text).
-const ToolSearchDescription = "Fetches full schema definitions for deferred tools so they can be called.\n" +
-	"Deferred tools appear by name in a message from the system. Until fetched, only the name is known — there is no parameter schema, so the tool cannot be invoked. " +
-	"This tool takes a query, matches it against the deferred tool list, and returns the matched tools' complete JSONSchema definitions inside a <functions> block. " +
-	"Once a tool's schema appears in that result, it is callable exactly like any tool defined at the top of the prompt.\n" +
-	"Result format: each matched tool appears as one <function>{\"description\": \"...\", \"name\": \"...\", \"parameters\": {...}}</function> line inside the <functions> block — the same encoding as the tool list at the top of this prompt.\n" +
-	"Query forms:\n" +
-	"- \"select:Read,Edit,Grep\" — fetch these exact tools by name\n" +
-	"- \"notebook jupyter\" — keyword search, up to max_results best matches\n" +
-	"- \"+slack send\" — require \"slack\" in the name, rank by remaining terms"
+// ToolSearchDescription is the tool's description (Claude Code
+// 2.1.337's text).
+var ToolSearchDescription = ccdefs.Description(ToolSearchName)
 
 // deferredHeader introduces the deferred tool names (Claude Code's text).
 const deferredHeader = "The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. " +
@@ -391,10 +385,7 @@ func (t *toolSearchTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolSearchName,
 		Description: ToolSearchDescription,
-		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"Query to find deferred tools. Use \"select:<tool_name>\" for direct selection, or keywords to search."},` +
-			`"max_results":{"type":"number","default":5,"description":"Maximum number of results to return (default: 5)"}},` +
-			`"required":["query"],"additionalProperties":false}`),
+		InputSchema: ccdefs.Schema(ToolSearchName),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "query",
 	}

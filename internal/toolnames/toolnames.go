@@ -1,6 +1,6 @@
 // Package toolnames holds the names of sxh's model-facing tools, which
 // are Claude Code 2.1.337's names (owner decision 2026-12-07), and the
-// map from the snake_case names sxh used up to 0.1.33. Stored data keeps
+// map from the snake_case names sxh used up to 0.1.34. Stored data keeps
 // the names it was written with: a session's history, transcripts and
 // events of older versions still say execute_shell. Current maps such a
 // name to today's so that old sessions render and replay; nothing else
@@ -40,7 +40,7 @@ const (
 	ToolSearch      = "ToolSearch"
 )
 
-// legacy maps the names sxh used up to 0.1.33 to today's. Removed tools
+// legacy maps the names sxh used up to 0.1.34 to today's. Removed tools
 // (git_status, git_diff, git_commit, create_worktree, remove_worktree,
 // list_directory, process_output, monitor_stop, mcp_task_stop, memory)
 // keep their old names: they have no counterpart.
@@ -73,7 +73,7 @@ var legacy = map[string]string{
 }
 
 // Current returns today's name of a tool name found in stored data: an
-// sxh name of 0.1.33 or earlier becomes its Claude Code name; any other
+// sxh name of 0.1.34 or earlier becomes its Claude Code name; any other
 // name is returned unchanged.
 func Current(name string) string {
 	if n, ok := legacy[name]; ok {
@@ -82,7 +82,7 @@ func Current(name string) string {
 	return name
 }
 
-// Legacy returns the name a tool had up to sxh 0.1.33 ("" when the name
+// Legacy returns the name a tool had up to sxh 0.1.34 ("" when the name
 // did not change).
 func Legacy(name string) string {
 	for old, n := range legacy {
@@ -102,7 +102,7 @@ func LegacyNames() map[string]string {
 	return out
 }
 
-// legacyParams maps the input fields a tool took up to sxh 0.1.33 to
+// legacyParams maps the input fields a tool took up to sxh 0.1.34 to
 // Claude Code's, per old tool name.
 var legacyParams = map[string]map[string]string{
 	"read_file":       {"path": "file_path"},

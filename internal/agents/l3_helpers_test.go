@@ -238,3 +238,14 @@ func conversationOf(req providers.Request) []providers.Message {
 	}
 	return out
 }
+
+// requestText is the text of a request: its system prompt and the text
+// of every message.
+func requestText(r providers.Request) string {
+	var b strings.Builder
+	b.WriteString(r.System)
+	for _, m := range r.Messages {
+		b.WriteString("\n" + m.Text())
+	}
+	return b.String()
+}

@@ -124,49 +124,39 @@ func TestMemoryMethodsEventsTraversalAndAuthorization(t *testing.T) {
 	}
 }
 
-func TestMemoryToolConfinedAndRecorded(t *testing.T) {
+// MEM-03 as Claude Code 2.1.337: there is no memory tool; the model
+// writes the memory directory with Write, without an approval, and the
+// file is what memory.get reads.
+func TestMemoryWrittenWithWrite(t *testing.T) {
 	d, _ := startWS(t)
 	ctx := context.Background()
 	c := d.Client(t)
 	ws := filepath.Join(d.Dir, "ws")
 	sid := newSession(t, c, ws, "controller")
-
-	create := json.RawMessage(`{"command":"create","path":"/memories/project/tool.md","file_text":"from the model\n"}`)
-	escape := json.RawMessage(`{"command":"create","path":"/memories/project/../../../escape.md","file_text":"x"}`)
-	view := json.RawMessage(`{"command":"view","path":"/memories"}`)
+	l, err := c.MemoryList(ctx, sid)
+	if err != nil || l.Roots["project"] == "" {
+		t.Fatalf("memory.list: %v %+v", err, l)
+	}
+	file := filepath.Join(l.Roots["project"], "tool.md")
+	write, _ := json.Marshal(map[string]any{"file_path": file, "content": "from the model\n"})
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "m1", Name: "memory", Args: create}}},
-		{ToolCalls: []fakeCall{{ID: "m2", Name: "memory", Args: escape}}},
-		{ToolCalls: []fakeCall{{ID: "m3", Name: "memory", Args: view}}},
+		{ToolCalls: []fakeCall{{ID: "m1", Name: "Write", Args: write}}},
 		{Text: []string{"remembered"}},
 	}})
-	turnID := submitAndWait(t, d, c, sid, "remember this", "COMPLETED")
+	submitAndWait(t, d, c, sid, "remember this", "COMPLETED")
 	req := lastRequest(t, d)
 	if res := toolResult(t, req, "m1"); res.IsError {
-		t.Fatalf("create: %+v", res)
+		t.Fatalf("write: %+v", res)
 	}
-	if res := toolResult(t, req, "m2"); !res.IsError {
-		t.Fatalf("a traversal must fail: %+v", res)
-	}
-	if res := toolResult(t, req, "m3"); res.IsError || !strings.Contains(res.Content, "tool.md") {
-		t.Fatalf("view: %+v", res)
+	if !strings.Contains(req.System, "You have a persistent file-based memory at `"+l.Roots["project"]) {
+		t.Fatalf("the prompt does not name the memory directory:\n%s", req.System)
 	}
 	got, err := c.MemoryGet(ctx, sid, "project", "tool.md")
 	if err != nil || got.Content != "from the model\n" {
 		t.Fatalf("tool write: %v %+v", err, got)
 	}
-	for _, p := range []string{filepath.Join(d.Dir, "escape.md"), filepath.Join(d.Dir, "memory", "escape.md"), filepath.Join(ws, "escape.md")} {
-		if _, err := os.Stat(p); err == nil {
-			t.Fatalf("the traversal wrote %s", p)
-		}
-	}
-	ev := replay(t, c, sid, "memory.updated")
-	if len(ev) != 1 || ev[0].Payload["by"] != "model" || ev[0].Payload["turn_id"] != turnID || ev[0].Payload["path"] != "tool.md" {
-		t.Fatalf("memory.updated from the tool: %+v", ev)
-	}
-	// The tool call ran without an approval (Effects=read, every mode).
 	if n := len(replay(t, c, sid, "permission.requested")); n != 0 {
-		t.Fatalf("the memory tool asked for approval %d times", n)
+		t.Fatalf("a write in the memory directory asked for approval %d times", n)
 	}
 }
 

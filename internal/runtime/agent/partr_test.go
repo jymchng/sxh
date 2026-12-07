@@ -54,7 +54,7 @@ func TestUsageEstimatedCountsToolInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	est := env.store.ephemeralOf(event.UsageEstimated)
-	if len(est) == 0 || est[0].payload["output_tokens"] != 3 { // {"path":"."} is 12 characters
+	if len(est) == 0 || est[0].payload["output_tokens"] != 5 { // {"file_path":"."} is 17 characters
 		t.Fatalf("estimates = %v", est)
 	}
 }

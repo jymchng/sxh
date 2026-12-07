@@ -71,7 +71,7 @@ type RuleContext struct {
 // Read rules also govern Glob and Grep, and the older Claude Code names
 // (Task, KillShell, KillBash, ListPeers, MultiEdit) stand for today's
 // tools. Any other name stands for the tool of that name; a name no tool
-// has (git_commit, an sxh name of 0.1.33 such as execute_shell) matches
+// has (git_commit, an sxh name of 0.1.34 such as execute_shell) matches
 // nothing.
 var toolAliases = map[string][]string{
 	"Read":      {"Read", "Glob", "Grep"},

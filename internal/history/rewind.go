@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"strings"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 

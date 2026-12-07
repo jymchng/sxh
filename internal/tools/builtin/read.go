@@ -136,7 +136,7 @@ func parseReadArgs(input json.RawMessage) (readArgs, error) {
 	}
 	a.Path, _ = str("file_path")
 	if a.Path == "" {
-		a.Path, _ = str("path") // sxh 0.1.33's name of file_path
+		a.Path, _ = str("path") // sxh 0.1.34's name of file_path
 	}
 	if n, ok := num("offset"); ok && n > 0 {
 		a.Offset = n

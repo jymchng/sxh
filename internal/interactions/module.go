@@ -318,7 +318,7 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 	}
 	// Claude Code's input: allowedPrompts (deprecated, ignored). The plan
 	// is the session's plan file, which the model wrote with Write and
-	// Edit. sxh 0.1.33 passed it as plan; a call from an older
+	// Edit. sxh 0.1.34 passed it as plan; a call from an older
 	// conversation still may, and it is saved to the plan file.
 	var in struct {
 		Plan string `json:"plan"`

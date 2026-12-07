@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 func TestHTMLToMarkdown(t *testing.T) {

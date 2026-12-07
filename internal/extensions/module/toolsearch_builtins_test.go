@@ -36,17 +36,17 @@ func TestBuiltinDeferral(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	first := toolNames(reqs[0])
-	for _, n := range []string{"TaskStop", "monitor", "CronCreate", "EnterPlanMode", "NotebookEdit"} {
+	for _, n := range []string{"TaskStop", "Monitor", "CronCreate", "EnterPlanMode", "NotebookEdit"} {
 		if contains(first, n) {
 			t.Fatalf("deferred %s sent in the first request: %v", n, first)
 		}
 	}
-	if !contains(first, "ToolSearch") || !contains(first, "Read") || !contains(first, "AskUserQuestion") || !contains(first, "process_output") {
+	if !contains(first, "ToolSearch") || !contains(first, "Read") || !contains(first, "AskUserQuestion") || !contains(first, "ScheduleWakeup") {
 		t.Fatalf("first request tools = %v", first)
 	}
 	if !strings.Contains(modelContext(reqs[0]), "The following deferred tools are now available via ToolSearch.") ||
-		!strings.Contains(modelContext(reqs[0]), "\nprocess_stop\n") || !strings.Contains(modelContext(reqs[0]), "\ncron_create\n") ||
-		strings.Contains(modelContext(reqs[0]), "\nexit_plan_mode\n") {
+		!strings.Contains(modelContext(reqs[0]), "\nTaskStop\n") || !strings.Contains(modelContext(reqs[0]), "\nCronCreate\n") ||
+		strings.Contains(modelContext(reqs[0]), "\nExitPlanMode\n") {
 		t.Fatalf("deferred names not announced (ExitPlanMode is hidden outside plan mode): %q", modelContext(reqs[0]))
 	}
 	notLoaded := lastToolResult(reqs[1])
@@ -58,13 +58,13 @@ func TestBuiltinDeferral(t *testing.T) {
 	if res := lastToolResult(reqs[2]); !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "TaskStop"`) {
 		t.Fatalf("ToolSearch result = %q", res)
 	}
-	if names := toolNames(reqs[2]); !contains(names, "TaskStop") || contains(names, "CronCreate") || contains(names, "monitor") {
+	if names := toolNames(reqs[2]); !contains(names, "TaskStop") || contains(names, "CronCreate") || contains(names, "Monitor") {
 		t.Fatalf("after loading tools = %v", names)
 	}
 	if res := lastToolResult(reqs[3]); res != "No task found with ID: nope" {
 		t.Fatalf("TaskStop (called as TaskStop) result = %q", res)
 	}
-	if res := lastToolResult(reqs[4]); strings.Count(res, "<function>") != 2 || !strings.Contains(res, `"name": "cron_`) {
+	if res := lastToolResult(reqs[4]); strings.Count(res, "<function>") != 2 || !strings.Contains(res, `"name": "Cron`) {
 		t.Fatalf("keyword ToolSearch result = %q", res)
 	}
 	if names := toolNames(reqs[4]); !contains(names, "TaskStop") || !contains(names, "CronCreate") && !contains(names, "CronDelete") && !contains(names, "CronList") {

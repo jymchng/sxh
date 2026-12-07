@@ -220,7 +220,7 @@ func TypesNotice(defs []Definition) string {
 	var b strings.Builder
 	b.WriteString("Available agent types for the Agent tool:\n")
 	for _, d := range defs {
-		desc := strings.TrimSpace(d.Description)
+		desc := strings.Join(strings.Fields(d.Description), " ")
 		tools := "*"
 		switch {
 		case len(d.Tools) > 0:

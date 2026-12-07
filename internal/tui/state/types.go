@@ -16,9 +16,10 @@ package state
 
 import (
 	"encoding/json"
-	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // Turn statuses (daemon strings).
@@ -441,7 +442,7 @@ func (it *Item) ReasoningText() string {
 	return c.Text
 }
 
-// ToolCall decodes a tool_call item. A call stored by sxh 0.1.33 or
+// ToolCall decodes a tool_call item. A call stored by sxh 0.1.34 or
 // earlier under a snake_case tool name comes back under today's name
 // with today's input fields, so that old sessions render as new ones.
 func (it *Item) ToolCall() (callID, name string, args json.RawMessage) {

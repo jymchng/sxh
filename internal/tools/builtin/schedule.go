@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/scheduler"
@@ -49,6 +50,14 @@ type scheduleWakeup struct {
 	agents    func(ctx context.Context, sessionID string) int
 }
 
+// minWakeup is the lower bound in use: minWakeupSeconds, lowered only by
+// tests of the daemon (SetMinWakeupSecondsForTests).
+var minWakeup = func() *atomic.Int64 { var v atomic.Int64; v.Store(minWakeupSeconds); return &v }()
+
+// SetMinWakeupSecondsForTests lowers the wakeup clamp so that a test
+// daemon fires a wakeup within seconds. Never called outside tests.
+func SetMinWakeupSecondsForTests(sec int64) { minWakeup.Store(sec) }
+
 // Claude Code's bounds of delaySeconds ("The runtime clamps to [60,
 // 3600]").
 const (
@@ -77,7 +86,7 @@ const wakeupEnd = "If you armed a Monitor for this loop, TaskStop it now. Then w
 func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a struct {
 		DelaySeconds *float64 `json:"delaySeconds"`
-		Legacy       *float64 `json:"delay_seconds"` // sxh 0.1.33
+		Legacy       *float64 `json:"delay_seconds"` // sxh 0.1.34
 		Reason       *string  `json:"reason"`
 		Prompt       *string  `json:"prompt"`
 		Stop         bool     `json:"stop"`
@@ -115,7 +124,7 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 		return tools.Result{Output: "`prompt` is required when `stop` is not true.", IsError: true}, nil
 	}
 	requested := int64(*a.DelaySeconds + 0.5)
-	delay := min(max(requested, minWakeupSeconds), maxWakeupSeconds)
+	delay := min(max(requested, minWakeup.Load()), maxWakeupSeconds)
 	clamped := delay != requested
 	if t.agents != nil && delay < fallbackWakeupSeconds {
 		if n := t.agents(ctx, sid); n > 0 {

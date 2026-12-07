@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -209,11 +210,17 @@ func TestTypedDecodingOfRealTraffic(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Match: "go", Steps: []fake.ScriptStep{
-		{Reasoning: []string{"thinking"}, ToolCalls: []fake.ToolCall{{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}},
+		{Reasoning: []string{"thinking"}, ToolCalls: []fake.ToolCall{{Name: "Read", Args: json.RawMessage(`{"file_path":"notes.txt"}`)}},
 			Usage: &fake.UsageSpec{Input: 10, Output: 2}},
 		{Text: []string{"done"}, Usage: &fake.UsageSpec{Input: 12, Output: 3}},
 	}}}})
 	c := d.Client(t)
+	if err := os.MkdirAll(filepath.Join(d.Dir, "ws"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.Dir, "ws", "notes.txt"), []byte("notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	sess, err := c.SessionCreateWith(ctx, client.CreateOptions{Name: "typed", WorkspacePath: filepath.Join(d.Dir, "ws")})
 	if err != nil {
 		t.Fatal(err)

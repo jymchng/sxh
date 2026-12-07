@@ -81,7 +81,7 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 	markers := []string{
 		"MANAGED-MARKER", "U-INSTR-MARKER", "U-RULE-MARKER", "R-CLAUDE-MARKER", "R-DOTCLAUDE-MARKER", "R-AGENTS-MARKER",
 		"R-SXH-MARKER", "R-CLAUDERULE-MARKER", "R-SXHRULE-MARKER", "R-LOCAL-MARKER", "R-SXHLOCAL-MARKER",
-		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER", "## /memories/user",
+		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER", "You have a persistent file-based memory at",
 	}
 	at := -1
 	for _, m := range markers {

@@ -29,7 +29,7 @@ func TestMonitorHooksAsShell(t *testing.T) {
 			c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash", "Monitor"}, Effect: "allow"}}
 			c.Monitors.BatchWindow = config.Duration(200_000_000)
 			c.Hooks.PreToolUse = hookList(config.HookSpec{Matcher: "Bash",
-				Command: `grep -o '"tool_name":"[a-z_]*"' >> ` + pre})
+				Command: `grep -o '"tool_name":"[A-Za-z_]*"' >> ` + pre})
 			c.Hooks.UserPromptSubmit = hookList(config.HookSpec{
 				Command: `(grep -o '"source":"[a-z_]*"' || echo typed) >> ` + ups})
 		},

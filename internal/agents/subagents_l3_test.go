@@ -449,8 +449,8 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				if !strings.Contains(result, "reviewer") || !strings.Contains(result, "helper") || len(h.d.Fake().RequestsFor("child")) != 0 {
 					t.Fatalf("untrusted spawn result %q", result)
 				}
-				if !strings.Contains(preq[0].Tools[toolIndex(preq[0], "Agent")].Description, "helper") {
-					t.Fatal("task tool description does not list the user definition")
+				if !strings.Contains(requestText(preq[0]), "- helper: ") {
+					t.Fatal("the agent types notice does not list the user definition")
 				}
 				return
 			}

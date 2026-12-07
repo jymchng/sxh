@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"io"
 	"log/slog"
 	"os/user"
@@ -24,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // The auto mode module wires the "auto" permission mode

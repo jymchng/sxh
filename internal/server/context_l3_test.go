@@ -10,13 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // ---- todos ----
 
 func TestTodoWriteValidationEventAndRestart(t *testing.T) {
-	d, _ := startWS(t)
+	d, _ := startWS(t, func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")

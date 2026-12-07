@@ -41,6 +41,7 @@ func setup(t *testing.T, configure func(*config.Config)) *env {
 	// Writes run without approval here (the shipped default asks).
 	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
 		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "ask"}}
+		c.Tools.OptIn = []string{"TodoWrite"} // the todo tests
 		if configure != nil {
 			configure(c)
 		}
@@ -156,7 +157,7 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"a.txt"}`)},
+		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"file_path":"a.txt"}`)},
 		fake.TextStep{Chunks: []string{"it says one"}},
 	)
 	e.turn(t, "what does a.txt say?")
@@ -225,7 +226,7 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 			b := msg["content"].([]any)[0].(map[string]any)
 			if b["type"] == "tool_use" && b["id"] == "rd1" && b["name"] == "Read" {
 				in, _ := b["input"].(map[string]any)
-				sawUse = in["path"] == "a.txt"
+				sawUse = in["file_path"] == "a.txt"
 			}
 			if b["type"] == "text" && b["text"] == "it says one" {
 				sawText = true
@@ -348,13 +349,13 @@ func TestFileHistoryFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"path":"f.txt"}`)},
-		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"f.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"file_path":"f.txt","content":"v2\n"}`)},
 		fake.TextStep{Chunks: []string{"written"}},
 	)
 	e.turn(t, "rewrite f.txt")
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "w2", Tool: "Write", Args: json.RawMessage(`{"path":"f.txt","content":"v3\n"}`)},
+		fake.ToolCallStep{CallID: "w2", Tool: "Write", Args: json.RawMessage(`{"file_path":"f.txt","content":"v3\n"}`)},
 		fake.TextStep{Chunks: []string{"written"}},
 	)
 	e.turn(t, "rewrite it again")
@@ -429,8 +430,8 @@ func TestDeleteRemovesSessionFiles(t *testing.T) {
 	}
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "td1", Tool: "TodoWrite", Args: json.RawMessage(`{"todos":[{"content":"One","status":"pending"}]}`)},
-		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"path":"f.txt"}`)},
-		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"f.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"file_path":"f.txt","content":"v2\n"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	e.turn(t, "do it")

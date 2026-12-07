@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // Export formats.

@@ -2,11 +2,11 @@ package agent
 
 import (
 	"encoding/json"
-	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 

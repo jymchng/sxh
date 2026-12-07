@@ -164,22 +164,22 @@ func TestDiscoverRefusesSymlinkOutOfWorkspace(t *testing.T) {
 	}
 }
 
-func TestToolDescriptionListsTypes(t *testing.T) {
+func TestTypesNotice(t *testing.T) {
 	defs := []Definition{
 		{Name: "general-purpose", Description: "does\n things"},
 		{Name: "reviewer", Description: "reviews", Tools: []string{"Read"}},
+		{Name: "explorer", Description: "explores", DisallowedTools: []string{"Edit", "Write"}},
 	}
-	desc := ToolDescription(defs, true)
-	for _, want := range []string{"- general-purpose: does things", "- reviewer: reviews (tools: Read)",
-		"Subagents run in the background by default; you'll be notified when one completes.",
-		"Pass `run_in_background: false` only when your very next action depends on the result"} {
-		if !strings.Contains(desc, want) {
-			t.Errorf("description lacks %q:\n%s", want, desc)
-		}
+	want := "Available agent types for the Agent tool:\n" +
+		"- general-purpose: does things (Tools: *)\n" +
+		"- reviewer: reviews (Tools: Read)\n" +
+		"- explorer: explores (Tools: All tools except Edit, Write)\n" +
+		"\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently."
+	if got := TypesNotice(defs); got != want {
+		t.Errorf("notice:\n%s\nwant:\n%s", got, want)
 	}
-	// With background tasks disabled: only synchronous subagents.
-	if desc := ToolDescription(defs, false); !strings.Contains(desc, "only synchronous subagents") || strings.Contains(desc, "by default") {
-		t.Errorf("disabled description:\n%s", desc)
+	if TypesNotice(nil) != "" {
+		t.Error("notice without types")
 	}
 }
 

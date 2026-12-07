@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
 // MEM-07: a subagent gets the same instruction bundle and memory index as
@@ -26,14 +27,18 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 		args, _ := json.Marshal(map[string]any{"description": typ + " run", "prompt": prompt, "subagent_type": typ, "run_in_background": false})
 		return fake.ToolCall{ID: id, Name: "Agent", Args: args}
 	}
-	write, _ := json.Marshal(map[string]any{"command": "create", "path": "/memories/agent/notes.md", "file_text": "- learned: AGENT-FACT-42\n"})
+	// Claude Code's place: projects/<slug>/agent-memory/<agent>/ (STORE-14),
+	// written with Write as Claude Code's memory is.
+	repo, _ := filepath.EvalSymlinks(h.ws)
+	agentDir := filepath.Join(h.d.Dir, "projects", sxhhome.ProjectSlug(repo), "agent-memory", "scribe")
+	write, _ := json.Marshal(map[string]any{"file_path": filepath.Join(agentDir, "MEMORY.md"), "content": "- [Notes](notes.md) — AGENT-FACT-42\n"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
 			calls(task("t1", "general-purpose", "PLAIN-KID")), calls(task("t2", "scribe", "SCRIBE-KID")), text("done"),
 		}},
 		{Name: "plain", Match: "^PLAIN-KID$", Steps: []fake.ScriptStep{text("plain done")}},
 		{Name: "scribe", Match: "^SCRIBE-KID$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "w1", Name: "memory", Args: write}), text("noted"),
+			calls(fake.ToolCall{ID: "w1", Name: "Write", Args: write}), text("noted"),
 		}},
 	}})
 	p := h.session("root", "controller")
@@ -46,23 +51,21 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 		if !strings.Contains(sys, "PROJECT-RULE-XYZ") {
 			t.Errorf("%s system prompt lacks the project instructions", name)
 		}
-		if !strings.Contains(sys, "/memories/project/") || !strings.Contains(sys, "/memories/user/") {
-			t.Errorf("%s system prompt lacks the memory index", name)
+		if !strings.Contains(sys, "You have a persistent file-based memory at `") {
+			t.Errorf("%s system prompt lacks the memory guidance", name)
 		}
 	}
 	if strings.Contains(parentSys, "Persistent agent memory") || strings.Contains(plainSys, "Persistent agent memory") {
 		t.Fatal("agent memory guidance outside an agent with memory:")
 	}
-	if !strings.Contains(scribeReqs[0].System, "agent type `scribe`") || !strings.Contains(scribeReqs[0].System, "/memories/agent/") {
+	if !strings.Contains(scribeReqs[0].System, "agent type `scribe`") || !strings.Contains(scribeReqs[0].System, agentDir+"/") {
 		t.Fatalf("scribe lacks its agent scope:\n%s", scribeReqs[0].System)
 	}
 	if got := toolResultText(scribeReqs[1].Messages[len(scribeReqs[1].Messages)-1]); strings.Contains(strings.ToLower(got), "error") {
 		t.Fatalf("memory write in the agent scope: %q", got)
 	}
-	// Claude Code's place: projects/<slug>/agent-memory/<agent>/ (STORE-14).
-	files, _ := filepath.Glob(filepath.Join(h.d.Dir, "projects", "*", "agent-memory", "scribe", "notes.md"))
-	if len(files) != 1 {
-		t.Fatalf("agent memory file not under <data_dir>/projects/<slug>/agent-memory/scribe/: %v", files)
+	if _, err := os.Stat(filepath.Join(agentDir, "MEMORY.md")); err != nil {
+		t.Fatalf("agent memory file not under <data_dir>/projects/<slug>/agent-memory/scribe/: %v", err)
 	}
 
 	// A later run of the same agent type sees what an earlier run saved.
@@ -71,7 +74,7 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 		{Name: "scribe2", Match: "^SCRIBE-2$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(p, h.submit(p, "again"), "COMPLETED")
-	if sys := h.d.Fake().RequestsFor("scribe2")[0].System; !strings.Contains(sys, "notes.md") {
+	if sys := h.d.Fake().RequestsFor("scribe2")[0].System; !strings.Contains(sys, "AGENT-FACT-42") {
 		t.Fatalf("second scribe run does not see the agent scope's files:\n%s", sys)
 	}
 	// The definition lists its memory mode.

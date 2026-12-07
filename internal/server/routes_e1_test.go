@@ -476,8 +476,6 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "tools", Match: "^use tools",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("c1", "process_output", map[string]any{"process_id": mine.ID, "tail_lines": 1})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c2", "process_output", map[string]any{"process_id": theirs.ID})}},
 			{ToolCalls: []fake.ToolCall{toolCall("c3", "TaskStop", map[string]any{"process_id": theirs.ID})}},
 			{ToolCalls: []fake.ToolCall{toolCall("c4", "TaskStop", map[string]any{"task_id": mine.ID})}},
 			{Text: []string{"done"}},
@@ -485,7 +483,7 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 	}}})
 	e.submit("use tools")
 	reqs := e.d.Fake().RequestsFor("tools")
-	if len(reqs) != 5 {
+	if len(reqs) != 3 {
 		t.Fatalf("%d requests", len(reqs))
 	}
 	result := func(i int) string { // the newest tool result of request i
@@ -499,16 +497,10 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 		}
 		return ""
 	}
-	if r := result(1); !strings.HasSuffix(r, "--- output bytes 6-12 of 12 ---\nout-2") {
-		t.Fatalf("process_output tail: %q", r)
-	}
-	if r := result(2); !strings.Contains(r, "no process "+theirs.ID+" in this session") {
-		t.Fatalf("another session's process was reachable: %q", r)
-	}
-	if r := result(3); r != "No task found with ID: "+theirs.ID {
+	if r := result(1); r != "No task found with ID: "+theirs.ID {
 		t.Fatalf("another session's process was stoppable: %q", r)
 	}
-	if r := result(4); !strings.HasPrefix(r, "Successfully stopped task: "+mine.ID+" (") {
+	if r := result(2); !strings.HasPrefix(r, "Successfully stopped task: "+mine.ID+" (") {
 		t.Fatalf("TaskStop task_id: %q", r)
 	}
 	if p, _ := e.c.ProcessGet(ctx, theirs.ID); !p.Running() {

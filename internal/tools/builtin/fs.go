@@ -27,7 +27,7 @@ func (t *writeFile) Definition() tools.Definition {
 
 type writeArgs struct {
 	FilePath string `json:"file_path"`
-	Path     string `json:"path"` // sxh 0.1.33's name of file_path
+	Path     string `json:"path"` // sxh 0.1.34's name of file_path
 	Content  string `json:"content"`
 }
 
@@ -139,7 +139,7 @@ const (
 
 type editArgs struct {
 	FilePath   string `json:"file_path"`
-	Path       string `json:"path"` // sxh 0.1.33's name of file_path
+	Path       string `json:"path"` // sxh 0.1.34's name of file_path
 	OldString  string `json:"old_string"`
 	NewString  string `json:"new_string"`
 	ReplaceAll bool   `json:"replace_all"`
