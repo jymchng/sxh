@@ -32,11 +32,16 @@ const (
 	// question unanswered with annotation unanswered, and previews may be
 	// HTML (preview_format) (TOOL-78, TOOL-79).
 	FeatureExtendedQuestions = "extended_questions"
+	// FeatureQuestionAFKTimeout: a question answer may carry
+	// afk_timeout_ms (the client's dialog continued by itself, Claude
+	// Code's askUserQuestionTimeout) and then be partial or empty
+	// (TOOL-80).
+	FeatureQuestionAFKTimeout = "question_afk_timeout"
 )
 
 func init() {
 	RegisterRoutes("interactions", interactionRoutes)
-	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode, FeatureQuestionPreviews, FeatureExtendedQuestions)
+	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode, FeatureQuestionPreviews, FeatureExtendedQuestions, FeatureQuestionAFKTimeout)
 }
 
 func interactionsModule(s *Server) (*interactions.Module, *jsonrpc.Error) {

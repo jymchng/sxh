@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -316,12 +317,22 @@ type Annotation struct {
 type QuestionAnswer struct {
 	Answers     map[string]AnswerValue `json:"answers"`
 	Annotations map[string]Annotation  `json:"annotations,omitempty"`
+	// AFKTimeoutMs is Claude Code's afkTimeoutMs: set by a client whose
+	// question dialog continued by itself after that many milliseconds
+	// without input (the user is away from the keyboard). Answers then
+	// holds what the user had selected so far, possibly nothing. Absent
+	// on every answer a human gave.
+	AFKTimeoutMs int64 `json:"afk_timeout_ms,omitempty"`
 }
+
+// MaxAFKTimeoutMs bounds afk_timeout_ms (Claude Code: a positive int).
+const MaxAFKTimeoutMs = 1<<31 - 1
 
 // ParseQuestionAnswer validates raw against the questions asked: every
 // question is answered, labels exist, only a multi-select question takes
-// several labels, free text is not empty. It returns the normalised
-// answer.
+// several labels, free text is not empty. An answer with afk_timeout_ms
+// (the dialog continued by itself) may leave any question unanswered. It
+// returns the normalised answer.
 func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer, json.RawMessage, error) {
 	var a QuestionAnswer
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
@@ -329,8 +340,15 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 	if err := dec.Decode(&a); err != nil {
 		return a, nil, fmt.Errorf("%w: answer: %v", ErrInvalid, err)
 	}
-	if len(a.Answers) == 0 {
+	if a.AFKTimeoutMs < 0 || a.AFKTimeoutMs > MaxAFKTimeoutMs {
+		return a, nil, fmt.Errorf("%w: answer.afk_timeout_ms must be a positive number of milliseconds", ErrInvalid)
+	}
+	afk := a.AFKTimeoutMs > 0
+	if len(a.Answers) == 0 && !afk {
 		return a, nil, fmt.Errorf("%w: answer.answers is required", ErrInvalid)
+	}
+	if a.Answers == nil {
+		a.Answers = map[string]AnswerValue{}
 	}
 	byText := map[string]Question{}
 	for _, q := range p.Questions {
@@ -349,8 +367,8 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 		default:
 			return a, nil, fmt.Errorf("%w: annotation of %q: unanswered must be skipped, replied_in_chat or dismissed", ErrInvalid, q.Question)
 		}
-		if !ok && an.Unanswered != "" {
-			continue // an unanswered extended question
+		if !ok && (an.Unanswered != "" || afk) {
+			continue // an unanswered extended question, or nobody was there
 		}
 		if !ok {
 			return a, nil, fmt.Errorf("%w: question %q is not answered", ErrInvalid, q.Question)
@@ -524,7 +542,10 @@ func RequiredRole(k Kind) string {
 // answers carefully — …` otherwise, ending with ` The user skipped
 // question N; a skip is not a yes.` for skipped questions. A question's
 // annotation follows its answer: ` selected preview:\n<preview>` and
-// ` notes: <notes>`.
+// ` notes: <notes>`. An answer with afk_timeout_ms reads `No response
+// after Ns — the user may be away from keyboard. …`, followed on a new
+// line by `Before going idle the user had selected: "Q"="A", ….` when
+// some answers were selected.
 func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 	parts := make([]string, 0, len(p.Questions))
 	var skipped []string
@@ -568,10 +589,16 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 		}
 		parts = append(parts, part)
 	}
+	list := strings.Join(parts, ", ")
+	if a.AFKTimeoutMs > 0 {
+		if len(parts) == 0 {
+			return AFKNoResponse(a.AFKTimeoutMs)
+		}
+		return AFKNoResponse(a.AFKTimeoutMs) + "\nBefore going idle the user had selected: " + list + "."
+	}
 	if len(parts) == 0 {
 		return "The user did not answer the questions."
 	}
-	list := strings.Join(parts, ", ")
 	if clean && len(skipped) == 0 {
 		return "Your questions have been answered: " + list + ". You can now continue with these answers in mind."
 	}
@@ -580,6 +607,12 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 		tail = " The user skipped " + strings.Join(skipped, ", ") + "; a skip is not a yes."
 	}
 	return "The user answered: " + list + ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say." + tail
+}
+
+// AFKNoResponse is Claude Code's tool result for a question dialog that
+// continued by itself after ms milliseconds without input.
+func AFKNoResponse(ms int64) string {
+	return fmt.Sprintf("No response after %ds \u2014 the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.", int64(math.Round(float64(ms)/1000)))
 }
 
 // extended reports whether p uses extended questions.

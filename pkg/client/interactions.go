@@ -170,6 +170,11 @@ func (c *Client) InteractionGet(ctx context.Context, interactionID string) (*Int
 // for multi_select questions) or free text (OtherAnswer).
 type QuestionAnswer struct {
 	Answers map[string]any `json:"answers"`
+	// AFKTimeoutMs marks an answer no human gave: the client's question
+	// dialog continued by itself after that many milliseconds without
+	// input (Claude Code's afkTimeoutMs). Answers then holds what was
+	// selected so far and may be empty.
+	AFKTimeoutMs int64 `json:"afk_timeout_ms,omitempty"`
 }
 
 // OtherAnswer is a free-text answer to a question.
