@@ -186,7 +186,7 @@ func TestDiagnosticsWithLocation(t *testing.T) {
     "futureKey": true
   },
   "env": {"1BAD": "x"},
-  "theme": "dark",
+  "notASxhKey": "dark",
   "cleanupPeriodDays": 30
 }`)
 	snap := f.store.Snapshot("", false)
@@ -207,7 +207,7 @@ func TestDiagnosticsWithLocation(t *testing.T) {
 		"permissions.defaultMode": {5, 5, SeverityError},
 		"permissions.futureKey":   {6, 5, SeverityWarning},
 		"env":                     {8, 3, SeverityError},
-		"theme":                   {9, 3, SeverityWarning},
+		"notASxhKey":              {9, 3, SeverityWarning},
 	}
 	for key, w := range want {
 		d, ok := got[key]
