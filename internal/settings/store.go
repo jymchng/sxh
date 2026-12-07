@@ -217,7 +217,7 @@ func keepLastValid(f, prev *File) {
 	}
 	for i := range f.Diagnostics {
 		if f.Diagnostics[i].Severity == SeverityError {
-			f.Diagnostics[i].Message += "; the last valid version of the file stays in effect"
+			f.Diagnostics[i].KeptLastValid = true
 		}
 	}
 }

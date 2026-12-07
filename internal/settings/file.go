@@ -52,6 +52,11 @@ type Diagnostic struct {
 	DocLink      string `json:"doc_link,omitempty"`
 	Expected     string `json:"expected,omitempty"`
 	InvalidValue any    `json:"invalid_value,omitempty"`
+	// KeptLastValid: the file changed while the daemon ran and the new
+	// version is skipped; the last valid version stays in effect until
+	// the file is fixed (sxh's daemon outlives one edit; a Claude Code
+	// process reads the file again at its next start).
+	KeptLastValid bool `json:"kept_last_valid,omitempty"`
 }
 
 func (d Diagnostic) String() string {
@@ -465,6 +470,9 @@ func sourceRestriction(k *Key, scope, as Scope, v any) string {
 	}
 	if key == "remoteMessageReceipts" && scope == ScopeFlag && v != "off" {
 		return `"remoteMessageReceipts" is read from managed and user settings; session settings count only with "off" (ignored here).`
+	}
+	if key == KeyDefaultProf && scope == ScopeProfile {
+		return `"defaultProfile" is read from the user and managed settings only; a profile cannot name one (ignored here).`
 	}
 	if k.Sources == 0 {
 		return ""

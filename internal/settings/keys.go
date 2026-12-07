@@ -406,6 +406,13 @@ func compile() {
 			if k.Origin == "" {
 				k.Origin = "sxh"
 			}
+			if k.Description == "" {
+				// Claude Code describes some members only through their
+				// parent.
+				if i := strings.LastIndexByte(k.Name, '.'); i > 0 {
+					k.Description = "Member of `" + k.Name[:i] + "`."
+				}
+			}
 			applyStatus(k)
 		}
 

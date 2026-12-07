@@ -258,7 +258,9 @@ func TestL3SettingsGet(t *testing.T) {
 	if e := got.Entry("statusLine"); e == nil || e.Status != "stored" || e.Note == "" || e.Set {
 		t.Fatalf("statusLine: %+v", e)
 	}
-	if len(got.Diagnostics) != 1 || got.Diagnostics[0].Key != "bogus" || got.Diagnostics[0].Severity != "warning" || got.Diagnostics[0].Line != 1 {
+	// Unknown keys ("bogus") are tolerated without a word, as in Claude
+	// Code.
+	if len(got.Diagnostics) != 0 {
 		t.Fatalf("diagnostics: %+v", got.Diagnostics)
 	}
 	if got.ToolAliases["Bash"][0] != "execute_shell" {

@@ -323,7 +323,9 @@ func (st *Store) SaveProfile(name string, where Scope, workspace string, content
 	}
 	f := CheckProfile(name, where, content)
 	for _, d := range f.Diagnostics {
-		if d.Severity == SeverityError {
+		// A dropped permission rule is a warning when a file loads; a
+		// save that would write one is refused.
+		if d.Severity == SeverityError || d.Kind == KindValidation {
 			return "", false, invalidf("%s", strings.TrimPrefix(d.String(), "profile "+name+":"))
 		}
 		if d.Key == KeyDefaultMode || d.Key == KeyDefaultProf {

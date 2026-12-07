@@ -116,11 +116,8 @@ func resolveAddr(addr string) (*Key, []string, *node, error) {
 		case kindObject:
 			pn, ok := cur.props[segs[i]]
 			if !ok {
-				if cur.passthrough && cur != root && i == len(segs)-1 {
-					path, pattern = append(path, segs[i]), append(pattern, segs[i])
-					cur, i = anyv(), i+1
-					continue
-				}
+				// Members the schema does not name are kept in a file
+				// but never written.
 				return unknown()
 			}
 			path, pattern = append(path, segs[i]), append(pattern, segs[i])
