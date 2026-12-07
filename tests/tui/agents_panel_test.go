@@ -36,7 +36,8 @@ func TestAgentPanelStaysInChildView(t *testing.T) {
 	s = term.WaitFor(func(s harness.Screen) bool {
 		rows := panelRows(s)
 		return len(rows) == 3 && strings.Contains(rows[0], "◯ main") && strings.Contains(rows[1], "◯ general-purpose") &&
-			strings.HasPrefix(rows[2], "❯ ● general-purpose") && s.Contains("↑/↓ to select · ctrl+x ctrl+k to stop all agents")
+			strings.HasPrefix(rows[2], "❯ ● general-purpose") && hasLine(s, "  ↑/↓ to select") &&
+			!s.Contains("stop all agents") // Claude Code: the stop-all hint needs 90 columns
 	})
 	term.Checkpoint("agent-panel-child")
 
@@ -71,6 +72,16 @@ func panelRows(s harness.Screen) []string {
 		}
 	}
 	return out
+}
+
+// hasLine reports a screen line that reads want, trailing blanks aside.
+func hasLine(s harness.Screen, want string) bool {
+	for _, l := range strings.Split(s.String(), "\n") {
+		if strings.TrimRight(l, " ") == want {
+			return true
+		}
+	}
+	return false
 }
 
 // panelSel is the index of the selected panel row (-1: none).
