@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 247 | 32 | 2 | 19 | 1 | 301 |
-| P2 | 104 | 25 | 7 | 12 | 3 | 151 |
+| P1 | 261 | 32 | 2 | 5 | 1 | 301 |
+| P2 | 107 | 25 | 7 | 9 | 3 | 151 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 447 | 77 | 26 | 45 | 25 | 620 |
+| all | 464 | 77 | 26 | 28 | 25 | 620 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -709,23 +709,23 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-23 | P1 | daemon | A provider's endpoint listing is cached: served from memory for `discoveryTtl` (default 10 minutes) and refre… | done | internal/providers/discovery.go (CachePath, loadCache, saveCache, Refresh, Status); internal/providers/catalog.go (Refresh, Discovery); internal/usage/catalog.go (ModelCachePath), routes.go (modelList, discoveryDTO); pkg/client/models.go (ModelListWith); docs/protocol/models.md | internal/providers: TestDiscoveryDiskCacheAndRefresh; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs, TestCapabilitiesAdvertised |  |
 | CONF-24 | P1 | daemon | `allowedModels` of a provider (ids and patterns with `*` and `?`, `*` crossing `/`) restricts its configured … | done | internal/config/providersettings.go (MatchModelPatterns, ModelAllowed), providers.go (validation); internal/providers/catalog.go (ProviderSpec.Allowed); internal/usage/catalog.go | internal/providers: TestResolveRef; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs |  |
 | CONF-25 | P1 | daemon | A provider authenticates by the name of an environment variable (`apiKeyEnv`), by header variables (`headerEn… | done | internal/config/keyhelper.go (HelperKey), providers.go; internal/providers/keyfunc.go (KeyFunc, SendWithKey); internal/providers/openai, anthropic (Options.Key); internal/application/netenv.go (providerKey), daemon.go; internal/usage/catalog.go (discovery with the helper's key), routes.go (authSource) | internal/config: TestHelperKey; internal/providers: TestSendWithKeyRetriesOnceAfter401; internal/usage: TestAPIKeyHelperSuppliesTheKey |  |
-| CONF-40 | P1 | client | `sxh` takes every top-level option of Claude Code 2.1.337 under its name (visible, hidden and aliases), with … | planned |  |  |  |
-| CONF-41 | P1 | client | The help page of each Claude Code command is Claude Code's (layout, usage term, options, wording) with sxh's … | planned |  |  |  |
-| CONF-42 | P1 | client | `--settings <file-or-json>` is inline JSON only when the trimmed value starts with `{` and ends with `}` (mal… | planned |  |  |  |
-| CONF-43 | P1 | client | The command line is read as commander reads Claude Code's: the first operand selects a command even after opt… | planned |  |  |  |
-| CONF-44 | P1 | client | Every Claude Code 2.1.337 command exists under its name and aliases; sxh's own commands are marked "(sxh only… | planned |  |  |  |
-| CONF-45 | P1 | client | A command or option of a service sxh does not have keeps Claude Code's name and options and answers with one … | planned |  |  |  |
-| CONF-46 | P2 | client | `sxh purge [path] [--all] [--dry-run] [-i] [-y]` deletes a project's data from this computer as Claude Code's… | planned |  |  |  |
-| CONF-47 | P2 | client | `sxh install [target] [--force]` and `sxh update\|upgrade` install the release for this machine, checksum-veri… | planned |  |  |  |
-| CONF-48 | P1 | client | `--mcp-config <configs...>` (files or JSON strings, merged) and `--strict-mcp-config` with Claude Code's erro… | planned |  |  |  |
-| CONF-49 | P1 | client | The launch options are validated as Claude Code's, with its messages and status 1 (formats, session id, tmux,… | planned |  |  |  |
-| CONF-50 | P1 | client | `sxh config` is gone as `claude config` is: it and Claude Code's other removed words, as a prompt whose outpu… | planned |  |  |  |
-| CONF-51 | P1 | both | `--bg` starts a background session and prints Claude Code's lines; `sxh agents --json`, `attach`, `logs`, `st… | planned |  |  |  |
-| CONF-52 | P1 | client | `-p` honours `--max-turns`, `--max-budget-usd`, `--no-session-persistence`, `--permission-prompts`, stream-js… | planned |  |  |  |
-| CONF-53 | P1 | both | `--system-prompt[-file]` replaces the base instructions and `--append-system-prompt[-file]` adds text at the … | planned |  |  |  |
-| CONF-54 | P1 | both | `--tools` restricts the built-in tools offered (`none`, `default`, names in Claude Code's or sxh's spelling);… | planned |  |  |  |
-| CONF-55 | P1 | both | `sxh doctor` reports the installation, the daemon and its settings, providers and Claude Code's "Invalid sett… | planned |  |  |  |
-| CONF-56 | P2 | client | `--tmux` (and `--tmux=classic`) with `--worktree` opens the session in a tmux session, or a new window inside… | planned |  |  |  |
+| CONF-40 | P1 | client | `sxh` takes every top-level option of Claude Code 2.1.337 under its name (visible, hidden and aliases), with … | done | cmd/sxh/flags.go (rootOptions), root.go (rootCommand) | cmd/sxh: TestHelpListsCommandsAndFlags, TestLaunchValidationErrors |  |
+| CONF-41 | P1 | client | The help page of each Claude Code command is Claude Code's (layout, usage term, options, wording) with sxh's … | done | internal/cli/cmdline (commander layout); cmd/sxh/testdata/help | cmd/sxh: TestCommandHelpMatchesClaudeCode |  |
+| CONF-42 | P1 | client | `--settings <file-or-json>` is inline JSON only when the trimmed value starts with `{` and ends with `}` (mal… | done | cmd/sxh/launchflags.go, profile.go (--settings, --setting-sources) | cmd/sxh: TestSettingsFlagValues, TestSettingsFlagsParseAndEnv, TestApplySettingsFlags, TestLaunchValidationErrors |  |
+| CONF-43 | P1 | client | The command line is read as commander reads Claude Code's: the first operand selects a command even after opt… | done | internal/cli/cmdline/cmdline.go (`--` routing, WithParent); cmd/sxh/root.go (dispatch, daemonEnv) | internal/cli/cmdline: TestDoubleDashSelectsCommandAndWithParent; cmd/sxh: TestDispatchRouting, TestLeadingDaemonFlagsBeforeASubcommand |  |
+| CONF-44 | P1 | client | Every Claude Code 2.1.337 command exists under its name and aliases; sxh's own commands are marked "(sxh only… | done | internal/cli/tree.go (Tree, ownSummaries), cccmds.go; cmd/sxh/root.go (agents, attach) | internal/cli: TestTreeHasClaudeCodeCommands |  |
+| CONF-45 | P1 | client | A command or option of a service sxh does not have keeps Claude Code's name and options and answers with one … | done | cmd/sxh/flags.go (noService), launchflags.go (notYet); internal/cli/cccmds.go (gateway, import, setup-token, ultrareview, accept-program), doctor.go (auth login/logout); docs/cli.md lists each with its reason | internal/cli: TestUnavailableCommands, TestAcceptProgram |  |
+| CONF-46 | P2 | client | `sxh purge [path] [--all] [--dry-run] [-i] [-y]` deletes a project's data from this computer as Claude Code's… | done | internal/cli/purge.go | internal/cli: TestPurgeProject |  |
+| CONF-47 | P2 | client | `sxh install [target] [--force]` and `sxh update\|upgrade` install the release for this machine, checksum-veri… | done | internal/cli/install.go | internal/cli: TestInstallAndUpdate |  |
+| CONF-48 | P1 | client | `--mcp-config <configs...>` (files or JSON strings, merged) and `--strict-mcp-config` with Claude Code's erro… | done | cmd/sxh/launchflags.go (mergeMCPConfigs, sessionConfig) | cmd/sxh: TestMCPConfigFlags |  |
+| CONF-49 | P1 | client | The launch options are validated as Claude Code's, with its messages and status 1 (formats, session id, tmux,… | done | cmd/sxh/launchflags.go (read), background.go (bgPrintConflict) | cmd/sxh: TestLaunchValidationErrors |  |
+| CONF-50 | P1 | client | `sxh config` is gone as `claude config` is: it and Claude Code's other removed words, as a prompt whose outpu… | done | cmd/sxh/root.go (removedWords, removedWord); internal/cli/main.go (config removed) | cmd/sxh: TestRemovedWords; internal/cli: TestTreeHasClaudeCodeCommands; tests/tui: TestContinueAfterExit |  |
+| CONF-51 | P1 | both | `--bg` starts a background session and prints Claude Code's lines; `sxh agents --json`, `attach`, `logs`, `st… | done | cmd/sxh/background.go; internal/cli/bg.go (agents --json, logs, stop, rm, respawn, ResolveSession) | cmd/sxh: TestBackgroundedText; internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions |  |
+| CONF-52 | P1 | client | `-p` honours `--max-turns`, `--max-budget-usd`, `--no-session-persistence`, `--permission-prompts`, stream-js… | done | cmd/sxh/headless.go (limitHit, runStream, denyPrompts, noPersist), headless_output.go | cmd/sxh: TestPrintLimits, TestStreamJSONUserText |  |
+| CONF-53 | P1 | both | `--system-prompt[-file]` replaces the base instructions and `--append-system-prompt[-file]` adds text at the … | done | internal/application/configure.go (system_prompt_replace, append_system_prompt, feature system_prompt_flags); internal/runtime/agent (systemPrompt) | internal/server: TestLaunchFlagSessionConfig |  |
+| CONF-54 | P1 | both | `--tools` restricts the built-in tools offered (`none`, `default`, names in Claude Code's or sxh's spelling);… | done | internal/application/configure.go, agents.go (tools, disallowed_tools, feature session_tools) | internal/server: TestLaunchFlagSessionConfig |  |
+| CONF-55 | P1 | both | `sxh doctor` reports the installation, the daemon and its settings, providers and Claude Code's "Invalid sett… | done | internal/cli/doctor.go; cmd/sxh-daemon/doctor.go (doctor-settings) | internal/cli: TestDoctorListsInvalidSettings |  |
+| CONF-56 | P2 | client | `--tmux` (and `--tmux=classic`) with `--worktree` opens the session in a tmux session, or a new window inside… | done | cmd/sxh/tmux.go | cmd/sxh: TestBackgroundedText (tmuxArgs), TestLaunchValidationErrors |  |
 
 ## STANCE
 
