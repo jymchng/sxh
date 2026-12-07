@@ -387,10 +387,15 @@ not fire (`s2-due-during-tool.txt`); Esc shows the interrupted row and
 `s4-after.txt`); a wake-up on the idle session runs under
 `∷ Agent resuming /loop wakeup (…)` (`s5-wakeup-done.txt`, detailed:
 `s6-wakeup-detailed.txt`); the repeat guard, Esc and Ctrl+C on the idle
-session (`s7`, `s8`, `s9`); a goal's check-in interrupted with Esc, the
-next check-ins at their times, also after an interrupted user turn
-(`g2-esc-during-checkin.txt`, `g3-second-checkin.txt`,
-`g4-esc-user-tool.txt`, `g5-third-checkin.txt`).
+session (`s7-repeat-kept.txt`, `s8-esc-idle.txt`, `s9-ctrlc-idle.txt`);
+a goal's first check-in interrupted with Esc and the second at its time,
+two minutes later (`g2-esc-during-checkin.txt`, `g3-second-checkin.txt`);
+then a user turn interrupted during a shell call, after which the
+background command's exit notice started the next turn and the goal was
+achieved (`g4-esc-user-tool.txt`, `g5-goal-achieved.txt`; the command
+ended before the third check-in was due, so the check-in after an
+interrupted user turn is covered by
+`TestGoalCheckinsSurviveAnInterrupt` only).
 
 Naming and tool shape, as before this study: sxh's rows say `Agent` and
 `the agent` where Claude Code says `Claude`; `schedule_wakeup` keeps its
