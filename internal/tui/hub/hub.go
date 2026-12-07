@@ -35,9 +35,10 @@ const spinStep = 120 * time.Millisecond
 // freshFor is how long after its last activity a running row animates.
 const freshFor = 5 * time.Second
 
-// shellFreshFor is that time for a running shell job: the hub's poll
-// period while a job runs (PollEvery) and one second of margin.
-const shellFreshFor = 3 * time.Second
+// shellFreshFor is how long a running shell job's row animates after the
+// hub saw its output change: one poll period (PollEvery) and a margin, so
+// a job that prints in every period never stops spinning.
+const shellFreshFor = PollEvery + 800*time.Millisecond
 
 // maxAnimating bounds the rows that spin at once (HUB-15).
 const maxAnimating = 12
@@ -608,6 +609,20 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 			continue
 		}
 		delete(h.starting, e.SessionID)
+		if shellRunning(&e) {
+			// When the hub saw the job's output change (spinning): a
+			// job seen for the first time counts from its own times.
+			e.shellSeen = e.Shell.OutputAt
+			if e.shellSeen.IsZero() {
+				e.shellSeen = e.Shell.StartedAt
+			}
+			if old := h.entries[e.SessionID]; old != nil && shellRunning(old) && old.Shell.ShellID == e.Shell.ShellID {
+				e.shellSeen = at
+				if old.Shell.OutputAt.Equal(e.Shell.OutputAt) && old.Shell.LastLine == e.Shell.LastLine {
+					e.shellSeen = old.shellSeen
+				}
+			}
+		}
 		next[e.SessionID] = &e
 	}
 	for id, t := range h.starting {
@@ -1066,11 +1081,10 @@ func spinning(e *Entry, now time.Time) bool {
 	if shellRunning(e) {
 		// Claude Code samples a job's output every 2 s and turns the
 		// spinner for the period in which the output changed: a job that
-		// prints keeps spinning, a silent one holds a steady ✻.
-		at := e.Shell.OutputAt
-		if at.IsZero() {
-			at = e.Shell.StartedAt
-		}
+		// prints keeps spinning, a silent one holds a steady ✻. The hub
+		// polls a running job at that period (PollEvery) and counts from
+		// when it saw the change.
+		at := e.shellSeen
 		if at.IsZero() {
 			at = e.LastActivityAt
 		}

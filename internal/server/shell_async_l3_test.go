@@ -88,6 +88,7 @@ func TestShellAsyncJobOutcomes(t *testing.T) {
 		{"true", "idle", "done", "(no output)", 0},
 		{"printf '\\033[31mred\\033[0m\\ttab\\n'", "idle", "done", "red tab", 0},
 		{"echo out; echo err >&2", "idle", "done", "err", 0},
+		{"kill -9 $$", "failed", "failed", "SIGKILL (137)", 137},
 	} {
 		sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
 		if res, err := c.SessionShell(ctx, sid, tc.cmd, client.ShellOptions{Async: true}); err != nil || !res.Async {

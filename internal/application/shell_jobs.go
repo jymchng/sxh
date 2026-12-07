@@ -186,7 +186,7 @@ func (m *workspaceModule) jobEnd(ctx context.Context, sessionID, shellID, state 
 		m.mu.Unlock()
 		return
 	}
-	j.State, j.ExitCode, j.Signal, j.EndedAt = state, exitCode, signal, now
+	j.State, j.ExitCode, j.Signal, j.EndedAt = state, exitCode, signalName(signal), now
 	if line != "" {
 		j.LastLine = line
 	} else {
@@ -273,34 +273,14 @@ func (m *workspaceModule) cancelShells(sessionID string) {
 	}
 }
 
-// signalText names a signal as Claude Code's shell jobs do: "SIGKILL
-// (137)", the name and the exit status a shell reports for it.
-func signalText(name string, code int) string {
+// signalName names a signal as Claude Code's shell jobs do ("SIGKILL");
+// the overview adds the exit status a shell reports for it.
+func signalName(name string) string {
 	n := strings.ToUpper(strings.TrimSpace(name))
-	if n == "" {
-		return ""
+	if n == "" || strings.HasPrefix(n, "SIG") {
+		return n
 	}
-	if !strings.HasPrefix(n, "SIG") {
-		n = "SIG" + n
-	}
-	if code > 0 {
-		return n + " (" + itoaJob(code) + ")"
-	}
-	return n
-}
-
-func itoaJob(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
+	return "SIG" + n
 }
 
 // runningShell is the id of the session's running command started with

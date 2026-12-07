@@ -96,6 +96,10 @@ type Entry struct {
 	UpdatedAt            time.Time         `json:"updated_at"`
 	ForkedFrom           string            `json:"forked_from_turn_id,omitempty"`
 	Metadata             map[string]string `json:"metadata,omitempty"`
+	// shellSeen is when the hub last saw the running shell job's output
+	// change (set by SetOverview; drives the spinner).
+	shellSeen time.Time
+
 	// AttachedClients counts the clients attached to the session now
 	// (the ` ● n` badge, HUB-05).
 	AttachedClients int `json:"attached_clients,omitempty"`

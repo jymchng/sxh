@@ -85,6 +85,50 @@ func TestHubShellJobRows(t *testing.T) {
 	}
 }
 
+// HUB-25: the spinner of a job row turns for the poll period in which the
+// hub saw the job's output change (Claude Code samples a job every 2 s):
+// a job that prints in every period never stops, a silent one holds ✻.
+func TestHubShellJobSpinsWhileOutputChanges(t *testing.T) {
+	h := New(Options{Motion: anim.MotionFull, Live: true})
+	job := func(line string, out time.Time) []Entry {
+		return []Entry{{SessionID: "j", Name: "! loop", Status: StatusRunning, CreatedAt: t0,
+			Shell: &Shell{ShellID: "shl", State: ShellRunning, LastLine: line, StartedAt: t0, OutputAt: out}}}
+	}
+	spins := func(at time.Time) bool { return spinning(h.Entry("j"), at) }
+	// Just started, nothing printed: `starting…` time, the row spins.
+	h.SetOverview(job("", time.Time{}), "", t0.Add(500*time.Millisecond), false)
+	if !spins(t0.Add(time.Second)) {
+		t.Fatal("a job that just started does not spin")
+	}
+	// Still silent two polls later: steady.
+	h.SetOverview(job("", time.Time{}), "", t0.Add(2500*time.Millisecond), false)
+	h.SetOverview(job("", time.Time{}), "", t0.Add(4500*time.Millisecond), false)
+	if spins(t0.Add(4500 * time.Millisecond)) {
+		t.Fatal("a silent job spins")
+	}
+	// Output seen at a poll: spinning through the whole next period,
+	// whatever the age of the line itself.
+	at := t0.Add(6500 * time.Millisecond)
+	h.SetOverview(job("tick 1", at.Add(-1900*time.Millisecond)), "", at, false)
+	for _, d := range []time.Duration{0, time.Second, PollEvery, PollEvery + 500*time.Millisecond} {
+		if !spins(at.Add(d)) {
+			t.Fatalf("a job whose output changed does not spin %v after the poll", d)
+		}
+	}
+	// The same line at the next polls: the spinner stops.
+	h.SetOverview(job("tick 1", at.Add(-1900*time.Millisecond)), "", at.Add(PollEvery), false)
+	h.SetOverview(job("tick 1", at.Add(-1900*time.Millisecond)), "", at.Add(2*PollEvery), false)
+	if spins(at.Add(2 * PollEvery)) {
+		t.Fatal("a job that stopped printing still spins")
+	}
+	// A hub opened onto a job that has been silent for long: steady.
+	g := New(Options{Motion: anim.MotionFull})
+	g.SetOverview(job("old line", t0.Add(-time.Hour)), "", t0, false)
+	if spinning(g.Entry("j"), t0) {
+		t.Fatal("a long-silent job spins when first seen")
+	}
+}
+
 // HUB-25: Ctrl+X on a running shell job stops the job (not a turn), and
 // arms the row like any working row.
 func TestHubStopShellJob(t *testing.T) {
