@@ -215,11 +215,11 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 		t.Fatalf("tool result %q", got)
 	}
 	h.eventually("b woken", func() bool { return len(h.d.Fake().RequestsFor("b-woken")) == 1 })
-	wr := h.d.Fake().RequestsFor("b-woken")[0]
-	n := len(wr.Messages)
-	if !strings.HasPrefix(wr.Messages[n-2].Text(), "[sxh automated notice, not from the user]") ||
-		!strings.Contains(wr.Messages[n-1].Text(), `relation="other"`) {
-		t.Fatalf("woken request tail %q / %q", wr.Messages[n-2].Text(), wr.Messages[n-1].Text())
+	wr := conversationOf(h.d.Fake().RequestsFor("b-woken")[0])
+	n := len(wr)
+	if !strings.HasPrefix(wr[n-2].Text(), "[sxh automated notice, not from the user]") ||
+		!strings.Contains(wr[n-1].Text(), `relation="other"`) {
+		t.Fatalf("woken request tail %q / %q", wr[n-2].Text(), wr[n-1].Text())
 	}
 	tb := h.lastTurn(b)
 	h.waitTurn(b, tb, "COMPLETED")

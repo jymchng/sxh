@@ -246,7 +246,7 @@ included).
 
 | Type | Kind | Payload |
 |---|---|---|
-| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` plus `priced`, `cost_micro_usd` (priced calls only) and `session_totals` (`UsageTotals` of the session including this call; children excluded) |
+| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`) plus `priced`, `cost_micro_usd` (priced calls only) and `session_totals` (`UsageTotals` of the session including this call; children excluded) |
 | `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.
@@ -286,7 +286,7 @@ included).
 | `models[]` | `{id, display?, context_window?, max_output?, supports_effort?, supports_thinking?, thinking_mode?, pricing?, aliases?}`. Ids and aliases are unique per provider. |
 | `models[].supports_effort`, `supports_thinking` | unset: derived from the id (Claude 3.7+ and OpenAI o-series/gpt-5+ take effort) |
 | `models[].thinking_mode` | Anthropic only: `adaptive` (`thinking:{type:"adaptive"}` plus `output_config.effort`; current models) or `budget` (`thinking:{type:"enabled", budget_tokens}`; Claude 3.7 to the 4.5 generation). Unset: derived from the id. |
-| `models[].pricing` | `{input_per_mtok, output_per_mtok, cache_read_per_mtok?, cache_write_per_mtok?, multiplier?}` in USD per million tokens. Unset cache prices are charged at the input price. `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
+| `models[].pricing` | `{input_per_mtok, output_per_mtok, cache_read_per_mtok?, cache_write_per_mtok?, cache_write_1h_per_mtok?, multiplier?}` in USD per million tokens. On an `anthropic` provider unset cache prices are the Anthropic API's factors of the input price, as Claude Code prices them: a cache read 0.1, a five-minute cache write 1.25, a one-hour cache write 2 times the input price. On other providers unset cache prices are charged at the input price (a one-hour write at the five-minute write price). `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
 | `fallback_model` | a model id or alias of this provider, or `"<provider>/<model>"`; must differ from the default model |
 | `discover_models` | list further models from `GET <base_url>/models` (openai) or `GET <base_url>/v1/models` (anthropic); cached for 10 minutes, a failed fetch is retried after a minute, each fetch bounded by `discovery_timeout` (default 3s). `max_input_tokens`/`context_length` and `max_output_tokens`/`max_tokens` fill `context_window` and `max_output`. |
 | `effort_map` | rewrites levels before they reach the adapter, e.g. `{"xhigh": "high"}` for an endpoint that rejects `xhigh`; a level mapped to `""` sends no effort |

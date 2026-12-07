@@ -38,6 +38,16 @@ func (s *Services) hooks() *agent.Hooks {
 // modelSettings resolves the provider, model, system prompt and effort a
 // session's next model call uses.
 func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, error) {
+	ms, err := s.modelSettingsNoCache(sess)
+	if err != nil {
+		return ms, err
+	}
+	ms.Cache = s.PromptCache(context.Background(), sess, ms.Model)
+	return ms, nil
+}
+
+// modelSettingsNoCache is modelSettings without the prompt cache use.
+func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSettings, error) {
 	provName := sess.Config[ConfigProvider]
 	if provName == "" {
 		provName = s.provReg.DefaultName()

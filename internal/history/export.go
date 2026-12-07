@@ -62,9 +62,10 @@ type exportContent struct {
 // hiddenInExport reports whether an item is left out of the Markdown and
 // text exports: the expanded prompt of a custom command or skill, of
 // which the conversation shows the command line only ("/my-skill args",
-// the turn's user_message).
+// the turn's user_message); and what the daemon tells the model about
+// the session (api_system).
 func hiddenInExport(it conversation.Item, c exportContent) bool {
-	return it.Type == conversation.Context && c.Source == "command"
+	return it.Type == conversation.Context && c.Source == "command" || it.Type == conversation.APISystem
 }
 
 // itemLocalCommand is a local command record (application

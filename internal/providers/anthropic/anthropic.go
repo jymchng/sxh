@@ -96,6 +96,10 @@ type block struct {
 	// image and document blocks
 	Source *mediaSource `json:"source,omitempty"`
 
+	// CacheControl is the prompt cache breakpoint ending with this block
+	// (cache.go).
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+
 	// raw, when set, is sent verbatim instead of the fields above
 	// (replayed thinking blocks).
 	raw json.RawMessage
@@ -153,6 +157,39 @@ type anthropicMessage struct {
 	Content []block `json:"content"`
 }
 
+// MarshalJSON writes a user or mid-conversation system message that is
+// one text without a breakpoint with string content, as Claude Code
+// sends a prompt (captures c8/req-008, c9); every other message has an
+// array of blocks.
+func (m anthropicMessage) MarshalJSON() ([]byte, error) {
+	if (m.Role == "system" || m.Role == "user") && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
+		return json.Marshal(struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		}{m.Role, m.Content[0].Text})
+	}
+	type plain anthropicMessage
+	return json.Marshal(plain(m))
+}
+
+// UnmarshalJSON reads both forms MarshalJSON writes.
+func (m *anthropicMessage) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Role    string          `json:"role"`
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	m.Role, m.Content = raw.Role, nil
+	var text string
+	if json.Unmarshal(raw.Content, &text) == nil {
+		m.Content = []block{{Type: "text", Text: text}}
+		return nil
+	}
+	return json.Unmarshal(raw.Content, &m.Content)
+}
+
 type thinkingParam struct {
 	Type         string `json:"type"` // adaptive|enabled
 	BudgetTokens int    `json:"budget_tokens,omitempty"`
@@ -169,16 +206,18 @@ type anthropicTool struct {
 	InputSchema json.RawMessage `json:"input_schema"`
 }
 
+// anthropicRequest is the request body, its keys in Claude Code's order
+// (model, messages, system, tools, ..., stream).
 type anthropicRequest struct {
 	Model        string             `json:"model"`
-	System       string             `json:"system,omitempty"`
 	Messages     []anthropicMessage `json:"messages"`
+	System       []systemBlock      `json:"system,omitempty"`
 	Tools        []anthropicTool    `json:"tools,omitempty"`
 	MaxTokens    int                `json:"max_tokens"`
 	Temperature  float64            `json:"temperature,omitempty"`
-	Stream       bool               `json:"stream"`
 	Thinking     *thinkingParam     `json:"thinking,omitempty"`
 	OutputConfig *outputConfig      `json:"output_config,omitempty"`
+	Stream       bool               `json:"stream"`
 }
 
 // CreateResponse implements providers.Provider.
@@ -192,12 +231,30 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		maxTokens = 4096
 	}
 	body := anthropicRequest{
-		Model: model, System: req.System, MaxTokens: maxTokens,
+		Model: model, MaxTokens: maxTokens,
 		Temperature: req.Temperature, Stream: true,
 	}
+	hopts, envCfg, err := a.http.ForContext(ctx)
+	if err != nil {
+		return nil, providers.Classify(a.name, 0, err)
+	}
+	baseURL, apiKey, header := a.baseURL, a.apiKey, a.header
+	if envCfg != nil {
+		if envCfg.BaseURL != "" {
+			baseURL = strings.TrimSuffix(envCfg.BaseURL, "/")
+		}
+		apiKey, header = envCfg.APIKey, envCfg.Header
+	}
+	lookup := netx.LookupFor(ctx)
+	scope := globalScope(baseURL, lookup)
+	msgs := req.Messages
+	if !providers.AcceptsMidConversationSystem(model, lookup) {
+		msgs = providers.SystemAsReminders(msgs)
+	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0)
-	toolNames := providers.ToolNames(req.Messages)
-	for _, m := range req.Messages {
+	var marked [][2]int // the caller's own cache breakpoints (cache.go)
+	toolNames := providers.ToolNames(msgs)
+	for _, m := range msgs {
 		am := anthropicMessage{Role: string(m.Role)}
 		if budgetMode && m.Role == providers.RoleAssistant {
 			// Budgeted thinking requires the thinking blocks of a
@@ -209,11 +266,20 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 		}
 		if am.Role == "system" {
-			continue // system handled at request level
+			// A mid-conversation system message (Claude Code's
+			// api_system): its text in one block.
+			if text := m.Text(); strings.TrimSpace(text) != "" {
+				am.Content = []block{{Type: "text", Text: text}}
+				body.Messages = append(body.Messages, am)
+			}
+			continue
 		}
 		for _, b := range m.Blocks {
 			switch tb := b.(type) {
 			case providers.TextBlock:
+				if tb.CacheBreakpoint {
+					marked = append(marked, [2]int{len(body.Messages), len(am.Content)})
+				}
 				am.Content = append(am.Content, block{Type: "text", Text: tb.Text})
 			case providers.ToolUseBlock:
 				input := tb.Input
@@ -246,21 +312,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 
 	a.applyEffort(&body, req, budgetMode)
+	applyPromptCache(&body, req, marked, scope)
 
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
-	}
-	hopts, envCfg, err := a.http.ForContext(ctx)
-	if err != nil {
-		return nil, providers.Classify(a.name, 0, err)
-	}
-	baseURL, apiKey, header := a.baseURL, a.apiKey, a.header
-	if envCfg != nil {
-		if envCfg.BaseURL != "" {
-			baseURL = strings.TrimSuffix(envCfg.BaseURL, "/")
-		}
-		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
 	if err != nil {
@@ -272,6 +328,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		httpReq.Header.Set("x-api-key", apiKey)
 	}
 	providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
+	cacheBetas(httpReq.Header, req.Cache, scope)
 	resp, err := hopts.Send(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
@@ -446,6 +503,11 @@ type wireUsage struct {
 	OutputTokens             int64 `json:"output_tokens"`
 	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	// CacheCreation splits the cache writes by lifetime.
+	CacheCreation *struct {
+		Ephemeral5m int64 `json:"ephemeral_5m_input_tokens"`
+		Ephemeral1h int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 }
 
 // merge applies non-zero figures of a cumulative usage report. Anthropic
@@ -467,6 +529,15 @@ func (s *streamState) merge(u *wireUsage) {
 	}
 	if u.CacheCreationInputTokens > 0 {
 		s.usage.CacheWriteTokens = u.CacheCreationInputTokens
+	}
+	if c := u.CacheCreation; c != nil {
+		if c.Ephemeral1h > 0 {
+			s.usage.CacheWrite1hTokens = c.Ephemeral1h
+		}
+		// A gateway may report the split without the total.
+		if sum := c.Ephemeral5m + c.Ephemeral1h; sum > s.usage.CacheWriteTokens {
+			s.usage.CacheWriteTokens = sum
+		}
 	}
 }
 

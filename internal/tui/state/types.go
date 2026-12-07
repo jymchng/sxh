@@ -40,7 +40,10 @@ const (
 	ItemToolCall   = "tool_call"
 	ItemToolResult = "tool_result"
 	ItemSystem     = "system"
-	ItemReasoning  = "reasoning"
+	// ItemAPISystem is model context the daemon announces (environment,
+	// model, deferred tools, skills, date); clients do not show it.
+	ItemAPISystem = "api_system"
+	ItemReasoning = "reasoning"
 )
 
 // Approval states.

@@ -3361,5 +3361,77 @@
     "impl": "internal/homestore/mirror.go (ensureStatic, appendTimeline, writeScheduledTasks, writeStatsCache, writeSessionMeta, writeTeam, linkImages, writeMCPNeedsAuth), sidefiles.go (writeJobState), cleanup.go (sweepFiles); internal/server/sessionsock.go (writeRegistry); internal/extensions/module/mcp.go (MCPAuthStates); docs/protocol/storage.md",
     "tests": "internal/homestore: TestClaudeCodeShapedFiles, TestSubagentTranscriptAndMeta, TestMergeNeedsAuth; internal/server: TestSessionSocketOpensWithFilesAndCapability",
     "notes": "ide/, cache/model-catalog/ and usage-data/facets/ stay empty: sxh has no editor extension, no published catalog and no /insights."
+  },
+  "CACHE-01": {
+    "impl": "internal/providers/anthropic/cache.go (systemBlocks, applyPromptCache), anthropic.go (field order); internal/providers/cache.go (IdentityBlocks); internal/runtime/agent (Hooks.Identity, systemPrompt identity first)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Claude Code's billing-header block is not sent.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/main_turn, TestPromptCacheStaleSystemBlocks; internal/providers: TestIdentityBlocks; internal/history: TestL3PromptCacheConversation"
+  },
+  "CACHE-02": {
+    "impl": "internal/providers/anthropic/cache.go (cacheMarkers, stampable, stampMessages)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. sxh sends no mid-conversation role:system messages (environment is in the system prompt), so the last breakpoint is on the last user message.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/tool_loop, turn_N+1, assistant_with_thinking; TestPromptCacheUnstampableAssistant"
+  },
+  "CACHE-03": {
+    "impl": "internal/history/sidequery.go; internal/history/summarize.go (BuildForkSummaryRequest, ForkSummaryMarker); compact.go (fork when the range opens the conversation); providers.PromptCache.SkipWrite",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. A partial compaction keeps the transcript summary without breakpoints (Claude Code's summary helper default).",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/compaction, side_question; internal/history: L3 compaction and side query tests"
+  },
+  "CACHE-04": {
+    "impl": "Request.Cache zero value in every helper (session titles, agents namer, goals, web)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/title_helper"
+  },
+  "CACHE-05": {
+    "impl": "internal/permissions/automode/prompt.go (CacheBlocks); internal/application/automode.go; providers.SendsCacheBreakpoints",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Other providers get one joined block.",
+    "status": "done",
+    "tests": "internal/permissions/automode: TestCacheBlocks; internal/providers/anthropic: TestPromptCacheGoldens/auto_mode_classifier"
+  },
+  "CACHE-06": {
+    "impl": "internal/providers/cache.go (CacheEnv.Resolve, ttl); internal/application/promptcache.go; internal/settings/keys.go (promptCacheTtl, subagentPromptCacheTtl); internal/agents/definition.go (experimental.cacheTtl); anthropic cacheBetas",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Subscriber one-hour default does not apply (no claude.ai login).",
+    "status": "done",
+    "tests": "internal/providers: TestCacheEnvResolve, TestPromptCacheTTLs; internal/providers/anthropic: TestPromptCacheGoldens/one_hour, messages_five_minutes; internal/history: TestL3PromptCacheSettings; internal/agents: TestParseDefinitionCacheTTL, TestSubagentPromptCache"
+  },
+  "CACHE-07": {
+    "impl": "internal/providers/cache.go (disabledFor, sameModel, NoBetas); internal/envx/envx.go aliases; docs/configuration.md",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/providers: TestCacheEnvResolve; internal/providers/anthropic: TestPromptCacheGoldens/caching_disabled, experimental_betas_disabled; internal/history: TestL3PromptCacheSettings; internal/envx: TestSourceNamesHaveAliases, TestDocumented"
+  },
+  "CACHE-08": {
+    "impl": "internal/providers/anthropic (cache_creation split), internal/providers (Pricing.CacheWrite1hPerMTok, CostMicroUSD1h), internal/usage/catalog.go (anthropic factors), usage.recorded cache_write_1h_tokens; openai cached_tokens",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Feature prompt_cache in runtime.capabilities.",
+    "status": "done",
+    "tests": "internal/providers: TestCostMicroUSD1h; internal/providers/anthropic: TestCacheCreationOneHourUsage; internal/usage: TestCachePriceDefaults; internal/providers/openai: TestOpenAICachedTokensAreSplitOutOfInput, TestOpenAIDeepSeekCacheHitTokens"
+  },
+  "CACHE-09": {
+    "impl": "internal/runtime/agent/loop.go (identity first, SystemBlocks after hooks)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/history: TestL3PromptCacheConversation"
+  },
+  "CACHE-10": {
+    "impl": "internal/application/promptcache.go (subagent lifetime, mainModel), agents.go (ConfigAgentCacheTTL)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/agents: TestSubagentPromptCache; internal/providers/anthropic: TestPromptCacheGoldens/subagent"
+  },
+  "CACHE-11": {
+    "impl": "internal/runtime/agent/loop.go (systemPrompt: StaticGuidance, Hooks.Static, dynamic part), internal/providers/cache.go (ConversationBlocks, SystemStatic), internal/providers/anthropic/cache.go (systemBlocks scope, globalScope, cacheBetas), internal/application/agents.go (static messaging paragraph), envx SXH_ASSUME_FIRST_PARTY_BASE_URL",
+    "notes": "Owner 2026-12-07 (follow Claude Code strictly). Bundle BRa, KUi, wwe, Que, lb, Zi, u1o, wY, tUs. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/first_party, TestPromptCacheGoldens/first_party_tool_loop, TestPromptCacheGoldens/first_party_caching_disabled, TestPromptCacheGoldens/first_party_experimental_betas_disabled, TestGlobalScope; internal/history: TestL3PromptCacheConversation"
+  },
+  "CACHE-12": {
+    "impl": "internal/runtime/agent (Hooks.Notices, announce, api_system mapping), internal/domain/conversation (APISystem), internal/application/notices.go (environment, model, date), internal/extensions/module (deferred_tools delta, skills), internal/providers/midsystem.go (AcceptsMidConversationSystem, SystemAsReminders), anthropic wire and markers, openai reminders, TUI and export hiding, feature api_system_items",
+    "notes": "Owner 2026-12-07. Bundle oxe, tUo, X_/Rv. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestNoticesAsMidConversationSystemMessages; internal/application: TestNoticeTexts; internal/providers: TestAcceptsMidConversationSystem, TestSystemAsReminders; internal/providers/openai: TestMidConversationSystemAsReminder; internal/providers/anthropic: TestPromptCacheGoldens/main_turn, tool_loop, next_prompt, notice_after_compaction, older_model, experimental_betas_disabled_first_request; internal/history: TestL3PromptCacheConversation; internal/extensions/module: TestBuiltinDeferral, TestMCPToolSearch"
   }
 }

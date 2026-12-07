@@ -428,8 +428,17 @@ the source uses a Claude Code name that has no entry.
 | `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long web_fetch reuses a fetched page, milliseconds (default 900000) |
 | `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one web_fetch download, redirects included, milliseconds (default 300000) |
 | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | web_search calls a session may make (default 200) |
-| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads web_fetch pages on an anthropic provider |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads web_fetch pages on an anthropic provider; the haiku model DISABLE_PROMPT_CACHING_HAIKU names (default claude-haiku-4-5) |
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
+| `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
+| `SXH_SUBAGENT_PROMPT_CACHE_TTL` | `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl |
+| `SXH_MESSAGES_PROMPT_CACHE_TTL` | `CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL` | reads | 5m keeps the message cache breakpoints at five minutes under a one-hour lifetime |
+| `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
+| `SXH_ASSUME_FIRST_PARTY_BASE_URL` | `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` | reads | treat the anthropic base URL as first party: global-scope cache breakpoint on the static system prompt, prompt-caching-scope and cache-diagnosis betas |
+| `SXH_FORCE_MID_CONVERSATION_SYSTEM` | `CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM` | reads | send the environment, model, deferred-tool, skill and date notices as mid-conversation system messages to every anthropic model, also those before claude-opus-4-8 (which otherwise get them as <system-reminder> text) |
+| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL` | `ANTHROPIC_DEFAULT_SONNET_MODEL` | reads | the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6) |
+| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL` | `ANTHROPIC_DEFAULT_OPUS_MODEL` | reads | the opus model DISABLE_PROMPT_CACHING_OPUS names (default claude-opus-5-5) |
+| `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL` | `ANTHROPIC_DEFAULT_FABLE_MODEL` | reads | the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too) |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |

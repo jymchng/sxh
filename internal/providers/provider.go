@@ -25,6 +25,11 @@ type ContentBlock interface {
 // TextBlock is plain text content.
 type TextBlock struct {
 	Text string
+	// CacheBreakpoint ends a prompt cache breakpoint with this block. A
+	// request with any such block places its message breakpoints itself:
+	// the provider adds none (cache.go). Only the user messages of a
+	// caller that lays out its own cache prefix set it.
+	CacheBreakpoint bool
 }
 
 func (TextBlock) BlockType() string { return "text" }
@@ -146,6 +151,14 @@ type Request struct {
 	// ThinkingBudget overrides the reasoning token budget derived from
 	// Effort in ThinkingBudget mode (0 = derive).
 	ThinkingBudget int
+	// SystemBlocks cuts System into the blocks a provider with explicit
+	// cache breakpoints sends (cache.go). It is used only when the blocks
+	// add up to System; otherwise System is one block.
+	SystemBlocks []SystemBlock
+	// Cache is the request's prompt cache use (cache.go). The zero value
+	// places no breakpoint. Adapters without explicit breakpoints ignore
+	// it.
+	Cache PromptCache
 }
 
 // Usage reports token consumption for one response. Cache figures are
@@ -170,6 +183,10 @@ type Usage struct {
 	// CacheWriteTokens counts prompt tokens written to the prompt cache
 	// (Anthropic cache_creation_input_tokens).
 	CacheWriteTokens int64
+	// CacheWrite1hTokens is the part of CacheWriteTokens written with the
+	// one-hour lifetime (Anthropic cache_creation.ephemeral_1h_input_tokens),
+	// which costs twice the input price instead of 1.25 times.
+	CacheWrite1hTokens int64
 }
 
 // IsZero reports whether no figure was reported at all.

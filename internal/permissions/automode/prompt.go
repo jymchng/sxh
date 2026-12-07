@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/providers"
 )
 
 // The fixed sections of the system prompt. Their order and headings are
@@ -260,4 +262,48 @@ func UserContent(history []Entry, action Entry, suffix string) string {
 	b.WriteString("</transcript>\n")
 	b.WriteString(suffix)
 	return b.String()
+}
+
+// sessionContextHeading opens the session part of the system prompt.
+const sessionContextHeading = "\n## Session Context\n"
+
+// CacheBlocks cuts a classifier request (system, the UserContent of a
+// stage) into the blocks Claude Code 2.1.337's classifier sends
+// (docs/cc-parity/prompt-caching.md): the system prompt up to the
+// session context ends a cache breakpoint, the session context does
+// not; the user message has one block per transcript line, and the last
+// {"user": ...} line and the reviewed action (the last line) each end a
+// breakpoint, so stage 2, which differs only after the transcript, reads
+// what stage 1 wrote.
+func CacheBlocks(system, user string) ([]providers.SystemBlock, []providers.ContentBlock) {
+	var sys []providers.SystemBlock
+	if i := strings.Index(system, sessionContextHeading); i > 0 {
+		sys = []providers.SystemBlock{{Text: system[:i], Cache: true}, {Text: system[i:]}}
+	} else {
+		sys = []providers.SystemBlock{{Text: system, Cache: true}}
+	}
+	const open, closing = "<transcript>\n", "</transcript>\n"
+	start, end := strings.Index(user, open), strings.LastIndex(user, closing)
+	if start != 0 || end < len(open) {
+		return sys, []providers.ContentBlock{providers.TextBlock{Text: user}}
+	}
+	lines := strings.SplitAfter(user[len(open):end], "\n")
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	lastUser := -1
+	for i, l := range lines[:max(len(lines)-1, 0)] {
+		if strings.HasPrefix(l, `{"`+RoleUser+`":`) {
+			lastUser = i
+		}
+	}
+	blocks := []providers.ContentBlock{providers.TextBlock{Text: open}}
+	for i, l := range lines {
+		blocks = append(blocks, providers.TextBlock{Text: l, CacheBreakpoint: i == lastUser || i == len(lines)-1})
+	}
+	blocks = append(blocks, providers.TextBlock{Text: closing})
+	if rest := user[end+len(closing):]; rest != "" {
+		blocks = append(blocks, providers.TextBlock{Text: rest})
+	}
+	return sys, blocks
 }

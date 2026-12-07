@@ -16,9 +16,12 @@ import (
 // events. The answer streams as ephemeral side_query.delta.
 
 // sideQuerySystem is appended to the session's system prompt.
-const sideQuerySystem = "\n\nThe user is asking a side question while the main task continues. " +
+// It travels in the question's user message, as Claude Code's /btw
+// sends its instructions: the system prompt stays the conversation's, so
+// the request reads the conversation's prompt cache.
+const sideQuerySystem = "<system-reminder>\nThe user is asking a side question while the main task continues. " +
 	"Answer it directly and briefly from the conversation so far. Do not call tools and do not " +
-	"continue the main task; this answer is not part of the conversation."
+	"continue the main task; this answer is not part of the conversation.\n</system-reminder>"
 
 // sideQueryPrefix marks the question in the request.
 const sideQueryPrefix = "Side question (answer only this; it is not part of the task): "
@@ -86,16 +89,22 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 	}()
 
 	msgs := closedToolRounds(p.Messages)
-	question := providers.TextBlock{Text: sideQueryPrefix + q}
+	question := []providers.ContentBlock{providers.TextBlock{Text: sideQuerySystem}, providers.TextBlock{Text: sideQueryPrefix + q}}
 	if n := len(msgs); n > 0 && msgs[n-1].Role == providers.RoleUser {
 		last := msgs[n-1]
-		last.Blocks = append(append([]providers.ContentBlock(nil), last.Blocks...), question)
+		last.Blocks = append(append([]providers.ContentBlock(nil), last.Blocks...), question...)
 		msgs[n-1] = last
 	} else {
-		msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{question}})
+		msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: question})
 	}
+	// The conversation's system, tools and messages, then the question:
+	// a fork of the conversation that nobody continues from, so it reads
+	// the conversation's cache and writes none (Claude Code's /btw).
+	cache := p.Cache
+	cache.SkipWrite = true
 	req := providers.Request{
-		Model: p.Model, System: p.System + sideQuerySystem, Messages: msgs, Tools: p.Tools, Effort: p.Effort,
+		Model: p.Model, System: p.System, SystemBlocks: p.SystemBlocks, Messages: msgs, Tools: p.Tools, Effort: p.Effort,
+		Cache: cache,
 	}
 	ev := m.svc.Events()
 	answer, usage, err := Complete(qctx, p.Provider, req, func(d string) {

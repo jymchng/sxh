@@ -145,7 +145,7 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 	// @reply with nothing received yet.
 	tn := h.submit(a, "reply to nobody")
 	h.waitTurn(a, tn, "COMPLETED")
-	if got := toolResultText(h.d.Fake().RequestsFor("noone")[1].Messages[2]); !strings.HasPrefix(got, "message refused: no_reply_target") {
+	if got := toolResultText(conversationOf(h.d.Fake().RequestsFor("noone")[1])[2]); !strings.HasPrefix(got, "message refused: no_reply_target") {
 		t.Fatalf("@reply with nothing to answer: %q", got)
 	}
 
@@ -168,8 +168,8 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 	if raw[0]["kind"] != "task" || raw[0]["summary"] != "build it" || raw[0]["delivered_round"].(float64) < 1 {
 		t.Fatalf("stored fields %+v", raw[0])
 	}
-	bReq := h.d.Fake().RequestsFor("b-reply")[0]
-	if last := bReq.Messages[len(bReq.Messages)-1].Text(); !strings.Contains(last, `kind="task"`) || !strings.Contains(last, orig.MessageID) {
+	bReq := conversationOf(h.d.Fake().RequestsFor("b-reply")[0])
+	if last := bReq[len(bReq)-1].Text(); !strings.Contains(last, `kind="task"`) || !strings.Contains(last, orig.MessageID) {
 		t.Fatalf("b framing %q", last)
 	}
 	aReq := h.d.Fake().RequestsFor("a-got")[0]

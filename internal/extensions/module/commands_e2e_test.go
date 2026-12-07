@@ -125,7 +125,7 @@ func TestSkillTool(t *testing.T) {
 	if len(reqs) != 3 {
 		t.Fatalf("requests = %d", len(reqs))
 	}
-	sys := reqs[0].System
+	sys := modelContext(reqs[0])
 	if !strings.Contains(sys, "# Skills") || !strings.Contains(sys, "- greeter: Greets people warmly.") ||
 		!strings.Contains(sys, "- internal: Model only.") || strings.Contains(sys, "hidden") {
 		t.Fatalf("skill index = %s", sys)
@@ -361,7 +361,7 @@ func TestExtensionsOff(t *testing.T) {
 			t.Fatalf("extension tool %s offered with extensions off", n)
 		}
 	}
-	if strings.Contains(req.System, "# Skills") {
+	if strings.Contains(modelContext(req), "# Skills") {
 		t.Fatal("skill index injected with extensions off")
 	}
 

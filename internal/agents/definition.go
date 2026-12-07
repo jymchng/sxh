@@ -52,6 +52,11 @@ type Definition struct {
 	// "local" (one directory per project). "" = no agent scope; the run
 	// still has the user and project memory of its workspace.
 	Memory string `json:"memory,omitempty"`
+	// CacheTTL is the prompt cache lifetime of the agent's requests
+	// ("5m", "1h"; "" = the default), Claude Code's experimental.cacheTtl:
+	// it applies when neither CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL nor
+	// the subagentPromptCacheTtl setting is set.
+	CacheTTL string `json:"cache_ttl,omitempty"`
 	// SystemPrompt is the file body.
 	SystemPrompt string `json:"system_prompt,omitempty"`
 	// Source is builtin, user or project; Path is the file ("" for builtin).
@@ -66,7 +71,7 @@ type Definition struct {
 var knownKeys = map[string]bool{
 	"name": true, "description": true, "tools": true, "disallowedtools": true, "disallowed_tools": true,
 	"model": true, "permissionmode": true, "permission_mode": true, "color": true, "memory": true,
-	"effort": true,
+	"effort": true, "experimental": true,
 }
 
 // unsupportedKeys are keys of the agent file format that this daemon
@@ -74,6 +79,10 @@ var knownKeys = map[string]bool{
 var unsupportedKeys = map[string]string{
 	"isolation": "worktree isolation is not supported",
 }
+
+// cacheTTLRe reads cacheTtl out of the experimental map, written as a
+// block (folded into one line by parseFrontmatter) or inline.
+var cacheTTLRe = regexp.MustCompile(`(?i)\bcachettl\s*:\s*["']?(5m|1h)["']?\s*(?:[,}]|$)`)
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
@@ -145,6 +154,13 @@ func ParseDefinition(data []byte) (Definition, error) {
 		def.Memory = mem
 	default:
 		def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"memory\" ignored: %q is not user, project or local", mem))
+	}
+	if exp := fields.scalar("experimental"); exp != "" {
+		if m := cacheTTLRe.FindStringSubmatch(exp); m != nil {
+			def.CacheTTL = strings.ToLower(m[1])
+		} else {
+			def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"experimental\" ignored: %q holds no cacheTtl of 5m or 1h", exp))
+		}
 	}
 	def.Tools = fields.list("tools")
 	def.DisallowedTools = fields.list("disallowedtools")

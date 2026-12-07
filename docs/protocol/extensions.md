@@ -292,7 +292,7 @@ without `context: fork` is `invalid params`; refused subagents (depth or
 parallel limit) and failed shell expansions are `conflict`.
 
 `estimated_tokens` is the body size / 4 (the cost of loading it); the
-always-on cost is only the name and description in the system prompt.
+always-on cost is only the name and description in the skill list.
 
 ### `extensions.reload {session_id}`
 
@@ -341,10 +341,11 @@ the workspace and only appear in the tools a session offers the model.
 An unknown skill (or one with `disable-model-invocation`, or with `paths`
 that no file of the session matched yet) returns an error result listing
 the available names. A successful load emits durable `skill.loaded`. A
-ContextBuilder adds a `# Skills` section (name and description of every
-skill the model may load now, bounded to 16 KiB; what does not fit is
-counted in a last line) to the system prompt of every model call, so a
-skill activated by a file appears from the next model call.
+`# Skills` list (name and description of every skill the model may load
+now, bounded to 16 KiB; what does not fit is counted in a last line) is
+announced in a mid-conversation system message (`api_system` item of kind
+`skills`, as Claude Code sends its skill listing) whenever it changes, so
+a skill activated by a file appears from the next model call.
 
 - **Shell expansions** of the skill run as `execute_shell` calls of the
   turn (call ids `<skill call id>/sh<n>`, requested by `skill:<name>`),
@@ -560,10 +561,12 @@ With many MCP tools their definitions crowd the model's context. As in
 Claude Code (`ENABLE_TOOL_SEARCH`), sxh-daemon can leave the MCP tool
 definitions out of the model request:
 
-- The system prompt gets a section listing the deferred tool names, after
+- A mid-conversation system message (`api_system` item of kind
+  `deferred_tools`) announces the deferred tool names as they change, after
   Claude Code's text: "The following deferred tools are now available via
   ToolSearch. Their schemas are NOT loaded — calling them directly will fail
-  …".
+  …", and those that went under "The following tools are no longer
+  available. Do not call them:".
 - The `ToolSearch` tool `{query, max_results?}` finds tools: `select:a,b`
   picks exact names, keywords rank names and descriptions (`+term` requires
   the term in the name; default 5 results). Claude Code's tool names work in

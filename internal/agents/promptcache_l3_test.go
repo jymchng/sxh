@@ -1,0 +1,48 @@
+package agents_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// A subagent's requests cache as the main conversation's (Claude Code
+// 2.1.337, captured c6): identity line and rest as two cached system
+// blocks, caching on; its lifetime is the definition's
+// experimental.cacheTtl, while the parent keeps five minutes.
+func TestSubagentPromptCache(t *testing.T) {
+	h := start(t)
+	if err := os.MkdirAll(h.userDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := "---\nname: cached\ndescription: Cached.\nexperimental:\n  cacheTtl: 1h\n---\nCACHED AGENT PROMPT\n"
+	if err := os.WriteFile(filepath.Join(h.userDir, "cached.md"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sid := h.session("p", "controller")
+	args, _ := json.Marshal(map[string]any{"description": "go", "prompt": "CHILD", "subagent_type": "cached", "run_in_background": false})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
+		{Name: "child", Match: "^CHILD$", Steps: []fake.ScriptStep{text("ok")}},
+	}})
+	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
+	child := h.d.Fake().RequestsFor("child")
+	if len(child) == 0 {
+		t.Fatal("no child request")
+	}
+	c := child[0]
+	if !strings.Contains(c.System, "CACHED AGENT PROMPT") || len(c.SystemBlocks) != 3 || c.SystemBlocks[1].Kind != providers.SystemStatic || providers.JoinSystem(c.SystemBlocks) != c.System {
+		t.Fatalf("child system blocks %+v", c.SystemBlocks)
+	}
+	if c.Cache != (providers.PromptCache{On: true, TTL: providers.CacheTTL1h}) {
+		t.Fatalf("child cache %+v", c.Cache)
+	}
+	if p := h.d.Fake().RequestsFor("parent")[0].Cache; p != (providers.PromptCache{On: true, TTL: providers.CacheTTL5m}) {
+		t.Fatalf("parent cache %+v", p)
+	}
+}

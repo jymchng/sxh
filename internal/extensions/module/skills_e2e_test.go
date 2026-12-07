@@ -103,7 +103,7 @@ func TestSkillPaths(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("early requests = %d", len(reqs))
 	}
-	if sys := reqs[0].System; !strings.Contains(sys, "always") || strings.Contains(sys, "gostyle") || strings.Contains(sys, "Docs rules") {
+	if sys := modelContext(reqs[0]); !strings.Contains(sys, "always") || strings.Contains(sys, "gostyle") || strings.Contains(sys, "Docs rules") {
 		t.Fatalf("skills offered before any matching file:\n%s", sys)
 	}
 	if txt := reqText(reqs[1]); !strings.Contains(txt, `unknown skill \"gostyle\"`) || strings.Contains(txt, "GOSTYLE-BODY") {
@@ -126,10 +126,10 @@ func TestSkillPaths(t *testing.T) {
 	if len(reqs) != 3 {
 		t.Fatalf("go requests = %d", len(reqs))
 	}
-	if strings.Contains(reqs[0].System, "gostyle") {
+	if strings.Contains(modelContext(reqs[0]), "gostyle") {
 		t.Fatal("gostyle offered before the file was read")
 	}
-	if sys := reqs[1].System; !strings.Contains(sys, "gostyle") || !strings.Contains(sys, "Go style rules.") || strings.Contains(sys, "Docs rules") {
+	if sys := modelContext(reqs[1]); !strings.Contains(sys, "gostyle") || !strings.Contains(sys, "Go style rules.") || strings.Contains(sys, "Docs rules") {
 		t.Fatalf("gostyle not offered after cmd/main.go was read:\n%s", sys)
 	}
 	if txt := reqText(reqs[2]); !strings.Contains(txt, "GOSTYLE-BODY") {

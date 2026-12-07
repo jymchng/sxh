@@ -284,3 +284,22 @@ func TestMentionedAgents(t *testing.T) {
 		t.Errorf("section %q", s)
 	}
 }
+
+// experimental.cacheTtl (Claude Code 2.1.337 agent frontmatter) sets the
+// prompt cache lifetime of the agent's requests, nested or inline.
+func TestParseDefinitionCacheTTL(t *testing.T) {
+	for src, want := range map[string]string{
+		"---\nname: a\ndescription: d\nexperimental:\n  cacheTtl: 1h\n---\nbody":    "1h",
+		"---\nname: a\ndescription: d\nexperimental: {cacheTtl: \"5m\"}\n---\nbody": "5m",
+		"---\nname: a\ndescription: d\n---\nbody":                                   "",
+	} {
+		def, err := ParseDefinition([]byte(src))
+		if err != nil || def.CacheTTL != want || len(def.Warnings) != 0 {
+			t.Fatalf("%q: cache ttl %q, warnings %v, err %v; want %q", src, def.CacheTTL, def.Warnings, err, want)
+		}
+	}
+	def, err := ParseDefinition([]byte("---\nname: a\ndescription: d\nexperimental:\n  cacheTtl: 2h\n---\nbody"))
+	if err != nil || def.CacheTTL != "" || len(def.Warnings) != 1 {
+		t.Fatalf("2h: %q %v %v", def.CacheTTL, def.Warnings, err)
+	}
+}

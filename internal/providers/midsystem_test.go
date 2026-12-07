@@ -1,0 +1,45 @@
+package providers
+
+import "testing"
+
+func TestAcceptsMidConversationSystem(t *testing.T) {
+	cases := map[string]bool{
+		"claude-opus-4-8":                    true,
+		"claude-opus-5-5":                    true,
+		"gpt-6-luna":                         true,
+		"claude-opus-4-7":                    false,
+		"claude-sonnet-4-5-20250929":         false,
+		"us.anthropic.claude-haiku-4-5-v1:0": false,
+		"claude-sonnet-4-6[1m]":              false,
+		"claude-3-7-sonnet-20250219":         false,
+		"claude-opus-4-20250514":             false,
+		"anthropic/claude-opus-4-1":          false,
+		"CLAUDE-OPUS-4-6":                    false,
+		"claude-opus-4-8-20261101":           true,
+	}
+	for model, want := range cases {
+		if got := AcceptsMidConversationSystem(model, nil); got != want {
+			t.Errorf("%s: got %v, want %v", model, got, want)
+		}
+	}
+	force := func(k string) (string, bool) { return "1", k == "CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM" }
+	if !AcceptsMidConversationSystem("claude-opus-4-6", force) {
+		t.Error("CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM: older model refused")
+	}
+}
+
+func TestSystemAsReminders(t *testing.T) {
+	text := func(r Role, s string) Message { return Message{Role: r, Blocks: []ContentBlock{TextBlock{Text: s}}} }
+	in := []Message{text(RoleUser, "hi"), text(RoleSystem, "# Environment"), text(RoleAssistant, "ok"), text(RoleSystem, "date")}
+	got := SystemAsReminders(in)
+	if len(got) != 3 || got[0].Role != RoleUser || len(got[0].Blocks) != 2 ||
+		got[0].Blocks[1].(TextBlock).Text != "<system-reminder>\n# Environment\n</system-reminder>" {
+		t.Fatalf("folded into the prompt: %+v", got)
+	}
+	if got[2].Role != RoleUser || got[2].Text() != "<system-reminder>\ndate\n</system-reminder>" {
+		t.Fatalf("after an assistant message: %+v", got[2])
+	}
+	if len(in[0].Blocks) != 1 {
+		t.Fatal("input modified")
+	}
+}

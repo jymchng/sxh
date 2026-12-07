@@ -97,7 +97,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 		t.Fatalf("turn = %+v", tr)
 	}
 	reqs := e.d.Fake().RequestsFor("cmd")
-	if sys := reqs[0].System; !strings.Contains(sys, "- kit:deploy: Deploy it") || strings.Contains(sys, "kit:secret") {
+	if sys := modelContext(reqs[0]); !strings.Contains(sys, "- kit:deploy: Deploy it") || strings.Contains(sys, "kit:secret") {
 		t.Fatalf("skill list:\n%s", sys[strings.Index(sys, "# Skills"):])
 	}
 	last := reqText(reqs[len(reqs)-1])

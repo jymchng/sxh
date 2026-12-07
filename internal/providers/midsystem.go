@@ -1,0 +1,122 @@
+package providers
+
+import (
+	"regexp"
+	"strings"
+)
+
+// Mid-conversation system messages: Claude Code 2.1.337 sends what it
+// tells the model about the session as it goes (the environment, the
+// model, the deferred tools, the skills, the date) as role "system"
+// messages placed in the conversation where they arise, instead of in
+// the system prompt, so the system prompt stays the same from session to
+// session (docs/cc-parity/prompt-caching.md). sxh's agent loop puts them
+// in Request.Messages as RoleSystem messages.
+//
+// A model that does not take them gets them as Claude Code gives them to
+// such a model: as a <system-reminder> in the user message before
+// (SystemAsReminders). Claude Code's test (bundle Rv): Claude models
+// before claude-opus-4-8 do not take them, others do;
+// CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM makes every model take them.
+
+// olderThanOpus48 are the Claude models before claude-opus-4-8 in
+// Claude Code 2.1.337's model order (bundle Tc); claude-3-* models are
+// older too.
+var olderThanOpus48 = map[string]bool{
+	"claude-opus-4-0": true, "claude-sonnet-4-0": true, "claude-opus-4-1": true, "claude-sonnet-4-5": true,
+	"claude-haiku-4-5": true, "claude-opus-4-5": true, "claude-opus-4-6": true, "claude-sonnet-4-6": true,
+	"claude-opus-4-7": true,
+}
+
+var (
+	bedrockVersion = regexp.MustCompile(`-v\d+(?::\d+)?$`)
+	modelDateTail  = regexp.MustCompile(`-\d{8}$`)
+)
+
+// canonicalClaude reduces a model id to Claude Code's canonical name:
+// case, a [1m] tag, a provider prefix (anthropic., us.anthropic.), a
+// Bedrock version and a date left out.
+func canonicalClaude(model string) string {
+	m := strings.ToLower(strings.TrimSpace(model))
+	m = strings.ReplaceAll(m, "[1m]", "")
+	if i := strings.Index(m, "claude-"); i > 0 {
+		m = m[i:]
+	}
+	m = bedrockVersion.ReplaceAllString(m, "")
+	m = modelDateTail.ReplaceAllString(m, "")
+	switch m {
+	case "claude-opus-4", "claude-sonnet-4":
+		m += "-0"
+	}
+	return m
+}
+
+// AcceptsMidConversationSystem reports whether model takes role "system"
+// messages inside the conversation. lookup reads the environment (nil:
+// none).
+func AcceptsMidConversationSystem(model string, lookup func(string) (string, bool)) bool {
+	if EnvTruthy(lookup, "CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM") {
+		return true
+	}
+	m := canonicalClaude(model)
+	return !strings.Contains(m, "claude-3-") && !olderThanOpus48[m]
+}
+
+// SystemReminder wraps text as Claude Code's system reminder.
+func SystemReminder(text string) string {
+	return "<system-reminder>\n" + text + "\n</system-reminder>"
+}
+
+// SystemAsReminders turns the RoleSystem messages of msgs into system
+// reminders: a text block added to the user message before, or a user
+// message of its own when the message before is not a user message.
+// msgs is not modified.
+func SystemAsReminders(msgs []Message) []Message {
+	has := false
+	for _, m := range msgs {
+		if m.Role == RoleSystem {
+			has = true
+			break
+		}
+	}
+	if !has {
+		return msgs
+	}
+	out := make([]Message, 0, len(msgs))
+	for _, m := range msgs {
+		if m.Role != RoleSystem {
+			out = append(out, m)
+			continue
+		}
+		text := m.Text()
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		block := TextBlock{Text: SystemReminder(text)}
+		if n := len(out) - 1; n >= 0 && out[n].Role == RoleUser {
+			prev := out[n]
+			prev.Blocks = append(append([]ContentBlock(nil), prev.Blocks...), block)
+			out[n] = prev
+			continue
+		}
+		out = append(out, Message{Role: RoleUser, Blocks: []ContentBlock{block}})
+	}
+	return out
+}
+
+// EnvTruthy reads a boolean variable as Claude Code parses its boolean
+// environment variables.
+func EnvTruthy(lookup func(string) (string, bool), name string) bool {
+	if lookup == nil {
+		return false
+	}
+	v, ok := lookup(name)
+	if !ok {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "0", "false", "no", "off":
+		return false
+	}
+	return true
+}

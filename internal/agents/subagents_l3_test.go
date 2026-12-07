@@ -79,7 +79,7 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 	// The child never saw the parent conversation; its tools exclude task
 	// at the default depth limit, and include send_message.
 	creq := h.d.Fake().RequestsFor("child")[0]
-	if len(creq.Messages) != 1 || !hasTool(creq, "send_message") || hasTool(creq, "task") {
+	if len(conversationOf(creq)) != 1 || !hasTool(creq, "send_message") || hasTool(creq, "task") {
 		t.Fatalf("child request: %d messages, tools %v", len(creq.Messages), toolNames(creq))
 	}
 	if !hasTool(reqs[0], "task") {

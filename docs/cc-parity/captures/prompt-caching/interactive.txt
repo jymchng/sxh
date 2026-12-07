@@ -1,0 +1,126 @@
+# Claude Code 2.1.337, interactive: redacted request skeletons (texts cut to 48 chars; metadata, billing values and keys dropped).
+
+## c8/req-004.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, redact-thinking-2026-02-12, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, effort-2025-11-24, structured-outputs-2025-12-15
+fields: model, messages, system, tools, metadata, max_tokens, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control=null
+system  'You are naming a coding session so the user can …'  len=3059   cache_control=null
+tools: 0, with cache_control: []
+msg 0 user      0 text        '<session>\\nCreate a file notes.txt containing th…' cache_control=null
+
+## c8/req-005.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24, dangerous-tool-use-2026-09-03, thinking-display-updates-2026-08-18, afk-mode-2026-01-31
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, safeguards, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=8124   cache_control={"type": "ephemeral"}
+tools: 14, with cache_control: []
+msg 0 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 0 user      1 text        'Create a file notes.txt containing the word hell…'  cache_control=null
+msg 1 system    0 text        '# Environment\\nYou have been invoked in the foll…' cache_control={"type": "ephemeral"}
+
+## c8/req-006.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24, dangerous-tool-use-2026-09-03, thinking-display-updates-2026-08-18, afk-mode-2026-01-31
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=8124   cache_control={"type": "ephemeral"}
+tools: 14, with cache_control: []
+msg 0 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 0 user      1 text        'Create a file notes.txt containing the word hell…'  cache_control=null
+msg 1 system    string '# Environment\\nYou have been invoked in the foll…'
+msg 2 assistant 0 tool_use    'Bash'                                               cache_control={"type": "ephemeral"}
+msg 3 user      0 tool_result ''                                                   cache_control={"type": "ephemeral"}
+
+## c8/req-007.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24, dangerous-tool-use-2026-09-03, thinking-display-updates-2026-08-18, afk-mode-2026-01-31
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=8124   cache_control={"type": "ephemeral"}
+tools: 14, with cache_control: []
+msg 0 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 0 user      1 text        'Create a file notes.txt containing the word hell…'  cache_control=null
+msg 1 system    string '# Environment\\nYou have been invoked in the foll…'
+msg 2 assistant 0 tool_use    'Bash'                                               cache_control=null
+msg 3 user      0 tool_result ''                                                   cache_control=null
+msg 4 assistant 0 text        'done'                                               cache_control={"type": "ephemeral"}
+msg 5 user      0 text        'Now say bye.'                                       cache_control={"type": "ephemeral"}
+
+## c8/req-008.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24, fallback-credit-2026-06-01, dangerous-tool-use-2026-09-03, thinking-display-updates-2026-08-18
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=8124   cache_control={"type": "ephemeral"}
+tools: 14, with cache_control: []
+msg 0 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 0 user      1 text        'Create a file notes.txt containing the word hell…'  cache_control=null
+msg 1 system    string '# Environment\\nYou have been invoked in the foll…'
+msg 2 assistant 0 tool_use    'Bash'                                               cache_control=null
+msg 3 user      0 tool_result ''                                                   cache_control=null
+msg 4 assistant 0 text        'done'                                               cache_control=null
+msg 5 user      string 'Now say bye.'
+msg 6 assistant 0 text        'bye'                                                cache_control={"type": "ephemeral"}
+msg 7 user      0 text        '<system-reminder>This is a side question from th…'  cache_control=null
+msg 7 user      1 text        'what file did you create?'                          cache_control=null
+
+## c8/req-009.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24, fallback-credit-2026-06-01, dangerous-tool-use-2026-09-03, thinking-display-updates-2026-08-18
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=8124   cache_control={"type": "ephemeral"}
+tools: 14, with cache_control: []
+msg 0 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 0 user      1 text        'Create a file notes.txt containing the word hell…'  cache_control=null
+msg 1 system    string '# Environment\\nYou have been invoked in the foll…'
+msg 2 assistant 0 tool_use    'Bash'                                               cache_control=null
+msg 3 user      0 tool_result ''                                                   cache_control=null
+msg 4 assistant 0 text        'done'                                               cache_control=null
+msg 5 user      string 'Now say bye.'
+msg 6 assistant 0 text        'bye'                                                cache_control={"type": "ephemeral"}
+msg 7 user      string 'CRITICAL: Respond with TEXT ONLY. Do NOT call an…'
+
+## c8/req-010.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24, thinking-display-updates-2026-08-18, afk-mode-2026-01-31
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=8124   cache_control={"type": "ephemeral"}
+tools: 14, with cache_control: []
+msg 0 user      string 'This session is being continued from a previous …'
+msg 1 assistant 0 text        'bye'                                                cache_control={"type": "ephemeral"}
+msg 2 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 2 user      1 text        '<local-command-caveat>The command below was run …'  cache_control=null
+msg 2 user      2 text        '<command-name>/compact</command-name>\\n         …' cache_control=null
+msg 2 user      3 text        '<local-command-stdout>\x1b[2mCompacted (ctrl+o to s…' cache_control=null
+msg 2 user      4 text        'Say again.'                                         cache_control=null
+msg 3 system    0 text        'The following deferred tools are now available v…'  cache_control={"type": "ephemeral"}
+
+## c8/req-011.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24, fallback-credit-2026-06-01, thinking-display-updates-2026-08-18
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=70     cache_control=null
+system  "You are Claude Code, Anthropic's official CLI fo…"  len=57     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=8124   cache_control={"type": "ephemeral"}
+tools: 14, with cache_control: []
+msg 0 user      string 'This session is being continued from a previous …'
+msg 1 assistant 0 text        'bye'                                                cache_control=null
+msg 2 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 2 user      1 text        '<local-command-caveat>The command below was run …'  cache_control=null
+msg 2 user      2 text        '<command-name>/compact</command-name>\\n         …' cache_control=null
+msg 2 user      3 text        '<local-command-stdout>\x1b[2mCompacted (ctrl+o to s…' cache_control=null
+msg 2 user      4 text        'Say again.'                                         cache_control=null
+msg 3 system    string 'The following deferred tools are now available v…'
+msg 4 assistant 0 text        'bye'                                                cache_control={"type": "ephemeral"}
+msg 5 user      string '[SUGGESTION MODE: Suggest what the user might na…'

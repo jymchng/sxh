@@ -159,7 +159,9 @@ func (m *Module) subagentOf(ctx context.Context, sessionID string) (parent, agen
 // loopHooks builds the agent-loop hooks of this area.
 func (m *Module) loopHooks() *agent.Hooks {
 	return &agent.Hooks{
-		ContextBuilders: []agent.ContextBuilder{m.skillContext},
+		// The skill list goes in a mid-conversation system message, as
+		// Claude Code sends it.
+		Notices:         []agent.Notice{{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice}},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse},
@@ -167,7 +169,16 @@ func (m *Module) loopHooks() *agent.Hooks {
 	}
 }
 
-// skillContext lists the session's skills in the system prompt.
+// skillNotice announces the session's skills when the list changes.
+func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	text, err := m.skillContext(ctx, info)
+	if err != nil || text == announced {
+		return "", announced, err
+	}
+	return text, text, nil
+}
+
+// skillContext lists the session's skills.
 func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string, error) {
 	snap := m.sessionView(ctx, info.SessionID)
 	if snap == nil || snap.off {
