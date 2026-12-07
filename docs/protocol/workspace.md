@@ -676,7 +676,7 @@ sxh's own files take the slots Claude Code keeps for extra names:
    `instructions.managed_file`), written by the administrator of the
    machine, then the rules in `rules/` next to it (`/etc/sxh/rules`) that
    have no `paths:` frontmatter. They cannot be excluded.
-2. User files in `$XDG_CONFIG_HOME/sxh` (default `~/.config/sxh`):
+2. User files in `~/.sxh` (`$SXH_CONFIG_DIR` when that is set):
    `instructions.md`, `AGENTS.md`, then the rules in `rules/` that have no
    `paths:` frontmatter. When the daemon config sets
    `instructions.read_claude_user`: `~/.claude/CLAUDE.md`, then the rules in
@@ -766,7 +766,7 @@ Role: observer. Params: `{session_id}`.
 ```json
 {
   "files": [
-    {"path": "/home/u/.config/sxh/AGENTS.md", "scope": "user", "bytes": 412, "loaded": true},
+    {"path": "/home/u/.sxh/AGENTS.md", "scope": "user", "bytes": 412, "loaded": true},
     {"path": "/home/u/project/AGENTS.md", "scope": "project", "bytes": 2210, "loaded": true},
     {"path": "/home/u/project/docs/style.md", "scope": "project", "bytes": 800, "loaded": true,
      "imported_by": "/home/u/project/AGENTS.md"},
@@ -864,7 +864,7 @@ that changes how the assistant communicates. Built-ins, as in Claude Code:
 `Learning`. Custom styles are markdown files with a frontmatter (`name`,
 `description`, `keep-coding-instructions`) and the prompt as body, in
 `<workspace root>/.sxh/output-styles/*.md` (source `project`) and
-`$XDG_CONFIG_HOME/sxh/output-styles/*.md` (source `user`). Without a `name`
+`~/.sxh/output-styles/*.md` (source `user`). Without a `name`
 the file name is the name. Names compare case-insensitively with spaces as
 dashes. A project style wins over a user style, and both over a built-in of
 the same name; `default` cannot be replaced. A prompt is limited to 32 KiB.
@@ -908,9 +908,9 @@ Role: observer. Params: `{session_id}`.
     {"name": "Explanatory", "description": "…", "source": "builtin", "keep_coding_instructions": true},
     {"name": "Learning", "description": "…", "source": "builtin", "keep_coding_instructions": true},
     {"name": "Terse", "description": "Short answers", "source": "user", "keep_coding_instructions": false,
-     "path": "/home/u/.config/sxh/output-styles/terse.md"},
+     "path": "/home/u/.sxh/output-styles/terse.md"},
     {"name": "poet:Haiku", "description": "…", "source": "plugin", "plugin": "poet",
-     "keep_coding_instructions": false, "path": "/home/u/.config/sxh/plugins/poet/output-styles/haiku.md"}
+     "keep_coding_instructions": false, "path": "/home/u/.sxh/plugins/poet/output-styles/haiku.md"}
   ],
   "current": "default",
   "problems": [{"path": "/home/u/project/.sxh/output-styles/bad.md", "message": "…"}]
@@ -925,7 +925,7 @@ Role: observer. Params: `{session_id}`.
 |---|---|---|
 | `instructions.disabled` | `false` | load no instruction files |
 | `instructions.read_claude_user` | `false` | also read `~/.claude/CLAUDE.md` |
-| `instructions.user_dir` | `$XDG_CONFIG_HOME/sxh` | directory of the user's `AGENTS.md` and `output-styles/` |
+| `instructions.user_dir` | `~/.sxh` (`$SXH_CONFIG_DIR` when that is set) | directory of the user's `AGENTS.md` and `output-styles/`. Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)) |
 | `instructions.claude_user_dir` | `~/.claude` | directory of the user's `CLAUDE.md` |
 | `instructions.max_file_bytes` | `65536` | per-file cap |
 | `instructions.max_total_bytes` | `0` | bundle cap; `0` = 20% of the model's context window |

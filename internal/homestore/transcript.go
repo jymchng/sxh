@@ -467,3 +467,20 @@ func gitBranch(dir string) string {
 	}
 	return ""
 }
+
+// refreshSubagentMeta rewrites the .meta.json of a subagent whose run
+// changed state.
+func (m *Module) refreshSubagentMeta(ctx context.Context, childID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sess, err := m.app.SessionGet(ctx, childID)
+	if err != nil || sess.Kind != session.KindSubagent {
+		return
+	}
+	if err := m.syncLocked(ctx, childID); err != nil {
+		return
+	}
+	if st, err := m.loadState(ctx, childID); err == nil && st.known {
+		m.writeSubagentMeta(ctx, sess, st.path)
+	}
+}

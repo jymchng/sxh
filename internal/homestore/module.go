@@ -26,6 +26,7 @@ package homestore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"sync"
@@ -131,6 +132,14 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 		return
 	}
 	switch env.Type {
+	case event.SubagentCompleted:
+		// The run ended: the child's .meta.json says so.
+		var p struct {
+			Child string `json:"child_session_id"`
+		}
+		if json.Unmarshal(env.Payload, &p) == nil && p.Child != "" {
+			m.refreshSubagentMeta(ctx, p.Child)
+		}
 	case event.TodoUpdated:
 		m.writeTodos(env)
 	case event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted,

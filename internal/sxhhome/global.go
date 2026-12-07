@@ -214,6 +214,15 @@ func (g *Global) ProjectState(path string) *Project {
 	return p
 }
 
+// RecordReleaseNotesSeen notes the version whose release notes the user
+// was shown.
+func (l Layout) RecordReleaseNotesSeen(version string) error {
+	return l.UpdateGlobal(func(g *Global) error {
+		g.LastReleaseNotesSeen = version
+		return nil
+	})
+}
+
 // ReadGlobal reads the global state file of the layout. A missing file
 // is an empty state.
 func (l Layout) ReadGlobal() (*Global, error) {
@@ -344,14 +353,20 @@ func acquireWait(path string, wait time.Duration) (*lockfile.Lock, error) {
 }
 
 // RecordStartup counts a start of the terminal client in the global
-// file and returns the state after it.
-func (l Layout) RecordStartup(version string, now time.Time) (*Global, error) {
+// file and returns the state after it. onboarded says that the client
+// started ready to work (a model provider is configured): the first
+// such start completes the onboarding.
+func (l Layout) RecordStartup(version string, now time.Time, onboarded bool) (*Global, error) {
 	var out *Global
 	err := l.UpdateGlobal(func(g *Global) error {
 		g.NumStartups++
 		if g.FirstStartTime == "" {
 			g.FirstStartTime = now.UTC().Format("2006-01-02T15:04:05.000Z")
 			g.FirstStartVersion = version
+		}
+		if onboarded && !g.HasCompletedOnboarding {
+			g.HasCompletedOnboarding = true
+			g.LastOnboardingVersion = version
 		}
 		g.LastVersion = version
 		out = g

@@ -76,8 +76,8 @@ daemon that is already running keeps the old version until you stop it:
 `sxh daemon stop` (the next `sxh` starts the new one; sessions are kept).
 
 **Uninstall:** `sxh daemon stop; rm ~/.local/bin/sxh ~/.local/bin/sxh-daemon`.
-Sessions and logs live in `~/.local/share/sxh`, settings in
-`~/.config/sxh` and `~/.local/state/sxh`; remove them to erase everything.
+Sessions, logs and settings live in `~/.sxh`, with the state file
+`~/.sxh.json`; remove them to erase everything.
 
 **From source** (Go 1.22+, tested on 1.27; git for the git tools):
 
@@ -118,8 +118,8 @@ not answer prompts and never falls back to a fake model. API keys are
 only ever referenced by the name of their environment variable
 (`api_key_env`); sxh does not write them to disk.
 
-The configuration file is `$SXH_CONFIG`, else `~/.config/sxh/config.json`
-(`$XDG_CONFIG_HOME/sxh/config.json`). A minimal file for an
+The configuration file is `$SXH_CONFIG`, else `~/.sxh/config.json`
+(`$SXH_CONFIG_DIR/config.json` when that is set). A minimal file for an
 OpenAI-compatible endpoint (a gateway, a local server):
 
 ```json
@@ -171,12 +171,18 @@ To send a prompt that is also a command name, put `--` first:
 | `sxhd` | `sxh-daemon` |
 | `sxh daemon …`, `sxh session …` and the other CLI commands | unchanged: they are subcommands of the same `sxh` |
 
-Environment variables (`SXH_*`) and the data directory are unchanged. The
+Environment variables (`SXH_*`) are unchanged, except `SXH_CONFIG_DIR`,
+which now names sxh's own directory (it was an alias of
+`CLAUDE_CONFIG_DIR`). Settings, state and the
+daemon's data moved from the XDG directories (`~/.config/sxh`,
+`~/.local/state/sxh`, `~/.local/share/sxh`) into `~/.sxh`: the first start
+moves them automatically and old paths keep working through a symbolic
+link ([details](docs/cc-parity/claude-storage.md)). The
 default socket is now `sxh.sock` in a private
 [runtime directory](docs/configuration.md#runtime-directory); an explicit
 `socket.path`, `SXH_SOCKET_PATH` or `--socket` works as before. Two more
 things behave differently: `sxh-daemon` now reads
-`$SXH_CONFIG` and `~/.config/sxh/config.json` on its own, and the
+`$SXH_CONFIG` and `~/.sxh/config.json` on its own, and the
 deterministic `fake` provider is no longer the built-in default. It is
 used only when the configuration names it (`"providers": {"default":
 "fake"}`), as the tests do.
@@ -189,14 +195,14 @@ for example `$XDG_RUNTIME_DIR/sxh/<id>/`) is the local transport;
 HTTP/WebSocket transport is **off by default** (`http.enabled`). When
 enabled it requires a bearer token on every request, also on loopback:
 a token from `auth.tokens`, or the one the daemon generates in
-`~/.local/share/sxh/http.token` (mode 0600). It also checks the `Host`
+`~/.sxh/http.token` (mode 0600). It also checks the `Host`
 header and refuses browser origins that are not in
 `http.allowed_origins`. See
 [docs/protocol/transport.md](docs/protocol/transport.md).
 
 ```sh
 SXH_HTTP_ENABLED=true ./bin/sxh-daemon
-curl -H "Authorization: Bearer $(cat ~/.local/share/sxh/http.token)" \
+curl -H "Authorization: Bearer $(cat ~/.sxh/http.token)" \
      -H 'Content-Type: application/json' \
      -d '{"jsonrpc":"2.0","id":1,"method":"runtime.health","params":{}}' \
      http://127.0.0.1:7600/rpc
@@ -205,7 +211,7 @@ curl -H "Authorization: Bearer $(cat ~/.local/share/sxh/http.token)" \
 ## Configuration
 
 Precedence: defaults < JSON file (`--config`, else `$SXH_CONFIG`, else
-`~/.config/sxh/config.json`) < environment (`SXH_*`) < flags. Full
+`~/.sxh/config.json`) < environment (`SXH_*`) < flags. Full
 reference: [docs/configuration.md](docs/configuration.md).
 
 ## Development

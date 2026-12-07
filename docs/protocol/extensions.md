@@ -47,7 +47,7 @@ Methods, events, tools and capability strings of the extensions area
 Every list is computed for one session from its workspace:
 
 - **User scope** (always): the user extension directory
-  (`extensions.user_dir`, default `$XDG_CONFIG_HOME/sxh`), the `hooks` and
+  (`extensions.user_dir`, default `~/.sxh`), the `hooks` and
   `mcp.servers` keys of the daemon configuration, and enabled user plugins.
 - **Project scope** (only for a **trusted** workspace): `.sxh/`, `.claude/`,
   `.mcp.json`, `.sxh/settings.json`, enabled project plugins.
@@ -254,7 +254,7 @@ Result: `{workspace, trusted, off, skills: [SkillInfo], problems}`.
 ```json
 {"name": "pdf-tools", "description": "Extract text from PDFs ...", "when_to_use": "",
  "argument_hint": "", "scope": "user", "source": "user", "plugin": "",
- "path": "/home/u/.config/sxh/skills/pdf/SKILL.md", "dir": "/home/u/.config/sxh/skills/pdf",
+ "path": "/home/u/.sxh/skills/pdf/SKILL.md", "dir": "/home/u/.sxh/skills/pdf",
  "model_invocable": true, "user_invocable": true, "estimated_tokens": 312,
  "effort": "high", "context": "fork", "agent": "Explore", "paths": ["src/**/*.ts"], "active": false}
 ```
@@ -371,7 +371,7 @@ skill activated by a file appears from the next model call.
 Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 
 ```json
-{"event": "PreToolUse", "matcher": "execute_shell", "command": "~/.config/sxh/hooks/check.sh",
+{"event": "PreToolUse", "matcher": "execute_shell", "command": "~/.sxh/hooks/check.sh",
  "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
 ```
 
@@ -382,6 +382,18 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 `InstructionsLoaded`, `ConfigChange`, `PermissionRequest`. The list is read-only: hooks are
 edited in their file. A hook may set `statusMessage` (≤ 200 bytes), shown
 while it runs (default `running <Event> hooks`).
+
+Every hook input carries `session_id`, `transcript_path` (the session's
+transcript file, `~/.sxh/projects/<slug>/<session>.jsonl`, in Claude
+Code's row shape and up to date when the hook starts:
+[storage](storage.md)), `cwd` and `hook_event_name`. A `SessionStart`
+hook also gets `SXH_ENV_FILE` and `CLAUDE_ENV_FILE` in its environment:
+the path of `~/.sxh/session-env/<session>/sessionstart-hook-<n>.sh`
+(`n` counts the session's `SessionStart` hooks from 0). Shell text the
+hook writes there (`export NAME=value`) is sourced once and what it
+exports is added to the environment of the session's later shell
+commands, and of its subagents'. The file is emptied when the hook runs
+again (a resumed session).
 
 ### Where hooks run
 
@@ -665,11 +677,11 @@ trusted workspace.
 ```json
 {
   "name": "toolkit", "version": "1.2.0", "description": "Deployment helpers",
-  "scope": "user", "dir": "/home/u/.config/sxh/plugins/toolkit",
+  "scope": "user", "dir": "/home/u/.sxh/plugins/toolkit",
   "status": "enabled", "digest": "3f9a…(32 hex)", "enabled_digest": "3f9a…",
   "components": [{"kind": "command", "name": "toolkit:deploy", "path": "...", "detail": "..."}],
   "counts": {"command": 1, "skill": 0, "agent": 0, "hook": 1, "mcp_server": 1, "output_style": 0, "theme": 0, "monitor": 0},
-  "executables": ["file bin/deploy", "hook PreToolUse: /home/u/.config/sxh/plugins/toolkit/check.sh", "mcp server plugin_toolkit_db: ./db-mcp"],
+  "executables": ["file bin/deploy", "hook PreToolUse: /home/u/.sxh/plugins/toolkit/check.sh", "mcp server plugin_toolkit_db: ./db-mcp"],
   "hosts": [{"host": "api.example.com", "declared": true, "where": ["commands/deploy.md"]}],
   "undeclared_hosts": [],
   "problems": [],
@@ -775,7 +787,7 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 
 | Key | Meaning |
 |---|---|
-| `extensions.user_dir` | absolute user extension directory (default `$XDG_CONFIG_HOME/sxh`; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". |
+| `extensions.user_dir` | absolute user extension directory (default `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)). |
 | `extensions.disabled` | turn every extension off daemon-wide |
 | `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
 | `mcp.servers.<name>` | `{command, args, env, cwd}` or `{url, headers}`, optional `type`, `disabled` |

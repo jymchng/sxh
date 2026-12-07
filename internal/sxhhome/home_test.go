@@ -155,11 +155,25 @@ func TestGlobalFile(t *testing.T) {
 	if err := os.WriteFile(l.GlobalFile(), []byte(seed), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	g, err := l.RecordStartup("1.2.3", time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC))
+	g, err := l.RecordStartup("1.2.3", time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.NumStartups != 4 || g.FirstStartVersion != "1.2.3" || g.FirstStartTime != "2026-12-07T09:00:00.000Z" {
+	if g.NumStartups != 4 || g.FirstStartVersion != "1.2.3" || g.FirstStartTime != "2026-12-07T09:00:00.000Z" || g.HasCompletedOnboarding {
+		t.Fatalf("%+v", g)
+	}
+	// The first start with a configured provider completes the
+	// onboarding; a later version does not redo it.
+	if g, err = l.RecordStartup("1.2.4", time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC), true); err != nil || !g.HasCompletedOnboarding || g.LastOnboardingVersion != "1.2.4" {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if g, err = l.RecordStartup("1.2.5", time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC), true); err != nil || g.LastOnboardingVersion != "1.2.4" || g.LastVersion != "1.2.5" || g.FirstStartVersion != "1.2.3" {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if err := l.RecordReleaseNotesSeen("1.2.5"); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ = l.ReadGlobal(); g.LastReleaseNotesSeen != "1.2.5" || g.NumStartups != 6 {
 		t.Fatalf("%+v", g)
 	}
 	if err := l.UpdateGlobal(func(g *Global) error {
@@ -176,7 +190,7 @@ func TestGlobalFile(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	if string(m["futureKey"]) == "" || string(m["numStartups"]) != "4" {
+	if string(m["futureKey"]) == "" || string(m["numStartups"]) != "6" {
 		t.Fatalf("keys lost: %s", raw)
 	}
 	var projects map[string]map[string]json.RawMessage

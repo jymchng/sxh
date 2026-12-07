@@ -3,8 +3,10 @@
 Start with `sxh --help` for the available commands. If the terminal client
 opens, enter `/doctor` to inspect the connection, configuration, terminal
 capabilities and runtime directory. The checks can suggest fixes. For daemon
-startup problems, look at `<data_dir>/sxh-daemon.log` (normally
-`~/.local/share/sxh/sxh-daemon.log`).
+startup problems, look at `<data_dir>/daemon.log` (normally
+`~/.sxh/daemon.log`). Older versions kept their files in the XDG
+directories; the first start moves them into `~/.sxh`
+([details](cc-parity/claude-storage.md)).
 
 ## The command or daemon cannot be found
 

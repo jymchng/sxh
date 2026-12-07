@@ -609,3 +609,56 @@ func TestHookTranscriptPathAndEnvFile(t *testing.T) {
 		t.Fatalf("greeting.txt = %q (%v)", got, err)
 	}
 }
+
+// STORE-05: a subagent's conversation is a sidechain file in the
+// subagents/ folder of the session it works for, with a .meta.json
+// beside it (Claude Code's agent-<id>.jsonl and agent-<id>.meta.json).
+func TestSubagentTranscriptAndMeta(t *testing.T) {
+	e := setup(t, func(c *config.Config) { c.Agents.DisableBackgroundTasks = true })
+	args, _ := json.Marshal(map[string]any{"description": "look around", "prompt": "STORECHILD look"})
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "t1", Name: "task", Args: args}}},
+			{Text: []string{"delegated"}},
+		}},
+		{Name: "child", Match: "^STORECHILD", Steps: []fake.ScriptStep{{Text: []string{"child report"}}}},
+	}})
+	e.turn(t, "delegate")
+	parent := e.status(t).Session
+	dir := filepath.Join(parent.SessionDir, "subagents")
+	var transcript string
+	eventually(t, "subagent transcript", func() bool {
+		matches, _ := filepath.Glob(filepath.Join(dir, "agent-*.jsonl"))
+		if len(matches) != 1 {
+			return false
+		}
+		b, _ := os.ReadFile(matches[0])
+		transcript = matches[0]
+		return bytes.Contains(b, []byte("child report"))
+	})
+	child := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(transcript), "agent-"), ".jsonl")
+	for _, r := range readRows(t, transcript) {
+		if u, _ := r["uuid"].(string); u == "" {
+			continue
+		}
+		if r["isSidechain"] != true || r["sessionId"] != e.sid || r["agentId"] != child {
+			t.Fatalf("subagent row = %v", r)
+		}
+	}
+	meta := strings.TrimSuffix(transcript, ".jsonl") + ".meta.json"
+	var m map[string]any
+	eventually(t, "subagent meta", func() bool {
+		b, err := os.ReadFile(meta)
+		if err != nil || json.Unmarshal(b, &m) != nil {
+			return false
+		}
+		return m["finished"] == true
+	})
+	if m["description"] != "look around" || m["toolUseId"] != "t1" || m["spawnDepth"] != float64(1) || m["agentType"] == "" {
+		t.Fatalf("meta = %v", m)
+	}
+	// The child has no file of its own among the project's sessions.
+	if matches, _ := filepath.Glob(filepath.Join(filepath.Dir(parent.TranscriptPath), child+".jsonl")); len(matches) != 0 {
+		t.Fatalf("subagent has a top-level transcript: %v", matches)
+	}
+}

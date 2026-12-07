@@ -253,6 +253,7 @@ func run(args []string) int {
 	// First run without a model provider: say so instead of running
 	// prompts that cannot be answered.
 	setup := firstRun(ctx, link, tcaps.Home)
+	recordStartup(setup == "")
 	if setup != "" && (o.print || tcaps.Linear) {
 		fmt.Fprintln(os.Stderr, setup)
 		if o.print {

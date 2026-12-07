@@ -46,8 +46,12 @@ type CleanupResult struct {
 // RetentionDays returns the configured cleanupPeriodDays and whether it
 // is set.
 func (m *Module) RetentionDays(ctx context.Context) (days int, set bool) {
-	snap, err := m.app.Settings(ctx, "")
-	if err != nil || snap == nil || snap.HasErrors() {
+	_ = ctx
+	// Read from the files each time, with a store of its own: the sweep
+	// is rare, must see the value as it is now, and must not fill the
+	// cache of the sessions' settings.
+	snap := settings.NewStore(settings.ResolvePaths(), nil, "").Snapshot("", false)
+	if snap == nil || snap.HasErrors() {
 		return DefaultCleanupPeriodDays, false
 	}
 	e := snap.Entry(settings.KeyCleanupDays)

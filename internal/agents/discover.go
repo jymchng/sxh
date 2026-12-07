@@ -69,8 +69,8 @@ func (s Set) Names() []string {
 type Locations struct {
 	// WorkspaceRoot is the session workspace ("" skips project files).
 	WorkspaceRoot string
-	// UserDir is the user agents directory (normally
-	// $XDG_CONFIG_HOME/sxh/agents); "" skips it.
+	// UserDir is the user agents directory (normally ~/.sxh/agents); ""
+	// skips it.
 	UserDir string
 	// Trusted is the trust decision for WorkspaceRoot.
 	Trusted bool

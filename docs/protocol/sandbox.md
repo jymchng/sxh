@@ -65,7 +65,13 @@ Feature string (`runtime.capabilities.features`): `sandbox` — the
   database, control socket and its private sandbox directory: a sandboxed
   command cannot read the daemon's state or connect to its socket to
   approve itself. The shell snapshot and the command's working-directory
-  report are bound back in, one file each.
+  report are bound back in, one file each. When the data directory is
+  the default `~/.sxh`, which also holds what the user configures and
+  installs, every entry of it is hidden one by one except those:
+  `config.json`, `settings.json`, `tui.json`, `keybindings.json`,
+  `agents/`, `commands/`, `skills/`, `plugins/`, `output-styles/`,
+  `rules/`, `themes/`, `profiles/` and `AGENTS.md` stay readable (a
+  skill's scripts run in the sandbox), and `~/.sxh.json` is hidden too.
 
 Mounts are applied from the shallowest path to the deepest, so a workspace
 inside the data directory stays usable and a hidden directory inside a

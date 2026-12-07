@@ -4,15 +4,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/app"
+	"github.com/sxh-io/sxh/internal/version"
 )
 
 // tuiConfig is ~/.sxh/tui.json (D21). Every field is
@@ -154,4 +157,18 @@ func expandHome(p string) string {
 		}
 	}
 	return p
+}
+
+// recordStartup counts this start of the terminal client in ~/.sxh.json
+// (numStartups, firstStartTime, lastVersion, hasCompletedOnboarding), as
+// Claude Code does in ~/.claude.json. Best effort: a file that cannot be
+// written never stops the client. Under "go test" only an explicit
+// SXH_CONFIG_DIR is written, never the developer's own file.
+func recordStartup(onboarded bool) {
+	if testing.Testing() && !sxhhome.Overridden() {
+		return
+	}
+	if l := sxhhome.Default(); l.Valid() {
+		_, _ = l.RecordStartup(version.String(), time.Now(), onboarded)
+	}
 }

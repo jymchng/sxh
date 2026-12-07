@@ -13,7 +13,7 @@ import (
 // Ctrl+S on a non-empty draft stashes it (text, caret, pastes, shell
 // mode) and clears the composer; on an empty draft it restores the
 // stash; with both, it swaps them. The stash and the unsent draft of each
-// session are kept in $XDG_STATE_HOME/sxh/tui/drafts.json so they survive
+// session are kept in ~/.sxh/tui/drafts.json so they survive
 // a restart and a reattach.
 
 // stashed is a saved draft.

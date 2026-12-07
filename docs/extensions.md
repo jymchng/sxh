@@ -17,11 +17,13 @@ skills, hooks and MCP tools. The protocol side is in
 
 There are two scopes.
 
-- **User scope**: the user extension directory, `$XDG_CONFIG_HOME/sxh`
-  (normally `~/.config/sxh`; override with the config key
+- **User scope**: the user extension directory, `~/.sxh`
+  (`$SXH_CONFIG_DIR` when that is set; override with the config key
   `extensions.user_dir` or `SXH_EXTENSIONS_USER_DIR`), plus the `hooks` and
   `mcp.servers` keys of the daemon configuration. User-scope extensions
-  always load.
+  always load. Older versions used the XDG configuration directory; its
+  content is moved into `~/.sxh` automatically
+  ([details](cc-parity/claude-storage.md)).
 - **Project scope**: files inside the session workspace (`.sxh/`, `.claude/`,
   `.mcp.json`). Project files can run code and steer the model, so they load
   **only when the workspace is trusted**. In an untrusted workspace project
@@ -62,7 +64,7 @@ directory without `.md`; a subdirectory becomes a `dir:` prefix.
 | `.sxh/commands/review.md` | `/review` |
 | `.sxh/commands/git/commit.md` | `/git:commit` |
 | `.claude/commands/fix.md` | `/fix` (read for Claude Code compatibility) |
-| `~/.config/sxh/commands/standup.md` | `/standup` |
+| `~/.sxh/commands/standup.md` | `/standup` |
 
 The name shown in the command menu, the name completion inserts and the name
 that runs are always the same string.
@@ -129,7 +131,7 @@ Run `python scripts/extract.py <file>` from this skill's directory …
 ```
 
 Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
-`~/.config/sxh/skills/*/SKILL.md` (user), and plugin skills.
+`~/.sxh/skills/*/SKILL.md` (user), and plugin skills.
 
 | Key | Meaning |
 |---|---|
@@ -169,7 +171,7 @@ User hooks, in the daemon configuration file:
 {
   "hooks": {
     "PreToolUse": [
-      {"matcher": "execute_shell", "command": "~/.config/sxh/hooks/check-command.sh", "timeout": 5}
+      {"matcher": "execute_shell", "command": "~/.sxh/hooks/check-command.sh", "timeout": 5}
     ],
     "PostToolUse": [
       {"matcher": "write_file|edit_file", "command": "gofmt -l . >&2 || true"}
@@ -251,7 +253,7 @@ Example: refuse `rm -rf` in shell commands.
 
 ```sh
 #!/bin/sh
-# ~/.config/sxh/hooks/check-command.sh
+# ~/.sxh/hooks/check-command.sh
 cmd=$(jq -r '.tool_input.command // ""')
 case "$cmd" in
   *"rm -rf"*) echo "rm -rf is not allowed in this project" >&2; exit 2 ;;
@@ -282,9 +284,9 @@ for:
 
 | Scope | For | File | Key | Approval | Picked up |
 |---|---|---|---|---|---|
-| **local** | you, in one project; kept out of the repository | `mcp-local.json` in the user extension directory (normally `~/.config/sxh/mcp-local.json`) | `projects["<absolute workspace path>"].mcpServers` | none | within 3 s |
+| **local** | you, in one project; kept out of the repository | `mcp-local.json` in the user extension directory (normally `~/.sxh/mcp-local.json`) | `projects["<absolute workspace path>"].mcpServers` | none | within 3 s |
 | **project** | everyone who works in the repository; checked in | `<workspace>/.mcp.json` | `mcpServers` | trusted workspace, then per server (`mcp.approve`) | within 3 s |
-| **user** | you, in every workspace | the daemon configuration file (normally `~/.config/sxh/config.json`; see [configuration.md](configuration.md#which-file-is-read)) | `mcp.servers` | none | at daemon start: run `sxh daemon stop` |
+| **user** | you, in every workspace | the daemon configuration file (normally `~/.sxh/config.json`; see [configuration.md](configuration.md#which-file-is-read)) | `mcp.servers` | none | at daemon start: run `sxh daemon stop` |
 | **plugin** | whoever enables the plugin | the plugin's `.mcp.json` or `plugin.json` `mcpServers` ([Plugins](#plugins)) | `mcpServers` | enabling the plugin | when the plugin is enabled |
 
 When two scopes define the same name, the first of **local, project,
@@ -295,7 +297,7 @@ Every scope uses the same server definition (fields below). `.mcp.json`
 and `mcp-local.json` have the same shape as Claude Code's `.mcp.json` and
 `~/.claude.json`, so a definition can be copied between the two tools.
 
-**A stdio server for one project, just for you** (`~/.config/sxh/mcp-local.json`):
+**A stdio server for one project, just for you** (`~/.sxh/mcp-local.json`):
 
 ```json
 {
@@ -464,7 +466,7 @@ transport.
 A plugin is a directory with a `plugin.json` manifest:
 
 ```
-~/.config/sxh/plugins/toolkit/
+~/.sxh/plugins/toolkit/
 ├── plugin.json
 ├── commands/deploy.md          → /toolkit:deploy
 ├── skills/review/SKILL.md      → skill toolkit:review
@@ -495,7 +497,7 @@ A plugin is a directory with a `plugin.json` manifest:
 | `monitors` | Optional path to a monitors file or an inline array. Default `monitors/monitors.json`. |
 | `hosts` | Network hosts the plugin contacts. `plugin.validate` flags every other host it finds. |
 
-Locations: `~/.config/sxh/plugins/<name>/` (user) and
+Locations: `~/.sxh/plugins/<name>/` (user) and
 `<workspace>/.sxh/plugins/<name>/` (project, trusted workspaces only). A
 manifest at `.claude-plugin/plugin.json` is accepted.
 
