@@ -101,14 +101,21 @@ func (s *Services) resolveModelRef(ctx context.Context, current, ref string) (pr
 // modelSettings resolves the provider, model, system prompt and effort a
 // session's next model call uses.
 func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, error) {
+	// The main-thread agent (setting "agent", agents_main.go) brings its
+	// model, effort and a system prompt that replaces the base one.
+	sess, agentPrompt := s.withMainAgent(sess)
 	provName, model := s.ModelSelection(sess)
 	prov, err := s.provReg.Get(provName)
 	if err != nil {
 		return agent.ModelSettings{}, err
 	}
+	system, replace := sess.Config[ConfigSystemPrompt], sess.Config[ConfigSystemPromptReplace] == "true"
+	if agentPrompt != "" {
+		system, replace = agentPrompt, true
+	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: s.systemWithLanguage(sess, sess.Config[ConfigSystemPrompt]), SystemReplace: sess.Config[ConfigSystemPromptReplace] == "true",
+		System: s.systemWithLanguage(sess, system), SystemReplace: replace,
 		SystemAppend: sess.Config[ConfigAppendSystemPrompt], Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 	}, nil
 }

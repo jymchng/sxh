@@ -237,3 +237,30 @@ func TestSettingsTodoFeatureEnabled(t *testing.T) {
 		t.Fatal("todo_write offered with todoFeatureEnabled false")
 	}
 }
+
+// agent: the main thread runs as the named definition: its prompt
+// replaces the base prompt and its tools restrict the session's.
+func TestSettingsMainThreadAgent(t *testing.T) {
+	h := startKeys(t, "")
+	dir := filepath.Join(h.dir, "agents")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := "---\nname: reviewer\ndescription: Reviews code\ntools: Read, Grep\n---\nYou are the REVIEWER agent.\n"
+	if err := os.WriteFile(filepath.Join(dir, "reviewer.md"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := h.turn(h.session(map[string]any{"agent": "reviewer"}), "hi")
+	if !strings.HasPrefix(r.System, "You are the REVIEWER agent.") {
+		t.Fatalf("agent prompt does not replace the base prompt:\n%s", r.System)
+	}
+	names := toolNames(r)
+	if !names["read_file"] || names["execute_shell"] || names["write_file"] {
+		t.Fatalf("tools not restricted: %v", names)
+	}
+	// Unknown agent: default behaviour.
+	r = h.turn(h.session(map[string]any{"agent": "nobody"}), "hi")
+	if strings.Contains(r.System, "REVIEWER") || !toolNames(r)["execute_shell"] {
+		t.Fatal("unknown agent changed the session")
+	}
+}

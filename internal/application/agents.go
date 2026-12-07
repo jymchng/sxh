@@ -561,6 +561,16 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
 		f.deny = toSet(raw)
 	}
+	// The main-thread agent's restrictions (setting "agent",
+	// agents_main.go); the setting can change, so nothing is cached.
+	if def, ok := m.s.mainAgent(ctx, sess); ok {
+		if len(def.Tools) > 0 {
+			f.allow = toolNameSet(strings.Join(def.Tools, ","))
+		}
+		if len(def.DisallowedTools) > 0 {
+			f.deny = toolNameSet(strings.Join(def.DisallowedTools, ","))
+		}
+	}
 	// The client's own restriction can change at any time
 	// (session.configure), so a session that has one is not cached.
 	configurable := false

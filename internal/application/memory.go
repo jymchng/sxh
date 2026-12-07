@@ -72,6 +72,7 @@ func (m *workspaceModule) agentStore(ctx context.Context, sessionID, workspacePa
 	if err != nil {
 		return st
 	}
+	sess, _ = m.s.withMainAgent(sess) // a main-thread agent's memory: key
 	agentType, mode, ok := strings.Cut(sess.Config[ConfigAgentMemory], ":")
 	if !ok {
 		return st
