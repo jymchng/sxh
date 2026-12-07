@@ -91,9 +91,17 @@ func (r headlessRun) streamInit(turnID string) {
 	r.writeLine(map[string]any{"type": "system", "subtype": "init", "session_id": r.sid, "turn_id": turnID})
 }
 
-// streamEvents writes one line per event.
+// streamEvents writes one line per event. Partial message chunks
+// (message.delta) need --include-partial-messages and hook events
+// (hook.*) --include-hook-events, as in Claude Code.
 func (r headlessRun) streamEvents(evs []state.Event) {
 	for _, e := range evs {
+		if e.Type == "message.delta" && !r.partial {
+			continue
+		}
+		if strings.HasPrefix(e.Type, "hook.") && !r.hookEvents {
+			continue
+		}
 		r.writeLine(map[string]any{"type": "event", "event": e.Envelope})
 	}
 }

@@ -407,6 +407,9 @@ func launch(o *options) int {
 	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
 		return code
 	}
+	if o.tmux {
+		return tmuxLaunch(ctx, link, sid, os.Stderr)
+	}
 
 	if tcaps.Linear {
 		return runLinear(ctx, link, sid, daemonlink.Role(o.role), tcaps, os.Stdin, os.Stdout)
