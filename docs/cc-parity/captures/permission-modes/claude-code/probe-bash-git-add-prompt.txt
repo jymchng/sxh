@@ -1,0 +1,40 @@
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Brewed for 0s · done 6:31 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"ls","description":"List"}}@@
+
+  Listed 1 directory
+
+● Done.
+
+✻ Sautéed for 0s · done 6:32 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"git add -A","description":"add"}}@@
+
+● Adding
+  ⎿  $ git add -A
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ add
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ git add -A
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Auto mode needs your confirmation for this command.
+ │ 5 consecutive actions were blocked. Please review the transcript before continuing.
+ │
+ │ Latest blocked action: Auto mode could not evaluate this action and is blocking it for safety — run with --debug
+ │ for details
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: git add *
+   3. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt

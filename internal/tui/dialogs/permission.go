@@ -43,6 +43,9 @@ type DecideExIntent struct {
 	Scope      string
 	ThenMode   string
 	Input      json.RawMessage
+	// Deny names the deny option chosen (state.DenyOption.ID), sent as a
+	// true parameter of permission.deny.
+	Deny string
 }
 
 // Gate names (daemonlink gates; strings keep dialogs free of daemonlink).
@@ -104,6 +107,11 @@ type Permission struct {
 // rules). A high-risk request focuses "No".
 func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission {
 	p := &Permission{id: PermissionID(a.ID), o: o, armed: -1}
+	if a.OutsideReadsChoice() {
+		p.sel = NewSelect(outsideReadsOptions(a))
+		p.sel.Inert = !o.CanApprove
+		return p
+	}
 	opts := []Option{{Label: "Yes", Value: "yes"}}
 	if env.HasGate(GateGrantScopes) {
 		for _, m := range a.ThenModes {
@@ -140,6 +148,49 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 	}
 	p.sel.Inert = !o.CanApprove
 	return p
+}
+
+// The answers of auto mode's choice about reads outside the working
+// directories, in Claude Code 2.1.337's order and words (the daemon's
+// labels when it sends them).
+const (
+	outsideReadsKeep  = "Yes, and keep allowing any reads outside the working directories"
+	outsideReadsBlock = "No, and block reads outside the working directories from now on"
+	outsideReadsAgain = "No, and ask again next time"
+	outsideReadsOnce  = "Yes, but ask again next time"
+	// outsideReadsBlockID is the deny option of "block from now on".
+	outsideReadsBlockID = "block_outside_reads"
+)
+
+func outsideReadsOptions(a *state.Approval) []Option {
+	keep, block, again, once := outsideReadsKeep, outsideReadsBlock, outsideReadsAgain, outsideReadsOnce
+	label := func(dst *string, s string) {
+		if s = term.Sanitize(s, term.Inline); s != "" {
+			*dst = s
+		}
+	}
+	for _, g := range a.GrantOptions {
+		switch g.Scope {
+		case state.ScopeOutsideReads:
+			label(&keep, g.Label)
+		case "once":
+			label(&once, g.Label)
+		}
+	}
+	for _, d := range a.DenyOptions {
+		switch d.ID {
+		case outsideReadsBlockID:
+			label(&block, d.Label)
+		case "":
+			label(&again, d.Label)
+		}
+	}
+	return []Option{
+		{Label: keep, Value: "scope:" + state.ScopeOutsideReads},
+		{Label: block, Value: "deny:" + outsideReadsBlockID},
+		{Label: again, Value: "no"},
+		{Label: once, Value: "yes"},
+	}
 }
 
 // PermissionID is the dialog id for an approval.
@@ -269,6 +320,24 @@ func (p *Permission) choose(ap *state.Approval) tea.Cmd {
 	}
 	d := DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: note}
 	thenMode := ""
+	if ap.OutsideReadsChoice() {
+		// Neither "No" of the choice stops the turn: the model is told
+		// and goes on (Claude Code).
+		p.sent = true
+		switch {
+		case o.Value == "yes":
+			d.Approve = true
+		case strings.HasPrefix(o.Value, "scope:"):
+			d.Approve, d.Scope = true, strings.TrimPrefix(o.Value, "scope:")
+		case strings.HasPrefix(o.Value, "deny:"):
+			x := DecideExIntent{ApprovalID: ap.ID, Note: note, Deny: strings.TrimPrefix(o.Value, "deny:")}
+			if p.Foreign() {
+				x.SessionID = ap.SessionID
+			}
+			return intent(x)
+		}
+		return p.emit(ap, d, "", nil)
+	}
 	switch {
 	case o.Value == "yes":
 		d.Approve = true
@@ -458,6 +527,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 		return nil
 	}
 	sp := describe(a, p.args(env, a))
+	if a.OutsideReadsChoice() {
+		sp = describeOutsideRead(a, p.args(env, a))
+	}
 
 	var head, subj, body []string
 	title := sp.title
@@ -471,7 +543,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if sp.intent != "" {
 		// The file path (edits) or "<server> — <tool>: (MCP)".
 		head = append(head, " "+term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2))
-	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason {
+	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
 	head = append(head, Dashed(env, w))
@@ -527,7 +599,16 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if a.Reason != "" && !sp.ownReason {
 		reason = term.Sanitize(a.Reason, term.Inline)
 	}
-	if left := a.ExpiresAt.Sub(env.Now); !a.ExpiresAt.IsZero() && left < 5*time.Minute {
+	// A prompt the daemon answers by itself counts down, as Claude Code
+	// 2.1.337's: "⚠ Claude Code will automatically block this request in
+	// 1:54, to avoid holding up an unattended session".
+	autoBlock := ""
+	if a.AutoBlock && !a.ExpiresAt.IsZero() {
+		left := max(a.ExpiresAt.Sub(env.Now), 0)
+		autoBlock = fmt.Sprintf("%s sxh will automatically block this request in %d:%02d, to avoid holding up an unattended session",
+			g.Warning, int(left/time.Minute), int(left%time.Minute/time.Second))
+	}
+	if left := a.ExpiresAt.Sub(env.Now); autoBlock == "" && !a.ExpiresAt.IsZero() && left < 5*time.Minute {
 		if left < 0 {
 			left = 0
 		}
@@ -539,8 +620,43 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 	}
 	var extra []string // dropped first when the pane does not fit
-	if reason != "" {
-		extra = append(extra, Indent(reason, w, 1)...)
+	if lines := reasonLines(a.Reason); len(lines) > 1 && !sp.ownReason {
+		// An auto mode reason keeps its lines, as Claude Code's ("Rule …
+		// overrides auto mode." / "/permissions to let auto mode decide").
+		// The denial-limit notice stands behind a dim bar, in the error
+		// colour ("│ Auto mode needs your confirmation for this command.").
+		barred := strings.HasPrefix(lines[0], autoConfirmPrefix)
+		bar := " " + theme.Spec{Faint: true}.Render(g.Bar)
+		for i, l := range lines {
+			if i == len(lines)-1 && strings.Contains(reason, " · expires in ") {
+				l += reason[strings.LastIndex(reason, " · expires in "):]
+			}
+			switch {
+			case barred && l == "":
+				extra = append(extra, bar)
+			case barred:
+				for _, wl := range term.Wrap(l, max1(w-3)) {
+					extra = append(extra, bar+" "+th.Render(theme.Error, wl))
+				}
+			case l == "":
+				extra = append(extra, "")
+			default:
+				extra = append(extra, Indent(ruleReasonLine(th, l), w, 1)...)
+			}
+		}
+		if autoBlock != "" {
+			extra = append(extra, Indent(th.Render(theme.Warning, autoBlock), w, 1)...)
+			extra = append(extra, "")
+		}
+		extra = append(extra, "")
+	} else if reason != "" || autoBlock != "" {
+		if reason != "" {
+			extra = append(extra, Indent(reason, w, 1)...)
+		}
+		if autoBlock != "" {
+			extra = append(extra, Indent(th.Render(theme.Warning, autoBlock), w, 1)...)
+			extra = append(extra, "")
+		}
 		extra = append(extra, "")
 	}
 	var ask []string
@@ -674,6 +790,9 @@ type spec struct {
 	// ownReason: reason replaces the daemon's rule text (Claude Code's
 	// WebFetch/WebSearch description line).
 	ownReason bool
+	// noSummary: no line under the title (the choice about reads outside
+	// the working directories names the read once, as `Read(<path>)`).
+	noSummary bool
 }
 
 // shellCommand returns the command of a shell request.
@@ -757,6 +876,26 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	return sp
 }
 
+// describeOutsideRead is auto mode's choice about reads outside the
+// working directories (Claude Code 2.1.337): "Read(/etc/hostname)", the
+// daemon's explanation, "Allow this read outside the working
+// directories?".
+func describeOutsideRead(a *state.Approval, args json.RawMessage) spec {
+	var in struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if in.Path == "" {
+		in.Path = a.Resource
+	}
+	name := map[string]string{"read_file": "Read", "list_directory": "List", "search_files": "Search", "search_text": "Grep"}[a.Tool]
+	if name == "" {
+		name = a.Tool
+	}
+	return spec{title: "Read outside the working directories", subject: name + "(" + in.Path + ")",
+		question: "Allow this read outside the working directories?", noun: "read", noSummary: true}
+}
+
 // describeWeb is Claude Code's WebFetch and WebSearch prompt: the URL
 // (or query), "sxh wants to fetch content from <host>", "Do you want to
 // allow sxh to fetch this content?".
@@ -817,4 +956,39 @@ func sortedKeys(m map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// autoConfirmPrefix starts the reason of a prompt the auto mode raises
+// after too many blocks (permissions.AutoConfirmPrefix).
+const autoConfirmPrefix = "Auto mode needs your confirmation for this "
+
+// reasonLines splits an approval reason into its sanitised lines.
+// ruleReasonLine styles a line of an ask rule's reason as Claude Code
+// 2.1.337 does: the rule in bold ("Rule **Bash(git status:*)** from user
+// settings says to ask."), the hint below it dim ("/permissions to
+// update rules").
+func ruleReasonLine(th *theme.Theme, l string) string {
+	if strings.HasPrefix(l, "/permissions to ") {
+		return th.Render(theme.Subtle, l)
+	}
+	rest, ok := strings.CutPrefix(l, "Rule ")
+	if !ok || !(strings.HasSuffix(l, " says to ask.") || strings.HasSuffix(l, " overrides auto mode.")) {
+		return l
+	}
+	i := strings.LastIndex(rest, " from ")
+	if i <= 0 {
+		return l
+	}
+	return "Rule " + theme.Spec{Bold: true}.Render(rest[:i]) + rest[i:]
+}
+
+func reasonLines(reason string) []string {
+	if !strings.Contains(reason, "\n") {
+		return nil
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(reason), "\n") {
+		out = append(out, strings.TrimSpace(term.Sanitize(l, term.Inline)))
+	}
+	return out
 }

@@ -171,7 +171,7 @@
     "impl": "internal/domain/attachment (role matrix observer < controller < approver < admin) checked by each daemon method; internal/server/auth.go (token roles); the TUI hides or dims actions by role (Role.CanSubmit/CanApprove in internal/tui/app, dialogs, hub) but the daemon decides",
     "notes": "Approve/deny, mode change (bypass needs admin), plan accept, question answer, process stop, agent cancel, memory write, trust grant and message send are refused by the daemon for a role that lacks them.",
     "status": "done",
-    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole, TestL3BypassNeedsAdminAndProtectedPathsAsk; internal/usage: TestConfigureValidation (observer cannot configure or submit); internal/interactions: TestL3QuestionRoundTrip (observer answer denied); internal/agents: TestChildPlanNeedsApproverOnParent, TestAgentAndMessagingAuthorization; internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestMemoryMethodsEventsTraversalAndAuthorization; internal/trust: TestL3TrustOptionalByDefaultAndSetNeedsAdmin; internal/history: TestL3ObserverDenied; internal/tui/dialogs: TestPermissionObserverIsInert; internal/tui/hub: TestHubObserverCannotAct"
+    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole, TestL3BypassNeedsAdminAndCriticalRemovalAsks; internal/usage: TestConfigureValidation (observer cannot configure or submit); internal/interactions: TestL3QuestionRoundTrip (observer answer denied); internal/agents: TestChildPlanNeedsApproverOnParent, TestAgentAndMessagingAuthorization; internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestMemoryMethodsEventsTraversalAndAuthorization; internal/trust: TestL3TrustOptionalByDefaultAndSetNeedsAdmin; internal/history: TestL3ObserverDenied; internal/tui/dialogs: TestPermissionObserverIsInert; internal/tui/hub: TestHubObserverCannotAct"
   },
   "ARCH-04": {
     "impl": "usage.recorded {priced, cost_micro_usd?, session_totals}; session.usage/runtime.usage (internal/usage); usage_records (migration 0008)",
@@ -1939,13 +1939,13 @@
     "impl": "modes default|acceptEdits|plan|dontAsk|bypassPermissions as session config permission_mode, enforced in permissions.Service.Check; session.config_changed on every change; bypass needs admin or permissions.allow_bypass",
     "notes": "",
     "status": "done",
-    "tests": "internal/permissions/policy_test.go:TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits, TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3DontAskAndExplicitDeny, TestL3DefaultModeFromConfig"
+    "tests": "internal/permissions/policy_test.go:TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits, TestL3BypassNeedsAdminAndCriticalRemovalAsks, TestL3DontAskAndExplicitDeny, TestL3DefaultModeFromConfig"
   },
   "PERM-08": {
     "impl": "runtime.capabilities.permission_modes; permission.rules.list {mode, modes, bypass_allowed} | internal/tui (TUI-3)",
-    "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced | TUIALIGN (2026-12-05): footer labels checked against Claude Code 2.1.336's mode table (`<symbol> <indicator> on`): bypassPermissions stays `⏵⏵ bypass permissions on` (Claude Code has no `auto on`; `auto mode on` is auto mode); dontAsk now `don't ask on`. | Owner decision 2026-12-05 (overrides Claude Code): bypassPermissions reads `⏵⏵ auto on` (internal/tui/statusline/segments.go, linear mode announcement); recorded in docs/cc-parity/composer-parity.md. | 2026-12-07 (COMP-38): the default mode shows `⏸ manual mode on` and bypass carries `(shift+tab to cycle)`, as Claude Code 2.1.337; dontAsk uses the `⏵⏵` glyph in the error colour.",
+    "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced | TUIALIGN (2026-12-05): footer labels checked against Claude Code 2.1.336's mode table (`<symbol> <indicator> on`): bypassPermissions stays `⏵⏵ bypass permissions on` (Claude Code has no `auto on`; `auto mode on` is auto mode); dontAsk now `don't ask on`. | Owner decision 2026-12-05 (overrides Claude Code): bypassPermissions reads `⏵⏵ auto on` (internal/tui/statusline/segments.go, linear mode announcement); recorded in docs/cc-parity/composer-parity.md. | 2026-12-07 (COMP-38): the default mode shows `⏸ manual mode on` and bypass carries `(shift+tab to cycle)`, as Claude Code 2.1.337; dontAsk uses the `⏵⏵` glyph in the error colour. | 2026-12-07 (owner: match Claude Code word for word; PERM-27): the cycle is Claude Code's (default → acceptEdits → plan → [bypass after a launch flag] → [auto] → default), bypassPermissions reads `⏵⏵ bypass permissions on` again and auto mode reads `⏵⏵ auto mode on`; decision D5 and the `auto on` label are reversed (docs/cc-parity/permission-modes.md).",
     "status": "done",
-    "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, internal/tui/app: TestTUI5FooterShellsPillMidTurn; internal/tui/statusline: TestFooterBypassReadsAutoOn; internal/tui/linear: TestModeAnnouncementBypassAutoOn"
+    "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndCriticalRemovalAsks, internal/tui/app: TestTUI5FooterShellsPillMidTurn; internal/tui/statusline: TestFooterBypassAsClaudeCode; internal/tui/linear: TestModeAnnouncementAsFooter; internal/tui/app: TestNextModeAsClaudeCode, TestModeCycleAuto"
   },
   "PERM-09": {
     "impl": "permission.approve {then_mode: acceptEdits} applied atomically; then_modes offered on edit/create prompts | internal/tui (TUI-3)",
@@ -1981,7 +1981,7 @@
     "impl": "protected dirs/files and critical rm paths always ask (deny in plan/dontAsk), risk high, once only | internal/tui (TUI-3)",
     "notes": "TUI: focus No on high risk, two-step confirm. Protected paths enforced by the daemon (BE-A).",
     "status": "partial",
-    "tests": "TestPermissionHighRiskTwoStep | internal/permissions/policy_test.go:TestProtectedFloor, TestCriticalRemoval, TestRisk; internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk"
+    "tests": "TestPermissionHighRiskTwoStep | internal/permissions/policy_test.go:TestProtectedFloor, TestCriticalRemoval, TestRisk; internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndCriticalRemovalAsks"
   },
   "PERM-16": {
     "impl": "Workspace.SetExtraRoots, WorkingDirs and Locate (internal/workspace/roots.go); one line in internal/application/execution.go; settings permissions.additionalDirectories and --add-dir/session.add_dir feed the same roots; the shell working directory is confined to the same roots (internal/shellenv/cwd.go, internal/application/shell.go)",
@@ -2024,6 +2024,90 @@
     "notes": "Study and remaining differences: docs/cc-parity/tool-scope.md. Differences: the prompt names sxh, not Claude; CC's write option adds the directory as a working directory (sxh grants the tool on the directory); relative ../ shell arguments are not checked; no edit preview for an outside file before the decision; sxh's ! command does not show the cwd reset note in the TUI.",
     "status": "done",
     "tests": "internal/permissions: TestOutsideReadAsksInsideAllowed, TestOutsideByMode, TestOutsideDenyRuleWins, TestOutsideSymlinkEscapeAsks, TestOutsideAllowRules, TestOutsideInternalSessionFile, TestOutsideProtectedRelativeToRoot, TestShellOutsidePath, TestShellOutsideToolWideRule, TestOutsideWriteRiskAndThenModes, TestParseRuleAliases; internal/tools/builtin: TestFileToolsOutsideThroughGate, TestPathScopeSymlinks, TestPathScopeSessionFile, TestReadFileSessionFiles; live tmux 2026-12-06 against gpt-6-luna (read outside asks, session grant, acceptEdits write outside asks)"
+  },
+  "PERM-23": {
+    "impl": "internal/permissions/modes.go (ModeAuto), rules.go (Evaluate: auto fast paths, Verdict.Classify), outside_reads.go (PERM-33), automode.go (askRuleReason, BypassesClassifier, withoutClassifierBypass, explicitAsk), check.go (ModeOf: auto disabled evaluates as default), sandbox.go; internal/application/automode.go (module automode: classifier, settings, AutoModeInstructions); capability auto_mode (internal/server/routes_permissions.go); pkg/client ModeAuto",
+    "notes": "docs/cc-parity/permission-modes.md §2.1, §4.2; docs/protocol/permissions.md (Auto mode). The start of a subagent is reviewed, and a tool-wide allow rule on the subagent tool is ignored in auto mode, as in Claude Code.",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run 'TestEvaluateAutoMode|TestBypassesClassifier|TestL3AutoModeClassifierDecides|TestL3AutoModeSections'; scripts/e2e-permission-modes.sh (steps 3 to 5)"
+  },
+  "PERM-24": {
+    "impl": "internal/permissions/automode (rules.go: Rules, Defaults, Resolve, $defaults; prompt.go: SystemPrompt, UserContent, transcript entries; classify.go: Classify, two stages, parsing, retry, ErrUnavailable); internal/application/automode.go (classify: transcript from the stored conversation, deny rules, provider and model, timeout)",
+    "notes": "Claude Code's structure and rule names, sxh's own sentences (Claude Code's default rules and prompt are not redistributed). The built-in rules cover every default rule of Claude Code 2.1.337 (16 allow, 72 soft deny, 1 hard deny, 21 environment entries). The `<severity>` answer is read. Dedicated model and usage: PERM-34.",
+    "status": "done",
+    "tests": "go test ./internal/permissions/automode; go test ./internal/permissions -run 'TestCheckAutoModeClassifier|TestL3AutoModeClassifierDecides|TestL3AutoModeClassifierUsageAndFallback'"
+  },
+  "PERM-25": {
+    "impl": "internal/permissions/automode.go (autoCheck, denials: MaxConsecutiveDenials 3, MaxTotalDenials 20, AutoConfirmPrefix, AutoUnavailablePrefix), service.go (Check), check.go (recordBlockedWith: source classifier, classifier{category, stage, model}); internal/tools/automode.go (AutoDenialMessage, DataAutoMode), executor.go; internal/runtime/agent/loop.go (tool_result auto_mode)",
+    "notes": "As Claude Code: a classifier without a usable answer blocks the call (texts, `Not run · auto mode's check had no usable answer`, auto_mode decision unavailable), and the block counts towards the limits.",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run 'TestCheckAutoModeNoAnswerBlocks|TestCheckAutoModeDenialLimit|TestL3AutoModeBlocksWhenClassifierFails|TestL3AutoModeClassifierDecides'; go test ./internal/tui/dialogs -run TestPermissionAutoModeReasonLines; scripts/e2e-permission-modes.sh (steps 5, 7, 11)"
+  },
+  "PERM-26": {
+    "impl": "internal/config/automode.go (AutoMode, validator), permissions.go (disable_auto_mode, default_mode auto); internal/settings/keys.go (permissions.disableAutoMode, autoMode.*, useAutoModeDuringPlan, AutoModeScopes), file.go, merge.go (StringsFrom, AnyBool); internal/application/automode.go (settings, AutoModeRules, AutoModeView, validateMode); internal/protocol/dto/permissions.go (RulesList.AutoMode)",
+    "notes": "docs/config.md, docs/protocol/settings.md, docs/protocol/permissions.md (Auto mode, Configuration).",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run 'TestAutoModeDisabled|TestL3AutoModeStartMode'; go test ./internal/permissions/automode -run 'Rules|Resolve'; go test ./internal/config ./internal/settings; scripts/e2e-permission-modes.sh (step 9)"
+  },
+  "PERM-27": {
+    "impl": "internal/application/sessions.go (CreateOptions.Interactive, interactiveStartMode), internal/server/routes_core.go (session.create interactive); internal/tui/daemonlink/client.go (SetInteractive), gates_permissions.go (GateAutoMode); internal/tui/app/modes.go (nextMode, cycleNext, bypassInCycle, autoRefused), app.go (Options.BypassInCycle); cmd/sxh/tui.go (--permission-mode auto, bypass flags); internal/tui/statusline/segments.go (labels); internal/tui/linear/linear.go; internal/interactions (PlanPayload.AutoMode, NextModeAuto), internal/tui/dialogs/plan.go (`Yes, and use auto mode`)",
+    "notes": "Reverses decision D5 (bypass always in the cycle, no auto mode) and the `auto on` label (owner, 2026-12-07). Bypass at launch (warning dialog, root refusal): PERM-30; the daemon's permissions.allow_bypass gate is kept by owner decision.",
+    "status": "done",
+    "tests": "go test ./internal/tui/app -run 'TestNextModeAsClaudeCode|TestModeCycleAuto|TestModeCycleWaitsForDaemon|TestModeCycleBypassAndRefusal|TestLiveModesTodosQuestion|TestFooterStatesAsClaudeCode|TestFooterNarrowWidthsAsClaudeCode|TestFooterParityGoldens'; go test ./internal/tui/statusline -run 'TestFooterBypassAsClaudeCode|TestFooterMatchesClaudeCodeStates'; go test ./internal/tui/linear -run TestModeAnnouncementAsFooter; go test ./internal/permissions -run TestL3AutoModeStartMode; go test ./internal/interactions -run TestL3PlanApprovalIntoAutoMode; go test ./internal/tui/dialogs -run TestPlanPaneOffersAutoMode; scripts/e2e-permission-modes.sh (steps 1, 2, 8, 10)"
+  },
+  "PERM-28": {
+    "impl": "internal/tui/transcript/decode.go (autoDecision), tool.go (phaseAutoBlocked, autoAllowedRows, autoBlockedRows, AutoAllowedText); internal/tui/transcript/autorows.go (the allowed row belongs to the live view); internal/tui/app/cmd_automode.go (autoBlockedToast, autoNotRunToast, fold counts), internal/tui/statusline (Toasts.ShowLead, Ctx.ToastLead), interaction_items.go; internal/tui/dialogs/permission.go (reasonLines, the barred denial-limit notice), permissions_rules.go (Recently blocked, Allow tab without the rules off in auto mode), permissions_automode.go (the Auto mode tab: add, edit, delete, built-in rules on and off, environment, search)",
+    "notes": "docs/cc-parity/permission-modes.md §3, §4.5. The allowed row shows for calls that ran while the client watched and is gone once the transcript is rebuilt, as Claude Code's. The Auto mode tab edits the user settings through settings.update.",
+    "status": "done",
+    "tests": "go test ./internal/tui/transcript -run 'TestAutoModeAllowedRow|TestAutoModeBlockedRows'; go test ./internal/tui/app -run TestAutoModeBlockedToast; go test ./internal/tui/dialogs -run 'TestPermissionsDialogAutoMode|TestPermissionAutoModeReasonLines|TestAutoModeTab'; go test ./internal/permissions -run TestL3AutoModeSections; scripts/e2e-permission-modes.sh (steps 4 to 6)"
+  },
+  "PERM-29": {
+    "impl": "internal/application/permission_retry.go (PermissionBlockedRetry: the grant as a system turn or a recorded item, no rule), internal/tools/automode.go (RetryGrantText, RetryNotice), internal/permissions/check.go (ApproveBlocked, permission.blocked.approved, RecentBlocked without approved calls), internal/server/routes_permissions.go (permission.blocked.retry, feature permission_blocked_retry); internal/tui/dialogs/permissions_rules.go (Recently blocked: approve, retry, command box), internal/tui/transcript/retry_notice.go",
+    "notes": "docs/cc-parity/permission-modes.md §3.3, §4.5; docs/protocol/permissions.md (permission.blocked.retry).",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run TestL3AutoModeBlockedRetry; go test ./internal/tui/dialogs -run TestPermissionsRecentlyBlockedAsClaudeCode; go test ./internal/tui/transcript -run 'TestRetryNotice'; scripts/e2e-permission-modes.sh (step 6)"
+  },
+  "PERM-30": {
+    "impl": "internal/permissions/protected.go (floorOf: bypass keeps only the critical-removal floor), rules.go (bypass allows after deny and ask rules); cmd/sxh/tui.go (launch flags, root refusal, the warning dialog and skipDangerousModePermissionPrompt in tui.json), internal/tui/dialogs/bypass_warning.go; internal/tui/app/modes.go (bypass in the cycle after a launch flag)",
+    "notes": "docs/cc-parity/permission-modes.md §2.5, §4.4. The daemon's permissions.allow_bypass gate is kept (owner decision).",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run 'TestModeEnforcementMatrix|TestL3BypassNeedsAdminAndCriticalRemovalAsks'; go test ./internal/tui/dialogs -run TestBypassWarningAsClaudeCode; go test ./cmd/sxh -run TestBypassLaunchRules; go test ./internal/tui/app -run TestModeCycleBypassAndRefusal; scripts/e2e-permission-modes.sh (step 10)"
+  },
+  "PERM-31": {
+    "impl": "internal/cli/automode.go (sxh auto-mode defaults, config, critique, reset; over the protocol only); internal/application/automode.go (AutoModeRulesInfo, AutoModeReset, AutoModeCritique), internal/server/routes_permissions.go (permission.auto_mode.rules, permission.auto_mode.reset, permission.auto_mode.critique; feature auto_mode_rules)",
+    "notes": "docs/cc-parity/permission-modes.md §2.6, §4.6; docs/protocol/permissions.md.",
+    "status": "done",
+    "tests": "go test ./internal/cli -run TestAutoModeCommand; go test ./internal/permissions -run 'TestL3AutoModeCritique|TestL3AutoModeRulesAndReset'; go test ./pkg/client -run TestClientsDoNotLinkDaemonInternals"
+  },
+  "PERM-32": {
+    "impl": "internal/permissions/automode.go (AutoBlockWindow, denials.limitPrompt, denials.unanswered, MaxUnansweredRemovalPrompts, EnvDisableRemovalTimeout), service.go (Check: TTL capped to the window, expiry blocks), rules.go (Verdict.AutoBlock); approvals carry auto_block (internal/protocol/dto, internal/server/routes_permissions.go); internal/envx (SXH_DISABLE_DANGEROUS_RM_TIMEOUT / CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT); internal/tui/dialogs/permission.go (the countdown line)",
+    "notes": "docs/cc-parity/permission-modes.md §2.3, §4.3; docs/protocol/permissions.md (Prompts that answer themselves).",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run 'TestCheckAutoModeLimitPromptAutoBlocks|TestCriticalRemovalPromptAutoBlocks|TestDenialLimitPromptRules'; go test ./internal/tui/dialogs -run TestPermissionAutoBlockCountdown"
+  },
+  "PERM-33": {
+    "impl": "internal/permissions/outside_reads.go (the choice, its options and texts, the stored answer, the read block), rules.go (Verdict.OutsideReads, Query.BlockOutsideReads), service.go (DecideWith: scope outside_reads, BlockOutsideReads); internal/settings/keys.go (permissions.blockReadsOutsideWorkingDirectories); internal/application/permissions.go (the setting written to the user scope, session fence when that fails); feature permission_outside_reads_choice; pkg/client (DenyOptions, PermissionDenyWith); internal/tui/dialogs/permission.go, internal/tui/linear/prompt.go",
+    "notes": "docs/cc-parity/permission-modes.md §2.7, §4.2; docs/protocol/permissions.md (Reads outside the working directories). The explainer is Claude Code's variant for a sandbox that does not enforce the block.",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run 'TestEvaluateOutsideReads|TestCheckOutsideReadsChoice|TestL3AutoModeOutsideReadsChoice'; go test ./internal/tui/dialogs -run TestPermissionOutsideReadsChoice; go test ./internal/tui/linear -run TestLinearOutsideReadsChoice"
+  },
+  "PERM-34": {
+    "impl": "internal/application/automode.go (completeFor: usage.recorded with purpose auto_mode, fallback to the session's model), internal/history/compact.go (lastRealInput skips the purpose); internal/tui/state (UsageRecord.Purpose, Usage.Add, reduce_misc.go)",
+    "notes": "docs/protocol/turns.md, docs/protocol/permissions.md (The classifier).",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run TestL3AutoModeClassifierUsageAndFallback; go test ./internal/tui/state -run TestUsageOfAutoModeClassifier"
+  },
+  "PERM-35": {
+    "impl": "internal/domain/event/agents.go (subagent.blocked, ephemeral), internal/application/automode.go (onBlocked: a child's classifier block to every ancestor); internal/tui/state/permissions_ext.go, internal/tui/app/cmd_automode.go (the notices, autoNotRunToast)",
+    "notes": "docs/protocol/agents.md, docs/cc-parity/permission-modes.md §3.2, §4.5.",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run TestL3AutoModeSubagentBlockReachesParent; go test ./internal/tui/app -run TestAutoModeBlockedToast"
+  },
+  "PERM-36": {
+    "impl": "internal/permissions/automode.go (askRuleReason, settingsSourceName, AskRuleHint, AskRuleAutoHint), rules.go (settings ask rules); internal/tui/dialogs/permission.go (ruleReasonLine: rule bold, hint dim)",
+    "notes": "docs/cc-parity/permission-modes.md §2.1, §4.2; docs/protocol/permissions.md (Approvals).",
+    "status": "done",
+    "tests": "go test ./internal/permissions -run 'TestAskRuleReason|TestEvaluateSettingsOrder'; go test ./internal/settings -run TestL3RulesApplyAndHotReload; go test ./internal/tui/dialogs -run TestPermissionAutoModeReasonLines"
   },
   "PLAN-01": {
     "impl": "plan mode denies write and shell tools (reason names exit_plan_mode) except read-only shell commands, which follow the rules; plan-mode system-prompt section; default_mode config | internal/tui (TUI-3)",
@@ -2406,7 +2490,7 @@
     "impl": "no auto mode: session.configure rejects it (-32602); then_mode accepts acceptEdits|default only | internal/tui (TUI-3)",
     "notes": "modes are daemon state; bypass requires launch flag and daemon permission",
     "status": "done",
-    "tests": "TestModeCycleBypassAndRefusal | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3ApprovalAuthorizationByRole"
+    "tests": "TestModeCycleBypassAndRefusal | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndCriticalRemovalAsks, TestL3ApprovalAuthorizationByRole"
   },
   "STANCE-13": {
     "impl": "session.checkpoints excludes compaction turns, queued turns and turns without a prompt or changes",
@@ -3131,8 +3215,8 @@
   "COMP-38": {
     "status": "done",
     "impl": "internal/tui/statusline/segments.go (modeSegment: every mode shows, `⏸ manual mode on` for the default one; cycle hint after every other mode, bypass included; dontAsk and auto glyph and colour), statusline.go (parts: no cycle hint beside the tasks pill; layoutLeft: the cycle hint fits rule)",
-    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterModeColours|TestFooterModeNeedsDaemonSupport|TestFooterModeOnlyFromDaemon|TestFooterBypassReadsAutoOn'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterParityGoldens|TestModeCycleWaitsForDaemon|TestModeCycleBypassAndRefusal|TestLiveModesTodosQuestion'",
-    "notes": "docs/cc-parity/footer-parity.md (Claude Code 2.1.337 bundle and live captures, sxh before and after). Owner report 2026-12-07: Claude Code reads `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` during a turn; sxh in bypass read `⏵⏵ auto on · esc to interrupt`, now `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt`. The default mode used to show nothing. Verified live in tmux against gpt-6-luna. Open point: sxh starts in `default` (manual) where Claude Code 2.1.337 starts in `auto`; not changed."
+    "tests": "go test ./internal/tui/statusline -run 'TestFooterMatchesClaudeCodeStates|TestFooterModeColours|TestFooterModeNeedsDaemonSupport|TestFooterModeOnlyFromDaemon|TestFooterBypassAsClaudeCode'; go test ./internal/tui/app -run 'TestFooterStatesAsClaudeCode|TestFooterParityGoldens|TestModeCycleWaitsForDaemon|TestModeCycleBypassAndRefusal|TestLiveModesTodosQuestion'",
+    "notes": "docs/cc-parity/footer-parity.md (Claude Code 2.1.337 bundle and live captures, sxh before and after). Owner report 2026-12-07: Claude Code reads `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` during a turn; sxh in bypass read `⏵⏵ auto on · esc to interrupt`, now `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt`. The default mode used to show nothing. Verified live in tmux against gpt-6-luna. Open point: sxh starts in `default` (manual) where Claude Code 2.1.337 starts in `auto`; not changed. | 2026-12-07 (PERM-27): labels word for word, `⏵⏵ auto mode on` for the auto mode and `⏵⏵ bypass permissions on` for bypassPermissions; goldens footer-auto-turn*, footer-bypass-turn."
   },
   "COMP-39": {
     "status": "done",

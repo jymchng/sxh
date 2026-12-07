@@ -1,0 +1,40 @@
+
+
+● Done.
+
+✻ Cooked for 14s · done 6:28 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(1)\"","description":"Print 1"}}@@
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(1)"
+  ⎿  Blocked by auto mode · /permissions to review
+     │ Auto mode: [Git Destructive] canned block for the study
+
+● Done.
+
+✻ Cooked for 0s · done 6:28 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(2)\"","description":"Print 2"}}@@
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Sautéed for 1s · done 6:28 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(4)\"","description":"Print 4"}}@@
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(4)"
+  ⎿  Blocked by auto mode · /permissions to review
+     │ Auto mode: [Git Destructive] canned block for the study
+
+● Done.
+
+✻ Churned for 1s · done 6:29 AM
+                                   bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] canned blo…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

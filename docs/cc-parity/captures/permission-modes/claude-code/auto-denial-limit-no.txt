@@ -1,0 +1,40 @@
+
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Sautéed for 1s · done 6:28 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(4)\"","description":"Print 4"}}@@
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(4)"
+  ⎿  Blocked by auto mode · /permissions to review
+     │ Auto mode: [Git Destructive] canned block for the study
+
+● Done.
+
+✻ Churned for 1s · done 6:29 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(5)\"","description":"Print 5"}}@@
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(5)"
+  ⎿  Blocked by auto mode · /permissions to review
+     │ Auto mode: [Git Destructive] canned block for the study
+
+● Done.
+
+✻ Churned for 1s · done 6:29 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(6)\"","description":"Print 6"}}@@
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(6)"
+  ⎿  Interrupted · What should Claude do instead?
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -60,7 +60,9 @@ func Indent(text string, w, margin int) []string {
 }
 
 // Tabs is a tab header (`  Help  General   Commands`): the first label is
-// the dialog title (bold), the selected tab is reverse video.
+// the dialog title (bold), the selected tab is reverse video. As in Claude
+// Code 2.1.337 every tab is ` label `, one cell follows the title and one
+// cell separates two tabs (`  Permissions  Recently blocked   Allow`).
 type Tabs struct {
 	Title  string
 	Labels []string
@@ -89,7 +91,7 @@ func (t *Tabs) View(th *theme.Theme, w int) string {
 	b.WriteString("  ")
 	if t.Title != "" {
 		b.WriteString(th.Render(theme.Accent, t.Title))
-		b.WriteString("  ")
+		b.WriteString(" ")
 	}
 	for i, l := range t.Labels {
 		if i == t.Index {

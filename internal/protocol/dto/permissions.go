@@ -37,6 +37,14 @@ type ApprovalPrompt struct {
 	// ThenModes lists the modes permission.approve may switch to with
 	// then_mode (empty when none applies).
 	ThenModes []string `json:"then_modes"`
+	// DenyOptions lists the refusals offered beyond the plain one, in
+	// the order to show them: {id, label}; id is the permission.deny
+	// parameter to set ("" for the plain refusal). Empty for an ordinary
+	// prompt.
+	DenyOptions []DenyOption `json:"deny_options,omitempty"`
+	// AutoBlock: the daemon blocks the request by itself at expires_at
+	// (a prompt that must not hold up an unattended session).
+	AutoBlock bool `json:"auto_block,omitempty"`
 	// Applied says what the decision applied: {scope, grant_id?,
 	// then_mode?}. Empty object until decided.
 	Applied json.RawMessage `json:"applied"`
@@ -63,11 +71,14 @@ type Rule struct {
 	// (user|project|local|managed) and that scope's file. Match says how
 	// resource_pattern is matched: "" (glob), "path" or "domain". Such
 	// rules are changed with settings.update, not permission.rules.*.
-	Rule   string `json:"rule,omitempty"`
-	Scope  string `json:"scope,omitempty"`
-	File   string `json:"file,omitempty"`
-	Match  string `json:"match,omitempty"`
-	Effect string `json:"effect"` // allow|ask|deny
+	// AutoOff: an allow rule that answers for nothing while the session
+	// is in auto mode (it would let arbitrary code past the classifier).
+	AutoOff bool   `json:"auto_off,omitempty"`
+	Rule    string `json:"rule,omitempty"`
+	Scope   string `json:"scope,omitempty"`
+	File    string `json:"file,omitempty"`
+	Match   string `json:"match,omitempty"`
+	Effect  string `json:"effect"` // allow|ask|deny
 	// ToolEffects restricts a configuration rule to tools declaring one
 	// of these effects (read|write|shell|network|agent).
 	ToolEffects []string `json:"tool_effects,omitempty"`
@@ -105,6 +116,9 @@ type RulesList struct {
 	// settings rules (deny, ask, allow), configuration rules.
 	Rules     []Rule         `json:"rules"`
 	Protected ProtectedPaths `json:"protected"`
+	// AutoMode is the state of the auto permission mode (feature
+	// auto_mode).
+	AutoMode *AutoMode `json:"auto_mode,omitempty"`
 }
 
 // TrustEntry is one project configuration file trusting would load.
@@ -134,4 +148,76 @@ type Trust struct {
 	Home bool `json:"home,omitempty"`
 	// Loads lists what trusting the workspace would load.
 	Loads []TrustEntry `json:"loads"`
+}
+
+// AutoMode is the auto permission mode as permission.rules.list reports
+// it (feature auto_mode).
+type AutoMode struct {
+	// Available is false when the mode is turned off; DisabledBy names
+	// what turns it off.
+	Available  bool   `json:"available"`
+	DisabledBy string `json:"disabled_by,omitempty"`
+	// ClassifyAllShell: no allow rule answers for a shell command.
+	// PlanUsesAuto: plan mode sends its prompts to the classifier.
+	ClassifyAllShell bool `json:"classify_all_shell"`
+	PlanUsesAuto     bool `json:"plan_uses_auto"`
+	// Rules are the classifier's rule lists in use; Custom is true when
+	// any of them is configured.
+	Rules  AutoModeRules `json:"rules"`
+	Custom bool          `json:"custom"`
+	// Provider and Model are the configured classifier model ("" = the
+	// session's).
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	// MaxConsecutiveDenials and MaxTotalDenials: after this many blocks
+	// in a row, or in the session, the next blocked call asks the user.
+	MaxConsecutiveDenials int `json:"max_consecutive_denials"`
+	MaxTotalDenials       int `json:"max_total_denials"`
+	// Sections are the four lists as configured, by name (allow,
+	// soft_deny, hard_deny, environment): what a client shows and edits
+	// on the Auto mode tab of /permissions.
+	Sections map[string]AutoModeSection `json:"sections,omitempty"`
+}
+
+// AutoModeSection is one configured rule list of the classifier.
+type AutoModeSection struct {
+	// Builtin is the number of built-in entries; BuiltinOn says whether
+	// they apply (no source sets the list, or one names "$defaults").
+	Builtin   int  `json:"builtin"`
+	BuiltinOn bool `json:"builtin_on"`
+	// Control says who decides builtin_on: "empty" (nothing is
+	// configured), "user" (the user settings: a client may switch it
+	// with settings.update) or "other" (Source: "config", the daemon
+	// configuration, or a settings scope).
+	Control string `json:"control"`
+	Source  string `json:"source,omitempty"`
+	// Entries are the configured entries other than "$defaults".
+	Entries []AutoModeEntry `json:"entries"`
+	// User is the list the user settings set ("$defaults" included);
+	// UserSet is false when they do not set it.
+	User    []string `json:"user"`
+	UserSet bool     `json:"user_set"`
+	// Defaults are the built-in entries of the list.
+	Defaults []string `json:"defaults"`
+}
+
+// AutoModeEntry is one configured entry: Source is "config" or the
+// settings scope it comes from (only "user" entries can be edited).
+type AutoModeEntry struct {
+	Text   string `json:"text"`
+	Source string `json:"source"`
+}
+
+// AutoModeRules are the four rule lists of the auto mode classifier.
+type AutoModeRules struct {
+	Allow       []string `json:"allow"`
+	SoftDeny    []string `json:"soft_deny"`
+	HardDeny    []string `json:"hard_deny"`
+	Environment []string `json:"environment"`
+}
+
+// DenyOption is one refusal an approval offers (ApprovalPrompt.DenyOptions).
+type DenyOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }

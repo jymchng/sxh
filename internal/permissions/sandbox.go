@@ -84,7 +84,13 @@ func (s *Service) applySandbox(ctx context.Context, req tools.CheckRequest, q Qu
 	if s.sandbox == nil || v.Effect == Deny || !isShellTool(q.Effects) {
 		return v
 	}
-	return adjustForSandbox(q, rs, v, s.sandbox(ctx, req))
+	c := s.sandbox(ctx, req)
+	v = adjustForSandbox(q, rs, v, c)
+	if c.Escape || v.Effect != Ask {
+		// Leaving the sandbox is the user's decision, in auto mode too.
+		v.Classify = false
+	}
+	return v
 }
 
 // CommandExcluded reports whether a shell command matches the

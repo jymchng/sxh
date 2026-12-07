@@ -77,6 +77,9 @@ func (m *Model) decideEx(d dialogs.DecideExIntent) tea.Cmd {
 		if d.Note != "" {
 			params["note"] = d.Note
 		}
+		if !d.Approve && d.Deny != "" {
+			params[d.Deny] = true
+		}
 		var a state.Approval
 		err := link.Call(ctx, method, params, &a)
 		if daemonlink.IsCode(err, daemonlink.CodeConflict) {

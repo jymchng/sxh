@@ -74,24 +74,27 @@ func TestFooterStatesAsClaudeCode(t *testing.T) {
 		{"idle default", func(f *fixture) { f.configChanged("default") }, "  ⏸ manual mode on · ? for shortcuts"},
 		{"idle acceptEdits", func(f *fixture) { f.configChanged("acceptEdits") }, "  ⏵⏵ accept edits on" + cycle},
 		{"idle plan", func(f *fixture) { f.configChanged("plan") }, "  ⏸ plan mode on" + cycle},
-		{"idle bypass", func(f *fixture) { f.configChanged(ModeBypass) }, "  ⏵⏵ auto on" + cycle},
+		{"idle auto", func(f *fixture) { f.configChanged(ModeAuto) }, "  ⏵⏵ auto mode on" + cycle},
+		{"idle bypass", func(f *fixture) { f.configChanged(ModeBypass) }, "  ⏵⏵ bypass permissions on" + cycle},
+		{"idle dontAsk", func(f *fixture) { f.configChanged(ModeDontAsk) }, "  ⏵⏵ don't ask on" + cycle},
 		// A draft: the mode and its cycle hint only.
 		{"draft default", func(f *fixture) { f.typeText("fix it") }, "  ⏸ manual mode on"},
-		{"draft bypass", func(f *fixture) { f.configChanged(ModeBypass); f.typeText("fix it") }, "  ⏵⏵ auto on" + cycle},
+		{"draft auto", func(f *fixture) { f.configChanged(ModeAuto); f.typeText("fix it") }, "  ⏵⏵ auto mode on" + cycle},
 		// A turn (the owner's report: Claude Code reads `⏵⏵ auto mode on
 		// (shift+tab to cycle) · esc to interrupt`).
 		{"turn default", func(f *fixture) { startTurn(f, "turn-1", "go", 1) }, "  ⏸ manual mode on · esc to interrupt"},
-		{"turn bypass", func(f *fixture) { f.configChanged(ModeBypass); startTurn(f, "turn-1", "go", 1) }, "  ⏵⏵ auto on" + cycle + " · esc to interrupt"},
+		{"turn auto", func(f *fixture) { f.configChanged(ModeAuto); startTurn(f, "turn-1", "go", 1) }, "  ⏵⏵ auto mode on" + cycle + " · esc to interrupt"},
+		{"turn bypass", func(f *fixture) { f.configChanged(ModeBypass); startTurn(f, "turn-1", "go", 1) }, "  ⏵⏵ bypass permissions on" + cycle + " · esc to interrupt"},
 		{"turn acceptEdits", func(f *fixture) { f.configChanged("acceptEdits"); startTurn(f, "turn-1", "go", 1) }, "  ⏵⏵ accept edits on" + cycle + " · esc to interrupt"},
 		{"turn plan", func(f *fixture) { f.configChanged("plan"); startTurn(f, "turn-1", "go", 1) }, "  ⏸ plan mode on" + cycle + " · esc to interrupt"},
 		// A draft during a turn: no key hint (Esc clears the draft).
 		{"turn draft", func(f *fixture) {
-			f.configChanged(ModeBypass)
+			f.configChanged(ModeAuto)
 			startTurn(f, "turn-1", "go", 1)
 			f.typeText("and then")
-		}, "  ⏵⏵ auto on" + cycle},
+		}, "  ⏵⏵ auto mode on" + cycle},
 		// The background-tasks pill: no cycle hint beside it.
-		{"pill turn", func(f *fixture) { f.configChanged(ModeBypass); shellTurn(f) }, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
+		{"pill turn", func(f *fixture) { f.configChanged(ModeAuto); shellTurn(f) }, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage"},
 		{"pill turn default", func(f *fixture) { shellTurn(f) }, "  ⏸ manual mode on · 1 shell · esc to interrupt · ↓ to manage"},
 		{"pill idle", func(f *fixture) { f.configChanged("acceptEdits"); shellIdle(f) }, "  ⏵⏵ accept edits on · 1 shell · ↓ to manage"},
 		{"pill idle default", func(f *fixture) { shellIdle(f) }, "  ⏸ manual mode on · 1 shell · ↓ to manage"},
@@ -131,7 +134,7 @@ func TestFooterStatesAsClaudeCode(t *testing.T) {
 // fits between the two-column margins, and the hints are cut with "…".
 func TestFooterNarrowWidthsAsClaudeCode(t *testing.T) {
 	const cycle = " (shift+tab to cycle)"
-	turn := func(f *fixture) { f.configChanged(ModeBypass); startTurn(f, "turn-1", "go", 1) }
+	turn := func(f *fixture) { f.configChanged(ModeAuto); startTurn(f, "turn-1", "go", 1) }
 	idle := func(f *fixture) { f.configChanged("acceptEdits") }
 	pill := func(f *fixture) { f.configChanged("acceptEdits"); shellIdle(f) }
 	cases := []struct {
@@ -140,12 +143,12 @@ func TestFooterNarrowWidthsAsClaudeCode(t *testing.T) {
 		w     int
 		want  string
 	}{
-		// `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt…` is 51
-		// cells: the cycle hint shows from 55 columns.
-		{"turn", turn, 80, "  ⏵⏵ auto on" + cycle + " · esc to interrupt"},
-		{"turn", turn, 55, "  ⏵⏵ auto on" + cycle + " · esc to interrupt"},
-		{"turn", turn, 54, "  ⏵⏵ auto on · esc to interrupt"},
-		{"turn", turn, 40, "  ⏵⏵ auto on · esc to interrupt"},
+		// `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt…` is 56
+		// cells: the cycle hint shows from 60 columns.
+		{"turn", turn, 80, "  ⏵⏵ auto mode on" + cycle + " · esc to interrupt"},
+		{"turn", turn, 60, "  ⏵⏵ auto mode on" + cycle + " · esc to interrupt"},
+		{"turn", turn, 59, "  ⏵⏵ auto mode on · esc to interrupt"},
+		{"turn", turn, 40, "  ⏵⏵ auto mode on · esc to interrupt"},
 		// `⏵⏵ accept edits on (shift+tab to cycle)` is 39 cells.
 		{"idle", idle, 43, "  ⏵⏵ accept edits on" + cycle},
 		{"idle", idle, 42, "  ⏵⏵ accept edits on"},
@@ -169,22 +172,28 @@ func TestFooterNarrowWidthsAsClaudeCode(t *testing.T) {
 }
 
 // Golden screens of the footer states the owner compared with Claude
-// Code: the default mode idle, a turn in bypass (`⏵⏵ auto on (shift+tab
-// to cycle) · esc to interrupt`), a draft during that turn, and a turn
+// Code: the default mode idle, a turn in auto mode (`⏵⏵ auto mode on
+// (shift+tab to cycle) · esc to interrupt`), a draft during that turn,
+// the same turn in bypassPermissions, and a turn
 // with a background shell.
 func TestFooterParityGoldens(t *testing.T) {
 	mk := func(t *testing.T) *fixture { return footerFixture(t) }
 	goldens(t, "footer-default-idle", mk, func(f *fixture) {})
+	goldens(t, "footer-auto-turn", mk, func(f *fixture) {
+		f.configChanged(ModeAuto)
+		startTurn(f, "turn-1", "Add a mod() function to calc.py", 1)
+		f.advance(2 * time.Second)
+	})
+	goldens(t, "footer-auto-turn-draft", mk, func(f *fixture) {
+		f.configChanged(ModeAuto)
+		startTurn(f, "turn-1", "Add a mod() function to calc.py", 1)
+		f.advance(2 * time.Second)
+		f.typeText("and a test")
+	})
 	goldens(t, "footer-bypass-turn", mk, func(f *fixture) {
 		f.configChanged(ModeBypass)
 		startTurn(f, "turn-1", "Add a mod() function to calc.py", 1)
 		f.advance(2 * time.Second)
-	})
-	goldens(t, "footer-bypass-turn-draft", mk, func(f *fixture) {
-		f.configChanged(ModeBypass)
-		startTurn(f, "turn-1", "Add a mod() function to calc.py", 1)
-		f.advance(2 * time.Second)
-		f.typeText("and a test")
 	})
 	goldens(t, "footer-accept-shell-turn", mk, func(f *fixture) {
 		f.configChanged("acceptEdits")

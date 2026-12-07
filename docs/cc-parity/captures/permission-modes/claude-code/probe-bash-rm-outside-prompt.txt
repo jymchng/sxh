@@ -1,0 +1,40 @@
+
+
+● Done.
+
+✻ Crunched for 1s · done 6:34 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"rm -rf d2","description":"rm"}}@@
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Crunched for 0s · done 6:34 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"rm -rf /var/tmp/ccpm/nonexistent-xyz","description":"rm"}}@@
+
+● Rm
+  ⎿  $ rm -rf /var/tmp/ccpm/nonexistent-xyz
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ rm
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ rm -rf /var/tmp/ccpm/nonexistent-xyz
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Auto mode needs your confirmation for this command.
+ │ 3 consecutive actions were blocked. Please review the transcript before continuing.
+ │
+ │ Latest blocked action: [Git Destructive] canned block for the study
+ ⚠ Claude Code will automatically block this request in 1:54, to avoid holding up an unattended session
+
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /var/tmp/ccpm from this project
+   3. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt
