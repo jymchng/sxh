@@ -508,7 +508,11 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 		if turnShowedInterrupt(t, s) || t.CutBySendNow() {
 			return nil
 		}
-		out = append(out, interruptedRows(c, false)...)
+		// Claude Code 2.1.337: a turn interrupted with no tool call in
+		// flight ends with the notice row
+		// `∷ Interrupted · What should Claude do instead?` (dim italics,
+		// at the left edge).
+		out = append(out, noticeRows(c, true, "Interrupted "+g.Sep+" "+interruptedText)...)
 	default:
 		return nil
 	}
@@ -582,10 +586,12 @@ func summaryExtraRows(t *state.Turn, s *state.Session, c RenderCtx) []string {
 // carries the "Interrupted" row (a call without a result).
 func turnShowedInterrupt(t *state.Turn, s *state.Session) bool {
 	for _, it := range s.Items() {
-		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing {
+		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing || hiddenToolCall(it) {
 			continue
 		}
-		if v := inspectTool(s, it); v.phase == phaseInterrupted {
+		// A call whose denial stopped the turn says so itself (as
+		// interrupted, or with its own rejected rows).
+		if v := inspectTool(s, it); v.phase == phaseInterrupted || v.phase == phaseDenied && v.stopTurn {
 			return true
 		}
 	}
@@ -634,14 +640,46 @@ func ResultRows(c RenderCtx, rows []string) []string {
 
 // interruptedRows is "  ⎿  Interrupted · What should the agent do instead?",
 // or "  ⎿  Interrupted" alone when send now cut the turn (Claude Code's
-// Fn({isBySendNow}): the queued prompt is the answer).
+// Fn({isBySendNow}): the queued prompt is the answer). The whole row is
+// dim, as Claude Code's (tone dim; 2.1.337 capture
+// docs/cc-parity/captures/wakeup-interrupt/claude-code/b2-esc.ansi).
 func interruptedRows(c RenderCtx, bySendNow bool) []sline {
-	th := c.O.Theme
-	spans := []span{tokSpan(th, theme.Error, "Interrupted")}
+	txt := "Interrupted"
 	if !bySendNow {
-		spans = append(spans, tokSpan(th, theme.Subtle, " "+c.O.Glyphs.Sep+" "+interruptedText))
+		txt += " " + c.O.Glyphs.Sep + " " + interruptedText
 	}
+	spans := []span{tokSpan(c.O.Theme, theme.Subtle, txt)}
 	return resultBlock(wrapSpans(spans, c.W-ResultIndent, c.W-ResultIndent), c)
+}
+
+// noticeRows is a system notice row at the left edge, `∷ <text>`, in dim
+// italics; wrapped rows hang under the text. glyphItalic draws the glyph
+// in italics too (Claude Code: the interrupted row; its wake-up row
+// keeps the glyph upright).
+func noticeRows(c RenderCtx, glyphItalic bool, text string) []sline {
+	sub := c.O.Theme.Spec(theme.Subtle)
+	it := sub.Merge(theme.Spec{Italic: true})
+	gsp := sub
+	if glyphItalic {
+		gsp = it
+	}
+	g := c.O.Glyphs.Notice
+	hang := term.Width(g) + 1
+	rows := wrapSpans([]span{{text: text, sp: it}}, max(c.W-hang, 1), max(c.W-hang, 1))
+	for i, r := range rows {
+		if i == 0 {
+			rows[i] = r.prefixed(span{text: g, sp: gsp}, span{text: " ", sp: gsp})
+		} else {
+			rows[i] = r.prefixed(plainSpan(strings.Repeat(" ", hang)))
+		}
+	}
+	return rows
+}
+
+// NoticeRow renders `∷ <text>` (dim italics, upright glyph) for rows
+// other packages add, such as a wake-up's.
+func NoticeRow(text string, c RenderCtx) []string {
+	return fitLines(noticeRows(c, false, term.Sanitize(text, term.Inline)), c.W)
 }
 
 // errorRows renders "  ⎿  Error: <first line>" and up to three more lines

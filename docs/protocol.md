@@ -119,6 +119,7 @@ session resolved from the params with at least the listed role.
 | `process.stop` | — | controller (session of `process_id`) |
 | `monitor.stop` | — | controller (session of `monitor_id`) |
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
+| `schedule.wakeups.cancel` | — | controller (`session_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel`, `agent.background`, `agent.foreground` | — | controller (`session_id`, a subagent session) |
@@ -248,7 +249,9 @@ with `kind ∈ primary | fork | subagent`.
   next tool-round boundary (feature `queue_mid_turn`; `delivery:
   "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).
   Submission never blocks on worker capacity.
-- `turn.cancel {session_id, turn_id}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately
+- `turn.cancel {session_id, turn_id}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately.
+  It is the user's interrupt: the session's pending wake-ups are cancelled with the turn
+  (feature `wakeup_interrupt`; [schedules](protocol/schedules.md#wake-ups-and-the-interrupt))
 - `turn.get {session_id, turn_id}` → `Turn`
 - `turn.list {session_id, limit?}` → `{turns: [Turn]}`
 - `turn.queue.list {session_id}` → `{turns: [Turn]}` — queued turns, oldest first

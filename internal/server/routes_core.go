@@ -374,7 +374,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				}
 				p.SessionID = sid
 			}
-			tr, err := app.TurnCancel(ctx, p.SessionID, p.TurnID)
+			// A client's cancel is the user's interrupt: the session's
+			// pending wake-ups are cancelled with the turn.
+			tr, err := app.TurnInterrupt(ctx, p.SessionID, p.TurnID)
 			if err != nil {
 				return nil, appErr(err)
 			}

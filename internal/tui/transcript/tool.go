@@ -47,6 +47,11 @@ type toolView struct {
 	// sendNow: the call's turn was cut by send now (its interrupted row
 	// drops the question, as Claude Code's Fn({isBySendNow})).
 	sendNow bool
+	// stopTurn: the denial of this call stopped the turn (Esc, or "No"
+	// without a comment, on its permission prompt). Claude Code draws
+	// such a call as interrupted, `⎿  Interrupted · What should Claude
+	// do instead?`, not as rejected (BG-32).
+	stopTurn bool
 }
 
 // inspectTool resolves a tool call's linked result, live state and
@@ -73,6 +78,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 	switch {
 	case v.appr != nil && v.appr.State == state.ApprovalDenied:
 		v.phase = phaseDenied
+		v.stopTurn = ended && turnStopped(t) && !v.sendNow && denialStops(v.appr.ResolutionNote) && lastStepOfTurn(s, call)
 	case v.appr != nil && v.appr.State == state.ApprovalExpired && v.result == nil:
 		v.phase = phaseExpired
 	case v.result != nil && v.isErr && (interrupted || (ended && turnStopped(t) && cancelText(v.output))):
@@ -95,6 +101,30 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phasePending
 	}
 	return v
+}
+
+// denialStops reports the note of a denial that also stops the turn:
+// none ("No" without a comment) or the one Esc sends. A denial with a
+// comment goes back to the model, which continues.
+func denialStops(note string) bool {
+	note = strings.TrimSpace(note)
+	return note == "" || note == "cancelled by user"
+}
+
+// lastStepOfTurn reports that nothing but tool calls and results follows
+// the call in its turn (the model did not go on after it).
+func lastStepOfTurn(s *state.Session, call *state.Item) bool {
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		it := items[i]
+		if it == call || it.ID == call.ID {
+			return true
+		}
+		if it.TurnID == call.TurnID && it.Type != state.ItemToolCall && it.Type != state.ItemToolResult {
+			return false
+		}
+	}
+	return false
 }
 
 // turnStopped reports a turn the user cancelled or interrupted.
@@ -255,9 +285,13 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 		}
 	}
 	if v.phase == phaseDenied {
+		// A tool with its own rejected rows (`Rejected write to <file>`
+		// and the refused content) keeps them when the denial stopped
+		// the turn; Claude Code adds no interrupted row there.
+		// The comment of the denial went to the model and is not drawn
+		// (Claude Code: `Rejected write to notes.txt`, nothing after).
 		if r, ok := toolRenderer(v.name); ok && r.Denied != nil {
-			note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline))
-			if body := r.Denied(it, v.result, note, c); body != nil {
+			if body := r.Denied(it, v.result, c); body != nil {
 				return append(out, fitStrings(body, c.W)...)
 			}
 		}
@@ -412,11 +446,12 @@ func toolRows(v toolView, c RenderCtx) []sline {
 		}
 		return append(append(append(outputRows(out, true, c), note...), timeoutRows(v, c)...), notes...)
 	case phaseDenied:
-		txt := "Not run " + g.Sep + " rejected"
-		if note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline)); note != "" {
-			txt += " " + g.Sep + " " + note
+		if v.stopTurn {
+			return interruptedRows(c, false)
 		}
-		return resultBlock(wrapSpans([]span{{text: txt, sp: sub}}, c.W-ResultIndent, c.W-ResultIndent), c)
+		// Claude Code: `Not run · rejected`, without the comment (it
+		// went to the model).
+		return rejectedRows(c, 1, true)
 	case phaseExpired:
 		return one(span{text: "Approval expired", sp: sub})
 	case phaseInterrupted:
@@ -424,6 +459,19 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	default:
 		return one(span{text: "(No result)", sp: sub})
 	}
+}
+
+// rejectedRows is `⎿  Not run · rejected` for the only call of a group
+// or a call on its own, else `⎿  2 actions not run · rejected` (Claude
+// Code's group row for calls rejected with a comment).
+func rejectedRows(c RenderCtx, n int, whole bool) []sline {
+	g := c.O.Glyphs
+	txt := "Not run"
+	if !whole {
+		txt = plural(n, "action") + " not run"
+	}
+	txt += " " + g.Sep + " rejected"
+	return resultBlock(wrapSpans([]span{{text: txt, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)
 }
 
 // fullOutput is the output an expanded call shows (REND-07): the whole

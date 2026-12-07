@@ -839,7 +839,9 @@ func (m *AgentsModule) cascadeCancel(childID, turnID string) {
 	_ = m.s.db.WithTx(ctx, func(tx *sqlTx) error {
 		return m.runs.SetRunStoppedByTx(ctx, tx, childID, StoppedByParent)
 	})
-	if _, err := m.s.TurnCancel(ctx, childID, turnID); err != nil {
+	// The parent's turn was interrupted: the child's pending wake-ups
+	// are cancelled as the parent's are.
+	if _, err := m.s.TurnInterrupt(ctx, childID, turnID); err != nil {
 		m.s.log.Warn("agents: cascade cancel", "child", childID, "turn", turnID, "err", err)
 	}
 }
@@ -1229,7 +1231,8 @@ func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bo
 	}); err != nil {
 		return false, "", err
 	}
-	tr, err := m.s.TurnCancel(ctx, childID, active.ID)
+	// A human stopped the child: its pending wake-ups go with the turn.
+	tr, err := m.s.TurnInterrupt(ctx, childID, active.ID)
 	if err != nil {
 		return false, "", err
 	}

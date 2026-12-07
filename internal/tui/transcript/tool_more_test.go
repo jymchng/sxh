@@ -37,7 +37,6 @@ func TestOtherToolLines(t *testing.T) {
 	scr := screenText(m, f.s, 100, 40, o)
 	for _, want := range []string{
 		"● Skill(review)\n  ⎿  Loaded skill",
-		"● ScheduleWakeup(in 5m: check the build)\n  ⎿  Scheduled sch_1 (next run 12:58)",
 		"● Monitor(build log)\n  ⎿  Monitor started · task mon_1 · timeout 5m",
 		"● Monitor(test log)\n  ⎿  Monitor started · task mon_2 · timeout 10m",
 		"● EnterPlanMode\n  ⎿  Entered plan mode",
@@ -49,7 +48,15 @@ func TestOtherToolLines(t *testing.T) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}
 	}
+	// Claude Code 2.1.337 draws no row for ScheduleWakeup, in the
+	// detailed view either (BG-32).
+	if strings.Contains(scr, "ScheduleWakeup") || strings.Contains(scr, "sch_1") {
+		t.Fatalf("the schedule_wakeup call is drawn:\n%s", scr)
+	}
 	o.Detailed = true
+	if scr := screenText(m, f.s, 100, 40, o); strings.Contains(scr, "ScheduleWakeup") || strings.Contains(scr, "sch_1") {
+		t.Fatalf("the schedule_wakeup call is drawn in the detailed view:\n%s", scr)
+	}
 	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, `● github - create_issue (MCP)(labels: ["bug"], title: "Crash")`+"\n  ⎿  created #12") {
 		t.Fatalf("expanded MCP row:\n%s", scr)
 	}

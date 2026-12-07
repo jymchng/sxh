@@ -1,15 +1,15 @@
 ❯ run the checks, then clean up                                                                                         
 
-  Ran 2 shell commands · 1 failed (ctrl+o to expand)
-
-● Bash(rm scratch.txt)
-  ⎿  Not run · rejected · keep the file
+  Ran 2 shell commands, did not run 1 other call · 1 failed (ctrl+o to expand)
+  ⎿  $ rm scratch.txt
+  ⎿  1 action not run · rejected
 
 ● GitCommit(add mod())
   ⎿  Waiting for approval…
 
 ● Reading 1 file, running 1 shell command · 12s… (ctrl+o to expand)
   ⎿  $ make slow (12s · 5 lines)
+
 
 
 

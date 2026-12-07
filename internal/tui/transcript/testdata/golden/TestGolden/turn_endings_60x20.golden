@@ -1,6 +1,7 @@
 ❯ run the slow job                                          
 
-● Bash(sleep 20 && echo finished)
+  No result recorded for 1 call (ctrl+o to expand)
+  ⎿  $ sleep 20 && echo finished
   ⎿  Interrupted · What should the agent do instead?
 
 ❯ try again                                                 
@@ -15,6 +16,5 @@
 
   Session resumed after a daemon restart.
 
-  ⎿  Interrupted · What should the agent do instead?
-
+∷ Interrupted · What should the agent do instead?
 

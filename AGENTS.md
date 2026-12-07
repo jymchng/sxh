@@ -69,6 +69,15 @@ These rules apply to every human or AI contributor, including subagents.
 
 - `gofmt -l .` prints nothing; `go vet ./...`, `go build ./...` and
   `go test ./...` pass.
+- Implementers test only what they changed (owner instruction,
+  2026-12-07): the packages of the files they changed, plus `-run` on the
+  end-to-end scenarios of their feature. They never run the full
+  `go test ./...` or the whole `tests/tui` suite, and they cancel any such
+  long run. The integration owner runs the full suite once when merging
+  into `main`.
+- Implementers finish the job (owner instruction, 2026-12-07): every
+  difference from Claude Code found in their area is implemented; a final
+  report has no "left different" list except explicit owner decisions.
 - New protocol methods and events are documented (`docs/protocol.md` or
   `docs/protocol/<area>.md`) and advertised in `runtime.capabilities`.
 - `docs/tui/traceability.json` and `docs/tui/traceability.md`
