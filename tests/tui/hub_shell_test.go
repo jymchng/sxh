@@ -3,7 +3,6 @@ package tui
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -61,9 +60,19 @@ func TestHubShellJobsLikeClaudeCode(t *testing.T) {
 	}
 
 	// Ctrl+X stops the running job: `stopped`, under Completed.
-	for i := 0; i < 6 && !strings.HasPrefix(rowWith(term.Screen(), "! for i in"), "❯ "); i++ {
-		term.Send(harness.KeyUp)
-		time.Sleep(50 * time.Millisecond)
+	// Up, one row at a time (the group header is a row too).
+	for i := 0; i < 8; i++ {
+		before := term.Screen()
+		if strings.HasPrefix(rowWith(before, "! for i in"), "❯ ") {
+			break
+		}
+		k := harness.KeyUp
+		if strings.HasPrefix(rowWith(before, "  Working"), "❯") || strings.Contains(before.String(), "❯ Working") {
+			k = harness.KeyDown
+		}
+		term.Send(k)
+		mark := rowWith(before, "❯ ")
+		term.WaitFor(func(s harness.Screen) bool { return rowWith(s, "❯ ") != mark })
 	}
 	if row := rowWith(term.Screen(), "! for i in"); !strings.HasPrefix(row, "❯ ") {
 		t.Fatalf("the running job is not selected:\n%s", term.Screen().Framed())

@@ -353,6 +353,12 @@ func run(args []string) int {
 		// Marked once attached (session.update needs the attachment).
 		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "metadata": map[string]string{app.MetaHubHolder: "1"}}, nil); err == nil {
 			holder = sid
+			// Holders of hubs whose terminal went away.
+			go func() {
+				sctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				app.SweepHubHolders(sctx, link, sid, time.Now())
+			}()
 		}
 	}
 

@@ -842,6 +842,37 @@ func RemoveHubHolder(ctx context.Context, link daemonlink.Link, id string) bool 
 	return true // already gone
 }
 
+// holderStale is how old an unattached holder must be before another hub
+// sweeps it (a hub marks its holder right after it attached).
+const holderStale = time.Minute
+
+// SweepHubHolders deletes the holder sessions that hubs left behind (a
+// hub whose terminal went away cannot remove its holder): marked, no
+// client attached, older than holderStale and never used. keep is the
+// caller's own holder. It returns how many it deleted.
+func SweepHubHolders(ctx context.Context, link daemonlink.Link, keep string, now time.Time) int {
+	var r struct {
+		Sessions []hub.Entry `json:"sessions"`
+	}
+	if err := link.Call(ctx, "session.overview", map[string]any{}, &r); err != nil {
+		return 0
+	}
+	n := 0
+	for i := range r.Sessions {
+		e := &r.Sessions[i]
+		if !e.HubHolder || e.SessionID == keep || e.AttachedClients > 0 || now.Sub(e.CreatedAt) < holderStale {
+			continue
+		}
+		if e.TurnID != "" || e.Shell != nil || e.QueuedTurns > 0 || e.Children > 0 {
+			continue
+		}
+		if _, err := deleteSession(ctx, link, "", e.SessionID); err == nil {
+			n++
+		}
+	}
+	return n
+}
+
 // hubDecidedMsg reports a decision made from the peek.
 type hubDecidedMsg struct {
 	sessionID string

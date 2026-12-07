@@ -3879,7 +3879,9 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 	for i := len(shown) - 1; i >= 0; i-- {
 		add(theme.Text, shown[i])
 	}
-	if len(shown) == 0 && (d.Turn == nil || d.Turn.Error == "") {
+	// A shell job has no messages: its line is in the head (Claude Code
+	// peeks a shell job as its last line above the reply field).
+	if len(shown) == 0 && (d.Turn == nil || d.Turn.Error == "") && e.Shell == nil {
 		add(theme.Subtle, "no messages yet")
 	}
 	if n := len(d.FilesChanged); n > 0 {

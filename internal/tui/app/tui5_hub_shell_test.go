@@ -7,8 +7,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/sxh-io/sxh/internal/tui/hub"
 )
 
 // Shell jobs, stopped sessions and the hub's own session in the agent hub
@@ -195,5 +193,64 @@ func TestTUI5HubHolderNotListed(t *testing.T) {
 	if n := foot(f.m).others; n != 0 {
 		t.Fatalf("the footer counts %d other sessions (holders)", n)
 	}
-	var _ = hub.MetaHubHolder
+}
+
+// HUB-27: the holder goes with its hub. An unused holder is deleted; a
+// holder that was used (a turn, a shell command, queued turns, children)
+// only loses its mark; holders that other hubs left behind (nobody
+// attached, older than a minute, unused) are swept.
+func TestHubHolderRemoveAndSweep(t *testing.T) {
+	ago := func(d time.Duration) string { return fixedNow.Add(-d).Format(time.RFC3339) }
+	f := hubFixture(t)
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": []any{
+			map[string]any{"session_id": "mine", "hub_holder": true, "attached_clients": 1, "created_at": ago(time.Hour)},
+			map[string]any{"session_id": "used", "hub_holder": true, "turn_id": "t-1", "created_at": ago(time.Hour)},
+			map[string]any{"session_id": "job", "hub_holder": true, "created_at": ago(time.Hour), "shell": map[string]any{"shell_id": "s", "state": "done"}},
+			map[string]any{"session_id": "live", "hub_holder": true, "attached_clients": 1, "created_at": ago(time.Hour)},
+			map[string]any{"session_id": "new", "hub_holder": true, "created_at": ago(10 * time.Second)},
+			map[string]any{"session_id": "stale", "hub_holder": true, "created_at": ago(time.Hour)},
+			map[string]any{"session_id": "real", "created_at": ago(time.Hour)},
+		}}),
+		"session.archive": okv(map[string]any{"status": "ARCHIVED"}),
+		"session.delete":  okv(map[string]any{"deleted": true}),
+		"session.update":  okv(map[string]any{}),
+	})
+	deleted := func() []string {
+		var ids []string
+		for _, c := range f.link.CallsTo("session.delete") {
+			p, _ := c.Args[0].(map[string]any)
+			ids = append(ids, p["session_id"].(string))
+		}
+		return ids
+	}
+	if n := SweepHubHolders(f.m.ctx, f.link, "mine", fixedNow); n != 1 {
+		t.Fatalf("swept %d holders, want 1 (deleted %v)", n, deleted())
+	}
+	if got := deleted(); len(got) != 1 || got[0] != "stale" {
+		t.Fatalf("swept %v, want only the stale holder", got)
+	}
+	// The hub leaves: its unused holder is deleted.
+	if !RemoveHubHolder(f.m.ctx, f.link, "mine") {
+		t.Fatal("the unused holder was kept")
+	}
+	if got := deleted(); len(got) != 2 || got[1] != "mine" {
+		t.Fatalf("deleted %v", got)
+	}
+	// A used holder stays as an ordinary session: only the mark goes.
+	if RemoveHubHolder(f.m.ctx, f.link, "used") {
+		t.Fatal("a used holder was removed")
+	}
+	if len(deleted()) != 2 {
+		t.Fatalf("a used holder was deleted: %v", deleted())
+	}
+	up := f.lastCall("session.update")
+	md, _ := up["metadata"].(map[string]string)
+	if v, ok := md[MetaHubHolder]; up["session_id"] != "used" || !ok || v != "" {
+		t.Fatalf("session.update %+v", up)
+	}
+	// A holder that is gone already counts as removed.
+	if !RemoveHubHolder(f.m.ctx, f.link, "nowhere") {
+		t.Fatal("a missing holder is not removed")
+	}
 }
