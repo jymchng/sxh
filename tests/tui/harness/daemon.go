@@ -255,6 +255,11 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		// scenario about the auto mode clears permissions.defaultMode
 		// (Config).
 		"permissions": map[string]any{"defaultMode": "default"},
+		// Prompt suggestions and the session recap are model calls of
+		// their own (session.side_query purposes): off, so a scripted
+		// provider sees the scenario's calls only.
+		"promptSuggestionEnabled": false,
+		"awaySummaryEnabled":      false,
 	}
 	mergeMaps(cfg, o.Config)
 	raw, err := json.MarshalIndent(cfg, "", "  ")

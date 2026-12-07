@@ -3809,6 +3809,21 @@
     "status": "done",
     "tests": "internal/workspace: TestListFilesIncludeIgnored; internal/server: TestWorkspaceCapabilitiesAdvertised; internal/tui/app: TestRespectGitignoreReachesWorkspaceFiles"
   },
+  "CONF-167": {
+    "impl": "internal/tui/app/suggest.go; internal/history/sidepurpose.go, sidequery.go; internal/server/routes_history.go; docs/protocol/history.md",
+    "status": "done",
+    "tests": "internal/tui/app: TestPromptSuggestion; internal/history: TestL3SideQueryPurposes, TestCleanSuggestion"
+  },
+  "CONF-168": {
+    "impl": "internal/tui/app/suggest.go; internal/tui/transcript/items.go (recapLine); internal/history/sidepurpose.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestAwayRecap; internal/history: TestL3SideQueryPurposes"
+  },
+  "CONF-169": {
+    "impl": "internal/tui/composer/composer.go, menu.go (SetEmojiCompletion); internal/tui/app/cmd_config.go pref hook",
+    "status": "done",
+    "tests": "internal/tui/composer: TestEmojiCompletionOff"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

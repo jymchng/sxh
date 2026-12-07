@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 75 | 15 | 0 | 0 | 0 | 90 |
 | P1 | 341 | 32 | 2 | 5 | 1 | 381 |
-| P2 | 115 | 25 | 7 | 9 | 3 | 159 |
+| P2 | 118 | 25 | 7 | 9 | 3 | 162 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 555 | 77 | 26 | 28 | 25 | 711 |
+| all | 558 | 77 | 26 | 28 | 25 | 714 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -818,6 +818,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-164 | P2 | client | `autoScrollEnabled` false: new content does not scroll the view (Claude Code's followGrowth off); the view st… | done | internal/tui/transcript/model.go (SetAutoScroll, Sync); internal/tui/app/cmd_config.go pref hook; keys.go submit | internal/tui/transcript: TestAutoScrollOffKeepsTheView |  |
 | CONF-165 | P2 | client | `fileSuggestion` {type: "command", command}: the command replaces the built-in file index of "@" completion (… | done | internal/tui/app/filesuggest.go; mentions.go (fetchFiles); cmd_statusline.go (hookCommandSetting) | internal/tui/app: TestFileSuggestionCommand, TestStatuslineUnderTheHookPolicy |  |
 | CONF-166 | P2 | client | `respectGitignore` false: "@" completion lists the files .gitignore excludes too (workspace.files respect_git… | done | internal/workspace/files.go (IncludeIgnored); internal/server/routes_workspace.go; internal/tui/app/mentions.go; docs/protocol/workspace.md | internal/workspace: TestListFilesIncludeIgnored; internal/server: TestWorkspaceCapabilitiesAdvertised; internal/tui/app: TestRespectGitignoreReachesWorkspaceFiles |  |
+| CONF-167 | P2 | client | `promptSuggestionEnabled` (default on): after a completed turn, with the terminal focused and outside plan mo… | done | internal/tui/app/suggest.go; internal/history/sidepurpose.go, sidequery.go; internal/server/routes_history.go; docs/protocol/history.md | internal/tui/app: TestPromptSuggestion; internal/history: TestL3SideQueryPurposes, TestCleanSuggestion |  |
+| CONF-168 | P2 | client | `awaySummaryEnabled` (default on): 3 minutes after the last turn, with the terminal unfocused and the session… | done | internal/tui/app/suggest.go; internal/tui/transcript/items.go (recapLine); internal/history/sidepurpose.go | internal/tui/app: TestAwayRecap; internal/history: TestL3SideQueryPurposes |  |
+| CONF-169 | P2 | client | `emojiCompletionEnabled` false: ":name" opens no shortcode menu and ":name:" is not replaced. | done | internal/tui/composer/composer.go, menu.go (SetEmojiCompletion); internal/tui/app/cmd_config.go pref hook | internal/tui/composer: TestEmojiCompletionOff |  |
 
 ## STANCE
 

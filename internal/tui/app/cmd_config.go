@@ -498,6 +498,7 @@ func init() {
 			}
 		}
 		m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
+		m.comp.SetEmojiCompletion(m.prefs.Bool(prefs.EmojiCompletion, true))
 		// Claude Code's spinnerVerbs {mode, verbs} wins over the sxhTui
 		// alias ("whimsical" or "plain").
 		var vs anim.VerbSet

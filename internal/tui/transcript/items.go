@@ -318,13 +318,44 @@ func reasoningDuration(it *state.Item) (time.Duration, bool) {
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
 	var lv struct {
-		Level string `json:"level"`
+		Level   string `json:"level"`
+		Subtype string `json:"subtype"`
 	}
 	_ = json.Unmarshal(it.Content, &lv)
+	if lv.Subtype == "away_summary" {
+		return recapLine(it.Text(), c)
+	}
 	if lv.Level == "warning" {
 		return warningLine(it.Text(), c)
 	}
 	return dimIndented(it.Text(), c)
+}
+
+// recapLine is the session recap as Claude Code 2.1.337 draws it:
+// "※ recap: <text>", the label bold and the text italic, all dim.
+func recapLine(txt string, c RenderCtx) []string {
+	txt = strings.TrimSpace(term.Sanitize(txt, term.Inline))
+	if txt == "" {
+		return nil
+	}
+	sub := c.O.Theme.Spec(theme.Subtle)
+	label, body := sub, sub
+	label.Bold, body.Italic = true, true
+	mark := "※ "
+	if c.O.Glyphs.ASCII {
+		mark = "* "
+	}
+	ls := wrapSpans([]span{{text: mark, sp: sub}, {text: "recap: ", sp: label}, {text: txt, sp: body}}, c.W-2, c.W-4)
+	for i, l := range ls {
+		pad := "  "
+		if i > 0 {
+			pad = "    "
+		}
+		if len(l) > 0 {
+			ls[i] = l.prefixed(plainSpan(pad))
+		}
+	}
+	return fitLines(ls, c.W)
 }
 
 // warningLine is a warning system line, as Claude Code shows one: "⚠" and
