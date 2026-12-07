@@ -86,8 +86,9 @@ session resolved from the params with at least the listed role.
 | `turn.cancel`, `turn.queue.remove` | — | controller (session of `turn_id`) |
 | `worker.cancel` | — | controller (session of `execution_id`) |
 | `permission.approve/deny` | — | approver (session of `approval_id`) |
-| `permission.rules.add/remove` | — | approver (`session_id`) |
-| `permission.rules.list`, `permission.blocked.list`, `interaction.list/get`, `plan.get`, `workspace.trust.get` | — | — (reads) |
+| `permission.rules.add/remove`, `permission.blocked.retry` | — | approver (`session_id`) |
+| `permission.rules.list`, `permission.blocked.list`, `permission.auto_mode.rules`, `permission.auto_mode.critique`, `interaction.list/get`, `plan.get`, `workspace.trust.get` | — | — (reads) |
+| `permission.auto_mode.reset` | admin | — |
 | `interaction.answer/cancel` | — | controller for a question, approver for a plan (session of `interaction_id`) |
 | `plan.update` | — | controller (`session_id`) |
 | `workspace.trust.set` | admin | — |
@@ -314,12 +315,13 @@ approval, plan files).
 - `permission.list {session_id?, state?}` → `{approvals: [Approval]}`
 - `permission.get {approval_id}` → `Approval`
 - `permission.approve {approval_id, note?, scope?, rule?, then_mode?}` → `Approval`
-- `permission.deny {approval_id, note?}` → `Approval`
-- `permission.rules.list/add/remove`, `permission.blocked.list`,
+- `permission.deny {approval_id, note?, block_outside_reads?}` → `Approval`
+- `permission.rules.list/add/remove`, `permission.blocked.list/retry`,
+  `permission.auto_mode.rules/critique/reset`,
   `workspace.trust.get/set`, `interaction.list/get/answer/cancel`,
   `plan.get/update`: see the area pages.
 
-`Approval = {id, session_id, turn_id, call_id, tool, operation, resource, input, summary, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at, title, risk, reason, effects, grant_options, then_modes, applied}`
+`Approval = {id, session_id, turn_id, call_id, tool, operation, resource, input, summary, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at, title, risk, reason, effects, grant_options, then_modes, applied, deny_options?, auto_block?}`
 States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions
 fail with -32002. Pending approvals are cancelled when their turn is
 cancelled or the daemon restarts (`permission.cancelled`, reason
