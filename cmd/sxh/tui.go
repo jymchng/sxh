@@ -263,9 +263,10 @@ func run(args []string) int {
 		return headless(ctx, link, caps, o, workspace)
 	}
 
-	// `sxh agents` opens the agent hub first (HUB-01); the latest
-	// session of the workspace (or a new one) sits behind it. With -w the
-	// session behind the hub is a new worktree session instead.
+	// `sxh agents` opens the agent hub first (HUB-01). Plain, a holder
+	// session sits behind it (below); with -c or a prompt the latest
+	// session of the workspace (or a new one), with -w a new worktree
+	// session.
 	hubStart := len(o.args) > 0 && o.args[0] == "agents"
 	if hubStart {
 		o.args = o.args[1:]
