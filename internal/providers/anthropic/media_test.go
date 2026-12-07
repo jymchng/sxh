@@ -42,8 +42,7 @@ func TestToolResultMediaBlocks(t *testing.T) {
 	msgs := got["messages"].([]any)
 	results := msgs[2].(map[string]any)["content"].([]any)
 	raw, _ := json.Marshal(results)
-	// The last block of the last message ends a prompt cache breakpoint.
-	want := `[{"content":[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"},{"text":"[Image: note]","type":"text"},{"source":{"data":"BBBB","media_type":"application/pdf","type":"base64"},"type":"document"}],"tool_use_id":"c1","type":"tool_result"},{"cache_control":{"type":"ephemeral"},"content":"1\tx","tool_use_id":"c2","type":"tool_result"}]`
+	want := `[{"content":[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"},{"text":"[Image: note]","type":"text"},{"source":{"data":"BBBB","media_type":"application/pdf","type":"base64"},"type":"document"}],"tool_use_id":"c1","type":"tool_result"},{"content":"1\tx","tool_use_id":"c2","type":"tool_result"}]`
 	if string(raw) != want {
 		t.Fatalf("results:\n%s\nwant\n%s", raw, want)
 	}

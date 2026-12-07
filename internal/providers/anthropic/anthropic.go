@@ -201,6 +201,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		Temperature: req.Temperature, Stream: true,
 	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0)
+	var marked [][2]int // the caller's own cache breakpoints (cache.go)
 	for _, m := range req.Messages {
 		am := anthropicMessage{Role: string(m.Role)}
 		if budgetMode && m.Role == providers.RoleAssistant {
@@ -218,6 +219,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		for _, b := range m.Blocks {
 			switch tb := b.(type) {
 			case providers.TextBlock:
+				if tb.CacheBreakpoint {
+					marked = append(marked, [2]int{len(body.Messages), len(am.Content)})
+				}
 				am.Content = append(am.Content, block{Type: "text", Text: tb.Text})
 			case providers.ToolUseBlock:
 				input := tb.Input
@@ -247,7 +251,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 
 	a.applyEffort(&body, req, budgetMode)
-	applyPromptCache(&body, req)
+	applyPromptCache(&body, req, marked)
 
 	payload, err := json.Marshal(body)
 	if err != nil {

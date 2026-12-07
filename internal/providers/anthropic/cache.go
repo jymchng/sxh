@@ -8,22 +8,24 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
-// Prompt caching, as Claude Code 2.1.337 sends it to a Messages endpoint
-// that is not Anthropic's own host (docs/cc-parity/prompt-caching.md has
-// the captured requests this file reproduces):
+// Prompt caching, as Claude Code 2.1.337 sends it
+// (docs/cc-parity/prompt-caching.md has the captured requests this file
+// reproduces):
 //
-//   - system is always an array of text blocks. The identity line and
-//     the rest of the prompt each end with a breakpoint; when the prompt
-//     has both a static part and session sections, those two carry the
-//     breakpoints and the identity line carries none. Tool definitions
-//     carry no breakpoint: they come first in the cached prefix, so the
-//     first system breakpoint covers them.
-//   - at most two message breakpoints, each on the last block of its
-//     message: the last message, and the message before it that can take
-//     one. A request that is not continued from (PromptCache.SkipWrite)
-//     has one, on the message before the last.
+//   - system is always an array of text blocks (Request.SystemBlocks, or
+//     the whole prompt as one block); with caching on, each block the
+//     caller marks ends a breakpoint. Tool definitions carry none: they
+//     come first in the cached prefix, so the first system breakpoint
+//     covers them.
+//   - message breakpoints, each on the last block of its message: the
+//     last message that can take one, and the one before it that can
+//     take one. A forked request nobody continues from
+//     (PromptCache.SkipWrite) has one, on the message before the last.
+//     Under CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only the first.
+//   - a caller that marks blocks itself (TextBlock.CacheBreakpoint) gets
+//     exactly those message breakpoints.
 //   - a breakpoint is {"type":"ephemeral"}; a one-hour one adds
-//     "ttl":"1h" and the extended-cache-ttl beta header.
+//     "ttl":"1h", and the request the extended-cache-ttl beta header.
 //   - with caching off nothing carries a breakpoint.
 
 // cacheControl is one breakpoint.
@@ -44,62 +46,41 @@ type systemBlock struct {
 	CacheControl *cacheControl `json:"cache_control,omitempty"`
 }
 
-// hasText reports whether s holds anything but white space (Claude
-// Code's test for a system part worth a block of its own).
-func hasText(s string) bool {
-	for _, r := range s {
-		if !unicode.IsSpace(r) && (r < 0x1c || r > 0x1f) && r != 0x85 {
-			return true
-		}
-	}
-	return false
-}
-
-// systemBlocks cuts the system prompt into its blocks and puts the
-// system breakpoints (nil when the prompt is empty).
+// systemBlocks is the system array of a request (nil when it has no
+// system prompt).
 func systemBlocks(req providers.Request) []systemBlock {
 	if req.System == "" {
 		return nil
 	}
-	identity, static, dynamic := req.SystemLayout.Cut(req.System)
-	var bp *cacheControl
-	if !req.Cache.Off {
-		bp = breakpoint(req.Cache.SystemTTL())
+	parts := req.SystemBlocks
+	if len(parts) == 0 || providers.JoinSystem(parts) != req.System {
+		parts = []providers.SystemBlock{{Text: req.System, Cache: true}}
 	}
-	split := hasText(static) && hasText(dynamic)
-	var out []systemBlock
-	if identity != "" {
-		b := systemBlock{Type: "text", Text: identity}
-		if !split {
-			b.CacheControl = bp
+	out := make([]systemBlock, 0, len(parts))
+	for _, p := range parts {
+		if p.Text == "" {
+			continue
+		}
+		b := systemBlock{Type: "text", Text: p.Text}
+		if p.Cache && req.Cache.On {
+			b.CacheControl = breakpoint(req.Cache.SystemTTL())
 		}
 		out = append(out, b)
-	}
-	rest := []string{static + dynamic}
-	if split {
-		rest = []string{static, dynamic}
-	}
-	for _, text := range rest {
-		if text != "" {
-			out = append(out, systemBlock{Type: "text", Text: text, CacheControl: bp})
-		}
 	}
 	return out
 }
 
-// stampable reports whether the last block of m can carry a breakpoint.
-// Every user message can; an assistant message can when it does not end
-// with a thinking block or an empty text block.
+// stampable reports whether message m can carry a breakpoint: every user
+// message can; an assistant message can when its last block can.
 func stampable(m anthropicMessage) bool {
 	if m.Role != "assistant" {
 		return true
 	}
-	if len(m.Content) == 0 {
-		return false
-	}
-	return blockStampable(m.Content[len(m.Content)-1])
+	return len(m.Content) > 0 && blockStampable(m.Content[len(m.Content)-1])
 }
 
+// blockStampable is Claude Code's test of an assistant message's last
+// block: not thinking, not a text block that is empty or white space.
 func blockStampable(b block) bool {
 	if b.raw != nil { // replayed thinking, redacted_thinking
 		return false
@@ -108,19 +89,18 @@ func blockStampable(b block) bool {
 	case "thinking", "redacted_thinking":
 		return false
 	case "text":
-		return strings.TrimSpace(b.Text) != ""
+		return strings.TrimFunc(b.Text, unicode.IsSpace) != ""
 	}
 	return true
 }
 
 // cacheMarkers returns the indexes of the messages whose last block
 // carries a breakpoint, highest first: the last message that can take
-// one (the one before it under skipWrite), then, unless skipWrite, the
-// message before that which can take one. System-role messages and
-// assistant messages ending with thinking are stepped over.
-func cacheMarkers(msgs []anthropicMessage, skipWrite bool) []int {
+// one (under skipWrite the one before it), then, when pin is set and
+// not under skipWrite, the message before that which can take one.
+func cacheMarkers(msgs []anthropicMessage, skipWrite, pin bool) []int {
 	back := func(i int) int {
-		for i >= 0 && (msgs[i].Role == "system" || !stampable(msgs[i])) {
+		for i >= 0 && !stampable(msgs[i]) {
 			i--
 		}
 		return i
@@ -133,7 +113,7 @@ func cacheMarkers(msgs []anthropicMessage, skipWrite bool) []int {
 		return nil
 	}
 	out := []int{last}
-	if !skipWrite {
+	if pin && !skipWrite {
 		if prev := back(last - 1); prev >= 0 {
 			out = append(out, prev)
 		}
@@ -141,37 +121,37 @@ func cacheMarkers(msgs []anthropicMessage, skipWrite bool) []int {
 	return out
 }
 
-// stampMessages puts the message breakpoints of the request.
-func stampMessages(msgs []anthropicMessage, cache providers.PromptCache) {
-	if cache.Off {
+// stampMessages puts the message breakpoints of a request. marked holds
+// the caller's own breakpoints (message index, block index); when it is
+// not empty those are the only ones.
+func stampMessages(msgs []anthropicMessage, cache providers.PromptCache, marked [][2]int) {
+	if !cache.On {
 		return
 	}
-	for _, i := range cacheMarkers(msgs, cache.SkipWrite) {
-		content := msgs[i].Content
-		for j := len(content) - 1; j >= 0; j-- {
-			if !blockStampable(content[j]) {
-				if msgs[i].Role == "assistant" {
-					break
-				}
-				continue // an empty text block of a user message
-			}
-			content[j].CacheControl = breakpoint(cache.MessageTTL())
-			break
+	ttl := cache.MessageTTL()
+	if len(marked) > 0 {
+		for _, mb := range marked {
+			msgs[mb[0]].Content[mb[1]].CacheControl = breakpoint(ttl)
 		}
+		return
+	}
+	for _, i := range cacheMarkers(msgs, cache.SkipWrite, !cache.NoBetas) {
+		content := msgs[i].Content
+		content[len(content)-1].CacheControl = breakpoint(ttl)
 	}
 }
 
 // applyPromptCache sets the system blocks and the breakpoints of body.
-func applyPromptCache(body *anthropicRequest, req providers.Request) {
+func applyPromptCache(body *anthropicRequest, req providers.Request, marked [][2]int) {
 	body.System = systemBlocks(req)
-	stampMessages(body.Messages, req.Cache)
+	stampMessages(body.Messages, req.Cache, marked)
 }
 
-// cacheBetas adds the beta header a one-hour system breakpoint needs. A
+// cacheBetas adds the beta header one-hour breakpoints need. A
 // configured anthropic-beta header (ApplyHeaders ran before) keeps its
 // values.
 func cacheBetas(h http.Header, cache providers.PromptCache) {
-	if cache.Off || cache.NoBetas || cache.SystemTTL() != providers.CacheTTL1h {
+	if !cache.On || cache.NoBetas || cache.SystemTTL() != providers.CacheTTL1h {
 		return
 	}
 	cur := h.Get("anthropic-beta")

@@ -25,6 +25,11 @@ type ContentBlock interface {
 // TextBlock is plain text content.
 type TextBlock struct {
 	Text string
+	// CacheBreakpoint ends a prompt cache breakpoint with this block. A
+	// request with any such block places its message breakpoints itself:
+	// the provider adds none (cache.go). Only the user messages of a
+	// caller that lays out its own cache prefix set it.
+	CacheBreakpoint bool
 }
 
 func (TextBlock) BlockType() string { return "text" }
@@ -146,12 +151,13 @@ type Request struct {
 	// ThinkingBudget overrides the reasoning token budget derived from
 	// Effort in ThinkingBudget mode (0 = derive).
 	ThinkingBudget int
-	// SystemLayout cuts System into the blocks a provider with explicit
-	// cache breakpoints sends (cache.go); the zero value is one block.
-	SystemLayout SystemLayout
+	// SystemBlocks cuts System into the blocks a provider with explicit
+	// cache breakpoints sends (cache.go). It is used only when the blocks
+	// add up to System; otherwise System is one block.
+	SystemBlocks []SystemBlock
 	// Cache is the request's prompt cache use (cache.go). The zero value
-	// caches for five minutes. Adapters without explicit breakpoints
-	// ignore it.
+	// places no breakpoint. Adapters without explicit breakpoints ignore
+	// it.
 	Cache PromptCache
 }
 
