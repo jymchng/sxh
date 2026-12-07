@@ -229,7 +229,7 @@ func TestL3ProfileSwitchHotReloadAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Profile != "strict" || strings.Join(view.Precedence, ">") != "managed>flag>profile>local>project>user>system" {
+	if view.Profile != "strict" || strings.Join(view.Precedence, ">") != "managed>flag>profile>local>project>user>system>global" {
 		t.Fatalf("settings.get: profile %q precedence %v", view.Profile, view.Precedence)
 	}
 	var layer *client.SettingsScopeFile
