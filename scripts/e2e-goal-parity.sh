@@ -99,7 +99,7 @@ QUEUED='keep each file empty'
 say "sxh: /goal, then a queued message during the goal's turn"
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
 	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
-wait_for "$SOCK" 'auto on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
+wait_for "$SOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
 typeline "$SOCK" "/goal $GOAL"
 wait_for "$SOCK" 'Goal set: files a.txt' 30 && ok "Goal set shown" || bad "no Goal set line"
 wait_for "$SOCK" 'esc to interrupt' 30 || true
@@ -141,7 +141,7 @@ if [ "${DEFER:-1}" = 1 ]; then
 	mkdir -p "$W/ws2"
 	tmux -S "$DSOCK" new-session -d -x 120 -y 50 \
 		"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws2 --dangerously-skip-permissions"
-	wait_for "$DSOCK" 'auto on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
+	wait_for "$DSOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
 	typeline "$DSOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
 	wait_for "$DSOCK" 'esc to interrupt' 20 || true
 	for ((i = 0; i < 120; i++)); do

@@ -68,7 +68,7 @@ cat >"$W/config.json" <<EOF
 EOF
 tmux -S "$SOCK" new-session -d -x 120 -y 40 \
 	"SXH_DATA_DIR=$W/state SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
-wait_for 'auto on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
+wait_for 'mode on|permissions on|edits on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 say "1. the session socket of the attached session"
 sleep 2

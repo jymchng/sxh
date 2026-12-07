@@ -89,6 +89,11 @@ type Options struct {
 	// two-key INSERT sequences to keys (for example "jj": "esc").
 	EditorMode string
 	VimRemaps  map[string]string
+	// BypassInCycle puts bypassPermissions in the Shift+Tab cycle: the
+	// launch asked for it (--dangerously-skip-permissions,
+	// --allow-dangerously-skip-permissions or --permission-mode
+	// bypassPermissions), as in Claude Code.
+	BypassInCycle bool
 	// Prompt is submitted once the session is connected (`sxh
 	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
 	// first connection drains.

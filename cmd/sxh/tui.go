@@ -117,9 +117,9 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs daemon workspace_roots)")
 	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
 	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
-	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs daemon support)")
+	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|auto|dontAsk|bypassPermissions (needs daemon support)")
 	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxh-daemon must allow it)")
-	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxh-daemon must allow it)")
+	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "put bypassPermissions in the shift+tab cycle without starting in it (sxh-daemon must allow it)")
 	fs.BoolVar(&o.noShellEnv, "no-shell-env", false, "do not pass this shell's PATH, virtualenv and similar variables to the session's commands")
 	str(&o.socket, "", "socket", "sxh-daemon socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
@@ -262,6 +262,10 @@ func run(args []string) int {
 	if o.print {
 		return headless(ctx, link, caps, o, workspace)
 	}
+	// A person sits at this client: the sessions it creates start in
+	// auto mode unless a mode is chosen (as Claude Code's do). Piped
+	// output is treated as a print run.
+	link.SetInteractive(stdoutTTY)
 
 	// `sxh agents` opens the agent hub first (HUB-01); the latest
 	// session of the workspace (or a new one) sits behind it. With -w the
@@ -416,8 +420,9 @@ func run(args []string) int {
 		ReloadTheme: loadTheme, Warnings: warnings,
 		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
-		Prompt: strings.Join(o.args, " "),
-		Notify: tc.notify(),
+		Prompt:        strings.Join(o.args, " "),
+		Notify:        tc.notify(),
+		BypassInCycle: o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions",
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)

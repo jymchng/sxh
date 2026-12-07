@@ -21,6 +21,9 @@ const (
 	// GatePermissionBlocked: the recently blocked list (PERM-14,
 	// permission.blocked.list and the permission.blocked event).
 	GatePermissionBlocked Gate = "permission_blocked"
+	// GateAutoMode: the auto permission mode (PERM-23..27; feature
+	// auto_mode): a classifier answers in place of the prompt.
+	GateAutoMode Gate = "auto_mode"
 	// GateMCPApproval: project MCP server approval (mcp.approve, part of
 	// BE-D2's mcp feature).
 	GateMCPApproval Gate = "mcp_approval"
@@ -39,5 +42,6 @@ func init() {
 	RegisterGate(GateTrust, []string{"workspace.trust.get"})
 	RegisterGate(GatePermissionAmend, nil)
 	RegisterGate(GatePermissionBlocked, []string{"permission.blocked.list"})
+	RegisterGate(GateAutoMode, nil)
 	RegisterGate(GateMCPApproval, []string{"mcp.approve"}, "mcp")
 }

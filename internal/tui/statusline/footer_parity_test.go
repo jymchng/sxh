@@ -101,7 +101,7 @@ func TestFooterMatchesClaudeCodeStates(t *testing.T) {
 		{name: "idle default", mode: "default", want: "  ⏸ manual mode on · ? for shortcuts"},
 		{name: "idle acceptEdits", mode: "acceptEdits", want: "  ⏵⏵ accept edits on (shift+tab to cycle)"},
 		{name: "idle plan", mode: "plan", want: "  ⏸ plan mode on (shift+tab to cycle)"},
-		{name: "idle bypass", mode: "bypassPermissions", want: "  ⏵⏵ auto on (shift+tab to cycle)"},
+		{name: "idle bypass", mode: "bypassPermissions", want: "  ⏵⏵ bypass permissions on (shift+tab to cycle)"},
 		{name: "idle dontAsk", mode: "dontAsk", want: "  ⏵⏵ don't ask on (shift+tab to cycle)"},
 		{name: "idle auto", mode: "auto", want: "  ⏵⏵ auto mode on (shift+tab to cycle)"},
 		// A draft: the mode (and its cycle hint) only.
@@ -113,7 +113,7 @@ func TestFooterMatchesClaudeCodeStates(t *testing.T) {
 		{name: "turn default", mode: "default", busy: true, want: "  ⏸ manual mode on · esc to interrupt"},
 		{name: "turn acceptEdits", mode: "acceptEdits", busy: true, want: "  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt"},
 		{name: "turn plan", mode: "plan", busy: true, want: "  ⏸ plan mode on (shift+tab to cycle) · esc to interrupt"},
-		{name: "turn bypass", mode: "bypassPermissions", busy: true, want: "  ⏵⏵ auto on (shift+tab to cycle) · esc to interrupt"},
+		{name: "turn bypass", mode: "bypassPermissions", busy: true, want: "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt"},
 		{name: "turn auto", mode: "auto", busy: true, want: "  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt"},
 		// A draft during a turn: no key hint.
 		{name: "turn draft", mode: "acceptEdits", busy: true, draft: true, want: "  ⏵⏵ accept edits on (shift+tab to cycle)"},
@@ -189,10 +189,11 @@ func TestFooterNarrowAsClaudeCode(t *testing.T) {
 		}
 	}
 	// Every width from 20 to 140: the row never exceeds it, the mode is
-	// whole from 22 columns, and what is cut ends in "…".
+	// whole from 30 columns, and what is cut ends in "…".
 	for _, fc := range []footerCase{
 		{mode: "acceptEdits", busy: true, pill: "12 background tasks", todos: true},
 		{mode: "bypassPermissions", busy: true},
+		{mode: "auto", busy: true},
 		{mode: "default"},
 	} {
 		for w := 20; w <= 140; w++ {
@@ -200,8 +201,8 @@ func TestFooterNarrowAsClaudeCode(t *testing.T) {
 			if n := ansi.StringWidth(row); n > w {
 				t.Fatalf("mode %s at %d columns: %d cells: %q", fc.mode, w, n, plain(row))
 			}
-			mode := map[string]string{"acceptEdits": "⏵⏵ accept edits on", "bypassPermissions": "⏵⏵ auto on", "default": "⏸ manual mode on"}[fc.mode]
-			if w >= 22 && !strings.HasPrefix(plain(row), "  "+mode) {
+			mode := map[string]string{"acceptEdits": "⏵⏵ accept edits on", "bypassPermissions": "⏵⏵ bypass permissions on", "auto": "⏵⏵ auto mode on", "default": "⏸ manual mode on"}[fc.mode]
+			if w >= 30 && !strings.HasPrefix(plain(row), "  "+mode) {
 				t.Fatalf("mode %s at %d columns: the mode was cut: %q", fc.mode, w, plain(row))
 			}
 		}
@@ -222,7 +223,7 @@ func TestFooterModeColours(t *testing.T) {
 		{"acceptEdits", "⏵⏵ accept edits on", theme.ModeAcceptEdits},
 		{"plan", "⏸ plan mode on", theme.ModePlan},
 		{"auto", "⏵⏵ auto mode on", theme.ModeAuto},
-		{"bypassPermissions", "⏵⏵ auto on", theme.Error},
+		{"bypassPermissions", "⏵⏵ bypass permissions on", theme.Error},
 		{"dontAsk", "⏵⏵ don't ask on", theme.Error},
 	} {
 		row := Footer(footerCase{mode: tc.mode, busy: true}.ctx(), "", 120)

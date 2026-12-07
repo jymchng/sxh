@@ -294,10 +294,15 @@ func TestPlainMarkdownLeavesCodeAlone(t *testing.T) {
 	}
 }
 
-// PERM-08: linear mode announces bypassPermissions with the footer's
-// indicator text, "auto on" (owner decision 2026-12-05).
-func TestModeAnnouncementBypassAutoOn(t *testing.T) {
-	if got := modeAnnouncement("bypassPermissions", "default"); got != "[auto on]" {
-		t.Fatalf("got %q", got)
+// PERM-08: linear mode announces a mode with the footer's indicator
+// text, Claude Code's words.
+func TestModeAnnouncementAsFooter(t *testing.T) {
+	for mode, want := range map[string]string{
+		"bypassPermissions": "[bypass permissions on]", "auto": "[auto mode on]", "dontAsk": "[don't ask on]",
+		"acceptEdits": "[accept edits on]", "plan": "[plan mode on]",
+	} {
+		if got := modeAnnouncement(mode, "default"); got != want {
+			t.Errorf("%s: got %q, want %q", mode, got, want)
+		}
 	}
 }

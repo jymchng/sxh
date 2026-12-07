@@ -121,7 +121,7 @@ EOF
 
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
 	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
-wait_for 'auto on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
+wait_for 'mode on|permissions on|edits on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 SLOW='Run the shell command "sleep 12 && echo seven" in the foreground, then reply with one short sentence.'
 

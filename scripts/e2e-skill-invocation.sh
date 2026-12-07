@@ -119,7 +119,7 @@ wait_for 'trust' 30 || { screen; echo "no trust prompt" >&2; exit 1; }
 tmux -S "$SOCK" send-keys Up # "Yes, I trust this folder" (the default is "No, exit")
 sleep 0.5
 tmux -S "$SOCK" send-keys Enter
-wait_for 'auto on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
+wait_for 'mode on|permissions on|edits on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 say "1. /my-skill with arguments"
 typeline "/my-skill Blackbeard the Great"
