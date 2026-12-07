@@ -261,7 +261,7 @@ func TestL3SettingsGet(t *testing.T) {
 	if len(got.Diagnostics) != 1 || got.Diagnostics[0].Key != "bogus" || got.Diagnostics[0].Severity != "warning" || got.Diagnostics[0].Line != 1 {
 		t.Fatalf("diagnostics: %+v", got.Diagnostics)
 	}
-	if got.ToolAliases["Bash"][0] != "Bash" {
+	if a := got.ToolAliases["Task"]; len(a) != 1 || a[0] != "Agent" {
 		t.Fatalf("aliases: %v", got.ToolAliases)
 	}
 	if _, err := c.SettingsGetWorkspace(ctx, "relative/path"); rpcCode(err) != -32602 {

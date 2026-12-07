@@ -247,7 +247,7 @@ msg 3 system text "The following deferred too" ephemeral
 beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." ephemeral scope global
-system "Available tools: execute_s" ephemeral
+system "Available tools: Bash, Rea" ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system text "# Environment" ephemeral
@@ -261,7 +261,7 @@ msg 1 system text "# Environment" ephemeral
 beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." ephemeral scope global
-system "Available tools: execute_s" ephemeral
+system "Available tools: Bash, Rea" ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system string "# Environment"
@@ -278,7 +278,7 @@ msg 3 user tool_result ephemeral
 beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." -
-system "Available tools: execute_s" -
+system "Available tools: Bash, Rea" -
 tools 2, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system string "# Environment"

@@ -6,10 +6,10 @@
 
 
 
+
 ╭──────────────────────────────────────────────────────────╮
-│ refactor parser · approve Bash: go test         │
-│ ./parser/...                                             │
-│ approve Bash:                                   │
+│ refactor parser · approve Bash: go test ./parser/...     │
+│ approve Bash:                                            │
 │   go test ./parser/...                                   │
 │ waiting 41s · expires in 9m 0s                           │
 │ a approve · s approve for this session · r reject · c    │

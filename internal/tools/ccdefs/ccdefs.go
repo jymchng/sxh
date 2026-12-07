@@ -7,6 +7,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -55,6 +56,17 @@ func ccTool(name string) ccToolDef {
 		panic("ccdefs: no Claude Code tool " + name)
 	}
 	return t
+}
+
+// Names lists the captured tools, sorted.
+func Names() []string {
+	ccTool("Bash") // load
+	out := make([]string, 0, len(ccTools))
+	for n := range ccTools {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Description returns Claude Code 2.1.337's description of a
