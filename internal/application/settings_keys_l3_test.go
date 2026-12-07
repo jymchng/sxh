@@ -1,0 +1,171 @@
+package application_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// keysHarness runs one turn in a session created with inline (flag)
+// settings and returns the model request it produced.
+type keysHarness struct {
+	t   *testing.T
+	d   *daemontest.Daemon
+	c   *client.Client
+	ws  string
+	dir string
+}
+
+// startKeys starts a daemon with hermetic user and managed settings
+// files; managed is written to the managed file when not nil.
+func startKeys(t *testing.T, managed string, configure ...func(*config.Config)) *keysHarness {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv(settings.EnvUserFile, filepath.Join(dir, "user-settings.json"))
+	mf := filepath.Join(dir, "managed-settings.json")
+	t.Setenv(settings.EnvManagedFile, mf)
+	if managed != "" {
+		if err := os.WriteFile(mf, []byte(managed), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Agents.UserDir = filepath.Join(dir, "agents")
+		for _, f := range configure {
+			f(c)
+		}
+	}})
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &keysHarness{t: t, d: d, c: d.Client(t, client.Options{ClientID: "owner"}), ws: ws, dir: dir}
+}
+
+// session creates a session whose flag settings are flag (nil = none).
+func (h *keysHarness) session(flag map[string]any) string {
+	h.t.Helper()
+	params := map[string]any{"name": "s", "workspace_path": h.ws}
+	if flag != nil {
+		params["settings"] = flag
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := h.c.Do(context.Background(), "session.create", params, &created); err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err := h.c.SessionAttach(context.Background(), created.ID, "controller"); err != nil {
+		h.t.Fatal(err)
+	}
+	return created.ID
+}
+
+// turn runs one turn answered by steps (a text reply when empty) and
+// returns the first model request of the turn.
+func (h *keysHarness) turn(sid, input string, steps ...fake.Step) providers.Request {
+	h.t.Helper()
+	if len(steps) == 0 {
+		steps = []fake.Step{fake.TextStep{Chunks: []string{"ok"}}}
+	}
+	before := len(h.d.Fake().Requests())
+	h.d.Fake().SetSteps(steps...)
+	tr, err := h.c.TurnSubmitWith(context.Background(), sid, input, client.SubmitOptions{})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		got, err := h.d.App.TurnGet(context.Background(), sid, tr.ID)
+		if err == nil && got.Status.String() != "RUNNING" && got.Status.String() != "QUEUED" && got.Status.String() != "WAITING" {
+			break
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("turn %s never finished", tr.ID)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	reqs := h.d.Fake().Requests()
+	if len(reqs) <= before {
+		h.t.Fatal("no model request")
+	}
+	return reqs[before]
+}
+
+func toolNames(r providers.Request) map[string]bool {
+	out := map[string]bool{}
+	for _, d := range r.Tools {
+		out[d.Name] = true
+	}
+	return out
+}
+
+// claudeMd: the managed settings' text joins the prompt as managed
+// memory; claudeMdExcludes keeps a project CLAUDE.md out.
+func TestSettingsClaudeMdAndExcludes(t *testing.T) {
+	h := startKeys(t, `{"claudeMd": "Always answer in French."}`)
+	if err := os.WriteFile(filepath.Join(h.ws, "CLAUDE.md"), []byte("project rule XYZ"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := h.turn(h.session(nil), "hi")
+	if !strings.Contains(r.System, "Always answer in French.") || !strings.Contains(r.System, "organization-managed policy instructions") {
+		t.Fatalf("managed claudeMd missing from the prompt:\n%s", r.System)
+	}
+	if !strings.Contains(r.System, "project rule XYZ") {
+		t.Fatal("project CLAUDE.md missing")
+	}
+	r = h.turn(h.session(map[string]any{"claudeMdExcludes": []any{"**/ws/CLAUDE.md"}}), "hi")
+	if strings.Contains(r.System, "project rule XYZ") {
+		t.Fatal("excluded CLAUDE.md still loaded")
+	}
+	if !strings.Contains(r.System, "Always answer in French.") {
+		t.Fatal("the managed text cannot be excluded")
+	}
+}
+
+// autoMemoryEnabled false: no memory tool, no memory section.
+// autoMemoryDirectory moves the project memory; a project-settings value
+// is ignored.
+func TestSettingsAutoMemory(t *testing.T) {
+	h := startKeys(t, "")
+	r := h.turn(h.session(nil), "hi")
+	if !toolNames(r)["memory"] || !strings.Contains(r.System, "# Memory") {
+		t.Fatal("memory missing by default")
+	}
+	r = h.turn(h.session(map[string]any{"autoMemoryEnabled": false}), "hi")
+	if toolNames(r)["memory"] || strings.Contains(r.System, "# Memory") {
+		t.Fatal("memory still offered with autoMemoryEnabled false")
+	}
+
+	custom := filepath.Join(h.dir, "mem")
+	if err := os.MkdirAll(custom, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(custom, "MEMORY.md"), []byte("- custom index line"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = h.turn(h.session(map[string]any{"autoMemoryDirectory": custom}), "hi")
+	if !strings.Contains(r.System, "custom index line") {
+		t.Fatalf("custom memory directory not used:\n%s", r.System)
+	}
+	if err := os.MkdirAll(filepath.Join(h.ws, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.ws, ".claude", "settings.json"), []byte(`{"autoMemoryDirectory": "`+custom+`"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = h.turn(h.session(nil), "hi")
+	if strings.Contains(r.System, "custom index line") {
+		t.Fatal("autoMemoryDirectory from the project settings must be ignored")
+	}
+}
