@@ -22,6 +22,17 @@ All implementers run on Opus 5.5 since every Fable agent stopped at the Fable li
 
 **Owner's machine:** ai-slave3's files moved by hand into `/home/ai-slave3/.sxh` (backup `/home/ai-slave3/sxh-backup-20261207-163942`, database byte-identical), project memory moved for two repositories, `cleanupPeriodDays: 90`; its 0.1.27 daemon is stopped and v0.1.31 is not yet installed there.
 
+## 2026-12-07 20:00 CET: shell results, background wake-ups, CI (v0.1.32)
+
+**Landed on `main`:**
+- `worktree-agent-emptyerr` follow-up (TOOL-87): a timeout sends SIGTERM to the group, then SIGKILL after 1.5 s (exit 143); stdout and stderr in one stream for the model; Claude Code's notes (`Shell cwd was reset to …`, `<sandbox_violations>`); a stop keeps the output written before it (new `execution.OutputReader`, shim `S`/`z` frames); transcript texts as Claude Code.
+- `worktree-agent-bgwake` (BG-33..36): Claude Code's background texts word for word; monitor, agent and stopped-task notices as `<task-notification>` in Claude Code's frames; idle sessions woken by a notification turn; `schedule_wakeup` refuses only wake-ups under 1200 s while subagents run.
+- `worktree-agent-ci`: CI fixes (macOS socket path lengths, handover race, golden `-update` scope, flaky tests).
+
+**Tests:** gofmt, vet, build and the full `go test ./...` green.
+
+**In flight:** `worktree-agent-promptcache` (done, next release), config lead with four sub-branches.
+
 ## 2026-12-07 18:00 CET: release build fixed (v0.1.31)
 
 **Landed on `main`:** `TestUnixSocketIsPrivate` took the home store's `.scheduled_tasks.json.tmp.*` file for the socket's staging directory (both start with `.s`), which failed the release builds of v0.1.29 and v0.1.30 (no binaries published for them). The check now matches only the staging directory. v0.1.31 carries everything of v0.1.29 and v0.1.30.
