@@ -55,8 +55,6 @@ type localCommand struct {
 	Stdout  *string `json:"stdout"`
 	Stderr  *string `json:"stderr"`
 	Display string  `json:"display,omitempty"`
-	// Retry: a retry grant of /permissions (permission.blocked.retry).
-	Retry *transcript.RetryGrant `json:"retry,omitempty"`
 }
 
 func localCommandOf(it *state.Item) localCommand {
@@ -321,9 +319,6 @@ func renderLocalCommand(it *state.Item, c transcript.RenderCtx) []string {
 // command on the user-message band ("❯ /export notes"), then the output
 // under "⎿" in the text colour (stderr in the error colour), wrapped.
 func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
-	if lc.Retry != nil {
-		return transcript.RetryNotice(*lc.Retry, c)
-	}
 	th := c.O.Theme
 	out := transcript.UserPrompt(lc.line(), c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true})
 	text, failed := "", false

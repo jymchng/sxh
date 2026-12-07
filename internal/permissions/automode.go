@@ -3,7 +3,6 @@ package permissions
 import (
 	"context"
 	"fmt"
-	"path"
 	"strings"
 	"sync"
 
@@ -331,33 +330,4 @@ func explicitAsk(r *PolicyRule) bool {
 		return true
 	}
 	return r.ResourcePattern != "" && r.ResourcePattern != "*"
-}
-
-// OffInAutoMode reports whether an allow rule answers for nothing while
-// the session is in auto mode (withoutClassifierBypass drops it): a rule
-// that would let arbitrary code past the review, any shell allow rule
-// under classify_all_shell, or a rule on the whole subagent tool. Claude
-// Code's /permissions does not list such rules in auto mode.
-func OffInAutoMode(r PolicyRule, classifyAllShell bool) bool {
-	if r.Effect != Allow {
-		return false
-	}
-	on := func(tool string, class string) bool {
-		if ok, err := path.Match(r.ToolPattern, tool); err != nil || !ok {
-			return false
-		}
-		if len(r.ToolEffects) == 0 {
-			return true
-		}
-		for _, e := range r.ToolEffects {
-			if e == class {
-				return true
-			}
-		}
-		return false
-	}
-	if on("execute_shell", EffectClassShell) && (classifyAllShell || BypassesClassifier(r)) {
-		return true
-	}
-	return on(SubagentTool, EffectClassAgent) && r.Match == "" && strings.Trim(r.ResourcePattern, "* ") == ""
 }

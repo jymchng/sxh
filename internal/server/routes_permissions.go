@@ -287,16 +287,12 @@ func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
 		}
 	}
 	for _, r := range v.Rules {
-		autoOff := v.Mode == permissions.ModeAuto && permissions.OffInAutoMode(r, v.AutoMode != nil && v.AutoMode.ClassifyAllShell)
 		if g, ok := v.Grants[r.ID]; ok {
-			d := grantRuleDTO(g)
-			d.AutoOff = autoOff
-			out.Rules = append(out.Rules, d)
+			out.Rules = append(out.Rules, grantRuleDTO(g))
 			continue
 		}
 		out.Rules = append(out.Rules, dto.Rule{
-			AutoOff: autoOff,
-			ID:      r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
+			ID: r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
 			Effect: string(r.Effect), ToolEffects: r.ToolEffects,
 			Rule: r.Text, Scope: r.Scope, File: r.File, Match: r.Match,
 		})

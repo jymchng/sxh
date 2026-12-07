@@ -21,9 +21,6 @@ const (
 	// GatePermissionBlocked: the recently blocked list (PERM-14,
 	// permission.blocked.list and the permission.blocked event).
 	GatePermissionBlocked Gate = "permission_blocked"
-	// GatePermissionBlockedRetry: approving the calls auto mode blocked
-	// in /permissions (PERM-29, permission.blocked.retry).
-	GatePermissionBlockedRetry Gate = "permission_blocked_retry"
 	// GateAutoMode: the auto permission mode (PERM-23..27; feature
 	// auto_mode): a classifier answers in place of the prompt.
 	GateAutoMode Gate = "auto_mode"
@@ -45,7 +42,6 @@ func init() {
 	RegisterGate(GateTrust, []string{"workspace.trust.get"})
 	RegisterGate(GatePermissionAmend, nil)
 	RegisterGate(GatePermissionBlocked, []string{"permission.blocked.list"})
-	RegisterGate(GatePermissionBlockedRetry, []string{"permission.blocked.retry"})
 	RegisterGate(GateAutoMode, nil)
 	RegisterGate(GateMCPApproval, []string{"mcp.approve"}, "mcp")
 }
