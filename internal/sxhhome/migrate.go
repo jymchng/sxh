@@ -437,32 +437,121 @@ func linkBack(legacy, home string, rep *MigrateReport) {
 // EnvNoMigrate turns the automatic move off ("1").
 const EnvNoMigrate = "SXH_NO_MIGRATE"
 
-// automatic reports whether the automatic move applies: the default
-// directory is in use (an overridden one is the user's own arrangement),
-// it is not turned off, and the process is not a Go test (a test never
-// touches the developer's real directories).
-func automatic() bool {
-	if Overridden() || os.Getenv(EnvNoMigrate) == "1" || testing.Testing() {
-		return false
+// EnvMigrate lets a source build move the files ("1"); see Build.
+const EnvMigrate = "SXH_MIGRATE"
+
+// Build says how this program was built: "release" in a published build
+// (the release workflow sets it with -ldflags -X), "source" in every
+// other one (go build, go run, make build, a binary a test builds).
+//
+// Only a release build moves the files of earlier versions on its own.
+// A source build never does: a binary built in a checkout and started
+// with the developer's own HOME (by a test that forgot to set one, by a
+// script, by hand) would otherwise move the developer's real
+// directories. That happened on 2026-12-07: a test ran the built `sxh
+// -h` with the environment of `go test`, and the owner's ~/.config/sxh
+// and ~/.local/state/sxh moved into ~/.sxh.
+var Build = "source"
+
+// autoMode is what the automatic move does in this process.
+type autoMode int
+
+const (
+	autoOff  autoMode = iota // nothing moves, nothing is said
+	autoRun                  // the files move
+	autoHeld                 // a source build: nothing moves, and legacy files stop the start
+)
+
+// autoModeOf decides the automatic move. It is off when another
+// directory is in use (an overridden one is the user's own
+// arrangement), when it is turned off, and in a Go test (a test never
+// touches the developer's real directories). Otherwise it runs in a
+// release build, and in a source build only when EnvMigrate asks for it.
+func autoModeOf(build string, inTest, overridden bool, getenv func(string) string) autoMode {
+	switch {
+	case overridden, getenv(EnvNoMigrate) == "1", inTest:
+		return autoOff
+	case build == "release", getenv(EnvMigrate) == "1":
+		return autoRun
 	}
-	return Dir() != ""
+	return autoHeld
+}
+
+func currentAutoMode() autoMode {
+	if Dir() == "" {
+		return autoOff
+	}
+	return autoModeOf(Build, testing.Testing(), Overridden(), os.Getenv)
+}
+
+// ErrSourceBuild reports that a source build found files of earlier
+// versions and did not move them. The program must not go on: it would
+// start a second, empty set of files beside the user's.
+type ErrSourceBuild struct {
+	Home string   // the directory the files would move into
+	Dirs []string // the legacy directories found
+}
+
+func (e *ErrSourceBuild) Error() string {
+	return fmt.Sprintf("this sxh is a source build, and a source build does not move the files of earlier versions (%s) into %s on its own. "+
+		"Set %s=1 to move them now, %s=1 to leave them where they are and use %s as it is, or %s (or HOME) to work in another directory",
+		strings.Join(e.Dirs, ", "), e.Home, EnvMigrate, EnvNoMigrate, e.Home, EnvDir)
+}
+
+// PendingUser lists the legacy configuration and state directories that
+// MigrateUser would move into home.
+func PendingUser(home string, lg Legacy) []string {
+	var out []string
+	for _, d := range lg.ConfigDirs {
+		if usable(d, home) {
+			out = append(out, d)
+		}
+	}
+	if usable(lg.StateDir, home) {
+		out = append(out, lg.StateDir)
+	}
+	return out
 }
 
 // AutoMigrateUser runs MigrateUser for the current user when the
-// automatic move applies.
+// automatic move applies. In a source build it moves nothing and
+// returns *ErrSourceBuild when there is something to move.
 func AutoMigrateUser() (MigrateReport, error) {
-	if !automatic() {
-		return MigrateReport{}, nil
+	return autoMigrateUser(currentAutoMode(), Dir(), DefaultLegacy())
+}
+
+func autoMigrateUser(mode autoMode, home string, lg Legacy) (MigrateReport, error) {
+	switch mode {
+	case autoRun:
+		return MigrateUser(home, lg)
+	case autoHeld:
+		if dirs := PendingUser(home, lg); len(dirs) > 0 {
+			return MigrateReport{}, &ErrSourceBuild{Home: home, Dirs: dirs}
+		}
 	}
-	return MigrateUser(Dir(), DefaultLegacy())
+	return MigrateReport{}, nil
 }
 
 // AutoMigrateData runs MigrateData for the current user when the
 // automatic move applies and dataDir, the daemon's data directory, is
-// the default one.
+// the default one. In a source build it moves nothing (and stops no
+// daemon of an earlier version) and returns *ErrSourceBuild when there
+// is something to move.
 func AutoMigrateData(dataDir string) (MigrateReport, error) {
-	if !automatic() || filepath.Clean(dataDir) != Dir() {
+	return autoMigrateData(currentAutoMode(), Dir(), dataDir, DefaultLegacy().DataDir)
+}
+
+func autoMigrateData(mode autoMode, home, dataDir, legacy string) (MigrateReport, error) {
+	if mode == autoOff || home == "" || filepath.Clean(dataDir) != filepath.Clean(home) {
 		return MigrateReport{}, nil
 	}
-	return MigrateData(Dir(), DefaultLegacy().DataDir)
+	if mode == autoHeld {
+		if usable(legacy, home) {
+			if _, err := os.Stat(filepath.Join(home, "sxh.db")); err != nil {
+				return MigrateReport{}, &ErrSourceBuild{Home: home, Dirs: []string{legacy}}
+			}
+		}
+		return MigrateReport{}, nil
+	}
+	return MigrateData(home, legacy)
 }

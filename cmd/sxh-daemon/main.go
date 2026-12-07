@@ -70,6 +70,12 @@ func main() {
 	// The files of versions before the ~/.sxh directory move into it
 	// before anything reads them (internal/sxhhome/migrate.go).
 	userMove, userMoveErr := sxhhome.AutoMigrateUser()
+	var held *sxhhome.ErrSourceBuild
+	if errors.As(userMoveErr, &held) {
+		// A source build moves nothing on its own, and does not start
+		// beside the files it left (sxhhome.Build).
+		failed("%v", userMoveErr)
+	}
 
 	// Network variables in the settings files' "env" objects (Claude
 	// Code's ~/.claude/settings.json included) become the daemon's own
@@ -351,6 +357,10 @@ func migrateDataDir(cfg *config.Config, logger interface {
 		}
 		var running *sxhhome.ErrLegacyDaemon
 		if !errors.As(err, &running) {
+			var held *sxhhome.ErrSourceBuild
+			if errors.As(err, &held) {
+				return err
+			}
 			if err != nil {
 				return fmt.Errorf("moving %s into %s: %w", sxhhome.DefaultLegacy().DataDir, cfg.DataDir, err)
 			}

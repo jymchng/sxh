@@ -85,7 +85,10 @@ func sxhConfigDir() string { return sxhhome.Dir() }
 // migrateHome moves the directories earlier versions used
 // ($XDG_CONFIG_HOME/sxh, $XDG_STATE_HOME/sxh) into ~/.sxh, once, and
 // says so. The daemon's data directory moves when the daemon starts.
-func migrateHome(w io.Writer) {
+//
+// It reports false when the program must stop: a source build found
+// such directories and does not move them on its own (sxhhome.Build).
+func migrateHome(w io.Writer) bool {
 	rep, err := sxhhome.AutoMigrateUser()
 	if !rep.Empty() {
 		fmt.Fprintf(w, "sxh: moved the files of earlier versions into %s (%d moved, %d kept in place)\n",
@@ -94,9 +97,15 @@ func migrateHome(w io.Writer) {
 			fmt.Fprintf(w, "sxh: kept %s: %s has its own\n", k, sxhhome.Dir())
 		}
 	}
+	var held *sxhhome.ErrSourceBuild
+	if errors.As(err, &held) {
+		fmt.Fprintln(w, "sxh:", err)
+		return false
+	}
 	if err != nil {
 		fmt.Fprintln(w, "sxh: warning: moving the files of earlier versions:", err)
 	}
+	return true
 }
 
 // loadTUIConfig reads tui.json; a missing file is not an error. A broken
