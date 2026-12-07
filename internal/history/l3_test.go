@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/history"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -301,8 +302,13 @@ func TestL3CompactionRoundTrip(t *testing.T) {
 	}
 	e.wait(t, ct.ID, "COMPLETED")
 	sumReq := lastRequest(t, f)
-	if !strings.Contains(sumReq.System, "compact") || !strings.Contains(requestText(sumReq), "keep names") {
-		t.Fatalf("summary request system=%q", sumReq.System)
+	// The range opens the conversation: the call forks it (the
+	// conversation's system prompt, its messages, the compaction prompt
+	// last) and writes nothing to the prompt cache, as Claude Code's
+	// /compact (docs/cc-parity/prompt-caching.md).
+	if !strings.Contains(requestText(sumReq), history.ForkSummaryMarker) || !strings.Contains(requestText(sumReq), "keep names") ||
+		!strings.Contains(sumReq.System, "You are sxh") || !sumReq.Cache.SkipWrite {
+		t.Fatalf("summary request system=%q cache=%+v", sumReq.System, sumReq.Cache)
 	}
 	if !strings.Contains(requestText(sumReq), "first question") || strings.Contains(requestText(sumReq), "second question") {
 		t.Fatalf("ranged summary input wrong:\n%s", requestText(sumReq))
@@ -380,8 +386,8 @@ func TestL3AutoCompactionFromUsage(t *testing.T) {
 		}
 		t.Fatalf("requests = %d", len(reqs))
 	}
-	if reqs[1].System == reqs[2].System {
-		t.Fatal("second request is not a summary call")
+	if !strings.Contains(requestText(reqs[1]), history.ForkSummaryMarker) || reqs[1].System != reqs[2].System {
+		t.Fatal("second request is not a summary call forking the conversation")
 	}
 	text := requestText(reqs[2])
 	if strings.Contains(text, "first question") || !strings.Contains(text, "AUTO-SUMMARY") || !strings.Contains(text, "second question") {
@@ -698,7 +704,8 @@ func TestL3SideQueryNotPersisted(t *testing.T) {
 		t.Fatalf("side query = %+v", res)
 	}
 	req := lastRequest(t, f)
-	if !strings.Contains(requestText(req), "main question") || !strings.Contains(requestText(req), "what file was that?") || !strings.Contains(req.System, "side question") {
+	if !strings.Contains(requestText(req), "main question") || !strings.Contains(requestText(req), "what file was that?") || !strings.Contains(requestText(req), "side question") ||
+		!req.Cache.SkipWrite {
 		t.Fatalf("side request = %s / %s", req.System, requestText(req))
 	}
 	deltas := ""

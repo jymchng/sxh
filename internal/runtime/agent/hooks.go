@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -25,6 +26,9 @@ type ModelSettings struct {
 	System string
 	// Effort is sent as providers.Request.Effort.
 	Effort string
+	// Cache is the prompt cache use of the call (providers.PromptCache);
+	// the zero value places no breakpoint.
+	Cache providers.PromptCache
 }
 
 // Resolver returns the settings for the next model call. The loop calls it
@@ -151,6 +155,11 @@ type ItemMapper func(it conversation.Item) (msgs []providers.Message, ok bool)
 // Hooks are the loop's extension points. Every field is optional and a
 // nil *Hooks is valid. Slices run in order.
 type Hooks struct {
+	// Identity hooks may replace the opening identity line of the system
+	// prompt (CodingIdentity); the first non-empty answer wins. The line
+	// is the first system block a provider with explicit cache
+	// breakpoints sends (providers.IdentityBlocks).
+	Identity []func(ctx context.Context, info TurnInfo) string
 	// ContextBuilders append system-prompt sections before every call.
 	ContextBuilders []ContextBuilder
 	// Sections are labelled system-prompt sections, appended after the
@@ -218,6 +227,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.Sections = append(out.Sections, x.Sections...)
 		out.AtToolRoundBoundary = append(out.AtToolRoundBoundary, x.AtToolRoundBoundary...)
 		out.BeforeModelCall = append(out.BeforeModelCall, x.BeforeModelCall...)
+		out.Identity = append(out.Identity, x.Identity...)
 		out.HistoryViews = append(out.HistoryViews, x.HistoryViews...)
 		out.ToolEvents = append(out.ToolEvents, x.ToolEvents...)
 		out.AfterModelCall = append(out.AfterModelCall, x.AfterModelCall...)
@@ -257,6 +267,22 @@ type SystemPart struct {
 }
 
 // contextSections runs the context builders and the labelled sections.
+// identity is the opening line of the system prompt: the first
+// non-empty Identity answer, else CodingIdentity.
+func (h *Hooks) identity(ctx context.Context, info TurnInfo) string {
+	if h != nil {
+		for _, f := range h.Identity {
+			if f == nil {
+				continue
+			}
+			if line := strings.TrimSpace(f(ctx, info)); line != "" && !strings.Contains(line, "\n") {
+				return line
+			}
+		}
+	}
+	return CodingIdentity
+}
+
 func (h *Hooks) contextSections(ctx context.Context, info TurnInfo) ([]SystemPart, error) {
 	if h == nil {
 		return nil, nil

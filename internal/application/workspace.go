@@ -94,7 +94,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		// Order matters for the prompt: instructions, then memory, then
 		// the output style.
 		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
-		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
+		Identity:        []func(context.Context, agent.TurnInfo) string{m.outputStyleIdentity},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,
@@ -1399,13 +1399,12 @@ func (m *workspaceModule) outputStyleSection(ctx context.Context, info agent.Tur
 // outputStyleIdentity applies keep-coding-instructions: a style that
 // does not keep the coding instructions replaces the loop's coding-agent
 // identity line with one that defers to the style (EXT-12).
-func (m *workspaceModule) outputStyleIdentity(ctx context.Context, cs *agent.CallState) error {
-	style, ok := m.s.activeOutputStyle(ctx, cs.SessionID)
+func (m *workspaceModule) outputStyleIdentity(ctx context.Context, info agent.TurnInfo) string {
+	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
 	if !ok || style.KeepCodingInstructions || strings.TrimSpace(style.Prompt) == "" {
-		return nil
+		return ""
 	}
-	cs.Request.System = strings.Replace(cs.Request.System, agent.CodingIdentity, "You are sxh, "+outputstyles.Intro, 1)
-	return nil
+	return "You are sxh, " + outputstyles.Intro
 }
 
 // OutputStyleList describes the styles available to a session.

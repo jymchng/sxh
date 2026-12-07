@@ -119,7 +119,10 @@ const (
 	KeyEnabledMCP      = "enabledMcpjsonServers"
 	KeyDisabledMCP     = "disabledMcpjsonServers"
 	KeyEffort          = "effortLevel"
-	KeyDefaultProf     = "defaultProfile"
+	// Prompt cache lifetimes (Claude Code's key names, prompt-caching.md).
+	KeyPromptCacheTTL         = "promptCacheTtl"
+	KeySubagentPromptCacheTTL = "subagentPromptCacheTtl"
+	KeyDefaultProf            = "defaultProfile"
 )
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -209,6 +212,10 @@ var keys = []*Key{
 		Description: "Model of sessions that have none set."},
 	{Name: KeyEffort, Type: TypeEnum, Enum: []string{"low", "medium", "high", "xhigh", "max"}, Status: StatusApplied,
 		Description: "Reasoning effort of sessions that have none set."},
+	{Name: KeyPromptCacheTTL, Type: TypeEnum, Enum: []string{"5m", "1h"}, Status: StatusApplied,
+		Description: "Prompt cache lifetime of the main conversation's requests (its compaction, side questions and auto mode classifier included) on an anthropic provider: 5m or 1h. Unset: 5m, or 1h under ENABLE_PROMPT_CACHING_1H. CLAUDE_CODE_PROMPT_CACHE_TTL wins."},
+	{Name: KeySubagentPromptCacheTTL, Type: TypeEnum, Enum: []string{"5m", "1h"}, Status: StatusApplied,
+		Description: "Prompt cache lifetime of subagents' requests on an anthropic provider: 5m or 1h. Unset: the agent definition's experimental.cacheTtl, else 5m, or 1h under ENABLE_PROMPT_CACHING_1H. CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL wins."},
 	{Name: KeyDefaultProf, Type: TypeString, Status: StatusApplied,
 		check: func(v any) error {
 			if !ValidProfileName(v.(string)) {

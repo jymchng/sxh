@@ -53,6 +53,11 @@ const ConfigAgentDisallowedTools = "agent_disallowed_tools"
 // its definition's `memory:` key at spawn (daemon-managed, MEM-07).
 const ConfigAgentMemory = "agent_memory"
 
+// ConfigAgentCacheTTL is the session config key holding a subagent's
+// prompt cache lifetime from its definition's experimental.cacheTtl
+// ("5m" or "1h"), written at spawn (daemon-managed, prompt-caching.md).
+const ConfigAgentCacheTTL = "agent_cache_ttl"
+
 // ConfigMessagePeers is the deprecated session config key that listed
 // the sessions outside its tree that the session's send_message tool
 // could address. Every live session is addressable now (owner decision
@@ -657,6 +662,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if def.Memory != "" {
 		cfg[ConfigAgentMemory] = def.Name + ":" + def.Memory
+	}
+	if def.CacheTTL != "" {
+		cfg[ConfigAgentCacheTTL] = def.CacheTTL
 	}
 	model := cfg[ConfigModel]
 	if model == "" {

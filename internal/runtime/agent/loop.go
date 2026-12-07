@@ -254,6 +254,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Tools:     toProviderDefs(asm.defs),
 			MaxTokens: tr.MaxTokens,
 			Effort:    settings.Effort,
+			Cache:     settings.Cache,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
 
@@ -282,6 +283,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			req.Messages = append([]providers.Message(nil), messages...)
 			cs.ReloadHistory = false
 		}
+		if req.SystemBlocks == nil {
+			// Claude Code's system blocks: the identity line, then the
+			// rest of the prompt (docs/cc-parity/prompt-caching.md).
+			req.SystemBlocks = providers.IdentityBlocks(req.System)
+		}
 
 		_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageModel), map[string]any{
 			"iteration": iteration,
@@ -296,7 +302,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// commit hook (application.EventService.RegisterCommitHook).
 		hooks.afterModel(ctx, cs, res)
 		if res.Usage != nil && !res.Usage.IsZero() {
-			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, map[string]any{
+			payload := map[string]any{
 				"turn_id":            tr.TurnID,
 				"item_id":            res.ItemID,
 				"iteration":          iteration,
@@ -308,7 +314,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				"cache_write_tokens": res.Usage.CacheWriteTokens,
 				"duration_ms":        res.Duration.Milliseconds(),
 				"stop_reason":        res.StopReason,
-			})
+			}
+			if res.Usage.CacheWrite1hTokens > 0 {
+				payload["cache_write_1h_tokens"] = res.Usage.CacheWrite1hTokens
+			}
+			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, payload)
 		}
 
 		text := res.Message.Text()
@@ -608,7 +618,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, userSystem string) (
 	if err != nil {
 		return nil, fmt.Errorf("agent: context builder: %w", err)
 	}
-	asm.system, asm.parts = systemPrompt(userSystem, info.WorkspacePath, names, sections)
+	asm.system, asm.parts = systemPrompt(hooks.identity(ctx, info), userSystem, info.WorkspacePath, names, sections)
 	return asm, nil
 }
 
@@ -625,8 +635,14 @@ type Preview struct {
 	// ("system" plus the Section kinds). Their texts add up to System.
 	System      string
 	SystemParts []SystemPart
-	Tools       []providers.ToolDef
-	Messages    []providers.Message
+	// SystemBlocks and Cache are the system blocks and the prompt cache
+	// use of the conversation's requests: a request that forks the
+	// conversation (compaction, a side question) sends them to share its
+	// cached prefix.
+	SystemBlocks []providers.SystemBlock
+	Cache        providers.PromptCache
+	Tools        []providers.ToolDef
+	Messages     []providers.Message
 	// Items is the viewed history the messages were mapped from.
 	Items []conversation.Item
 }
@@ -655,6 +671,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	return &Preview{
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
+		SystemBlocks: providers.IdentityBlocks(asm.system), Cache: settings.Cache,
 		Messages: HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), Items: history,
 	}, nil
 }
@@ -864,13 +881,17 @@ const CodingIdentity = "You are sxh, an autonomous coding agent."
 // loop's base instructions (with the offered tool names) and the context
 // sections. It also returns the prompt split into attributed parts whose
 // texts concatenate to the prompt.
-func systemPrompt(user, workspacePath string, toolNames []string, sections []SystemPart) (string, []SystemPart) {
+func systemPrompt(identity, user, workspacePath string, toolNames []string, sections []SystemPart) (string, []SystemPart) {
 	var b strings.Builder
+	// The identity line opens the prompt, as Claude Code's does: it is
+	// the first system block of a cached request.
+	b.WriteString(identity)
+	b.WriteString("\n")
 	if user != "" {
 		b.WriteString(user)
 		b.WriteString("\n\n")
 	}
-	fmt.Fprintf(&b, "%s\nWorkspace root: %s\n", CodingIdentity, workspacePath)
+	fmt.Fprintf(&b, "Workspace root: %s\n", workspacePath)
 	if len(toolNames) > 0 {
 		fmt.Fprintf(&b, "Available tools: %s\n", strings.Join(toolNames, ", "))
 	}
