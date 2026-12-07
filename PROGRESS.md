@@ -4,6 +4,24 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 17:50 CET: agents in flight
+
+All implementers run on Opus 5.5 since every Fable agent stopped at the Fable limit (resets 2026-12-11 20:00 CET). Worktrees are under `/root/golang_projects/sxh/.claude/worktrees/`; every branch is pushed to `origin` under the same name.
+
+| Agent | Branch | Worktree | Head | Progress |
+|---|---|---|---|---|
+| Prompt caching | `worktree-agent-promptcache` | `agent-promptcache` | `05eddce7` (16:31, pushed) | Claude Code 2.1.337's breakpoints, lifetimes, betas, disable switches, side requests, auto mode classifier blocks, cache pricing (CACHE-01..10, 13 golden cases). Now: first-party global scope with the scope beta and a static/dynamic system split; environment and deferred-tool notices as mid-conversation system messages. |
+| Background wake-ups | `worktree-agent-bgwake` | `agent-bgwake` | `bb6a4724` (16:43; 1 commit unpushed, 29 files uncommitted) | Claude Code's background shell, Monitor and subagent texts ("do not poll or sleep"), `<task-notification>` wake-up turns, study `docs/cc-parity/background-wakeup.md`, BG-33..36. Now: its own test run, then report. |
+| Config lead | `worktree-agent-config` | `agent-config` | `9928513e` (15:15, pushed) | Settings files, precedence, keys and `apiKeyHelper` as Claude Code; many providers with `/models` discovery and whitelists. Coordinates the four sub-branches below and merges them here. |
+| Config: CLI | `worktree-agent-config-cli` | `agent-config-cli` | `675b949a` (16:43, pushed) | Commander-style parser and help, Claude Code's flags and subcommands (CONF-40..56); no `sxh config` command (Claude Code removed `claude config`). |
+| Config: MCP | `worktree-agent-config-mcp` | `agent-config-mcp` | `ed894f1c` (16:43, pushed; 1 file uncommitted) | MCP scopes, entry schema, `--mcp-config`/`--strict-mcp-config`, `headersHelper` trust for local/project servers. |
+| Config: schema | `worktree-agent-config-schema` | `agent-config-schema` | `84896c8c` (16:38, pushed) | Settings schema and validation; `/doctor` lists invalid settings as Claude Code's doctor. |
+| Config: TUI | `worktree-agent-config-tui` | `agent-config-tui` | `c93db662` (16:44, pushed; 3 files uncommitted) | `/config` and `/model` as Claude Code (model records, picker headers grouped by provider), preferences in the settings files and `~/.sxh.json`. |
+
+**Integration worktree** `integration` (`/root/golang_projects/sxh/.claude/worktrees/integ`): `worktree-agent-ci` (CI green on Linux; macOS runner had a corrupt Go cache) and `worktree-agent-emptyerr` follow-up (TOOL-87: SIGTERM then SIGKILL after 1.5 s, one output stream, Claude Code's notes, transcript texts; trap tests wait for the trap) merged; full `go test ./...` running for v0.1.32.
+
+**Owner's machine:** ai-slave3's files moved by hand into `/home/ai-slave3/.sxh` (backup `/home/ai-slave3/sxh-backup-20261207-163942`, database byte-identical), project memory moved for two repositories, `cleanupPeriodDays: 90`; its 0.1.27 daemon is stopped and v0.1.31 is not yet installed there.
+
 ## 2026-12-07 18:00 CET: release build fixed (v0.1.31)
 
 **Landed on `main`:** `TestUnixSocketIsPrivate` took the home store's `.scheduled_tasks.json.tmp.*` file for the socket's staging directory (both start with `.s`), which failed the release builds of v0.1.29 and v0.1.30 (no binaries published for them). The check now matches only the staging directory. v0.1.31 carries everything of v0.1.29 and v0.1.30.
