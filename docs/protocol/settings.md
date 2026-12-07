@@ -13,7 +13,10 @@ files.
 ## Capability string
 
 `runtime.capabilities.features` contains `settings` when the daemon has
-`settings.get`, `settings.update` and the `settings.changed` event.
+`settings.get`, `settings.update` and the `settings.changed` event, and
+`settings.validation` when `settings.get` returns `validation_errors`
+(Claude Code's validation: a schema error skips the whole file, unknown
+keys are silent; see below).
 
 ## `settings.get`
 
@@ -28,7 +31,7 @@ is `-32602`.
   "trusted": true,
   "profile": "",
   "sources": ["user", "project", "local"],
-  "precedence": ["managed", "flag", "profile", "local", "project", "user", "system"],
+  "precedence": ["managed", "flag", "profile", "local", "project", "user", "system", "global"],
   "scopes": [
     {"scope": "managed", "path": "/etc/sxh/managed-settings.json", "exists": false, "loaded": true, "writable": false, "errors": 0},
     {"scope": "local", "path": "/work/proj/.sxh/settings.local.json", "exists": true, "loaded": true, "writable": true, "errors": 0},
@@ -58,9 +61,18 @@ is `-32602`.
      "description": "…", "set": false, "value": null, "by_scope": {}}
   ],
   "diagnostics": [
-    {"scope": "project", "file": "/work/proj/.sxh/settings.json", "line": 4, "column": 15,
-     "key": "permissions.allow[1]", "severity": "error",
-     "message": "\"Bash(\" is missing its closing parenthesis (this entry is ignored)"}
+    {"kind": "validation", "scope": "project", "file": "/work/proj/.sxh/settings.json", "line": 4, "column": 15,
+     "key": "permissions.allow", "severity": "warning",
+     "message": "Invalid permission rule \"Bash(\" was skipped: Malformed Tool(content) rule. …"}
+  ],
+  "validation_errors": [
+    {"file": "/work/proj/.sxh/settings.json", "path": "permissions.allow", "severity": "warning",
+     "message": "Invalid permission rule \"Bash(\" was skipped: Malformed Tool(content) rule. …",
+     "invalid_value": "Bash(", "line": 4, "column": 15, "scope": "project"},
+    {"file": "/home/u/.sxh/settings.json", "path": "permissions.defaultMode", "severity": "fatal",
+     "message": "Invalid value. Expected one of: \"acceptEdits\", \"auto\", \"bypassPermissions\", \"default\", \"dontAsk\", \"plan\"",
+     "suggestion": "Valid modes: …", "doc_link": "https://code.claude.com/docs/en/iam#permission-modes",
+     "expected": "…", "invalid_value": "yolo", "line": 3, "column": 20, "scope": "user"}
   ],
   "tool_aliases": {"Bash": ["execute_shell"], "Edit": ["edit_file", "write_file"], "…": []}
 }
@@ -93,11 +105,28 @@ is `-32602`.
   file. Lists and maps carry the origin of each element in `items`
   (`name` is the entry of a map). `by_scope` is what each scope sets
   before merging.
-- `diagnostics` are the problems of the loaded files: `severity` `error`
-  (the value is not used; a key keeps its last valid value while the
-  daemon runs) or `warning` (unknown key, or a value not honoured in that
-  scope). `line` and `column` are 1-based and absent for an unreadable
-  file.
+- `diagnostics` are the problems of the files, with sxh's location
+  (`line`, `column`, 1-based, absent for an unreadable file) and `kind`:
+  `validation` (Claude Code's validation, mirrored in
+  `validation_errors`) or `note` (a key the scope may not set, an `env`
+  variable a project may not set, a lenient key treated as unset; the
+  file still loads). `severity` `error` means the whole file is skipped
+  (`scopes[].skipped: "invalid"`); `warning` means only a malformed rule
+  was dropped. `kept_last_valid: true`: the file became invalid while the
+  daemon ran and its last valid version stays in effect. Unknown keys
+  are not reported (Claude Code tolerates them).
+- `validation_errors` (feature `settings.validation`) is Claude Code's
+  list of validation errors, in its order (lowest source first): `file`,
+  `path` (dotted key, `""` for invalid JSON), `message` (Claude Code's
+  text), `severity` (`fatal`: the file is skipped; `warning`: a rule was
+  dropped), and when known `suggestion`, `doc_link`, `expected`,
+  `invalid_value`, `line`, `column`, `scope`. Clients show it as Claude
+  Code does: the TUI's Settings Error / Settings Warning dialog at an
+  interactive start, `sxh doctor` and `/doctor` as `- <file> › <path>:
+  <message>` lines. Always present (an empty list when nothing is wrong).
+- The `global` scope is the `env` of `~/.sxh.json`, the lowest source of
+  `env` (Claude Code reads `env` from `~/.claude.json`). It is listed in
+  `scopes` only when the file exists and is never writable.
 - `env` values may be secrets and are for approvers. A caller sees them
   only with the approver role (or above) on the connection and, when the
   call names a session, on its attachment to that session. For every

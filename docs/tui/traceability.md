@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 247 | 32 | 2 | 5 | 1 | 287 |
+| P1 | 258 | 32 | 2 | 5 | 1 | 298 |
 | P2 | 104 | 25 | 7 | 9 | 3 | 148 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 447 | 77 | 26 | 28 | 25 | 603 |
+| all | 458 | 77 | 26 | 28 | 25 | 614 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -709,6 +709,17 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-23 | P1 | daemon | A provider's endpoint listing is cached: served from memory for `discoveryTtl` (default 10 minutes) and refre… | done | internal/providers/discovery.go (CachePath, loadCache, saveCache, Refresh, Status); internal/providers/catalog.go (Refresh, Discovery); internal/usage/catalog.go (ModelCachePath), routes.go (modelList, discoveryDTO); pkg/client/models.go (ModelListWith); docs/protocol/models.md | internal/providers: TestDiscoveryDiskCacheAndRefresh; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs, TestCapabilitiesAdvertised |  |
 | CONF-24 | P1 | daemon | `allowedModels` of a provider (ids and patterns with `*` and `?`, `*` crossing `/`) restricts its configured … | done | internal/config/providersettings.go (MatchModelPatterns, ModelAllowed), providers.go (validation); internal/providers/catalog.go (ProviderSpec.Allowed); internal/usage/catalog.go | internal/providers: TestResolveRef; internal/usage: TestManyProvidersDiscoveryAllowListAndRefs |  |
 | CONF-25 | P1 | daemon | A provider authenticates by the name of an environment variable (`apiKeyEnv`), by header variables (`headerEn… | done | internal/config/keyhelper.go (HelperKey), providers.go; internal/providers/keyfunc.go (KeyFunc, SendWithKey); internal/providers/openai, anthropic (Options.Key); internal/application/netenv.go (providerKey), daemon.go; internal/usage/catalog.go (discovery with the helper's key), routes.go (authSource) | internal/config: TestHelperKey; internal/providers: TestSendWithKeyRetriesOnceAfter401; internal/usage: TestAPIKeyHelperSuppliesTheKey |  |
+| CONF-60 | P1 | daemon | Every key of Claude Code 2.1.337's settings schema (335 keys, study §5) is known with its type, description a… | done | internal/settings/schema.go, schema_table.go, keys.go (RegisterKey), status.go; docs/config.md (generated key table) | internal/settings: TestEveryClaudeCodeKeyIsKnown, TestConfigDocKeyTable |  |
+| CONF-61 | P1 | daemon | Validation as Claude Code: invalid JSON or a schema error skips the whole file; unknown keys are tolerated si… | done | internal/settings/schema.go, file.go (Parse), store.go (keepLastValid) | internal/settings: TestValidationAsClaudeCode, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues |  |
+| CONF-62 | P1 | daemon | Keys only some sources may set (autoMode from user/flag/managed, managed-only keys, sxh daemon keys) are igno… | done | internal/settings/file.go (sourceRestriction), schema_table.go (Sources) | internal/settings: TestKeysOnlySomeSourcesMaySet |  |
+| CONF-63 | P1 | daemon | Merge as Claude Code: lists concatenated lower source first without duplicates; fallbackModel and modelPicker… | done | internal/settings/merge.go | internal/settings: TestMergeExceptions, TestArraysMergeAcrossScopes |  |
+| CONF-64 | P1 | daemon | The managed file is followed by `managed-settings.d/*.json` drop-ins merged in name order (hidden and non-.js… | done | internal/settings/store.go (SnapshotFor, Refresh), paths.go (ManagedDropIns) | internal/settings: TestManagedDropIns |  |
+| CONF-65 | P1 | daemon | `env` merges per variable across sources (the env of ~/.sxh.json lowest, as Claude Code's ~/.claude.json), ov… | done | internal/settings/store.go (buildGlobal), env.go, paths.go (Global) | internal/settings: TestEnvSourcesAndRefusals |  |
+| CONF-66 | P1 | both | `--setting-sources` limits the user, project and local files; managed and flag scopes always load. | done | internal/settings/store.go (Request.Sources) | internal/settings: TestSettingSourcesAsClaudeCode, TestSettingSources |  |
+| CONF-67 | P1 | daemon | Model policy keys are applied: availableModels/deniedModels/enforceAvailableModels restrict model selection, … | done | internal/settings/policy.go; internal/application/settings_policy.go, execution.go, shell.go, automode.go | internal/settings: TestModelPolicy |  |
+| CONF-68 | P1 | daemon | sxh's extension keys `providers` and `daemon` live in the same files and are validated by the daemon's own lo… | done | internal/settings/schema_sxh.go (daemonKeyCheck) | internal/settings: TestDaemonKeysValidated |  |
+| CONF-69 | P1 | both | A validation report API (files, Claude Code-ordered errors, notes) serves `settings.get validation_errors` (f… | done | internal/settings/validation.go (Report, Check, DoctorLines, Dialog); internal/protocol/dto/settings.go; internal/server/routes_settings.go; docs/protocol/settings.md | internal/settings: TestValidationReport |  |
+| CONF-80 | P1 | client | An interactive start shows Claude Code's Settings Error (a file skipped) or Settings Warning (rules dropped) … | done | internal/tui/app/settings_errors.go | internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown |  |
 
 ## STANCE
 

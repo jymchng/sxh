@@ -337,7 +337,7 @@ specific rule wins (see [protocol/permissions.md](protocol/permissions.md#evalua
 
 ### settings
 Area page: [protocol/settings.md](protocol/settings.md); file format and
-keys: [config.md](config.md). Capability: `settings`.
+keys: [config.md](config.md). Capabilities: `settings`, `settings.validation` (`validation_errors`).
 
 - `settings.get {session_id? | workspace_path?}` → the effective value of
   every settings key with the scope and file it comes from, the scope
