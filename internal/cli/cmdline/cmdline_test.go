@@ -335,3 +335,28 @@ Commands:
 		t.Errorf("--- got\n%s--- want\n%s", got, want)
 	}
 }
+
+// CONF-43: as commander, "--" ends the options but its first operand
+// still selects a command, which then takes the rest as operands; the
+// options given before a command are read with WithParent.
+func TestDoubleDashSelectsCommandAndWithParent(t *testing.T) {
+	sub := &Command{Name: "doctor", AnyArgs: true}
+	root := &Command{Name: "x", AnyArgs: true, Options: []*Option{{Flags: "-n, --name <name>"}, {Flags: "-c, --continue"}},
+		Commands: []*Command{sub, {Name: "agents", Options: []*Option{{Flags: "--json"}, {Flags: "-n, --name <name>"}}}}}
+	p, err := root.Parse([]string{"--", "doctor", "--help"})
+	if err != nil || p.Command != sub || p.Help || len(p.Args) != 1 || p.Args[0] != "--help" {
+		t.Fatalf("-- doctor --help: %+v %v", p, err)
+	}
+	p, err = root.Parse([]string{"--", "not", "a", "command"})
+	if err != nil || p.Command != root || strings.Join(p.Args, " ") != "not a command" {
+		t.Fatalf("-- prompt: %+v %v", p, err)
+	}
+	p, err = root.Parse([]string{"-c", "-n", "a", "agents", "--json", "-n", "b"})
+	if err != nil || p.Command.Name != "agents" {
+		t.Fatalf("agents: %+v %v", p, err)
+	}
+	m := p.WithParent()
+	if !m.Has("continue") || !m.Has("json") || m.String("name") != "b" || p.Has("continue") {
+		t.Fatalf("WithParent: %+v", m)
+	}
+}

@@ -35,7 +35,7 @@ import (
 
 func doctorCommand() *cmdline.Command {
 	return &cmdline.Command{
-		Name:    "doctor",
+		Name: "doctor", AnyArgs: true, // Claude Code ignores extra operands (`claude -- doctor --help`)
 		Summary: "Check the health of your sxh installation. Reads settings files in the current directory without a trust prompt.",
 		Run: func(p *cmdline.Parsed) int {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
