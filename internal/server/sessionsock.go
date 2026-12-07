@@ -142,11 +142,14 @@ func (s *Server) EnableSessionSockets(o SessionSocketOptions) (*SessionSockets, 
 		return nil, err
 	}
 	ss := &SessionSockets{srv: s, opts: o, dir: res.Dir, socks: map[string]*sessionSock{}, stop: make(chan struct{}), done: make(chan struct{})}
+	// The server knows its session sockets before the first of them
+	// serves: a socket taken over from the previous daemon has clients
+	// waiting, and their requests read both fields at once.
+	s.socks = ss
+	s.firstLine = o.FirstLine
 	ss.adopt(o.Inherited)
 	ss.rebind()
 	ss.reap()
-	s.socks = ss
-	s.firstLine = o.FirstLine
 	go ss.loop()
 	return ss, nil
 }
