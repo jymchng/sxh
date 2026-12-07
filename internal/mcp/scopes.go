@@ -590,6 +590,28 @@ func (s *Store) has(scope, name string) (bool, error) {
 	return false, nil
 }
 
+// Entry returns the stored entry of a server in a writable scope (nil
+// when there is none).
+func (s *Store) Entry(scope, name string) json.RawMessage {
+	var servers Object
+	switch scope {
+	case ScopeProject:
+		_, servers, _ = s.readProjectDocument()
+	case ScopeUser, ScopeLocal:
+		g, err := s.readGlobal()
+		if err != nil {
+			return nil
+		}
+		raw := g.Raw(sxhhome.KeyMCPServers)
+		if scope == ScopeLocal {
+			raw = g.Project(s.Key()).Raw(sxhhome.KeyMCPServers)
+		}
+		servers, _ = ParseObject(raw)
+	}
+	raw, _ := servers.Get(name)
+	return raw
+}
+
 // Has reports whether the scope stores a server of that name.
 func (s *Store) Has(scope, name string) bool {
 	ok, _ := s.has(scope, name)
