@@ -780,3 +780,38 @@ func TestPlanPaneOffersAutoMode(t *testing.T) {
 		t.Fatalf("shift+tab answer = %#v", a)
 	}
 }
+
+// PERM-30: the bypassPermissions warning reads as Claude Code 2.1.337's
+// (captures/permission-modes/claude-code/start-m-skip-dialog): "No, exit"
+// first and focused, no numbers, Enter confirms, Esc cancels.
+func TestBypassWarningAsClaudeCode(t *testing.T) {
+	e := env(nil)
+	d := NewBypassWarning()
+	got := plain(d.View(e, 120, 30))
+	for _, want := range []string{
+		"  WARNING: sxh running in Bypass Permissions mode\n\n",
+		"  In Bypass Permissions mode, sxh will not ask for your approval before running potentially dangerous commands.\n",
+		"  This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be\n  restored if damaged.\n\n",
+		"  By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.\n\n",
+		"  ❯ No, exit\n    Yes, I accept\n\n  Enter to confirm · Esc to cancel",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%s", want, got)
+		}
+	}
+	if m, ok := act(t, e, d, key("2")).(BypassDecisionMsg); ok {
+		t.Fatalf("a digit answered the warning: %+v", m)
+	}
+	if m, ok := act(t, e, d, key("enter")).(BypassDecisionMsg); !ok || m.Accepted || m.Cancelled {
+		t.Fatalf("enter on the focused option = %+v, want a refusal", m)
+	}
+	d = NewBypassWarning()
+	act(t, e, d, key("down"))
+	if m, ok := act(t, e, d, key("enter")).(BypassDecisionMsg); !ok || !m.Accepted {
+		t.Fatalf("Yes, I accept = %+v", m)
+	}
+	d = NewBypassWarning()
+	if m, ok := act(t, e, d, key("esc")).(BypassDecisionMsg); !ok || !m.Cancelled || m.Accepted {
+		t.Fatalf("esc = %+v", m)
+	}
+}

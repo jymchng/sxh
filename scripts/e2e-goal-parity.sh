@@ -35,6 +35,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
 MODEL=${MODEL:-gpt-6-luna}
 W=$(mktemp -d /tmp/gp.XXXXXX)
+# A launch in bypassPermissions mode is refused for root outside a sandbox
+# and confirmed once (PERM-30): this run says it is a sandbox and has its
+# own client configuration with the warning accepted.
+mkdir -p "$W/xdg/sxh"
+echo '{"skipDangerousModePermissionPrompt": true}' > "$W/xdg/sxh/tui.json"
 SOCK=$W/t.sock
 CSOCK=$W/c.sock
 fail=0
@@ -98,7 +103,7 @@ QUEUED='keep each file empty'
 
 say "sxh: /goal, then a queued message during the goal's turn"
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
 wait_for "$SOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
 typeline "$SOCK" "/goal $GOAL"
 wait_for "$SOCK" 'Goal set: files a.txt' 30 && ok "Goal set shown" || bad "no Goal set line"
@@ -140,7 +145,7 @@ if [ "${DEFER:-1}" = 1 ]; then
 	DSOCK=$W/d.sock
 	mkdir -p "$W/ws2"
 	tmux -S "$DSOCK" new-session -d -x 120 -y 50 \
-		"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws2 --dangerously-skip-permissions"
+		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws2 --dangerously-skip-permissions"
 	wait_for "$DSOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
 	typeline "$DSOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
 	wait_for "$DSOCK" 'esc to interrupt' 20 || true

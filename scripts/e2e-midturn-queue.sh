@@ -48,6 +48,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
 MODEL=${MODEL:-gpt-6-luna}
 W=$(mktemp -d /tmp/mq.XXXXXX)
+# A launch in bypassPermissions mode is refused for root outside a sandbox
+# and confirmed once (PERM-30): this run says it is a sandbox and has its
+# own client configuration with the warning accepted.
+mkdir -p "$W/xdg/sxh"
+echo '{"skipDangerousModePermissionPrompt": true}' > "$W/xdg/sxh/tui.json"
 SOCK=$W/t.sock
 fail=0
 
@@ -120,7 +125,7 @@ cat >"$W/config.json" <<EOF
 EOF
 
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
 wait_for 'mode on|permissions on|edits on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 SLOW='Run the shell command "sleep 12 && echo seven" in the foreground, then reply with one short sentence.'

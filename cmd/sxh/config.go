@@ -48,6 +48,9 @@ type tuiConfig struct {
 	SyntaxHighlighting *bool  `json:"syntaxHighlighting"` // code highlighting (default on)
 	FocusView          bool   `json:"focusView"`          // /focus, persisted
 	HighContrast       bool   `json:"highContrast"`       // stronger dim text and rules
+	// SkipDangerousModePermissionPrompt: the bypassPermissions warning
+	// was accepted (Claude Code's settings key of the same name).
+	SkipDangerousModePermissionPrompt bool `json:"skipDangerousModePermissionPrompt"`
 }
 
 // editorMode is the configured composer editing mode ("vim" or "").

@@ -27,6 +27,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
 MODEL=${MODEL:-gpt-6-luna}
 W=$(mktemp -d /tmp/sk.XXXXXX)
+# A launch in bypassPermissions mode is refused for root outside a sandbox
+# and confirmed once (PERM-30): this run says it is a sandbox and has its
+# own client configuration with the warning accepted.
+mkdir -p "$W/xdg/sxh"
+echo '{"skipDangerousModePermissionPrompt": true}' > "$W/xdg/sxh/tui.json"
 SOCK=$W/t.sock
 fail=0
 
@@ -112,7 +117,7 @@ cat >"$W/config.json" <<EOF
 EOF
 
 tmux -S "$SOCK" new-session -d -x 120 -y 40 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
 # The project's skills and commands load only in a trusted workspace:
 # the config asks for a trust decision, answered here.
 wait_for 'trust' 30 || { screen; echo "no trust prompt" >&2; exit 1; }

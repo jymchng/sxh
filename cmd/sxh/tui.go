@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -182,6 +184,11 @@ func run(args []string) int {
 		fmt.Println("sxh " + version.String())
 		return exitOK
 	}
+	if wantsBypass(o) && rootOutsideSandbox() {
+		// Claude Code 2.1.337 refuses the same way (its message).
+		fmt.Fprintln(os.Stderr, "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons")
+		return exitError
+	}
 	cfgDir := sxhConfigDir()
 	tc, err := loadTUIConfig(filepath.Join(cfgDir, "tui.json"))
 	if err != nil {
@@ -305,6 +312,22 @@ func run(args []string) int {
 	if !(sel.resume && sel.id != "") {
 		if ok, code := askTrust(); !ok {
 			return code
+		}
+	}
+	// A launch in bypassPermissions mode is confirmed once (PERM-30).
+	if startsInBypass(o) && interactive && !tc.SkipDangerousModePermissionPrompt {
+		ans, err := app.RunBypassWarning(ctx, app.TrustOptions{Term: tcaps})
+		switch {
+		case err != nil:
+			fmt.Fprintln(os.Stderr, "sxh: bypass permissions warning:", err)
+			return exitError
+		case ans == app.BypassDeclined:
+			return exitError
+		case ans == app.BypassCancelled:
+			return exitOK
+		}
+		if err := cfgdlg.Set(filepath.Join(cfgDir, "tui.json"), "skipDangerousModePermissionPrompt", true); err != nil {
+			fmt.Fprintln(os.Stderr, "sxh: warning: the answer was not saved:", err)
 		}
 	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
@@ -531,4 +554,25 @@ func firstLine(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// startsInBypass reports a launch that starts in bypassPermissions mode.
+func startsInBypass(o *options) bool {
+	if o.permMode != "" {
+		return o.permMode == "bypassPermissions" // --permission-mode wins over the flag
+	}
+	return o.skipPerms
+}
+
+// wantsBypass reports a launch that asks for bypassPermissions, at the
+// start or in the shift+tab cycle.
+func wantsBypass(o *options) bool {
+	return o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions"
+}
+
+// rootOutsideSandbox reports the superuser outside a deliberate sandbox.
+// Claude Code 2.1.337 refuses bypassPermissions there; IS_SANDBOX=1 says
+// the machine is a sandbox, as it does for Claude Code.
+func rootOutsideSandbox() bool {
+	return runtime.GOOS != "windows" && os.Geteuid() == 0 && os.Getenv("IS_SANDBOX") != "1"
 }

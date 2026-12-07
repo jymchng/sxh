@@ -210,3 +210,42 @@ func TestLinearTrustQuestion(t *testing.T) {
 		t.Fatalf("no terminal: ok=%v code=%d %q", ok, code, errw.String())
 	}
 }
+
+// PERM-30: bypassPermissions at launch as Claude Code 2.1.337: refused
+// for the superuser outside a sandbox (IS_SANDBOX=1 says it is one), and
+// the warning shows only for a launch that starts in the mode.
+func TestBypassLaunchRules(t *testing.T) {
+	parse := func(args ...string) *options {
+		o, err := parseFlags(args, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	for _, c := range []struct {
+		args          []string
+		wants, starts bool
+	}{
+		{nil, false, false},
+		{[]string{"--dangerously-skip-permissions"}, true, true},
+		{[]string{"--permission-mode", "bypassPermissions"}, true, true},
+		{[]string{"--allow-dangerously-skip-permissions"}, true, false},
+		{[]string{"--dangerously-skip-permissions", "--permission-mode", "acceptEdits"}, true, false},
+		{[]string{"--permission-mode", "auto"}, false, false},
+	} {
+		o := parse(c.args...)
+		if wantsBypass(o) != c.wants || startsInBypass(o) != c.starts {
+			t.Errorf("%v: wants %v starts %v", c.args, wantsBypass(o), startsInBypass(o))
+		}
+	}
+	if os.Geteuid() == 0 {
+		t.Setenv("IS_SANDBOX", "")
+		if !rootOutsideSandbox() {
+			t.Error("root without IS_SANDBOX is not refused")
+		}
+	}
+	t.Setenv("IS_SANDBOX", "1")
+	if rootOutsideSandbox() {
+		t.Error("IS_SANDBOX=1 is refused")
+	}
+}
