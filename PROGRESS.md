@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 18:00 CET: release build fixed (v0.1.31)
+
+**Landed on `main`:** `TestUnixSocketIsPrivate` took the home store's `.scheduled_tasks.json.tmp.*` file for the socket's staging directory (both start with `.s`), which failed the release builds of v0.1.29 and v0.1.30 (no binaries published for them). The check now matches only the staging directory. v0.1.31 carries everything of v0.1.29 and v0.1.30.
+
+## 2026-12-07 17:30 CET: failed tool calls are never sent empty (v0.1.30)
+
+**Landed on `main`:** `worktree-agent-emptyerr`: root cause of the owner's stuck sessions (`tool_result: content cannot be empty if is_error is true`): a command that killed its own shell (`pkill -f`, `xargs kill`) with no output gave the model empty text with `is_error: true`. Now as Claude Code 2.1.337: `Exit code N`, `Command timed out after …`, then the output; `Command failed with no output` / `(<tool> completed with no output)` in both adapters; exit code 1 of grep/diff/test is no error; stored empty results are rebuilt from `exit_code`/`timed_out`/`timeout_ms`, so stuck sessions recover on their next turn (TOOL-85, TOOL-86).
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed `TestShimAdoptEndedAndStopAdopted` and `TestCtrlCTwiceExitsAndRestoresTerminal/40x12` under load; both pass alone.
+
+**Fable limit:** every Fable agent stopped (limit resets 2026-12-11 20:00 CET); relaunched on Opus 5.5 in their worktrees (owner rule): promptcache, emptyerr follow-up (SIGTERM timeout, stream joining, notes), config lead with four sub-branches (WIP saved), bgwake (WIP saved), ci (WIP saved).
+
 ## 2026-12-07 16:30 CET: ~/.sxh storage and auto mode (v0.1.29)
 
 **Landed on `main`:** `worktree-agent-ccstore`: sxh's files live in `~/.sxh`, `~/.sxh.json` and `<project>/.sxh`, laid out as Claude Code's `~/.claude` (STORE-01..15; `storage.status`, `storage.cleanup`); no migration in code (owner decision: not at 1.0, new places enforced; the move by hand is in `docs/cc-parity/claude-storage.md` §7); sessions idle for more than 30 days are removed by default (`cleanupPeriodDays`); Claude-Code-shaped files written from the database; e2e scripts run in a temporary HOME. `worktree-agent-automode`: sessions start in auto mode (`⏵⏵ auto mode on (shift+tab to cycle)`), classifier-gated in the daemon, blocked-action notices, `/permissions` Recently blocked and Auto mode tabs, bypass with Claude Code's rules (PERM-07/10/15/23..36, LAUNCH-09; `subagent.blocked`, `permission.auto_mode.*`).
