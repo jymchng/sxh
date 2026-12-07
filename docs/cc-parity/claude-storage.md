@@ -19,8 +19,8 @@ Contents:
 4. [Mapping table](#4-mapping-table)
 5. [What was implemented](#5-what-was-implemented)
 6. [Stored, unwired: account, billing, telemetry](#6-stored-unwired-account-billing-telemetry)
-7. [Migration from the XDG directories](#7-migration-from-the-xdg-directories)
-8. [Decisions for the owner](#8-decisions-for-the-owner)
+7. [Moving from the XDG directories by hand](#7-moving-from-the-xdg-directories-by-hand)
+8. [Decisions of the owner](#8-decisions-of-the-owner)
 
 ## 1. What Claude Code stores
 
@@ -184,7 +184,7 @@ whole layout, the global file included, is inside that directory.
 | `<session>/custom-title.json` | Same | Database + file. STORE-05 |
 | `projects/<slug>/memory/` | Same | File (was `memory/<hash>/`). STORE-14 |
 | `agent-memory/<agent>/`; `<project>/.claude/agent-memory[-local]/<agent>/` | `~/.sxh/agent-memory/<agent>/`; `~/.sxh/projects/<slug>/agent-memory/<agent>/` | File. Project agent memory stays outside the repository: the daemon never writes into a workspace on its own. STORE-14 |
-| `history.jsonl`, `paste-cache/` | Same | File, Claude Code's line shape; lines of the old shape are still read. STORE-02 |
+| `history.jsonl`, `paste-cache/` | Same | File, Claude Code's line shape. STORE-02 |
 | `image-cache/` | Attachments are artifacts of the session (`artifacts/`, database) | Database |
 | `plans/<words>.md` | `plans/<session>.md` | File (named by session; removed with it). STORE-10 |
 | `todos/<session>-agent-<agent>.json` | Same | Database + file. STORE-06 |
@@ -225,14 +225,14 @@ whole layout, the global file included, is inside that directory.
 ## 5. What was implemented
 
 Package `internal/sxhhome` (paths, the global file, the history codec,
-the migration, the unwired account storage) and daemon module
+the unwired account storage) and daemon module
 `internal/homestore` (the files written from the database, retention).
 
 | Requirement | What | Where |
 |---|---|---|
 | STORE-01 | `~/.sxh`, `~/.sxh.json`, `SXH_CONFIG_DIR`; every resolver of a user path uses it (configuration, settings, TUI files, agents, commands, skills, plugins, output styles, rules, profiles, token file, daemon data directory) | `internal/sxhhome/home.go`; `internal/config`, `internal/settings/paths.go`, `cmd/sxh` |
-| STORE-02 | `history.jsonl` lines `{display, pastedContents, timestamp, project, sessionId}`; a paste over 1024 bytes goes to `paste-cache/<hash>.txt` (0600); old lines are read | `internal/sxhhome/history.go`, `internal/tui/composer/history.go` |
-| STORE-03 | Automatic move of the XDG directories (§7); memory directories of the old layout move when first used | `internal/sxhhome/migrate.go`, `internal/memory/store.go` |
+| STORE-02 | `history.jsonl` lines `{display, pastedContents, timestamp, project, sessionId}`; a paste over 1024 bytes goes to `paste-cache/<hash>.txt` (0600) | `internal/sxhhome/history.go`, `internal/tui/composer/history.go` |
+| STORE-03 | No migration in code: sxh reads and writes only `~/.sxh`, `~/.sxh.json` and `<project>/.sxh`; the directories of versions up to 0.1.27 are left alone and moved by hand (§7) | `internal/sxhhome/home.go`; `cmd/sxh` `TestOldDirectoriesAreLeftAlone` |
 | STORE-04 | `~/.sxh.json`: startups, first start, onboarding, release notes seen; keys sxh does not know are kept; lock file, atomic write, mode 0600, five backups | `internal/sxhhome/global.go`, `cmd/sxh/config.go` |
 | STORE-05 | Transcript files, subagent files with `.meta.json`, `custom-title.json`; written after each event of a session, completed at daemon start | `internal/homestore/transcript.go`, `module.go` |
 | STORE-06 | `todos/` and `tasks/` on `todo.updated` | `internal/homestore/sidefiles.go` |
@@ -263,13 +263,21 @@ there as Claude Code's does).
 | others (`question`, `plan`, `todo_list`, `steer`, `context`, ...) | `attachment`, `attachment.type` the item type |
 
 Retention. `cleanupPeriodDays` is read from the user and managed
-settings. A session is deleted when it had no activity for that many
-days, unless it is working, a client is attached, it has a live
-schedule, a goal or a running background process, or it holds an agent
-hub. Files that belong to no session and are older than the period go
-too, with the aged entries of `paste-cache/`, `image-cache/`, `debug/`
-and `feedback-bundles/`. The value must be at least 1, as in Claude
-Code, and the sweep is skipped while the settings files have errors.
+settings and defaults to 30 days, as in Claude Code. A session is
+deleted when it had no activity for that many days, unless it is
+working, a client is attached, it has a live schedule, a goal or a
+running background process, or it holds an agent hub. Files that belong
+to no session and are older than the period go too, with the aged
+entries of `paste-cache/`, `image-cache/`, `debug/` and
+`feedback-bundles/`. Memory is never touched. As in Claude Code the
+value must be at least 1 (use a large number to keep sessions for
+years), and the sweep is paused while a settings file has errors: the
+value cannot be read reliably then, and the file may hold a longer
+period than the default. A paused sweep is not recorded, so it runs
+within the hour after the file is repaired; `storage.status` and
+`/doctor`-style clients can show why it is paused. Claude Code reads the
+value from the merged settings of the project it runs in; the daemon
+serves every project, so it reads the user and managed settings only.
 
 Protocol. `storage.status` and `storage.cleanup`
 (`docs/protocol/storage.md`); features `home_store`,
@@ -317,8 +325,7 @@ Secrets:
   (`runtimedir.ProtectedPaths`), with `~/.sxh.json`; a sandboxed command
   cannot see either (they are hidden with the rest of the daemon's
   state).
-- No export, feedback bundle or migration report includes it. The
-  migration moves files by name and never reads their content.
+- No export or feedback bundle includes it.
 - `oauthAccount` names a person; it is written only to `~/.sxh.json`
   (mode 0600).
 
@@ -326,49 +333,126 @@ sxh's own credentials are elsewhere and unchanged: provider API keys
 come from the environment, and the tokens of sxh's MCP servers are in
 `~/.sxh/mcp-oauth.json` (mode 0600).
 
-## 7. Migration from the XDG directories
+## 7. Moving from the XDG directories by hand
 
-The first time a published version after 0.1.27 starts, the old
-directories move into `~/.sxh`. Nobody has to run anything.
+sxh reads and writes only `~/.sxh` (`$SXH_CONFIG_DIR`), `~/.sxh.json`
+and `<project>/.sxh`. Since 0.1.28 it does not read, move or link the
+directories of versions up to 0.1.27, and it has no command for it: sxh
+is not at 1.0, and the new places are simply enforced (owner decision,
+2026-12-07). A user who wants the old files moves them by hand, once.
+A new version started without doing so begins empty; the old files stay
+where they are and can still be moved later.
 
-- Only a release build moves them on its own. A source build (`go
-  build`, `go run`, `make build`, a binary a test builds) never does:
-  when it finds directories of an earlier version it stops and says so,
-  and moves them only with `SXH_MIGRATE=1`. A release build is one the
-  release workflow stamped (`-X internal/sxhhome.Build=release`). The
-  reason is an accident on 2026-12-07: a test ran the built `sxh -h`
-  with the environment of `go test`, and the developer's own
-  `~/.config/sxh` and `~/.local/state/sxh` moved into `~/.sxh`.
-- `sxh -h`, `sxh --version`, `sxh version` and `sxh <command> help` read
-  none of the user's files and move nothing.
-- `sxh` (any other command) and `sxh-daemon` move the configuration and
-  state directories. The daemon also moves the data directory, under the lock
-  of the old database, so two daemons never move it at once. A daemon of
-  the old version that is still running is asked to stop first and
-  waited for.
-- Each entry is renamed into place; across file systems it is copied,
-  compared and then removed. Nothing is overwritten: when `~/.sxh`
-  already has an entry of the same name, the old one stays where it is
-  and the report says so. Directories are merged entry by entry.
-- `history.jsonl` is rewritten into Claude Code's line shape; crash logs
-  go to `debug/`, feedback files to `feedback-bundles/`,
-  the old daemon log (`sxh-daemon.log`) to `debug/`; the new one is
-  `daemon.log`.
-- An old directory that ends up empty is replaced by a symbolic link to
-  `~/.sxh`. Old absolute paths therefore keep working: paths stored in
-  the database, git worktrees under `worktrees/`, a token path in a
-  script. The link can be removed once nothing uses the old path.
-- The move is idempotent: a later start finds nothing to do.
-- It prints what it moved and what it kept, once, on standard error (the
-  daemon writes it to its log).
-- It is off when `SXH_CONFIG_DIR` is set (an explicit directory is taken
-  as it is), with `SXH_NO_MIGRATE=1`, and under `go test`. These win
-  over `SXH_MIGRATE=1`.
-- Memory directories of the old layout (`memory/<hash>/`,
-  `memory/agents/<agent>/...`) move to their new place the first time a
-  session of that project uses its memory.
-- Transcript files of the sessions that existed before are written at
-  the first start, in the background.
+| Up to 0.1.27 | Since 0.1.28 |
+|---|---|
+| `~/.config/sxh/` (`$XDG_CONFIG_HOME/sxh`): `config.json`, `settings.json`, `tui.json`, `keybindings.json`, `themes/`, `profiles/`, `agents/`, `commands/`, `skills/`, `plugins/`, `output-styles/`, `rules/`, `AGENTS.md`, `instructions.md` | `~/.sxh/`, same names |
+| `~/.local/share/sxh/` (the default `data_dir`): `sxh.db` (with `sxh.db-wal`, `sxh.db-shm`), `artifacts/`, `plans/`, `procs/`, `sessions/`, `worktrees/`, `http.token`, `mcp-oauth.json` | `~/.sxh/`, same names |
+| `~/.local/share/sxh/memory/user/` | `~/.sxh/memory/user/` |
+| `~/.local/share/sxh/memory/<hash>/` | `~/.sxh/projects/<slug>/memory/` |
+| `~/.local/share/sxh/memory/agents/<agent>/user/` | `~/.sxh/agent-memory/<agent>/` |
+| `~/.local/share/sxh/memory/agents/<agent>/<hash>/` | `~/.sxh/projects/<slug>/agent-memory/<agent>/` |
+| `~/.local/share/sxh/sxh-daemon.log` | `~/.sxh/daemon.log` (a new file; the old one is not needed) |
+| `~/.local/share/sxh/shell/` | `~/.sxh/shell-snapshots/` and `~/.sxh/projects/<slug>/<session>/tool-results/` (written again; not needed) |
+| `~/.local/share/sxh/sxh.db.lock`, `sxh.sock`, `sxh.pid`, `run/` | of the stopped daemon; never move them |
+| `~/.local/state/sxh/history.jsonl` (`$XDG_STATE_HOME/sxh`), lines `{ts, workspace, session_id, text}` | `~/.sxh/history.jsonl`, lines `{display, pastedContents, timestamp, project, sessionId}`: the lines must be rewritten |
+| `~/.local/state/sxh/tui/` | `~/.sxh/tui/` |
+| `~/.local/state/sxh/crash-*.log` | `~/.sxh/debug/` |
+| `~/.local/state/sxh/feedback-*.json` | `~/.sxh/feedback-bundles/` |
+| `<project>/.sxh/` | unchanged |
+| sockets and pid files of the runtime directory | unchanged |
+
+`<hash>` is the first 16 hexadecimal digits of the SHA-256 of the
+repository's path (the main checkout); `<slug>` is that path with every
+character that is not a letter or a digit replaced by `-`
+(`/home/me/my_app` gives `-home-me-my-app`).
+
+A `data_dir` set in `config.json` or `SXH_DATA_DIR` is still used as it
+is: only the default changed. The layout inside it is the right column
+of the table.
+
+Stop the daemon with the old version first (`sxh daemon stop`), install
+the new version, and before starting it run:
+
+```sh
+old_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/sxh"
+old_state="${XDG_STATE_HOME:-$HOME/.local/state}/sxh"
+old_data="$HOME/.local/share/sxh"
+new="$HOME/.sxh"
+mkdir -p "$new"
+
+# Configuration and what you installed: same names.
+[ -d "$old_cfg" ] && cp -a "$old_cfg/." "$new/"
+
+# The daemon's data: same names, without the files of the stopped daemon.
+if [ -d "$old_data" ]; then
+  cp -a "$old_data/." "$new/"
+  rm -rf "$new/sxh.db.lock" "$new/sxh.sock" "$new/sxh.pid" "$new/run" "$new/shell" "$new/sxh-daemon.log"
+fi
+
+# The terminal client's state.
+if [ -d "$old_state" ]; then
+  [ -d "$old_state/tui" ] && cp -a "$old_state/tui" "$new/"
+  mkdir -p "$new/debug" "$new/feedback-bundles"
+  for f in "$old_state"/crash-*.log; do [ -e "$f" ] && cp -a "$f" "$new/debug/"; done
+  for f in "$old_state"/feedback-*.json; do [ -e "$f" ] && cp -a "$f" "$new/feedback-bundles/"; done
+  # The prompt history has another line shape.
+  [ -f "$old_state/history.jsonl" ] && python3 -c '
+import json, re, sys
+from datetime import datetime
+for line in open(sys.argv[1], encoding="utf-8"):
+    try:
+        o = json.loads(line)
+        day, frac, zone = re.match(r"(.*?)(\.\d+)?(Z|[+-]\d\d:\d\d)$", o["ts"]).groups()
+        at = datetime.fromisoformat(day + ("+00:00" if zone == "Z" else zone))
+        ms = int(at.timestamp()) * 1000 + int(float(frac or 0) * 1000)
+        print(json.dumps({"display": o["text"], "pastedContents": {}, "timestamp": ms,
+                          "project": o.get("workspace", ""), "sessionId": o.get("session_id", "")}, ensure_ascii=False))
+    except Exception:
+        pass
+' "$old_state/history.jsonl" >> "$new/history.jsonl"
+fi
+
+# Memory of agent types that remember the user.
+for a in "$new"/memory/agents/*/; do
+  [ -d "${a}user" ] || continue
+  mkdir -p "$new/agent-memory" && mv "${a}user" "$new/agent-memory/$(basename "$a")"
+done
+
+chmod 700 "$new"
+[ -f "$new/history.jsonl" ] && chmod 600 "$new/history.jsonl"
+```
+
+Then, once for each repository whose memory should follow:
+
+```sh
+repo=/path/to/repository   # the main checkout, as `git rev-parse --show-toplevel` prints it there
+new="$HOME/.sxh"
+hash=$(printf %s "$repo" | sha256sum | cut -c1-16)
+slug=$(printf %s "$repo" | sed 's/[^A-Za-z0-9]/-/g')
+mkdir -p "$new/projects/$slug"
+[ -d "$new/memory/$hash" ] && mv "$new/memory/$hash" "$new/projects/$slug/memory"
+for a in "$new"/memory/agents/*/; do
+  [ -d "$a$hash" ] || continue
+  mkdir -p "$new/projects/$slug/agent-memory" && mv "$a$hash" "$new/projects/$slug/agent-memory/$(basename "$a")"
+done
+```
+
+Notes:
+
+- The commands copy. The old directories stay until you remove them
+  (`rm -rf "$old_cfg" "$old_state" "$old_data"`), after checking that
+  the new version shows your sessions and settings.
+- The database stores absolute paths. If a session worked in a git
+  worktree that sxh made (`~/.local/share/sxh/worktrees/...`), that path
+  must keep resolving: after removing the old data directory, put a link
+  in its place (`ln -s "$HOME/.sxh" "$HOME/.local/share/sxh"`), or
+  remove such worktrees before the move.
+- A path in `config.json` or in a script that named an old directory
+  (a token file, a plugin directory) must be edited.
+- Transcript files (`projects/<slug>/<session>.jsonl`) and the other
+  files of §5 are written for the moved sessions at the first start, in
+  the background.
+- Retention applies to the moved sessions at once: see below.
 
 `SXH_CONFIG_DIR` changed meaning. Up to 0.1.27 it was an alias of
 `CLAUDE_CONFIG_DIR` and named Claude Code's directory, whose
@@ -376,16 +460,25 @@ directories move into `~/.sxh`. Nobody has to run anything.
 only `CLAUDE_CONFIG_DIR` names Claude Code's. A user who had set
 `SXH_CONFIG_DIR` for the old purpose must rename the variable.
 
-## 8. Decisions for the owner
+Retention after an upgrade. `cleanupPeriodDays` defaults to 30 days, as
+in Claude Code. The first start of a version that applies it deletes
+every session that had no activity for 30 days, with its files. To keep
+older sessions, set a longer period in `~/.sxh/settings.json` before
+that start, for example `{"cleanupPeriodDays": 3650}`.
 
-1. Retention default. Claude Code deletes sessions after 30 days when
-   `cleanupPeriodDays` is not set. sxh deletes nothing until the setting
-   is set, so that an upgrade never removes conversations a user did not
-   ask to lose. For Claude Code's default, change
-   `homestore.DefaultCleanupPeriodDays` to 30.
-2. `SXH_CONFIG_DIR` (above): the name was taken from its old meaning.
-3. The old directories become symbolic links. They can be removed by
-   hand; sxh does not remove them.
+## 8. Decisions of the owner
+
+1. Retention default (2026-12-07): as Claude Code, 30 days when
+   `cleanupPeriodDays` is not set
+   (`homestore.DefaultCleanupPeriodDays`).
+2. No migration in code (2026-12-07): the new places are enforced and
+   the old files are moved by hand (§7). An automatic move existed for a
+   few hours on a branch and was removed; on 2026-12-07 a test had run a
+   built `sxh -h` with the developer's environment and it moved the
+   developer's real directories.
+3. `SXH_CONFIG_DIR` (above): the name was taken from its old meaning.
 4. Project agent memory stays under `~/.sxh/projects/<slug>/` instead of
    `<project>/.claude/agent-memory/`: the daemon does not write into a
    repository on its own.
+5. The items of §4 that sxh keeps in its database are also written as
+   files in Claude Code's places and shapes (2026-12-07); see §5.

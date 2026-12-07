@@ -5,8 +5,9 @@ a transcript file per session, todo and task files, the file versions
 kept for rewind, a state file per session, and per-project state in
 `~/.sxh.json`. The database stays the source of truth; the files are
 written from it after each event of a session and completed at start.
-What Claude Code stores, the mapping and the migration from the XDG
-directories are in [claude-storage](../cc-parity/claude-storage.md).
+What Claude Code stores, the mapping and how to move the files of
+versions up to 0.1.27 by hand are in
+[claude-storage](../cc-parity/claude-storage.md).
 
 Features (`runtime.capabilities.features`):
 
@@ -96,8 +97,10 @@ Role: observer. Params: `{session_id?: string}`.
     "shell_snapshots", "session_env", "sessions", "jobs", "backups", "debug", "last_cleanup": string
   },
   "retention": {
-    "period_days": int,          // cleanupPeriodDays; 0: nothing is deleted
-    "configured": bool,          // the setting is set (and the settings files have no error)
+    "period_days": int,          // the cleanupPeriodDays that applies (default_days when unset); 0 while paused
+    "configured": bool,          // the setting is set
+    "default_days": int,         // 30
+    "paused": string,            // why the sweep does not run; absent when it does
     "last_cleanup": string       // RFC 3339, "" when the sweep never ran
   },
   "session": {                   // with session_id
@@ -119,19 +122,20 @@ Transport role: admin. Params: `{}`. Runs the retention sweep now and
 writes `.last-cleanup`.
 
 ```
-{"period_days": int, "sessions": int, "files": int, "at": string}
+{"period_days": int, "configured": bool, "paused": string, "sessions": int, "files": int, "at": string}
 ```
 
 `sessions` counts deleted sessions (their subagents included), `files`
-the other entries removed. With `period_days` 0 nothing is removed.
+the other entries removed. `configured` false means the default period
+applied. With `paused` set (and `period_days` 0) nothing was removed and
+`.last-cleanup` was not written.
 
 ## Retention
 
 `cleanupPeriodDays` (user or managed [settings](settings.md); an integer
 from 1 to 36500) is the number of days a session is kept after its last
-activity. It has no default: unset, nothing is ever deleted (Claude
-Code's default is 30). The sweep runs at daemon start and then once a
-day:
+activity. Unset, it is 30 days, as in Claude Code. The sweep runs at
+daemon start and then once a day:
 
 1. Sessions whose last activity (the session's update, its newest
    conversation item and its newest turn) is older than the period are
@@ -146,8 +150,10 @@ day:
 3. Entries of `paste-cache/`, `image-cache/`, `debug/` and
    `feedback-bundles/` older than the period are removed.
 
-The sweep is skipped while the settings files have errors: the value
-cannot be read reliably then.
+The sweep is paused while a settings file has errors: the value cannot
+be read reliably then, and the file may hold a longer period than the
+default. A paused sweep is not recorded in `.last-cleanup`; it runs
+within the hour after the file is repaired.
 
 ## Hooks
 

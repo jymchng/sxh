@@ -19,14 +19,10 @@ daemon (autostart or `sxh daemon start`) it passes the resolved file and
 socket explicitly, so both sides agree. The daemon reads the file and the
 environment once, at start: run `sxh daemon stop` after changing them.
 
-Versions before the `~/.sxh` layout used `~/.config/sxh`,
-`~/.local/state/sxh` and `~/.local/share/sxh`. On their first start `sxh`
-and `sxh-daemon` move those directories into `~/.sxh` and leave a symbolic
-link in their place (`SXH_NO_MIGRATE=1` disables the move; it is also off
-when `SXH_CONFIG_DIR` is set). Only a published build does this on its
-own: a build from source stops when it finds those directories and moves
-them only with `SXH_MIGRATE=1`. See
-[storage layout](cc-parity/claude-storage.md).
+Versions up to 0.1.27 used `~/.config/sxh`, `~/.local/state/sxh` and
+`~/.local/share/sxh`. sxh no longer reads those directories and does not
+move them: move the files by hand, once, with the commands in
+[storage layout, section 7](cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand).
 
 This file configures the daemon itself. Session behaviour (permission
 rules per user, project and workspace, default mode and model,

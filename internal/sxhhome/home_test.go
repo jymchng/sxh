@@ -122,6 +122,12 @@ func TestHistoryCodec(t *testing.T) {
 	if p, _ := DecodeHistory(dir, line); !strings.Contains(p.Text, "[Pasted text #2 +9 lines]") {
 		t.Fatalf("missing paste: %q", p.Text[:40])
 	}
+	// A line as the documented by-hand conversion writes it
+	// (docs/cc-parity/claude-storage.md §7).
+	byHand := []byte(`{"display": "héllo \"q\"", "pastedContents": {}, "timestamp": 1767323045123, "project": "/w", "sessionId": ""}`)
+	if p, ok := DecodeHistory(dir, byHand); !ok || p.Text != `héllo "q"` || p.Project != "/w" || p.Time.UnixMilli() != 1767323045123 {
+		t.Fatalf("converted line %+v %v", p, ok)
+	}
 	// A line of the shape versions up to 0.1.27 wrote is not a prompt.
 	old := []byte(`{"ts":"2026-01-02T03:04:05Z","workspace":"/w","session_id":"s9","text":"hello"}`)
 	if _, ok := DecodeHistory(dir, old); ok {

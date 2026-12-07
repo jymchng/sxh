@@ -86,7 +86,7 @@ Keys the daemon validates, merges, serves and writes but does not act on
 |---|---|---|
 | `statusLine` | `{type: "command", command, padding?, refreshInterval?}` | For clients: the TUI reads it through `settings.get` (CFG-07). |
 | `includeCoAuthoredBy` | boolean | Gap: `git_commit` adds no co-author trailer yet. |
-| `cleanupPeriodDays` | whole number | Gap: there is no transcript retention job yet. |
+| `cleanupPeriodDays` | whole number, at least 1 | Applied by the daemon (user and managed settings): sessions without activity for that many days are deleted with their files. Default 30, as in Claude Code ([retention](protocol/storage.md#retention)). |
 | `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `disabledMcpjsonServers` | boolean, lists | Gap: project MCP servers are approved per server with `mcp.approve` (stored in the daemon database); these keys are not consulted. |
 
 Any other key is kept in the file untouched and reported as a warning
