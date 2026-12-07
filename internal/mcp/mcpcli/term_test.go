@@ -225,3 +225,38 @@ func TestDesktopPicker(t *testing.T) {
 		t.Fatalf("non-tty: %q", out)
 	}
 }
+
+// CONF-117: with strictPluginOnlyCustomization locking MCP, "mcp add"
+// refuses, the user, project and local servers are left out (their
+// warnings too; errors still show), and "mcp remove" still edits the
+// files, as in Claude Code.
+func TestStrictPluginOnlyCustomization(t *testing.T) {
+	te := newTestEnv(t)
+	te.trust(t)
+	te.run("add", "-s", "user", "usr", "--", "echo", "u")
+	if err := os.WriteFile(filepath.Join(te.proj, ".mcp.json"), []byte(`{"mcpServers":{"proj":{"command":"echo"},"bad":{"type":"http"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	te.values.Locked = true
+	const refused = "Cannot add MCP server: your organization's managed settings allow only MCP servers that plugins provide. Install a plugin that provides this server, or ask your administrator to make it available.\n"
+	for _, args := range [][]string{{"add", "x", "--", "echo"}, {"add", "-s", "user", "x", "--", "echo"}, {"add-json", "x", `{"command":"echo"}`}} {
+		if _, errOut, code := te.run(args...); code != 1 || errOut != refused {
+			t.Fatalf("%v: %d %q", args, code, errOut)
+		}
+	}
+	if out, _, _ := te.run("list"); out != "No MCP servers configured. Use `sxh mcp add` to add a server.\n" {
+		t.Fatalf("list: %q", out)
+	}
+	if _, errOut, code := te.run("get", "usr"); code != 1 || errOut != "No MCP server named \"usr\". Run `sxh mcp add` to add one.\n" {
+		t.Fatalf("get: %d %q", code, errOut)
+	}
+	if err := os.WriteFile(filepath.Join(te.proj, ".mcp.json"), []byte(`{"mcpServers":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, _ := te.run("list"); !strings.Contains(out, "[Error] MCP config is not a valid JSON (line 1, column 15)") {
+		t.Fatalf("list errors: %q", out)
+	}
+	if out, _, code := te.run("remove", "usr"); code != 0 || !strings.HasPrefix(out, "Removed MCP server \"usr\" from user config") {
+		t.Fatalf("remove: %d %q", code, out)
+	}
+}

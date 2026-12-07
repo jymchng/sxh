@@ -3631,5 +3631,10 @@
     "impl": "internal/mcp/mcpcli/term.go, picker.go, diag.go, desktop.go, show.go, remove.go, add.go, env.go; internal/mcp/entry.go (SyntaxError, Position); docs/extensions.md",
     "status": "done",
     "tests": "internal/mcp/mcpcli: TestColorLevel, TestWrapText, TestTerminalOutput, TestListDiagnostics, TestDesktopPicker"
+  },
+  "CONF-117": {
+    "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpsettings: TestStrictPluginOnlyCustomization; internal/mcp/mcpcli: TestStrictPluginOnlyCustomization"
   }
 }

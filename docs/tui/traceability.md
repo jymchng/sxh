@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 294 | 32 | 2 | 5 | 1 | 334 |
+| P1 | 295 | 32 | 2 | 5 | 1 | 335 |
 | P2 | 107 | 25 | 7 | 9 | 3 | 151 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 497 | 77 | 26 | 28 | 25 | 653 |
+| all | 498 | 77 | 26 | 28 | 25 | 654 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -759,6 +759,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-114 | P1 | daemon | The session keys `mcp_config`, `strict_mcp_config` and `mcp_non_interactive` carry `--mcp-config`, `--strict-… | done | internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md | internal/extensions/module: TestMCPScopesFromGlobalFile |  |
 | CONF-115 | P1 | daemon | A non-interactive session (`mcp_non_interactive`, `sxh -p`) treats project MCP servers as Claude Code's print… | done | internal/extensions/module/mcp_scopes.go (mcpSel.autoApprove, projectSource); internal/mcp/mcpsettings/mcpsettings.go (SkipDangerous); docs/protocol/mcp.md | internal/extensions/module: TestMCPNonInteractiveSession, TestMCPSelectionAutoApproval |  |
 | CONF-116 | P1 | client | `sxh mcp` terminal output as Claude Code's: symbols, red errors, theme colours at chalk's colour level (`NO_C… | done | internal/mcp/mcpcli/term.go, picker.go, diag.go, desktop.go, show.go, remove.go, add.go, env.go; internal/mcp/entry.go (SyntaxError, Position); docs/extensions.md | internal/mcp/mcpcli: TestColorLevel, TestWrapText, TestTerminalOutput, TestListDiagnostics, TestDesktopPicker |  |
+| CONF-117 | P1 | daemon | `strictPluginOnlyCustomization` of the managed settings locking MCP leaves out the user, project and local se… | done | internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md | internal/mcp/mcpsettings: TestStrictPluginOnlyCustomization; internal/mcp/mcpcli: TestStrictPluginOnlyCustomization |  |
 
 ## STANCE
 
