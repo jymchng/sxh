@@ -719,7 +719,7 @@
   },
   "CMD-33": {
     "impl": "internal/tui (TUI-4): app/cmd_statusline.go",
-    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code’s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code\u2019s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
     "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
   },
@@ -2582,6 +2582,18 @@
     "status": "done",
     "tests": "TestWrapGraphemes, TestWrapCJKAndEmoji, TestFitPrefixMatchesWidth, TestHugeLineRendersFast, TestAlignTabColumns, TestSanitizeTabStopsUseDisplayWidth, TestRenderersRespectWidth"
   },
+  "BG-29": {
+    "status": "done",
+    "impl": "daemon: task notifications taken at tool rounds and batched at queue drain (internal/application/midturn.go isTaskNotice/midTurnFoldable/foldedItem, actors.go startTurnWith/drainQueue), unwrapped in rebuilt history (internal/runtime/agent/history.go), exactly-once delivery with idempotent retries and held-notice fallback (internal/application/procs.go deliverNotice, used by procs and the agents module), exits during shutdown held (internal/procs/manager.go notifyExit), resultUnread knows a notice taken into the calling turn (messaging.go noticeTakenBy); feature notice_mid_turn; TUI: Esc restores only the user's own prompt (app/cmd_interrupt_restore.go), state.Session.ItemOrigin/ItemFromUser keep folded notices out of the prompt history and the linear `you:` lines; a shell call moved to the background (Ctrl+B, auto-background) whose command ends before the call returns returns its whole result and sends no exit notice, else the exit notice reports it: exactly one report (internal/procs/foreground.go fgState.reported, manager.go finish)",
+    "tests": "internal/runtime/agent: TestTaskNotificationFrame; internal/procs: TestExitNotificationIsClaudeCodeXML; internal/server: TestBGExitNoticeTakenAtTheNextToolRound, TestBGSeveralNoticesQueuedRunAsOneTurn, TestBGNoticeSurvivesACancelledTurn, TestBGNoticeHeldWhileThePausedSessionCannotTakeIt; internal/procs: TestExitWhileClosingIsHeld; internal/agents: TestParentPollingIsRefusedAndNoticeIsSingle, TestChildrenTarget; internal/tui/app: TestInterruptedNoticeTurnRestoresNothing, TestFoldedNoticeIsNotInPromptHistory; internal/procs: TestPromotedRunThatEndsBeforeTheCallReturnsIsReportedOnce, TestPromotedRunReportedByOneExitNotice, TestPromoteForegroundToBackground; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart and TestShellDescriptionInApprovalAndBackgroundNotice no longer race the mid-turn notice (-count=20); internal/tui/app: TestLiveQueuedSubagentNoticeIsHidden (the child now finishes once the parent streams its last step, so its notice queues instead of being taken at the tool round)",
+    "notes": "Root causes (owner report 2026-12-04): Esc on a notification turn restored the notice text into the composer (COMP-32 did not check the source); Enter then sent it as a user prompt (`❯ Background command … ⎿ Queued`), and Esc presses meant to clear that text interrupted the following notification turns (`Interrupted · What should the agent do instead?`). Daemon drop paths closed: a 30 s caller deadline on the enqueue ask (a slow turn-start hook lost the notice), paused sessions and shutdown races. A daemon restart still starts no turn: lost work is a held notice (BG-09). Moved foreground shell (2026-12-04): RunForeground's select could see the promotion and the exit together and return the completed result while the exit notice was also sent (and the output captured stopped at the promotion); now the call and the notice claim the report under the process lock, preferring the call's result as Claude Code does."
+  },
+  "HUB-22": {
+    "impl": "internal/tui/hub: Ctrl+R (and Alt+R) turns the selected row's name cell into the editor (renameField: name-column wide, selection colour, inverse caret, `…` where it scrolls), footer `enter to save · esc to cancel`, Enter saves via session.update with no notice (empty or unchanged: nothing), a stale poll cannot restore the old name, failure restores it with `Couldn't rename: …`; nothing on a header or a starting row; `/rename <name>` in the peek reply | 2026-12-05 (owner capture): the field starts from the session's own name only (Claude Code prefills state.name and leaves an unnamed session's field empty): sxh-daemon records metadata name_source \"user\" when session.update sets a name and session.overview entries carry it (feature session_name_source, internal/application/actors.go, internal/agents/overview.go); the hub (Options.NameSource, renamePrefill) starts empty for a name given at creation; typing that name again saves it as the user's; `sxh --name` marks its name as the user's",
+    "notes": "Owner report 2026-12-04 (claude agents Ctrl+R), 2026-12-05 (empty field in Claude Code). Study: docs/cc-parity/agents-hub-parity.md.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestRenameField, TestHubRenameInPlace, TestHubRenameHeaderNoop, TestHubRenamePendingAndFailure, TestHubPeekSlashRename, TestHubNameColumnWidth, TestHubRenameStartsEmptyForADerivedName; internal/agents: TestOverviewNameSource; tests/tui: TestHubRenameCtrlR; scripts/e2e-hub-parity.sh"
+  },
   "NET-01": {
     "status": "done",
     "impl": "internal/netx/settings.go: proxy order https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY, then network.proxy; NO_PROXY/no_proxy joined",
@@ -2964,31 +2976,31 @@
     "status": "done",
     "impl": "internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers)",
     "tests": "go test ./internal/tools/builtin -run 'TestWorktree|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
   },
   "TOOL-51": {
     "status": "done",
     "impl": "internal/application/worktree_session.go",
     "tests": "go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
   },
   "TOOL-52": {
     "status": "done",
     "impl": "internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md",
     "tests": "go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession|TestEnterExistingWorktreeByPath'; go test ./internal/permissions",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
   },
   "TOOL-53": {
     "status": "done",
     "impl": "internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go",
     "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. Agent-definition frontmatter isolation is still reported as unsupported."
   },
   "TOOL-54": {
     "status": "done",
     "impl": "internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go",
     "tests": "go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
   },
   "TOOL-60": {
     "status": "done",
@@ -3024,7 +3036,7 @@
     "status": "done",
     "impl": "internal/application/worktree_session.go (runningTaskIn)",
     "tests": "go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns",
-    "notes": "docs/cc-parity/tool-audit.md §2.13a."
+    "notes": "docs/cc-parity/tool-audit.md \u00a72.13a."
   },
   "TOOL-73": {
     "status": "done",
