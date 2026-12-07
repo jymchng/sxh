@@ -20,6 +20,9 @@ type Options struct {
 	Name    string
 	BaseURL string // e.g. https://api.anthropic.com
 	APIKey  string
+	// Key, when set, supplies the key instead of APIKey (a provider's
+	// apiKeyHelper).
+	Key     providers.KeyFunc
 	Version string // anthropic-version header (defaults to 2023-06-01)
 	Model   string
 	// Timeout bounds the wait for the response headers of one attempt
@@ -44,6 +47,7 @@ type Adapter struct {
 	name    string
 	baseURL string
 	apiKey  string
+	key     providers.KeyFunc
 	version string
 	model   string
 	http    providers.HTTPOptions
@@ -66,7 +70,7 @@ func New(opts Options) *Adapter {
 		version = "2023-06-01"
 	}
 	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, http: hc, think: newThinkingCache(256), header: opts.Header.Clone()}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, version: version, model: opts.Model, http: hc, think: newThinkingCache(256), header: opts.Header.Clone()}
 }
 
 // Name implements providers.Provider.
@@ -257,17 +261,19 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("anthropic-version", a.version)
-	if apiKey != "" {
-		httpReq.Header.Set("x-api-key", apiKey)
-	}
-	providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
-	resp, err := hopts.Send(httpReq)
+	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set("anthropic-version", a.version)
+		if apiKey != "" {
+			httpReq.Header.Set("x-api-key", apiKey)
+		}
+		providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
+		return httpReq, nil
+	})
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}

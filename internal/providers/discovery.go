@@ -45,6 +45,10 @@ type Discoverer struct {
 	TTL time.Duration
 	// ErrorTTL is the pause after a failed fetch (default 1m).
 	ErrorTTL time.Duration
+	// Request, when set, gives the URL and headers of a fetch in the
+	// daemon's own environment in place of URL and Header (a key that
+	// expires).
+	Request func(ctx context.Context) (string, http.Header)
 	// CachePath, when set, keeps the last successful listing of the
 	// daemon's own environment on disk: a restarted daemon serves it at
 	// once (and refreshes it in the background when it is older than
@@ -283,6 +287,11 @@ func (d *Discoverer) refresh(ctx context.Context, st *discoveryState, done chan 
 	d.mu.Lock()
 	url, header := st.url, st.header
 	d.mu.Unlock()
+	if st.persist && d.Request != nil {
+		if u, h := d.Request(ctx); u != "" {
+			header = h
+		}
+	}
 	models, err := d.fetch(ctx, url, header)
 	cancel()
 	d.mu.Lock()

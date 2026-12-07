@@ -111,6 +111,15 @@ func (s *Services) retryPolicyFor(ctx context.Context) *providers.RetryPolicy {
 	return s.retryPolicy
 }
 
+// providerKey is the key source of a provider with an apiKeyHelper (nil
+// without one: the key comes from the environment).
+func providerKey(pc config.ProviderConfig) providers.KeyFunc {
+	if pc.APIKeyHelper == "" {
+		return nil
+	}
+	return pc.HelperKey
+}
+
 // providerEnv re-resolves a provider's environment-derived values under
 // a session's environment (providers.HTTPOptions.FromEnv).
 func providerEnv(cfg *config.Config, pc config.ProviderConfig) func(netx.Lookup) (providers.EnvConfig, error) {

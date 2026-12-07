@@ -104,6 +104,12 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 	if d.URL == "" {
 		return nil
 	}
+	if pc.APIKeyHelper != "" {
+		// The helper's key is asked for at each fetch (it expires).
+		d.Request = func(ctx context.Context) (string, http.Header) {
+			return discoveryRequestKey(pc, nil, helperKey(ctx, pc))
+		}
+	}
 	if hc == nil {
 		// A session's settings "env" can change the key, headers and
 		// base URL of its discovery requests (and their network).
@@ -116,6 +122,20 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 // lookup (nil = the process environment); "" for other types.
 func discoveryRequest(pc config.ProviderConfig, lookup netx.Lookup) (string, http.Header) {
 	key := pc.APIKeyFrom(lookup)
+	if pc.APIKeyHelper != "" {
+		key = "" // asked for at each fetch (Discoverer.Request)
+	}
+	return discoveryRequestKey(pc, lookup, key)
+}
+
+// helperKey is the key of the provider's apiKeyHelper ("" when it fails:
+// the listing request then fails and says so).
+func helperKey(ctx context.Context, pc config.ProviderConfig) string {
+	key, _ := pc.HelperKey(ctx, false)
+	return key
+}
+
+func discoveryRequestKey(pc config.ProviderConfig, lookup netx.Lookup, key string) (string, http.Header) {
 	h := http.Header{}
 	base := strings.TrimSuffix(pc.BaseURLFrom(lookup), "/")
 	var url string

@@ -305,7 +305,7 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			}
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(openai.New(openai.Options{
-				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Model: pc.Model,
+				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(pc), Model: pc.Model,
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
 			}))
 		case "anthropic":
@@ -315,7 +315,7 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			}
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(anthropic.New(anthropic.Options{
-				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Model: pc.Model,
+				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(pc), Model: pc.Model,
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
 			}))
 		case config.ProviderTypeUnconfigured:

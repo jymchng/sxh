@@ -282,7 +282,10 @@ func TestConfigureValidation(t *testing.T) {
 		{"provider keeps incompatible model", client.ConfigureOptions{Provider: client.String("other")}, "set model together with provider"},
 		{"provider with model", client.ConfigureOptions{Provider: client.String("other"), Model: client.String("other-1")}, ""},
 		{"model of the other provider", client.ConfigureOptions{Model: client.String("other-1")}, ""},
-		{"model from first provider while on other", client.ConfigureOptions{Model: client.String("fake-think")}, `for provider "other"`},
+		// A model only another provider lists selects that provider.
+		{"model from first provider while on other", client.ConfigureOptions{Model: client.String("fake-think")}, ""},
+		{"provider/model reference", client.ConfigureOptions{Model: client.String("other/other-1")}, ""},
+		{"unknown model of a named provider", client.ConfigureOptions{Model: client.String("other/nope")}, `unknown model "nope"`},
 		{"clear both", client.ConfigureOptions{Provider: client.String(""), Model: client.String("")}, ""},
 		{"effort", client.ConfigureOptions{Effort: client.String("xhigh")}, ""},
 		{"bad effort", client.ConfigureOptions{Effort: client.String("ludicrous")}, `unknown effort "ludicrous"`},
@@ -646,7 +649,7 @@ func TestCapabilitiesAdvertised(t *testing.T) {
 	for _, f := range caps.Features {
 		have[f] = true
 	}
-	for _, f := range []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback"} {
+	for _, f := range []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_refresh", "model_ref"} {
 		if !have[f] {
 			t.Fatalf("feature %s missing from %v", f, caps.Features)
 		}
