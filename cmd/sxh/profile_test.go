@@ -35,11 +35,11 @@ func TestSettingsFlagValues(t *testing.T) {
 	// Claude Code 2.1.337 (study 2.1): inline JSON only when the trimmed
 	// value starts with "{" and ends with "}"; anything else is a path.
 	for in, want := range map[string]string{
-		`{"model": }`:                  "Error: Invalid JSON provided to --settings",
-		`{"model": `:                   "Error: Settings file not found: ",
+		`{"model": }`:                 "Error: Invalid JSON provided to --settings",
+		`{"model": `:                  "Error: Settings file not found: ",
 		filepath.Join(dir, "missing"): "Error: Settings file not found: " + filepath.Join(dir, "missing"),
-		`[1, 2]`:                       "Error: Settings file not found: ",
-		`null`:                         "Error: Settings file not found: ",
+		`[1, 2]`:                      "Error: Settings file not found: ",
+		`null`:                        "Error: Settings file not found: ",
 	} {
 		if _, err := resolveSettings(in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("resolveSettings(%q): %v, want %q", in, err, want)
