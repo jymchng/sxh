@@ -68,6 +68,10 @@ type launchFlags struct {
 	// mcp_config and strict_mcp_config.
 	mcpConfig string
 	strictMCP bool
+	// nonInteractive: a -p run, which nobody watches. The session gets
+	// mcp_non_interactive, so the project's .mcp.json servers still
+	// waiting for approval are used without asking, as in Claude Code.
+	nonInteractive bool
 
 	debug *debugLog
 }
@@ -121,6 +125,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		f.inputFormat = p.String("input-format")
 	}
 	print := p.Has("print")
+	f.nonInteractive = print
 	f.allowedTools = splitToolList(p.Strings("allowed-tools"))
 	f.disallowedTools = splitToolList(p.Strings("disallowed-tools"))
 	if p.Has("tools") {
@@ -447,6 +452,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.strictMCP {
 		c["strict_mcp_config"] = "true"
 	}
+	if f.nonInteractive {
+		c["mcp_non_interactive"] = "true"
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -513,7 +521,17 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 	}
 	f.debug.logf("session", "session.configure %s: %v", sid, keysOf(changes))
 	var err error
-	if _, err = link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+	// mcp_non_interactive approves the project's pending servers: it
+	// needs the approver role (-p attaches as approver by default).
+	role := daemonlink.RoleController
+	if _, ok := changes["mcp_non_interactive"]; ok {
+		if o.role != "approver" {
+			delete(changes, "mcp_non_interactive")
+		} else {
+			role = daemonlink.RoleApprover
+		}
+	}
+	if _, err = link.Attach(ctx, sid, role); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
 	}
 	if err != nil {

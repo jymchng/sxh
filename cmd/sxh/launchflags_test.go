@@ -34,8 +34,11 @@ func TestMCPConfigFlags(t *testing.T) {
 	if err := json.Unmarshal([]byte(c["mcp_config"].(string)), &got); err != nil || len(got.MCPServers) != 2 || got.MCPServers["a"].Command != "z" {
 		t.Fatalf("mcp_config = %v (%v)", c["mcp_config"], err)
 	}
-	if c["strict_mcp_config"] != "true" || strings.Join(o.args, " ") != "hi" {
+	if c["strict_mcp_config"] != "true" || c["mcp_non_interactive"] != "true" || strings.Join(o.args, " ") != "hi" {
 		t.Fatalf("strict = %v, args %q", c["strict_mcp_config"], o.args)
+	}
+	if o, _ := parseFlags([]string{"hi"}, io.Discard); o.sessionConfig(0)["mcp_non_interactive"] != nil {
+		t.Fatal("an interactive session is marked non-interactive")
 	}
 	for in, want := range map[string]string{
 		"/nonexistent.json":  "MCP config file not found: /nonexistent.json",
