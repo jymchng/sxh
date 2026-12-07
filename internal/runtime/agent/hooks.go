@@ -148,6 +148,31 @@ type TurnEnd struct {
 // result and never executed.
 type ToolFilter func(ctx context.Context, info TurnInfo, defs []tools.Definition) []tools.Definition
 
+// Notice is one kind of mid-conversation system message (Claude Code
+// 2.1.337's api_system attachments: environment, model, deferred tools,
+// skills, date). Before every model call the loop asks each notice what
+// to announce: announced is the state of the last announcement of the
+// kind in the current history view ("" when there is none, as after a
+// compaction). A non-empty text is stored as an api_system item and
+// sent, with the other announcements of the call, in one system message
+// after the last message; state is what it records.
+type Notice struct {
+	Kind string
+	// Order places the announcement in the system message, lowest
+	// first (Claude Code's order: NoticeOrderEnvironment, ...).
+	Order int
+	Build func(ctx context.Context, info TurnInfo, announced string) (text, state string, err error)
+}
+
+// Orders of the notices, as Claude Code folds its attachments.
+const (
+	NoticeOrderEnvironment = 10
+	NoticeOrderModel       = 20
+	NoticeOrderDeferred    = 30
+	NoticeOrderSkills      = 50
+	NoticeOrderDate        = 90
+)
+
 // ItemMapper converts a stored conversation item into provider messages
 // when history is rebuilt. ok=false skips the item.
 type ItemMapper func(it conversation.Item) (msgs []providers.Message, ok bool)
@@ -160,6 +185,14 @@ type Hooks struct {
 	// is the first system block a provider with explicit cache
 	// breakpoints sends (providers.IdentityBlocks).
 	Identity []func(ctx context.Context, info TurnInfo) string
+	// Static are paragraphs of the system prompt that are the same in
+	// every session and project: they go before Claude Code's dynamic
+	// boundary, in the part a first-party provider caches for everyone
+	// (providers.ConversationBlocks).
+	Static []string
+	// Notices tell the model about the session as it goes, in
+	// mid-conversation system messages (see Notice).
+	Notices []Notice
 	// ContextBuilders append system-prompt sections before every call.
 	ContextBuilders []ContextBuilder
 	// Sections are labelled system-prompt sections, appended after the
@@ -224,6 +257,8 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 			continue
 		}
 		out.ContextBuilders = append(out.ContextBuilders, x.ContextBuilders...)
+		out.Static = append(out.Static, x.Static...)
+		out.Notices = append(out.Notices, x.Notices...)
 		out.Sections = append(out.Sections, x.Sections...)
 		out.AtToolRoundBoundary = append(out.AtToolRoundBoundary, x.AtToolRoundBoundary...)
 		out.BeforeModelCall = append(out.BeforeModelCall, x.BeforeModelCall...)
@@ -269,6 +304,14 @@ type SystemPart struct {
 // contextSections runs the context builders and the labelled sections.
 // identity is the opening line of the system prompt: the first
 // non-empty Identity answer, else CodingIdentity.
+// static returns the Static paragraphs.
+func (h *Hooks) static() []string {
+	if h == nil {
+		return nil
+	}
+	return h.Static
+}
+
 func (h *Hooks) identity(ctx context.Context, info TurnInfo) string {
 	if h != nil {
 		for _, f := range h.Identity {

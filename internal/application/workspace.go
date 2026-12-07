@@ -95,6 +95,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		// the output style.
 		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
 		Identity:        []func(context.Context, agent.TurnInfo) string{m.outputStyleIdentity},
+		Notices:         m.notices(),
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,

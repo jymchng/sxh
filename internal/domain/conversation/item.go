@@ -38,6 +38,11 @@ const (
 	Subagent       ItemType = "subagent"        // child session reference/result
 	Steer          ItemType = "steer"           // input injected into a running turn
 	Context        ItemType = "context"         // extra model context for a turn: {text, source}
+	// APISystem is what the daemon tells the model about the session as
+	// it goes (environment, model, deferred tools, skills, date): Claude
+	// Code's mid-conversation system message, {kind, text, state}. It is
+	// model context only; clients do not show it.
+	APISystem ItemType = "api_system"
 )
 
 var (
@@ -47,7 +52,7 @@ var (
 		System: true, Reasoning: true,
 		UserShell: true, Question: true, Plan: true, TodoList: true,
 		Compaction: true, InboundMessage: true, Subagent: true, Steer: true,
-		Context: true,
+		Context: true, APISystem: true,
 	}
 )
 

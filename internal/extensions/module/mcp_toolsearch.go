@@ -279,17 +279,51 @@ func dropNamed(defs []tools.Definition, name string) []tools.Definition {
 	return out
 }
 
-// deferredSection lists the deferred tool names in the system prompt.
-func (m *Module) deferredSection(_ context.Context, info agent.TurnInfo) (string, error) {
+// deferredNotice announces the deferred tools as Claude Code's
+// deferred_tools_delta does, in a mid-conversation system message: the
+// names that became deferred since the last announcement, and those that
+// are gone. The state is the announced list.
+func (m *Module) deferredNotice(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	m.search.mu.Lock()
 	m.search.init()
 	names := m.search.pending[info.SessionID]
 	m.search.mu.Unlock()
-	if len(names) == 0 {
-		return "", nil
+	state := strings.Join(names, "\n")
+	if state == announced {
+		return "", announced, nil
 	}
-	return deferredHeader + "\n" + strings.Join(names, "\n"), nil
+	had := map[string]bool{}
+	for _, n := range strings.Split(announced, "\n") {
+		if n != "" {
+			had[n] = true
+		}
+	}
+	now := map[string]bool{}
+	var added, removed []string
+	for _, n := range names {
+		now[n] = true
+		if !had[n] {
+			added = append(added, n)
+		}
+	}
+	for _, n := range strings.Split(announced, "\n") {
+		if n != "" && !now[n] {
+			removed = append(removed, n)
+		}
+	}
+	var parts []string
+	if len(added) > 0 {
+		parts = append(parts, deferredHeader+"\n"+strings.Join(added, "\n"))
+	}
+	if len(removed) > 0 {
+		parts = append(parts, deferredRemovedHeader+"\n"+strings.Join(removed, "\n"))
+	}
+	return strings.Join(parts, "\n\n"), state, nil
 }
+
+// deferredRemovedHeader introduces deferred tools that are gone (Claude
+// Code's text).
+const deferredRemovedHeader = "The following tools are no longer available. Do not call them:"
 
 // functionNameRE finds the tool names of a ToolSearch result.
 var functionNameRE = regexp.MustCompile(`<function>\{"description": .*?, "name": ("(?:[^"\\]|\\.)*")`)

@@ -196,12 +196,13 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.RegisterConfigValidator(ConfigHandle, m.validateHandle)
 
 	hooks := &agent.Hooks{
-		ContextBuilders: []agent.ContextBuilder{func(context.Context, agent.TurnInfo) (string, error) {
-			return messaging.SystemParagraph, nil
-		}, m.mentionContext},
-		ToolFilters:   []agent.ToolFilter{m.filterTools},
-		ItemMappers:   map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
-		AfterToolCall: []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		// The messaging paragraph is the same in every session: it goes in
+		// the system prompt's static part.
+		Static:          []string{messaging.SystemParagraph},
+		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
+		ToolFilters:     []agent.ToolFilter{m.filterTools},
+		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
 	}
 	// Message delivery at tool-round boundaries (after core steering).
 	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.atBoundary}

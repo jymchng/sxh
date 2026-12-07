@@ -64,7 +64,7 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 		p.block("message:", it.Text())
 	case itemSubagent:
 		p.subagent(it)
-	case itemContext:
+	case itemContext, state.ItemAPISystem:
 		// Extra model context: not part of the conversation people read.
 	default:
 		switch {
