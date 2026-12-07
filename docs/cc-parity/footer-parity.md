@@ -166,19 +166,19 @@ The row is the terminal width minus two columns on each side.
 
 | Columns | Auto, idle | Auto, turn | Accept edits, one background shell |
 |---|---|---|---|
-| 60 | `⏵⏵ auto mode on (shift+tab to cycle)` | `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` | `⏵⏵ accept edits on · 1 shell · ↓ to manage` |
+| 60 | | `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` | |
 | 59 | | `⏵⏵ auto mode on · esc to interrupt` | |
-| 50 | `⏵⏵ auto mode on (shift+tab to cycle)` | `⏵⏵ auto mode on · esc to interrupt` | `⏵⏵ accept edits on · 1 shell · ↓ to manage` |
+| 50 | | | `⏵⏵ accept edits on · 1 shell · ↓ to manage` |
 | 45 | | | `⏵⏵ accept edits on · 1 shell · ↓ to mana…` |
-| 40 | `⏵⏵ auto mode on (shift+tab to cycle)` | `⏵⏵ auto mode on · esc to interrupt` | `⏵⏵ accept edits on · 1 shell · ↓ to…` |
-| 39 | `⏵⏵ auto mode on` | `⏵⏵ auto mode on · esc to interrupt` | |
+| 40 | `⏵⏵ auto mode on (shift+tab to cycle)` | | `⏵⏵ accept edits on · 1 shell · ↓ to…` |
+| 39 | `⏵⏵ auto mode on` | | |
 | 36 | | `⏵⏵ auto mode on · esc to interr…` | `⏵⏵ accept edits on · 1 shell · …` |
-| 30 | `⏵⏵ auto mode on` | `⏵⏵ auto mode on · esc to …` | `⏵⏵ accept edits on · 1 she` |
-| 24 | `⏵⏵ auto mode on` | `⏵⏵ auto mode on · e…` | |
+| 30 | | `⏵⏵ auto mode on · esc to …` | `⏵⏵ accept edits on · 1 she` |
+| 24 | | `⏵⏵ auto mode on · e…` | |
 
-An empty cell was not captured. Captures: `auto-idle-w40`, `auto-idle-w39`,
-`auto-turn-w60`, `auto-turn-w59`, `auto-turn-w36`, `auto-turn-w30`,
-`auto-turn-w24`, `accept-bg-w50` to `accept-bg-w30`.
+Every filled cell is a capture (`auto-idle-w40`, `auto-idle-w39`,
+`auto-turn-w60` to `auto-turn-w24`, `accept-bg-w50` to `accept-bg-w30`);
+an empty cell was not captured.
 
 - The cycle hint goes first: `⏵⏵ auto mode on (shift+tab to cycle)` is 36
   cells and shows from 40 columns; during a turn ` · esc to interrupt…`
