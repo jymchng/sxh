@@ -314,7 +314,14 @@ var thinkingBudgets = map[string]int{
 //
 // Sampling parameters are incompatible with thinking and are dropped.
 func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, budgetMode bool) {
+	if req.Thinking == providers.ThinkingDisabled {
+		return // alwaysThinkingEnabled: false
+	}
 	if req.Effort == "" && !budgetMode {
+		if req.ThinkingAlways && req.Thinking != providers.ThinkingBudget {
+			body.Thinking = &thinkingParam{Type: "adaptive", Display: "summarized"}
+			body.Temperature = 0
+		}
 		return
 	}
 	if !budgetMode {
