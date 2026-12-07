@@ -15,7 +15,6 @@ func newStore(t *testing.T) (*Store, string) {
 	return NewManager(dir).Store("/repos/demo"), dir
 }
 
-
 func TestStoreLayoutAndScopes(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager(dir)
