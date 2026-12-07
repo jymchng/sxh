@@ -55,9 +55,9 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 			names = append(names, tl.Name)
 		}
 	}
-	// Claude Code's Read stands for sxh's reading tools; Bash is denied.
+	// Read is offered; Bash is denied.
 	joined := " " + strings.Join(names, " ") + " "
-	if !strings.Contains(joined, " read_file ") || strings.Contains(joined, "shell") || strings.Contains(joined, "Write") || strings.Contains(joined, "Edit") {
+	if !strings.Contains(joined, " Read ") || strings.Contains(joined, "shell") || strings.Contains(joined, "Write") || strings.Contains(joined, "Edit") {
 		t.Fatalf("offered built-in tools %v, want the Read tools only", names)
 	}
 	// none: no built-in tool; bad values are refused.
@@ -71,7 +71,9 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 			t.Fatalf("tools none still offers %s", tl.Name)
 		}
 	}
-	if !strings.HasPrefix(req.System, "You are a pirate.\n\nYou are sxh") {
+	// Without replace the base prompt (identity, static part) comes first
+	// and the session's text opens the session's part.
+	if !strings.HasPrefix(req.System, "You are sxh") || !strings.Contains(req.System, "\nYou are a pirate.\n") {
 		t.Fatalf("without replace the base instructions follow:\n%s", req.System)
 	}
 	for _, bad := range []map[string]any{{"system_prompt_replace": "yes"}, {"tools": "a\nb"}, {"betas": "a b;c"}, {"thinking_display": "full"}} {
@@ -126,7 +128,7 @@ func TestIgnorePersistedTrust(t *testing.T) {
 }
 
 // CONF-142: --plan-mode-instructions replaces the plan-mode workflow
-// (the read-only preamble and the exit_plan_mode footer stay);
+// (the read-only preamble and the ExitPlanMode footer stay);
 // --plan-mode-required keeps the session in plan mode until a plan is
 // approved.
 func TestPlanModeFlags(t *testing.T) {
@@ -146,12 +148,12 @@ func TestPlanModeFlags(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	reqs := d.Fake().Requests()
 	sys := reqs[len(reqs)-1].System
-	for _, want := range []string{"Plan mode is active.", "1. Write the test first.", "call exit_plan_mode"} {
+	for _, want := range []string{"Plan mode is active.", "1. Write the test first.", "call ExitPlanMode"} {
 		if !strings.Contains(sys, want) {
 			t.Fatalf("system prompt lacks %q:\n%s", want, sys)
 		}
 	}
-	if strings.Contains(sys, "Explore and read freely") {
+	if strings.Contains(sys, "### Phase 4") {
 		t.Fatalf("the default workflow is still there:\n%s", sys)
 	}
 	err = c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "default"}, nil)
@@ -188,12 +190,13 @@ func TestExcludeDynamicSections(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	reqs := d.Fake().Requests()
 	last := reqs[len(reqs)-1]
-	// The workspace root and the instruction files (per-user, per-folder
-	// sections) leave the system prompt for the first user message.
+	// The instruction files (per-user, per-folder sections) leave the
+	// system prompt for the first user message; the workspace root is
+	// never in it (the environment notice carries it).
 	if strings.Contains(last.System, "Workspace root:") || strings.Contains(last.System, "PROJECT-RULE-MARKER") {
 		t.Fatalf("system prompt keeps a dynamic section:\n%s", last.System)
 	}
-	if first := last.Messages[0].Text(); !strings.Contains(first, "Workspace root: ") || !strings.Contains(first, "PROJECT-RULE-MARKER") || !strings.Contains(first, "hello") {
+	if first := last.Messages[0].Text(); !strings.Contains(first, "PROJECT-RULE-MARKER") || !strings.Contains(first, "hello") {
 		t.Fatalf("first user message: %q", first)
 	}
 	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "maybe"}, nil); err == nil {

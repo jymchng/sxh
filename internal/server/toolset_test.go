@@ -34,12 +34,19 @@ func TestToolsListIsClaudeCodes(t *testing.T) {
 		"ReportFindings": "owner decision: not implemented",
 		"Workflow":       "owner decision: not implemented",
 	}
+	// Claude Code tools gated off in the captured default set (setting
+	// modelProposedGoals): sxh lists them
+	// (internal/tools/builtin/goal_tools.go).
+	gated := map[string]bool{"SetGoal": true, "GetGoal": true, "PauseGoal": true}
 	var got []string
 	type schema struct {
 		Properties map[string]json.RawMessage `json:"properties"`
 		Required   []string                   `json:"required"`
 	}
 	for _, tl := range res.Tools {
+		if gated[tl.Name] {
+			continue
+		}
 		got = append(got, tl.Name)
 		if !slices.Contains(ccdefs.Names(), tl.Name) {
 			t.Errorf("%s is not a Claude Code tool", tl.Name)

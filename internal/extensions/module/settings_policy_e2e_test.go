@@ -192,7 +192,7 @@ func TestSkillOverridesAndShell(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("requests = %d", len(reqs))
 	}
-	sys := reqs[0].System
+	sys := modelContext(reqs[0])
 	cut := strings.TrimSpace(strings.Join(strings.Fields(long), " "))[:29] + "…"
 	for _, want := range []string{"- plain: " + cut + "\n", "- quiet\n", "- hooky:tool: PLUGIN-DESC"} {
 		if !strings.Contains(sys, want) {
@@ -252,7 +252,7 @@ func TestSkillListingBudget(t *testing.T) {
 			t.Fatalf("turn = %+v", tr)
 		}
 		reqs := e.d.Fake().Requests()
-		sys := reqs[len(reqs)-1].System
+		sys := modelContext(reqs[len(reqs)-1])
 		return strings.Contains(sys, "- aa: AA ") && strings.Contains(sys, "\n- bb\n") && strings.Contains(sys, "- cc: CC short")
 	})
 }
