@@ -112,12 +112,15 @@ var (
 	DialogExpiry    = U(settings.KeyDialogExpiry)
 	CrossSession    = U(settings.KeyCrossSession)
 	RemoteReceipts  = U("remoteMessageReceipts")
-	SyntaxOff       = U(settings.KeySyntaxOff)
-	Timestamps      = U(settings.KeyTimestamps)
-	Model           = U(settings.KeyModel)
-	ModelSettings   = U(settings.KeyModelSettings)
-	StatusLine      = U(settings.KeyStatusLine)
-	SkipDangerous   = U(settings.KeySkipDangerous)
+	// AutoUpdatesChannel and MinimumVersion are followed by sxh update.
+	AutoUpdatesChannel = U("autoUpdatesChannel")
+	MinimumVersion     = U("minimumVersion")
+	SyntaxOff          = U(settings.KeySyntaxOff)
+	Timestamps         = U(settings.KeyTimestamps)
+	Model              = U(settings.KeyModel)
+	ModelSettings      = U(settings.KeyModelSettings)
+	StatusLine         = U(settings.KeyStatusLine)
+	SkipDangerous      = U(settings.KeySkipDangerous)
 	// AvailableModels is read only: the models /model offers.
 	AvailableModels = U(settings.KeyAvailable)
 	// DeniedModels, AvailableModelsMatch and EnforceAvailableModels are

@@ -119,7 +119,7 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 		"Ultracode keyword trigger=on", "Dynamic workflow size=medium (default)", "Verbose output=off", "Terminal progress bar=on",
 		"Show turn duration=on", "Time format=auto", "Default permission mode=Auto (default)", "Worktree base ref=fresh",
 		"Use auto mode during plan=on", "Respect .gitignore in file picker=on", "Skip the /copy picker=off", "Copy on select=on",
-		"Auto-scroll=on", "Open agents view by default=off", "← opens agents=on", "Theme=Dark mode", "Local notifications=Disabled",
+		"Auto-scroll=on", "Open agents view by default=off", "← opens agents=on", "Auto-update channel=latest", "Theme=Dark mode", "Local notifications=Disabled",
 		"Output style=default", "Language=Default (English)", "Editor mode=normal", "Question auto-continue timeout=never",
 		"Show last response in external editor=off", "Show PR status footer=on", "Model=gpt-6-luna",
 		"Auto-connect to IDE (external terminal)=off", "Dialog expiry=default", "Messages from your other sessions=default",
@@ -1044,5 +1044,65 @@ func TestSettingsCommandsAreListed(t *testing.T) {
 		if !have[name] {
 			t.Errorf("/%s is not available", name)
 		}
+	}
+}
+
+// CONF-139: /config never overwrites a settings file it cannot read: the
+// daemon refuses the write (Claude Code keeps the last valid settings
+// and reports the file under Settings Error); the file stays as it was
+// and the reason is shown.
+func TestConfigBrokenSettingsFileIsNotOverwritten(t *testing.T) {
+	const broken = "{\"verbose\": true,,}"
+	f := cfgFixture(t, map[string]string{"settings.json": broken}, withRecords(nil), recFeatures...)
+	f.command("/config verbose=false")
+	body, err := os.ReadFile(f.prefs.UserFile())
+	if err != nil || string(body) != broken {
+		t.Fatalf("the broken file changed: %q %v", body, err)
+	}
+	if got := f.toastText(); !strings.Contains(got, "not saved") || !strings.Contains(got, "syntax errors") {
+		t.Fatalf("toast %q", got)
+	}
+	// The panel refuses the same way.
+	f.command("/config")
+	f.key("down")
+	f.key("space")
+	if body, _ := os.ReadFile(f.prefs.UserFile()); string(body) != broken {
+		t.Fatalf("the panel overwrote the broken file: %q", body)
+	}
+}
+
+// CONF-139: the Auto-update channel row as Claude Code's: latest asks
+// "Switch to stable channel" (take stable even if older, or stay on this
+// version until stable catches up: minimumVersion); on stable, Enter
+// goes back to latest and removes both keys. sxh update follows them.
+func TestConfigAutoUpdateChannel(t *testing.T) {
+	f := plainCfg(t)
+	f.m.o.Version = "0.1.40"
+	f.command("/config")
+	f.typeText("auto-update")
+	f.key("down")
+	f.mustContain("❯ Auto-update channel", "latest ›")
+	f.key("enter")
+	f.mustContain("Switch to stable channel", "The stable channel may be older than the version you're running (0.1.40).",
+		"Use the stable version, even if older", "Stay on 0.1.40 until stable catches up")
+	f.key("down")
+	f.key("enter")
+	got := settingsJSON(t, f)
+	if got["autoUpdatesChannel"] != "stable" || got["minimumVersion"] != "0.1.40" {
+		t.Fatalf("stay: %v", got)
+	}
+	f.mustContain("❯ Auto-update channel", "stable")
+	f.key("enter")
+	got = settingsJSON(t, f)
+	if _, set := got["autoUpdatesChannel"]; set {
+		t.Fatalf("latest kept the key: %v", got)
+	}
+	if _, set := got["minimumVersion"]; set {
+		t.Fatalf("latest kept minimumVersion: %v", got)
+	}
+	f.key("enter")
+	f.key("enter") // Use the stable version, even if older
+	if got = settingsJSON(t, f); got["autoUpdatesChannel"] != "stable" || got["minimumVersion"] != nil {
+		t.Fatalf("downgrade: %v", got)
 	}
 }
