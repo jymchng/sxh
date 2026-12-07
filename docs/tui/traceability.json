@@ -3799,6 +3799,16 @@
     "status": "done",
     "tests": "internal/tui/transcript: TestAutoScrollOffKeepsTheView"
   },
+  "CONF-165": {
+    "impl": "internal/tui/app/filesuggest.go; mentions.go (fetchFiles); cmd_statusline.go (hookCommandSetting)",
+    "status": "done",
+    "tests": "internal/tui/app: TestFileSuggestionCommand, TestStatuslineUnderTheHookPolicy"
+  },
+  "CONF-166": {
+    "impl": "internal/workspace/files.go (IncludeIgnored); internal/server/routes_workspace.go; internal/tui/app/mentions.go; docs/protocol/workspace.md",
+    "status": "done",
+    "tests": "internal/workspace: TestListFilesIncludeIgnored; internal/server: TestWorkspaceCapabilitiesAdvertised; internal/tui/app: TestRespectGitignoreReachesWorkspaceFiles"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

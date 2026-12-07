@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 75 | 15 | 0 | 0 | 0 | 90 |
 | P1 | 341 | 32 | 2 | 5 | 1 | 381 |
-| P2 | 113 | 25 | 7 | 9 | 3 | 157 |
+| P2 | 115 | 25 | 7 | 9 | 3 | 159 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 553 | 77 | 26 | 28 | 25 | 709 |
+| all | 555 | 77 | 26 | 28 | 25 | 711 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -816,6 +816,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-162 | P2 | client | `respondToBashCommands` false: an input-box `!` command adds its output to the context and no turn answers it… | done | internal/tui/app/shell.go (runShell) | internal/tui/app: TestShellRespondFollowsRespondToBashCommands |  |
 | CONF-163 | applicable | P2 | Spinner verbs and tips as Claude Code: `spinnerVerbs` {mode: append | done | internal/tui/anim/anim.go (VerbSet, SpinnerVerb); internal/tui/app/tips.go; internal/tui/app/cmd_config.go pref hook | internal/tui/anim: TestSpinnerVerbSet; internal/tui/app: TestSpinnerTips, TestTipChoiceAndSources, TestGoldenScreens |  |
 | CONF-164 | P2 | client | `autoScrollEnabled` false: new content does not scroll the view (Claude Code's followGrowth off); the view st… | done | internal/tui/transcript/model.go (SetAutoScroll, Sync); internal/tui/app/cmd_config.go pref hook; keys.go submit | internal/tui/transcript: TestAutoScrollOffKeepsTheView |  |
+| CONF-165 | P2 | client | `fileSuggestion` {type: "command", command}: the command replaces the built-in file index of "@" completion (… | done | internal/tui/app/filesuggest.go; mentions.go (fetchFiles); cmd_statusline.go (hookCommandSetting) | internal/tui/app: TestFileSuggestionCommand, TestStatuslineUnderTheHookPolicy |  |
+| CONF-166 | P2 | client | `respectGitignore` false: "@" completion lists the files .gitignore excludes too (workspace.files respect_git… | done | internal/workspace/files.go (IncludeIgnored); internal/server/routes_workspace.go; internal/tui/app/mentions.go; docs/protocol/workspace.md | internal/workspace: TestListFilesIncludeIgnored; internal/server: TestWorkspaceCapabilitiesAdvertised; internal/tui/app: TestRespectGitignoreReachesWorkspaceFiles |  |
 
 ## STANCE
 

@@ -62,6 +62,9 @@ type ListOptions struct {
 	MaxFiles int
 	// Budget bounds a non-git walk in time (default 2s).
 	Budget time.Duration
+	// IncludeIgnored lists the files .gitignore excludes too
+	// (respectGitignore false).
+	IncludeIgnored bool
 }
 
 // ListResult is one page of a listing.
@@ -117,7 +120,7 @@ func (w *Workspace) ListFiles(ctx context.Context, opts ListOptions) (ListResult
 	var all []FileEntry
 	truncated := false
 	for i, root := range w.Roots() {
-		paths, cut, err := listRoot(ctx, root, maxFiles, budget)
+		paths, cut, err := listRoot(ctx, root, maxFiles, budget, opts.IncludeIgnored)
 		if err != nil {
 			return ListResult{}, err
 		}
@@ -194,19 +197,24 @@ func parentDir(rel string) string {
 // relative to root. Inside a git work tree it asks git (tracked plus
 // untracked-but-not-ignored files, minus files deleted from the work
 // tree); elsewhere, or when git cannot be used, it walks the directory.
-func listRoot(ctx context.Context, root string, maxFiles int, budget time.Duration) ([]string, bool, error) {
-	if paths, cut, ok := gitListFiles(ctx, root); ok {
+func listRoot(ctx context.Context, root string, maxFiles int, budget time.Duration, ignored bool) ([]string, bool, error) {
+	if paths, cut, ok := gitListFiles(ctx, root, ignored); ok {
 		return paths, cut, nil
 	}
 	return walkFiles(ctx, root, maxFiles, budget)
 }
 
-func gitListFiles(ctx context.Context, root string) (paths []string, truncated, ok bool) {
+func gitListFiles(ctx context.Context, root string, ignored bool) (paths []string, truncated, ok bool) {
 	g := NewGit(root)
 	if !g.IsRepo(ctx) {
 		return nil, false, false
 	}
-	out, _, err := g.runRaw(ctx, 64<<20, "ls-files", "-co", "--exclude-standard", "--deduplicate", "-z")
+	args := []string{"ls-files", "-co", "--exclude-standard", "--deduplicate", "-z"}
+	if ignored {
+		// respectGitignore false: untracked files .gitignore excludes too.
+		args = []string{"ls-files", "-co", "--deduplicate", "-z"}
+	}
+	out, _, err := g.runRaw(ctx, 64<<20, args...)
 	if err != nil {
 		return nil, false, false
 	}

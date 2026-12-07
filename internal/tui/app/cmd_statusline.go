@@ -129,7 +129,11 @@ func (m *Model) statuslineReload() tea.Cmd {
 // settings turns every status line off; disableAllHooks from another
 // file, or allowManagedHooksOnly in the managed settings, leaves only a
 // statusLine of the managed settings.
-func (m *Model) statuslineSetting() json.RawMessage {
+func (m *Model) statuslineSetting() json.RawMessage { return m.hookCommandSetting(prefs.StatusLine) }
+
+// hookCommandSetting is a command setting (statusLine,
+// subagentStatusLine, fileSuggestion) under that hook policy.
+func (m *Model) hookCommandSetting(p prefs.Pref) json.RawMessage {
 	if b, ok := m.prefs.In(prefs.DisableAllHooks, "managed"); ok && string(b) == "true" {
 		return nil
 	}
@@ -138,10 +142,10 @@ func (m *Model) statuslineSetting() json.RawMessage {
 		managedOnly = true
 	}
 	if managedOnly {
-		raw, _ := m.prefs.In(prefs.StatusLine, "managed")
+		raw, _ := m.prefs.In(p, "managed")
 		return raw
 	}
-	raw, _ := m.prefs.Raw(prefs.StatusLine)
+	raw, _ := m.prefs.Raw(p)
 	return raw
 }
 

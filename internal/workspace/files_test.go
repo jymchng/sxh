@@ -394,3 +394,28 @@ func TestExtraRoots(t *testing.T) {
 		t.Error("Within")
 	}
 }
+
+// CONF-166: IncludeIgnored (respectGitignore false) lists the files
+// .gitignore excludes too; .git itself stays out.
+func TestListFilesIncludeIgnored(t *testing.T) {
+	root := gitRepo(t)
+	write(t, root, ".gitignore", "ignored.log\n")
+	write(t, root, "ignored.log", "x")
+	ws, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := ws.ListFiles(context.Background(), ListOptions{IncludeIgnored: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := paths(res.Files)
+	if !has(got, "ignored.log") || !has(got, "a.txt") {
+		t.Fatalf("listing %v", got)
+	}
+	for _, p := range got {
+		if strings.HasPrefix(p, ".git/") {
+			t.Fatalf(".git content listed: %s", p)
+		}
+	}
+}
