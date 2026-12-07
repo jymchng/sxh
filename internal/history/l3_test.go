@@ -1052,3 +1052,46 @@ func TestL3SessionAutoCompactRatio(t *testing.T) {
 		t.Fatalf("compacted events = %d, %v (30k of 50k is above the session's 50%% threshold)", len(evs), err)
 	}
 }
+
+// CONF-167/168: side_query purposes run the daemon's own prompts:
+// prompt_suggestion cleans and filters the prediction, away_summary
+// sends the recap prompt.
+func TestL3SideQueryPurposes(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"main answer"}},
+		fake.TextStep{Chunks: []string{"<suggestion>run the tests</suggestion>"}},
+		fake.TextStep{Chunks: []string{"Let me run the tests."}},
+		fake.TextStep{Chunks: []string{"You were fixing the parser; next, run the tests."}},
+	)
+	e.run(t, "main question")
+	var res struct {
+		Answer string `json:"answer"`
+	}
+	ask := func(purpose string) string {
+		t.Helper()
+		if err := e.c.Do(ctx(t), "session.side_query", map[string]any{"session_id": e.sid, "purpose": purpose}, &res); err != nil {
+			t.Fatal(err)
+		}
+		return res.Answer
+	}
+	if got := ask("prompt_suggestion"); got != "run the tests" {
+		t.Fatalf("suggestion = %q", got)
+	}
+	if req := lastRequest(t, f); !strings.Contains(requestText(req), "[SUGGESTION MODE") || strings.Contains(req.System, "side question") {
+		t.Fatalf("suggestion request = %s", requestText(req))
+	}
+	if got := ask("prompt_suggestion"); got != "" {
+		t.Fatalf("Claude-voice suggestion kept: %q", got)
+	}
+	if got := ask("away_summary"); !strings.HasPrefix(got, "You were fixing") {
+		t.Fatalf("recap = %q", got)
+	}
+	if !strings.Contains(requestText(lastRequest(t, f)), "The user stepped away and is coming back") {
+		t.Fatal("recap prompt not sent")
+	}
+	if err := e.c.Do(ctx(t), "session.side_query", map[string]any{"session_id": e.sid, "purpose": "nope"}, &res); err == nil {
+		t.Fatal("unknown purpose accepted")
+	}
+}

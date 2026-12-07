@@ -125,6 +125,7 @@ type snapshot struct {
 // Model is the composer state. It is owned by the bubbletea Update loop.
 type Model struct {
 	opts    Options
+	noEmoji bool // emojiCompletionEnabled false
 	buf     []rune
 	cur     int
 	shell   bool // "!" shell mode
@@ -236,6 +237,10 @@ func (m *Model) SetShellCheck(fn func() string) { m.opts.ShellUnavailable = fn }
 
 // SetPlaceholder sets the dim text shown when the draft is empty.
 func (m *Model) SetPlaceholder(s string) { m.placeholder = s }
+
+// SetEmojiCompletion is emojiCompletionEnabled (default on): off, ":name"
+// neither opens the shortcode menu nor turns into an emoji.
+func (m *Model) SetEmojiCompletion(on bool) { m.noEmoji = !on }
 
 // Placeholder returns the placeholder text.
 func (m *Model) Placeholder() string { return m.placeholder }
@@ -654,7 +659,7 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 			r.Handled = true
 			return r
 		}
-		if msg.Text == ":" && m.emojiClose() {
+		if msg.Text == ":" && !m.noEmoji && m.emojiClose() {
 			return Result{Handled: true}
 		}
 		m.InsertText(msg.Text)

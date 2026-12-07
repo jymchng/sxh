@@ -37,6 +37,10 @@ type SideQueryOptions struct {
 	Question  string
 	QueryID   string
 	ClientID  string
+	// Purpose is a side_query_purpose: "" or side_question (/btw),
+	// prompt_suggestion or away_summary (the daemon's own prompts; no
+	// question).
+	Purpose string
 }
 
 // SideQueryResult is the answer to a side question.
@@ -60,7 +64,11 @@ type SideQueryUsage struct {
 // it through ctx or CancelSideQuery.
 func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQueryResult, error) {
 	q := strings.TrimSpace(opts.Question)
-	if q == "" {
+	if !ValidPurpose(opts.Purpose) {
+		return nil, fmt.Errorf("%w: unknown purpose %q", errInvalid, opts.Purpose)
+	}
+	helper := opts.Purpose == PurposePromptSuggestion || opts.Purpose == PurposeAwaySummary
+	if q == "" && !helper {
 		return nil, fmt.Errorf("%w: question is required", errInvalid)
 	}
 	if opts.QueryID == "" {
@@ -87,6 +95,13 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 
 	msgs := closedToolRounds(p.Messages)
 	question := providers.TextBlock{Text: sideQueryPrefix + q}
+	system := p.System + sideQuerySystem
+	switch opts.Purpose {
+	case PurposePromptSuggestion:
+		question, system = providers.TextBlock{Text: promptSuggestionPrompt}, p.System
+	case PurposeAwaySummary:
+		question, system = providers.TextBlock{Text: awaySummaryPrompt}, p.System
+	}
 	if n := len(msgs); n > 0 && msgs[n-1].Role == providers.RoleUser {
 		last := msgs[n-1]
 		last.Blocks = append(append([]providers.ContentBlock(nil), last.Blocks...), question)
@@ -95,7 +110,7 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{question}})
 	}
 	req := providers.Request{
-		Model: p.Model, System: p.System + sideQuerySystem, Messages: msgs, Tools: p.Tools, Effort: p.Effort,
+		Model: p.Model, System: system, Messages: msgs, Tools: p.Tools, Effort: p.Effort,
 	}
 	ev := m.svc.Events()
 	answer, usage, err := Complete(qctx, p.Provider, req, func(d string) {
@@ -109,7 +124,14 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		}
 		return nil, err
 	}
-	out := &SideQueryResult{QueryID: opts.QueryID, Answer: strings.TrimSpace(answer), Provider: p.ProviderName, Model: p.Model}
+	text := strings.TrimSpace(answer)
+	switch opts.Purpose {
+	case PurposePromptSuggestion:
+		text = cleanSuggestion(text)
+	case PurposeAwaySummary:
+		text = capRecap(text)
+	}
+	out := &SideQueryResult{QueryID: opts.QueryID, Answer: text, Provider: p.ProviderName, Model: p.Model}
 	if usage != nil {
 		out.Usage = &SideQueryUsage{
 			InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
