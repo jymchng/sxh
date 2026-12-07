@@ -583,6 +583,11 @@ points remain, each for the reason given:
   provider-specific dedicated classifier model belong to Claude Code's
   own API; sxh's classifier works with any configured provider and takes
   a dedicated model from `auto_mode.model`.
+- **`Auto mode can't check actions in this session`** (PERM-10, recorded
+  as not applicable): the dialog reports that the provider's server-side
+  safety check does not reach the session. sxh has no server-side check:
+  its classifier is a request the daemon makes, and when that request has
+  no answer the call is blocked as in §2.3.
 - **Sandbox wording of the outside-read explainer**: Claude Code has
   variants for a sandbox that enforces the read block; sxh uses the text
   of the capture (the sandbox does not enforce it).
