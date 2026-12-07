@@ -211,6 +211,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
+	s.OnEvent(event.ProcessStarted, m.onChildShells)
+	s.OnEvent(event.ProcessExited, m.onChildShells)
 	s.OnEvent(event.SessionArchived, m.onArchived)
 	s.OnEvent(event.SessionTerminated, m.onTerminated)
 
@@ -1353,13 +1355,21 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			m.touchProgress(env.SessionID) // a child's progress is the waiting parent's
 			continue
 		}
+		if env.Type == event.SubagentShells {
+			continue // a count, not progress
+		}
 		var p map[string]any
 		_ = json.Unmarshal(env.Payload, &p)
 		str := func(k string) string { v, _ := p[k].(string); return v }
 		var text, tool, phase string
+		var shell *shellCall
 		switch env.Type {
 		case event.AgentProgress:
 			phase, tool = str("phase"), str("tool")
+			if c := str("command"); c != "" && phase == "tool_call" {
+				bg, _ := p["background"].(bool)
+				shell = &shellCall{command: c, callID: str("call_id"), background: bg}
+			}
 			switch phase {
 			case "awaiting_approval":
 				text = "waiting for approval: " + tool
@@ -1383,16 +1393,25 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			m.touchProgress(env.SessionID)
 			continue
 		}
-		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase)
+		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase, shell)
 	}
 }
 
-func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase string) {
+// shellCall is a running execute_shell call of a session (its command,
+// the call, whether it runs in the background), forwarded to a parent
+// with subagent.progress.
+type shellCall struct {
+	command, callID string
+	background      bool
+}
+
+func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase string, shell *shellCall) {
 	now := time.Now()
 	m.mu.Lock()
 	a := m.activity[sessionID]
 	a.text, a.tool, a.phase, a.at = text, tool, phase, now
-	emit := a.sent != text || now.Sub(a.emitted) >= 250*time.Millisecond
+	// A shell call always goes out: the parent lists its command.
+	emit := a.sent != text || shell != nil || now.Sub(a.emitted) >= 250*time.Millisecond
 	if emit {
 		a.sent, a.emitted = text, now
 	}
@@ -1415,6 +1434,12 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 	}
 	if tokens > 0 {
 		payload["tokens"] = tokens
+	}
+	if shell != nil {
+		payload["command"], payload["call_id"] = shell.command, shell.callID
+		if shell.background {
+			payload["background"] = true
+		}
 	}
 	m.s.events.Ephemeral(m.ctx, parent, event.SubagentProgress, payload)
 }

@@ -292,8 +292,24 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 	link, ctx := m.o.Link, m.ctx
 	label := r.Label
 	own, scope := m.agentScope(r.Kind == dialogs.TaskAgent)
+	if r.Session != "" {
+		// A subagent's shell: as controller on the child (agents.md
+		// §3.3). Its foreground command is moved to the background
+		// first (tool.background), then stopped.
+		scope = r.Session
+	}
+	call, child := r.Call, r.Session
 	return async(func() func(*Model) tea.Cmd {
 		err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
+			if call != "" {
+				var p struct {
+					ID string `json:"id"`
+				}
+				if err := callInto(link, ctx, "tool.background", map[string]any{"session_id": child, "call_id": call}, &p); err != nil {
+					return err
+				}
+				params["process_id"] = p.ID
+			}
 			return callInto(link, ctx, method, params, nil)
 		})
 		return func(m *Model) tea.Cmd {

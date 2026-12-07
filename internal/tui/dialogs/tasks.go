@@ -45,7 +45,14 @@ var taskConfirmTitles = map[string]string{
 
 // TaskStopIntent stops a process (process.stop), a monitor
 // (monitor.stop) or a subagent (agent.cancel).
-type TaskStopIntent struct{ Kind, ID, Label string }
+type TaskStopIntent struct {
+	Kind, ID, Label string
+	// Session is the child session that runs a subagent's shell ("" =
+	// the viewed session); Call is the execute_shell call of a
+	// subagent's foreground command (promoted with tool.background, then
+	// stopped).
+	Session, Call string
+}
 
 // TaskLogsIntent reads a process log page (process.logs): TailLines > 0
 // reads the last lines, else MaxBytes from Offset.
@@ -106,6 +113,10 @@ type taskRow struct {
 	pending bool   // a hollow marker: a schedule waiting, a goal not working
 	header  string // group header row
 	earlier bool   // the "Earlier in this session" toggle
+	// child is the subagent that runs a shell row (Claude Code lists a
+	// subagent's shells under Shells, `running · general-purpose
+	// subagent`); call is its foreground execute_shell call.
+	child, call string
 }
 
 type logBuf struct {
@@ -215,6 +226,21 @@ func (d *Tasks) rows(env Env) []taskRow {
 			shells = append(shells, r)
 		} else {
 			earlier = append(earlier, r)
+		}
+	}
+	// A subagent's shells: its background shells and the command it
+	// runs in the foreground.
+	for _, c := range a.All() {
+		if !c.Live() {
+			continue
+		}
+		status := "running · " + c.TypeName() + " subagent"
+		for _, p := range c.ShellProcs {
+			shells = append(shells, taskRow{kind: TaskShell, id: p.ID, label: orBlank(p.Name, p.Command), status: status, live: true, child: c.ChildID})
+		}
+		if c.ForegroundShell() && c.ShellCall != "" {
+			shells = append(shells, taskRow{kind: TaskShell, id: "fg:" + c.ChildID + ":" + c.ShellCall, label: orBlank(c.ShellCommand, "shell"),
+				status: status, live: true, child: c.ChildID, call: c.ShellCall})
 		}
 	}
 	for _, m := range b.Monitors() {
@@ -436,7 +462,7 @@ func (d *Tasks) current(env Env) (taskRow, bool) {
 
 func (d *Tasks) open(env Env, r *taskRow) tea.Cmd {
 	d.detail, d.scroll = r, 0
-	if r.kind == TaskShell || r.kind == TaskMonitor {
+	if (r.kind == TaskShell || r.kind == TaskMonitor) && r.call == "" {
 		pid := r.id
 		if r.kind == TaskMonitor {
 			if m := env.Session.Background().Monitor(r.id); m != nil {
@@ -472,7 +498,11 @@ func (d *Tasks) stop(env Env, r taskRow) tea.Cmd {
 		return nil
 	}
 	d.stopAsked[r.id] = env.Now
-	return emitMsg(TaskStopIntent{Kind: r.kind, ID: r.id, Label: r.label})
+	id := r.id
+	if r.call != "" {
+		id = ""
+	}
+	return emitMsg(TaskStopIntent{Kind: r.kind, ID: id, Label: r.label, Session: r.child, Call: r.call})
 }
 
 // HandleAction implements Dialog.
@@ -621,6 +651,9 @@ func (d *Tasks) detailProcess(env Env) string {
 			return m.ProcessID
 		}
 		return ""
+	}
+	if d.detail.call != "" {
+		return "" // a subagent's foreground command has no process log
 	}
 	return d.detail.id
 }
@@ -771,7 +804,23 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		var cmd, status string
 		var started time.Time
 		var ended *time.Time
-		if r.kind == TaskShell {
+		if r.kind == TaskShell && r.child != "" {
+			// A subagent's shell, as listed (the parent mirrors no
+			// process record for it).
+			c := s.Agents().Get(r.child)
+			if c == nil {
+				break
+			}
+			cmd, status = c.ShellCommand, "running · "+c.TypeName()+" subagent"
+			for _, p := range c.ShellProcs {
+				if p.ID == r.id {
+					cmd, started = p.Command, p.StartedAt
+				}
+			}
+			if !c.Live() {
+				status, hint = "done", "← to go back · Enter/Space to close · Esc to close"
+			}
+		} else if r.kind == TaskShell {
 			p := s.Background().Process(r.id)
 			if p == nil {
 				break

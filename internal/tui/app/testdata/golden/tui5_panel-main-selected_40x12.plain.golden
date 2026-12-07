@@ -1,12 +1,12 @@
-❯ count the lines in long.txt and report
-  the first and last line
 
-● 400 lines. First: line number 1. Last:
-  line number 400.
+  Explore(List project functions)
+  ⎿  Searching calc.py for def
+     9s · ↓ 1.8k tokens
 
-✻ Foraged
+✽ Tailing… (9s)
 
-───────── Inspect long file boundaries ─
-❯ Message @Explore…
+────────────────────────── History 1/1 ─
+❯ Use two Explore agents to inspect
+  long.txt and list functions
 ────────────────────────────────────────
-  ? for shortcuts · ← 2 agents
+

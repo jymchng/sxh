@@ -1,0 +1,30 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.337[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mgpt-6-luna · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/ccp/proj[39m
+
+[38;5;220m⚠[39m [38;5;220mModel "gpt-6-luna" isn't recognized[38;5;246m · context assumed to be 1m tokens · update Claude Code, or see ]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the docs[39m]8;;\
+
+[38;5;246m[48;5;237m❯ [38;5;231mLaunch two background subagents with the Agent tool (run_in_background true) in one message: (1) subagent_type [39m
+  [38;5;231mgeneral-purpose, description 'Alpha slow script', task: run the Bash command './slow.sh 150 alpha' in the foreground [39m
+  [38;5;231m(timeout 300000) and report its output; (2) subagent_type Explore, description 'Beta slow script', task: run the Bash[39m
+  [38;5;231mcommand './slow.sh 100 beta' in the foreground (timeout 300000) and report its output. Then say launched and end [39m
+  [38;5;231myour turn.[39m
+
+[38;5;114m[49m●[39m [1mAgent[0m(Alpha slow script)
+[38;5;246m  ⎿  [39mBackgrounded agent[38;5;246m (↓ to manage · ctrl+o to expand)[39m
+
+[38;5;114m●[39m [1mExplore[0m(Beta slow script)
+[38;5;246m  ⎿  [39mBackgrounded agent[38;5;246m (↓ to manage · ctrl+o to expand)[39m
+
+
+[38;5;174m✻[39m [38;5;216mContemplating…[38;5;174m [38;5;246m(20s · ↓[39m [38;5;246m120 tokens)[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle) · esc to interrupt · ↓ to manage[39m
+
+  [1m● main[0m
+  [38;5;246m◯ general-purpose[39m  [38;5;246mAlpha slow script[39m                                                            [38;5;246m10s · ↓ 12.2k tokens[39m
+  [38;5;246m◯ Explore[39m          [38;5;246mBeta slow script[39m                                                                               [38;5;246m1s[39m

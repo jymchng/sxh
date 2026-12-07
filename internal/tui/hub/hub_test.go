@@ -420,13 +420,17 @@ func TestRowsHeldNoticesExpand(t *testing.T) {
 
 func TestPillsAndPanel(t *testing.T) {
 	f := newFx(t)
-	if p := Pills(f.s, len(PanelRows(f.s, ""))); len(p) != 0 {
+	pill := func() string {
+		b := f.s.Background()
+		return PillText(b.RunningShells(), b.ActiveMonitors(), 0)
+	}
+	if p := Pills(pill(), len(PanelRows(f.s, ""))); len(p) != 0 {
 		t.Fatalf("pills with nothing running: %v", p)
 	}
 	f.ev("process.started", map[string]any{"process_id": "p1", "command": "make"}, nil, nil)
 	f.ev("monitor.started", map[string]any{"monitor_id": "m1", "process_id": "p2", "description": "watch"}, nil, nil)
 	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Look around", "subagent_type": "Explore", "background": true}, nil, nil)
-	if p := Pills(f.s, len(PanelRows(f.s, ""))); len(p) != 2 {
+	if p := Pills(pill(), len(PanelRows(f.s, ""))); len(p) != 2 {
 		t.Fatal("no pills with work running")
 	}
 	rows := PanelRows(f.s, "")
@@ -556,8 +560,8 @@ func TestPanelWaitingOnShell(t *testing.T) {
 }
 
 // AGENT-06: a child waiting for approval shows `▲ approval: <tool> ·
-// waiting 40s`; a failed child stays 30 s and a successful one 5 s after
-// the server's end time.
+// waiting 40s`; a failed child stays 30 s after the server's end time
+// and a successful one leaves at once.
 func TestPanelApprovalAndLinger(t *testing.T) {
 	f := newFx(t)
 	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Build", "subagent_type": "Explore", "background": true}, nil, nil)
@@ -576,10 +580,12 @@ func TestPanelApprovalAndLinger(t *testing.T) {
 		e.Now = t0.Add(d)
 		return plain(PanelView(e, f.s, 100, 6, "", "main", -1))
 	}
-	if out := at(3 * time.Second); !strings.Contains(out, "✘ failed") || !strings.Contains(out, "✔ done") {
+	// Claude Code 2.1.337: the completed child leaves at once, the
+	// failed one stays 30 s as `failed · <elapsed>`.
+	if out := at(3 * time.Second); !strings.Contains(out, "Build") || !strings.Contains(out, "failed · ") || strings.Contains(out, "Lint") {
 		t.Fatalf("at 3s:\n%s", out)
 	}
-	if out := at(10 * time.Second); !strings.Contains(out, "✘ failed") || strings.Contains(out, "done") {
+	if out := at(10 * time.Second); !strings.Contains(out, "failed · ") {
 		t.Fatalf("at 10s:\n%s", out)
 	}
 	if out := at(31 * time.Second); strings.Contains(out, "failed") {

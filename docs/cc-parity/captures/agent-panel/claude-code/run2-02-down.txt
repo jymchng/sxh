@@ -1,0 +1,30 @@
+
+❯ Launch two background subagents with the Agent tool (run_in_background true) in one message: (1) subagent_type
+  general-purpose, description 'Alpha slow script', task: run the Bash command './slow.sh 150 alpha' in the foreground
+  (timeout 300000) and report its output; (2) subagent_type Explore, description 'Beta slow script', task: run the Bash
+  command './slow.sh 100 beta' in the foreground (timeout 300000) and report its output. Then say launched and end
+  your turn.
+
+● Agent(Alpha slow script)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Explore(Beta slow script)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Launched both background subagents.
+
+✻ Waiting for 2 background agents to finish
+
+› Message from @Explore (ctrl+o to expand)
+
+· Razzle-dazzling…
+  ⎿  Tip: Use /memory to view and manage Claude memory
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to view · x to stop · ctrl+x ctrl+k to stop all agents
+
+  ● main
+❯ ◯ general-purpose  Alpha slow script                                                            25s · ↓ 12.2k tokens
+  ◯ Explore          Beta slow script                                                              16s · ↓ 5.5k tokens

@@ -1,0 +1,30 @@
+  with the Agent tool (run_in_background true, subagent_type general-purpose) in one message: description 'One: wait
+  45' task: run Bash './slow.sh 45 one' in the foreground (timeout 300000) and report the output; description 'Two:
+  wait 150 and a much longer description to test truncation of the row' task: run Bash './slow.sh 150 two' in the
+  foreground (timeout 300000) and report the output; description 'Three: wait 200' task: run Bash './slow.sh 200 three'
+  in the foreground (timeout 300000) and report the output. Then say launched and end your turn.
+
+  Thought for 16s, read 1 file, ran 1 shell command
+
+● Agent(One: wait 45)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Agent(Two: wait 150 and a much longer description to test truncation of the row)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Agent(Three: wait 200)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Launched the shell command and all three background subagents.
+
+✻ Waiting for 3 background agents to finish
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 4 background tasks · enter to view tasks
+
+  ● main
+  ◯ general-purpose  One: wait 45                                                                 42s · ↓ 12.2k tokens
+  ◯ general-purpose  Two: wait 150 and a much longer description to test truncation of the row    32s · ↓ 12.2k tokens
+  ◯ general-purpose  Three: wait 200                                                              23s · ↓ 12.2k tokens
