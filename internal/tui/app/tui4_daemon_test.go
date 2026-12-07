@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tui/anim"
@@ -252,6 +253,24 @@ func TestDaemonMemoryDisabled(t *testing.T) {
 	}
 }
 
+// lastUserTexts is the text blocks of the last user message of a
+// provider request.
+func lastUserTexts(req providers.Request) []string {
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if req.Messages[i].Role != providers.RoleUser {
+			continue
+		}
+		var out []string
+		for _, b := range req.Messages[i].Blocks {
+			if tb, ok := b.(providers.TextBlock); ok {
+				out = append(out, tb.Text)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
 func TestDaemonInitProducesATurn(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	f.need(daemonlink.GateInitPrompt)
@@ -274,15 +293,24 @@ func TestDaemonInitProducesATurn(t *testing.T) {
 	if len(reqs) == 0 {
 		t.Fatal("the provider saw no request")
 	}
-	// The turn's input is the daemon's own prompt text.
+	// A command turn (CMD-57): the turn's input is the line typed, the
+	// daemon's prompt goes to the model after the command tags.
 	found := false
 	for _, turn := range f.m.s.Turns() {
-		if turn.Input == want.Prompt {
+		if turn.Input == "/init" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("no turn with the /init prompt as its input; turns %d", len(f.m.s.Turns()))
+		t.Fatalf("no turn with /init as its input; turns %d", len(f.m.s.Turns()))
+	}
+	blocks := lastUserTexts(reqs[len(reqs)-1])
+	if len(blocks) < 2 || blocks[len(blocks)-1] != want.Prompt ||
+		blocks[len(blocks)-2] != "<command-message>init</command-message>\n<command-name>/init</command-name>\n" {
+		t.Fatalf("the model got %q", blocks)
+	}
+	if scr := f.screen(); !strings.Contains(scr, "❯ /init") || strings.Contains(scr, strings.SplitN(strings.TrimSpace(want.Prompt), "\n", 2)[0]) {
+		t.Fatalf("the transcript shows the prompt, not the command:\n%s", scr)
 	}
 }
 

@@ -194,6 +194,7 @@ block as a text block of the same user message.
 | S9 | Typed while a turn runs | Queued as its line with the `Queued` hint, expanded and run after the turn, alone (L) | Rendered at once (shell expansions ran against the unfinished turn) and queued in the daemon as the whole prompt | Queued in the TUI as `❯ /my-skill args`, rendered and submitted when the turn has ended; a queued command turn in the daemon is never delivered mid-turn and nothing joins it |
 | S10 | `context: fork` skill | `❯ /forky zed`, `⎿ Running in the background as @forky`; the subagent is named after the skill (L) | A toast; the subagent was named `skill forky` | The same two rows as a local command record; the subagent is named after the skill and described by the line |
 | S11 | UserPromptSubmit hook | The raw line (H) | The whole prompt | The raw line (`Turn.input`) |
+| S12 | `/init` | `❯ /init`; the prompt is the hidden companion (B: a prompt command like a skill) | The daemon's prompt as the user message | A command turn: `❯ /init`, the prompt hidden |
 
 ## 3. How sxh does it
 
@@ -222,9 +223,10 @@ Tests (S): `go test ./internal/extensions/module -run 'TestCommandTurn'`
 history; validation; the capability), `-run TestSkillFork` (subagent
 name), `go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'`
 (arguments), `go test ./internal/tui/app -run
-'TestSkillInvocation|TestSkillMenuEnterAndTab|TestForkedSkillRecord|TestGoldenSkillInvocation'`
+'TestSkillInvocation|TestSkillMenuEnterAndTab|TestForkedSkillRecord|TestInitIsACommandTurn|TestDaemonInitProducesATurn|TestGoldenSkillInvocation'`
 (submit options, transcript, Ctrl+O, queue, older daemon, golden screens
-`skill-invocation_*`).
+`skill-invocation_*`). Live, against the gateway in tmux:
+`scripts/e2e-skill-invocation.sh`.
 
 ## 4. Remaining differences
 
@@ -245,8 +247,9 @@ name), `go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'`
 - **Fork record**: Claude Code also sends the model a
   `<forked-skill-launch>` JSON line with the agent id; sxh records the
   `Running in the background as @name` line only.
-- **Built-in prompt commands** (`/init`, `/review` and the like) still send
-  their prompt as the user message; in Claude Code they are command turns
-  too. They can use the same `turn.submit {command}`.
+- **Built-in prompt commands**: `/init` is a command turn now (`❯ /init`,
+  the prompt hidden). The other built-in commands that send a prompt of
+  their own (through the command host's `Submit`) still send it as the
+  user message; they can use the same `turn.submit {command}`.
 - **Ctrl+O**: Claude Code adds a time and model row under each user row in
   the detailed transcript; unrelated to commands, not changed here.
