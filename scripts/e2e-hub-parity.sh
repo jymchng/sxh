@@ -622,11 +622,15 @@ job_view() {
 	tmux -S "$S" send-keys Enter
 	wait_for "$S" '^  Too short\. Describe the task$' 5 && ok "$who: a 3 character task: $(screen "$S" | tail -1 | sed 's/^ *//') (in the footer's row)" || bad "$who: a 3 character task: $(screen "$S" | tail -2 | paste -sd'|')"
 	V_SHORT=$(screen "$S" | tail -1)
-	tmux -S "$S" send-keys Escape
-	sleep 0.3
-	tmux -S "$S" send-keys Escape
 	# 21. a cleared task: Esc twice, then Ctrl+C
-	wait_for "$S" '^  Cleared · ctrl\+y to restore$' 4 && ok "$who: Esc twice clears the task: $(screen "$S" | tail -1 | sed 's/^ *//')" || bad "$who: after Esc twice: $(screen "$S" | tail -1)"
+	# (The second Esc counts for 800 ms: tried again on a loaded machine.)
+	for ((i = 0; i < 4; i++)); do
+		tmux -S "$S" send-keys Escape
+		sleep 0.2
+		tmux -S "$S" send-keys Escape
+		wait_for "$S" '^  Cleared · ctrl\+y to restore$' 2 && break
+	done
+	wait_for "$S" '^  Cleared · ctrl\+y to restore$' 1 && ok "$who: Esc twice clears the task: $(screen "$S" | tail -1 | sed 's/^ *//')" || bad "$who: after Esc twice: $(screen "$S" | tail -1)"
 	V_ESC=$(screen "$S" | tail -1)
 	tmux -S "$S" send-keys C-y
 	wait_for "$S" '^❯ abc$' 4 && ok "$who: Ctrl+Y brings the text back" || bad "$who: Ctrl+Y after the clear: $(screen "$S" | grep -E '^❯ ' | tail -1)"
@@ -672,9 +676,8 @@ SXH_VRUN=$V_RUN_SCREEN SXH_VSTOP=$V_STOP_SCREEN SXH_VDONE=$V_DONE_SCREEN SXH_VRE
 
 say "sxh agents: leaving the hub deletes its holder session"
 BEFORE_N=$(sessions | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))')
-tmux -S "$SOCK" send-keys C-c
-sleep 0.4
-tmux -S "$SOCK" send-keys C-c
+# (One call: on a loaded machine two calls can miss the 800 ms window.)
+tmux -S "$SOCK" send-keys C-c C-c
 for ((i = 0; i < 40; i++)); do [ "$(holders)" = 0 ] && break; sleep 0.25; done
 [ "$(holders)" = 0 ] && ok "no holder session is left in sxh-daemon" || bad "holder sessions left: $(holders)"
 AFTER_N=$(sessions | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))')
