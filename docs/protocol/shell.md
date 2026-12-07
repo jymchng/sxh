@@ -302,7 +302,8 @@ SIGTERM, and says so under the exit code, in Claude Code's words:
 `Exit code 143`, `Command timed out after 1m 30s`, then the output written
 before the stop (what the command writes once it got SIGTERM, a trap's
 output say, is not part of the result: Claude Code makes the result when
-the stop begins). A cancelled command (the turn interrupted) is stopped the
+the stop begins). Output the command wrote before the stop is kept even when
+sxh had not read it from the pipe yet: the stop drains the pipes, then cuts. A cancelled command (the turn interrupted) is stopped the
 same way. When `processes.auto_background_after` is at or above
 `tools.shell_timeout`, the command is moved to the background at its timeout
 instead (see [processes](processes.md)); this follows the call's own timeout.
