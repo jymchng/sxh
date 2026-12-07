@@ -281,12 +281,18 @@ Items hidden by `session.rewind` are left out unless `include_rewound`;
 then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 
 `Item = {id, session_id, turn_id, type, content, seq, created_at}` with
-core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context`
+core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context | api_system`
 and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
 `context` = `{text, source}`: extra model context attached to the turn's user message.
 A command turn's `user_message` is `{text: "/name args", slash_command: {name, args?}}`
 and its prompt is the `context` item of source `command` that follows it;
 clients show the first as typed and hide the second (feature `command_invocation`).
+`api_system` = `{kind, text, state}`: what the daemon tells the model about the
+session as it goes (`kind` `environment | model | deferred_tools | skills | date`),
+sent as Claude Code's mid-conversation system message; `state` is what was
+announced, so only changes are announced again. Model context only: clients
+hide it, and exports leave it out (feature `api_system_items`,
+[prompt caching](cc-parity/prompt-caching.md#mid-conversation-notices-in-sxh)).
 
 ### events
 - `events.subscribe {session_id, cursor?, buffer?}` → `{subscription_id, cursor}`
