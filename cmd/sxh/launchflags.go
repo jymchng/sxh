@@ -105,7 +105,6 @@ var notYet = map[string]string{
 	"forward-subagent-text":                  "a subagent is a session of its own in sxh-daemon; read its messages with `sxh events subscribe -session <child id>`",
 	"json-schema":                            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
 	"disable-slash-commands":                 "sxh cannot turn off skills and commands alone; --safe-mode turns off every customization",
-	"enable-auto-mode":                       "this build of sxh has no auto mode",
 	"ignore-persisted-trust":                 "sxh-daemon keeps the trust decisions; forget one with /permissions in a session of that folder",
 	"thinking-display":                       "sxh shows thinking as the provider sends it",
 }
