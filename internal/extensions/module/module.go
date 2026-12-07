@@ -236,6 +236,7 @@ func (m *Module) Init(s *application.Services) error {
 		return application.NewCodedError(-32602, "invalid params", `slash_commands must be "on" or "off"`)
 	})
 	s.RegisterConfigValidator(ConfigPermissionPromptTool, validatePromptTool)
+	s.RegisterConfigValidator(ConfigMCPChannels, validateChannels)
 	for _, key := range []string{ConfigPluginDirs, ConfigPluginDirsNoMCP} {
 		s.RegisterConfigValidator(key, func(_ context.Context, c application.ConfigCheck) error {
 			if err := validatePluginDirs(c.Value); err != nil {

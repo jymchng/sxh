@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -223,5 +224,52 @@ func TestManagedSettingsFlag(t *testing.T) {
 	}
 	if _, err := parseFlags([]string{"--managed-settings", `[1]`}, io.Discard); err == nil || err.Error() != "Error: Invalid JSON provided to --managed-settings" {
 		t.Fatalf("bad JSON: %v", err)
+	}
+}
+
+// CONF-157: the Claude Code options sxh now implements send their
+// session configuration keys.
+func TestImplementedFlagsConfig(t *testing.T) {
+	dir := t.TempDir()
+	agentsFile := filepath.Join(dir, "agents.json")
+	if err := os.WriteFile(agentsFile, []byte(`{"rev":{"description":"d","prompt":"p"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, err := parseFlags([]string{"-p", "go",
+		"--plan-mode-required", "--plan-mode-instructions", "1. read",
+		"--append-subagent-system-prompt", "SUB",
+		"--exclude-dynamic-system-prompt-sections",
+		"--json-schema", `{"type":"object"}`,
+		"--agents", agentsFile,
+		"--plugin-dir", dir,
+		"--permission-prompt-tool", "mcp__p__ask",
+		"--system-prompt-snapshot", "on",
+		"--project-config-root", dir,
+		"--instruction-dirs", `["` + dir + `"]`,
+		"--brief", "--advisor", "big-model",
+		"--channels", "server:chat",
+	}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := o.sessionConfig(0)
+	want := map[string]string{
+		"plan_mode_required": "true", "plan_mode_instructions": "1. read",
+		"subagent_append_system_prompt": "SUB", "exclude_dynamic_sections": "true",
+		"json_schema": `{"type":"object"}`, "agents": `{"rev":{"description":"d","prompt":"p"}}`,
+		"plugin_dirs": dir, "permission_prompt_tool": "mcp__p__ask", "system_prompt_snapshot": "on",
+		"project_config_root": dir, "instruction_dirs": `["` + dir + `"]`,
+		"brief": "true", "advisor_model": "big-model", "mcp_channels": "server:chat",
+	}
+	for k, v := range want {
+		if got := fmt.Sprint(c[k]); got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	if _, err := parseFlags([]string{"-p", "go", "--json-schema", "{nope"}, io.Discard); err == nil {
+		t.Error("a bad --json-schema was accepted")
+	}
+	if _, err := parseFlags([]string{"--agents", "[1]"}, io.Discard); err == nil {
+		t.Error("a bad --agents was accepted")
 	}
 }

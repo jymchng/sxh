@@ -27,7 +27,7 @@ var Features = []string{
 	"mcp_oauth", "mcp_sse", "mcp_local",
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
-	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks",
+	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",
 	// CONF-100..119, Claude Code's MCP configuration. mcp_scopes: the
 	// scopes local, user, project, enterprise (managed-mcp.json), managed
 	// (managedMcpServers), dynamic and plugin, with user and local

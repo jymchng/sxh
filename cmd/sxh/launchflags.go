@@ -134,6 +134,9 @@ type launchFlags struct {
 	advisor string
 	// fromPR is --from-pr [value] (frompr.go).
 	fromPR optValue
+	// channels is --channels plus --dangerously-load-development-channels
+	// (session config mcp_channels).
+	channels []string
 
 	debug *debugLog
 }
@@ -142,8 +145,7 @@ type launchFlags struct {
 // name is accepted and answers with one line (exit status 1). They are
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
-var notYet = map[string]string{
-}
+var notYet = map[string]string{}
 
 // read fills the launch flags from the parsed command line and applies
 // Claude Code's validation (study 2.1). Errors are returned with their
@@ -236,6 +238,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
 	f.promptSnapshot = p.String("system-prompt-snapshot")
 	f.brief, f.advisor = p.Has("brief"), strings.TrimSpace(p.String("advisor"))
+	f.channels = append(splitToolList(p.Strings("channels")), splitToolList(p.Strings("dangerously-load-development-channels"))...)
 	f.fromPR = optValue{set: p.Has("from-pr"), val: p.String("from-pr")}
 	if v := strings.TrimSpace(p.String("project-config-root")); v != "" {
 		if f.configRoot, err = filepath.Abs(v); err != nil {
@@ -621,6 +624,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.brief {
 		c["brief"] = "true"
 	}
+	if len(f.channels) > 0 {
+		c["mcp_channels"] = strings.Join(f.channels, "\n")
+	}
 	if f.advisor != "" {
 		c["advisor_model"] = f.advisor
 	}
@@ -708,6 +714,9 @@ func (f *launchFlags) needs() map[string]string {
 	if f.brief {
 		n["--brief"] = "brief_mode"
 	}
+	if len(f.channels) > 0 {
+		n["--channels"] = "session_channels"
+	}
 	if f.advisor != "" {
 		n["--advisor"] = "advisor"
 	}
@@ -785,6 +794,7 @@ var configFlags = map[string]string{
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
 	"json_schema":                   "--json-schema",
 	"agents":                        "--agents",
+	"mcp_channels":                  "--channels",
 	"brief":                         "--brief", "advisor_model": "--advisor",
 	"project_config_root": "--project-config-root", "instruction_dirs": "--instruction-dirs",
 	"system_prompt_snapshot": "--system-prompt-snapshot",
