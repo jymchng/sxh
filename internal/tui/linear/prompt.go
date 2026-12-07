@@ -24,6 +24,7 @@ type Reply struct {
 	Approve bool
 	Scope   string // grant scope ("" = once)
 	Note    string
+	Deny    string // deny option of the approval ("" = the plain refusal)
 
 	// ReplyAnswer: the interaction.answer "answer" object.
 	Answer map[string]any
@@ -38,14 +39,16 @@ const (
 
 // interaction is a question or plan item's content.
 type interaction struct {
-	ID        string          `json:"interaction_id"`
-	Kind      string          `json:"kind"`
-	State     string          `json:"state"`
-	Questions []question      `json:"questions"`
-	Plan      string          `json:"plan"`
-	PlanPath  string          `json:"plan_path"`
-	Answer    json.RawMessage `json:"answer"`
-	Note      string          `json:"note"`
+	ID        string     `json:"interaction_id"`
+	Kind      string     `json:"kind"`
+	State     string     `json:"state"`
+	Questions []question `json:"questions"`
+	Plan      string     `json:"plan"`
+	PlanPath  string     `json:"plan_path"`
+	// AutoMode: the plan may be approved into the auto mode.
+	AutoMode bool            `json:"auto_mode"`
+	Answer   json.RawMessage `json:"answer"`
+	Note     string          `json:"note"`
 }
 
 type question struct {
@@ -88,6 +91,9 @@ func (p *Printer) current(s *state.Session) *asking {
 			return p.ask
 		}
 		ask := &asking{key: key, approval: a}
+		if a.OutsideReadsChoice() {
+			return ask
+		}
 		if p.Grants {
 			for _, sc := range a.Scopes {
 				if sc != "" && sc != "once" {
@@ -146,6 +152,17 @@ func (p *Printer) printPrompt(s *state.Session) {
 		if subject == "" {
 			subject = a.Summary
 		}
+		if a.OutsideReadsChoice() {
+			// Auto mode's one-time choice, in Claude Code 2.1.337's words.
+			p.line("Permission Required:", "Read outside the working directories: "+subject)
+			if a.Reason != "" {
+				p.line("", "  "+term.Sanitize(a.Reason, term.Inline))
+			}
+			p.line("", "  Allow this read outside the working directories?")
+			p.menu(outsideReadsMenu(a))
+			p.line("", "Type 1-4 and Enter (y allows this read, n refuses it).")
+			return
+		}
 		p.line("Permission Required:", subject)
 		if a.Summary != "" && a.Summary != subject {
 			p.line("", "  "+firstLine(a.Summary))
@@ -162,7 +179,13 @@ func (p *Printer) printPrompt(s *state.Session) {
 		for _, l := range strings.Split(strings.TrimRight(term.Sanitize(ask.in.Plan, term.Prose), "\n"), "\n") {
 			p.line("", "  "+l)
 		}
-		p.menu([]string{"Yes, and auto-accept edits", "Yes, and manually approve edits", "No, keep planning"})
+		// Claude Code 2.1.337's options: with auto mode available the
+		// first resumes it.
+		first := "Yes, auto-accept edits"
+		if ask.in.AutoMode {
+			first = "Yes, and use auto mode"
+		}
+		p.menu([]string{first, "Yes, manually approve edits", "No, keep planning"})
 		p.line("", "Type 1-3 and Enter. After 3 you can say what to change.")
 	default:
 		p.printQuestion()
@@ -252,8 +275,54 @@ func (p *Printer) invalid(n int) {
 	p.line("warning:", fmt.Sprintf("type a number from 1 to %d", n))
 }
 
+// outsideReadsMenu lists the four answers of auto mode's choice about
+// reads outside the working directories (the daemon's labels).
+func outsideReadsMenu(a *state.Approval) []string {
+	out := []string{"Yes, and keep allowing any reads outside the working directories",
+		"No, and block reads outside the working directories from now on",
+		"No, and ask again next time", "Yes, but ask again next time"}
+	for _, g := range a.GrantOptions {
+		switch {
+		case g.Label == "":
+		case g.Scope == state.ScopeOutsideReads:
+			out[0] = term.Sanitize(g.Label, term.Inline)
+		case g.Scope == "once":
+			out[3] = term.Sanitize(g.Label, term.Inline)
+		}
+	}
+	for _, d := range a.DenyOptions {
+		switch {
+		case d.Label == "":
+		case d.ID == "block_outside_reads":
+			out[1] = term.Sanitize(d.Label, term.Inline)
+		case d.ID == "":
+			out[2] = term.Sanitize(d.Label, term.Inline)
+		}
+	}
+	return out
+}
+
+func (p *Printer) inputOutsideReads(line string) *Reply {
+	id := p.ask.approval.ID
+	switch strings.ToLower(line) {
+	case "1":
+		return &Reply{Kind: ReplyDecide, ID: id, Approve: true, Scope: state.ScopeOutsideReads}
+	case "2":
+		return &Reply{Kind: ReplyDecide, ID: id, Deny: "block_outside_reads"}
+	case "3", "n", "no":
+		return &Reply{Kind: ReplyDecide, ID: id}
+	case "4", "y", "yes":
+		return &Reply{Kind: ReplyDecide, ID: id, Approve: true}
+	}
+	p.invalid(4)
+	return nil
+}
+
 func (p *Printer) inputApproval(line string) *Reply {
 	ask := p.ask
+	if ask.approval.OutsideReadsChoice() {
+		return p.inputOutsideReads(line)
+	}
 	n := len(ask.scopes) + 2
 	id := ask.approval.ID
 	switch strings.ToLower(line) {
@@ -282,7 +351,11 @@ func (p *Printer) inputPlan(line string) *Reply {
 	}
 	switch line {
 	case "1":
-		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "acceptEdits"}}
+		next := "acceptEdits"
+		if ask.in.AutoMode {
+			next = "auto"
+		}
+		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": next}}
 	case "2":
 		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "default"}}
 	case "3":

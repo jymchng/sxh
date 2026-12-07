@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/ccpm/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+∷ Session was started with bypass permissions, so plan mode won't ask before most edits or commands. Start a new
+  session without bypass permissions for prompts in plan mode.
+
+❯ @@TOOL {"name":"ExitPlanMode","input":{"plan":"# Plan\n\nAdd mod() to calc.py."}}@@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Exit plan mode?                                                                 ctrl+x r to report unwanted prompt
+
+   Claude wants to exit plan mode
+
+   ❯ 1. Yes, and switch to default (ask each time) for this session
+     2. No

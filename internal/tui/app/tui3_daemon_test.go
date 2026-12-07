@@ -171,6 +171,9 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	l.waitText("⏵⏵ accept edits on (shift+tab to cycle)")
 	l.key("shift+tab")
 	l.waitText("⏸ plan mode on (shift+tab to cycle)")
+	// The cycle is Claude Code's: auto follows plan (PERM-27).
+	l.key("shift+tab")
+	l.waitText("⏵⏵ auto mode on (shift+tab to cycle)")
 	l.key("shift+tab")
 	l.waitText("⏸ manual mode on · ? for shortcuts")
 
@@ -218,12 +221,12 @@ func TestLivePlanApproval(t *testing.T) {
 	l.key("enter")
 	l.waitText("⏸ plan mode on")
 	s := l.waitText("Ready to code?")
-	if !strings.Contains(s, "Plan: Add mod()") || !strings.Contains(s, "❯ 1. Yes, and auto-accept edits") {
+	if !strings.Contains(s, "Plan: Add mod()") || !strings.Contains(s, "❯ 1. Yes, and use auto mode") {
 		t.Fatalf("plan pane:\n%s", s)
 	}
 	l.key("1")
 	l.waitText("Implementing now.")
-	s = l.waitText("⏵⏵ accept edits on")
+	s = l.waitText("⏵⏵ auto mode on")
 	if strings.Contains(s, "Ready to code?") || !strings.Contains(s, "Plan approved") {
 		t.Fatalf("after approval:\n%s", s)
 	}

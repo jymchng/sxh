@@ -1,0 +1,50 @@
+  ⎿  Wrote 2 lines to /var/tmp/ccpm/proj/allowed.txt
+      1 one
+      2 two
+  ⎿  1 PostToolUse hook ran
+
+                                                                                                    07:14 AM gpt-6-luna
+● Done.
+
+✻ Crunched for 2s · done 7:14 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(41+1)\"","description":"Print a number"}}@@
+
+● Bash(python3 -c "print(41+1)")
+  ⎿  42
+  ⎿  Allowed by auto mode
+  ⎿  1 PostToolUse hook ran
+
+                                                                                                    07:14 AM gpt-6-luna
+● Done.
+
+✻ Brewed for 3s · done 7:14 AM
+
+❯ @@TOOL {"name":"Write","input":{"file_path":"/var/tmp/ccpm/outside2.txt","content":"alpha\nbeta\n"}}@@
+
+● Write(/var/tmp/ccpm/outside2.txt)
+  ⎿  Wrote 2 lines to /var/tmp/ccpm/outside2.txt
+      1 alpha
+      2 beta
+  ⎿  1 PostToolUse hook ran
+
+                                                                                                    07:15 AM gpt-6-luna
+● Done.
+
+✻ Crunched for 3s · done 7:15 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"git commit -q -m study --allow-empty && echo
+  committed","description":"Commit"}}@@
+
+● Bash(git commit -q -m study --allow-empty && echo committed)
+  ⎿  committed
+  ⎿  Allowed by auto mode
+  ⎿  1 PostToolUse hook ran
+
+                                                                                                    07:15 AM gpt-6-luna
+● Done.
+
+✻ Cogitated for 3s · done 7:15 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts            verbose

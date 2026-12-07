@@ -129,6 +129,14 @@ func resolveProviders(c *Config) {
 				Type: "anthropic", Model: DefaultAnthropicModel, APIKeyEnv: EnvAnthropicKey,
 				BaseURL: envx.Get("ANTHROPIC_BASE_URL"), BaseURLEnv: "ANTHROPIC_BASE_URL", Timeout: Duration(10 * time.Minute),
 			}
+		case c.APIKeyHelper != "" && os.Getenv(EnvOpenAIKey) == "":
+			// Claude Code's apiKeyHelper alone: the Anthropic API with
+			// the helper's key.
+			p.Default = "anthropic"
+			p.Registry["anthropic"] = ProviderConfig{
+				Type: "anthropic", Model: DefaultAnthropicModel, APIKeyHelper: c.APIKeyHelper,
+				BaseURL: envx.Get("ANTHROPIC_BASE_URL"), BaseURLEnv: "ANTHROPIC_BASE_URL", Timeout: Duration(10 * time.Minute),
+			}
 		case os.Getenv(EnvOpenAIKey) != "":
 			p.Default = "openai"
 			p.Registry["openai"] = ProviderConfig{
@@ -138,6 +146,14 @@ func resolveProviders(c *Config) {
 		default:
 			p.Default = UnconfiguredName
 			p.Registry[UnconfiguredName] = ProviderConfig{Type: ProviderTypeUnconfigured, Model: UnconfiguredName}
+		}
+	}
+	// The top-level apiKeyHelper serves the default provider when it
+	// names no helper of its own.
+	if c.APIKeyHelper != "" {
+		if pc, ok := p.Registry[p.Default]; ok && pc.APIKeyHelper == "" && (pc.Type == "anthropic" || pc.Type == "openai") {
+			pc.APIKeyHelper = c.APIKeyHelper
+			p.Registry[p.Default] = pc
 		}
 	}
 	// Naming the fake provider as the default is explicit configuration:

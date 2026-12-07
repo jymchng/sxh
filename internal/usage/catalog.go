@@ -104,7 +104,7 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 	if d.URL == "" {
 		return nil
 	}
-	if pc.APIKeyHelper != "" {
+	if pc.APIKeyHelper != "" && pc.APIKeyFrom(nil) == "" {
 		// The helper's key is asked for at each fetch (it expires).
 		d.Request = func(ctx context.Context) (string, http.Header) {
 			return discoveryRequestKey(pc, nil, helperKey(ctx, pc))
@@ -122,9 +122,6 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 // lookup (nil = the process environment); "" for other types.
 func discoveryRequest(pc config.ProviderConfig, lookup netx.Lookup) (string, http.Header) {
 	key := pc.APIKeyFrom(lookup)
-	if pc.APIKeyHelper != "" {
-		key = "" // asked for at each fetch (Discoverer.Request)
-	}
 	return discoveryRequestKey(pc, lookup, key)
 }
 

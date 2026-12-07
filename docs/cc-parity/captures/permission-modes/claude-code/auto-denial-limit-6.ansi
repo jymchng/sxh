@@ -1,0 +1,40 @@
+
+[38;5;246m✻[39m [38;5;246mChurned for 1s · done 6:29 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231m@@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(5)\"","description":"Print 5"}}@@[39m
+
+[49m  [38;5;246mDid not run [1m1[0m[38;5;246m call [39m
+[38;5;246m  ⎿  $ python3 -c "print(5)"[39m
+[38;5;246m  ⎿  Blocked by auto mode · /permissions to review[39m
+     [2m│[0m [38;5;246mAuto mode: [Git Destructive] canned block for the study[39m
+
+[38;5;231m●[39m Done.
+
+[38;5;246m✻[39m [38;5;246mChurned for 1s · done 6:29 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231m@@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(6)\"","description":"Print 6"}}@@[39m
+
+[38;5;246m[49m [39m Printing 6
+[38;5;246m  ⎿  $ python3 -c "print(6)"[39m
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[38;5;153mBash command[0m
+ [38;5;246mPrint 6[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m python3 -c "print(6)"
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m [2m│[0m [38;5;211mAuto mode needs your confirmation for this command.[39m
+ [2m│[0m [38;5;211m3 consecutive actions were blocked. Please review the transcript before continuing.[39m
+ [2m│[0m
+ [2m│[0m [38;5;211mLatest blocked action: [Git Destructive] canned block for the study[39m
+ [38;5;220m⚠ Claude Code will automatically block this request in 1:53, to avoid holding up an unattended session[39m
+
+
+ Do you want to proceed?
+ [38;5;153m❯[39m [38;5;246m1. [38;5;153mYes[39m
+   [38;5;246m2. [39mYes, and don’t ask again for: python3 *
+   [38;5;246m3. [39mNo
+
+ [38;5;246mEsc to cancel · Tab to amend · ctrl+x r to report unwanted prompt[39m

@@ -18,23 +18,61 @@ const (
 	ModePlan        = "plan"
 	ModeBypass      = "bypassPermissions"
 	ModeDontAsk     = "dontAsk"
+	ModeAuto        = "auto"
 )
 
-// nextMode is the Shift+Tab cycle (PERM-08, KEY-02): default → accept
-// edits → plan → bypass → default. Bypass is always in the cycle (owner
-// decision 2026-12-03, D5; Claude Code offers it only after a launch
-// flag); sxh-daemon still decides, and a refusal moves on to default.
-// dontAsk (set by config, not by the cycle) leaves to default.
-func nextMode(cur string) string {
+// nextMode is the Shift+Tab cycle (PERM-08, KEY-02), Claude Code
+// 2.1.337's (docs/cc-parity/permission-modes.md §3):
+//
+//	default → accept edits → plan → [bypass] → [auto] → default
+//
+// bypass is in the cycle only when the session was started for it
+// (--dangerously-skip-permissions, --allow-dangerously-skip-permissions,
+// --permission-mode bypassPermissions) and auto only when sxh-daemon has
+// the mode. From bypass the cycle goes on to auto; auto and dontAsk (set
+// by a flag or the configuration, never by the cycle) leave to default.
+// sxh-daemon still decides: a mode it refuses is skipped.
+func nextMode(cur string, bypass, auto bool) string {
+	afterBypass := ModeDefault
+	if auto {
+		afterBypass = ModeAuto
+	}
 	switch cur {
 	case "", ModeDefault, "manual":
 		return ModeAcceptEdits
 	case ModeAcceptEdits:
 		return ModePlan
 	case ModePlan:
-		return ModeBypass
+		if bypass {
+			return ModeBypass
+		}
+		return afterBypass
+	case ModeBypass:
+		return afterBypass
 	}
 	return ModeDefault
+}
+
+// cycleNext is the next Shift+Tab step from cur for this session.
+func (m *Model) cycleNext(cur string) string {
+	return nextMode(cur, m.bypassInCycle(), m.gate(string(daemonlink.GateAutoMode)) && !m.autoRefused())
+}
+
+const extAutoRefused = "ui.auto_refused"
+
+// bypassInCycle reports whether Shift+Tab offers bypassPermissions: the
+// launch asked for it (Options.BypassInCycle) or the session is, or was
+// during this run, in that mode.
+func (m *Model) bypassInCycle() bool {
+	return m.o.BypassInCycle || m.s.PermissionMode() == ModeBypass
+}
+
+// autoRefused reports that sxh-daemon refused auto mode for this session
+// (it is turned off): the cycle then leaves it out, as Claude Code's does
+// with permissions.disableAutoMode.
+func (m *Model) autoRefused() bool {
+	v, _ := m.s.Ext(extAutoRefused).(bool)
+	return v
 }
 
 const extModeTarget = "ui.mode_target"
@@ -84,6 +122,8 @@ func modeError(target string, err error) string {
 	switch {
 	case daemonlink.IsCode(err, daemonlink.CodeDenied) && target == ModeBypass:
 		return "sxh-daemon does not allow bypass permissions for this client"
+	case daemonlink.IsCode(err, daemonlink.CodeDenied) && target == ModeAuto:
+		return "auto mode is turned off: " + err.Error()
 	case daemonlink.IsCode(err, codeInvalidParams):
 		return "sxh-daemon does not support the " + target + " mode: " + err.Error()
 	}
@@ -92,7 +132,7 @@ func modeError(target string, err error) string {
 
 func init() {
 	RegisterActionHandler(keymap.AppCycleMode, func(m *Model, _ string) tea.Cmd {
-		return m.requestMode(nextMode(m.modeTarget()), true)
+		return m.requestMode(m.cycleNext(m.modeTarget()), true)
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(modeResultMsg); !ok {
@@ -106,14 +146,22 @@ func init() {
 			if t, _ := m.s.Ext(extModeTarget).(string); t == r.target {
 				m.s.SetExt(extModeTarget, "")
 			}
+			if r.target == ModeAuto && daemonlink.IsCode(r.err, daemonlink.CodeDenied) {
+				m.s.SetExt(extAutoRefused, true)
+				if r.cycle {
+					// Auto mode is turned off: the cycle skips it
+					// without a word, as Claude Code's does.
+					return m.requestMode(ModeDefault, true)
+				}
+			}
 			m.toasts.Show(modeError(r.target, r.err), m.now, 6*time.Second)
 			if r.target == ModePlan {
 				m.planSubmitFailed()
 			}
-			// A refused bypass in the cycle goes on to default, so
-			// Shift+Tab never gets stuck on plan.
+			// A refused bypass in the cycle goes on, so Shift+Tab never
+			// gets stuck on plan.
 			if r.cycle && r.target == ModeBypass {
-				return m.requestMode(ModeDefault, true)
+				return m.requestMode(nextMode(ModeBypass, false, m.gate(string(daemonlink.GateAutoMode)) && !m.autoRefused()), true)
 			}
 			return nil
 		}

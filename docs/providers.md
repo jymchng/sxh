@@ -67,4 +67,4 @@ error statuses, cancellation) — no external keys required.
    `config.Validate`'s accepted set.
 4. Add adapter tests against an `httptest` fixture server (streaming,
    tool calls, usage, error classification). Provider keys come from
-   `api_key_env`; tests never read real credentials.
+   `apiKeyEnv`; tests never read real credentials.

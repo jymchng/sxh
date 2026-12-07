@@ -204,29 +204,41 @@ const (
 	KeyDefaultMode   = "permissions.defaultMode"
 	KeyAdditionalDir = "permissions.additionalDirectories"
 	KeyDisableBypass = "permissions.disableBypassPermissionsMode"
-	KeyEnv           = "env"
-	KeyModel         = "model"
-	KeyOutputStyle   = "outputStyle"
-	KeyHooks         = "hooks"
-	KeyStatusLine    = "statusLine"
-	KeyCoAuthoredBy  = "includeCoAuthoredBy"
-	KeyAttribution   = "attribution"
-	KeyCleanupDays   = "cleanupPeriodDays"
-	KeyEnableAllMCP  = "enableAllProjectMcpServers"
-	KeyEnabledMCP    = "enabledMcpjsonServers"
-	KeyDisabledMCP   = "disabledMcpjsonServers"
-	KeyEffort        = "effortLevel"
-	KeyMaxEffort     = "maxEffortLevel"
-	KeyModelSettings = "modelSettings"
-	KeyFallbackModel = "fallbackModel"
-	KeyAvailable     = "availableModels"
-	KeyEnforceAvail  = "enforceAvailableModels"
-	KeyAvailMatch    = "availableModelsMatch"
-	KeyDeniedModels  = "deniedModels"
-	KeyAPIKeyHelper  = "apiKeyHelper"
-	KeyLanguage      = "language"
-	KeyThinking      = "alwaysThinkingEnabled"
-	KeyDefaultProf   = "defaultProfile"
+	// KeyBlockOutsideReads: the file tools refuse reads outside the
+	// working directories.
+	KeyBlockOutsideReads = "permissions.blockReadsOutsideWorkingDirectories"
+	// Auto mode. The rule lists are not read from the project and local
+	// scopes: AutoModeScopes.
+	KeyDisableAuto     = "permissions.disableAutoMode"
+	KeyAutoAllow       = "autoMode.allow"
+	KeyAutoSoftDeny    = "autoMode.soft_deny"
+	KeyAutoHardDeny    = "autoMode.hard_deny"
+	KeyAutoEnvironment = "autoMode.environment"
+	KeyAutoClassifyAll = "autoMode.classifyAllShell"
+	KeyAutoDuringPlan  = "useAutoModeDuringPlan"
+	KeyEnv             = "env"
+	KeyModel           = "model"
+	KeyOutputStyle     = "outputStyle"
+	KeyHooks           = "hooks"
+	KeyStatusLine      = "statusLine"
+	KeyCoAuthoredBy    = "includeCoAuthoredBy"
+	KeyAttribution     = "attribution"
+	KeyCleanupDays     = "cleanupPeriodDays"
+	KeyEnableAllMCP    = "enableAllProjectMcpServers"
+	KeyEnabledMCP      = "enabledMcpjsonServers"
+	KeyDisabledMCP     = "disabledMcpjsonServers"
+	KeyEffort          = "effortLevel"
+	KeyMaxEffort       = "maxEffortLevel"
+	KeyModelSettings   = "modelSettings"
+	KeyFallbackModel   = "fallbackModel"
+	KeyAvailable       = "availableModels"
+	KeyEnforceAvail    = "enforceAvailableModels"
+	KeyAvailMatch      = "availableModelsMatch"
+	KeyDeniedModels    = "deniedModels"
+	KeyAPIKeyHelper    = "apiKeyHelper"
+	KeyLanguage        = "language"
+	KeyThinking        = "alwaysThinkingEnabled"
+	KeyDefaultProf     = "defaultProfile"
 	// sxh's daemon-level keys (docs/daemon-settings.md).
 	KeyProviders = "providers"
 	KeyDaemon    = "daemon"
@@ -484,6 +496,13 @@ func childContainer(parent *node, seg string) *node {
 	}
 	return n
 }
+
+// AutoModeScopes reports whether a scope may configure the auto mode
+// classifier's rules (autoMode.allow, soft_deny, hard_deny, environment).
+// The project and local scopes may not: a settings file inside the
+// repository could otherwise allow its own actions. Claude Code 2.1.337
+// reads these lists from the user, flag and policy settings only.
+func AutoModeScopes(sc Scope) bool { return sc != ScopeProject && sc != ScopeLocal }
 
 // Keys lists every known key in display order.
 func Keys() []*Key {

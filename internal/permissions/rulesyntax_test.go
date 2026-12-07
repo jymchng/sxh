@@ -295,7 +295,7 @@ func TestEvaluateSettingsOrder(t *testing.T) {
 		}
 	}
 	v := Evaluate(shellQuery("git push origin main"), rs)
-	if !strings.Contains(v.Reason, "user settings rule Bash(git push:*)") || v.RuleID == "" {
+	if v.Reason != "Rule Bash(git push:*) from user settings says to ask.\n/permissions to update rules" || v.RuleID == "" {
 		t.Fatalf("reason %q / id %q must name the settings rule", v.Reason, v.RuleID)
 	}
 }

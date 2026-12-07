@@ -41,7 +41,9 @@ func (m *Model) View() tea.View {
 func (m *Model) title() string { return m.windowTitle() }
 
 func (m *Model) trOptions() transcript.Options {
+	m.autoRows.SetView(m.verbose)
 	return transcript.Options{
+		Auto:  m.autoRows,
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
@@ -254,7 +256,7 @@ func (m *Model) renderRule(rule string) string {
 
 // statusCtx builds the footer context.
 func (m *Model) statusCtx() statusline.Ctx {
-	return statusline.Ctx{
+	c := statusline.Ctx{
 		S: m.s, Theme: m.th, Glyphs: m.g, Now: m.now,
 		Keys: func(a string) string {
 			ks := m.keys.KeysFor(keymap.Global, keymap.Action(a))
@@ -271,6 +273,8 @@ func (m *Model) statusCtx() statusline.Ctx {
 		Input:         m.comp.Mode(),
 		Value:         m.statusValue,
 	}
+	c.ToastLead, c.ToastTone = m.toasts.Lead()
+	return c
 }
 
 // StatusCtx returns the footer context (for features drawing footer-like

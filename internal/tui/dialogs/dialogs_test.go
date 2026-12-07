@@ -304,7 +304,7 @@ func TestHelpAndShortcuts(t *testing.T) {
 	e := env(state.New())
 	h := NewHelp([]HelpCommand{{Name: "help", Description: "Show help"}, {Name: "model", Description: "Switch", Unavailable: "needs daemon support (model_switch)"}}, nil)
 	got := plain(h.View(e, 80, 30))
-	for _, want := range []string{"Help   General   Commands", "Shortcuts", "/ for commands", "←/→ to switch · Esc to close"} {
+	for _, want := range []string{"Help  General   Commands", "Shortcuts", "/ for commands", "←/→ to switch · Esc to close"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("help missing %q:\n%s", want, got)
 		}

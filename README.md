@@ -116,31 +116,34 @@ sxh needs a model provider. The daemon picks one in this order:
 With none of these, `sxh` still starts and tells you what to set; it does
 not answer prompts and never falls back to a fake model. API keys are
 only ever referenced by the name of their environment variable
-(`api_key_env`); sxh does not write them to disk.
+(`apiKeyEnv`) or printed by a helper command (`apiKeyHelper`); sxh does
+not write them to disk.
 
-The configuration file is `$SXH_CONFIG`, else `~/.sxh/config.json`
-(`$SXH_CONFIG_DIR/config.json` when that is set). A minimal file for an
+sxh is configured like Claude Code: `~/.sxh/settings.json` for you,
+`<project>/.sxh/settings.json` and `settings.local.json` for a project
+([how to write them](docs/configuration.md)). A minimal user file for an
 OpenAI-compatible endpoint (a gateway, a local server):
 
 ```json
 {
+  "model": "main/your-model",
   "providers": {
-    "default": "main",
-    "registry": {
-      "main": {
-        "type": "openai",
-        "model": "your-model",
-        "base_url": "http://localhost:4000/v1",
-        "api_key_env": "OPENAI_API_KEY"
-      }
+    "main": {
+      "type": "openai",
+      "baseUrl": "http://localhost:4000/v1",
+      "apiKeyEnv": "OPENAI_API_KEY"
     }
   }
 }
 ```
 
-`type` is `anthropic` or `openai`. The daemon reads the file and the
-environment when it starts: after changing either, run `sxh daemon stop`
-and start `sxh` again. `sxh config validate` checks the file.
+`type` is `anthropic` or `openai`. You can name any number of providers,
+each with models from its `/models` endpoint (`"discoverModels": true`),
+from a list you write (`"models"`), or both; `/model` and
+`--model provider/model` pick among them
+([providers](docs/configuration.md#providers)). The daemon reads the
+providers and the environment when it starts: after changing either, run
+`sxh daemon restart`. `sxh doctor` checks the files.
 
 ### Commands
 
@@ -155,7 +158,7 @@ sxh permission list
 sxh message send alpha "the build is green"
 sxh peers
 sxh memory list
-sxh config validate
+sxh doctor
 sxh version
 ```
 
@@ -181,17 +184,18 @@ read the old directories, so move the files by hand once
 Sessions without activity for 30 days are now deleted unless
 `cleanupPeriodDays` in `~/.sxh/settings.json` says otherwise. The
 default socket is now `sxh.sock` in a private
-[runtime directory](docs/configuration.md#runtime-directory); an explicit
+[runtime directory](docs/daemon-settings.md#runtime-directory); an explicit
 `socket.path`, `SXH_SOCKET_PATH` or `--socket` works as before. Two more
-things behave differently: `sxh-daemon` now reads
-`$SXH_CONFIG` and `~/.sxh/config.json` on its own, and the
-deterministic `fake` provider is no longer the built-in default. It is
-used only when the configuration names it (`"providers": {"default":
-"fake"}`), as the tests do.
+things behave differently: `config.json`, `--config` and `$SXH_CONFIG`
+are gone (the daemon reads the settings files:
+[coming from config.json](docs/configuration.md#coming-from-configjson)),
+and the deterministic `fake` provider is no longer the built-in default.
+It is used only when a settings file defines a provider of type `fake`,
+as the tests do.
 
 ## Transports and security
 
-The Unix socket (`sxh.sock` in a private [runtime directory](docs/configuration.md#runtime-directory),
+The Unix socket (`sxh.sock` in a private [runtime directory](docs/daemon-settings.md#runtime-directory),
 for example `$XDG_RUNTIME_DIR/sxh/<id>/`) is the local transport;
 `sxh` (the terminal UI and its subcommands) and the SDK use it without configuration. The
 HTTP/WebSocket transport is **off by default** (`http.enabled`). When
@@ -212,9 +216,22 @@ curl -H "Authorization: Bearer $(cat ~/.sxh/http.token)" \
 
 ## Configuration
 
-Precedence: defaults < JSON file (`--config`, else `$SXH_CONFIG`, else
-`~/.sxh/config.json`) < environment (`SXH_*`) < flags. Full
-reference: [docs/configuration.md](docs/configuration.md).
+Settings files as in Claude Code, highest first: managed
+(`/etc/sxh/managed-settings.json`) > `--settings` > `.sxh/settings.local.json`
+> `.sxh/settings.json` > `~/.sxh/settings.json`; lists add up, objects
+merge, single values come from the highest file. The daemon's own keys
+(`providers`, `daemon`, `sandbox`) are read from the user and managed
+files and from `sxh-daemon --settings`; `SXH_*` environment variables and
+flags win over the files.
+
+- [docs/configuration.md](docs/configuration.md): how to write the files,
+  with worked examples (several providers, models from `/models`, a
+  whitelist with aliases, key helpers);
+- [docs/config.md](docs/config.md): every settings key;
+- [docs/daemon-settings.md](docs/daemon-settings.md): every daemon key
+  and environment variable;
+- [docs/differences-from-cc.md](docs/differences-from-cc.md): where sxh
+  departs from Claude Code.
 
 ## Development
 
@@ -243,7 +260,12 @@ strategy and coverage methodology (multi-binary union merge).
   subscription and replay semantics
 - [docs/protocol/transport.md](docs/protocol/transport.md) — transport
   security: HTTP/WS opt-in, token file, Host and Origin checks
-- [docs/configuration.md](docs/configuration.md) — every key + env var
+- [docs/configuration.md](docs/configuration.md) — how to write the
+  settings files (guide); [docs/config.md](docs/config.md) and
+  [docs/daemon-settings.md](docs/daemon-settings.md) — every key + env var
+- [docs/cli.md](docs/cli.md) — command-line flags and commands
+- [docs/differences-from-cc.md](docs/differences-from-cc.md) — where sxh
+  departs from Claude Code
 - [docs/providers.md](docs/providers.md) — adapter guide + error model
 - [docs/tools.md](docs/tools.md) — tool interface + built-ins
 - [docs/permissions.md](docs/permissions.md) — policy engine + approvals

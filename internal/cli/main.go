@@ -58,6 +58,9 @@ func Run(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if cmd == "auto-mode" {
+		return autoModeCmd(ctx, args, os.Stdin, os.Stdout, os.Stderr)
+	}
 	if fn, ok := clientCmds[cmd]; ok {
 		cfg, cfgErr := config.LoadRuntime("", nil)
 		if cfgErr != nil {
@@ -616,6 +619,7 @@ const Usage = `Commands:
   sxh config validate [--settings FILE-OR-JSON]
   sxh plugin validate [--json] <path>
   sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
+  sxh auto-mode defaults|config|critique|reset   the auto mode rules (sxh auto-mode help)
   sxh version
 `
 
