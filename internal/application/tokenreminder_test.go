@@ -1,0 +1,194 @@
+package application_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+)
+
+// reminderEnv is a daemon with one session for the total tokens
+// reminder tests.
+type reminderEnv struct {
+	d   *daemontest.Daemon
+	sid string
+}
+
+func startReminder(t *testing.T, settings string) *reminderEnv {
+	t.Helper()
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 200000
+		c.SystemSettings = []byte(settings)
+	}})
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := d.Client(t)
+	ctx := context.Background()
+	created, err := c.SessionCreate(ctx, "tokens", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := created["id"].(string)
+	if _, err := c.SessionAttach(ctx, sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	return &reminderEnv{d: d, sid: sid}
+}
+
+func (e *reminderEnv) run(t *testing.T, input string) {
+	t.Helper()
+	tr, err := e.d.App.SubmitTurn(context.Background(), e.sid, input, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		got, err := e.d.App.TurnGet(context.Background(), e.sid, tr.ID)
+		if err == nil && got.Status.String() == "COMPLETED" {
+			return
+		}
+		if err == nil && (got.Status.String() == "FAILED" || got.Status.String() == "CANCELLED") {
+			t.Fatalf("turn %s: %s %s", input, got.Status, got.Error)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("turn %q did not complete", input)
+}
+
+// reminders returns the reminder texts of a request's messages, in order.
+func reminders(req providers.Request) []string {
+	var out []string
+	for _, m := range req.Messages {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.Contains(tb.Text, "<total_tokens>") {
+				out = append(out, tb.Text)
+			}
+		}
+	}
+	return out
+}
+
+func reminderText(n string) string {
+	return "<system-reminder>\n<total_tokens>" + n + " tokens left</total_tokens>\n</system-reminder>"
+}
+
+func toolThenText(textUsage providers.Usage) []fake.Step {
+	return []fake.Step{
+		fake.ToolCallStep{CallID: "c1", Tool: "read_file", Args: json.RawMessage(`{"path":"missing.txt"}`),
+			Usage: providers.Usage{InputTokens: 1000, OutputTokens: 10}},
+		fake.TextStep{Chunks: []string{"done"}, Usage: textUsage},
+	}
+}
+
+// padded-countdown: the system prompt shows the budget; the reminder
+// after the prompt starts the countdown again from the budget, the one
+// after a tool batch deducts the context grown since (input, cache and
+// output tokens of the last call).
+func TestTokensReminderPaddedCountdown(t *testing.T) {
+	e := startReminder(t, `{"totalTokensReminder": "padded-countdown", "totalTokensReminderBudget": 1000000}`)
+	f := e.d.Fake()
+	f.SetSteps(toolThenText(providers.Usage{InputTokens: 1500})...)
+	e.run(t, "first task")
+	reqs := f.Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %d", len(reqs))
+	}
+	if !strings.HasSuffix(reqs[0].System, "<total_tokens>1000000 tokens left</total_tokens>") {
+		t.Fatalf("system prompt ends %q", reqs[0].System[max(0, len(reqs[0].System)-120):])
+	}
+	if got := reminders(reqs[0]); len(got) != 1 || got[0] != reminderText("1000000") {
+		t.Fatalf("after the prompt: %q", got)
+	}
+	if got := reminders(reqs[1]); len(got) != 2 || got[1] != reminderText("998990") {
+		t.Fatalf("after the tool batch: %q", got)
+	}
+	// The next prompt starts the countdown again.
+	f.SetSteps(toolThenText(providers.Usage{InputTokens: 3000})...)
+	e.run(t, "second task")
+	reqs = f.Requests()
+	if got := reminders(reqs[len(reqs)-2]); got[len(got)-1] != reminderText("1000000") {
+		t.Fatalf("after the second prompt: %q", got)
+	}
+	// 1500 at the prompt, 1010 after the tool call: never more than the
+	// last figure shown.
+	if got := reminders(reqs[len(reqs)-1]); got[len(got)-1] != reminderText("1000000") {
+		t.Fatalf("after the second tool batch: %q", got)
+	}
+}
+
+// totalTokensReminderAfterUserTurn false: no reminder after the prompt,
+// and the padded countdown runs over the whole session.
+func TestTokensReminderAfterUserTurnOff(t *testing.T) {
+	e := startReminder(t, `{"totalTokensReminder": "padded-countdown", "totalTokensReminderBudget": 1000000, "totalTokensReminderAfterUserTurn": false}`)
+	f := e.d.Fake()
+	f.SetSteps(toolThenText(providers.Usage{InputTokens: 1500})...)
+	e.run(t, "first task")
+	reqs := f.Requests()
+	if got := reminders(reqs[0]); len(got) != 0 {
+		t.Fatalf("reminder after the prompt: %q", got)
+	}
+	if got := reminders(reqs[1]); len(got) != 1 || got[0] != reminderText("998990") {
+		t.Fatalf("after the tool batch: %q", got)
+	}
+	f.SetSteps(fake.ToolCallStep{CallID: "c2", Tool: "read_file", Args: json.RawMessage(`{"path":"missing.txt"}`),
+		Usage: providers.Usage{InputTokens: 5000, OutputTokens: 10}}, fake.TextStep{Chunks: []string{"done"}})
+	e.run(t, "second task")
+	reqs = f.Requests()
+	if got := reminders(reqs[len(reqs)-1]); got[len(got)-1] != reminderText("994990") {
+		t.Fatalf("after the second tool batch: %q", got)
+	}
+}
+
+// countdown counts down the context window; infinite and fixed show
+// their figure; the environment wins over the settings; a model other
+// than Claude has no reminder by default.
+func TestTokensReminderModes(t *testing.T) {
+	e := startReminder(t, `{"totalTokensReminder": "countdown"}`)
+	f := e.d.Fake()
+	f.SetSteps(toolThenText(providers.Usage{})...)
+	e.run(t, "count")
+	reqs := f.Requests()
+	if !strings.HasSuffix(reqs[0].System, "<total_tokens>200000 tokens left</total_tokens>") {
+		t.Fatal("countdown: system prompt has no window")
+	}
+	if got := reminders(reqs[1]); got[len(got)-1] != reminderText("198990") {
+		t.Fatalf("countdown after the tool batch: %q", got)
+	}
+
+	t.Setenv("SXH_TOTAL_TOKENS_REMINDER", "infinite")
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	e.run(t, "inf")
+	if got := reminders(f.Requests()[len(f.Requests())-1]); got[len(got)-1] != reminderText("Infinite") {
+		t.Fatalf("infinite: %q", got)
+	}
+	t.Setenv("SXH_TOTAL_TOKENS_REMINDER", "fixed")
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	e.run(t, "fixed")
+	if got := reminders(f.Requests()[len(f.Requests())-1]); got[len(got)-1] != reminderText("5000000") {
+		t.Fatalf("fixed: %q", got)
+	}
+
+	plain := startReminder(t, `{}`)
+	pf := plain.d.Fake()
+	pf.SetSteps(toolThenText(providers.Usage{})...)
+	plain.run(t, "plain")
+	for _, r := range pf.Requests() {
+		if strings.Contains(r.System, "<total_tokens>") || len(reminders(r)) > 0 {
+			t.Fatal("reminder sent to a model other than Claude by default")
+		}
+	}
+	if application.TokensReminderText("padded-countdown", -4) != "<total_tokens>0 tokens left</total_tokens>" {
+		t.Fatal("a negative figure is not shown as 0")
+	}
+}

@@ -33,11 +33,11 @@ import (
 //     last model call (input, cache and output tokens); the full window
 //     in the system prompt;
 //   - "padded-countdown": totalTokensReminderBudget (15000000) minus the
-//     context grown since the countdown was anchored: at the session's
-//     first reminder, then again at each regular user prompt when
-//     totalTokensReminderAfterUserTurn is on (so it counts one task),
-//     the context compaction removed still counting; never more than
-//     the last value shown. The system prompt shows the full budget.
+//     context used since the countdown was anchored: at each regular
+//     user prompt when totalTokensReminderAfterUserTurn is on (so it
+//     counts one task), else at the start of the session; the context
+//     compaction removed still counts, and the figure never goes up
+//     between anchors. The system prompt shows the full budget.
 //
 // The reminders after prompts and tool results are stored as context
 // items (source "total_tokens_reminder"), so the conversation keeps them
@@ -74,7 +74,6 @@ type tokenReminderModule struct {
 // the countdown was anchored at, used the highest figure shown.
 type taskBudget struct {
 	rolled, base, used int64
-	anchored           bool
 }
 
 func (m *tokenReminderModule) Name() string { return TokenReminderModuleName }
@@ -207,8 +206,8 @@ func (m *tokenReminderModule) remaining(sessionID string, z, budget int64, reanc
 		b = &taskBudget{}
 		m.budgets[sessionID] = b
 	}
-	if reanchor || !b.anchored {
-		b.base, b.used, b.anchored = b.rolled+z, 0, true
+	if reanchor {
+		b.base, b.used = b.rolled+z, 0
 	}
 	used := b.rolled + z - b.base
 	if used > b.used {
