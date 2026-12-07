@@ -14,12 +14,14 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // reminderEnv is a daemon with one session for the total tokens
 // reminder tests.
 type reminderEnv struct {
 	d   *daemontest.Daemon
+	c   *client.Client
 	sid string
 }
 
@@ -43,12 +45,12 @@ func startReminder(t *testing.T, settings string) *reminderEnv {
 	if _, err := c.SessionAttach(ctx, sid, "controller"); err != nil {
 		t.Fatal(err)
 	}
-	return &reminderEnv{d: d, sid: sid}
+	return &reminderEnv{d: d, c: c, sid: sid}
 }
 
 func (e *reminderEnv) run(t *testing.T, input string) {
 	t.Helper()
-	tr, err := e.d.App.SubmitTurn(context.Background(), e.sid, input, "")
+	tr, err := e.c.TurnSubmitWith(context.Background(), e.sid, input, client.SubmitOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +106,7 @@ func TestTokensReminderPaddedCountdown(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("requests = %d", len(reqs))
 	}
-	if !strings.HasSuffix(reqs[0].System, "<total_tokens>1000000 tokens left</total_tokens>") {
+	if !strings.HasSuffix(strings.TrimSpace(reqs[0].System), "<total_tokens>1000000 tokens left</total_tokens>") {
 		t.Fatalf("system prompt ends %q", reqs[0].System[max(0, len(reqs[0].System)-120):])
 	}
 	if got := reminders(reqs[0]); len(got) != 1 || got[0] != reminderText("1000000") {
@@ -159,13 +161,22 @@ func TestTokensReminderModes(t *testing.T) {
 	f.SetSteps(toolThenText(providers.Usage{})...)
 	e.run(t, "count")
 	reqs := f.Requests()
-	if !strings.HasSuffix(reqs[0].System, "<total_tokens>200000 tokens left</total_tokens>") {
+	if !strings.HasSuffix(strings.TrimSpace(reqs[0].System), "<total_tokens>200000 tokens left</total_tokens>") {
 		t.Fatal("countdown: system prompt has no window")
 	}
 	if got := reminders(reqs[1]); got[len(got)-1] != reminderText("198990") {
 		t.Fatalf("countdown after the tool batch: %q", got)
 	}
 
+	plain := startReminder(t, `{}`)
+	pf := plain.d.Fake()
+	pf.SetSteps(toolThenText(providers.Usage{})...)
+	plain.run(t, "plain")
+	for _, r := range pf.Requests() {
+		if strings.Contains(r.System, "<total_tokens>") || len(reminders(r)) > 0 {
+			t.Fatal("reminder sent to a model other than Claude by default")
+		}
+	}
 	t.Setenv("SXH_TOTAL_TOKENS_REMINDER", "infinite")
 	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.run(t, "inf")
@@ -179,15 +190,6 @@ func TestTokensReminderModes(t *testing.T) {
 		t.Fatalf("fixed: %q", got)
 	}
 
-	plain := startReminder(t, `{}`)
-	pf := plain.d.Fake()
-	pf.SetSteps(toolThenText(providers.Usage{})...)
-	plain.run(t, "plain")
-	for _, r := range pf.Requests() {
-		if strings.Contains(r.System, "<total_tokens>") || len(reminders(r)) > 0 {
-			t.Fatal("reminder sent to a model other than Claude by default")
-		}
-	}
 	if application.TokensReminderText("padded-countdown", -4) != "<total_tokens>0 tokens left</total_tokens>" {
 		t.Fatal("a negative figure is not shown as 0")
 	}
