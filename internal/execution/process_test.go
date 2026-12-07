@@ -2,6 +2,8 @@ package execution
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,9 +154,12 @@ func TestRunOnOutputStreamsWhileRunning(t *testing.T) {
 }
 
 // A command stopped at its timeout gets SIGTERM first, as Claude Code's
-// Bash tool sends it: a trap runs, and the shell ends with 143.
+// Bash tool sends it: a trap runs, and the shell ends with 143. What it
+// writes once stopped is not part of the result (Claude Code's result is
+// made when the stop begins).
 func TestRunTimeoutSendsSIGTERMFirst(t *testing.T) {
-	res, err := Run(context.Background(), "/bin/bash", []string{"-c", `trap 'echo got-term; exit 143' TERM; echo begun; sleep 30 & wait`},
+	mark := filepath.Join(t.TempDir(), "term")
+	res, err := Run(context.Background(), "/bin/bash", []string{"-c", `trap 'echo got-term; echo x > ` + mark + `; exit 143' TERM; echo begun; sleep 30 & wait`},
 		Options{Timeout: 300 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
@@ -162,8 +167,11 @@ func TestRunTimeoutSendsSIGTERMFirst(t *testing.T) {
 	if !res.TimedOut {
 		t.Fatalf("not timed out: %+v", res)
 	}
-	if out := string(res.Stdout); !strings.Contains(out, "begun") || !strings.Contains(out, "got-term") {
-		t.Fatalf("the trap did not run (no SIGTERM): %q", out)
+	if out := string(res.Stdout); out != "begun\n" {
+		t.Fatalf("output %q: want what was written before the stop", out)
+	}
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("the trap did not run (no SIGTERM): %v", err)
 	}
 	if res.ExitCode != 143 {
 		t.Fatalf("exit = %d, want 143", res.ExitCode)

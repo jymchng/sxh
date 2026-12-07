@@ -315,10 +315,20 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 		t.Errorf("timeout with output: %q %v", res.Output, res.Data)
 	}
 	// The timeout sends SIGTERM first: a trap runs; the exit code is 143
-	// whatever the command makes of it.
-	res = run(t, reg, "execute_shell", `{"command":"trap 'echo got-term; exit 0' TERM; sleep 15 & wait","timeout":300}`)
-	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 300ms\ngot-term" || res.Data["exit_code"] != 143 {
+	// whatever the command makes of it, and what it writes once stopped
+	// is not in the result. Claude Code, for this command with a
+	// timeout of 1000: "Exit code 143\nCommand timed out after 1s\nbegun".
+	res = run(t, reg, "execute_shell", `{"command":"trap 'echo got-term; echo x > term.mark; exit 0' TERM; echo begun; sleep 15 & wait","timeout":300}`)
+	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 300ms\nbegun" || res.Data["exit_code"] != 143 {
 		t.Errorf("SIGTERM trap at the timeout: %q %v", res.Output, res.Data)
+	}
+	marked := func() bool { _, err := os.Stat(filepath.Join(ws.Root(), "term.mark")); return err == nil }
+	deadline := time.Now().Add(5 * time.Second)
+	for !marked() && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !marked() {
+		t.Errorf("the SIGTERM trap did not run")
 	}
 	// Success is unchanged.
 	if res = run(t, reg, "execute_shell", `{"command":"true"}`); res.IsError || res.Output != "" || res.Data["exit_code"] != 0 {

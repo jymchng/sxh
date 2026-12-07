@@ -959,13 +959,17 @@ func TestForegroundMergedOutputAndGracefulTimeout(t *testing.T) {
 			}
 			mu.Unlock()
 
+			mark := filepath.Join(t.TempDir(), "term")
 			res, err = h.m.RunForeground(context.Background(), ForegroundSpec{
 				SessionID: "ses_1", CallID: "call_t", Cwd: h.dir, MergeOutput: true, Timeout: 300 * time.Millisecond,
-				Command: `trap 'echo got-term; exit 0' TERM; echo begun; sleep 30 & wait`,
+				Command: `trap 'echo got-term; echo x > ` + mark + `; exit 0' TERM; echo begun; sleep 30 & wait`,
 			})
-			if err != nil || !res.TimedOut || res.ExitCode != 143 || string(res.Stdout) != "begun\ngot-term\n" {
+			// The output stops at the stop (Claude Code's result is made
+			// when the stop begins); the trap ran (SIGTERM).
+			if err != nil || !res.TimedOut || res.ExitCode != 143 || string(res.Stdout) != "begun\n" {
 				t.Fatalf("SIGTERM at the timeout: %+v %q %v", res, res.Stdout, err)
 			}
+			eventually(t, "the SIGTERM trap", func() bool { _, err := os.Stat(mark); return err == nil })
 
 			start := time.Now()
 			res, err = h.m.RunForeground(context.Background(), ForegroundSpec{

@@ -69,6 +69,11 @@ type fgState struct {
 	onOutput func(string, []byte)
 	promoted chan struct{} // closed by Background
 	detached bool
+	// stopped is set when the run is stopped (timeout, cancellation):
+	// what the command writes once it got SIGTERM is not part of the
+	// result, as in Claude Code 2.1.337, whose result is made when the
+	// stop begins.
+	stopped bool
 	// reported is set when RunForeground returns. Until then a promoted
 	// run that exits is reported by the call itself, with its whole
 	// output, and finish sends no exit notice; after a "moved to the
@@ -82,7 +87,7 @@ type fgState struct {
 }
 
 func (f *fgState) capture(stream string, b []byte) {
-	if f.detached {
+	if f.detached || f.stopped {
 		return
 	}
 	dst := &f.stdout
@@ -206,6 +211,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		pgid := p.rec.PGID
 		// Mark the run as ending so a late promotion is refused.
 		p.stopRequested = true
+		fg.stopped = true
 		p.mu.Unlock()
 		execution.TerminateGroup(pgid, ForegroundKillGrace)
 		select {
