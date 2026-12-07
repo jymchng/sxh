@@ -659,7 +659,7 @@ func (m *Module) onMCPNotification(workspace, server, method string, params json
 		return
 	}
 	text := channelText(server, p.Content, p.Meta)
-	sessions := m.sessionsOf(workspace)
+	sessions := m.sessionsOfKey(workspace)
 	go func() {
 		for _, sid := range sessions {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

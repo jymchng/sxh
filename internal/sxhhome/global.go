@@ -375,3 +375,92 @@ func (l Layout) RecordStartup(version string, now time.Time, onboarded bool) (*G
 	})
 	return out, err
 }
+
+// Keys of the MCP configuration in the global file, with Claude Code's
+// names (internal/mcp reads and writes them).
+const (
+	// KeyMCPServers holds server definitions by name: at the top level
+	// the user scope, in a project the local scope.
+	KeyMCPServers = "mcpServers"
+	// KeyEnabledMcpjsonServers and KeyDisabledMcpjsonServers are the
+	// per-project approvals and rejections of .mcp.json servers that
+	// older versions wrote here (the settings keys of the same names
+	// are the current place); KeyDisabledMcpServers lists the servers
+	// switched off for the project (/mcp).
+	KeyEnabledMcpjsonServers  = "enabledMcpjsonServers"
+	KeyDisabledMcpjsonServers = "disabledMcpjsonServers"
+	KeyEnableAllProjectMcp    = "enableAllProjectMcpServers"
+	KeyDisabledMcpServers     = "disabledMcpServers"
+)
+
+// Raw returns a top-level key this package has no field for (nil when
+// absent).
+func (g *Global) Raw(key string) json.RawMessage {
+	if g == nil {
+		return nil
+	}
+	return g.Extra[key]
+}
+
+// SetRaw sets (or with a nil value removes) a top-level key this
+// package has no field for.
+func (g *Global) SetRaw(key string, value json.RawMessage) {
+	if value == nil {
+		delete(g.Extra, key)
+		return
+	}
+	if g.Extra == nil {
+		g.Extra = map[string]json.RawMessage{}
+	}
+	g.Extra[key] = value
+}
+
+// Project returns the state of the project at path without creating it
+// (nil when the file has none).
+func (g *Global) Project(path string) *Project {
+	if g == nil {
+		return nil
+	}
+	return g.Projects[path]
+}
+
+// Raw returns a project key this package has no field for (nil when
+// absent).
+func (p *Project) Raw(key string) json.RawMessage {
+	if p == nil {
+		return nil
+	}
+	return p.Extra[key]
+}
+
+// SetRaw sets (or with a nil value removes) a project key this package
+// has no field for.
+func (p *Project) SetRaw(key string, value json.RawMessage) {
+	if value == nil {
+		delete(p.Extra, key)
+		return
+	}
+	if p.Extra == nil {
+		p.Extra = map[string]json.RawMessage{}
+	}
+	p.Extra[key] = value
+}
+
+// Strings returns a project key that holds a list of strings (nil when
+// absent or of another type).
+func (p *Project) Strings(key string) []string {
+	var out []string
+	if raw := p.Raw(key); raw != nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+// SetStrings sets a project key to a list of strings.
+func (p *Project) SetStrings(key string, list []string) {
+	if list == nil {
+		list = []string{}
+	}
+	raw, _ := json.Marshal(list)
+	p.SetRaw(key, raw)
+}

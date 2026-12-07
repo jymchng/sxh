@@ -71,6 +71,18 @@ type Module struct {
 	// plugins.PolicyFileName next to the managed settings file; tests
 	// set it before Init.
 	PolicyFile string
+	// Home is the layout whose global state file (~/.sxh.json) holds the
+	// user and local MCP servers and the project's MCP choices. The zero
+	// value selects the user's own (none under "go test" unless
+	// SXH_CONFIG_DIR is set); tests set it before Init.
+	Home sxhhome.Layout
+	// ManagedMCPDir holds managed-mcp.json. Empty means the directory of
+	// the managed settings file; tests set it before Init.
+	ManagedMCPDir string
+	// sels caches the dynamic MCP scope sessions inherit (mcp_scopes.go).
+	sels map[string]selAnswer
+	// stopWatch ends the MCP file watcher.
+	stopWatch context.CancelFunc
 
 	mu        sync.Mutex
 	snapshots map[string]*snapshot
@@ -175,6 +187,18 @@ func (m *Module) Init(s *application.Services) error {
 			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)
 		}
 	}
+	if !m.Home.Valid() && config.GlobalStatePath() != "" {
+		m.Home = sxhhome.Default()
+	}
+	if m.ManagedMCPDir == "" {
+		if managed := settings.ResolvePaths().Managed; managed != "" {
+			m.ManagedMCPDir = filepath.Dir(managed)
+		}
+	}
+	m.registerMCPConfig(s)
+	wctx, stop := context.WithCancel(context.Background())
+	m.stopWatch = stop
+	go m.watchMCPFiles(wctx)
 	m.pool = mcp.NewPool(mcp.PoolOptions{
 		Self:           mcp.ClientInfo{Name: "sxh", Version: version.Version},
 		StartupTimeout: m.cfg.MCP.StartupTimeout.D(),
@@ -228,6 +252,9 @@ func (m *Module) Close(context.Context) error {
 	m.closed = true
 	m.mu.Unlock()
 	m.stopAllTasks()
+	if m.stopWatch != nil {
+		m.stopWatch()
+	}
 	if m.pool != nil {
 		m.pool.Close()
 	}
@@ -307,6 +334,10 @@ type pluginEntry struct {
 // snapshot is everything the extensions of one workspace provide.
 type snapshot struct {
 	workspace string
+	// key is the pool key of the snapshot's MCP servers: the workspace,
+	// or a variant of it for sessions with a dynamic scope
+	// (mcp.WorkspaceKey).
+	key string
 	loadedAt  time.Time
 	// off is true when extensions are disabled (session or daemon).
 	off     bool
@@ -355,17 +386,25 @@ func (m *Module) extensionsOff(sessionConfig map[string]string) bool {
 // viewFor returns the snapshot a session sees.
 func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessionConfig map[string]string, force bool) *snapshot {
 	if m.extensionsOff(sessionConfig) {
-		return &snapshot{workspace: workspace, off: true}
+		return &snapshot{workspace: workspace, key: workspace, off: true}
 	}
+	sel := m.selection(ctx, sessionID, sessionConfig)
+	key := mcp.WorkspaceKey(workspace, sel.variant())
 	if sessionID != "" {
 		m.mu.Lock()
-		if m.sessions[workspace] == nil {
-			m.sessions[workspace] = map[string]bool{}
+		// A session whose dynamic scope changed leaves its old variant.
+		for k, ids := range m.sessions {
+			if k != key && ids[sessionID] && mcp.WorkspaceDir(k) == workspace {
+				delete(ids, sessionID)
+			}
 		}
-		m.sessions[workspace][sessionID] = true
+		if m.sessions[key] == nil {
+			m.sessions[key] = map[string]bool{}
+		}
+		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
 	}
-	snap := m.snapshotFor(ctx, workspace, force)
+	snap := m.snapshotFor(ctx, workspace, sel, force)
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)
 	}
@@ -389,10 +428,24 @@ func (m *Module) invalidate(workspace string) {
 		m.snapshots = map[string]*snapshot{}
 		return
 	}
-	delete(m.snapshots, workspace)
+	for k := range m.snapshots {
+		if mcp.WorkspaceDir(k) == workspace {
+			delete(m.snapshots, k)
+		}
+	}
 }
 
-func (m *Module) snapshotFor(ctx context.Context, workspace string, force bool) *snapshot {
+// snapshotFor returns the snapshot of a workspace for a dynamic MCP
+// scope (the zero mcpSel: the workspace's own server set).
+func (m *Module) snapshotFor(ctx context.Context, workspace string, sel mcpSel, force bool) *snapshot {
+	key := workspace
+	if v := sel.variant(); v != "" {
+		key = mcp.WorkspaceKey(workspace, v)
+	}
+	return m.snapshotKeyed(ctx, workspace, key, sel, force)
+}
+
+func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, sel mcpSel, force bool) *snapshot {
 	m.mu.Lock()
 	cached := m.snapshots[workspace]
 	m.mu.Unlock()
@@ -409,7 +462,8 @@ func (m *Module) snapshotFor(ctx context.Context, workspace string, force bool) 
 			return cached
 		}
 	}
-	snap := m.load(ctx, workspace)
+	snap := m.load(ctx, wsPath, sel)
+	snap.key = workspace
 	m.mu.Lock()
 	closed := m.closed
 	prev := m.snapshots[workspace]
@@ -419,7 +473,7 @@ func (m *Module) snapshotFor(ctx context.Context, workspace string, force bool) 
 	m.mu.Unlock()
 	if !closed {
 		m.syncPool(workspace, snap)
-		if prev != nil {
+		if prev != nil && workspace == wsPath {
 			if changed := changedSkills(prev.skills, snap.skills); len(changed) > 0 {
 				go m.skillsChanged(context.WithoutCancel(ctx), workspace, changed)
 			}
@@ -462,11 +516,12 @@ func (m *Module) skillsChanged(ctx context.Context, workspace string, files []st
 
 // load builds the snapshot of a workspace from disk, the daemon
 // configuration and the stored decisions.
-func (m *Module) load(ctx context.Context, workspace string) *snapshot {
-	snap := &snapshot{workspace: workspace, loadedAt: time.Now()}
+func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapshot {
+	snap := &snapshot{workspace: workspace, key: workspace, loadedAt: time.Now()}
 	snap.trusted = workspace != "" && m.trusted(ctx, workspace)
 	log := m.app.Logger()
 	db := m.app.DB().SQL()
+	_ = log
 	problem := func(path, msg string) {
 		snap.problems = append(snap.problems, extensions.Problem{Path: path, Message: msg})
 	}
@@ -578,65 +633,8 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 		snap.hooks = append(snap.hooks, p.Hooks...)
 	}
 
-	// --- MCP servers ---
-	disabled, err := store.DisabledServers(ctx, db, workspace)
-	if err != nil {
-		log.Warn("extensions: mcp server states", "err", err)
-	}
-	seen := map[string]bool{}
-	add := func(c mcp.ServerConfig, approval string) {
-		if seen[c.Name] {
-			problem(c.Source, "MCP server "+c.Name+" is shadowed by a server of the same name")
-			return
-		}
-		seen[c.Name] = true
-		snap.servers = append(snap.servers, newServerEntry(c, approval, !c.Disabled && !disabled[c.Name]))
-	}
-	// Local servers (the user's own, for this project) come first: they
-	// shadow project and user servers of the same name, as in Claude
-	// Code.
-	if m.userDir != "" {
-		lp := filepath.Join(m.userDir, mcp.LocalFileName)
-		list, errs := mcp.LoadLocalFile(lp, workspace)
-		for _, e := range errs {
-			problem(lp, e.Error())
-		}
-		for _, c := range list {
-			add(c, approvalNotRequired)
-		}
-	}
-	if snap.trusted {
-		list, errs := mcp.LoadProjectFile(workspace)
-		for _, e := range errs {
-			problem(mcp.ProjectFilePath(workspace), e.Error())
-		}
-		approvals, err := store.Approvals(ctx, db, workspace)
-		if err != nil {
-			log.Warn("extensions: mcp approvals", "err", err)
-		}
-		for _, c := range list {
-			approval := approvalPending
-			if a, ok := approvals[c.Name]; ok && a.Fingerprint == c.Fingerprint() {
-				if a.Approved {
-					approval = approvalApproved
-				} else {
-					approval = approvalDenied
-				}
-			} else if all, ok := approvals[store.AllServers]; ok && all.Approved {
-				approval = approvalApproved
-			}
-			add(c, approval)
-		}
-	}
-	for _, c := range mcp.FromConfig(m.cfg.MCP.Servers) {
-		add(c, approvalNotRequired)
-	}
-	for _, p := range enabled {
-		for _, c := range p.MCPServers {
-			// Enabling the plugin (bound to its digest) is the approval.
-			add(c, approvalNotRequired)
-		}
-	}
+	// --- MCP servers (mcp_scopes.go) ---
+	m.loadServers(ctx, snap, sel, enabled)
 	sort.SliceStable(snap.servers, func(i, j int) bool { return snap.servers[i].cfg.Name < snap.servers[j].cfg.Name })
 	return snap
 }
@@ -660,12 +658,32 @@ func (s *snapshot) counts() map[string]int {
 	return out
 }
 
-// sessionsOf lists the sessions known to use a workspace.
+// sessionsOf lists the sessions known to use a workspace: every one for
+// a workspace path, those of one MCP server set for a variant key
+// (mcp.WorkspaceKey).
 func (m *Module) sessionsOf(workspace string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := make([]string, 0, len(m.sessions[workspace]))
-	for id := range m.sessions[workspace] {
+	var out []string
+	exact := mcp.WorkspaceDir(workspace) != workspace
+	for key, ids := range m.sessions {
+		if key != workspace && (exact || mcp.WorkspaceDir(key) != workspace) {
+			continue
+		}
+		for id := range ids {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// sessionsOfKey lists the sessions of exactly one MCP server set.
+func (m *Module) sessionsOfKey(key string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, 0, len(m.sessions[key]))
+	for id := range m.sessions[key] {
 		out = append(out, id)
 	}
 	sort.Strings(out)

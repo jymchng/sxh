@@ -23,8 +23,19 @@ var Features = []string{
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_paths", "skill_effort",
 	// mcp_oauth: mcp.authenticate/complete_auth/clear_auth and the auth
 	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
-	// local-scope servers (mcp-local.json in the user directory).
+	// local-scope servers (projects[<path>].mcpServers of ~/.sxh.json).
 	"mcp_oauth", "mcp_sse", "mcp_local",
+	// CONF-150..169, Claude Code's MCP configuration. mcp_scopes: the
+	// scopes local, user, project, enterprise (managed-mcp.json), managed
+	// (managedMcpServers), dynamic and plugin, with user and local
+	// servers read from ~/.sxh.json at every load; approvals in the
+	// settings keys enabledMcpjsonServers, disabledMcpjsonServers and
+	// enableAllProjectMcpServers; the policy keys allowedMcpServers,
+	// deniedMcpServers and allowManagedMcpServersOnly.
+	// mcp_dynamic_config: the session keys mcp_config, strict_mcp_config
+	// and mcp_non_interactive (session.configure). mcp_reset_choices:
+	// mcp.reset_project_choices. mcp_ws: the WebSocket transport.
+	"mcp_scopes", "mcp_dynamic_config", "mcp_reset_choices", "mcp_ws",
 	// stop_hook_continue: a blocking Stop hook continues the session
 	// (hook.stop_overridden past the cap). permission_request_hook:
 	// PermissionRequest hooks answer permission prompts.
@@ -43,6 +54,10 @@ var Features = []string{
 	// behind ToolSearch too (tools.defer_builtins, TOOL-55..59).
 	"builtin_tool_search",
 }
+
+// MethodMCPResetChoices removes the stored approvals and rejections of
+// the project's .mcp.json servers (approver).
+const MethodMCPResetChoices = "mcp.reset_project_choices"
 
 func init() {
 	server.RegisterRoutes("extensions", routes)
@@ -204,6 +219,12 @@ func routes(s *server.Server) []server.RouteSpec {
 				return nil, invalid("approved is required")
 			}
 			return m.MCPApprove(ctx, p.SessionID, p.Name, *p.Approved, p.All)
+		})},
+		{Method: MethodMCPResetChoices, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.ResetProjectChoices(ctx, p.SessionID)
 		})},
 		{Method: methods.MCPSetEnabled, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
