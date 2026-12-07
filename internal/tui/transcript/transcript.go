@@ -75,6 +75,9 @@ type Options struct {
 	NoSyntax bool
 	// Focus is the focus view (/focus): only the current turn.
 	Focus bool
+	// Chat is the chat view of a session in brief mode (defaultView
+	// "chat", --brief; chat.go). The detailed view leaves it.
+	Chat bool
 	// HideTurnDuration drops the "Worked for 10s · done 12:58" row of a
 	// finished turn (showTurnDuration false, Claude Code's
 	// showTurnDuration). Failures, interruptions and "N shells still

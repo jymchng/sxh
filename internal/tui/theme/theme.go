@@ -78,6 +78,11 @@ const (
 	// bashMessageBackgroundColor: rgb(65,60,65) dark, rgb(250,245,250)
 	// light, ANSI black / bright white).
 	BashMessageBg
+	// BriefLabelYou and BriefLabelClaude are the "You" and "Claude"
+	// labels of the chat view (brief mode; Claude Code's briefLabelYou
+	// and briefLabelClaude).
+	BriefLabelYou
+	BriefLabelClaude
 	numTokens
 )
 
@@ -104,6 +109,7 @@ var tokenNames = [numTokens]string{
 	Agent1: "agent1", Agent2: "agent2", Agent3: "agent3", Agent4: "agent4",
 	Agent5: "agent5", Agent6: "agent6", Agent7: "agent7", Agent8: "agent8",
 	RateFill: "rateFill", RateEmpty: "rateEmpty", BashMessageBg: "bashMessageBg",
+	BriefLabelYou: "briefLabelYou", BriefLabelClaude: "briefLabelClaude",
 }
 
 // ThinkRamp lists the thinking escalation steps in order (design §4.3).
