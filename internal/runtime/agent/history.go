@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -22,7 +23,10 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //     task notification taken mid-turn, which carries a "source" other
 //     than user, is not; a background task's <task-notification> from
 //     the daemon goes in Claude Code's system notification frame,
-//     TaskNotificationText);
+//     TaskNotificationText; a command the user ran, "command": {name,
+//     args}, goes as Claude Code's command tags, CommandText, and the
+//     context item after it adds the command's prompt as a second text
+//     block);
 //   - assistant_message plus the tool_call items of the same model
 //     response -> ONE assistant message (text first, then tool uses);
 //     tool_call items are tied to their response by "response_id" (the
@@ -89,6 +93,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Delivered  string          `json:"delivered"`
 			Source     string          `json:"source"`
 			Parts      []tools.Part    `json:"parts"`
+			Command    *CommandRef     `json:"command"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
@@ -108,6 +113,16 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			}
 			flush()
 			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleUser {
+				if content.Source == ContextSourceCommand {
+					// Claude Code joins the command message and its prompt
+					// message with a newline after the tags.
+					if n := len(out[last].Blocks) - 1; n >= 0 {
+						if tb, ok := out[last].Blocks[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+							tb.Text += "\n"
+							out[last].Blocks[n] = tb
+						}
+					}
+				}
 				out[last].Blocks = append(out[last].Blocks, providers.TextBlock{Text: content.Text})
 			} else {
 				out = append(out, providers.Message{Role: providers.RoleUser,
@@ -116,7 +131,10 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			closeAssistant()
 		case conversation.UserMessage:
 			flush()
-			if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
+			if content.Command != nil && content.Command.Name != "" {
+				out = append(out, providers.Message{Role: providers.RoleUser,
+					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
+			} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
 				out = append(out, MidTurnMessage(content.Text))
 			} else {
 				out = append(out, providers.Message{Role: providers.RoleUser,

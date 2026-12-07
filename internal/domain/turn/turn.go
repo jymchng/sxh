@@ -82,6 +82,45 @@ const (
 	KindCompaction = "compaction"
 )
 
+// Metadata of a turn that runs a custom command, a skill or an MCP
+// prompt the user typed as "/name args" (turn.submit {command}): the
+// turn's Input is that line, MetaCommandName and MetaCommandArgs are its
+// parts, and MetaCommandPrompt holds the command's expanded prompt from
+// submission until the turn starts, when it becomes a context item
+// (source "command") after the user_message. The prompt is never part
+// of the public Turn.
+const (
+	MetaCommandName   = "command_name"
+	MetaCommandArgs   = "command_args"
+	MetaCommandPrompt = "command_prompt"
+)
+
+// Command reports the command a turn runs (ok false for a plain prompt).
+func (t *Turn) Command() (name, args string, ok bool) {
+	if t == nil || t.Metadata == nil || t.Metadata[MetaCommandName] == "" {
+		return "", "", false
+	}
+	return t.Metadata[MetaCommandName], t.Metadata[MetaCommandArgs], true
+}
+
+// PublicMetadata is the metadata shown to clients: everything but the
+// expanded prompt of a command turn.
+func (t *Turn) PublicMetadata() map[string]string {
+	if t == nil {
+		return nil
+	}
+	if _, ok := t.Metadata[MetaCommandPrompt]; !ok {
+		return t.Metadata
+	}
+	out := make(map[string]string, len(t.Metadata))
+	for k, v := range t.Metadata {
+		if k != MetaCommandPrompt {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // Kind returns the turn kind (KindAgent for ordinary turns).
 func (t *Turn) Kind() string {
 	if t == nil || t.Metadata == nil {

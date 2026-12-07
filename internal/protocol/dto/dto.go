@@ -107,7 +107,7 @@ func FromTurn(t *turn.Turn) *Turn {
 		ID: t.ID, SessionID: t.SessionID, Input: t.Input, Status: t.Status.String(),
 		Result: t.Result, Error: t.Error, ExecutionID: t.ExecutionID,
 		StartedAt: t.StartedAt, CompletedAt: t.CompletedAt,
-		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Metadata: t.Metadata,
+		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Metadata: t.PublicMetadata(),
 		Source:    t.Metadata["source"],
 		ErrorCode: t.Metadata["error_code"], Retryable: t.Metadata["error_retryable"] == "true",
 	}

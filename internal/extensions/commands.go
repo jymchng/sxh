@@ -426,7 +426,7 @@ func Render(body, arguments string, run ShellFunc) (string, error) {
 	}
 	out := b.String()
 	if !used && strings.TrimSpace(arguments) != "" {
-		out = strings.TrimRight(out, "\n") + "\n\nARGUMENTS: " + arguments
+		out += "\n\nARGUMENTS: " + arguments // Claude Code keeps the body's own line ends
 	}
 	return out, nil
 }

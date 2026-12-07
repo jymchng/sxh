@@ -310,9 +310,16 @@ func coreRoutes(s *Server) []RouteSpec {
 				// Delivery "turn_end" keeps a queued prompt out of mid-turn
 				// delivery (docs/protocol/turns.md "Mid-turn delivery").
 				Delivery string `json:"delivery"`
+				// Command makes this a command turn (feature
+				// command_invocation, command_turn.go): input is the
+				// line the user typed.
+				Command *commandParam `json:"command"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.Command != nil && strings.TrimSpace(p.Input) == "" {
+				p.Input = p.Command.line()
 			}
 			if strings.TrimSpace(p.Input) == "" {
 				return nil, jsonrpc.InvalidParams("input is required")
@@ -335,7 +342,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
 				SessionID: p.SessionID, Input: p.Input, IdempotencyKey: p.IdempotencyKey,
-				Queue: p.Queue, Source: application.SourceUser, Meta: meta,
+				Queue: p.Queue, Source: application.SourceUser, Meta: meta, Command: p.Command.invocation(),
 			})
 			if err != nil {
 				return nil, appErr(err)

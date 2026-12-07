@@ -43,6 +43,10 @@ type SubmitOptions struct {
 	// Meta is copied into the turn metadata (the "source" key is
 	// reserved).
 	Meta map[string]string
+	// Command makes this a command turn (command_turn.go): Input is the
+	// line the user typed, "/name args"; the command's prompt reaches
+	// the model after the command tags and stays out of the transcript.
+	Command *CommandInvocation
 }
 
 // TurnSubmit creates and starts a turn; a busy session rejects it with a
@@ -71,6 +75,20 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 	}
 	if !validSources[opts.Source] {
 		return nil, fmt.Errorf("turn: unknown source %q", opts.Source)
+	}
+	if opts.Command != nil {
+		cm, err := commandMeta(opts.Command)
+		if err != nil {
+			return nil, err
+		}
+		meta := make(map[string]string, len(opts.Meta)+len(cm))
+		for k, v := range opts.Meta {
+			meta[k] = v
+		}
+		for k, v := range cm {
+			meta[k] = v
+		}
+		opts.Meta = meta
 	}
 	sess, err := s.SessionGet(ctx, opts.SessionID)
 	if err != nil {

@@ -94,6 +94,11 @@ type RenderOptions struct {
 	// for an approval when one is needed and fails when a command is
 	// denied or fails.
 	RunShell bool
+	// Invocation renders the prompt of a command turn (feature
+	// command_invocation): submit it with TurnSubmitWith and
+	// SubmitOptions.Command, which keeps "/name args" in the
+	// conversation instead of the prompt.
+	Invocation bool
 }
 
 // SkillRun is the result of SkillsRun.
@@ -408,6 +413,9 @@ func (c *Client) CommandsRenderWith(ctx context.Context, sessionID, name, argume
 	params := map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}
 	if o.RunShell {
 		params["run_shell"] = true
+	}
+	if o.Invocation {
+		params["invocation"] = true
 	}
 	if err := c.Do(ctx, "commands.render", params, &out); err != nil {
 		return nil, err

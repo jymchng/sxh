@@ -128,6 +128,20 @@ type SubmitOptions struct {
 	// the running turn at a tool-round boundary (feature
 	// queue_mid_turn); "" or "mid_turn" allows it.
 	Delivery string
+	// Command makes this a command turn (feature command_invocation):
+	// input is the line the user typed, "/name args"; the conversation
+	// keeps that line and the model gets the command's prompt after the
+	// command tags.
+	Command *SubmitCommand
+}
+
+// SubmitCommand is the command of a command turn: a custom command, a
+// skill or an MCP prompt the user ran. Prompt is its expanded prompt
+// (CommandsRenderWith with RenderOptions.Invocation).
+type SubmitCommand struct {
+	Name   string `json:"name"`
+	Args   string `json:"args,omitempty"`
+	Prompt string `json:"prompt"`
 }
 
 // TurnSubmitWith submits one user request and returns the typed turn
@@ -135,13 +149,14 @@ type SubmitOptions struct {
 // with an error matching IsConflict.
 func (c *Client) TurnSubmitWith(ctx context.Context, sessionID, input string, opts SubmitOptions) (*Turn, error) {
 	params := struct {
-		SessionID      string `json:"session_id"`
-		Input          string `json:"input"`
-		IdempotencyKey string `json:"idempotency_key,omitempty"`
-		Queue          bool   `json:"queue,omitempty"`
-		Effort         string `json:"effort,omitempty"`
-		Delivery       string `json:"delivery,omitempty"`
-	}{sessionID, input, opts.IdempotencyKey, opts.Queue, opts.Effort, opts.Delivery}
+		SessionID      string         `json:"session_id"`
+		Input          string         `json:"input"`
+		IdempotencyKey string         `json:"idempotency_key,omitempty"`
+		Queue          bool           `json:"queue,omitempty"`
+		Effort         string         `json:"effort,omitempty"`
+		Delivery       string         `json:"delivery,omitempty"`
+		Command        *SubmitCommand `json:"command,omitempty"`
+	}{sessionID, input, opts.IdempotencyKey, opts.Queue, opts.Effort, opts.Delivery, opts.Command}
 	var out Turn
 	if err := c.Do(ctx, "turn.submit", params, &out); err != nil {
 		return nil, err

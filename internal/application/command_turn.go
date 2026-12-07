@@ -1,0 +1,99 @@
+package application
+
+import (
+	"encoding/json"
+	"strings"
+	"unicode"
+
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+)
+
+// Command turns (feature command_invocation). The user ran a custom
+// command, a skill or an MCP prompt as "/name args": the client renders
+// it (commands.render {invocation: true}) and submits the turn with
+// turn.submit {input: "/name args", command: {name, args, prompt}}.
+//
+// As in Claude Code 2.1.337 (docs/cc-parity/skill-invocation.md) the
+// conversation keeps the command line, not the prompt: the turn's
+// user_message item is {text: "/name args", command: {name, args}} and
+// the prompt follows as a context item {text, source: "command"}, which
+// clients do not show. The model gets one user message of two text
+// blocks, the command tags and the prompt (agent.CommandText,
+// agent.HistoryToMessagesWith).
+//
+// A queued command turn waits for the running turn to end: it is never
+// delivered mid-turn, and when it starts no queued prompt joins it
+// (Claude Code runs a queued slash command alone).
+
+// Limits of a command turn.
+const (
+	maxCommandName   = 256
+	maxCommandArgs   = 64 << 10
+	maxCommandPrompt = 4 << 20
+)
+
+// CommandInvocation is the command of a turn submission.
+type CommandInvocation struct {
+	// Name is the command name, with or without the leading "/".
+	Name string
+	// Args is the argument string as typed.
+	Args string
+	// Prompt is the command's expanded prompt, sent to the model after
+	// the command tags and hidden from the transcript.
+	Prompt string
+}
+
+// commandMeta validates c and returns the turn metadata of its turn.
+func commandMeta(c *CommandInvocation) (map[string]string, error) {
+	name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
+	switch {
+	case name == "":
+		return nil, invalidParams("command.name is required")
+	case len(name) > maxCommandName:
+		return nil, invalidParams("command.name exceeds %d bytes", maxCommandName)
+	case strings.IndexFunc(name, unicode.IsSpace) >= 0 || strings.ContainsAny(name, "<>"):
+		return nil, invalidParams("command.name must be a command name without spaces or angle brackets")
+	case len(c.Args) > maxCommandArgs:
+		return nil, invalidParams("command.args exceeds %d bytes", maxCommandArgs)
+	case strings.TrimSpace(c.Prompt) == "":
+		return nil, invalidParams("command.prompt is required")
+	case len(c.Prompt) > maxCommandPrompt:
+		return nil, invalidParams("command.prompt exceeds %d bytes", maxCommandPrompt)
+	}
+	meta := map[string]string{turn.MetaCommandName: name, turn.MetaCommandPrompt: c.Prompt}
+	if args := strings.TrimSpace(c.Args); args != "" {
+		meta[turn.MetaCommandArgs] = args
+	}
+	return meta, nil
+}
+
+// isCommandTurn reports whether a turn runs a command.
+func isCommandTurn(t *turn.Turn) bool {
+	_, _, ok := t.Command()
+	return ok
+}
+
+// commandItemsFor builds the items a starting command turn contributes:
+// the user_message with the command line and the context item with the
+// command's prompt. The prompt leaves the turn's metadata: from here on
+// the context item holds it.
+func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, err error) {
+	name, args, _ := tr.Command()
+	text := tr.Input
+	if strings.TrimSpace(text) == "" {
+		text = agent.CommandLine(name, args)
+	}
+	raw, _ := json.Marshal(map[string]any{"text": text, "command": agent.CommandRef{Name: name, Args: args}})
+	if user, err = conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw); err != nil {
+		return nil, nil, err
+	}
+	if body := tr.Metadata[turn.MetaCommandPrompt]; body != "" {
+		if prompt, err = conversation.NewContext(tr.SessionID, tr.ID, body, agent.ContextSourceCommand); err != nil {
+			return nil, nil, err
+		}
+	}
+	delete(tr.Metadata, turn.MetaCommandPrompt)
+	return user, prompt, nil
+}

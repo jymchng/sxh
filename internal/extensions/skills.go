@@ -165,6 +165,19 @@ func SkillPromptWith(s Skill, arguments string, run ShellFunc) (string, error) {
 	return fmt.Sprintf("Skill: %s\nBase directory for this skill: %s\n\n", s.Name, s.Dir) + body, nil
 }
 
+// SkillInvocationPrompt is the prompt of a skill the user ran as
+// "/name args", as Claude Code 2.1.337 writes it: the base directory
+// line, a blank line and the rendered body. The name is not repeated:
+// it reaches the model in the command tags of the turn (turn.submit
+// {command}).
+func SkillInvocationPrompt(s Skill, arguments string, run ShellFunc) (string, error) {
+	body, err := Render(s.Body, arguments, run)
+	if err != nil {
+		return "", err
+	}
+	return "Base directory for this skill: " + s.Dir + "\n\n" + body, nil
+}
+
 // MatchesPath reports whether a workspace-relative path (slashes)
 // activates the skill: it has no paths, or one of its globs matches.
 // match is the glob matcher ("**" spans directories).
