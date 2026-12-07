@@ -626,17 +626,22 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 		asm.allowed[d.Name] = d
 		names = append(names, d.Name)
 	}
-	sections, err := hooks.contextSections(ctx, info)
+	replace := settings.SystemReplace && settings.System != ""
+	var dyn *dynamicCollector
+	sctx := ctx
+	if settings.ExcludeDynamic && !replace {
+		sctx, dyn = withDynamicCollector(ctx)
+	}
+	sections, err := hooks.contextSections(sctx, info)
 	if err != nil {
 		return nil, fmt.Errorf("agent: context builder: %w", err)
 	}
 	if settings.SystemAppend != "" {
 		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: settings.SystemAppend})
 	}
-	replace := settings.SystemReplace && settings.System != ""
 	ws := info.WorkspacePath
-	if settings.ExcludeDynamic && !replace {
-		asm.dynamic = "<system-reminder>\nWorkspace root: " + ws + "\n</system-reminder>"
+	if dyn != nil {
+		asm.dynamic = dyn.reminder(ws)
 		ws = ""
 	}
 	asm.system, asm.parts = systemPrompt(settings.System, replace, ws, names, sections)

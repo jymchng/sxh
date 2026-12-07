@@ -167,6 +167,15 @@ func TestExcludeDynamicSections(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "AGENTS.md"), []byte("PROJECT-RULE-MARKER: use tabs"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.WorkspaceTrustSet(ctx, ws, true); err != nil {
+		t.Fatal(err)
+	}
 	sid := newSession(t, c, ws, "controller")
 	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "true"}, nil); err != nil {
 		t.Fatal(err)
@@ -179,10 +188,12 @@ func TestExcludeDynamicSections(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	reqs := d.Fake().Requests()
 	last := reqs[len(reqs)-1]
-	if strings.Contains(last.System, "Workspace root:") {
-		t.Fatalf("system prompt keeps the workspace root:\n%s", last.System)
+	// The workspace root and the instruction files (per-user, per-folder
+	// sections) leave the system prompt for the first user message.
+	if strings.Contains(last.System, "Workspace root:") || strings.Contains(last.System, "PROJECT-RULE-MARKER") {
+		t.Fatalf("system prompt keeps a dynamic section:\n%s", last.System)
 	}
-	if first := last.Messages[0].Text(); !strings.Contains(first, "Workspace root: ") || !strings.Contains(first, "hello") {
+	if first := last.Messages[0].Text(); !strings.Contains(first, "Workspace root: ") || !strings.Contains(first, "PROJECT-RULE-MARKER") || !strings.Contains(first, "hello") {
 		t.Fatalf("first user message: %q", first)
 	}
 	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "maybe"}, nil); err == nil {

@@ -94,7 +94,7 @@ func (m *workspaceModule) Init(s *Services) error {
 	s.AddHooks(&agent.Hooks{
 		// Order matters for the prompt: instructions, then memory, then
 		// the output style.
-		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection, s.doneMeansMergedSection},
+		ContextBuilders: []agent.ContextBuilder{agent.DynamicSection(m.instructionsSection), agent.DynamicSection(m.memorySection), m.outputStyleSection, s.doneMeansMergedSection},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
