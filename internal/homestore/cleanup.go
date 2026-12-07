@@ -17,16 +17,19 @@ import (
 // everything kept for them, and the aged files nothing refers to any
 // more go too, as Claude Code deletes old transcripts at start.
 //
-// The setting has no default in sxh: without it nothing is ever deleted
-// (Claude Code's default is 30 days). Deleting conversations is not
-// something an upgrade should start doing on its own; a user opts in by
-// setting it. As in Claude Code the value must be at least 1, and the
-// sweep is paused while the settings files have problems (the value
-// cannot be read reliably then).
+// As in Claude Code (owner decision, 2026-12-07) the setting defaults
+// to 30 days, its value must be at least 1, and the sweep is paused
+// while the settings files have problems: the value cannot be read
+// reliably then, and a file that fails to parse may hold a longer
+// period than the default.
 
 // DefaultCleanupPeriodDays is the retention used when cleanupPeriodDays
-// is not set: 0, keep everything. Claude Code's default is 30.
-const DefaultCleanupPeriodDays = 0
+// is not set: 30 days, Claude Code's default.
+const DefaultCleanupPeriodDays = 30
+
+// PausedSettingsErrors is why the sweep does not run while a settings
+// file cannot be read in full.
+const PausedSettingsErrors = "a settings file has errors, so cleanupPeriodDays cannot be read reliably; fix the file to resume the cleanup"
 
 // cleanupEvery is how often the sweep runs (Claude Code: once a day).
 const cleanupEvery = 24 * time.Hour
@@ -35,6 +38,11 @@ const cleanupEvery = 24 * time.Hour
 type CleanupResult struct {
 	// PeriodDays is the retention that applied (0: nothing was swept).
 	PeriodDays int `json:"period_days"`
+	// Configured reports whether cleanupPeriodDays is set; false with a
+	// period means the default applied.
+	Configured bool `json:"configured"`
+	// Paused says why the sweep did not run ("" when it ran).
+	Paused string `json:"paused,omitempty"`
 	// Sessions is the number of sessions deleted (subagents included).
 	Sessions int `json:"sessions"`
 	// Files is the number of files and folders removed beside them.
@@ -43,30 +51,36 @@ type CleanupResult struct {
 	At time.Time `json:"at"`
 }
 
-// RetentionDays returns the configured cleanupPeriodDays and whether it
-// is set.
-func (m *Module) RetentionDays(ctx context.Context) (days int, set bool) {
+// RetentionDays returns the cleanupPeriodDays that applies and whether
+// it is set (unset, the default applies). paused is not empty when the
+// sweep must not run; days is 0 then.
+func (m *Module) RetentionDays(ctx context.Context) (days int, set bool, paused string) {
 	_ = ctx
 	// Read from the files each time, with a store of its own: the sweep
 	// is rare, must see the value as it is now, and must not fill the
 	// cache of the sessions' settings.
 	snap := settings.NewStore(settings.ResolvePaths(), nil, "").Snapshot("", false)
 	if snap == nil || snap.HasErrors() {
-		return DefaultCleanupPeriodDays, false
+		return 0, false, PausedSettingsErrors
 	}
 	e := snap.Entry(settings.KeyCleanupDays)
 	if e == nil || !e.Set {
-		return DefaultCleanupPeriodDays, false
+		return DefaultCleanupPeriodDays, false, ""
 	}
 	switch v := e.Value.(type) {
 	case int64:
-		return int(v), true
+		days = int(v)
 	case int:
-		return v, true
+		days = v
 	case float64:
-		return int(v), true
+		days = int(v)
 	}
-	return DefaultCleanupPeriodDays, false
+	if days < 1 {
+		// The settings refuse such a value; one that got through is not
+		// a period to delete by.
+		return 0, true, PausedSettingsErrors
+	}
+	return days, true, ""
 }
 
 // LastCleanup is when the last sweep ran (zero when never).
@@ -83,16 +97,33 @@ func (m *Module) LastCleanup() time.Time {
 }
 
 // cleanupLoop runs the sweep when the last one is a day old, at start
-// and then hourly.
+// and then hourly. A paused sweep is not recorded, so it runs within
+// the hour after the settings are repaired.
 func (m *Module) cleanupLoop(ctx context.Context) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
+	saidPaused := false
 	for {
 		if last := m.LastCleanup(); last.IsZero() || m.now().Sub(last) >= cleanupEvery {
-			if res, err := m.Cleanup(ctx); err != nil {
+			res, err := m.Cleanup(ctx)
+			switch {
+			case err != nil:
 				m.log.Warn("homestore: cleanup", "err", err)
-			} else if res.Sessions > 0 || res.Files > 0 {
-				m.log.Info("homestore: cleanup", "period_days", res.PeriodDays, "sessions", res.Sessions, "files", res.Files)
+			case res.Paused != "":
+				if !saidPaused {
+					m.log.Warn("homestore: cleanup is paused: " + res.Paused)
+					saidPaused = true
+				}
+			case res.Sessions > 0 || res.Files > 0:
+				saidPaused = false
+				if res.Configured {
+					m.log.Info("homestore: cleanup", "period_days", res.PeriodDays, "sessions", res.Sessions, "files", res.Files)
+				} else {
+					m.log.Warn("homestore: cleanup: cleanupPeriodDays is not set, so the default applied; set it in settings.json to keep sessions longer",
+						"period_days", res.PeriodDays, "sessions", res.Sessions, "files", res.Files)
+				}
+			default:
+				saidPaused = false
 			}
 		}
 		select {
@@ -104,19 +135,21 @@ func (m *Module) cleanupLoop(ctx context.Context) {
 }
 
 // Cleanup runs the retention sweep now and records it in .last-cleanup.
-// With no retention configured it removes nothing.
+// A paused sweep removes nothing and is not recorded.
 func (m *Module) Cleanup(ctx context.Context) (CleanupResult, error) {
-	days, _ := m.RetentionDays(ctx)
-	res := CleanupResult{PeriodDays: days, At: m.now().UTC()}
-	if days > 0 {
-		cutoff := m.now().Add(-time.Duration(days) * 24 * time.Hour)
-		n, err := m.sweepSessions(ctx, cutoff)
-		res.Sessions = n
-		if err != nil {
-			return res, err
-		}
-		res.Files = m.sweepFiles(ctx, cutoff)
+	days, set, paused := m.RetentionDays(ctx)
+	res := CleanupResult{PeriodDays: days, Configured: set, Paused: paused, At: m.now().UTC()}
+	if paused != "" || days < 1 {
+		res.PeriodDays = 0
+		return res, nil
 	}
+	cutoff := m.now().Add(-time.Duration(days) * 24 * time.Hour)
+	n, err := m.sweepSessions(ctx, cutoff)
+	res.Sessions = n
+	if err != nil {
+		return res, err
+	}
+	res.Files = m.sweepFiles(ctx, cutoff)
 	if err := sxhhome.WriteFileAtomic(m.layout.LastCleanup(), []byte(res.At.Format(time.RFC3339Nano)+"\n"), 0o600); err != nil {
 		return res, err
 	}

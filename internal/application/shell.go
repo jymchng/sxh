@@ -96,7 +96,7 @@ func (m *shellModule) Init(s *Services) error {
 	m.initSandbox()
 	s.OnEvent(event.SessionArchived, func(_ context.Context, env events.Envelope) {
 		_ = os.RemoveAll(m.outputDir(env.SessionID))
-		_ = os.RemoveAll(m.legacyOutputDir(env.SessionID))
+		_ = os.RemoveAll(m.plainOutputDir(env.SessionID))
 		m.outMu.Lock()
 		delete(m.outDirs, env.SessionID)
 		m.outMu.Unlock()
@@ -138,7 +138,7 @@ func (m *shellModule) outputDir(sessionID string) string {
 	if dir, ok := m.outDirs[sessionID]; ok {
 		return dir
 	}
-	dir := m.legacyOutputDir(sessionID)
+	dir := m.plainOutputDir(sessionID)
 	if m.home.Valid() && sessionID != "" {
 		sess, err := m.s.repos.Sessions.GetTx(context.Background(), m.s.db.SQL(), sessionID)
 		if err != nil {
@@ -152,7 +152,7 @@ func (m *shellModule) outputDir(sessionID string) string {
 	return dir
 }
 
-func (m *shellModule) legacyOutputDir(sessionID string) string {
+func (m *shellModule) plainOutputDir(sessionID string) string {
 	return filepath.Join(m.dir, "output", sessionID)
 }
 

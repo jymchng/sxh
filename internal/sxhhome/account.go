@@ -38,7 +38,7 @@ import (
 // "[redacted]"; its value leaves the process only through
 // WriteCredentials, into .credentials.json, which is created with mode
 // 0600 in a 0700 directory, replaced atomically, never read by the
-// export, feedback or migration-report code, and listed among the paths
+// export or feedback code, and listed among the paths
 // the model's tools may not touch (runtimedir.ProtectedPaths).
 
 // Secret is a credential. It never appears in a log line, a formatted

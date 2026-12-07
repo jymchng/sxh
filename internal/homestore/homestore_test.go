@@ -470,12 +470,14 @@ func TestRetentionSweep(t *testing.T) {
 	e.turn(t, "old prompt")
 	old := e.status(t).Session
 
-	// Not configured: a sweep removes nothing but is recorded.
+	// Not configured: Claude Code's default of 30 days applies. A
+	// session of today stays, and the sweep is recorded.
 	var res homestore.CleanupResult
 	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
 		t.Fatal(err)
 	}
-	if res.PeriodDays != 0 || res.Sessions != 0 || !exists(old.TranscriptPath) {
+	if res.PeriodDays != homestore.DefaultCleanupPeriodDays || res.PeriodDays != 30 || res.Configured || res.Paused != "" ||
+		res.Sessions != 0 || !exists(old.TranscriptPath) {
 		t.Fatalf("unconfigured sweep = %+v", res)
 	}
 	if e.m.LastCleanup().IsZero() || !exists(e.m.Layout().LastCleanup()) {
@@ -547,8 +549,102 @@ func TestRetentionSweep(t *testing.T) {
 	if err := e.c.Do(ctx(t), "storage.status", nil, &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.Retention.PeriodDays != 30 || !st.Retention.Configured || st.Retention.LastCleanup == "" {
+	if st.Retention.PeriodDays != 30 || !st.Retention.Configured || st.Retention.LastCleanup == "" ||
+		st.Retention.DefaultDays != 30 || st.Retention.Paused != "" {
 		t.Fatalf("retention = %+v", st.Retention)
+	}
+}
+
+// STORE-11: without cleanupPeriodDays the default is Claude Code's 30
+// days; a configured longer period keeps what the default would delete;
+// and the sweep is paused, and not recorded, while a settings file has
+// errors.
+func TestRetentionDefaultAndPause(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.json")
+	t.Setenv("SXH_SETTINGS_USER_FILE", file)
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"old answer"}})
+	e.turn(t, "old prompt")
+	path := e.status(t).Session.TranscriptPath
+	if err := e.c.Detach(ctx(t), e.sid); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-40 * 24 * time.Hour)
+	db := e.d.App.DB().SQL()
+	for _, q := range []string{
+		`UPDATE sessions SET updated_at=? WHERE id=?`,
+		`UPDATE conversation_items SET created_at=? WHERE session_id=?`,
+		`UPDATE turns SET created_at=? WHERE session_id=?`,
+	} {
+		if _, err := db.Exec(q, past.UnixNano(), e.sid); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	sweep := func() homestore.CleanupResult {
+		t.Helper()
+		var res homestore.CleanupResult
+		if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	status := func() homestore.Retention {
+		t.Helper()
+		var st homestore.Status
+		if err := e.c.Do(ctx(t), "storage.status", nil, &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Retention
+	}
+	_ = os.Remove(e.m.Layout().LastCleanup())
+
+	// A settings file that does not parse: nothing is deleted, the
+	// sweep is not recorded, and the status says why.
+	if err := os.WriteFile(file, []byte(`{"cleanupPeriodDays": 3650,`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := sweep()
+	if res.Paused == "" || res.PeriodDays != 0 || res.Sessions != 0 || res.Files != 0 {
+		t.Fatalf("sweep with a broken settings file = %+v", res)
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), e.sid); err != nil || !exists(path) {
+		t.Fatalf("deleted while paused: %v", err)
+	}
+	if exists(e.m.Layout().LastCleanup()) {
+		t.Fatal("a paused sweep was recorded")
+	}
+	if r := status(); r.Paused == "" || r.PeriodDays != 0 || r.DefaultDays != 30 {
+		t.Fatalf("status while paused = %+v", r)
+	}
+
+	// A longer period keeps the session the default would delete.
+	if err := os.WriteFile(file, []byte(`{"cleanupPeriodDays": 3650}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = sweep()
+	if res.Paused != "" || res.PeriodDays != 3650 || !res.Configured || res.Sessions != 0 {
+		t.Fatalf("sweep with 3650 days = %+v", res)
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), e.sid); err != nil {
+		t.Fatalf("deleted with 3650 days: %v", err)
+	}
+
+	// Not set: 30 days, and the session of 40 days ago goes.
+	if err := os.WriteFile(file, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := status(); r.Paused != "" || r.PeriodDays != 30 || r.Configured {
+		t.Fatalf("status with the default = %+v", r)
+	}
+	res = sweep()
+	if res.Paused != "" || res.PeriodDays != 30 || res.Configured || res.Sessions != 1 {
+		t.Fatalf("sweep with the default = %+v", res)
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), e.sid); err == nil || exists(path) {
+		t.Fatal("the old session is still there")
+	}
+	if !exists(e.m.Layout().LastCleanup()) {
+		t.Fatal(".last-cleanup not written")
 	}
 }
 

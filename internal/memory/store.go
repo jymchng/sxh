@@ -22,8 +22,6 @@
 package memory
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -113,13 +111,13 @@ type Store struct {
 //	memory/user/                          the user's memory
 //
 // <slug> is the repository key with every character that is not a
-// letter or a digit replaced by "-" (sxhhome.ProjectSlug). Versions
-// before this layout kept the scopes under memory/<hash>/ and
-// memory/agents/<agent>/<hash|user>/; such a directory moves to its new
-// place the first time its store is asked for.
+// letter or a digit replaced by "-" (sxhhome.ProjectSlug). Versions up
+// to 0.1.27 kept the scopes under memory/<hash>/ and
+// memory/agents/<agent>/<hash|user>/; those directories are not read
+// (docs/cc-parity/claude-storage.md §7 says how to move them by hand).
 type Manager struct {
 	root string // the data directory
-	base string // <data_dir>/memory: the user scope and the legacy layout
+	base string // <data_dir>/memory: the user scope
 	mu   sync.Mutex
 }
 
@@ -128,35 +126,9 @@ func NewManager(dataDir string) *Manager {
 	return &Manager{root: dataDir, base: filepath.Join(dataDir, "memory")}
 }
 
-// ProjectKey derives the legacy directory name of a project scope from
-// the repository key (see workspace.RepoKey): a short hash.
-func ProjectKey(repoKey string) string {
-	sum := sha256.Sum256([]byte(filepath.Clean(repoKey)))
-	return hex.EncodeToString(sum[:8])
-}
-
 // ProjectDir is the memory directory of a project.
 func (m *Manager) ProjectDir(repoKey string) string {
 	return filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), sxhhome.MemoryDir)
-}
-
-// adopt moves a directory of the legacy layout to its new place when
-// the new place does not exist yet. A failure leaves both as they are:
-// the new directory is then created empty and the old one stays for the
-// user to merge.
-func (m *Manager) adopt(legacy, dir string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if _, err := os.Lstat(dir); err == nil {
-		return
-	}
-	if fi, err := os.Stat(legacy); err != nil || !fi.IsDir() {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
-		return
-	}
-	_ = os.Rename(legacy, dir)
 }
 
 // Store returns the store for a project. The manager's lock is shared by
@@ -164,7 +136,6 @@ func (m *Manager) adopt(legacy, dir string) {
 // projects.
 func (m *Manager) Store(repoKey string) *Store {
 	project := m.ProjectDir(repoKey)
-	m.adopt(filepath.Join(m.base, ProjectKey(repoKey)), project)
 	return &Store{mu: &m.mu, roots: map[string]string{
 		ScopeProject: project,
 		ScopeUser:    filepath.Join(m.base, "user"),
@@ -181,12 +152,10 @@ func (m *Manager) AgentStore(repoKey, agent, mode string) *Store {
 		return s
 	}
 	const agentMemory = "agent-memory"
-	dir, legacy := filepath.Join(m.root, agentMemory, agent), "user"
+	dir := filepath.Join(m.root, agentMemory, agent)
 	if mode != AgentMemoryUser {
 		dir = filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), agentMemory, agent)
-		legacy = ProjectKey(repoKey)
 	}
-	m.adopt(filepath.Join(m.base, "agents", agent, legacy), dir)
 	s.roots[ScopeAgent] = dir
 	s.agent = agent
 	return s

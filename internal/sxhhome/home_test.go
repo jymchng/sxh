@@ -2,14 +2,11 @@ package sxhhome
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/sxh-io/sxh/internal/lockfile"
 )
 
 // STORE-01: ~/.sxh, SXH_CONFIG_DIR and the global file follow Claude
@@ -125,16 +122,10 @@ func TestHistoryCodec(t *testing.T) {
 	if p, _ := DecodeHistory(dir, line); !strings.Contains(p.Text, "[Pasted text #2 +9 lines]") {
 		t.Fatalf("missing paste: %q", p.Text[:40])
 	}
-	// A line of an earlier version.
+	// A line of the shape versions up to 0.1.27 wrote is not a prompt.
 	old := []byte(`{"ts":"2026-01-02T03:04:05Z","workspace":"/w","session_id":"s9","text":"hello"}`)
-	p, ok = DecodeHistory(dir, old)
-	if !ok || p.Text != "hello" || p.Project != "/w" || p.SessionID != "s9" || p.Time.Year() != 2026 {
-		t.Fatalf("legacy %+v %v", p, ok)
-	}
-	conv := ConvertHistory(append(append(old, '\n'), append(line, []byte("\nnot json\n")...)...))
-	lines := strings.Split(strings.TrimSpace(string(conv)), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], `"display":"hello"`) || !strings.Contains(lines[0], `"project":"/w"`) || lines[1] != string(line) {
-		t.Fatalf("converted:\n%s", conv)
+	if _, ok := DecodeHistory(dir, old); ok {
+		t.Fatal("a line of the old shape was accepted")
 	}
 	for _, bad := range []string{`{}`, `{"display":""}`, `{"text":""}`, `nope`} {
 		if _, ok := DecodeHistory(dir, []byte(bad)); ok {
@@ -231,174 +222,5 @@ func TestGlobalFile(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(l.GlobalFile()); string(b) != "{broken" {
 		t.Fatalf("file changed: %s", b)
-	}
-}
-
-func writeTree(t *testing.T, root string, files map[string]string) {
-	t.Helper()
-	for name, content := range files {
-		p := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func read(t *testing.T, p string) string {
-	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatalf("read %s: %v", p, err)
-	}
-	return string(b)
-}
-
-// STORE-04: the directories of earlier versions move into ~/.sxh once,
-// nothing is overwritten, and the old paths still resolve.
-func TestMigrateUser(t *testing.T) {
-	root := t.TempDir()
-	home := filepath.Join(root, ".sxh")
-	lg := Legacy{ConfigDirs: []string{filepath.Join(root, ".config", "sxh")}, StateDir: filepath.Join(root, ".local", "state", "sxh"),
-		DataDir: filepath.Join(root, ".local", "share", "sxh")}
-	writeTree(t, lg.ConfigDirs[0], map[string]string{
-		"settings.json": `{"a":1}`, "tui.json": `{"theme":"dark"}`, "agents/x.md": "agent", "skills/s/SKILL.md": "skill",
-	})
-	writeTree(t, lg.StateDir, map[string]string{
-		"history.jsonl":    `{"ts":"2026-01-02T03:04:05Z","workspace":"/w","session_id":"s","text":"old prompt"}` + "\n",
-		"tui/drafts.json":  `{}`,
-		"crash-1.log":      "boom",
-		"feedback-2.json":  "{}",
-		"something-else.x": "x",
-	})
-	// The new directory already has a tui.json and an agent: they win.
-	writeTree(t, home, map[string]string{"tui.json": `{"theme":"new"}`, "agents/y.md": "mine",
-		"history.jsonl": `{"display":"new prompt","pastedContents":{},"timestamp":1,"project":"/w"}` + "\n"})
-
-	rep, err := MigrateUser(home, lg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if read(t, filepath.Join(home, "settings.json")) != `{"a":1}` || read(t, filepath.Join(home, "agents", "x.md")) != "agent" ||
-		read(t, filepath.Join(home, "agents", "y.md")) != "mine" || read(t, filepath.Join(home, "skills", "s", "SKILL.md")) != "skill" {
-		t.Fatal("config entries not moved")
-	}
-	if read(t, filepath.Join(home, "tui.json")) != `{"theme":"new"}` || read(t, filepath.Join(lg.ConfigDirs[0], "tui.json")) != `{"theme":"dark"}` {
-		t.Fatal("a conflicting file must stay on both sides")
-	}
-	if len(rep.Kept) != 1 || !strings.HasSuffix(rep.Kept[0], "tui.json") {
-		t.Fatalf("kept %v", rep.Kept)
-	}
-	hist := strings.Split(strings.TrimSpace(read(t, filepath.Join(home, "history.jsonl"))), "\n")
-	if len(hist) != 2 || !strings.Contains(hist[0], `"display":"old prompt"`) || !strings.Contains(hist[1], "new prompt") {
-		t.Fatalf("history %v", hist)
-	}
-	if read(t, filepath.Join(home, "debug", "crash-1.log")) != "boom" || read(t, filepath.Join(home, "feedback-bundles", "feedback-2.json")) != "{}" ||
-		read(t, filepath.Join(home, "tui", "drafts.json")) != "{}" || read(t, filepath.Join(home, "something-else.x")) != "x" {
-		t.Fatal("state entries not moved")
-	}
-	// The emptied state directory is a link to the new one; the config
-	// directory still has its kept file and stays a directory.
-	if dst, err := os.Readlink(lg.StateDir); err != nil || dst != home {
-		t.Fatalf("state link %q %v", dst, err)
-	}
-	if fi, _ := os.Lstat(lg.ConfigDirs[0]); !fi.IsDir() {
-		t.Fatal("config dir with a kept file must stay")
-	}
-	if read(t, filepath.Join(lg.StateDir, "tui", "drafts.json")) != "{}" {
-		t.Fatal("old path does not resolve")
-	}
-	// Again: nothing to do, nothing changes.
-	rep2, err := MigrateUser(home, lg)
-	if err != nil || len(rep2.Moved) != 0 || len(rep2.Linked) != 0 {
-		t.Fatalf("second run %+v %v", rep2, err)
-	}
-	if len(strings.Split(strings.TrimSpace(read(t, filepath.Join(home, "history.jsonl"))), "\n")) != 2 {
-		t.Fatal("history duplicated")
-	}
-}
-
-func TestMigrateData(t *testing.T) {
-	root := t.TempDir()
-	home := filepath.Join(root, ".sxh")
-	legacy := filepath.Join(root, ".local", "share", "sxh")
-	writeTree(t, legacy, map[string]string{
-		"sxh.db": "db", "sxh.db-wal": "wal", "sxh-daemon.log": "log", "http.token": "tok", "artifacts/ab/abcd": "blob",
-		"plans/ses-1.md": "plan", "worktrees/r/w/.git": "gitdir: x", "sxh.sock": "", "run/x": "",
-	})
-	// A daemon of the earlier version holds the lock: nothing moves.
-	held, err := lockfile.Acquire(filepath.Join(legacy, "sxh.db.lock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = MigrateData(home, legacy)
-	var running *ErrLegacyDaemon
-	if !errors.As(err, &running) || running.PID != os.Getpid() || running.Dir != legacy {
-		t.Fatalf("err = %v", err)
-	}
-	if read(t, filepath.Join(legacy, "sxh.db")) != "db" {
-		t.Fatal("moved under a live daemon")
-	}
-	if _, err := os.Stat(filepath.Join(home, "sxh.db")); err == nil {
-		t.Fatal("moved under a live daemon")
-	}
-	_ = held.Release()
-
-	rep, err := MigrateData(home, legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, want := range map[string]string{"sxh.db": "db", "sxh.db-wal": "wal", "debug/sxh-daemon.log": "log", "http.token": "tok",
-		"artifacts/ab/abcd": "blob", "plans/ses-1.md": "plan", "worktrees/r/w/.git": "gitdir: x"} {
-		if read(t, filepath.Join(home, name)) != want {
-			t.Fatalf("%s not moved", name)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(home, "sxh.sock")); err == nil {
-		t.Fatal("the dead daemon's socket must not move")
-	}
-	// Old absolute paths (worktrees, tokens) resolve through the link.
-	if dst, _ := os.Readlink(legacy); dst != home || len(rep.Linked) != 1 {
-		t.Fatalf("link %q %v", dst, rep.Linked)
-	}
-	if read(t, filepath.Join(legacy, "worktrees", "r", "w", ".git")) != "gitdir: x" {
-		t.Fatal("old path does not resolve")
-	}
-	// A second legacy directory beside an existing database stays.
-	legacy2 := filepath.Join(root, "other")
-	writeTree(t, legacy2, map[string]string{"sxh.db": "other"})
-	rep, err = MigrateData(home, legacy2)
-	if err != nil || len(rep.Kept) != 1 || read(t, filepath.Join(home, "sxh.db")) != "db" || read(t, filepath.Join(legacy2, "sxh.db")) != "other" {
-		t.Fatalf("%+v %v", rep, err)
-	}
-}
-
-// The automatic move never runs in a Go test, with an overridden
-// directory, or when turned off.
-func TestAutoMigrateGuards(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("XDG_STATE_HOME", "")
-	t.Setenv(EnvDir, "")
-	writeTree(t, filepath.Join(home, ".config", "sxh"), map[string]string{"settings.json": "{}"})
-	rep, err := AutoMigrateUser()
-	if err != nil || !rep.Empty() {
-		t.Fatalf("migrated in a test: %+v %v", rep, err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".sxh")); err == nil {
-		t.Fatal("created ~/.sxh")
-	}
-	lg := DefaultLegacy()
-	if len(lg.ConfigDirs) == 0 || lg.ConfigDirs[0] != filepath.Join(home, ".config", "sxh") ||
-		lg.StateDir != filepath.Join(home, ".local", "state", "sxh") || lg.DataDir != filepath.Join(home, ".local", "share", "sxh") {
-		t.Fatalf("legacy %+v", lg)
-	}
-	// Home inside the legacy directory, or the reverse, is refused.
-	if usable(filepath.Join(home, ".config", "sxh"), filepath.Join(home, ".config", "sxh", "new")) ||
-		usable(filepath.Join(home, ".config", "sxh"), filepath.Join(home, ".config")) || usable("", home) {
-		t.Fatal("nested directories accepted")
 	}
 }
