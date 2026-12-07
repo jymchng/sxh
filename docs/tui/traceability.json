@@ -3703,9 +3703,9 @@
     "tests": "internal/tui/app: TestModelPickerSavesAsClaudeCode"
   },
   "CONF-134": {
-    "impl": "internal/tui/dialogs/modelpick/modelpick.go (EffortGlyph ○ ◐ ● ◉ ◈, effort row)",
+    "impl": "internal/tui/dialogs/modelpick/modelpick.go (EffortGlyph ○ ◐ ● ◉ ◈, effort row, (default) mark); internal/usage/routes.go (model.list default_effort, feature model_default_effort); docs/protocol/models.md",
     "status": "done",
-    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort"
+    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelPickerDefaultEffort; internal/usage: TestNativeDefaultEffort"
   },
   "CONF-135": {
     "impl": "internal/tui/dialogs/doctor/doctor.go (Settings line, Old files checks, Text); internal/tui/app/cmd_doctor.go; cmd/sxh/config.go (formerFileNotes)",

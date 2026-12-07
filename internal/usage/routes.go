@@ -18,7 +18,7 @@ import (
 )
 
 // Capability strings advertised in runtime.capabilities.features.
-var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback",
+var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort",
 	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker"}
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
@@ -257,6 +257,28 @@ func publicBaseURL(typ, configured string) string {
 	return strings.TrimSuffix(u.String(), "/")
 }
 
+// nativeDefaultEffort is the level a model reasons at when a call sends
+// no effort: the Anthropic API's default for models with adaptive
+// thinking is high (Claude Code's "High effort (default)"); an
+// OpenAI-compatible reasoning model defaults to medium
+// (reasoning_effort). "" when the provider's default is not known or is
+// not one of the daemon's levels.
+func nativeDefaultEffort(mi providers.ModelInfo, levels []string) string {
+	want := ""
+	switch mi.ThinkingMode {
+	case providers.ThinkingAdaptive:
+		want = "high"
+	case providers.ThinkingNone:
+		want = "medium"
+	}
+	for _, l := range levels {
+		if l == want {
+			return want
+		}
+	}
+	return ""
+}
+
 func hasAlias(mi providers.ModelInfo, name string) bool {
 	for _, a := range mi.Aliases {
 		if a == name {
@@ -275,6 +297,7 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 	}
 	if mi.SupportsEffort {
 		d.EffortLevels = append([]string(nil), levels...)
+		d.DefaultEffort = nativeDefaultEffort(mi, levels)
 	}
 	if p := mi.Pricing; p != nil {
 		d.Pricing = &dto.ModelPricing{

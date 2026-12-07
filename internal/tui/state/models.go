@@ -32,6 +32,9 @@ type ModelInfo struct {
 	MaxOutput      int64         `json:"max_output,omitempty"`
 	SupportsEffort bool          `json:"supports_effort"`
 	EffortLevels   []string      `json:"effort_levels,omitempty"`
+	// DefaultEffort is the level the model reasons at when no effort is
+	// chosen ("" = unknown; feature model_default_effort).
+	DefaultEffort string `json:"default_effort,omitempty"`
 	Aliases        []string      `json:"aliases,omitempty"`
 	Priced         bool          `json:"priced"`
 	Pricing        *ModelPricing `json:"pricing,omitempty"`

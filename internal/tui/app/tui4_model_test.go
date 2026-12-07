@@ -516,3 +516,33 @@ func TestModelPolicyRefusalFromTheDaemon(t *testing.T) {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
+
+// CONF-134: with the model's default effort known (model.list
+// default_effort), the effort row shows it as Claude Code does: "● High
+// effort (default)"; keeping it sends no effort.
+func TestModelPickerDefaultEffort(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5-5"},
+			"models": []map[string]any{
+				{"provider": "anthropic", "model": "claude-opus-5-5", "supports_effort": true, "default": true,
+					"effort_levels": []string{"low", "medium", "high", "xhigh", "max"}, "default_effort": "high"},
+			},
+			"session": map[string]any{"provider": "anthropic", "model": "claude-opus-5-5"},
+		})
+	}, "model_switch", "turn_effort")
+	f.command("/model")
+	f.mustContain("● High effort (default) ←/→ to adjust")
+	f.key("right")
+	f.mustContain("◉ xHigh effort ←/→")
+	f.key("left")
+	f.key("left")
+	f.mustContain("◐ Medium effort ←/→")
+	f.key("right")
+	f.key("enter")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		if _, sent := configureChanges(t, f.link)["effort"]; sent {
+			t.Fatalf("the default level sent an effort: %v", configureChanges(t, f.link))
+		}
+	}
+}

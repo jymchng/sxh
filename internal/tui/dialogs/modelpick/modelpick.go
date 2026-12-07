@@ -286,15 +286,44 @@ func (p *Picker) levelsFor(r row) []string {
 	if len(ls) == 0 {
 		ls = p.o.Levels
 	}
+	// With the model's own default known, the steps are its levels, the
+	// default marked "(default)" (Claude Code); otherwise "" stands for
+	// the default first.
+	if d := p.defaultEffortOf(r); d != "" {
+		return ls
+	}
 	return append([]string{""}, ls...)
+}
+
+// defaultEffortOf is the level r's model reasons at by default, when
+// model.list says so and the level is one of its steps.
+func (p *Picker) defaultEffortOf(r row) string {
+	m := r.info
+	if r.kind == rowDefault {
+		m = p.defaultInfo()
+	}
+	ls := m.EffortLevels
+	if len(ls) == 0 {
+		ls = p.o.Levels
+	}
+	for _, l := range ls {
+		if l == m.DefaultEffort && l != "" {
+			return l
+		}
+	}
+	return ""
 }
 
 func (p *Picker) syncLevel() {
 	r, _ := p.focused()
 	ls := p.levelsFor(r)
 	p.level = 0
+	want := p.o.Effort
+	if want == "" {
+		want = p.defaultEffortOf(r)
+	}
 	for i, l := range ls {
-		if l == p.o.Effort {
+		if l == want {
 			p.level = i
 		}
 	}
@@ -380,6 +409,10 @@ func (p *Picker) choose(sessionOnly bool) tea.Cmd {
 	c.ModelChanged = !p.checked(r)
 	if ls := p.levelsFor(r); len(ls) > 0 {
 		c.Effort = ls[p.level]
+		if c.Effort == p.defaultEffortOf(r) && p.o.Effort == "" {
+			// The default level picked while none is set: still none.
+			c.Effort = ""
+		}
 		c.EffortChanged = c.Effort != p.o.Effort
 	}
 	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return c })
@@ -554,7 +587,11 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 	if r, ok := p.focused(); ok {
 		if ls := p.levelsFor(r); len(ls) > 0 {
 			l := ls[p.level]
-			out = append(out, "", "  "+th.Render(theme.Accent, EffortGlyph(l, g.ASCII)+" "+EffortLabel(l)+" effort")+" "+th.Render(theme.Subtle, "←/→ to adjust"))
+			label := EffortGlyph(l, g.ASCII) + " " + EffortLabel(l) + " effort"
+			if l != "" && l == p.defaultEffortOf(r) {
+				label += " (default)"
+			}
+			out = append(out, "", "  "+th.Render(theme.Accent, label)+" "+th.Render(theme.Subtle, "←/→ to adjust"))
 		}
 	}
 	return out
