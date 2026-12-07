@@ -45,15 +45,19 @@ const TaskNotificationOpen = "<task-notification>"
 const (
 	TaskCompleted = "completed"
 	TaskFailed    = "failed"
+	TaskKilled    = "killed"
 )
 
-// TaskNotification is one background task's completion notice.
+// TaskNotification is one background task's notice.
 type TaskNotification struct {
 	TaskID     string
 	ToolUseID  string
 	OutputFile string
 	Status     string
 	Summary    string
+	// Body is what follows the summary, already XML: each element on
+	// its own line, with its leading newline (eventElement).
+	Body string
 }
 
 // XML renders the notice as Claude Code's qi does.
@@ -68,8 +72,100 @@ func (n TaskNotification) XML() string {
 			b.WriteString("\n<" + f[0] + ">" + f[1] + "</" + f[0] + ">")
 		}
 	}
+	b.WriteString(n.Body)
 	b.WriteString("\n</task-notification>")
 	return b.String()
+}
+
+// The notices of a monitor, as Claude Code 2.1.337 queues them (bundle:
+// dme and G for an event, Uhn and u5o for the end, Qci for the expiry;
+// live: the queue-operation rows of a session with monitors;
+// docs/cc-parity/background-wakeup.md §5).
+//
+// An event (one batch of stdout lines):
+//
+//	<task-notification>
+//	<task-id>bzjpage19</task-id>
+//	<summary>Monitor event: "tick watcher"</summary>
+//	<event>tick-1</event>
+//	</task-notification>
+//
+// The end of the watched command (the lines not yet delivered go in an
+// <event> after the summary):
+//
+//	<task-notification>
+//	<task-id>bdqtdbnsk</task-id>
+//	<tool-use-id>call_…</tool-use-id>
+//	<output-file>/tmp/…/tasks/bdqtdbnsk.output</output-file>
+//	<status>failed</status>
+//	<summary>Monitor "failing one" script failed (exit 3)</summary>
+//	<event>boom</event>
+//	</task-notification>
+//
+// The expiry is an event whose text is MonitorExpiredText; nothing
+// follows it ("you get one notice at expiry").
+
+// eventElement is Claude Code's G: the <event> of a monitor notice.
+func eventElement(text string) string {
+	return "\n<event>" + xmlEscape(text) + "</event>"
+}
+
+// MonitorEventNotification is the notice of one monitor event.
+func MonitorEventNotification(taskID, description, event string) TaskNotification {
+	return TaskNotification{
+		TaskID:  xmlEscape(taskID),
+		Summary: `Monitor event: "` + xmlEscape(description) + `"`,
+		Body:    eventElement(event),
+	}
+}
+
+// monitorSummary is Claude Code's Uhn: the summary of a monitor's end.
+// producedOutput is whether the command wrote anything to stdout.
+func monitorSummary(description, status string, exitCode *int, producedOutput bool) string {
+	exit := ""
+	if exitCode != nil {
+		exit = fmt.Sprintf(" (exit %d)", *exitCode)
+	}
+	switch status {
+	case TaskFailed:
+		return fmt.Sprintf("Monitor %s script failed%s", quoteDesc(description), exit)
+	case TaskKilled:
+		return fmt.Sprintf("Monitor %s stopped", quoteDesc(description))
+	}
+	if exitCode != nil && !producedOutput {
+		return fmt.Sprintf("Monitor %s ended without producing output%s", quoteDesc(description), exit)
+	}
+	return fmt.Sprintf("Monitor %s stream ended", quoteDesc(description))
+}
+
+// MonitorExpiredText is Claude Code's Qci: the event text of a monitor
+// that reached its deadline after delivering events events. stderrFile
+// is the output file of a command that wrote to stderr only ("" when it
+// did not).
+func MonitorExpiredText(after time.Duration, events int, stderrFile string) string {
+	if events == 0 {
+		hint := ""
+		if stderrFile != "" {
+			hint = "Its command wrote to stderr, which isn't delivered as events and may mean it failed: see `" + stderrFile + "`. "
+		}
+		return "[Monitor expired after " + DurationText(after) + " with no events delivered. " + hint +
+			"Re-arm it if you still need the watch \u2014 and widen the filter if silence was unexpected.]"
+	}
+	unit := "events"
+	if events == 1 {
+		unit = "event"
+	}
+	return fmt.Sprintf("[Monitor expired after %s with %d %s delivered. Re-arm it if you still need the watch.]", DurationText(after), events, unit)
+}
+
+// userStopNotification is Claude Code's pno: the notice of a task the
+// user stopped. It starts no turn: the model gets it with the user's
+// next message.
+func userStopNotification(taskID, toolUseID, outputFile, description string) TaskNotification {
+	return TaskNotification{
+		TaskID: xmlEscape(taskID), ToolUseID: xmlEscape(toolUseID), OutputFile: outputFile, Status: TaskKilled,
+		Summary: xmlEscape(cutSummary("Task " + quoteDesc(description) + " was stopped by the user")),
+	}
 }
 
 // exitNotification is the completion notice of a process that exited on

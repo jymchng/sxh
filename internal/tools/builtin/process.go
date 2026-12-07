@@ -529,7 +529,7 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	cc, _ := tools.CallFrom(ctx)
 	spec := procs.MonitorSpec{
 		SessionID: sid, TurnID: cc.TurnID, Command: a.Command, ProcessID: a.ProcessID,
-		Description: a.Description, Pattern: a.Pattern, Deadline: deadline,
+		Description: a.Description, Pattern: a.Pattern, Deadline: deadline, CallID: cc.CallID,
 	}
 	if a.WS != nil {
 		spec.WS = &procs.WSSource{URL: a.WS.URL, Protocols: a.WS.Protocols}
