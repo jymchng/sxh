@@ -516,3 +516,63 @@ func TestModelPolicyRefusalFromTheDaemon(t *testing.T) {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
+
+// CONF-134: with the model's default effort known (model.list
+// default_effort), the effort row shows it as Claude Code does: "● High
+// effort (default)"; keeping it sends no effort.
+func TestModelPickerDefaultEffort(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5-5"},
+			"models": []map[string]any{
+				{"provider": "anthropic", "model": "claude-opus-5-5", "supports_effort": true, "default": true,
+					"effort_levels": []string{"low", "medium", "high", "xhigh", "max"}, "default_effort": "high"},
+			},
+			"session": map[string]any{"provider": "anthropic", "model": "claude-opus-5-5"},
+		})
+	}, "model_switch", "turn_effort")
+	f.command("/model")
+	f.mustContain("● High effort (default) ←/→ to adjust")
+	f.key("right")
+	f.mustContain("◉ xHigh effort ←/→")
+	f.key("left")
+	f.key("left")
+	f.mustContain("◐ Medium effort ←/→")
+	f.key("right")
+	f.key("enter")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		if _, sent := configureChanges(t, f.link)["effort"]; sent {
+			t.Fatalf("the default level sent an effort: %v", configureChanges(t, f.link))
+		}
+	}
+}
+
+// CONF-137: the fallback line survives a resume, as it stays in Claude
+// Code's transcript: on attach the client reads the session's durable
+// model.fallback events back (events.replay, types filter) and puts the
+// line at its place again; reading twice adds no second line.
+func TestModelFallbackSurvivesResume(t *testing.T) {
+	var env any
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		e := l.Event("model.fallback", map[string]any{"turn_id": "turn-1",
+			"from": map[string]any{"model": "gpt-6-luna"}, "to": map[string]any{"model": "gpt-6-mini"},
+			"fallback_reason": "overloaded", "notice": "Switched to gpt-6-mini due to high demand for gpt-6-luna"})
+		env = e.Envelope
+		l.Respond("events.replay", map[string]any{"events": []any{env}})
+	}, "model_switch", "model_fallback")
+	f.run(f.m.runAttachHooks(), 0)
+	f.mustContain("⚠ Switched to gpt-6-mini due to high demand for gpt-6-luna")
+	f.run(f.m.runAttachHooks(), 0)
+	if n := strings.Count(f.screen(), "Switched to gpt-6-mini"); n != 1 {
+		t.Fatalf("%d fallback lines", n)
+	}
+	calls := f.link.CallsTo("events.replay")
+	if len(calls) == 0 {
+		t.Fatal("no events.replay")
+	}
+	args := calls[0].Args[0].(map[string]any)
+	if ty, _ := args["types"].([]string); len(ty) != 1 || ty[0] != "model.fallback" {
+		t.Fatalf("events.replay %v", args)
+	}
+}

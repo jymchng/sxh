@@ -3830,9 +3830,9 @@
     "tests": "internal/tui/app: TestConfigWritesWhereClaudeCodeWrites, TestConfigRecords; tests/tui: TestConfigWritesTheUserSettings"
   },
   "CONF-128": {
-    "impl": "internal/tui/app/cmd_config.go (setSettings: /config key=value with Claude Code's messages; refusals alone are a system line)",
+    "impl": "internal/tui/app/cmd_config.go (setSettings: /config key=value with Claude Code's messages; refusals alone are a system line; a settings file with syntax errors is never overwritten: the daemon refuses, the toast says why)",
     "status": "done",
-    "tests": "internal/tui/app: TestConfigKeyValueAsClaudeCode, TestConfigRecords"
+    "tests": "internal/tui/app: TestConfigKeyValueAsClaudeCode, TestConfigRecords, TestConfigBrokenSettingsFileIsNotOverwritten"
   },
   "CONF-129": {
     "impl": "internal/tui/app/cmd_theme.go, cmd_model.go (Theme and Model rows open their pickers; the choice is part of the /config summary)",
@@ -3860,9 +3860,9 @@
     "tests": "internal/tui/app: TestModelPickerSavesAsClaudeCode"
   },
   "CONF-134": {
-    "impl": "internal/tui/dialogs/modelpick/modelpick.go (EffortGlyph ○ ◐ ● ◉ ◈, effort row)",
+    "impl": "internal/tui/dialogs/modelpick/modelpick.go (EffortGlyph ○ ◐ ● ◉ ◈, effort row, (default) mark); internal/usage/routes.go (model.list default_effort, feature model_default_effort); docs/protocol/models.md",
     "status": "done",
-    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort"
+    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelPickerDefaultEffort; internal/usage: TestNativeDefaultEffort"
   },
   "CONF-135": {
     "impl": "internal/tui/dialogs/doctor/doctor.go (Settings line, Old files checks, Text); internal/tui/app/cmd_doctor.go; cmd/sxh/config.go (formerFileNotes)",
@@ -3875,9 +3875,19 @@
     "tests": "internal/tui/app: TestDoctorIsACheckupTurn, TestDoctorVersionMismatch"
   },
   "CONF-137": {
-    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line)",
+    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line); read back on attach with events.replay types [model.fallback] (internal/tui/app/model_fallback.go replayFallbacks)",
     "status": "done",
-    "tests": "internal/tui/app: TestModelFallbackNotice"
+    "tests": "internal/tui/app: TestModelFallbackNotice, TestModelFallbackSurvivesResume"
+  },
+  "CONF-138": {
+    "impl": "internal/tui/dialogs/config/config.go (Setting.Group, collapse, group view); internal/tui/app/cmd_config.go (messaging rows)",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigMessagingGroup, TestGoldenConfigSearch"
+  },
+  "CONF-139": {
+    "impl": "internal/tui/app/cmd_config.go (autoUpdatesRow); internal/tui/prefs/prefs.go (AutoUpdatesChannel, MinimumVersion)",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigAutoUpdateChannel, TestGoldenConfig"
   },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",

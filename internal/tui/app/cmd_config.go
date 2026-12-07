@@ -107,6 +107,11 @@ type configRow struct {
 	apply func(m *Model, v string) tea.Cmd
 	// hidden leaves the row out.
 	hidden func(m *Model) bool
+	// kindOf is the row's kind when it depends on its value.
+	kindOf func(m *Model) cfgdlg.Kind
+	// group gathers rows under one list row (Claude Code's
+	// "Messaging  2 settings ›").
+	group string
 }
 
 func boolRow(id, label string, p prefs.Pref, def bool) configRow {
@@ -208,6 +213,7 @@ func configRows() []configRow {
 		boolRow("autoScroll", "Auto-scroll", prefs.AutoScroll, true),
 		boolRow("defaultToAgentsView", "Open agents view by default", prefs.DefaultToAgents, false),
 		boolRow("leftArrowOpensAgents", "← opens agents", prefs.LeftArrowAgents, true),
+		autoUpdatesRow(),
 		{id: "theme", label: "Theme", kind: cfgdlg.Open, pref: prefs.Theme, def: "auto",
 			value:   func(m *Model) string { return m.themeName() },
 			display: func(m *Model) string { return themepick.Label(m.themeName()) },
@@ -262,10 +268,12 @@ func configRows() []configRow {
 		boolRow("autoConnectIde", "Auto-connect to IDE (external terminal)", prefs.AutoConnectIDE, false),
 		{id: "dialogExpiry", label: "Dialog expiry", kind: cfgdlg.Enum, pref: prefs.DialogExpiry, def: "default",
 			opts: sameOpts("default", "60s", "5m", "10m", "never"), remove: "default", panelOnly: true},
-		{id: "crossSessionInbound", label: "Messaging", kind: cfgdlg.Menu, pref: prefs.CrossSession, def: "default",
-			title: "Messages from your other sessions",
-			desc:  "With accept, messages from any sender reach the model without your review, also in sessions that run commands without asking.",
-			opts:  sameOpts("default", "accept", "hold", "refuse"), remove: "default", panelOnly: true},
+		{id: "crossSessionInbound", label: "Messages from your other sessions", kind: cfgdlg.Menu, pref: prefs.CrossSession, def: "default",
+			desc: "With accept, messages from any sender reach the model without your review, also in sessions that run commands without asking.",
+			opts: sameOpts("default", "accept", "hold", "refuse"), remove: "default", panelOnly: true, group: "messaging"},
+		{id: "remoteMessageReceipts", label: "Delivery notices to and from cloud and Remote Control sessions", kind: cfgdlg.Menu,
+			pref: prefs.RemoteReceipts, def: "on", opts: sameOpts("on", "always", "off"), remove: "on", panelOnly: true, group: "messaging",
+			desc: "With always, there is no limit on how often delivery notices, local ones too, wake the model: two sessions can keep waking each other."},
 
 		// sxh's own preferences (the sxhTui object of the user settings).
 		{id: "motion", label: "Motion", kind: cfgdlg.Enum, pref: prefs.Motion, def: "full",
@@ -383,8 +391,11 @@ func (m *Model) rowOptions(r configRow) []cfgdlg.Option {
 
 // setting builds the dialog row of r.
 func (m *Model) setting(r configRow) cfgdlg.Setting {
-	s := cfgdlg.Setting{Key: r.id, Label: r.label, Kind: r.kind, Value: m.rowValue(r), Options: m.rowOptions(r),
+	s := cfgdlg.Setting{Key: r.id, Label: r.label, Kind: r.kind, Group: r.group, Value: m.rowValue(r), Options: m.rowOptions(r),
 		Title: r.title, Desc: r.desc, Placeholder: r.placeholder, Footnote: r.footnote}
+	if r.kindOf != nil {
+		s.Kind = r.kindOf(m)
+	}
 	switch {
 	case r.display != nil:
 		s.Display = r.display(m)
@@ -392,6 +403,9 @@ func (m *Model) setting(r configRow) cfgdlg.Setting {
 		s.Display = r.unset
 	case r.kind == cfgdlg.Open && r.id == "model":
 		s.Display = s.Value
+	}
+	if r.id == "autoUpdatesChannel" {
+		s.Desc = "The stable channel may be older than the version you're running (" + m.o.Version + "). Which version do you want?"
 	}
 	if r.id == "autoCompactWindow" {
 		_, name := state.EffectiveModel(m.s)
@@ -766,4 +780,51 @@ func (m *Model) setTheme(name string) (note string, cmd tea.Cmd) {
 		note = m.themeProblem(err)
 	}
 	return note, m.setPref(prefs.Theme, name)
+}
+
+// autoUpdatesRow is Claude Code's "Auto-update channel" row: the user
+// settings' autoUpdatesChannel, which sxh update follows. On latest,
+// Enter asks "Switch to stable channel" (stable may be older than the
+// running version: take it, or stay until stable catches up, which
+// records minimumVersion); on stable, Enter goes back to latest and
+// removes both keys.
+func autoUpdatesRow() configRow {
+	return configRow{id: "autoUpdatesChannel", label: "Auto-update channel", kind: cfgdlg.Menu, pref: prefs.AutoUpdatesChannel,
+		def: "latest", panelOnly: true, title: "Switch to stable channel",
+		kindOf: func(m *Model) cfgdlg.Kind {
+			if m.rowValueOf("autoUpdatesChannel") == "latest" {
+				return cfgdlg.Menu
+			}
+			return cfgdlg.Enum
+		},
+		options: func(m *Model) []cfgdlg.Option {
+			if m.rowValueOf("autoUpdatesChannel") != "latest" {
+				return sameOpts("latest")
+			}
+			return opts("downgrade", "Use the stable version, even if older",
+				"stay", "Stay on "+m.o.Version+" until stable catches up")
+		},
+		display: func(m *Model) string { return m.rowValueOf("autoUpdatesChannel") },
+		write: func(m *Model, v string) []prefs.Change {
+			switch v {
+			case "downgrade":
+				return []prefs.Change{{Pref: prefs.AutoUpdatesChannel, Value: "stable"}}
+			case "stay":
+				return []prefs.Change{{Pref: prefs.AutoUpdatesChannel, Value: "stable"}, {Pref: prefs.MinimumVersion, Value: m.o.Version}}
+			}
+			return []prefs.Change{{Pref: prefs.AutoUpdatesChannel}, {Pref: prefs.MinimumVersion}}
+		},
+	}
+}
+
+// rowValueOf is the current value of the row with Claude Code's id.
+func (m *Model) rowValueOf(id string) string {
+	r, ok := findRow(id)
+	if !ok {
+		return ""
+	}
+	if v := m.prefs.String(r.pref); v != "" {
+		return v
+	}
+	return r.def
 }

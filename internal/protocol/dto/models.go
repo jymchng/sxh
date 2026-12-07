@@ -30,7 +30,11 @@ type Model struct {
 	SupportsEffort   bool     `json:"supports_effort"`
 	SupportsThinking bool     `json:"supports_thinking"`
 	EffortLevels     []string `json:"effort_levels,omitempty"`
-	Aliases          []string `json:"aliases,omitempty"`
+	// DefaultEffort is the level a call to the model reasons at when
+	// no effort is chosen (feature model_default_effort): Claude Code's
+	// "(default)" mark in the /model effort row. Empty when unknown.
+	DefaultEffort string   `json:"default_effort,omitempty"`
+	Aliases       []string `json:"aliases,omitempty"`
 	// Priced is true when a price list is configured (cost is reported).
 	Priced  bool          `json:"priced"`
 	Pricing *ModelPricing `json:"pricing,omitempty"`

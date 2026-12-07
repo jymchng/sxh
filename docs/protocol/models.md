@@ -23,6 +23,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `usage` | `session.usage`, `runtime.usage`, `usage.recorded.session_totals` |
 | `cost` | prices from configuration; `cost_micro_usd` / `priced` fields |
 | `model_fallback` | `fallback_model` configuration, the `fallbackModel` setting (and `--fallback-model`) and the `model.fallback` event with `notice` and `fallback_reason` |
+| `model_default_effort` | `model.list` `models[].default_effort`: the level a call reasons at when no effort is chosen |
 | `model_picker` | `model.list` with `session_id` applies the session's `availableModels`, `deniedModels` and `modelPicker` settings and returns `picker` |
 | `provider_base_url` | `model.list` `providers[].base_url` |
 | `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
@@ -57,7 +58,7 @@ free. Line counts exist only for edits whose delta is derivable.
     {"provider": "openai", "model": "gpt-6-luna", "display": "GPT-6 Luna",
      "context_window": 400000, "max_output": 128000,
      "supports_effort": true, "supports_thinking": true,
-     "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+     "effort_levels": ["low", "medium", "high", "xhigh", "max"], "default_effort": "medium",
      "aliases": ["luna"], "priced": true,
      "pricing": {"input_per_mtok": 1.25, "output_per_mtok": 10,
                  "cache_read_per_mtok": 0.125, "cache_write_per_mtok": 1.25},
@@ -119,6 +120,14 @@ free. Line counts exist only for edits whose delta is derivable.
   not sent). It does not include a pending per-turn override.
 
 #### `picker` and the model settings
+
+- `default_effort` (feature `model_default_effort`) is the level a call
+  to the model reasons at when neither the session, the turn nor the
+  settings choose one: `high` for Anthropic models with adaptive
+  thinking (the API's default), `medium` for OpenAI-compatible reasoning
+  models (`reasoning_effort`); absent when the provider's default is not
+  known. Clients mark it "(default)" in their effort control, as Claude
+  Code's `/model` does.
 
 With `session_id`, `model.list` follows the session's settings as Claude
 Code's `/model` picker does (feature `model_picker`): models that
@@ -340,6 +349,11 @@ included).
   text for clients to show: `Switched to <to> due to high demand for
   <from>`, or `Switched to <to> because <from> is not available` (with
   ` (<error>)` for an unknown model).
+  The event is durable and stays in the session's log: a client that
+  attaches later (a resume, a reconnect) reads the notices back with
+  `events.replay {session_id, types: ["model.fallback"]}` and shows them
+  at their place in the conversation, as Claude Code keeps the warning
+  in its transcript.
 
 ## Configuration
 

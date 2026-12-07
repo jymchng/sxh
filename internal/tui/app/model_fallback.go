@@ -3,7 +3,12 @@ package app
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -43,6 +48,43 @@ func init() {
 		it := state.Item{ID: "model-fallback-" + e.ID, SessionID: s.Info().ID, TurnID: p.TurnID,
 			Type: state.ItemSystem, Content: content, Seq: e.Sequence, CreatedAt: e.OccurredAt}
 		return s.PutLocalItem(&it)
+	})
+	// The line stays in the conversation as Claude Code keeps it in its
+	// transcript: model.fallback is a durable event of the session's
+	// log, read back on every attach (resume, reconnect, a switch).
+	RegisterAttachHook(func(m *Model) tea.Cmd {
+		if !m.gate("model_fallback") || m.sid() == "" {
+			return nil
+		}
+		return m.replayFallbacks(m.sid(), 0)
+	})
+}
+
+// fallbackPage is the events.replay page size for model.fallback.
+const fallbackPage = 500
+
+// replayFallbacks reads the session's model.fallback events after seq
+// and applies them as a replay (no new-item counters, no hooks).
+func (m *Model) replayFallbacks(sid string, after int64) tea.Cmd {
+	params := map[string]any{"session_id": sid, "after": after, "limit": fallbackPage, "types": []string{"model.fallback"}}
+	type page struct {
+		Events []events.Envelope `json:"events"`
+	}
+	return call(m, "events.replay", params, func(m *Model, p page, err error) tea.Cmd {
+		if err != nil || len(p.Events) == 0 {
+			return nil
+		}
+		msg := daemonlink.EventsMsg{SessionID: sid, Replay: true}
+		last := after
+		for _, env := range p.Events {
+			msg.Events = append(msg.Events, state.Event{Envelope: env, Received: time.Now()})
+			last = max(last, env.Sequence)
+		}
+		cmd := m.applyEvents(msg)
+		if len(p.Events) >= fallbackPage && last > after {
+			cmd = tea.Batch(cmd, m.replayFallbacks(sid, last))
+		}
+		return cmd
 	})
 }
 

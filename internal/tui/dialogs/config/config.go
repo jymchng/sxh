@@ -14,6 +14,7 @@
 package config
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -274,6 +275,11 @@ type Setting struct {
 	Placeholder, Footnote string
 	// Locked says why the row cannot be changed here ("" = it can).
 	Locked string
+	// Group gathers rows under one list row, as Claude Code's
+	// "Messaging  2 settings ›": with two or more rows in a group the
+	// list shows the group row, which opens them (a search shows them
+	// in place).
+	Group string
 }
 
 // On and Off are the values of a Bool setting.
@@ -332,7 +338,51 @@ type Settings struct {
 	offset int
 	// sub is the open submenu (nil: the list).
 	sub *submenu
+	// group is the open group ("" = the whole list).
+	group string
+	// groupCur is the list position the group row had.
+	groupCur int
 }
+
+// groupPrefix marks the Key of a group row.
+const groupPrefix = "group:"
+
+// GroupLabel is a group's title (its list row and heading).
+func GroupLabel(g string) string {
+	if g == "" {
+		return ""
+	}
+	return strings.ToUpper(g[:1]) + g[1:]
+}
+
+// collapse replaces the rows of each group of two or more by one group
+// row, at the place of the first.
+func collapse(rows []Setting) []Setting {
+	count := map[string]int{}
+	for _, r := range rows {
+		if r.Group != "" {
+			count[r.Group]++
+		}
+	}
+	var out []Setting
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if r.Group == "" || count[r.Group] < 2 {
+			out = append(out, r)
+			continue
+		}
+		if seen[r.Group] {
+			continue
+		}
+		seen[r.Group] = true
+		out = append(out, Setting{Key: groupPrefix + r.Group, Label: GroupLabel(r.Group), Kind: Open,
+			Display: fmt.Sprintf("%d settings", count[r.Group])})
+	}
+	return out
+}
+
+// Group names the open group ("" = none).
+func (s *Settings) Group() string { return s.group }
 
 // submenu is a Menu or Text row opened over the whole pane.
 type submenu struct {
@@ -388,8 +438,17 @@ func (s *Settings) Submenu() string {
 
 // filtered is the rows whose label matches the query.
 func (s *Settings) filtered() []Setting {
+	if s.group != "" {
+		var out []Setting
+		for _, r := range s.rows {
+			if r.Group == s.group {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
 	if strings.TrimSpace(s.search.Query) == "" {
-		return s.rows
+		return collapse(s.rows)
 	}
 	var out []Setting
 	for _, r := range s.rows {
@@ -456,6 +515,10 @@ func (s *Settings) open(r Setting) tea.Cmd {
 	case Text:
 		s.sub = &submenu{row: r, text: []rune(r.Value)}
 	case Open:
+		if g, ok := strings.CutPrefix(r.Key, groupPrefix); ok {
+			s.group, s.groupCur, s.cur, s.offset = g, s.cur, 0, 0
+			return nil
+		}
 		k := r.Key
 		return func() tea.Msg { return Opened{Key: k} }
 	default:
@@ -567,6 +630,11 @@ func (s *Settings) HandleAction(env dialogs.Env, a keymap.Action, key string) (b
 	case ActSearch:
 		s.focus = inSearch
 	case keymap.SelectCancel:
+		if s.group != "" {
+			// Esc goes back from a group to the list.
+			s.group, s.cur, s.offset = "", s.groupCur, 0
+			return true, nil
+		}
 		return false, nil
 	default:
 		return false, nil
@@ -645,22 +713,30 @@ func (s *Settings) Hint(multi, narrow bool) string {
 		nav = "↑ to navigate"
 	}
 	r, _ := s.focused()
+	esc := "Esc to close"
+	if s.group != "" {
+		esc = "Esc to go back"
+	}
 	switch {
 	case r.Locked != "":
-		return nav + " · / to search · Esc to close"
+		return nav + " · / to search · " + esc
 	case r.Kind == Bool:
-		return nav + " · Space to toggle · / to search · Esc to close"
+		return nav + " · Space to toggle · / to search · " + esc
 	case r.Kind == Enum:
-		return nav + " · ←/→ to adjust · / to search · Esc to close"
+		return nav + " · ←/→ to adjust · / to search · " + esc
 	}
-	return nav + " · / to search · Enter to open · Esc to close"
+	return nav + " · / to search · Enter to open · " + esc
 }
 
 func (s *Settings) Height(env dialogs.Env, w int) int {
 	if s.sub != nil {
 		return len(s.subLines(env, w))
 	}
-	return 2 + max(len(s.filtered()), 1)
+	h := 2 + max(len(s.filtered()), 1)
+	if s.group != "" {
+		h++ // the group's heading
+	}
+	return h
 }
 
 // searchLine is "⌕ Search settings…" with the cursor while focused.
@@ -792,6 +868,9 @@ func (s *Settings) Lines(env dialogs.Env, w, h int) []string {
 		return out
 	}
 	out := []string{s.searchLine(env, w), ""}
+	if s.group != "" {
+		out = append(out, "  "+env.Theme.Render(theme.TextStrong, GroupLabel(s.group)))
+	}
 	fl := s.filtered()
 	room := h - len(out)
 	if room <= 0 {
