@@ -15,7 +15,7 @@ Feature strings (`runtime.capabilities.features`):
 
 | Feature | Meaning |
 |---|---|
-| `bash_edit_diff` | `execute_shell` results carry `bashEditDiff` (setting `bashEditDiffEnabled`) |
+| `bash_edit_diff` | `Bash` results carry `bashEditDiff` (setting `bashEditDiffEnabled`) |
 | `shell_user` | commands run in the user's shell (bash or zsh), not `/bin/sh` |
 | `shell_snapshot` | the shell snapshot, `shell.status`, `shell.snapshot.refresh` |
 | `shell_cwd` | the working directory carries over between commands; `session.cwd.set`, `shell.cwd_changed` |
@@ -418,7 +418,7 @@ those trailing lines; the TUI does.
 ### Changed files (`bashEditDiff`)
 
 With the settings key `bashEditDiffEnabled` (Claude Code 2.1.337) on, a
-foreground `execute_shell` call (Claude Code's Bash) in a git repository
+foreground `Bash` call in a git repository
 records the working-tree changes the command made. The daemon writes the
 working tree (tracked and untracked files, ignored files left out) as a tree
 object through a temporary index before and after the command, so the

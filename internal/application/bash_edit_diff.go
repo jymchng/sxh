@@ -22,7 +22,7 @@ import (
 )
 
 // Bash edit diff (setting bashEditDiffEnabled, Claude Code 2.1.337):
-// around a foreground shell command (execute_shell, Claude Code's Bash)
+// around a foreground shell command (the Bash tool)
 // in a git repository the daemon snapshots the working tree (a tree
 // object written through a temporary index, so ignored files are left
 // out and the repository's index is not touched) before and after the
@@ -127,7 +127,7 @@ func (s *Services) bashEditDiffEnabled(ctx context.Context, sessionID, workspace
 }
 
 func isShellForeground(c *agent.ToolCallInfo) bool {
-	if c == nil || c.Name != "execute_shell" {
+	if c == nil || c.Name != "Bash" {
 		return false
 	}
 	var in struct {

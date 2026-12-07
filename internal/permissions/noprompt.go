@@ -22,8 +22,8 @@ import (
 // went through in between), the turn is stopped (StopTurnFunc), as
 // Claude Code ends the turn then.
 //
-// The ask_user_question tool and plan mode's tools (enter_plan_mode,
-// exit_plan_mode) are not offered to the model while the setting is on
+// The AskUserQuestion tool and plan mode's tools (EnterPlanMode,
+// ExitPlanMode) are not offered to the model while the setting is on
 // (internal/application).
 
 // MaxRefusedStreak is Claude Code's limit: so many calls in a row refused

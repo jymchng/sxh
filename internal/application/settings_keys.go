@@ -39,7 +39,7 @@ func (s *Services) FileCheckpointingEnabled(ctx context.Context, sessionID strin
 
 // worktreeSettings returns the worktree.* settings (Claude Code 2.1.337)
 // that shape the worktrees made by --worktree (session.create with a
-// worktree), enter_worktree (EnterWorktree) and agent isolation: the
+// worktree), EnterWorktree and agent isolation: the
 // base ref mode (worktree.baseRef, else the daemon config
 // worktree.base_ref), the sparse-checkout cone (worktree.sparsePaths) and
 // the directories linked from the main repository

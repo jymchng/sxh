@@ -110,7 +110,7 @@ func (t *setGoal) Execute(ctx context.Context, input json.RawMessage) (tools.Res
 		AskUser   *bool  `json:"ask_user"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return goalErr("invalid set_goal input: " + err.Error())
+		return goalErr("invalid SetGoal input: " + err.Error())
 	}
 	cond := visibleText(in.Condition)
 	switch {
@@ -164,7 +164,7 @@ func (t *pauseGoal) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		Reason string `json:"reason"`
 	}
 	if err := json.Unmarshal(input, &in); err != nil {
-		return goalErr("invalid pause_goal input: " + err.Error())
+		return goalErr("invalid PauseGoal input: " + err.Error())
 	}
 	g, err := t.ops.GoalGet(ctx)
 	if err != nil {

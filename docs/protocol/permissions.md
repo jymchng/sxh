@@ -207,9 +207,8 @@ Three keys of the [settings files](../config.md) tighten the evaluation
 above as in Claude Code 2.1.337.
 
 **`permissions.blockWritesOutsideWorkingDirectories`** (any settings
-file; `true` in any of them wins). The file tools that write (Claude
-Code's Write, Edit and NotebookEdit: `write_file`, `edit_file`,
-`notebook_edit`) refuse, in every mode and whatever the allow rules and
+file; `true` in any of them wins). The file tools that write (`Write`,
+`Edit` and `NotebookEdit`) refuse, in every mode and whatever the allow rules and
 grants, right after the deny rules (verdict source `settings`):
 
 - a write outside the working directories, or through a link that leads
@@ -235,8 +234,8 @@ grants, right after the deny rules (verdict source `settings`):
   settings file can lift that block. While a managed settings folder
   cannot be resolved, any .json file counts as one.`
 
-Shell commands, MCP tools, hooks and the memory tool are not limited.
-`enter_worktree` and `exit_worktree` are not offered to the model. Once a
+Shell commands, MCP tools and hooks are not limited.
+`EnterWorktree` and `ExitWorktree` are not offered to the model. Once a
 session saw the setting on, the block stays on for it and its subagents
 until the daemon stops: removing the setting during the session does not
 lift it.
@@ -258,7 +257,7 @@ this session. Tell the user what was blocked and why you needed it, then
 continue with the parts of the task that do not require approval. What
 required approval: <the prompt's reason>`. After 20 such refusals in a
 row in a session (no call went through in between) the turn is
-cancelled. `ask_user_question`, `enter_plan_mode` and `exit_plan_mode`
+cancelled. `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`
 are not offered to the model, and an MCP server's request for input
 (elicitation) is cancelled. Subagents inherit the setting.
 

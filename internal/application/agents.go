@@ -52,8 +52,8 @@ const ConfigAgentDisallowedTools = "agent_disallowed_tools"
 // ConfigTools and ConfigDisallowedTools are the session config keys a
 // client sets with session.configure to restrict the built-in tools
 // offered to the session (Claude Code's --tools; feature
-// "session_tools"). Each is a comma-separated list of tool names, sxh's
-// or Claude Code's ("Bash", "Edit"). ConfigTools is an allow-list:
+// "session_tools"). Each is a comma-separated list of Claude Code tool
+// names ("Bash", "Edit"; legacy names such as Task count). ConfigTools is an allow-list:
 // "default" (or "") is every tool, "none" no built-in tool; MCP tools
 // (mcp__server__tool) are not built-in and stay. ConfigDisallowedTools
 // removes tools.
@@ -599,15 +599,18 @@ func (m *AgentsModule) validateToolList(_ context.Context, c ConfigCheck) error 
 	return nil
 }
 
-// toolNameSet resolves a comma-separated list of tool names, sxh's or
-// Claude Code's, to sxh tool names.
+// toolNameSet resolves a comma-separated list of tool names (Claude
+// Code's, which are sxh's) to the tools they name: a legacy Claude Code
+// name (Task, KillShell, MultiEdit, ...) stands for today's tool.
 func toolNameSet(raw string) map[string]bool {
-	aliases := permissions.ToolAliases()
 	set := map[string]bool{}
 	for _, n := range splitIDs(raw) {
 		set[n] = true
-		for _, real := range aliases[n] {
-			set[real] = true
+		if t, ok := builtin.ClaudeCodeTarget(n); ok {
+			set[t] = true
+		}
+		if n == "MultiEdit" {
+			set["Edit"] = true
 		}
 	}
 	return set

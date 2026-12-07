@@ -12,8 +12,8 @@ import (
 // permissions.blockWritesOutsideWorkingDirectories (Claude Code 2.1.337).
 //
 // When the setting is true in any settings source, the file tools that
-// write (Write, Edit, NotebookEdit: sxh's write_file, edit_file,
-// notebook_edit and every tool whose PathScope marks the call a write)
+// write (Write, Edit, NotebookEdit and every tool whose PathScope marks
+// the call a write)
 // refuse, in every permission mode:
 //
 //   - a write outside the working directories, or through a link that
@@ -24,14 +24,14 @@ import (
 //     because a settings file can lift the block.
 //
 // Deny rules and the daemon's own state are checked first; no allow
-// rule, grant or mode lifts the block. Shell commands, MCP tools, hooks
-// and the memory tool are not limited by it. Once a session saw the
+// rule, grant or mode lifts the block. Shell commands, MCP tools and
+// hooks are not limited by it. Once a session saw the
 // setting on, it stays on for that session until the daemon stops, as
 // Claude Code keeps it for the life of its process: a settings file
 // changed during the session does not lift it.
 //
-// While the setting is on, the worktree tools (enter_worktree,
-// exit_worktree), which move the working directory, are not offered to
+// While the setting is on, the worktree tools (EnterWorktree,
+// ExitWorktree), which move the working directory, are not offered to
 // the model (internal/application).
 
 // Texts: Claude Code's words.

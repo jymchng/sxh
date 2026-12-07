@@ -114,11 +114,11 @@ func (s *Services) planModeContext(ctx context.Context, info agent.TurnInfo) (st
 const (
 	// ConfigPlanModeInstructions replaces the workflow part of the
 	// plan-mode instructions (--plan-mode-instructions); the read-only
-	// preamble and the exit_plan_mode footer stay.
+	// preamble, the plan file information and the ExitPlanMode footer stay.
 	ConfigPlanModeInstructions = "plan_mode_instructions"
 	// ConfigPlanModeRequired ("true", --plan-mode-required): while the
 	// session is in plan mode it leaves it only through an approved
-	// plan (exit_plan_mode); session.configure cannot switch it out.
+	// plan (ExitPlanMode); session.configure cannot switch it out.
 	ConfigPlanModeRequired = "plan_mode_required"
 )
 

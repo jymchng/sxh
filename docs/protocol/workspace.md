@@ -335,7 +335,7 @@ the session's merged settings; for `session.create_worktree` from the
 source folder's):
 
 - `worktree.baseRef` (`fresh` | `head`) is where the new branch of
-  `enter_worktree`, agent isolation (`task {isolation: "worktree"}`) and
+  `EnterWorktree`, agent isolation (`Agent {isolation: "worktree"}`) and
   `session.create_worktree` starts; it overrides the daemon config
   `worktree.base_ref`. `fresh` (the default) is `origin/<default branch>`,
   fetched when older than a day, falling back to HEAD without an origin.
@@ -955,7 +955,7 @@ is available in plan mode: it changes session state only.
 
 The settings key `todoFeatureEnabled` (Claude Code's "Enable the todo / task
 tracking panel") set to `false` turns the feature off for the session: the
-model is not offered `todo_write` (Claude Code's TodoWrite), so no new list is
+model is not offered `TodoWrite`, so no new list is
 kept. `session.todos` still returns the last stored list.
 
 Each accepted call persists an item of type `todo_list` with content

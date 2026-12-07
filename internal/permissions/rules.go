@@ -813,7 +813,7 @@ const (
 func GrantOptions(q Query) []GrantOption {
 	out := []GrantOption{{Scope: ScopeOnce, Label: "Yes"}}
 	if q.Tool == EnterPlanModeTool || q.ManagedRulesOnly {
-		// enter_plan_mode is asked every time (Evaluate); under
+		// EnterPlanMode is asked every time (Evaluate); under
 		// allowManagedPermissionRulesOnly no answer adds a rule.
 		return out
 	}
