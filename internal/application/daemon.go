@@ -71,6 +71,11 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	// A config.json of sxh up to 0.1.27 that is still in place is not
+	// read: say so once, with the place its settings have now.
+	if note := config.FormerConfigNote(); note != "" {
+		logger.Warn(note)
+	}
 	// Outbound network (proxy, TLS, mTLS) for every request the daemon
 	// sends: providers, discovery, MCP, the sandbox proxy's upstream.
 	netSettings, err := netx.FromEnv(os.LookupEnv, cfg.Network.NetxConfig())
