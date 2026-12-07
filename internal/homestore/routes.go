@@ -88,6 +88,14 @@ func (m *Module) StatusFor(ctx context.Context, sessionID string) (Status, error
 		"backups":         l.Backups(),
 		"debug":           l.Debug(),
 		"last_cleanup":    l.LastCleanup(),
+		"scheduled_tasks": l.Join(scheduledTasksFile),
+		"stats_cache":     l.Join(statsCacheFile),
+		"usage_data":      l.Join(usageDataDir),
+		"teams":           l.Join(teamsDir),
+		"image_cache":     l.Join(sxhhome.ImageCacheDir),
+		"mcp_needs_auth":  l.Join(mcpNeedsAuthFile),
+		"ide":             l.Join(ideDir),
+		"cache":           l.Join(sxhhome.CacheDir),
 	}}
 	days, set, paused := m.RetentionDays(ctx)
 	st.Retention = Retention{PeriodDays: days, Configured: set, DefaultDays: DefaultCleanupPeriodDays, Paused: paused}

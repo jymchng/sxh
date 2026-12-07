@@ -103,7 +103,13 @@ func (m *Module) cleanupLoop(ctx context.Context) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
 	saidPaused := false
+	statsDay := ""
 	for {
+		// The statistics cache holds whole days: once a day is enough.
+		if day := m.now().Local().Format("2006-01-02"); day != statsDay {
+			m.writeStatsCache(ctx)
+			statsDay = day
+		}
 		if last := m.LastCleanup(); last.IsZero() || m.now().Sub(last) >= cleanupEvery {
 			res, err := m.Cleanup(ctx)
 			switch {
@@ -150,6 +156,10 @@ func (m *Module) Cleanup(ctx context.Context) (CleanupResult, error) {
 		return res, err
 	}
 	res.Files = m.sweepFiles(ctx, cutoff)
+	// What the sweep removed is no longer in the files computed from
+	// the database.
+	m.writeScheduledTasks(ctx)
+	m.writeStatsCache(ctx)
 	if err := sxhhome.WriteFileAtomic(m.layout.LastCleanup(), []byte(res.At.Format(time.RFC3339Nano)+"\n"), 0o600); err != nil {
 		return res, err
 	}
@@ -281,6 +291,21 @@ func (m *Module) sweepFiles(ctx context.Context, cutoff time.Time) int {
 	sessionKeyed(m.layout.Join(sxhhome.FileHistoryDir), plain)
 	sessionKeyed(m.layout.Join(sxhhome.SessionEnvDir), plain)
 	sessionKeyed(m.layout.Join(sxhhome.PlansDir), func(name string) string { return strings.TrimSuffix(name, ".md") })
+	sessionKeyed(m.layout.Join(sxhhome.ImageCacheDir), plain)
+	sessionKeyed(m.layout.Join(usageDataDir, sessionMetaDir), func(name string) string { return strings.TrimSuffix(name, ".json") })
+	sessionKeyed(m.layout.Join(usageDataDir, facetsDir), func(name string) string { return strings.TrimSuffix(name, ".json") })
+	// Teams are named by the first eight characters of their session.
+	teams := map[string]bool{}
+	for id := range live {
+		teams[teamName(id)] = true
+	}
+	if ents, err := os.ReadDir(m.layout.Join(teamsDir)); err == nil {
+		for _, e := range ents {
+			if p := filepath.Join(m.layout.Join(teamsDir), e.Name()); e.IsDir() && !teams[e.Name()] && old(p) {
+				drop(p)
+			}
+		}
+	}
 	// Jobs are keyed by the short name of a session.
 	shorts := map[string]bool{}
 	for id := range live {
@@ -294,7 +319,7 @@ func (m *Module) sweepFiles(ctx context.Context, cutoff time.Time) int {
 		}
 	}
 	// Caches and logs: by age alone.
-	for _, dir := range []string{sxhhome.PasteCacheDir, sxhhome.ImageCacheDir, sxhhome.DebugDir, sxhhome.FeedbackDir} {
+	for _, dir := range []string{sxhhome.PasteCacheDir, sxhhome.DebugDir, sxhhome.FeedbackDir} {
 		ents, _ := os.ReadDir(m.layout.Join(dir))
 		for _, e := range ents {
 			if p := filepath.Join(m.layout.Join(dir), e.Name()); old(p) {
