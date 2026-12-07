@@ -13,7 +13,8 @@ package hub
 //
 // The view is a terminal emulator at the size of the screen, fed with
 // the raw output sxh-daemon keeps (session.shell_output); as every part
-// of the hub it calls nothing: keys leave as JobInputIntent.
+// of the hub it calls nothing: the keys are queued in the order typed
+// and JobInputIntent asks the app to send them (TakeOutputInput).
 
 import (
 	"io"
@@ -33,9 +34,11 @@ type (
 	// OpenJobIntent opens the output of a shell job: the app reads it
 	// (session.shell_output) and calls OpenOutput, or OutputGone.
 	OpenJobIntent struct{ SessionID, ShellID string }
-	// JobInputIntent writes input to a shell job's terminal
-	// (session.shell_input).
-	JobInputIntent struct{ SessionID, ShellID, Data string }
+	// JobInputIntent reports input for a shell job's terminal: the app
+	// takes it with TakeOutputInput and writes it (session.shell_input).
+	// The intents of several keys may arrive in any order; the queue
+	// keeps the order typed.
+	JobInputIntent struct{ SessionID, ShellID string }
 	// CloseJobIntent reports that the output view closed.
 	CloseJobIntent struct{ SessionID string }
 )
@@ -254,9 +257,10 @@ func (h *Hub) closeOutput() {
 	h.selectKey(v.sessionID)
 }
 
-// TakeOutputInput returns the input for the job that no key carried
-// (the terminal's answers to the job's queries, pasted text) and, when
-// the view's size changed since the last call, the new size (cols > 0).
+// TakeOutputInput returns the input queued for the job (the keys typed,
+// pasted text, the terminal's answers to the job's queries), in order,
+// and, when the view's size changed since the last call, the new size
+// (cols > 0).
 func (h *Hub) TakeOutputInput() (data string, cols, rows int) {
 	v := h.out
 	if v == nil || v.ended {
@@ -300,7 +304,10 @@ func (h *Hub) RawKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if data == "" {
 		return true, nil
 	}
-	return true, emit(JobInputIntent{SessionID: v.sessionID, ShellID: v.shellID, Data: data})
+	v.mu.Lock()
+	v.pending = append(v.pending, data...)
+	v.mu.Unlock()
+	return true, emit(JobInputIntent{SessionID: v.sessionID, ShellID: v.shellID})
 }
 
 // keyBytes is what a terminal sends for a key press.

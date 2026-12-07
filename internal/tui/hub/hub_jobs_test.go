@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -147,6 +148,30 @@ func TestHubRetypeAnimation(t *testing.T) {
 	}
 	if !h.NextFrame(t0.Add(400 * time.Millisecond)).IsZero() {
 		t.Errorf("frames go on after the animation")
+	}
+	// A row alone: the name column holds the old label's tail while the
+	// animation runs (no cut inside a character), then fits the name.
+	a := New(Options{Intent: true, Motion: anim.MotionFull, Root: true})
+	solo := Entry{SessionID: "s", Name: "ws-1", Intent: "reply with the single word pong", Status: StatusIdle, TurnID: "t", Activity: "pong", CreatedAt: t0.Add(-time.Minute)}
+	a.SetOverview([]Entry{solo}, "", t0, false)
+	solo.Name, solo.NameSource = "pong response", "auto"
+	a.SetOverview([]Entry{solo}, "", t0, false)
+	for _, c := range []struct {
+		d    time.Duration
+		want string
+	}{{0, "✻ peply with the…  pong"}, {200 * time.Millisecond, "✻ pong resph the…  pong"},
+		{330 * time.Millisecond, "✻ pong response…  pong"}, {400 * time.Millisecond, "✻ pong response  pong"}} {
+		d, want := c.d, c.want
+		ev.Now = t0.Add(d)
+		lines := a.View(ev, 100, 24)
+		for _, l := range lines {
+			if !utf8.ValidString(l) {
+				t.Errorf("at %s a row is cut inside a character: %q", d, l)
+			}
+		}
+		if r := rowOf(t, plain(lines), "pong"); !strings.Contains(r, want) {
+			t.Errorf("alone at %s: %q, want %q", d, r, want)
+		}
 	}
 	// A later rename is shown at once.
 	e.Name, e.NameSource = "renamed", "user"
@@ -426,12 +451,21 @@ func TestHubJobOutputView(t *testing.T) {
 		return cmd()
 	}
 	for k, want := range map[string]string{"a": "a", "enter": "\r", "ctrl+c": "\x03", "ctrl+d": "\x04", "esc": "\x1b", "up": "\x1b[A", "space": " ", "?": "?", "ctrl+x": "\x18"} {
-		if m, ok := raw(keyMsg(k)).(JobInputIntent); !ok || m.Data != want || m.SessionID != "run" || m.ShellID != "shl_run" {
-			t.Errorf("%s: %#v, want %q", k, m, want)
+		m, ok := raw(keyMsg(k)).(JobInputIntent)
+		if data, _, _ := h.TakeOutputInput(); !ok || data != want || m.SessionID != "run" || m.ShellID != "shl_run" {
+			t.Errorf("%s: %#v with %q, want %q", k, m, data, want)
 		}
 	}
-	if m, ok := raw(tea.KeyPressMsg{Code: tea.KeyPgUp}).(JobInputIntent); !ok || m.Data != "\x1b[5~" {
-		t.Errorf("pgup: %#v", m)
+	raw(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if data, _, _ := h.TakeOutputInput(); data != "\x1b[5~" {
+		t.Errorf("pgup: %q", data)
+	}
+	// Keys typed before the app sent the first are queued in order.
+	for _, k := range []string{"h", "e", "l", "l", "o", "enter"} {
+		raw(keyMsg(k))
+	}
+	if data, _, _ := h.TakeOutputInput(); data != "hello\r" {
+		t.Errorf("typed line: %q", data)
 	}
 	// A paste is input too; line breaks are Enter.
 	h.Paste("one\ntwo")

@@ -214,9 +214,11 @@ wait_for "$SOCK" '^❯ ✻ .*  [Pp]ong' 10 && ok "the finished row: steady ✻ a
 # label) is typed over the three-word label.
 TITLE=""
 for ((i = 0; i < 120; i++)); do
+	prev=$TITLE
 	TITLE=$(rowname "$(selected "$SOCK")")
-	[ -n "$TITLE" ] && [ "$TITLE" != 'reply with the…' ] && break
-	sleep 0.25
+	# twice the same: not a frame of the retype animation
+	[ -n "$TITLE" ] && [ "$TITLE" != 'reply with the…' ] && [ "$TITLE" = "$prev" ] && break
+	sleep 0.5
 done
 if [ -n "$TITLE" ] && [ "$TITLE" != 'reply with the…' ]; then ok "the row got a generated title: $TITLE"; else bad "no generated title: $(selected "$SOCK")"; TITLE='reply with the…'; fi
 grep -Eq '^[a-z0-9][^A-Z]*$' <<<"$TITLE" && [ "$(wc -w <<<"$TITLE")" -le 5 ] && ok "the title is a short lowercase label" || bad "the title is not a short lowercase label: $TITLE"
@@ -252,7 +254,8 @@ row=$(selected "$SOCK")
 [ -n "$row" ] && ! grep -q 'enter to save' <<<"$row" && ok "the row keeps its activity: $row" || bad "the row was replaced: $row"
 # Claude Code prefills the job's name (state.name), a generated one
 # included; only a row still labelled from its prompt starts empty.
-grep -qF -- "${TITLE:0:8}" <<<"$row" && ok "the field starts from the generated title" || bad "the field is not prefilled with '$TITLE': $row"
+# (The field is the name column wide and scrolls: "…ng response".)
+grep -qF -- "${TITLE: -8}" <<<"$row" && ok "the field starts from the generated title: $(cut -c1-40 <<<"$row")" || bad "the field is not prefilled with '$TITLE': $row"
 SXH_EDIT=$(screen "$SOCK")
 tmux -S "$SOCK" send-keys -l zzz
 sleep 0.3

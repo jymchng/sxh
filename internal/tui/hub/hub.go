@@ -3255,6 +3255,13 @@ func (h *Hub) nameWidth(env dialogs.Env, rows []listRow, w int) int {
 			badge = term.Width(" " + env.Glyphs.Bullet + " " + itoa(n))
 		}
 		widest = max(widest, term.Width(h.label(env, r))+badge+indent)
+		if r.kind == rowSession {
+			// The retype animation shows the old label's tail: the
+			// column holds it until the animation is over.
+			if text, _, ok := h.retypeOf(r.e, h.sessionLabel(r.e), env.Now); ok {
+				widest = max(widest, term.Width(text)+badge+indent)
+			}
+		}
 	}
 	limit := max(nameCap, w/3)
 	// Below 80 columns a long name would leave nothing for the activity:
@@ -3407,7 +3414,9 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	typed := -1
 	if r.kind == rowSession {
 		if text, n, ok := h.retypeOf(e, title, now); ok {
-			title, typed = text, n
+			// typed: the columns of the typed part (the title may
+			// still be cut to the name column).
+			title, typed = text, term.Width(text[:n])
 		}
 	}
 	if n := h.others(e); n > 0 {
@@ -3433,10 +3442,10 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	case e.SessionID == h.cameFrom():
 		paint = func(s string) string { return th.RenderMerged(s, theme.TextStrong) }
 	}
-	if typed >= 0 && typed <= len(title) {
+	if head := term.TruncateWith(title, max(typed, 0), ""); typed >= 0 && strings.HasPrefix(title, head) {
 		// The retype animation: the typed part in the row's colour, the
 		// rest of the old label dim.
-		title = paint(title[:typed]) + th.Render(theme.Subtle, title[typed:])
+		title = paint(head) + th.Render(theme.Subtle, title[len(head):])
 	} else {
 		title = paint(title)
 	}

@@ -402,7 +402,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.OpenJobIntent:
 		return m.openJob(r.SessionID, r.ShellID)
 	case hub.JobInputIntent:
-		return m.jobInput(r.SessionID, r.ShellID, r.Data, 0, 0)
+		return m.flushJobInput()
 	case hub.CloseJobIntent:
 		return m.closeJob()
 	case jobOutputMsg:
