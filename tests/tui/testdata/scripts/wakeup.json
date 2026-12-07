@@ -1,0 +1,38 @@
+{
+  "rules": [
+    {
+      "name": "wakeup-interrupt",
+      "match": "^e2e wakeup interrupt",
+      "steps": [
+        {"tool_calls": [{"id": "call_wk1", "name": "schedule_wakeup", "args": {"delay_seconds": 2, "prompt": "wakeup-check-marker (prc_e2e)"}}]},
+        {
+          "text": ["Wakeup-armed. "],
+          "tool_calls": [{"id": "call_wk2", "name": "execute_shell", "args": {"command": "sleep 60; echo wakeup-shell-done", "timeout": 120000}}]
+        },
+        {"text": ["Wakeup-never-shown-marker."]}
+      ]
+    },
+    {
+      "name": "wakeup-fire",
+      "match": "^e2e wakeup fire",
+      "steps": [
+        {"tool_calls": [{"id": "call_wk3", "name": "schedule_wakeup", "args": {"delay_seconds": 2, "prompt": "wakeup-check-marker (prc_e2e)"}}]},
+        {"text": ["Wakeup-set-marker."]}
+      ]
+    },
+    {
+      "name": "wakeup-idle",
+      "match": "^e2e wakeup idle",
+      "steps": [
+        {"tool_calls": [{"id": "call_wk4", "name": "schedule_wakeup", "args": {"delay_seconds": 600, "prompt": "wakeup-check-marker (prc_e2e)"}}]},
+        {"text": ["Wakeup-later-marker."]}
+      ]
+    },
+    {
+      "name": "wakeup-fired",
+      "match": "wakeup-check-marker",
+      "steps": [{"text": ["Wakeup-fired-marker."]}]
+    }
+  ],
+  "on_exhausted": "echo"
+}

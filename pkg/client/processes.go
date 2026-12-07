@@ -310,6 +310,21 @@ func (c *Client) ScheduleDelete(ctx context.Context, scheduleID string) (*Schedu
 	return &out.Schedule, nil
 }
 
+// ScheduleWakeupsCancel cancels the session's pending wake-ups (the
+// wake-ups its agent set with schedule_wakeup), as the user's interrupt
+// of an idle session does (controller). It returns the wake-ups that
+// ended (end_reason "cancelled"). turn.cancel does the same for a
+// session whose turn runs.
+func (c *Client) ScheduleWakeupsCancel(ctx context.Context, sessionID string) ([]Schedule, error) {
+	var out struct {
+		Schedules []Schedule `json:"schedules"`
+	}
+	if err := c.Do(ctx, "schedule.wakeups.cancel", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return out.Schedules, nil
+}
+
 // Goal is a session's /goal condition and loop counters.
 type Goal struct {
 	SessionID     string    `json:"session_id"`

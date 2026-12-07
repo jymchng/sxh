@@ -47,10 +47,15 @@ func init() {
 			return oneResultRow("Entered plan mode", theme.Spec{}, c)
 		},
 	})
+	// Claude Code 2.1.337 draws nothing for ScheduleWakeup
+	// (userFacingName "", renderToolUseMessage null): the model's text
+	// says what it scheduled. Title, Arg and Body serve the approval
+	// dialog and views that list calls.
 	RegisterTool("schedule_wakeup", ToolRenderer{
-		Title: "ScheduleWakeup",
-		Arg:   wakeupArg,
-		Body:  wakeupBody,
+		Title:  "ScheduleWakeup",
+		Arg:    wakeupArg,
+		Body:   wakeupBody,
+		Hidden: true,
 	})
 }
 

@@ -16,8 +16,15 @@ import (
 // Schedules and wake-ups (docs/protocol/schedules.md).
 func init() {
 	RegisterRoutes("schedule", scheduleRoutes)
-	RegisterFeatures("schedules", "schedule_wakeup", "cron_tools")
+	RegisterFeatures("schedules", "schedule_wakeup", "cron_tools", FeatureWakeupInterrupt)
 }
+
+// FeatureWakeupInterrupt advertises the wake-up rules of Claude Code
+// 2.1.337: a due wake-up waits for the session to be idle, turn.cancel
+// cancels the session's pending wake-ups (schedule.ended, reason
+// cancelled; ephemeral schedule.wakeups_cancelled), and
+// schedule.wakeups.cancel does the same for an idle session.
+const FeatureWakeupInterrupt = "wakeup_interrupt"
 
 func schedSvc(s *Server) (*scheduler.Service, *jsonrpc.Error) {
 	svc := application.SchedulerOf(s.App())
@@ -140,6 +147,29 @@ func scheduleRoutes(s *Server) []RouteSpec {
 				return nil, e1Err(err)
 			}
 			return dto.FromSchedule(sch), nil
+		}},
+		{Method: methods.ScheduleWakeupsCancel, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if _, rerr := schedSvc(s); rerr != nil {
+				return nil, rerr
+			}
+			if _, err := app.SessionGet(ctx, p.SessionID); err != nil {
+				return nil, appErr(err)
+			}
+			res, err := app.CancelWakeups(ctx, p.SessionID)
+			if err != nil {
+				return nil, e1Err(err)
+			}
+			out := map[string]any{"cancelled": res.Count(), "schedules": dto.FromSchedules(res.Schedules)}
+			if len(res.TurnIDs) > 0 {
+				out["turn_ids"] = res.TurnIDs
+			}
+			return out, nil
 		}},
 		{Method: methods.ScheduleDelete, Role: ctl, Session: SessionFromSchedule, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

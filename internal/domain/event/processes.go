@@ -24,4 +24,11 @@ const (
 	GoalCleared   = "goal.cleared"
 	GoalPaused    = "goal.paused"
 	GoalResumed   = "goal.resumed"
+
+	// ScheduleWakeupsCancelled (ephemeral) says that an interrupt of the
+	// session cancelled its pending wake-ups. Payload: {session_id,
+	// cancelled, schedule_ids?, turn_ids?, reason: "interrupt"}.
+	ScheduleWakeupsCancelled = "schedule.wakeups_cancelled"
 )
+
+func init() { RegisterEphemeral(ScheduleWakeupsCancelled) }

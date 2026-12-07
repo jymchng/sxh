@@ -228,10 +228,16 @@ func (m *Model) ctrlC() tea.Cmd {
 		}
 		if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
 			m.ctrlCAt = m.now
+			m.noteStopKey()
 			return m.interrupt()
+		}
+		// A pending wake-up goes first, draft or not (wakeup_interrupt.go).
+		if cmd, ok := m.ctrlCWakeup(); ok {
+			return cmd
 		}
 		if !m.comp.Empty() {
 			m.comp.Clear()
+			m.noteStopKey()
 			return nil
 		}
 	}
@@ -275,12 +281,15 @@ func (m *Model) escape() tea.Cmd {
 		return nil
 	}
 	if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
+		m.noteStopKey()
 		return m.interrupt()
 	}
 	if cmd, ok := m.cancelShell(); ok { // a running "!" command (shell.go)
+		m.noteStopKey()
 		return cmd
 	}
 	if !m.comp.Empty() {
+		m.noteStopKey() // a pending wake-up is kept while a draft exists
 		if !m.escAt.IsZero() && m.now.Sub(m.escAt) < doublePress {
 			m.escAt = time.Time{}
 			m.comp.Clear()
@@ -290,6 +299,10 @@ func (m *Model) escape() tea.Cmd {
 		m.escAt = m.now
 		m.toasts.Show("esc again to clear", m.now, doublePress)
 		return nil
+	}
+	// A pending wake-up is cancelled (wakeup_interrupt.go).
+	if cmd, ok := m.escWakeup(); ok {
+		return cmd
 	}
 	// Esc Esc on an empty composer with no running turn: the
 	// app:doubleEscape handler (rewind, TUI-4) when one is registered.

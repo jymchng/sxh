@@ -499,7 +499,7 @@ Indentation rules are in §3.3. "dim" means the `subtle` token.
 | Tool error | `  ⎿  Error: Exit code 2`, then output in `error` | [O] tui/17 |
 | Tool denied | `  ⎿  Not run · rejected`; for edits `  ⎿  Rejected update to README.md` with the diff kept | [O] tui/19, tui/44 |
 | Tool denied by another client | `  ⎿  Not run · rejected by <client> · <note>` | [I] |
-| Turn interrupted | `  ⎿  Interrupted · What should the agent do instead?` | [O] tui/22 (adapted) |
+| Turn interrupted | under the tool call that was running: `  ⎿  Interrupted · What should the agent do instead?` (dim); with no call in flight: `∷ Interrupted · What should the agent do instead?` (dim italics, left edge; BG-32) | [O] tui/22 (adapted); CC 2.1.337 |
 | Edit result | `● Update(calc.py)`, then `  ⎿  Added 4 lines`, then the numbered diff `      16 +def mod(a, b):` | [O] tui/16 |
 | Write result | `● Write(scratch.txt)`, then `  ⎿  Wrote 3 lines to scratch.txt`, then `      1 Placeholder…` | [O] tui/16 |
 | Background completion | `● Background command "<cmd>" completed (exit code 0)` | [O] tui/30 |

@@ -1,0 +1,45 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [39m  [38;5;231msxh v0.1.24 · sxh-daemon v0.1.24[39m
+[38;5;179m ▀▀▄   █   █▀▀▄[39m  [38;5;246mgpt-6-luna · local[39m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[39m  [38;5;246m/tmp/study/ws[39m
+
+
+[38;5;252m[48;5;235m❯ Run this shell command in the background (run_in_background true) and do not wait for it: sleep 400; echo DONE >[39m
+[38;5;252m  done.txt[39m
+
+[38;5;114m[49m●[39m [1mBash[0m(sleep 400; echo DONE > done.txt)
+  [38;5;246m⎿[39m  [38;5;246mRunning in the background (↓ to manage)[39m
+
+[38;5;231m●[39m Started in the background (process ID [38;5;153mprc_faafb0793fb41b9094a7ea53[39m). I won’t wait for it.
+
+[38;5;246m✻ Spliced for 4s · done 10:59 AM[39m
+
+[38;5;252m[48;5;235m❯ /goal done.txt contains DONE. Do not poll or sleep; just end your turn and wait for the background command.[39m
+[49m  [38;5;246m⎿[39m  [38;5;246mGoal set: done.txt contains DONE. Do not poll or sleep; just end your turn and wait for the background command.[39m
+
+[38;5;231m●[39m Standing by for the background command to finish.
+
+[38;5;246m✻ Wove for 1s · done 10:59 AM · 1 shell still running[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                   [38;5;153m◎ /goal active (4s)[39m
+[38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1207-1059 ─
+[38;5;246m❯[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ auto on[38;5;246m · 1 shell · ↓ to manage[39m
+  [38;5;246mtmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking · tmux extende…[39m

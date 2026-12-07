@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/scheduler"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -59,8 +60,8 @@ func (m *SchedulerModule) Init(s *Services) error {
 			}
 			return id, err
 		},
-		TurnQueued: s.turnQueued,
-		Notice:     s.holdNotice, Logger: s.log,
+		TurnQueued: s.turnQueued, SessionBusy: s.sessionBusy,
+		Notice: s.holdNotice, Logger: s.log,
 	})
 	if err != nil {
 		return err
@@ -89,3 +90,106 @@ func (m *SchedulerModule) Recover(ctx context.Context) error {
 
 // Close implements Module.
 func (m *SchedulerModule) Close(ctx context.Context) error { return m.svc.Close(ctx) }
+
+// sessionBusy reports a turn of the session running or waiting in its
+// queue.
+func (s *Services) sessionBusy(ctx context.Context, sessionID string) bool {
+	var one int
+	err := s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM turns WHERE session_id=? AND status IN (?,?,?,?) LIMIT 1`,
+		sessionID, turn.Queued, turn.Pending, turn.Running, turn.WaitingForApproval).Scan(&one)
+	return err == nil
+}
+
+// WakeupsCancelled is what an interrupt cancelled (CancelWakeups).
+type WakeupsCancelled struct {
+	// Schedules are the pending wake-ups that ended (reason cancelled).
+	Schedules []*scheduler.Schedule
+	// TurnIDs are wake-up turns that had fired and still waited in the
+	// queue; they are dequeued.
+	TurnIDs []string
+}
+
+// Count is the number of wake-ups cancelled.
+func (w WakeupsCancelled) Count() int { return len(w.Schedules) + len(w.TurnIDs) }
+
+// CancelWakeups cancels the session's pending wake-ups for an interrupt
+// by the user (Claude Code 2.1.337: Esc or Ctrl+C, on a running turn or
+// on the idle session, cancels every pending dynamic /loop wake-up and
+// shows "Pending wakeup cancelled"; docs/cc-parity/goal-deferral.md).
+// The wake-ups the agent set with schedule_wakeup end with reason
+// cancelled, a wake-up turn still waiting in the queue is dequeued, and
+// an ephemeral schedule.wakeups_cancelled tells the clients when
+// anything was cancelled. Other schedules (/loop <interval>, the cron
+// tools, schedule.create) and goal check-ins are kept, as in Claude Code.
+func (s *Services) CancelWakeups(ctx context.Context, sessionID string) (WakeupsCancelled, error) {
+	var out WakeupsCancelled
+	svc := SchedulerOf(s)
+	if svc == nil {
+		return out, nil
+	}
+	ended, err := svc.CancelWakeups(ctx, sessionID)
+	if err != nil {
+		return out, err
+	}
+	out.Schedules = ended
+	queued, err := s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), sessionID)
+	if err != nil {
+		return out, err
+	}
+	for _, q := range queued {
+		if q.Metadata[turn.MetaSource] != SourceSchedule || q.Metadata[scheduler.MetaKind] != scheduler.KindWakeup {
+			continue
+		}
+		if _, err := s.TurnQueueRemove(ctx, q.ID); err != nil {
+			s.log.Warn("scheduler: dequeue a cancelled wake-up", "turn", q.ID, "err", err)
+			continue
+		}
+		out.TurnIDs = append(out.TurnIDs, q.ID)
+	}
+	if out.Count() > 0 {
+		p := map[string]any{"session_id": sessionID, "cancelled": out.Count(), "reason": scheduler.DetailInterrupt}
+		if len(out.Schedules) > 0 {
+			ids := make([]string, len(out.Schedules))
+			for i, sch := range out.Schedules {
+				ids[i] = sch.ID
+			}
+			p["schedule_ids"] = ids
+		}
+		if len(out.TurnIDs) > 0 {
+			p["turn_ids"] = out.TurnIDs
+		}
+		s.events.Ephemeral(ctx, sessionID, event.ScheduleWakeupsCancelled, p)
+	}
+	return out, nil
+}
+
+// TurnInterrupt cancels a turn for the user (turn.cancel, agent.cancel):
+// TurnCancel, and the session's pending wake-ups are cancelled with it
+// (CancelWakeups) — before the turn stops, so that none starts when the
+// queue drains, and once more after the stop was requested, for a
+// wake-up the turn was setting meanwhile. Cancelling a queued turn
+// interrupts nothing and keeps them. Turns the daemon cancels for
+// its own reasons (send now, a parent that stopped waiting for a
+// background child) use TurnCancel.
+func (s *Services) TurnInterrupt(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
+	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
+	if err != nil || tr.SessionID != sessionID {
+		return nil, ErrNotFound
+	}
+	if tr.Status.Terminal() || tr.Status == turn.Queued {
+		// Not the session's running turn: nothing was interrupted (a
+		// queued turn taken out of the queue, a turn already over).
+		return s.TurnCancel(ctx, sessionID, turnID)
+	}
+	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
+		s.log.Warn("scheduler: cancel wake-ups on interrupt", "session", sessionID, "err", err)
+	}
+	tr, err = s.TurnCancel(ctx, sessionID, turnID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
+		s.log.Warn("scheduler: cancel wake-ups on interrupt", "session", sessionID, "err", err)
+	}
+	return tr, nil
+}

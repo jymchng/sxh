@@ -1,0 +1,45 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.24 · sxh-daemon v0.1.24
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · local
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /tmp/study/ws
+
+
+❯ Run this shell command in the background (run_in_background true) and do not wait for it: sleep 400; echo DONE >
+  done.txt
+
+● Bash(sleep 400; echo DONE > done.txt)
+  ⎿  Running in the background (↓ to manage)
+
+● Started in the background (process ID prc_faafb0793fb41b9094a7ea53). I won’t wait for it.
+
+✻ Spliced for 4s · done 10:59 AM
+
+❯ /goal done.txt contains DONE. Do not poll or sleep; just end your turn and wait for the background command.
+  ⎿  Goal set: done.txt contains DONE. Do not poll or sleep; just end your turn and wait for the background command.
+
+● Standing by for the background command to finish.
+
+✻ Wove for 1s · done 10:59 AM · 1 shell still running
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                   ◎ /goal active (4s)
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1207-1059 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto on · 1 shell · ↓ to manage
+  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking · tmux extende…

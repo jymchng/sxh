@@ -701,13 +701,19 @@ func taskNotificationSummary(text string) (summary, status string, ok bool) {
 	return strings.SplitN(un.Replace(m[1]), "\n", 2)[0], status, true
 }
 
-// scheduleRows: `● Scheduled run · <prompt>` (wake-ups say so).
+// scheduleRows: `● Scheduled run · <prompt>`. A wake-up the agent set
+// (schedule_wakeup) is Claude Code 2.1.337's row
+// `∷ Claude resuming /loop wakeup (Dec 7 10:34am)`, which does not show
+// the prompt: the model wrote it for itself.
 func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	label := "Scheduled run"
 	if t.Metadata["trigger"] == "schedule_wakeup" {
-		label = "Scheduled wake-up"
-		text = strings.TrimPrefix(text, "[scheduled wake-up you set earlier] ")
+		at := t.CreatedAt
+		if t.StartedAt != nil {
+			at = *t.StartedAt
+		}
+		return transcript.NoticeRow("Agent resuming /loop wakeup ("+wakeupTime(at)+")", c)
 	}
 	if sc := c.S.Background().Schedule(t.Metadata["schedule_id"]); sc != nil && sc.RunCount > 1 {
 		label += " #" + itoa(sc.RunCount)
@@ -716,6 +722,9 @@ func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
 	row := bullet(c, theme.Subtle) + th.Render(theme.Subtle, label+" "+g.Sep+" ") + clean(first)
 	return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
 }
+
+// wakeupTime is Claude Code's cqe(): "Dec 7 10:34am", local time.
+func wakeupTime(t time.Time) string { return t.Local().Format("Jan 2 3:04pm") }
 
 // taskNotificationRows: `● Agent "<description>" finished · <elapsed>`
 // for a background agent's completion notice.

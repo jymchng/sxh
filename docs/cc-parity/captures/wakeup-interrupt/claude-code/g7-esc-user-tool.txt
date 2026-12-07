@@ -1,0 +1,45 @@
+
+❯ /clear
+
+❯ Run this exact command in the background (Bash with run_in_background true): sleep 600; echo DONE > done.txt   Then
+  end your turn at once without waiting or checking.
+
+  Ran 1 shell command
+
+● Started the command in the background.
+
+✻ Cooked for 7s · done 10:12 AM
+
+❯ /goal the file done.txt exists and contains DONE (rule for the agent: never create or edit the file yourself, the
+background command will; when asked, just say you are waiting and end your turn)
+  ⎿  Goal set: the file done.txt exists and contains DONE (rule for the agent: never create or edit the file yourself,
+     the background command will; when asked, just say you are waiting and end your turn)
+
+  Thought for 11s
+
+● I’m waiting for the background command to finish.
+
+✻ Sautéed for 12s · done 10:14 AM
+
+● Goal check-in: background work still running
+
+∷ Interrupted · What should Claude do instead?
+
+● Goal check-in: background work still running
+
+  Thought for 7s
+
+● I’m waiting for the background command to finish.
+
+✻ Brewed for 8s · done 10:17 AM
+
+❯ Run this exact foreground Bash command and wait for it: timeout 170 tail -f /dev/null
+
+  Thought for 7s, no result recorded for 1 call
+  ⎿  $ timeout 170 tail -f /dev/null
+  ⎿  Interrupted · What should Claude do instead?
+                                                                                                   ◎ /goal active (3m)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · 1 shell · ↓ to manage
