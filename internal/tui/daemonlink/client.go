@@ -57,6 +57,10 @@ type Client struct {
 	// connection, so another session's traffic never delays them and
 	// theirs never delays the control connection (hub, global feed).
 	sess map[string]*sessionConn
+	// untrusted holds the workspaces the user accepted for this run
+	// only (the home folder's trust dialog): CreateSession passes
+	// untrusted "allow" for them.
+	untrusted map[string]bool
 }
 
 // sessionConn is the connection to one session's socket.
@@ -230,11 +234,29 @@ func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey str
 	if name == "" {
 		name = DefaultSessionName(workspace, time.Now())
 	}
+	params := map[string]any{"name": name, "workspace_path": workspace, "idempotency_key": idemKey}
+	l.mu.Lock()
+	if l.untrusted[workspace] {
+		params["untrusted"] = "allow"
+	}
+	l.mu.Unlock()
 	var s state.SessionInfo
-	err := l.do(ctx, "session.create", map[string]any{
-		"name": name, "workspace_path": workspace, "idempotency_key": idemKey,
-	}, &s)
+	err := l.do(ctx, "session.create", params, &s)
 	return s, err
+}
+
+// AllowUntrusted makes CreateSession create sessions in workspace with
+// untrusted "allow" for the life of this link: the user said Yes to a
+// trust question whose answer is not recorded (the home folder, as in
+// Claude Code "Yes lasts for this session only"). The workspace stays
+// untrusted in the daemon.
+func (l *Client) AllowUntrusted(workspace string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.untrusted == nil {
+		l.untrusted = map[string]bool{}
+	}
+	l.untrusted[workspace] = true
 }
 
 func (l *Client) attach(ctx context.Context, sessionID string, role Role) error {

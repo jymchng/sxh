@@ -22,11 +22,14 @@ type TrustLoad struct {
 
 // TrustInfo is the workspace.trust.get result the dialog shows.
 type TrustInfo struct {
-	Path     string      `json:"path"`
-	Trusted  bool        `json:"trusted"`
-	Decided  bool        `json:"decided"`
-	Required bool        `json:"required"`
-	Loads    []TrustLoad `json:"loads"`
+	Path     string `json:"path"`
+	Trusted  bool   `json:"trusted"`
+	Decided  bool   `json:"decided"`
+	Required bool   `json:"required"`
+	// Home: the home folder (or a folder containing it). Yes then lasts
+	// for this run of sxh only and nothing is recorded, as Claude Code.
+	Home  bool        `json:"home"`
+	Loads []TrustLoad `json:"loads"`
 }
 
 // TrustDecisionMsg is the trust dialog's answer: Trusted false means
@@ -47,16 +50,21 @@ type Trust struct {
 	err  string
 }
 
-// NewTrust builds the dialog. "No, exit" has the focus (LAUNCH-05).
+// NewTrust builds the dialog. As in Claude Code (2.1.337) "No, exit" is
+// the first option and has the focus, and the options carry no numbers
+// (LAUNCH-05).
 func NewTrust(info TrustInfo, home string) *Trust {
 	t := &Trust{info: info, home: home}
 	t.sel = NewSelect([]Option{
-		{Label: "Yes, I trust this folder", Value: "yes"},
 		{Label: "No, exit", Value: "no"},
+		{Label: "Yes, I trust this folder", Value: "yes"},
 	})
-	t.sel.Cursor = 1
+	t.sel.HideIndexes = true
 	return t
 }
+
+// Info returns what the dialog asks about.
+func (t *Trust) Info() TrustInfo { return t.info }
 
 // SetError shows a failed workspace.trust.set and re-enables input.
 func (t *Trust) SetError(err string) { t.err, t.sent = err, false }
@@ -72,6 +80,9 @@ func (t *Trust) Contexts() []keymap.Context {
 func (t *Trust) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	if t.sent {
 		return true, nil
+	}
+	if len(key) == 1 && key[0] >= '0' && key[0] <= '9' {
+		return true, nil // no numbers are shown: a digit must not trust a folder
 	}
 	switch t.sel.Action(a, key) {
 	case SelectMoved:
@@ -134,7 +145,12 @@ func (t *Trust) View(env Env, w, h int) []string {
 	body = append(body, "")
 	body = append(body, Indent("Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first.", w, 1)...)
 	body = append(body, "")
-	body = append(body, Indent("sxh will be able to read, edit, and execute files here.", w, 1)...)
+	able := "sxh will be able to read, edit, and execute files here."
+	if t.info.Home {
+		// Claude Code 2.1.337, live 2026-12-07 (HOME = the folder).
+		able += " This is your home folder, so Yes lasts for this session only."
+	}
+	body = append(body, Indent(able, w, 1)...)
 	warn, loaded := trustWarnings(t.info.Loads, t.info.Path, t.home)
 	if len(warn) > 0 || len(loaded) > 0 {
 		body = append(body, "")

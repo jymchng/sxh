@@ -25,6 +25,7 @@ func authDaemon(t *testing.T) (*application.Services, *Server, *httptest.Server)
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "auth.db")
 	cfg.Socket.Path = filepath.Join(dir, "auth.sock")
@@ -50,6 +51,7 @@ func authDaemon(t *testing.T) (*application.Services, *Server, *httptest.Server)
 func TestAuthorizer(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.Auth.Tokens = map[string]string{"tok": "admin"}
 	a := NewAuthorizer(cfg.Auth)
 	if !a.Enabled() {

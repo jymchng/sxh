@@ -285,8 +285,21 @@ func run(args []string) int {
 			}, tea.WithContext(ctx))
 		}
 	}
-	if !sel.cont && !sel.resume && !sel.untrustedOK {
-		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
+	// The trust question comes first, as in Claude Code, also when a
+	// session of this workspace is continued (-c, the -r picker, the
+	// hub): what the session creates later (/clear) needs the answer.
+	// Only -r <id> skips it, because that session may live elsewhere. It
+	// is asked once per launch: the home folder's Yes is not recorded.
+	asked := false
+	askTrust := func() (bool, int) {
+		if asked || sel.untrustedOK {
+			return true, exitOK
+		}
+		asked = true
+		return workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr)
+	}
+	if !(sel.resume && sel.id != "") {
+		if ok, code := askTrust(); !ok {
 			return code
 		}
 	}
@@ -294,10 +307,8 @@ func run(args []string) int {
 	if hubStart && err != nil && code == exitNotFound && !o.cont {
 		// Nothing to continue: a new session sits behind the hub.
 		sel.cont = false
-		if !sel.untrustedOK {
-			if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
-				return code
-			}
+		if ok, code := askTrust(); !ok {
+			return code
 		}
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
 	}

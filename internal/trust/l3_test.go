@@ -166,6 +166,9 @@ func TestL3TrustUntrustedAllow(t *testing.T) {
 	if st, err := c.WorkspaceTrustGet(ctx, ws); err != nil || st.Trusted || st.Decided {
 		t.Fatalf("the workspace became trusted: %v %+v", err, st)
 	}
+	if _, err := c.Attach(ctx, sess.ID, "controller"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.SessionFork(ctx, sess.ID, client.ForkOptions{}); err != nil {
 		t.Fatalf("fork of a session in an untrusted workspace: %v", err)
 	}
@@ -179,6 +182,39 @@ func TestL3TrustUntrustedAllow(t *testing.T) {
 	}
 	if _, err := c.SessionCreateWith(ctx, client.CreateOptions{Name: "s3", WorkspacePath: ws, Untrusted: "allow"}); !client.IsUntrustedWorkspace(err) {
 		t.Fatalf("untrusted allow on a distrusted workspace: %v", err)
+	}
+}
+
+// TOOL-84: the home folder. workspace.trust.get says home, a Yes is
+// refused (-32602), and a session there needs untrusted "allow".
+func TestL3TrustHomeFolder(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.Workspace.RequireTrust = true }})
+	ctx := context.Background()
+	home := filepath.Join(d.Dir, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, ok := d.App.Module("trust").(*trust.Module)
+	if !ok {
+		t.Fatal("no trust module")
+	}
+	m.Service().SetHome(home)
+	c := d.Client(t)
+	st, err := c.WorkspaceTrustGet(ctx, home)
+	if err != nil || !st.Home || st.Trusted || !st.Required {
+		t.Fatalf("trust.get(home) = %+v %v", st, err)
+	}
+	if _, err := c.WorkspaceTrustSet(ctx, home, true); !isCode(err, -32602) {
+		t.Fatalf("trust.set(home, true): %v", err)
+	}
+	if _, err := c.SessionCreate(ctx, "s", home, ""); !client.IsUntrustedWorkspace(err) {
+		t.Fatalf("plain create at home: %v", err)
+	}
+	if _, err := c.SessionCreateWith(ctx, client.CreateOptions{Name: "s", WorkspacePath: home, Untrusted: "allow"}); err != nil {
+		t.Fatalf("create at home with untrusted allow: %v", err)
+	}
+	if st, err := c.WorkspaceTrustGet(ctx, home); err != nil || st.Trusted || st.Decided {
+		t.Fatalf("home after the session: %+v %v", st, err)
 	}
 }
 

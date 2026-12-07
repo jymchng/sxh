@@ -50,7 +50,7 @@ func trustModule(s *Server) (*trust.Module, *jsonrpc.Error) {
 }
 
 func trustErr(err error) *jsonrpc.Error {
-	if errors.Is(err, trust.ErrBadPath) {
+	if errors.Is(err, trust.ErrBadPath) || errors.Is(err, trust.ErrHomeFolder) {
 		return jsonrpc.InvalidParams(err.Error())
 	}
 	return appErr(err)
@@ -59,7 +59,7 @@ func trustErr(err error) *jsonrpc.Error {
 func trustDTO(st trust.Status, required bool) *dto.Trust {
 	out := &dto.Trust{
 		Path: st.Path, Trusted: st.Trusted, Decided: st.Decided, DecidedPath: st.DecidedPath,
-		DecidedBy: st.DecidedBy, Inherited: st.Inherited(), Required: required, Loads: []dto.TrustEntry{},
+		DecidedBy: st.DecidedBy, Inherited: st.Inherited(), Required: required, Home: st.Home, Loads: []dto.TrustEntry{},
 	}
 	if st.Decided && !st.DecidedAt.IsZero() {
 		t := st.DecidedAt

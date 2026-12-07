@@ -32,6 +32,9 @@ type Status struct {
 	DecidedPath string
 	DecidedBy   string
 	DecidedAt   time.Time
+	// Home reports that the path is the user's home folder or contains
+	// it: a Yes there is never recorded (see Service.Set).
+	Home bool
 }
 
 // Inherited reports whether the decision comes from an ancestor.
@@ -41,13 +44,47 @@ func (s Status) Inherited() bool { return s.Decided && s.DecidedPath != s.Path }
 type Service struct {
 	db   *sqlite.DB
 	repo sqlite.TrustRepo
+	// home is the canonical home folder of the daemon's user ("" when
+	// unknown).
+	home string
 }
 
 // New builds a trust service over db.
-func New(db *sqlite.DB) *Service { return &Service{db: db} }
+func New(db *sqlite.DB) *Service {
+	s := &Service{db: db}
+	if h, err := os.UserHomeDir(); err == nil {
+		s.SetHome(h)
+	}
+	return s
+}
+
+// SetHome sets the home folder the service protects ("" for none).
+func (s *Service) SetHome(path string) {
+	s.home = ""
+	if c, err := Canonical(path); err == nil {
+		s.home = c
+	}
+}
+
+// CoversHome reports whether a decision for the canonical path would
+// cover the user's home folder: the path is that folder or contains it.
+func (s *Service) CoversHome(canon string) bool {
+	if s.home == "" {
+		return false
+	}
+	rel, err := filepath.Rel(canon, s.home)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
 
 // ErrBadPath is returned for paths that cannot name a workspace.
 var ErrBadPath = errors.New("trust: invalid path")
+
+// ErrHomeFolder is returned by Set for a Yes on the home folder (or a
+// folder containing it): trust covers everything below a folder, so that
+// record would trust every project of the user. Claude Code keeps its
+// Yes for the home folder for one session only; clients here create
+// their session with untrusted "allow" instead.
+var ErrHomeFolder = errors.New("trust: the home folder cannot be trusted permanently")
 
 // Canonical returns the canonical form of a workspace path: absolute,
 // cleaned, with symbolic links resolved when the path exists.
@@ -73,7 +110,7 @@ func (s *Service) Get(ctx context.Context, path string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{Path: canon}
+	st := Status{Path: canon, Home: s.CoversHome(canon)}
 	for dir := canon; ; dir = filepath.Dir(dir) {
 		rec, err := s.repo.GetTx(ctx, s.db.SQL(), dir)
 		if err == nil {
@@ -101,7 +138,8 @@ func (s *Service) Trusted(ctx context.Context, path string) (bool, error) {
 }
 
 // Set records a decision for exactly path (not its ancestors) and returns
-// the resulting status. The path must be an existing directory.
+// the resulting status. The path must be an existing directory. Trusting
+// the home folder, or a folder containing it, fails with ErrHomeFolder.
 func (s *Service) Set(ctx context.Context, path string, trusted bool, by string) (Status, error) {
 	canon, err := Canonical(path)
 	if err != nil {
@@ -110,9 +148,13 @@ func (s *Service) Set(ctx context.Context, path string, trusted bool, by string)
 	if fi, err := os.Stat(canon); err != nil || !fi.IsDir() {
 		return Status{}, fmt.Errorf("%w: %s is not a directory", ErrBadPath, canon)
 	}
+	home := s.CoversHome(canon)
+	if trusted && home {
+		return Status{}, fmt.Errorf("%w: %s", ErrHomeFolder, canon)
+	}
 	rec := &sqlite.TrustRecord{Path: canon, Trusted: trusted, DecidedBy: by, DecidedAt: time.Now().UTC()}
 	if err := s.db.WithTx(ctx, func(tx *sqlite.Tx) error { return s.repo.SetTx(ctx, tx, rec) }); err != nil {
 		return Status{}, err
 	}
-	return Status{Path: canon, Trusted: trusted, Decided: true, DecidedPath: canon, DecidedBy: by, DecidedAt: rec.DecidedAt}, nil
+	return Status{Path: canon, Trusted: trusted, Decided: true, DecidedPath: canon, DecidedBy: by, DecidedAt: rec.DecidedAt, Home: home}, nil
 }

@@ -1457,9 +1457,9 @@
   },
   "LAUNCH-07": {
     "impl": "cmd/sxh/trust.go workspaceTrust (non-interactive: prints `<path> is not trusted yet; run sxh there once…`, exits 1, no dialog), headless.go (-p never shows the dialog), main.go (interactive only with a TTY stdout and not linear); daemon: workspace.require_trust refuses session.create with -32006; project commands, skills, hooks, MCP servers and plugins are not loaded in an untrusted workspace",
-    "notes": "Gap: no explicit flag trusts a workspace for one headless run.",
+    "notes": "TOOL-83: -p and non-TTY stdout create the session with untrusted \"allow\"; the workspace stays untrusted. Gap: no explicit flag trusts a workspace for one headless run.",
     "status": "partial",
-    "tests": "cmd/sxh: TestWorkspaceTrustGate; internal/trust: TestL3TrustGatesSessionCreate; internal/extensions/module: TestUntrustedWorkspace"
+    "tests": "cmd/sxh: TestWorkspaceTrustGate, TestSelectSessionUntrustedWorkspace; internal/trust: TestL3TrustGatesSessionCreate, TestL3TrustUntrustedAllow; internal/extensions/module: TestUntrustedWorkspace"
   },
   "LAUNCH-08": {
     "impl": "internal/extensions/module/ops.go (mcp.approve); migration 0013 | internal/tui (TUI-3)",
@@ -2977,5 +2977,35 @@
     "impl": "internal/tools/builtin/ask.go (HTML text); internal/interactions/interactions.go (htmlPreviewError); internal/tui/dialogs/question.go",
     "tests": "go test ./internal/interactions -run TestExtendedQuestions; go test ./internal/tui/dialogs -run TestQuestionHTMLPreview",
     "notes": "Behind tools.ask_user_question.preview_format."
+  },
+  "TOOL-80": {
+    "status": "done",
+    "impl": "internal/interactions/interactions.go (QuestionAnswer.AFKTimeoutMs, ParseQuestionAnswer, QuestionResult, AFKNoResponse); internal/interactions/module.go; internal/server/routes_interactions.go (feature question_afk_timeout); pkg/client/interactions.go",
+    "tests": "go test ./internal/interactions -run 'TestAFKTimeoutAnswer|TestL3QuestionAFKTimeoutAnswer'",
+    "notes": "The answer ends the interaction ANSWERED; permissions.interaction_timeout stays the daemon's own deadline (EXPIRED)."
+  },
+  "TOOL-81": {
+    "status": "done",
+    "impl": "internal/tui/dialogs/question_afk.go (countdown, IdleTick, AFKNotice); internal/tui/app/question_afk.go (setting askUserQuestionTimeout, CLAUDE_AFK_TIMEOUT_MS / CLAUDE_AFK_COUNTDOWN_MS, focus); internal/tui/app/cmd_config.go (/config row); internal/tui/app/interaction_items.go (afkRows); internal/envx/envx.go",
+    "tests": "go test ./internal/tui/dialogs -run 'TestQuestionIdle|TestAFKDuration'; go test ./internal/tui/app -run 'TestQuestionAutoContinue|TestGoldenQuestionCountdown'",
+    "notes": "Setting in tui.json, not in the daemon configuration. Not ported: switching the timer off when another client could answer; the transcript header stays `Question(...)`."
+  },
+  "TOOL-82": {
+    "status": "done",
+    "impl": "internal/config/config.go (Default: Workspace.RequireTrust true; SXH_REQUIRE_TRUST), internal/config/areas.go; internal/trust/module.go (checkCreate, gatedPath); internal/application/workspace.go (check before the worktree); internal/testutil/daemontest and tests/tui/harness switch the gate off for tests",
+    "tests": "go test ./internal/config -run TestRequireTrustDefaultsToTrue; go test ./internal/trust -run 'TestL3TrustRequiredByDefault|TestL3TrustWorktreeSession|TestL3TrustGatesSessionCreate|TestL3TrustOptionalByDefaultAndSetNeedsAdmin'",
+    "notes": "An explicit workspace.require_trust false keeps the old behaviour."
+  },
+  "TOOL-83": {
+    "status": "done",
+    "impl": "internal/server/routes_trust.go (allowUntrusted, feature session_create_untrusted), routes_core.go, routes_workspace.go; internal/application/sessions.go (CreateOptions.AllowUntrusted); internal/trust/module.go; cmd/sxh/session.go (selection.untrustedOK), headless.go, tui.go; pkg/client (CreateOptions.Untrusted, WorktreeOptions.Untrusted)",
+    "tests": "go test ./internal/trust -run TestL3TrustUntrustedAllow; go test ./cmd/sxh -run TestSelectSessionUntrustedWorkspace",
+    "notes": "The workspace stays untrusted: project configuration is not loaded, unlike Claude Code's -p."
+  },
+  "TOOL-84": {
+    "status": "done",
+    "impl": "internal/trust/trust.go (SetHome, CoversHome, ErrHomeFolder, Status.Home); internal/protocol/dto/permissions.go (Trust.Home); internal/tui/dialogs/trust.go (home sentence, option order); internal/tui/app/trust.go; internal/tui/daemonlink/client.go (AllowUntrusted)",
+    "tests": "go test ./internal/trust -run 'TestTrustHomeFolder|TestL3TrustHomeFolder'; go test ./internal/tui/dialogs -run TestTrustDialog; go test ./internal/tui/app -run 'TestTrustModel|TestTrustGoldens|TestLiveWorkspaceTrust'",
+    "notes": "A Yes recorded for the home folder by an earlier daemon keeps applying. -w in the home folder is not covered by the run-only Yes."
   }
 }

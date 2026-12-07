@@ -24,6 +24,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `tool_glob` | `search_files` is Claude Code's Glob: matches sorted by modification time, at most 100 with its truncation note, `No files found`, an absolute pattern searches below its folder. |
 | `tool_notebook_edit` | `notebook_edit` (Claude Code's NotebookEdit: `replace`, `insert`, `delete` one cell) exists; like `edit_file` it needs a prior `read_file` of the notebook, unchanged since. `edit_file` refuses a `.ipynb` file. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
+| `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
 
 ## Configuration
 
@@ -40,7 +41,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
       {"tools": ["execute_shell"], "resources": ["git status *", "ls *"], "effect": "allow"}
     ]
   },
-  "workspace": {"require_trust": false}
+  "workspace": {"require_trust": true}
 }
 ```
 
@@ -52,7 +53,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permissions.rules[].tools` | none | Tool-name globs. |
 | `permissions.rules[].effects` | none | Tool effect classes (`read`, `write`, `shell`, `network`, `agent`). A rule with effects matches only tools declaring one of them. A rule needs `tools`, `effects` or both. |
 | `permissions.rules[].resources` | none | Optional resource patterns. A rule with resources matches only calls whose resource matches one of them. |
-| `workspace.require_trust` | `false` | When true, `session.create` on an untrusted workspace fails with `-32006`. |
+| `workspace.require_trust` | `true` | `session.create` on an untrusted workspace fails with `-32006`, so the client asks its trust question first (as Claude Code always does). `false` creates sessions anywhere; project configuration still loads only in a trusted workspace. Env `SXH_REQUIRE_TRUST`. See [Enforcement](#enforcement). |
 
 **Shipped default rules.** `default_effect` is `allow`, and two rules ask:
 `execute_shell` (every shell command) and every tool declaring the `write`
@@ -445,7 +446,7 @@ Role: read. Params `{path}` (absolute). Result:
   "trusted": false,
   "decided": false,
   "inherited": false,
-  "required": false,
+  "required": true,
   "loads": [
     {"kind": "instructions", "path": "/work/proj/AGENTS.md"},
     {"kind": "hooks", "path": "/work/proj/.sxh/hooks.json", "detail": "2 hook events"},
@@ -456,7 +457,9 @@ Role: read. Params `{path}` (absolute). Result:
 ```
 
 `decided_path`, `decided_by` and `decided_at` are present when a decision
-covers the path. `required` mirrors `workspace.require_trust`.
+covers the path. `required` mirrors `workspace.require_trust`. `home: true`
+is present when the path is the home folder of the daemon's user or contains
+it (see [The home folder](#the-home-folder)).
 
 `loads` is a read-only listing of what trusting would load. Files are
 detected, never executed. Kinds: `instructions` (`AGENTS.md`, `CLAUDE.md`,
@@ -472,17 +475,61 @@ settings file), `mcp` (`.mcp.json`, `mcp.json`), `commands` (`commands/**/*.md`)
 Transport role: **admin** (the connection's role: local connections without
 `auth.tokens` are admin; with tokens, `runtime.auth` with an admin token).
 Params `{path, trusted}`; the path must be an existing directory. Result: the
-same object as `get`. Errors: `-32602` relative path or not a directory;
-`-32000` not an admin connection.
+same object as `get`. Errors: `-32602` relative path, not a directory, or
+`trusted: true` for the home folder (or a folder containing it); `-32000` not
+an admin connection.
 
 ### Enforcement
 
-With `workspace.require_trust: true`, `session.create` on a workspace that no
-trusting decision covers fails with error code **`-32006`**, message
-`untrusted_workspace` and `data: {"path": "<canonical path>"}`. The client
-shows its trust dialog (with the `loads` listing), calls
-`workspace.trust.set`, and retries. A workspace explicitly set to
-`trusted: false` is refused the same way.
+With `workspace.require_trust` (the default), `session.create` and
+`session.create_worktree` on a workspace that no trusting decision covers
+fail with error code **`-32006`**, message `untrusted_workspace` and
+`data: {"path": "<canonical path>"}`. The client shows its trust dialog (with
+the `loads` listing), calls `workspace.trust.set`, and retries. A workspace
+explicitly set to `trusted: false` is refused the same way.
+
+- A session in a new git worktree is decided by the folder the worktree
+  stands for (the `workspace_path` of the request), not by the worktree's own
+  path, and the check runs before git creates the worktree.
+- A fork (`session.fork`) or a subagent of a session that exists is not asked
+  again.
+- `workspace.require_trust: false` switches the refusal off. Trust still
+  decides whether project configuration is loaded.
+
+**A client that cannot ask.** `session.create` and `session.create_worktree`
+accept `untrusted: "allow"` (feature `session_create_untrusted`): a workspace
+nobody has decided about is accepted, **and stays untrusted**, so no project
+hooks, MCP servers, commands, skills or permission rules are loaded for the
+session. A workspace somebody set to `trusted: false` is still refused. The
+parameter counts only on an **admin** connection, the role that may call
+`workspace.trust.set`; on any other connection it is ignored and the call
+fails with `-32006` as without it. Any other value is `-32602`.
+
+`sxh -p`, and `sxh` with its output piped or redirected, use it: they show no
+trust dialog, as Claude Code ("The workspace trust dialog is skipped when
+Claude is run in non-interactive mode (via -p, or when stdout is not a TTY)").
+The difference: Claude Code then runs the folder's project hooks and
+settings without a decision (2.1.337, live 2026-12-07); sxh works in the
+folder with user-scope configuration only, until somebody trusts it in an
+interactive `sxh`. The linear interface on a terminal (`--linear`, a screen
+reader) cannot show the dialog and is not a non-interactive run: it stops with
+`sxh: <path> is not trusted yet; run sxh there once to review and trust it`.
+
+#### The home folder
+
+Trusting a folder covers everything below it, so a recorded Yes for the home
+folder would trust every project of the user. As in Claude Code (whose dialog
+there says "This is your home folder, so Yes lasts for this session only." and
+saves nothing), the daemon refuses `workspace.trust.set` with `trusted: true`
+for the home folder of its user and for any folder containing it (`-32602`),
+and `workspace.trust.get` marks such a path with `home: true`. The sxh dialog
+shows the same sentence there; Yes records nothing, and the sessions that run
+of `sxh` creates in the home folder use `untrusted: "allow"`. The next `sxh`
+in the home folder asks again. Unlike Claude Code, the home folder stays
+untrusted during that run: project-scope files directly in it are not loaded
+(user-scope configuration is). `trusted: false` can be recorded for the home
+folder. A Yes recorded there by a daemon before this rule keeps applying
+until it is replaced.
 
 Other daemon modules (hooks, MCP, project commands) ask the `trust` application
 module whether a workspace is trusted before loading project configuration:

@@ -39,6 +39,7 @@ func startDaemon(t *testing.T, rules ...rule) *daemon {
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "e2e.db")
 	cfg.Socket.Path = filepath.Join(dir, "e2e.sock")

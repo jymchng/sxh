@@ -627,7 +627,8 @@ creates sessions anywhere; project-scope configuration (hooks, MCP servers,
 project commands, skills, permission rules) still loads only in a trusted
 workspace. A non-interactive run (`sxh -p`, or stdout not a terminal) shows
 no dialog, as in Claude Code: it works in the folder while the folder stays
-untrusted. See
+untrusted. The home folder cannot be trusted permanently: its Yes lasts for
+one run of `sxh`. See
 [workspace trust](protocol/permissions.md#workspace-trust).
 
 ## auth

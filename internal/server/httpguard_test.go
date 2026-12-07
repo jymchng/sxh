@@ -34,6 +34,7 @@ func newGuardDaemon(t *testing.T, logger *slog.Logger, mutate func(*config.Confi
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "guard.db")
 	cfg.Socket.Path = filepath.Join(dir, "guard.sock")

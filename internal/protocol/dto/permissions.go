@@ -129,6 +129,9 @@ type Trust struct {
 	// Required reports whether the daemon refuses sessions in untrusted
 	// workspaces (config workspace.require_trust).
 	Required bool `json:"required"`
+	// Home: the path is the home folder of the daemon's user or contains
+	// it; workspace.trust.set refuses trusted true there.
+	Home bool `json:"home,omitempty"`
 	// Loads lists what trusting the workspace would load.
 	Loads []TrustEntry `json:"loads"`
 }

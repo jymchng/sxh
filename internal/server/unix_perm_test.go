@@ -148,6 +148,7 @@ func TestStartupTightensExistingState(t *testing.T) {
 
 	dataDir := filepath.Join(t.TempDir(), "data") // created by the daemon
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dataDir
 	cfg.DerivePaths()
 	cfg.Log.Level = "error"

@@ -275,6 +275,7 @@ worktree. Transport role: controller (same as `session.create`).
 | `worktree.branch` | string | branch to check out; an existing local branch is reused, otherwise it is created from HEAD. Default `sxh/<name>` |
 | `worktree.path` | string | absolute target directory; must not exist or be empty. Default `<data_dir>/worktrees/<repo>-<id>/<name>` |
 | `idempotency_key` | string | optional; a repeated call with the same key returns the same session and creates no second worktree |
+| `untrusted` | string | optional `"allow"`, as in `session.create` (feature `session_create_untrusted`, [permissions.md](permissions.md#enforcement)) |
 
 Result: the session object of `session.create` plus
 
@@ -289,6 +290,10 @@ The same values are stored in the session `metadata` (`worktree_path`,
 runs in a worktree. Project memory is shared with the source repository.
 The daemon never removes a worktree by itself: archiving or deleting the
 session leaves the directory and the branch in place.
+
+With `workspace.require_trust`, the folder `workspace_path` names must be
+trusted (`-32006` otherwise, before any worktree is created); the worktree
+itself needs no decision of its own.
 
 Errors: `-32602` when `workspace_path` is not inside a usable git
 repository, for an invalid name or branch, when the branch is checked out
