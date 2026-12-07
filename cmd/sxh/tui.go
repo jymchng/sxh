@@ -117,7 +117,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs daemon workspace_roots)")
 	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
 	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
-	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|auto|dontAsk|bypassPermissions (needs daemon support)")
+	str(&o.permMode, "", "permission-mode", `permission mode to use for the session (choices: "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"; "default" is "manual")`)
 	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxh-daemon must allow it)")
 	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "put bypassPermissions in the shift+tab cycle without starting in it (sxh-daemon must allow it)")
 	fs.BoolVar(&o.noShellEnv, "no-shell-env", false, "do not pass this shell's PATH, virtualenv and similar variables to the session's commands")

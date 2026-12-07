@@ -49,7 +49,8 @@ ok() { printf '  PASS %s\n' "$*"; }
 bad() { printf '  FAIL %s\n' "$*"; fail=1; }
 screen() { tmux -S "$SOCK" capture-pane -p -J -S -300 | sed '/^[[:space:]]*$/d'; }
 tail_screen() { tmux -S "$SOCK" capture-pane -p -J | sed '/^[[:space:]]*$/d'; }
-footer() { tail_screen | tail -n 1; }
+# The footer row: under the composer, above sxh's warning row when there is one.
+footer() { tail_screen | tail -n 3 | grep -E 'mode on|permissions on|edits on|ask on|for shortcuts|esc to interrupt' | tail -n 1; }
 wait_for() {
 	local i
 	for ((i = 0; i < $2 * 2; i++)); do
