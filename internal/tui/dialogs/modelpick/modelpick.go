@@ -458,11 +458,14 @@ func price(f float64) string {
 func (p *Picker) header(env dialogs.Env, name string, w int) string {
 	th := env.Theme
 	var notes []string
+	if name == p.o.DefaultProvider {
+		notes = append(notes, "default provider")
+	}
 	for _, pr := range p.o.Providers {
 		if pr.Name != name {
 			continue
 		}
-		if pr.Default {
+		if pr.Default && name != p.o.DefaultProvider {
 			notes = append(notes, "default provider")
 		}
 		switch pr.Discovery {
@@ -501,7 +504,7 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 	nameW = min(nameW+2, max(w/2, 16))
 	for i, r := range p.rows {
 		if r.kind == rowHeader {
-			if i > 1 {
+			if i > 0 {
 				out = append(out, "")
 			}
 			out = append(out, p.header(env, r.info.Provider, w))

@@ -111,6 +111,7 @@ func TestShowTurnDurationSetting(t *testing.T) {
 		t.Fatal("shown by default")
 	}
 	d.command("/config")
+	d.typeText("turn")
 	d.mustContain("Show turn duration")
 }
 

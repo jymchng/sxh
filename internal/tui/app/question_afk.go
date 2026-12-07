@@ -14,7 +14,7 @@ import (
 )
 
 // The question pane's idle timeout: Claude Code's askUserQuestionTimeout
-// (TOOL-80, TOOL-81). The setting is the TUI's (tui.json, /config
+// (TOOL-80, TOOL-81). The setting is the TUI's (user settings, /config
 // "Question auto-continue timeout": never, 60s, 5m, 10m; unset = never),
 // because the countdown belongs to the terminal that shows the question
 // and any key in it starts the idle time again. CLAUDE_AFK_TIMEOUT_MS

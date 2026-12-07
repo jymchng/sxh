@@ -145,7 +145,7 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 // closing records one line per row, in the order first changed, with
 // the final value.
 func TestConfigWritesWhereClaudeCodeWrites(t *testing.T) {
-	f := plainCfg(t)
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config")
 	f.typeText("verbose")
 	f.key("down")
@@ -191,7 +191,9 @@ func TestConfigWritesWhereClaudeCodeWrites(t *testing.T) {
 	f.key("right")
 	f.mustContain("‹ iTerm2 (OSC 9) ›")
 	f.key("esc")
-	rec := f.screen()
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	rec := p.out()
 	for _, l := range []string{"Set Verbose output to on", "Set Copy on select to off", "Set Thinking mode to on", "Set Local notifications to iTerm2 (OSC 9)"} {
 		if !strings.Contains(rec, l) {
 			t.Fatalf("record lacks %q:\n%s", l, rec)
@@ -259,7 +261,7 @@ func TestConfigSubmenusAndText(t *testing.T) {
 // CONF-128: /config key=value takes Claude Code's row ids and answers
 // with its words, one line per pair.
 func TestConfigKeyValueAsClaudeCode(t *testing.T) {
-	f := plainCfg(t)
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config verbose=yes editor=vim foo=bar tips=maybe notifChannel=x dialogExpiry=5m theme=nope verbose timeFormat=24-hour")
 	want := []string{
 		"Set Verbose output to true",
@@ -272,11 +274,17 @@ func TestConfigKeyValueAsClaudeCode(t *testing.T) {
 		`Expected key=value, got "verbose". Run /config to open settings.`,
 		"Set Time format to 24-hour",
 	}
-	scr := f.screen()
-	for _, w := range want {
-		if !strings.Contains(strings.Join(strings.Fields(scr), " "), w) {
-			t.Errorf("lacks %q:\n%s", w, scr)
-		}
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if p.out() != strings.Join(want, "\n") || p.Display != "" {
+		t.Fatalf("record %q (display %q)", p.out(), p.Display)
+	}
+	// Refusals alone are a system line.
+	f.command("/config nope=1")
+	p = recParams{}
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if p.Display != "system" {
+		t.Fatalf("refusal display %q", p.Display)
 	}
 	got := settingsJSON(t, f)
 	if got["verbose"] != true || got["editorMode"] != "vim" || got["timeFormat"] != "24-hour" || !f.m.comp.VimEnabled() {
@@ -292,12 +300,16 @@ func TestConfigSearchTakesKeysBoundElsewhere(t *testing.T) {
 	f.command("/config")
 	f.typeText("a?b c")
 	f.key("backspace")
-	f.mustContain("⌕ a?b ")
+	f.mustContain("⌕ a?b")
 	if f.topID() != cfgdlg.ID {
 		t.Fatalf("top %q", f.topID())
 	}
 	f.send(tea.PasteMsg{Content: "mouse"})
 	f.mustContain("⌕ a?b mouse")
+	q := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog).Tab(ConfigTabName).(*cfgdlg.Settings).Query()
+	if q != "a?b mouse" {
+		t.Fatalf("query %q", q)
+	}
 }
 
 // CONF-120: a setting the store cannot write is applied for the session
@@ -458,7 +470,7 @@ func TestThemeByName(t *testing.T) {
 		t.Fatalf("theme %s", f.m.th.Name)
 	}
 	f.command("/theme nosuch")
-	if !strings.Contains(f.toastText(), `"nosuch" is not one of`) || f.m.th.Name != "light-daltonized" {
+	if !strings.Contains(f.toastText(), "Unknown theme nosuch") || f.m.th.Name != "light-daltonized" {
 		t.Fatalf("toast %q theme %s", f.toastText(), f.m.th.Name)
 	}
 	// A theme file with problems still applies, and says what is wrong.

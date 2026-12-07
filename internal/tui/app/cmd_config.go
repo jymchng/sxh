@@ -616,7 +616,12 @@ func (m *Model) setSettings(args string) tea.Cmd {
 	}
 	m.refreshSettings()
 	text := strings.Join(lines, "\n")
-	return tea.Batch(append(cmds, m.record("config", args, text, recUser, toastFallback(text, 5*time.Second)))...)
+	// Claude Code shows refusals alone as a system line.
+	o := recUser
+	if len(cmds) == 0 {
+		o = recSystem
+	}
+	return tea.Batch(append(cmds, m.record("config", args, text, o, toastFallback(text, 5*time.Second)))...)
 }
 
 // checkEnum is Claude Code's refusal of a value an Enum or Menu row does

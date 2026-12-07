@@ -18,7 +18,7 @@ import (
 )
 
 // /statusline and the status line command (CMD-33, CFG-07, CFG-08).
-// tui.json's statusLine {type: "command", command, padding,
+// the statusLine setting's {type: "command", command, padding,
 // refreshInterval} names a shell command. It runs off the Update loop
 // with the session as JSON on stdin: when a session is attached, 300 ms
 // after the last session change, and every refreshInterval seconds. The
@@ -27,7 +27,7 @@ import (
 // statuslineRun is the runner state kept on the Model.
 type statuslineRun struct {
 	cfg    statusline.CommandConfig
-	cfgErr string // why tui.json's statusLine is not usable
+	cfgErr string // why the statusLine setting is not usable
 	// gen numbers the scheduled runs: a tick older than gen is dropped
 	// (debounce).
 	gen     int
@@ -88,7 +88,7 @@ func init() {
 	})
 }
 
-// statuslineReload reads tui.json's statusLine and runs the command once.
+// statuslineReload reads the statusLine setting's and runs the command once.
 func (m *Model) statuslineReload() tea.Cmd {
 	sl := &m.cfg.sl
 	raw, _ := m.prefs.Raw(prefs.StatusLine)

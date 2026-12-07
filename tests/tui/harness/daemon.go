@@ -134,6 +134,10 @@ type DaemonOptions struct {
 	Config map[string]any
 	// Env adds environment variables ("K=V") to the daemon process.
 	Env []string
+	// UserSettings is written as the daemon's user settings file
+	// (<home>/.sxh/settings.json) before it starts: the preferences the
+	// TUI reads through settings.get.
+	UserSettings map[string]any
 	// Bin overrides the sxh-daemon binary (default: $SXHD_BIN or built once).
 	Bin string
 }
@@ -195,6 +199,18 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 	home := filepath.Join(dir, "home")
 	for _, p := range []string{d.DataDir, d.GateDir, home} {
 		if err := os.MkdirAll(p, 0o700); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	if o.UserSettings != nil {
+		raw, err := json.Marshal(o.UserSettings)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, ".sxh"), 0o700); err != nil {
+			tb.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, ".sxh", "settings.json"), raw, 0o600); err != nil {
 			tb.Fatal(err)
 		}
 	}

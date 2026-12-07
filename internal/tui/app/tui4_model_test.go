@@ -51,16 +51,19 @@ func TestModelPickerSwitchesModelAndEffort(t *testing.T) {
 	if f.topID() != "model" {
 		t.Fatalf("top dialog %q", f.topID())
 	}
-	f.mustContain("Select model", "gpt-6-luna ✔", "claude-opus-5-5", "200k context", "$4/$20 per Mtok", "unpriced", "◉ High effort ←/→ to adjust")
+	f.mustContain("Select model", "1. Default (recommended)", "gateway · default provider", "2. gpt-6-luna ✔", "anthropic",
+		"3. claude-opus-5-5", "200k context", "$4/$20 per Mtok", "● High effort ←/→ to adjust",
+		"↑/↓ to navigate · s to use this session only · Enter to save · Esc to cancel")
 	f.key("down")  // claude-opus (levels low, medium, high, max)
 	f.key("right") // high -> max
-	f.mustContain("◉ Max effort")
+	f.mustContain("◈ Max effort")
 	f.key("enter")
 	ch := configureChanges(t, f.link)
 	if ch["model"] != "claude-opus-5-5" || ch["provider"] != "anthropic" || ch["effort"] != "max" {
 		t.Fatalf("changes %v", ch)
 	}
-	if !strings.Contains(f.toastText(), "applies from the next turn") {
+	// Without a settings store the pick is this session's.
+	if f.toastText() != "Set model to Opus 5.5 for this session only with max effort" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	if f.topID() != "" {
@@ -83,7 +86,7 @@ func TestModelPickerEscKeepsModel(t *testing.T) {
 func TestModelPickerNoEffortRowWithoutSupport(t *testing.T) {
 	f := modelFixture(t)
 	f.command("/model")
-	f.key("3") // fake: no effort support -> chosen at once
+	f.key("4") // fake: no effort support -> chosen at once
 	ch := configureChanges(t, f.link)
 	if ch["model"] != "fake" {
 		t.Fatalf("changes %v", ch)
@@ -361,5 +364,62 @@ func TestHeaderFollowsSessionSwap(t *testing.T) {
 	f.mustContain("claude-opus-5-5 · anthropic", "~/src/other")
 	if strings.Contains(f.screen(), "gpt-6-luna") || strings.Contains(f.screen(), "~/src/calc") {
 		t.Fatalf("header kept the previous session:\n%s", f.screen())
+	}
+}
+
+// CONF-130: Enter saves the pick as the model setting (with its
+// provider when that is not the default one) and the effort under
+// modelSettings.<id>.effortLevel; s switches this session only; Default
+// removes the setting.
+func TestModelPickerSavesAsClaudeCode(t *testing.T) {
+	f := cfgFixture(t, nil, scriptModels, "model_switch", "turn_effort")
+	f.command("/model")
+	f.key("down") // from gpt-6-luna (in use) to claude-opus-5-5
+	f.key("left") // high -> medium
+	f.key("enter")
+	got := settingsJSON(t, f)
+	ms, _ := got["modelSettings"].(map[string]any)
+	eff, _ := ms["claude-opus-5-5"].(map[string]any)
+	if got["model"] != "anthropic/claude-opus-5-5" || eff["effortLevel"] != "medium" {
+		t.Fatalf("settings %v", got)
+	}
+	if f.toastText() != "Set model to Opus 5.5 and saved as your default for new sessions with medium effort" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+
+	f.command("/model")
+	f.key("2") // gpt-6-luna
+	f.key("s")
+	if ch := configureChanges(t, f.link); ch["model"] != "gpt-6-luna" {
+		t.Fatalf("changes %v", ch)
+	}
+	if settingsJSON(t, f)["model"] != "anthropic/claude-opus-5-5" {
+		t.Fatalf("s saved: %v", settingsJSON(t, f))
+	}
+
+	f.command("/model")
+	f.key("1")
+	f.key("enter")
+	if _, set := settingsJSON(t, f)["model"]; set {
+		t.Fatalf("Default kept the setting: %v", settingsJSON(t, f))
+	}
+}
+
+// CONF-131: availableModels hides the models it does not allow and
+// refuses /model <name> with Claude Code's words.
+func TestModelAvailableModels(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"settings.json": `{"availableModels": ["gpt-6-luna"]}`}, scriptModels, "model_switch", "turn_effort")
+	f.command("/model")
+	if strings.Contains(f.screen(), "claude-opus-5-5") || !strings.Contains(f.screen(), "gpt-6-luna") {
+		t.Fatalf("availableModels not applied:\n%s", f.screen())
+	}
+	f.key("esc")
+	n := len(f.link.CallsTo("session.configure"))
+	f.command("/model claude-opus-5-5")
+	if f.toastText() != "Model 'claude-opus-5-5' is not available. Your organization restricts model selection." {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	if len(f.link.CallsTo("session.configure")) != n {
+		t.Fatal("a refused model was configured")
 	}
 }

@@ -138,7 +138,12 @@ func init() {
 			}
 			return nil
 		}
-		return m.record("model", "", toast, recUser, toastFallback(toast, 4*time.Second))
+		// Claude Code: "Kept model as `X`", a system line.
+		rec, o := toast, recUser
+		if name, ok := strings.CutPrefix(toast, "Kept model as "); ok {
+			rec, o = "Kept model as "+codeSpan(name), recSystem
+		}
+		return m.record("model", "", rec, o, toastFallback(toast, 4*time.Second))
 	}
 	// The catalogue feeds the footer's ctx N% (context window per model).
 	RegisterAttachHook(func(m *Model) tea.Cmd {
@@ -386,15 +391,20 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		if info, ok := findModelRef(l, name); ok {
 			shown = displayName(info)
 		}
-		text := "Set model to " + shown + " and saved as your default for new sessions"
-		if withEffort {
-			text += " with " + effortWord(effort) + " effort"
-		}
+		tail := " and saved as your default for new sessions"
 		save := []prefs.Change{{Pref: prefs.Model, Value: name}}
 		if info, ok := findModelRef(l, name); ok && withEffort {
 			save = append(save, effortChange(info.Model, effort))
 		}
-		return tea.Batch(m.setPrefs(save...), m.record("model", args, text, recUser, toastFallback(text, 5*time.Second)))
+		if m.o.Prefs == nil {
+			// Nowhere to save: the switch is this session's.
+			tail, save = " for this session only", nil
+		}
+		if withEffort {
+			tail += " with " + effortWord(effort) + " effort"
+		}
+		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
+		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
 		text := configureRefusal(err) + " · model not changed"
 		return m.record("model", args, text, recUser, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
@@ -461,6 +471,10 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 			defaultProvider = mi.Provider
 		}
 	}
+	if m.o.Prefs == nil {
+		// Nowhere to save: the choice is this session's.
+		c.SessionOnly = true
+	}
 	var save []prefs.Change
 	if !c.SessionOnly {
 		if c.Default {
@@ -472,16 +486,14 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 			save = append(save, effortChange(c.ID, c.Effort))
 		}
 	}
-	text := "Set model to " + c.Name
-	switch {
-	case c.SessionOnly:
-		text += " for this session only"
-	default:
-		text += " and saved as your default for new sessions"
+	tail := " and saved as your default for new sessions"
+	if c.SessionOnly {
+		tail = " for this session only"
 	}
 	if c.EffortChanged {
-		text += " with " + effortWord(c.Effort) + " effort"
+		tail += " with " + effortWord(c.Effort) + " effort"
 	}
+	text, rec := "Set model to "+c.Name+tail, "Set model to "+codeSpan(c.Name)+tail
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
 		saved := m.setPrefs(save...)
 		switch from {
@@ -500,7 +512,7 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 			m.toast(text, 5*time.Second)
 			return saved
 		}
-		return tea.Batch(saved, m.record("model", "", text, recUser, toastFallback(text, 5*time.Second)))
+		return tea.Batch(saved, m.record("model", "", rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
 		text := configureRefusal(err) + " · model not changed"
 		if from != pickFromCommand {
@@ -605,3 +617,7 @@ func (m *Model) ultrathinkApplies() bool {
 	}
 	return true
 }
+
+// codeSpan is name as inline code in a record, as Claude Code writes
+// model names.
+func codeSpan(name string) string { return "`" + name + "`" }

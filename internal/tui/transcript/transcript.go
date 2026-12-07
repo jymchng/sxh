@@ -69,7 +69,7 @@ type Options struct {
 	// Focus is the focus view (/focus): only the current turn.
 	Focus bool
 	// HideTurnDuration drops the "Worked for 10s · done 12:58" row of a
-	// finished turn (tui.json showTurnDuration false, Claude Code's
+	// finished turn (showTurnDuration false, Claude Code's
 	// showTurnDuration). Failures, interruptions and "N shells still
 	// running" still show.
 	HideTurnDuration bool

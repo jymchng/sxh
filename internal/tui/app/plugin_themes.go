@@ -21,14 +21,14 @@ import (
 // plugins in plugin.list (components of kind "theme", named
 // "<plugin>:<theme>"); the TUI reads them like its own custom theme
 // files (same format: {"base", "overrides"}) and offers them in /theme
-// after the custom themes. tui.json saves the namespaced name, so a
+// after the custom themes. The theme setting keeps the namespaced name, so a
 // name with ":" is a plugin theme: start-up draws the default theme
 // until plugin.list arrives, then applies it (theme.Resolve does not
 // report plugin names as missing files).
 
 // pluginTheme is one theme file of an enabled plugin.
 type pluginTheme struct {
-	Name  string // "<plugin>:<theme>", the tui.json value
+	Name  string // "<plugin>:<theme>", the setting value
 	Label string // "<theme> (<plugin> plugin)"
 	Path  string // the JSON file, on the daemon's (local) host
 }
@@ -97,7 +97,7 @@ func pluginThemeList(l plugdlg.List) []pluginTheme {
 	return out
 }
 
-// pluginThemeNames lists the plugin theme names (tui.json values).
+// pluginThemeNames lists the plugin theme names (theme setting values).
 func (m *Model) pluginThemeNames() []string {
 	var out []string
 	for _, t := range pluginThemes(m).list {
@@ -144,7 +144,7 @@ func (m *Model) loadPluginTheme(p pluginTheme) (*theme.Theme, error) {
 	return t, err
 }
 
-// applySavedPluginTheme switches to the plugin theme tui.json names once
+// applySavedPluginTheme switches to the plugin theme the setting names once
 // plugin.list is known; a theme that is gone is reported once.
 func applySavedPluginTheme(m *Model) tea.Cmd {
 	name := m.savedTheme()

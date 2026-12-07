@@ -1,12 +1,12 @@
- ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
-▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ────────────────────────────────────────
   Select model
 
-    1. gpt-6-luna ✔     gateway · 1m c…
-  ❯ 2. claude-opus-5-5  Opus 5.5 · ant…
-    3. fake             fake · unpriced
+  gateway
+    2. gpt-6-luna ✔     1m context
 
-  ◉ High effort ←/→ to adjust
+  anthropic
+  ❯ 3. claude-opus-5-5  Opus 5.5 · 200k
 
-  Enter to switch · Esc to cancel
+  ● High effort ←/→ to adjust
+
+  ↑/↓ to navigate · s to use this sessio

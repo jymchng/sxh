@@ -42,16 +42,20 @@ func tuiEnv(d *harness.Daemon, home string) []string {
 	return harness.HermeticEnv(home,
 		"SXH_SOCKET_PATH="+d.Socket,
 		"SXH_DATA_DIR="+d.DataDir,
+		"SXH_TUI_MOTION=off",
 	)
 }
 
-// tuiConfig is ~/.sxh/tui.json for every scenario:
-// animation off (the spinner glyph is static and counters repaint only
-// with other changes, so screens settle) and the default dark theme.
-var tuiConfig = map[string]any{"motion": "off", "theme": "dark"}
+// tuiConfig is the user settings of every scenario's TUI: animation
+// off (the spinner glyph is static and counters repaint only with other
+// changes, so screens settle) and the default dark theme. The TUI reads
+// its preferences through sxh-daemon, from the daemon's user settings
+// file; the harness daemon has its own home, so tuiEnv also sets
+// SXH_TUI_MOTION=off, and writeTUIConfig writes the file for TUIs that
+// start their own daemon under the same home.
+var tuiConfig = map[string]any{"theme": "dark", "sxhTui": map[string]any{"motion": "off"}}
 
-// writeTUIConfig writes tuiConfig under the private home directory the
-// TUI runs with: its user directory is <home>/.sxh.
+// writeTUIConfig writes tuiConfig as <home>/.sxh/settings.json.
 func writeTUIConfig(t *testing.T, home string) {
 	t.Helper()
 	dir := filepath.Join(home, ".sxh")
@@ -62,7 +66,7 @@ func writeTUIConfig(t *testing.T, home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tui.json"), raw, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
