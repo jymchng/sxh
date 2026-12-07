@@ -175,7 +175,7 @@ func TestCheckDenyInsteadOfPrompting(t *testing.T) {
 	req := newReq(nil)
 	ok, reason, err := svc.Check(ctx, req)
 	if err != nil || ok || !strings.HasPrefix(reason, tools.NoPromptPrefix) ||
-		!strings.HasSuffix(reason, "What required approval: default policy") ||
+		!strings.HasSuffix(reason, "What required approval: sxh requested permissions to use execute_shell, but you haven't granted it yet.") ||
 		!strings.Contains(reason, "— nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed;") {
 		t.Fatalf("refusal: %v %q %v", ok, reason, err)
 	}

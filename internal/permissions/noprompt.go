@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -65,7 +66,17 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 	if s.refusedInARow(req.SessionID) >= MaxRefusedStreak && s.stopTurn != nil && req.TurnID != "" {
 		s.stopTurn(req.SessionID, req.TurnID)
 	}
-	return false, tools.NoPromptMessage(v.Reason)
+	return false, tools.NoPromptMessage(askMessage(q, v))
+}
+
+// askMessage is what the prompt would have asked: the verdict's reason,
+// or, where that only names the rule or default that asks, Claude Code's
+// generic question.
+func askMessage(q Query, v Verdict) string {
+	if v.Reason == "" || v.Reason == "default policy" || strings.HasPrefix(v.Reason, "matched ") {
+		return "sxh requested permissions to use " + q.Tool + ", but you haven't granted it yet."
+	}
+	return v.Reason
 }
 
 // refusedInARow counts a refusal and returns the session's streak; the
