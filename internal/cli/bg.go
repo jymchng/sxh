@@ -329,7 +329,7 @@ func rmCommand() *cmdline.Command {
 		Name: "rm", Args: []cmdline.Arg{{Name: "<id>"}}, Raw: true,
 		Summary: "If it's safe, remove a background session from the list and delete its worktree. Its conversation is kept: `sxh --resume` lists it. Works on sessions that have already exited",
 		Text: "Usage: sxh rm <id> [--discard-unpushed <commit>@<worktree-id>] [--force-remove-worktree <worktree-id>]\n\n" +
-			"  If it's safe, remove a background session from the list and delete its worktree. Its conversation is kept: `sxh --resume <id>` opens it. Unlike `stop`, works on already-exited sessions.\n" +
+			"  If it's safe, remove a background session from the list and delete its worktree. Its conversation is kept: `sxh --resume` lists it. Unlike `stop`, works on already-exited sessions.\n" +
 			"  --discard-unpushed <commit>@<worktree-id>  also discard the worktree's unpushed commits (and any uncommitted changes) while it is still the same worktree at that commit — pass the value a previous 'sxh rm <id>' reported\n" +
 			"  --force-remove-worktree <worktree-id>      delete the worktree directory even though git couldn't remove it (its repository must list it as a worktree; no uncommitted changes to tracked files; the branch is kept) — pass the value a previous 'sxh rm <id>' reported\n",
 		Run: rmRun,

@@ -124,7 +124,7 @@ func TestContinueAfterExit(t *testing.T) {
 		if code := none.WaitExit(); code != 5 {
 			t.Fatalf("sxh -c without a session: exit code %d, want 5:\n%s", code, none.Screen().Framed())
 		}
-		none.WaitFor(regexp.MustCompile(`no session to continue`))
+		none.WaitFor(regexp.MustCompile(`No conversation found to continue`))
 		if m := none.Modes(); m.AltScreen {
 			t.Fatalf("the failed start left the alternate screen on: %s", m)
 		}
