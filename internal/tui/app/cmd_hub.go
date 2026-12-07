@@ -597,12 +597,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if r.Attach {
 					return m.attachFromHub(info.ID)
 				}
-				hubUI(m).pollAt = m.now.Add(500 * time.Millisecond)
-				if r.Shell {
-					// The job runs already: its row is the daemon's at once
-					// (Ctrl+X, the peek and the footer as for any job).
-					hubUI(m).pollAt = m.now
-				}
+				// The job or the turn exists already: the row is the
+				// daemon's at once (Ctrl+X, the peek and the footer as
+				// for any row, as in Claude Code).
+				hubUI(m).pollAt = m.now
 				return nil
 			}
 		})
