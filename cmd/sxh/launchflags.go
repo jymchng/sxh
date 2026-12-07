@@ -92,6 +92,9 @@ type launchFlags struct {
 	// plan_mode_instructions).
 	planRequired     bool
 	planInstructions string
+	// subagentAppend is --append-subagent-system-prompt[-file] (session
+	// config subagent_append_system_prompt).
+	subagentAppend string
 
 	debug *debugLog
 }
@@ -120,8 +123,6 @@ var notYet = map[string]string{
 	"advisor":                                "sxh has no advisor tool",
 	"project-config-root":                    "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
 	"instruction-dirs":                       "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
-	"append-subagent-system-prompt":          "sxh-daemon builds a subagent's system prompt from its agent definition only",
-	"append-subagent-system-prompt-file":     "sxh-daemon builds a subagent's system prompt from its agent definition only",
 	"forward-subagent-text":                  "a subagent is a session of its own in sxh-daemon; read its messages with `sxh events subscribe -session <child id>`",
 	"json-schema":                            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
 }
@@ -170,6 +171,13 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	if f.appendSystemPrompt, _, err = promptOrFile(p, "append-system-prompt", "Append system prompt"); err != nil {
 		return err
+	}
+	// --append-subagent-system-prompt[-file] only works with --print.
+	if f.subagentAppend, _, err = promptOrFile(p, "append-subagent-system-prompt", "Append subagent system prompt"); err != nil {
+		return err
+	}
+	if !print {
+		f.subagentAppend = ""
 	}
 
 	f.agent = p.String("agent")
@@ -503,6 +511,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.planInstructions != "" {
 		c["plan_mode_instructions"] = f.planInstructions
 	}
+	if f.subagentAppend != "" {
+		c["subagent_append_system_prompt"] = f.subagentAppend
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -549,6 +560,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.planInstructions != "" {
 		n["--plan-mode-instructions"] = "plan_mode_flags"
+	}
+	if f.subagentAppend != "" {
+		n["--append-subagent-system-prompt"] = "subagent_system_prompt"
 	}
 	return n
 }
@@ -614,6 +628,7 @@ var configFlags = map[string]string{
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
 	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
 	"plan_mode_required": "--plan-mode-required", "plan_mode_instructions": "--plan-mode-instructions",
+	"subagent_append_system_prompt": "--append-subagent-system-prompt",
 }
 
 // flagNames lists the options of a configuration change, for errors.

@@ -37,6 +37,11 @@ const (
 	// "summarized" or "omitted", how a provider returns thinking
 	// content. Feature "thinking_display".
 	ConfigThinkingDisplay = "thinking_display"
+	// ConfigSubagentAppendSystemPrompt is Claude Code's
+	// --append-subagent-system-prompt: text added at the end of the
+	// system prompt of every subagent below the session, at any depth.
+	// Feature "subagent_system_prompt".
+	ConfigSubagentAppendSystemPrompt = "subagent_append_system_prompt"
 )
 
 // PermissionModeDefault is the only permission mode accepted without a
@@ -227,6 +232,12 @@ func (s *Services) registerCoreValidators() {
 					return fmt.Errorf("betas: %q is not a beta name", b)
 				}
 			}
+		}
+		return nil
+	})
+	s.RegisterConfigValidator(ConfigSubagentAppendSystemPrompt, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > maxSystemPrompt {
+			return fmt.Errorf("subagent_append_system_prompt exceeds %d bytes", maxSystemPrompt)
 		}
 		return nil
 	})
