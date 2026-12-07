@@ -2,6 +2,9 @@ package execution
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -147,5 +150,71 @@ func TestRunOnOutputStreamsWhileRunning(t *testing.T) {
 	}
 	if string(res.Stdout) != "one" {
 		t.Fatalf("buffered stdout must stay capped: %q", res.Stdout)
+	}
+}
+
+// A command stopped at its timeout gets SIGTERM first, as Claude Code's
+// Bash tool sends it: a trap runs, and the shell ends with 143. What it
+// writes once stopped is not part of the result (Claude Code's result is
+// made when the stop begins).
+func TestRunTimeoutSendsSIGTERMFirst(t *testing.T) {
+	mark := filepath.Join(t.TempDir(), "term")
+	res, err := Run(context.Background(), "/bin/bash", []string{"-c", `trap 'echo got-term; echo x > ` + mark + `; exit 143' TERM; echo begun; sleep 30 & wait`},
+		Options{Timeout: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.TimedOut {
+		t.Fatalf("not timed out: %+v", res)
+	}
+	if out := string(res.Stdout); out != "begun\n" {
+		t.Fatalf("output %q: want what was written before the stop", out)
+	}
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("the trap did not run (no SIGTERM): %v", err)
+	}
+	if res.ExitCode != 143 {
+		t.Fatalf("exit = %d, want 143", res.ExitCode)
+	}
+}
+
+// A process that ignores SIGTERM is killed after the grace period.
+func TestRunTimeoutEscalatesToSIGKILL(t *testing.T) {
+	start := time.Now()
+	res, err := Run(context.Background(), "/bin/bash", []string{"-c", `trap '' TERM; sleep 30`},
+		Options{Timeout: 200 * time.Millisecond, Grace: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.TimedOut {
+		t.Fatalf("not timed out: %+v", res)
+	}
+	if d := time.Since(start); d < 450*time.Millisecond || d > 5*time.Second {
+		t.Fatalf("ended after %v: want the timeout plus the grace period", d)
+	}
+}
+
+// MergeOutput keeps the order the command wrote stdout and stderr in.
+func TestRunMergeOutputKeepsOrder(t *testing.T) {
+	var want strings.Builder
+	for i := 1; i <= 50; i++ {
+		want.WriteString("o" + strconv.Itoa(i) + "\ne" + strconv.Itoa(i) + "\n")
+	}
+	var mu sync.Mutex
+	var streams []string
+	res, err := RunShell(context.Background(), `i=1; while [ $i -le 50 ]; do echo o$i; echo e$i >&2; i=$((i+1)); done`, Options{
+		Timeout: 10 * time.Second, MergeOutput: true,
+		OnOutput: func(stream string, _ []byte) { mu.Lock(); streams = append(streams, stream); mu.Unlock() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(res.Stdout) != want.String() || len(res.Stderr) != 0 {
+		t.Fatalf("merged output out of order:\n%q\nstderr %q", res.Stdout, res.Stderr)
+	}
+	for _, s := range streams {
+		if s != "stdout" {
+			t.Fatalf("stream %q: merged output is one stream", s)
+		}
 	}
 }

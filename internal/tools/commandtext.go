@@ -30,20 +30,112 @@ func TimedOutText(timeoutMs int64) string {
 // It serves the shell tool and the replay of a stored result that has
 // no text (exit_code, timed_out and timeout_ms are stored with it).
 func FailedCommandText(code int, timedOut bool, timeoutMs int64, output string) string {
-	var lines []string
-	if code != 0 {
-		lines = append(lines, ExitCodeText(code))
-	}
-	if timedOut {
-		lines = append(lines, TimedOutText(timeoutMs))
-	}
-	if output = strings.Trim(output, "\n"); strings.TrimSpace(output) != "" {
-		lines = append(lines, output)
-	}
+	return CommandText(CommandOutcome{Failed: true, Code: code, TimedOut: timedOut, TimeoutMs: timeoutMs, Output: output})
+}
+
+// CommandOutcome is what the model-facing text of a shell command's
+// result is made of.
+type CommandOutcome struct {
+	// Failed: the command failed (a nonzero exit code that is a failure,
+	// or the timeout).
+	Failed    bool
+	Code      int
+	TimedOut  bool
+	TimeoutMs int64
+	// Output is the command's output as written (stdout and stderr in
+	// one stream, untrimmed).
+	Output string
+	// Violations are the sandbox's lines for what it refused while the
+	// command ran ("deny network-outbound host:443 (host is not on the
+	// allow list)").
+	Violations []string
+	// CwdResetTo is the directory the shell's working directory was
+	// reset to after the command ("" when it was not).
+	CwdResetTo string
+}
+
+// CwdResetText is Claude Code 2.1.337's note of a working directory
+// reset: "Shell cwd was reset to /home/dev/proj".
+func CwdResetText(dir string) string { return "Shell cwd was reset to " + dir }
+
+// SandboxViolationsBlock is Claude Code 2.1.337's block of the sandbox's
+// refusals during a command ("" without any).
+func SandboxViolationsBlock(lines []string) string {
 	if len(lines) == 0 {
+		return ""
+	}
+	return "<sandbox_violations>\n" + strings.Join(lines, "\n") + "\n</sandbox_violations>"
+}
+
+// CommandText is the model-facing text of a shell command's result, as
+// Claude Code 2.1.337's Bash tool builds it.
+//
+// A success is the output without its leading blank lines and trailing
+// white space, then the notes: "Shell cwd was reset to <dir>" and the
+// <sandbox_violations> block. It may be empty (the adapters send
+// "(<tool> completed with no output)").
+//
+// A failure is "Exit code N", then "Command timed out after <t>" when
+// the command was stopped at its timeout, then the output as written and
+// the <sandbox_violations> block, with trailing white space removed. It
+// has no cwd note (Claude Code leaves it out of a failure) and is never
+// empty.
+func CommandText(o CommandOutcome) string {
+	block := SandboxViolationsBlock(o.Violations)
+	if !o.Failed {
+		var notes []string
+		if o.CwdResetTo != "" {
+			notes = append(notes, CwdResetText(o.CwdResetTo))
+		}
+		if block != "" {
+			notes = append(notes, block)
+		}
+		return joinNonEmpty(trimCommandOutput(o.Output), strings.TrimSpace(strings.Join(notes, "\n")))
+	}
+	out := o.Output
+	if o.TimedOut {
+		// Claude Code puts the timeout line at the head of the output.
+		if out != "" {
+			out = TimedOutText(o.TimeoutMs) + "\n" + out
+		} else {
+			out = TimedOutText(o.TimeoutMs)
+		}
+	}
+	if block != "" {
+		out += "\n" + block
+	}
+	var head string
+	if o.Code != 0 {
+		head = ExitCodeText(o.Code)
+	}
+	text := strings.TrimSpace(joinNonEmpty(head, out))
+	if text == "" {
 		return "Command failed with no output" // Claude Code's fallback
 	}
-	return strings.Join(lines, "\n")
+	return text
+}
+
+// trimCommandOutput is Claude Code's reading of a successful command's
+// output: leading blank lines and trailing white space removed; the
+// indentation of the first line kept.
+func trimCommandOutput(s string) string {
+	s = strings.TrimRight(s, " \t\r\n\v\f")
+	lead := len(s) - len(strings.TrimLeft(s, " \t\r\n\v\f"))
+	if i := strings.LastIndexByte(s[:lead], '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	return s
+}
+
+// joinNonEmpty joins the non-empty strings with newlines.
+func joinNonEmpty(parts ...string) string {
+	var keep []string
+	for _, p := range parts {
+		if p != "" {
+			keep = append(keep, p)
+		}
+	}
+	return strings.Join(keep, "\n")
 }
 
 // ccDuration is Claude Code's duration format (its Mn, without

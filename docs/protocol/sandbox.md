@@ -117,7 +117,7 @@ For each `execute_shell` call, in this order:
 | Case | Runs | Permission |
 |---|---|---|
 | `sandbox.enabled` is false | unsandboxed | normal rules |
-| the sandbox cannot start here | unsandboxed, the result says why (`sandbox_note`); with `sandbox.fail_if_unavailable` the call fails instead | normal rules |
+| the sandbox cannot start here | unsandboxed, `sandbox_note` says why (for clients); with `sandbox.fail_if_unavailable` the call is refused with Claude Code's text (`Sandbox is required (sandbox.fail_if_unavailable) and stopped being available in this session: …`), except for commands `sandbox.excluded_commands` matches | normal rules |
 | the command matches `sandbox.excluded_commands` | unsandboxed (`sandbox_note`) | normal rules |
 | `dangerously_disable_sandbox: true` and `sandbox.allow_unsandboxed_commands` (default true) | unsandboxed (`sandbox_note`) | **always asks** (see below) |
 | otherwise | sandboxed (`sandboxed: true`) | with `sandbox.auto_allow`, allowed without a prompt (see below) |
@@ -171,8 +171,19 @@ Result `data` fields:
 | `sandbox_blocked_hosts` | `["host:port"]` the proxy refused while the command ran |
 | `sandbox_note` | why a command ran unsandboxed although the sandbox is enabled |
 
-The model-visible output ends with `[sandbox: network access to … was
-blocked; …]` or `[not sandboxed: …]` in those cases.
+As in Claude Code 2.1.337, the model-visible text gets the proxy's refusals
+as a block after the output (TOOL-87):
+
+```
+<sandbox_violations>
+deny network-outbound example.com:443 (host is not on the allow list)
+</sandbox_violations>
+```
+
+(`host is on the deny list` for a host a denied entry matches). A command
+that ran unsandboxed is not marked in the text; `sandbox_note` tells
+clients. Daemons before TOOL-87 wrote `[sandbox: network access to … was
+blocked; …]` and `[not sandboxed: …]`.
 
 Sandboxed commands get `TMPDIR`, `TMP` and `TEMP` set to the session's
 private directory (kept for the daemon's lifetime, removed when the session

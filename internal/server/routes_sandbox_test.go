@@ -70,7 +70,8 @@ func TestSandboxConfinesAutoAllowedShellCommands(t *testing.T) {
 	// The proxy refuses a host off the list, and the result says so.
 	if _, err := exec.LookPath("curl"); err == nil {
 		out = e.run("curl -s -o /dev/null -w 'code=%{http_code}' http://blocked.invalid/")
-		if !strings.Contains(out, "code=403") || !strings.Contains(out, "[sandbox: network access to blocked.invalid:80 was blocked") {
+		// Claude Code 2.1.337's <sandbox_violations> block (TOOL-87).
+		if !strings.HasPrefix(out, "\ncode=403\n<sandbox_violations>\ndeny network-outbound blocked.invalid:80 (host is not on the allow list)\n</sandbox_violations>") {
 			t.Errorf("blocked host: %q", out)
 		}
 	}
@@ -171,11 +172,17 @@ func TestSandboxUnavailable(t *testing.T) {
 			})
 			out := e.run("echo ran")
 			if strict {
-				if strings.Contains(out, "\nran") || !strings.Contains(out, "sandbox.fail_if_unavailable") {
+				// Claude Code 2.1.337's refusal (TOOL-87).
+				if !strings.HasPrefix(out, "\nSandbox is required (sandbox.fail_if_unavailable) and stopped being available in this session: ") ||
+					!strings.Contains(out, "do not retry it that way") {
 					t.Fatalf("strict: %q", out)
 				}
-			} else if !strings.HasPrefix(out, "\nran\n[not sandboxed: the sandbox is not available") {
+			} else if out != "\nran" {
+				// Unsandboxed without a word to the model, as in Claude
+				// Code; clients read sandbox_note.
 				t.Fatalf("fallback: %q", out)
+			} else if res := e.lastShellResult(); !strings.HasPrefix(fmt.Sprint(res["sandbox_note"]), "the sandbox is not available") {
+				t.Fatalf("fallback sandbox_note: %v", res)
 			}
 			ctx := context.Background()
 			caps, err := e.c.Capabilities(ctx)

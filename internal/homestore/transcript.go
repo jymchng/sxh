@@ -13,7 +13,9 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -76,6 +78,9 @@ type rowContext struct {
 	cwd       string
 	branch    string
 	model     string
+	// toolName names the tool of a call (by call ID), for the text of
+	// a result without output.
+	toolName func(callID string) string
 }
 
 const timeLayout = "2006-01-02T15:04:05.000Z"
@@ -131,12 +136,18 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 		if json.Unmarshal(out, &text) != nil {
 			text = string(out)
 		}
-		block := map[string]any{"type": "tool_result", "tool_use_id": str("call_id"), "content": text}
+		callID := str("call_id")
+		text = resultModelText(text, isErr, c, callID, rc)
+		block := map[string]any{"type": "tool_result", "tool_use_id": callID, "content": text}
 		if isErr {
 			block["is_error"] = true
 		}
 		row.Message = &Message{Role: "user", Content: []map[string]any{block}}
-		if len(out) > 0 && json.Valid(out) {
+		switch {
+		case isErr:
+			// Claude Code's toolUseResult of an error: "Error: <text>".
+			row.ToolUseResult, _ = json.Marshal("Error: " + text)
+		case len(out) > 0 && json.Valid(out):
 			row.ToolUseResult = out
 		}
 	case conversation.System:
@@ -169,6 +180,37 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 	return row
 }
 
+// resultModelText is the text the model reads for a tool result, as
+// Claude Code 2.1.337 writes it into its transcript: a result without
+// text reads "(<tool> completed with no output)", or for an error its
+// "Exit code N" (a stored command result, rebuilt from its exit_code,
+// timed_out and timeout_ms) or "Command failed with no output" (the
+// agent loop's history and the provider adapters send the same).
+func resultModelText(text string, isErr bool, c map[string]json.RawMessage, callID string, rc rowContext) string {
+	if strings.TrimSpace(text) != "" || len(c["parts"]) > 0 && string(c["parts"]) != "null" {
+		return text
+	}
+	if isErr {
+		var stored struct {
+			ExitCode  *int  `json:"exit_code"`
+			TimedOut  bool  `json:"timed_out"`
+			TimeoutMs int64 `json:"timeout_ms"`
+		}
+		_ = json.Unmarshal(c["exit_code"], &stored.ExitCode)
+		_ = json.Unmarshal(c["timed_out"], &stored.TimedOut)
+		_ = json.Unmarshal(c["timeout_ms"], &stored.TimeoutMs)
+		if stored.ExitCode != nil {
+			return tools.FailedCommandText(*stored.ExitCode, stored.TimedOut, stored.TimeoutMs, "")
+		}
+		return providers.EmptyErrorResultText
+	}
+	name := ""
+	if rc.toolName != nil {
+		name = rc.toolName(callID)
+	}
+	return providers.EmptyResultText(name)
+}
+
 // transcriptState is a session's row of home_transcripts.
 type transcriptState struct {
 	path    string
@@ -177,6 +219,19 @@ type transcriptState struct {
 	title   string
 	mode    string
 	known   bool
+}
+
+// storedToolName is the tool name of a session's call written in an
+// earlier pass ("" when not found).
+func (m *Module) storedToolName(ctx context.Context, sessionID, callID string) string {
+	var name sql.NullString
+	err := m.db.QueryRowContext(ctx, `SELECT json_extract(content, '$.name') FROM conversation_items
+		WHERE session_id=? AND type=? AND json_extract(content, '$.call_id')=? ORDER BY seq DESC LIMIT 1`,
+		sessionID, string(conversation.ToolCall), callID).Scan(&name)
+	if err != nil {
+		return ""
+	}
+	return name.String
 }
 
 func (m *Module) loadState(ctx context.Context, sessionID string) (transcriptState, error) {
@@ -263,6 +318,13 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 		st.seq, st.title, st.mode = 0, "", ""
 	}
 	rc := rowContext{sessionID: sess.ID, cwd: sess.WorkspacePath, model: sess.Config[application.ConfigModel], branch: gitBranch(sess.WorkspacePath)}
+	names := map[string]string{} // call ID -> tool name, of the calls written in this pass
+	rc.toolName = func(callID string) string {
+		if n, ok := names[callID]; ok {
+			return n
+		}
+		return m.storedToolName(ctx, sessionID, callID)
+	}
 	if sess.Kind == session.KindSubagent {
 		rc.side, rc.agentID = true, sess.ID
 		rc.sessionID = m.rootOf(ctx, sess).ID
@@ -283,6 +345,15 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 		}
 		parent := m.parentOf(ctx, sessionID, items[0].Seq)
 		for _, it := range items {
+			if it.Type == conversation.ToolCall {
+				var call struct {
+					CallID string `json:"call_id"`
+					Name   string `json:"name"`
+				}
+				if json.Unmarshal(it.Content, &call) == nil && call.CallID != "" {
+					names[call.CallID] = call.Name
+				}
+			}
 			row := rowFor(it, parent, rc)
 			if err := enc.Encode(row); err != nil {
 				return err

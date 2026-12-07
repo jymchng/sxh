@@ -75,7 +75,7 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	}
 	run, err := t.prepare(ctx, cc, a, false)
 	if err != nil {
-		return tools.Result{Output: "could not prepare the shell: " + err.Error(), IsError: true}, nil
+		return prepareFailed(err), nil
 	}
 	req := t.request(cc, a.Command, execution.Options{Dir: run.Dir, Env: run.Env})
 	req.Argv, req.Description = run.Argv, a.Description
@@ -114,13 +114,10 @@ func roundSeconds(d time.Duration) int64 {
 }
 
 func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Result {
+	// One stream (MergeOutput): the output in the order it was written.
 	out := strings.TrimSpace(string(res.Stdout))
 	if errOut := strings.TrimSpace(string(res.Stderr)); errOut != "" {
-		if out != "" {
-			out += "\n--- stderr ---\n" + errOut
-		} else {
-			out = errOut
-		}
+		out = strings.TrimSpace(out + "\n" + errOut)
 	}
 	return tools.Result{
 		Output: backgroundedText(bg, out),

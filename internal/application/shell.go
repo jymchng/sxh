@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -547,7 +548,16 @@ func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[str
 func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
 	mode, note := m.sb.classify(req.Command, req.Unsandboxed)
 	if mode == sbUnavailable && m.sb.cfg.FailIfUnavailable {
-		return nil, fmt.Errorf("%s, and sandbox.fail_if_unavailable refuses to run commands without it", note)
+		if !permissions.CommandExcluded(m.sb.cfg.ExcludedCommands, req.Command) {
+			// Claude Code 2.1.337's refusal of a command when the
+			// required sandbox is not available; excluded commands
+			// still run, as there.
+			return nil, &builtin.ShellRefused{Text: "Sandbox is required (sandbox.fail_if_unavailable) and stopped being available in this session: " +
+				strings.TrimPrefix(note, sandboxUnavailablePrefix) + ". The command was refused, and so is a request to run it outside the sandbox " +
+				"(dangerously_disable_sandbox): do not retry it that way. Only commands the user runs themselves with the `!` prefix, " +
+				"and commands their settings exclude from the sandbox, still run."}
+		}
+		mode, note = sbExcluded, sandboxExcludedNote
 	}
 	if mode != sbSandboxed {
 		c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, req.Env, req.Roots, "")
@@ -633,6 +643,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	if proxy != nil {
 		since := time.Now()
 		run.Blocked = func() []string { return proxy.BlockedSince(since) }
+		run.Violations = func() []string { return proxy.ViolationsSince(since) }
 	}
 	return run, nil
 }

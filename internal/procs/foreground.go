@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
@@ -40,6 +39,9 @@ type ForegroundSpec struct {
 	// StartedBy records who started the command (default
 	// StartedByAgent): StartedByUser for a user "!" command.
 	StartedBy string
+	// MergeOutput gives the command one pipe for stdout and stderr (see
+	// StartSpec.MergeOutput).
+	MergeOutput bool
 }
 
 // ForegroundResult is the outcome of a foreground run.
@@ -67,6 +69,11 @@ type fgState struct {
 	onOutput func(string, []byte)
 	promoted chan struct{} // closed by Background
 	detached bool
+	// stopped is set when the run is stopped (timeout, cancellation):
+	// what the command writes once it got SIGTERM is not part of the
+	// result, as in Claude Code 2.1.337, whose result is made when the
+	// stop begins.
+	stopped bool
 	// reported is set when RunForeground returns. Until then a promoted
 	// run that exits is reported by the call itself, with its whole
 	// output, and finish sends no exit notice; after a "moved to the
@@ -80,7 +87,7 @@ type fgState struct {
 }
 
 func (f *fgState) capture(stream string, b []byte) {
-	if f.detached {
+	if f.detached || f.stopped {
 		return
 	}
 	dst := &f.stdout
@@ -101,6 +108,10 @@ func (f *fgState) capture(stream string, b []byte) {
 
 func (f *fgState) finish(code int, signal string) { f.code, f.signal = code, signal }
 
+// ForegroundKillGrace is the time between SIGTERM and SIGKILL when a
+// foreground run is stopped (timeout, cancellation).
+var ForegroundKillGrace = execution.DefaultGrace
+
 func fgKey(sessionID, callID string) string { return sessionID + "\x00" + callID }
 
 // RunForeground runs a shell command and waits for it. The run ends in
@@ -119,7 +130,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 	ss := StartSpec{
 		SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
 		Command: spec.Command, Name: spec.Name, Argv: spec.Argv, Cwd: spec.Cwd, Env: spec.Env, StartedBy: spec.StartedBy,
-		NotifyOnExit: true,
+		NotifyOnExit: true, MergeOutput: spec.MergeOutput,
 	}
 	if ss.StartedBy == "" {
 		ss.StartedBy = StartedByAgent
@@ -188,7 +199,9 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		res.Backgrounded, res.Auto = &rec, isAuto
 		return res
 	}
-	// kill ends the group unless the run was promoted meanwhile.
+	// kill ends the group unless the run was promoted meanwhile: SIGTERM,
+	// then SIGKILL to what is left of it after the grace period, as
+	// Claude Code 2.1.337 stops a Bash command.
 	kill := func() (promotedInstead bool) {
 		p.mu.Lock()
 		if p.managed {
@@ -198,8 +211,9 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		pgid := p.rec.PGID
 		// Mark the run as ending so a late promotion is refused.
 		p.stopRequested = true
+		fg.stopped = true
 		p.mu.Unlock()
-		_ = execution.SignalGroup(pgid, syscall.SIGKILL)
+		execution.TerminateGroup(pgid, ForegroundKillGrace)
 		select {
 		case <-p.done:
 		case <-time.After(m.cfg.WaitDelay + shutdownExtraWait):
@@ -233,7 +247,9 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 				return backgrounded(isAuto), nil
 			}
 			res := result()
-			res.TimedOut = true
+			// Claude Code reports 143 for a command stopped at its
+			// timeout, whatever it did with the SIGTERM.
+			res.TimedOut, res.ExitCode, res.Signal = true, execution.TimeoutExitCode, "TERM"
 			return res, nil
 		case <-ctx.Done():
 			// The caller's deadline (the tool executor's timeout) is the
