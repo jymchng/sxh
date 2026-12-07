@@ -113,6 +113,11 @@ func (d *Daemon) start(t testing.TB) {
 	// the trust gate (on by default, TOOL-82) is off unless a test turns
 	// it on.
 	cfg.Workspace.RequireTrust = false
+	// Generated session names cost a model call per listed session,
+	// which a scripted fake model would answer with its next step: off
+	// unless a test turns it on.
+	noName := false
+	cfg.Agents.AutoName = &noName
 	if d.opts.Configure != nil {
 		d.opts.Configure(&cfg)
 	}

@@ -44,8 +44,9 @@ type Global struct {
 	TipLifetimeShownCounts map[string]int `json:"tipLifetimeShownCounts,omitempty"`
 	// Feature use counters.
 	PromptQueueUseCount int `json:"promptQueueUseCount,omitempty"`
-	// MigrationVersion is the layout version the directory was brought
-	// to (migrate.go).
+	// MigrationVersion is Claude Code's key for the version its own
+	// one-time migrations reached. sxh has none: it keeps a value it
+	// finds and never writes one.
 	MigrationVersion int `json:"migrationVersion,omitempty"`
 	// Projects is the per-project state, by absolute path.
 	Projects map[string]*Project `json:"projects,omitempty"`

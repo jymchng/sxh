@@ -165,18 +165,18 @@ func TestRegisterSegmentSeam(t *testing.T) {
 	}
 }
 
-// PERM-08: bypassPermissions reads "⏵⏵ auto on" (owner decision
-// 2026-12-05; Claude Code says "bypass permissions on"), in the error
-// colour, with the cycle hint as every mode but the default one
-// (Claude Code 2.1.337: `⏵⏵ bypass permissions on (shift+tab to cycle)`).
-func TestFooterBypassReadsAutoOn(t *testing.T) {
+// PERM-08: bypassPermissions reads "⏵⏵ bypass permissions on", Claude
+// Code's words (owner decision 2026-12-07), in the error colour, with
+// the cycle hint as every mode but the default one (Claude Code 2.1.337:
+// `⏵⏵ bypass permissions on (shift+tab to cycle)`).
+func TestFooterBypassAsClaudeCode(t *testing.T) {
 	c := ctx(sessionWith(map[string]string{"permission_mode": "bypassPermissions"}))
 	c.Gate = func(g string) bool { return g == "session_configure" }
 	got := plain(Footer(c, "", 120))
-	if got != "  ⏵⏵ auto on (shift+tab to cycle)" || strings.Contains(got, "bypass") {
+	if got != "  ⏵⏵ bypass permissions on (shift+tab to cycle)" {
 		t.Fatalf("got %q", got)
 	}
-	if !strings.Contains(Footer(c, "", 120), c.Theme.Render(theme.Error, "⏵⏵ auto on")) {
+	if !strings.Contains(Footer(c, "", 120), c.Theme.Render(theme.Error, "⏵⏵ bypass permissions on")) {
 		t.Fatalf("bypass indicator not in the error colour: %q", Footer(c, "", 120))
 	}
 }

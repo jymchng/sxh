@@ -207,7 +207,7 @@ func TestLiveTUI5Hub(t *testing.T) {
 	}
 
 	l.m.openHub(false)
-	if s := poll("Needs input"); !strings.Contains(s, "refactor parser") {
+	if s := poll("Needs input"); !strings.Contains(s, "run the tests") {
 		t.Fatalf("hub:\n%s", s)
 	}
 	// The hub selects the session it came from; "Needs input" sorts first.

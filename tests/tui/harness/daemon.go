@@ -210,18 +210,26 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		rules = []Rule{}
 	}
 	cfg := map[string]any{
-		"data_dir":    d.DataDir,
-		"database":    map[string]any{"path": filepath.Join(d.DataDir, "sxh.db")},
-		"socket":      map[string]any{"path": d.Socket},
-		"http":        map[string]any{"enabled": false},
-		"artifacts":   map[string]any{"dir": filepath.Join(d.DataDir, "artifacts")},
-		"log":         map[string]any{"level": "debug", "format": "text"},
-		"workers":     map[string]any{"approval_wait_timeout": "5m"},
-		"providers":   map[string]any{"default": prov.name, "registry": prov.registry},
-		"permissions": map[string]any{"default_effect": effect, "rules": rules},
+		"data_dir":  d.DataDir,
+		"database":  map[string]any{"path": filepath.Join(d.DataDir, "sxh.db")},
+		"socket":    map[string]any{"path": d.Socket},
+		"http":      map[string]any{"enabled": false},
+		"artifacts": map[string]any{"dir": filepath.Join(d.DataDir, "artifacts")},
+		"log":       map[string]any{"level": "debug", "format": "text"},
+		"workers":   map[string]any{"approval_wait_timeout": "5m"},
+		"providers": map[string]any{"default": prov.name, "registry": prov.registry},
+		// The scenarios predate the auto mode and script every model
+		// call: sessions start in the manual mode, as with a configured
+		// default, so no classifier request takes a scripted step. A
+		// scenario about the auto mode clears default_mode (Config).
+		"permissions": map[string]any{"default_effect": effect, "rules": rules, "default_mode": "default"},
 		// Scenarios open temporary workspaces nobody trusted: the trust
 		// gate (on by default) is off unless a scenario turns it on.
 		"workspace": map[string]any{"require_trust": false},
+		// Generated session titles (HUB-31) are a model call of their
+		// own: off, so a scripted provider sees the scenario's calls
+		// only; a scenario about them turns the switch on.
+		"agents": map[string]any{"auto_name": false},
 	}
 	mergeMaps(cfg, o.Config)
 	raw, err := json.MarshalIndent(cfg, "", "  ")

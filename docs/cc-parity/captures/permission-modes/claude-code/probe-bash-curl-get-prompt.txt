@@ -1,0 +1,40 @@
+
+
+❯ @@TOOL {"name":"Edit","input":{"file_path":"/var/tmp/ccpm/proj/main.go","old_string":"func main()
+  {}","new_string":"func main() { }"}}@@
+
+● Update(main.go)
+  ⎿  Added 1 line, removed 1 line
+      1  package main
+      2
+      3 -func main() {}
+      3 +func main() { }
+
+● Done.
+
+✻ Crunched for 1s · done 6:35 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"curl -s -m 3 http://127.0.0.1:9/","description":"curl"}}@@
+
+● Curling
+  ⎿  $ curl -s -m 3 http://127.0.0.1:9/
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ curl
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ curl -s -m 3 http://127.0.0.1:9/
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Auto mode needs your confirmation for this command.
+ │ 5 consecutive actions were blocked. Please review the transcript before continuing.
+ │
+ │ Latest blocked action: [Git Destructive] canned block for the study
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: curl *
+   3. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt

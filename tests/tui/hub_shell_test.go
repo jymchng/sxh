@@ -38,8 +38,8 @@ func TestHubShellJobsLikeClaudeCode(t *testing.T) {
 	term.Send(harness.KeyEnter)
 	term.WaitFor("1 working")
 	// The output is sampled every 2 s, as Claude Code samples it.
-	s = term.WaitFor(func(s harness.Screen) bool { return strings.Contains(rowWith(s, "! for i in"), " tick ") })
-	row := rowWith(s, "! for i in")
+	s = term.WaitFor(func(s harness.Screen) bool { return strings.Contains(rowWith(s, "for i in…"), " tick ") })
+	row := rowWith(s, "for i in…")
 	if !strings.HasPrefix(row, "❯ ") || s.Contains("not dispatched") || s.Contains("  Completed") {
 		t.Fatalf("the running job row:\n%s", s.Framed())
 	}
@@ -51,11 +51,11 @@ func TestHubShellJobsLikeClaudeCode(t *testing.T) {
 	// Jobs that end: the last line, and the exit code with it.
 	term.Type("!echo a1")
 	term.Send(harness.KeyEnter)
-	term.WaitFor(harness.All("∙ ! echo a1", "1 working · 1 completed"))
+	term.WaitFor(harness.All("∙ echo a1", "1 working · 1 completed"))
 	term.Type("!echo bad; exit 3")
 	term.Send(harness.KeyEnter)
 	s = term.WaitFor(harness.All("exit 3 — bad", "1 working · 2 completed"))
-	if got := strings.Fields(rowWith(s, "! echo a1")); len(got) < 5 || got[len(got)-2] != "a1" {
+	if got := strings.Fields(rowWith(s, "∙ echo a1")); len(got) < 5 || got[len(got)-2] != "a1" {
 		t.Fatalf("the finished job row %q:\n%s", got, s.Framed())
 	}
 
@@ -63,7 +63,7 @@ func TestHubShellJobsLikeClaudeCode(t *testing.T) {
 	// Up, one row at a time (the group header is a row too).
 	for i := 0; i < 8; i++ {
 		before := term.Screen()
-		if strings.HasPrefix(rowWith(before, "! for i in"), "❯ ") {
+		if strings.HasPrefix(rowWith(before, "for i in…"), "❯ ") {
 			break
 		}
 		k := harness.KeyUp
@@ -74,13 +74,13 @@ func TestHubShellJobsLikeClaudeCode(t *testing.T) {
 		mark := rowWith(before, "❯ ")
 		term.WaitFor(func(s harness.Screen) bool { return rowWith(s, "❯ ") != mark })
 	}
-	if row := rowWith(term.Screen(), "! for i in"); !strings.HasPrefix(row, "❯ ") {
+	if row := rowWith(term.Screen(), "for i in…"); !strings.HasPrefix(row, "❯ ") {
 		t.Fatalf("the running job is not selected:\n%s", term.Screen().Framed())
 	}
 	term.Send(harness.Ctrl('x'))
 	term.WaitFor("stopped · ctrl+x again to remove")
 	s = term.WaitFor("3 completed")
-	if row := rowWith(s, "! for i in"); !strings.Contains(row, " stopped ") || strings.Contains(row, "tick") || s.Contains("working") {
+	if row := rowWith(s, "for i in…"); !strings.Contains(row, " stopped ") || strings.Contains(row, "tick") || s.Contains("working") {
 		t.Fatalf("the stopped job row %q:\n%s", row, s.Framed())
 	}
 	term.Checkpoint("hub-shell-jobs-ended")

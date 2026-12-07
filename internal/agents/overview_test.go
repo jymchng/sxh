@@ -85,6 +85,9 @@ func TestOverviewShellJob(t *testing.T) {
 	}{
 		{ShellFacts{State: ShellRunning}, OverviewRunning, ""},
 		{ShellFacts{State: ShellRunning, LastLine: "w1 4"}, OverviewRunning, "w1 4"},
+		// HUB-35: a job that waits at a prompt needs input.
+		{ShellFacts{State: ShellRunning, LastLine: "name?", Waiting: true}, OverviewNeedsInput, "name?"},
+		{ShellFacts{State: ShellDone, LastLine: "end", Waiting: true}, OverviewIdle, "end"},
 		{ShellFacts{State: ShellDone, LastLine: "w1 40"}, OverviewIdle, "w1 40"},
 		{ShellFacts{State: ShellDone}, OverviewIdle, "(no output)"},
 		{ShellFacts{State: ShellFailed, ExitCode: 3, LastLine: "bad"}, OverviewFailed, "exit 3 — bad"},

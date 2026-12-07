@@ -40,10 +40,15 @@ type Status struct {
 
 // Retention describes the retention sweep.
 type Retention struct {
-	// PeriodDays is the effective cleanupPeriodDays; 0 keeps everything.
+	// PeriodDays is the cleanupPeriodDays that applies (the default, 30,
+	// when it is not set); 0 while the sweep is paused.
 	PeriodDays int `json:"period_days"`
 	// Configured reports whether cleanupPeriodDays is set.
 	Configured bool `json:"configured"`
+	// DefaultDays is the period used when the setting is not set.
+	DefaultDays int `json:"default_days"`
+	// Paused says why the sweep does not run ("" when it does).
+	Paused string `json:"paused,omitempty"`
 	// LastCleanup is when the sweep last ran (RFC 3339; "" when never).
 	LastCleanup string `json:"last_cleanup"`
 }
@@ -83,9 +88,17 @@ func (m *Module) StatusFor(ctx context.Context, sessionID string) (Status, error
 		"backups":         l.Backups(),
 		"debug":           l.Debug(),
 		"last_cleanup":    l.LastCleanup(),
+		"scheduled_tasks": l.Join(scheduledTasksFile),
+		"stats_cache":     l.Join(statsCacheFile),
+		"usage_data":      l.Join(usageDataDir),
+		"teams":           l.Join(teamsDir),
+		"image_cache":     l.Join(sxhhome.ImageCacheDir),
+		"mcp_needs_auth":  l.Join(mcpNeedsAuthFile),
+		"ide":             l.Join(ideDir),
+		"cache":           l.Join(sxhhome.CacheDir),
 	}}
-	days, set := m.RetentionDays(ctx)
-	st.Retention = Retention{PeriodDays: days, Configured: set}
+	days, set, paused := m.RetentionDays(ctx)
+	st.Retention = Retention{PeriodDays: days, Configured: set, DefaultDays: DefaultCleanupPeriodDays, Paused: paused}
 	if t := m.LastCleanup(); !t.IsZero() {
 		st.Retention.LastCleanup = t.UTC().Format(time.RFC3339)
 	}

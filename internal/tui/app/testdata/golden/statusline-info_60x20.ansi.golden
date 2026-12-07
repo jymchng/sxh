@@ -4,7 +4,7 @@
   Command:     echo hi
   Refresh:     on session changes (300 ms debounce)
   Last output: hi
-  Stored in:   ~/.config/sxh/tui.json "statusLine"
+  Stored in:   ~/.sxh/tui.json "statusLine"
 
   [38;5;246m/statusline <command> runs a shell command for the right[m
   [38;5;246mside of the footer; /statusline off removes it. The[m

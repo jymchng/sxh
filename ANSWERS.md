@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-07 16:30 CET (empty error session, prompt caching, release v0.1.29)
+
+**Owner:** The agt session that has the error (`/status` pasted; a 90 s timeout kill). "Start caching your prompts" (Anthropic console notice). Study how Claude Code does cache control and follow it strictly.
+
+- **The agt session:** confirmed read-only in the daemon database: the stored result of the killed command has exit code 143, empty output, `is_error: true` and `timed_out: false` (second bug: the timeout kill is not recorded as a timeout). The fix (`worktree-agent-emptyerr`) builds the model's text from those fields, so this session works again on its next turn without editing its history.
+- **Prompt caching:** confirmed missing: sxh never sent `cache_control`. `worktree-agent-promptcache` copies Claude Code 2.1.337's breakpoints, ttl, headers and switches strictly, with captured request skeletons and a golden test per case.
+- **v0.1.29:** `~/.sxh` storage and auto mode released. Before installing: move the old files by hand (§7 of `docs/cc-parity/claude-storage.md`) and set `cleanupPeriodDays` if sessions older than 30 days must stay.
+
+## 2026-12-07 15:00 CET (storage, configuration, empty error result, background wake-ups)
+
+**Owner:** Retention and database-only files: "Follow what Claude Code does." Align CLI args and configuration with Claude Code, except many providers each with many models (from `/models` and/or a whitelist); write user docs on writing configs. We are not at 1.0: enforce the new places, no migration in code, only docs. `⏵⏵ auto on` still shows in 0.1.27. A session broke with `tool_result: content cannot be empty if is_error is true`. Does Claude Code tell the model background tasks will wake it up?
+
+- **Storage:** sessions older than 30 days are removed by default (`cleanupPeriodDays`), and the Claude-Code-shaped files are written too. The automatic move of old directories is removed; a doc lists old path → new path with commands. A test run of the storage branch had moved `~/.config/sxh` and `~/.local/state/sxh` into `~/.sxh` behind links on the owner's machine (cause: a test ran `sxh -h` with the real HOME); data intact; guarded since. An early auto-mode script left 27 lines with `/tmp/pm.*` workspaces in `~/.sxh/history.jsonl`; not edited.
+- **Configuration:** `worktree-agent-config` aligns files, precedence, keys, flags and subcommands with Claude Code 2.1.337, adds the multi-provider extension (documented in `docs/differences-from-cc.md`) and a user guide; no `config.json` converter, a key mapping in the docs instead.
+- **`auto mode on`:** in `worktree-agent-automode`, finished; ships after the storage branch.
+- **Empty error result:** `pkill -f` killed its own shell (exit 143, no output); sxh sent an empty error `tool_result`, which Anthropic rejects on every later request. `worktree-agent-emptyerr` fixes the shell result text and every adapter; stuck sessions recover.
+- **Background wake-ups:** confirmed for subagents in the captures ("You will be notified automatically when it completes… continue other work"); `worktree-agent-bgwake` extracts every text and makes sxh's wording and wake-up turns identical.
+- **Released:** v0.1.28 (agents hub jobs).
+
 ## 2026-12-07 11:00 CET (auto mode, bypass, agent panel, wake-up bug)
 
 **Owner:** What does auto mode do in sxh? Make it behave like bypass (then reverted: continue the auto mode being implemented). Keep bypass permissions only if Claude Code has it. Will sxh's auto mode work identically to Claude Code's? The scheduled wake-up and goal check-in seem buggy.

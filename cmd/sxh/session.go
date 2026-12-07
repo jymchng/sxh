@@ -300,6 +300,9 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		changes["effort"] = o.effort
 	}
 	mode := o.permMode
+	if mode == "manual" {
+		mode = "default" // Claude Code's name of the default mode
+	}
 	if mode == "" && o.skipPerms {
 		mode = "bypassPermissions"
 	}
@@ -315,6 +318,16 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 			// session.configure needs a controller attachment; the caller's
 			// own attach later replaces this one.
 			if _, err = link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+				_, err = link.Configure(ctx, sid, changes)
+			}
+		}
+		var rpcErr *daemonlink.RPCError
+		if err != nil && mode == "auto" && errors.As(err, &rpcErr) && rpcErr.Code == daemonlink.CodeDenied {
+			// Auto mode is turned off: as Claude Code, start in the
+			// default mode without a message, with the other changes.
+			delete(changes, "permission_mode")
+			mode, err = "", nil
+			if len(changes) > 0 {
 				_, err = link.Configure(ctx, sid, changes)
 			}
 		}

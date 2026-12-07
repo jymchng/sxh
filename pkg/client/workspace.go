@@ -231,6 +231,9 @@ type ShellOptions struct {
 	// no timeout unless Timeout is set; session.overview reports it and
 	// SessionShellCancel stops it.
 	Async bool
+	// Job (with Async, feature shell_terminal) marks the session as a
+	// shell job session (session.overview shell_job).
+	Job bool
 }
 
 // ShellResult is the outcome of a user shell command. Deferred reports
@@ -278,6 +281,9 @@ func (c *Client) SessionShell(ctx context.Context, sessionID, command string, op
 	}
 	if opts.Async {
 		params["async"] = true
+	}
+	if opts.Job {
+		params["job"] = true
 	}
 	var out ShellResult
 	if err := c.Do(ctx, "session.shell", params, &out); err != nil {
@@ -609,4 +615,59 @@ func (c *Client) SessionRecordLocalCommand(ctx context.Context, sessionID, comma
 		return nil, err
 	}
 	return &out, nil
+}
+
+// ShellOutput is a part of the terminal output of a shell job
+// (session.shell_output, feature shell_terminal).
+type ShellOutput struct {
+	ShellID string `json:"shell_id"`
+	// State is running, done, failed or stopped.
+	State    string `json:"state"`
+	ExitCode int    `json:"exit_code"`
+	Signal   string `json:"signal,omitempty"`
+	// Data is the raw output from Offset on; NextOffset is the offset to
+	// ask for next. Offset is past the asked offset when older output is
+	// no longer kept.
+	Data       []byte `json:"data"`
+	Offset     int64  `json:"offset"`
+	NextOffset int64  `json:"next_offset"`
+}
+
+// SessionShellOutput reads the terminal output of the session's shell job
+// from offset (feature shell_terminal); shellID "" names its latest job.
+// With wait the call waits that long for output past offset or for the
+// job's end (the daemon caps it at 10 s). A job whose output is no longer
+// kept (stopped, ended more than five minutes ago, an earlier daemon) is
+// a not-found error.
+func (c *Client) SessionShellOutput(ctx context.Context, sessionID, shellID string, offset int64, wait time.Duration) (*ShellOutput, error) {
+	params := map[string]any{"session_id": sessionID, "offset": offset}
+	if shellID != "" {
+		params["shell_id"] = shellID
+	}
+	if wait > 0 {
+		params["wait_ms"] = wait.Milliseconds()
+	}
+	var out ShellOutput
+	if err := c.Do(ctx, "session.shell_output", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SessionShellInput writes input to the terminal of the session's running
+// shell job, as typed ("\r" ends a line, "\x03" interrupts the job), and
+// with cols and rows sizes the terminal first (feature shell_terminal).
+// A session without a running job is a conflict error.
+func (c *Client) SessionShellInput(ctx context.Context, sessionID, shellID, input string, cols, rows int) error {
+	params := map[string]any{"session_id": sessionID}
+	if shellID != "" {
+		params["shell_id"] = shellID
+	}
+	if input != "" {
+		params["input"] = input
+	}
+	if cols > 0 || rows > 0 {
+		params["cols"], params["rows"] = cols, rows
+	}
+	return c.Do(ctx, "session.shell_input", params, nil)
 }

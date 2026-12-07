@@ -179,6 +179,23 @@ type ShellResult struct {
 	Async bool `json:"async,omitempty"`
 }
 
+// ShellOutput is the result of session.shell_output (feature
+// shell_terminal): a part of the terminal output of a shell job.
+type ShellOutput struct {
+	ShellID string `json:"shell_id"`
+	// State is running, done, failed or stopped; ExitCode and Signal
+	// are set once the job ended.
+	State    string `json:"state"`
+	ExitCode int    `json:"exit_code"`
+	Signal   string `json:"signal,omitempty"`
+	// Data is the raw output (base64 in JSON) from Offset on; NextOffset
+	// is the offset to ask for next. Offset is past the asked offset
+	// when older output is no longer kept.
+	Data       []byte `json:"data"`
+	Offset     int64  `json:"offset"`
+	NextOffset int64  `json:"next_offset"`
+}
+
 // TodoItem is one entry of a todo list.
 type TodoItem struct {
 	ID         string `json:"id"`

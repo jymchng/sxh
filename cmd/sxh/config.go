@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +52,9 @@ type tuiConfig struct {
 	SyntaxHighlighting *bool  `json:"syntaxHighlighting"` // code highlighting (default on)
 	FocusView          bool   `json:"focusView"`          // /focus, persisted
 	HighContrast       bool   `json:"highContrast"`       // stronger dim text and rules
+	// SkipDangerousModePermissionPrompt: the bypassPermissions warning
+	// was accepted (Claude Code's settings key of the same name).
+	SkipDangerousModePermissionPrompt bool `json:"skipDangerousModePermissionPrompt"`
 }
 
 // editorMode is the configured composer editing mode ("vim" or "").
@@ -81,23 +83,6 @@ func (c tuiConfig) notify() app.NotifyOptions {
 // themes/, history.jsonl, paste-cache/, tui/, debug/) beside the
 // daemon's files; see internal/sxhhome.
 func sxhConfigDir() string { return sxhhome.Dir() }
-
-// migrateHome moves the directories earlier versions used
-// ($XDG_CONFIG_HOME/sxh, $XDG_STATE_HOME/sxh) into ~/.sxh, once, and
-// says so. The daemon's data directory moves when the daemon starts.
-func migrateHome(w io.Writer) {
-	rep, err := sxhhome.AutoMigrateUser()
-	if !rep.Empty() {
-		fmt.Fprintf(w, "sxh: moved the files of earlier versions into %s (%d moved, %d kept in place)\n",
-			sxhhome.Dir(), len(rep.Moved), len(rep.Kept))
-		for _, k := range rep.Kept {
-			fmt.Fprintf(w, "sxh: kept %s: %s has its own\n", k, sxhhome.Dir())
-		}
-	}
-	if err != nil {
-		fmt.Fprintln(w, "sxh: warning: moving the files of earlier versions:", err)
-	}
-}
 
 // loadTUIConfig reads tui.json; a missing file is not an error. A broken
 // file is reported as a warning and ignored.

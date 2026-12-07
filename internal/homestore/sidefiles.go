@@ -237,15 +237,28 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string) {
 		st.Intent = clip(c.Text, 200)
 	}
 	b, _ := json.MarshalIndent(st, "", "  ")
+	var answer string
+	if st.State != "working" {
+		answer = m.lastAnswer(ctx, sessionID)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	path := filepath.Join(m.layout.Job(st.DaemonShort), "state.json")
-	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) {
-		return
+	var prev jobState
+	if old, err := os.ReadFile(path); err == nil {
+		if bytes.Equal(old, b) {
+			return
+		}
+		_ = json.Unmarshal(old, &prev)
 	}
 	if err := sxhhome.WriteFileAtomic(path, b, 0o600); err != nil {
 		m.log.Warn("homestore: job state", "session", sessionID, "err", err)
+		return
 	}
+	if prev.State == "" {
+		answer = "" // the first line of a job says nothing yet
+	}
+	m.appendTimeline(st.DaemonShort, prev, st, answer)
 }
 
 // ---- file-history/<session>/ ----
@@ -389,4 +402,5 @@ func (m *Module) removeSessionFiles(sessionID, project, transcript string) {
 	_ = os.RemoveAll(m.layout.FileHistory(sessionID))
 	_ = os.RemoveAll(m.layout.SessionEnv(sessionID))
 	_ = os.RemoveAll(m.layout.Job(runtimedir.SessionShort(sessionID)))
+	m.removeMirrors(sessionID)
 }

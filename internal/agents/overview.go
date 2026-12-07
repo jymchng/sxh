@@ -44,7 +44,18 @@ type ShellFacts struct {
 	// OutputAt is when the command last wrote output (zero: none yet).
 	OutputAt time.Time `json:"output_at,omitzero"`
 	EndedAt  time.Time `json:"ended_at,omitzero"`
+	// Waiting: the running command wrote an unfinished line (no newline
+	// after it) and nothing for ShellWaitAfter: it looks like a prompt
+	// (`read -p`). Claude Code's agents view calls such a job blocked
+	// and lists it under Needs input; the session's status is
+	// needs_input (feature overview_shell_waiting).
+	Waiting bool `json:"waiting,omitempty"`
 }
+
+// ShellWaitAfter is how long a running command is quiet at an unfinished
+// line before it counts as waiting for input (Claude Code samples a job
+// every 2 s).
+const ShellWaitAfter = 2 * time.Second
 
 // Activity is the row text of a shell job, in Claude Code's words: the
 // last output line while it runs and once done ("(no output)" without
@@ -138,6 +149,16 @@ type Facts struct {
 	// HubHolder: the session only holds an agent hub (session metadata
 	// hub_holder): hubs do not list it.
 	HubHolder bool
+	// ShellJob: the session was created for one shell job (session
+	// metadata shell_job).
+	ShellJob bool
+	// Intent is the session's first prompt on one line ("" before it):
+	// Claude Code's job intent, which labels an unnamed row.
+	Intent string
+	// Prompt is the prompt of the running turn on one line: the
+	// activity of a turn that has reported none yet, as Claude Code's
+	// row reads the prompt until the first tool call.
+	Prompt string
 }
 
 // Waiting is the background work a child waits on after its turn ended:
@@ -156,9 +177,13 @@ type OverviewEntry struct {
 	SessionID string `json:"session_id"`
 	Name      string `json:"name"`
 	// NameSource is "user" when the name was set by a rename
-	// (session.update), absent for the name given at creation (feature
+	// (session.update), "auto" when the daemon generated it (feature
+	// session_auto_name), absent for the name given at creation (feature
 	// session_name_source).
-	NameSource      string `json:"name_source,omitempty"`
+	NameSource string `json:"name_source,omitempty"`
+	// Intent is the session's first prompt on one line (feature
+	// overview_intent): the label of a row without a real name.
+	Intent          string `json:"intent,omitempty"`
 	WorkspacePath   string `json:"workspace_path"`
 	Kind            string `json:"kind"`
 	ParentSessionID string `json:"parent_session_id,omitempty"`
@@ -202,6 +227,10 @@ type OverviewEntry struct {
 	// HubHolder marks a session that only holds an agent hub (session
 	// metadata hub_holder "1", feature hub_holder): hubs do not list it.
 	HubHolder bool `json:"hub_holder,omitempty"`
+	// ShellJob marks a session created for one shell job (session.shell
+	// {async, job}, feature shell_terminal): its row opens the job's
+	// output, and a reply is the job's input.
+	ShellJob bool `json:"shell_job,omitempty"`
 }
 
 // NeedsInput reports a pending approval or interaction.
@@ -221,6 +250,9 @@ func (f Facts) OverviewStatus() string {
 	case f.Shell != nil:
 		switch f.Shell.State {
 		case ShellRunning:
+			if f.Shell.Waiting {
+				return OverviewNeedsInput
+			}
 			return OverviewRunning
 		case ShellFailed:
 			return OverviewFailed
@@ -277,6 +309,11 @@ func (f Facts) Activity() string {
 	case OverviewRunning:
 		if f.LiveActivity != "" {
 			return f.LiveActivity
+		}
+		if f.Prompt != "" {
+			// Claude Code's agents view: a turn reads its prompt until
+			// it reports an activity (feature overview_intent).
+			return f.Prompt
 		}
 		return "running"
 	case OverviewQueued:
@@ -405,7 +442,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			Description:     f.Description, SubagentType: f.SubagentType,
 			Usage: f.Usage, SubtreeUsage: a.usage,
 			LastActivityAt: f.lastActivity(), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
-			Shell: f.Shell, HubHolder: f.HubHolder,
+			Shell: f.Shell, HubHolder: f.HubHolder, ShellJob: f.ShellJob, Intent: f.Intent,
 		}
 		if a.total == 0 {
 			e.SubtreeUsage = f.Usage

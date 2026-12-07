@@ -47,6 +47,17 @@ type resultDecode struct {
 	// pages}) and notebook a notebook_edit result's ({edit_mode,
 	// cell_id, new_source, ...}).
 	read, notebook json.RawMessage
+	// auto is the auto mode classifier's decision on the call
+	// ({decision: allowed|blocked, reason}; absent when a rule, a mode or
+	// the user decided).
+	auto autoDecision
+}
+
+// autoDecision is a tool_result's "auto_mode" object
+// (docs/protocol/permissions.md, Auto mode).
+type autoDecision struct {
+	Decision string `json:"decision"`
+	Reason   string `json:"reason"`
 }
 
 // shellData is the execute_shell result data a client renders
@@ -146,6 +157,7 @@ func resultOf(it *state.Item) resultDecode {
 			Read        json.RawMessage `json:"read"`
 			Notebook    json.RawMessage `json:"notebook"`
 			Truncated   bool            `json:"truncated"`
+			AutoMode    autoDecision    `json:"auto_mode"`
 			FullSize    int64           `json:"full_size"`
 			Artifact    struct {
 				ID string `json:"id"`
@@ -155,6 +167,7 @@ func resultOf(it *state.Item) resultDecode {
 		if json.Unmarshal(it.Content, &extra) == nil {
 			d.interrupted, d.edit = extra.Interrupted, extra.Edit
 			d.read, d.notebook = extra.Read, extra.Notebook
+			d.auto = extra.AutoMode
 			d.truncated, d.fullSize, d.artifactID = extra.Truncated, extra.FullSize, extra.Artifact.ID
 		}
 		decodes.Lock()

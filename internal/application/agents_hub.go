@@ -44,6 +44,9 @@ type hubData struct {
 	// results: read the final text of completed turns (session.overview
 	// only; the tree and the peers keep an empty activity when idle).
 	results bool
+	// intents: the first prompt of each session, on one line
+	// (session.overview only).
+	intents map[string]string
 }
 
 // connectedClients counts the session's attached clients that are
@@ -138,6 +141,11 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		f.Result = m.turnResult(ctx, b.TurnID)
 	}
 	f.HubHolder = s.Metadata[session.MetaHubHolder] != ""
+	f.ShellJob = s.Metadata[session.MetaShellJob] != ""
+	f.Intent = d.intents[s.ID]
+	if f.ActiveTurn && d.results {
+		f.Prompt = m.turnPrompt(ctx, f.TurnID)
+	}
 	if job, ok := d.shells[s.ID]; ok && !f.ActiveTurn && job.StartedAt.After(d.latest[s.ID].CreatedAt) {
 		// The session's latest run is a user shell command: the row
 		// follows it, and its output and end count as activity.
@@ -172,6 +180,75 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		}
 	}
 	return f
+}
+
+// intentMax bounds the intent and prompt texts of an overview row
+// (bytes; Claude Code's namer reads 300 characters of the intent).
+const intentMax = 400
+
+// oneLine puts text on one line, cut to max bytes.
+func oneLine(text string, max int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if len(text) > max {
+		cut := max
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut] + "…"
+	}
+	return text
+}
+
+// loadIntents reads the first prompt of every session: the input of its
+// first turn that a user or a client submitted (the turn answering a `!`
+// command has none of its own).
+func (m *AgentsModule) loadIntents(ctx context.Context) (map[string]string, error) {
+	rows, err := m.s.db.SQL().QueryContext(ctx, `SELECT t.session_id, substr(t.input, 1, 2000) FROM turns t
+		JOIN (SELECT session_id, MIN(created_at) AS mc FROM turns
+		      WHERE input <> '' AND COALESCE(json_extract(metadata,'$.source'),'') IN ('', 'user') GROUP BY session_id) m
+		  ON m.session_id = t.session_id AND m.mc = t.created_at
+		WHERE t.input <> ''`)
+	if err != nil {
+		return nil, fmt.Errorf("first prompts: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var sid, input string
+		if err := rows.Scan(&sid, &input); err != nil {
+			return nil, err
+		}
+		if _, ok := out[sid]; !ok {
+			out[sid] = oneLine(input, intentMax)
+		}
+	}
+	return out, rows.Err()
+}
+
+// turnPrompt is the prompt of a turn on one line ("" when it has none).
+// A turn's input does not change, so it is read once per turn.
+func (m *AgentsModule) turnPrompt(ctx context.Context, turnID string) string {
+	if turnID == "" {
+		return ""
+	}
+	m.mu.Lock()
+	text, ok := m.prompts[turnID]
+	m.mu.Unlock()
+	if ok {
+		return text
+	}
+	var input string
+	if err := m.s.db.SQL().QueryRowContext(ctx, `SELECT substr(input, 1, 2000) FROM turns WHERE id = ?`, turnID).Scan(&input); err != nil {
+		return ""
+	}
+	text = oneLine(input, intentMax)
+	m.mu.Lock()
+	if len(m.prompts) > 1024 {
+		m.prompts = map[string]string{}
+	}
+	m.prompts[turnID] = text
+	m.mu.Unlock()
+	return text
 }
 
 // resultMax bounds the result text of an overview row (bytes).
@@ -268,6 +345,9 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 		return nil, err
 	}
 	d.connected, d.results = o.Connected, true
+	if d.intents, err = m.loadIntents(ctx); err != nil {
+		return nil, err
+	}
 	facts := make([]agents.Facts, 0, len(list))
 	for _, s := range list {
 		if s.Status == session.Archived && !o.IncludeArchived {
@@ -275,6 +355,7 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 		}
 		facts = append(facts, m.factsOf(ctx, s, d))
 	}
+	m.nameListed(facts)
 	return agents.BuildOverview(facts), nil
 }
 

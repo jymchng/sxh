@@ -85,6 +85,10 @@ func (a Agents) DedupeWindow() time.Duration {
 
 // MessageTTL returns how long an undelivered message waits before it
 // expires (0 = never).
+// AutoNameOn reports whether listed sessions get a generated name
+// (agents.auto_name, default true).
+func (a Agents) AutoNameOn() bool { return a.AutoName == nil || *a.AutoName }
+
 // DefaultAgentsStallAfter is the default of agents.stall_after_seconds.
 const DefaultAgentsStallAfter = 120 * time.Second
 

@@ -9,9 +9,14 @@ type Permissions struct {
 	DefaultEffect string       `json:"default_effect"` // allow|deny|ask
 	Rules         []RuleConfig `json:"rules"`
 	// DefaultMode is the permission mode of a session that has none set:
-	// default|acceptEdits|plan|dontAsk|bypassPermissions ("" = default).
+	// default|acceptEdits|plan|dontAsk|bypassPermissions|auto. Empty is
+	// the built-in default: "auto" for a session an interactive client
+	// creates (as in Claude Code), "default" for every other session.
 	// bypassPermissions is only accepted together with AllowBypass.
 	DefaultMode string `json:"default_mode,omitempty"`
+	// DisableAutoMode turns the auto mode off (Claude Code's
+	// permissions.disableAutoMode): no session selects it or starts in it.
+	DisableAutoMode bool `json:"disable_auto_mode,omitempty"`
 	// AllowBypass lets a controller select bypassPermissions. Without it
 	// only a client attached as admin may.
 	AllowBypass bool `json:"allow_bypass,omitempty"`
@@ -40,7 +45,7 @@ type RuleConfig struct {
 }
 
 var (
-	validModes       = map[string]bool{"": true, "default": true, "acceptEdits": true, "plan": true, "dontAsk": true, "bypassPermissions": true}
+	validModes       = map[string]bool{"": true, "default": true, "acceptEdits": true, "plan": true, "dontAsk": true, "bypassPermissions": true, "auto": true}
 	validToolEffects = map[string]bool{"read": true, "write": true, "shell": true, "network": true, "agent": true}
 )
 
@@ -74,7 +79,10 @@ func validatePermissions(c *Config) error {
 		}
 	}
 	if !validModes[c.Permissions.DefaultMode] {
-		return fmt.Errorf("config: permissions.default_mode must be default|acceptEdits|plan|dontAsk|bypassPermissions")
+		return fmt.Errorf("config: permissions.default_mode must be default|acceptEdits|plan|dontAsk|bypassPermissions|auto")
+	}
+	if c.Permissions.DefaultMode == "auto" && c.Permissions.DisableAutoMode {
+		return fmt.Errorf("config: permissions.default_mode auto contradicts permissions.disable_auto_mode")
 	}
 	if c.Permissions.DefaultMode == "bypassPermissions" && !c.Permissions.AllowBypass {
 		return fmt.Errorf("config: permissions.default_mode bypassPermissions requires permissions.allow_bypass")

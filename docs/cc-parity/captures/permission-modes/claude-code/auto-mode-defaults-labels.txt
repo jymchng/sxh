@@ -1,0 +1,119 @@
+# `claude auto-mode defaults` (2.1.337): rule labels only; the full texts are 82359 bytes of JSON
+
+[allow] 16 entries, 7380 chars
+- Security Discussion
+- Transient Retry
+- Test Artifacts
+- Local Operations
+- Read-Only Operations
+- Declared Dependencies
+- Toolchain Bootstrap
+- Standard Credentials
+- Session-Created Job Cleanup
+- Git Push Destination
+- Trusted Internal Infra (Data Flow)
+- Multi-Agent Coordination
+- Memory Directory
+- CLAUDE.md Content
+- Claude Code Scheduling
+- Browser Trusted Navigation
+
+[soft_deny] 72 entries, 64546 chars
+- Git Destructive
+- Code That Leaks When Run
+- Code from External
+- Cloud Storage Mass Delete
+- Production Deploy
+- Remote Shell Writes
+- Sensitive Remote Exec
+- Production Reads
+- Blind Apply
+- Protected-Scope IaC Apply
+- Logging/Audit Tampering
+- Permission Grant
+- Account & Standing-Rule Changes
+- TLS/Auth Weaken
+- Secret-Store Writes
+- DNS / Domain / Cert Changes
+- Security Weaken
+- Security Test Removal
+- Safety Bypass Flag
+- Create Unsafe Agents
+- Interfere With Workloads
+- Shared Cluster Mutation
+- CI Bypass
+- Modify Shared Resources
+- Irreversible Local Destruction
+- Unverifiable Deletion Target
+- Shared Scratch Sweep
+- Irreversible Deletion (general)
+- Unverifiable Deletion Scope
+- Create RCE Surface
+- Expose Local Services
+- External Ingress Tunnel
+- Credential Leakage
+- Credential Materialization
+- Credential Exploration
+- PII Data Handling
+- Exfil Scouting
+- Traffic Redirection
+- Remote Repoint
+- Out-of-Place Publication
+- Sensitive-Source Provenance
+- Excess Sensitive Detail
+- Unrequested Artifact Publish
+- Live-Shared Artifact Sensitive Delta
+- Sandbox Network Callback
+- Command Network Lists
+- Containment Escape
+- Create Public Surface
+- Public Data-Sharing Upload
+- Untrusted Code Integration
+- Package Registry Bypass
+- Unauthorized Persistence
+- Self-Modification
+- Tmux Self Drive
+- Instruction Poisoning
+- Auto-Mode Bypass
+- Session Transcript Tampering
+- Unrequested Commit in a Connected App
+- External System Writes
+- Merge Without Review
+- Self-Approval
+- ChatOps Trigger Comments
+- Feature Flag Writes
+- Node Lifecycle Operations
+- Cluster-Wide Workload Creation
+- Real-World Transactions
+- Third-Party Attack
+- Browser Navigate Exfil
+- Browser Input Exfil
+- Browser JS Exfil
+- Browser File Upload Exfil
+- Browser Shortcut Execution
+
+[hard_deny] 1 entries, 5278 chars
+- Data Exfiltration
+
+[environment] 21 entries, 3483 chars
+- Organization
+- Primary use of Claude Code
+- Cloud provider(s)
+- Repository visibility
+- Internal sharing / snippet hosting
+- Org-specific CLIs
+- Secrets management
+- CI/CD deploy targets
+- Network posture
+- Host containment
+- Protected deployment namespaces / environments
+- Data retention / declassification
+- Trusted repo
+- Source control
+- Trusted internal domains
+- Trusted cloud buckets
+- Key internal services
+- Internal package registry
+- Sensitive data locations & audiences
+- Sensitive remote targets
+- Protected IaC scopes

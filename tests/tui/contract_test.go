@@ -79,7 +79,12 @@ func tuiHasFlag(t *testing.T, name string) bool {
 	t.Helper()
 	bin := harness.TUIBinary(t)
 	usageOnce.Do(func() {
-		out, _ := exec.Command(bin, "-h").CombinedOutput()
+		// Never with the environment of the test process: the binary
+		// must not see the developer's HOME (on 2026-12-07 this call
+		// made an earlier sxh move the developer's real directories).
+		cmd := exec.Command(bin, "-h")
+		cmd.Env = harness.HermeticEnv(t.TempDir())
+		out, _ := cmd.CombinedOutput()
 		usageText = string(out)
 	})
 	return regexp.MustCompile(`(?m)^\s+-{1,2}` + regexp.QuoteMeta(name) + `\b`).MatchString(usageText)
@@ -134,13 +139,14 @@ const (
 
 	modeAcceptEdits = "accept edits on"
 	modePlan        = "plan mode on"
+	modeAuto        = "auto mode on"
 
 	permissionQuestion = "Do you want to proceed?" // permission pane (§2.4.1)
 )
 
 var (
 	// The default mode shows "manual mode on" or no mode segment at all.
-	anyModeOn = regexp.MustCompile(`(accept edits|plan|bypass permissions|don't ask) (mode )?on`)
+	anyModeOn = regexp.MustCompile(`(accept edits|plan|auto|bypass permissions|don't ask) (mode )?on`)
 
 	// Numbered permission options: "1. Yes" first, a "No" option later.
 	optionYes = regexp.MustCompile(`1\. Yes`)

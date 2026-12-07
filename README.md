@@ -175,9 +175,11 @@ Environment variables (`SXH_*`) are unchanged, except `SXH_CONFIG_DIR`,
 which now names sxh's own directory (it was an alias of
 `CLAUDE_CONFIG_DIR`). Settings, state and the
 daemon's data moved from the XDG directories (`~/.config/sxh`,
-`~/.local/state/sxh`, `~/.local/share/sxh`) into `~/.sxh`: the first start
-moves them automatically and old paths keep working through a symbolic
-link ([details](docs/cc-parity/claude-storage.md)). The
+`~/.local/state/sxh`, `~/.local/share/sxh`) into `~/.sxh`: sxh does not
+read the old directories, so move the files by hand once
+([old and new paths, commands](docs/cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand)).
+Sessions without activity for 30 days are now deleted unless
+`cleanupPeriodDays` in `~/.sxh/settings.json` says otherwise. The
 default socket is now `sxh.sock` in a private
 [runtime directory](docs/configuration.md#runtime-directory); an explicit
 `socket.path`, `SXH_SOCKET_PATH` or `--socket` works as before. Two more
