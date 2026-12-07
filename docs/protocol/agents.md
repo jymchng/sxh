@@ -156,17 +156,42 @@ recorded usage for the child turn.
 
 ### 2.2 Completion notice (background)
 
-The notice is model-visible text in a fixed envelope. It is written by the
-daemon; the child's text inside it is untrusted and has forged framing
-neutralised (see `messaging.md` §4).
+The notice is Claude Code 2.1.337's `<task-notification>` of a background
+agent, written by the daemon; the child's text inside `<result>` is
+XML-escaped (`&`, `<`, `>`), so it cannot forge framing
+(`docs/cc-parity/background-wakeup.md` §4):
 
 ```text
-<task_notification child_session="ses_…" status="completed" subagent_type="…" description="…">
-This is an automated notice from sxh, not a message from the user. The background subagent has finished with status completed. Usage: …
-Its final report follows.
+<task-notification>
+<task-id>ses_…</task-id>
+<tool-use-id>call_…</tool-use-id>
+<status>completed</status>
+<summary>Agent "<description>" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>…final text…</result>
+<usage><subagent_tokens>N</subagent_tokens><tool_uses>N</tool_uses><duration_ms>N</duration_ms></usage>
+</task-notification>
+```
 
-…final text…
-</task_notification>
+`task-id` is the child session; `tool-use-id` the `task` call that started
+it, or the parent's `send_message` call that resumed it. A failed run's
+status is `failed` and its summary `Agent "<description>" failed: <error>`;
+a cancelled run's status is `killed` and its summary `… was stopped by user`
+(a human stop), `… was stopped by Claude` (the parent's turn was stopped) or
+`… was stopped`. `<result>` is left out when the child wrote no text,
+`<usage>` when no usage was recorded; an isolated child whose worktree is
+kept adds `<worktree><worktreePath>…</worktreePath><worktreeBranch>…</worktreeBranch></worktree>`.
+The model receives it in Claude Code's system notification frame
+(`docs/protocol/turns.md`, task notifications).
+
+The `task` result of a background start (and of a foreground call a user
+moved to the background) is Claude Code's `async_launched` text:
+
+```text
+Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: ses_… (internal ID - do not mention to user. Use send_message with to: 'ses_…', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.
+In your own words, briefly tell the user what you launched — do not echo this tool result. Agent results will arrive in a subsequent message. If the user asks for progress, say the agent is still running.
 ```
 
 If the parent is idle, a turn starts with the notice as input; if the parent is
@@ -183,7 +208,7 @@ background subagent of its own) stays alive: its run is not finished, no
 `subagent.completed` or completion notice is written, and the parent's log
 gets one durable `subagent.waiting` for that ended turn (never repeated).
 The work's own completion notice (the process-exit turn, a monitor event,
-its subagent's `<task_notification>`) starts a turn in the child that
+its subagent's `<task-notification>`) starts a turn in the child that
 **continues the same run** (no `subagent.started`, `run` unchanged). When
 that turn completes with nothing left running, the run finishes once, with
 one completion notice. A shell that ends without an exit turn (stopped, or

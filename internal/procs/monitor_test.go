@@ -63,7 +63,7 @@ func TestMonitorBatchesLinesIntoInputs(t *testing.T) {
 	if first.source != SourceMonitor || first.meta[MetaKind] != KindMonitorEvent || first.meta[MetaMonitorID] != mon.ID || first.meta[MetaProcessID] != mon.ProcessID {
 		t.Fatalf("routing: %+v", first)
 	}
-	if !strings.Contains(first.input, "3 new stdout lines:\na1\na2\na3") || strings.Contains(first.input, "noise") {
+	if !strings.Contains(first.input, "<summary>Monitor event: \"deploy log\"</summary>\n<event>a1\na2\na3</event>") || strings.Contains(first.input, "noise") {
 		t.Fatalf("first batch (one input for the whole burst, stdout only):\n%s", first.input)
 	}
 	if !strings.Contains(first.input, mon.ID) || !strings.Contains(first.input, `"deploy log"`) {
@@ -81,7 +81,7 @@ func TestMonitorBatchesLinesIntoInputs(t *testing.T) {
 		t.Fatalf("want 2 inputs (the last batch travels with the end notice), got %d", len(d))
 	}
 	last := d[1]
-	if last.meta[MetaKind] != KindMonitorEnded || !strings.Contains(last.input, "2 new stdout lines:\nb1\nb2\n") || !strings.Contains(last.input, "the stream ended") {
+	if last.meta[MetaKind] != KindMonitorEnded || !strings.Contains(last.input, "<summary>Monitor \"deploy log\" stream ended</summary>\n<event>b1\nb2</event>") || !strings.Contains(last.input, "<status>completed</status>") {
 		t.Fatalf("final input:\n%s", last.input)
 	}
 
@@ -132,7 +132,7 @@ func TestMonitorFilterSpendsNoTurnWhenSilent(t *testing.T) {
 	}
 	eventually(t, "the matching line", func() bool { return len(h.delivered()) == 1 })
 	in := h.delivered()[0].input
-	if !strings.Contains(in, "1 new stdout line:\nERROR disk full") || strings.Contains(in, "info") {
+	if !strings.Contains(in, "<event>ERROR disk full</event>") || strings.Contains(in, "info") {
 		t.Fatalf("filtered input:\n%s", in)
 	}
 	live, _ := h.m.GetMonitor(context.Background(), mon.ID)
@@ -170,7 +170,7 @@ func TestMonitorCapsLinesAndShowsCount(t *testing.T) {
 	mon := h.monitor(MonitorSpec{Command: `i=0; while [ $i -lt 12 ]; do echo "row $i"; i=$((i+1)); done; echo 0123456789012345678901234567890; sleep 30`})
 	eventually(t, "the batch", func() bool { return len(h.delivered()) == 1 })
 	in := h.delivered()[0].input
-	if !strings.Contains(in, "5 new stdout lines:\nrow 0\nrow 1\nrow 2\nrow 3\nrow 4\n[+8 lines not shown") || strings.Contains(in, "row 5") {
+	if !strings.Contains(in, "<event>row 0\nrow 1\nrow 2\nrow 3\nrow 4\n[+8 lines not shown") || strings.Contains(in, "row 5") {
 		t.Fatalf("capped input:\n%s", in)
 	}
 	if !strings.Contains(in, mon.ProcessID) {
@@ -211,7 +211,7 @@ func TestMonitorDeadlineExpires(t *testing.T) {
 	h.waitStatus(mon.ProcessID, StatusKilled)
 	eventually(t, "the expiry notice", func() bool { return len(h.delivered()) == 1 })
 	d := h.delivered()[0]
-	if d.meta[MetaKind] != KindMonitorEnded || !strings.Contains(d.input, "Monitor expired after 200ms with 0 events delivered. Its command was stopped. Re-arm it") {
+	if d.meta[MetaKind] != KindMonitorEnded || !strings.Contains(d.input, "<event>[Monitor expired after 0s with no events delivered. Re-arm it if you still need the watch \u2014 and widen the filter if silence was unexpected.]</event>") {
 		t.Fatalf("expiry notice: %+v", d)
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -279,7 +279,7 @@ func TestMonitorScriptFailed(t *testing.T) {
 		t.Fatalf("want one end input, got %+v", d)
 	}
 	in := h.delivered()[0].input
-	if !strings.Contains(in, "partial") || !strings.Contains(in, "the script failed (exit 7)") || !strings.Contains(in, "stderr") {
+	if !strings.Contains(in, "partial") || !strings.Contains(in, "<status>failed</status>\n<summary>Monitor \"test monitor\" script failed (exit 7)</summary>\n<event>partial</event>") || !strings.Contains(in, "<output-file>") {
 		t.Fatalf("failure input:\n%s", in)
 	}
 	// Only stdout feeds the monitor; stderr is kept in the log (BG-14).
@@ -317,7 +317,7 @@ func TestMonitorOnExistingProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the line written after attaching", func() bool { return len(h.delivered()) == 1 })
-	if in := h.delivered()[0].input; !strings.Contains(in, "1 new stdout line:\nafter") || strings.Contains(in, "before") {
+	if in := h.delivered()[0].input; !strings.Contains(in, "<event>after</event>") || strings.Contains(in, "before") {
 		t.Fatalf("input:\n%s", in)
 	}
 	// Stopping the monitor leaves a process it does not own alone.
@@ -382,7 +382,7 @@ func TestMonitorBackPressureWhileQueued(t *testing.T) {
 	h.queued = map[string]bool{}
 	h.mu.Unlock()
 	eventually(t, "the coalesced input", func() bool { return len(h.delivered()) == 2 })
-	if in := h.delivered()[1].input; !strings.Contains(in, "2 new stdout lines:\ntwo\nthree") {
+	if in := h.delivered()[1].input; !strings.Contains(in, "<event>two\nthree</event>") {
 		t.Fatalf("coalesced input:\n%s", in)
 	}
 	_, _ = h.m.StopMonitor(context.Background(), mon.ID, "")

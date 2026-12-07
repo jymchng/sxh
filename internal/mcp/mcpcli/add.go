@@ -11,10 +11,15 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/mcp/mcpsettings"
 )
 
 // errEnterprise refuses every addition while managed-mcp.json exists.
 const errEnterprise = "Cannot add MCP server: enterprise MCP configuration is active and has exclusive control over MCP servers"
+
+// errLocked refuses every addition while the managed settings'
+// strictPluginOnlyCustomization locks MCP.
+const errLocked = "Cannot add MCP server: your organization's managed settings allow only MCP servers that plugins provide. Install a plugin that provides this server, or ask your administrator to make it available."
 
 // addServer stores a server in a scope with Claude Code's checks, in its
 // order: the name, the enterprise file, the entry, the organization's
@@ -27,12 +32,18 @@ func (e *Env) addServer(name string, raw json.RawMessage, scope string) (*mcp.En
 	if _, _, present := st.Enterprise(); present {
 		return nil, errors.New(errEnterprise)
 	}
+	var values mcpsettings.Values
+	if e.Settings != nil {
+		values = e.Settings(st.Project, st.Choices().Trusted)
+	}
+	if values.Locked {
+		return nil, errors.New(errLocked)
+	}
 	entry, err := mcp.ParseEntry(raw)
 	if err != nil {
 		return nil, fmt.Errorf("Invalid configuration: %s", mcp.EntryMessage(err))
 	}
 	if e.Settings != nil {
-		values := e.Settings(st.Project, st.Choices().Trusted)
 		if err := values.Policy.CheckAdd(name, entry, scope); err != nil {
 			return nil, err
 		}

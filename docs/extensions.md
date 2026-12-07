@@ -367,6 +367,15 @@ decide which servers may run; the deny list wins. `sxh mcp add` refuses a
 server the policy blocks, and `allowManagedMcpServersOnly` keeps only the
 organization's servers.
 
+`strictPluginOnlyCustomization` in the managed settings (`true`, or a
+list that names `mcp`) allows only the servers of plugins and of the
+organization (`managedMcpServers`, `managed-mcp.json`): the user,
+project and local scopes are left out of sessions, `sxh mcp list` and
+`sxh mcp get`, with their warnings (their errors still show), and
+`sxh mcp add`, `add-json` and `add-from-claude-desktop` refuse. `sxh mcp
+remove` still edits the files, and `--mcp-config` servers still run, as
+in Claude Code. A value of the wrong shape locks, as in Claude Code.
+
 #### Checking that it works
 
 1. `sxh mcp list` connects to each server and shows its status, or open

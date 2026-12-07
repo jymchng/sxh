@@ -199,7 +199,7 @@ func TestChildDecisionsDenyForkOriginAndSibling(t *testing.T) {
 			text("sibling answered"),
 		}},
 		{Name: "idle", Match: "^IDLE$", Steps: []fake.ScriptStep{text("idle")}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}, Then: "repeat_last"},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}, Then: "repeat_last"},
 	}})
 
 	// Fork: h.c controls and approves the origin, another client drives

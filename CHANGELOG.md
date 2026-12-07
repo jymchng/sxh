@@ -54,6 +54,54 @@
   of the daemon's keys; `docs/differences-from-cc.md` lists where sxh
   departs from Claude Code on purpose.
 
+## Unreleased — shell results as Claude Code's (TOOL-87)
+
+### Changed
+- A command stopped at its timeout gets SIGTERM, then SIGKILL after 1.5 s
+  for what is left of its process group, as Claude Code stops a Bash
+  command (was SIGKILL at once). Its result reads `Exit code 143`,
+  `Command timed out after 1m 30s`, then the output written before the
+  stop (was `Exit code 137`).
+- The model's shell commands write stdout and stderr down one pipe: their
+  result reads the output in the order it was written, without the
+  `--- stderr ---` marker, and their `tool.output` chunks are all
+  `stdout` (feature `shell_one_stream`).
+- The notes of a shell result are Claude Code's: `Shell cwd was reset to
+  <dir>` after a successful command (was `[cwd reset to …]`), the sandbox's
+  refusals as a `<sandbox_violations>` block (was `[sandbox: …]`). A command
+  that ran outside the sandbox and a timeout reduced to the maximum are no
+  longer told to the model (clients keep `sandbox_note` and
+  `timeout_clamped`). With `sandbox.fail_if_unavailable` a command is
+  refused with Claude Code's text, and excluded commands still run.
+- The transcript file (`projects/<slug>/<session>.jsonl`) holds the text
+  the model reads for a result without output (`(<tool> completed with no
+  output)`, `Exit code N`), and `Error: <text>` as the `toolUseResult` of
+  an error, as Claude Code's does.
+
+## Unreleased — tool results are never empty (TOOL-85, TOOL-86)
+
+### Fixed
+- A shell command that failed without output left the session stuck: the
+  Anthropic API rejected every later request with `content cannot be empty
+  if is_error is true`. This happened when a command killed its own shell
+  (`pkill -f` or `pgrep -f … | xargs kill` matching words of its own command
+  line: exit code 143, no output). A failed command's result now reads as
+  Claude Code's does, `Exit code 143`, then the output; a session that
+  already holds such a result works again at its next message.
+- No tool result is sent to a model empty, for any tool and provider: a
+  failed call reads `Command failed with no output`, a successful one
+  `(<tool> completed with no output)`.
+
+### Changed
+- A command stopped at its timeout reads `Exit code 137`, `Command timed
+  out after 1m 30s`, then its output (was the output and `[command timed
+  out]`).
+- Exit code 1 of `grep`, `rg`, `find`, `diff`, `test` and `[` (also `git
+  grep`, `git diff`) as the last command of a line is no failure any more,
+  as in Claude Code; the terminal shows `No matches found` for a quiet one.
+- A shell result reports 128+signal for a command ended by a signal in
+  every case.
+
 ## Unreleased — one directory, `~/.sxh`, laid out as Claude Code's (STORE)
 
 ### Changed

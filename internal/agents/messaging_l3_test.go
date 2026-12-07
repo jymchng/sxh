@@ -416,7 +416,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 			calls(taskCall("c1", "alpha", "KID", true), taskCall("c2", "beta", "KID", true)), text("ok"),
 		}},
 		{Name: "kid", Match: "^KID$", Steps: []fake.ScriptStep{text("kid done")}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	p := h.session("root", "controller")
 	other := h.session("outsider", "controller")
@@ -434,7 +434,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 	// The model-facing list_agents tool shows the same list.
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "who", Match: "^who$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "l1", Name: "list_agents"}), text("ok")}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	// Completion notices of the children reach the parent first (one
 	// queued behind "who" would join its tool round, BG-29).

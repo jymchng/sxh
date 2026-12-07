@@ -35,7 +35,7 @@ func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.F
 	statuslineDelay = func(time.Duration, tea.Msg) tea.Cmd { return nil }
 	t.Cleanup(func() { statuslineDelay = old })
 
-	home := t.TempDir()
+	home := shortTempDir(t) // tests read tui.json's path off the screen
 	dir := filepath.Join(home, ".sxh")
 	for name, body := range files {
 		p := filepath.Join(dir, name)

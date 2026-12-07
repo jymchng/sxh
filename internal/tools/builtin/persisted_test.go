@@ -60,10 +60,26 @@ func TestScheduleWakeupAliasInput(t *testing.T) {
 // background texts (TOOL-31).
 func TestBackgroundTexts(t *testing.T) {
 	bg := &BackgroundProcess{ID: "prc_1", LogPath: "/d/prc_1.log"}
-	if got := backgroundStartText(bg); got != "Command running in background with ID: prc_1. Output is being written to: /d/prc_1.log. You will be notified when it completes. To check interim output, use read_file on that file path." {
+	// Claude Code 2.1.337, interactive session (BG-33): the model is
+	// told to trust the notification and not to poll or sleep.
+	if got := backgroundStartText(bg); got != "Command running in background with ID: prc_1. Output is being written to: /d/prc_1.log. You will be notified when it completes \u2014 do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port." {
+		t.Fatal(got)
+	}
+	if got := backgroundStartText(&BackgroundProcess{ID: "prc_9"}); !strings.Contains(got, "You will be notified when it completes \u2014 do not poll it or sleep while waiting.") || strings.Contains(got, "To check interim output") {
 		t.Fatal(got)
 	}
 	if got := backgroundedText(bg, ""); got != "Command was manually backgrounded by user with ID: prc_1. Output is being written to: /d/prc_1.log." {
+		t.Fatal(got)
+	}
+	// Moved for a message the user sent now (Claude Code 2.1.337, live).
+	msg := &BackgroundProcess{ID: "prc_3", LogPath: "/d/l", ForMessage: true}
+	if got := backgroundedText(msg, ""); got != "Command was moved to the background (ID: prc_3) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /d/l. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop. To check interim output, use read_file on that file path." {
+		t.Fatal(got)
+	}
+	if got := backgroundCwdHint("cd /tmp && make", "/w"); got != "\nSession cwd remains /w; directory changes made by the backgrounded command do not apply to subsequent commands." {
+		t.Fatal(got)
+	}
+	if got := backgroundCwdHint("make -C /tmp; echo cd", "/w"); got != "" {
 		t.Fatal(got)
 	}
 	auto := &BackgroundProcess{ID: "prc_2", LogPath: "/d/l", Auto: true, After: 1500 * 1e6, Timeout: 120 * 1e9}

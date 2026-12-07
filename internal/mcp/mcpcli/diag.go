@@ -97,7 +97,8 @@ func (e *Env) command(cmd, name, extra string) string {
 // scopeDiagnostics are the diagnostics of each scope Claude Code shows:
 // all errors; the warnings unless a later scope defines the server (a
 // .mcp.json server only once approved) or, outside the policy scopes,
-// managed-mcp.json has exclusive control.
+// managed-mcp.json has exclusive control or strictPluginOnlyCustomization
+// locks MCP.
 func scopeDiagnostics(v *view) map[string][]mcp.Diagnostic {
 	defines := func(scope, name string) bool {
 		for _, d := range v.defs[scope] {
@@ -114,7 +115,7 @@ func scopeDiagnostics(v *view) map[string][]mcp.Diagnostic {
 				continue
 			}
 			if !d.Fatal {
-				if !policyScope(scope) && v.enterprise {
+				if !policyScope(scope) && (v.enterprise || v.locked) {
 					continue
 				}
 				hidden := false

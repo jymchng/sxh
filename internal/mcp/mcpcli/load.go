@@ -20,6 +20,9 @@ type view struct {
 	// rejectedStatus is the status text of a rejected server.
 	rejectedStatus string
 	off            map[string]bool
+	// locked says that strictPluginOnlyCustomization locks MCP: the
+	// user, project and local scopes are left out.
+	locked bool
 	// enterprise says that managed-mcp.json has exclusive control.
 	enterprise bool
 	// diagnostics are the problems of the files read.
@@ -72,7 +75,11 @@ func (e *Env) load() *view {
 	v.diagnostics = append(v.diagnostics, d...)
 	v.diagnostics = append(v.diagnostics, v.settings.Diagnostics...)
 	v.enterprise = in.EnterprisePresent
+	v.locked = v.settings.Locked
 	v.defs = map[string][]mcp.Definition{mcp.ScopeUser: in.User, mcp.ScopeLocal: in.Local, mcp.ScopeProject: in.Project, mcp.ScopeEnterprise: in.Enterprise, mcp.ScopeManaged: v.settings.Managed}
+	if v.locked {
+		in.User, in.Local, in.Project = nil, nil, nil
+	}
 	if e.Plugins != nil {
 		in.Plugin = e.Plugins(st.Project, v.trusted)
 	}

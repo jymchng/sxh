@@ -51,7 +51,12 @@ jobs:
       - name: TUI golden files are up to date
         run: |
           if [ ! -d internal/tui ]; then echo "::notice::internal/tui not present yet"; exit 0; fi
-          go test -count=1 ./internal/tui/... -run Golden -update
+          # Only the packages with golden files define -update; any other
+          # test binary refuses the unknown flag and fails.
+          pkgs=$(grep -rlE 'flag\.Bool\("update"' --include='*_test.go' internal/tui | xargs -n1 dirname | sort -u | sed 's|^|./|')
+          if [ -z "$pkgs" ]; then echo "::error::no package under internal/tui defines -update"; exit 1; fi
+          echo "golden packages:" $pkgs
+          go test -count=1 $pkgs -run Golden -update
           git diff --exit-code -- 'internal/tui/**/testdata/**' || {
             echo "::error::golden files changed; run the golden tests with -update and commit"; exit 1; }
 

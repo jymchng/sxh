@@ -138,22 +138,25 @@ func RunPTY(ctx context.Context, name string, args []string, opts PTYOptions) (P
 
 	var out limitedBuffer
 	out.limit = opts.MaxOutputBytes
+	// Reads happen under the reader's lock, so what is in the terminal's
+	// buffer when the command ended is drained before the terminal is
+	// closed, however late the reading goroutine runs.
+	var rd OutputReader
+	if err := rd.Source(f, func(p []byte) {
+		_, _ = out.Write(p)
+		if opts.OnOutput != nil {
+			opts.OnOutput(p)
+		}
+	}); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return PTYResult{}, fmt.Errorf("execution: read the terminal: %w", err)
+	}
+	rd.Start()
 	read := make(chan struct{})
 	go func() {
-		defer close(read)
-		buf := make([]byte, 32<<10)
-		for {
-			n, err := f.Read(buf)
-			if n > 0 {
-				_, _ = out.Write(buf[:n])
-				if opts.OnOutput != nil {
-					opts.OnOutput(buf[:n])
-				}
-			}
-			if err != nil {
-				return // EIO: every process left the terminal
-			}
-		}
+		rd.Wait() // EIO: every process left the terminal
+		close(read)
 	}()
 
 	waited := make(chan error, 1)
@@ -183,6 +186,7 @@ func RunPTY(ctx context.Context, name string, args []string, opts PTYOptions) (P
 	select {
 	case <-read:
 	case <-time.After(300 * time.Millisecond):
+		rd.Drain() // what is buffered is the command's output
 	}
 	term.close()
 	<-read

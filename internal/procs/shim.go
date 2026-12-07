@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -115,7 +114,15 @@ func removeShimFiles(logPath string) {
 	_ = os.Remove(shimMarkerPath(logPath))
 }
 
-// Frames on the shim's stdout: kind (1 byte: 'o' stdout, 'e' stderr),
+// shimStopByte on the control pipe asks the shim to cut the output (the
+// command is about to be stopped); frameStopped answers it.
+const (
+	shimStopByte = 'S'
+	frameStopped = 'z'
+)
+
+// Frames on the shim's stdout: kind (1 byte: 'o' stdout, 'e' stderr,
+// 'z' the output was cut at a stop),
 // logical log offset (8 bytes), length (4 bytes), data.
 const frameHeader = 13
 
@@ -143,8 +150,11 @@ func readFrame(r io.Reader) (stream string, off int64, b []byte, err error) {
 		return "", 0, nil, err
 	}
 	stream = "stdout"
-	if hdr[0] == 'e' {
+	switch hdr[0] {
+	case 'e':
 		stream = "stderr"
+	case frameStopped:
+		stream = "stopped"
 	}
 	return stream, int64(binary.BigEndian.Uint64(hdr[1:9])), b, nil
 }
@@ -156,15 +166,21 @@ var shimWaitDelay = 2 * time.Second
 // RunShim runs the shim (args are os.Args after ShimArg) and returns
 // its exit status.
 func RunShim(args []string) int {
-	if len(args) < 6 || args[4] != "--" {
-		fmt.Fprintln(os.Stderr, "usage: "+ShimArg+" <log> <status> <cap> <managed> -- <argv...>")
+	// An optional "merge" before "--": stdout and stderr share one pipe.
+	merge := len(args) > 4 && args[4] == shimMergeArg
+	sep := 4
+	if merge {
+		sep = 5
+	}
+	if len(args) < sep+2 || args[sep] != "--" {
+		fmt.Fprintln(os.Stderr, "usage: "+ShimArg+" <log> <status> <cap> <managed> ["+shimMergeArg+"] -- <argv...>")
 		return 2
 	}
 	logPath, statusPath := args[0], args[1]
 	capBytes, _ := strconv.ParseInt(args[2], 10, 64)
 	var managed atomic.Bool
 	managed.Store(args[3] == "1")
-	argv := args[5:]
+	argv := args[sep+1:]
 
 	// The group's signals are for the command: the shim stays to record
 	// how it ended (SIGKILL still ends both). Caught signals are reset to
@@ -182,17 +198,36 @@ func RunShim(args []string) int {
 		_ = writeShimStatus(statusPath, shimStatus{ExitCode: 127, EndedAt: time.Now().UTC(), Error: err.Error()})
 		return 1
 	}
-	outR, outW, err := os.Pipe()
+	// The output is read under one lock (execution.OutputReader): a stop
+	// ('S' from the daemon) cuts it at that instant, keeping what the
+	// command wrote before even if it was still in the pipe.
+	var (
+		out     execution.OutputReader
+		forward = true
+	)
+	sink := func(kind byte) func([]byte) {
+		return func(b []byte) {
+			off, _ := rl.write(b)
+			if forward && writeFrame(os.Stdout, kind, off, b) != nil {
+				forward = false // the daemon went away: the log goes on
+			}
+		}
+	}
+	outW, err := out.Pipe(sink('o'))
 	if err != nil {
 		return 1
 	}
-	errR, errW, err := os.Pipe()
-	if err != nil {
-		return 1
+	errW := outW
+	if !merge {
+		if errW, err = out.Pipe(sink('e')); err != nil {
+			out.Abort()
+			return 1
+		}
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdout, cmd.Stderr = outW, errW
 	if err := cmd.Start(); err != nil {
+		out.Abort()
 		msg := fmt.Sprintf("%s: %v\n", argv[0], err)
 		off, _ := rl.write([]byte(msg))
 		_ = writeFrame(os.Stdout, 'e', off, []byte(msg))
@@ -200,10 +235,11 @@ func RunShim(args []string) int {
 		_ = writeShimStatus(statusPath, shimStatus{ExitCode: 127, OutputBytes: rl.end(), EndedAt: time.Now().UTC(), Error: err.Error()})
 		return 0
 	}
-	_ = outW.Close()
-	_ = errW.Close()
+	out.Start()
 
-	// Control pipe: 'P' promotes; end of file means the daemon is gone,
+	// Control pipe: 'P' promotes; 'S' cuts the output before the daemon
+	// stops the command, answered by a stop frame once every chunk
+	// written before is forwarded; end of file means the daemon is gone,
 	// which ends a run nobody manages (no record, nothing to adopt).
 	go func() {
 		b := make([]byte, 1)
@@ -211,6 +247,10 @@ func RunShim(args []string) int {
 			n, err := os.Stdin.Read(b)
 			if n == 1 && b[0] == 'P' {
 				managed.Store(true)
+			}
+			if n == 1 && b[0] == shimStopByte {
+				out.Stop()
+				_ = writeFrame(os.Stdout, frameStopped, rl.end(), nil)
 			}
 			if err != nil {
 				if !managed.Load() {
@@ -223,43 +263,17 @@ func RunShim(args []string) int {
 		}
 	}()
 
-	var (
-		mu      sync.Mutex
-		forward = true
-		wg      sync.WaitGroup
-	)
-	pump := func(r *os.File, kind byte) {
-		defer wg.Done()
-		buf := make([]byte, 32<<10)
-		for {
-			n, err := r.Read(buf)
-			if n > 0 {
-				mu.Lock()
-				off, _ := rl.write(buf[:n])
-				if forward && writeFrame(os.Stdout, kind, off, buf[:n]) != nil {
-					forward = false // the daemon went away: the log goes on
-				}
-				mu.Unlock()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}
-	wg.Add(2)
-	go pump(outR, 'o')
-	go pump(errR, 'e')
-
 	waitErr := cmd.Wait()
 	done := make(chan struct{})
-	go func() { wg.Wait(); close(done) }()
+	go func() { out.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(shimWaitDelay):
-		_ = outR.Close()
-		_ = errR.Close()
+		out.Drain() // what is in the pipes now is the command's output
+		out.Close()
 		<-done
 	}
+	out.Close()
 	code, sig := exitInfo(cmd, waitErr)
 	rl.close()
 	if err := writeShimStatus(statusPath, shimStatus{ExitCode: code, Signal: sig, OutputBytes: rl.end(), EndedAt: time.Now().UTC()}); err != nil {
@@ -270,15 +284,23 @@ func RunShim(args []string) int {
 }
 
 // shimArgv is the command line of the shim running argv.
-func (m *Manager) shimArgv(logPath string, managed bool, argv []string) []string {
+func (m *Manager) shimArgv(logPath string, managed, merge bool, argv []string) []string {
 	flag := "0"
 	if managed {
 		flag = "1"
 	}
 	out := []string{m.cfg.ShimBinary, ShimArg, logPath, shimStatusPath(logPath),
-		strconv.FormatInt(m.cfg.LogCapBytes, 10), flag, "--"}
+		strconv.FormatInt(m.cfg.LogCapBytes, 10), flag}
+	if merge {
+		out = append(out, shimMergeArg)
+	}
+	out = append(out, "--")
 	return append(out, argv...)
 }
+
+// shimMergeArg asks the shim for one pipe for stdout and stderr
+// (StartSpec.MergeOutput).
+const shimMergeArg = "merge"
 
 // shimAlive reports whether the shim of an adopted process still runs:
 // the recorded pid exists, is not a zombie and has the recorded start
