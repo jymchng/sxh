@@ -35,7 +35,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		prompt = string(b)
 	}
 	prompt = strings.TrimSpace(prompt)
-	if prompt == "" && !streamIn {
+	if msg := resumeOptionsError(o); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
+	}
+	noPromptOK := o.rewindFiles != "" || o.initOnly || (o.replyOnResume && (o.resume.set || o.cont))
+	if prompt == "" && !streamIn && !noPromptOK {
 		fmt.Fprintln(os.Stderr, "Error: Input must be provided either through stdin or as a prompt argument when using --print")
 		return exitError
 	}
@@ -69,6 +74,14 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
+	}
+	if code, done := applyResumeAt(ctx, link, sid, o, os.Stdout, os.Stderr); done || code != 0 {
+		return code
+	}
+	if prompt == "" && !streamIn && o.replyOnResume {
+		if prompt = replyPrompt(ctx, link, sid); prompt == "" {
+			return exitOK // nothing waits for a reply
+		}
 	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts == "none",

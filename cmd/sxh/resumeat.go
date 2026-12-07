@@ -1,0 +1,153 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// Claude Code's resume options, on session.rewind (a message id is a
+// conversation item id, or a turn id; sxh rewinds whole turns):
+//   --resume-session-at <id>  keep the conversation up to and including
+//                             the turn of that message, hide what follows
+//   --resume-drops-turn <id>  hide the turn of that message and what follows
+//   --rewind-files <id>       restore the files to their state before the
+//                             turn of that user message, then exit
+//   --reply-on-resume         a resumed session whose last message is the
+//                             user's, unanswered, gets its reply now
+
+// turnOfMessage resolves a message id (item or turn id) to its turn.
+func turnOfMessage(ctx context.Context, link daemonlink.Link, sid, id string) (string, error) {
+	if strings.HasPrefix(id, "trn_") {
+		return id, nil
+	}
+	var it struct {
+		TurnID    string `json:"turn_id"`
+		SessionID string `json:"session_id"`
+	}
+	if err := link.Call(ctx, "conversation.get", map[string]any{"item_id": id}, &it); err != nil {
+		return "", fmt.Errorf("message %s: %v", id, err)
+	}
+	if it.SessionID != sid || it.TurnID == "" {
+		return "", fmt.Errorf("message %s is not in this session", id)
+	}
+	return it.TurnID, nil
+}
+
+// rewindTo calls session.rewind for the turn of a message.
+func rewindTo(ctx context.Context, link daemonlink.Link, sid, msg, mode, position string) (map[string]any, error) {
+	turn, err := turnOfMessage(ctx, link, sid, msg)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+		return nil, err
+	}
+	var res map[string]any
+	err = link.Call(ctx, "session.rewind", map[string]any{"session_id": sid, "to_turn_id": turn, "mode": mode, "position": position}, &res)
+	return res, err
+}
+
+// applyResumeAt applies --resume-session-at, --resume-drops-turn and
+// --rewind-files. done reports that the run ends here (--rewind-files).
+func applyResumeAt(ctx context.Context, link daemonlink.Link, sid string, o *options, out, errw io.Writer) (code int, done bool) {
+	if o.rewindFiles != "" {
+		res, err := rewindTo(ctx, link, sid, o.rewindFiles, "code", "before")
+		if err != nil {
+			fmt.Fprintln(errw, "Error: --rewind-files:", err)
+			return exitError, true
+		}
+		files, _ := res["files"].([]any)
+		restored := 0
+		for _, f := range files {
+			fm, _ := f.(map[string]any)
+			switch fm["action"] {
+			case "restored", "deleted":
+				restored++
+			case "conflict", "failed":
+				fmt.Fprintf(errw, "%s: %v %v\n", term.Sanitize(fmt.Sprint(fm["path"]), term.Inline), fm["action"], fm["reason"])
+			}
+		}
+		fmt.Fprintf(out, "Files rewound to the state before message %s (%d changed).\n", term.Sanitize(o.rewindFiles, term.Inline), restored)
+		return exitOK, true
+	}
+	if o.resumeAt != "" {
+		if _, err := rewindTo(ctx, link, sid, o.resumeAt, "conversation", "after"); err != nil && !nothingToRewind(err) {
+			fmt.Fprintln(errw, "Error: --resume-session-at:", err)
+			return exitError, true
+		}
+	}
+	if o.resumeDrops != "" {
+		if _, err := rewindTo(ctx, link, sid, o.resumeDrops, "conversation", "before"); err != nil {
+			fmt.Fprintln(errw, "Error: --resume-drops-turn:", err)
+			return exitError, true
+		}
+	}
+	return 0, false
+}
+
+// nothingToRewind: the message is in the last turn, so nothing follows.
+func nothingToRewind(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "nothing to rewind")
+}
+
+// replyPrompt is --reply-on-resume: when the session's last user
+// message has no answer, its turn is rewound (the message is taken back)
+// and its text returned, to be submitted again; "" otherwise.
+func replyPrompt(ctx context.Context, link daemonlink.Link, sid string) string {
+	var out struct {
+		Items []struct {
+			Type    string          `json:"type"`
+			TurnID  string          `json:"turn_id"`
+			Content json.RawMessage `json:"content"`
+		} `json:"items"`
+	}
+	if err := link.Call(ctx, "conversation.list", map[string]any{"session_id": sid, "after_seq": 0}, &out); err != nil {
+		return ""
+	}
+	for i := len(out.Items) - 1; i >= 0; i-- {
+		switch out.Items[i].Type {
+		case "user_message":
+			var c struct {
+				Text string `json:"text"`
+			}
+			_ = json.Unmarshal(out.Items[i].Content, &c)
+			text := strings.TrimSpace(c.Text)
+			if text == "" {
+				return ""
+			}
+			if _, err := rewindTo(ctx, link, sid, out.Items[i].TurnID, "conversation", "before"); err != nil {
+				return ""
+			}
+			return text
+		case "assistant_message", "tool_call", "tool_result":
+			return ""
+		}
+	}
+	return ""
+}
+
+// resumeOptionsError checks that the resume options come with --resume
+// or --continue.
+func resumeOptionsError(o *options) string {
+	if o.resume.set || o.cont {
+		return ""
+	}
+	for _, f := range []struct {
+		set  bool
+		name string
+	}{
+		{o.rewindFiles != "", "--rewind-files"}, {o.resumeAt != "", "--resume-session-at"},
+		{o.resumeDrops != "", "--resume-drops-turn"},
+	} {
+		if f.set {
+			return "Error: " + f.name + " requires --resume"
+		}
+	}
+	return ""
+}

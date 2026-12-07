@@ -431,6 +431,18 @@ func launch(o *options) int {
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}
+	if msg := resumeOptionsError(o); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
+	}
+	if code, done := applyResumeAt(ctx, link, sid, o, os.Stdout, os.Stderr); done || code != 0 {
+		return code
+	}
+	if len(o.args) == 0 && o.replyOnResume && (o.resume.set || o.cont) {
+		if p := replyPrompt(ctx, link, sid); p != "" {
+			o.args = []string{p}
+		}
+	}
 	if o.tmux {
 		return tmuxLaunch(ctx, link, sid, os.Stderr)
 	}
