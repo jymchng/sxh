@@ -112,6 +112,7 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 		System: s.systemWithLanguage(sess, sess.Config[ConfigSystemPrompt]), SystemReplace: sess.Config[ConfigSystemPromptReplace] == "true",
 		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 		Betas: splitList(sess.Config[ConfigBetas]), ThinkingDisplay: sess.Config[ConfigThinkingDisplay],
+		ExcludeDynamic: sess.Config[ConfigExcludeDynamic] == "true",
 	}, nil
 }
 

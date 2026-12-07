@@ -42,6 +42,11 @@ const (
 	// system prompt of every subagent below the session, at any depth.
 	// Feature "subagent_system_prompt".
 	ConfigSubagentAppendSystemPrompt = "subagent_append_system_prompt"
+	// ConfigExcludeDynamic ("true") moves the per-machine lines of the
+	// system prompt into the first user message (Claude Code's
+	// --exclude-dynamic-system-prompt-sections). Feature
+	// "exclude_dynamic_sections".
+	ConfigExcludeDynamic = "exclude_dynamic_sections"
 )
 
 // PermissionModeDefault is the only permission mode accepted without a
@@ -240,6 +245,13 @@ func (s *Services) registerCoreValidators() {
 			return fmt.Errorf("subagent_append_system_prompt exceeds %d bytes", maxSystemPrompt)
 		}
 		return nil
+	})
+	s.RegisterConfigValidator(ConfigExcludeDynamic, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`exclude_dynamic_sections must be "true" or "false"`)
 	})
 	s.RegisterConfigValidator(ConfigThinkingDisplay, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

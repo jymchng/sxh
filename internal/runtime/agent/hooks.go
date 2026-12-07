@@ -36,6 +36,12 @@ type ModelSettings struct {
 	// providers.Request.ThinkingDisplay.
 	Betas           []string
 	ThinkingDisplay string
+	// ExcludeDynamic moves the per-machine lines of the base
+	// instructions (the workspace root) from the system prompt into the
+	// first user message, so the system prompt is the same on every
+	// machine (Claude Code's --exclude-dynamic-system-prompt-sections).
+	// It has no effect with SystemReplace.
+	ExcludeDynamic bool
 }
 
 // Resolver returns the settings for the next model call. The loop calls it

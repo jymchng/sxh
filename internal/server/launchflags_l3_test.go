@@ -158,3 +158,33 @@ func TestPlanModeFlags(t *testing.T) {
 		t.Fatalf("leaving required plan mode: %v", err)
 	}
 }
+
+// CONF-140: --exclude-dynamic-system-prompt-sections moves the
+// workspace root out of the system prompt into the first user message.
+func TestExcludeDynamicSections(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	sid := newSession(t, c, ws, "controller")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	last := reqs[len(reqs)-1]
+	if strings.Contains(last.System, "Workspace root:") {
+		t.Fatalf("system prompt keeps the workspace root:\n%s", last.System)
+	}
+	if first := last.Messages[0].Text(); !strings.Contains(first, "Workspace root: ") || !strings.Contains(first, "hello") {
+		t.Fatalf("first user message: %q", first)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "maybe"}, nil); err == nil {
+		t.Fatal("a bad value was accepted")
+	}
+}

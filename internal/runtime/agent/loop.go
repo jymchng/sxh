@@ -284,6 +284,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			req.Messages = append([]providers.Message(nil), messages...)
 			cs.ReloadHistory = false
 		}
+		req.Messages = withDynamic(req.Messages, asm.dynamic)
 
 		_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageModel), map[string]any{
 			"iteration": iteration,
@@ -574,6 +575,9 @@ type assembly struct {
 	allowed map[string]tools.Definition
 	system  string
 	parts   []SystemPart
+	// dynamic is the text moved out of the system prompt into the first
+	// user message (ModelSettings.ExcludeDynamic).
+	dynamic string
 }
 
 func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettings) (*assembly, error) {
@@ -596,7 +600,13 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	if settings.SystemAppend != "" {
 		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: settings.SystemAppend})
 	}
-	asm.system, asm.parts = systemPrompt(settings.System, settings.SystemReplace && settings.System != "", info.WorkspacePath, names, sections)
+	replace := settings.SystemReplace && settings.System != ""
+	ws := info.WorkspacePath
+	if settings.ExcludeDynamic && !replace {
+		asm.dynamic = "<system-reminder>\nWorkspace root: " + ws + "\n</system-reminder>"
+		ws = ""
+	}
+	asm.system, asm.parts = systemPrompt(settings.System, replace, ws, names, sections)
 	return asm, nil
 }
 
@@ -643,8 +653,27 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	return &Preview{
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
-		Messages: HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), Items: history,
+		Messages: withDynamic(HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), asm.dynamic), Items: history,
 	}, nil
+}
+
+// withDynamic puts the text moved out of the system prompt
+// (ModelSettings.ExcludeDynamic) at the start of the first user message.
+// The message list is copied, never changed in place.
+func withDynamic(msgs []providers.Message, dynamic string) []providers.Message {
+	if dynamic == "" {
+		return msgs
+	}
+	for i, m := range msgs {
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		out := append([]providers.Message(nil), msgs...)
+		m.Blocks = append([]providers.ContentBlock{providers.TextBlock{Text: dynamic}}, m.Blocks...)
+		out[i] = m
+		return out
+	}
+	return msgs
 }
 
 // abandonCalls records error results for persisted tool calls that will
@@ -864,7 +893,10 @@ func systemPrompt(user string, replace bool, workspacePath string, toolNames []s
 			b.WriteString(user)
 			b.WriteString("\n\n")
 		}
-		fmt.Fprintf(&b, "%s\nWorkspace root: %s\n", CodingIdentity, workspacePath)
+		b.WriteString(CodingIdentity + "\n")
+		if workspacePath != "" {
+			fmt.Fprintf(&b, "Workspace root: %s\n", workspacePath)
+		}
 		if len(toolNames) > 0 {
 			fmt.Fprintf(&b, "Available tools: %s\n", strings.Join(toolNames, ", "))
 		}

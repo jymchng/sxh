@@ -139,7 +139,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--disallowedTools, --disallowed-tools <tools...>", `Comma or space-separated list of tool names to deny (e.g. "Bash(git *) Edit")`),
 		opt("--effort <level>", "Effort level for the current session (low, medium, high, xhigh, max)"),
 		opt("--environment <environment_id>", "Not available in sxh (there are no cloud sessions)"),
-		opt("--exclude-dynamic-system-prompt-sections", "Move per-machine sections (cwd, env info, memory paths, git status) from the system prompt into the first user message. Improves cross-user prompt-cache reuse. Only applies with the default system prompt (ignored with --system-prompt). (default: false)"),
+		opt("--exclude-dynamic-system-prompt-sections", "Move the per-machine line of the system prompt (the workspace root) into the first user message. Improves prompt-cache reuse across machines and folders. Only applies with the default system prompt (ignored with --system-prompt). (default: false)"),
 		opt("--fallback-model <model>", "Models to fall back to when the main model is busy or unavailable (comma-separated, in order). The main model is tried again at the start of each turn."),
 		opt("--file <specs...>", "Not available in sxh (there is no Files API; name files in the prompt or with --add-dir)"),
 		opt("--fork-session", "When resuming, create a new session ID instead of reusing the original (use with --resume or --continue)"),
