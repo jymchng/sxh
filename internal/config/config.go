@@ -96,6 +96,21 @@ type Config struct {
 	// Worktree configures the worktrees enter_worktree and isolated
 	// subagents create (config/worktree.go).
 	Worktree Worktree `json:"worktree"`
+
+	// SystemSettings holds the per-session keys (permissions, env, ...)
+	// of the daemon's own flag settings (sxh-daemon --settings): the
+	// lowest layer of every session's settings (internal/settings,
+	// ScopeSystem). Not part of the file format.
+	SystemSettings json.RawMessage `json:"-"`
+	// Sources lists the settings documents the configuration was built
+	// from, lowest precedence first (LoadRuntime).
+	Sources []SourceInfo `json:"-"`
+}
+
+// SourceInfo names one settings document of a loaded configuration.
+type SourceInfo struct {
+	Label string
+	Path  string
 }
 
 // Database configures the SQLite control-plane store.
@@ -233,13 +248,19 @@ func Default() Config {
 	}
 }
 
-// Load builds the final configuration: defaults, then the JSON file at
-// path (if non-empty), then environment variables, then the override hook.
+// Load builds a configuration for programmatic use and tests: defaults
+// (with the deterministic fake provider), then the settings file at path
+// (if non-empty), then environment variables, then the override hook.
+// The sxh binaries use LoadRuntime.
 func Load(path string, overrides func(*Config)) (*Config, error) {
 	cfg := Default()
 	cfg.Socket.Path = "" // stays empty unless configured: see SocketDefault
 	if path != "" {
-		if err := decodeFile(path, &cfg); err != nil {
+		src, err := readSource(SourceFlag, path, true)
+		if err != nil {
+			return nil, err
+		}
+		if err := applySources(&cfg, []Source{*src}); err != nil {
 			return nil, err
 		}
 	}

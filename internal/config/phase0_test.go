@@ -43,7 +43,7 @@ func TestDataDirKeepsExplicitPaths(t *testing.T) {
 func TestDataDirFromFileDerivesPaths(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "c.json")
-	if err := os.WriteFile(path, []byte(`{"data_dir":"`+dir+`"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"daemon":{"dataDir":"`+dir+`"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := Load(path, nil)
@@ -80,13 +80,13 @@ func TestRegisteredValidatorsRun(t *testing.T) {
 func TestAreaSubStructsAcceptEmptyObjects(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "c.json")
-	if err := os.WriteFile(path, []byte(`{"hooks":{},"mcp":{},"agents":{},"workspace":{},"debug":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"hooks":{},"daemon":{"mcp":{},"agents":{},"workspace":{},"debug":{}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(path, nil); err != nil {
 		t.Fatalf("empty area objects must load: %v", err)
 	}
-	if err := os.WriteFile(path, []byte(`{"workspace":{"zz_not_a_field":true}}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"daemon":{"workspace":{"zz_not_a_field":true}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(path, nil); err == nil {

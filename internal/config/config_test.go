@@ -76,7 +76,7 @@ func TestValidateRejectsBadValues(t *testing.T) {
 func TestLoadFromJSON(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sxh.json")
-	body := `{
+	body := `{"daemon": {
 	  "data_dir": "` + dir + `",
 	  "database": {"path": "` + filepath.Join(dir, "db.sqlite") + `", "busy_timeout": "2s", "max_conns": 3},
 	  "socket": {"path": "` + filepath.Join(dir, "s.sock") + `"},
@@ -85,9 +85,11 @@ func TestLoadFromJSON(t *testing.T) {
 	            "supervision": {"max_restarts": 1, "restart_window": "10s", "backoff_initial": "5ms", "backoff_max": "1s"}},
 	  "workers": {"embedded": 2, "lease_ttl": "10s", "heartbeat_interval": "2s",
 	              "approval_wait_timeout": "30s", "max_turn_iterations": 5},
-	  "providers": {"default": "fake", "registry": {"fake": {"type": "fake", "model": "m", "timeout": "5s"}}},
 	  "log": {"level": "debug", "format": "text"},
 	  "shutdown_timeout": "5s"
+	  },
+	  "model": "fake/m",
+	  "providers": {"fake": {"type": "fake", "timeout": "5s"}}
 	}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -113,11 +115,21 @@ func TestLoadFromJSON(t *testing.T) {
 func TestLoadRejectsUnknownFields(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bad.json")
-	if err := os.WriteFile(path, []byte(`{"totally_unknown": 1}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(path, nil); err == nil {
-		t.Fatal("expected error for unknown field")
+	// A config.json section (the format up to 0.1.27) and the "daemon"
+	// section of a settings file are both checked key by key.
+	for _, body := range []string{
+		`{"http": {"totally_unknown": 1}}`,
+		`{"data_dir": "/x", "totally_unknown": 1}`,
+		`{"daemon": {"totally_unknown": 1}}`,
+		`{"daemon": {"http": {"lisen": "127.0.0.1:1"}}}`,
+		`{"providers": {"p": {"type": "fake", "nope": true}}}`,
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path, nil); err == nil {
+			t.Fatalf("%s: expected error for unknown field", body)
+		}
 	}
 	if _, err := Load(filepath.Join(dir, "missing.json"), nil); err == nil {
 		t.Fatal("expected error for missing file")

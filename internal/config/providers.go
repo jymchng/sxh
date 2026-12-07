@@ -1,6 +1,10 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"path"
+	"strings"
+)
 
 // Providers configures model providers; secrets come from environment
 // variables referenced by name (APIKeyEnv), never from config files.
@@ -38,6 +42,21 @@ type ProviderConfig struct {
 	DiscoverModels bool `json:"discover_models,omitempty"`
 	// DiscoveryTimeout bounds one discovery request (default 3s).
 	DiscoveryTimeout Duration `json:"discovery_timeout,omitempty"`
+	// DiscoveryTTL is how long a discovered listing is served before it
+	// is fetched again in the background (default 10m). The listing is
+	// also kept on disk, so a restarted daemon lists models at once.
+	DiscoveryTTL Duration `json:"discovery_ttl,omitempty"`
+	// AllowedModels is the provider's allow list: when set, only the
+	// models it names (ids, or patterns with * and ?) are offered and
+	// accepted, whether they come from Models or from discovery.
+	AllowedModels []string `json:"allowed_models,omitempty"`
+	// APIKeyHelper is a shell command that prints the provider's API key
+	// (Claude Code's apiKeyHelper, per provider). It runs when the key
+	// is first needed, again after APIKeyHelperTTL (default 5m) and
+	// after a request the endpoint refused as unauthorised. It replaces
+	// api_key_env.
+	APIKeyHelper    string   `json:"api_key_helper,omitempty"`
+	APIKeyHelperTTL Duration `json:"api_key_helper_ttl,omitempty"`
 	// EffortMap rewrites effort levels before they reach the adapter,
 	// e.g. {"xhigh": "high"} for an endpoint that rejects xhigh. A level
 	// mapped to "" sends no effort.
@@ -78,11 +97,25 @@ func validateProviders(c *Config) error {
 		default:
 			return fmt.Errorf("config: provider %q has unsupported type %q", name, p.Type)
 		}
-		if p.Model == "" {
-			return fmt.Errorf("config: provider %q requires a model", name)
+		if p.Model == "" && !p.DiscoverModels {
+			return fmt.Errorf("config: provider %q requires a model (model, models or discoverModels)", name)
 		}
-		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" && !p.hasAuthHeader() {
-			return fmt.Errorf("config: provider %q of type %s requires api_key_env or an authorization header (header_env, custom_headers_env)", name, p.Type)
+		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" && p.APIKeyHelper == "" && !p.hasAuthHeader() {
+			return fmt.Errorf("config: provider %q of type %s requires apiKeyEnv, apiKeyHelper or an authorization header (headerEnv, customHeadersEnv)", name, p.Type)
+		}
+		if p.APIKeyHelper != "" && p.Type == "fake" {
+			return fmt.Errorf("config: provider %q: apiKeyHelper needs an openai or anthropic provider", name)
+		}
+		for _, pat := range p.AllowedModels {
+			if strings.TrimSpace(pat) == "" {
+				return fmt.Errorf("config: provider %q: allowedModels has an empty entry", name)
+			}
+			if _, err := path.Match(pat, ""); err != nil {
+				return fmt.Errorf("config: provider %q: allowedModels: invalid pattern %q", name, pat)
+			}
+		}
+		if p.Model != "" && len(p.AllowedModels) > 0 && !p.Lists(p.Model) && !p.ModelAllowed(p.Model) {
+			return fmt.Errorf("config: provider %q: its model %q is not in allowedModels", name, p.Model)
 		}
 		if err := validateHeaders(name, p); err != nil {
 			return err
@@ -94,7 +127,7 @@ func validateProviders(c *Config) error {
 			return fmt.Errorf("config: %w", err)
 		}
 		if p.DiscoverModels && p.Type == "fake" {
-			return fmt.Errorf("config: provider %q: discover_models needs an openai or anthropic provider", name)
+			return fmt.Errorf("config: provider %q: discoverModels needs an openai or anthropic provider", name)
 		}
 		for k := range p.EffortMap {
 			if k == "" {

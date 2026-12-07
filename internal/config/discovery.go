@@ -1,12 +1,10 @@
 package config
 
 import (
-	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/envx"
@@ -37,41 +35,29 @@ func UnconfiguredMessage() string {
 		EnvAnthropicKey, EnvOpenAIKey, DefaultPath())
 }
 
-// DefaultPath is the configuration file read when none is named:
-// ~/.sxh/config.json ($SXH_CONFIG_DIR/config.json when that is set).
+// DefaultPath is the file the daemon's configuration is written in: the
+// user settings file, ~/.sxh/settings.json ($SXH_CONFIG_DIR/settings.json).
 func DefaultPath() string {
-	return filepath.Join(sxhhome.Dir(), sxhhome.ConfigFile)
+	return filepath.Join(sxhhome.Dir(), SettingsFile)
 }
 
-// ResolvePath is the configuration discovery order shared by sxh and
-// sxh-daemon: the explicit path (a -config flag), else $SXH_CONFIG, else
-// DefaultPath() when that file exists. It returns "" when there is no
-// configuration file. A named file (flag or SXH_CONFIG) is returned even
-// when it does not exist, so that loading it reports the error.
-func ResolvePath(explicit string) string {
-	if explicit != "" {
-		return explicit
-	}
-	if p := os.Getenv("SXH_CONFIG"); p != "" {
-		return p
-	}
-	if p := DefaultPath(); fileExists(p) {
-		return p
-	}
-	return ""
-}
+// ResolvePath is the flag-level settings shared by sxh and sxh-daemon:
+// the explicit value (a --settings argument: a file, or a JSON object),
+// else $SXH_DAEMON_SETTINGS. It returns "" when there is none; the user
+// and managed settings files are read in any case. A named file is
+// returned even when it does not exist, so that loading it reports the
+// error.
+func ResolvePath(explicit string) string { return FlagSettings(explicit) }
 
-func fileExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir()
-}
-
-// LoadRuntime builds the configuration the sxh binaries run with. It
-// differs from Load in three ways:
+// LoadRuntime builds the configuration the sxh binaries run with, from
+// the settings files (settingsfile.go): the user file, the flag
+// settings (path: a file or a JSON object; else $SXH_DAEMON_SETTINGS)
+// and the managed policy, merged with Claude Code's rules, plus the
+// user's MCP servers of the global state file. It differs from Load in
+// two more ways:
 //
-//   - path goes through ResolvePath (flag, SXH_CONFIG, the default file);
 //   - the deterministic fake provider is not built in: it exists only
-//     when the file or SXH_PROVIDER_* names it;
+//     when a settings file or SXH_PROVIDER_* names it;
 //   - when no provider is configured, one is detected from the
 //     environment (ANTHROPIC_API_KEY or SXH_ANTHROPIC_API_KEY, then
 //     OPENAI_API_KEY; keys are
@@ -79,16 +65,22 @@ func fileExists(p string) bool {
 //     the default provider is the "unconfigured" placeholder: the daemon
 //     starts, and clients are told how to configure a provider.
 //
-// Load keeps the fake default for programmatic use and tests.
+// Precedence: defaults < user settings < flag settings < managed
+// settings < SXH_* environment < the overrides callback (command-line
+// flags).
 func LoadRuntime(path string, overrides func(*Config)) (*Config, error) {
 	cfg := Default()
 	cfg.Socket.Path = "" // stays empty unless configured: see SocketDefault
 	cfg.Providers = Providers{Registry: map[string]ProviderConfig{}}
-	path = ResolvePath(path)
-	if path != "" {
-		if err := decodeFile(path, &cfg); err != nil {
-			return nil, err
-		}
+	if err := applyGlobalFile(&cfg); err != nil {
+		return nil, err
+	}
+	sources, err := RuntimeSources(ResolvePath(path))
+	if err != nil {
+		return nil, err
+	}
+	if err := applySources(&cfg, sources); err != nil {
+		return nil, err
 	}
 	if cfg.Providers.Registry == nil {
 		cfg.Providers.Registry = map[string]ProviderConfig{}
@@ -162,17 +154,4 @@ func resolveProviders(c *Config) {
 func (c *Config) Unconfigured() bool {
 	pc, ok := c.Providers.Registry[c.Providers.Default]
 	return ok && pc.Type == ProviderTypeUnconfigured
-}
-
-func decodeFile(path string, cfg *Config) error {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("config: read %s: %w", path, err)
-	}
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(cfg); err != nil {
-		return fmt.Errorf("config: parse %s: %w", path, err)
-	}
-	return nil
 }

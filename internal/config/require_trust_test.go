@@ -30,22 +30,22 @@ func TestRequireTrustDefaultsToTrue(t *testing.T) {
 		t.Fatalf("no file: %v %+v", err, cfg)
 	}
 	for body, want := range map[string]bool{
-		`{}`:               true,
-		`{"workspace":{}}`: true,
-		`{"permissions":{"default_effect":"ask"}}`: true,
-		`{"workspace":{"require_trust":true}}`:     true,
-		`{"workspace":{"require_trust":false}}`:    false,
+		`{}`:                          true,
+		`{"daemon":{"workspace":{}}}`: true,
+		`{"daemon":{"permissions":{"defaultEffect":"ask"}}}`: true,
+		`{"daemon":{"workspace":{"requireTrust":true}}}`:     true,
+		`{"daemon":{"workspace":{"requireTrust":false}}}`:    false,
 	} {
 		if got := load(body); got != want {
 			t.Errorf("%s: require_trust = %v, want %v", body, got, want)
 		}
 	}
 	t.Setenv("SXH_REQUIRE_TRUST", "false")
-	if load(`{}`) || load(`{"workspace":{"require_trust":true}}`) {
+	if load(`{}`) || load(`{"daemon":{"workspace":{"requireTrust":true}}}`) {
 		t.Error("SXH_REQUIRE_TRUST=false did not switch the gate off")
 	}
 	t.Setenv("SXH_REQUIRE_TRUST", "1")
-	if !load(`{"workspace":{"require_trust":false}}`) {
+	if !load(`{"daemon":{"workspace":{"requireTrust":false}}}`) {
 		t.Error("SXH_REQUIRE_TRUST=1 did not switch the gate on")
 	}
 }

@@ -42,8 +42,8 @@ func TestShellToolsDefaultsAndValidation(t *testing.T) {
 
 func TestShellToolsFromFileAndEnv(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sxh.json")
-	raw := `{"tools": {"shell_timeout": "90s", "shell_max_timeout": "5m", "shell": "/bin/sh", "shell_snapshot": false,
-		"shell_snapshot_timeout": "3s", "shell_snapshot_ttl": "1h", "shell_output_limit": 5000, "shell_env_allow": ["MY_VAR"]}}`
+	raw := `{"daemon": {"tools": {"shellTimeout": "90s", "shellMaxTimeout": "5m", "shell": "/bin/sh", "shellSnapshot": false,
+		"shellSnapshotTimeout": "3s", "shellSnapshotTtl": "1h", "shellOutputLimit": 5000, "shellEnvAllow": ["MY_VAR"]}}}`
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
