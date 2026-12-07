@@ -35,6 +35,24 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
 MODEL=${MODEL:-gpt-6-luna}
 W=$(mktemp -d /tmp/gp.XXXXXX)
+# Nothing this script starts may touch the real home: sxh keeps its files
+# in $HOME/.sxh ($SXH_CONFIG_DIR) and ~/.sxh.json (prompt history, drafts,
+# start-up counters), whatever data_dir the configuration names. The
+# binaries get a home of their own under the work directory; Go keeps its
+# own caches and settings for the build below.
+REAL_HOME=$HOME
+if command -v go >/dev/null 2>&1; then
+	GOCACHE=$(go env GOCACHE) GOMODCACHE=$(go env GOMODCACHE) GOPATH=$(go env GOPATH) GOENV=$(go env GOENV)
+	export GOCACHE GOMODCACHE GOPATH GOENV
+fi
+export HOME="$W/home" SXH_CONFIG_DIR="$W/home/.sxh"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+mkdir -p "$HOME"
+# A launch in bypassPermissions mode is refused for root outside a sandbox
+# and confirmed once (PERM-30): this run says it is a sandbox and has its
+# own client configuration with the warning accepted.
+mkdir -p "$SXH_CONFIG_DIR"
+echo '{"skipDangerousModePermissionPrompt": true}' > "$SXH_CONFIG_DIR/tui.json"
 SOCK=$W/t.sock
 CSOCK=$W/c.sock
 fail=0
@@ -98,8 +116,8 @@ QUEUED='keep each file empty'
 
 say "sxh: /goal, then a queued message during the goal's turn"
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
-wait_for "$SOCK" 'auto on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+wait_for "$SOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
 typeline "$SOCK" "/goal $GOAL"
 wait_for "$SOCK" 'Goal set: files a.txt' 30 && ok "Goal set shown" || bad "no Goal set line"
 wait_for "$SOCK" 'esc to interrupt' 30 || true
@@ -140,8 +158,8 @@ if [ "${DEFER:-1}" = 1 ]; then
 	DSOCK=$W/d.sock
 	mkdir -p "$W/ws2"
 	tmux -S "$DSOCK" new-session -d -x 120 -y 50 \
-		"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws2 --dangerously-skip-permissions"
-	wait_for "$DSOCK" 'auto on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
+		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws2 --dangerously-skip-permissions"
+	wait_for "$DSOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
 	typeline "$DSOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
 	wait_for "$DSOCK" 'esc to interrupt' 20 || true
 	for ((i = 0; i < 120; i++)); do
@@ -166,7 +184,8 @@ if [ "${CC:-0}" = 1 ]; then
 	say "Claude Code: the same steps"
 	mkdir -p "$W/cc"
 	CGOAL='files a.txt b.txt c.txt exist in this directory, each written with the Write tool, listing the directory before each'
-	tmux -S "$CSOCK" new-session -d -x 120 -y 50 -c "$W/cc" "claude --permission-mode acceptEdits"
+	# Claude Code runs as the user: with the real home, where its sign-in is.
+	tmux -S "$CSOCK" new-session -d -x 120 -y 50 -c "$W/cc" "env HOME='$REAL_HOME' claude --permission-mode acceptEdits"
 	wait_for "$CSOCK" 'accept edits on' 40 || { screen "$CSOCK"; echo "claude did not start" >&2; exit 1; }
 	typeline "$CSOCK" "/goal $CGOAL"
 	wait_for "$CSOCK" 'Goal set:' 30 || true

@@ -76,14 +76,12 @@ func TestModeCycleWaitsForDaemon(t *testing.T) {
 	if !strings.Contains(f.screen(), "⏸ plan mode on (shift+tab to cycle)") {
 		t.Fatalf("plan footer:\n%s", f.screen())
 	}
+	// Without a launch flag bypass is not in the cycle and this daemon
+	// has no auto mode: default follows plan (Claude Code with auto mode
+	// disabled: manual → accept edits → plan → manual).
 	f.key("shift+tab")
-	if got := configured(f); strings.Join(got, ",") != "acceptEdits,plan,bypassPermissions" {
-		t.Fatalf("configure = %v (bypass follows plan, D5)", got)
-	}
-	f.configChanged(ModeBypass)
-	f.key("shift+tab")
-	if got := configured(f); strings.Join(got, ",") != "acceptEdits,plan,bypassPermissions,default" {
-		t.Fatalf("configure = %v (default follows bypass)", got)
+	if got := configured(f); strings.Join(got, ",") != "acceptEdits,plan,default" {
+		t.Fatalf("configure = %v (default follows plan)", got)
 	}
 	f.configChanged("default")
 	// Claude Code 2.1.337 shows the default mode too (COMP-38).
@@ -92,12 +90,13 @@ func TestModeCycleWaitsForDaemon(t *testing.T) {
 	}
 }
 
-// PERM-08, D5: bypass is always in the cycle, whatever the launch flags;
-// a refusal (-32004) is shown, not applied, and the cycle moves on to
-// default so Shift+Tab never sticks on plan.
+// PERM-08: bypass is in the cycle after a launch flag (as in Claude
+// Code); a refusal (-32004) is shown, not applied, and the cycle moves on
+// to default so Shift+Tab never sticks on plan.
 func TestModeCycleBypassAndRefusal(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	withCaps(f, tui3Features...)
+	f.m.o.BypassInCycle = true
 	f.configChanged("plan")
 	// Only the bypass request is refused: run the key's command with the
 	// error set, then feed its result back with the error cleared.
@@ -131,9 +130,9 @@ func TestModeCycleBypassAndRefusal(t *testing.T) {
 		t.Fatalf("refusal:\n%s", s)
 	}
 	f.configChanged(ModeBypass)
-	// Bypass is in the cycle (D5): it carries the cycle hint, as every
-	// mode but the default one (COMP-38).
-	if s := f.screen(); !strings.Contains(s, "⏵⏵ auto on (shift+tab to cycle)") {
+	// Bypass carries the cycle hint, as every mode but the default one
+	// (COMP-38).
+	if s := f.screen(); !strings.Contains(s, "⏵⏵ bypass permissions on (shift+tab to cycle)") {
 		t.Fatalf("bypass footer:\n%s", s)
 	}
 }
@@ -193,7 +192,7 @@ func TestPlanInteractionFlow(t *testing.T) {
 	f.link.CallFn = func(method string, params, result any) error { return nil }
 	planRequested(f, "int-1")
 	s := f.screen()
-	if !strings.Contains(s, "Ready to code?") || !strings.Contains(s, "❯ 1. Yes, and auto-accept edits") {
+	if !strings.Contains(s, "Ready to code?") || !strings.Contains(s, "❯ 1. Yes, auto-accept edits") {
 		t.Fatalf("plan pane:\n%s", s)
 	}
 	f.key("1")
@@ -621,5 +620,127 @@ func TestTrustModel(t *testing.T) {
 	run(cmd)
 	if m.trusted || !m.done {
 		t.Fatal("default must be No, exit")
+	}
+}
+
+// PERM-27: the Shift+Tab cycle is Claude Code 2.1.337's: default →
+// accept edits → plan → [bypass, after a launch flag] → [auto, when the
+// daemon has it] → default; bypass → auto; auto and dontAsk → default.
+func TestNextModeAsClaudeCode(t *testing.T) {
+	walk := func(start string, bypass, auto bool, n int) string {
+		out, cur := []string{}, start
+		for i := 0; i < n; i++ {
+			cur = nextMode(cur, bypass, auto)
+			out = append(out, cur)
+		}
+		return strings.Join(out, " ")
+	}
+	for _, tc := range []struct {
+		start        string
+		bypass, auto bool
+		want         string
+	}{
+		{ModeAuto, false, true, "default acceptEdits plan auto default"},
+		{ModeDefault, false, false, "acceptEdits plan default acceptEdits"},
+		{ModeDefault, true, true, "acceptEdits plan bypassPermissions auto default"},
+		{ModeDefault, true, false, "acceptEdits plan bypassPermissions default"},
+		{ModeBypass, false, true, "auto default"},
+		{ModeDontAsk, true, true, "default acceptEdits"},
+		{"", false, true, "acceptEdits plan auto"},
+	} {
+		if got := walk(tc.start, tc.bypass, tc.auto, len(strings.Fields(tc.want))); got != tc.want {
+			t.Errorf("from %q (bypass=%v auto=%v): got %q, want %q", tc.start, tc.bypass, tc.auto, got, tc.want)
+		}
+	}
+}
+
+// PERM-27: with a daemon that has auto mode, Shift+Tab reaches it after
+// plan and leaves it to default; a daemon that refuses it (auto mode
+// turned off) is skipped without a toast and left out afterwards.
+func TestModeCycleAuto(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, append([]string{"auto_mode"}, tui3Features...)...)
+	f.configChanged(ModeAuto)
+	if s := f.screen(); !strings.Contains(s, "⏵⏵ auto mode on (shift+tab to cycle)") {
+		t.Fatalf("auto footer:\n%s", s)
+	}
+	f.key("shift+tab")
+	f.configChanged("default")
+	f.key("shift+tab")
+	f.configChanged("acceptEdits")
+	f.key("shift+tab")
+	f.configChanged("plan")
+	f.key("shift+tab")
+	if got := configured(f); strings.Join(got, ",") != "default,acceptEdits,plan,auto" {
+		t.Fatalf("configure = %v", got)
+	}
+
+	// Refused: on to default, no toast, and the next round skips auto.
+	g := newFixture(t, daemonlink.RoleApprover)
+	withCaps(g, append([]string{"auto_mode"}, tui3Features...)...)
+	g.configChanged("plan")
+	g.send(modeResultMsg{target: ModeAuto, cycle: true,
+		err: &daemonlink.RPCError{Method: "session.configure", Code: daemonlink.CodeDenied, Message: "auto mode is disabled"}})
+	if got := configured(g); strings.Join(got, ",") != "default" {
+		t.Fatalf("after a refused auto: configure = %v", got)
+	}
+	if strings.Contains(g.screen(), "auto mode is") {
+		t.Fatalf("a refused auto in the cycle showed a toast:\n%s", g.screen())
+	}
+	if got := g.m.cycleNext(ModePlan); got != ModeDefault {
+		t.Fatalf("auto still in the cycle after a refusal: %q", got)
+	}
+}
+
+// PERM-28: a call the auto mode classifier blocked raises Claude Code's
+// notification; a deny rule's block does not.
+func TestAutoModeBlockedToast(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, append([]string{"auto_mode"}, tui3Features...)...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "policy", "reason": "deny rule"}))
+	if s := f.screen(); strings.Contains(s, "blocked by auto mode") {
+		t.Fatalf("a rule's block raised the auto mode toast:\n%s", s)
+	}
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "classifier",
+		"reason": "[Git Destructive] force push to the default branch"}))
+	// The tool's name, then "Auto mode: <reason>" cut to 40 cells.
+	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] force push…") {
+		t.Fatalf("toast:\n%s", s)
+	}
+	if lead, tone := f.m.toasts.Lead(); lead != "bash blocked by auto mode" || tone != theme.Error {
+		t.Fatalf("lead %q tone %v", lead, tone)
+	}
+	// Blocks that follow one another fold into a count.
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "write_file", "source": "classifier", "reason": "[Data Exfiltration] x"}))
+	if s := f.screen(); !strings.Contains(s, "2 recent blocks by auto mode · /permissions · Auto mode: [Data Exfiltration] x") {
+		t.Fatalf("folded toast:\n%s", s)
+	}
+	// A subagent's blocked call notifies the same way; one that did not
+	// run for want of a verdict has its own notice, in the warning colour.
+	f.advance(time.Minute)
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "execute_shell", "source": "classifier", "reason": "[Git Destructive] y"}))
+	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] y") {
+		t.Fatalf("subagent's block:\n%s", s)
+	}
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "execute_shell", "source": "classifier",
+		"reason": "no verdict", "classifier": map[string]any{"unavailable": true}}))
+	if s := f.screen(); !strings.Contains(s, "Agent's bash not run · auto mode's check had no usable answer") {
+		t.Fatalf("subagent's call not run:\n%s", s)
+	}
+	if lead, tone := f.m.toasts.Lead(); lead != "Agent's bash not run" || tone != theme.Warning {
+		t.Fatalf("lead %q tone %v", lead, tone)
+	}
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "read_file", "source": "classifier",
+		"classifier": map[string]any{"unavailable": true}}))
+	if s := f.screen(); !strings.Contains(s, "2 agent actions not run · auto mode's check had no usable answer") {
+		t.Fatalf("folded not-run notice:\n%s", s)
+	}
+	// A call of this session without a verdict has its row only.
+	f.advance(time.Minute)
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "classifier",
+		"classifier": map[string]any{"unavailable": true}}))
+	if s := f.screen(); strings.Contains(s, "not run ·") || strings.Contains(s, "blocked by auto mode ·") {
+		t.Fatalf("own call without a verdict raised a notice:\n%s", s)
 	}
 }

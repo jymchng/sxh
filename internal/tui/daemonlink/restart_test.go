@@ -89,6 +89,7 @@ func TestLinkResumesAcrossDaemonRestartAndCrash(t *testing.T) {
 	}
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfghome"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "statehome"))
 	start := daemonlink.AutostartOptions{Socket: sock, DataDir: data, ConfigPath: cfg, ClientID: "tui-restart",
 		Binary: filepath.Join(bin, "sxh-daemon"), Wait: 20 * time.Second}
 	pidOf := func() int {
@@ -104,7 +105,7 @@ func TestLinkResumesAcrossDaemonRestartAndCrash(t *testing.T) {
 			}
 		}
 		if t.Failed() {
-			raw, _ := os.ReadFile(filepath.Join(data, "sxh-daemon.log"))
+			raw, _ := os.ReadFile(filepath.Join(data, "daemon.log"))
 			t.Logf("daemon log:\n%s", raw)
 		}
 		_ = os.RemoveAll(dir)

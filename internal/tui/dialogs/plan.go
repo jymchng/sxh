@@ -17,7 +17,7 @@ import (
 type PlanAnswerIntent struct {
 	InteractionID string
 	Approved      bool
-	NextMode      string // acceptEdits | default (approved only)
+	NextMode      string // acceptEdits | default | auto (approved only)
 	Feedback      string
 }
 
@@ -86,8 +86,14 @@ func NewPlan(env Env, in *state.Interaction, o PlanOptions) *Plan {
 			p.path = pf.Path
 		}
 	}
+	first := Option{Label: "Yes, auto-accept edits", Value: "acceptEdits"}
+	if in.PlanOffersAuto() {
+		// Claude Code 2.1.337 with auto mode available: the first
+		// option resumes auto mode instead of accepting edits.
+		first = Option{Label: "Yes, and use auto mode", Value: "auto"}
+	}
 	p.sel = NewSelect([]Option{
-		{Label: "Yes, and auto-accept edits", Value: "acceptEdits"},
+		first,
 		{Label: "Yes, manually approve edits", Value: "default"},
 		{Label: "Tell sxh what to change", Value: "feedback"},
 	})
@@ -147,12 +153,13 @@ func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 		}
 		return true, intent(PlanEditIntent{InteractionID: p.iid})
 	case keymap.AppCycleMode:
-		// shift+tab approves (accepting edits) with the feedback typed so far.
+		// shift+tab approves with the first option (accepting edits, or
+		// auto mode) and the feedback typed so far.
 		if p.disabled(env) {
 			return true, nil
 		}
 		p.sent = true
-		return true, intent(PlanAnswerIntent{InteractionID: p.iid, Approved: true, NextMode: "acceptEdits", Feedback: p.feedback()})
+		return true, intent(PlanAnswerIntent{InteractionID: p.iid, Approved: true, NextMode: p.sel.Options[0].Value, Feedback: p.feedback()})
 	case keymap.ConfirmAmend:
 		return true, nil
 	case keymap.SelectCancel:

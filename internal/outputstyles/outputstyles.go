@@ -5,7 +5,7 @@
 // markdown files:
 //
 //   - <workspace root>/.sxh/output-styles/*.md (source "project");
-//   - <user dir>/output-styles/*.md, normally ~/.config/sxh (source "user");
+//   - <user dir>/output-styles/*.md, normally ~/.sxh (source "user");
 //   - the output-style files of enabled plugins (source "plugin"), named
 //     "<plugin>:<name>".
 //

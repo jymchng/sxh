@@ -11,7 +11,7 @@
 //
 // The flags, all optional, are:
 //
-//	-config file     JSON configuration file (default: $SXH_CONFIG, then ~/.config/sxh/config.json)
+//	-config file     JSON configuration file (default: $SXH_CONFIG, then ~/.sxh/config.json)
 //	-db path         override database.path
 //	-socket path     override socket.path
 //	-http addr       override http.listen (it does not enable the transport)
@@ -22,7 +22,8 @@
 // [github.com/sxh-io/sxh/internal/config.LoadRuntime] in this order:
 // built-in defaults, the JSON file, SXH_* environment variables, then the
 // -db, -socket and -http flags. The file is the one named by -config, else
-// by SXH_CONFIG, else $XDG_CONFIG_HOME/sxh/config.json when it exists.
+// by SXH_CONFIG, else ~/.sxh/config.json ($SXH_CONFIG_DIR/config.json
+// when that is set) when it exists.
 // The -log-level flag is applied afterwards by rebuilding the logger with
 // the configured format. See docs/configuration.md for every setting.
 //

@@ -133,10 +133,15 @@ func TestOutsideSymlinkEscapeAsks(t *testing.T) {
 	if v := Evaluate(q, rs); v.Effect != Ask {
 		t.Fatalf("grant on the link name = %+v, want ask", v)
 	}
-	// A write through such a link to a protected file asks even in bypass.
-	w := pathQ("write_file", "rc", "/work/proj/rc", "/home/u/.bashrc", true, true, ModeBypass)
+	// A write through such a link to a protected file asks even in
+	// acceptEdits; bypassPermissions runs it, as Claude Code's does.
+	w := pathQ("write_file", "rc", "/work/proj/rc", "/home/u/.bashrc", true, true, ModeAcceptEdits)
 	if v := Evaluate(w, shipped()); v.Effect != Ask || v.Floor == "" {
 		t.Fatalf("write through a link to .bashrc = %+v", v)
+	}
+	w.Mode = ModeBypass
+	if v := Evaluate(w, shipped()); v.Effect != Allow {
+		t.Fatalf("write through a link to .bashrc in bypass = %+v", v)
 	}
 	if opts := GrantOptions(q); len(opts) != 1 {
 		t.Fatalf("a link escape is approved once only: %+v", opts)
@@ -202,6 +207,10 @@ func TestOutsideProtectedRelativeToRoot(t *testing.T) {
 		t.Fatalf("absolute path inside a root under .claude = %+v", v)
 	}
 	q.Resource = "/home/u/.claude/worktrees/w/.git/config"
+	if v := Evaluate(q, shipped()); v.Effect != Allow {
+		t.Fatalf(".git below the root in bypass = %+v", v)
+	}
+	q.Mode = ModeAcceptEdits
 	if v := Evaluate(q, shipped()); v.Effect != Ask || v.Floor == "" {
 		t.Fatalf(".git below the root = %+v", v)
 	}

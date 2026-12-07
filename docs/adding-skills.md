@@ -51,11 +51,13 @@ See [workspace trust](protocol/permissions.md#workspace-trust).
 | --- | --- | --- |
 | Project | `.sxh/skills/<directory>/SKILL.md` | Trusted workspace |
 | Project compatibility | `.claude/skills/<directory>/SKILL.md` | Trusted workspace |
-| User | `~/.config/sxh/skills/<directory>/SKILL.md` | Sessions on this user configuration |
+| User | `~/.sxh/skills/<directory>/SKILL.md` | Sessions on this user configuration |
 | Plugin | `<plugin>/skills/<directory>/SKILL.md` by default | When the plugin is enabled |
 
-The user directory defaults to `$XDG_CONFIG_HOME/sxh` when `XDG_CONFIG_HOME`
-is set; `extensions.user_dir` or `SXH_EXTENSIONS_USER_DIR` can override it.
+The user directory is `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set;
+`extensions.user_dir` or `SXH_EXTENSIONS_USER_DIR` can override it. Older
+versions used the XDG configuration directory; its content is moved into
+`~/.sxh` automatically ([details](cc-parity/claude-storage.md)).
 Plugin skills are namespaced, for example `/toolkit:review`. Plugins must be
 enabled, and changes to their files require enabling them again. See
 [Extensions](extensions.md) for plugin setup and trust details.

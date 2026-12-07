@@ -168,7 +168,7 @@ Nothing was installed."
 	say "  cd your/project && sxh"
 	say ""
 	say "sxh needs a model provider. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, or"
-	say "write ~/.config/sxh/config.json; sxh explains the options on first run."
+	say "write ~/.sxh/config.json; sxh explains the options on first run."
 	say "A daemon from an older version keeps running until: sxh daemon stop"
 }
 

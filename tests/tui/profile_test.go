@@ -19,7 +19,7 @@ func TestLaunchWithProfile(t *testing.T) {
 	}
 	// The daemon's user profiles live next to its user settings file,
 	// under the daemon's private home.
-	dir := filepath.Join(f.d.Dir, "home", ".config", "sxh", "profiles")
+	dir := filepath.Join(f.d.Dir, "home", ".sxh", "profiles")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

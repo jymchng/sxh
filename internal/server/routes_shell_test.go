@@ -486,7 +486,9 @@ func TestShellLargeOutputIsSavedForTheModel(t *testing.T) {
 		t.Fatalf("no file path in %q", out[:300])
 	}
 	path := strings.SplitN(out[i+len("Full output saved to: "):], "\n", 2)[0]
-	if !strings.HasPrefix(path, filepath.Join(e.d.Dir, "shell", "output", e.sid)+"/") {
+	// Claude Code's place: projects/<slug>/<session>/tool-results/ (STORE-14).
+	if !strings.HasPrefix(path, filepath.Join(e.d.Dir, "projects")+"/") || filepath.Base(filepath.Dir(path)) != "tool-results" ||
+		filepath.Base(filepath.Dir(filepath.Dir(path))) != e.sid {
 		t.Fatalf("output file %q is not under the session's output directory", path)
 	}
 	full, err := os.ReadFile(path)
@@ -547,7 +549,7 @@ func TestShellStatusSnapshotAndCapabilities(t *testing.T) {
 	if err != nil || st.Snapshot.State != "ready" || st.Snapshot.Aliases < 1 || st.Snapshot.Functions < 1 || st.Shell.Kind != "bash" || st.SessionID != "" {
 		t.Fatalf("shell.status: %+v %v", st, err)
 	}
-	if !strings.HasPrefix(st.Snapshot.Path, filepath.Join(e.d.Dir, "shell")+"/") {
+	if !strings.HasPrefix(st.Snapshot.Path, filepath.Join(e.d.Dir, "shell-snapshots")+"/") {
 		t.Fatalf("snapshot path %q", st.Snapshot.Path)
 	}
 	found := false

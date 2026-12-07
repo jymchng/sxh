@@ -27,6 +27,7 @@ const (
 	phaseExpired                      // approval expired
 	phaseInterrupted                  // turn cancelled/interrupted before a result
 	phaseNoResult                     // turn ended otherwise without a result
+	phaseAutoBlocked                  // blocked by the auto mode classifier
 )
 
 // toolView gathers what a tool call's rendering depends on.
@@ -47,6 +48,9 @@ type toolView struct {
 	// sendNow: the call's turn was cut by send now (its interrupted row
 	// drops the question, as Claude Code's Fn({isBySendNow})).
 	sendNow bool
+	// auto is the auto mode classifier's decision on the call, if it
+	// made one.
+	auto autoDecision
 	// stopTurn: the denial of this call stopped the turn (Esc, or "No"
 	// without a comment, on its permission prompt). Claude Code draws
 	// such a call as interrupted, `⎿  Interrupted · What should Claude
@@ -71,6 +75,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		_, v.output, v.isErr = toolResult(v.result)
 		v.exitCode = resultExitCode(v.result)
 		interrupted = resultOf(v.result).interrupted
+		v.auto = resultOf(v.result).auto
 	}
 	t := s.Turn(call.TurnID)
 	ended := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
@@ -81,6 +86,8 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.stopTurn = ended && turnStopped(t) && !v.sendNow && denialStops(v.appr.ResolutionNote) && lastStepOfTurn(s, call)
 	case v.appr != nil && v.appr.State == state.ApprovalExpired && v.result == nil:
 		v.phase = phaseExpired
+	case v.result != nil && v.isErr && (v.auto.Decision == autoBlocked || v.auto.Decision == autoUnavailable):
+		v.phase = phaseAutoBlocked
 	case v.result != nil && v.isErr && (interrupted || (ended && turnStopped(t) && cancelText(v.output))):
 		// The turn was cancelled while the call ran: "Interrupted", never
 		// the tool's cancellation text ("context canceled").
@@ -276,11 +283,14 @@ const headerHang = 6
 // renderToolCall renders a tool call header and its result rows.
 func renderToolCall(it *state.Item, c RenderCtx) []string {
 	v := inspectTool(c.S, it)
+	if v.phase == phaseAutoBlocked {
+		return fitLines(autoBlockedRows(v, c), c.W)
+	}
 	out := fitLines(toolHeader(v, c), c.W)
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Body != nil {
 			if body := r.Body(it, v.result, c); body != nil {
-				return append(out, fitStrings(body, c.W)...)
+				return append(append(out, fitStrings(body, c.W)...), fitLines(autoAllowedRows(v, c), c.W)...)
 			}
 		}
 	}
@@ -296,7 +306,83 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 			}
 		}
 	}
-	return append(out, fitLines(toolRows(v, c), c.W)...)
+	out = append(out, fitLines(toolRows(v, c), c.W)...)
+	return append(out, fitLines(autoAllowedRows(v, c), c.W)...)
+}
+
+// Auto mode decisions of a tool_result ("auto_mode.decision").
+const (
+	autoAllowed = "allowed"
+	autoBlocked = "blocked"
+	// autoUnavailable: blocked because the classifier gave no usable
+	// answer.
+	autoUnavailable = "unavailable"
+)
+
+// autoReasonMax is the length Claude Code cuts a block reason to.
+const autoReasonMax = 200
+
+// AutoAllowedText is the row under a call the auto mode classifier
+// allowed, Claude Code 2.1.337's words.
+const AutoAllowedText = "Allowed by auto mode"
+
+// autoAllowedRows is "  ⎿  Allowed by auto mode", dim, after the result
+// of a call the auto mode classifier allowed (PERM-28; Claude Code shows
+// it for a classifier decision only: not for a call a rule allowed, a
+// read-only command or an edit in the working directories, which never
+// reach the classifier, and not under the Agent tool). As in Claude
+// Code the row belongs to the live view: AutoRows drops it once the
+// transcript is drawn again.
+func autoAllowedRows(v toolView, c RenderCtx) []sline {
+	if v.phase != phaseOK || v.auto.Decision != autoAllowed || v.name == "task" || !c.O.Auto.show(v.callID) {
+		return nil
+	}
+	return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, AutoAllowedText)}}, c)
+}
+
+// autoBlockedRows renders a call the auto mode classifier blocked, as
+// Claude Code 2.1.337 does (PERM-28):
+//
+//	Did not run 1 call
+//	⎿  $ git push --force origin main
+//	⎿  Blocked by auto mode · /permissions to review
+//	   │ Auto mode: [Git Destructive] Block `git push --force …`: …
+//
+// all dim; the reason is cut to 200 characters.
+func autoBlockedRows(v toolView, c RenderCtx) []sline {
+	th, g := c.O.Theme, c.O.Glyphs
+	sub := th.Spec(theme.Subtle)
+	bold := sub
+	bold.Bold = true
+	out := []sline{{plainSpan("  "), {text: "Did not run ", sp: sub}, {text: "1", sp: bold}, {text: " call", sp: sub}}}
+	title, arg := toolTitle(v.name, v.args)
+	what := term.Sanitize(title, term.Inline)
+	if arg = strings.TrimSpace(term.Sanitize(arg, term.Inline)); arg != "" {
+		what += "(" + arg + ")"
+	}
+	if v.name == "execute_shell" && arg != "" {
+		what = "$ " + arg
+	}
+	w := max(c.W-ResultIndent, 1)
+	out = append(out, resultBlock([]sline{truncSpans(sline{{text: what, sp: sub}}, w, g.Ellipsis)}, c)...)
+	if v.auto.Decision == autoUnavailable {
+		// Claude Code: "Not run · auto mode's check had no usable answer".
+		return append(out, resultBlock([]sline{{{text: "Not run " + g.Sep + " auto mode's check had no usable answer", sp: sub}}}, c)...)
+	}
+	out = append(out, resultBlock([]sline{{{text: "Blocked by auto mode " + g.Sep + " /permissions to review", sp: sub}}}, c)...)
+	reason := strings.TrimSpace(term.Sanitize(v.auto.Reason, term.Inline))
+	if reason == "" {
+		return out
+	}
+	bar := []span{plainSpan(strings.Repeat(" ", ResultIndent)), {text: g.Bar, sp: theme.Spec{Faint: true}}, plainSpan(" ")}
+	rw := max(c.W-ResultIndent-term.Width(g.Bar)-1, 1)
+	if rs := []rune(reason); len(rs) > autoReasonMax {
+		reason = string(rs[:autoReasonMax-1]) + g.Ellipsis
+	}
+	for _, r := range wrapSpans([]span{{text: "Auto mode: " + reason, sp: sub}}, rw, rw) {
+		out = append(out, r.prefixed(bar...))
+	}
+	return out
 }
 
 // toolHeader renders "● Title(arg)": wrapped with a 6-column hanging

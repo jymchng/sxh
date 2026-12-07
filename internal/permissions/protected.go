@@ -71,12 +71,18 @@ const (
 // floorOf returns the reason a request must always ask, whatever the mode
 // and the allow rules say: a write to a protected path or the removal of a
 // critical path. "" means no floor.
+//
+// In bypassPermissions mode only the removal of a critical path keeps its
+// floor, as in Claude Code 2.1.337: its "dangerous removal" check is the
+// one that survives the mode, while writes to .git, .claude and the other
+// protected paths run without a prompt there
+// (docs/cc-parity/permission-modes.md, bypassPermissions).
 func floorOf(q Query) string {
+	if why := criticalFloor(q); why != "" || q.Mode == ModeBypass {
+		return why
+	}
 	switch {
 	case isShellTool(q.Effects):
-		if arg := CriticalRemoval(q.Resource, q.WorkspaceRoot, q.Home); arg != "" {
-			return "removing " + arg + " is always confirmed (critical path)"
-		}
 		if t := protectedShellTarget(q.Resource, q.WorkspaceRoot); t != "" {
 			return "writing to " + t + " is always confirmed (" + ProtectedPath(t) + ")"
 		}
@@ -134,4 +140,16 @@ func riskOf(q Query, floor string) Risk {
 		return RiskMedium
 	}
 	return RiskLow
+}
+
+// criticalFloor is the floor of a shell command that removes a critical
+// path (the file system root, the home directory, the workspace itself).
+func criticalFloor(q Query) string {
+	if !isShellTool(q.Effects) {
+		return ""
+	}
+	if arg := CriticalRemoval(q.Resource, q.WorkspaceRoot, q.Home); arg != "" {
+		return "removing " + arg + " is always confirmed (critical path)"
+	}
+	return ""
 }

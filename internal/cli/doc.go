@@ -45,7 +45,7 @@
 // The CLI loads configuration with
 // [github.com/sxh-io/sxh/internal/config.LoadRuntime]: defaults, the JSON
 // file found by [github.com/sxh-io/sxh/internal/config.ResolvePath]
-// (SXH_CONFIG, else $XDG_CONFIG_HOME/sxh/config.json when it exists),
+// (SXH_CONFIG, else ~/.sxh/config.json when it exists),
 // then SXH_* environment variables. It connects with
 // [github.com/sxh-io/sxh/pkg/client.DialUnix] to socket.path (by default sxh.sock in
 // the runtime directory, see internal/runtimedir). SXH_AUTH_TOKEN, if set, is
@@ -56,7 +56,7 @@
 //
 // daemon start launches the sxh-daemon binary found next to the sxh
 // executable (or else in PATH), detached, with its output appended to
-// <data_dir>/sxh-daemon.log. It always passes the resolved configuration
+// <data_dir>/daemon.log. It always passes the resolved configuration
 // file (-config) and socket (-socket), so the daemon listens where the
 // CLI looks. It waits up to 10 seconds for health checks and otherwise
 // fails with the log path; when a daemon already answers on the socket

@@ -15,7 +15,7 @@
 //  1. managed: the managed file (normally /etc/sxh/instructions.md), then
 //     the unscoped rules of <managed dir>/rules; no exclusion removes them;
 //  2. user: <user dir>/instructions.md and <user dir>/AGENTS.md (normally
-//     ~/.config/sxh), the unscoped rules <user dir>/rules and, when
+//     ~/.sxh), the unscoped rules <user dir>/rules and, when
 //     enabled, <claude dir>/CLAUDE.md and <claude dir>/rules (~/.claude);
 //  3. for every directory from the top of the filesystem (the root itself
 //     excluded) down to the workspace root: CLAUDE.md, .claude/CLAUDE.md,
@@ -151,7 +151,7 @@ type Options struct {
 	// ExtraRoots are additional session roots; project files may import
 	// from them.
 	ExtraRoots []string
-	// UserDir holds the user's AGENTS.md (normally ~/.config/sxh); ""
+	// UserDir holds the user's AGENTS.md (normally ~/.sxh); ""
 	// disables user files.
 	UserDir string
 	// ClaudeUserDir holds the user's CLAUDE.md (normally ~/.claude); ""

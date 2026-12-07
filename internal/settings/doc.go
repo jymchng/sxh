@@ -9,7 +9,7 @@
 //	managed   /etc/sxh/managed-settings.json (read-only policy)
 //	local     <workspace>/.sxh/settings.local.json (personal, git-ignored)
 //	project   <workspace>/.sxh/settings.json (checked in)
-//	user      $XDG_CONFIG_HOME/sxh/settings.json
+//	user      ~/.sxh/settings.json ($SXH_CONFIG_DIR/settings.json)
 //	system    the daemon configuration file (its permissions section)
 //
 // A scalar key takes the value of the highest scope that sets it; list

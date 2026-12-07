@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -1156,10 +1157,7 @@ func (s *Services) userConfigDir() string {
 	if d := s.cfg.Instructions.UserDir; d != "" {
 		return d
 	}
-	if d, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(d, "sxh")
-	}
-	return ""
+	return sxhhome.Dir()
 }
 
 // contextWindower is implemented by the history module (looked up by
