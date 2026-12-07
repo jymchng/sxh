@@ -567,6 +567,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `defaultProfile` | string | Profile of sessions that select none. | user, managed |  | applied: Profile of new sessions whose client names none (user and managed settings). |
 | `providers` | object | The model providers of the daemon, by name (docs/daemon-settings.md). | user, flag, managed |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. |
 | `daemon` | object | The daemon's own configuration: data directory, socket, limits (docs/daemon-settings.md). | user, flag, managed |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. |
+| `sxhTui` | object | Preferences of the sxh terminal client that Claude Code has no key for: approvalNotify, approvalTitleBadge, autostart, focusView, footerStatus, highContrast, hyperlinks, motion, mouse, screenReader, s… |  |  | stored: Read by the terminal client; the daemon stores and serves it. |
 
 <!-- keys:end -->
 

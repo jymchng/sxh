@@ -201,9 +201,11 @@ func init() {
 				taken = true
 			}
 		}
-		// So does Claude Code's schema table ("modelSettings.<model>.…").
+		// So does Claude Code's schema table, which also defines its own
+		// keys ("language", "modelSettings.<model>.…") better than a
+		// client entry could.
 		for _, row := range schemaTable {
-			if strings.HasPrefix(row.Name, k.Name+".") {
+			if row.Name == k.Name || strings.HasPrefix(row.Name, k.Name+".") {
 				taken = true
 			}
 		}
