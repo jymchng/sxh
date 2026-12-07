@@ -75,6 +75,7 @@ func (m *briefAdvisorModule) Init(s *Services) error {
 		return nil
 	})
 	s.RegisterToolProvider(m.provider)
+	s.AddHooks(&agent.Hooks{AfterToolCall: []func(context.Context, *agent.ToolCallInfo, *tools.Result){s.prLinkHook}})
 	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{func(ctx context.Context, info agent.TurnInfo) (string, error) {
 		sess, err := s.SessionGet(ctx, info.SessionID)
 		if err != nil || s.inheritedConfig(ctx, sess, ConfigBrief) != "true" {

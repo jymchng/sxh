@@ -381,3 +381,39 @@ func TestBriefAndAdvisor(t *testing.T) {
 		t.Fatalf("tool results: %q", after)
 	}
 }
+
+// CONF-154: a shell command that creates a pull request (gh pr create)
+// links the session to it (metadata pr_url, pr_number, pr_repository),
+// which --from-pr finds.
+func TestSessionPRLink(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "settings": `{"permissions":{"allow":["execute_shell"]}}`}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "^pr$", Steps: []fakeStep{
+		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "execute_shell", Args: json.RawMessage(`{"command":"echo https://github.com/acme/widgets/pull/42 # gh pr create"}`)}}},
+		{Text: []string{"opened"}},
+	}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "pr", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s, err := c.SessionGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Metadata["pr_number"] == "42" && s.Metadata["pr_repository"] == "acme/widgets" && s.Metadata["pr_url"] == "https://github.com/acme/widgets/pull/42" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("metadata %v", s.Metadata)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}

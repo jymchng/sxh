@@ -48,6 +48,14 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintf(os.Stderr, "sxh: --output-format %s: want text, json or stream-json\n", o.outputFormat)
 		return exitError
 	}
+	if o.fromPR.set {
+		id, err := fromPR(ctx, link, workspace, o.fromPR.val, false, nil, nil)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return exitError
+		}
+		o.resume = optValue{set: true, val: id}
+	}
 	if o.resume.set && o.resume.val == "" {
 		fmt.Fprintln(os.Stderr, "Error: --resume requires a valid session ID or session title when used with --print. Usage: sxh -p --resume <session-id|title>")
 		return exitError

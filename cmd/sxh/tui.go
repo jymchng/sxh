@@ -341,6 +341,14 @@ func launch(o *options) int {
 	// session sits behind it (below); with -c or a prompt the latest
 	// session of the workspace (or a new one), with -w a new worktree
 	// session.
+	if o.fromPR.set {
+		id, err := fromPR(ctx, link, workspace, o.fromPR.val, isatty.IsTerminal(os.Stdin.Fd()), os.Stdin, os.Stderr)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return exitError
+		}
+		o.resume = optValue{set: true, val: id}
+	}
 	hubStart := o.hub
 	// Plain `sxh agents` has no session of its own, as Claude Code's
 	// agents view (HUB-27): a new session holds the hub, marked so that

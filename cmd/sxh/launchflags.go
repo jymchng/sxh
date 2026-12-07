@@ -132,6 +132,8 @@ type launchFlags struct {
 	// config brief, advisor_model).
 	brief   bool
 	advisor string
+	// fromPR is --from-pr [value] (frompr.go).
+	fromPR optValue
 
 	debug *debugLog
 }
@@ -141,8 +143,7 @@ type launchFlags struct {
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
 var notYet = map[string]string{
-	"ide":     "sxh has no IDE integration",
-	"from-pr": "sxh does not link sessions to pull requests; resume by id or name with --resume",
+	"ide": "sxh has no IDE integration",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -236,6 +237,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
 	f.promptSnapshot = p.String("system-prompt-snapshot")
 	f.brief, f.advisor = p.Has("brief"), strings.TrimSpace(p.String("advisor"))
+	f.fromPR = optValue{set: p.Has("from-pr"), val: p.String("from-pr")}
 	if v := strings.TrimSpace(p.String("project-config-root")); v != "" {
 		if f.configRoot, err = filepath.Abs(v); err != nil {
 			return err
