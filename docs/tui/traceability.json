@@ -2977,5 +2977,23 @@
     "impl": "internal/tools/builtin/ask.go (HTML text); internal/interactions/interactions.go (htmlPreviewError); internal/tui/dialogs/question.go",
     "tests": "go test ./internal/interactions -run TestExtendedQuestions; go test ./internal/tui/dialogs -run TestQuestionHTMLPreview",
     "notes": "Behind tools.ask_user_question.preview_format."
+  },
+  "CMD-57": {
+    "status": "done",
+    "impl": "internal/application/command_turn.go; internal/runtime/agent/command.go, history.go; internal/server/command_turn.go, routes_core.go (turn.submit command); internal/extensions/module/ops.go (commands.render invocation); internal/extensions/commands.go (arguments), skills.go (SkillInvocationPrompt); internal/history/export.go; internal/tui/app/customcmds.go, cmd_init.go; docs/protocol/extensions.md (Running a command)",
+    "tests": "go test ./internal/extensions/module -run 'TestCommandTurnSkill|TestCommandTurnValidation|TestCommandTurnPromptHook'; go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'; go test ./internal/tui/app -run 'TestSkillInvocation|TestSkillMenuEnterAndTab|TestInitIsACommandTurn|TestGoldenSkillInvocation'",
+    "notes": "docs/cc-parity/skill-invocation.md. Positional arguments now count from 0 ($1 is the second argument). No UserPromptExpansion hook; the model-invoked skill tool is unchanged."
+  },
+  "CMD-58": {
+    "status": "done",
+    "impl": "internal/tui/app/customcmds.go (queueWhileBusy), midturn.go (runLocal); internal/application/midturn.go (midTurnEligible), actors.go (no fold into a command turn)",
+    "tests": "go test ./internal/tui/app -run TestSkillInvocationQueuedWhileBusy; go test ./internal/extensions/module -run TestCommandTurnQueued",
+    "notes": "The TUI's queue is local: a queued command is lost when the TUI exits, like queued built-in commands."
+  },
+  "CMD-59": {
+    "status": "done",
+    "impl": "internal/tui/app/customcmds.go (skillRan); internal/extensions/module/skills.go (SkillsRun: subagent name and description)",
+    "tests": "go test ./internal/tui/app -run TestForkedSkillRecord; go test ./internal/extensions/module -run TestSkillFork",
+    "notes": "Needs local_commands and command_invocation; otherwise the old toast."
   }
 }

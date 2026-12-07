@@ -309,23 +309,41 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 	case r.shellRan > 1:
 		m.toasts.Show(fmt.Sprintf("/%s ran %d shell commands", r.name, r.shellRan), m.now, 4*time.Second)
 	}
-	// text is what the turn's input is: the line the user typed for a
-	// command turn, the prompt itself for an older daemon.
-	st, text := feature[customCmds](m, "custom"), r.prompt
 	if r.invocation {
-		text = commandLine(r.name, r.args)
-		if st.invocations == nil {
-			st.invocations = map[string]*daemonlink.SubmitCommand{}
-		}
-		st.invocations[text] = &daemonlink.SubmitCommand{Name: r.name, Args: strings.TrimSpace(r.args), Prompt: r.prompt}
+		return m.sendCommandTurn(r.name, r.args, r.prompt, r.effort)
 	}
+	// An older daemon: the prompt itself is the turn's input.
 	if r.effort != "" {
+		st := feature[customCmds](m, "custom")
 		if st.efforts == nil {
 			st.efforts = map[string]string{}
 		}
-		st.efforts[text] = r.effort
+		st.efforts[r.prompt] = r.effort
 	}
-	return m.sendCommandPrompt(text)
+	return m.sendCommandPrompt(r.prompt)
+}
+
+// sendCommandTurn submits the prompt a command expanded to as a command
+// turn (turn.submit {command}): the conversation keeps the line the user
+// typed, "/name args", and the model gets the command followed by the
+// prompt. A daemon without command_invocation gets the prompt as the
+// turn's input.
+func (m *Model) sendCommandTurn(name, args, prompt, effort string) tea.Cmd {
+	if !m.gate(gateCommandInvocation) {
+		return m.sendCommandPrompt(prompt)
+	}
+	st, line := feature[customCmds](m, "custom"), commandLine(name, args)
+	if st.invocations == nil {
+		st.invocations = map[string]*daemonlink.SubmitCommand{}
+	}
+	st.invocations[line] = &daemonlink.SubmitCommand{Name: name, Args: strings.TrimSpace(args), Prompt: prompt}
+	if effort != "" {
+		if st.efforts == nil {
+			st.efforts = map[string]string{}
+		}
+		st.efforts[line] = effort
+	}
+	return m.sendCommandPrompt(line)
 }
 
 // itemContext is the daemon's extra-context item ({text, source}).

@@ -98,7 +98,9 @@ to end: the running turn takes it at its next tool-round boundary.
   after the steering inputs of the same boundary. A response without tool
   calls ends the turn first; the queue then drains as before.
 - **What is taken.** Every `QUEUED` turn of the session, oldest first,
-  that is a plain agent turn (no `kind`), whose `source` is `user`, and
+  that is a plain agent turn (no `kind`), whose `source` is `user`, that
+  is not a command turn (`turn.submit {command}`,
+  [extensions](extensions.md#running-a-command-command-turns)), and
   that was not submitted with `delivery: "turn_end"`, **and** every
   queued task notification (feature `notice_mid_turn`: a process exit, a
   monitor event or end, a subagent completion notice; see

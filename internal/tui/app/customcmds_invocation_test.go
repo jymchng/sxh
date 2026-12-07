@@ -255,3 +255,25 @@ func TestSkillMenuEnterAndTab(t *testing.T) {
 		t.Fatalf("submit command = %+v", o.Command)
 	}
 }
+
+// TestInitIsACommandTurn: /init keeps "❯ /init" in the conversation; its
+// prompt goes to the model only.
+func TestInitIsACommandTurn(t *testing.T) {
+	link := newScriptLink("instructions", gateCommandInvocation)
+	link.on("instructions.init_prompt", func(map[string]any) (any, error) {
+		return map[string]any{"prompt": "INIT-PROMPT: write AGENTS.md", "target": "AGENTS.md"}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	if !f.m.gate(string(daemonlink.GateInitPrompt)) {
+		t.Skip("the fake daemon does not offer /init")
+	}
+	f.typeText("/init")
+	f.key("enter")
+	calls := f.link.CallsTo("turn.submit")
+	if len(calls) != 1 || calls[0].Args[1] != "/init" {
+		t.Fatalf("turn.submit = %+v", calls)
+	}
+	if o, _ := calls[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Name != "init" || o.Command.Prompt != "INIT-PROMPT: write AGENTS.md" {
+		t.Fatalf("submit command = %+v", o.Command)
+	}
+}

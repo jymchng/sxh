@@ -224,9 +224,14 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 with `kind ∈ primary | fork | subagent`.
 
 ### turn
-- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?}` → `Turn` —
+- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
   without `queue` a busy session answers -32002; with `queue: true` the
   turn is stored `QUEUED` and starts when the session is free (FIFO).
+  `command: {name, args?, prompt}` makes it a **command turn** (feature
+  `command_invocation`): `input` is the line the user typed (`/name args`)
+  and stays the user message, `prompt` is the command's expanded prompt,
+  which only the model gets
+  ([extensions](protocol/extensions.md#running-a-command-command-turns)).
   A queued user prompt may instead be taken by the running turn at its
   next tool-round boundary (feature `queue_mid_turn`; `delivery:
   "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).

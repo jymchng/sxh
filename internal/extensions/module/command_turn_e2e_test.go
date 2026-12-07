@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -235,5 +236,27 @@ func TestCommandTurnValidation(t *testing.T) {
 	}
 	if err := e.c.Do(ctx, "runtime.capabilities", nil, &caps); err != nil || !contains(caps.Features, "command_invocation") {
 		t.Fatalf("command_invocation not advertised: %v, %v", caps.Features, err)
+	}
+}
+
+// TestCommandTurnPromptHook: a UserPromptSubmit hook gets the line the
+// user typed as the prompt of a command turn, as in Claude Code, not the
+// expanded prompt.
+func TestCommandTurnPromptHook(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	e := newEnv(t, envOpts{trusted: true,
+		files:     map[string]string{".sxh/commands/x.md": "---\ndescription: Command x\n---\nReply XMARK $ARGUMENTS\n"},
+		configure: func(c *config.Config) { c.Hooks.UserPromptSubmit = hookList(log.spec("prompt", "", "")) },
+	})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
+	tr := e.invoke(sid, "x", "hello there", client.SubmitOptions{})
+	if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", got)
+	}
+	got := log.wait("prompt", 1)
+	if got[0]["prompt"] != "/x hello there" {
+		t.Fatalf("UserPromptSubmit payload = %v", got[0])
 	}
 }

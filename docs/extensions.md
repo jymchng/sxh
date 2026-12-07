@@ -74,7 +74,7 @@ argument-hint: [pr-number] [focus]
 allowed-tools: read_file, search_text, execute_shell
 model: big-model
 ---
-Review pull request $1 with a focus on $2.
+Review pull request $0 with a focus on $1.
 
 Full request: $ARGUMENTS
 ```
@@ -91,9 +91,10 @@ Frontmatter keys (all optional):
 Substitutions in the body:
 
 - `$ARGUMENTS` is replaced by everything typed after the command name;
-- `$1` … `$9` are replaced by the positional arguments (quotes group words:
-  `/fix "src/a b.go" fast` gives `$1` = `src/a b.go`); a missing argument
-  becomes empty;
+- `$ARGUMENTS[N]`, or `$N` for short, is the N-th argument **counted from
+  0**, as in Claude Code (quotes group words: `/fix "src/a b.go" fast`
+  gives `$0` = `src/a b.go` and `$1` = `fast`); a placeholder without its
+  argument stays as written;
 - when the body has no placeholder and arguments were given, they are
   appended as a final `ARGUMENTS: …` line.
 
@@ -150,7 +151,9 @@ How a skill is used:
    tool returns the body of `SKILL.md` and the skill's directory, and the
    session records `skill.loaded`.
 3. A user can run a skill directly as `/name args`; the body is then the
-   prompt (with the same `$ARGUMENTS` substitution as commands).
+   prompt (with the same `$ARGUMENTS` substitution as commands). As in
+   Claude Code the conversation shows the line you typed (`❯ /name args`),
+   not the body: the model gets the command and, after it, the body.
 
 Skills are reloaded with `/reload-skills` (`extensions.reload`); the daemon
 also rescans on its own within a few seconds of a change.
