@@ -22,6 +22,16 @@ All implementers run on Opus 5.5 since every Fable agent stopped at the Fable li
 
 **Owner's machine:** ai-slave3's files moved by hand into `/home/ai-slave3/.sxh` (backup `/home/ai-slave3/sxh-backup-20261207-163942`, database byte-identical), project memory moved for two repositories, `cleanupPeriodDays: 90`; its 0.1.27 daemon is stopped and v0.1.31 is not yet installed there.
 
+## 2026-12-07 22:30 CET: Claude Code's tool set and names (v0.1.35)
+
+**Landed on `main`:** `worktree-agent-toolset` (TOOL-88..93; owner decisions: remove tools Claude Code lacks, rename every tool to Claude Code's names). Loaded: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ScheduleWakeup, Skill, ToolSearch, Write; deferred: CronCreate/Delete/List, EnterPlanMode, ExitPlanMode, EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch; opt-in (`tools.opt_in`): Glob, Grep, TodoWrite. Removed: git_status, git_diff, git_commit, create_worktree, remove_worktree, list_directory, process_output, monitor_stop, mcp_task_stop, memory. Definitions from captured Claude Code tool definitions (`internal/tools/ccdefs`); plan file written with Write/Edit; memory through Read/Write/Edit; ScheduleWakeup clamped 60-3600 s; Agent always background, `fork`. Stored history maps old names; no config migration (rules, hooks, agent `tools` lists with old names match nothing; mapping in `docs/tools.md`). Integration fix: two scenario rules still called `task`.
+
+**Tests:** gofmt, vet, build and the full `go test ./...` green.
+
+**Open owner decisions:** ReportFindings/Workflow not built; TodoWrite vs TaskCreate/Get/List/Update; user memory hidden from the model (overrides D12); Agent without model enum, `isolation: "remote"` refused; product tools (DesignSync, Artifact*, PushNotification) not offered.
+
+**In flight:** config lead with four sub-branches.
+
 ## 2026-12-07 19:45 CET: MCP OAuth callback page (v0.1.34)
 
 **Landed on `main`:** cherry-pick of `0cbe8be1` from `worktree-agent-config-mcp`: the loopback `/callback` handed the code over before writing the page, and the token exchange closed the server mid-response (the EOF that failed v0.1.32's first release build; a browser could show a broken page). The page (Claude Code's texts) is written and flushed first; the server shuts down gracefully (3 s). `TestOAuthCallbackPageSurvivesShutdown`, -count=50 -race.
