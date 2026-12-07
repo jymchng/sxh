@@ -47,7 +47,7 @@ func goalRowsRun(f *fixture) {
 	f.advance(2 * time.Second)
 	f.emit(f.ev("goal.achieved", map[string]any{"turn_id": "turn-3", "condition": goalRowsCond,
 		"reason": "The transcript shows the edit changed `counter.txt` from `2` to `3`, followed by “Incremented `counter.txt` from 2 to 3.”",
-		"turns": 3, "duration_ms": 65000}))
+		"turns":  3, "duration_ms": 65000}))
 }
 
 // BG-31: the /goal status rows of the transcript, and with the detailed
