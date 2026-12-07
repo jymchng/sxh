@@ -32,6 +32,16 @@ func renderItem(it *state.Item, c RenderCtx) []string {
 	if it.Missing {
 		return renderMissing(c)
 	}
+	switch it.Type {
+	case state.ItemToolCall:
+		if ls, ok := renderBrief(it, c); ok {
+			return ls
+		}
+	case state.ItemUser:
+		if _, retry := retryOfUser(it); !retry && chatView(c) {
+			return renderChatPrompt(it, c)
+		}
+	}
 	for _, o := range overridesFor(it.Type) {
 		if lines, ok := o(it, c); ok {
 			return lines

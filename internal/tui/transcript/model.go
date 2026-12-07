@@ -67,6 +67,8 @@ type cacheKey struct {
 	bgHint    string
 	extra     string // summary block: background work the row names
 	auto      int    // AutoRows generation
+	chat      bool   // chat view layout
+	day       int    // chat view: the day its time labels count from
 }
 
 type cacheEntry struct {
@@ -108,6 +110,7 @@ type Model struct {
 	built   bool
 	header  Header
 	focus   bool // focus view (rebuild shows only the current turn)
+	chat    bool // chat view (rebuild shows the conversation only, chat.go)
 	w, h    int
 	o       Options
 	visible []string // keys of the blocks drawn by the last View
@@ -233,6 +236,9 @@ func (m *Model) rebuild() {
 		if active != nil && !streamed {
 			m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
 		}
+		if m.chat {
+			m.blocks = chatBlocks(m.blocks)
+		}
 		m.blocks = m.groupBlocks(m.blocks)
 		if m.focus {
 			m.blocks = m.focusBlocks(m.blocks)
@@ -303,11 +309,12 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 		clear(m.cache)
 		clear(m.calls)
 	}
-	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus {
+	chat := o.Chat && !o.Detailed
+	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus || chat != m.chat {
 		if s != m.s {
 			clear(m.thoughts)
 		}
-		m.s, m.header, m.focus = s, o.Header, o.Focus
+		m.s, m.header, m.focus, m.chat = s, o.Header, o.Focus, chat
 		m.rebuild()
 	}
 	if w != m.w || o.Detailed != m.o.Detailed || o.ShowAll != m.o.ShowAll {
@@ -409,6 +416,10 @@ func (m *Model) key(b *block) cacheKey {
 		clock: o.Clock, stamps: o.Timestamps, prose: o.MaxProseWidth, plain: o.PlainVerbs, motion: o.Motion,
 		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
 		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint, auto: o.Auto.Gen(),
+		chat: m.chat,
+	}
+	if m.chat {
+		k.day = o.Now.YearDay() + 400*o.Now.Year()
 	}
 	switch b.kind {
 	case blockHeader:
@@ -422,6 +433,14 @@ func (m *Model) key(b *block) cacheKey {
 		}
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
+		}
+		if b.item.Type == state.ItemToolCall {
+			// A SendUserMessage call shows once its result arrives.
+			if cid, n, _ := toolCall(b.item); n == BriefTool {
+				if res := m.s.ToolResult(cid); res != nil {
+					k.extra = "sent:" + itoa(int(res.Rev))
+				}
+			}
 		}
 		k.flash = m.flashing(b.item)
 		if blinks, ticks, start := m.animation(b.item); blinks || ticks {

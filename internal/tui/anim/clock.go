@@ -195,3 +195,21 @@ func hour12(t time.Time) int {
 	}
 	return h
 }
+
+// Stamp is a message time relative to now, as Claude Code's chat view
+// labels messages: the time today ("3:04 PM"), the weekday within the
+// week ("Monday 3:04 PM"), the weekday and date before that ("Monday,
+// Dec 3, 3:04 PM"). Days are counted in the format's time zone.
+func (c TimeFormat) Stamp(t, now time.Time) string {
+	lt, ln := c.in(t), c.in(now)
+	y1, m1, d1 := lt.Date()
+	y2, m2, d2 := ln.Date()
+	days := int(time.Date(y2, m2, d2, 0, 0, 0, 0, time.UTC).Sub(time.Date(y1, m1, d1, 0, 0, 0, 0, time.UTC)).Hours() / 24)
+	switch {
+	case days == 0:
+		return c.Format(t)
+	case days > 0 && days < 7:
+		return lt.Format("Monday") + " " + c.Format(t)
+	}
+	return lt.Format("Monday, Jan 2") + ", " + c.Format(t)
+}

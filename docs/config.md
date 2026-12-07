@@ -565,7 +565,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `autoMode.classifyAllShell` | boolean | When true, every Bash/PowerShell allow rule is suspended while auto mode is active so all shell commands are routed through the classifier (higher safety, more classifier calls). | user, flag, managed |  | applied: The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; "$defaults" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only. |
 | `disableDeepLinkRegistration` | `disable` | Prevent claude-cli:// protocol handler registration with the OS |  |  | stored: sxh registers no URL protocol handler. |
 | `voiceEnabled` | boolean | Enable voice mode (hold-to-talk dictation) |  |  | stored: sxh has no voice input. |
-| `defaultView` | `chat`, `transcript` | Default transcript view: chat (SendUserMessage checkpoints only) or transcript (full) |  |  | stored: "transcript" is the view the TUI always shows; "chat" needs Claude Code's brief mode (the SendUserMessage tool, an Anthropic-gated feature) that sxh does not have. |
+| `defaultView` | `chat`, `transcript` | Default transcript view: chat (SendUserMessage checkpoints only) or transcript (full) |  |  | applied: "chat": the TUI runs its sessions in brief mode (session config brief, as --brief) and shows the chat view: "You" and "Claude" messages without tool calls; ctrl+o shows everything. "transcript" is the full view. |
 | `axScreenReader` | boolean | Render screen-reader friendly output (flat text, no decorative borders or animations). |  |  | applied: The TUI's linear (screen-reader) layout, from the managed, flag, user and daemon settings only. |
 
 ### sxh's keys
