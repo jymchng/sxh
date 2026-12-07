@@ -43,7 +43,7 @@ func TestSplitShell(t *testing.T) {
 // treats argument text as an expansion, and stops at the first error.
 // Without a runner the expansions stay as written.
 func TestRenderShell(t *testing.T) {
-	body := "Diff of $1: !`git diff $1`\nArgs: $ARGUMENTS\n```!\nls $2\n```\n"
+	body := "Diff of $0: !`git diff $0`\nArgs: $ARGUMENTS\n```!\nls $1\n```\n"
 	var ran []string
 	run := func(cmd string) (string, error) {
 		ran = append(ran, cmd)

@@ -130,7 +130,7 @@ func init() {
 		case renderedMsg:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.rendered(msg.(renderedMsg)) }
 		case skillRunMsg:
-			return func(m *Model, msg tea.Msg) tea.Cmd { m.skillRan(msg.(skillRunMsg)); return nil }
+			return func(m *Model, msg tea.Msg) tea.Cmd { return m.skillRan(msg.(skillRunMsg)) }
 		}
 		return nil
 	})
@@ -186,10 +186,12 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			continue
 		}
 		st.kinds[key] = c.Kind
+		// The label is where the entry comes from, a skill's too, as in
+		// Claude Code ("/my-skill  Greets a target (project)").
 		src := c.Source
 		switch {
-		case c.Kind == "skill":
-			src = "skill"
+		case c.Kind == "skill" && src == "" && c.Scope == "":
+			src = "skill" // an older daemon that does not say
 		case c.Kind == "mcp_prompt":
 			src = "MCP"
 		case src == "":
@@ -257,12 +259,22 @@ func (m *Model) runSkill(name, args string) tea.Cmd {
 	}
 }
 
-func (m *Model) skillRan(r skillRunMsg) {
+func (m *Model) skillRan(r skillRunMsg) tea.Cmd {
 	if r.err != nil {
 		m.customFailed(r.name, r.args, r.err)
-		return
+		return nil
 	}
-	m.toasts.Show("/"+r.name+" is running in a subagent; its result will arrive here", m.now, 5*time.Second)
+	toast := func(m *Model) tea.Cmd {
+		m.toasts.Show("/"+r.name+" is running in a subagent; its result will arrive here", m.now, 5*time.Second)
+		return nil
+	}
+	if !m.gate(gateCommandInvocation) {
+		return toast(m) // an older daemon does not name the subagent after the skill
+	}
+	// Claude Code keeps the command and this line in the conversation:
+	//   ❯ /research tea
+	//     ⎿  Running in the background as @research
+	return m.recordLocalCommand(r.name, r.args, "Running in the background as @"+r.name, false, toast)
 }
 
 // customFailed reports a failed command and puts its line back.

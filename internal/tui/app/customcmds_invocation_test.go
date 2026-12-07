@@ -17,7 +17,7 @@ func skillLink(t *testing.T, features ...string) *scriptLink {
 	link := newScriptLink(append([]string{"commands"}, features...)...)
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{
-			{"name": "my-skill", "description": "Greets a target in pirate style", "kind": "skill"},
+			{"name": "my-skill", "description": "Greets a target in pirate style", "kind": "skill", "scope": "project", "source": "project"},
 			{"name": "x", "description": "Custom command x", "kind": "command", "scope": "project"},
 		}}, nil
 	})
@@ -202,4 +202,56 @@ func TestGoldenSkillInvocation(t *testing.T) {
 		commandTurn(f, "turn-2", "/my-skill", "my-skill", "", skillPrompt, "Ahoy there! SKILLMARK", 4)
 		commandTurn(f, "turn-3", "/x banana split", "x", "banana split", "Reply XMARK banana split\n", "XMARK banana split", 7)
 	})
+}
+
+// TestForkedSkillRecord: a "context: fork" skill keeps its command line
+// and Claude Code's launch line in the conversation (CMD-59).
+func TestForkedSkillRecord(t *testing.T) {
+	link := newScriptLink("commands", "skill_shell", "skill_fork", gateCommandInvocation, "local_commands")
+	link.on("commands.list", func(map[string]any) (any, error) {
+		return map[string]any{"commands": []map[string]any{{"name": "research", "description": "Research in a subagent", "kind": "skill"}}}, nil
+	})
+	link.on("commands.render", func(map[string]any) (any, error) { return map[string]any{"fork": true}, nil })
+	link.on("skills.run", func(map[string]any) (any, error) {
+		return map[string]any{"name": "research", "child_session_id": "ses_child", "child_turn_id": "t1"}, nil
+	})
+	var rec map[string]any
+	link.on("session.record_local_command", func(p map[string]any) (any, error) {
+		rec = p
+		return map[string]any{"item_id": "itm-rec"}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("/research tea")
+	f.key("enter")
+	if rec == nil || rec["command"] != "research" || rec["args"] != "tea" || rec["stdout"] != "Running in the background as @research" {
+		t.Fatalf("record = %v", rec)
+	}
+	if n := len(f.link.CallsTo("turn.submit")); n != 0 {
+		t.Fatalf("the forked skill was submitted as a turn: %d", n)
+	}
+	f.has("❯ /research tea", "Running in the background as @research")
+}
+
+// TestSkillMenuEnterAndTab: the menu row of a skill reads like Claude
+// Code's ("/my-skill  description (project)"); Tab completes the name
+// and runs nothing; Enter on a partly typed name runs the highlighted
+// skill at once, without arguments.
+func TestSkillMenuEnterAndTab(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{link: skillLink(t, gateCommandInvocation)})
+	f.typeText("/my-sk")
+	f.has("/my-skill", "Greets a target in pirate style (project)")
+	f.key("tab")
+	if v := f.m.comp.Value(); v != "/my-skill " || len(f.link.CallsTo("turn.submit")) != 0 {
+		t.Fatalf("tab: value %q, submits %d", v, len(f.link.CallsTo("turn.submit")))
+	}
+	f.m.comp.SetValue("")
+	f.typeText("/my-sk")
+	f.key("enter")
+	calls := f.link.CallsTo("turn.submit")
+	if len(calls) != 1 || calls[0].Args[1] != "/my-skill" {
+		t.Fatalf("enter on the menu row: %+v", calls)
+	}
+	if o, _ := calls[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Name != "my-skill" || o.Command.Args != "" {
+		t.Fatalf("submit command = %+v", o.Command)
+	}
 }

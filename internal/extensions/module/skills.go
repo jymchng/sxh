@@ -347,8 +347,15 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		}
 		return dto.SkillRun{}, conflict("%v", err)
 	}
+	// As in Claude Code the subagent is named after the skill (the user
+	// can address it as @<skill>) and described by the line the user
+	// typed, "/name args".
+	line := "/" + sk.Name
+	if a := strings.TrimSpace(arguments); a != "" {
+		line += " " + a
+	}
 	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
-		Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: true,
+		Description: line, Name: sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: true,
 	})
 	if err != nil {
 		return dto.SkillRun{}, err
