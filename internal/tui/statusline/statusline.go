@@ -233,15 +233,61 @@ func parts(c Ctx, segs []Segment) (left []part, right []string) {
 
 // joinParts joins segments with the dim " · ".
 func joinParts(c Ctx, ps []part, details bool) string {
-	out := make([]string, 0, len(ps))
-	for _, p := range ps {
+	return strings.Join(tokens(c, ps, details), "")
+}
+
+// tokens are the styled pieces of a row: the segments (with their
+// details when asked) and the dim " · " between them, at the odd indexes.
+func tokens(c Ctx, ps []part, details bool) []string {
+	dsep := c.Theme.Render(theme.Subtle, sep)
+	out := make([]string, 0, 2*len(ps))
+	for i, p := range ps {
+		if i > 0 {
+			out = append(out, dsep)
+		}
 		t := p.text
 		if details && p.detail != "" {
 			t += " " + p.detail
 		}
 		out = append(out, t)
 	}
-	return strings.Join(out, c.Theme.Render(theme.Subtle, sep))
+	return out
+}
+
+// cut lays tokens out in at most w cells. What does not fit is cut: with
+// a tail the row ends in it (Claude Code's truncated hints: the first
+// w-1 cells, then "…"); without one the row is clipped at the edge and
+// never ends on a separator. Each token keeps its own styling whole.
+// whole reports that nothing was cut.
+func cut(toks []string, w int, tail string) (line string, whole bool) {
+	total := 0
+	for _, t := range toks {
+		total += term.Width(t)
+	}
+	if total <= w {
+		return strings.Join(toks, ""), true
+	}
+	budget := w - term.Width(tail)
+	var b strings.Builder
+	for i, t := range toks {
+		n := term.Width(t)
+		if tail == "" && i%2 == 1 && budget-n <= 0 {
+			break // a clipped row never ends on a separator
+		}
+		if n <= budget {
+			b.WriteString(t)
+			budget -= n
+			continue
+		}
+		if budget > 0 {
+			b.WriteString(ansi.Truncate(t, budget, ""))
+		}
+		break
+	}
+	if w >= term.Width(tail) {
+		b.WriteString(tail)
+	}
+	return b.String(), false
 }
 
 // layoutLeft lays the left segments out in avail cells, as Claude Code
@@ -250,8 +296,8 @@ func joinParts(c Ctx, ps []part, details bool) string {
 //   - The state segments never shrink. Their details (the cycle hint)
 //     show when the state segments with their details, plus
 //     ` · esc to interrupt…` while that hint shows, fit in avail:
-//     `⏵⏵ accept edits on (shift+tab to cycle)` from 40 columns,
-//     `… (shift+tab to cycle) · esc to interrupt` from 60.
+//     `⏵⏵ accept edits on (shift+tab to cycle)` from 43 columns,
+//     `… (shift+tab to cycle) · esc to interrupt` from 63.
 //   - The hints follow, joined with " · ", and are cut with "…" at the
 //     end of the row: `⏵⏵ accept edits on · 1 shell · ↓ to mana…`.
 //   - With no room for a hint the state segments are clipped at the edge.
@@ -270,7 +316,6 @@ func layoutLeft(c Ctx, left []part, avail int) (line string, whole bool) {
 		}
 		hints = append(hints, p)
 	}
-	dsep := c.Theme.Render(theme.Subtle, sep)
 	details := true
 	need := term.Width(joinParts(c, states, true))
 	if interrupt != "" {
@@ -279,33 +324,23 @@ func layoutLeft(c Ctx, left []part, avail int) (line string, whole bool) {
 	if need > avail {
 		details = false
 	}
-	lead := joinParts(c, states, details)
+	lead := tokens(c, states, details)
 	if len(hints) == 0 {
-		if term.Width(lead) <= avail {
-			return lead, true
-		}
-		return clip(lead, avail), false
+		return cut(lead, avail, "")
 	}
-	if lead != "" {
-		lead += dsep
+	room := avail
+	if len(lead) > 0 {
+		room -= term.Width(strings.Join(lead, "")) + term.Width(sep)
 	}
-	room := avail - term.Width(lead)
 	if room < 1 {
-		return clip(lead, avail), false
+		l, _ := cut(lead, avail, "")
+		return l, false
 	}
-	h := joinParts(c, hints, true)
-	if term.Width(h) <= room {
-		return lead + h, true
+	h, whole := cut(tokens(c, hints, true), room, c.Theme.Render(theme.Subtle, c.Glyphs.Ellipsis))
+	if len(lead) > 0 {
+		return strings.Join(lead, "") + c.Theme.Render(theme.Subtle, sep) + h, whole
 	}
-	return lead + term.TruncateWith(h, room, c.Glyphs.Ellipsis), false
-}
-
-// clip cuts s at w cells without a tail, trailing blanks removed.
-func clip(s string, w int) string {
-	if w <= 0 {
-		return ""
-	}
-	return strings.TrimRight(ansi.Truncate(s, w, ""), " ")
+	return h, whole
 }
 
 // Footer renders the footer row: two-column margin, left segments, and

@@ -33,7 +33,7 @@
 ───────────────────────────────────────────────────────────────────────────────────────── Inspect long file boundaries ─
 ❯ Message @Explore…
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ← 2 agents · ? for shortcuts
+  ? for shortcuts · ← 2 agents
   ↑/↓ to select · ctrl+x ctrl+k to stop all agents
   ◯ main
 ❯ ● Explore  Reading long.txt                                                                                         9s

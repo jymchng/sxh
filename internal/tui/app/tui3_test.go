@@ -86,7 +86,8 @@ func TestModeCycleWaitsForDaemon(t *testing.T) {
 		t.Fatalf("configure = %v (default follows bypass)", got)
 	}
 	f.configChanged("default")
-	if s := f.screen(); strings.Contains(s, "mode on") || !strings.Contains(s, "? for shortcuts") {
+	// Claude Code 2.1.337 shows the default mode too (COMP-38).
+	if s := f.screen(); !strings.Contains(s, "⏸ manual mode on · ? for shortcuts") {
 		t.Fatalf("default footer:\n%s", s)
 	}
 }
@@ -130,7 +131,9 @@ func TestModeCycleBypassAndRefusal(t *testing.T) {
 		t.Fatalf("refusal:\n%s", s)
 	}
 	f.configChanged(ModeBypass)
-	if s := f.screen(); !strings.Contains(s, "⏵⏵ auto on") || strings.Contains(s, "auto on (shift+tab") {
+	// Bypass is in the cycle (D5): it carries the cycle hint, as every
+	// mode but the default one (COMP-38).
+	if s := f.screen(); !strings.Contains(s, "⏵⏵ auto on (shift+tab to cycle)") {
 		t.Fatalf("bypass footer:\n%s", s)
 	}
 }
