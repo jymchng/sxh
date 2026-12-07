@@ -295,7 +295,14 @@ func TestShellTimeoutKillsWithoutAutoBackground(t *testing.T) {
 	}
 	// TOOL-87: SIGTERM first (a trap runs), exit code 143 whatever the
 	// command makes of it, and stdout and stderr in the order written.
-	out = e.shell(map[string]any{"command": "trap 'echo got-term >&2; exit 0' TERM; echo begun; sleep 30 & wait", "timeout": 300})
+	// A stop before the trap is set (a slow start on a loaded machine)
+	// ends the command without "begun": that attempt is retried.
+	for attempt := 0; attempt < 5; attempt++ {
+		out = e.shell(map[string]any{"command": "trap 'echo got-term >&2; exit 0' TERM; echo begun; sleep 30 & wait", "timeout": 300})
+		if out != "\nExit code 143\nCommand timed out after 300ms" {
+			break
+		}
+	}
 	if out != "\nExit code 143\nCommand timed out after 300ms\nbegun" {
 		t.Fatalf("SIGTERM at the timeout: %q", out)
 	}

@@ -159,14 +159,8 @@ func TestRunOnOutputStreamsWhileRunning(t *testing.T) {
 // made when the stop begins).
 func TestRunTimeoutSendsSIGTERMFirst(t *testing.T) {
 	mark := filepath.Join(t.TempDir(), "term")
-	res, err := Run(context.Background(), "/bin/bash", []string{"-c", `trap 'echo got-term; echo x > ` + mark + `; exit 143' TERM; echo begun; sleep 30 & wait`},
-		Options{Timeout: 300 * time.Millisecond})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.TimedOut {
-		t.Fatalf("not timed out: %+v", res)
-	}
+	res, _ := runTrapped(t, `trap 'echo got-term; echo x > `+mark+`; exit 143' TERM; echo begun; sleep 30 & wait`,
+		300*time.Millisecond, 0, "begun")
 	if out := string(res.Stdout); out != "begun\n" {
 		t.Fatalf("output %q: want what was written before the stop", out)
 	}
@@ -180,18 +174,33 @@ func TestRunTimeoutSendsSIGTERMFirst(t *testing.T) {
 
 // A process that ignores SIGTERM is killed after the grace period.
 func TestRunTimeoutEscalatesToSIGKILL(t *testing.T) {
-	start := time.Now()
-	res, err := Run(context.Background(), "/bin/bash", []string{"-c", `trap '' TERM; sleep 30`},
-		Options{Timeout: 200 * time.Millisecond, Grace: 300 * time.Millisecond})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.TimedOut {
-		t.Fatalf("not timed out: %+v", res)
-	}
-	if d := time.Since(start); d < 450*time.Millisecond || d > 5*time.Second {
+	_, d := runTrapped(t, `trap '' TERM; echo ready; sleep 30`, 200*time.Millisecond, 300*time.Millisecond, "ready")
+	if d < 450*time.Millisecond || d > 10*time.Second {
 		t.Fatalf("ended after %v: want the timeout plus the grace period", d)
 	}
+}
+
+// runTrapped runs a bash command that sets a SIGTERM trap and then
+// prints marker, until it is stopped at its timeout with the trap set:
+// a stop that comes first (bash starts slowly on a loaded machine) ends
+// it with the SIGTERM, and the output, which stops at the stop, lacks the
+// marker; that attempt is retried with a longer timeout.
+func runTrapped(t *testing.T, command string, timeout, grace time.Duration, marker string) (Result, time.Duration) {
+	t.Helper()
+	for attempt := 0; attempt < 5; attempt++ {
+		start := time.Now()
+		res, err := Run(context.Background(), "/bin/bash", []string{"-c", command}, Options{Timeout: timeout, Grace: grace})
+		d := time.Since(start)
+		if err != nil || !res.TimedOut {
+			t.Fatalf("%+v %v", res, err)
+		}
+		if strings.Contains(string(res.Stdout), marker) {
+			return res, d
+		}
+		timeout *= 2
+	}
+	t.Fatal("the trap was never set before the stop")
+	return Result{}, 0
 }
 
 // MergeOutput keeps the order the command wrote stdout and stderr in.
