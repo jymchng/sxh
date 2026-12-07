@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -59,4 +60,25 @@ func (s *Services) worktreeSpecFor(ctx context.Context, snap *settings.Snapshot,
 	spec.Base = workspace.ResolveBaseRef(ctx, spec.Repo, mode)
 	spec.SparsePaths, spec.SymlinkDirs = sparse, links
 	return spec
+}
+
+// DoneMeansMergedSection is the system-prompt section of the setting
+// doneMeansMerged. Claude Code 2.1.337 itself holds no prompt for it: it
+// reports the value to its host app (ReadProjectSettings), which steers
+// the model. sxh has no such host, so the daemon states the setting's
+// own description to the model.
+const DoneMeansMergedSection = "# Done means merged\n\n" +
+	"The user turned on doneMeansMerged: keep working until the PR is ready for the user to merge, " +
+	"a cron/Monitor is armed to resume later, or you hand the user a self-contained next step. " +
+	"Do not end your turn with work that is only partly delivered."
+
+// doneMeansMergedSection is a ContextBuilder.
+func (s *Services) doneMeansMergedSection(ctx context.Context, info agent.TurnInfo) (string, error) {
+	if info.SessionID == "" {
+		return "", nil
+	}
+	if on, _ := s.sessionSettings(ctx, info.SessionID, info.WorkspacePath).Bool("doneMeansMerged"); on {
+		return DoneMeansMergedSection, nil
+	}
+	return "", nil
 }

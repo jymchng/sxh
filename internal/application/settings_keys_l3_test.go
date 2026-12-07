@@ -498,3 +498,14 @@ func TestSettingsModelProposedGoals(t *testing.T) {
 		t.Fatalf("approved goal not set: %+v %v", g, err)
 	}
 }
+
+// doneMeansMerged adds its section to the system prompt.
+func TestSettingsDoneMeansMerged(t *testing.T) {
+	h := startKeys(t, "")
+	if strings.Contains(h.turn(h.session(nil), "hi").System, "# Done means merged") {
+		t.Fatal("section without the setting")
+	}
+	if !strings.Contains(h.turn(h.session(map[string]any{"doneMeansMerged": true}), "hi").System, application.DoneMeansMergedSection) {
+		t.Fatal("section missing")
+	}
+}
