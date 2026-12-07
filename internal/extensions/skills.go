@@ -350,8 +350,9 @@ func listingDescription(s Skill, maxDesc int) string {
 	return desc
 }
 
-// SkillIndexHead opens the system-prompt section of the skill listing.
-const SkillIndexHead = "# Skills\n\nSkills are packaged instructions for specific kinds of task. When a task matches a skill below, call the `skill` tool with its name BEFORE doing the task; the tool returns the skill's instructions and its directory. Do not guess a skill's content.\n\n"
+// SkillIndexHead opens the skill listing: Claude Code 2.1.337's
+// heading of the list.
+const SkillIndexHead = "The following skills are available for use with the Skill tool:\n\n"
 
 // SkillIndex renders the system-prompt section listing the skills the
 // model may load ("" when there are none); see SkillListing.

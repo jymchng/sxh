@@ -56,7 +56,7 @@ func startDaemon(t *testing.T) *daemon {
 	cfg.Log.Level = "error"
 	cfg.Workers.Embedded = 2
 	cfg.Workers.ApprovalWaitTimeout = config.Duration(20 * time.Second)
-	cfg.Permissions.Rules = append(cfg.Permissions.Rules, config.RuleConfig{Tools: []string{"execute_shell"}, Effect: "ask"})
+	cfg.Permissions.Rules = append(cfg.Permissions.Rules, config.RuleConfig{Tools: []string{"Bash"}, Effect: "ask"})
 	app, err := application.New(context.Background(), &cfg, observability.NewNopLogger())
 	if err != nil {
 		t.Fatalf("start daemon: %v", err)
@@ -164,7 +164,7 @@ func TestIntegrationTurnApprovalAndReconnect(t *testing.T) {
 	d := startDaemon(t)
 	ctx := context.Background()
 	d.fake.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: []byte(`{"command":"echo hi-from-shell"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":"echo hi-from-shell"}`)},
 		fake.TextStep{Chunks: []string{"the shell ", "said hi"}},
 	)
 	link := dialLink(t, d, "tui-test")

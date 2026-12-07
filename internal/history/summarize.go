@@ -47,6 +47,9 @@ type SummaryRequest struct {
 	MaxInputChars int
 	// OnDelta, when set, receives the summary text as it streams.
 	OnDelta func(delta string)
+	// Request, when set, is sent instead of BuildSummaryRequest's
+	// (BuildForkSummaryRequest).
+	Request *providers.Request
 }
 
 // BuildSummaryRequest renders the provider request of a compaction call.
@@ -73,6 +76,34 @@ func BuildSummaryRequest(req SummaryRequest) providers.Request {
 	}
 }
 
+// ForkSummaryMarker opens the compaction prompt of a request that forks
+// the conversation (BuildForkSummaryRequest).
+const ForkSummaryMarker = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\nSummarize the conversation above."
+
+// BuildForkSummaryRequest renders a compaction call the way Claude Code
+// 2.1.337 sends /compact: the conversation's own system prompt, tools
+// and messages (p, whose Messages start with req.Messages), then the
+// compaction prompt as a last user message. The request shares the
+// conversation's cached prefix and, a fork nobody continues from, writes
+// nothing to the cache (docs/cc-parity/prompt-caching.md).
+func BuildForkSummaryRequest(req SummaryRequest, system string, blocks []providers.SystemBlock, tools []providers.ToolDef, effort string, cache providers.PromptCache) providers.Request {
+	var b strings.Builder
+	b.WriteString(ForkSummaryMarker)
+	b.WriteString("\n\n")
+	b.WriteString(summaryGuide)
+	if ins := strings.TrimSpace(req.Instructions); ins != "" {
+		b.WriteString("\n\nAdditional instructions from the user for this summary:\n")
+		b.WriteString(ins)
+	}
+	msgs := closedToolRounds(req.Messages)
+	msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: b.String()}}})
+	cache.SkipWrite = true
+	return providers.Request{
+		Model: req.Model, System: system, SystemBlocks: blocks, Tools: tools, Effort: effort,
+		Messages: msgs, MaxTokens: req.MaxTokens, Cache: cache,
+	}
+}
+
 // ErrEmptySummary is returned when the model produced no summary text.
 var ErrEmptySummary = errors.New("history: the model returned an empty summary")
 
@@ -82,7 +113,12 @@ func Summarize(ctx context.Context, req SummaryRequest) (string, *providers.Usag
 	if req.Provider == nil {
 		return "", nil, errors.New("history: summarize requires a provider")
 	}
-	text, usage, err := Complete(ctx, req.Provider, BuildSummaryRequest(req), req.OnDelta)
+	preq := req.Request
+	if preq == nil {
+		r := BuildSummaryRequest(req)
+		preq = &r
+	}
+	text, usage, err := Complete(ctx, req.Provider, *preq, req.OnDelta)
 	if err != nil {
 		return "", usage, err
 	}

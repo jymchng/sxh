@@ -20,22 +20,22 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// Worktree sessions moved by tools (TOOL-50..TOOL-53): enter_worktree
+// Worktree sessions moved by tools (TOOL-50..TOOL-53): EnterWorktree
 // moves the session into a git worktree (its primary workspace root, its
-// shell working directory and its file-read state) and exit_worktree
+// shell working directory and its file-read state) and ExitWorktree
 // moves it back, keeping or removing the worktree. Claude Code 2.1.336's
 // EnterWorktree and ExitWorktree; texts are Claude Code's with sxh's
 // tool names. See docs/cc-parity/tool-audit.md §2.13.
 
 // ConfigWorktreeSession holds the session's active worktree session (a
-// JSON worktreeSession) while it is in a worktree that enter_worktree
+// JSON worktreeSession) while it is in a worktree that EnterWorktree
 // took it to. No validator is registered for it, so session.configure
 // rejects it: it changes only through the tools.
 const ConfigWorktreeSession = "worktree.session"
 
-// worktreeSession is what exit_worktree needs to go back.
+// worktreeSession is what ExitWorktree needs to go back.
 type worktreeSession struct {
-	// OriginalPath is the workspace root before the first enter_worktree;
+	// OriginalPath is the workspace root before the first EnterWorktree;
 	// OriginalCwd the shell working directory then ("" = that root).
 	OriginalPath string `json:"original_path"`
 	OriginalCwd  string `json:"original_cwd,omitempty"`
@@ -48,7 +48,7 @@ type worktreeSession struct {
 	// from (git runs there to remove it).
 	RepoRoot string `json:"repo_root"`
 	// EnteredExisting: the session entered a worktree it did not make
-	// (enter_worktree with path); exit_worktree will not remove it.
+	// (EnterWorktree with path); ExitWorktree will not remove it.
 	EnteredExisting bool `json:"entered_existing,omitempty"`
 }
 
@@ -66,9 +66,9 @@ func worktreeSessionOf(sess *session.Session) *worktreeSession {
 
 // Texts of Claude Code's EnterWorktree and ExitWorktree.
 const (
-	wtAlreadyIn = "Already in a worktree session. Pass `path` to switch into another existing worktree, or use exit_worktree to leave this one before creating a new worktree."
-	wtLeaveHint = "Use exit_worktree to leave mid-session."
-	wtNoop      = "No-op: there is no active enter_worktree session to exit. This tool only operates on worktrees created by enter_worktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
+	wtAlreadyIn = "Already in a worktree session. Pass `path` to switch into another existing worktree, or use ExitWorktree to leave this one before creating a new worktree."
+	wtLeaveHint = "Use ExitWorktree to leave mid-session."
+	wtNoop      = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
 	wtConfirm   = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
 	// wtTaskWait follows Claude Code's refusal for a task still running
 	// in the worktree (TOOL-72).
@@ -77,7 +77,7 @@ const (
 	wtResumed  = " A worktree with this name already existed and was resumed as-is — it may carry an earlier session’s commits. Pass a different name if you wanted a fresh worktree."
 )
 
-// worktreeProvider contributes enter_worktree and exit_worktree.
+// worktreeProvider contributes EnterWorktree and ExitWorktree.
 func (m *workspaceModule) worktreeProvider(ws *workspace.Workspace, _ builtin.SessionInfo) ([]tools.Tool, error) {
 	return builtin.NewWorktreeTools(ws, m), nil
 }
@@ -91,11 +91,11 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	s := m.s
 	cc, ok := tools.CallFrom(ctx)
 	if !ok || cc.SessionID == "" {
-		return wtError("enter_worktree: no calling session")
+		return wtError("EnterWorktree: no calling session")
 	}
 	sess, err := s.SessionGet(ctx, cc.SessionID)
 	if err != nil {
-		return wtError("enter_worktree: calling session not found")
+		return wtError("EnterWorktree: calling session not found")
 	}
 	prev := worktreeSessionOf(sess)
 	if prev != nil && req.Path == "" {
@@ -187,11 +187,11 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	s := m.s
 	cc, ok := tools.CallFrom(ctx)
 	if !ok || cc.SessionID == "" {
-		return wtError("exit_worktree: no calling session")
+		return wtError("ExitWorktree: no calling session")
 	}
 	sess, err := s.SessionGet(ctx, cc.SessionID)
 	if err != nil {
-		return wtError("exit_worktree: calling session not found")
+		return wtError("ExitWorktree: calling session not found")
 	}
 	st := worktreeSessionOf(sess)
 	if st == nil {
@@ -199,7 +199,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	}
 	remove := req.Action == "remove"
 	if remove && st.EnteredExisting {
-		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via enter_worktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
+		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via EnterWorktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
 	}
 	if remove && !req.DiscardChanges {
 		if id := m.runningTaskIn(ctx, sess.ID, st.WorktreePath); id != "" {
@@ -408,7 +408,7 @@ func excludeWorktreeDir(ctx context.Context, top string) {
 // runningTaskIn returns the id of a task of the session that is still
 // running in the worktree at dir: a background process whose directory
 // lies in it (monitors stop with the session and do not count) or a
-// subagent whose workspace lies in it. As in Claude Code, exit_worktree
+// subagent whose workspace lies in it. As in Claude Code, ExitWorktree
 // remove refuses while one runs, unless discard_changes (TOOL-72).
 func (m *workspaceModule) runningTaskIn(ctx context.Context, sessionID, dir string) string {
 	s := m.s

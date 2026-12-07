@@ -238,7 +238,7 @@ func shortHash(s string) string {
 	return hex.EncodeToString(sum[:6])
 }
 
-// ---- worktrees that a session moves into (enter_worktree, isolated
+// ---- worktrees that a session moves into (EnterWorktree, isolated
 // subagents) ----
 
 // TopLevel returns the top level of the work tree that dir is in.

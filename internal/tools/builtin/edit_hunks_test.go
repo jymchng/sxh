@@ -90,13 +90,13 @@ func TestEditFilePreviewAndResultData(t *testing.T) {
 	if err := ws.WriteFile("p.txt", []byte("1\n2\n3\n4\n5\n6\n7\n8\n")); err != nil {
 		t.Fatal(err)
 	}
-	tool, err := reg.Get("edit_file")
+	tool, err := reg.Get("Edit")
 	if err != nil {
 		t.Fatal(err)
 	}
 	pv, ok := tool.(tools.Previewer)
 	if !ok {
-		t.Fatal("edit_file must implement tools.Previewer")
+		t.Fatal("Edit must implement tools.Previewer")
 	}
 	in := json.RawMessage(`{"path":"p.txt","old_string":"5","new_string":"five"}`)
 	preview := pv.Preview(context.Background(), in)

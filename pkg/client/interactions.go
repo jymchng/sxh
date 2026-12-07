@@ -48,7 +48,7 @@ type QuestionOption struct {
 	Description string `json:"description,omitempty"`
 }
 
-// Question is one question of an ask_user_question call.
+// Question is one question of an AskUserQuestion call.
 type Question struct {
 	Question    string           `json:"question"`
 	Header      string           `json:"header,omitempty"`

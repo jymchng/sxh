@@ -24,7 +24,7 @@ func TestLiveSmoke(t *testing.T) {
 	harness.TUIBinary(t)
 	f := newFixture(t, harness.DaemonOptions{
 		Provider: harness.LiveOpenAI(t),
-		Rules:    []harness.Rule{harness.Ask("execute_shell")},
+		Rules:    []harness.Rule{harness.Ask("Bash")},
 	})
 	term := f.start(normal)
 	// The model is named before the first turn (model.list on attach).
@@ -66,10 +66,10 @@ func TestLiveToolApproval(t *testing.T) {
 	harness.TUIBinary(t)
 	f := newFixture(t, harness.DaemonOptions{
 		Provider: harness.LiveOpenAI(t),
-		Rules:    []harness.Rule{harness.Ask("execute_shell")},
+		Rules:    []harness.Rule{harness.Ask("Bash")},
 	})
 	term := f.start(normal)
-	submit(term, "Use the execute_shell tool to run exactly: echo live-tool-marker-42 . Then tell me what it printed.")
+	submit(term, "Use the Bash tool to run exactly: echo live-tool-marker-42 . Then tell me what it printed.")
 	term.WaitFor(permissionQuestion, liveTimeout)
 	s := term.Checkpoint("live-permission")
 	if !s.ContainsFlat("live-tool-marker-42") {

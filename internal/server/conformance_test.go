@@ -168,7 +168,7 @@ func TestProtocolConformance(t *testing.T) {
 	}
 	mustDo(t, c, ctx, "tools.list", nil, &tools)
 	var tool map[string]any
-	mustDo(t, c, ctx, "tools.get", map[string]any{"name": "read_file"}, &tool)
+	mustDo(t, c, ctx, "tools.get", map[string]any{"name": "Read"}, &tool)
 	err = c.Do(ctx, "tools.get", map[string]any{"name": "ghost"}, nil)
 	if err == nil {
 		t.Fatal("unknown tool must fail")

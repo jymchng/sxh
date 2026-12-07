@@ -37,7 +37,7 @@ func entries() []Entry {
 	ago := func(d time.Duration) time.Time { return t0.Add(-d) }
 	return []Entry{
 		{SessionID: "a", Name: "idle one", Status: StatusIdle, LastActivityAt: ago(time.Hour)},
-		{SessionID: "b", Name: "wants approval", Status: StatusNeedsInput, NeedsInput: true, PendingApprovals: 2, TurnID: "tb", Activity: "approve execute_shell: make", LastActivityAt: ago(time.Minute)},
+		{SessionID: "b", Name: "wants approval", Status: StatusNeedsInput, NeedsInput: true, PendingApprovals: 2, TurnID: "tb", Activity: "approve Bash: make", LastActivityAt: ago(time.Minute)},
 		{SessionID: "c", Name: "busy", Status: StatusRunning, TurnID: "tc", Activity: "Reading go.mod", CreatedAt: ago(5 * time.Minute)},
 		{SessionID: "d", Name: "broke", Status: StatusFailed, Activity: "provider error", UpdatedAt: ago(2 * time.Hour)},
 		{SessionID: "e", Name: "queued", Status: StatusQueued, CreatedAt: ago(time.Minute)},
@@ -144,7 +144,7 @@ func TestHubErrorAndFallback(t *testing.T) {
 		t.Errorf("error not shown:\n%s", out)
 	}
 	list := []state.SessionInfo{{ID: "x", Name: "listed", Status: "ACTIVE", UpdatedAt: t0}}
-	aps := []state.Approval{{ID: "ap", SessionID: "x", Tool: "execute_shell", State: state.ApprovalPending, CreatedAt: t0.Add(-time.Minute)}}
+	aps := []state.Approval{{ID: "ap", SessionID: "x", Tool: "Bash", State: state.ApprovalPending, CreatedAt: t0.Add(-time.Minute)}}
 	es := FromSessions(list, aps)
 	if len(es) != 1 || es[0].PendingApprovals != 1 || groupOf(&es[0]) != GroupNeedsYou {
 		t.Fatalf("fallback entries %+v", es)
@@ -210,7 +210,7 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if m, ok := key(h, e, "space").(PeekIntent); !ok || m.SessionID != "b" {
 		t.Fatalf("space: %#v", m)
 	}
-	h.SetPeek(PeekData{SessionID: "b", Approvals: []state.Approval{{ID: "ap", SessionID: "b", Tool: "execute_shell", State: state.ApprovalPending,
+	h.SetPeek(PeekData{SessionID: "b", Approvals: []state.Approval{{ID: "ap", SessionID: "b", Tool: "Bash", State: state.ApprovalPending,
 		Input: json.RawMessage(`{"command":"make"}`), Scopes: []string{"once", "session"}}}})
 	if d, ok := key(h, e, "s").(DecideIntent); !ok || !d.Approve || d.Scope != "session" || d.ApprovalID != "ap" {
 		t.Fatalf("s: %#v", d)
@@ -356,7 +356,7 @@ func TestRowsTaskToolAndInbound(t *testing.T) {
 	f := newFx(t)
 	f.turn("t1", nil, state.TurnRunning)
 	f.item("u", "t1", state.ItemUser, map[string]any{"text": "count lines"})
-	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "task", "arguments": map[string]any{"description": "Count lines", "subagent_type": "Explore"}})
+	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "Agent", "arguments": map[string]any{"description": "Count lines", "subagent_type": "Explore"}})
 	f.ev("subagent.started", map[string]any{"child_session_id": "ch", "call_id": "k1", "turn_id": "t1", "description": "Count lines", "subagent_type": "Explore"}, nil, nil)
 	f.ev("subagent.progress", map[string]any{"child_session_id": "ch", "activity": "Reading long.txt", "tokens": 2500}, nil, nil)
 	out := f.render(80, false)
@@ -452,10 +452,10 @@ func TestRowsSentMessage(t *testing.T) {
 	f := newFx(t)
 	f.turn("t1", nil, state.TurnRunning)
 	f.item("u", "t1", state.ItemUser, map[string]any{"text": "tell the reviewer"})
-	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "s1", "name": "send_message", "arguments": map[string]any{"to": "reviewer", "text": "ready"}})
+	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "s1", "name": "SendMessage", "arguments": map[string]any{"to": "reviewer", "text": "ready"}})
 	f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "s1", "output": map[string]any{"output": "Queued for reviewer (2 waiting)."},
 		"data": map[string]any{"message_id": "m1", "outcome": "queued", "to_session_id": "ses-r", "to_name": "reviewer", "queued_messages": 2}})
-	f.item("c2", "t1", state.ItemToolCall, map[string]any{"call_id": "s2", "name": "send_message", "arguments": map[string]any{"to": "parent", "text": "done"}})
+	f.item("c2", "t1", state.ItemToolCall, map[string]any{"call_id": "s2", "name": "SendMessage", "arguments": map[string]any{"to": "parent", "text": "done"}})
 	f.item("r2", "t1", state.ItemToolResult, map[string]any{"call_id": "s2", "output": map[string]any{"output": "Resumed lead."},
 		"data": map[string]any{"outcome": "resumed", "to_name": "lead"}})
 	out := f.render(100, false)
@@ -480,7 +480,7 @@ func TestRowsStillRunningAndStopTask(t *testing.T) {
 	if out := f.render(100, false); !strings.Contains(out, "1 shell, 1 monitor still running") {
 		t.Errorf("summary:\n%s", out)
 	}
-	for _, name := range []string{"process_stop", "monitor_stop"} {
+	for _, name := range []string{"TaskStop", "monitor_stop"} {
 		if r, ok := transcript.LookupTool(name); !ok || r.Title != "Stop Task" {
 			t.Errorf("%s renders as %q", name, r.Title)
 		}
@@ -567,10 +567,10 @@ func TestPanelApprovalAndLinger(t *testing.T) {
 	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Build", "subagent_type": "Explore", "background": true}, nil, nil)
 	f.ev("subagent.started", map[string]any{"child_session_id": "c2", "description": "Lint", "subagent_type": "Explore", "background": true}, nil, nil)
 	f.ev("subagent.attention", map[string]any{"child_session_id": "c1", "event": "permission.requested", "kind": "approval",
-		"state": "requested", "approval_id": "a1", "tool": "execute_shell"}, nil, nil)
+		"state": "requested", "approval_id": "a1", "tool": "Bash"}, nil, nil)
 	e := env(term.Unicode)
 	e.Now = t0.Add(40 * time.Second)
-	if out := plain(PanelView(e, f.s, 100, 6, "", "main", -1)); !strings.Contains(out, "▲ approval: execute_shell · waiting 40s") {
+	if out := plain(PanelView(e, f.s, 100, 6, "", "main", -1)); !strings.Contains(out, "▲ approval: Bash · waiting 40s") {
 		t.Fatalf("approval row:\n%s", out)
 	}
 	f.ev("subagent.completed", map[string]any{"child_session_id": "c1", "status": "failed", "error": "boom", "duration_ms": 1000}, nil, nil)

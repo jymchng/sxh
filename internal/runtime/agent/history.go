@@ -6,6 +6,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -36,6 +37,9 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //     text from the stored exit_code, timed_out and timeout_ms, "Exit
 //     code 143" (tools.FailedCommandText); the adapters give the others
 //     a text (providers.ToolResultBlock.ModelText);
+//   - api_system items -> a system message (consecutive ones fold into
+//     one, their texts a blank line apart: Claude Code's mid-conversation
+//     system message);
 //   - system and reasoning items are skipped;
 //   - any other type goes through mappers (a mapper also overrides a
 //     built-in type); unmapped unknown types are skipped;
@@ -104,7 +108,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
-			conversation.Context:
+			conversation.Context, conversation.APISystem:
 			if err := it.Decode(&content); err != nil {
 				continue
 			}
@@ -112,6 +116,13 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			continue // system, reasoning, unmapped extension types
 		}
 		switch it.Type {
+		case conversation.APISystem:
+			if strings.TrimSpace(content.Text) == "" {
+				continue
+			}
+			flush()
+			out = appendSystemText(out, content.Text)
+			closeAssistant()
 		case conversation.Context:
 			// Extra turn context joins the preceding user message (no
 			// back-to-back user messages); otherwise it stands alone.
@@ -154,7 +165,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
 			openAssistant, openResp = true, it.ID
 		case conversation.ToolCall:
-			use := providers.ToolUseBlock{CallID: content.CallID, Name: content.Name, Input: content.Arguments}
+			use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
 			last := len(out) - 1
 			sameResponse := openAssistant && last >= 0 && out[last].Role == providers.RoleAssistant &&
 				(content.ResponseID == "" || openResp == "" || content.ResponseID == openResp)

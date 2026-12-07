@@ -23,11 +23,11 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `auto_mode_rules` | `permission.rules.list` returns `auto_mode.sections` (the classifier's rule lists with their sources), rules carry `auto_off`, and `permission.auto_mode.critique`, `permission.auto_mode.rules` and `permission.auto_mode.reset` exist. |
 | `permission_outside_reads_choice` | Auto mode's one-time choice about reads outside the working directories: approvals carry `deny_options`, `permission.approve` takes `scope: "outside_reads"`, `permission.deny` takes `block_outside_reads`; approvals the daemon answers by itself carry `auto_block` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
 | `tool_paths_outside` | The file tools accept any path, relative to the workspace root or absolute. A path outside the working directories is decided by the policy (verdict source `working_dirs`, see [Paths outside the working directories](#paths-outside-the-working-directories)) instead of refused by the tool. |
-| `tool_read_before_write` | `edit_file` and `write_file` refuse an existing file the session has not read with `read_file`, or that changed on disk since, before any permission prompt, with Claude Code's texts ([edit-grep](../cc-parity/edit-grep.md)). |
-| `tool_grep` | `search_text` takes Claude Code Grep's input (`pattern`, `output_mode`, `-A`/`-B`/`-C`, `-n`, `-i`, `-o`, `type`, `multiline`, `head_limit`, `offset`) and gives its output; `query`, `regex` and `max_hits` still work. |
-| `tool_read` | `read_file` is Claude Code's Read: `cat -n` numbered lines (`N\t<line>`), `offset`/`limit`, 256 KiB and 25000-token limits with its texts, `allow_large`, empty-file and offset-past-end reminders, images (as image blocks), PDFs (`pages`), notebooks (cells with outputs) ([read-glob-notebook](../cc-parity/read-glob-notebook.md)). |
-| `tool_glob` | `search_files` is Claude Code's Glob: matches sorted by modification time, at most 100 with its truncation note, `No files found`, an absolute pattern searches below its folder. |
-| `tool_notebook_edit` | `notebook_edit` (Claude Code's NotebookEdit: `replace`, `insert`, `delete` one cell) exists; like `edit_file` it needs a prior `read_file` of the notebook, unchanged since. `edit_file` refuses a `.ipynb` file. |
+| `tool_read_before_write` | `Edit` and `Write` refuse an existing file the session has not read with `Read`, or that changed on disk since, before any permission prompt, with Claude Code's texts ([edit-grep](../cc-parity/edit-grep.md)). |
+| `tool_grep` | `Grep` takes Claude Code Grep's input (`pattern`, `output_mode`, `-A`/`-B`/`-C`, `-n`, `-i`, `-o`, `type`, `multiline`, `head_limit`, `offset`) and gives its output; `query`, `regex` and `max_hits` still work. |
+| `tool_read` | `Read` is Claude Code's Read: `cat -n` numbered lines (`N\t<line>`), `offset`/`limit`, 256 KiB and 25000-token limits with its texts, `allow_large`, empty-file and offset-past-end reminders, images (as image blocks), PDFs (`pages`), notebooks (cells with outputs) ([read-glob-notebook](../cc-parity/read-glob-notebook.md)). |
+| `tool_glob` | `Glob` is Claude Code's Glob: matches sorted by modification time, at most 100 with its truncation note, `No files found`, an absolute pattern searches below its folder. |
+| `tool_notebook_edit` | `NotebookEdit` (Claude Code's NotebookEdit: `replace`, `insert`, `delete` one cell) exists; like `Edit` it needs a prior `Read` of the notebook, unchanged since. `Edit` refuses a `.ipynb` file. |
 | `permission_settings_policy` | The daemon applies `permissions.blockWritesOutsideWorkingDirectories`, `permissions.denyInsteadOfPrompting` and `allowManagedPermissionRulesOnly` ([Settings that tighten the policy](#settings-that-tighten-the-policy)): `permission.rules.list` rules carry `not_in_effect`, and `permission.blocked` carries `deny_instead_of_prompting`. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 | `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
@@ -42,9 +42,9 @@ shows what the daemon asks, and sends the decision of an authorised human.
     "allow_bypass": false,
     "interaction_timeout": "0s",
     "rules": [
-      {"tools": ["execute_shell"], "effect": "ask"},
+      {"tools": ["Bash"], "effect": "ask"},
       {"effects": ["write"], "effect": "ask"},
-      {"tools": ["execute_shell"], "resources": ["git status *", "ls *"], "effect": "allow"}
+      {"tools": ["Bash"], "resources": ["git status *", "ls *"], "effect": "allow"}
     ]
   },
   "workspace": {"require_trust": true}
@@ -64,12 +64,14 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `workspace.require_trust` | `true` | `session.create` on an untrusted workspace fails with `-32006`, so the client asks its trust question first (as Claude Code always does). `false` creates sessions anywhere; project configuration still loads only in a trusted workspace. Env `SXH_REQUIRE_TRUST`. See [Enforcement](#enforcement). |
 
 **Shipped default rules.** `default_effect` is `allow`, and two rules ask:
-`execute_shell` (every shell command) and every tool declaring the `write`
-effect (`write_file`, `edit_file`, `git_commit`, `create_worktree`,
-`remove_worktree`, and area tools that write). In `default` mode a file edit
+`Bash` (every shell command) and every tool declaring the `write`
+effect (`Write`, `Edit`, `NotebookEdit`, and area tools that write). In
+`default` mode a file edit
 therefore shows an "Edit file" / "Create file" prompt; `acceptEdits` allows
-file edits without asking. Reads (`read_file`, `list_directory`, the search
-tools, `git_status`, `git_diff`) are allowed. A configuration that sets
+file edits without asking. Reads (`Read`, and `Glob`/`Grep` when they are
+opted in) are allowed. Read, Write and Edit of the session's plan file (in
+plan mode) and below its memory directories are allowed without a rule, as
+Claude Code allows them. A configuration that sets
 `permissions.rules` replaces the shipped rules.
 
 ## Permission modes
@@ -84,8 +86,8 @@ applies to the next tool call of a running turn.
 | Mode | Behaviour |
 |---|---|
 | `default` | Rules decide. This is the manual mode; `manual` is accepted as its name in `session.configure`, `permissions.default_mode` and `permissions.defaultMode`, and stored as `default`. |
-| `acceptEdits` | File edit tools (`write_file`, `edit_file`) on paths inside the working directories and common file commands inside the workspace (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir` with every path inside the workspace) are allowed without asking. Everything else follows the rules. |
-| `plan` | Tools that write or execute are **denied**; the denial names `exit_plan_mode`. A shell command on the read-only allow-list is not denied and follows the rules. Read, network and agent tools follow the rules. |
+| `acceptEdits` | File edit tools (`Write`, `Edit`) on paths inside the working directories and common file commands inside the workspace (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir` with every path inside the workspace) are allowed without asking. Everything else follows the rules. |
+| `plan` | Tools that write or execute are **denied**; the denial names `ExitPlanMode`. A shell command on the read-only allow-list is not denied and follows the rules. Read, network and agent tools follow the rules. |
 | `dontAsk` | Whatever would ask is denied. Nothing prompts. |
 | `bypassPermissions` | As Claude Code 2.1.337's: everything is allowed without a prompt and without a classifier, protected paths and paths outside the working directories included. A deny rule still denies, an ask rule of the settings files still asks, and `rm`/`rmdir` of a critical path is still confirmed. Needs an admin attachment or `permissions.allow_bypass`. |
 | `auto` | Nothing routine prompts: read-only calls, edits inside the working directories and calls an allow rule covers run; every other call that would ask is decided by a classifier (a side request to a model), which allows or denies it. See [Auto mode](#auto-mode). |
@@ -108,7 +110,7 @@ being in plan mode, whatever its own setting.
 
 While a session is in plan mode the daemon appends a plan-mode section to the
 system prompt of every model call. It tells the model to explore, to write
-nothing, and to present its plan with `exit_plan_mode`.
+nothing, and to present its plan with `ExitPlanMode`.
 
 ### Read-only shell allow-list (plan mode)
 
@@ -177,7 +179,7 @@ Three adjustments apply to the result:
 - In `auto`, a remaining "ask" goes to the classifier, with the exceptions
   listed under [Auto mode](#auto-mode).
 
-`ask_user_question` and `exit_plan_mode` never need an approval of their own
+`AskUserQuestion` and `ExitPlanMode` never need an approval of their own
 (only an explicit deny rule blocks them).
 
 ### Rule patterns
@@ -186,7 +188,7 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
 
 - `tool_pattern` is a glob over the tool name (`*`, `?`, `[...]`).
 - `resource_pattern` is matched against the call's resource: the path of a
-  file tool, the command of `execute_shell`. `*` matches any run of characters
+  file tool, the command of `Bash`. `*` matches any run of characters
   (including `/`), `?` one character, `\` escapes the next character. Empty
   matches everything.
 - Paths are also matched cleaned and relative to the workspace root, so
@@ -280,8 +282,8 @@ nothing more to withhold.
 The working directories of a session are its workspace root and its
 additional roots (`session.add_dir`, `sxh --add-dir`, `/add-dir`,
 `permissions.additionalDirectories` of the settings files). As in Claude
-Code, the file tools (`read_file`, `write_file`, `edit_file`,
-`list_directory`, and `search_files`/`search_text` through their `path`
+Code, the file tools (`Read`, `Write`, `Edit`, `NotebookEdit`, and
+`Glob`/`Grep` through their `path`
 parameter) accept any path: relative to the workspace root, absolute, or
 `~/…`. The tool does not refuse a path outside the working directories; the
 policy decides it. A path is outside when, as written or with its symbolic
@@ -309,7 +311,7 @@ to a `.git` directory asks in every mode), and the daemon's own state
 - a settings or configuration rule on the tool (`Read`, `Edit`).
 
 `permissions.default_effect` and a tool-wide grant (`Yes, allow all
-edit_file calls during this session`, given for a call inside) do not lift
+Edit calls during this session`, given for a call inside) do not lift
 it.
 
 The verdict of such an ask has `source: "working_dirs"` and the reason
@@ -323,7 +325,7 @@ sxh requested permissions to read from /etc/hosts, but you haven't granted it ye
 title is the tool's (`Read file`, `Edit file`, …); a write has `risk:
 "medium"` and no `then_modes`. `grant_options` offers,
 besides `once`, a `session` and a `workspace` grant for the directory
-(`{tool_pattern: "read_file", resource_pattern: "/srv/data/*"}`), labelled as
+(`{tool_pattern: "Read", resource_pattern: "/srv/data/*"}`), labelled as
 Claude Code labels them: `Yes, allow reading from /srv/data during this
 session` / `Yes, and always allow reading from /srv/data in this workspace`,
 and for a write `Yes, and always allow access to /srv/data for this session`
@@ -332,7 +334,7 @@ approved once only. A preview (`tool.preview`, edit hunks) is not computed for
 a file outside before the decision.
 
 A file the daemon keeps for the calling session (a background command's log,
-a saved command output) is not outside: `read_file` reads it without asking.
+a saved command output) is not outside: `Read` reads it without asking.
 
 **Shell commands** may touch any path, as in Claude Code; only the working
 directory is kept inside (a `cd` that leaves the working directories is reset,
@@ -346,7 +348,7 @@ cat in '/etc/passwd' needs approval. The path is outside the working directories
 ```
 
 and `acceptEdits` does not auto-allow it. A rule on the whole tool
-(`execute_shell` or `Bash` without a specifier, like Claude Code's bare
+(`Bash` or `Bash` without a specifier, like Claude Code's bare
 `Bash` allow rule), `bypassPermissions` and the sandbox (`sandbox.auto_allow`)
 apply as usual. Relative paths (`../x`) are not checked: the gate does not
 know the shell's working directory at run time.
@@ -367,7 +369,7 @@ Writes to these always ask (deny in `plan` and `dontAsk`), also in
   `.bash_logout`, `.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`, `.profile`,
   `.envrc`, `.mcp.json`, `.npmrc`, `.ripgreprc`.
 
-For `execute_shell` the check covers output redirections and the arguments of
+For `Bash` the check covers output redirections and the arguments of
 file commands (`cp`, `mv`, `rm`, `tee`, `sed`, `ln`, `chmod`, …).
 
 `rm` and `rmdir` on a critical path always ask, in every mode: the
@@ -501,13 +503,13 @@ Role: read (no attachment). Params `{session_id}`. Result:
   "bypass_allowed": true,
   "default_effect": "allow",
   "rules": [
-    {"id": "grt_…", "source": "session", "tool_pattern": "execute_shell",
+    {"id": "grt_…", "source": "session", "tool_pattern": "Bash",
      "resource_pattern": "npm test *", "effect": "allow", "removable": true,
      "created_by": "cli-1", "source_approval_id": "apr_…", "created_at": "…"},
-    {"id": "grt_…", "source": "workspace", "tool_pattern": "edit_file",
+    {"id": "grt_…", "source": "workspace", "tool_pattern": "Edit",
      "resource_pattern": "src/*", "effect": "allow", "removable": true,
      "workspace_path": "/work/proj"},
-    {"id": "config:0", "source": "config", "tool_pattern": "execute_shell",
+    {"id": "config:0", "source": "config", "tool_pattern": "Bash",
      "effect": "ask", "removable": false}
   ],
   "protected": {"dirs": [".git", "…"], "files": [".bashrc", "…"]}
@@ -621,7 +623,7 @@ that would otherwise ask.
 | Read-only tool; shell command on the [read-only allow-list](#read-only-shell-allow-list-plan-mode) that names no path outside the working directories | allowed, no classifier |
 | File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier |
 | Matches an allow rule or grant | allowed, no classifier. Ignored for a shell call in auto mode: an allow rule on the whole tool or on any command, and a wildcard rule whose prefix is an interpreter or a command runner (`python`, `python3`, `node`, `deno`, `tsx`, `ruby`, `perl`, `php`, `lua`, `npx`, `bunx`, `npm run`, `yarn run`, `pnpm run`, `bun run`, `npm exec`, `pnpm dlx`, `bash`, `sh`, `zsh`, `fish`, `ssh`, `eval`, `exec`, `env`, `xargs`, `sudo`; also `npm *` and `pyth*`). A rule that names one exact command is kept |
-| Read outside the working directories by a file tool (`read_file`, `list_directory`, `search_files`, `search_text`) | the one-time choice ([Reads outside the working directories](#reads-outside-the-working-directories)), then allowed |
+| Read outside the working directories by a file tool (`Read`, `Glob`, `Grep`) | the one-time choice ([Reads outside the working directories](#reads-outside-the-working-directories)), then allowed |
 | Start of a subagent | the classifier |
 | Anything else that would ask | the classifier |
 

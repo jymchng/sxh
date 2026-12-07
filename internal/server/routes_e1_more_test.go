@@ -48,7 +48,7 @@ func (e *e1) waitMonitor(state string) client.Monitor {
 
 func TestE1MonitorBatchesMatchingLinesIntoTurns(t *testing.T) {
 	e := startE1(t, nil)
-	e.d.Fake().SetScript(toolScript("mon", "^watch it", toolCall("call_m1", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon", "^watch it", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "hits",
 		"command":     "for i in 1 2 3; do echo hit$i; echo miss$i; done; sleep 0.3",
 		"pattern":     "^hit",
@@ -89,7 +89,7 @@ func TestE1MonitorBatchesMatchingLinesIntoTurns(t *testing.T) {
 
 func TestE1MonitorFilterAndDeadline(t *testing.T) {
 	e := startE1(t, nil)
-	e.d.Fake().SetScript(toolScript("mon", "^watch quietly", toolCall("call_m1", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon", "^watch quietly", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "never", "command": "while true; do echo tick; sleep 0.05; done",
 		"pattern": "NEVER", "deadline_seconds": 1,
 	})))
@@ -124,7 +124,7 @@ func TestE1MonitorFilterAndDeadline(t *testing.T) {
 func TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn(t *testing.T) {
 	e := startE1(t, nil)
 	ctx := context.Background()
-	e.d.Fake().SetScript(toolScript("mon", "^watch long", toolCall("call_m1", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon", "^watch long", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "long", "command": "sleep 30",
 	})))
 	e.submit("watch long")
@@ -153,11 +153,11 @@ func TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn(t *testing.T) {
 
 func TestE1CommandMonitorFollowsShellPermission(t *testing.T) {
 	e := startE1(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "deny"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "deny"}}
 	})
 	ctx := context.Background()
-	// A command monitor is a shell command: denied with execute_shell.
-	e.d.Fake().SetScript(toolScript("mon", "^watch cmd", toolCall("call_m1", "monitor", map[string]any{
+	// A command monitor is a shell command: denied with Bash.
+	e.d.Fake().SetScript(toolScript("mon", "^watch cmd", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "cmd", "command": "sleep 30",
 	})))
 	e.submit("watch cmd")
@@ -172,7 +172,7 @@ func TestE1CommandMonitorFollowsShellPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.d.Fake().SetScript(toolScript("mon2", "^watch proc", toolCall("call_m2", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon2", "^watch proc", toolCall("call_m2", "Monitor", map[string]any{
 		"description": "proc", "process_id": p.ID,
 	})))
 	e.submit("watch proc")
@@ -241,12 +241,12 @@ func TestE1SchedulePauseUpdateDelete(t *testing.T) {
 
 func TestE1ScheduleWakeupTool(t *testing.T) {
 	e := startE1(t, nil)
-	e.d.Fake().SetScript(toolScript("wake", "^remind me", toolCall("call_w1", "schedule_wakeup", map[string]any{
+	e.d.Fake().SetScript(toolScript("wake", "^remind me", toolCall("call_w1", "ScheduleWakeup", map[string]any{
 		"delay_seconds": 1, "prompt": "wake-check",
 	})))
 	e.submit("remind me")
 	tr := e.waitSourceTurn("schedule", "wake-check")
-	if tr.Metadata["trigger"] != "schedule_wakeup" {
+	if tr.Metadata["trigger"] != "ScheduleWakeup" {
 		t.Fatalf("wake-up turn metadata: %v", tr.Metadata)
 	}
 	list, err := e.c.ScheduleList(context.Background(), e.sid, true)
@@ -464,7 +464,7 @@ func TestE1RestartNeverStartsATurn(t *testing.T) {
 }
 
 // BG-22: the model creates, lists and cancels recurring schedules of its
-// own session (cron_create, cron_list, cron_delete); another session's
+// own session (CronCreate, CronList, CronDelete); another session's
 // schedule is unknown to it.
 func TestE1RecurringScheduleTools(t *testing.T) {
 	e := startE1(t, nil)
@@ -472,16 +472,16 @@ func TestE1RecurringScheduleTools(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "create", Match: "^every five minutes",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("c1", "cron_create", map[string]any{"cron": "*/5 * * * *", "prompt": "check the build"})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c2", "cron_create", map[string]any{"cron": "* * *", "prompt": "x"})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c3", "cron_list", map[string]any{})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c1", "CronCreate", map[string]any{"cron": "*/5 * * * *", "prompt": "check the build"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c2", "CronCreate", map[string]any{"cron": "* * *", "prompt": "x"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c3", "CronList", map[string]any{})}},
 			{Text: []string{"scheduled"}},
 		},
 	}}})
 	e.submit("every five minutes check the build")
 	list, err := e.c.ScheduleList(ctx, e.sid, false)
 	if err != nil || len(list) != 1 || list[0].Cron != "*/5 * * * *" || list[0].CreatedBy != "agent" || list[0].Kind != "recurring" || list[0].ExpiresAt == nil {
-		t.Fatalf("schedules after cron_create: %+v %v", list, err)
+		t.Fatalf("schedules after CronCreate: %+v %v", list, err)
 	}
 	id := list[0].ID
 	if got := e.lastRequest(); !strings.Contains(got, "Scheduled recurring job "+id+" (Every 5 minutes)") ||
@@ -497,8 +497,8 @@ func TestE1RecurringScheduleTools(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "delete", Match: "^stop it",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("d1", "cron_delete", map[string]any{"id": foreign.ID})}},
-			{ToolCalls: []fake.ToolCall{toolCall("d2", "cron_delete", map[string]any{"id": id})}},
+			{ToolCalls: []fake.ToolCall{toolCall("d1", "CronDelete", map[string]any{"id": foreign.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("d2", "CronDelete", map[string]any{"id": id})}},
 			{Text: []string{"stopped"}},
 		},
 	}}})
@@ -567,7 +567,7 @@ func TestE1GoalDeferredWhileBackgroundWorkRuns(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{judge(true, "bg-done is in the output"), {
 		Name: "goal", Match: "^Work toward this goal",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_g1", "execute_shell", map[string]any{
+			{ToolCalls: []fake.ToolCall{toolCall("call_g1", "Bash", map[string]any{
 				"command": "sleep 2; echo bg-done", "description": "slow job", "run_in_background": true,
 			})}},
 			{Text: []string{"started the job; waiting for it"}},
@@ -612,7 +612,7 @@ func TestE1GoalDeferredWhileBackgroundAgentRuns(t *testing.T) {
 	}, {
 		Name: "goal", Match: "^Work toward this goal",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_a1", "task", map[string]any{
+			{ToolCalls: []fake.ToolCall{toolCall("call_a1", "Agent", map[string]any{
 				"description": "Survey", "prompt": "Survey the repo", "run_in_background": true,
 			})}},
 			{Text: []string{"launched the survey agent"}},

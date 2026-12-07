@@ -16,8 +16,8 @@ import (
 )
 
 // Model-proposed goals (setting modelProposedGoals, Claude Code
-// 2.1.337): the model's set_goal, get_goal and pause_goal tools
-// (SetGoal, GetGoal, PauseGoal). They are offered to the main thread of
+// 2.1.337): the model's SetGoal, GetGoal and PauseGoal tools
+// (Claude Code's names). They are offered to the main thread of
 // an interactive session unless the setting is "disabled". "auto" (the
 // default) lets the model set a goal directly with ask_user false when
 // no goal is active; "alwaysAsk" sends every proposal through the

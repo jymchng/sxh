@@ -69,14 +69,18 @@ func modelInfo(provider, typ string, mc config.ModelConfig) providers.ModelInfo 
 		Provider: provider, ID: mc.ID, Display: mc.Display,
 		ContextWindow: mc.ContextWindow, MaxOutput: mc.MaxOutput,
 		SupportsEffort: effort, SupportsThinking: thinking, ThinkingMode: mode,
-		Pricing: pricing(mc.Pricing), Aliases: append([]string(nil), mc.Aliases...),
+		Pricing: pricing(typ, mc.Pricing), Aliases: append([]string(nil), mc.Aliases...),
 		Source: providers.SourceConfig,
 	}
 }
 
-// pricing converts a configured price list. Unset cache prices default
-// to the input price (documented in docs/protocol/models.md).
-func pricing(p *config.ModelPricing) *providers.Pricing {
+// pricing converts a configured price list of a provider of type typ.
+// Unset cache prices default, on an anthropic provider, to the Anthropic
+// API's factors of the input price (a read a tenth, a five-minute write
+// 1.25 times, a one-hour write twice) and elsewhere to the input price;
+// an unset one-hour write price of a non-anthropic provider is the
+// five-minute one (documented in docs/protocol/models.md).
+func pricing(typ string, p *config.ModelPricing) *providers.Pricing {
 	if p == nil {
 		return nil
 	}
@@ -84,11 +88,22 @@ func pricing(p *config.ModelPricing) *providers.Pricing {
 		InputPerMTok: p.InputPerMTok, OutputPerMTok: p.OutputPerMTok,
 		CacheReadPerMTok: p.InputPerMTok, CacheWritePerMTok: p.InputPerMTok,
 	}
+	if typ == "anthropic" {
+		out.CacheReadPerMTok = p.InputPerMTok * providers.CacheReadFactor
+		out.CacheWritePerMTok = p.InputPerMTok * providers.CacheWrite5mFactor
+		out.CacheWrite1hPerMTok = p.InputPerMTok * providers.CacheWrite1hFactor
+	}
 	if p.CacheReadPerMTok != nil {
 		out.CacheReadPerMTok = *p.CacheReadPerMTok
 	}
 	if p.CacheWritePerMTok != nil {
 		out.CacheWritePerMTok = *p.CacheWritePerMTok
+		if typ != "anthropic" {
+			out.CacheWrite1hPerMTok = 0
+		}
+	}
+	if p.CacheWrite1hPerMTok != nil {
+		out.CacheWrite1hPerMTok = *p.CacheWrite1hPerMTok
 	}
 	if p.Multiplier != nil {
 		out.Multiplier = *p.Multiplier
@@ -178,7 +193,7 @@ func newPriceTable(cfg *config.Config) priceTable {
 	t := priceTable{}
 	for name, pc := range cfg.Providers.Registry {
 		for _, mc := range pc.Models {
-			p := pricing(mc.Pricing)
+			p := pricing(pc.Type, mc.Pricing)
 			if p == nil {
 				continue
 			}

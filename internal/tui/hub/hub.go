@@ -279,7 +279,7 @@ type PeekData struct {
 	// ChildTitles names the subagent sessions whose approvals are listed
 	// (HUB-13: a child's request surfaces on its root row).
 	ChildTitles map[string]string
-	// Questions are the session's pending questions (ask_user_question).
+	// Questions are the session's pending questions (AskUserQuestion).
 	Questions []state.Interaction
 	// Tree is the session's subagent tree (nil: not read); the peek
 	// counts its children and shows up to two of them (HUB-07).

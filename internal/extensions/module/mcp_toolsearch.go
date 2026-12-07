@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 // Deferred MCP tool definitions (EXT-10, Claude Code's tool search).
@@ -50,37 +51,24 @@ const (
 	deferredSectionKind  = "deferred_tools"
 )
 
-// ToolSearchDescription is the tool's description (Claude Code's text).
-const ToolSearchDescription = "Fetches full schema definitions for deferred tools so they can be called.\n" +
-	"Deferred tools appear by name in a message from the system. Until fetched, only the name is known — there is no parameter schema, so the tool cannot be invoked. " +
-	"This tool takes a query, matches it against the deferred tool list, and returns the matched tools' complete JSONSchema definitions inside a <functions> block. " +
-	"Once a tool's schema appears in that result, it is callable exactly like any tool defined at the top of the prompt.\n" +
-	"Result format: each matched tool appears as one <function>{\"description\": \"...\", \"name\": \"...\", \"parameters\": {...}}</function> line inside the <functions> block — the same encoding as the tool list at the top of this prompt.\n" +
-	"Query forms:\n" +
-	"- \"select:Read,Edit,Grep\" — fetch these exact tools by name\n" +
-	"- \"notebook jupyter\" — keyword search, up to max_results best matches\n" +
-	"- \"+slack send\" — require \"slack\" in the name, rank by remaining terms"
+// ToolSearchDescription is the tool's description (Claude Code
+// 2.1.337's text).
+var ToolSearchDescription = ccdefs.Description(ToolSearchName)
 
 // deferredHeader introduces the deferred tool names (Claude Code's text).
 const deferredHeader = "The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. " +
 	"Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:"
 
 // DeferredBuiltins are the built-in tools deferred behind ToolSearch:
-// the sxh tools whose Claude Code counterparts have shouldDefer: true
-// (NotebookEdit, WebFetch, WebSearch, SendMessage, TaskStop, Monitor,
-// TodoWrite, EnterPlanMode, ExitPlanMode, CronCreate/List/Delete,
-// EnterWorktree, ExitWorktree), with the sxh variants of the same tools
-// (monitor_stop, create_worktree, remove_worktree). A name that is not
-// registered is ignored.
+// those Claude Code 2.1.337 sends with defer_loading (shouldDefer: true).
+// A name that is not registered is ignored.
 var DeferredBuiltins = []string{
-	"cron_create", "cron_delete", "cron_list",
-	"create_worktree", "remove_worktree", "enter_worktree", "exit_worktree",
-	"enter_plan_mode", "exit_plan_mode",
-	"monitor", "monitor_stop", "process_stop",
-	"notebook_edit",
-	"send_message",
-	"todo_write",
-	"web_fetch", "web_search",
+	"CronCreate", "CronDelete", "CronList",
+	"EnterPlanMode", "ExitPlanMode",
+	"EnterWorktree", "ExitWorktree",
+	"Monitor", "NotebookEdit", "SendMessage", "TaskStop",
+	"TodoWrite",
+	"WebFetch", "WebSearch",
 }
 
 var deferredBuiltin = func() map[string]bool {
@@ -316,17 +304,51 @@ func dropNamed(defs []tools.Definition, name string) []tools.Definition {
 	return out
 }
 
-// deferredSection lists the deferred tool names in the system prompt.
-func (m *Module) deferredSection(_ context.Context, info agent.TurnInfo) (string, error) {
+// deferredNotice announces the deferred tools as Claude Code's
+// deferred_tools_delta does, in a mid-conversation system message: the
+// names that became deferred since the last announcement, and those that
+// are gone. The state is the announced list.
+func (m *Module) deferredNotice(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	m.search.mu.Lock()
 	m.search.init()
 	names := m.search.pending[info.SessionID]
 	m.search.mu.Unlock()
-	if len(names) == 0 {
-		return "", nil
+	state := strings.Join(names, "\n")
+	if state == announced {
+		return "", announced, nil
 	}
-	return deferredHeader + "\n" + strings.Join(names, "\n"), nil
+	had := map[string]bool{}
+	for _, n := range strings.Split(announced, "\n") {
+		if n != "" {
+			had[n] = true
+		}
+	}
+	now := map[string]bool{}
+	var added, removed []string
+	for _, n := range names {
+		now[n] = true
+		if !had[n] {
+			added = append(added, n)
+		}
+	}
+	for _, n := range strings.Split(announced, "\n") {
+		if n != "" && !now[n] {
+			removed = append(removed, n)
+		}
+	}
+	var parts []string
+	if len(added) > 0 {
+		parts = append(parts, deferredHeader+"\n"+strings.Join(added, "\n"))
+	}
+	if len(removed) > 0 {
+		parts = append(parts, deferredRemovedHeader+"\n"+strings.Join(removed, "\n"))
+	}
+	return strings.Join(parts, "\n\n"), state, nil
 }
+
+// deferredRemovedHeader introduces deferred tools that are gone (Claude
+// Code's text).
+const deferredRemovedHeader = "The following tools are no longer available. Do not call them:"
 
 // functionNameRE finds the tool names of a ToolSearch result.
 var functionNameRE = regexp.MustCompile(`<function>\{"description": .*?, "name": ("(?:[^"\\]|\\.)*")`)
@@ -400,10 +422,7 @@ func (t *toolSearchTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolSearchName,
 		Description: ToolSearchDescription,
-		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-			`"query":{"type":"string","description":"Query to find deferred tools. Use \"select:<tool_name>\" for direct selection, or keywords to search."},` +
-			`"max_results":{"type":"number","default":5,"description":"Maximum number of results to return (default: 5)"}},` +
-			`"required":["query"],"additionalProperties":false}`),
+		InputSchema: ccdefs.Schema(ToolSearchName),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "query",
 	}

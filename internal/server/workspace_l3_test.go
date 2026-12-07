@@ -589,13 +589,13 @@ func TestSessionAddDirRootsToolsAuthorizationRestart(t *testing.T) {
 	// The file tools accept a path inside the extra root.
 	args, _ := json.Marshal(map[string]any{"path": filepath.Join(extra, "lib.txt")})
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "r1", Name: "read_file", Args: args}}},
+		{ToolCalls: []fakeCall{{ID: "r1", Name: "Read", Args: args}}},
 		{Text: []string{"read it"}},
 	}})
 	submitAndWait(t, d, c, sid, "read the lib", "COMPLETED")
 	res := toolResult(t, lastRequest(t, d), "r1")
 	if res.IsError || !strings.Contains(res.Content, "shared library text") {
-		t.Fatalf("read_file in the extra root: %+v", res)
+		t.Fatalf("Read in the extra root: %+v", res)
 	}
 
 	// Durable across a restart.

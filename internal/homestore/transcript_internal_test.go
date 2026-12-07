@@ -19,7 +19,7 @@ func TestResultModelText(t *testing.T) {
 	}
 	defer db.Close()
 	if _, err := db.Exec(`CREATE TABLE conversation_items (id TEXT, session_id TEXT, turn_id TEXT, type TEXT, content TEXT, seq INTEGER, created_at INTEGER);
-		INSERT INTO conversation_items VALUES ('i1','ses_1','t1','tool_call','{"call_id":"c1","name":"execute_shell"}',1,0)`); err != nil {
+		INSERT INTO conversation_items VALUES ('i1','ses_1','t1','tool_call','{"call_id":"c1","name":"Bash"}',1,0)`); err != nil {
 		t.Fatal(err)
 	}
 	m := &Module{db: db}
@@ -36,7 +36,7 @@ func TestResultModelText(t *testing.T) {
 		call  string
 		want  string
 	}{
-		{"", false, `{}`, "c1", "(execute_shell completed with no output)"},
+		{"", false, `{}`, "c1", "(Bash completed with no output)"},
 		{"", false, `{}`, "unknown", "(Tool completed with no output)"},
 		{"out", false, `{}`, "c1", "out"},
 		{"", true, `{"exit_code":143,"timed_out":true,"timeout_ms":1000}`, "c1", "Exit code 143\nCommand timed out after 1s"},

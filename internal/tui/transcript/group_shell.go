@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Shell commands in activity groups (REND-24). Every execute_shell call
+// Shell commands in activity groups (REND-24). Every Bash call
 // folds into a group (CC fullscreen mode, which is the only mode sxh has);
 // a read-only command counts as a search, a read or a listing instead of a
 // shell command, as in Claude Code's classifier (research:

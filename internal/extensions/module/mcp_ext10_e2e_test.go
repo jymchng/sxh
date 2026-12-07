@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -61,7 +62,7 @@ func lastToolResult(req providers.Request) string {
 }
 
 func ext10Env(t *testing.T, channel bool, configure func(c *config.Config)) *env {
-	return newEnv(t, envOpts{interactions: true, configure: func(c *config.Config) {
+	return newEnv(t, envOpts{interactions: true, modules: func() []application.Module { return []application.Module{&application.ProcsModule{}} }, configure: func(c *config.Config) {
 		c.MCP.Servers = map[string]config.MCPServer{"test": mcpExtendedConfig(channel)}
 		allowMCP(c)
 		if configure != nil {
@@ -169,8 +170,8 @@ func TestMCPToolSearch(t *testing.T) {
 	if contains(names0, "mcp__test__echo") || !contains(names0, "ToolSearch") || contains(names0, "mcp_task_stop") {
 		t.Fatalf("first request tools = %v", names0)
 	}
-	if !strings.Contains(reqs[0].System, "The following deferred tools are now available via ToolSearch.") || !strings.Contains(reqs[0].System, "\nmcp__test__echo\n") {
-		t.Fatalf("deferred names not announced: %q", reqs[0].System)
+	if !strings.Contains(modelContext(reqs[0]), "The following deferred tools are now available via ToolSearch.") || !strings.Contains(modelContext(reqs[0]), "\nmcp__test__echo\n") {
+		t.Fatalf("deferred names not announced: %q", modelContext(reqs[0]))
 	}
 	res := lastToolResult(reqs[1])
 	if !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "mcp__test__echo", "parameters": {`) || !strings.Contains(res, "Not found: mcp__test__nope") {
@@ -182,8 +183,8 @@ func TestMCPToolSearch(t *testing.T) {
 	if !strings.Contains(lastToolResult(reqs[2]), "echo: found") {
 		t.Fatalf("echo result = %q", lastToolResult(reqs[2]))
 	}
-	if !strings.Contains(reqs[2].System, "\nmcp__test__echo\n") {
-		t.Fatalf("a loaded tool left the deferred list (Claude Code lists every deferred tool)")
+	if strings.Contains(reqText(reqs[2]), "no longer available") || strings.Count(modelContext(reqs[2]), "\nmcp__test__echo\n") != 1 {
+		t.Fatalf("a loaded tool left the deferred list (Claude Code lists every deferred tool, announced once)")
 	}
 
 	// tool_search auto (the default) with small definitions defers no MCP
@@ -194,7 +195,7 @@ func TestMCPToolSearch(t *testing.T) {
 	e2.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e2.run(e2.c, sid2, "hello")
 	r := e2.d.Fake().Requests()[0]
-	if names := toolNames(r); !contains(names, "mcp__test__echo") || strings.Contains(r.System, "\nmcp__test__echo\n") {
+	if names := toolNames(r); !contains(names, "mcp__test__echo") || strings.Contains(modelContext(r), "\nmcp__test__echo\n") {
 		t.Fatalf("auto mode: tools = %v", names)
 	}
 	// Without deferred built-ins nothing is deferred and ToolSearch goes.
@@ -204,7 +205,7 @@ func TestMCPToolSearch(t *testing.T) {
 	e3.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e3.run(e3.c, sid3, "hello")
 	r = e3.d.Fake().Requests()[0]
-	if names := toolNames(r); !contains(names, "mcp__test__echo") || contains(names, "ToolSearch") || strings.Contains(r.System, "deferred tools") {
+	if names := toolNames(r); !contains(names, "mcp__test__echo") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
 		t.Fatalf("auto mode: tools = %v", names)
 	}
 }
@@ -232,11 +233,11 @@ func TestMCPAutoBackground(t *testing.T) {
 	moved := lastToolResult(reqs[1])
 	// The elapsed time is wall-clock: 0s normally, 1s on a loaded machine.
 	if !movedRE.MatchString(moved) ||
-		!strings.Contains(moved, `use mcp_task_stop with task_id "mcpt_`) {
+		!strings.Contains(moved, `use TaskStop with task_id "mcpt_`) {
 		t.Fatalf("moved text = %q", moved)
 	}
-	if names := toolNames(reqs[1]); !contains(names, "mcp_task_stop") {
-		t.Fatalf("mcp_task_stop not offered while the task runs: %v", names)
+	if names := toolNames(reqs[1]); !contains(names, "TaskStop") && !strings.Contains(modelContext(reqs[1]), "\nTaskStop\n") {
+		t.Fatalf("TaskStop not offered while the task runs: %v", names)
 	}
 	tasks, err := e.c.MCPTasks(ctx, sid)
 	if err != nil {
@@ -327,7 +328,7 @@ func TestMCPTaskStop(t *testing.T) {
 		t.Fatalf("tasks = %+v", tasks)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c3", Tool: "mcp_task_stop", Args: json.RawMessage(`{"task_id":"` + tasks[1].ID + `"}`)},
+		fake.ToolCallStep{CallID: "c3", Tool: "TaskStop", Args: json.RawMessage(`{"task_id":"` + tasks[1].ID + `"}`)},
 		fake.TextStep{Chunks: []string{"stopped"}},
 	)
 	n := len(e.d.Fake().Requests())
@@ -335,8 +336,8 @@ func TestMCPTaskStop(t *testing.T) {
 		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
 	}
 	reqs := e.d.Fake().Requests()
-	if res := lastToolResult(reqs[n+1]); !strings.HasPrefix(res, "Stopped MCP task "+tasks[1].ID) {
-		t.Fatalf("mcp_task_stop result = %q", res)
+	if res := lastToolResult(reqs[n+1]); res != "Successfully stopped task: "+tasks[1].ID+" (test/slow)" {
+		t.Fatalf("TaskStop result = %q", res)
 	}
 	waitFor(t, "second mcp.task_ended", func() bool { ended = e.events(sid, "mcp.task_ended"); return len(ended) == 2 })
 	if ended[1]["status"] != "stopped" || ended[1]["by"] != "agent" {

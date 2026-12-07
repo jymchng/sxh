@@ -247,6 +247,9 @@ const (
 	// KeyThinkingSummaries false asks for reasoning without its summary.
 	KeyThinkingSummaries = "showThinkingSummaries"
 	KeyDefaultProf       = "defaultProfile"
+	// Prompt cache lifetimes (Claude Code's key names, prompt-caching.md).
+	KeyPromptCacheTTL         = "promptCacheTtl"
+	KeySubagentPromptCacheTTL = "subagentPromptCacheTtl"
 	// sxh's daemon-level keys (docs/daemon-settings.md).
 	KeyProviders = "providers"
 	KeyDaemon    = "daemon"

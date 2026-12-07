@@ -196,7 +196,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.Messages = append(body.Messages, chatMessage{Role: "system", Content: req.System})
 	}
 	toolNames := providers.ToolNames(req.Messages)
-	for _, m := range req.Messages {
+	// Mid-conversation system messages go as system reminders in the
+	// user messages, as Claude Code gives them to a model that does not
+	// take system messages inside the conversation: OpenAI-compatible
+	// servers differ (many chat templates refuse a system message after
+	// the first), and the reminder keeps the request prefix stable.
+	for _, m := range providers.SystemAsReminders(req.Messages) {
 		switch m.Role {
 		case providers.RoleUser, providers.RoleSystem:
 			body.Messages = append(body.Messages, chatMessage{Role: string(m.Role), Content: m.Text()})

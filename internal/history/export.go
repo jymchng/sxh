@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // Export formats.
@@ -62,9 +63,10 @@ type exportContent struct {
 // hiddenInExport reports whether an item is left out of the Markdown and
 // text exports: the expanded prompt of a custom command or skill, of
 // which the conversation shows the command line only ("/my-skill args",
-// the turn's user_message).
+// the turn's user_message); and what the daemon tells the model about
+// the session (api_system).
 func hiddenInExport(it conversation.Item, c exportContent) bool {
-	return it.Type == conversation.Context && c.Source == "command"
+	return it.Type == conversation.Context && c.Source == "command" || it.Type == conversation.APISystem
 }
 
 // itemLocalCommand is a local command record (application
@@ -184,7 +186,7 @@ func exportMarkdown(items []conversation.Item, opts ExportOptions) string {
 			if opts.OmitTools {
 				continue
 			}
-			fmt.Fprintf(&b, "### Tool call: %s\n\n%s\n\n", c.Name, fence("json", compactJSON(c.Arguments)))
+			fmt.Fprintf(&b, "### Tool call: %s\n\n%s\n\n", toolnames.Current(c.Name), fence("json", compactJSON(c.Arguments)))
 		case conversation.ToolResult:
 			if opts.OmitTools {
 				continue
@@ -239,7 +241,7 @@ func exportText(items []conversation.Item, opts ExportOptions) string {
 			if opts.OmitTools {
 				continue
 			}
-			fmt.Fprintf(&b, "* %s(%s)\n", c.Name, clip(compactJSON(c.Arguments), 400))
+			fmt.Fprintf(&b, "* %s(%s)\n", toolnames.Current(c.Name), clip(compactJSON(c.Arguments), 400))
 		case conversation.ToolResult:
 			if opts.OmitTools {
 				continue

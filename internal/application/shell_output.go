@@ -181,7 +181,7 @@ func persistedOutputText(c shellContent) string {
 // backgroundText is what Claude Code's Bash tool reports for a command
 // moved to the background, word for word: it names Claude Code's tools
 // (TaskStop, Read), which sxh's tool registry answers to as aliases of
-// process_stop and read_file (builtin.RegisterClaudeCodeAliases).
+// TaskStop and Read (builtin.RegisterClaudeCodeAliases).
 func backgroundText(reason, processID, logPath string, timeout time.Duration, soFar string) string {
 	if reason == shellBgUser {
 		return "Command was manually backgrounded by user with ID: " + processID + ". Output is being written to: " + logPath + "."

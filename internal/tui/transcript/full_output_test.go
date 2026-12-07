@@ -16,10 +16,10 @@ func TestFullOutputStates(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "seq 1 40"})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "seq 1 40"})
+	f.toolStarted("T1", "c1", "Bash")
 	f.resultWith("T1", "c1", "1\n2\n[truncated]", false, map[string]any{"truncated": true, "full_size": 111, "artifact": map[string]any{"id": "art_1"}})
-	f.toolEnded("T1", "c1", "execute_shell", false)
+	f.toolEnded("T1", "c1", "Bash", false)
 	view := func(detailed bool) string {
 		o := opts()
 		o.Detailed = detailed

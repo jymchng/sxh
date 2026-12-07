@@ -30,7 +30,7 @@ user input to that child.
 
 The parent sees a child only through:
 
-- the `task` tool call and its result in the parent conversation;
+- the `Agent` tool call and its result in the parent conversation;
 - the `subagent.*` events in the parent's event log;
 - `session.tree` / `session.list {parent_session_id}`.
 
@@ -40,7 +40,7 @@ The durable link between a parent tool call and its child is a row of
 `subagent_runs` (migration 0011): parent session, turn and call id, child turn,
 description, type, background flag, status, result preview, run counter.
 
-## 2. Tool `task`
+## 2. Tool `Agent`
 
 Effects: `agent`. Offered to every session whose depth is below
 `agents.max_depth` (a primary session has depth 0). It is allowed without an
@@ -48,21 +48,32 @@ approval prompt by default; a policy rule can deny or ask for it by name. The
 tool has no executor timeout (it implements `tools.UserWaiter`: a foreground
 call lasts as long as the child turn, which may itself wait for humans).
 
+The schema and description are Claude Code 2.1.337's Agent tool
+(TOOL-88):
+
 ```json
 {
-  "description": "short label (3-8 words) shown to the user",
-  "prompt": "the complete task; the child does not see the parent conversation",
+  "description": "short (3-5 word) description of the task",
+  "prompt": "the task for the agent to perform",
   "subagent_type": "general-purpose",
-  "model": "optional model override",
-  "effort": "optional effort: a named level (low … max) or an integer",
-  "run_in_background": true,
-  "isolation": "worktree",
-  "name": "optional title of the child, addressable with send_message"
+  "model": "optional model override (any model the daemon knows)",
+  "effort": "optional effort: low, medium, high, xhigh or max",
+  "isolation": "worktree"
 }
 ```
 
-`description` and `prompt` are required. The tool description lists the agent
-types available to the session (§5).
+`description` and `prompt` are required. The agent types available to the
+session (§5) are not in the tool description: they are announced in a
+system message inside the conversation, as Claude Code does (`Available
+agent types for the Agent tool:` with one `- <type>: <description> (Tools:
+<list>)` row each, then Claude Code's sentence about launching agents in
+parallel), again when the list changes.
+
+`subagent_type: "fork"` (feature `agent_fork`, TOOL-90) forks the caller:
+the child session starts with a copy of the caller's conversation up to the
+forking call (the call itself and the other calls of that response are left
+out), and runs with the caller's model, effort, system prompt, tool lists
+and memory; it always runs in the background.
 
 `isolation: "worktree"` (Claude Code's isolation, TOOL-53) runs the child in
 its own new git worktree of the parent's repository; the worktree is removed
@@ -70,20 +81,17 @@ when the run ends unchanged, and otherwise named in the result
 (`worktreePath: …`, `worktreeBranch: …`). The call fails when the parent's
 workspace is not in a git repository; `isolation: "remote"` is refused
 (sxh has no cloud agents). Details: [workspace.md](workspace.md#isolated-subagents).
-`name` becomes the child session's title instead of `description`, so that
-`send_message` can address it by name.
 
-`run_in_background` defaults to **true** (Claude Code parity, AGENT-02): the
-tool description says, as Claude Code's Agent tool does, "Subagents run in the
-background by default; you'll be notified when one completes. Pass
-`run_in_background: false` only when your very next action depends on the
-result and nothing else could usefully happen while it runs — otherwise
-background it so the user can interject. Never fabricate or predict a pending
-agent's results …". With `agents.disable_background_tasks` (env
+Subagents run in the **background** (Claude Code parity, AGENT-02): the
+description says "Subagents run in the background; you'll be notified when
+one completes." Claude Code's Agent tool has no `run_in_background` or
+`name` parameter; sxh still accepts both from older callers
+(`run_in_background: false` waits for the report, `name` becomes the
+child's title). With `agents.disable_background_tasks` (env
 `SXH_DISABLE_BACKGROUND_TASKS`; Claude Code's
-`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) every subagent runs in the foreground,
-`run_in_background` is ignored and the description says "only synchronous
-subagents".
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) every subagent runs in the
+foreground and the description says "Subagents run in the foreground here:
+the call waits and returns the agent's final report."
 
 What happens:
 
@@ -112,7 +120,7 @@ What happens:
    as the child's session config key `agent_tools` (daemon-managed, not
    settable through `session.configure`) and restricts the tools offered to
    the child strictly: a tool not in the list is not offered, including
-   `task` and `send_message`. A child's own tool calls go through the same
+   `Agent` and `SendMessage`. A child's own tool calls go through the same
    permission engine with the child's permission mode.
 4. Durable `subagent.started` is written in the parent together with the
    `subagent_runs` row, and the child turn is submitted through the normal
@@ -135,7 +143,7 @@ What happens:
    `trigger: task_notification`, `child_session_id`, `status` (§2.2).
 
 The loop executes the tool calls of one model response one after another, so
-several foreground `task` calls in one response run their children in
+several foreground `Agent` calls in one response run their children in
 sequence; `run_in_background` is the way to run children in parallel.
 
 Tool result data (`Result.Data`): `{child_session_id, child_turn_id, status,
@@ -173,8 +181,8 @@ XML-escaped (`&`, `<`, `>`), so it cannot forge framing
 </task-notification>
 ```
 
-`task-id` is the child session; `tool-use-id` the `task` call that started
-it, or the parent's `send_message` call that resumed it. A failed run's
+`task-id` is the child session; `tool-use-id` the `Agent` call that started
+it, or the parent's `SendMessage` call that resumed it. A failed run's
 status is `failed` and its summary `Agent "<description>" failed: <error>`;
 a cancelled run's status is `killed` and its summary `… was stopped by user`
 (a human stop), `… was stopped by Claude` (the parent's turn was stopped) or
@@ -184,7 +192,7 @@ kept adds `<worktree><worktreePath>…</worktreePath><worktreeBranch>…</worktr
 The model receives it in Claude Code's system notification frame
 (`docs/protocol/turns.md`, task notifications).
 
-The `task` result of a background start (and of a foreground call a user
+The `Agent` result of a background start (and of a foreground call a user
 moved to the background) is Claude Code's `async_launched` text:
 
 ```text
@@ -265,12 +273,12 @@ session. `Node`:
   "status": "running|completed|failed|cancelled|interrupted|idle",
   "turn_status": "RUNNING",
   "description": "…", "subagent_type": "…", "background": false, "model": "…",
-  "activity": "running execute_shell",
+  "activity": "running Bash",
   "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0, "model_calls": 0,
             "cost_micro_usd": 0, "unpriced_calls": 0, "tool_calls": 0},
   "subtree_usage": { … },
   "pending_approvals": 0, "pending_interactions": 0, "queued_messages": 0,
-  "approval_tool": "execute_shell", "approval_since": "…",
+  "approval_tool": "Bash", "approval_since": "…",
   "waiting": {"shells": 1, "agents": 0, "descriptions": ["…"], "since": "…"},
   "ended_at": "…",
   "created_at": "…", "updated_at": "…",
@@ -295,7 +303,7 @@ waiting 40s`). `waiting` is present while the child waits on its own
 background work (§2.4). `ended_at` is when the child's last run ended
 (absent while it runs), so a client keeps failed or stopped rows for 30 s by
 server time. `activity` is the live
-activity text when the daemon has one (`running execute_shell`, `thinking`,
+activity text when the daemon has one (`running Bash`, `thinking`,
 `responding`, `waiting for approval: <tool>`) and is otherwise derived from the
 latest turn status; it is empty for an idle session.
 
@@ -319,7 +327,7 @@ as `agent.cancel`) → `{session_id, moved, background, status}`.
 - `agent.background` (feature `agent_background`; Claude Code Ctrl+B on a
   running agent, BG-06/AGENT-02) moves a running **foreground** child to the
   background: the run's `background` flag is set, the parent's waiting
-  `task` call returns at once (`The user moved this subagent … to the
+  `Agent` call returns at once (`The user moved this subagent … to the
   background`, data `moved_to_background: true`), the parent's turn goes
   on, and the parent is notified when the child finishes (§2.2), exactly as
   for a child started with `run_in_background`. Durable
@@ -377,7 +385,7 @@ descendant itself with at least the role used, and on system resolutions
 
 ### 3.4 `agent.definitions.list`
 
-Returns the definitions the session's `task` tool can select (§5): the
+Returns the definitions the session's `Agent` tool can select (§5): the
 source for a client's agents picker and `@agent` mentions.
 
 - Params: `{session_id}` (required). The session only selects the workspace
@@ -400,8 +408,7 @@ source for a client's agents picker and `@agent` mentions.
     `project_skipped: true` means the workspace is untrusted and project
     agent files exist that were not read; a client can offer trust.
 - The files are read on every call, so edits show up without a restart. The
-  `task` tool description is rebuilt from the same discovery when the
-  session's tools are assembled.
+  agent types notice is rebuilt from the same discovery on every model call.
 - Errors: `-32602` without `session_id`; `-32001` for an unknown session.
 - SDK: `Client.AgentDefinitions(ctx, sessionID)`.
 - Tests: `internal/agents/subagents_l3_test.go` `TestDefinitionsListPicker`,
@@ -420,7 +427,7 @@ workspace; archived sessions are left out unless `include_archived`.
   "session_status": "ACTIVE",
   "status": "needs_input|running|queued|failed|interrupted|stopped|idle|archived",
   "turn_id": "trn_…", "turn_status": "WAITING_FOR_APPROVAL",
-  "activity": "waiting for approval: execute_shell",
+  "activity": "waiting for approval: Bash",
   "error": "…", "error_code": "rate_limit", "retryable": true,
   "stalled": false, "stalled_since": "…",
   "pending_approvals": 1, "pending_interactions": 0,
@@ -670,7 +677,7 @@ log.
   `process.exited` in the child): `shells` is how many of them run now
   and `processes` lists them (process ids usable with `process.logs` and
   `process.stop` under the parent's controller attachment).
-- `subagent.progress` for a child's `execute_shell` call (`phase:
+- `subagent.progress` for a child's `Bash` call (`phase:
   "tool_call"`, feature `subagent_shells`) carries the call's `command`,
   its `call_id` and `background: true` when it runs in the background
   (the child's `agent.progress` carries the same `command` and
@@ -682,7 +689,7 @@ log.
   background-tasks pill; Claude Code counts a subagent's shells there).
 - `subagent.progress.tokens` is the child's input+output token total and is
   present only when usage was recorded. `activity` is a short text such as
-  `running execute_shell` or `waiting for approval`.
+  `running Bash` or `waiting for approval`.
 - `subagent.completed.status`: `completed`, `failed`, `cancelled`,
   `interrupted`. `result_preview` is at most 400 bytes of the final text.
 - `subagent.attention` mirrors a child's approval or interaction into every
@@ -707,7 +714,7 @@ Markdown files with frontmatter; the body is the system prompt.
 ---
 name: code-reviewer
 description: Reviews a diff for bugs. Use after a change is complete.
-tools: read_file, search_text, git_diff
+tools: Read, search_text, git_diff
 model: inherit
 permissionMode: plan
 ---
@@ -758,12 +765,12 @@ the list. `shadowed` lists definitions hidden by a higher-precedence one;
 A user prompt can ask for an agent explicitly by naming it as
 `@agent-<name>` (the text a client's `@` completion inserts, from
 `agent.definitions.list`) or `@"<name> (agent)"`. When a turn's input holds
-such a mention of a definition the session's `task` tool can select, every
+such a mention of a definition the session's `Agent` tool can select, every
 model call of that turn gets a system-prompt section, `# Requested agents`,
-telling the model to delegate to the named agents with `task`
+telling the model to delegate to the named agents with `Agent`
 (`subagent_type` set to the name) unless it already did in the turn. The
 daemon does not spawn the child itself: the model writes the child's
-`prompt`, and the call goes through the permission engine as any `task` call.
+`prompt`, and the call goes through the permission engine as any `Agent` call.
 
 - Only the turn's own input counts, and only for user input (`source` user):
   a task prompt, an inter-agent message, a notice, a monitor or a schedule
@@ -772,7 +779,7 @@ daemon does not spawn the child itself: the model writes the child's
 - Unknown names are ignored, as are scoped names (`@agent-plugin:name`; no
   plugin agent source exists), mentions inside words or e-mail addresses
   (a mention starts the input or follows whitespace, a bracket or a quote),
-  and sessions without the `task` tool (at the depth limit, or `task`
+  and sessions without the `Agent` tool (at the depth limit, or `Agent`
   removed by the session's agent definition).
 - The input text is not changed: the model also sees the mention as typed.
 
@@ -800,7 +807,7 @@ is read before every model call.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `agents.max_depth` | `1` | how deep `task` may nest. 1: a primary session may spawn children, children may not spawn |
+| `agents.max_depth` | `1` | how deep `Agent` may nest. 1: a primary session may spawn children, children may not spawn |
 | `agents.max_parallel` | `8` | running children per session tree |
 | `agents.auto_name` | `true` | generate a title for the sessions a hub lists with one model call each (§3.8); `false`: no naming calls |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |

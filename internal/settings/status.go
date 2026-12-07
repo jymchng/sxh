@@ -109,8 +109,8 @@ var statusTable = map[string]keyStatus{
 	"fastMode":                stored(whyAccount),
 	"fastModePerSessionOptIn": stored(whyAccount),
 	"alwaysThinkingEnabled":   applied("false: model calls request no reasoning (Anthropic: no thinking; OpenAI-compatible: no reasoning_effort). Absent or true: models that support thinking think by default, as Claude Code (Anthropic adaptive thinking even without an effort). --thinking sets it in the flag scope."),
-	"promptCacheTtl":          stored("Applied by the promptcache branch (application/promptcache.go, providers.Request.Cache); not read on this branch until that merge."),
-	"subagentPromptCacheTtl":  stored("Applied by the promptcache branch (application/promptcache.go, providers.Request.Cache); not read on this branch until that merge."),
+	"promptCacheTtl":          applied("Prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider, its compaction, side questions and auto mode classifier included. Unset: 5m, or 1h under ENABLE_PROMPT_CACHING_1H; CLAUDE_CODE_PROMPT_CACHE_TTL wins."),
+	"subagentPromptCacheTtl":  applied("Prompt cache lifetime (5m or 1h) of subagents' requests on an anthropic provider. Unset: the agent definition's experimental.cacheTtl, else 5m, or 1h under ENABLE_PROMPT_CACHING_1H; CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL wins."),
 
 	// MCP.
 	"enableAllProjectMcpServers":        stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),

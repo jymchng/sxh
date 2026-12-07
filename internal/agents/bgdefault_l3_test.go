@@ -18,7 +18,7 @@ func TestTaskRunsInTheBackgroundByDefault(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"description": "default job", "prompt": "DEFAULTCHILD go"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^launch$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("launched"),
+			calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("launched"),
 		}},
 		{Name: "child", Match: "^DEFAULTCHILD", Steps: []fake.ScriptStep{{Text: []string{"child report"}, Hold: "default-child"}}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
@@ -29,12 +29,12 @@ func TestTaskRunsInTheBackgroundByDefault(t *testing.T) {
 	reqs := h.d.Fake().RequestsFor("parent")
 	var desc string
 	for _, tl := range reqs[0].Tools {
-		if tl.Name == "task" {
+		if tl.Name == "Agent" {
 			desc = tl.Description + string(tl.InputSchema)
 		}
 	}
-	if !strings.Contains(desc, "Subagents run in the background by default; you'll be notified when one completes.") ||
-		!strings.Contains(desc, "Agents run in the background by default") {
+	if !strings.Contains(desc, "Subagents run in the background; you'll be notified when one completes.") ||
+		strings.Contains(desc, "run_in_background") {
 		t.Fatalf("task tool description:\n%s", desc)
 	}
 	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "in the background") {
@@ -63,7 +63,7 @@ func TestDisableBackgroundTasksRunsSubagentsInTheForeground(t *testing.T) {
 	h.waitTurn(sid, h.submit(sid, "launch"), "COMPLETED")
 	reqs := h.d.Fake().RequestsFor("parent")
 	for _, tl := range reqs[0].Tools {
-		if tl.Name == "task" && !strings.Contains(tl.Description, "only synchronous subagents") {
+		if tl.Name == "Agent" && !strings.Contains(tl.Description, "Subagents run in the foreground here") {
 			t.Fatalf("description with background disabled:\n%s", tl.Description)
 		}
 	}

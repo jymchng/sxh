@@ -85,7 +85,7 @@ Params: `{to_session_id | to, text, from_session_id?, kind?: "text"|"task",
 summary?, in_reply_to?, notify_when_idle?: bool, wake?: bool, idempotency_key?}`
 
 `to` (instead of `to_session_id`, with `from_session_id`) is a target string
-resolved exactly like the sender's `send_message` tool (§3.2), including the
+resolved exactly like the sender's `SendMessage` tool (§3.2), including the
 keywords; it only reaches what that tool reaches. `to: "children"` sends one
 message per child and returns `{children: [{session_id, result} | {session_id,
 reason, detail}]}`. `in_reply_to` must name a message between the two parties
@@ -115,7 +115,7 @@ Authorization:
 - with `from_session_id`: **controller on the sender session** (the client
   speaks for that session). The message is attributed to it and `relation` is
   computed by the daemon from the two sessions' lineage. The recipient may be
-  any live session (what the sender's `send_message` tool reaches, §3.2); an
+  any live session (what the sender's `SendMessage` tool reaches, §3.2); an
   archived recipient also needs controller on it (denied otherwise) and is
   then refused as `target_archived`;
 - without `from_session_id`: **controller on the target session**. The message
@@ -130,7 +130,7 @@ not found (unknown session), conflict (`-32002`) with `data: {reason, detail}`
 for a refusal (§3.3), unauthorized/denied. SDK: `client.MessageRefusal(err)`
 returns the reason.
 
-### 3.2 Tool `send_message`
+### 3.2 Tool `SendMessage`
 
 Effects: `agent`. Offered to every session (unless a definition's `tools`
 allow-list leaves it out). Allowed without an approval prompt by default (a
@@ -179,7 +179,7 @@ still never consent (§1). A subagent sends under its own session (it is an
 addressable session in sxh, so a reply reaches it), where Claude Code sends
 under its parent's address. An ambiguous name is refused with the candidates
 listed, each with its short ref (`[<last 6 characters of the id>]`); nothing
-is guessed. `to: "<name> [<ref>]"` (as `list_agents` prints colliding names)
+is guessed. `to: "<name> [<ref>]"` (as `ListAgents` prints colliding names)
 picks one of them. The session config key `message_peers` (the former
 allow-list) is **deprecated**: it is still accepted and validated but has no
 effect.
@@ -206,9 +206,9 @@ is the same object as the method result:
 
 `<name>` is `@<handle>` (else the title, else the id).
 
-### 3.2.1 Tool `list_agents`
+### 3.2.1 Tool `ListAgents`
 
-Effects: `agent`, no parameters, allowed by default like `send_message`. It
+Effects: `agent`, no parameters, allowed by default like `SendMessage`. It
 returns the list of `session.peers` (§7) as text, one line per session,
 led by the address (Claude Code's `name [ref]` rows):
 
@@ -245,7 +245,7 @@ with `message refused: <reason>`; for the method it is a conflict error with
 | `target_archived` | the recipient is archived |
 | `target_not_accepting` | the recipient is paused, completed or failed |
 | `target_stopped` | (senders that are sessions) the recipient is a subagent whose last run a human stopped (`agent.cancel` / `turn.cancel`) and `wake` was not passed; cleared when a new run starts |
-| `result_pending` | (`send_message` tool, a waking send: `wake` not `false`) the sender is the parent of a finished **background** subagent whose completion notification it has not read yet: the notification is still a queued turn of the parent, or the calling turn started before the run finished. A status ping would resume the child and notify again (duplicate notice, extra parent turn); the text tells the model to end its turn and read the notification. A send from the notification turn of that child, or later, resumes the child as usual |
+| `result_pending` | (`SendMessage` tool, a waking send: `wake` not `false`) the sender is the parent of a finished **background** subagent whose completion notification it has not read yet: the notification is still a queued turn of the parent, or the calling turn started before the run finished. A status ping would resume the child and notify again (duplicate notice, extra parent turn); the text tells the model to end its turn and read the notification. A send from the notification turn of that child, or later, resumes the child as usual |
 | `queue_full` | the recipient already has `agents.message_queue_cap` undelivered messages |
 | `burst_limit` | the sender stored `agents.message_burst` messages for this recipient in the last minute (client relays are counted per client id) |
 | `no_reply_target` | `@reply` with no delivered message to answer |
@@ -253,7 +253,7 @@ with `message refused: <reason>`; for the method it is a conflict error with
 
 **Loop guard.** Every session carries a hop count: the highest `hops` of the
 messages delivered to it since its last turn started by a user (`turn.submit`,
-source `user`), 0 after such a turn. A `send_message` tool call stores `hops =
+source `user`), 0 after such a turn. A `SendMessage` tool call stores `hops =
 sender's count + 1` and is refused with `loop_guard` above
 `agents.message_hop_limit` (default 20), so two agents that keep waking each
 other stop; the refusal text tells the model to stop messaging and report to
@@ -295,7 +295,7 @@ with a fixed envelope (providers have no third role):
 - **Tool output** is neutralised the same way before the model sees it (an
   `AfterToolCall` hook of the agents module): a file, web page or command
   output containing framing tags arrives with `&lt;` and the note. The
-  `send_message`, `list_agents` and `task` tools are exempt (daemon text, or
+  `SendMessage`, `ListAgents` and `Agent` tools are exempt (daemon text, or
   child results neutralised by the task tool itself).
 
 ## 5. Delivery
@@ -408,7 +408,7 @@ subagent whose last run a human stopped: agents' sends are refused with
 `target_stopped` until a human sends it input (clients show the banner
 `messages from agents are refused until you send something`).
 
-`session.peers` returns the sessions the `send_message` tool of `session_id`
+`session.peers` returns the sessions the `SendMessage` tool of `session_id`
 can address, each as `{session_id, name, handle?, ref?, workspace, relation,
 kind, status, description?, queued_messages, last_activity_at}` (`relation` as
 seen by `session_id`; `self` has relation `self`; `status` is the agent status

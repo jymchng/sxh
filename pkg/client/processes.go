@@ -9,7 +9,7 @@ import (
 // (docs/protocol/processes.md, docs/protocol/schedules.md). Feature
 // strings: processes, process_logs, tool_background,
 // process_exit_trigger, monitors, monitor_filters, schedules,
-// schedule_wakeup, goals.
+// ScheduleWakeup, goals.
 
 // Process is a managed background process. Status is running, exited,
 // killed or lost (lost = it was running when the daemon went away;
@@ -132,7 +132,7 @@ func (c *Client) ProcessStop(ctx context.Context, processID, signal string) (*Pr
 	return &out, nil
 }
 
-// ToolBackground moves the running execute_shell call callID of the
+// ToolBackground moves the running Bash call callID of the
 // session to the background (Ctrl+B) and returns the managed process
 // (controller).
 func (c *Client) ToolBackground(ctx context.Context, sessionID, callID string) (*Process, error) {
@@ -311,7 +311,7 @@ func (c *Client) ScheduleDelete(ctx context.Context, scheduleID string) (*Schedu
 }
 
 // ScheduleWakeupsCancel cancels the session's pending wake-ups (the
-// wake-ups its agent set with schedule_wakeup), as the user's interrupt
+// wake-ups its agent set with ScheduleWakeup), as the user's interrupt
 // of an idle session does (controller). It returns the wake-ups that
 // ended (end_reason "cancelled"). turn.cancel does the same for a
 // session whose turn runs.

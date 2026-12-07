@@ -21,7 +21,7 @@ import (
 func startTUI5Live(t *testing.T) *live {
 	t.Helper()
 	l := startLive(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
 		c.Schedules.Tick = config.Duration(50 * time.Millisecond)
 		c.Schedules.MinInterval = config.Duration(200 * time.Millisecond)
 		c.Processes.StopGrace = config.Duration(time.Second)
@@ -37,7 +37,7 @@ func startTUI5Live(t *testing.T) *live {
 
 func shellCall(id string, args map[string]any) fake.ToolCall {
 	b, _ := json.Marshal(args)
-	return fake.ToolCall{ID: id, Name: "execute_shell", Args: b}
+	return fake.ToolCall{ID: id, Name: "Bash", Args: b}
 }
 
 // TestLiveTUI5BackgroundShellTasks: the agent starts a background shell;
@@ -147,7 +147,7 @@ func TestLiveTUI5Loop(t *testing.T) {
 // attach as approver), a reply starts a turn there (attach as
 // controller), and Ctrl+X twice deletes the completed session (attach as admin).
 func TestLiveTUI5Hub(t *testing.T) {
-	l := startLive(t, nil) // execute_shell asks
+	l := startLive(t, nil) // Bash asks
 	l.open(filepath.Join(l.d.Dir, "ws"))
 	ctx := context.Background()
 	other := l.d.Client(t)
@@ -295,7 +295,7 @@ func TestLiveTUI5Subagents(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"description": "Inspect long file", "prompt": "BGCHILD inspect long.txt", "run_in_background": true})
 	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn an agent$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: args}}},
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: args}}},
 			{Text: []string{"Started a background agent."}},
 		}},
 		{Name: "child", Match: "^BGCHILD", Steps: []fake.ScriptStep{

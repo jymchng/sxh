@@ -47,8 +47,11 @@ type Call struct {
 	OutputTokens     int64
 	CacheReadTokens  int64
 	CacheWriteTokens int64
-	DurationMS       int64
-	StopReason       string
+	// CacheWrite1hTokens is the part of CacheWriteTokens written with the
+	// one-hour lifetime; it only changes the price.
+	CacheWrite1hTokens int64
+	DurationMS         int64
+	StopReason         string
 }
 
 // Recorded is the outcome of recording a call.
@@ -77,7 +80,7 @@ func (s *Service) RecordTx(ctx context.Context, r sqlite.Runner, c Call) (Record
 	if s.pricer != nil {
 		if p := s.pricer(ctx, c.Provider, c.Model); p != nil {
 			rec.Priced = true
-			rec.CostMicroUSD = p.CostMicroUSD(c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens)
+			rec.CostMicroUSD = p.CostMicroUSD1h(c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens, c.CacheWrite1hTokens)
 			out.Priced, out.CostMicroUSD = true, rec.CostMicroUSD
 		}
 	}
@@ -95,7 +98,8 @@ func (s *Service) RecordTx(ctx context.Context, r sqlite.Runner, c Call) (Record
 // EnrichEvent is the usage.recorded commit hook: it reads the call from
 // the event payload written by the agent loop ({turn_id, iteration,
 // provider, model, input_tokens, output_tokens, cache_read_tokens,
-// cache_write_tokens, duration_ms, stop_reason}), records it through r
+// cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}),
+// records it through r
 // and adds `priced`, `cost_micro_usd` (priced calls only) and
 // `session_totals` to the payload.
 func (s *Service) EnrichEvent(ctx context.Context, r sqlite.Runner, sessionID string, payload map[string]any) error {
@@ -111,6 +115,8 @@ func (s *Service) EnrichEvent(ctx context.Context, r sqlite.Runner, sessionID st
 		CacheWriteTokens: num(payload["cache_write_tokens"]),
 		DurationMS:       num(payload["duration_ms"]),
 		StopReason:       str(payload["stop_reason"]),
+
+		CacheWrite1hTokens: num(payload["cache_write_1h_tokens"]),
 	}
 	rec, err := s.RecordTx(ctx, r, c)
 	if err != nil {
@@ -301,7 +307,7 @@ func (s *Service) RecordLinesTx(ctx context.Context, r sqlite.Runner, sessionID,
 }
 
 // LineDelta derives the lines added and removed by replacing old with
-// new text (an edit_file style replacement): identical leading and
+// new text (an Edit style replacement): identical leading and
 // trailing lines are not counted.
 func LineDelta(oldText, newText string) (added, removed int64) {
 	a, b := splitLines(oldText), splitLines(newText)

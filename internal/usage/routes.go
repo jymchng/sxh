@@ -19,7 +19,8 @@ import (
 
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort",
-	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker"}
+	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache",
+	"api_system_items"}
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
 // bounded; this caps the worst case of several providers).
@@ -303,6 +304,7 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 		d.Pricing = &dto.ModelPricing{
 			InputPerMTok: p.InputPerMTok, OutputPerMTok: p.OutputPerMTok,
 			CacheReadPerMTok: p.CacheReadPerMTok, CacheWritePerMTok: p.CacheWritePerMTok,
+			CacheWrite1hPerMTok: p.CacheWrite1hPerMTok,
 		}
 		if f := p.Factor(); f != 1 {
 			d.Pricing.Multiplier = &f

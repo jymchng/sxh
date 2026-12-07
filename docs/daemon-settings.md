@@ -515,9 +515,17 @@ the source uses a Claude Code name that has no entry.
 | `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long WebFetch reuses a fetched page, milliseconds (default 900000) |
 | `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one WebFetch download, redirects included, milliseconds (default 300000) |
 | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | WebSearch calls a session may make (default 200) |
-| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads WebFetch pages on an anthropic provider |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads WebFetch pages on an anthropic provider; the haiku model DISABLE_PROMPT_CACHING_HAIKU names (default claude-haiku-4-5) |
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
 | `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
+| `SXH_SUBAGENT_PROMPT_CACHE_TTL` | `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl |
+| `SXH_MESSAGES_PROMPT_CACHE_TTL` | `CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL` | reads | 5m keeps the message cache breakpoints at five minutes under a one-hour lifetime |
+| `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
+| `SXH_ASSUME_FIRST_PARTY_BASE_URL` | `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` | reads | treat the anthropic base URL as first party: global-scope cache breakpoint on the static system prompt, prompt-caching-scope and cache-diagnosis betas |
+| `SXH_FORCE_MID_CONVERSATION_SYSTEM` | `CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM` | reads | send the environment, model, deferred-tool, skill and date notices as mid-conversation system messages to every anthropic model, also those before claude-opus-4-8 (which otherwise get them as <system-reminder> text) |
+| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL` | `ANTHROPIC_DEFAULT_SONNET_MODEL` | reads | the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6) |
+| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL` | `ANTHROPIC_DEFAULT_OPUS_MODEL` | reads | the opus model DISABLE_PROMPT_CACHING_OPUS names (default claude-opus-5-5) |
+| `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL` | `ANTHROPIC_DEFAULT_FABLE_MODEL` | reads | the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too) |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
 | `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
@@ -562,6 +570,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 | `daemon.tools.shellEnvAllow` | — | `[]` |
 | `daemon.tools.maxOutputBytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 | `daemon.tools.deferBuiltins` | `SXH_DEFER_BUILTINS` | `true` (rarely used built-ins load through `ToolSearch`, [protocol/extensions.md](protocol/extensions.md#deferred-built-in-tools)) |
+| `daemon.tools.optIn` | `SXH_TOOLS_OPT_IN` (comma-separated) | none: the tools Claude Code 2.1.337 offers only on request. `Glob` or `Grep` turns on both search tools, `TodoWrite` the todo list ([tools](tools.md#built-in-tools)) |
 | `daemon.tools.askUserQuestion.extended` | — | `false` (Claude Code's extended questions: text and number questions, a title, skipping; [protocol/interactions.md](protocol/interactions.md)) |
 | `daemon.tools.askUserQuestion.previewFormat` | — | `markdown` (`html`: option previews are HTML fragments) |
 
@@ -569,7 +578,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 
 | Key | Default | Meaning |
 |---|---|---|
-| `daemon.worktree.baseRef` | `fresh` | Where `enter_worktree` branches from, as Claude Code's `worktree.baseRef`: `fresh` = `origin/<default branch>` (fetched, 5 s limit, when older than a day; HEAD when there is no origin or the fetch fails), `head` = the local HEAD. |
+| `daemon.worktree.baseRef` | `fresh` | Where `EnterWorktree` branches from, as Claude Code's `worktree.baseRef`: `fresh` = `origin/<default branch>` (fetched, 5 s limit, when older than a day; HEAD when there is no origin or the fetch fails), `head` = the local HEAD. |
 
 ## web
 
@@ -672,7 +681,7 @@ added for background-task parity:
 |---|---|---|
 | `daemon.processes.idleReapAfter` | `0s` (off) | Stop a background process that wrote no output for this long. Off by default: sxh never stops a background process on its own. Monitored processes are exempt. A reap is logged at INFO, recorded in the process detail (`reaped: idle for <d> …`) and held as a notice for the agent's next user turn. |
 | `daemon.processes.logCapBytes` | `8388608` (8 MiB) | Per-process log cap; older output is dropped and the record says `log_truncated`. |
-| `daemon.monitors.wsAllowPrivate` | `false` | Let `monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
+| `daemon.monitors.wsAllowPrivate` | `false` | Let `Monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
 
 ## sandbox
 
@@ -730,7 +739,7 @@ Invalid domain patterns, empty excluded patterns and relative
 
 First matching rule wins; unmatched tools take the default effect.
 Suggested production baseline: allow read-only tools, `ask` for
-`Write`, `Edit`, `Bash`, `git_commit`, worktrees;
+`Write`, `Edit`, `Bash`, `EnterWorktree`;
 `deny` for anything unlisted.
 
 ## workspace

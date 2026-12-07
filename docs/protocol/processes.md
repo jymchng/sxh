@@ -9,11 +9,11 @@ Feature strings (`runtime.capabilities.features`):
 
 | Feature | Meaning |
 |---|---|
-| `processes` | `process.*` methods and events, `execute_shell` `run_in_background` |
+| `processes` | `process.*` methods and events, `Bash` `run_in_background` |
 | `process_logs` | `process.logs` paging, `process.output` live events |
-| `tool_background` | `tool.background` promotes a running `execute_shell` call |
+| `tool_background` | `tool.background` promotes a running `Bash` call |
 | `process_exit_trigger` | an agent-started process that exits starts (or queues) a model turn |
-| `monitors` | `monitor.*` methods and events, the `monitor` / `monitor_stop` tools |
+| `monitors` | `monitor.*` methods and events, the `Monitor` / `TaskStop` tools |
 | `monitor_filters` | the monitor `pattern` line filter (no turn without a match) |
 | `monitor_ws` | the monitor `ws` source: a WebSocket whose text frames are events (BG-19) |
 | `idle_reaping` | `processes.idle_reap_after` stops idle background processes (BG-08) |
@@ -34,7 +34,7 @@ Feature strings (`runtime.capabilities.features`):
   detail?,               // "stop requested", "daemon_shutdown", "daemon restart", "monitor stopped",
                          // "reaped: idle for <d> (processes.idle_reap_after)", "WebSocket closed: 1000 …", …
   notify_on_exit,        // the exit becomes a model turn (process-exit trigger)
-  promoted?,             // a foreground execute_shell call moved to the background
+  promoted?,             // a foreground Bash call moved to the background
   output_bytes,          // total output bytes so far = the log's next offset
   log_truncated?,        // true once older output was dropped (processes.log_cap_bytes)
   log_path,              // daemon-local path of the log file
@@ -90,7 +90,7 @@ TUI shows `lost` as *interrupted*.
 - `process.list` without `session_id` lists every session. `status`
   filters (`running`, `exited`, `killed`, `lost`); `limit` defaults to 200.
 - `process.logs` reads the combined stdout+stderr log in arrival order.
-  A process the model started with `execute_shell` (`run_in_background`,
+  A process the model started with `Bash` (`run_in_background`,
   or a foreground command moved to the background) writes stdout and
   stderr down one pipe (feature `shell_one_stream`): its log keeps the
   order they were written in, and its `process.output` chunks all have
@@ -112,7 +112,7 @@ TUI shows `lost` as *interrupted*.
   returns the record (`status: "killed"`). Stopping an ended process
   returns it unchanged. A stop by a user of an agent-started process
   holds a notice for the agent (see *Notices*).
-- `tool.background` promotes the **running** `execute_shell` call
+- `tool.background` promotes the **running** `Bash` call
   `call_id` of the session to a managed process without restarting it
   (Ctrl+B). The tool call returns to the model at once with
   the output so far and `Command was manually backgrounded by user with
@@ -121,7 +121,7 @@ TUI shows `lost` as *interrupted*.
   output. Errors: -32001 when no shell call `call_id` is running in the
   session (finished, or not a shell call), -32002 when the command is
   finishing. The call id comes from `tool.execution.started`
-  `{call_id, tool: "execute_shell"}`. Durable `process.started` carries
+  `{call_id, tool: "Bash"}`. Durable `process.started` carries
   `promoted: true, via: "tool.background"`.
 - `monitor.stop` ends an active monitor (`state: "stopped"`); a
   command-based monitor's process is stopped too. No model turn is spent
@@ -152,28 +152,26 @@ All tools act only on processes and monitors of the calling session.
 
 | Tool | Input | Effects |
 |---|---|---|
-| `execute_shell` | `{command, run_in_background?: bool}` | shell |
-| `process_output` | `{process_id, tail_lines?: int (default 50, ≤ 1000), offset?: int}` | read |
-| `process_stop` | `{task_id}` (`shell_id`, `process_id` accepted): a process or a monitor | shell |
-| `monitor` | `{description, command? \| process_id? \| ws?: {url, protocols?}, pattern?, timeout_ms? (default 300000, 1000-3600000, capped at 1800000), deadline_seconds? (deprecated)}` | shell |
-| `monitor_stop` | `{monitor_id}` | shell |
+| `Bash` | `{command, run_in_background?: bool}` | shell |
+| `TaskStop` | `{task_id}` (`shell_id`, `process_id` accepted): a process or a monitor | shell |
+| `Monitor` | `{description, timeout_ms, command? \| ws?: {url, protocols?}}` (Claude Code's schema; `process_id`, `pattern` and `deadline_seconds` of sxh 0.1.34 are still accepted) | shell |
 
-- `execute_shell` with `run_in_background: true` starts a managed process
+- `Bash` with `run_in_background: true` starts a managed process
   (started_by `agent`, `notify_on_exit: true`) and returns at once with
   its id; the result `data` carries `{process_id, pid, backgrounded: true}`.
   The text is Claude Code's: `Command running in background with ID: <id>.
   Output is being written to: <log path>. You will be notified when it
-  completes. To check interim output, use read_file on that file path.`
-  The process log is one of the session's own files, so `read_file` reads
+  completes. …`
+  The process log is one of the session's own files, so `Read` reads
   it without a prompt (TOOL-31).
-- `process_stop` answers `Successfully stopped task: <id> (<command or
+- `TaskStop` answers `Successfully stopped task: <id> (<command or
   monitor description>)`; an id that is neither a process nor a monitor of
   the session gives `No task found with ID: <id>`, an ended one `Task <id>
   is not running (status: <status>)` (TOOL-32).
-- `monitor` answers `Monitor started (task <id>, timeout <ms>ms). You will
+- `Monitor` answers `Monitor started (task <id>, timeout <ms>ms). You will
   be notified on each event. Keep working — do not poll or sleep. …`
   (TOOL-33).
-  It is authorized exactly like a foreground `execute_shell` call.
+  It is authorized exactly like a foreground `Bash` call.
   The property is offered only when the daemon runs the process manager.
 - A promoted call (Ctrl+B or `processes.auto_background_after`) returns
   `data: {process_id, backgrounded: true, auto, output_file}` with the
@@ -188,11 +186,11 @@ All tools act only on processes and monitors of the calling session.
   finishes first returns its result and marks the task notified). The
   promotion stays recorded (`process.started` `promoted: true`, then
   `process.exited`).
-- `monitor` either runs `command` as a new managed process owned by the
+- `Monitor` either runs `command` as a new managed process owned by the
   monitor (stopped when the monitor ends early) or watches the running
   process `process_id` from now on. A command-based monitor is
-  authorized under the **`execute_shell` rules** for its command (the
-  approval request has `tool: "execute_shell"`, `operation: "monitor"`, `title: "Monitor"`,
+  authorized under the **`Bash` rules** for its command (the
+  approval request has `tool: "Bash"`, `operation: "monitor"`, `title: "Monitor"`,
   and a summary starting `Monitor: <description>`), so denying the shell
   tool also denies monitor commands.
 - `deadline_seconds` defaults to 5 minutes and is clamped to 30 minutes
@@ -218,7 +216,7 @@ All tools act only on processes and monitors of the calling session.
   cloud-metadata range`) and again on the connected address (no DNS
   rebinding); no proxy is used. `monitors.ws_allow_private: true` lifts
   the check (tests, closed networks). A `ws` monitor is authorized by
-  the `monitor` tool's own permission rules (it runs no command).
+  the `Monitor` tool's own permission rules (it runs no command).
 
 ## Delivery to the agent
 
@@ -245,7 +243,7 @@ system notification frame.
 - **Line filter** (`pattern`): lines that do not match are only logged;
   they never form an event and never start a turn.
 - **stdout only**: only stdout lines are delivered. stderr goes to the
-  process log (visible with `process.logs` / `process_output`) but is
+  process log (visible with `process.logs`, or `Read` of the log file) but is
   never delivered, because progress noise and warnings on stderr would
   otherwise each cost a model turn; a script that wants a line delivered
   prints it to stdout.
@@ -253,7 +251,7 @@ system notification frame.
   Claude Code 2.1.337's `<task-notification>`. An event is
   `<task-id>mon_…</task-id>`, `<summary>Monitor event: "<description>"</summary>`
   and `<event>` holding the batch's lines (XML-escaped). The end of the
-  watched command adds `tool-use-id` (the `monitor` call), `output-file`
+  watched command adds `tool-use-id` (the `Monitor` call), `output-file`
   (the process log) and `status`, with the summary `Monitor "<d>" stream
   ended`, `Monitor "<d>" ended without producing output (exit 0)` (no
   stdout at all) or `Monitor "<d>" script failed (exit N)` (status
@@ -297,7 +295,7 @@ system notification frame.
   signal counts as 128+N). It is XML-escaped (`&`, `<`, `>`) and cut past
   1000 characters to the first 500 and the last 300 around `… [N
   characters truncated] …`. No output is quoted: the model reads the
-  output file, which `read_file` (and Claude Code's `Read`, an alias)
+  output file, which `Read` (and Claude Code's `Read`, an alias)
   reads although it lies outside the workspace (only the logs of the
   session's own processes and its saved command output). The model
   receives the notice inside Claude Code's system notification frame
@@ -382,7 +380,7 @@ names a process run this way. The daemon is not on the output path, so:
 
 - **Planned restart** (`sxh daemon restart`, `runtime.restart`, SIGHUP,
   autostart upgrade): background processes (`process.start`,
-  `execute_shell` with `run_in_background`, foreground calls moved to
+  `Bash` with `run_in_background`, foreground calls moved to
   the background, `session.shell_background`) are handed over: they keep
   running, their records stay `running`, and the successor adopts them.
 - **Crash** (kill -9, OOM): they simply keep running; the next daemon
@@ -402,7 +400,7 @@ names a process run this way. The daemon is not on the output path, so:
   recorded `exited` with `signal: "KILL"`.
 - **Not adopted**: commands owned by a monitor (monitors do not survive
   a restart; their commands are stopped as below), a foreground
-  `execute_shell` or `!` command still running (it belongs to its call:
+  `Bash` or `!` command still running (it belongs to its call:
   the shim ends it when the daemon goes away, as when the daemon held
   its pipes), and processes of a daemon without the shim (in-process
   daemons; the feature is not advertised then).
@@ -471,7 +469,7 @@ the daemon been up).
 
 Zero values select the defaults shown. `processes.shutdown` is `stop`
 (default) or `leave`. `processes.auto_background_after` > 0 promotes a
-foreground `execute_shell` call that runs longer than that instead of
+foreground `Bash` call that runs longer than that instead of
 waiting further; a value ≥ `tools.shell_timeout` promotes the call at
 its timeout instead of killing it. `processes.exit_tail_lines` is accepted and
 ignored: the exit notice (Claude Code's `<task-notification>`) quotes no

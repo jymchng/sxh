@@ -360,7 +360,7 @@ func (m *Model) sendMessage(to, label, text string) tea.Cmd {
 	})
 }
 
-// refusalText explains a send_message refusal (messaging.md reasons).
+// refusalText explains a SendMessage refusal (messaging.md reasons).
 func refusalText(err error) string {
 	var re *daemonlink.RPCError
 	if errors.As(err, &re) {

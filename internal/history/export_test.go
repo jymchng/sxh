@@ -16,4 +16,3 @@ func SetIdleClock(now func() time.Time, after func(time.Duration, func()) *time.
 }
 
 // CacheTTL exposes the main conversation's cache lifetime resolution.
-var CacheTTL = cacheTTL

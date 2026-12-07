@@ -78,7 +78,7 @@ func TestSyncOutputFallback(t *testing.T) {
 
 // REND-16: the hub's monitor renderer gains the started line.
 func TestMonitorRendererHasStartedLine(t *testing.T) {
-	r, ok := transcript.LookupTool("monitor")
+	r, ok := transcript.LookupTool("Monitor")
 	if !ok || r.Title != "Monitor" || r.Body == nil {
 		t.Fatalf("monitor renderer: %+v %v", r, ok)
 	}

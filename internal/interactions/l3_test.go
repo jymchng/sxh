@@ -121,7 +121,7 @@ func TestL3QuestionRoundTrip(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	ctl := d.Client(t)
@@ -220,7 +220,7 @@ func TestL3FirstAnswerWins(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	a := d.Client(t)
@@ -267,9 +267,9 @@ func TestL3QuestionDeclineAndTurnCancel(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 		fake.TextStep{Chunks: []string{"ok"}},
-		fake.ToolCallStep{CallID: "c2", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.ToolCallStep{CallID: "c2", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 	)
 	c := d.Client(t)
 	sid := session(t, d, c, "controller")
@@ -308,7 +308,7 @@ func TestL3QuestionDeclineAndTurnCancel(t *testing.T) {
 func TestL3QuestionSurvivesRestartAsCancelled(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
-	d.Fake().SetSteps(fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)})
+	d.Fake().SetSteps(fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)})
 	c := d.Client(t, client.Options{ClientID: "tui-1"})
 	sid := session(t, d, c, "controller")
 	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
@@ -347,7 +347,7 @@ func TestL3QuestionTimeoutExpires(t *testing.T) {
 	}})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	c := d.Client(t)
@@ -371,8 +371,8 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	const plan = "# Plan\n1. Write notes.txt"
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: json.RawMessage(`{"path":"notes.txt","content":"x"}`)},
-		fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"path":"notes.txt","content":"x"}`)},
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)},
 		fake.TextStep{Chunks: []string{"implementing"}},
 	)
 	ctl := d.Client(t)
@@ -395,10 +395,10 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 		t.Fatalf("plan payload = %+v %v", pp, err)
 	}
 
-	// Plan mode: the write was denied (reason names exit_plan_mode)
+	// Plan mode: the write was denied (reason names ExitPlanMode)
 	// without an approval, the system prompt carried the plan-mode
-	// section, and exit_plan_mode was offered.
-	if res := toolResult(t, d.Fake(), "w1"); !res.IsError || !strings.Contains(res.Content, "exit_plan_mode") {
+	// section, and ExitPlanMode was offered.
+	if res := toolResult(t, d.Fake(), "w1"); !res.IsError || !strings.Contains(res.Content, "ExitPlanMode") {
 		t.Fatalf("write in plan mode = %+v", res)
 	}
 	if list, _ := ctl.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid}); len(list) != 0 {
@@ -410,10 +410,10 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 	}
 	offered := false
 	for _, td := range reqs[0].Tools {
-		offered = offered || td.Name == "exit_plan_mode"
+		offered = offered || td.Name == "ExitPlanMode"
 	}
 	if !offered {
-		t.Fatal("exit_plan_mode not offered in plan mode")
+		t.Fatal("ExitPlanMode not offered in plan mode")
 	}
 
 	// The plan file: read, edit (controller), then decide (approver).
@@ -443,7 +443,7 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	res := toolResult(t, d.Fake(), "p1")
-	if res.IsError || !strings.Contains(res.Content, "2. Review notes.txt") || !strings.Contains(res.Content, "edited the plan") {
+	if res.IsError || !strings.Contains(res.Content, "2. Review notes.txt") || !strings.Contains(res.Content, "## Approved Plan (edited by user):") {
 		t.Fatalf("plan result = %+v", res)
 	}
 	changes := replay(t, ctl, sid, "session.config_changed")
@@ -460,7 +460,7 @@ func TestL3PlanRejectionKeepsPlanMode(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
 		fake.TextStep{Chunks: []string{"revising"}},
 	)
 	c := d.Client(t)
@@ -478,7 +478,7 @@ func TestL3PlanRejectionKeepsPlanMode(t *testing.T) {
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	res := toolResult(t, d.Fake(), "p1")
-	if !res.IsError || !strings.Contains(res.Content, "add tests") || !strings.Contains(res.Content, "Plan mode is still on") {
+	if !res.IsError || !strings.HasPrefix(res.Content, "The user doesn't want to proceed with this tool use.") || !strings.HasSuffix(res.Content, "the user said:\nadd tests") {
 		t.Fatalf("rejection result = %+v", res)
 	}
 	if sess, _ := c.SessionGet(ctx, sid); sess.Config["permission_mode"] != client.ModePlan {
@@ -486,11 +486,62 @@ func TestL3PlanRejectionKeepsPlanMode(t *testing.T) {
 	}
 }
 
+// TestL3PlanFileWrittenInPlanMode: as in Claude Code 2.1.337, the model
+// writes its plan to the session's plan file with Write (the one write
+// plan mode allows, without asking) and calls ExitPlanMode with no plan;
+// the approval card carries the file's content.
+func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := session(t, d, c, "approver")
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	planPath := filepath.Join(d.Dir, "plans", sid+".md")
+	write, _ := json.Marshal(map[string]string{"file_path": planPath, "content": "# Plan\n1. Do it"})
+	other, _ := json.Marshal(map[string]string{"file_path": filepath.Join(d.Dir, "other.md"), "content": "x"})
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: write},
+		fake.ToolCallStep{CallID: "w2", Tool: "Write", Args: other},
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	tr, err := c.TurnSubmitWith(ctx, sid, "plan", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	pp, err := in.Plan()
+	if err != nil || pp.Plan != "# Plan\n1. Do it" || pp.PlanPath != planPath {
+		t.Fatalf("plan payload = %+v %v", pp, err)
+	}
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: true, NextMode: client.ModeDefault}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "w1"); res.IsError {
+		t.Fatalf("plan file write = %+v", res)
+	}
+	if res := toolResult(t, d.Fake(), "w2"); !res.IsError {
+		t.Fatalf("other write in plan mode = %+v", res)
+	}
+	want := "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\nYour plan has been saved to: " + planPath +
+		"\nYou can refer back to it if needed during implementation.\n## Approved Plan:\n# Plan\n1. Do it"
+	if res := toolResult(t, d.Fake(), "p1"); res.IsError || res.Content != want {
+		t.Fatalf("plan result = %+v", res)
+	}
+	sys := d.Fake().Requests()[0].System
+	if !strings.Contains(sys, "No plan file exists yet. You should create your plan at "+planPath+" using the Write tool.") {
+		t.Fatalf("plan-mode section lacks the plan file: %q", sys)
+	}
+}
+
 func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	c := d.Client(t)
@@ -506,8 +557,8 @@ func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 	for _, td := range d.Fake().Requests()[0].Tools {
-		if td.Name == "exit_plan_mode" {
-			t.Fatal("exit_plan_mode offered outside plan mode")
+		if td.Name == "ExitPlanMode" {
+			t.Fatal("ExitPlanMode offered outside plan mode")
 		}
 	}
 	if list, _ := c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid}); len(list) != 0 {
@@ -521,7 +572,7 @@ func TestL3SessionDeleteRemovesInteractionsAndGrants(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	c := d.Client(t)
@@ -535,11 +586,11 @@ func TestL3SessionDeleteRemovesInteractionsAndGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
-	sessRule, err := c.PermissionRuleAdd(ctx, sid, client.ScopeSession, client.RuleSpec{ToolPattern: "read_file"}, "deny")
+	sessRule, err := c.PermissionRuleAdd(ctx, sid, client.ScopeSession, client.RuleSpec{ToolPattern: "Read"}, "deny")
 	if err != nil {
 		t.Fatal(err)
 	}
-	wsRule, err := c.PermissionRuleAdd(ctx, sid, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "write_file", ResourcePattern: "docs/*"}, "allow")
+	wsRule, err := c.PermissionRuleAdd(ctx, sid, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "Write", ResourcePattern: "docs/*"}, "allow")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,15 +622,15 @@ func TestL3SessionDeleteRemovesInteractionsAndGrants(t *testing.T) {
 	}
 }
 
-// enter_plan_mode asks the user, then switches the session to plan mode
+// EnterPlanMode asks the user, then switches the session to plan mode
 // with Claude Code's result; the tool is hidden once in plan mode, and
-// exit_plan_mode outside it refuses with Claude Code's text (TOOL-36,
+// ExitPlanMode outside it refuses with Claude Code's text (TOOL-36,
 // TOOL-37).
 func TestL3EnterPlanMode(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "x1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+		fake.ToolCallStep{CallID: "x1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
 		fake.ToolCallStep{CallID: "e1", Tool: "EnterPlanMode", Args: json.RawMessage(`{}`)},
 		fake.TextStep{Chunks: []string{"planning"}},
 	)
@@ -592,7 +643,7 @@ func TestL3EnterPlanMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	var a client.Approval
-	waitFor(t, "the enter_plan_mode approval", func() bool {
+	waitFor(t, "the EnterPlanMode approval", func() bool {
 		list, err := c.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid, State: "PENDING"})
 		if err != nil || len(list) == 0 {
 			return false
@@ -600,18 +651,18 @@ func TestL3EnterPlanMode(t *testing.T) {
 		a = list[0]
 		return true
 	})
-	if a.Tool != "enter_plan_mode" || a.Title != "Enter plan mode" || len(a.GrantOptions) != 1 {
+	if a.Tool != "EnterPlanMode" || a.Title != "Enter plan mode" || len(a.GrantOptions) != 1 {
 		t.Fatalf("approval = %+v", a)
 	}
 	if _, err := apr.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
-	if res := toolResult(t, d.Fake(), "x1"); !res.IsError || !strings.HasPrefix(res.Content, "You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first.") {
-		t.Fatalf("exit_plan_mode outside plan mode = %+v", res)
+	if res := toolResult(t, d.Fake(), "x1"); !res.IsError || !strings.HasPrefix(res.Content, "You are not in plan mode. To enter plan mode, call the EnterPlanMode tool first.") {
+		t.Fatalf("ExitPlanMode outside plan mode = %+v", res)
 	}
 	if res := toolResult(t, d.Fake(), "e1"); res.IsError || !strings.HasPrefix(res.Content, "Entered plan mode. You should now focus on exploring the codebase") {
-		t.Fatalf("enter_plan_mode = %+v", res)
+		t.Fatalf("EnterPlanMode = %+v", res)
 	}
 	sess, err := c.SessionGet(ctx, sid)
 	if err != nil || sess.Config["permission_mode"] != client.ModePlan {
@@ -626,10 +677,10 @@ func TestL3EnterPlanMode(t *testing.T) {
 		return false
 	}
 	reqs := d.Fake().Requests()
-	if !offered(0, "enter_plan_mode") || offered(0, "exit_plan_mode") {
+	if !offered(0, "EnterPlanMode") || offered(0, "ExitPlanMode") {
 		t.Fatal("tools offered outside plan mode")
 	}
-	if last := len(reqs) - 1; offered(last, "enter_plan_mode") || !offered(last, "exit_plan_mode") {
+	if last := len(reqs) - 1; offered(last, "EnterPlanMode") || !offered(last, "ExitPlanMode") {
 		t.Fatal("tools offered in plan mode")
 	}
 }
@@ -641,7 +692,7 @@ func TestL3ExtendedQuestions(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.Tools.AskUserQuestion.Extended = true }})
 	ctx := context.Background()
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(args)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(args)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	ctl := d.Client(t)
@@ -664,7 +715,7 @@ func TestL3ExtendedQuestions(t *testing.T) {
 
 	off := daemontest.Start(t, daemontest.Options{})
 	off.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(args)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(args)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	c2 := off.Client(t)
@@ -688,8 +739,8 @@ func TestL3QuestionAFKTimeoutAnswer(t *testing.T) {
 	ctx := context.Background()
 	const two = `{"questions":[{"question":"Which database?","header":"DB","options":[{"label":"SQLite"},{"label":"Postgres"}]},{"question":"Which cache?","header":"Cache","options":[{"label":"Redis"},{"label":"None"}]}]}`
 	d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(two)},
-		fake.ToolCallStep{CallID: "c2", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(two)},
+		fake.ToolCallStep{CallID: "c2", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	c := d.Client(t)
@@ -747,7 +798,7 @@ func TestL3PlanApprovalIntoAutoMode(t *testing.T) {
 		}})
 		ctx := context.Background()
 		d.Fake().SetSteps(
-			fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+			fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
 			fake.TextStep{Chunks: []string{"implementing"}},
 		)
 		c := d.Client(t)

@@ -349,7 +349,7 @@ func AutoDenialMessage(tool, reason string) string { return tools.AutoDenialMess
 
 // SubagentTool is the tool that starts a subagent. In auto mode the
 // classifier reviews its calls, as Claude Code's reviews Agent calls.
-const SubagentTool = "task"
+const SubagentTool = "Agent"
 
 // interpreters are the commands whose wildcard allow rules auto mode
 // ignores: such a rule would let arbitrary code past the classifier
@@ -464,7 +464,7 @@ func OffInAutoMode(r PolicyRule, classifyAllShell bool) bool {
 		}
 		return false
 	}
-	if on("execute_shell", EffectClassShell) && (classifyAllShell || BypassesClassifier(r)) {
+	if on("Bash", EffectClassShell) && (classifyAllShell || BypassesClassifier(r)) {
 		return true
 	}
 	return on(SubagentTool, EffectClassAgent) && r.Match == "" && strings.Trim(r.ResourcePattern, "* ") == ""

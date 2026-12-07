@@ -30,7 +30,7 @@ type CheckRequest struct {
 	Resource    string
 	RequestedBy string
 	// Approval context (B9): the model's call id, the raw tool input, a
-	// one-line human summary (for execute_shell the command) and the
+	// one-line human summary (for Bash the command) and the
 	// tool's declared effects.
 	CallID  string
 	Input   json.RawMessage
@@ -44,7 +44,7 @@ type CheckRequest struct {
 }
 
 // UserWaiter is optionally implemented by tools that block until a human
-// answers (ask_user_question, exit_plan_mode). The executor does not
+// answers (AskUserQuestion, ExitPlanMode). The executor does not
 // apply its timeout to them: they end with the answer, their own expiry
 // or the turn's cancellation.
 type UserWaiter interface {
@@ -52,7 +52,7 @@ type UserWaiter interface {
 }
 
 // CallTimeouter is optionally implemented by tools whose calls carry
-// their own timeout (execute_shell's timeout parameter). A positive
+// their own timeout (Bash's timeout parameter). A positive
 // value replaces the executor's timeout for that call.
 type CallTimeouter interface {
 	CallTimeout(input json.RawMessage) time.Duration

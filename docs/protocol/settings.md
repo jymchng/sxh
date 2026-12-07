@@ -74,7 +74,7 @@ is `-32602`.
      "suggestion": "Valid modes: …", "doc_link": "https://code.claude.com/docs/en/iam#permission-modes",
      "expected": "…", "invalid_value": "yolo", "line": 3, "column": 20, "scope": "user"}
   ],
-  "tool_aliases": {"Bash": ["execute_shell"], "Edit": ["edit_file", "write_file"], "…": []}
+  "tool_aliases": {"Task": ["Agent"], "Read": ["Read", "Glob", "Grep"], "Edit": ["Edit", "Write"], "…": []}
 }
 ```
 

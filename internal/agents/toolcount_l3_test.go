@@ -20,7 +20,7 @@ func TestChildToolCallsReported(t *testing.T) {
 			text("done"),
 		}},
 		{Name: "child", Match: "^LISTER", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "l1", Name: "list_directory", Args: ls}, {ID: "l2", Name: "list_directory", Args: ls}},
+			{ToolCalls: []fake.ToolCall{{ID: "l1", Name: "Read", Args: ls}, {ID: "l2", Name: "Read", Args: ls}},
 				Usage: &fake.UsageSpec{Input: 10, Output: 5}},
 			{Text: []string{"listed"}, Usage: &fake.UsageSpec{Input: 20, Output: 5}},
 		}},

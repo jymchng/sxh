@@ -36,7 +36,7 @@ func (s Status) Terminal() bool { return s != StatusRunning && s != "" }
 
 // Who started a process.
 const (
-	StartedByAgent   = "agent"   // execute_shell run_in_background, promoted tool call
+	StartedByAgent   = "agent"   // Bash run_in_background, promoted tool call
 	StartedByUser    = "user"    // process.start RPC
 	StartedByMonitor = "monitor" // command-based monitor
 )

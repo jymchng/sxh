@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// web_fetch {url, prompt, offset} and web_search {query, ...} (Claude
+// WebFetch {url, prompt, offset} and WebSearch {query, ...} (Claude
 // Code's WebFetch and WebSearch, docs/cc-parity/web-tools.md):
 //
 //	● Fetch(https://example.com/docs)
@@ -21,12 +21,12 @@ import (
 //
 // The detailed view (ctrl+o) adds the fetch's answer under its row.
 func init() {
-	RegisterTool("web_fetch", ToolRenderer{
+	RegisterTool("WebFetch", ToolRenderer{
 		Title: "Fetch",
 		Arg:   func(a json.RawMessage) string { return argString(a, "url") },
 		Body:  webFetchBody,
 	})
-	RegisterTool("web_search", ToolRenderer{
+	RegisterTool("WebSearch", ToolRenderer{
 		Title: "Web Search",
 		Arg: func(a json.RawMessage) string {
 			if q := argString(a, "query"); q != "" {

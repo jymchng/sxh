@@ -34,7 +34,7 @@
   │ ⌕ Search…                                                                                                          │
   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   ❯ Add a new rule…
-    read_file · config
-    execute_shell(npm test *) · workspace
+    Read · config
+    Bash(npm test *) · workspace
 
   ↓ to navigate · ←/→ to switch · / to search · Esc to close

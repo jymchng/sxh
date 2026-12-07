@@ -43,27 +43,76 @@ error results anyway).
 
 ## Built-in tools
 
-| Tool | Notes |
-|---|---|
-| `read_file` | Claude Code's Read: numbered lines (`N\t<line>`), `offset`/`limit`, its size and token limits and texts, `allow_large`; images as image blocks, PDFs (`pages`), notebooks as cells with outputs ([read-glob-notebook](cc-parity/read-glob-notebook.md)) |
-| `write_file` | atomic (temp + rename), creates parents, keeps an overwritten file's mode, writes a symbolic link's target; an existing file must have been read first and be unchanged since ([edit-grep](cc-parity/edit-grep.md)) |
-| `edit_file` | exact substring replace, optional replace_all; the file must have been read first; Claude Code's refusals |
-| `list_directory` | sorted entries |
-| `search_files` | Claude Code's Glob: `pattern` below `path` (default: the workspace root), hidden and ignored files included, sorted by modification time, at most 100 with a truncation note, `No files found` |
-| `notebook_edit` | Claude Code's NotebookEdit: `replace`, `insert` or `delete` one cell of a `.ipynb` (`cell_id`, `new_source`, `cell_type`, `edit_mode`); needs a prior `read_file` of the notebook |
-| `search_text` | Claude Code's Grep: regex `pattern` below `path`, `glob`/`type`, output modes, context lines, `head_limit`/`offset`, ripgrep's ignore rules |
-| `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
-| `web_fetch` | Claude Code's WebFetch: fetches `url` (http upgraded to https, same-host redirects followed, others returned), HTML to Markdown, a small model answers `prompt`; `offset` reads on through long pages; 15-minute cache; a domain safety check first (`web.fetch.skip_preflight` turns it off); per-host permission, documentation hosts preapproved ([web-tools](cc-parity/web-tools.md)) |
-| `web_search` | Claude Code's WebSearch: `query`, `allowed_domains`/`blocked_domains`; runs on an Anthropic provider's server-side search or a configured backend, absent when there is none ([configuration](daemon-settings.md#web)) |
-| `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit; the descriptions point at `execute_shell` for other git work (Claude Code has no git tools) |
-| `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/`; the session does not move (unlike Claude Code's EnterWorktree) |
-| `enter_worktree` / `exit_worktree` | Claude Code's EnterWorktree/ExitWorktree: create (`name`) or enter (`path`) a worktree under `<repo>/.sxh-worktrees/` and **move the session** into it (workspace root, shell cwd, file-read state); `exit_worktree` `keep` or `remove` (refused with uncommitted work unless `discard_changes`) moves it back ([workspace](protocol/workspace.md#worktrees-the-session-moves-into-worktree_tools)) |
+The model-facing tools are Claude Code 2.1.337's default interactive set,
+with its names, input schemas and descriptions (owner decision
+2026-12-07). The captured definitions live in
+`internal/tools/ccdefs/tools.json`; each sxh tool takes its description and
+schema from there, with the edits listed next to it in the code (things
+sxh does not have, such as Claude Code's cloud sessions). A test compares
+every definition with Claude Code's (`TestDefinitionsAreClaudeCodes` in
+`internal/tools/builtin`).
 
-Every model-facing tool is compared with its Claude Code 2.1.336 counterpart
-in [tool-audit](cc-parity/tool-audit.md): schemas, texts, limits and the
-Claude Code names that reach sxh tools as call aliases
-(`internal/tools/builtin/aliases.go`, never listed to the model) and as
-permission rule names (`internal/permissions/rulesyntax.go`).
+| Tool | Loaded | Notes |
+|---|---|---|
+| `Agent` | yes | subagents, always in the background (`agents.disable_background_tasks` runs them in the foreground); `subagent_type: "fork"` copies the caller's conversation into the child; the agent types are listed in a system message (`Available agent types for the Agent tool:`) |
+| `AskUserQuestion` | yes | the user's answers come back in Claude Code's text |
+| `Bash` | yes | the user's shell with its snapshot ([shell](protocol/shell.md)); `run_in_background` when a process runner is set, `dangerouslyDisableSandbox` unless the sandbox forbids leaving it |
+| `Edit` / `Read` / `Write` | yes | `file_path` ([read-glob-notebook](cc-parity/read-glob-notebook.md), [edit-grep](cc-parity/edit-grep.md)) |
+| `ListAgents` | yes | the sessions this session can message |
+| `ScheduleWakeup` | yes | `delaySeconds` clamped to [60, 3600], `stop`, `noop` |
+| `Skill` | yes | the skills are listed in a system message |
+| `ToolSearch` | yes | loads deferred tools (extension module) |
+| `CronCreate` / `CronDelete` / `CronList` | deferred | session-scoped scheduled prompts |
+| `EnterPlanMode` / `ExitPlanMode` | deferred | the plan is the plan file (`~/.sxh/plans/<session>.md`), written with Write/Edit; `ExitPlanMode` reads it |
+| `EnterWorktree` / `ExitWorktree` | deferred | move the session into a worktree under `<repo>/.sxh-worktrees/` and back ([workspace](protocol/workspace.md#worktrees-the-session-moves-into-worktree_tools)) |
+| `Monitor` | deferred | streams a background command's output lines |
+| `NotebookEdit` | deferred | one cell of a `.ipynb` |
+| `SendMessage` | deferred | to another session of the daemon |
+| `TaskStop` | deferred | stops a background shell, monitor, subagent or MCP task |
+| `WebFetch` / `WebSearch` | deferred | ([web-tools](cc-parity/web-tools.md)); WebSearch is absent without a search backend |
+| `Glob` / `Grep` | opt-in | Claude Code's search tools, off by default as in Claude Code (search goes through `Bash`); `daemon.tools.optIn: ["Glob", "Grep"]` (either name turns on both) or `SXH_TOOLS_OPT_IN=Glob,Grep` |
+| `TodoWrite` | opt-in, deferred | `daemon.tools.optIn: ["TodoWrite"]` or `SXH_TOOLS_OPT_IN=TodoWrite` |
+
+Memory has no tool: as in Claude Code, the model writes files in the
+memory directory (`~/.sxh/projects/<slug>/memory/`, index `MEMORY.md`)
+with Write and Edit, which are allowed there without asking.
+
+### Names before the Claude Code names
+
+Up to 0.1.34 sxh's tools had snake_case names. Stored data keeps them: a
+session's history, transcripts and events of an older version still say
+`execute_shell`. They are mapped to today's names (and inputs) when a
+request is built and when a session is shown
+(`internal/toolnames`). Settings rules, hook matchers, agent `tools`
+lists and skills' `allowed-tools` are not migrated: a name the daemon does
+not know matches nothing, as in Claude Code.
+
+| Up to 0.1.34 | Now |
+|---|---|
+| `execute_shell` | `Bash` |
+| `read_file` (`path`) | `Read` (`file_path`) |
+| `write_file` (`path`) | `Write` (`file_path`) |
+| `edit_file` (`path`) | `Edit` (`file_path`) |
+| `notebook_edit` (`path`) | `NotebookEdit` (`notebook_path`) |
+| `search_files` | `Glob` (opt-in) |
+| `search_text` | `Grep` (opt-in) |
+| `web_fetch` / `web_search` | `WebFetch` / `WebSearch` |
+| `todo_write` | `TodoWrite` (opt-in) |
+| `ask_user_question` | `AskUserQuestion` |
+| `enter_plan_mode` / `exit_plan_mode` (`plan`) | `EnterPlanMode` / `ExitPlanMode` (the plan file) |
+| `cron_create` / `cron_list` / `cron_delete` | `CronCreate` / `CronList` / `CronDelete` |
+| `schedule_wakeup` (`delay_seconds`) | `ScheduleWakeup` (`delaySeconds`) |
+| `skill` (`name`, `arguments`) | `Skill` (`skill`, `args`) |
+| `task` | `Agent` |
+| `send_message` (`text`) / `list_agents` | `SendMessage` (`message`) / `ListAgents` |
+| `process_stop` (`process_id`) / `monitor_stop` / `mcp_task_stop` | `TaskStop` (`task_id`) |
+| `monitor` | `Monitor` |
+| `enter_worktree` / `exit_worktree` | `EnterWorktree` / `ExitWorktree` |
+| `list_directory` | removed: `Bash` (`ls`) or `Read` of a directory |
+| `process_output` | removed: `Read` of the task's output file |
+| `git_status` / `git_diff` / `git_commit` | removed: `Bash` |
+| `create_worktree` / `remove_worktree` | removed: `EnterWorktree` / `ExitWorktree`, Agent `isolation: "worktree"` |
+| `memory` | removed: Write/Edit in the memory directory |
 
 The file tools take any path, as Claude Code's do: relative to the
 workspace root, absolute, or `~/…`. A path inside the working directories
@@ -75,8 +124,8 @@ The tool reports the path it would touch (`tools.PathScoper`: the path as
 written, absolute, with links resolved, and whether it is outside) before the
 gate decides, so the decision covers where links land. A tool run without a
 gate keeps to the workspace (`..`, absolute paths outside and symlink exits
-are rejected before any I/O). `create_worktree`, `remove_worktree`, the git
-tools and the client file APIs (`workspace.*`) stay inside the workspace.
+are rejected before any I/O). The client file APIs (`workspace.*`) stay
+inside the workspace.
 
 ## Adding a tool
 
@@ -87,7 +136,7 @@ tools and the client file APIs (`workspace.*`) stay inside the workspace.
    directories (implement `tools.PathScoper` for a tool that takes a
    path), timeout.
 4. Add a permissions rule if the tool mutates the workspace — default
-   baseline ships `execute_shell` as `ask`.
+   baseline ships `Bash` as `ask`.
 
 Oversized outputs: the agent loop spills outputs beyond
 `max_output_bytes` into the artifact store and shows the model a

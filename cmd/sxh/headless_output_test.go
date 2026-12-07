@@ -141,7 +141,7 @@ func TestHeadlessStreamJSON(t *testing.T) {
 func TestHeadlessJSONErrors(t *testing.T) {
 	code, out := runHeadlessFormat(t, formatJSON, func(f *daemonlink.FakeLink) {
 		f.Emit(turnEvent(f, "turn.started", state.TurnRunning),
-			f.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"}))
+			f.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"}))
 	})
 	if code != exitNeedsApprov || !strings.Contains(out, `"subtype":"error_approval_needed"`) || !strings.Contains(out, `"is_error":true`) || !strings.Contains(out, `"approval_id":"ap-1"`) {
 		t.Fatalf("approval: code %d out %s", code, out)

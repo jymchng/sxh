@@ -24,7 +24,7 @@ func daemonGuard(t *testing.T) {
 
 func TestDaemonLifecycle(t *testing.T) {
 	daemonGuard(t)
-	d := StartDaemon(t, DaemonOptions{Rules: []Rule{Ask("execute_shell")}})
+	d := StartDaemon(t, DaemonOptions{Rules: []Rule{Ask("Bash")}})
 	if len(d.Socket) > 100 {
 		t.Fatalf("socket path %q is %d bytes; it must stay well under the 108-byte limit", d.Socket, len(d.Socket))
 	}

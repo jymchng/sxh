@@ -246,7 +246,7 @@ func itemRenderer(itemType string) ItemRenderer {
 }
 
 // ToolDisplayName is the header title of a tool ("Bash" for
-// execute_shell), the name itself for unknown tools.
+// Bash), the name itself for unknown tools.
 func ToolDisplayName(name string) string {
 	if r, ok := toolRenderer(name); ok && r.Title != "" {
 		return r.Title

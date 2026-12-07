@@ -233,7 +233,7 @@ func TestHeadlessLeavesApprovalPending(t *testing.T) {
 	code, _, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
 		fake = f
 		f.Emit(turnEvent(f, "turn.started", state.TurnRunning),
-			f.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"}))
+			f.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"}))
 	})
 	if code != exitNeedsApprov || !strings.Contains(errw, "approval needed") || !strings.Contains(errw, "sxh --resume ses-1") {
 		t.Fatalf("code %d stderr %q", code, errw)

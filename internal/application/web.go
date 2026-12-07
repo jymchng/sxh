@@ -27,10 +27,10 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// Web tools (docs/cc-parity/web-tools.md): web_fetch and web_search,
+// Web tools (docs/cc-parity/web-tools.md): WebFetch and WebSearch,
 // Claude Code's WebFetch and WebSearch. The module builds them for every
-// session registry: web_fetch reads a page through the session's network
-// and has a small model answer the call's prompt about it; web_search
+// session registry: WebFetch reads a page through the session's network
+// and has a small model answer the call's prompt about it; WebSearch
 // runs on the session's provider (Anthropic's server-side search) or a
 // configured search API, and is left out when there is none, as Claude
 // Code leaves WebSearch out where its provider cannot search.
@@ -40,7 +40,7 @@ const WebModuleName = "web"
 
 func init() { RegisterModule(WebModuleName, func() Module { return &WebModule{} }) }
 
-// WebModule provides web_fetch and web_search.
+// WebModule provides WebFetch and WebSearch.
 type WebModule struct {
 	s      *Services
 	cache  *web.Cache
@@ -143,7 +143,7 @@ func (m *WebModule) fetcher(lookup netx.Lookup, sessionID string) *web.Fetcher {
 		Client:      func(ctx context.Context) *http.Client { return netx.ClientFor(ctx, 0) },
 		UserAgent:   "sxh-User (" + netx.UserAgent() + "; +https://github.com/sxh-io/sxh)",
 		Cache:       m.cache,
-		DotlessHint: " To reach a local server, use execute_shell with curl instead.",
+		DotlessHint: " To reach a local server, use Bash with curl instead.",
 	}
 	if sm := m.s.shellMod(); sm != nil && sessionID != "" {
 		// A binary body (a PDF, an image) is kept where the session's
@@ -233,12 +233,12 @@ func (m *WebModule) webModel(sessionID, provName, model string) (providers.Provi
 	return prov, name, mod, nil
 }
 
-// summarizer is the small, fast model call of web_fetch: tool-less, no
+// summarizer is the small, fast model call of WebFetch: tool-less, no
 // system prompt, one user message.
 func (m *WebModule) summarizer(sessionID string) web.Summarizer {
 	return func(ctx context.Context, user string) (string, error) {
 		if sessionID == "" {
-			return "", errors.New("web_fetch needs a session")
+			return "", errors.New("WebFetch needs a session")
 		}
 		c := m.s.cfg.Web.Fetch
 		prov, _, model, err := m.webModel(sessionID, c.Provider, c.Model)
@@ -292,7 +292,7 @@ func completeText(ctx context.Context, prov providers.Provider, req providers.Re
 	return text.String(), nil
 }
 
-// searcher resolves the session's search backend (nil = no web_search).
+// searcher resolves the session's search backend (nil = no WebSearch).
 func (m *WebModule) searcher(sess *session.Session, lookup netx.Lookup) web.Searcher {
 	c := m.s.cfg.Web.Search
 	switch c.Backend {

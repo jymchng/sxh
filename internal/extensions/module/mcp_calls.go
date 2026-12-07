@@ -16,7 +16,6 @@ import (
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp"
-	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -33,7 +32,7 @@ import (
 //     (2 min) moves to the background as an MCP task, as in Claude Code:
 //     the tool returns at once, the call keeps running, and its result
 //     reaches the model as an automatic input when it ends. The model
-//     stops one with mcp_task_stop, a client with mcp.task_stop.
+//     stops one with TaskStop, a client with mcp.task_stop.
 //   - Channels. A server listed in mcp.channels that declares the
 //     claude/channel capability may push notifications/claude/channel;
 //     each message is queued as an automatic input of the workspace's
@@ -70,7 +69,6 @@ const (
 	maxChannelText  = 64 << 10
 	keptEndedTasks  = 50
 	elicitHoldRetry = time.Second
-	ToolMCPTaskStop = "mcp_task_stop"
 	taskIDPrefix    = "mcpt"
 	channelTag      = "channel"
 )
@@ -396,7 +394,7 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 	text := fmt.Sprintf("MCP tool %q is still running after %ds. It was moved to the background as task %s and keeps running; "+
 		"you'll receive a notification with the result when it completes. You can keep working in the meantime. "+
 		"To stop it, use %s with task_id %q. Note: it does not survive a restart of sxh-daemon.",
-		task.Description, secs, task.ID, ToolMCPTaskStop, task.ID)
+		task.Description, secs, task.ID, "TaskStop", task.ID)
 	return tools.Result{Output: text, Data: map[string]any{
 		"server": t.server, "tool": t.tool.Name, "mcp_task_id": task.ID, "moved_to_background": true,
 	}}
@@ -491,7 +489,7 @@ func (m *Module) stopAllTasks() {
 	}
 }
 
-// ---- mcp.tasks / mcp.task_stop / mcp_task_stop ----
+// ---- mcp.tasks / mcp.task_stop / TaskStop ----
 
 // MCPTasks lists a session's MCP tasks (mcp.tasks).
 func (m *Module) MCPTasks(ctx context.Context, sessionID string) (map[string]any, error) {
@@ -520,53 +518,19 @@ func (m *Module) MCPTaskStop(ctx context.Context, sessionID, taskID, by string) 
 	return map[string]any{"task": cp, "stopped": stopped}, nil
 }
 
-// mcpTaskStopTool is the model's way to stop an MCP task.
-type mcpTaskStopTool struct{ m *Module }
-
-func (t *mcpTaskStopTool) Definition() tools.Definition {
-	return tools.Definition{
-		Name: ToolMCPTaskStop,
-		Description: "Stop an MCP task of this session: an MCP tool call that was moved to the background because it ran too long. " +
-			"The call is cancelled and its result is discarded.",
-		InputSchema: json.RawMessage(`{"type":"object","properties":{"task_id":{"type":"string","description":"The task id from the tool result that moved the call to the background."}},"required":["task_id"],"additionalProperties":false}`),
-		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "task_id",
+// stopTask is TaskStop for an MCP task of the session (an MCP call
+// moved to the background), with Claude Code's result texts.
+func (m *Module) stopTask(_ context.Context, sessionID, id string) (tools.Result, bool) {
+	task, ok := m.calls.task(id)
+	if !ok || task.SessionID != sessionID {
+		return tools.Result{}, false
 	}
-}
-
-func (t *mcpTaskStopTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	cc, _ := tools.CallFrom(ctx)
-	var a struct {
-		TaskID string `json:"task_id"`
+	if _, stopped := m.calls.stop(id, "agent"); !stopped {
+		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", task.ID, task.Status), IsError: true,
+			Data: map[string]any{"mcp_task_id": task.ID, "status": task.Status}}, true
 	}
-	if err := json.Unmarshal(input, &a); err != nil || a.TaskID == "" {
-		return tools.Result{Output: "mcp_task_stop needs a task_id", IsError: true}, nil
-	}
-	task, ok := t.m.calls.task(a.TaskID)
-	if !ok || task.SessionID != cc.SessionID {
-		return tools.Result{Output: "No MCP task " + a.TaskID + " in this session.", IsError: true}, nil
-	}
-	if _, stopped := t.m.calls.stop(a.TaskID, "agent"); !stopped {
-		return tools.Result{Output: fmt.Sprintf("Nothing to stop: MCP task %s (%s) is %s.", task.ID, task.Description, task.Status),
-			Data: map[string]any{"mcp_task_id": task.ID, "status": task.Status}}, nil
-	}
-	return tools.Result{Output: fmt.Sprintf("Stopped MCP task %s (%s); its result is discarded.", task.ID, task.Description),
-		Data: map[string]any{"mcp_task_id": task.ID, "status": TaskStopped}}, nil
-}
-
-// filterTaskStop offers mcp_task_stop only while the session has a
-// running MCP task.
-func (m *Module) filterTaskStop(_ context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
-	if len(m.calls.sessionTasks(info.SessionID, true)) > 0 {
-		return defs
-	}
-	out := defs[:0:0]
-	for _, d := range defs {
-		if d.Name != ToolMCPTaskStop {
-			out = append(out, d)
-		}
-	}
-	return out
+	return tools.Result{Output: fmt.Sprintf("Successfully stopped task: %s (%s)", task.ID, task.Description),
+		Data: map[string]any{"mcp_task_id": task.ID, "status": TaskStopped}}, true
 }
 
 // ---- elicitation ----

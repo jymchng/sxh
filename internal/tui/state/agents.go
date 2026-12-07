@@ -97,7 +97,7 @@ type Subagent struct {
 	WaitingSince time.Time `json:"-"`
 	// Phase is the child's progress phase (subagent.progress: tool_call,
 	// tool_output, thinking, responding); ShellCommand and ShellCall are
-	// the execute_shell call it runs (ShellBackground: started with
+	// the Bash call it runs (ShellBackground: started with
 	// run_in_background); Shells counts the background shells the child
 	// runs and ShellProcs lists them (subagent.shells, subagent.waiting).
 	Phase           string       `json:"-"`
@@ -114,7 +114,7 @@ type Subagent struct {
 func (a *Subagent) Live() bool { return a != nil && (a.Status == AgentRunning || a.Status == "") }
 
 // ShellTool is the shell tool's name.
-const ShellTool = "execute_shell"
+const ShellTool = "Bash"
 
 // ChildShell is a background shell a child runs (subagent.shells).
 type ChildShell struct {
@@ -125,7 +125,7 @@ type ChildShell struct {
 }
 
 // ForegroundShell reports that the child runs a shell command in the
-// foreground now (its current execute_shell call).
+// foreground now (its current Bash call).
 func (a *Subagent) ForegroundShell() bool {
 	return a.Live() && a.WaitingSince.IsZero() && a.Tool == ShellTool && !a.ShellBackground &&
 		(a.Phase == "tool_call" || a.Phase == "tool_output")

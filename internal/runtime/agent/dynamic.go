@@ -8,12 +8,14 @@ import (
 
 // Dynamic sections (Claude Code's excludeDynamicSections): the parts of
 // the system prompt that differ per user and per machine — the
-// workspace root, the instruction files (AGENTS.md, CLAUDE.md and the
-// user's own) and the auto-memory section with its directories and
-// index — leave the system prompt when ModelSettings.ExcludeDynamic is
+// instruction files (AGENTS.md, CLAUDE.md and the user's own) and the
+// auto-memory section with its directories and index — leave the
+// system prompt when ModelSettings.ExcludeDynamic is
 // set and open the first user message instead, in one
 // <system-reminder> block, so the system prompt is a prefix that caches
-// across users and folders.
+// across users and folders. (The workspace root and the rest of the
+// environment are never in the system prompt: they go in the
+// environment notice.)
 
 type dynamicKey struct{}
 
@@ -45,7 +47,8 @@ func withDynamicCollector(ctx context.Context) (context.Context, *dynamicCollect
 	return context.WithValue(ctx, dynamicKey{}, c), c
 }
 
-// reminder renders the moved sections after the workspace root.
+// reminder renders the moved sections (after the workspace root, when
+// one is given).
 func (c *dynamicCollector) reminder(workspace string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

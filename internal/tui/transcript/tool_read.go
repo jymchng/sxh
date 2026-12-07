@@ -10,20 +10,20 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// read_file {path, offset, limit, pages}: "● Read(<path>)" then one row
+// Read {path, offset, limit, pages}: "● Read(<path>)" then one row
 // as Claude Code's Read renders its result (TOOL-20): "Read 23 lines",
 // "Read image (3KB)", "Read PDF (1.2MB)", "Read 3 pages (1.2MB)",
 // "Read 4 cells" or "No cells found in notebook". The content is for the
 // model; ctrl+e in transcript mode (show all) adds a text read's lines.
 func init() {
-	RegisterTool("read_file", ToolRenderer{
+	RegisterTool("Read", ToolRenderer{
 		Title: "Read",
 		Arg:   func(a json.RawMessage) string { return argString(a, "path") },
 		Body:  readBody,
 	})
 }
 
-// readSummary is the read data of a read_file result.
+// readSummary is the read data of a Read result.
 type readSummary struct {
 	Type  string `json:"type"`
 	Lines *int   `json:"lines"`

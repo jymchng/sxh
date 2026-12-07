@@ -147,16 +147,16 @@ func TestSessionLifecycleViaServices(t *testing.T) {
 
 func TestTurnExecutionAndEventsViaServices(t *testing.T) {
 	// The shipped policy asks for file writes; this test exercises the
-	// unattended path, so it allows write_file explicitly.
+	// unattended path, so it allows Write explicitly.
 	app := newServicesWith(t, func(c *config.Config) {
-		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"write_file"}, Effect: "allow"})
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"Write"}, Effect: "allow"})
 	})
 	ctx := context.Background()
 
 	fk, _ := app.Providers().Get("fake")
 	fakeProv := fk.(*fake.Fake)
 	fakeProv.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "write_file", Args: []byte(`{"path":"f.txt","content":"data"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Write", Args: []byte(`{"path":"f.txt","content":"data"}`)},
 		fake.TextStep{Chunks: []string{"completed", " ok"}},
 	)
 
@@ -240,8 +240,8 @@ func TestTurnExecutionAndEventsViaServices(t *testing.T) {
 	if len(app.ToolsDefinitions()) < 12 {
 		t.Fatal("tool definitions missing")
 	}
-	if _, ok := app.ToolDefinition("read_file"); !ok {
-		t.Fatal("read_file missing")
+	if _, ok := app.ToolDefinition("Read"); !ok {
+		t.Fatal("Read missing")
 	}
 	if _, ok := app.ToolDefinition("nope"); ok {
 		t.Fatal("unknown tool must not resolve")

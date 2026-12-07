@@ -22,6 +22,32 @@ All implementers run on Opus 5.5 since every Fable agent stopped at the Fable li
 
 **Owner's machine:** ai-slave3's files moved by hand into `/home/ai-slave3/.sxh` (backup `/home/ai-slave3/sxh-backup-20261207-163942`, database byte-identical), project memory moved for two repositories, `cleanupPeriodDays: 90`; its 0.1.27 daemon is stopped and v0.1.31 is not yet installed there.
 
+## 2026-12-07 22:30 CET: Claude Code's tool set and names (v0.1.35)
+
+**Landed on `main`:** `worktree-agent-toolset` (TOOL-88..93; owner decisions: remove tools Claude Code lacks, rename every tool to Claude Code's names). Loaded: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ScheduleWakeup, Skill, ToolSearch, Write; deferred: CronCreate/Delete/List, EnterPlanMode, ExitPlanMode, EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch; opt-in (`tools.opt_in`): Glob, Grep, TodoWrite. Removed: git_status, git_diff, git_commit, create_worktree, remove_worktree, list_directory, process_output, monitor_stop, mcp_task_stop, memory. Definitions from captured Claude Code tool definitions (`internal/tools/ccdefs`); plan file written with Write/Edit; memory through Read/Write/Edit; ScheduleWakeup clamped 60-3600 s; Agent always background, `fork`. Stored history maps old names; no config migration (rules, hooks, agent `tools` lists with old names match nothing; mapping in `docs/tools.md`). Integration fix: two scenario rules still called `task`.
+
+**Tests:** gofmt, vet, build and the full `go test ./...` green.
+
+**Open owner decisions:** ReportFindings/Workflow not built; TodoWrite vs TaskCreate/Get/List/Update; user memory hidden from the model (overrides D12); Agent without model enum, `isolation: "remote"` refused; product tools (DesignSync, Artifact*, PushNotification) not offered.
+
+**In flight:** config lead with four sub-branches.
+
+## 2026-12-07 19:45 CET: MCP OAuth callback page (v0.1.34)
+
+**Landed on `main`:** cherry-pick of `0cbe8be1` from `worktree-agent-config-mcp`: the loopback `/callback` handed the code over before writing the page, and the token exchange closed the server mid-response (the EOF that failed v0.1.32's first release build; a browser could show a broken page). The page (Claude Code's texts) is written and flushed first; the server shuts down gracefully (3 s). `TestOAuthCallbackPageSurvivesShutdown`, -count=50 -race.
+
+**Tests:** gofmt, vet, build clean; `go test ./...` at load 80-90 failed `TestClaudeCodeShapedFiles`, `TestSessionSocketRequiresAuthFirst` (package timeout) and `TestDaemonRestartReconnect` (package timeout); each passes alone.
+
+## 2026-12-07 21:00 CET: prompt caching as Claude Code (v0.1.33)
+
+**Landed on `main`:** `worktree-agent-promptcache` (CACHE-01..12): Claude Code 2.1.337's cache breakpoints (system blocks, last two messages), lifetimes (5m default, 1h by its env vars and settings, `extended-cache-ttl-2025-04-11`), disable switches, side requests (helpers uncached, `/btw` and compaction fork the conversation's request), auto mode classifier blocks, cache pricing; first-party base URL: identity + static part with `scope: global` + session part, `prompt-caching-scope-2026-01-05` and `cache-diagnosis-2026-04-07`; environment, model, deferred tools, skills and date as mid-conversation `role:"system"` notices (`<system-reminder>` for older Claude models and OpenAI-compatible providers). Captured Claude Code request skeletons and goldens per case.
+
+**Tests:** gofmt, vet, build and the full `go test ./...` green.
+
+**Release runs:** v0.1.32's release build failed once on `TestMCPOAuthSignInAndLocalScope` (EOF on the OAuth loopback callback; 30/30 locally); rerun started; the race goes to the config/MCP sub-agent.
+
+**In flight:** config lead with four sub-branches; `worktree-agent-toolset` (owner: remove tools Claude Code lacks, e.g. `git_commit`, and rename every tool to Claude Code's names).
+
 ## 2026-12-07 20:00 CET: shell results, background wake-ups, CI (v0.1.32)
 
 **Landed on `main`:**

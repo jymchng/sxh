@@ -15,8 +15,8 @@ func TestToolResultMediaFollowInUserMessage(t *testing.T) {
 	req := providers.Request{Messages: []providers.Message{
 		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "look"}}},
 		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{
-			providers.ToolUseBlock{CallID: "c1", Name: "read_file", Input: json.RawMessage(`{}`)},
-			providers.ToolUseBlock{CallID: "c2", Name: "read_file", Input: json.RawMessage(`{}`)},
+			providers.ToolUseBlock{CallID: "c1", Name: "Read", Input: json.RawMessage(`{}`)},
+			providers.ToolUseBlock{CallID: "c2", Name: "Read", Input: json.RawMessage(`{}`)},
 		}},
 		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{
 			providers.ToolResultBlock{CallID: "c1", Content: "Read image (3 bytes)", Parts: []providers.ResultPart{

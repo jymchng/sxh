@@ -15,7 +15,7 @@ func init() {
 }
 
 // reduceWorkspaceMoved handles workspace.moved {workspace_path, cwd}:
-// enter_worktree or exit_worktree moved the session's primary root (the
+// EnterWorktree or ExitWorktree moved the session's primary root (the
 // shell.cwd_changed that follows sets the working directory).
 func reduceWorkspaceMoved(s *Session, e Event) Change {
 	var p struct {

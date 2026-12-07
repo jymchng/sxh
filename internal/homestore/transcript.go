@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -118,13 +119,14 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 			Content: []map[string]any{{"type": "thinking", "thinking": str("summary")}}}
 	case conversation.ToolCall:
 		row.Type = "assistant"
-		input := c["arguments"]
+		name := str("name")
+		input := toolnames.CurrentInput(name, c["arguments"])
 		delete(c, "arguments")
 		if len(input) == 0 || !json.Valid(input) {
 			input = json.RawMessage("{}")
 		}
 		row.Message = &Message{Role: "assistant", Model: rc.model,
-			Content: []map[string]any{{"type": "tool_use", "id": str("call_id"), "name": str("name"), "input": input}}}
+			Content: []map[string]any{{"type": "tool_use", "id": str("call_id"), "name": toolnames.Current(name), "input": input}}}
 	case conversation.ToolResult:
 		row.Type = "user"
 		out := c["output"]

@@ -122,7 +122,7 @@ func TestLifecycleHooks(t *testing.T) {
 	taskArgs, _ := json.Marshal(map[string]any{"description": "look around", "prompt": "CHILD look around", "run_in_background": false})
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: taskArgs}}},
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: taskArgs}}},
 			{Text: []string{"parent done"}},
 		}},
 		{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{{Text: []string{"child found 42"}}}},
@@ -340,8 +340,8 @@ func TestHookProgressAndBlockWording(t *testing.T) {
 		files: map[string]string{"secret.txt": "x", "deny.sh": "echo secrets stay put >&2\nexit 2\n"},
 		configure: func(c *config.Config) {
 			c.Hooks.PreToolUse = hookList(
-				config.HookSpec{Matcher: "read_file", Command: "sleep 0.2", StatusMessage: "Checking policy"},
-				config.HookSpec{Matcher: "read_file", Command: blocker},
+				config.HookSpec{Matcher: "Read", Command: "sleep 0.2", StatusMessage: "Checking policy"},
+				config.HookSpec{Matcher: "Read", Command: blocker},
 			)
 		},
 	})
@@ -353,14 +353,14 @@ func TestHookProgressAndBlockWording(t *testing.T) {
 	}
 	defer stream.Unsubscribe()
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "read_file", Args: json.RawMessage(`{"path":"secret.txt"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"path":"secret.txt"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	if tr := e.run(e.c, sid, "read it"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}
 	reqs := e.d.Fake().Requests()
-	want := "PreToolUse:read_file hook error: [" + blocker + "]: secrets stay put"
+	want := "PreToolUse:Read hook error: [" + blocker + "]: secrets stay put"
 	if got := reqText(reqs[len(reqs)-1]); !strings.Contains(got, want) {
 		t.Fatalf("the tool result lacks %q: %s", want, got)
 	}
@@ -389,7 +389,7 @@ collect:
 			if err := json.Unmarshal(env.Payload, &p); err != nil {
 				t.Fatal(err)
 			}
-			if p.Event != "PreToolUse" || p.Tool != "read_file" || p.TurnID == "" || p.Total != 2 {
+			if p.Event != "PreToolUse" || p.Tool != "Read" || p.TurnID == "" || p.Total != 2 {
 				t.Fatalf("hook.progress = %+v", p)
 			}
 			seen = append(seen, p.State+" "+p.Status+" "+string(rune('0'+p.Index))+"/"+string(rune('0'+p.Total)))

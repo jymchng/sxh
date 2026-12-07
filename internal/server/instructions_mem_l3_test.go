@@ -81,7 +81,7 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 	markers := []string{
 		"MANAGED-MARKER", "U-INSTR-MARKER", "U-RULE-MARKER", "R-CLAUDE-MARKER", "R-DOTCLAUDE-MARKER", "R-AGENTS-MARKER",
 		"R-SXH-MARKER", "R-CLAUDERULE-MARKER", "R-SXHRULE-MARKER", "R-LOCAL-MARKER", "R-SXHLOCAL-MARKER",
-		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER", "## /memories/user",
+		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER", "You have a persistent file-based memory at",
 	}
 	at := -1
 	for _, m := range markers {
@@ -163,7 +163,7 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 	c2 := d2.Client(t)
 	sid2 := newSession(t, c2, repo2, "admin")
 	d2.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "r1", Name: "read_file", Args: []byte(`{"path":"sub/a.txt"}`)}}},
+		{ToolCalls: []fakeCall{{ID: "r1", Name: "Read", Args: []byte(`{"path":"sub/a.txt"}`)}}},
 		{Text: []string{"done"}},
 	}})
 	submitAndWait(t, d2, c2, sid2, "read it", "COMPLETED")

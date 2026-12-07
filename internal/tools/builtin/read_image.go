@@ -147,7 +147,7 @@ func (r *reader) image() (tools.Result, error) {
 	}
 	mt := imageMediaType(data)
 	if mt == "" {
-		return r.fail(fmt.Sprintf("File has an image extension but its content is not a valid PNG/JPEG/GIF/WebP. Detected: %s. This usually means a download saved an error/login page instead of the image. Use `file \"%s\"` to confirm, or read it as text with execute_shell (e.g. `head -c 500`).", detectedKind(data), r.abs))
+		return r.fail(fmt.Sprintf("File has an image extension but its content is not a valid PNG/JPEG/GIF/WebP. Detected: %s. This usually means a download saved an error/login page instead of the image. Use `file \"%s\"` to confirm, or read it as text with Bash (e.g. `head -c 500`).", detectedKind(data), r.abs))
 	}
 	out, outType, note, err := fitImage(data, mt)
 	if err != nil {

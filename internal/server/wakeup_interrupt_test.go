@@ -22,7 +22,7 @@ func wakeupThenHold(gate string) *fake.Script {
 	return &fake.Script{Rules: []fake.Rule{{
 		Name: "work", Match: "^work",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_w1", "schedule_wakeup", map[string]any{"delay_seconds": 1, "prompt": "wake-check"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_w1", "ScheduleWakeup", map[string]any{"delay_seconds": 1, "prompt": "wake-check"})}},
 			{Hold: gate, Text: []string{"never"}},
 		},
 	}, {
@@ -141,7 +141,7 @@ func TestWakeupHeldWhileTheTurnRunsFiresWhenIdle(t *testing.T) {
 	f.Release("g1")
 	e.waitTurn(tr.ID, "COMPLETED")
 	w := e.waitSourceTurn("schedule", "wake-check")
-	if w.Metadata["trigger"] != "schedule_wakeup" {
+	if w.Metadata["trigger"] != "ScheduleWakeup" {
 		t.Fatalf("wake-up turn metadata: %v", w.Metadata)
 	}
 	e.waitTurn(w.ID, "COMPLETED")
@@ -152,7 +152,7 @@ func TestWakeupHeldWhileTheTurnRunsFiresWhenIdle(t *testing.T) {
 func TestWakeupsCancelOnAnIdleSession(t *testing.T) {
 	e := startE1(t, nil)
 	f := e.d.Fake()
-	f.SetScript(toolScript("wake", "^remind me", toolCall("call_w1", "schedule_wakeup", map[string]any{
+	f.SetScript(toolScript("wake", "^remind me", toolCall("call_w1", "ScheduleWakeup", map[string]any{
 		"delay_seconds": 2, "prompt": "wake-check",
 	})))
 	ctx := context.Background()
@@ -194,13 +194,13 @@ func TestWakeupInterruptDuringAWakeupTurn(t *testing.T) {
 	f.SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "start", Match: "^start",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_w1", "schedule_wakeup", map[string]any{"delay_seconds": 1, "prompt": "tick-check"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_w1", "ScheduleWakeup", map[string]any{"delay_seconds": 1, "prompt": "tick-check"})}},
 			{Text: []string{"armed"}},
 		},
 	}, {
 		Name: "tick", Match: "tick-check",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_w2", "schedule_wakeup", map[string]any{"delay_seconds": 1, "prompt": "tick-check"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_w2", "ScheduleWakeup", map[string]any{"delay_seconds": 1, "prompt": "tick-check"})}},
 			{Hold: "g2", Text: []string{"never"}},
 		},
 	}}})
@@ -236,7 +236,7 @@ func TestWakeupKeptWhenAQueuedTurnIsCancelled(t *testing.T) {
 	f.SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "work", Match: "^work",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_w1", "schedule_wakeup", map[string]any{"delay_seconds": 600, "prompt": "wake-check"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_w1", "ScheduleWakeup", map[string]any{"delay_seconds": 600, "prompt": "wake-check"})}},
 			{Hold: "g1", Text: []string{"done"}},
 		},
 	}, {

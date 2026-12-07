@@ -156,7 +156,9 @@ func (m *Module) subagentOf(ctx context.Context, sessionID string) (parent, agen
 // loopHooks builds the agent-loop hooks of this area.
 func (m *Module) loopHooks() *agent.Hooks {
 	return &agent.Hooks{
-		ContextBuilders: []agent.ContextBuilder{m.skillContext},
+		// The skill list goes in a mid-conversation system message, as
+		// Claude Code sends it.
+		Notices:         []agent.Notice{{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice}},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse},
@@ -164,7 +166,16 @@ func (m *Module) loopHooks() *agent.Hooks {
 	}
 }
 
-// skillContext lists the session's skills in the system prompt, sized
+// skillNotice announces the session's skills when the list changes.
+func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	text, err := m.skillContext(ctx, info)
+	if err != nil || text == announced {
+		return "", announced, err
+	}
+	return text, text, nil
+}
+
+// skillContext lists the session's skills (the skills notice), sized
 // as Claude Code 2.1.337 sizes its listing: each description capped at
 // skillListingMaxDescChars, the whole within skillListingBudgetFraction
 // of the model's context window (4 characters a token).
@@ -211,7 +222,7 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 		// BG-15: a Monitor command is a shell command, so the shell's
 		// PreToolUse hooks run for it too, as in Claude Code (where a
 		// "Bash" matcher fires for Monitor with tool_name Bash). Hooks
-		// that also match "monitor" already ran above.
+		// that also match "Monitor" already ran above.
 		only := *snap
 		only.hooks = shell
 		res = m.run(ctx, &only, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
@@ -740,9 +751,9 @@ func (m *Module) configChanged(ctx context.Context, sessionID, source, file stri
 
 // monitorShellHooks returns the PreToolUse hooks of the shell tool that
 // a command-based monitor call must also run: those matching
-// execute_shell and not already matching the monitor tool.
+// Bash and not already matching the monitor tool.
 func monitorShellHooks(list []hooks.Hook, call *agent.ToolCallInfo) []hooks.Hook {
-	if call.Name != "monitor" {
+	if call.Name != "Monitor" {
 		return nil
 	}
 	var in struct {

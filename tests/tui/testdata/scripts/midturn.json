@@ -8,7 +8,7 @@
           "text": ["Midturn-working. ", "Calling the tool."],
           "hold": "midturn",
           "hold_at": 1,
-          "tool_calls": [{"id": "call_midturn", "name": "execute_shell", "args": {"command": "echo midturn-tool-ok"}}]
+          "tool_calls": [{"id": "call_midturn", "name": "Bash", "args": {"command": "echo midturn-tool-ok"}}]
         },
         {"text": ["Midturn-not-delivered-marker."]}
       ]

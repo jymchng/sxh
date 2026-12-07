@@ -743,7 +743,7 @@
   },
   "CMD-33": {
     "impl": "internal/tui (TUI-4): app/cmd_statusline.go",
-    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code\u2019s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code’s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
     "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
   },
@@ -2690,18 +2690,6 @@
     "status": "done",
     "tests": "TestWrapGraphemes, TestWrapCJKAndEmoji, TestFitPrefixMatchesWidth, TestHugeLineRendersFast, TestAlignTabColumns, TestSanitizeTabStopsUseDisplayWidth, TestRenderersRespectWidth"
   },
-  "BG-29": {
-    "status": "done",
-    "impl": "daemon: task notifications taken at tool rounds and batched at queue drain (internal/application/midturn.go isTaskNotice/midTurnFoldable/foldedItem, actors.go startTurnWith/drainQueue), unwrapped in rebuilt history (internal/runtime/agent/history.go), exactly-once delivery with idempotent retries and held-notice fallback (internal/application/procs.go deliverNotice, used by procs and the agents module), exits during shutdown held (internal/procs/manager.go notifyExit), resultUnread knows a notice taken into the calling turn (messaging.go noticeTakenBy); feature notice_mid_turn; TUI: Esc restores only the user's own prompt (app/cmd_interrupt_restore.go), state.Session.ItemOrigin/ItemFromUser keep folded notices out of the prompt history and the linear `you:` lines; a shell call moved to the background (Ctrl+B, auto-background) whose command ends before the call returns returns its whole result and sends no exit notice, else the exit notice reports it: exactly one report (internal/procs/foreground.go fgState.reported, manager.go finish)",
-    "tests": "internal/runtime/agent: TestTaskNotificationFrame; internal/procs: TestExitNotificationIsClaudeCodeXML; internal/server: TestBGExitNoticeTakenAtTheNextToolRound, TestBGSeveralNoticesQueuedRunAsOneTurn, TestBGNoticeSurvivesACancelledTurn, TestBGNoticeHeldWhileThePausedSessionCannotTakeIt; internal/procs: TestExitWhileClosingIsHeld; internal/agents: TestParentPollingIsRefusedAndNoticeIsSingle, TestChildrenTarget; internal/tui/app: TestInterruptedNoticeTurnRestoresNothing, TestFoldedNoticeIsNotInPromptHistory; internal/procs: TestPromotedRunThatEndsBeforeTheCallReturnsIsReportedOnce, TestPromotedRunReportedByOneExitNotice, TestPromoteForegroundToBackground; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart and TestShellDescriptionInApprovalAndBackgroundNotice no longer race the mid-turn notice (-count=20); internal/tui/app: TestLiveQueuedSubagentNoticeIsHidden (the child now finishes once the parent streams its last step, so its notice queues instead of being taken at the tool round)",
-    "notes": "Root causes (owner report 2026-12-04): Esc on a notification turn restored the notice text into the composer (COMP-32 did not check the source); Enter then sent it as a user prompt (`❯ Background command … ⎿ Queued`), and Esc presses meant to clear that text interrupted the following notification turns (`Interrupted · What should the agent do instead?`). Daemon drop paths closed: a 30 s caller deadline on the enqueue ask (a slow turn-start hook lost the notice), paused sessions and shutdown races. A daemon restart still starts no turn: lost work is a held notice (BG-09). Moved foreground shell (2026-12-04): RunForeground's select could see the promotion and the exit together and return the completed result while the exit notice was also sent (and the output captured stopped at the promotion); now the call and the notice claim the report under the process lock, preferring the call's result as Claude Code does."
-  },
-  "HUB-22": {
-    "impl": "internal/tui/hub: Ctrl+R (and Alt+R) turns the selected row's name cell into the editor (renameField: name-column wide, selection colour, inverse caret, `…` where it scrolls), footer `enter to save · esc to cancel`, Enter saves via session.update with no notice (empty or unchanged: nothing), a stale poll cannot restore the old name, failure restores it with `Couldn't rename: …`; nothing on a header or a starting row; `/rename <name>` in the peek reply | 2026-12-05 (owner capture): the field starts from the session's own name only (Claude Code prefills state.name and leaves an unnamed session's field empty): sxh-daemon records metadata name_source \"user\" when session.update sets a name and session.overview entries carry it (feature session_name_source, internal/application/actors.go, internal/agents/overview.go); the hub (Options.NameSource, renamePrefill) starts empty for a name given at creation; typing that name again saves it as the user's; `sxh --name` marks its name as the user's",
-    "notes": "Owner report 2026-12-04 (claude agents Ctrl+R), 2026-12-05 (empty field in Claude Code). Study: docs/cc-parity/agents-hub-parity.md.",
-    "status": "done",
-    "tests": "internal/tui/hub: TestRenameField, TestHubRenameInPlace, TestHubRenameHeaderNoop, TestHubRenamePendingAndFailure, TestHubPeekSlashRename, TestHubNameColumnWidth, TestHubRenameStartsEmptyForADerivedName; internal/agents: TestOverviewNameSource; tests/tui: TestHubRenameCtrlR; scripts/e2e-hub-parity.sh"
-  },
   "NET-01": {
     "status": "done",
     "impl": "internal/netx/settings.go: proxy order https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY, then network.proxy; NO_PROXY/no_proxy joined",
@@ -3084,31 +3072,31 @@
     "status": "done",
     "impl": "internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers)",
     "tests": "go test ./internal/tools/builtin -run 'TestWorktree|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
   },
   "TOOL-51": {
     "status": "done",
     "impl": "internal/application/worktree_session.go",
     "tests": "go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
   },
   "TOOL-52": {
     "status": "done",
     "impl": "internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md",
     "tests": "go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession|TestEnterExistingWorktreeByPath'; go test ./internal/permissions",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
   },
   "TOOL-53": {
     "status": "done",
     "impl": "internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go",
     "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. Agent-definition frontmatter isolation is still reported as unsupported."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported."
   },
   "TOOL-54": {
     "status": "done",
     "impl": "internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go",
     "tests": "go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13."
   },
   "TOOL-60": {
     "status": "done",
@@ -3144,7 +3132,7 @@
     "status": "done",
     "impl": "internal/application/worktree_session.go (runningTaskIn)",
     "tests": "go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns",
-    "notes": "docs/cc-parity/tool-audit.md \u00a72.13a."
+    "notes": "docs/cc-parity/tool-audit.md §2.13a."
   },
   "TOOL-73": {
     "status": "done",
@@ -3254,6 +3242,42 @@
     "tests": "go test ./internal/execution -run 'TestRunTimeoutSendsSIGTERMFirst|TestRunTimeoutEscalatesToSIGKILL|TestRunMergeOutputKeepsOrder'; go test ./internal/execution -run 'TestRunStopKeepsOutputStillInThePipe|TestRunPTYCancelAndTimeout|TestRunPTYBackgroundHolderKeepsOutput'; go test ./internal/procs -run 'TestForegroundMergedOutputAndGracefulTimeout|TestForegroundStopKeepsOutputStillInThePipe'; go test ./internal/tools -run 'TestCommandText|TestFailedCommandText'; go test ./internal/tools/builtin -run 'TestShellFailedResultStartsWithExitCode|TestShellTimeoutPerCall|TestShellExtraEnvAndPrepareRequest|TestShellStreamsLiveOutputThroughCallContext'; go test ./internal/server -run 'TestShellTimeoutKillsWithoutAutoBackground|TestShellCwdPersistsInsideRootsAndSurvivesRestart|TestShellCallTimeoutIsClampedAndAutoBackgrounds|TestSandboxConfinesAutoAllowedShellCommands|TestSandboxUnavailable|TestShellStatusSnapshotAndCapabilities'; go test ./internal/tui/transcript -run 'TestShellResultClaudeCodeNotes|TestShellResultNotes'; go test ./internal/homestore -run 'TestTranscriptToolResultTexts|TestResultModelText'",
     "notes": "Live against Claude Code 2.1.337 (gpt-6-luna, isolated CLAUDE_CONFIG_DIR, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 for the timeout): `echo e1 >&2; echo o1; echo e2 >&2; echo o2` -> `e1\\no1\\ne2\\no2`; `cd / && echo left` -> `left\\nShell cwd was reset to <cwd>`; `cd / && false` -> `Exit code 1`; a SIGTERM trap that echoes, timeout 1000 -> `Exit code 143\\nCommand timed out after 1s\\nbegun`. With two pipes sxh misordered 44 of 50 runs of an interleaving command; one pipe keeps the order, so stderr chunks of the model's commands are reported as stdout (feature shell_one_stream). The user `!` shell keeps two streams (its stdout/stderr fields)."
   },
+  "TOOL-88": {
+    "status": "done",
+    "impl": "internal/tools/ccdefs (captured definitions, Description/Schema/WithoutProperties/Names); internal/tools/builtin (every tool takes its Claude Code definition: task.go, send_message.go, list_agents.go, shell.go, fs.go, read.go, plan.go, ask.go, schedule.go, cron.go, glob.go, grep.go, skill.go, process.go, monitor, worktree_session.go); internal/web/prompts.go; internal/extensions/module/mcp_toolsearch.go; internal/server/routes_core.go (feature claude_code_tools); docs/tools.md",
+    "tests": "go test ./internal/server -run TestToolsListIsClaudeCodes; go test ./internal/tools/builtin; go test ./internal/extensions/module -run 'TestBuiltinDeferral|TestMCPTaskStop|TestMCPAutoBackground'",
+    "notes": "ReportFindings and Workflow are not offered (owner decision). The edits to Claude Code's texts are listed next to each tool in the code and in docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-89": {
+    "status": "done",
+    "impl": "internal/toolnames (Current, CurrentInput, Legacy); internal/runtime/agent/history.go and resume.go; internal/homestore/transcript.go and mirror.go; internal/history/export.go and rewind.go; internal/tui/state/types.go; internal/application/automode.go",
+    "tests": "go test ./internal/toolnames; go test ./internal/homestore -run TestTranscriptFileHasClaudeCodeRows",
+    "notes": "No configuration migration (owner decision): a rule or matcher with an old name matches nothing."
+  },
+  "TOOL-90": {
+    "status": "done",
+    "impl": "internal/tools/builtin/task.go (AgentDescription, schema edits); internal/agents/discover.go (TypesNotice); internal/application/agents.go (typesNotice, fork); internal/history/forkagent.go; internal/application/extensions.go (SetAgentForker)",
+    "tests": "go test ./internal/agents -run 'TestForkInheritsTheConversation|TestTypesNotice|TestTaskRunsInTheBackgroundByDefault|TestDisableBackgroundTasksRunsSubagentsInTheForeground|TestDefinitionsTrustedVsUntrusted'",
+    "notes": "The model enum (sonnet/opus/haiku/fable) is dropped from the schema: sxh accepts any configured model."
+  },
+  "TOOL-91": {
+    "status": "done",
+    "impl": "internal/permissions/planfile.go, rules.go, check.go, modes.go (PlanModeInstructions); internal/interactions/module.go and interactions.go (PlanResult, PlanRejected); internal/tools/builtin/plan.go; internal/application/permissions.go",
+    "tests": "go test ./internal/interactions -run 'TestL3PlanFileWrittenInPlanMode|TestL3'; go test ./internal/interactions",
+    "notes": ""
+  },
+  "TOOL-92": {
+    "status": "done",
+    "impl": "internal/memory/index.go (Guidance, Section); internal/application/memory.go (memoryDirs); internal/permissions/planfile.go (memoryFileCall); docs/protocol/memory.md",
+    "tests": "go test ./internal/memory -run TestSection; go test ./internal/server -run TestMemoryWrittenWithWrite; go test ./internal/agents -run TestChildrenShareInstructionsAndAgentMemoryScope",
+    "notes": "The user memory scope is no longer shown to the model (Claude Code has none); memory.* methods still serve it."
+  },
+  "TOOL-93": {
+    "status": "done",
+    "impl": "internal/config/shell.go (OptIn, SearchToolsOn, TodoToolOn, SXH_TOOLS_OPT_IN); internal/tools/builtin/builtin.go (HideSearchTools); internal/application/execution.go and daemon.go",
+    "tests": "go test ./internal/config -run TestToolsOptIn; go test ./internal/server -run TestToolsListIsClaudeCodes; go test ./internal/extensions/module -run TestHookBlocksToolCall",
+    "notes": ""
+  },
   "COMP-38": {
     "status": "done",
     "impl": "internal/tui/statusline/segments.go (modeSegment: every mode shows, `⏸ manual mode on` for the default one; cycle hint after every other mode, bypass included; dontAsk and auto glyph and colour), statusline.go (parts: no cycle hint beside the tasks pill; layoutLeft: the cycle hint fits rule)",
@@ -3361,6 +3385,78 @@
     "impl": "internal/homestore/mirror.go (ensureStatic, appendTimeline, writeScheduledTasks, writeStatsCache, writeSessionMeta, writeTeam, linkImages, writeMCPNeedsAuth), sidefiles.go (writeJobState), cleanup.go (sweepFiles); internal/server/sessionsock.go (writeRegistry); internal/extensions/module/mcp.go (MCPAuthStates); docs/protocol/storage.md",
     "tests": "internal/homestore: TestClaudeCodeShapedFiles, TestSubagentTranscriptAndMeta, TestMergeNeedsAuth; internal/server: TestSessionSocketOpensWithFilesAndCapability",
     "notes": "ide/, cache/model-catalog/ and usage-data/facets/ stay empty: sxh has no editor extension, no published catalog and no /insights."
+  },
+  "CACHE-01": {
+    "impl": "internal/providers/anthropic/cache.go (systemBlocks, applyPromptCache), anthropic.go (field order); internal/providers/cache.go (IdentityBlocks); internal/runtime/agent (Hooks.Identity, systemPrompt identity first)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Claude Code's billing-header block is not sent.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/main_turn, TestPromptCacheStaleSystemBlocks; internal/providers: TestIdentityBlocks; internal/history: TestL3PromptCacheConversation"
+  },
+  "CACHE-02": {
+    "impl": "internal/providers/anthropic/cache.go (cacheMarkers, stampable, stampMessages)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. sxh sends no mid-conversation role:system messages (environment is in the system prompt), so the last breakpoint is on the last user message.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/tool_loop, turn_N+1, assistant_with_thinking; TestPromptCacheUnstampableAssistant"
+  },
+  "CACHE-03": {
+    "impl": "internal/history/sidequery.go; internal/history/summarize.go (BuildForkSummaryRequest, ForkSummaryMarker); compact.go (fork when the range opens the conversation); providers.PromptCache.SkipWrite",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. A partial compaction keeps the transcript summary without breakpoints (Claude Code's summary helper default).",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/compaction, side_question; internal/history: L3 compaction and side query tests"
+  },
+  "CACHE-04": {
+    "impl": "Request.Cache zero value in every helper (session titles, agents namer, goals, web)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/title_helper"
+  },
+  "CACHE-05": {
+    "impl": "internal/permissions/automode/prompt.go (CacheBlocks); internal/application/automode.go; providers.SendsCacheBreakpoints",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Other providers get one joined block.",
+    "status": "done",
+    "tests": "internal/permissions/automode: TestCacheBlocks; internal/providers/anthropic: TestPromptCacheGoldens/auto_mode_classifier"
+  },
+  "CACHE-06": {
+    "impl": "internal/providers/cache.go (CacheEnv.Resolve, ttl); internal/application/promptcache.go; internal/settings/keys.go (promptCacheTtl, subagentPromptCacheTtl); internal/agents/definition.go (experimental.cacheTtl); anthropic cacheBetas",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Subscriber one-hour default does not apply (no claude.ai login).",
+    "status": "done",
+    "tests": "internal/providers: TestCacheEnvResolve, TestPromptCacheTTLs; internal/providers/anthropic: TestPromptCacheGoldens/one_hour, messages_five_minutes; internal/history: TestL3PromptCacheSettings; internal/agents: TestParseDefinitionCacheTTL, TestSubagentPromptCache"
+  },
+  "CACHE-07": {
+    "impl": "internal/providers/cache.go (disabledFor, sameModel, NoBetas); internal/envx/envx.go aliases; docs/configuration.md",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/providers: TestCacheEnvResolve; internal/providers/anthropic: TestPromptCacheGoldens/caching_disabled, experimental_betas_disabled; internal/history: TestL3PromptCacheSettings; internal/envx: TestSourceNamesHaveAliases, TestDocumented"
+  },
+  "CACHE-08": {
+    "impl": "internal/providers/anthropic (cache_creation split), internal/providers (Pricing.CacheWrite1hPerMTok, CostMicroUSD1h), internal/usage/catalog.go (anthropic factors), usage.recorded cache_write_1h_tokens; openai cached_tokens",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Feature prompt_cache in runtime.capabilities.",
+    "status": "done",
+    "tests": "internal/providers: TestCostMicroUSD1h; internal/providers/anthropic: TestCacheCreationOneHourUsage; internal/usage: TestCachePriceDefaults; internal/providers/openai: TestOpenAICachedTokensAreSplitOutOfInput, TestOpenAIDeepSeekCacheHitTokens"
+  },
+  "CACHE-09": {
+    "impl": "internal/runtime/agent/loop.go (identity first, SystemBlocks after hooks)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/history: TestL3PromptCacheConversation"
+  },
+  "CACHE-10": {
+    "impl": "internal/application/promptcache.go (subagent lifetime, mainModel), agents.go (ConfigAgentCacheTTL)",
+    "notes": "Owner 2026-12-07. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/agents: TestSubagentPromptCache; internal/providers/anthropic: TestPromptCacheGoldens/subagent"
+  },
+  "CACHE-11": {
+    "impl": "internal/runtime/agent/loop.go (systemPrompt: StaticGuidance, Hooks.Static, dynamic part), internal/providers/cache.go (ConversationBlocks, SystemStatic), internal/providers/anthropic/cache.go (systemBlocks scope, globalScope, cacheBetas), internal/application/agents.go (static messaging paragraph), envx SXH_ASSUME_FIRST_PARTY_BASE_URL",
+    "notes": "Owner 2026-12-07 (follow Claude Code strictly). Bundle BRa, KUi, wwe, Que, lb, Zi, u1o, wY, tUs. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestPromptCacheGoldens/first_party, TestPromptCacheGoldens/first_party_tool_loop, TestPromptCacheGoldens/first_party_caching_disabled, TestPromptCacheGoldens/first_party_experimental_betas_disabled, TestGlobalScope; internal/history: TestL3PromptCacheConversation"
+  },
+  "CACHE-12": {
+    "impl": "internal/runtime/agent (Hooks.Notices, announce, api_system mapping), internal/domain/conversation (APISystem), internal/application/notices.go (environment, model, date), internal/extensions/module (deferred_tools delta, skills), internal/providers/midsystem.go (AcceptsMidConversationSystem, SystemAsReminders), anthropic wire and markers, openai reminders, TUI and export hiding, feature api_system_items",
+    "notes": "Owner 2026-12-07. Bundle oxe, tUo, X_/Rv. docs/cc-parity/prompt-caching.md.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestNoticesAsMidConversationSystemMessages; internal/application: TestNoticeTexts; internal/providers: TestAcceptsMidConversationSystem, TestSystemAsReminders; internal/providers/openai: TestMidConversationSystemAsReminder; internal/providers/anthropic: TestPromptCacheGoldens/main_turn, tool_loop, next_prompt, notice_after_compaction, older_model, experimental_betas_disabled_first_request; internal/history: TestL3PromptCacheConversation; internal/extensions/module: TestBuiltinDeferral, TestMCPToolSearch"
   },
   "CONF-01": {
     "impl": "internal/config/settingsfile.go (RuntimeSources, applySources, UserSettingsPath, ManagedSettingsPath, ManagedDropIns, FlagSettings), discovery.go (LoadRuntime, ResolvePath, DefaultPath); cmd/sxh-daemon/main.go (-settings); cmd/sxh/tui.go, dispatch.go (--daemon-settings); internal/cli/main.go (daemon start --settings); internal/tui/daemonlink/autostart.go",

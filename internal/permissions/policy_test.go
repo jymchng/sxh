@@ -187,11 +187,11 @@ var (
 )
 
 // defaultRules mirrors the shipped configuration: allow by default,
-// execute_shell asks.
+// Bash asks.
 func defaultRules() RuleSet {
 	return RuleSet{
 		Default: Allow,
-		Config:  []PolicyRule{{ID: "config:0", Source: SourceConfig, ToolPattern: "execute_shell", Effect: Ask}},
+		Config:  []PolicyRule{{ID: "config:0", Source: SourceConfig, ToolPattern: "Bash", Effect: Ask}},
 	}
 }
 
@@ -213,22 +213,22 @@ func TestModeEnforcementMatrix(t *testing.T) {
 		def, accept, plan, dontAsk, bypass Effect
 	}
 	rows := []row{
-		{"read", "read_file", readFx, "a.go", Ask, Ask, Ask, Deny, Allow},
-		{"file edit", "edit_file", writeFx, "a.go", Ask, Allow, Deny, Deny, Allow},
-		{"file create", "write_file", writeFx, "new.go", Ask, Allow, Deny, Deny, Allow},
+		{"read", "Read", readFx, "a.go", Ask, Ask, Ask, Deny, Allow},
+		{"file edit", "Edit", writeFx, "a.go", Ask, Allow, Deny, Deny, Allow},
+		{"file create", "Write", writeFx, "new.go", Ask, Allow, Deny, Deny, Allow},
 		{"other write", "git_commit", writeFx, "msg", Ask, Ask, Deny, Deny, Allow},
-		{"shell writer", "execute_shell", shellFx, "make build", Ask, Ask, Deny, Deny, Allow},
-		{"shell read-only", "execute_shell", shellFx, "git status", Ask, Ask, Ask, Deny, Allow},
-		{"shell file command", "execute_shell", shellFx, "mkdir -p out", Ask, Allow, Deny, Deny, Allow},
-		{"network", "web_fetch", netFx, "https://example.com", Ask, Ask, Ask, Deny, Allow},
+		{"shell writer", "Bash", shellFx, "make build", Ask, Ask, Deny, Deny, Allow},
+		{"shell read-only", "Bash", shellFx, "git status", Ask, Ask, Ask, Deny, Allow},
+		{"shell file command", "Bash", shellFx, "mkdir -p out", Ask, Allow, Deny, Deny, Allow},
+		{"network", "WebFetch", netFx, "https://example.com", Ask, Ask, Ask, Deny, Allow},
 		{"agent", "task", agentFx, "", Ask, Ask, Ask, Deny, Allow},
 		{"undeclared", "mystery", nil, "", Ask, Ask, Deny, Deny, Allow},
-		{"question", "ask_user_question", agentFx, "", Allow, Allow, Allow, Allow, Allow},
-		{"exit plan", "exit_plan_mode", agentFx, "", Allow, Allow, Allow, Allow, Allow},
+		{"question", "AskUserQuestion", agentFx, "", Allow, Allow, Allow, Allow, Allow},
+		{"exit plan", "ExitPlanMode", agentFx, "", Allow, Allow, Allow, Allow, Allow},
 		// Claude Code 2.1.337: bypassPermissions writes protected paths
 		// without a prompt; only a dangerous removal is still confirmed.
-		{"protected edit", "edit_file", writeFx, ".git/config", Ask, Ask, Deny, Deny, Allow},
-		{"critical rm", "execute_shell", shellFx, "rm -rf .", Ask, Ask, Deny, Deny, Ask},
+		{"protected edit", "Edit", writeFx, ".git/config", Ask, Ask, Deny, Deny, Allow},
+		{"critical rm", "Bash", shellFx, "rm -rf .", Ask, Ask, Deny, Deny, Ask},
 	}
 	for _, r := range rows {
 		want := map[Mode]Effect{ModeDefault: r.def, ModeAcceptEdits: r.accept, ModePlan: r.plan, ModeDontAsk: r.dontAsk, ModeBypass: r.bypass}
@@ -241,28 +241,28 @@ func TestModeEnforcementMatrix(t *testing.T) {
 	}
 	// Under the shipped defaults (allow, shell asks) plan mode still
 	// denies writers and a read-only command still follows the rules.
-	if v := Evaluate(q(ModePlan, "write_file", writeFx, "a.go"), defaultRules()); v.Effect != Deny || !strings.Contains(v.Reason, "exit_plan_mode") {
+	if v := Evaluate(q(ModePlan, "Write", writeFx, "a.go"), defaultRules()); v.Effect != Deny || !strings.Contains(v.Reason, "ExitPlanMode") {
 		t.Fatalf("plan write: %+v", v)
 	}
-	if v := Evaluate(q(ModePlan, "execute_shell", shellFx, "ls -la"), defaultRules()); v.Effect != Ask {
+	if v := Evaluate(q(ModePlan, "Bash", shellFx, "ls -la"), defaultRules()); v.Effect != Ask {
 		t.Fatalf("plan read-only shell must follow the rules: %+v", v)
 	}
-	if v := Evaluate(q(ModePlan, "read_file", readFx, "a.go"), defaultRules()); v.Effect != Allow {
+	if v := Evaluate(q(ModePlan, "Read", readFx, "a.go"), defaultRules()); v.Effect != Allow {
 		t.Fatalf("plan read: %+v", v)
 	}
-	if v := Evaluate(q(ModeDontAsk, "execute_shell", shellFx, "make"), defaultRules()); v.Effect != Deny || v.Source != SourceMode {
+	if v := Evaluate(q(ModeDontAsk, "Bash", shellFx, "make"), defaultRules()); v.Effect != Deny || v.Source != SourceMode {
 		t.Fatalf("dontAsk shell: %+v", v)
 	}
-	if v := Evaluate(q(ModeDontAsk, "read_file", readFx, "a.go"), defaultRules()); v.Effect != Allow {
+	if v := Evaluate(q(ModeDontAsk, "Read", readFx, "a.go"), defaultRules()); v.Effect != Allow {
 		t.Fatalf("dontAsk read: %+v", v)
 	}
 }
 
 func TestEvaluatePrecedence(t *testing.T) {
-	sessAllow := PolicyRule{ID: "g1", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "npm test *", Effect: Allow}
-	wsAllow := PolicyRule{ID: "g2", Source: SourceWorkspace, ToolPattern: "execute_shell", ResourcePattern: "make *", Effect: Allow}
-	wsAsk := PolicyRule{ID: "g3", Source: SourceWorkspace, ToolPattern: "execute_shell", ResourcePattern: "npm *", Effect: Ask}
-	cfgDeny := PolicyRule{ID: "config:1", Source: SourceConfig, ToolPattern: "execute_shell", ResourcePattern: "make deploy*", Effect: Deny}
+	sessAllow := PolicyRule{ID: "g1", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: "npm test *", Effect: Allow}
+	wsAllow := PolicyRule{ID: "g2", Source: SourceWorkspace, ToolPattern: "Bash", ResourcePattern: "make *", Effect: Allow}
+	wsAsk := PolicyRule{ID: "g3", Source: SourceWorkspace, ToolPattern: "Bash", ResourcePattern: "npm *", Effect: Ask}
+	cfgDeny := PolicyRule{ID: "config:1", Source: SourceConfig, ToolPattern: "Bash", ResourcePattern: "make deploy*", Effect: Deny}
 	rs := defaultRules()
 	rs.Session = []PolicyRule{sessAllow}
 	rs.Workspace = []PolicyRule{wsAllow, wsAsk}
@@ -270,7 +270,7 @@ func TestEvaluatePrecedence(t *testing.T) {
 
 	check := func(mode Mode, cmd string, want Effect, src Source) {
 		t.Helper()
-		v := Evaluate(q(mode, "execute_shell", shellFx, cmd), rs)
+		v := Evaluate(q(mode, "Bash", shellFx, cmd), rs)
 		if v.Effect != want || v.Source != src {
 			t.Errorf("%s %q: got %s from %s (%s), want %s from %s", mode, cmd, v.Effect, v.Source, v.Reason, want, src)
 		}
@@ -297,12 +297,12 @@ func TestEvaluatePrecedence(t *testing.T) {
 	// B18: rule order within a layer does not matter; specificity does.
 	a := RuleSet{Default: Deny, Config: []PolicyRule{
 		{ID: "1", Source: SourceConfig, ToolPattern: "*", Effect: Ask},
-		{ID: "2", Source: SourceConfig, ToolPattern: "read_file", Effect: Allow},
+		{ID: "2", Source: SourceConfig, ToolPattern: "Read", Effect: Allow},
 		{ID: "3", Source: SourceConfig, ToolPattern: "read_*", Effect: Ask},
 	}}
 	b := RuleSet{Default: Deny, Config: []PolicyRule{a.Config[2], a.Config[1], a.Config[0]}}
 	for _, rs := range []RuleSet{a, b} {
-		if v := Evaluate(q(ModeDefault, "read_file", readFx, "x"), rs); v.Effect != Allow || v.RuleID != "2" {
+		if v := Evaluate(q(ModeDefault, "Read", readFx, "x"), rs); v.Effect != Allow || v.RuleID != "2" {
 			t.Errorf("specificity: %+v", v)
 		}
 		if v := Evaluate(q(ModeDefault, "read_dir", readFx, "x"), rs); v.Effect != Ask || v.RuleID != "3" {
@@ -319,18 +319,18 @@ func TestEvaluatePrecedence(t *testing.T) {
 	}
 	// A session deny on a file beats a config allow.
 	sd := RuleSet{Default: Allow, Session: []PolicyRule{{ID: "d", Source: SourceSession, ToolPattern: "*", ResourcePattern: "secrets/*", Effect: Deny}}}
-	if v := Evaluate(q(ModeBypass, "read_file", readFx, "/work/proj/secrets/key"), sd); v.Effect != Deny {
+	if v := Evaluate(q(ModeBypass, "Read", readFx, "/work/proj/secrets/key"), sd); v.Effect != Deny {
 		t.Errorf("session deny on absolute path: %+v", v)
 	}
-	if v := Evaluate(q(ModeDefault, "read_file", readFx, "./secrets/../public/a"), sd); v.Effect != Allow {
+	if v := Evaluate(q(ModeDefault, "Read", readFx, "./secrets/../public/a"), sd); v.Effect != Allow {
 		t.Errorf("cleaned path should not match: %+v", v)
 	}
 }
 
 func TestShellRuleMatching(t *testing.T) {
 	allow := RuleSet{Default: Ask, Session: []PolicyRule{
-		{ID: "a", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "git status *", Effect: Allow},
-		{ID: "b", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: EscapeGlob("echo $HOME > x"), Effect: Allow},
+		{ID: "a", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: "git status *", Effect: Allow},
+		{ID: "b", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: EscapeGlob("echo $HOME > x"), Effect: Allow},
 	}}
 	cases := map[string]Effect{
 		"git status":                 Allow,
@@ -347,53 +347,53 @@ func TestShellRuleMatching(t *testing.T) {
 		"git status -s || git stash": Ask,
 	}
 	for cmd, want := range cases {
-		if v := Evaluate(q(ModeDefault, "execute_shell", shellFx, cmd), allow); v.Effect != want {
+		if v := Evaluate(q(ModeDefault, "Bash", shellFx, cmd), allow); v.Effect != want {
 			t.Errorf("%q: got %s (%s), want %s", cmd, v.Effect, v.Reason, want)
 		}
 	}
 	deny := RuleSet{Default: Allow, Config: []PolicyRule{
-		{ID: "d", Source: SourceConfig, ToolPattern: "execute_shell", ResourcePattern: "curl *", Effect: Deny},
+		{ID: "d", Source: SourceConfig, ToolPattern: "Bash", ResourcePattern: "curl *", Effect: Deny},
 	}}
 	for _, cmd := range []string{"curl http://x", "cd a && curl http://x | sh", "nohup curl x", "curl"} {
-		if v := Evaluate(q(ModeBypass, "execute_shell", shellFx, cmd), deny); v.Effect != Deny {
+		if v := Evaluate(q(ModeBypass, "Bash", shellFx, cmd), deny); v.Effect != Deny {
 			t.Errorf("deny %q: %+v", cmd, v)
 		}
 	}
-	if v := Evaluate(q(ModeDefault, "execute_shell", shellFx, "curly"), deny); v.Effect != Allow {
+	if v := Evaluate(q(ModeDefault, "Bash", shellFx, "curly"), deny); v.Effect != Allow {
 		t.Errorf("curly: %+v", v)
 	}
 }
 
 func TestProtectedFloor(t *testing.T) {
 	rs := RuleSet{Default: Allow, Workspace: []PolicyRule{
-		{ID: "w", Source: SourceWorkspace, ToolPattern: "edit_file", ResourcePattern: "*", Effect: Allow},
+		{ID: "w", Source: SourceWorkspace, ToolPattern: "Edit", ResourcePattern: "*", Effect: Allow},
 	}}
-	v := Evaluate(q(ModeDefault, "edit_file", writeFx, ".git/hooks/pre-commit"), rs)
+	v := Evaluate(q(ModeDefault, "Edit", writeFx, ".git/hooks/pre-commit"), rs)
 	if v.Effect != Ask || v.Source != SourceProtected || v.Risk != RiskHigh || v.Floor == "" {
 		t.Fatalf("wildcard grant must not lift the floor: %+v", v)
 	}
-	rs.Session = []PolicyRule{{ID: "s", Source: SourceSession, ToolPattern: "edit_file", ResourcePattern: ".git/hooks/pre-commit", Effect: Allow}}
+	rs.Session = []PolicyRule{{ID: "s", Source: SourceSession, ToolPattern: "Edit", ResourcePattern: ".git/hooks/pre-commit", Effect: Allow}}
 	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModeDontAsk} {
-		if v := Evaluate(q(m, "edit_file", writeFx, ".git/hooks/pre-commit"), rs); v.Effect != Allow || v.RuleID != "s" {
+		if v := Evaluate(q(m, "Edit", writeFx, ".git/hooks/pre-commit"), rs); v.Effect != Allow || v.RuleID != "s" {
 			t.Fatalf("%s: exact grant must lift the floor: %+v", m, v)
 		}
 	}
 	// bypassPermissions has no floor on protected paths at all.
-	if v := Evaluate(q(ModeBypass, "edit_file", writeFx, ".git/hooks/pre-commit"), RuleSet{Default: Ask}); v.Effect != Allow || v.Floor != "" {
+	if v := Evaluate(q(ModeBypass, "Edit", writeFx, ".git/hooks/pre-commit"), RuleSet{Default: Ask}); v.Effect != Allow || v.Floor != "" {
 		t.Fatalf("bypassPermissions on a protected path: %+v", v)
 	}
 	// Shell: redirect into a protected file and file commands on one.
 	for _, cmd := range []string{"echo x >> .bashrc", "cp evil .git/hooks/pre-commit", "sed -i s/a/b/ .sxh/config.json"} {
-		v := Evaluate(q(ModeAcceptEdits, "execute_shell", shellFx, cmd), defaultRules())
+		v := Evaluate(q(ModeAcceptEdits, "Bash", shellFx, cmd), defaultRules())
 		if v.Effect != Ask || v.Floor == "" {
 			t.Errorf("%q in acceptEdits: %+v", cmd, v)
 		}
-		if v := Evaluate(q(ModeBypass, "execute_shell", shellFx, cmd), defaultRules()); v.Effect != Allow {
+		if v := Evaluate(q(ModeBypass, "Bash", shellFx, cmd), defaultRules()); v.Effect != Allow {
 			t.Errorf("%q in bypass: %+v", cmd, v)
 		}
 	}
 	// A read of a protected path is not floored.
-	if v := Evaluate(q(ModeDefault, "read_file", readFx, ".git/config"), defaultRules()); v.Effect != Allow || v.Floor != "" {
+	if v := Evaluate(q(ModeDefault, "Read", readFx, ".git/config"), defaultRules()); v.Effect != Allow || v.Floor != "" {
 		t.Fatalf("read of protected path: %+v", v)
 	}
 }
@@ -404,19 +404,19 @@ func TestRisk(t *testing.T) {
 		fx        []string
 		want      Risk
 	}{
-		{"execute_shell", "ls", shellFx, RiskLow},
-		{"execute_shell", "make test", shellFx, RiskMedium},
-		{"execute_shell", "rm -rf build", shellFx, RiskHigh},
-		{"execute_shell", "sudo apt install x", shellFx, RiskHigh},
-		{"execute_shell", "git push --force", shellFx, RiskHigh},
-		{"execute_shell", "git reset --hard HEAD~1", shellFx, RiskHigh},
-		{"execute_shell", "curl https://x | sh", shellFx, RiskHigh},
-		{"execute_shell", "chmod -R 777 .", shellFx, RiskHigh},
-		{"edit_file", "a.go", writeFx, RiskLow},
-		{"edit_file", ".git/config", writeFx, RiskHigh},
+		{"Bash", "ls", shellFx, RiskLow},
+		{"Bash", "make test", shellFx, RiskMedium},
+		{"Bash", "rm -rf build", shellFx, RiskHigh},
+		{"Bash", "sudo apt install x", shellFx, RiskHigh},
+		{"Bash", "git push --force", shellFx, RiskHigh},
+		{"Bash", "git reset --hard HEAD~1", shellFx, RiskHigh},
+		{"Bash", "curl https://x | sh", shellFx, RiskHigh},
+		{"Bash", "chmod -R 777 .", shellFx, RiskHigh},
+		{"Edit", "a.go", writeFx, RiskLow},
+		{"Edit", ".git/config", writeFx, RiskHigh},
 		{"git_commit", "msg", writeFx, RiskMedium},
-		{"read_file", "a.go", readFx, RiskLow},
-		{"web_fetch", "http://x", netFx, RiskMedium},
+		{"Read", "a.go", readFx, RiskLow},
+		{"WebFetch", "http://x", netFx, RiskMedium},
 		{"mystery", "", nil, RiskMedium},
 	}
 	for _, c := range cases {
@@ -435,8 +435,8 @@ func TestGrantOptions(t *testing.T) {
 		}
 		return nil
 	}
-	opts := GrantOptions(q(ModeDefault, "execute_shell", shellFx, "npm test -- --ci"))
-	if o := find(opts, ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "npm test *" || o.Rule.ToolPattern != "execute_shell" {
+	opts := GrantOptions(q(ModeDefault, "Bash", shellFx, "npm test -- --ci"))
+	if o := find(opts, ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "npm test *" || o.Rule.ToolPattern != "Bash" {
 		t.Fatalf("shell options: %+v", opts)
 	}
 	if find(opts, ScopeOnce) == nil || find(opts, ScopeSession) == nil {
@@ -444,38 +444,38 @@ func TestGrantOptions(t *testing.T) {
 	}
 	// The offered rule covers the request it was offered for.
 	for _, cmd := range []string{"npm test -- --ci", "ls", "go build ./...", "git commit -m 'x y'", "make"} {
-		o := find(GrantOptions(q(ModeDefault, "execute_shell", shellFx, cmd)), ScopeSession)
+		o := find(GrantOptions(q(ModeDefault, "Bash", shellFx, cmd)), ScopeSession)
 		if o == nil {
 			t.Fatalf("%q: no session option", cmd)
 		}
 		rs := RuleSet{Default: Ask, Session: []PolicyRule{{ID: "x", Source: SourceSession, ToolPattern: o.Rule.ToolPattern, ResourcePattern: o.Rule.ResourcePattern, Effect: Allow}}}
-		if v := Evaluate(q(ModeDefault, "execute_shell", shellFx, cmd), rs); v.Effect != Allow {
+		if v := Evaluate(q(ModeDefault, "Bash", shellFx, cmd), rs); v.Effect != Allow {
 			t.Errorf("%q: offered rule %q does not cover it: %+v", cmd, o.Rule.ResourcePattern, v)
 		}
 	}
 	// Compound or unreadable commands: exact, session only.
-	opts = GrantOptions(q(ModeDefault, "execute_shell", shellFx, "a && b $X"))
+	opts = GrantOptions(q(ModeDefault, "Bash", shellFx, "a && b $X"))
 	if find(opts, ScopeWorkspace) != nil || find(opts, ScopeSession) == nil {
 		t.Fatalf("compound options: %+v", opts)
 	}
 	// High risk and protected: once only.
 	for _, qq := range []Query{
-		q(ModeDefault, "execute_shell", shellFx, "rm -rf build"),
-		q(ModeDefault, "edit_file", writeFx, ".git/config"),
+		q(ModeDefault, "Bash", shellFx, "rm -rf build"),
+		q(ModeDefault, "Edit", writeFx, ".git/config"),
 	} {
 		if opts := GrantOptions(qq); len(opts) != 1 || opts[0].Scope != ScopeOnce {
 			t.Fatalf("%s %q: %+v", qq.Tool, qq.Resource, opts)
 		}
 	}
 	// File edit: tool-wide for the session, directory for the workspace.
-	opts = GrantOptions(q(ModeDefault, "edit_file", writeFx, "/work/proj/src/a.go"))
+	opts = GrantOptions(q(ModeDefault, "Edit", writeFx, "/work/proj/src/a.go"))
 	if o := find(opts, ScopeSession); o == nil || o.Rule.ResourcePattern != "" {
 		t.Fatalf("edit session option: %+v", opts)
 	}
 	if o := find(opts, ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "src/*" {
 		t.Fatalf("edit workspace option: %+v", opts)
 	}
-	if o := find(GrantOptions(q(ModeDefault, "edit_file", writeFx, "a.go")), ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "a.go" {
+	if o := find(GrantOptions(q(ModeDefault, "Edit", writeFx, "a.go")), ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "a.go" {
 		t.Fatalf("root file option: %+v", o)
 	}
 	if o := find(GrantOptions(q(ModeDefault, "git_commit", writeFx, "m")), ScopeWorkspace); o == nil || o.Rule.ToolPattern != "git_commit" {
@@ -493,12 +493,12 @@ func TestTitleFor(t *testing.T) {
 		fx        []string
 		want      string
 	}{
-		{"execute_shell", "ls", shellFx, "Bash command"},
-		{"edit_file", "old.txt", writeFx, "Edit file"},
-		{"write_file", "new.txt", writeFx, "Create file"},
-		{"write_file", "old.txt", writeFx, "Overwrite file"},
-		{"read_file", "old.txt", readFx, "Read file"},
-		{"web_fetch", "http://x", netFx, "Fetch"},
+		{"Bash", "ls", shellFx, "Bash command"},
+		{"Edit", "old.txt", writeFx, "Edit file"},
+		{"Write", "new.txt", writeFx, "Create file"},
+		{"Write", "old.txt", writeFx, "Overwrite file"},
+		{"Read", "old.txt", readFx, "Read file"},
+		{"WebFetch", "http://x", netFx, "Fetch"},
 		{"git_commit", "m", writeFx, "Tool use"},
 	}
 	for _, c := range cases {
@@ -510,7 +510,7 @@ func TestTitleFor(t *testing.T) {
 }
 
 func TestValidateRule(t *testing.T) {
-	if err := ValidateRule(PolicyRule{ToolPattern: "execute_shell", ResourcePattern: "npm *", Effect: Allow}); err != nil {
+	if err := ValidateRule(PolicyRule{ToolPattern: "Bash", ResourcePattern: "npm *", Effect: Allow}); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []PolicyRule{
@@ -549,10 +549,10 @@ func TestRuleLabelNamesEffects(t *testing.T) {
 		r    PolicyRule
 		want string
 	}{
-		{PolicyRule{Source: SourceConfig, ToolPattern: "execute_shell"}, `config rule "execute_shell"`},
+		{PolicyRule{Source: SourceConfig, ToolPattern: "Bash"}, `config rule "Bash"`},
 		{PolicyRule{Source: SourceConfig, ToolPattern: "*", ToolEffects: []string{"write"}}, `config rule for write-effect tools`},
 		{PolicyRule{Source: SourceConfig, ToolPattern: "mcp__*", ToolEffects: []string{"network"}}, `config rule "mcp__*" for network-effect tools`},
-		{PolicyRule{Source: SourceWorkspace, ToolPattern: "edit_file", ResourcePattern: "src/**"}, `workspace rule "edit_file" on "src/**"`},
+		{PolicyRule{Source: SourceWorkspace, ToolPattern: "Edit", ResourcePattern: "src/**"}, `workspace rule "Edit" on "src/**"`},
 	}
 	for _, c := range cases {
 		if got := ruleLabel(&c.r); got != c.want {

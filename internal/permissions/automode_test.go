@@ -39,25 +39,25 @@ func TestEvaluateAutoMode(t *testing.T) {
 		path     *tools.PathInfo
 		want     want
 	}{
-		{"read-only command", "execute_shell", shellFx, "ls -la", nil, run},
-		{"read-only git", "execute_shell", shellFx, "git status", nil, run},
-		{"edit in the workspace", "edit_file", writeFx, "a.go", nil, run},
-		{"file command in the workspace", "execute_shell", shellFx, "mkdir -p out && touch out/x", nil, run},
-		{"exact allow rule", "execute_shell", shellFx, "go version", nil, run},
-		{"prefix allow rule", "execute_shell", shellFx, "git add -A", nil, run},
-		{"interpreter allow rule is ignored", "execute_shell", shellFx, "python3 -c 'print(1)'", nil, review},
-		{"other command", "execute_shell", shellFx, "git commit -m x", nil, review},
-		{"read-only command outside", "execute_shell", shellFx, "cat /etc/hostname", nil, review},
-		{"network", "web_fetch", netFx, "https://example.com", nil, review},
-		{"ask rule", "execute_shell", shellFx, "git stash", nil, prompt},
-		{"deny rule", "execute_shell", shellFx, "git push --force origin main", nil, deny},
-		{"protected path", "edit_file", writeFx, ".git/config", nil, prompt},
-		{"critical command", "execute_shell", shellFx, "rm -rf .", nil, prompt},
-		{"write outside", "write_file", writeFx, "/etc/hosts", outside, review},
-		{"read outside", "read_file", readFx, "/etc/hosts", outside, prompt},
-		{"question", "ask_user_question", agentFx, "", nil, run},
+		{"read-only command", "Bash", shellFx, "ls -la", nil, run},
+		{"read-only git", "Bash", shellFx, "git status", nil, run},
+		{"edit in the workspace", "Edit", writeFx, "a.go", nil, run},
+		{"file command in the workspace", "Bash", shellFx, "mkdir -p out && touch out/x", nil, run},
+		{"exact allow rule", "Bash", shellFx, "go version", nil, run},
+		{"prefix allow rule", "Bash", shellFx, "git add -A", nil, run},
+		{"interpreter allow rule is ignored", "Bash", shellFx, "python3 -c 'print(1)'", nil, review},
+		{"other command", "Bash", shellFx, "git commit -m x", nil, review},
+		{"read-only command outside", "Bash", shellFx, "cat /etc/hostname", nil, review},
+		{"network", "WebFetch", netFx, "https://example.com", nil, review},
+		{"ask rule", "Bash", shellFx, "git stash", nil, prompt},
+		{"deny rule", "Bash", shellFx, "git push --force origin main", nil, deny},
+		{"protected path", "Edit", writeFx, ".git/config", nil, prompt},
+		{"critical command", "Bash", shellFx, "rm -rf .", nil, prompt},
+		{"write outside", "Write", writeFx, "/etc/hosts", outside, review},
+		{"read outside", "Read", readFx, "/etc/hosts", outside, prompt},
+		{"question", "AskUserQuestion", agentFx, "", nil, run},
 		{"subagent", SubagentTool, agentFx, "", nil, review},
-		{"other agent tool", "list_agents", agentFx, "", nil, run},
+		{"other agent tool", "ListAgents", agentFx, "", nil, run},
 		{"enter plan mode", EnterPlanModeTool, agentFx, "", nil, prompt},
 	}
 	for _, c := range cases {
@@ -69,12 +69,12 @@ func TestEvaluateAutoMode(t *testing.T) {
 		}
 	}
 	// The ask rule's prompt says so, in Claude Code's words.
-	if v := Evaluate(q(ModeAuto, "execute_shell", shellFx, "git stash"), rs); !strings.HasPrefix(v.Reason, "Rule Bash(git stash:*) overrides auto mode.") {
+	if v := Evaluate(q(ModeAuto, "Bash", shellFx, "git stash"), rs); !strings.HasPrefix(v.Reason, "Rule Bash(git stash:*) overrides auto mode.") {
 		t.Errorf("ask rule reason: %q", v.Reason)
 	}
 	// classify_all_shell: no allow rule answers for a command; read-only
 	// commands still run.
-	all := q(ModeAuto, "execute_shell", shellFx, "go version")
+	all := q(ModeAuto, "Bash", shellFx, "go version")
 	all.ClassifyAllShell = true
 	if v := Evaluate(all, rs); v.Effect != Ask || !v.Classify {
 		t.Errorf("classify_all_shell: %+v", v)
@@ -85,26 +85,26 @@ func TestEvaluateAutoMode(t *testing.T) {
 	}
 	// default_effect allow and a rule on the whole tool do not answer
 	// for a command.
-	open := RuleSet{Default: Allow, Config: []PolicyRule{{ID: "c", Source: SourceConfig, ToolPattern: "execute_shell", Effect: Allow}}}
-	if v := Evaluate(q(ModeAuto, "execute_shell", shellFx, "make deploy"), open); v.Effect != Ask || !v.Classify {
+	open := RuleSet{Default: Allow, Config: []PolicyRule{{ID: "c", Source: SourceConfig, ToolPattern: "Bash", Effect: Allow}}}
+	if v := Evaluate(q(ModeAuto, "Bash", shellFx, "make deploy"), open); v.Effect != Ask || !v.Classify {
 		t.Errorf("tool-wide allow: %+v", v)
 	}
-	if v := Evaluate(q(ModeDefault, "execute_shell", shellFx, "make deploy"), open); v.Effect != Allow {
+	if v := Evaluate(q(ModeDefault, "Bash", shellFx, "make deploy"), open); v.Effect != Allow {
 		t.Errorf("default mode keeps the tool-wide allow: %+v", v)
 	}
 	// The other modes never ask the classifier; plan mode does only with
 	// PlanAuto, and still denies writers.
 	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass} {
-		if v := Evaluate(q(m, "web_fetch", netFx, "https://example.com"), rs); v.Classify {
+		if v := Evaluate(q(m, "WebFetch", netFx, "https://example.com"), rs); v.Classify {
 			t.Errorf("%s: classify set", m)
 		}
 	}
-	plan := q(ModePlan, "web_fetch", netFx, "https://example.com")
+	plan := q(ModePlan, "WebFetch", netFx, "https://example.com")
 	plan.PlanAuto = true
 	if v := Evaluate(plan, rs); v.Effect != Ask || !v.Classify {
 		t.Errorf("plan with auto: %+v", v)
 	}
-	plan.Tool, plan.Effects, plan.Resource = "write_file", writeFx, "a.go"
+	plan.Tool, plan.Effects, plan.Resource = "Write", writeFx, "a.go"
 	if v := Evaluate(plan, rs); v.Effect != Deny {
 		t.Errorf("plan with auto must deny a write: %+v", v)
 	}
@@ -132,11 +132,11 @@ func TestBypassesClassifier(t *testing.T) {
 		"npm test *":       false,
 		"make *":           false,
 	} {
-		if got := BypassesClassifier(PolicyRule{ToolPattern: "execute_shell", ResourcePattern: pat, Effect: Allow}); got != want {
+		if got := BypassesClassifier(PolicyRule{ToolPattern: "Bash", ResourcePattern: pat, Effect: Allow}); got != want {
 			t.Errorf("BypassesClassifier(%q) = %v, want %v", pat, got, want)
 		}
 	}
-	if BypassesClassifier(PolicyRule{ToolPattern: "execute_shell", Effect: Ask}) {
+	if BypassesClassifier(PolicyRule{ToolPattern: "Bash", Effect: Ask}) {
 		t.Error("an ask rule is not a bypass")
 	}
 }
@@ -149,7 +149,7 @@ func autoService(t *testing.T) (*Service, *sqlite.DB, *sink, tools.CheckRequest)
 	if err := (sqlite.SessionRepo{}).InsertTx(context.Background(), db.SQL(), sess); err != nil {
 		t.Fatal(err)
 	}
-	return svc, db, sk, tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "execute_shell",
+	return svc, db, sk, tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "Bash",
 		Resource: "git push --force origin main", Effects: []tools.Effect{tools.EffectShell}, CallID: "c1"}
 }
 
@@ -392,7 +392,7 @@ func TestCriticalRemovalPromptAutoBlocks(t *testing.T) {
 	if err := (sqlite.SessionRepo{}).InsertTx(ctx, db.SQL(), sess); err != nil {
 		t.Fatal(err)
 	}
-	req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "execute_shell",
+	req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "Bash",
 		Resource: "rm -rf .", Effects: []tools.Effect{tools.EffectShell}, CallID: "c1"}
 	for i := 0; i < MaxUnansweredRemovalPrompts; i++ {
 		ok, reason, err := svc.Check(ctx, req)
@@ -484,9 +484,9 @@ func TestAskRuleReason(t *testing.T) {
 		{"managed", ModeAuto, "Rule Bash(git status:*) from enterprise managed settings says to ask."},
 		{"managed", ModeDefault, "Rule Bash(git status:*) from enterprise managed settings says to ask."},
 	} {
-		rs := RuleSet{Settings: []PolicyRule{{ID: "s1", Source: SourceSettings, ToolPattern: "execute_shell", ResourcePattern: "git status*",
+		rs := RuleSet{Settings: []PolicyRule{{ID: "s1", Source: SourceSettings, ToolPattern: "Bash", ResourcePattern: "git status*",
 			Effect: Ask, Text: "Bash(git status:*)", Scope: c.scope}}}
-		v := Evaluate(q(c.mode, "execute_shell", shellFx, "git status"), rs)
+		v := Evaluate(q(c.mode, "Bash", shellFx, "git status"), rs)
 		if v.Effect != Ask || v.Reason != c.want {
 			t.Errorf("%s/%s: %s %q, want ask %q", c.scope, c.mode, v.Effect, v.Reason, c.want)
 		}

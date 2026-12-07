@@ -48,13 +48,13 @@ func TestFileToolsOutsideThroughGate(t *testing.T) {
 	}
 	last := func() tools.CheckRequest { return gate.reqs[len(gate.reqs)-1] }
 
-	if res := call("read_file", map[string]any{"path": target}); res.IsError || res.Output != "1\talpha\n2\tbeta needle\n3\t" {
+	if res := call("Read", map[string]any{"path": target}); res.IsError || res.Output != "1\talpha\n2\tbeta needle\n3\t" {
 		t.Fatalf("read outside: %+v", res)
 	}
 	if p := last().Path; p == nil || !p.Outside || p.Abs != target || p.Write || len(last().WorkingDirs) == 0 || last().WorkingDirs[0] != ws.Root() {
 		t.Fatalf("read scope: %+v %+v", p, last().WorkingDirs)
 	}
-	if res := call("edit_file", map[string]any{"path": target, "old_string": "alpha", "new_string": "gamma"}); res.IsError {
+	if res := call("Edit", map[string]any{"path": target, "old_string": "alpha", "new_string": "gamma"}); res.IsError {
 		t.Fatalf("edit outside: %+v", res)
 	}
 	if p := last().Path; p == nil || !p.Outside || !p.Write {
@@ -63,37 +63,34 @@ func TestFileToolsOutsideThroughGate(t *testing.T) {
 	if st, _ := os.Stat(target); st.Mode().Perm() != 0o640 {
 		t.Fatalf("an edit changed the file mode to %v", st.Mode().Perm())
 	}
-	if res := call("write_file", map[string]any{"path": filepath.Join(outside, "new", "b.txt"), "content": "x"}); res.IsError {
+	if res := call("Write", map[string]any{"path": filepath.Join(outside, "new", "b.txt"), "content": "x"}); res.IsError {
 		t.Fatalf("write outside: %+v", res)
 	}
-	if res := call("list_directory", map[string]any{"path": outside}); res.IsError || !strings.Contains(res.Output, "notes.txt\tfile") {
-		t.Fatalf("list outside: %+v", res)
+	if res := call("Glob", map[string]any{"pattern": "*.txt", "path": outside}); res.IsError || !strings.Contains(res.Output, filepath.Join(outside, "new", "b.txt")) {
+		t.Fatalf("Glob outside: %+v", res)
 	}
-	if res := call("search_files", map[string]any{"pattern": "*.txt", "path": outside}); res.IsError || !strings.Contains(res.Output, filepath.Join(outside, "new", "b.txt")) {
-		t.Fatalf("search_files outside: %+v", res)
-	}
-	if res := call("search_text", map[string]any{"query": "needle", "path": outside}); res.IsError || res.Output != target+":2:beta needle" {
-		t.Fatalf("search_text outside: %+v", res)
+	if res := call("Grep", map[string]any{"query": "needle", "path": outside}); res.IsError || res.Output != target+":2:beta needle" {
+		t.Fatalf("Grep outside: %+v", res)
 	}
 	// Inside paths: not outside, relative names as before.
-	if res := call("write_file", map[string]any{"path": "in.txt", "content": "needle"}); res.IsError {
+	if res := call("Write", map[string]any{"path": "in.txt", "content": "needle"}); res.IsError {
 		t.Fatal(res.Output)
 	}
 	if p := last().Path; p == nil || p.Outside || p.Abs != filepath.Join(ws.Root(), "in.txt") {
 		t.Fatalf("inside scope: %+v", p)
 	}
-	if res := call("search_text", map[string]any{"query": "needle"}); res.IsError || res.Output != "in.txt:1:needle" {
-		t.Fatalf("search_text inside: %+v", res)
+	if res := call("Grep", map[string]any{"query": "needle"}); res.IsError || res.Output != "in.txt:1:needle" {
+		t.Fatalf("Grep inside: %+v", res)
 	}
 	// The gate's denial stops the call.
 	gate.deny = true
-	if res := call("read_file", map[string]any{"path": target}); !res.IsError || !strings.Contains(res.Output, "denied by permission policy: outside") {
+	if res := call("Read", map[string]any{"path": target}); !res.IsError || !strings.Contains(res.Output, "denied by permission policy: outside") {
 		t.Fatalf("denied outside read: %+v", res)
 	}
 	// Without a gate the tools keep to the workspace.
 	bare := tools.NewExecutor(reg, nil, 0, nil, nil)
 	raw, _ := json.Marshal(map[string]any{"path": target})
-	if res, _ := bare.ExecuteCall(context.Background(), tools.Call{Name: "read_file", Input: raw}); !res.IsError || !strings.Contains(res.Output, "escapes workspace root") {
+	if res, _ := bare.ExecuteCall(context.Background(), tools.Call{Name: "Read", Input: raw}); !res.IsError || !strings.Contains(res.Output, "escapes workspace root") {
 		t.Fatalf("ungated outside read: %+v", res)
 	}
 }
@@ -109,7 +106,7 @@ func TestPathScopeSymlinks(t *testing.T) {
 	if err := os.Symlink(secret, filepath.Join(ws.Root(), "link.txt")); err != nil {
 		t.Fatal(err)
 	}
-	sc := regGet(reg, "read_file").(tools.PathScoper).PathScope(context.Background(), json.RawMessage(`{"path":"link.txt"}`))
+	sc := regGet(reg, "Read").(tools.PathScoper).PathScope(context.Background(), json.RawMessage(`{"path":"link.txt"}`))
 	if sc.Path == nil || !sc.Path.Outside || sc.Path.Abs != filepath.Join(ws.Root(), "link.txt") || sc.Path.Real != secret {
 		t.Fatalf("link scope: %+v", sc.Path)
 	}
@@ -119,7 +116,7 @@ func TestPathScopeSymlinks(t *testing.T) {
 	}
 	ex := tools.NewExecutor(reg, &recordGate{}, 0, nil, nil)
 	raw, _ := json.Marshal(map[string]any{"path": "alias.md", "content": "new"})
-	if res, _ := ex.ExecuteCall(context.Background(), tools.Call{Name: "write_file", Input: raw}); res.IsError {
+	if res, _ := ex.ExecuteCall(context.Background(), tools.Call{Name: "Write", Input: raw}); res.IsError {
 		t.Fatal(res.Output)
 	}
 	if b, _ := os.ReadFile(filepath.Join(ws.Root(), "real.md")); string(b) != "new" {
@@ -141,12 +138,12 @@ func TestPathScopeSessionFile(t *testing.T) {
 	})
 	in, _ := json.Marshal(map[string]string{"path": log})
 	ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: "ses_1"})
-	sc := regGet(reg, "read_file").(tools.PathScoper).PathScope(ctx, in)
+	sc := regGet(reg, "Read").(tools.PathScoper).PathScope(ctx, in)
 	if sc.Path == nil || sc.Path.Outside || !sc.Path.Internal {
 		t.Fatalf("session file scope: %+v", sc.Path)
 	}
 	ctx2 := tools.WithCall(context.Background(), tools.CallContext{SessionID: "ses_2"})
-	if sc := regGet(reg, "read_file").(tools.PathScoper).PathScope(ctx2, in); !sc.Path.Outside || sc.Path.Internal {
+	if sc := regGet(reg, "Read").(tools.PathScoper).PathScope(ctx2, in); !sc.Path.Outside || sc.Path.Internal {
 		t.Fatalf("another session's file: %+v", sc.Path)
 	}
 }

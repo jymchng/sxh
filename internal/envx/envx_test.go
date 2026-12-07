@@ -62,6 +62,8 @@ func TestAliasTable(t *testing.T) {
 
 func expectedSXH(claude string) string {
 	switch {
+	case strings.HasPrefix(claude, "_CLAUDE_CODE_"): // internal switch
+		return "SXH_" + strings.TrimPrefix(claude, "_CLAUDE_CODE_")
 	case strings.HasPrefix(claude, "CLAUDE_CODE_"):
 		return "SXH_" + strings.TrimPrefix(claude, "CLAUDE_CODE_")
 	case strings.HasPrefix(claude, "CLAUDE_"):

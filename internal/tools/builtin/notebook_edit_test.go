@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TOOL-25: notebook_edit is Claude Code's NotebookEdit: it needs a read
+// TOOL-25: NotebookEdit is Claude Code's NotebookEdit: it needs a read
 // of the notebook, replaces, inserts and deletes cells with its texts,
 // and writes the notebook back as JSON.stringify(nb, null, 1).
 func TestNotebookEditLikeClaudeCode(t *testing.T) {
@@ -17,14 +17,14 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 	putFile(t, ws.Root(), "short.txt", []byte("a\n"))
 
 	edit := func(in map[string]any) (string, bool) {
-		res := call("notebook_edit", in)
+		res := call("NotebookEdit", in)
 		return res.Output, res.IsError
 	}
 	// Not read yet.
 	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "x"}); !isErr || out != errNotRead {
 		t.Fatalf("unread: %q", out)
 	}
-	if res := call("read_file", map[string]any{"path": "nb.ipynb"}); res.IsError {
+	if res := call("Read", map[string]any{"path": "nb.ipynb"}); res.IsError {
 		t.Fatal(res.Output)
 	}
 	cases := []struct {
@@ -37,7 +37,7 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 		{map[string]any{"path": "nb.ipynb", "cell_id": "zzz", "new_source": "q"}, `Cell with ID "zzz" not found in notebook.`, true},
 		{map[string]any{"path": "nb.ipynb", "cell_id": "cell-9", "new_source": "q"}, "Cell with index 9 does not exist in notebook.", true},
 		{map[string]any{"path": "nb.ipynb", "new_source": "q"}, "Cell ID must be specified when not inserting a new cell.", true},
-		{map[string]any{"path": "short.txt", "cell_id": "a", "new_source": "q"}, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the edit_file tool.", true},
+		{map[string]any{"path": "short.txt", "cell_id": "a", "new_source": "q"}, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the Edit tool.", true},
 		{map[string]any{"path": "nb.ipynb", "edit_mode": "delete", "cell_id": "cell-0", "new_source": ""}, "Deleted cell cell-0", false},
 		{map[string]any{"notebook_path": "nb.ipynb", "edit_mode": "insert", "cell_type": "markdown", "new_source": "# top"}, "", false},
 	}
@@ -88,9 +88,9 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 	if got != want {
 		t.Fatalf("notebook:\n%s\nwant\n%s", got, want)
 	}
-	// edit_file refuses a notebook.
-	if res := call("edit_file", map[string]any{"path": "nb.ipynb", "old_string": "top", "new_string": "T"}); !res.IsError || res.Output != errEditNotebook {
-		t.Fatalf("edit_file: %+v", res)
+	// Edit refuses a notebook.
+	if res := call("Edit", map[string]any{"path": "nb.ipynb", "old_string": "top", "new_string": "T"}); !res.IsError || res.Output != errEditNotebook {
+		t.Fatalf("Edit: %+v", res)
 	}
 	// Changed on disk since the read.
 	touchLater(t, p)
@@ -98,7 +98,7 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 		t.Fatalf("stale: %q", out)
 	}
 	// Markdown from code drops outputs and execution_count.
-	call("read_file", map[string]any{"path": "nb.ipynb"})
+	call("Read", map[string]any{"path": "nb.ipynb"})
 	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "cell_type": "markdown", "new_source": "md"}); isErr {
 		t.Fatal(out)
 	}
@@ -114,12 +114,12 @@ func TestNotebookEditOldFormat(t *testing.T) {
 	call := sessionCaller(t, reg, "ses_nb_old")
 	nb := `{"cells": [{"cell_type": "code", "metadata": {}, "source": ["a = 1\n"], "outputs": [], "execution_count": 3}], "metadata": {}, "nbformat": 4, "nbformat_minor": 2}`
 	p := putFile(t, ws.Root(), "old.ipynb", []byte(nb))
-	call("read_file", map[string]any{"path": filepath.Base(p)})
-	res := call("notebook_edit", map[string]any{"path": "old.ipynb", "edit_mode": "insert", "cell_id": "cell-0", "cell_type": "code", "new_source": "b = 2"})
+	call("Read", map[string]any{"path": filepath.Base(p)})
+	res := call("NotebookEdit", map[string]any{"path": "old.ipynb", "edit_mode": "insert", "cell_id": "cell-0", "cell_type": "code", "new_source": "b = 2"})
 	if res.IsError || res.Output != "Inserted a new cell with b = 2" {
 		t.Fatalf("insert: %+v", res)
 	}
-	res = call("notebook_edit", map[string]any{"path": "old.ipynb", "cell_id": "cell-1", "new_source": "c = 3"})
+	res = call("NotebookEdit", map[string]any{"path": "old.ipynb", "cell_id": "cell-1", "new_source": "c = 3"})
 	if res.IsError || res.Output != "Updated cell cell-1 with c = 3" {
 		t.Fatalf("replace by index: %+v", res)
 	}

@@ -6,5 +6,5 @@ package server
 //     (bashEditDiffEnabled);
 //   - session_background: session config key "background" (the
 //     worktree.bgIsolation guard);
-//   - goal_tools: set_goal, get_goal and pause_goal (modelProposedGoals).
+//   - goal_tools: SetGoal, GetGoal and PauseGoal (modelProposedGoals).
 func init() { RegisterFeatures("bash_edit_diff", "session_background", "goal_tools") }

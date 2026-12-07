@@ -42,6 +42,15 @@ range (one tool-less call; usage is recorded as `usage.recorded` with
 `session.compacted`, in one transaction. Nothing is deleted: the model
 context is built from the latest compaction on, and rewind still works.
 
+When the range opens the conversation (scope `all` or `up_to`, the usual
+`/compact` and auto compaction), the call forks the conversation as Claude
+Code's `/compact` does: the next request's system prompt, tools and
+messages, then a user message that opens with `CRITICAL: Respond with TEXT
+ONLY. Do NOT call any tools.`; it places one prompt cache breakpoint, on
+the message before that prompt, so it reads the conversation's cache
+([cc-parity/prompt-caching.md](../cc-parity/prompt-caching.md)). A `from`
+range sends the transcript to summarise, with no cache breakpoint.
+
 Range:
 
 | Params | Scope | Replaced items |
@@ -302,7 +311,7 @@ Result:
  "position": "before", "mode": "both", "boundary_seq": 41,
  "items_hidden": 12, "prompt": "fix the parser",
  "files": [{"path": "a.go", "action": "restored|deleted|unchanged|conflict|skipped|failed", "reason": "…"}],
- "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "execute_shell", "summary": "go test ./...", "reason": "…"}],
+ "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "Bash", "summary": "go test ./...", "reason": "…"}],
  "forced": false, "dry_run": false}
 ```
 
@@ -387,6 +396,11 @@ call would send, without tools being run) with the session model. It is
 answer streams as ephemeral `side_query.delta {session_id, query_id, client_id, delta}`
 (other clients can ignore deltas of other `client_id`s). It works while
 a turn runs (unfinished tool calls are left out of the context). The
+request is the next request's system prompt, tools and messages, then a
+user message of two blocks: a `<system-reminder>` saying this is a side
+question to answer without tools, and the question. As in Claude Code, it
+places one prompt cache breakpoint, on the message before the question
+([cc-parity/prompt-caching.md](../cc-parity/prompt-caching.md)). The
 method runs concurrently on its connection (see turns.md §4).
 
 `purpose` (feature `side_query_purpose`) runs one of the client helpers of

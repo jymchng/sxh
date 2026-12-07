@@ -359,7 +359,7 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 	return agents.BuildOverview(facts), nil
 }
 
-// Peer is one session the send_message tool of a session can address.
+// Peer is one session the SendMessage tool of a session can address.
 type Peer struct {
 	SessionID string `json:"session_id"`
 	Name      string `json:"name"`
@@ -395,7 +395,7 @@ type Peers struct {
 	// session is addressable (owner decision D13).
 	Peers []Peer `json:"peers"`
 	// Sessions (scope "all" only) is kept for older clients and is now
-	// always empty: no live session is outside what send_message reaches.
+	// always empty: no live session is outside what SendMessage reaches.
 	Sessions []Peer `json:"sessions,omitempty"`
 }
 
@@ -405,7 +405,7 @@ const (
 	PeersScopeAll         = "all"
 )
 
-// Peers returns the sessions a session's send_message tool can address
+// Peers returns the sessions a session's SendMessage tool can address
 // (backs /peers and @ completion).
 func (m *AgentsModule) Peers(ctx context.Context, sessionID string) (*Peers, error) {
 	return m.PeersScoped(ctx, sessionID, PeersScopeAddressable)

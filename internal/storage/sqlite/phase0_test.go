@@ -76,7 +76,7 @@ func TestApprovalContextRoundTrip(t *testing.T) {
 	if err := (SessionRepo{}).InsertTx(ctx, db.SQL(), sess); err != nil {
 		t.Fatal(err)
 	}
-	p := permission.NewRequest(sess.ID, "trn_1", "execute_shell", "execute", "", "agent", time.Minute)
+	p := permission.NewRequest(sess.ID, "trn_1", "Bash", "execute", "", "agent", time.Minute)
 	p.Input = json.RawMessage(`{"command":"rm -rf build"}`)
 	p.CallID = "call_7"
 	p.Summary = "rm -rf build"
@@ -91,7 +91,7 @@ func TestApprovalContextRoundTrip(t *testing.T) {
 		t.Fatalf("context lost: %+v", got)
 	}
 	// Missing input is stored as {} (never NULL / invalid JSON).
-	q := permission.NewRequest(sess.ID, "trn_1", "read_file", "execute", "a", "agent", time.Minute)
+	q := permission.NewRequest(sess.ID, "trn_1", "Read", "execute", "a", "agent", time.Minute)
 	if err := (ApprovalRepo{}).InsertTx(ctx, db.SQL(), q); err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -209,11 +210,18 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		c.Precomputed = true
 		provName, model = pre.provider, pre.model
 	} else {
-		var err error
-		summary, usage, err = Summarize(ctx, SummaryRequest{
+		sreq := SummaryRequest{
 			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(items),
 			Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens,
-		})
+		}
+		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
+			// The range opens the conversation: fork it, as Claude Code's
+			// /compact does, so the call reads the conversation's cache.
+			r := BuildForkSummaryRequest(sreq, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
+			sreq.Request = &r
+		}
+		var err error
+		summary, usage, err = Summarize(ctx, sreq)
 		if err != nil {
 			return nil, err
 		}
@@ -251,7 +259,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		evs = append(evs, application.NewEvent(event.UsageRecorded, map[string]any{
 			"turn_id": turnID, "item_id": item.ID, "iteration": iteration, "provider": provName, "model": model,
 			"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
-			"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens,
+			"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens, "cache_write_1h_tokens": usage.CacheWrite1hTokens,
 			"duration_ms": elapsed.Milliseconds(), "stop_reason": "", "purpose": "compaction",
 		}))
 	}
@@ -260,8 +268,8 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}, evs...); err != nil {
 		return nil, err
 	}
-	// The model no longer sees the files it read: edit_file and
-	// write_file need a new read first, as in Claude Code.
+	// The model no longer sees the files it read: Edit and
+	// Write need a new read first, as in Claude Code.
 	builtin.ForgetFileReads(sessionID)
 	// The provider-reported size no longer describes the context.
 	m.mu.Lock()
@@ -524,4 +532,9 @@ func num(v any) int64 {
 		return n
 	}
 	return 0
+}
+
+// startsWith reports whether msgs opens with prefix (a non-empty one).
+func startsWith(msgs, prefix []providers.Message) bool {
+	return len(prefix) > 0 && len(prefix) <= len(msgs) && reflect.DeepEqual(msgs[:len(prefix)], prefix)
 }

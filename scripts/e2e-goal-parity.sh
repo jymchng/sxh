@@ -161,7 +161,7 @@ if [ "${DEFER:-1}" = 1 ]; then
 	tmux -S "$DSOCK" new-session -d -x 120 -y 50 \
 		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws2 --dangerously-skip-permissions"
 	wait_for "$DSOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
-	typeline "$DSOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
+	typeline "$DSOCK" "Run this exact command in the background (Bash with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
 	wait_for "$DSOCK" 'esc to interrupt' 20 || true
 	for ((i = 0; i < 120; i++)); do
 		screen "$DSOCK" | tail -n 4 | grep -q 'esc to interrupt' || break

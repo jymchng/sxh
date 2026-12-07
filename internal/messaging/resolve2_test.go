@@ -119,7 +119,7 @@ func TestNoticeTexts(t *testing.T) {
 }
 
 // "name [ref]" picks one of the sessions sharing a name (Claude Code's
-// list_agents form); ambiguity lists the refs.
+// ListAgents form); ambiguity lists the refs.
 func TestResolveNameWithRef(t *testing.T) {
 	cands := []Candidate{
 		{SessionID: "ses_aaaaaa111111", Handle: "worker", Relation: RelationOther},

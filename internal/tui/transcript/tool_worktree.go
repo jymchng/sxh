@@ -2,10 +2,11 @@ package transcript
 
 import "encoding/json"
 
-// create_worktree {name, branch} and remove_worktree {name}:
+// create_worktree {name, branch} and remove_worktree {name} (removed in
+// sxh 0.1.34, kept so that older sessions render):
 // "● Worktree(<name>)", default output body.
 //
-// enter_worktree {name | path} and exit_worktree {action,
+// EnterWorktree {name | path} and ExitWorktree {action,
 // discard_changes} move the session (Claude Code's EnterWorktree and
 // ExitWorktree, whose rows are titled "Creating worktree" / "Entering
 // worktree" and "Exiting worktree" / "Cleaning up worktree"):
@@ -18,7 +19,7 @@ func init() {
 	}
 	RegisterTool("create_worktree", r)
 	RegisterTool("remove_worktree", r)
-	RegisterTool("enter_worktree", ToolRenderer{
+	RegisterTool("EnterWorktree", ToolRenderer{
 		Title: "EnterWorktree",
 		Arg: func(a json.RawMessage) string {
 			if p := argString(a, "path"); p != "" {
@@ -27,7 +28,7 @@ func init() {
 			return argString(a, "name")
 		},
 	})
-	RegisterTool("exit_worktree", ToolRenderer{
+	RegisterTool("ExitWorktree", ToolRenderer{
 		Title: "ExitWorktree",
 		Arg: func(a json.RawMessage) string {
 			act := argString(a, "action")

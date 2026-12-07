@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// Interactions: questions (ask_user_question) and plan approvals
-// (exit_plan_mode) waiting for a human (docs/protocol/interactions.md).
+// Interactions: questions (AskUserQuestion) and plan approvals
+// (ExitPlanMode) waiting for a human (docs/protocol/interactions.md).
 // Events: interaction.requested / answered / cancelled, plan.updated.
 // Conversation items of type "question" and "plan" carry the same fields,
 // so a snapshot seeds pending interactions through a load hook.
@@ -53,7 +53,7 @@ type Interaction struct {
 // Pending reports an unanswered interaction.
 func (in *Interaction) Pending() bool { return in != nil && in.State == InteractionPending }
 
-// Question is one question of an ask_user_question request.
+// Question is one question of an AskUserQuestion request.
 type Question struct {
 	Question    string           `json:"question"`
 	Header      string           `json:"header"`

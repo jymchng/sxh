@@ -23,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // The auto mode module wires the "auto" permission mode
@@ -488,9 +489,18 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
 	call := func(ms agent.ModelSettings) (string, error) {
 		start := time.Now()
+		// Claude Code's classifier blocks and breakpoints, with the main
+		// conversation's cache lifetime (its "auto_mode" requests count
+		// with the main conversation).
+		var sysBlocks []providers.SystemBlock
+		userBlocks := []providers.ContentBlock{providers.TextBlock{Text: user}}
+		if providers.SendsCacheBreakpoints(ms.Provider) {
+			sysBlocks, userBlocks = automode.CacheBlocks(system, user)
+		}
 		text, usage, err := completeTextUsage(ctx, ms.Provider, providers.Request{
-			Model: ms.Model, System: system, MaxTokens: maxTokens,
-			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
+			Model: ms.Model, System: system, SystemBlocks: sysBlocks, MaxTokens: maxTokens,
+			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: userBlocks}},
+			Cache:    m.s.promptCacheFor(ctx, sess, ms.Model, true),
 		})
 		if usage != nil && !usage.IsZero() {
 			// Recorded with a context of its own: the tokens were spent
@@ -498,7 +508,7 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 			_ = m.s.Events().Durable(context.WithoutCancel(ctx), sess.ID, event.UsageRecorded, map[string]any{
 				"turn_id": turnID, "iteration": 0, "provider": ms.ProviderName, "model": ms.Model,
 				"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
-				"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens,
+				"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens, "cache_write_1h_tokens": usage.CacheWrite1hTokens,
 				"duration_ms": time.Since(start).Milliseconds(), "stop_reason": "", "purpose": UsagePurposeAutoMode,
 			})
 		}
@@ -687,11 +697,11 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 			if c.Name == "" || (callID != "" && c.CallID == callID) {
 				continue
 			}
-			e := automode.Entry{Tool: c.Name, Input: string(c.Arguments)}
+			e := automode.Entry{Tool: toolnames.Current(c.Name), Input: string(toolnames.CurrentInput(c.Name, c.Arguments))}
 			var args struct {
 				Command string `json:"command"`
 			}
-			if c.Name == "execute_shell" && json.Unmarshal(c.Arguments, &args) == nil && args.Command != "" {
+			if c.Name == "Bash" && json.Unmarshal(c.Arguments, &args) == nil && args.Command != "" {
 				e.Input = args.Command
 			}
 			out = append(out, e)

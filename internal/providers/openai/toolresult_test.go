@@ -16,10 +16,10 @@ func TestEmptyToolResultIsNeverSentEmpty(t *testing.T) {
 	req := providers.Request{Messages: []providers.Message{
 		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "go"}}},
 		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{
-			providers.ToolUseBlock{CallID: "c1", Name: "execute_shell", Input: json.RawMessage(`{"command":"pkill -f x"}`)},
+			providers.ToolUseBlock{CallID: "c1", Name: "Bash", Input: json.RawMessage(`{"command":"pkill -f x"}`)},
 			providers.ToolUseBlock{CallID: "c2", Name: "mcp__srv__do", Input: json.RawMessage(`{}`)},
-			providers.ToolUseBlock{CallID: "c3", Name: "execute_shell", Input: json.RawMessage(`{"command":"true"}`)},
-			providers.ToolUseBlock{CallID: "c4", Name: "execute_shell", Input: json.RawMessage(`{"command":"exit 3"}`)},
+			providers.ToolUseBlock{CallID: "c3", Name: "Bash", Input: json.RawMessage(`{"command":"true"}`)},
+			providers.ToolUseBlock{CallID: "c4", Name: "Bash", Input: json.RawMessage(`{"command":"exit 3"}`)},
 		}},
 		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{
 			providers.ToolResultBlock{CallID: "c1", IsError: true},
@@ -32,7 +32,7 @@ func TestEmptyToolResultIsNeverSentEmpty(t *testing.T) {
 	raw, _ := json.Marshal(got["messages"].([]any)[2:])
 	want := `[{"content":"Command failed with no output","role":"tool","tool_call_id":"c1"},` +
 		`{"content":"Command failed with no output","role":"tool","tool_call_id":"c2"},` +
-		`{"content":"(execute_shell completed with no output)","role":"tool","tool_call_id":"c3"},` +
+		`{"content":"(Bash completed with no output)","role":"tool","tool_call_id":"c3"},` +
 		`{"content":"Exit code 3","role":"tool","tool_call_id":"c4"}]`
 	if string(raw) != want {
 		t.Fatalf("messages:\n%s\nwant\n%s", raw, want)

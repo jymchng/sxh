@@ -172,7 +172,7 @@ func TestTUI5HubPeekDecide(t *testing.T) {
 	f.advance(0)
 	f.selectRow("ses-2")
 	f.key("space")
-	f.has("approve execute_shell:", "go test ./parser/...", "a approve")
+	f.has("approve Bash:", "go test ./parser/...", "a approve")
 	if d := f.link.CallsTo("session.detach"); len(d) != 1 || d[0].Args[0] != "ses-2" {
 		t.Fatalf("peek observer not detached: %+v", d)
 	}
@@ -307,7 +307,7 @@ func TestTUI5HubClosedGates(t *testing.T) {
 		{ID: "ses-1", Name: "calc-mod", Status: "ACTIVE", UpdatedAt: fixedNow},
 		{ID: "ses-7", Name: "other work", Status: "ACTIVE", UpdatedAt: fixedNow.Add(-time.Hour)},
 	}
-	f.route(router{"permission.list": okv(map[string]any{"approvals": []any{map[string]any{"id": "ap-1", "session_id": "ses-7", "tool": "execute_shell", "state": "PENDING"}}})})
+	f.route(router{"permission.list": okv(map[string]any{"approvals": []any{map[string]any{"id": "ap-1", "session_id": "ses-7", "tool": "Bash", "state": "PENDING"}}})})
 	f.m.openHub(false)
 	f.advance(0)
 	if len(f.link.CallsTo("session.list")) == 0 || len(f.link.CallsTo("session.overview")) != 0 {
@@ -385,7 +385,7 @@ func TestTUI5HubPeekChildApproval(t *testing.T) {
 			if p["session_id"] != "ses-3c" || p["state"] != "PENDING" {
 				t.Errorf("permission.list %+v", p)
 			}
-			return map[string]any{"approvals": []any{map[string]any{"id": "ap-c3", "turn_id": "kt", "tool": "execute_shell", "state": "PENDING", "input": in}}}, nil
+			return map[string]any{"approvals": []any{map[string]any{"id": "ap-c3", "turn_id": "kt", "tool": "Bash", "state": "PENDING", "input": in}}}, nil
 		},
 		"permission.approve": okv(map[string]any{"id": "ap-c3", "state": "APPROVED"}),
 	})
@@ -394,7 +394,7 @@ func TestTUI5HubPeekChildApproval(t *testing.T) {
 	f.has("from a subagent")
 	f.selectRow("ses-3")
 	f.key("space")
-	f.has("approve execute_shell:", "rm -rf build/", "from Clean the build tree", "a approve")
+	f.has("approve Bash:", "rm -rf build/", "from Clean the build tree", "a approve")
 	f.key("a")
 	if p := f.lastCall("permission.approve"); p["approval_id"] != "ap-c3" {
 		t.Fatalf("approve %+v", p)

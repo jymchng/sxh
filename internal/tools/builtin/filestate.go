@@ -10,9 +10,9 @@ import (
 )
 
 // The read state of the file tools, per session, as Claude Code 2.1.336
-// keeps it (its readFileState): edit_file and write_file change an
-// existing file only when the session has read it with read_file (or
-// written it with edit_file or write_file) and the file has not changed
+// keeps it (its readFileState): Edit and Write change an
+// existing file only when the session has read it with Read (or
+// written it with Edit or Write) and the file has not changed
 // on disk since. See docs/cc-parity/edit-grep.md.
 //
 // Claude Code keeps an LRU cache of at most 5000 files per conversation
@@ -46,7 +46,7 @@ type fileRead struct {
 	// offset and limit are the lines read (0: not given).
 	offset, limit int
 	// partial: the read did not show the whole of what it asked for
-	// (read_file cut it at max_bytes). Claude Code's isPartialView.
+	// (Read cut it at max_bytes). Claude Code's isPartialView.
 	partial bool
 }
 
@@ -164,8 +164,8 @@ func lastRead(sessionID, path string) (fileRead, bool) {
 }
 
 // ForgetFileReads forgets the files a session has read: after a
-// compaction the model must read a file again before edit_file or
-// write_file changes it (Claude Code empties its read state when it
+// compaction the model must read a file again before Edit or
+// Write changes it (Claude Code empties its read state when it
 // compacts the conversation).
 func ForgetFileReads(sessionID string) {
 	fileStates.mu.Lock()
@@ -178,11 +178,11 @@ func ForgetFileReads(sessionID string) {
 }
 
 // Claude Code's texts for a write the read state refuses (2.1.336,
-// word for word; "Read" is its read tool, read_file here).
+// word for word; "Read" is its read tool, Read here).
 const (
 	errNotRead           = "File has not been read yet. Read it first before writing to it."
 	errModifiedSinceRead = "File has been modified since read, either by the user or by a linter. Read it again before attempting to write it."
-	// noteStaleRecovered ends an edit_file result when the file had
+	// noteStaleRecovered ends an Edit result when the file had
 	// changed since it was read but the edit applied cleanly.
 	noteStaleRecovered = " (note: the file had been modified on disk since you last read it \u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"
 )

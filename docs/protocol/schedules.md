@@ -8,10 +8,10 @@ Feature strings (`runtime.capabilities.features`):
 
 | Feature | Meaning |
 |---|---|
-| `goal_tools` | the `set_goal`, `get_goal` and `pause_goal` tools (setting `modelProposedGoals`) |
+| `goal_tools` | the `SetGoal`, `GetGoal` and `PauseGoal` tools (setting `modelProposedGoals`) |
 | `schedules` | `schedule.*` methods and events (recurring and one-shot turns) |
-| `schedule_wakeup` | the `schedule_wakeup` agent tool (self-paced loop) |
-| `cron_tools` | the `cron_create`, `cron_list` and `cron_delete` agent tools |
+| `ScheduleWakeup` | the `ScheduleWakeup` agent tool (self-paced loop) |
+| `cron_tools` | the `CronCreate`, `CronList` and `CronDelete` agent tools |
 | `wakeup_interrupt` | a due wake-up waits for the idle session; `turn.cancel` and `schedule.wakeups.cancel` cancel the session's pending wake-ups (`end_reason: "cancelled"`, ephemeral `schedule.wakeups_cancelled`) |
 | `goals` | `session.goal.*` methods and `goal.*` events |
 | `goal_pause` | a goal blocked on the user pauses (`paused*` fields, `goal.paused`, `goal.resumed`) |
@@ -87,11 +87,11 @@ A scheduler goroutine checks due schedules every second
 its row, so each due time fires at most once, then its prompt is
 submitted to the session queue: the turn starts at once when the
 session is idle and is queued behind a running turn. Turns carry
-`source: "schedule"` and `metadata: {trigger: "schedule" | "schedule_wakeup",
+`source: "schedule"` and `metadata: {trigger: "schedule" | "ScheduleWakeup",
 schedule_id}`; an agent wake-up's input is prefixed
 `[scheduled wake-up you set earlier] `.
 
-- A **wake-up** (a one-shot the agent set with `schedule_wakeup`) that
+- A **wake-up** (a one-shot the agent set with `ScheduleWakeup`) that
   comes due while the session has a turn running or queued is **held**:
   it stays pending (live, `next_run_at` in the past) and fires at the
   first tick after the session is idle. Claude Code fires no scheduled
@@ -131,7 +131,7 @@ the user stopped it:
   subscribers get one ephemeral **`schedule.wakeups_cancelled`**
   `{session_id, cancelled, schedule_ids?, turn_ids?, reason: "interrupt"}`
   (the client's notice `Pending wakeup cancelled`).
-- Kept: recurring schedules (`/loop <interval>`, `cron_create`),
+- Kept: recurring schedules (`/loop <interval>`, `CronCreate`),
   one-shots created with `schedule.create`, and goal check-ins. Turns
   the daemon cancels for its own reasons (`turn.send_now`, a parent
   that stops waiting for a child) cancel no wake-up.
@@ -147,7 +147,7 @@ the user stopped it:
 | `schedule.ended` | `{schedule_id, session_id, reason, run_count, detail?}` |
 | `schedule.wakeups_cancelled` (ephemeral) | `{session_id, cancelled, schedule_ids?, turn_ids?, reason: "interrupt"}` |
 
-### Agent tool `schedule_wakeup`
+### Agent tool `ScheduleWakeup`
 
 `{delay_seconds: int (1 … 86400), prompt: string}` (effects: agent)
 creates a one-shot schedule (`created_by: "agent"`) for the calling
@@ -160,7 +160,7 @@ child's completion notification starts the next turn by itself, so a
 wake-up to check on them only adds turns. A pending wake-up is cancelled
 by the user's interrupt and held while a turn runs (above).
 
-### Agent tools `cron_create`, `cron_list`, `cron_delete` (BG-22)
+### Agent tools `CronCreate`, `CronList`, `CronDelete` (BG-22)
 
 Claude Code's CronCreate, CronList and CronDelete over the same
 schedules, for the calling session only (a subagent's calls act on the
@@ -168,7 +168,7 @@ subagent's own session). These are the only recurring-schedule agent
 tools; the description tells the model never to use them to wait for
 subagents it started. Feature string: `cron_tools`.
 
-- `cron_create {cron: string, prompt: string, recurring?: bool = true}`
+- `CronCreate {cron: string, prompt: string, recurring?: bool = true}`
   (effects: agent). `cron` is a 5-field expression in the daemon's local
   time zone. A recurring job fires on every match until deleted or
   expired (`schedules.default_expiry`, 30 days); `recurring: false`
@@ -181,12 +181,12 @@ subagents it started. Feature string: `cron_tools`.
   words: `Invalid cron expression '<c>'. Expected 5 fields: M H DoM Mon
   DoW.`, `Cron expression '<c>' does not match any calendar date in the
   next year.`, `Too many scheduled jobs (max N). Cancel one first.`
-- `cron_list {}` (effects: read) lists the session's live schedules
+- `CronList {}` (effects: read) lists the session's live schedules
   (cron jobs, `/loop` intervals and wake-ups): `<id> — <when>
   (recurring|one-shot), next run <time>: <prompt>` per line, or `No
   scheduled jobs.`; data `{jobs: [{id, human_schedule, recurring, prompt,
   enabled, next_run_at?}]}`.
-- `cron_delete {id}` (effects: agent) deletes one of the session's
+- `CronDelete {id}` (effects: agent) deletes one of the session's
   schedules: `Cancelled job <id>.`, or `No scheduled job with id '<id>'`.
 
 `<when>` is Claude Code's wording (`Every minute`, `Every 5 minutes`,
@@ -283,10 +283,9 @@ fallback; anything else is an evaluator error, never "met").
 ### Goals the model proposes (setting `modelProposedGoals`)
 
 The main thread of an interactive session (`session.create {interactive:
-true}`) gets three tools, Claude Code 2.1.337's (their Claude Code names
-are call aliases):
+true}`) gets three tools, Claude Code 2.1.337's, under its names:
 
-- `set_goal {condition, ask_user?}` (SetGoal, alias ProposeGoal) sets the
+- `SetGoal {condition, ask_user?}` (legacy alias ProposeGoal) sets the
   goal (`set_by` `model:<turn id>`, no start turn: the turn already running
   works toward it). The condition is at most 500 characters once invisible
   characters are removed; a condition that asks to clear the goal is
@@ -296,9 +295,9 @@ are call aliases):
   this goal" and "No"), and the goal is set only when they approve. A
   declined proposal leaves any current goal in force. Unlike Claude Code,
   whose dialog does not block the turn, the call waits for the answer.
-- `get_goal` (GetGoal) reports the goal, whether it is paused, and the
+- `GetGoal` reports the goal, whether it is paused, and the
   evaluator's last reason.
-- `pause_goal {reason}` (PauseGoal) pauses the goal until the user's next
+- `PauseGoal {reason}` pauses the goal until the user's next
   message (`goal.paused {cause: "model"}`): the evaluator still runs when a
   turn ends and still ends a goal it finds met, but sends no continuation.
   A goal set during the running turn and not yet checked cannot be paused.
@@ -316,7 +315,7 @@ still has **background work** running is not evaluated: the work
 reports back, and the agent cannot be judged before it does. Background
 work is the session's running background subagents (a subagent waiting
 on its own background work still runs), its running processes
-(`execute_shell` with `run_in_background`, calls moved to the
+(`Bash` with `run_in_background`, calls moved to the
 background, processes a client started) and the processes of its
 command monitors; WebSocket monitors do not count.
 

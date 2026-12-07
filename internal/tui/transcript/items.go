@@ -21,6 +21,7 @@ func init() {
 	RegisterItemRenderer(state.ItemToolResult, renderOrphanResult)
 	RegisterItemRenderer(state.ItemReasoning, renderReasoning)
 	RegisterItemRenderer(state.ItemSystem, renderSystem)
+	RegisterItemRenderer(state.ItemAPISystem, func(*state.Item, RenderCtx) []string { return nil })
 }
 
 // interruptedText is the row under a tool or turn the user interrupted.

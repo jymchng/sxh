@@ -56,8 +56,9 @@ func TestAnthropicStreaming(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Errorf("body: %v", err)
 		}
-		if req.System != "be helpful" {
-			t.Errorf("system = %q", req.System)
+		// A request without Cache.On places no breakpoint.
+		if len(req.System) != 1 || req.System[0].Text != "be helpful" || req.System[0].CacheControl != nil {
+			t.Errorf("system = %+v", req.System)
 		}
 		if len(req.Tools) != 1 || req.Tools[0].Name != "git_status" {
 			t.Errorf("tools = %+v", req.Tools)

@@ -98,18 +98,18 @@ func TestChannelText(t *testing.T) {
 
 // TOOL-70: select and keyword queries take Claude Code's tool names.
 func TestSearchToolsClaudeCodeNames(t *testing.T) {
-	defs := defsFor("todo_write", "cron_list", "web_fetch", "notebook_edit", "process_stop")
-	m, missing := searchTools(defs, "select:TodoWrite,CronList,WebFetch,todo_write,Nope", 10)
-	if got := names(m); !reflect.DeepEqual(got, []string{"todo_write", "cron_list", "web_fetch"}) || !reflect.DeepEqual(missing, []string{"Nope"}) {
+	defs := defsFor("TodoWrite", "CronList", "WebFetch", "NotebookEdit", "TaskStop")
+	m, missing := searchTools(defs, "select:TodoWrite,CronList,WebFetch,TodoWrite,Nope", 10)
+	if got := names(m); !reflect.DeepEqual(got, []string{"TodoWrite", "CronList", "WebFetch"}) || !reflect.DeepEqual(missing, []string{"Nope"}) {
 		t.Fatalf("select by Claude Code names = %v missing %v", got, missing)
 	}
-	if m, _ = searchTools(defs, "select:TaskStop,NotebookEdit", 10); !reflect.DeepEqual(names(m), []string{"process_stop", "notebook_edit"}) {
+	if m, _ = searchTools(defs, "select:TaskStop,NotebookEdit", 10); !reflect.DeepEqual(names(m), []string{"TaskStop", "NotebookEdit"}) {
 		t.Fatalf("select TaskStop,NotebookEdit = %v", names(m))
 	}
-	if m, _ = searchTools(defs, "+taskstop", 5); !reflect.DeepEqual(names(m), []string{"process_stop"}) {
+	if m, _ = searchTools(defs, "+taskstop", 5); !reflect.DeepEqual(names(m), []string{"TaskStop"}) {
 		t.Fatalf("+taskstop = %v", names(m))
 	}
-	if m, _ = searchTools(defs, "webfetch", 5); len(m) == 0 || m[0].Name != "web_fetch" {
+	if m, _ = searchTools(defs, "webfetch", 5); len(m) == 0 || m[0].Name != "WebFetch" {
 		t.Fatalf("webfetch = %v", names(m))
 	}
 }

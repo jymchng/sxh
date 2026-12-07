@@ -18,7 +18,7 @@ import (
 // `Cancelled <id>` or the job list.
 
 func init() {
-	transcript.RegisterTool("cron_create", transcript.ToolRenderer{
+	transcript.RegisterTool("CronCreate", transcript.ToolRenderer{
 		Title: "CronCreate",
 		Arg: func(a json.RawMessage) string {
 			c, p := argStr(a, "cron"), argStr(a, "prompt")
@@ -29,7 +29,7 @@ func init() {
 		},
 		Body: cronCreateRows,
 	})
-	transcript.RegisterTool("cron_delete", transcript.ToolRenderer{
+	transcript.RegisterTool("CronDelete", transcript.ToolRenderer{
 		Title: "CronDelete",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "id") },
 		Body: func(call, result *state.Item, c transcript.RenderCtx) []string {
@@ -40,7 +40,7 @@ func init() {
 			return []string{term.TruncateWith(connector(c)+"Cancelled "+c.O.Theme.Render(theme.TextStrong, clean(id)), c.W, c.O.Glyphs.Ellipsis)}
 		},
 	})
-	transcript.RegisterTool("cron_list", transcript.ToolRenderer{Title: "CronList", Body: cronListRows})
+	transcript.RegisterTool("CronList", transcript.ToolRenderer{Title: "CronList", Body: cronListRows})
 }
 
 // cutRunes cuts s to n runes with an ellipsis.

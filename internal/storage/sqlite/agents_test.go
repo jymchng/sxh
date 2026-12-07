@@ -166,7 +166,7 @@ func TestAgentRepoAggregates(t *testing.T) {
 
 	appr := func(id, sess, state string) {
 		exec(`INSERT INTO approvals (id, session_id, turn_id, tool, operation, state, created_at, updated_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?)`,
-			id, sess, "trn_2", "execute_shell", "execute", state, 1, 1, 2)
+			id, sess, "trn_2", "Bash", "execute", state, 1, 1, 2)
 	}
 	appr("apr_1", a.ID, "PENDING")
 	appr("apr_2", a.ID, "APPROVED")

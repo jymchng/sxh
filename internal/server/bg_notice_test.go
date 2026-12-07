@@ -59,8 +59,8 @@ func TestBGExitNoticeTakenAtTheNextToolRound(t *testing.T) {
 	e := startE1(t, nil)
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "write_file", Args: bgWriteArgs("a.txt")}}},
-		fake.ScriptStep{ToolCalls: []fake.ToolCall{{ID: "c2", Name: "write_file", Args: bgWriteArgs("b.txt")}}},
+		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Write", Args: bgWriteArgs("a.txt")}}},
+		fake.ScriptStep{ToolCalls: []fake.ToolCall{{ID: "c2", Name: "Write", Args: bgWriteArgs("b.txt")}}},
 		fake.TextStep{Chunks: []string{"all done"}},
 	)
 	tr, err := e.c.TurnSubmitWith(context.Background(), e.sid, "work", client.SubmitOptions{})

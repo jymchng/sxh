@@ -70,7 +70,7 @@ func TestPaneContextKeepsThreeLines(t *testing.T) {
 // The edit prompt of the side-by-side study: removed first, snippet
 // numbers without hunks.
 func TestPermissionEditPromptOrder(t *testing.T) {
-	s := session(t, "edit_file", map[string]any{"path": "calc.py",
+	s := session(t, "Edit", map[string]any{"path": "calc.py",
 		"old_string": "    return sum(values) // len(values)",
 		"new_string": "    if not values:\n        return 0\n    return sum(values) / len(values)"}, nil)
 	e := env(s)
@@ -89,18 +89,18 @@ func TestPermissionEditPromptOrder(t *testing.T) {
 // numbers and three lines of context on each side (tui/13).
 func TestPermissionEditPromptUsesPreviewHunks(t *testing.T) {
 	args := map[string]any{"path": "calc.py", "old_string": "\n\ndef div(a, b):", "new_string": "\n\ndef mod(a, b):\n    return a % b\n\n\ndef div(a, b):"}
-	raw, _ := json.Marshal(map[string]any{"call_id": "c1", "name": "edit_file", "arguments": args})
+	raw, _ := json.Marshal(map[string]any{"call_id": "c1", "name": "Edit", "arguments": args})
 	s := state.New()
 	s.Load(state.Snapshot{
 		Session: state.SessionInfo{ID: "ses-1"},
 		Items:   []state.Item{{ID: "it-1", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemToolCall, Content: raw, Seq: 1}},
 		Turns:   []state.Turn{{ID: "turn-1", Status: state.TurnWaitingForApproval}},
-		Approvals: []state.Approval{{ID: "ap-1", TurnID: "turn-1", Tool: "edit_file", CallID: "c1", State: state.ApprovalPending,
+		Approvals: []state.Approval{{ID: "ap-1", TurnID: "turn-1", Tool: "Edit", CallID: "c1", State: state.ApprovalPending,
 			ExpiresAt: now.Add(10 * time.Minute)}},
 	})
 	old := []string{"def mul(a, b):", "    # product", "    return a * b", "", "", "def div(a, b):", "    if b == 0:", "        raise ZeroDivisionError(\"division by zero\")", "    return a / b"}
 	nw := append(append(append([]string{}, old[:5]...), "def mod(a, b):", "    return a % b", "", ""), old[5:]...)
-	payload, _ := json.Marshal(map[string]any{"turn_id": "turn-1", "call_id": "c1", "tool": "edit_file", "preview": map[string]any{
+	payload, _ := json.Marshal(map[string]any{"turn_id": "turn-1", "call_id": "c1", "tool": "Edit", "preview": map[string]any{
 		"edit": map[string]any{"path": "calc.py", "replacements": 1, "hunks": []map[string]any{
 			{"old_start": 11, "new_start": 11, "old_lines": old, "new_lines": nw}}}}})
 	s.Apply(state.Event{Envelope: events.Envelope{Type: "tool.preview", Payload: payload}})

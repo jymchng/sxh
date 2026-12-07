@@ -2,16 +2,13 @@ package history
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
-	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
-	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // Idle compaction (idleCompaction, Claude Code 2.1.337's idle compact
@@ -126,7 +123,7 @@ func (m *Module) idleEligible(ctx context.Context, sessionID string) (time.Durat
 	if !pol.Idle {
 		return 0, false
 	}
-	ttl, ok := m.mainCacheTTL(ctx, sess, ms.Provider)
+	ttl, ok := m.mainCacheTTL(ms.Provider, ms.Cache)
 	if !ok || ttl < oneHour {
 		return 0, false
 	}
@@ -185,60 +182,22 @@ func (m *Module) compactIdle(ctx context.Context, sessionID string) (*turn.Turn,
 type cacheBreakpointer interface{ CacheBreakpoints() bool }
 
 // mainCacheTTL is the prompt cache lifetime of a session's main
-// conversation requests, read as Claude Code 2.1.337 reads it: none
-// under DISABLE_PROMPT_CACHING or on a provider without cache
-// breakpoints; five minutes under FORCE_PROMPT_CACHING_5M; else
-// CLAUDE_CODE_PROMPT_CACHE_TTL, the promptCacheTtl setting, one hour
-// under ENABLE_PROMPT_CACHING_1H, five minutes.
-func (m *Module) mainCacheTTL(ctx context.Context, sess *session.Session, prov providers.Provider) (time.Duration, bool) {
+// conversation requests: none on a provider without cache breakpoints
+// or when caching is off; else the lifetime of the requests' prompt
+// cache use (cache, resolved as Claude Code 2.1.337 resolves it:
+// application.PromptCache, providers.CacheEnv.Resolve).
+func (m *Module) mainCacheTTL(prov providers.Provider, cache providers.PromptCache) (time.Duration, bool) {
 	if cacheTTLOverride != nil {
 		return cacheTTLOverride(prov)
 	}
 	if w, ok := prov.(*providers.WithFallback); ok {
 		prov = w.Primary
 	}
-	if cb, ok := prov.(cacheBreakpointer); !ok || !cb.CacheBreakpoints() {
+	if cb, ok := prov.(cacheBreakpointer); !ok || !cb.CacheBreakpoints() || !cache.On {
 		return 0, false
 	}
-	lookup := m.envLookup(ctx, sess)
-	if truthy(lookup, "DISABLE_PROMPT_CACHING") {
-		return 0, false
+	if cache.TTL == providers.CacheTTL1h {
+		return oneHour, true
 	}
-	return cacheTTL(lookup, m.sessionSettings(ctx, sess.ID)), true
-}
-
-// cacheTTL resolves the main conversation's cache lifetime from the
-// environment and settings.
-func cacheTTL(lookup netx.Lookup, snap *settings.Snapshot) time.Duration {
-	if truthy(lookup, "FORCE_PROMPT_CACHING_5M") {
-		return 5 * time.Minute
-	}
-	v, _ := lookup("CLAUDE_CODE_PROMPT_CACHE_TTL")
-	if v != "5m" && v != "1h" {
-		v, _ = snap.String("promptCacheTtl")
-	}
-	switch v {
-	case "1h":
-		return oneHour
-	case "5m":
-		return 5 * time.Minute
-	}
-	if truthy(lookup, "ENABLE_PROMPT_CACHING_1H") {
-		return oneHour
-	}
-	return 5 * time.Minute
-}
-
-// truthy reads a boolean variable as Claude Code does: set and not one
-// of "", 0, false, no, off.
-func truthy(lookup netx.Lookup, name string) bool {
-	v, ok := lookup(name)
-	if !ok {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "", "0", "false", "no", "off":
-		return false
-	}
-	return true
+	return 5 * time.Minute, true
 }

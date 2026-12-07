@@ -111,7 +111,7 @@ func TestConfigChanged(t *testing.T) {
 	}
 }
 
-// TOOL-54: workspace.moved (enter_worktree, exit_worktree) moves the
+// TOOL-54: workspace.moved (EnterWorktree, ExitWorktree) moves the
 // session's workspace; the following shell.cwd_changed sets the cwd.
 func TestWorkspaceMoved(t *testing.T) {
 	s := loaded(t, 10)

@@ -30,14 +30,19 @@ const (
 // an ItemMapper is registered (internal/runtime/agent Hooks.ItemMappers).
 const (
 	UserShell      ItemType = "user_shell"      // user "!" command: {command, output, exit_code}
-	Question       ItemType = "question"        // ask_user_question interaction
-	Plan           ItemType = "plan"            // exit_plan_mode interaction
+	Question       ItemType = "question"        // AskUserQuestion interaction
+	Plan           ItemType = "plan"            // ExitPlanMode interaction
 	TodoList       ItemType = "todo_list"       // full todo snapshot
 	Compaction     ItemType = "compaction"      // {summary, through_seq, ...}
 	InboundMessage ItemType = "inbound_message" // inter-session message delivery
 	Subagent       ItemType = "subagent"        // child session reference/result
 	Steer          ItemType = "steer"           // input injected into a running turn
 	Context        ItemType = "context"         // extra model context for a turn: {text, source}
+	// APISystem is what the daemon tells the model about the session as
+	// it goes (environment, model, deferred tools, skills, date): Claude
+	// Code's mid-conversation system message, {kind, text, state}. It is
+	// model context only; clients do not show it.
+	APISystem ItemType = "api_system"
 )
 
 var (
@@ -47,7 +52,7 @@ var (
 		System: true, Reasoning: true,
 		UserShell: true, Question: true, Plan: true, TodoList: true,
 		Compaction: true, InboundMessage: true, Subagent: true, Steer: true,
-		Context: true,
+		Context: true, APISystem: true,
 	}
 )
 

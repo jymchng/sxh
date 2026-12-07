@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -195,7 +196,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	if err := l.store.Durable(ctx, tr.SessionID, event.AgentStarted, started); err != nil {
 		return "", err
 	}
-	messages, err := l.loadMessages(ctx, tr.SessionID)
+	messages, announced, err := l.loadView(ctx, tr.SessionID)
 	if err != nil {
 		return "", err
 	}
@@ -215,7 +216,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			}
 			return text, nil
 		}
-		if messages, err = l.loadMessages(ctx, tr.SessionID); err != nil {
+		if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
 			return "", err
 		}
 	}
@@ -256,6 +257,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Effort:          settings.Effort,
 			Betas:           settings.Betas,
 			ThinkingDisplay: settings.ThinkingDisplay,
+			Cache:           settings.Cache,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
 
@@ -278,11 +280,31 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// The durable history changed under the turn (compaction):
 			// rebuild the running list from storage. Injected input is
 			// persisted by contract, so nothing is lost.
-			if messages, err = l.loadMessages(ctx, tr.SessionID); err != nil {
+			if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
 				return fail(err)
 			}
 			req.Messages = append([]providers.Message(nil), messages...)
 			cs.ReloadHistory = false
+		}
+		// What changed about the session since it was last told goes in
+		// a mid-conversation system message after the last message.
+		notice, err := l.announce(ctx, hooks, tr, info, announced)
+		if err != nil {
+			return fail(fmt.Errorf("agent: notices: %w", err))
+		}
+		if notice != "" {
+			messages = appendSystemText(messages, notice)
+			req.Messages = appendSystemText(req.Messages, notice)
+		}
+		if req.SystemBlocks == nil {
+			// Claude Code's system blocks (docs/cc-parity/prompt-caching.md):
+			// the identity line, the static part, the session's part; a
+			// prompt a hook changed is cut after the identity line.
+			if providers.JoinSystem(asm.blocks) == req.System {
+				req.SystemBlocks = asm.blocks
+			} else {
+				req.SystemBlocks = providers.IdentityBlocks(req.System)
+			}
 		}
 		req.Messages = withDynamic(req.Messages, asm.dynamic)
 
@@ -299,7 +321,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// commit hook (application.EventService.RegisterCommitHook).
 		hooks.afterModel(ctx, cs, res)
 		if res.Usage != nil && !res.Usage.IsZero() {
-			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, map[string]any{
+			payload := map[string]any{
 				"turn_id":            tr.TurnID,
 				"item_id":            res.ItemID,
 				"iteration":          iteration,
@@ -311,7 +333,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				"cache_write_tokens": res.Usage.CacheWriteTokens,
 				"duration_ms":        res.Duration.Milliseconds(),
 				"stop_reason":        res.StopReason,
-			})
+			}
+			if res.Usage.CacheWrite1hTokens > 0 {
+				payload["cache_write_1h_tokens"] = res.Usage.CacheWrite1hTokens
+			}
+			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, payload)
 		}
 
 		text := res.Message.Text()
@@ -527,7 +553,7 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if edit, ok := res.Data["edit"]; ok && edit != nil {
 		content["edit"] = edit
 	}
-	// read_file and notebook_edit describe what they did for clients
+	// Read and NotebookEdit describe what they did for clients
 	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>").
 	for _, k := range []string{"read", "notebook"} {
 		if v, ok := res.Data[k]; ok && v != nil {
@@ -543,7 +569,7 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		content[tools.DataAutoMode] = am
 	}
 	if w, ok := res.Data["web"]; ok && w != nil {
-		content["web"] = w // web_fetch / web_search summary (internal/web)
+		content["web"] = w // WebFetch / WebSearch summary (internal/web)
 	}
 	for _, k := range shellResultKeys {
 		if v, ok := res.Data[k]; ok && v != nil {
@@ -565,7 +591,7 @@ func resultParts(parts []tools.Part) []providers.ResultPart {
 	return out
 }
 
-// shellResultKeys are the execute_shell result data a client renders
+// shellResultKeys are the Bash result data a client renders
 // (docs/protocol/shell.md, "Client rendering of shell calls"): copied into
 // the tool_result item so every client, live or replaying, sees them.
 var shellResultKeys = []string{
@@ -591,14 +617,96 @@ func ExitCode(res tools.Result) (int, bool) {
 // conversation: stored items, then the history views (rewind, compaction),
 // then the item mappers.
 func (l *Loop) loadMessages(ctx context.Context, sessionID string) ([]providers.Message, error) {
+	msgs, _, err := l.loadView(ctx, sessionID)
+	return msgs, err
+}
+
+// loadView is loadMessages with the state of the last announcement of
+// each notice kind in the view (Announced).
+func (l *Loop) loadView(ctx context.Context, sessionID string) ([]providers.Message, map[string]string, error) {
 	history, err := l.store.History(ctx, sessionID)
 	if err != nil {
-		return nil, fmt.Errorf("agent: load history: %w", err)
+		return nil, nil, fmt.Errorf("agent: load history: %w", err)
 	}
 	if history, err = l.cfg.Hooks.viewHistory(ctx, sessionID, history); err != nil {
-		return nil, fmt.Errorf("agent: history view: %w", err)
+		return nil, nil, fmt.Errorf("agent: history view: %w", err)
 	}
-	return HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), nil
+	return HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), Announced(history), nil
+}
+
+// announce asks every Notice what to tell the model, stores each
+// announcement as an api_system item and returns their texts joined as
+// Claude Code joins the attachments of one system message (a blank
+// line apart). announced is updated.
+func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info TurnInfo, announced map[string]string) (string, error) {
+	if hooks == nil || len(hooks.Notices) == 0 {
+		return "", nil
+	}
+	notices := append([]Notice(nil), hooks.Notices...)
+	sort.SliceStable(notices, func(i, j int) bool { return notices[i].Order < notices[j].Order })
+	var texts []string
+	for _, n := range notices {
+		if n.Build == nil {
+			continue
+		}
+		text, state, err := n.Build(ctx, info, announced[n.Kind])
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.APISystem, mustJSON(map[string]any{
+			"kind": n.Kind, "text": text, "state": state,
+		}))
+		if err != nil {
+			return "", err
+		}
+		if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+			return "", fmt.Errorf("persist %s notice: %w", n.Kind, err)
+		}
+		announced[n.Kind] = state
+		texts = append(texts, text)
+	}
+	return strings.Join(texts, SystemNoticeSeparator), nil
+}
+
+// SystemNoticeSeparator joins the announcements of one mid-conversation
+// system message.
+const SystemNoticeSeparator = "\n\n"
+
+// Announced returns the state of the last api_system item of each kind
+// among items.
+func Announced(items []conversation.Item) map[string]string {
+	out := map[string]string{}
+	for _, it := range items {
+		if it.Type != conversation.APISystem {
+			continue
+		}
+		var c struct {
+			Kind  string `json:"kind"`
+			State string `json:"state"`
+		}
+		if it.Decode(&c) == nil && c.Kind != "" {
+			out[c.Kind] = c.State
+		}
+	}
+	return out
+}
+
+// appendSystemText adds text to a trailing system message, or appends a
+// system message (Claude Code folds the attachments that follow one
+// message into one system message). msgs is not modified.
+func appendSystemText(msgs []providers.Message, text string) []providers.Message {
+	if n := len(msgs) - 1; n >= 0 && msgs[n].Role == providers.RoleSystem {
+		out := append([]providers.Message(nil), msgs...)
+		out[n] = providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{
+			providers.TextBlock{Text: msgs[n].Text() + SystemNoticeSeparator + text},
+		}}
+		return out
+	}
+	return append(append([]providers.Message(nil), msgs...),
+		providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
 }
 
 // assembly is the per-call request material that does not depend on the
@@ -608,6 +716,7 @@ type assembly struct {
 	allowed map[string]tools.Definition
 	system  string
 	parts   []SystemPart
+	blocks  []providers.SystemBlock
 	// dynamic is the text moved out of the system prompt into the first
 	// user message (ModelSettings.ExcludeDynamic).
 	dynamic string
@@ -639,12 +748,12 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	if settings.SystemAppend != "" {
 		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: settings.SystemAppend})
 	}
-	ws := info.WorkspacePath
 	if dyn != nil {
-		asm.dynamic = dyn.reminder(ws)
-		ws = ""
+		// The workspace root is not in the system prompt: it goes in the
+		// environment notice (a mid-conversation system message).
+		asm.dynamic = dyn.reminder("")
 	}
-	asm.system, asm.parts = systemPrompt(settings.System, replace, ws, names, sections)
+	asm.system, asm.parts, asm.blocks = systemPrompt(hooks.identity(ctx, info), settings.System, replace, hooks.static(), names, sections)
 	return asm, nil
 }
 
@@ -661,8 +770,14 @@ type Preview struct {
 	// ("system" plus the Section kinds). Their texts add up to System.
 	System      string
 	SystemParts []SystemPart
-	Tools       []providers.ToolDef
-	Messages    []providers.Message
+	// SystemBlocks and Cache are the system blocks and the prompt cache
+	// use of the conversation's requests: a request that forks the
+	// conversation (compaction, a side question) sends them to share its
+	// cached prefix.
+	SystemBlocks []providers.SystemBlock
+	Cache        providers.PromptCache
+	Tools        []providers.ToolDef
+	Messages     []providers.Message
 	// Items is the viewed history the messages were mapped from.
 	Items []conversation.Item
 }
@@ -691,6 +806,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	return &Preview{
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
+		SystemBlocks: asm.blocks, Cache: settings.Cache,
 		Messages: withDynamic(HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), asm.dynamic), Items: history,
 	}, nil
 }
@@ -920,41 +1036,67 @@ const CodingIdentity = "You are sxh, an autonomous coding agent."
 // sections. It also returns the prompt split into attributed parts whose
 // texts concatenate to the prompt.
 //
-// With replace the user text stands in place of the base instructions
-// (Claude Code's --system-prompt): only the context sections follow it.
-func systemPrompt(user string, replace bool, workspacePath string, toolNames []string, sections []SystemPart) (string, []SystemPart) {
-	var b strings.Builder
+// With replace the user text stands in place of the whole default
+// prompt, identity and static part included (Claude Code's
+// --system-prompt): only the context sections follow it.
+func systemPrompt(identity, user string, replace bool, static []string, toolNames []string, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
 	if replace {
-		b.WriteString(strings.TrimRight(user, "\n") + "\n")
-	} else {
-		if user != "" {
-			b.WriteString(user)
-			b.WriteString("\n\n")
+		head := strings.TrimRight(user, "\n") + "\n"
+		parts := []SystemPart{{Kind: "system", Text: head}}
+		system := head
+		for _, s := range sections {
+			text := "\n" + s.Text
+			if !strings.HasSuffix(text, "\n") {
+				text += "\n"
+			}
+			system += text
+			if last := len(parts) - 1; parts[last].Kind == s.Kind {
+				parts[last].Text += text
+			} else {
+				parts = append(parts, SystemPart{Kind: s.Kind, Text: text})
+			}
 		}
-		b.WriteString(CodingIdentity + "\n")
-		if workspacePath != "" {
-			fmt.Fprintf(&b, "Workspace root: %s\n", workspacePath)
-		}
-		if len(toolNames) > 0 {
-			fmt.Fprintf(&b, "Available tools: %s\n", strings.Join(toolNames, ", "))
-		}
-		b.WriteString("Stay inside the workspace. Ask for approval before destructive operations.\n")
+		return system, parts, providers.IdentityBlocks(system)
 	}
-	parts := []SystemPart{{Kind: "system", Text: b.String()}}
+	// The static part: the same bytes in every session and project
+	// (before Claude Code's dynamic boundary).
+	var st strings.Builder
+	st.WriteString(StaticGuidance)
+	for _, p := range static {
+		st.WriteString("\n" + strings.TrimRight(p, "\n") + "\n")
+	}
+	// The session's part. What the environment says (the workspace, the
+	// platform, the model, the date) is not here: it goes in a
+	// mid-conversation system message (Notice).
+	var dyn strings.Builder
+	if user != "" {
+		dyn.WriteString(user)
+		dyn.WriteString("\n\n")
+	}
+	if len(toolNames) > 0 {
+		fmt.Fprintf(&dyn, "Available tools: %s\n", strings.Join(toolNames, ", "))
+	}
+	head := identity + "\n" + st.String() + dyn.String()
+	parts := []SystemPart{{Kind: "system", Text: head}}
 	for _, s := range sections {
 		text := "\n" + s.Text
 		if !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
-		b.WriteString(text)
+		dyn.WriteString(text)
 		if last := len(parts) - 1; parts[last].Kind == s.Kind {
 			parts[last].Text += text
 		} else {
 			parts = append(parts, SystemPart{Kind: s.Kind, Text: text})
 		}
 	}
-	return b.String(), parts
+	system := identity + "\n" + st.String() + dyn.String()
+	return system, parts, providers.ConversationBlocks(identity, st.String(), dyn.String())
 }
+
+// StaticGuidance opens the static part of every conversation's system
+// prompt.
+const StaticGuidance = "Stay inside the workspace. Ask for approval before destructive operations.\n"
 
 // assistantMessage is the canonical provider form of one response: text
 // first, then every tool use (HistoryToMessages produces the same).
@@ -1015,12 +1157,12 @@ func mustJSON(v any) json.RawMessage {
 	return b
 }
 
-// shellProgress adds an execute_shell call's command and whether it runs
+// shellProgress adds an Bash call's command and whether it runs
 // in the background to its agent.progress payload: a parent shows a
 // subagent's running shell (Claude Code lists it under Shells and counts
 // it in the footer's pill).
 func shellProgress(use providers.ToolUseBlock, payload map[string]any) map[string]any {
-	if use.Name != "execute_shell" {
+	if use.Name != "Bash" {
 		return payload
 	}
 	var in struct {

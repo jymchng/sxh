@@ -278,3 +278,16 @@ func mustJSON(v any) string {
 	}
 	return string(b)
 }
+
+// modelContext is what a request tells the model besides the
+// conversation: the system prompt and the mid-conversation system
+// messages (skills, deferred tools), each line ending with a newline.
+func modelContext(req providers.Request) string {
+	out := req.System
+	for _, m := range req.Messages {
+		if m.Role == providers.RoleSystem {
+			out += "\n" + m.Text() + "\n"
+		}
+	}
+	return out
+}

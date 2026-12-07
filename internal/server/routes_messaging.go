@@ -64,7 +64,7 @@ func messagingRoutes(s *Server) []RouteSpec {
 			}
 			if p.From != "" && p.To != "" && p.From != p.To {
 				// Speaking for a session reaches what that session's
-				// send_message tool reaches (every live session); an
+				// SendMessage tool reaches (every live session); an
 				// archived recipient also needs controller on it (and is
 				// then refused as target_archived).
 				ok, err := m.Addressable(ctx, p.From, p.To)
@@ -84,7 +84,7 @@ func messagingRoutes(s *Server) []RouteSpec {
 				IdempotencyKey: p.IdempotencyKey, ClientID: ClientIDFrom(ctx),
 			}
 			if p.To == "" {
-				// A target string resolved like the sender's send_message
+				// A target string resolved like the sender's SendMessage
 				// tool: it only reaches what that tool reaches.
 				o.To = p.Target
 				if messaging.TargetKeyword(p.Target) == messaging.TargetChildren {

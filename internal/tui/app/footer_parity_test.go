@@ -43,7 +43,7 @@ func shellIdle(f *fixture) {
 
 func shellTurn(f *fixture) {
 	startTurn(f, "turn-1", "Run make slow in the background", 1)
-	toolCall(f, "turn-1", "it-2", "c1", "execute_shell", map[string]any{"command": "make slow", "run_in_background": true}, 2)
+	toolCall(f, "turn-1", "it-2", "c1", "Bash", map[string]any{"command": "make slow", "run_in_background": true}, 2)
 	f.emit(f.ev("process.started", map[string]any{"process_id": "prc_1", "session_id": "ses-1", "command": "make slow", "call_id": "c1", "started_by": "agent", "pid": 4242}))
 	toolResult(f, "turn-1", "it-3", "c1", "started process prc_1", map[string]any{"process_id": "prc_1", "backgrounded": true}, 3)
 	f.advance(3 * time.Second)

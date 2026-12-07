@@ -458,7 +458,7 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 		}
 	case tabMemories:
 		if len(d.data.Memory.Entries) == 0 {
-			add(theme.Subtle, "No memory files yet. /remember <text> saves a note; the model writes memories with its memory tool.")
+			add(theme.Subtle, "No memory files yet. /remember <text> saves a note; the model writes memories as files with Write and Edit.")
 		}
 	}
 	// Why a tab is missing.

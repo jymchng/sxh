@@ -15,8 +15,8 @@ import (
 
 // Tool names.
 const (
-	ToolFetch  = "web_fetch"
-	ToolSearch = "web_search"
+	ToolFetch  = "WebFetch"
+	ToolSearch = "WebSearch"
 )
 
 // ResultKey is the tool result data key the clients read ({"web":
@@ -27,7 +27,7 @@ const ResultKey = "web"
 // its text.
 type Summarizer func(ctx context.Context, user string) (string, error)
 
-// FetchTool is web_fetch.
+// FetchTool is WebFetch.
 type FetchTool struct {
 	Fetcher *Fetcher
 	// Summarize is the small, fast model call.
@@ -54,7 +54,7 @@ func (t *FetchTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolFetch,
 		Description: FetchDescription(ttl),
-		InputSchema: json.RawMessage(FetchSchema),
+		InputSchema: FetchSchema(),
 		Effects:     []tools.Effect{tools.EffectRead, tools.EffectNetwork},
 		ResourceKey: "url",
 	}
@@ -158,7 +158,7 @@ func (t *FetchTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		return result(rest, p.Bytes, p.Code, p.CodeText), nil
 	}
 	if t.Summarize == nil {
-		return tools.Result{Output: "web_fetch has no model to read the page with", IsError: true}, nil
+		return tools.Result{Output: "WebFetch has no model to read the page with", IsError: true}, nil
 	}
 	answer, err := t.Summarize(ctx, SecondaryPrompt(rest, in.Prompt, preapproved, offset, total))
 	if err != nil {
@@ -208,7 +208,7 @@ func (b *Budget) Forget(session string) {
 	delete(b.used, session)
 }
 
-// SearchTool is web_search.
+// SearchTool is WebSearch.
 type SearchTool struct {
 	Searcher  Searcher
 	Budget    *Budget
@@ -224,14 +224,10 @@ type searchInput struct {
 
 // Definition implements tools.Tool.
 func (t *SearchTool) Definition() tools.Definition {
-	now := time.Now
-	if t.Now != nil {
-		now = t.Now
-	}
 	return tools.Definition{
 		Name:        ToolSearch,
-		Description: SearchDescription(now().Format("January 2006")),
-		InputSchema: json.RawMessage(SearchSchema),
+		Description: SearchDescription(),
+		InputSchema: SearchSchema(),
 		Effects:     []tools.Effect{tools.EffectRead, tools.EffectNetwork},
 		ResourceKey: "query",
 	}
@@ -282,7 +278,7 @@ func (t *SearchTool) Execute(ctx context.Context, input json.RawMessage) (tools.
 		}
 	}
 	if t.Searcher == nil {
-		return tools.Result{Output: "web_search is not available: no search backend is configured", IsError: true}, nil
+		return tools.Result{Output: "WebSearch is not available: no search backend is configured", IsError: true}, nil
 	}
 	o, err := t.Searcher.Search(ctx, SearchRequest{Query: in.Query, AllowedDomains: in.AllowedDomains, BlockedDomains: in.BlockedDomains})
 	if err != nil {

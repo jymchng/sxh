@@ -91,9 +91,9 @@ type Config struct {
 	// Network configures outbound connections: proxy, TLS, model
 	// request timeouts and retries (config/network.go).
 	Network Network `json:"network"`
-	// Web configures web_fetch and web_search (config/web.go).
+	// Web configures WebFetch and WebSearch (config/web.go).
 	Web Web `json:"web"`
-	// Worktree configures the worktrees enter_worktree and isolated
+	// Worktree configures the worktrees EnterWorktree and isolated
 	// subagents create (config/worktree.go).
 	Worktree Worktree `json:"worktree"`
 
@@ -185,7 +185,7 @@ type Tools struct {
 	ShellTimeout   Duration `json:"shell_timeout"`
 	MaxOutputBytes int      `json:"max_output_bytes"`
 	ShellTools              // tools.shell*, see shell.go
-	// AskUserQuestion configures ask_user_question (ask.go).
+	// AskUserQuestion configures AskUserQuestion (ask.go).
 	AskUserQuestion AskUserQuestion `json:"ask_user_question"`
 }
 

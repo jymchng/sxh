@@ -320,26 +320,3 @@ func TestL3IdleCompaction(t *testing.T) {
 		}
 	})
 }
-
-// The main conversation's cache lifetime: CLAUDE_CODE_PROMPT_CACHE_TTL,
-// then promptCacheTtl, then ENABLE_PROMPT_CACHING_1H, else five minutes;
-// FORCE_PROMPT_CACHING_5M wins.
-func TestCacheTTLResolution(t *testing.T) {
-	envOf := func(m map[string]string) func(string) (string, bool) {
-		return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
-	}
-	for _, c := range []struct {
-		env  map[string]string
-		want time.Duration
-	}{
-		{map[string]string{}, 5 * time.Minute},
-		{map[string]string{"ENABLE_PROMPT_CACHING_1H": "1"}, time.Hour},
-		{map[string]string{"CLAUDE_CODE_PROMPT_CACHE_TTL": "1h"}, time.Hour},
-		{map[string]string{"CLAUDE_CODE_PROMPT_CACHE_TTL": "5m", "ENABLE_PROMPT_CACHING_1H": "1"}, 5 * time.Minute},
-		{map[string]string{"CLAUDE_CODE_PROMPT_CACHE_TTL": "1h", "FORCE_PROMPT_CACHING_5M": "1"}, 5 * time.Minute},
-	} {
-		if got := history.CacheTTL(envOf(c.env), nil); got != c.want {
-			t.Errorf("%v: %v, want %v", c.env, got, c.want)
-		}
-	}
-}

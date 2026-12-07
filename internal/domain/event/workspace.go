@@ -13,7 +13,7 @@ const (
 	WorkspaceRootsChanged = "workspace.roots_changed"
 
 	// WorkspaceMoved reports that a session's primary workspace root
-	// moved: enter_worktree took it into a git worktree, exit_worktree
+	// moved: EnterWorktree took it into a git worktree, ExitWorktree
 	// took it back. A shell.cwd_changed for the same move follows.
 	// Payload: {session_id, action: "enter"|"exit", workspace_path,
 	// previous, cwd, worktree_path, worktree_branch?, by}.
@@ -39,7 +39,7 @@ const (
 	// Payload: {turn_id, trigger, files: [{path, scope, bytes}], touched?}.
 	InstructionsLoaded = "instructions.loaded"
 
-	// TodoUpdated reports the session's new todo list (todo_write).
+	// TodoUpdated reports the session's new todo list (TodoWrite).
 	// Payload: {turn_id, item_id, todos: [{id, content, active_form, status}]}.
 	TodoUpdated = "todo.updated"
 

@@ -29,14 +29,14 @@ Conventions used below:
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `add_dir_check` | `session.add_dir {check: true}` |
 | `worktree_sessions` | `session.create_worktree` |
-| `worktree_tools` | tools `enter_worktree` and `exit_worktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `task` with `isolation: "worktree"` |
+| `worktree_tools` | tools `EnterWorktree` and `ExitWorktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `Agent` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
 | `shell_async` | `session.shell {async}`: the call returns once the command runs (a shell job); table `shell_jobs`; `session.overview` reports it (features `overview_shell`, `overview_stopped`, `agents.md` §3.5) |
 | `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
 | `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
-| `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
+| `todos` | tool `TodoWrite`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
 | `instructions_budget` | `budget_bytes` and `budget_source` in `instructions.list`; the bundle cap is 20% of the context window; on-demand files cut at 40,000 characters |
@@ -223,7 +223,7 @@ Errors: `-32602` when `path` leaves the workspace.
 
 A session has one primary root (`workspace_path`: relative paths resolve
 there and processes run there) and any number of additional roots. The file
-tools (`read_file`, `write_file`, `edit_file`, `list_directory`) accept an
+tools (`Read`, `Write`, `Edit`, `NotebookEdit`) accept an
 absolute path inside an additional root exactly like a path under the
 primary root, including the symbolic-link escape check. `workspace.files`
 lists additional roots, and instruction files may import from them. The
@@ -308,24 +308,23 @@ elsewhere, or when the target path exists and is not empty.
 
 ## Worktrees the session moves into (`worktree_tools`)
 
-The model tools `enter_worktree` and `exit_worktree` are Claude Code's
-EnterWorktree and ExitWorktree (the Claude Code names are call aliases and
-permission rule names). Unlike `session.create_worktree` and the
-`create_worktree` tool, they move the **session**:
+The model tools `EnterWorktree` and `ExitWorktree` are Claude Code's
+EnterWorktree and ExitWorktree. Unlike `session.create_worktree`, they
+move the **session**:
 
-- `enter_worktree {name?}` creates `<repo>/.sxh-worktrees/<name>` on a new
+- `EnterWorktree {name?}` creates `<repo>/.sxh-worktrees/<name>` on a new
   branch `worktree-<name>` from HEAD (a name is generated when none is
   given; a worktree of that name that already exists is resumed), and
-  `enter_worktree {path}` enters a worktree that `git worktree list`
+  `EnterWorktree {path}` enters a worktree that `git worktree list`
   shows. The session's primary workspace root becomes the worktree, its
   shell working directory the worktree's root, and its file-read state is
   cleared. The tools of the running turn follow at once; instruction
   files, settings and the system prompt are read from the worktree from the
   next turn on. `/.sxh-worktrees/` is added to the repository's
   `.git/info/exclude`.
-- `exit_worktree {action: "keep" | "remove", discard_changes?}` moves the
+- `ExitWorktree {action: "keep" | "remove", discard_changes?}` moves the
   session back to the root and working directory it had before the first
-  `enter_worktree`. `remove` deletes the worktree and its branch; it is
+  `EnterWorktree`. `remove` deletes the worktree and its branch; it is
   refused while the worktree has uncommitted files or commits after the
   commit it was entered at, unless `discard_changes` is true, and always
   for a worktree entered with `path`. Outside a worktree session the tool
@@ -374,7 +373,7 @@ session's new primary root; clients update the session's workspace from it.
 
 ### Isolated subagents
 
-A `task` call with `isolation: "worktree"` runs the child session in a new
+A `Agent` call with `isolation: "worktree"` runs the child session in a new
 worktree `<repo>/.sxh-worktrees/agent-<8 hex>` on branch
 `worktree-agent-<8 hex>` (session metadata `worktree_isolation: "agent"`,
 `worktree_path`, `worktree_branch`, `worktree_repo`, `worktree_name`,
@@ -440,7 +439,7 @@ command has ended, or has been moved to the background (feature
   `execution.max_output_bytes`; `truncated` reports a cut. The live events
   are not capped.
 - With `shell_background` the command runs under the process manager
-  ([processes](processes.md)), as the model's `execute_shell` calls do,
+  ([processes](processes.md)), as the model's `Bash` calls do,
   and a command still running at its timeout is **moved to the
   background** instead of being killed (Claude Code 2.1.336:
   `background: "timeout"`, below). Without the process manager (or
@@ -521,13 +520,12 @@ command has ended, or has been moved to the background (feature
     complete within its <N>s timeout and was moved to the background (ID:
     <id>). Output is being written to: <log path>. You will be notified
     when it completes. It is running now: do not start a second copy
-    while it runs. If it is no longer needed, stop it with process_stop.
-    To check interim output, use read_file on that file path.` (with no
+    while it runs. If it is no longer needed, stop it with TaskStop.
+    To check interim output, use Read on that file path.` (with no
     output so far, `No output had been read from it when it was moved. A
     program that buffers its output, or a pipe into one such as tail, can
     keep the output file empty until the command finishes.` comes before
-    the last sentence). Claude Code names its own tools (`TaskStop`,
-    `Read`) where sxh names `process_stop` and `read_file`.
+    the last sentence).
 
   No turn answers the command (`reply_turn_id` is empty, even with
   `respond`), its item carries the caveat, and its working directory is
@@ -834,7 +832,7 @@ any readable file. An instruction file that is itself a symbolic link
 leading outside those roots is refused the same way.
 
 **On-demand files** load when a tool call of the session touches a path
-(`read_file`, `write_file`, `edit_file`, `list_directory`). One touch
+(`Read`, `Write`, `Edit`). One touch
 activates, in this order:
 
 1. managed rules, then user rules, with a `paths:` frontmatter matching the
@@ -943,7 +941,7 @@ with no instruction files emits no event.
 
 ## Todo list
 
-The model keeps the session's task list with the `todo_write` tool. Every
+The model keeps the session's task list with the `TodoWrite` tool. Every
 call replaces the whole list.
 
 Tool input: `{"todos": [{"id"?, "content", "active_form"?, "status"}]}` with

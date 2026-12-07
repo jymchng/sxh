@@ -231,7 +231,7 @@ func TestLateDurableItemKeepsNextCallText(t *testing.T) {
 	s.Apply(durable(11, "turn.started", obj{"turn_id": "t1"}))
 	// Call m1 announces tool call c1; call m2 starts streaming before
 	// c1's tool_call item is applied.
-	s.ApplyEphemeral(ephemeral(20, "tool.started", obj{"turn_id": "t1", "item_id": "m1", "call_id": "c1", "name": "task", "streamed": false}))
+	s.ApplyEphemeral(ephemeral(20, "tool.started", obj{"turn_id": "t1", "item_id": "m1", "call_id": "c1", "name": "Agent", "streamed": false}))
 	s.ApplyEphemeral(ephemeral(21, "message.delta", obj{"turn_id": "t1", "item_id": "m2", "kind": "text", "delta": "Still working. "}))
 	st := s.Stream("t1")
 	s.Apply(withItem(durable(12, "message.created", obj{"item_id": "i1"}), callItem("i1", "t1", 1, "c1", "task")))

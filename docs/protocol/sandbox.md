@@ -1,7 +1,7 @@
 # Protocol: the command sandbox
 
 Area SHELL-1 (requirements PERM-17, CMD-40). With `sandbox.enabled` the
-daemon runs the model's `execute_shell` commands, foreground and
+daemon runs the model's `Bash` commands, foreground and
 `run_in_background`, inside an operating-system sandbox. A sandboxed command
 reads the whole file system, except the daemon's own state, but writes only
 below the session's workspace roots, its private `$TMPDIR` and the
@@ -17,7 +17,7 @@ Shell permission rules match command text and are not a security boundary
 `network.allowedDomains` and `network.deniedDomains`), with snake_case keys
 in the daemon configuration.
 
-Related pages: [shell](shell.md) for `execute_shell`,
+Related pages: [shell](shell.md) for `Bash`,
 [permissions](permissions.md) for approvals and rules.
 
 Feature string (`runtime.capabilities.features`): `sandbox` — the
@@ -99,7 +99,7 @@ Every request is checked on its own (no pooled upstream connections):
 plain `http://` requests and `CONNECT` tunnels (HTTPS and anything else
 tunnelled). A host passes when it matches an allowed entry and no denied
 entry; otherwise the proxy answers `403` with the reason, records the host
-for `sandbox.status`, and the `execute_shell` result gets a note naming the
+for `sandbox.status`, and the `Bash` result gets a note naming the
 refused hosts. A host name that resolves to a loopback, link-local or
 unspecified address is refused unless the allowed entry names that host
 literally (`localhost`, `127.0.0.1`), so an allowed wildcard cannot reach the
@@ -112,7 +112,7 @@ or `localhost`, each with an optional `:port`. A bare `*` is accepted in
 
 ## Which commands are sandboxed
 
-For each `execute_shell` call, in this order:
+For each `Bash` call, in this order:
 
 | Case | Runs | Permission |
 |---|---|---|
@@ -150,7 +150,7 @@ auto-allowed only when it really runs sandboxed.
   *allow* (source `sandbox`, reason "runs inside the sandbox"). It does not
   apply when the ask comes from a protected or critical path (the verdict's
   floor) or from an ask rule that names a command (a rule with a resource
-  pattern); the blanket "`execute_shell` asks" rule and the default policy
+  pattern); the blanket "`Bash` asks" rule and the default policy
   are what it replaces. A *deny* is never changed: deny rules, plan mode and
   `dontAsk` win.
 - **Escape** (`dangerously_disable_sandbox`): the call always asks, in every
@@ -159,7 +159,7 @@ auto-allowed only when it really runs sandboxed.
 
 ## Tool parameter and result
 
-`execute_shell` accepts `dangerously_disable_sandbox: boolean` (Claude Code's
+`Bash` accepts `dangerously_disable_sandbox: boolean` (Claude Code's
 `dangerouslyDisableSandbox` is accepted too). The parameter and a paragraph on
 the sandbox appear in the tool description only while the sandbox is active.
 
@@ -247,7 +247,7 @@ See [configuration](../daemon-settings.md#sandbox).
 
 | Key | Default | Claude Code | Meaning |
 |---|---|---|---|
-| `sandbox.enabled` (env `SXH_SANDBOX`) | `false` | `sandbox.enabled` | run `execute_shell` commands in the sandbox |
+| `sandbox.enabled` (env `SXH_SANDBOX`) | `false` | `sandbox.enabled` | run `Bash` commands in the sandbox |
 | `sandbox.auto_allow` | `false` | `autoAllowBashIfSandboxed` | sandboxed commands need no approval |
 | `sandbox.allow_unsandboxed_commands` | `true` | `allowUnsandboxedCommands` | honour `dangerously_disable_sandbox` |
 | `sandbox.fail_if_unavailable` | `false` | `failIfUnavailable` | refuse commands when enabled but unavailable |

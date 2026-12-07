@@ -47,8 +47,8 @@ func TestPluginMonitors(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetScript(&fake.Script{OnExhausted: "echo", Rules: []fake.Rule{{
-		Name: "skill", Match: "^use deploy",
-		Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{{ID: "c_sk", Name: "skill", Args: json.RawMessage(`{"name":"watch:deploy"}`)}}}, {Text: []string{"done"}}},
+		Name: "Skill", Match: "^use deploy",
+		Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{{ID: "c_sk", Name: "Skill", Args: json.RawMessage(`{"name":"watch:deploy"}`)}}}, {Text: []string{"done"}}},
 	}}})
 	monitors := func() []client.Monitor {
 		list, err := e.c.MonitorList(ctx, client.MonitorListOptions{SessionID: sid})

@@ -19,7 +19,7 @@ type Definition struct {
 	Effects []Effect `json:"effects,omitempty"`
 	// ResourceKey names the input field that identifies what the call
 	// touches (approval resource, rule matching): "path" for file tools,
-	// "command" for execute_shell. Empty defaults to "path". Alternatives
+	// "command" for Bash. Empty defaults to "path". Alternatives
 	// are separated by "|" (ResourceOf takes the first one set).
 	ResourceKey string `json:"resource_key,omitempty"`
 }
@@ -31,7 +31,7 @@ type Result struct {
 	IsError  bool           `json:"is_error"` // surfaced as an error result to the model
 	Duration time.Duration  `json:"-"`
 	// Parts, when set, is the model-facing content of the result in
-	// order: text, images and documents (read_file on an image, a PDF or
+	// order: text, images and documents (Read on an image, a PDF or
 	// a notebook with image outputs). Output is then its text, for
 	// clients and logs. Claude Code returns such results as tool_result
 	// content blocks.
@@ -90,7 +90,7 @@ type Registry struct {
 }
 
 // Alias is another name a tool answers to: Claude Code's name of an sxh
-// tool (Read for read_file, TaskStop for process_stop), so that a text
+// tool (Read for Read, TaskStop for TaskStop), so that a text
 // written in Claude Code's words ("stop it with TaskStop", "use Read on
 // that file path") names a tool the model can call. An alias is not
 // listed to the model and never shadows a registered tool; a call by an

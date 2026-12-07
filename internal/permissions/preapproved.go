@@ -41,7 +41,7 @@ const domainGrantPrefix = "domain:"
 
 // webDomainTools are the tools whose "don't ask again" grant is the
 // host of the call's URL.
-var webDomainTools = map[string]bool{"web_fetch": true}
+var webDomainTools = map[string]bool{"WebFetch": true}
 
 // hostOf is the lower-case host of a URL resource ("" if none).
 func hostOf(resource string) string {

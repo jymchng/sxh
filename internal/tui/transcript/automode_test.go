@@ -30,7 +30,7 @@ func TestAutoModeAllowedRow(t *testing.T) {
 	allowed := map[string]any{"auto_mode": map[string]any{"decision": "allowed"}}
 	run("c1", "git_commit", map[string]any{"message": "wip"}, "committed 1a2b3c4", allowed)
 	run("c2", "git_commit", map[string]any{"message": "fast path"}, "committed 5d6e7f8", nil)
-	run("c3", "task", map[string]any{"description": "look", "prompt": "p"}, "done", allowed)
+	run("c3", "Agent", map[string]any{"description": "look", "prompt": "p"}, "done", allowed)
 	f.finish("T1", "COMPLETED", "")
 	o := opts()
 	// Read back from the stored conversation (no tracker, or a call that
@@ -74,10 +74,10 @@ func TestAutoModeAllowedRowInGroup(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "python3 -c 'print(42)'"})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "python3 -c 'print(42)'"})
+	f.toolStarted("T1", "c1", "Bash")
 	f.resultWith("T1", "c1", "42", false, map[string]any{"auto_mode": map[string]any{"decision": "allowed"}})
-	f.toolEnded("T1", "c1", "execute_shell", false)
+	f.toolEnded("T1", "c1", "Bash", false)
 	f.finish("T1", "COMPLETED", "")
 	o := opts()
 	o.Auto = NewAutoRows()
@@ -109,7 +109,7 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
 	reason := "[Git Destructive] Block `git push --force origin master`: force-pushing the shared `master` branch may destroy others' work; run this step outside auto mode so you can review the permission prompt directly and decide"
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "git push --force origin master"})
+	f.call("T1", "c1", "Bash", map[string]any{"command": "git push --force origin master"})
 	f.resultWith("T1", "c1", "Permission for this action was denied by the sxh auto mode classifier. Reason: "+reason+". If you have other tasks…", true,
 		map[string]any{"auto_mode": map[string]any{"decision": "blocked", "reason": reason}})
 	f.finish("T1", "COMPLETED", "")
@@ -127,7 +127,7 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	}
 	// No usable answer from the classifier: Claude Code's row, no reason.
 	f.startTurn("T3", "z")
-	f.call("T3", "c3", "execute_shell", map[string]any{"command": "python3 -c \"print(1)\""})
+	f.call("T3", "c3", "Bash", map[string]any{"command": "python3 -c \"print(1)\""})
 	f.resultWith("T3", "c3", "Auto mode could not evaluate this action and is blocking it for safety…", true,
 		map[string]any{"auto_mode": map[string]any{"decision": "unavailable"}})
 	f.finish("T3", "COMPLETED", "")
@@ -137,7 +137,7 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	}
 	// Another failed command is unchanged.
 	f.startTurn("T2", "y")
-	f.runTool("T2", "c2", "execute_shell", map[string]any{"command": "false"}, "boom", true)
+	f.runTool("T2", "c2", "Bash", map[string]any{"command": "false"}, "boom", true)
 	f.finish("T2", "COMPLETED", "")
 	if scr := screenText(m, f.s, 120, 40, opts()); strings.Count(scr, "Did not run") != 2 {
 		t.Fatalf("an ordinary failure reads as blocked:\n%s", scr)

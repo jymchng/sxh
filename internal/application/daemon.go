@@ -631,7 +631,10 @@ func (s *Services) ExecutionCancel(_ context.Context, executionID string) (bool,
 
 // ToolsDefinitions lists tool descriptors.
 func (s *Services) ToolsDefinitions() []tools.Definition {
-	return builtin.Definitions(s.toolProviderList()...)
+	cfg := builtin.DefaultShellConfig()
+	cfg.HideSearchTools = !s.cfg.Tools.SearchToolsOn()
+	cfg.Runner = s.shellRunner()
+	return builtin.DefinitionsWith(cfg, s.toolProviderList()...)
 }
 
 // ToolDefinition returns one tool descriptor.

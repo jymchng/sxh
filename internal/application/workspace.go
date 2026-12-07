@@ -95,7 +95,8 @@ func (m *workspaceModule) Init(s *Services) error {
 		// Order matters for the prompt: instructions, then memory, then
 		// the output style.
 		ContextBuilders: []agent.ContextBuilder{agent.DynamicSection(m.instructionsSection), agent.DynamicSection(m.memorySection), m.outputStyleSection, s.doneMeansMergedSection},
-		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
+		Identity:        []func(context.Context, agent.TurnInfo) string{m.outputStyleIdentity},
+		Notices:         m.notices(),
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
@@ -103,9 +104,9 @@ func (m *workspaceModule) Init(s *Services) error {
 			ItemLocalCommand:       mapLocalCommand,
 		},
 	})
+	s.perms.SetMemoryDirs(m.memoryDirs)
 	s.RegisterToolProvider(m.todoProvider)
-	s.RegisterToolProvider(m.memoryProvider)
-	s.RegisterToolProvider(m.worktreeProvider) // enter_worktree, exit_worktree (worktree_session.go)
+	s.RegisterToolProvider(m.worktreeProvider) // EnterWorktree, ExitWorktree (worktree_session.go)
 	s.RegisterConfigValidator(ConfigOutputStyle, m.validateOutputStyle)
 
 	// Deferred user-shell items land when the active turn is over: at the
@@ -1106,6 +1107,10 @@ type TodoSnapshot struct {
 }
 
 func (m *workspaceModule) todoProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+	if !m.s.cfg.Tools.TodoToolOn() {
+		// Claude Code 2.1.337 offers no todo tool by default.
+		return nil, nil
+	}
 	if info.SessionID == "" {
 		return []tools.Tool{builtin.NewTodoWrite(nil)}, nil // tools.list
 	}
@@ -1282,7 +1287,7 @@ func (m *workspaceModule) instructionsSection(ctx context.Context, info agent.Tu
 
 // touchTools are the tools whose "path" input activates on-demand
 // instruction files.
-var touchTools = map[string]bool{"read_file": true, "write_file": true, "edit_file": true, "list_directory": true}
+var touchTools = map[string]bool{"Read": true, "Write": true, "Edit": true}
 
 // activateOnTouch records on-demand instruction files matched by the path
 // a file tool just touched. The activation is durable; the files join
@@ -1426,13 +1431,12 @@ func (m *workspaceModule) outputStyleSection(ctx context.Context, info agent.Tur
 // outputStyleIdentity applies keep-coding-instructions: a style that
 // does not keep the coding instructions replaces the loop's coding-agent
 // identity line with one that defers to the style (EXT-12).
-func (m *workspaceModule) outputStyleIdentity(ctx context.Context, cs *agent.CallState) error {
-	style, ok := m.s.activeOutputStyle(ctx, cs.SessionID)
+func (m *workspaceModule) outputStyleIdentity(ctx context.Context, info agent.TurnInfo) string {
+	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
 	if !ok || style.KeepCodingInstructions || strings.TrimSpace(style.Prompt) == "" {
-		return nil
+		return ""
 	}
-	cs.Request.System = strings.Replace(cs.Request.System, agent.CodingIdentity, "You are sxh, "+outputstyles.Intro, 1)
-	return nil
+	return "You are sxh, " + outputstyles.Intro
 }
 
 // OutputStyleList describes the styles available to a session.

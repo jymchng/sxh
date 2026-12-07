@@ -7,8 +7,8 @@ import (
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
-// Approval of goals the model proposes (set_goal, Claude Code's
-// SetGoal): a question interaction the user answers in the client's
+// Approval of goals the model proposes (Claude Code's SetGoal
+// tool): a question interaction the user answers in the client's
 // question dialog. Declining, cancelling or letting it expire leaves the
 // goal unset.
 const (

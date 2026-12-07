@@ -102,6 +102,16 @@ func (s *Services) resolveModelRef(ctx context.Context, current, ref string) (pr
 // modelSettings resolves the provider, model, system prompt and effort a
 // session's next model call uses.
 func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, error) {
+	ms, err := s.modelSettingsNoCache(sess)
+	if err != nil {
+		return ms, err
+	}
+	ms.Cache = s.PromptCache(context.Background(), sess, ms.Model)
+	return ms, nil
+}
+
+// modelSettingsNoCache is modelSettings without the prompt cache use.
+func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSettings, error) {
 	// The main-thread agent (setting "agent", agents_main.go) brings its
 	// model, effort and a system prompt that replaces the base one.
 	sess, agentPrompt := s.withMainAgent(sess)
@@ -262,6 +272,8 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		MaxOutputBytes: int64(s.maxOutputBytes),
 		ExtraEnv:       s.settingsEnv(sess), // settings files: "env"
 		Runner:         s.shellRunner(),
+		// Glob and Grep only on opt-in, as Claude Code 2.1.337.
+		HideSearchTools: !s.cfg.Tools.SearchToolsOn(),
 	}, builtin.SessionInfo{
 		SessionID: sess.ID, TurnID: turnID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
 	}, s.toolProviderList()...)
@@ -274,7 +286,7 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		// daemon's tools.shell_output_limit.
 		builtin.ConfigureShell(reg, func(c *builtin.ShellConfig) { c.OutputLimit = n })
 	}
-	builtin.SetSessionFiles(reg, s.sessionFile) // read_file of background logs and saved output
+	builtin.SetSessionFiles(reg, s.sessionFile) // Read of background logs and saved output
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
 	executor.Emit = func(sessionID, eventType string, payload map[string]any) {

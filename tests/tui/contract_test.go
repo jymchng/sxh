@@ -156,8 +156,8 @@ var (
 	optionYes = regexp.MustCompile(`1\. Yes`)
 	optionNo  = regexp.MustCompile(`\d\. No`)
 
-	// A shell tool row: "● Bash(echo …)" (the daemon's execute_shell).
-	shellToolRow = regexp.MustCompile(`● ?(Bash|Shell|execute_shell)\(`)
+	// A shell tool row: "● Bash(echo …)" (the daemon's Bash).
+	shellToolRow = regexp.MustCompile(`● ?(Bash|Shell|Bash)\(`)
 
 	// Tool row states (§2.3).
 	toolRejected   = regexp.MustCompile(`(?i)not run|rejected|denied`)

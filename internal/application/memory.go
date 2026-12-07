@@ -13,8 +13,6 @@ import (
 	"github.com/sxh-io/sxh/internal/memory"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
-	"github.com/sxh-io/sxh/internal/tools"
-	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
@@ -85,9 +83,10 @@ func (m *workspaceModule) agentStore(ctx context.Context, sessionID, workspacePa
 
 // autoMemoryEnabled reports whether the model reads and writes the
 // memory directories in a session: setting autoMemoryEnabled, any
-// scope, default true (Claude Code 2.1.337). When false the memory tool
-// and the memory section of the system prompt are left out; the
-// memory.* client methods keep working.
+// scope, default true (Claude Code 2.1.337). When false the memory
+// section of the system prompt is left out and Write and Edit get no
+// automatic access to the memory directories; the memory.* client
+// methods keep working.
 func (s *Services) autoMemoryEnabled(ctx context.Context, sessionID, workspacePath string) bool {
 	if sessionID == "" {
 		return true
@@ -171,28 +170,41 @@ func (s *Services) emitMemory(ctx context.Context, sessionID, by, turnID string,
 	}
 }
 
-func (m *workspaceModule) memoryProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-	if m.s.cfg.Memory.Disabled {
-		return nil, nil
-	}
-	if info.SessionID == "" {
-		return []tools.Tool{builtin.NewMemory(nil, nil)}, nil // tools.list
-	}
-	if !m.s.autoMemoryEnabled(context.Background(), info.SessionID, info.WorkspacePath) {
-		return nil, nil
-	}
-	store := m.storeForSession(context.Background(), info.SessionID, info.WorkspacePath)
-	return []tools.Tool{builtin.NewMemory(store, func(ctx context.Context, changes []memory.Change) {
-		m.s.emitMemory(ctx, info.SessionID, "model", info.TurnID, changes)
-	})}, nil
-}
-
 // memorySection is the ContextBuilder for the memory guidance and index.
 func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo) (string, error) {
 	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" || !m.s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
 		return "", nil
 	}
-	return m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Section(), nil
+	st := m.storeForSession(ctx, info.SessionID, info.WorkspacePath)
+	// Claude Code's text says the directory exists: make it so.
+	for _, scope := range []string{memory.ScopeProject, memory.ScopeAgent} {
+		if dir := st.Root(scope); dir != "" {
+			_ = os.MkdirAll(dir, 0o700)
+		}
+	}
+	return st.Section(), nil
+}
+
+// memoryDirs returns the memory directories of a session, where the
+// permission gate lets the model read and write without asking.
+func (m *workspaceModule) memoryDirs(sessionID string) []string {
+	if m.s.cfg.Memory.Disabled {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil || !m.s.autoMemoryEnabled(ctx, sess.ID, sess.WorkspacePath) {
+		return nil
+	}
+	st := m.storeForSession(ctx, sess.ID, sess.WorkspacePath)
+	var out []string
+	for _, scope := range []string{memory.ScopeProject, memory.ScopeAgent} {
+		if dir := st.Root(scope); dir != "" {
+			out = append(out, dir)
+		}
+	}
+	return out
 }
 
 // MemoryListResult is the content of memory.list.

@@ -15,7 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// QuestionAnswerIntent answers an ask_user_question interaction
+// QuestionAnswerIntent answers an AskUserQuestion interaction
 // (interaction.answer {answers, annotations}). Each answer is an option
 // label, a list of labels (multi-select) or {"other": text}; an
 // annotation is {"preview": …, "notes": …} (Claude Code's annotations).

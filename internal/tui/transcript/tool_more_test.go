@@ -25,7 +25,7 @@ func TestOtherToolLines(t *testing.T) {
 	}
 	run("c1", "skill", map[string]any{"name": "review"}, "Skill: review\n...")
 	at := time.Date(2026, 12, 3, 12, 58, 0, 0, time.Local)
-	run("c2", "schedule_wakeup", map[string]any{"delay_seconds": 300, "prompt": "check the build"},
+	run("c2", "ScheduleWakeup", map[string]any{"delay_seconds": 300, "prompt": "check the build"},
 		"Wake-up sch_1 scheduled for "+at.Format(time.RFC3339)+" (in 5m0s). End your turn now; the prompt will come back to you then.")
 	run("c3", "monitor_test", map[string]any{"description": "build log"},
 		"Monitor mon_1 started on process proc_2, deadline 5m0s. New stdout lines will come back to you as automatic turns; you do not need to poll. Stop it with monitor_stop.")
@@ -35,7 +35,7 @@ func TestOtherToolLines(t *testing.T) {
 		"Monitor started (task mon_3, expires in 20s unless the source ends first; you get one notice at expiry \u2014 re-arm if you still need the watch). You will be notified on each event. Keep working \u2014 do not poll or sleep.")
 	run("c8", "monitor_test", map[string]any{"description": "ci"},
 		"Monitor started (task mon_4, expires in 1m 30s unless the source ends first; you get one notice at expiry \u2014 re-arm if you still need the watch). You will be notified on each event.")
-	run("c6", "enter_plan_mode", map[string]any{}, "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach.")
+	run("c6", "EnterPlanMode", map[string]any{}, "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach.")
 	run("c4", "mcp__github__create_issue", map[string]any{"title": "Crash", "labels": []string{"bug"}}, "created #12")
 	o := opts()
 	o.Clock = anim.Clock24()
@@ -59,11 +59,11 @@ func TestOtherToolLines(t *testing.T) {
 	// Claude Code 2.1.337 draws no row for ScheduleWakeup, in the
 	// detailed view either (BG-32).
 	if strings.Contains(scr, "ScheduleWakeup") || strings.Contains(scr, "sch_1") {
-		t.Fatalf("the schedule_wakeup call is drawn:\n%s", scr)
+		t.Fatalf("the ScheduleWakeup call is drawn:\n%s", scr)
 	}
 	o.Detailed = true
 	if scr := screenText(m, f.s, 100, 40, o); strings.Contains(scr, "ScheduleWakeup") || strings.Contains(scr, "sch_1") {
-		t.Fatalf("the schedule_wakeup call is drawn in the detailed view:\n%s", scr)
+		t.Fatalf("the ScheduleWakeup call is drawn in the detailed view:\n%s", scr)
 	}
 	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, `● github - create_issue (MCP)(labels: ["bug"], title: "Crash")`+"\n  ⎿  created #12") {
 		t.Fatalf("expanded MCP row:\n%s", scr)

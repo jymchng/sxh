@@ -8,7 +8,7 @@
   Rewind
   run the tests
   Files changed since: parse.go
-  ⚠ Not undone by a code restore: execute_shell: go test ./.
+  ⚠ Not undone by a code restore: Bash: go test ./...
 
   ❯ 1. Restore code and conversation
     2. Restore conversation

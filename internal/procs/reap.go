@@ -98,8 +98,8 @@ func (m *Manager) ReapIdle(now time.Time) int {
 		}
 		n++
 		m.AddNotice(context.Background(), rec.SessionID, NoticeReaped, fmt.Sprintf(
-			"[process manager] Background process %s%s (%s) was stopped because it wrote no output for %s (idle reaping, processes.idle_reap_after). Its log is kept: read it with process_output. Start it again if it is still needed.",
-			out.ID, quotedName(out.Name), oneLine(out.Command, 200), idle))
+			"[process manager] Background process %s%s (%s) was stopped because it wrote no output for %s (idle reaping, processes.idle_reap_after). Its output is kept in %s: read it with Read. Start it again if it is still needed.",
+			out.ID, quotedName(out.Name), oneLine(out.Command, 200), idle, out.LogPath))
 	}
 	return n
 }

@@ -2,7 +2,7 @@ package providers
 
 import "context"
 
-// Provider-side web search (web_search, docs/cc-parity/web-tools.md).
+// Provider-side web search (WebSearch, docs/cc-parity/web-tools.md).
 //
 // Claude Code's WebSearch runs a side request on the Anthropic Messages
 // API with the server tool web_search_20250305 forced through

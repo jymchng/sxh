@@ -22,7 +22,7 @@ func TestParseFrontmatter(t *testing.T) {
 	doc := "---\n" +
 		"description: \"Review a PR\"\n" +
 		"argument-hint: [pr-number] [focus]\n" +
-		"allowed-tools: read_file, execute_shell(git diff:*, git log:*), search_text\n" +
+		"allowed-tools: Read, Bash(git diff:*, git log:*), Grep\n" +
 		"model: big-model\n" +
 		"tags:\n  - a\n  - 'b c'\n" +
 		"long: >\n  first line\n  second line\n" +
@@ -38,7 +38,7 @@ func TestParseFrontmatter(t *testing.T) {
 	if got := fm.Get("argument-hint"); got != "[pr-number] [focus]" {
 		t.Fatalf("argument-hint = %q", got)
 	}
-	want := []string{"read_file", "execute_shell(git diff:*, git log:*)", "search_text"}
+	want := []string{"Read", "Bash(git diff:*, git log:*)", "Grep"}
 	if got := fm.List("allowed-tools"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("allowed-tools = %#v", got)
 	}
@@ -75,7 +75,7 @@ func TestDiscoverCommandsNamespacingAndPrecedence(t *testing.T) {
 	write(t, filepath.Join(ws, ".sxh/commands/bad name.md"), "ignored\n")
 	write(t, filepath.Join(ws, ".sxh/commands/.hidden/x.md"), "ignored\n")
 	write(t, filepath.Join(ws, ".claude/commands/hello.md"), "shadowed\n")
-	write(t, filepath.Join(ws, ".claude/commands/compat.md"), "---\nallowed-tools: [read_file, search_text]\nmodel: m1\n---\ncompat body\n")
+	write(t, filepath.Join(ws, ".claude/commands/compat.md"), "---\nallowed-tools: [Read, Grep]\nmodel: m1\n---\ncompat body\n")
 	write(t, filepath.Join(user, "commands/mine.md"), "user body\n")
 	write(t, filepath.Join(user, "commands/hello.md"), "user hello\n")
 
@@ -97,7 +97,7 @@ func TestDiscoverCommandsNamespacingAndPrecedence(t *testing.T) {
 	if !strings.HasSuffix(h.Path, filepath.Join(".sxh", "commands", "hello.md")) || h.Body != "Hello $ARGUMENTS\n" {
 		t.Fatalf("hello path/body = %q %q", h.Path, h.Body)
 	}
-	if c := by["compat"]; c.Source != SourceClaude || c.Model != "m1" || !reflect.DeepEqual(c.AllowedTools, []string{"read_file", "search_text"}) {
+	if c := by["compat"]; c.Source != SourceClaude || c.Model != "m1" || !reflect.DeepEqual(c.AllowedTools, []string{"Read", "Grep"}) {
 		t.Fatalf("compat = %+v", c)
 	}
 	if c := by["git:commit"]; c.Description != "Commit with message $0" {
@@ -155,7 +155,7 @@ func TestRenderTemplate(t *testing.T) {
 
 func TestDiscoverSkillsAndIndex(t *testing.T) {
 	ws, user := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(ws, ".sxh/skills/pdf/SKILL.md"), "---\nname: pdf-tools\ndescription: Work with PDF files\nallowed-tools: read_file\n---\nUse scripts/extract.py on $ARGUMENTS\n")
+	write(t, filepath.Join(ws, ".sxh/skills/pdf/SKILL.md"), "---\nname: pdf-tools\ndescription: Work with PDF files\nallowed-tools: Read\n---\nUse scripts/extract.py on $ARGUMENTS\n")
 	write(t, filepath.Join(ws, ".sxh/skills/pdf/scripts/extract.py"), "print()\n")
 	write(t, filepath.Join(ws, ".claude/skills/review/SKILL.md"), "---\ndescription: Review code\ndisable-model-invocation: true\n---\nreview body\n")
 	write(t, filepath.Join(ws, ".claude/skills/pdf/SKILL.md"), "---\nname: pdf-tools\ndescription: shadowed\n---\nx\n")

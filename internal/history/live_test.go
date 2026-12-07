@@ -60,7 +60,7 @@ func TestLiveHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t1 := e.submit(t, "Use the read_file tool to read notes.txt, then tell me the secret word in one sentence.")
+	t1 := e.submit(t, "Use the Read tool to read notes.txt, then tell me the secret word in one sentence.")
 	wait(t1)
 	streamed := false
 	drain := time.After(2 * time.Second)

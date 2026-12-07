@@ -26,7 +26,7 @@ import (
 // The monitor renderer is registered by the hub stream; the app wraps it
 // with MonitorBody.
 func init() {
-	RegisterTool("skill", ToolRenderer{
+	RegisterTool("Skill", ToolRenderer{
 		Title: "Skill",
 		Arg: func(a json.RawMessage) string {
 			name := argString(a, "skill")
@@ -41,7 +41,7 @@ func init() {
 	})
 	// Claude Code draws EnterPlanMode as "Entered plan mode" (its
 	// result text is for the model only).
-	RegisterTool("enter_plan_mode", ToolRenderer{
+	RegisterTool("EnterPlanMode", ToolRenderer{
 		Title: "EnterPlanMode",
 		Body: func(_, _ *state.Item, c RenderCtx) []string {
 			return oneResultRow("Entered plan mode", theme.Spec{}, c)
@@ -51,7 +51,7 @@ func init() {
 	// (userFacingName "", renderToolUseMessage null): the model's text
 	// says what it scheduled. Title, Arg and Body serve the approval
 	// dialog and views that list calls.
-	RegisterTool("schedule_wakeup", ToolRenderer{
+	RegisterTool("ScheduleWakeup", ToolRenderer{
 		Title:  "ScheduleWakeup",
 		Arg:    wakeupArg,
 		Body:   wakeupBody,
@@ -66,10 +66,14 @@ func oneResultRow(txt string, sp theme.Spec, c RenderCtx) []string {
 
 func wakeupArg(a json.RawMessage) string {
 	var v struct {
-		Delay  float64 `json:"delay_seconds"`
+		Delay  float64 `json:"delaySeconds"`
+		Legacy float64 `json:"delay_seconds"` // sxh 0.1.34
 		Prompt string  `json:"prompt"`
 	}
 	_ = json.Unmarshal(a, &v)
+	if v.Delay <= 0 {
+		v.Delay = v.Legacy
+	}
 	if v.Delay <= 0 {
 		return v.Prompt
 	}

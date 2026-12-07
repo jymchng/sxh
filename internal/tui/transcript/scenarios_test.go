@@ -54,17 +54,17 @@ var scenarios = []scenario{
 	{"edit_write", func(f *fx, o *Options) {
 		f.at = t0.Add(-28 * time.Second)
 		f.startTurn("T1", "add mod() after mul and create scratch.txt")
-		f.runTool("T1", "c1", "edit_file", map[string]any{
+		f.runTool("T1", "c1", "Edit", map[string]any{
 			"path":       "calc.py",
 			"old_string": "    return a * b\n\n\ndef div(a, b):\n    if b == 0:",
 			"new_string": "    return a * b\n\n\ndef mod(a, b):\n    return a % b\n\n\ndef div(a, b):\n    if b == 0:",
 		}, "edited calc.py", false)
-		f.runTool("T1", "c2", "edit_file", map[string]any{
+		f.runTool("T1", "c2", "Edit", map[string]any{
 			"path":       "README.md",
 			"old_string": "# toybox\n\nA tiny sandbox project.",
 			"new_string": "# toybox demo\n\nA tiny sandbox project.",
 		}, "edited README.md", false)
-		f.runTool("T1", "c3", "write_file", map[string]any{
+		f.runTool("T1", "c3", "Write", map[string]any{
 			"path":    "scratch.txt",
 			"content": "Placeholder line one.\nPlaceholder line two.\nPlaceholder line three.\n",
 		}, "wrote 66 bytes to scratch.txt", false)
@@ -75,8 +75,8 @@ var scenarios = []scenario{
 	{"long_output", func(f *fx, o *Options) {
 		f.at = t0.Add(-30 * time.Second)
 		f.startTurn("T1", "print the numbers")
-		f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "seq 1 40"}, numbers(40), false)
-		f.runTool("T1", "c2", "execute_shell", map[string]any{
+		f.runTool("T1", "c1", "Bash", map[string]any{"command": "seq 1 40"}, numbers(40), false)
+		f.runTool("T1", "c2", "Bash", map[string]any{
 			"command": "printf '%s\\n' '--- greet search ---'; grep -RInw --exclude-dir=.git 'greet' . || true; " +
 				"printf '%s\\n' '--- files (glob) ---'; shopt -s globstar dotglob nullglob; for f in **/*; do echo \"$f\"; done",
 		}, "--- greet search ---\n"+strings.Repeat("README.md:6:- `greet.js` — a greeting helper with a rather long description line\n", 6), false)
@@ -87,13 +87,13 @@ var scenarios = []scenario{
 		f.at = t0.Add(-30 * time.Second)
 		f.startTurn("T1", "print the numbers")
 		f.reasoning("T1", "Use seq to print them; the output is long.")
-		f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "seq 1 12"}, numbers(12), false)
+		f.runTool("T1", "c1", "Bash", map[string]any{"command": "seq 1 12"}, numbers(12), false)
 		f.finish("T1", state.TurnCompleted, "")
 	}},
 	{"untrusted", func(f *fx, o *Options) {
 		f.at = t0.Add(-30 * time.Second)
 		f.startTurn("T1", "show \x1b[31mred\x1b[0m text ‮evil‬ and a bell\x07")
-		f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "echo \x1b[2J\x1b]0;pwned\x07 ⁦x⁩"},
+		f.runTool("T1", "c1", "Bash", map[string]any{"command": "echo \x1b[2J\x1b]0;pwned\x07 ⁦x⁩"},
 			"\x1b[1mbold\x1b[0m\r\nprogress 10%\rprogress 100%\n\u009b31mC1 CSI\x07\nzero​width\n", false)
 		f.assistant("T1", "A \x1b]8;;http://evil.example\x07fake link\x1b]8;;\x07, an entity &#27;[2J, "+
 			"[bad](javascript:alert(1)), [ok](https://ok.example/a) and ‮reversed‬ text.")
@@ -109,8 +109,8 @@ var scenarios = []scenario{
 	{"turn_endings", func(f *fx, o *Options) {
 		f.at = t0.Add(-120 * time.Second)
 		f.startTurn("T1", "run the slow job")
-		f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 20 && echo finished"})
-		f.toolStarted("T1", "c1", "execute_shell")
+		f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 20 && echo finished"})
+		f.toolStarted("T1", "c1", "Bash")
 		f.tick(9 * time.Second)
 		f.finish("T1", state.TurnCancelled, "")
 		f.tick(5 * time.Second)
@@ -137,17 +137,17 @@ var scenarios = []scenario{
 	{"tool_groups", func(f *fx, o *Options) {
 		f.at = t0.Add(-60 * time.Second)
 		f.startTurn("T1", "find the failing test and rerun it")
-		f.runTool("T1", "c1", "search_text", map[string]any{"query": "func TestDiv"}, "calc_test.go:12: func TestDiv", false)
-		f.runTool("T1", "c2", "read_file", map[string]any{"path": "calc_test.go"}, "package calc\n", false)
-		f.runTool("T1", "c3", "read_file", map[string]any{"path": "calc.go"}, "package calc\n", false)
-		f.runTool("T1", "c4", "read_file", map[string]any{"path": "calc.go"}, "package calc\n", false)
-		f.runTool("T1", "c5", "execute_shell", map[string]any{"command": "ls internal"}, "calc\n", false)
-		f.runTool("T1", "c6", "execute_shell", map[string]any{"command": "go vet ./..."}, "", false)
-		f.runTool("T1", "c7", "execute_shell", map[string]any{"command": "go test ./..."}, "FAIL calc 0.01s\n", true)
+		f.runTool("T1", "c1", "Grep", map[string]any{"query": "func TestDiv"}, "calc_test.go:12: func TestDiv", false)
+		f.runTool("T1", "c2", "Read", map[string]any{"path": "calc_test.go"}, "package calc\n", false)
+		f.runTool("T1", "c3", "Read", map[string]any{"path": "calc.go"}, "package calc\n", false)
+		f.runTool("T1", "c4", "Read", map[string]any{"path": "calc.go"}, "package calc\n", false)
+		f.runTool("T1", "c5", "Bash", map[string]any{"command": "ls internal"}, "calc\n", false)
+		f.runTool("T1", "c6", "Bash", map[string]any{"command": "go vet ./..."}, "", false)
+		f.runTool("T1", "c7", "Bash", map[string]any{"command": "go test ./..."}, "FAIL calc 0.01s\n", true)
 		f.assistant("T1", "TestDiv fails on a zero divisor. Rerunning it alone:")
 		f.at = t0.Add(-7 * time.Second)
-		f.call("T1", "c8", "execute_shell", map[string]any{"command": "go test -run TestDiv ./...\n# verbose\ngo test -v -run TestDiv ./..."})
-		f.toolStarted("T1", "c8", "execute_shell")
+		f.call("T1", "c8", "Bash", map[string]any{"command": "go test -run TestDiv ./...\n# verbose\ngo test -v -run TestDiv ./..."})
+		f.toolStarted("T1", "c8", "Bash")
 		f.toolOutput("c8", "=== RUN   TestDiv\n--- FAIL: TestDiv (0.00s)\n")
 	}},
 }
@@ -158,22 +158,22 @@ var scenarios = []scenario{
 func toolsScenario(f *fx, o *Options) {
 	f.at = t0.Add(-40 * time.Second)
 	f.startTurn("T1", "run the checks, then clean up")
-	f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "make test"}, "python3 calc.py\n5 4 16 3.0\n", false)
-	f.runTool("T1", "c2", "execute_shell", map[string]any{"command": "make fail"},
+	f.runTool("T1", "c1", "Bash", map[string]any{"command": "make test"}, "python3 calc.py\n5 4 16 3.0\n", false)
+	f.runTool("T1", "c2", "Bash", map[string]any{"command": "make fail"},
 		"Exit code 2\nabout to fail\nmake: *** [Makefile:8: fail] Error 3\n", true)
-	f.call("T1", "c3", "execute_shell", map[string]any{"command": "rm scratch.txt"})
-	f.permission("permission.requested", "a1", "T1", "execute_shell", "c3", "")
-	f.permission("permission.denied", "a1", "T1", "execute_shell", "c3", "keep the file")
+	f.call("T1", "c3", "Bash", map[string]any{"command": "rm scratch.txt"})
+	f.permission("permission.requested", "a1", "T1", "Bash", "c3", "")
+	f.permission("permission.denied", "a1", "T1", "Bash", "c3", "keep the file")
 	f.result("T1", "c3", "permission denied", true)
 	f.call("T1", "c4", "git_commit", map[string]any{"message": "add mod()"})
 	f.permission("permission.requested", "a2", "T1", "git_commit", "c4", "")
 	f.at = t0.Add(-12 * time.Second) // running 12s at t0: blink on
-	f.call("T1", "c5", "execute_shell", map[string]any{"command": "make slow"})
-	f.toolStarted("T1", "c5", "execute_shell")
+	f.call("T1", "c5", "Bash", map[string]any{"command": "make slow"})
+	f.toolStarted("T1", "c5", "Bash")
 	f.toolOutput("c5", "for i in 1 2 3 4 5 6 7 8; do echo tick $i; sleep 1; done\n")
 	f.toolOutput("c5", "tick 1\ntick 2\ntick 3\ntick 4\n")
 	f.at = t0.Add(-1200 * time.Millisecond) // pending 1.2s at t0: blink on
-	f.call("T1", "c6", "read_file", map[string]any{"path": "calc.py"})
+	f.call("T1", "c6", "Read", map[string]any{"path": "calc.py"})
 }
 
 func numbers(n int) string {

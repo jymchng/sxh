@@ -21,7 +21,7 @@ func TestOverviewContents(t *testing.T) {
 	shell, _ := json.Marshal(map[string]any{"command": "echo hi"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "run", Match: "^run$", Steps: []fake.ScriptStep{{Text: []string{"x"}, Hold: "ov-hold", Usage: &fake.UsageSpec{Input: 3, Output: 1}}}},
-		{Name: "ask", Match: "^ask$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "s1", Name: "execute_shell", Args: shell}), text("ok")}},
+		{Name: "ask", Match: "^ask$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: shell}), text("ok")}},
 		{Name: "fail", Match: "^fail$", Steps: []fake.ScriptStep{{Error: &fake.ErrorSpec{Kind: "bad_request", Message: "boom"}}}},
 		{Name: "done", Match: "^done$", Steps: []fake.ScriptStep{{Text: []string{"fine"}, Usage: &fake.UsageSpec{Input: 7, Output: 2}}}},
 	}})

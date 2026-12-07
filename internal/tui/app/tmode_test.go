@@ -284,8 +284,8 @@ func TestTranscriptModeUnderPermissionPane(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	runningTurn(f)
 	call := f.ev("message.created", map[string]any{"item_id": "it-5", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "execute_shell", "arguments": map[string]any{"command": "ls"}})
-	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
+	call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "Bash", "arguments": map[string]any{"command": "ls"}})
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"})
 	f.emit(call, perm)
 	f.key("ctrl+o")
 	if f.m.inTranscriptMode() || !strings.Contains(f.screen(), "Do you want to proceed?") {
@@ -306,7 +306,7 @@ func TestTitleBadgeAndProgress(t *testing.T) {
 	if v := f.m.View(); v.WindowTitle != "sxh · calc-mod · working" || v.ProgressBar.State != tea.ProgressBarIndeterminate {
 		t.Fatalf("running: %q %+v", v.WindowTitle, v.ProgressBar)
 	}
-	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"})
 	f.emit(perm)
 	if v := f.m.View(); v.WindowTitle != "sxh · calc-mod · needs you" || v.ProgressBar.State != tea.ProgressBarWarning {
 		t.Fatalf("waiting: %q %+v", v.WindowTitle, v.ProgressBar)
@@ -335,7 +335,7 @@ func TestNotificationsWhenUnfocused(t *testing.T) {
 	f.m.o.TurnNotify = term.NotifyOSC9
 	runningTurn(f)
 	f.send(tea.BlurMsg{})
-	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"})
 	_, cmd := f.m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{perm}})
 	if findMsg(cmd, "raw") != nil {
 		t.Fatal("waiting requests are the approval alert's job (Options.Notify), not this one")

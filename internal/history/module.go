@@ -118,6 +118,7 @@ func (m *Module) Init(s *application.Services) error {
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.turnEnd, m.armIdle},
 	})
 	s.RegisterTurnRunner(KindCompaction, m.runCompaction)
+	s.SetAgentForker(m.copyForAgentFork)
 	s.RegisterConfigValidator(ConfigAutoCompact, func(_ context.Context, c application.ConfigCheck) error {
 		switch c.Value {
 		case "", "true", "false":

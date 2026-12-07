@@ -233,8 +233,8 @@ func TestL2SubmitStreamToolApprove(t *testing.T) {
 	x.waitFor("esc to interrupt")
 
 	call := x.link.Event("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-2", "turn-1", state.ItemToolCall, call.Sequence, map[string]any{"call_id": "c1", "name": "execute_shell", "arguments": map[string]any{"command": "ls"}})
-	perm := x.link.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING", "expires_at": time.Now().Add(10 * time.Minute).UnixNano()})
+	call.Item = item("it-2", "turn-1", state.ItemToolCall, call.Sequence, map[string]any{"call_id": "c1", "name": "Bash", "arguments": map[string]any{"command": "ls"}})
+	perm := x.link.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING", "expires_at": time.Now().Add(10 * time.Minute).UnixNano()})
 	x.link.Emit(call, perm)
 	x.waitFor("● Bash(ls)")
 	scr := x.waitFor("Do you want to proceed?")

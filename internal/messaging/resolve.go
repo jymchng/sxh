@@ -120,7 +120,7 @@ type Candidate struct {
 	State     string
 }
 
-// Target keywords of the send_message tool.
+// Target keywords of the SendMessage tool.
 const (
 	TargetParent   = "parent"
 	TargetMain     = "main" // Claude Code's name for the lead: the parent of a child
@@ -192,7 +192,7 @@ func TargetKeyword(to string) string {
 	return ""
 }
 
-// Resolve maps the `to` string of the send_message tool onto one
+// Resolve maps the `to` string of the SendMessage tool onto one
 // candidate. Order: the keyword "parent" (alias "main"); an exact session
 // id; an exact handle; a unique handle prefix; a unique title
 // (case-insensitive). It never guesses: several matches at the deciding
@@ -205,7 +205,7 @@ func TargetKeyword(to string) string {
 // allow-listed peers), without the sender itself.
 func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 	to = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(to), "@"))
-	// "name [ref]" (as list_agents prints colliding names) narrows the
+	// "name [ref]" (as ListAgents prints colliding names) narrows the
 	// candidates to the session whose short ref matches.
 	if name, ref, ok := splitRef(to); ok {
 		var narrowed []Candidate
@@ -278,7 +278,7 @@ func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 const RefLen = 6
 
 // Ref is the short ref of a session id: its last RefLen characters
-// (list_agents appends " [ref]" to names that collide).
+// (ListAgents appends " [ref]" to names that collide).
 func Ref(sessionID string) string {
 	if len(sessionID) <= RefLen {
 		return sessionID

@@ -16,7 +16,7 @@ func schema(props string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":` + props + `,"additionalProperties":false}`)
 }
 
-// ShellConfig configures execute_shell.
+// ShellConfig configures Bash.
 type ShellConfig struct {
 	// Timeout is the default timeout of one command (2m); MaxTimeout the
 	// longest a call may ask for through its timeout parameter (10m).
@@ -33,10 +33,14 @@ type ShellConfig struct {
 	// Env resolves the user's shell, the session's working directory and
 	// its environment (see ShellEnv). nil runs in the workspace root.
 	Env ShellEnv
-	// Runner runs execute_shell through the daemon's process manager
+	// Runner runs Bash through the daemon's process manager
 	// (promotable foreground runs, run_in_background). nil runs the
 	// command directly and offers no run_in_background.
 	Runner ShellRunner
+	// HideSearchTools leaves out Glob and Grep: Claude Code 2.1.337
+	// offers them only when its tool list names them (the daemon's
+	// tools.opt_in).
+	HideSearchTools bool
 	// Sandbox, when Enabled, tells the model its commands run inside the
 	// command sandbox (the tool description explains the restrictions).
 	Sandbox ShellSandbox
@@ -59,21 +63,15 @@ func DefaultShellConfig() ShellConfig {
 
 // RegisterAll installs the complete built-in tool set over the workspace.
 func RegisterAll(reg *tools.Registry, ws *workspace.Workspace, cfg ShellConfig) error {
-	git := workspace.NewGitFor(ws)
 	builtins := []tools.Tool{
 		&readFile{ws: ws},
 		&writeFile{ws: ws},
 		&editFile{ws: ws},
 		&notebookEdit{ws: ws},
-		&listDirectory{ws: ws},
-		&searchFiles{ws: ws},
-		&searchText{ws: ws},
 		&executeShell{ws: ws, cfg: cfg},
-		&gitStatus{git: git},
-		&gitDiff{git: git},
-		&gitCommit{git: git},
-		&createWorktree{git: git, ws: ws},
-		&removeWorktree{git: git, ws: ws},
+	}
+	if !cfg.HideSearchTools {
+		builtins = append(builtins, &searchFiles{ws: ws}, &searchText{ws: ws})
 	}
 	for _, t := range builtins {
 		if err := reg.Register(t); err != nil {
@@ -180,6 +178,12 @@ func RegistryForSession(ws *workspace.Workspace, cfg ShellConfig, info SessionIn
 // workspace (protocol: tools.list): built-ins, global providers and the
 // given extra providers.
 func Definitions(extra ...ToolProvider) []tools.Definition {
+	return DefinitionsWith(DefaultShellConfig(), extra...)
+}
+
+// DefinitionsWith is Definitions with a shell configuration (the search
+// tools' opt-in, the background runner).
+func DefinitionsWith(cfg ShellConfig, extra ...ToolProvider) []tools.Definition {
 	tmp, err := os.MkdirTemp("", "sxh-defs-*")
 	if err != nil {
 		return nil
@@ -189,7 +193,7 @@ func Definitions(extra ...ToolProvider) []tools.Definition {
 	if err != nil {
 		return nil
 	}
-	reg, err := RegistryForSession(ws, DefaultShellConfig(), SessionInfo{}, extra...)
+	reg, err := RegistryForSession(ws, cfg, SessionInfo{}, extra...)
 	if err != nil {
 		return nil
 	}

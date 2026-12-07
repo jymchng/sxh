@@ -28,7 +28,7 @@ func TestEvaluateOutsideReads(t *testing.T) {
 		query.Path = outsideInfo("/etc/hosts")
 		return query
 	}
-	for _, tool := range []string{"read_file", "list_directory", "search_files", "search_text"} {
+	for _, tool := range []string{"Read", "Glob", "Grep"} {
 		v := Evaluate(read(ModeAuto, tool), rs)
 		if v.Effect != Ask || !v.OutsideReads || v.Classify || v.Reason != OutsideReadsExplainer {
 			t.Errorf("%s, first read: %+v", tool, v)
@@ -41,14 +41,14 @@ func TestEvaluateOutsideReads(t *testing.T) {
 	}
 	// The other modes ask as before; plan mode never offers the choice.
 	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModePlan} {
-		if v := Evaluate(read(m, "read_file"), rs); v.Effect != Ask || v.OutsideReads {
+		if v := Evaluate(read(m, "Read"), rs); v.Effect != Ask || v.OutsideReads {
 			t.Errorf("%s: %+v", m, v)
 		}
 	}
 
 	// The read block.
 	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModePlan, ModeAuto, ModeBypass, ModeDontAsk} {
-		query := read(m, "read_file")
+		query := read(m, "Read")
 		query.BlockOutsideReads, query.BlockSource, query.OutsideReadsAnswered = true, "user", true
 		v := Evaluate(query, rs)
 		if v.Effect != Deny || !strings.Contains(v.Reason, "the user settings block reads outside the working directories (permissions.blockReadsOutsideWorkingDirectories)") ||
@@ -57,7 +57,7 @@ func TestEvaluateOutsideReads(t *testing.T) {
 		}
 	}
 	// A read inside, and a write outside, are not its business.
-	inside := q(ModeDefault, "read_file", readFx, "a.go")
+	inside := q(ModeDefault, "Read", readFx, "a.go")
 	inside.BlockOutsideReads = true
 	if v := Evaluate(inside, rs); v.Effect != Allow {
 		t.Errorf("read inside with the block: %+v", v)
@@ -65,14 +65,14 @@ func TestEvaluateOutsideReads(t *testing.T) {
 	// An allow rule that names the path lifts the block.
 	lifted := rs
 	lifted.Settings = append(lifted.Settings, mustParse(t, "Read(//etc/**)", Allow)...)
-	query := read(ModeDefault, "read_file")
+	query := read(ModeDefault, "Read")
 	query.BlockOutsideReads = true
 	if v := Evaluate(query, lifted); v.Effect != Allow {
 		t.Errorf("allow rule on the path with the block: %+v", v)
 	}
 	// With the block, auto mode asks about a command that reads outside
 	// instead of handing it to the classifier.
-	cat := q(ModeAuto, "execute_shell", shellFx, "cat /etc/hostname")
+	cat := q(ModeAuto, "Bash", shellFx, "cat /etc/hostname")
 	if v := Evaluate(cat, rs); !v.Classify {
 		t.Errorf("cat outside without the block: %+v", v)
 	}
@@ -93,7 +93,7 @@ func TestCheckOutsideReadsChoice(t *testing.T) {
 		if err := (sqlite.SessionRepo{}).InsertTx(ctx, db.SQL(), sess); err != nil {
 			t.Fatal(err)
 		}
-		return tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "read_file",
+		return tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "Read",
 			Resource: "/etc/hostname", Effects: []tools.Effect{tools.EffectRead}, CallID: "c1", Path: outsideInfo("/etc/hostname")}
 	}
 	type result struct {
@@ -181,7 +181,7 @@ func TestCheckOutsideReadsChoice(t *testing.T) {
 	runs(newSession("d"))
 	// An ordinary approval takes neither answer.
 	e := newSession("e")
-	e.Tool, e.Resource, e.Effects, e.Path = "execute_shell", "rm -rf .", []tools.Effect{tools.EffectShell}, nil
+	e.Tool, e.Resource, e.Effects, e.Path = "Bash", "rm -rf .", []tools.Effect{tools.EffectShell}, nil
 	t.Setenv(EnvDisableRemovalTimeout, "1")
 	id, done = ask(e)
 	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: ScopeOutsideReads}); !errors.Is(err, ErrInvalidDecision) {

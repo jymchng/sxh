@@ -618,18 +618,18 @@ everything below it.
 
 | Claude Code name | sxh tools |
 |---|---|
-| `Bash` | `execute_shell` |
-| `Read` | `read_file`, `list_directory`, and without a specifier also `search_files`, `search_text` |
-| `Edit`, `NotebookEdit` | every file edit tool (`edit_file`, `write_file`) |
-| `Write` | `write_file` |
-| `MultiEdit` | `edit_file` |
-| `LS`, `Glob`, `Grep` | `list_directory`, `search_files`, `search_text` |
-| `Agent`, `Task` | `task` |
-| `Skill`, `TodoWrite`, `SendMessage`, `Monitor` | `skill`, `todo_write`, `send_message`, `monitor` |
-| `BashOutput`, `KillShell` | `process_output`, `process_stop` |
-| `WebFetch`, `WebSearch` | `web_fetch`, `web_search` ([cc-parity/web-tools.md](cc-parity/web-tools.md)) |
+| `Bash` | `Bash` |
+| `Read` | `Read`, and without a specifier also `Glob`, `Grep` |
+| `Edit`, `NotebookEdit` | every file edit tool (`Edit`, `Write`) |
+| `Write` | `Write` |
+| `MultiEdit` | `Edit` |
+| `Glob`, `Grep` | `Glob`, `Grep` (opt-in tools) |
+| `Agent`, `Task` | `Agent` |
+| `Skill`, `TodoWrite`, `SendMessage`, `ListAgents`, `Monitor` | the tool of that name |
+| `TaskStop`, `KillShell`, `KillBash` | `TaskStop` |
+| `WebFetch`, `WebSearch` | `WebFetch`, `WebSearch` ([cc-parity/web-tools.md](cc-parity/web-tools.md)) |
 
-`Read(path)` does not restrict `search_text` and `search_files`: their
+`Read(path)` does not restrict `Grep` and `Glob`: their
 argument is a query, not a path.
 
 **Evaluation order** for a tool call:

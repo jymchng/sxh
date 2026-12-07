@@ -52,7 +52,7 @@ func TestBlockedSleep(t *testing.T) {
 func TestShellValidateBlocksForegroundSleep(t *testing.T) {
 	sh := &executeShell{cfg: ShellConfig{Runner: stubRunner{}}}
 	in := func(v map[string]any) json.RawMessage { b, _ := json.Marshal(v); return b }
-	want := "Blocked: standalone sleep 30. To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
+	want := "Blocked: standalone sleep 30. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
 	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 30"})); got != want {
 		t.Fatalf("refusal = %q", got)
 	}
@@ -76,7 +76,7 @@ func TestShellValidateBlocksForegroundSleep(t *testing.T) {
 // Code 2.1.337's, and nothing in the description suggests polling (BG-34).
 func TestShellDescriptionBackground(t *testing.T) {
 	def := (&executeShell{cfg: ShellConfig{Runner: stubRunner{}}}).Definition()
-	want := "`run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. Foreground `sleep` is blocked; use monitor with an until-loop to wait on a condition."
+	want := "`run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition."
 	if !strings.Contains(def.Description, want) {
 		t.Fatalf("description = %q", def.Description)
 	}
@@ -108,7 +108,7 @@ func TestMonitorStartedText(t *testing.T) {
 		t.Fatalf("data = %v", d)
 	}
 	mon.DeadlineAt = nil
-	if got := monitorStartedText(mon, false); !strings.Contains(got, "(task mon_1, persistent — runs until process_stop or session end)") {
+	if got := monitorStartedText(mon, false); !strings.Contains(got, "(task mon_1, persistent — runs until TaskStop or session end)") {
 		t.Fatalf("got %q", got)
 	}
 	mon.ProcessID, mon.Pattern = "prc_3", "ERR"
@@ -117,25 +117,10 @@ func TestMonitorStartedText(t *testing.T) {
 	}
 }
 
-// TestMonitorDescription: Claude Code's Monitor guide with sxh tool
-// names; it sends single waits to a background command (BG-34).
+// TestMonitorDescription: Monitor's description is Claude Code
+// 2.1.337's (TOOL-61).
 func TestMonitorDescription(t *testing.T) {
-	d := (&monitorTool{}).Definition().Description
-	for _, want := range []string{
-		"Start a background monitor that streams events from a long-running script. Each stdout line is an event — you keep working and notifications arrive in the chat.",
-		"use **execute_shell with `run_in_background`** and a command that exits when the condition is true, e.g. `until grep -q \"Ready in\" dev.log; do sleep 0.5; done`. You get a single completion notification when it exits.",
-		"**Coverage — silence is not success.**",
-		"Every monitor expires after `timeout_ms` (default 5 minutes, at most 30 minutes): it is killed and you get one notice with the event count.",
-		"Use process_stop to cancel early.",
-		"**sxh extras**",
-	} {
-		if !strings.Contains(d, want) {
-			t.Errorf("description lacks %q", want)
-		}
-	}
-	for _, not := range []string{"Bash", "TaskStop", "via Read", "Monitor({"} {
-		if strings.Contains(d, not) {
-			t.Errorf("description names Claude Code's %q", not)
-		}
+	if d := (&monitorTool{}).Definition().Description; d != ClaudeCodeDescription("Monitor") {
+		t.Fatalf("description = %q", d)
 	}
 }

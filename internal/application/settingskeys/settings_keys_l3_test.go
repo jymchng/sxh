@@ -424,7 +424,7 @@ func TestSettingsBashEditDiff(t *testing.T) {
 	}
 }
 
-// modelProposedGoals: set_goal (SetGoal) sets a goal directly in "auto"
+// modelProposedGoals: SetGoal sets a goal directly in "auto"
 // with ask_user false; "alwaysAsk" asks the user; "disabled" withholds
 // the goal tools.
 func TestSettingsModelProposedGoals(t *testing.T) {
@@ -449,8 +449,8 @@ func TestSettingsModelProposedGoals(t *testing.T) {
 	setArgs, _ := json.Marshal(map[string]any{"condition": "go test ./... exits 0", "ask_user": false})
 
 	sid := interactive(nil)
-	r := h.turn(sid, "go", fake.ToolCallStep{CallID: "g1", Tool: "set_goal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
-	if n := toolNames(r); !n["set_goal"] || !n["get_goal"] || !n["pause_goal"] {
+	r := h.turn(sid, "go", fake.ToolCallStep{CallID: "g1", Tool: "SetGoal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
+	if n := toolNames(r); !n["SetGoal"] || !n["GetGoal"] || !n["PauseGoal"] {
 		t.Fatalf("goal tools missing: %v", n)
 	}
 	g, err := application.GoalsOf(h.d.App).Get(ctx, sid)
@@ -460,13 +460,13 @@ func TestSettingsModelProposedGoals(t *testing.T) {
 	_, _ = application.GoalsOf(h.d.App).Clear(ctx, sid, "")
 
 	sid = interactive(map[string]any{"modelProposedGoals": "disabled"})
-	if n := toolNames(h.turn(sid, "hi")); n["set_goal"] || n["pause_goal"] {
+	if n := toolNames(h.turn(sid, "hi")); n["SetGoal"] || n["PauseGoal"] {
 		t.Fatal("goal tools offered while disabled")
 	}
 
 	// alwaysAsk: the proposal waits for the user's answer.
 	sid = interactive(map[string]any{"modelProposedGoals": "alwaysAsk"})
-	h.d.Fake().SetSteps(fake.ToolCallStep{CallID: "g2", Tool: "set_goal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
+	h.d.Fake().SetSteps(fake.ToolCallStep{CallID: "g2", Tool: "SetGoal", Args: setArgs}, fake.TextStep{Chunks: []string{"ok"}})
 	tr, err := h.c.TurnSubmitWith(ctx, sid, "go", client.SubmitOptions{})
 	if err != nil {
 		t.Fatal(err)

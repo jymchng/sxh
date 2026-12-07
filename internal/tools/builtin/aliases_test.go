@@ -13,11 +13,11 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
-// stopRecorder stands in for process_stop: it records its input.
+// stopRecorder stands in for TaskStop: it records its input.
 type stopRecorder struct{ got json.RawMessage }
 
 func (s *stopRecorder) Definition() tools.Definition {
-	return tools.Definition{Name: "process_stop", InputSchema: schema(`{"process_id":{"type":"string"}}`)}
+	return tools.Definition{Name: "TaskStop", InputSchema: schema(`{"task_id":{"type":"string"}}`)}
 }
 
 func (s *stopRecorder) Execute(_ context.Context, in json.RawMessage) (tools.Result, error) {
@@ -25,45 +25,39 @@ func (s *stopRecorder) Execute(_ context.Context, in json.RawMessage) (tools.Res
 	return tools.Result{Output: "stopped"}, nil
 }
 
-// BG-29 / COMP-19: the texts in Claude Code's words name TaskStop and
-// Read; the registry answers to both as aliases of process_stop and
-// read_file, not listed to the model.
+// TOOL-63: Claude Code 2.1.337's legacy names (KillShell, KillBash for
+// TaskStop) reach their tool; they are not listed to the model.
 func TestClaudeCodeAliases(t *testing.T) {
-	ws, reg := testWorkspace(t)
+	_, reg := testWorkspace(t)
 	stop := &stopRecorder{}
 	if err := reg.Register(stop); err != nil {
 		t.Fatal(err)
 	}
 	RegisterClaudeCodeAliases(reg)
 	for _, d := range reg.List() {
-		if d.Name == "TaskStop" || d.Name == "Read" {
+		if d.Name == "KillShell" || d.Name == "KillBash" {
 			t.Fatalf("alias listed: %s", d.Name)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(ws.Root(), "f.txt"), []byte("one\ntwo\nthree\nfour\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	exec := tools.NewExecutor(reg, nil, 5*time.Second, observability.NewNopLogger(), nil)
-	res, err := exec.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_1", Name: "Read", Input: json.RawMessage(`{"file_path":"f.txt","offset":2,"limit":2}`)})
-	if err != nil || res.IsError || res.Output != "2\ttwo\n3\tthree" {
-		t.Fatalf("Read: %+v %v", res, err)
+	for _, name := range []string{"TaskStop", "KillShell", "KillBash"} {
+		res, err := exec.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_1", Name: name, Input: json.RawMessage(`{"task_id":"prc_7"}`)})
+		if err != nil || res.IsError || string(stop.got) != `{"task_id":"prc_7"}` {
+			t.Fatalf("%s: %+v %v input %s", name, res, err, stop.got)
+		}
 	}
-	res, err = exec.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_1", Name: "TaskStop", Input: json.RawMessage(`{"task_id":"prc_7"}`)})
-	if err != nil || res.IsError || string(stop.got) != `{"process_id":"prc_7"}` {
-		t.Fatalf("TaskStop: %+v %v input %s", res, err, stop.got)
+	if target, ok := ClaudeCodeTarget("Task"); !ok || target != "Agent" {
+		t.Fatalf("Task -> %q %v", target, ok)
 	}
-	if name, in := reg.Resolve("TaskStop", json.RawMessage(`{"shell_id":"prc_8"}`)); name != "process_stop" || string(in) != `{"process_id":"prc_8"}` {
-		t.Fatalf("shell_id: %s %s", name, in)
-	}
-	// A registry without process_stop has no TaskStop.
+	// A registry without TaskStop has no KillShell.
 	_, bare := testWorkspace(t)
 	RegisterClaudeCodeAliases(bare)
-	if name, _ := bare.Resolve("TaskStop", nil); name != "TaskStop" {
-		t.Fatalf("TaskStop without process_stop resolved to %s", name)
+	if name, _ := bare.Resolve("KillShell", nil); name != "KillShell" {
+		t.Fatalf("KillShell without TaskStop resolved to %s", name)
 	}
 }
 
-// read_file reads a daemon-kept file of the calling session outside the
+// Read reads a daemon-kept file of the calling session outside the
 // workspace (the output file a notice names), and nothing else there.
 func TestReadFileSessionFiles(t *testing.T) {
 	_, reg := testWorkspace(t)
@@ -81,7 +75,7 @@ func TestReadFileSessionFiles(t *testing.T) {
 	read := func(session, path string) tools.Result {
 		ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: session})
 		in, _ := json.Marshal(map[string]string{"path": path})
-		res, err := regGet(reg, "read_file").Execute(ctx, in)
+		res, err := regGet(reg, "Read").Execute(ctx, in)
 		if err != nil {
 			t.Fatal(err)
 		}

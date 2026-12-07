@@ -94,7 +94,7 @@ event: content_block_stop
 data: {"type":"content_block_stop","index":0}
 
 event: content_block_start
-data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"read_file","input":{}}}
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"Read","input":{}}}
 
 event: content_block_delta
 data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"a\"}"}}
@@ -178,7 +178,7 @@ func TestAnthropicThinkingDeltasToolStartAndBudgetReplay(t *testing.T) {
 	if reasoning != "let me think" {
 		t.Fatalf("reasoning = %q", reasoning)
 	}
-	if len(starts) != 1 || starts[0].CallID != "toolu_1" || starts[0].ToolName != "read_file" {
+	if len(starts) != 1 || starts[0].CallID != "toolu_1" || starts[0].ToolName != "Read" {
 		t.Fatalf("tool start events = %+v", starts)
 	}
 	if msg == nil || len(msg.ToolUses()) != 1 || msg.Text() != "" {

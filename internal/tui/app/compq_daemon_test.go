@@ -18,7 +18,7 @@ func TestLiveQueuedSubagentNoticeIsHidden(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"description": "Inspect long file", "prompt": "BGCHILD inspect long.txt", "run_in_background": true})
 	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn an agent$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: args}}},
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: args}}},
 			{Text: []string{"Parent-still-working. ", "Parent-done-marker."}, Hold: "parent", HoldAt: 1},
 		}},
 		// The child finishes once the parent streams its last step: a

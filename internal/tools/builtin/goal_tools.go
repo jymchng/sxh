@@ -11,13 +11,13 @@ import (
 )
 
 // Session goal tools for the model (Claude Code 2.1.337's SetGoal,
-// GetGoal and PauseGoal; setting modelProposedGoals). sxh names them
-// set_goal, get_goal and pause_goal; Claude Code's names (and SetGoal's
-// alias ProposeGoal) are call aliases.
+// GetGoal and PauseGoal; setting modelProposedGoals), under Claude
+// Code's names. SetGoal's legacy name ProposeGoal is a call alias
+// (aliases.go).
 const (
-	ToolSetGoal   = "set_goal"
-	ToolGetGoal   = "get_goal"
-	ToolPauseGoal = "pause_goal"
+	ToolSetGoal   = "SetGoal"
+	ToolGetGoal   = "GetGoal"
+	ToolPauseGoal = "PauseGoal"
 	// GoalConditionMax and GoalReasonMax bound the condition and the
 	// pause reason, in characters.
 	GoalConditionMax = 500

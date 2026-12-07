@@ -13,7 +13,7 @@ import (
 )
 
 // Transcript forms of questions and plans. The tool call
-// (ask_user_question, exit_plan_mode) shows its header and the daemon's
+// (AskUserQuestion, ExitPlanMode) shows its header and the daemon's
 // result; the question item adds nothing while its call is shown, and
 // the plan item keeps a decided plan in a rounded box (PLAN-04).
 
@@ -22,7 +22,7 @@ import (
 const planPreviewRows = 12
 
 func init() {
-	transcript.RegisterTool("ask_user_question", transcript.ToolRenderer{
+	transcript.RegisterTool("AskUserQuestion", transcript.ToolRenderer{
 		Title: "Question",
 		Arg: func(args json.RawMessage) string {
 			var in struct {
@@ -43,7 +43,7 @@ func init() {
 		},
 		Body: questionCallBody,
 	})
-	transcript.RegisterTool("exit_plan_mode", transcript.ToolRenderer{Title: "Plan", Body: planCallBody})
+	transcript.RegisterTool("ExitPlanMode", transcript.ToolRenderer{Title: "Plan", Body: planCallBody})
 
 	transcript.RegisterItemRenderer(state.ItemQuestion, renderQuestionItem)
 	transcript.RegisterItemRenderer(state.ItemPlan, renderPlanItem)
@@ -254,7 +254,7 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 	return append(out, gutterRow(c, term.Sanitize(status, term.Inline), tok)...)
 }
 
-// planCallBody replaces the model-facing exit_plan_mode result ("The
+// planCallBody replaces the model-facing ExitPlanMode result ("The
 // user approved the plan. Plan mode is off; …") with fixed wording
 // (REND-24, side-by-side 2026-12-03 B8). The plan item below keeps the
 // plan box and the decision details.
@@ -274,7 +274,7 @@ func planCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
 	return gutterRow(c, text, theme.Subtle)
 }
 
-// planOfCall is the plan interaction raised by an exit_plan_mode call.
+// planOfCall is the plan interaction raised by an ExitPlanMode call.
 func planOfCall(s *state.Session, callID string) *state.Interaction {
 	return interactionOfCall(s, callID, state.ItemPlan)
 }

@@ -11,7 +11,7 @@ func validSessionID() string { return "ses_" + hexDigits }
 func validTurnID() string    { return "trn_" + hexDigits }
 
 func TestApprovalLifecycle(t *testing.T) {
-	r := NewRequest(validSessionID(), validTurnID(), "execute_shell", "execute", "ls -la", "agent", time.Minute)
+	r := NewRequest(validSessionID(), validTurnID(), "Bash", "execute", "ls -la", "agent", time.Minute)
 	if r.State != Pending || r.Expired(time.Now()) {
 		t.Fatalf("new request wrong: state=%s expired=%v", r.State, r.Expired(time.Now()))
 	}
@@ -36,7 +36,7 @@ func TestApprovalLifecycle(t *testing.T) {
 
 func TestApprovalDenyExpireCancel(t *testing.T) {
 	mk := func() *Request {
-		return NewRequest(validSessionID(), validTurnID(), "write_file", "write", "/tmp/x", "agent", time.Minute)
+		return NewRequest(validSessionID(), validTurnID(), "Write", "write", "/tmp/x", "agent", time.Minute)
 	}
 	for _, to := range []State{Denied, Expired, Cancelled} {
 		r := mk()

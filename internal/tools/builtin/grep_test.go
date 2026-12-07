@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// grepFixture writes a small tree for search_text and returns a caller.
+// grepFixture writes a small tree for Grep and returns a caller.
 func grepFixture(t *testing.T) (root string, call func(in map[string]any) (string, bool)) {
 	t.Helper()
 	ws, reg := testWorkspace(t)
@@ -43,12 +43,12 @@ func grepFixture(t *testing.T) (root string, call func(in map[string]any) (strin
 	c := sessionCaller(t, reg, "ses_grep")
 	return root, func(in map[string]any) (string, bool) {
 		t.Helper()
-		res := c("search_text", in)
+		res := c("Grep", in)
 		return res.Output, res.IsError
 	}
 }
 
-// TOOL-02: search_text takes Claude Code Grep's input and gives its
+// TOOL-02: Grep takes Claude Code Grep's input and gives its
 // output: files_with_matches by default (newest first), content with
 // line numbers and context, count with a total; ignore files, hidden
 // files and VCS folders as ripgrep with Claude Code's flags.

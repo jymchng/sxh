@@ -70,13 +70,13 @@ type fixture struct {
 
 // newFixture checks the preconditions in order of cost (backend usable,
 // sxh binary present) and then starts a daemon on the scenario
-// script. Without options execute_shell asks for approval, as in the
+// script. Without options Bash asks for approval, as in the
 // daemon's default configuration.
 func newFixture(t *testing.T, o ...harness.DaemonOptions) *fixture {
 	t.Helper()
 	harness.Require(t)
 	harness.TUIBinary(t)
-	opts := harness.DaemonOptions{Rules: []harness.Rule{harness.Ask("execute_shell")}}
+	opts := harness.DaemonOptions{Rules: []harness.Rule{harness.Ask("Bash")}}
 	if len(o) > 0 {
 		opts = o[0]
 	}

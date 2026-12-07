@@ -94,15 +94,19 @@ func (s *Services) validatePermissionMode(ctx context.Context, c ConfigCheck) er
 // planModeContext adds the plan-mode instructions to the system prompt
 // of every model call made while the session is in plan mode.
 func (s *Services) planModeContext(ctx context.Context, info agent.TurnInfo) (string, error) {
-	mode, _, err := s.PermissionMode(ctx, info.SessionID)
+	mode, source, err := s.PermissionMode(ctx, info.SessionID)
 	if err != nil || mode != permissions.ModePlan {
 		return "", nil
 	}
-	sess, err := s.SessionGet(ctx, info.SessionID)
-	if err != nil {
-		return permissions.PlanModeInstructions, nil
+	if source == permissions.ModeSourceParent {
+		return permissions.PlanModeSubagentInstructions, nil
 	}
-	return permissions.PlanModeInstructionsWith(sess.Config[ConfigPlanModeInstructions]), nil
+	path, exists := s.planFileOf(info.SessionID)
+	workflow := ""
+	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
+		workflow = sess.Config[ConfigPlanModeInstructions]
+	}
+	return permissions.PlanModeInstructionsWith(path, exists, workflow), nil
 }
 
 // Session configuration of Claude Code's plan-mode flags (feature

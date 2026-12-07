@@ -207,7 +207,7 @@ func TestComposerHistoryWalkAndDraftRestore(t *testing.T) {
 // Down on the last row focuses the footer pill of a background shell,
 // also with text in the composer; Esc returns to the composer.
 func TestComposerDownToFooterPill(t *testing.T) {
-	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Allow("execute_shell")}})
+	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Allow("Bash")}})
 	term := f.start(classic)
 	submit(term, "e2e background")
 	term.WaitFlat(backgroundDoneMark)

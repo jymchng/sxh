@@ -165,7 +165,7 @@ type Approval struct {
 	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
 	ExpiresAt      time.Time  `json:"expires_at"`
 	// Approval context (B9): the model's call id, the raw tool input and a
-	// one-line human summary (for execute_shell, the command).
+	// one-line human summary (for Bash, the command).
 	CallID  string          `json:"call_id,omitempty"`
 	Input   json.RawMessage `json:"input"`
 	Summary string          `json:"summary,omitempty"`

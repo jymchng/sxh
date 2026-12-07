@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -56,7 +57,7 @@ func ProgressOf(items []conversation.Item, turnID string) TurnProgress {
 			if _, seen := calls[c.CallID]; !seen {
 				order = append(order, c.CallID)
 			}
-			calls[c.CallID] = providers.ToolUseBlock{CallID: c.CallID, Name: c.Name, Input: c.Arguments}
+			calls[c.CallID] = providers.ToolUseBlock{CallID: c.CallID, Name: toolnames.Current(c.Name), Input: toolnames.CurrentInput(c.Name, c.Arguments)}
 		case conversation.ToolResult:
 			if it.Decode(&c) == nil && c.CallID != "" {
 				results[c.CallID] = true

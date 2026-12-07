@@ -171,7 +171,7 @@ func TestFileSnapshots(t *testing.T) {
 	repo := SnapshotRepo{}
 	sid, tid := historySession(t, db).ID, domain.NewTurnID()
 	mk := func(path string, seq int64, existed bool) *FileSnapshot {
-		s := &FileSnapshot{ID: domain.NewID("fsn"), SessionID: sid, TurnID: tid, CallID: "c", Tool: "write_file",
+		s := &FileSnapshot{ID: domain.NewID("fsn"), SessionID: sid, TurnID: tid, CallID: "c", Tool: "Write",
 			Path: path, Existed: existed, SHA256: "aa", Size: 3, Mode: 0o644, ItemSeq: seq,
 			CreatedAt: time.Now().Add(time.Duration(seq) * time.Millisecond)}
 		if err := repo.InsertTx(ctx, db.inner, s); err != nil {

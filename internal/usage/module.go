@@ -337,12 +337,12 @@ func (m *Module) onTurnEnd(_ context.Context, end agent.TurnEnd) {
 
 // deriveLines computes the line delta of a file-writing tool call when
 // it is derivable from the call alone. ok=false: not a file-writing
-// tool. known=false: a write whose delta is unknown (write_file
+// tool. known=false: a write whose delta is unknown (Write
 // overwrites content the call does not show; replace_all replaces an
 // unknown number of occurrences).
 func deriveLines(tool string, input json.RawMessage) (lineDelta, bool) {
 	switch tool {
-	case "edit_file":
+	case "Edit":
 		var a struct {
 			OldString  string `json:"old_string"`
 			NewString  string `json:"new_string"`
@@ -353,7 +353,7 @@ func deriveLines(tool string, input json.RawMessage) (lineDelta, bool) {
 		}
 		added, removed := LineDelta(a.OldString, a.NewString)
 		return lineDelta{tool: tool, known: true, added: added, removed: removed}, true
-	case "write_file":
+	case "Write":
 		return lineDelta{tool: tool}, true
 	}
 	return lineDelta{}, false

@@ -51,6 +51,9 @@ type Pricing struct {
 	OutputPerMTok     float64
 	CacheReadPerMTok  float64
 	CacheWritePerMTok float64
+	// CacheWrite1hPerMTok prices cache writes with the one-hour lifetime
+	// (0 = the five-minute price).
+	CacheWrite1hPerMTok float64
 	// Multiplier scales the cost (contracted rates); 0 means 1.
 	Multiplier float64
 }
@@ -65,7 +68,33 @@ func (p Pricing) Factor() float64 {
 
 // Cost prices one usage report in micro-USD.
 func (p Pricing) Cost(u Usage) int64 {
-	return p.CostMicroUSD(u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens)
+	return p.CostMicroUSD1h(u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.CacheWrite1hTokens)
+}
+
+// Cache price factors of the Anthropic API, relative to the input price:
+// a cache read costs a tenth, a five-minute cache write 1.25 times and a
+// one-hour cache write twice the input price.
+const (
+	CacheReadFactor    = 0.1
+	CacheWrite5mFactor = 1.25
+	CacheWrite1hFactor = 2.0
+)
+
+// CostMicroUSD1h is CostMicroUSD with cacheWrite1h of the cacheWrite
+// tokens priced at the one-hour rate.
+func (p Pricing) CostMicroUSD1h(input, output, cacheRead, cacheWrite, cacheWrite1h int64) int64 {
+	if cacheWrite1h <= 0 || p.CacheWrite1hPerMTok <= 0 {
+		return p.CostMicroUSD(input, output, cacheRead, cacheWrite)
+	}
+	if cacheWrite1h > cacheWrite {
+		cacheWrite1h = cacheWrite
+	}
+	c := float64(input)*p.InputPerMTok +
+		float64(output)*p.OutputPerMTok +
+		float64(cacheRead)*p.CacheReadPerMTok +
+		float64(cacheWrite-cacheWrite1h)*p.CacheWritePerMTok +
+		float64(cacheWrite1h)*p.CacheWrite1hPerMTok
+	return int64(math.Round(c * p.Factor()))
 }
 
 // CostMicroUSD prices token counts in micro-USD (1e-6 USD). A price of N

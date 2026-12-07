@@ -28,7 +28,7 @@ func init() {
 	transcript.RegisterItemRenderer(state.ItemInbound, renderInbound)
 	transcript.RegisterItemOverride(ItemContext, renderHeldNotices)
 	transcript.RegisterSummaryExtra(summaryExtra)
-	if r, ok := transcript.LookupTool("execute_shell"); ok {
+	if r, ok := transcript.LookupTool("Bash"); ok {
 		inner := r.Body
 		r.Body = func(call, result *state.Item, c transcript.RenderCtx) []string {
 			if rows := backgroundShellRows(call, result, c); rows != nil {
@@ -39,20 +39,20 @@ func init() {
 			}
 			return nil
 		}
-		transcript.RegisterTool("execute_shell", r)
+		transcript.RegisterTool("Bash", r)
 	}
-	transcript.RegisterTool("send_message", transcript.ToolRenderer{
+	transcript.RegisterTool("SendMessage", transcript.ToolRenderer{
 		Title: "SendMessage",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "to") },
 		Body:  sentMessageRows,
 	})
-	transcript.RegisterTool("list_agents", transcript.ToolRenderer{Title: "ListAgents"})
-	transcript.RegisterTool("monitor", transcript.ToolRenderer{
+	transcript.RegisterTool("ListAgents", transcript.ToolRenderer{Title: "ListAgents"})
+	transcript.RegisterTool("Monitor", transcript.ToolRenderer{
 		Title: "Monitor",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "description") },
 	})
 	// The model's stop tools read `Stop Task` (BG-18, cc FI §2.15).
-	transcript.RegisterTool("process_stop", transcript.ToolRenderer{
+	transcript.RegisterTool("TaskStop", transcript.ToolRenderer{
 		Title: "Stop Task",
 		Arg: func(a json.RawMessage) string {
 			for _, k := range []string{"task_id", "shell_id", "process_id"} {
@@ -63,6 +63,8 @@ func init() {
 			return ""
 		},
 	})
+	// monitor_stop was removed in sxh 0.1.34 (TaskStop stops monitors);
+	// kept so that older sessions render.
 	transcript.RegisterTool("monitor_stop", transcript.ToolRenderer{
 		Title: "Stop Task",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "monitor_id") },
@@ -138,7 +140,7 @@ func clean(s string) string { return term.Sanitize(s, term.Inline) }
 // with live activity, the backgrounded line, or the finished line.
 func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	callID, name, args := it.ToolCall()
-	if name != "task" {
+	if name != "Agent" {
 		return nil, false
 	}
 	th, g := c.O.Theme, c.O.Glyphs
@@ -325,7 +327,7 @@ func promptRows(a *state.Subagent, args json.RawMessage, c transcript.RenderCtx)
 
 // ---- background shells ----
 
-// backgroundShellRows replaces the result rows of an execute_shell call
+// backgroundShellRows replaces the result rows of an Bash call
 // that runs as a managed process (run_in_background or Ctrl+B).
 func backgroundShellRows(call, result *state.Item, c transcript.RenderCtx) []string {
 	callID, _, _ := call.ToolCall()
@@ -723,13 +725,13 @@ func taskNotificationSummary(text string) (summary, status string, ok bool) {
 }
 
 // scheduleRows: `● Scheduled run · <prompt>`. A wake-up the agent set
-// (schedule_wakeup) is Claude Code 2.1.337's row
+// (ScheduleWakeup) is Claude Code 2.1.337's row
 // `∷ Claude resuming /loop wakeup (Dec 7 10:34am)`, which does not show
 // the prompt: the model wrote it for itself.
 func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	label := "Scheduled run"
-	if t.Metadata["trigger"] == "schedule_wakeup" {
+	if t.Metadata["trigger"] == "ScheduleWakeup" {
 		at := t.CreatedAt
 		if t.StartedAt != nil {
 			at = *t.StartedAt
@@ -994,7 +996,7 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 	return out, true
 }
 
-// sentMessageRows is the line under a send_message call (MSG-15):
+// sentMessageRows is the line under a SendMessage call (MSG-15):
 // `Queued for @<name> at its next tool round`, `Delivered: @<name> started
 // a turn`, `Resumed @<name>`. A refusal is an error result and renders as
 // one ("message refused: <reason>").

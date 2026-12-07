@@ -431,7 +431,7 @@ type Peers struct {
 	Sessions []Peer `json:"sessions,omitempty"`
 }
 
-// SessionPeers lists the sessions a session's send_message tool can
+// SessionPeers lists the sessions a session's SendMessage tool can
 // address (/peers, @ completion).
 func (c *Client) SessionPeers(ctx context.Context, sessionID string) (*Peers, error) {
 	return c.SessionPeersScoped(ctx, sessionID, "")

@@ -47,42 +47,38 @@ func regGet(reg *tools.Registry, name string) tools.Tool {
 func TestFileToolsLifecycle(t *testing.T) {
 	_, reg := testWorkspace(t)
 
-	res := run(t, reg, "write_file", `{"path":"src/main.go","content":"package main\n"}`)
+	res := run(t, reg, "Write", `{"path":"src/main.go","content":"package main\n"}`)
 	if res.IsError || !strings.Contains(res.Output, "wrote") {
 		t.Fatalf("write: %+v", res)
 	}
-	res = run(t, reg, "read_file", `{"path":"src/main.go"}`)
+	res = run(t, reg, "Read", `{"path":"src/main.go"}`)
 	if res.IsError || res.Output != "1\tpackage main\n2\t" {
 		t.Fatalf("read: %+v", res)
 	}
-	res = run(t, reg, "edit_file", `{"path":"src/main.go","old_string":"main","new_string":"app"}`)
+	res = run(t, reg, "Edit", `{"path":"src/main.go","old_string":"main","new_string":"app"}`)
 	if res.IsError {
 		t.Fatalf("edit: %+v", res)
 	}
-	if out := run(t, reg, "read_file", `{"path":"src/main.go"}`).Output; !strings.Contains(out, "app") {
+	if out := run(t, reg, "Read", `{"path":"src/main.go"}`).Output; !strings.Contains(out, "app") {
 		t.Fatalf("edit not applied: %q", out)
 	}
-	res = run(t, reg, "edit_file", `{"path":"src/main.go","old_string":"absent"}`)
+	res = run(t, reg, "Edit", `{"path":"src/main.go","old_string":"absent"}`)
 	if !res.IsError {
 		t.Fatal("missing old_string must be an error result")
 	}
-	res = run(t, reg, "list_directory", `{"path":"."}`)
-	if res.IsError || !strings.Contains(res.Output, "src") {
-		t.Fatalf("list: %+v", res)
-	}
-	res = run(t, reg, "search_files", `{"pattern":"*.go"}`)
+	res = run(t, reg, "Glob", `{"pattern":"*.go"}`)
 	if res.IsError || !strings.Contains(res.Output, "src/app.go") && !strings.Contains(res.Output, "main.go") {
 		t.Fatalf("search files: %+v", res)
 	}
-	res = run(t, reg, "search_text", `{"query":"app"}`)
+	res = run(t, reg, "Grep", `{"query":"app"}`)
 	if res.IsError || !strings.Contains(res.Output, "src/main.go") {
 		t.Fatalf("search text: %+v", res)
 	}
-	res = run(t, reg, "read_file", `{"path":"../../etc/passwd"}`)
+	res = run(t, reg, "Read", `{"path":"../../etc/passwd"}`)
 	if !res.IsError {
 		t.Fatal("path escape must be rejected")
 	}
-	res = run(t, reg, "read_file", `{"path":"/etc/passwd"}`)
+	res = run(t, reg, "Read", `{"path":"/etc/passwd"}`)
 	if !res.IsError {
 		t.Fatal("absolute escape must be rejected")
 	}
@@ -104,15 +100,15 @@ func TestSymlinkEscapeRejected(t *testing.T) {
 
 func TestShellTool(t *testing.T) {
 	_, reg := testWorkspace(t)
-	res := run(t, reg, "execute_shell", `{"command":"echo hi; pwd"}`)
+	res := run(t, reg, "Bash", `{"command":"echo hi; pwd"}`)
 	if res.IsError || !strings.Contains(res.Output, "hi") {
 		t.Fatalf("shell: %+v", res)
 	}
-	res = run(t, reg, "execute_shell", `{"command":"exit 7"}`)
+	res = run(t, reg, "Bash", `{"command":"exit 7"}`)
 	if !res.IsError || res.Data["exit_code"] != 7 {
 		t.Fatalf("nonzero exit: %+v", res)
 	}
-	if _, err := regGet(reg, "execute_shell").Execute(context.Background(), json.RawMessage(`{"command":""}`)); err == nil {
+	if _, err := regGet(reg, "Bash").Execute(context.Background(), json.RawMessage(`{"command":""}`)); err == nil {
 		t.Fatal("empty command must fail validation")
 	}
 }
@@ -126,7 +122,7 @@ func TestShellToolTimeout(t *testing.T) {
 	if err := RegisterAll(reg, ws, cfg); err != nil {
 		t.Fatal(err)
 	}
-	res, err := regGet(reg, "execute_shell").Execute(context.Background(), json.RawMessage(`{"command":"sleep 30"}`))
+	res, err := regGet(reg, "Bash").Execute(context.Background(), json.RawMessage(`{"command":"sleep 30"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,69 +131,22 @@ func TestShellToolTimeout(t *testing.T) {
 	}
 }
 
-func TestGitTools(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
-	ws, reg := testWorkspace(t)
-	root := ws.Root()
-
-	runCmd(t, root, "git", "init", "-q", "-b", "main")
-	runCmd(t, root, "git", "config", "user.email", "test@sxh.local")
-	runCmd(t, root, "git", "config", "user.name", "sxh test")
-
-	run(t, reg, "write_file", `{"path":"a.txt","content":"hello"}`)
-	res := run(t, reg, "git_status", `{}`)
-	if res.IsError || !strings.Contains(res.Output, "a.txt") {
-		t.Fatalf("status: %+v", res)
-	}
-	res = run(t, reg, "git_diff", `{}`)
-	if res.IsError {
-		t.Fatalf("diff: %+v", res)
-	}
-	res = run(t, reg, "git_commit", `{"message":"initial"}`)
-	if res.IsError {
-		t.Fatalf("commit: %+v", res)
-	}
-	res = run(t, reg, "git_status", `{}`)
-	if res.IsError || strings.TrimSpace(res.Output) != "clean" {
-		t.Fatalf("status after commit: %+v", res)
-	}
-
-	res = run(t, reg, "create_worktree", `{"name":"feature-1"}`)
-	if res.IsError || !strings.Contains(res.Output, "feature-1") {
-		t.Fatalf("worktree add: %+v", res)
-	}
-	wts, err := workspace.NewGit(root).WorktreeList(context.Background())
-	if err != nil || len(wts) < 2 {
-		t.Fatalf("worktree list: %v %+v", err, wts)
-	}
-	res = run(t, reg, "remove_worktree", `{"name":"feature-1"}`)
-	if res.IsError {
-		t.Fatalf("worktree remove: %+v", res)
-	}
-	res = run(t, reg, "create_worktree", `{"name":"../escape"}`)
-	if !res.IsError {
-		t.Fatal("bad worktree name must be rejected")
-	}
-}
-
 func TestRegistryOperations(t *testing.T) {
 	_, reg := testWorkspace(t)
 	defs := reg.List()
-	if len(defs) != 13 {
+	if len(defs) != 7 {
 		t.Fatalf("builtin count = %d", len(defs))
 	}
-	if reg.Unregister("read_file") != true {
+	if reg.Unregister("Read") != true {
 		t.Fatal("unregister existing must be true")
 	}
-	if reg.Unregister("read_file") != false {
+	if reg.Unregister("Read") != false {
 		t.Fatal("unregister missing must be false")
 	}
-	if _, err := reg.Get("read_file"); err == nil {
+	if _, err := reg.Get("Read"); err == nil {
 		t.Fatal("removed tool must be gone")
 	}
-	if err := regGet(reg, "write_file").Definition(); err.Name != "write_file" {
+	if err := regGet(reg, "Write").Definition(); err.Name != "Write" {
 		t.Fatal("definition name")
 	}
 	names := reg.Names()

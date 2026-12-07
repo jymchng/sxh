@@ -256,10 +256,10 @@ price) or `unpriced` (none: `cost_micro_usd` is omitted, never 0), and
   completion; a running turn counts up to now).
 - `by_turn` holds the latest 500 turns, oldest first.
 - `lines_added` / `lines_removed` are present only when at least one
-  file edit with a derivable delta was recorded: `edit_file` without
+  file edit with a derivable delta was recorded: `Edit` without
   `replace_all` (the delta between `old_string` and `new_string`).
   `lines_partial: true` means other successful writes happened whose
-  counts are unknown (`write_file`, `edit_file` with `replace_all`).
+  counts are unknown (`Write`, `Edit` with `replace_all`).
   Writes by shell commands are not counted.
 - `include_children: true` rolls the usage of the sessions spawned by
   this one (subagents, transitively through `parent_session_id`; forks
@@ -324,7 +324,7 @@ included).
 
 | Type | Kind | Payload |
 |---|---|---|
-| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` plus `priced`, `cost_micro_usd` (priced calls only) and `session_totals` (`UsageTotals` of the session including this call; children excluded) |
+| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`) plus `priced`, `cost_micro_usd` (priced calls only) and `session_totals` (`UsageTotals` of the session including this call; children excluded) |
 | `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.
@@ -388,7 +388,7 @@ daemon's settings: [daemon-settings.md, providers](../daemon-settings.md#provide
 | `models[]` | a model id, or `{id, display?, contextWindow?, maxOutput?, supportsEffort?, supportsThinking?, thinkingMode?, pricing?, aliases?}`. Ids and aliases are unique per provider. |
 | `models[].supportsEffort`, `supportsThinking` | unset: derived from the id (Claude 3.7+ and OpenAI o-series/gpt-5+ take effort) |
 | `models[].thinkingMode` | Anthropic only: `adaptive` (`thinking:{type:"adaptive"}` plus `output_config.effort`; current models) or `budget` (`thinking:{type:"enabled", budget_tokens}`; Claude 3.7 to the 4.5 generation). Unset: derived from the id. |
-| `models[].pricing` | `{inputPerMtok, outputPerMtok, cacheReadPerMtok?, cacheWritePerMtok?, multiplier?}` in USD per million tokens. Unset cache prices are charged at the input price. `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
+| `models[].pricing` | `{inputPerMtok, outputPerMtok, cacheReadPerMtok?, cacheWritePerMtok?, cacheWrite1hPerMtok?, multiplier?}` in USD per million tokens. On an `anthropic` provider unset cache prices are the Anthropic API's factors of the input price, as Claude Code prices them: a cache read 0.1, a five-minute cache write 1.25, a one-hour cache write 2 times the input price. On other providers unset cache prices are charged at the input price (a one-hour write at the five-minute write price). `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
 | `fallbackModel` | a model id or alias of this provider, or `"<provider>/<model>"`; must differ from the default model |
 | `discoverModels` | list further models from `GET <baseUrl>/models` (openai) or `GET <baseUrl>/v1/models` (anthropic); served from memory for `discoveryTtl` (default 10 minutes) and kept in `<dataDir>/cache/models/<provider>.json`, a failed fetch is retried after a minute, each fetch bounded by `discoveryTimeout` (default 3s). `max_input_tokens`/`context_length` and `max_output_tokens`/`max_tokens` fill `context_window` and `max_output`. |
 | `allowedModels` | ids and patterns (`*`, `?`) of the models the provider may use; configured and discovered models outside it are dropped |

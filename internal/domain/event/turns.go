@@ -44,7 +44,7 @@ const (
 	// call_id, name, index}.
 	ToolStarted = "tool.started"
 	// ToolPreview carries what a tool call would do, before its
-	// permission check (edit_file: diff hunks with file line numbers).
+	// permission check (Edit: diff hunks with file line numbers).
 	// Payload: {turn_id, call_id, tool, preview}.
 	ToolPreview = "tool.preview"
 	// UsageEstimated is the approximate output of the model call that is

@@ -154,8 +154,8 @@ func TestPlanModeFlow(t *testing.T) {
 		term := f.start(sz)
 		id := f.sessionID()
 		requireModes(t, f, term, sz, "acceptEdits", "plan")
-		if !f.hasTool("exit_plan_mode") {
-			todo(t, "TUI-3+BE-A plan mode", "the daemon has no exit_plan_mode tool (runtime.status tools)")
+		if !f.hasTool("ExitPlanMode") {
+			todo(t, "TUI-3+BE-A plan mode", "the daemon has no ExitPlanMode tool (runtime.status tools)")
 		}
 		target := filepath.Join(f.workspace, "plan-output.txt")
 

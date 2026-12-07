@@ -24,7 +24,7 @@ func scriptSessions(l *daemonlink.FakeLink) {
 	}})
 	l.Respond("conversation.list", map[string]any{"items": []map[string]any{
 		{"id": "i1", "type": "user_message", "content": map[string]any{"text": "fix the flaky test in parser_test.go"}},
-		{"id": "i2", "type": "tool_call", "content": map[string]any{"name": "read_file"}},
+		{"id": "i2", "type": "tool_call", "content": map[string]any{"name": "Read"}},
 		{"id": "i3", "type": "assistant_message", "content": map[string]any{"text": "The test races on the shared map.\nI added a mutex."}},
 	}})
 	l.Respond("session.update", map[string]any{"id": "ses-2", "name": "renamed"})

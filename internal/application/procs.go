@@ -52,7 +52,7 @@ func init() {
 
 // ProcsModule wires the process manager (internal/procs) into the
 // daemon: durable records through EventService.Commit, turn injection
-// through EnqueueInput, the execute_shell runner, the agent tools, the
+// through EnqueueInput, the Bash runner, the agent tools, the
 // monitor permission gate, held notices and restart recovery.
 type ProcsModule struct {
 	s   *Services
@@ -111,7 +111,7 @@ func (m *ProcsModule) Init(s *Services) error {
 	m.mgr = mgr
 	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: c.Processes.AutoBackgroundAfter.D(), defaultTimeout: c.Tools.ShellTimeout.D()})
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-		return builtin.ProcessTools(mgr, ws, info), nil
+		return builtin.ProcessTools(mgr, ws, info, s.taskStopperList()...), nil
 	})
 	s.AddHooks(&agent.Hooks{BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.monitorGate}})
 	s.RegisterTurnStartHook(m.deliverNotices)
@@ -154,11 +154,11 @@ func (m *ProcsModule) Close(ctx context.Context) error {
 }
 
 // monitorGate authorizes a command-based monitor call under the
-// execute_shell rules (a monitor runs an arbitrary command, so shell
+// Bash rules (a monitor runs an arbitrary command, so shell
 // permission = monitor permission). Watching an existing process needs
 // no shell decision.
 func (m *ProcsModule) monitorGate(ctx context.Context, call *agent.ToolCallInfo) (*tools.Result, error) {
-	if call.Name != "monitor" {
+	if call.Name != "Monitor" {
 		return nil, nil
 	}
 	var a struct {
@@ -169,7 +169,7 @@ func (m *ProcsModule) monitorGate(ctx context.Context, call *agent.ToolCallInfo)
 		return nil, nil // the tool reports bad input itself
 	}
 	approved, reason, err := m.s.perms.Check(ctx, tools.CheckRequest{
-		SessionID: call.SessionID, TurnID: call.TurnID, Tool: "execute_shell", Operation: "monitor",
+		SessionID: call.SessionID, TurnID: call.TurnID, Tool: "Bash", Operation: "monitor",
 		Resource: a.Command, RequestedBy: "agent", CallID: call.CallID, Input: call.Input,
 		Summary: "Monitor: " + a.Description + "\n" + a.Command, Effects: []tools.Effect{tools.EffectShell},
 	})
@@ -466,7 +466,7 @@ func (st procStore) TakeNotices(ctx context.Context, sessionID string) ([]string
 	return st.s.takeNotices(ctx, sessionID)
 }
 
-// ---- execute_shell runner ----
+// ---- Bash runner ----
 
 type procShellRunner struct {
 	mgr       *procs.Manager

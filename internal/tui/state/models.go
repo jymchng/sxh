@@ -52,6 +52,9 @@ type ModelPricing struct {
 	OutputPerMTok     float64 `json:"output_per_mtok"`
 	CacheReadPerMTok  float64 `json:"cache_read_per_mtok"`
 	CacheWritePerMTok float64 `json:"cache_write_per_mtok"`
+	// CacheWrite1hPerMTok is the one-hour cache write price (0 = the
+	// five-minute price).
+	CacheWrite1hPerMTok float64 `json:"cache_write_1h_per_mtok,omitempty"`
 }
 
 // UsageTotals is the BE-C usage aggregate (session_totals, session.usage).

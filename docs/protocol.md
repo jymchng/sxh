@@ -296,12 +296,18 @@ Items hidden by `session.rewind` are left out unless `include_rewound`;
 then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 
 `Item = {id, session_id, turn_id, type, content, seq, created_at}` with
-core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context`
+core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context | api_system`
 and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
 `context` = `{text, source}`: extra model context attached to the turn's user message.
 A command turn's `user_message` is `{text: "/name args", slash_command: {name, args?}}`
 and its prompt is the `context` item of source `command` that follows it;
 clients show the first as typed and hide the second (feature `command_invocation`).
+`api_system` = `{kind, text, state}`: what the daemon tells the model about the
+session as it goes (`kind` `environment | model | deferred_tools | skills | date`),
+sent as Claude Code's mid-conversation system message; `state` is what was
+announced, so only changes are announced again. Model context only: clients
+hide it, and exports leave it out (feature `api_system_items`,
+[prompt caching](cc-parity/prompt-caching.md#mid-conversation-notices-in-sxh)).
 
 ### events
 - `events.subscribe {session_id, cursor?, buffer?}` → `{subscription_id, cursor}`
@@ -416,6 +422,17 @@ last_activity_at}, warned: [workspace_path]}`.
 - `tools.list` → `{tools: [{name, description, input_schema, effects}]}` — `effects ⊆ read, write, shell, network, agent`
 - `tools.get {name}` → tool descriptor
 
+Feature `claude_code_tools`: the tools are Claude Code 2.1.337's, with its
+names (`Bash`, `Read`, `Agent`, ...), input schemas and descriptions; tool
+events, approvals, grants and rules name them so. Stored items of older
+sessions keep the snake_case names of sxh 0.1.34 and earlier (`execute_shell`,
+`read_file`, ...); a client maps them with the table in
+[tools.md](tools.md#names-before-the-claude-code-names). Glob, Grep and
+TodoWrite are listed only when `daemon.tools.optIn` names them. Feature
+`agent_fork`: the `Agent` tool takes `subagent_type: "fork"` (the child
+starts with a copy of the caller's conversation;
+[agents](protocol/agents.md#2-tool-agent)).
+
 ## Event payloads (Phase 0 additions)
 
 Durable:
@@ -440,7 +457,7 @@ Ephemeral:
 |---|---|
 | `message.delta` | `{turn_id, iteration, item_id, index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
 | `agent.thinking` | same shape, reasoning text |
-| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call). `execute_shell` events also carry `cwd`, `timeout_ms` and `description` ([shell](protocol/shell.md)) |
+| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call). `Bash` events also carry `cwd`, `timeout_ms` and `description` ([shell](protocol/shell.md)) |
 
 ## Delivery and consistency guarantees
 

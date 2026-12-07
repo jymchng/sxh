@@ -238,7 +238,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 
 - `TestShiftTabModeCycle` and `TestPlanModeFlow` skip until the daemon
   advertises the `permission_modes` feature with `acceptEdits` and `plan`
-  (and, for plan mode, an `exit_plan_mode` tool). Before skipping they check
+  (and, for plan mode, an `ExitPlanMode` tool). Before skipping they check
   that Shift+Tab says `needs daemon support` and shows no mode.
 - `TestObserverCannotSubmit` skips until `sxh` has a `--role` flag; it
   always attaches as approver today. The scenario turns itself on when
@@ -271,7 +271,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 - `runtime.capabilities` `features` and `permission_modes`, and
   `runtime.status` `tools`: the mode and plan scenarios turn themselves on
   when `permission_modes` lists `acceptEdits` and `plan` and an
-  `exit_plan_mode` tool exists.
+  `ExitPlanMode` tool exists.
 - Still missing: the name in `session.updated` events, so that a
   rename by one client reaches the others.
 

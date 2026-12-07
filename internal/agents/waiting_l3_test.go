@@ -24,7 +24,7 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 			text("started"),
 		}},
 		{Name: "child", Match: "^BUILDER", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "s1", Name: "execute_shell", Args: sh}),
+			calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: sh}),
 			text("build started"),
 		}},
 		{Name: "exit", Match: "Background command", Steps: []fake.ScriptStep{text("build finished")}},
@@ -41,7 +41,7 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 			return false
 		}
 		c := root.Children[0]
-		if c.PendingApprovals != 1 || c.ApprovalTool != "execute_shell" || c.ApprovalSince == nil {
+		if c.PendingApprovals != 1 || c.ApprovalTool != "Bash" || c.ApprovalSince == nil {
 			return false
 		}
 		evs := h.events(c.SessionID, "permission.requested")
@@ -109,7 +109,7 @@ func TestChildShellsReportedToParent(t *testing.T) {
 			text("started"),
 		}},
 		{Name: "child", Match: "^BUILDER", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "s1", Name: "execute_shell", Args: sh}),
+			calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: sh}),
 			text("build started"),
 		}},
 		{Name: "exit", Match: "Background command", Steps: []fake.ScriptStep{text("build finished")}},

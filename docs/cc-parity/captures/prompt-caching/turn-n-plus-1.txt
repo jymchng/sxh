@@ -1,0 +1,19 @@
+# Claude Code 2.1.337, turn-n-plus-1: redacted request skeletons (texts cut to 48 chars; metadata, billing values and keys dropped).
+
+## c3/req-002.json
+POST /v1/messages?beta=true
+anthropic-beta: claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24
+fields: model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream
+system  'x-anthropic-billing-header: …'                      len=74     cache_control=null
+system  "You are a Claude agent, built on Anthropic's Cla…"  len=62     cache_control={"type": "ephemeral"}
+system  '\\nYou are an agent working with the user toward …' len=6897   cache_control={"type": "ephemeral"}
+tools: 12, with cache_control: []
+msg 0 user      0 text        '<system-reminder>\\nAttribution for git commits a…' cache_control=null
+msg 0 user      1 text        "First run the shell command 'echo one' with the …"  cache_control=null
+msg 1 system    string '# Environment\\nYou have been invoked in the foll…'
+msg 2 assistant 0 tool_use    'Bash'                                               cache_control=null
+msg 3 user      0 tool_result ''                                                   cache_control=null
+msg 4 assistant 0 tool_use    'Bash'                                               cache_control=null
+msg 5 user      0 tool_result ''                                                   cache_control=null
+msg 6 assistant 0 text        'done'                                               cache_control={"type": "ephemeral"}
+msg 7 user      0 text        'Now say bye in two words.'                          cache_control={"type": "ephemeral"}

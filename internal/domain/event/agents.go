@@ -9,7 +9,7 @@ const (
 	SubagentStarted = "subagent.started"
 	// SubagentProgress (ephemeral) reports a running child's activity.
 	// Payload: {child_session_id, activity, tool?, phase?, tokens?,
-	// command?, call_id?, background?} (command for an execute_shell call).
+	// command?, call_id?, background?} (command for an Bash call).
 	SubagentProgress = "subagent.progress"
 	// SubagentBlocked (ephemeral) reports that the auto mode classifier
 	// blocked a call of a child, or gave no verdict for it. It goes to

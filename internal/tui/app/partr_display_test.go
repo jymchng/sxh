@@ -52,8 +52,8 @@ func TestBackgroundHintOnScreen(t *testing.T) {
 	f.m.o.Term.InTmux = true
 	f.turnStarted("turn-1", "wait")
 	call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "execute_shell", "arguments": map[string]any{"command": "sleep 20", "timeout": 30}})
-	f.emit(call, f.ev("tool.execution.started", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}))
+	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "Bash", "arguments": map[string]any{"command": "sleep 20", "timeout": 30}})
+	f.emit(call, f.ev("tool.execution.started", map[string]any{"tool": "Bash", "turn_id": "turn-1", "call_id": "call-1"}))
 	f.advance(9 * time.Second)
 	// The command folds into a group (REND-24): the hint follows the
 	// group's "$ <command>" line, as Claude Code draws it outside the row.

@@ -191,7 +191,7 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 
 // RenderOptions are the options of commands.render.
 type RenderOptions struct {
-	// RunShell runs the template's shell expansions as execute_shell
+	// RunShell runs the template's shell expansions as Bash
 	// calls of the session instead of leaving them as text.
 	RunShell bool
 	// Invocation renders the prompt of a command turn (turn.submit

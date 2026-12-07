@@ -57,7 +57,7 @@ const (
 
 // outsideReadTools are the file tools that read: Claude Code's Read,
 // Glob and Grep (and sxh's directory listing).
-var outsideReadTools = map[string]bool{"read_file": true, "list_directory": true, "search_files": true, "search_text": true}
+var outsideReadTools = map[string]bool{"Read": true, "Glob": true, "Grep": true}
 
 // outsideRead reports a file tool's read outside the working directories.
 func outsideRead(q Query) bool {

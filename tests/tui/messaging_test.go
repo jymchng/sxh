@@ -30,7 +30,7 @@ func TestInboxShowsUndeliveredMessage(t *testing.T) {
 	if err := c.Do(ctx, "session.send_message", map[string]any{
 		"to_session_id": id, "text": "e2e inbox ping", "summary": "inbox-summary-marker",
 	}, &res); err != nil || res.Outcome != "queued" {
-		t.Fatalf("send_message: %+v %v", res, err)
+		t.Fatalf("SendMessage: %+v %v", res, err)
 	}
 	term.WaitFlat("inbox-summary-marker")
 	term.WaitFlat("1 message waiting · read when this session next runs")

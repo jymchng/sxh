@@ -205,7 +205,7 @@ func (s *Services) shellMod() *shellModule {
 	return m
 }
 
-// configureShell completes the execute_shell configuration of a session
+// configureShell completes the Bash configuration of a session
 // registry (builtin.ConfigureShell): the limits, and the user's shell,
 // snapshot, working directory and launch environment. Without the shell
 // module commands run in the workspace root and nothing carries over.
@@ -225,11 +225,11 @@ func (s *Services) configureShell(c *builtin.ShellConfig) {
 // win over the session's launch environment and over what the shell
 // snapshot exports. Precedence, lowest first: daemon environment, shell
 // snapshot, launch environment, providers, builtin.ShellConfig.ExtraEnv
-// (the settings "env" map of execute_shell).
+// (the settings "env" map of Bash).
 type ShellEnvProvider func(ctx context.Context, sessionID string) []string
 
 // RegisterShellEnvProvider adds an environment provider. It applies to
-// execute_shell (foreground and background), monitors, process.start and
+// Bash (foreground and background), monitors, process.start and
 // the user "!" shell from the next command on.
 func (s *Services) RegisterShellEnvProvider(p ShellEnvProvider) {
 	if p == nil {
@@ -542,7 +542,7 @@ func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[str
 	return cwd, reset
 }
 
-// PrepareShell implements builtin.ShellEnv for execute_shell. When the
+// PrepareShell implements builtin.ShellEnv for Bash. When the
 // sandbox is enabled the command is wrapped in it (sandbox.go), unless
 // it is excluded, asked to leave it, or the sandbox cannot start.
 func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {

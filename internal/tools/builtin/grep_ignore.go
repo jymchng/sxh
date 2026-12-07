@@ -8,12 +8,12 @@ import (
 	"strings"
 )
 
-// The file selection of search_text, as ripgrep makes it for Claude
+// The file selection of Grep, as ripgrep makes it for Claude
 // Code's Grep (rg --hidden --no-follow --glob '!.git' ...): ripgrep's
 // ignore rules (the Rust ignore crate) re-implemented, so sxh needs no
 // rg binary. Precedence, as the crate's Ignore::matched gives it:
 //
-//  1. --glob overrides (search_text's glob, and the VCS folders): the
+//  1. --glob overrides (Grep's glob, and the VCS folders): the
 //     last glob that matches decides (a "!" glob excludes, another one
 //     includes, even an ignored file); with an including glob given, a
 //     file that matches none is left out;
@@ -22,7 +22,7 @@ import (
 //     excludes file. The git files count only inside a git work tree
 //     (a folder with .git, or one below it), and only up to its root;
 //     ignore files of the folders above the searched one count too;
-//  3. the type filter (search_text's type);
+//  3. the type filter (Grep's type);
 //
 // hidden files are searched (--hidden) and symbolic links are not
 // followed (--no-follow).

@@ -49,19 +49,19 @@ const (
 	// the working directories is decided by the permission policy
 	// (verdict source "working_dirs") instead of refused.
 	FeatureToolPathsOutside = "tool_paths_outside"
-	// FeatureToolReadBeforeWrite: edit_file and write_file refuse an
+	// FeatureToolReadBeforeWrite: Edit and Write refuse an
 	// existing file the session has not read, or that changed since,
 	// before any permission prompt (Claude Code's Edit and Write).
 	FeatureToolReadBeforeWrite = "tool_read_before_write"
-	// FeatureToolGrep: search_text takes Claude Code Grep's input and
+	// FeatureToolGrep: Grep takes Claude Code Grep's input and
 	// gives its output (pattern, output_mode, context lines, head_limit).
 	FeatureToolGrep = "tool_grep"
-	// FeatureToolRead: read_file is Claude Code's Read (numbered lines,
+	// FeatureToolRead: Read is Claude Code's Read (numbered lines,
 	// its limits and texts, images, PDFs, notebooks).
 	FeatureToolRead = "tool_read"
-	// FeatureToolGlob: search_files is Claude Code's Glob.
+	// FeatureToolGlob: Glob is Claude Code's Glob.
 	FeatureToolGlob = "tool_glob"
-	// FeatureToolNotebookEdit: notebook_edit (Claude Code's NotebookEdit).
+	// FeatureToolNotebookEdit: NotebookEdit (Claude Code's NotebookEdit).
 	FeatureToolNotebookEdit = "tool_notebook_edit"
 )
 
