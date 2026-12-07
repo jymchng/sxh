@@ -1,8 +1,8 @@
 2 working · 5 completed · refreshing ev…
 
   Working
-❯ · ! for i in $(seq 1 600); do ec…  14s
-  ✻ ! sleep 300                   …  10s
+❯ · ! for i in $(seq …               14s
+  ✻ ! sleep 300                      10s
 
   Completed
     … 5 more

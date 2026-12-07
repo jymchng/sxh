@@ -3029,7 +3029,13 @@ func (h *Hub) nameWidth(env dialogs.Env, rows []listRow, w int) int {
 		}
 		widest = max(widest, term.Width(h.label(env, r))+badge+indent)
 	}
-	return min(widest, max(nameCap, w/3))
+	limit := max(nameCap, w/3)
+	// Below 77 columns a long name (a shell job is named after its
+	// command) would leave nothing for the activity: keep it room.
+	if narrow := max(nameMin, w*3/5-6); narrow < limit {
+		limit = narrow
+	}
+	return min(widest, limit)
 }
 
 func nonZero(a, b int) int {
