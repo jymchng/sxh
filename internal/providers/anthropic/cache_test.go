@@ -353,11 +353,11 @@ func TestPromptCacheUnstampableAssistant(t *testing.T) {
 		{Role: "user", Content: []block{{Type: "text", Text: "c"}}},
 		{Role: "assistant", Content: []block{{Type: "text", Text: " \n"}}},
 	}
-	if got := cacheMarkers(msgs, false, true); fmt.Sprint(got) != "[2 1]" {
+	if got := cacheMarkers(msgs, false, true, true); fmt.Sprint(got) != "[2 1]" {
 		t.Fatalf("markers = %v, want [2 1]", got)
 	}
 	msgs[3].Content = []block{{Type: "thinking", raw: json.RawMessage(`{}`)}}
-	if got := cacheMarkers(msgs, true, true); fmt.Sprint(got) != "[1]" {
+	if got := cacheMarkers(msgs, true, true, true); fmt.Sprint(got) != "[1]" {
 		t.Fatalf("skip-write markers = %v, want [1]", got)
 	}
 }

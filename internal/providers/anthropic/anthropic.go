@@ -157,6 +157,20 @@ type anthropicMessage struct {
 	Content []block `json:"content"`
 }
 
+// MarshalJSON writes a mid-conversation system message without a
+// breakpoint with string content, as Claude Code does; every other
+// message has an array of blocks.
+func (m anthropicMessage) MarshalJSON() ([]byte, error) {
+	if m.Role == "system" && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
+		return json.Marshal(struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		}{m.Role, m.Content[0].Text})
+	}
+	type plain anthropicMessage
+	return json.Marshal(plain(m))
+}
+
 type thinkingParam struct {
 	Type         string `json:"type"` // adaptive|enabled
 	BudgetTokens int    `json:"budget_tokens,omitempty"`
@@ -201,10 +215,27 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		Model: model, MaxTokens: maxTokens,
 		Temperature: req.Temperature, Stream: true,
 	}
+	hopts, envCfg, err := a.http.ForContext(ctx)
+	if err != nil {
+		return nil, providers.Classify(a.name, 0, err)
+	}
+	baseURL, apiKey, header := a.baseURL, a.apiKey, a.header
+	if envCfg != nil {
+		if envCfg.BaseURL != "" {
+			baseURL = strings.TrimSuffix(envCfg.BaseURL, "/")
+		}
+		apiKey, header = envCfg.APIKey, envCfg.Header
+	}
+	lookup := netx.LookupFor(ctx)
+	scope := globalScope(baseURL, lookup)
+	msgs := req.Messages
+	if !providers.AcceptsMidConversationSystem(model, lookup) {
+		msgs = providers.SystemAsReminders(msgs)
+	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0)
 	var marked [][2]int // the caller's own cache breakpoints (cache.go)
-	toolNames := providers.ToolNames(req.Messages)
-	for _, m := range req.Messages {
+	toolNames := providers.ToolNames(msgs)
+	for _, m := range msgs {
 		am := anthropicMessage{Role: string(m.Role)}
 		if budgetMode && m.Role == providers.RoleAssistant {
 			// Budgeted thinking requires the thinking blocks of a
@@ -216,7 +247,13 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 		}
 		if am.Role == "system" {
-			continue // system handled at request level
+			// A mid-conversation system message (Claude Code's
+			// api_system): its text in one block.
+			if text := m.Text(); strings.TrimSpace(text) != "" {
+				am.Content = []block{{Type: "text", Text: text}}
+				body.Messages = append(body.Messages, am)
+			}
+			continue
 		}
 		for _, b := range m.Blocks {
 			switch tb := b.(type) {
@@ -256,22 +293,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 
 	a.applyEffort(&body, req, budgetMode)
-	applyPromptCache(&body, req, marked)
+	applyPromptCache(&body, req, marked, scope)
 
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
-	}
-	hopts, envCfg, err := a.http.ForContext(ctx)
-	if err != nil {
-		return nil, providers.Classify(a.name, 0, err)
-	}
-	baseURL, apiKey, header := a.baseURL, a.apiKey, a.header
-	if envCfg != nil {
-		if envCfg.BaseURL != "" {
-			baseURL = strings.TrimSuffix(envCfg.BaseURL, "/")
-		}
-		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
 	if err != nil {
@@ -283,7 +309,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		httpReq.Header.Set("x-api-key", apiKey)
 	}
 	providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
-	cacheBetas(httpReq.Header, req.Cache)
+	cacheBetas(httpReq.Header, req.Cache, scope)
 	resp, err := hopts.Send(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)

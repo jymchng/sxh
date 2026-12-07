@@ -75,12 +75,24 @@ type SystemBlock struct {
 	Text string
 	// Cache ends a breakpoint with this block (when the request caches).
 	Cache bool
+	// Kind places the block in Claude Code's layout: SystemIdentity (the
+	// opening identity line), SystemStatic (the part that is the same in
+	// every session and project, before Claude Code's dynamic boundary)
+	// or "" (the rest).
+	Kind string
 }
 
+// System block kinds (SystemBlock.Kind).
+const (
+	SystemIdentity = "identity"
+	SystemStatic   = "static"
+)
+
 // IdentityBlocks cuts a conversation's system prompt the way Claude
-// Code sends its own: the opening identity line in a block of its own
-// and the rest (starting with the newline after that line) in a second
-// block, both ending a breakpoint. A prompt of one line is one block.
+// Code sends its own when it has no static part: the opening identity
+// line in a block of its own and the rest (starting with the newline
+// after that line) in a second block, both ending a breakpoint. A prompt
+// of one line is one block.
 func IdentityBlocks(system string) []SystemBlock {
 	if system == "" {
 		return nil
@@ -89,7 +101,27 @@ func IdentityBlocks(system string) []SystemBlock {
 	if i <= 0 || i == len(system)-1 {
 		return []SystemBlock{{Text: system, Cache: true}}
 	}
-	return []SystemBlock{{Text: system[:i], Cache: true}, {Text: system[i:], Cache: true}}
+	return []SystemBlock{{Text: system[:i], Cache: true, Kind: SystemIdentity}, {Text: system[i:], Cache: true}}
+}
+
+// ConversationBlocks is the system prompt of a conversation cut as
+// Claude Code 2.1.337 cuts its own at its dynamic boundary
+// (__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__): the identity line; the static
+// part ("\n" + static), the same bytes in every session and project; the
+// session's own part (dynamic). The blocks add up to identity + "\n" +
+// static + dynamic. Without a static part it is IdentityBlocks.
+func ConversationBlocks(identity, static, dynamic string) []SystemBlock {
+	if static == "" {
+		return IdentityBlocks(identity + "\n" + dynamic)
+	}
+	out := []SystemBlock{
+		{Text: identity, Cache: true, Kind: SystemIdentity},
+		{Text: "\n" + static, Cache: true, Kind: SystemStatic},
+	}
+	if dynamic != "" {
+		out = append(out, SystemBlock{Text: dynamic, Cache: true})
+	}
+	return out
 }
 
 // JoinSystem concatenates blocks.
