@@ -101,3 +101,17 @@ Anthropic are accepted by name and answer with one line that says so
 [cli.md](cli.md). For MCP this means `sxh mcp add --web` and `--xaa`
 (claude.ai connectors and cross-app access) are not offered, and
 `sxh mcp serve` serves sxh's own tools under sxh's names.
+
+## 7. Releases
+
+`sxh install` and `sxh update` take sxh's releases on GitHub. sxh
+publishes one release line, so the `stable` and `latest` channels of
+`autoUpdatesChannel` name the same release, and `downloadsMirrorUrl`
+accepts any `https` URL (Claude Code accepts only Anthropic's own
+mirror).
+
+## 8. Small behaviours
+
+- `sxh mcp add-from-claude-desktop` with no terminal on standard input
+  imports the servers whose names are free; Claude Code waits for an
+  answer that cannot come.
