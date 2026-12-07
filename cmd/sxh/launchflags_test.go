@@ -1,0 +1,181 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// CONF-48: --mcp-config takes JSON strings or files (several, merged),
+// with Claude Code's errors; --strict-mcp-config goes along. Both reach
+// the session as mcp_config and strict_mcp_config.
+func TestMCPConfigFlags(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "m.json")
+	_ = os.WriteFile(file, []byte(`{"mcpServers":{"b":{"command":"y"},"a":{"command":"z"}}}`), 0o600)
+	bad := filepath.Join(dir, "bad.json")
+	_ = os.WriteFile(bad, []byte(`{bad}`), 0o600)
+	o, err := parseFlags([]string{"--mcp-config", `{"mcpServers":{"a":{"command":"x"}}}`, file, "--strict-mcp-config", "-p", "hi"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := o.sessionConfig(0)
+	var got struct {
+		MCPServers map[string]struct{ Command string } `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(c["mcp_config"].(string)), &got); err != nil || len(got.MCPServers) != 2 || got.MCPServers["a"].Command != "z" {
+		t.Fatalf("mcp_config = %v (%v)", c["mcp_config"], err)
+	}
+	if c["strict_mcp_config"] != "true" || strings.Join(o.args, " ") != "hi" {
+		t.Fatalf("strict = %v, args %q", c["strict_mcp_config"], o.args)
+	}
+	for in, want := range map[string]string{
+		"/nonexistent.json":  "MCP config file not found: /nonexistent.json",
+		bad:                  "MCP config is not a valid JSON",
+		`[1]`:                "Invalid input: expected object, received array",
+		`{"a":1}`:            "mcpServers: Invalid input: expected record, received undefined",
+		`{"mcpServers":"x"}`: "mcpServers: Invalid input: expected record, received string",
+	} {
+		_, err := parseFlags([]string{"--mcp-config", in}, io.Discard)
+		if err == nil || err.Error() != "Error: Invalid MCP configuration:\n"+want {
+			t.Errorf("--mcp-config %s: %v, want %q", in, err, want)
+		}
+	}
+}
+
+// CONF-49: Claude Code's validation errors of the launch options
+// (study 2.1), each exit status 1.
+func TestLaunchValidationErrors(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--setting-sources", "bogus"}, "Error processing --setting-sources: Invalid setting source: bogus. Valid options are: user, project, local"},
+		{[]string{"--settings", "/nonexistent/x.json"}, "Error: Settings file not found: /nonexistent/x.json"},
+		{[]string{"--settings", `{"model":}`}, "Error: Invalid JSON provided to --settings"},
+		{[]string{"--permission-mode", "bogus"}, "error: option '--permission-mode <mode>' argument 'bogus' is invalid. Allowed choices are acceptEdits, auto, bypassPermissions, manual, dontAsk, plan."},
+		{[]string{"--output-format", "bogus"}, "error: option '--output-format <format>' argument 'bogus' is invalid. Allowed choices are text, json, stream-json."},
+		{[]string{"--input-format", "bogus"}, "error: option '--input-format <format>' argument 'bogus' is invalid. Allowed choices are text, stream-json."},
+		{[]string{"--session-id", "notuuid"}, "Error: Invalid session ID. Must be a valid UUID."},
+		{[]string{"--max-budget-usd", "abc"}, "error: option '--max-budget-usd <amount>' argument 'abc' is invalid. --max-budget-usd must be a number greater than 0"},
+		{[]string{"--max-turns", "abc"}, "error: option '--max-turns <turns>' argument 'abc' is invalid. must be a number"},
+		{[]string{"--tmux"}, "Error: --tmux requires --worktree"},
+		{[]string{"-p", "--input-format", "stream-json"}, "Error: --input-format=stream-json requires output-format=stream-json."},
+		{[]string{"-p", "--output-format", "stream-json"}, "Error: When using --print, --output-format=stream-json requires --verbose"},
+		{[]string{"-p", "--include-partial-messages"}, "Error: --include-partial-messages requires --print and --output-format=stream-json."},
+		{[]string{"--system-prompt-snapshot", "maybe"}, "error: option '--system-prompt-snapshot <on|off>' argument 'maybe' is invalid. Allowed choices are on, off."},
+		{[]string{"--permission-prompts", "x"}, "error: option '--permission-prompts <target>' argument 'x' is invalid. Allowed choices are host, none."},
+		{[]string{"--bg", "-p", "x"}, bgPrintConflict},
+		{[]string{"--bogus"}, "error: unknown option '--bogus'"},
+	} {
+		_, err := parseFlags(c.args, io.Discard)
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("%q: %v, want %q", c.args, err, c.want)
+		}
+	}
+	// Accepted: manual is the default mode's flag name; the hidden
+	// options parse.
+	for _, args := range [][]string{
+		{"--permission-mode", "manual"}, {"--max-turns", "3"}, {"--system-prompt-file", "/dev/null"},
+		{"--fork-session"}, {"-w", "x", "--tmux=classic"}, {"--enable-auto-mode"},
+	} {
+		if _, err := parseFlags(args, io.Discard); err != nil {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+}
+
+// CONF-50: `sxh config` and Claude Code's other removed words, used as a
+// prompt whose output is no terminal, answer with Claude Code's notice.
+func TestRemovedWords(t *testing.T) {
+	for word, code := range map[string]int{"config": 0, "migrate-installer": 0, "login": 1, "help": 1, "code": 1} {
+		o, err := parseFlags([]string{word, "list"}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, done := removedWord(o, false)
+		if !done || got != code {
+			t.Errorf("%s: %d %v, want %d", word, got, done, code)
+		}
+		if _, done := removedWord(o, true); done {
+			t.Errorf("%s at a terminal: not a prompt", word)
+		}
+	}
+	o, _ := parseFlags([]string{"-p", "config"}, io.Discard)
+	if _, done := removedWord(o, false); done {
+		t.Error("-p config is a prompt")
+	}
+}
+
+// CONF-51: --bg prints Claude Code's lines.
+func TestBackgroundedText(t *testing.T) {
+	want := "backgrounded · 93132ea8\n" +
+		"  sxh agents             list sessions\n" +
+		"  sxh attach 93132ea8    open in this terminal\n" +
+		"  sxh logs 93132ea8      show recent output\n" +
+		"  sxh stop 93132ea8      stop this session\n"
+	if got := backgroundedText("93132ea8"); got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+	if a := tmuxArgs(false, "sxh-1", "/w", "/bin/sxh", "ses"); strings.Join(a, " ") != "new-session -A -s sxh-1 -c /w /bin/sxh --resume ses" {
+		t.Fatalf("tmux args %q", a)
+	}
+	if a := tmuxArgs(true, "sxh-1", "/w", "/bin/sxh", "ses"); a[0] != "new-window" {
+		t.Fatalf("tmux args inside tmux %q", a)
+	}
+}
+
+func usageEvent(turn, stop string, micro float64) state.Event {
+	b, _ := json.Marshal(map[string]any{"turn_id": turn, "stop_reason": stop, "cost_micro_usd": micro})
+	return state.Event{Envelope: events.Envelope{Type: "usage.recorded", Payload: b}}
+}
+
+// CONF-52: --max-turns and --max-budget-usd stop a print run.
+func TestPrintLimits(t *testing.T) {
+	r := headlessRun{maxTurns: 2}
+	calls, cost := 0, 0.0
+	if sub, _ := r.limitHit(usageEvent("t1", "tool_use", 0), "t1", &calls, &cost); sub != "" {
+		t.Fatal("stopped after one call")
+	}
+	if sub, _ := r.limitHit(usageEvent("other", "tool_use", 0), "t1", &calls, &cost); sub != "" || calls != 1 {
+		t.Fatal("another turn counted")
+	}
+	if sub, msg := r.limitHit(usageEvent("t1", "tool_use", 0), "t1", &calls, &cost); sub != "error_max_turns" || msg != "Error: Reached max turns (2)" {
+		t.Fatalf("max turns: %q %q", sub, msg)
+	}
+	calls = 0
+	if sub, _ := r.limitHit(usageEvent("t1", "end_turn", 0), "t1", &calls, &cost); sub != "" {
+		t.Fatal("a final answer is not stopped")
+	}
+	r = headlessRun{maxBudget: 0.5}
+	calls, cost = 0, 0
+	if sub, msg := r.limitHit(usageEvent("t1", "tool_use", 600000), "t1", &calls, &cost); sub != "error_max_budget_usd" || msg != "Error: Exceeded USD budget (0.5)" {
+		t.Fatalf("budget: %q %q", sub, msg)
+	}
+}
+
+// stream-json input: user messages, as Claude Code's SDK writes them.
+func TestStreamJSONUserText(t *testing.T) {
+	var m map[string]any
+	_ = json.Unmarshal([]byte(`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"a"},{"type":"image"},{"type":"text","text":"b"}]}}`), &m)
+	if got := userText(m["message"]); got != "a\nb" {
+		t.Fatalf("blocks: %q", got)
+	}
+	_ = json.Unmarshal([]byte(`{"type":"user","message":{"role":"user","content":" hi "}}`), &m)
+	if got := userText(m["message"]); got != "hi" {
+		t.Fatalf("string: %q", got)
+	}
+	var out bytes.Buffer
+	r := headlessRun{out: &out, errw: io.Discard, sid: "s"}
+	if code := r.runStream(context.Background(), strings.NewReader("{bad\n"), "", false, nil); code != exitError {
+		t.Fatalf("bad line: %d", code)
+	}
+}

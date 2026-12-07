@@ -139,6 +139,11 @@ func TokenKey(cfg ServerConfig) string {
 	return cfg.Name + "@" + hex.EncodeToString(sum[:8])
 }
 
+// ClientSecretKey is the store entry of a server's OAuth client secret
+// ("mcp add --client-secret"): a Token that carries only ClientID,
+// ClientSecret and ServerURL.
+func ClientSecretKey(cfg ServerConfig) string { return "client-secret:" + TokenKey(cfg) }
+
 // FileTokenStore is a TokenStore in one JSON file, readable only by the
 // user (0600).
 type FileTokenStore struct {
@@ -502,6 +507,13 @@ type AuthOptions struct {
 	// CallbackPort fixes the loopback redirect port (0 picks one).
 	CallbackPort int
 	ClientName   string
+	// ClientSecret goes with ClientID (a confidential client: "mcp add
+	// --client-secret").
+	ClientSecret string
+	// AuthServerMetadataURL is the server's oauth.authServerMetadataUrl:
+	// the authorization server metadata is read there instead of being
+	// discovered.
+	AuthServerMetadataURL string
 }
 
 // Flow is one authorization in progress: the user opens AuthorizeURL,
@@ -544,9 +556,23 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 	if o.ClientName == "" {
 		o.ClientName = "sxh"
 	}
-	meta, resource, scopes, err := discover(ctx, client, o.ServerURL, o.ResourceMetadata)
-	if err != nil {
-		return nil, err
+	var meta AuthServerMetadata
+	var resource string
+	var scopes []string
+	var err error
+	if o.AuthServerMetadataURL != "" {
+		if err := getJSON(ctx, client, o.AuthServerMetadataURL, &meta); err != nil {
+			return nil, fmt.Errorf("authorization server metadata %s: %w", o.AuthServerMetadataURL, err)
+		}
+		if meta.AuthorizationEndpoint == "" || meta.TokenEndpoint == "" {
+			return nil, fmt.Errorf("authorization server metadata %s: no authorization or token endpoint", o.AuthServerMetadataURL)
+		}
+		resource = o.ServerURL
+	} else {
+		meta, resource, scopes, err = discover(ctx, client, o.ServerURL, o.ResourceMetadata)
+		if err != nil {
+			return nil, err
+		}
 	}
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(o.CallbackPort)))
 	if err != nil {
@@ -560,6 +586,9 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 		ln: ln, result: make(chan callbackResult, 1),
 	}
 	f.clientID = o.ClientID
+	if f.clientID != "" {
+		f.secret = o.ClientSecret
+	}
 	if f.clientID == "" {
 		if meta.RegistrationEndpoint == "" {
 			_ = ln.Close()

@@ -37,7 +37,7 @@ unless its configuration says `false`): run `sxh` interactively in the
 workspace and choose **Yes, I trust this folder**. If the prompt does not
 appear and the workspace is not trusted, the configuration has
 `"workspace": {"require_trust": false}`; remove that line, validate with
-`sxh config validate`, and restart the daemon with `sxh daemon stop`.
+`sxh doctor`, and restart the daemon with `sxh daemon stop`.
 Trusting a directory also covers descendants unless a nearer decision
 overrides it; the home folder cannot be trusted permanently. `sxh -p` shows
 no prompt and never trusts a folder, so project skills of an untrusted

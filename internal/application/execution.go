@@ -108,7 +108,8 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: s.systemWithLanguage(sess, sess.Config[ConfigSystemPrompt]), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
+		System: s.systemWithLanguage(sess, sess.Config[ConfigSystemPrompt]), SystemReplace: sess.Config[ConfigSystemPromptReplace] == "true",
+		SystemAppend: sess.Config[ConfigAppendSystemPrompt], Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 	}, nil
 }
 

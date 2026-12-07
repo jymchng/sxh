@@ -59,6 +59,8 @@ follows from that:
 | `<project>/.claude/` | `<project>/.sxh/` |
 | `/etc/claude-code/` (macOS `/Library/Application Support/ClaudeCode/`) | `/etc/sxh/` (macOS `/Library/Application Support/sxh/`) |
 | `CLAUDE.md` | `CLAUDE.md` and `AGENTS.md` are both read |
+| `managed-mcp.json` beside the managed settings | the same file name beside sxh's managed settings |
+| texts that name the program ("Fix with Claude", "claude mcp add") | the same texts with "sxh" |
 
 sxh does not read Claude Code's own directories, with one exception
 kept from earlier versions: the network variables of the `env` block of
@@ -88,4 +90,6 @@ the user guide has a "coming from" section:
 Flags and commands of Claude Code that need a service operated by
 Anthropic are accepted by name and answer with one line that says so
 (exit code 1). The list, with what to use instead, is in
-[cli.md](cli.md).
+[cli.md](cli.md). For MCP this means `sxh mcp add --web` and `--xaa`
+(claude.ai connectors and cross-app access) are not offered, and
+`sxh mcp serve` serves sxh's own tools under sxh's names.

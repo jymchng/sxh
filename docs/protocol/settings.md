@@ -276,7 +276,9 @@ middle of a call.
 
 ## Not implemented
 
-- `sxh config get|set|list|add|remove` and the TUI `/config` and
-  `/permissions` panels on top of these methods (phase B of CFG-1).
+- The TUI `/config` and `/permissions` panels on top of these methods
+  (phase B of CFG-1). There is no `sxh config` command: Claude Code
+  2.1.337 removed `claude config` (docs/cli.md); `sxh doctor` lists
+  invalid settings.
 - Keys reported with `status: "stored"` have no effect in the daemon yet
   (see [../config.md](../config.md#keys)).

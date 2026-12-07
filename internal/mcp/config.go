@@ -10,39 +10,59 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
 )
 
-// Scopes of a server definition.
-const (
-	ScopeUser    = "user"    // daemon config (mcp.servers)
-	ScopeProject = "project" // <workspace>/.mcp.json (trusted workspace + approval)
-	ScopeLocal   = "local"   // the user's private servers for one project (LocalFileName)
-	ScopePlugin  = "plugin"  // an enabled plugin
-)
-
 // ServerConfig is one resolved server definition.
 type ServerConfig struct {
-	Name   string
-	Scope  string
-	Source string // file or config key that declared it
+	Name string
+	// Scope is one of the Scope* constants (scopes.go).
+	Scope string
+	// Source is the file (or origin) that declared it.
+	Source string
 	Plugin string // plugin name for ScopePlugin
+	// MCPServer is the definition with its ${VAR} references expanded.
 	config.MCPServer
+	// Unexpanded is the definition as written; Raw the entry's JSON.
+	Unexpanded config.MCPServer
+	Raw        json.RawMessage
+	// Missing lists the referenced variables that are not set;
+	// ExpandedFromEnv says that the entry has references at all.
+	Missing         []string
+	ExpandedFromEnv bool
+	// TimeoutMS is the entry's "timeout" (HasTimeout: it sets one).
+	TimeoutMS  int64
+	HasTimeout bool
+	// HeadersHelper, AlwaysLoad and AuthServerMetadataURL are the entry's
+	// "headersHelper", "alwaysLoad" and "oauth.authServerMetadataUrl".
+	HeadersHelper         string
+	AlwaysLoad            bool
+	AuthServerMetadataURL string
+	// HeadersHelperRefused, when set, is why the headersHelper is not run
+	// (a local or project server in a workspace without persisted
+	// trust); the connection fails with it.
+	HeadersHelperRefused string
 }
 
 // Transport names the transport: "stdio", "http" or "sse".
 func (c ServerConfig) Transport() string {
 	switch {
+	case c.IsWS():
+		return "ws"
 	case c.IsSSE():
 		return "sse"
 	case c.IsHTTP():
 		return "http"
 	}
 	return "stdio"
+}
+
+// IsWS reports the WebSocket transport (type "ws").
+func (c ServerConfig) IsWS() bool {
+	return c.URL != "" && c.Type == "ws"
 }
 
 // Fingerprint identifies the definition (what would run or be
@@ -58,8 +78,14 @@ func (c ServerConfig) Fingerprint() string {
 		return out
 	}
 	parts := []any{c.Name, c.Command, c.Args, keys(c.Env), c.Cwd, c.URL, keys(c.Headers)}
+	if c.HeadersHelper != "" {
+		parts = append(parts, "headersHelper", c.HeadersHelper)
+	}
 	if c.IsSSE() {
 		parts = append(parts, "sse")
+	}
+	if c.IsWS() {
+		parts = append(parts, "ws")
 	}
 	b, _ := json.Marshal(parts)
 	sum := sha256.Sum256(b)
@@ -75,85 +101,35 @@ func (c ServerConfig) Summary() string {
 	return strings.TrimSpace(c.Command + " " + strings.Join(c.Args, " "))
 }
 
-// ProjectFilePath is the project server file of a workspace.
-func ProjectFilePath(workspace string) string { return filepath.Join(workspace, ".mcp.json") }
-
-var envRefRE = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(:-([^}]*))?\}`)
-
-// expandEnv replaces ${VAR} and ${VAR:-default} with the daemon's
-// environment.
-func expandEnv(s string) string {
-	return envRefRE.ReplaceAllStringFunc(s, func(m string) string {
-		g := envRefRE.FindStringSubmatch(m)
-		if v, ok := os.LookupEnv(g[1]); ok && v != "" {
-			return v
-		}
-		return g[3]
-	})
-}
-
-func expandServer(s config.MCPServer) config.MCPServer {
-	s.Command = expandEnv(s.Command)
-	s.URL = expandEnv(s.URL)
-	s.Cwd = expandEnv(s.Cwd)
-	if len(s.Args) > 0 {
-		args := make([]string, len(s.Args))
-		for i, a := range s.Args {
-			args[i] = expandEnv(a)
-		}
-		s.Args = args
-	}
-	expandMap := func(m map[string]string) map[string]string {
-		if len(m) == 0 {
-			return m
-		}
-		out := make(map[string]string, len(m))
-		for k, v := range m {
-			out[k] = expandEnv(v)
-		}
-		return out
-	}
-	s.Env, s.Headers = expandMap(s.Env), expandMap(s.Headers)
-	return s
-}
-
 // ParseServers decodes a server map in the ".mcp.json" shape
 // ({"mcpServers": {name: {...}}}; a bare {name: {...}} map is accepted
-// too), validates every server and expands ${VAR} references. Invalid
-// servers are skipped and reported.
+// too, as plugins write it), validates every server and expands ${VAR}
+// references. Invalid servers are skipped and reported.
 func ParseServers(b []byte, scope, source string) ([]ServerConfig, []error) {
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(b, &doc); err != nil {
+	doc, err := ParseObject(b)
+	if err != nil {
 		return nil, []error{fmt.Errorf("%s: invalid JSON: %w", source, err)}
 	}
-	raw, wrapped := doc["mcpServers"]
-	servers := map[string]json.RawMessage{}
-	if wrapped {
-		if err := json.Unmarshal(raw, &servers); err != nil {
-			return nil, []error{fmt.Errorf("%s: mcpServers must be an object: %w", source, err)}
+	servers := doc
+	if raw, wrapped := doc.Get("mcpServers"); wrapped {
+		if servers, err = ParseObject(raw); err != nil || jsonKind(raw) != "object" {
+			return nil, []error{fmt.Errorf("%s: mcpServers must be an object", source)}
 		}
-	} else {
-		servers = doc
 	}
-	names := make([]string, 0, len(servers))
-	for n := range servers {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	var out []ServerConfig
+	defs, diags := ParseServerMap(servers, scope, source)
 	var errs []error
-	for _, name := range names {
-		var s config.MCPServer
-		if err := json.Unmarshal(servers[name], &s); err != nil {
-			errs = append(errs, fmt.Errorf("%s: server %q: %w", source, name, err))
-			continue
-		}
-		if err := config.ValidateMCPServer(name, s); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", source, err))
-			continue
-		}
-		out = append(out, ServerConfig{Name: name, Scope: scope, Source: source, MCPServer: expandServer(s)})
+	for _, d := range diags {
+		errs = append(errs, d)
 	}
+	out := make([]ServerConfig, 0, len(defs))
+	for _, d := range defs {
+		if !config.ValidMCPServerName(d.Name) {
+			errs = append(errs, fmt.Errorf("%s: server name %q is invalid (letters, digits, '-', '_'; no \"__\")", source, d.Name))
+			continue
+		}
+		out = append(out, toConfig(d, scope, source))
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, errs
 }
 
@@ -171,48 +147,8 @@ func LoadProjectFile(workspace string) ([]ServerConfig, []error) {
 	return ParseServers(b, ScopeProject, p)
 }
 
-// LocalFileName is the file of local-scope servers in the user's sxh
-// directory. It has the shape of Claude Code's ~/.claude.json:
-// {"projects": {"<absolute workspace path>": {"mcpServers": {...}}}}.
-// Local servers are the user's own, private to one project, kept out
-// of the repository, and need no approval.
-const LocalFileName = "mcp-local.json"
-
-// LoadLocalFile reads the local-scope servers of a workspace from
-// path (LocalFileName in the user directory). A missing file, or one
-// without the workspace, yields no servers.
-func LoadLocalFile(path, workspace string) ([]ServerConfig, []error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, []error{err}
-	}
-	var doc struct {
-		Projects map[string]json.RawMessage `json:"projects"`
-	}
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, []error{fmt.Errorf("%s: invalid JSON: %w", path, err)}
-	}
-	want := filepath.Clean(workspace)
-	for k, raw := range doc.Projects {
-		if filepath.Clean(k) != want {
-			continue
-		}
-		var entry struct {
-			MCPServers json.RawMessage `json:"mcpServers"`
-		}
-		if json.Unmarshal(raw, &entry) != nil || len(entry.MCPServers) == 0 {
-			return nil, nil
-		}
-		return ParseServers([]byte(`{"mcpServers":`+string(entry.MCPServers)+`}`), ScopeLocal, path)
-	}
-	return nil, nil
-}
-
-// FromConfig converts the daemon's mcp.servers into server definitions
-// sorted by name.
+// FromConfig converts servers given in process (tests, embedders) into
+// user-scope definitions sorted by name.
 func FromConfig(servers map[string]config.MCPServer) []ServerConfig {
 	names := make([]string, 0, len(servers))
 	for n := range servers {
@@ -221,7 +157,10 @@ func FromConfig(servers map[string]config.MCPServer) []ServerConfig {
 	sort.Strings(names)
 	out := make([]ServerConfig, 0, len(names))
 	for _, n := range names {
-		out = append(out, ServerConfig{Name: n, Scope: ScopeUser, Source: "config:mcp.servers", MCPServer: expandServer(servers[n])})
+		s := servers[n]
+		raw, _ := json.Marshal(s)
+		out = append(out, ServerConfig{Name: n, Scope: ScopeUser, Source: "config:mcp.servers", MCPServer: expandServer(s),
+			Unexpanded: s, Raw: raw, ExpandedFromEnv: HasEnvRef(s)})
 	}
 	return out
 }
@@ -236,10 +175,20 @@ func Dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 // dial is Dial with the server's OAuth grant (nil: none).
 func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, h Handlers) (*Client, error) {
 	var t transport
-	if cfg.IsSSE() {
-		t = newSSETransport(cfg.URL, cfg.Headers, httpClient, auth)
+	headers := cfg.Headers
+	if cfg.IsHTTP() {
+		h, err := withHelperHeaders(ctx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		headers = h
+	}
+	if cfg.IsWS() {
+		t = newWSTransport(cfg.URL, headers, httpClient)
+	} else if cfg.IsSSE() {
+		t = newSSETransport(cfg.URL, headers, httpClient, auth)
 	} else if cfg.IsHTTP() {
-		t = newHTTPTransport(cfg.URL, cfg.Headers, httpClient, auth)
+		t = newHTTPTransport(cfg.URL, headers, httpClient, auth)
 	} else {
 		dir := cfg.Cwd
 		switch {

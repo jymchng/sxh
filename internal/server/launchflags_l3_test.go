@@ -1,0 +1,76 @@
+package server_test
+
+// L3 tests of the session configuration behind Claude Code's
+// --system-prompt, --append-system-prompt, --tools and --disallowedTools
+// (features system_prompt_flags and session_tools, CONF-53, CONF-54).
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+func TestLaunchFlagSessionConfig(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	set := func(kv map[string]any) {
+		t.Helper()
+		kv["session_id"] = sid
+		if err := c.Do(ctx, "session.configure", kv, nil); err != nil {
+			t.Fatalf("configure %v: %v", kv, err)
+		}
+	}
+	set(map[string]any{"system_prompt": "You are a pirate.", "system_prompt_replace": "true",
+		"append_system_prompt": "Always end with ARRR.", "tools": "Read,Bash", "disallowed_tools": "Bash"})
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ahoy"}}}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	req := reqs[len(reqs)-1]
+	if !strings.HasPrefix(req.System, "You are a pirate.\n") || strings.Contains(req.System, "You are sxh, an autonomous coding agent.") {
+		t.Fatalf("system prompt does not start with the replacement:\n%s", req.System)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(req.System), "Always end with ARRR.") {
+		t.Fatalf("appended text is not last:\n%s", req.System)
+	}
+	var names []string
+	for _, tl := range req.Tools {
+		if !strings.HasPrefix(tl.Name, "mcp__") {
+			names = append(names, tl.Name)
+		}
+	}
+	// Claude Code's Read stands for sxh's reading tools; Bash is denied.
+	joined := " " + strings.Join(names, " ") + " "
+	if !strings.Contains(joined, " read_file ") || strings.Contains(joined, "shell") || strings.Contains(joined, "write_file") || strings.Contains(joined, "edit_file") {
+		t.Fatalf("offered built-in tools %v, want the Read tools only", names)
+	}
+	// none: no built-in tool; bad values are refused.
+	set(map[string]any{"tools": "none", "disallowed_tools": "", "system_prompt_replace": "false"})
+	tr, _ = c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs = d.Fake().Requests()
+	req = reqs[len(reqs)-1]
+	for _, tl := range req.Tools {
+		if !strings.HasPrefix(tl.Name, "mcp__") {
+			t.Fatalf("tools none still offers %s", tl.Name)
+		}
+	}
+	if !strings.HasPrefix(req.System, "You are a pirate.\n\nYou are sxh") {
+		t.Fatalf("without replace the base instructions follow:\n%s", req.System)
+	}
+	for _, bad := range []map[string]any{{"system_prompt_replace": "yes"}, {"tools": "a\nb"}} {
+		bad["session_id"] = sid
+		if err := c.Do(ctx, "session.configure", bad, nil); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}

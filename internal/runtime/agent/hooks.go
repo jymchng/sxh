@@ -23,6 +23,13 @@ type ModelSettings struct {
 	// System is the session/user part of the system prompt; the loop
 	// still appends its base instructions and ContextBuilder sections.
 	System string
+	// SystemReplace makes System the whole base of the system prompt:
+	// the loop's own base instructions are left out (Claude Code's
+	// --system-prompt). The ContextBuilder sections still follow.
+	SystemReplace bool
+	// SystemAppend is added at the end of the system prompt, after the
+	// ContextBuilder sections (Claude Code's --append-system-prompt).
+	SystemAppend string
 	// Effort is sent as providers.Request.Effort.
 	Effort string
 }
