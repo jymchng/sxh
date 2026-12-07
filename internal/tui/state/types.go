@@ -268,6 +268,11 @@ func (u *Usage) Add(r UsageRecord) {
 	u.CacheWrite += r.CacheWriteTokens
 	u.DurationMs += r.DurationMs
 	u.Calls++
+	if r.Purpose == UsagePurposeAutoMode {
+		// A classifier call says nothing about the conversation's last
+		// call (its context size, its model).
+		return
+	}
 	u.LastInput = r.InputTokens + r.CacheReadTokens + r.CacheWriteTokens
 	if r.Model != "" {
 		u.LastModel = r.Model
@@ -288,7 +293,13 @@ type UsageRecord struct {
 	CacheReadTokens  int64  `json:"cache_read_tokens"`
 	CacheWriteTokens int64  `json:"cache_write_tokens"`
 	DurationMs       int64  `json:"duration_ms"`
+	// Purpose marks a call that is not one of the conversation:
+	// "compaction", or "auto_mode" for the auto mode classifier.
+	Purpose string `json:"purpose,omitempty"`
 }
+
+// UsagePurposeAutoMode is the purpose of an auto mode classifier call.
+const UsagePurposeAutoMode = "auto_mode"
 
 // ToolState is the live state of one tool call (keyed by call id).
 type ToolState struct {

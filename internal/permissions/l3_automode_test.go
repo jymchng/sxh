@@ -683,3 +683,56 @@ func TestL3AutoModeOutsideReadsChoice(t *testing.T) {
 		noApprovals(t, c, next)
 	})
 }
+
+// PERM-34: the classifier's tokens count in the session's usage
+// (usage.recorded with purpose "auto_mode"), and a configured classifier
+// model that fails is replaced by the session's model for that call.
+func TestL3AutoModeClassifierUsageAndFallback(t *testing.T) {
+	t.Run("usage", func(t *testing.T) {
+		d := daemontest.Start(t, daemontest.Options{})
+		c := d.Client(t)
+		sid, _ := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+		d.Fake().SetSteps(
+			shellStep("c1", "sh -c 'echo reviewed'"),
+			fake.TextStep{Chunks: []string{"<block>no</block>"}, Usage: providers.Usage{InputTokens: 900, OutputTokens: 7}},
+			text("done"),
+		)
+		tr := submit(t, c, sid, "go")
+		waitTurn(t, d, sid, tr, "COMPLETED")
+		var got []envelope
+		for _, e := range replay(t, c, sid, "usage.recorded") {
+			if e.Payload["purpose"] == "auto_mode" {
+				got = append(got, e)
+			}
+		}
+		if len(got) != 1 || got[0].Payload["input_tokens"] != float64(900) || got[0].Payload["output_tokens"] != float64(7) ||
+			got[0].Payload["turn_id"] != tr || got[0].Payload["session_totals"] == nil {
+			t.Fatalf("classifier usage events: %+v", got)
+		}
+	})
+	t.Run("fallback", func(t *testing.T) {
+		d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.AutoMode.Model = "classifier-model" }})
+		c := d.Client(t)
+		sid, _ := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+		d.Fake().SetSteps(
+			shellStep("c1", "sh -c 'echo reviewed'"),
+			fake.ErrorStep{Err: errors.New("model not found: classifier-model")},
+			text("<block>no</block>"),
+			text("done"),
+		)
+		tr := submit(t, c, sid, "go")
+		waitTurn(t, d, sid, tr, "COMPLETED")
+		if res := toolResult(t, d.Fake(), "c1"); res.IsError {
+			t.Fatalf("the command did not run after the fallback: %+v", res)
+		}
+		cls := classifierRequests(d.Fake())
+		if len(cls) != 2 || cls[0].Model != "classifier-model" || cls[1].Model == "classifier-model" || cls[1].Model == "" {
+			var models []string
+			for _, r := range cls {
+				models = append(models, r.Model)
+			}
+			t.Fatalf("classifier requests used models %q", models)
+		}
+		noApprovals(t, c, sid)
+	})
+}

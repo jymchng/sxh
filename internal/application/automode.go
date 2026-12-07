@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os/user"
 	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -417,7 +419,7 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 	}
 	start := time.Now()
 	res, err := automode.Classify(cctx, func(c context.Context, system, user string, max int) (string, string, error) {
-		return m.completeFor(c, sess, system, user, max)
+		return m.completeFor(c, sess, req.Check.TurnID, system, user, max)
 	}, creq)
 	if err != nil {
 		slog.Warn("auto mode: no verdict", "session_id", sess.ID, "tool", req.Check.Tool, "model", res.Model, "error", err)
@@ -428,16 +430,29 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 	return permissions.ClassifyResult{Block: res.Block, Reason: res.Reason, Category: res.Category, Stage: res.Stage, Model: res.Model}, nil
 }
 
-// completeFor makes one classifier model call for a session.
-func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session, system, user string, maxTokens int) (string, string, error) {
+// UsagePurposeAutoMode marks the usage.recorded event of a classifier
+// call (payload "purpose"): it counts in the session's totals and cost,
+// as in Claude Code, and is not a call of the conversation (clients keep
+// the session's model and the turn's own token count; context accounting
+// skips it).
+const UsagePurposeAutoMode = "auto_mode"
+
+// completeFor makes one classifier model call for a session: with the
+// configured classifier model first (auto_mode.provider, auto_mode.model)
+// and, when that call fails, with the session's model, as Claude Code
+// falls back from its dedicated classifier model. The tokens of every
+// call that answered are recorded for the session.
+func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session, turnID, system, user string, maxTokens int) (string, string, error) {
 	if m.complete != nil {
 		return m.complete(ctx, sess, system, user, maxTokens)
 	}
-	ms, err := m.s.modelSettings(sess)
+	own, err := m.s.modelSettings(sess)
 	if err != nil {
 		return "", "", err
 	}
+	ms := own
 	c := m.s.cfg.AutoMode
+	dedicated := c.Provider != "" || c.Model != ""
 	if c.Provider != "" {
 		prov, err := m.s.provReg.Get(c.Provider)
 		if err != nil {
@@ -449,11 +464,68 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 		ms.Model = c.Model
 	}
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
-	text, err := completeText(ctx, ms.Provider, providers.Request{
-		Model: ms.Model, System: system, MaxTokens: maxTokens,
-		Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
-	})
+	call := func(ms agent.ModelSettings) (string, error) {
+		start := time.Now()
+		text, usage, err := completeTextUsage(ctx, ms.Provider, providers.Request{
+			Model: ms.Model, System: system, MaxTokens: maxTokens,
+			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
+		})
+		if usage != nil && !usage.IsZero() {
+			// Recorded with a context of its own: the tokens were spent
+			// even when the turn is being cancelled.
+			_ = m.s.Events().Durable(context.WithoutCancel(ctx), sess.ID, event.UsageRecorded, map[string]any{
+				"turn_id": turnID, "iteration": 0, "provider": ms.ProviderName, "model": ms.Model,
+				"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
+				"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens,
+				"duration_ms": time.Since(start).Milliseconds(), "stop_reason": "", "purpose": UsagePurposeAutoMode,
+			})
+		}
+		return text, err
+	}
+	text, err := call(ms)
+	if err != nil && dedicated && ctx.Err() == nil && (ms.ProviderName != own.ProviderName || ms.Model != own.Model) {
+		slog.Warn("auto mode: the classifier model failed; using the session's model",
+			"session_id", sess.ID, "classifier_model", ms.Model, "model", own.Model, "error", err)
+		ms = own
+		text, err = call(ms)
+	}
 	return text, ms.Model, err
+}
+
+// completeTextUsage is completeText with the usage the provider
+// reported (nil when it reported none).
+func completeTextUsage(ctx context.Context, prov providers.Provider, req providers.Request) (string, *providers.Usage, error) {
+	stream, err := prov.CreateResponse(ctx, req)
+	if err != nil {
+		return "", nil, err
+	}
+	defer stream.Close()
+	var text strings.Builder
+	var usage *providers.Usage
+	for {
+		ev, err := stream.Next(ctx)
+		if errors.Is(err, providers.ErrStreamClosed) || errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return "", usage, err
+		}
+		if ev.Usage != nil {
+			usage = ev.Usage
+		}
+		switch ev.Kind {
+		case providers.EventDelta:
+			text.WriteString(ev.Delta)
+		case providers.EventMessageComplete:
+			if ev.Message != nil {
+				return ev.Message.Text(), usage, nil
+			}
+			return text.String(), usage, nil
+		case providers.EventError:
+			return "", usage, ev.Err
+		}
+	}
+	return text.String(), usage, nil
 }
 
 func userName() string {
