@@ -265,46 +265,6 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	return tools.Result{Output: msg, Data: out}, nil
 }
 
-// listDirectory lists one directory.
-type listDirectory struct{ ws *workspace.Workspace }
-
-func (t *listDirectory) Definition() tools.Definition {
-	return tools.Definition{
-		Name: "list_directory",
-		Description: "List the entries of a directory. path is relative to the workspace root or absolute (default: the workspace root). " +
-			"Listing outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.",
-		InputSchema: schema(`{"path":{"type":"string","description":"The directory to list: relative to the workspace root, or absolute."}}`),
-		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "path",
-	}
-}
-
-func (t *listDirectory) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a struct {
-		Path string `json:"path"`
-	}
-	if err := arg(input, &a); err != nil {
-		return tools.Result{}, err
-	}
-	loc, err := reach(ctx, t.ws, a.Path)
-	var entries []workspace.Entry
-	if err == nil {
-		entries, err = t.ws.ListDirAt(loc.Abs, a.Path)
-	}
-	if err != nil {
-		return tools.Result{Output: err.Error(), IsError: true}, nil
-	}
-	var b strings.Builder
-	for _, e := range entries {
-		kind := "file"
-		if e.Dir {
-			kind = "dir"
-		}
-		fmt.Fprintf(&b, "%s\t%s\t%d\n", e.Name, kind, e.Size)
-	}
-	return tools.Result{Output: b.String(), Data: map[string]any{"count": len(entries)}}, nil
-}
-
 // reach resolves the path of a file tool call for execution. A path
 // inside the working directories is always usable; one outside them only
 // when the call went through the permission gate, which asked or allowed
@@ -345,10 +305,6 @@ func (t *writeFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope
 
 func (t *editFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
 	return pathScope(t.ws, in, "path", true)
-}
-
-func (t *listDirectory) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
-	return pathScope(t.ws, in, "path", false)
 }
 
 func (t *searchText) PathScope(_ context.Context, in json.RawMessage) tools.Scope {

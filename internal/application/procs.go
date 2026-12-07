@@ -111,7 +111,7 @@ func (m *ProcsModule) Init(s *Services) error {
 	m.mgr = mgr
 	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: c.Processes.AutoBackgroundAfter.D(), defaultTimeout: c.Tools.ShellTimeout.D()})
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-		return builtin.ProcessTools(mgr, ws, info), nil
+		return builtin.ProcessTools(mgr, ws, info, s.taskStopperList()...), nil
 	})
 	s.AddHooks(&agent.Hooks{BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.monitorGate}})
 	s.RegisterTurnStartHook(m.deliverNotices)

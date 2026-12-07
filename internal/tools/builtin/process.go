@@ -208,17 +208,20 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 }
 
 // ProcessTools returns the agent's process and monitor tools for one
-// session: process_output, process_stop, monitor and monitor_stop. They
-// act only on processes and monitors of that session.
-func ProcessTools(m *procs.Manager, ws *workspace.Workspace, info SessionInfo) []tools.Tool {
+// session: TaskStop and Monitor. They act only on processes and
+// monitors of that session.
+// stoppers are tried, in order, for an id that names no process or
+// monitor of the session.
+func ProcessTools(m *procs.Manager, ws *workspace.Workspace, info SessionInfo, stoppers ...TaskStopper) []tools.Tool {
 	if m == nil {
 		return nil
 	}
-	b := procTool{m: m, ws: ws, sessionID: info.SessionID}
-	return []tools.Tool{&processOutput{b}, &processStop{b}, &monitorTool{b}, &monitorStop{b}}
+	b := procTool{m: m, ws: ws, sessionID: info.SessionID, stoppers: stoppers}
+	return []tools.Tool{&processStop{b}, &monitorTool{b}}
 }
 
 type procTool struct {
+	stoppers  []TaskStopper
 	m         *procs.Manager
 	ws        *workspace.Workspace
 	sessionID string
@@ -279,82 +282,25 @@ func deref(p *int) int {
 	return *p
 }
 
-// ---- process_output ----
+// ---- TaskStop ----
 
-type processOutput struct{ procTool }
+// TaskStopper stops a task of another kind than a background command
+// or a monitor (an MCP call moved to the background, a background
+// agent) for TaskStop. ok is false when id names no such task of the
+// session.
+type TaskStopper func(ctx context.Context, sessionID, id string) (res tools.Result, ok bool)
 
-func (t *processOutput) Definition() tools.Definition {
-	return tools.Definition{
-		Name:        "process_output",
-		Description: "Read the output (stdout and stderr, interleaved) and status of a background process of this session. By default returns the last 50 lines; pass offset to read forward from a byte offset (use next_offset from a previous call).",
-		InputSchema: schema(`{"process_id":{"type":"string"},"tail_lines":{"type":"integer","minimum":1,"maximum":1000},"offset":{"type":"integer","minimum":0}}`),
-		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "process_id",
+func (b procTool) stopOther(ctx context.Context, id string) (tools.Result, bool) {
+	for _, f := range b.stoppers {
+		if f == nil {
+			continue
+		}
+		if res, ok := f(ctx, b.session(ctx), id); ok {
+			return res, true
+		}
 	}
+	return tools.Result{}, false
 }
-
-func (t *processOutput) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a struct {
-		ProcessID string `json:"process_id"`
-		TailLines int    `json:"tail_lines"`
-		Offset    *int64 `json:"offset"`
-	}
-	if err := arg(input, &a); err != nil {
-		return tools.Result{}, err
-	}
-	rec, err := t.process(ctx, a.ProcessID)
-	if err != nil {
-		return tools.Result{Output: err.Error(), IsError: true}, nil
-	}
-	req := procs.LogsRequest{MaxBytes: 32 << 10}
-	switch {
-	case a.Offset != nil:
-		if *a.Offset < 0 {
-			return tools.Result{Output: "offset must not be negative", IsError: true}, nil
-		}
-		req.Offset = *a.Offset
-	default:
-		req.TailLines = a.TailLines
-		if req.TailLines <= 0 {
-			req.TailLines = 50
-		}
-		if req.TailLines > 1000 {
-			req.TailLines = 1000
-		}
-	}
-	chunk, eof, err := t.m.Logs(ctx, rec.ID, req)
-	if err != nil {
-		return tools.Result{Output: "read log: " + err.Error(), IsError: true}, nil
-	}
-	var b strings.Builder
-	b.WriteString(describeProcess(rec))
-	text := strings.ToValidUTF8(string(chunk.Chunk), "�")
-	switch {
-	case len(chunk.Chunk) == 0 && chunk.End == 0:
-		b.WriteString("\n(no output yet)")
-	case len(chunk.Chunk) == 0:
-		fmt.Fprintf(&b, "\n(no output at offset %d; the output ends at %d)", req.Offset, chunk.End)
-	default:
-		fmt.Fprintf(&b, "\n--- output bytes %d-%d of %d", chunk.Offset, chunk.NextOffset, chunk.End)
-		if chunk.Truncated {
-			b.WriteString(" (older output was dropped from the log)")
-		}
-		b.WriteString(" ---\n")
-		b.WriteString(strings.TrimRight(text, "\n"))
-		if !eof && chunk.NextOffset < chunk.End {
-			fmt.Fprintf(&b, "\n--- more output follows: next_offset %d ---", chunk.NextOffset)
-		}
-	}
-	return tools.Result{
-		Output: b.String(),
-		Data: map[string]any{
-			"process_id": rec.ID, "status": string(rec.Status), "next_offset": chunk.NextOffset,
-			"end": chunk.End, "eof": eof,
-		},
-	}, nil
-}
-
-// ---- process_stop ----
 
 // processStop is Claude Code's TaskStop: it stops a background process
 // or a monitor of this session by its id.
@@ -409,6 +355,9 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 	}
 	rec, err := t.process(ctx, id)
 	if err != nil {
+		if res, ok := t.stopOther(ctx, id); ok {
+			return res, nil
+		}
 		return t.stopMonitor(ctx, id)
 	}
 	if rec.Status.Terminal() {
@@ -592,41 +541,3 @@ func monitorStartedText(mon *procs.Monitor, existing bool) string {
 // bundle's Mn): "20s", "5m", "1m 30s", "1h", "1h 5m", "1h 0m 5s",
 // "2d 3h".
 func ccDuration(d time.Duration) string { return procs.DurationText(d) }
-
-// ---- monitor_stop ----
-
-type monitorStop struct{ procTool }
-
-func (t *monitorStop) Definition() tools.Definition {
-	return tools.Definition{
-		Name:        "monitor_stop",
-		Description: "Stop a monitor of this session. A monitor started with a command also stops its process.",
-		InputSchema: schema(`{"monitor_id":{"type":"string"}}`),
-		Effects:     []tools.Effect{tools.EffectShell},
-		ResourceKey: "monitor_id",
-	}
-}
-
-func (t *monitorStop) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a struct {
-		MonitorID string `json:"monitor_id"`
-	}
-	if err := arg(input, &a); err != nil {
-		return tools.Result{}, err
-	}
-	mon, err := t.m.GetMonitor(ctx, a.MonitorID)
-	if err != nil || mon.SessionID != t.session(ctx) {
-		return tools.Result{Output: fmt.Sprintf("no monitor %s in this session", a.MonitorID), IsError: true}, nil
-	}
-	if mon.State != procs.MonitorActive {
-		return tools.Result{Output: fmt.Sprintf("Monitor %s already ended (%s).", mon.ID, mon.EndReason), Data: map[string]any{"monitor_id": mon.ID, "state": string(mon.State)}}, nil
-	}
-	out, err := t.m.StopMonitor(ctx, mon.ID, "stopped by agent")
-	if err != nil {
-		return tools.Result{Output: "stop: " + err.Error(), IsError: true}, nil
-	}
-	return tools.Result{
-		Output: fmt.Sprintf("Monitor %s stopped after %d events.", out.ID, out.FiredCount),
-		Data:   map[string]any{"monitor_id": out.ID, "state": string(out.State)},
-	}, nil
-}

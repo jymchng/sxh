@@ -21,6 +21,7 @@ type extensions struct {
 	mu            sync.RWMutex
 	modules       []Module
 	toolProviders []builtin.ToolProvider
+	taskStoppers  []builtin.TaskStopper
 	validators    map[string][]ConfigValidator
 	permModes     map[string]bool
 	efforts       []string
@@ -229,6 +230,24 @@ func (s *Services) RegisterToolProvider(p builtin.ToolProvider) {
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.toolProviders = append(s.ext.toolProviders, p)
+}
+
+// RegisterTaskStopper adds a stopper that the TaskStop tool tries for an
+// id that names no background command or monitor of the session (MCP
+// tasks, background agents).
+func (s *Services) RegisterTaskStopper(f builtin.TaskStopper) {
+	if f == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.taskStoppers = append(s.ext.taskStoppers, f)
+}
+
+func (s *Services) taskStopperList() []builtin.TaskStopper {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return append([]builtin.TaskStopper(nil), s.ext.taskStoppers...)
 }
 
 func (s *Services) toolProviderList() []builtin.ToolProvider {

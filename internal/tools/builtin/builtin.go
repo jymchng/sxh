@@ -59,21 +59,14 @@ func DefaultShellConfig() ShellConfig {
 
 // RegisterAll installs the complete built-in tool set over the workspace.
 func RegisterAll(reg *tools.Registry, ws *workspace.Workspace, cfg ShellConfig) error {
-	git := workspace.NewGitFor(ws)
 	builtins := []tools.Tool{
 		&readFile{ws: ws},
 		&writeFile{ws: ws},
 		&editFile{ws: ws},
 		&notebookEdit{ws: ws},
-		&listDirectory{ws: ws},
 		&searchFiles{ws: ws},
 		&searchText{ws: ws},
 		&executeShell{ws: ws, cfg: cfg},
-		&gitStatus{git: git},
-		&gitDiff{git: git},
-		&gitCommit{git: git},
-		&createWorktree{git: git, ws: ws},
-		&removeWorktree{git: git, ws: ws},
 	}
 	for _, t := range builtins {
 		if err := reg.Register(t); err != nil {

@@ -191,6 +191,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.stalled = map[string]stallMark{}
 
 	s.RegisterToolProvider(m.toolProvider)
+	s.RegisterTaskStopper(m.stopFromTool)
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterAttachmentResolver(m.resolveAttachment)
 	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
@@ -1506,4 +1507,43 @@ func (m *AgentsModule) liveActivity(sessionID string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.activity[sessionID].text
+}
+
+// stopFromTool is TaskStop for a subagent child of the calling session,
+// named by its session id, name or handle (Claude Code: "To stop a
+// background agent spawned with a name, pass that name as task_id").
+// The child's active turn is interrupted as agent.cancel does.
+func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (tools.Result, bool) {
+	from, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return tools.Result{}, false
+	}
+	cands, err := m.addressable(ctx, from)
+	if err != nil {
+		return tools.Result{}, false
+	}
+	ref := strings.TrimPrefix(strings.TrimSpace(id), "@")
+	for _, c := range cands {
+		if c.Relation != messaging.RelationChild || (c.SessionID != ref && c.Name != ref && c.Handle != ref) {
+			continue
+		}
+		name := c.Name
+		if name == "" {
+			name = c.SessionID
+		}
+		cancelled, status, err := m.Cancel(ctx, c.SessionID)
+		if err != nil {
+			return tools.Result{Output: "stop: " + err.Error(), IsError: true}, true
+		}
+		if !cancelled {
+			if status == "" {
+				status = "idle"
+			}
+			return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", c.SessionID, status), IsError: true,
+				Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
+		}
+		return tools.Result{Output: fmt.Sprintf("Successfully stopped task: %s (%s)", c.SessionID, name),
+			Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
+	}
+	return tools.Result{}, false
 }
