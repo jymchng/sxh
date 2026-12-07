@@ -3,15 +3,18 @@ package app
 import (
 	"fmt"
 	"strings"
+	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	sxh "github.com/sxh-io/sxh"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/version"
 )
 
 // /release-notes: the repository's CHANGELOG.md, embedded at build time
@@ -30,6 +33,13 @@ func init() {
 		Description: "Show what changed in recent versions",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			text := releaseNotes
+			// ~/.sxh.json remembers the version whose notes were shown
+			// (lastReleaseNotesSeen), as Claude Code does.
+			if !testing.Testing() || sxhhome.Overridden() {
+				if l := sxhhome.Default(); l.Valid() {
+					_ = l.RecordReleaseNotesSeen(version.String())
+				}
+			}
 			return h.Push(&kit.TextPane{
 				PaneID: "release-notes", Heading: "Release notes",
 				Render: func(env dialogs.Env, w int) []string { return releaseNoteLines(env, text, w) },

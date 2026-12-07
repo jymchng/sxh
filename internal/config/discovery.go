@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,14 +38,9 @@ func UnconfiguredMessage() string {
 }
 
 // DefaultPath is the configuration file read when none is named:
-// $XDG_CONFIG_HOME/sxh/config.json (normally ~/.config/sxh/config.json).
+// ~/.sxh/config.json ($SXH_CONFIG_DIR/config.json when that is set).
 func DefaultPath() string {
-	dir := os.Getenv("XDG_CONFIG_HOME")
-	if dir == "" {
-		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, ".config")
-	}
-	return filepath.Join(dir, "sxh", "config.json")
+	return filepath.Join(sxhhome.Dir(), sxhhome.ConfigFile)
 }
 
 // ResolvePath is the configuration discovery order shared by sxh and

@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/sandbox"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
@@ -309,12 +310,13 @@ func (m *shellModule) sandboxSpec(roots []string, tmp string) sandbox.Spec {
 	m.sb.mu.Lock()
 	private := m.sb.root
 	m.sb.mu.Unlock()
-	for _, d := range []string{cfg.DataDir, cfg.Artifacts.Dir, private} {
+	stateDirs, stateFiles := daemonStatePaths(cfg)
+	for _, d := range append(stateDirs, cfg.Artifacts.Dir, private) {
 		if r, ok := realPath(d); ok && d != "" {
 			spec.HideDirs = append(spec.HideDirs, r)
 		}
 	}
-	for _, f := range []string{cfg.Socket.Path, cfg.Database.Path} {
+	for _, f := range append(stateFiles, cfg.Socket.Path, cfg.Database.Path) {
 		if r, ok := realPath(f); ok && f != "" && !withinAny(r, spec.HideDirs) {
 			if st, err := os.Stat(r); err == nil && !st.IsDir() {
 				spec.HideFiles = append(spec.HideFiles, r)
@@ -438,7 +440,8 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	sb.mu.Unlock()
 	out.Filesystem.AllowWrite = orEmpty(sb.cfg.Filesystem.AllowWrite)
 	out.Filesystem.Protected = append([]string(nil), protectedInRoot...)
-	out.Filesystem.Hidden = []string{s.cfg.DataDir, s.cfg.Socket.Path, s.cfg.Database.Path, s.cfg.Artifacts.Dir}
+	hiddenDirs, hiddenFiles := daemonStatePaths(s.cfg)
+	out.Filesystem.Hidden = append(append(hiddenDirs, hiddenFiles...), s.cfg.Socket.Path, s.cfg.Database.Path, s.cfg.Artifacts.Dir)
 	if sessionID != "" {
 		sess, err := s.SessionGet(ctx, sessionID)
 		if err != nil {
@@ -483,4 +486,53 @@ func (s *Services) SandboxCapability() map[string]any {
 		"enabled": sb.cfg.Enabled, "available": st.Available, "probed": probed, "platform": st.Platform,
 		"backend": st.Backend, "tested": st.Tested, "missing": st.Missing(), "errors": st.Errors,
 	}
+}
+
+// userConfigNames are the entries of ~/.sxh a user writes and installs:
+// configuration, and the agents, commands, skills, plugins, output
+// styles, rules, themes and profiles sessions use. A sandboxed command
+// may read them, as it could when they were in ~/.config/sxh (a skill's
+// scripts run in the sandbox).
+var userConfigNames = map[string]bool{
+	sxhhome.ConfigFile: true, sxhhome.SettingsFile: true, sxhhome.TUIFile: true, sxhhome.KeybindingsFile: true,
+	sxhhome.AgentsDir: true, sxhhome.CommandsDir: true, sxhhome.SkillsDir: true, sxhhome.PluginsDir: true,
+	sxhhome.OutputStylesDir: true, sxhhome.RulesDir: true, sxhhome.ThemesDir: true, sxhhome.ProfilesDir: true,
+	"AGENTS.md": true, "instructions.md": true,
+}
+
+// daemonStatePaths lists what a sandboxed command must not see of the
+// data directory: the daemon's database, tokens, credentials and the
+// conversations, memory and files of every session. A data directory of
+// its own is hidden whole. The default one, ~/.sxh, also holds the
+// user's configuration (userConfigNames), which stays visible: every
+// other entry is hidden, one by one, and so is the global state file
+// beside the directory.
+func daemonStatePaths(cfg *config.Config) (dirs, files []string) {
+	data := cfg.DataDir
+	if data == "" {
+		return nil, nil
+	}
+	home := sxhhome.For(data)
+	if filepath.Clean(data) != filepath.Clean(sxhhome.Dir()) {
+		return []string{data}, nil
+	}
+	if home.Valid() && filepath.Dir(home.GlobalFile()) != filepath.Clean(data) {
+		files = append(files, home.GlobalFile())
+	}
+	entries, err := os.ReadDir(data)
+	if err != nil {
+		return []string{data}, nil
+	}
+	for _, e := range entries {
+		if userConfigNames[e.Name()] {
+			continue
+		}
+		p := filepath.Join(data, e.Name())
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			dirs = append(dirs, p)
+		} else {
+			files = append(files, p)
+		}
+	}
+	return dirs, files
 }

@@ -31,7 +31,7 @@ type Agents struct {
 	// is loaded. Default false: project files are not read.
 	TrustProjectDefinitions bool `json:"trust_project_definitions"`
 	// UserDir overrides the user agents directory
-	// ($XDG_CONFIG_HOME/sxh/agents).
+	// (~/.sxh/agents).
 	UserDir string `json:"user_dir"`
 	// MessageQueueCap bounds the undelivered inter-session messages of
 	// one recipient (0 = default 50).

@@ -65,7 +65,7 @@ and passes the command to `eval`. The command's exit status is the shell's.
 
 At start the daemon runs the user's shell once as a login, interactive shell
 with no terminal and no stdin, and captures into
-`<data_dir>/shell/snapshot-<shell>-<uid>.sh` (mode 0600):
+`<data_dir>/shell-snapshots/snapshot-<shell>-<uid>.sh` (mode 0600):
 
 - the shell functions, except completion helpers whose name starts with one
   underscore and the hook for a missing command
@@ -258,7 +258,9 @@ It appears:
 the model sees. Past it:
 
 - all output (stdout and stderr in arrival order) is written to
-  `<data_dir>/shell/output/<session_id>/<call_id>.log` (mode 0600);
+  `<data_dir>/projects/<slug>/<session_id>/tool-results/<call_id>.log`
+  (mode 0600; `<slug>` is the workspace path with every character that is
+  not a letter or a digit replaced by `-`);
 - the model gets Claude Code 2.1.336's `<persisted-output>` block:
   `Output too large (<size>). Full output saved to: <path>`, then
   `Preview (start and end):`, about 500 characters of the start, `[… <size>

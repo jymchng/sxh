@@ -28,11 +28,11 @@
   Configuration
   ⚠ tui.json          key "motion": "fast" is not one of full, reduced, off
                       key "colour": unknown key (ignored)
-                      Fix: Remove or correct the entry in ~/.config/sxh/tui.json (/config writes valid values).
+                      Fix: Remove or correct the entry in ~/.sxh/tui.json (/config writes valid values).
   ⚠ keybindings.json  nowhere: unknown context "nowhere"
-                      Fix: Correct the entry in ~/.config/sxh/keybindings.json; it is skipped until then.
+                      Fix: Correct the entry in ~/.sxh/keybindings.json; it is skipped until then.
   ⚠ Theme             nosuch: open nosuch.json: no such file or directory
-                      Fix: Run /theme to pick a theme, or fix the file in ~/.config/sxh/themes.
+                      Fix: Run /theme to pick a theme, or fix the file in ~/.sxh/themes.
 
   2 problems · 3 warnings
 

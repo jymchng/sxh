@@ -134,7 +134,8 @@ func newRealDaemonWith(t *testing.T, extra string, script ...string) *realDaemon
 func (d *realDaemon) start() int {
 	d.t.Helper()
 	cmd := exec.Command(d.bin, "-config", d.cfg)
-	cmd.Env = append(os.Environ(), "HOME="+d.dir, "XDG_CONFIG_HOME="+filepath.Join(d.dir, "cfghome"))
+	cmd.Env = append(os.Environ(), "HOME="+d.dir, "XDG_CONFIG_HOME="+filepath.Join(d.dir, "cfghome"),
+		"XDG_STATE_HOME="+filepath.Join(d.dir, "statehome"))
 	cmd.Stdout, cmd.Stderr = d.logFile, d.logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {

@@ -2,6 +2,7 @@ package runtimedir
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"log/slog"
 	"net"
 	"os"
@@ -123,17 +124,26 @@ func Cleanup(cfg *config.Config) {
 // runtime directories and the daemon's own state in the data directory
 // (PERM-20). Directories cover everything below them, except the open
 // folders: <data_dir>/shell/output holds command output saved for the
-// model, which it may read, trim and delete.
+// model by earlier versions, which it may read, trim and delete (it is
+// now saved under projects/<slug>/<session>/tool-results, which is not
+// protected). Of the ~/.sxh layout the directories whose content decides
+// what later commands do or what a rewind restores are protected too:
+// shell-snapshots, session-env and file-history, with the credentials
+// file and the global state file.
 func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 	data := cfg.DataDir
-	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs"), filepath.Join(data, "sessions")}
+	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs"), filepath.Join(data, "sessions"),
+		filepath.Join(data, sxhhome.ShellSnapshotsDir), filepath.Join(data, sxhhome.SessionEnvDir), filepath.Join(data, sxhhome.FileHistoryDir)}
 	if cfg.Runtime.Dir != "" && cfg.Runtime.Source != SourceExplicit {
 		dirs = append(dirs, cfg.Runtime.Dir)
 	}
 	files = []string{
 		cfg.Socket.Path, config.LegacySocketPath(data),
-		config.PIDPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, "sxh-daemon.log"),
-		config.HTTPTokenPath(data),
+		config.PIDPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, sxhhome.DaemonLogFile),
+		config.HTTPTokenPath(data), filepath.Join(data, sxhhome.CredentialsFile),
+	}
+	if home := sxhhome.For(data); home.Valid() {
+		files = append(files, home.GlobalFile(), home.GlobalFile()+".lock")
 	}
 	if db := cfg.Database.Path; db != "" {
 		files = append(files, db, db+"-wal", db+"-shm", db+"-journal", db+".lock")

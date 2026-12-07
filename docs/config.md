@@ -6,7 +6,7 @@ sxh has two kinds of configuration:
 |---|---|---|
 | **Daemon configuration** | one JSON file for the machine ([configuration.md](configuration.md)) | infrastructure: data directory, socket, HTTP and auth, providers, limits |
 | **Settings** (this page) | layered `settings.json` files | session behaviour: permission rules and default mode, environment, default model, hooks, output style |
-| **Client preferences** | `$XDG_CONFIG_HOME/sxh/tui.json`, `keybindings.json` | theme, keybindings, editor mode, motion, mouse |
+| **Client preferences** | `~/.sxh/tui.json`, `keybindings.json` | theme, keybindings, editor mode, motion, mouse |
 
 Settings follow Claude Code's `settings.json` model with sxh names. The
 daemon is the only writer and the only reader of the settings files: it
@@ -22,7 +22,7 @@ by hand.
 | `managed` | `/etc/sxh/managed-settings.json` (macOS: `/Library/Application Support/sxh/managed-settings.json`) | the machine's administrator; read-only for the daemon | always |
 | `local` | `<workspace>/.sxh/settings.local.json` | you, for one workspace; git-ignored | trusted workspaces only |
 | `project` | `<workspace>/.sxh/settings.json` | the team; checked in | trusted workspaces only |
-| `user` | `$XDG_CONFIG_HOME/sxh/settings.json` (default `~/.config/sxh/settings.json`) | you, for every workspace | always |
+| `user` | `~/.sxh/settings.json` (`$SXH_CONFIG_DIR/settings.json` when that is set) | you, for every workspace | always |
 | `system` | the daemon configuration file (`permissions` section) | the machine's owner | always |
 
 A session can add two more layers of its own, together called the
@@ -86,7 +86,7 @@ Keys the daemon validates, merges, serves and writes but does not act on
 |---|---|---|
 | `statusLine` | `{type: "command", command, padding?, refreshInterval?}` | For clients: the TUI reads it through `settings.get` (CFG-07). |
 | `includeCoAuthoredBy` | boolean | Gap: `git_commit` adds no co-author trailer yet. |
-| `cleanupPeriodDays` | whole number | Gap: there is no transcript retention job yet. |
+| `cleanupPeriodDays` | whole number, at least 1 | Applied by the daemon (user and managed settings): sessions without activity for that many days are deleted with their files. Default 30, as in Claude Code ([retention](protocol/storage.md#retention)). |
 | `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `disabledMcpjsonServers` | boolean, lists | Gap: project MCP servers are approved per server with `mcp.approve` (stored in the daemon database); these keys are not consulted. |
 
 Any other key is kept in the file untouched and reported as a warning
@@ -182,7 +182,7 @@ rules and mode, environment and every other setting at once.
 
 | Kind | File | Loads |
 |---|---|---|
-| user profile | `$XDG_CONFIG_HOME/sxh/profiles/<name>.json` (next to the user settings file) | always |
+| user profile | `~/.sxh/profiles/<name>.json` (next to the user settings file) | always |
 | project profile | `<workspace>/.sxh/profiles/<name>.json` (checked in) | trusted workspaces only |
 
 - Names match `^[a-z0-9][a-z0-9_-]{0,63}$`. Other files in the
@@ -279,7 +279,7 @@ tracked file changing. New user and local files are created with mode
 
 ## Example
 
-`~/.config/sxh/settings.json`:
+`~/.sxh/settings.json`:
 
 ```json
 {
