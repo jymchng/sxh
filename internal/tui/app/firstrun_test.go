@@ -64,7 +64,7 @@ func TestFirstRunNoticeContent(t *testing.T) {
 	for _, want := range []string{
 		"No model provider is configured",
 		"ANTHROPIC_API_KEY", "OPENAI_API_KEY",
-		"~/.config/sxh/config.json",
+		"~/.sxh/settings.json",
 		`"baseUrl": "http://localhost:4000/v1"`,
 		`"apiKeyEnv"`,
 		"sxh daemon stop",
