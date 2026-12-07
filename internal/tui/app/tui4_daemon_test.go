@@ -104,8 +104,10 @@ func (f *daemonFixture) rpc(method string, params map[string]any, result any) {
 // temporary directories, so the developer's own files never leak in.
 func newDaemonFixture(t *testing.T, configure func(*config.Config), setup func(ws, userDir string)) *daemonFixture {
 	t.Helper()
+	// Short paths: tests read the workspace's files off the screen, and
+	// macOS's /private/var/folders/…/T/<test name>/001 is cut there.
 	dir := func() string {
-		d, err := filepath.EvalSymlinks(t.TempDir())
+		d, err := filepath.EvalSymlinks(shortTempDir(t))
 		if err != nil {
 			t.Fatal(err)
 		}
