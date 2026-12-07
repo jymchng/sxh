@@ -2,6 +2,10 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
+
+
+
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Doctor
 
@@ -13,7 +17,7 @@
                       Fix: Start sxh-daemon (sxh starts it unless sxhTui.autostart is false in ~/.sxh/settings.json)
                            and check the socket path.
   ✔ Versions          sxh 0.1.0 · sxh-daemon 0.1.0
-  · Capabilities      protocol 1.0 · 8 features (see /status)
+  · Capabilities      protocol 1.0 · 9 features (see /status)
 
   Terminal
   · Colours           unknown
@@ -24,17 +28,13 @@
   · Mouse             off (sxhTui.mouse or SXH_TUI_DISABLE_MOUSE)
 
   Configuration
-  ⚠ Settings          Invalid settings
-                      ~/.sxh/settings.json › permissions.defaultMode: must be one of: default, acceptEdits, plan,
-                      dontAsk, bypassPermissions, auto
-                      Fix: sxh-daemon ignores each invalid setting until it is fixed, and a file that is not valid JSON
-                           entirely.
+  ✔ Settings          valid · 1 settings files
   ⚠ keybindings.json  nowhere: unknown context "nowhere"
                       Fix: Correct the entry in ~/.sxh/keybindings.json; it is skipped until then.
   ⚠ Theme             nosuch: open nosuch.json: no such file or directory
                       Fix: Run /theme to pick a theme, or fix the file in ~/.sxh/themes.
 
-  2 problems · 3 warnings
+  2 problems · 2 warnings
 
   Esc to close
   ⚠ sxh-daemon connection lost

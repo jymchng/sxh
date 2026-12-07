@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -425,10 +426,11 @@ func TestModelAvailableModels(t *testing.T) {
 	}
 }
 
-// CONF-131: deniedModels hides and refuses what it names, the default
-// model included.
+// CONF-131: deniedModels (a managed setting, as the daemon merges it)
+// hides and refuses what it names, the default model included.
 func TestModelDeniedModels(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"settings.json": `{"deniedModels": ["anthropic/*", "gpt-6-luna"]}`}, scriptModels, "model_switch", "turn_effort")
+	f := cfgFixture(t, nil, scriptModels, "model_switch", "turn_effort")
+	f.m.prefs = f.m.prefs.With(prefs.DeniedModels, []string{"anthropic/*", "gpt-6-luna"})
 	f.command("/model")
 	if scr := f.screen(); strings.Contains(scr, "claude-opus-5-5") || strings.Contains(scr, "2. gpt-6-luna") || !strings.Contains(scr, "fake") {
 		t.Fatalf("deniedModels not applied:\n%s", scr)
