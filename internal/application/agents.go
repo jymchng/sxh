@@ -207,6 +207,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
+	s.OnEvent(event.ProcessStarted, m.onChildShells)
+	s.OnEvent(event.ProcessExited, m.onChildShells)
 	s.OnEvent(event.SessionArchived, m.onArchived)
 	s.OnEvent(event.SessionTerminated, m.onTerminated)
 
@@ -1348,6 +1350,9 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		if env.Type == event.SubagentProgress {
 			m.touchProgress(env.SessionID) // a child's progress is the waiting parent's
 			continue
+		}
+		if env.Type == event.SubagentShells {
+			continue // a count, not progress
 		}
 		var p map[string]any
 		_ = json.Unmarshal(env.Payload, &p)

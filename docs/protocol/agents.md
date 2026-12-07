@@ -13,7 +13,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `subagent_effort`, `subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
-(§3.2a).
+(§3.2a), `subagent_shells` (`subagent.shells`, §4).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -517,6 +517,7 @@ log.
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
 | `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
 | `subagent.waiting` | `{child_session_id, call_id, child_turn_id, description, shells, agents, descriptions?, since, run, activity, duration_ms}` (§2.4) |
+| `subagent.shells` (ephemeral) | `{child_session_id, shells}` |
 | `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 
 - `subagent.started.turn_id` is the parent turn that spawned the child;
@@ -528,6 +529,11 @@ log.
 - `subagent.progress` is rate-limited to one per child every 250 ms unless
   the activity text changed. `phase` is the child's `agent.progress` phase,
   `thinking`, `responding` or `tool_output`.
+- `subagent.shells` is sent to the parent whenever a background shell the
+  child's agent started begins or ends (`process.started`,
+  `process.exited` in the child): `shells` is how many of them run now.
+  Clients count them with the parent's own shells (the footer's
+  background-tasks pill; Claude Code counts a subagent's shells there).
 - `subagent.progress.tokens` is the child's input+output token total and is
   present only when usage was recorded. `activity` is a short text such as
   `running execute_shell` or `waiting for approval`.

@@ -23,18 +23,7 @@ import (
 // there is none. since is the end of the run's last turn.
 func (m *AgentsModule) waitingOf(ctx context.Context, childID string) *agents.Waiting {
 	w := &agents.Waiting{}
-	if mgr := ProcsOf(m.s); mgr != nil {
-		if list, err := mgr.List(ctx, childID); err == nil {
-			for _, p := range list {
-				if p.Status == procs.StatusRunning && p.StartedBy == procs.StartedByAgent {
-					w.Shells++
-					if p.Name != "" {
-						w.Descriptions = append(w.Descriptions, p.Name)
-					}
-				}
-			}
-		}
-	}
+	w.Shells, w.Descriptions = m.childShells(ctx, childID)
 	if runs, err := m.runs.RunsByParentTx(ctx, m.s.db.SQL(), childID); err == nil {
 		for _, r := range runs {
 			if r.Background && r.Status == sqlite.RunRunning {
@@ -52,6 +41,43 @@ func (m *AgentsModule) waitingOf(ctx context.Context, childID string) *agents.Wa
 		}
 	}
 	return w
+}
+
+// childShells counts the background shells childID's agent started that
+// still run, with their names.
+func (m *AgentsModule) childShells(ctx context.Context, childID string) (n int, names []string) {
+	mgr := ProcsOf(m.s)
+	if mgr == nil {
+		return 0, nil
+	}
+	list, err := mgr.List(ctx, childID)
+	if err != nil {
+		return 0, nil
+	}
+	for _, p := range list {
+		if p.Status == procs.StatusRunning && p.StartedBy == procs.StartedByAgent {
+			n++
+			if p.Name != "" {
+				names = append(names, p.Name)
+			}
+		}
+	}
+	return n, names
+}
+
+// onChildShells tells a child's parent how many background shells the
+// child runs, when one starts or ends: ephemeral subagent.shells
+// {child_session_id, shells} (the footer's pill counts a subagent's
+// shells, as Claude Code does).
+func (m *AgentsModule) onChildShells(ctx context.Context, env events.Envelope) {
+	parent := m.subagentParent(ctx, env.SessionID)
+	if parent == "" {
+		return
+	}
+	n, _ := m.childShells(ctx, env.SessionID)
+	m.s.events.Ephemeral(ctx, parent, event.SubagentShells, map[string]any{
+		"child_session_id": env.SessionID, "shells": n,
+	})
 }
 
 // enterWaiting records, once per ended turn, that the run of childID

@@ -95,12 +95,35 @@ type Subagent struct {
 	// WaitingSince is set while the child's turn has ended but its run
 	// waits on background work it started (subagent.waiting, AGENT-11).
 	WaitingSince time.Time `json:"-"`
-	Rev          int64     `json:"-"`
+	// Phase is the child's progress phase (subagent.progress: tool_call,
+	// tool_output, thinking, responding); Shells counts the background
+	// shells the child runs (subagent.shells, subagent.waiting).
+	Phase        string `json:"-"`
+	Shells       int    `json:"-"`
+	Rev          int64  `json:"-"`
 	seenStartSeq int64
 }
 
 // Live reports a running child.
 func (a *Subagent) Live() bool { return a != nil && (a.Status == AgentRunning || a.Status == "") }
+
+// ShellTool is the shell tool's name.
+const ShellTool = "execute_shell"
+
+// RunningShells counts the shells a running child runs: its background
+// shells and the shell command it runs in the foreground. Claude Code
+// lists them under Shells (`running · general-purpose subagent`) and
+// counts them in the footer's background-tasks pill.
+func (a *Subagent) RunningShells() int {
+	if !a.Live() {
+		return 0
+	}
+	n := a.Shells
+	if a.WaitingSince.IsZero() && a.Tool == ShellTool && (a.Phase == "tool_call" || a.Phase == "tool_output") {
+		n++
+	}
+	return n
+}
 
 // Label is the row title: the description, else the name or id.
 func (a *Subagent) Label() string {
@@ -317,6 +340,7 @@ func init() {
 	Register("subagent.completed", reduceSubagentCompleted)
 	Register("subagent.attention", reduceSubagentAttention)
 	Register("subagent.waiting", reduceSubagentWaiting)
+	Register("subagent.shells", reduceSubagentShells)
 	Register("subagent.backgrounded", reduceSubagentBackgrounded)
 	for _, t := range []string{"message.sent", "message.received", "message.delivered", "message.failed",
 		"message.expired", "message.cancelled"} {
@@ -393,6 +417,7 @@ func reduceSubagentWaiting(s *Session, e Event) Change {
 		ChildID  string    `json:"child_session_id"`
 		Activity string    `json:"activity"`
 		Since    time.Time `json:"since"`
+		Shells   int       `json:"shells"`
 	}
 	if e.Decode(&p) != nil || p.ChildID == "" {
 		return Change{}
@@ -404,12 +429,34 @@ func reduceSubagentWaiting(s *Session, e Event) Change {
 	}
 	c.Activity = p.Activity
 	c.WaitingSince = p.Since
+	c.Shells = p.Shells
 	if c.WaitingSince.IsZero() {
 		c.WaitingSince = e.At()
 	}
 	c.Rev = s.nextRev()
 	a.Rev = s.nextRev()
 	return Change{Workers: true, Items: s.touchCall(c.CallID)}
+}
+
+// reduceSubagentShells: the number of background shells a child runs
+// changed (subagent.shells).
+func reduceSubagentShells(s *Session, e Event) Change {
+	var p struct {
+		ChildID string `json:"child_session_id"`
+		Shells  int    `json:"shells"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.byID[p.ChildID]
+	if c == nil || c.Shells == p.Shells {
+		return Change{}
+	}
+	c.Shells = max(p.Shells, 0)
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true}
 }
 
 func reduceSubagentProgress(s *Session, e Event) Change {
@@ -436,7 +483,7 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 			c.ToolCalls = c.ToolCalls[len(c.ToolCalls)-5:]
 		}
 	}
-	c.Tool = p.Tool
+	c.Tool, c.Phase = p.Tool, p.Phase
 	if p.Tokens != nil && *p.Tokens > 0 {
 		c.Tokens = *p.Tokens
 	}

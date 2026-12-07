@@ -1465,10 +1465,28 @@ func TestTUI5FooterWithPanelAsClaudeCode(t *testing.T) {
 		// run3-08-main-w50, -w40: the hint is cut, then dropped.
 		{"pill w50", 50, func(f *fixture) { shell(f); completeTurn(f, "turn-1") }, mode + " · 2 background tasks · ↓ t…"},
 		{"pill w44", 44, func(f *fixture) { shell(f); completeTurn(f, "turn-1") }, mode + " · 2 background tasks"},
+		// run3-13-down: a subagent's shell counts in the pill (Claude
+		// Code lists it under Shells, `running · general-purpose
+		// subagent`): the foreground command of the second agent and the
+		// first, background agent.
+		{"agent shell", 120, func(f *fixture) {
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell", "phase": "tool_call"}))
+		}, mode + " · 2 background tasks · esc to interrupt · ↓ to manage"},
+		// The command ended: no task without a panel row, no pill.
+		{"agent shell ended", 120, func(f *fixture) {
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell", "phase": "tool_call"}))
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "thinking", "phase": "thinking"}))
+		}, mode + " (shift+tab to cycle) · esc to interrupt · ↓ to manage"},
+		// Background shells of a subagent (subagent.shells).
+		{"agent background shells", 120, func(f *fixture) {
+			f.emit(f.eph("subagent.shells", map[string]any{"child_session_id": "ses-c1", "shells": 2}))
+		}, mode + " · 3 background tasks · esc to interrupt · ↓ to manage"},
 		// run3-12-draft-in-view: a draft hides the hints, not the pill.
 		{"pill draft", 120, func(f *fixture) { shell(f); completeTurn(f, "turn-1"); f.typeText("hi") }, mode + " · 2 background tasks"},
 		// run2-17-esc: the view of a running agent.
 		{"agent view", 120, view, mode + " (shift+tab to cycle) · esc to stop · ↓ to manage"},
+		// run3-11-esc-view-finished: an agent's view keeps main's pill.
+		{"agent view pill", 120, func(f *fixture) { shell(f); view(f) }, mode + " · 2 background tasks · esc to stop · ↓ to manage"},
 		// run2-18-view-w63, -w50: cut inside the hints.
 		{"agent view w63", 63, view, mode + " (shift+tab to cycle) · esc to stop · ↓ …"},
 	} {

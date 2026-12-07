@@ -26,13 +26,14 @@ const (
 	ValDone      = "tui5.done"      // other sessions that just finished (HUB-14: `← N done`)
 	ValNeedCue   = "tui5.needcue"   // "awaiting" or "done" while the need-you count is coloured (HUB-14)
 	// The agent panel of the panel's session (the root while a child is
-	// viewed): how many agent rows it lists, how many of them run, and
-	// the hint for the selected row ("" while no row is selected).
-	// (ValPanelRunning counts the running background agents, which the
-	// pill adds to its count.)
-	ValPanel        = "tui5.panel"
-	ValPanelRunning = "tui5.panel.running"
-	ValPanelHint    = "tui5.panel.hint"
+	// viewed): how many agent rows it lists, and the hint for the
+	// selected row ("" while no row is selected).
+	ValPanel     = "tui5.panel"
+	ValPanelHint = "tui5.panel.hint"
+	// ValPill is the background-tasks pill's text ("" = none), counted
+	// on the panel's session: its shells and monitors, the shells its
+	// agents run, and its running background agents (PillText).
+	ValPill = "tui5.pill"
 	// ValSubagentsHint is "1" while `/tasks to see subagents` shows.
 	ValSubagentsHint = "tui5.subagents.hint"
 )
@@ -177,23 +178,23 @@ func panelCount(c statusline.Ctx, name string) int {
 	return n
 }
 
-// tasksText is the pill's text, by Claude Code 2.1.337's rules
-// (docs/cc-parity/agent-panel.md §3). The pill needs a task without a
-// panel row: a background shell or a monitor. Agents alone show no pill;
-// the panel lists them. With only shells and monitors it names them:
-// `1 shell`, `2 monitors`, `1 shell, 2 monitors`. With background agents
-// running too the count takes them in: one shell and three agents read
-// `4 background tasks`.
+// tasksText is the pill's text (ValPill), by Claude Code 2.1.337's
+// rules (docs/cc-parity/agent-panel.md §3; PillText).
 func tasksText(c statusline.Ctx) string {
 	if c.S == nil {
 		return ""
 	}
-	b := c.S.Background()
-	return PillText(b.RunningShells(), b.ActiveMonitors(), panelCount(c, ValPanelRunning))
+	return c.Val(ValPill)
 }
 
 // PillText is the background-tasks pill for the running background
-// shells, monitors and agents ("" = no pill).
+// shells, monitors and agents ("" = no pill). The pill needs a task
+// without a panel row: a background shell (the session's, or one its
+// agents run) or a monitor. Agents alone show no pill; the panel lists
+// them. With only shells and monitors it names them: `1 shell`,
+// `2 monitors`, `1 shell, 2 monitors`. With background agents running
+// too the count takes them in: one shell and three agents read `4
+// background tasks`.
 func PillText(shells, monitors, agents int) string {
 	switch {
 	case shells+monitors == 0:
@@ -239,13 +240,12 @@ func tasksHint(c statusline.Ctx) (string, string) {
 }
 
 // Pills returns the footer parts ↓ reaches, top to bottom: the
-// background-tasks pill of s, then the agent panel when it lists any
-// (agents is len(PanelRows) of the panel's session, which is the root
-// while a child is viewed).
-func Pills(s *state.Session, agents int) []string {
+// background-tasks pill when it shows (pill, PillText), then the agent
+// panel when it lists any (agents is len(PanelRows) of the panel's
+// session, which is the root while a child is viewed).
+func Pills(pill string, agents int) []string {
 	var out []string
-	b := s.Background()
-	if b.RunningShells()+b.ActiveMonitors() > 0 {
+	if pill != "" {
 		out = append(out, PillTasks)
 	}
 	if agents > 0 {

@@ -138,15 +138,7 @@ func init() {
 		}
 		return strconv.Itoa(len(m.panelRows()))
 	})
-	RegisterStatusValue(hub.ValPanelRunning, func(m *Model) string {
-		n := 0
-		for _, a := range m.panelRows() {
-			if a.Live() && a.Background {
-				n++
-			}
-		}
-		return strconv.Itoa(n)
-	})
+	RegisterStatusValue(hub.ValPill, func(m *Model) string { return m.pillText() })
 	RegisterStatusValue(hub.ValPanelHint, func(m *Model) string {
 		f := m.focus()
 		if f == nil || f.Pill != hub.PillAgents || !m.panelShown() {
@@ -282,7 +274,25 @@ func (m *Model) pills() []string {
 			n = 1 // a child view keeps the panel for its `main` row
 		}
 	}
-	return hub.Pills(m.s, n)
+	return hub.Pills(m.pillText(), n)
+}
+
+// pillText is the background-tasks pill, counted on the panel's session
+// (the root while a child is viewed, as Claude Code keeps main's pill in
+// an agent's view): its shells and monitors, the shells its agents run
+// (Claude Code lists them under Shells, `running · general-purpose
+// subagent`), and its running background agents.
+func (m *Model) pillText() string {
+	s := m.panelSession()
+	b := s.Background()
+	shells, agents := b.RunningShells(), 0
+	for _, a := range m.panelRows() {
+		shells += a.RunningShells()
+		if a.Live() && a.Background {
+			agents++
+		}
+	}
+	return hub.PillText(shells, b.ActiveMonitors(), agents)
 }
 
 // panelRowOf is the focus row of a child ("" = main).
