@@ -170,7 +170,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.noSlash = p.Has("disable-slash-commands")
 	f.planRequired = p.Has("plan-mode-required")
 	f.planInstructions = p.String("plan-mode-instructions")
-	f.ignoreTrust = p.Has("ignore-persisted-trust") || truthy(os.Getenv("SXH_IGNORE_PERSISTED_TRUST"))
+	f.ignoreTrust = p.Has("ignore-persisted-trust") || (os.Getenv("SXH_IGNORE_PERSISTED_TRUST") != "" && truthy(os.Getenv("SXH_IGNORE_PERSISTED_TRUST")))
 	if p.Has("prefill-b64") {
 		v := strings.TrimRight(p.String("prefill-b64"), "=")
 		b, err := base64.RawURLEncoding.DecodeString(v)
