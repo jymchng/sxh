@@ -143,7 +143,6 @@ type launchFlags struct {
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
 var notYet = map[string]string{
-	"ide": "sxh has no IDE integration",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -302,8 +301,15 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	f.trustWorkspace = p.Has("trust-workspace")
 	f.strictMCP = p.Has("strict-mcp-config")
-	if p.Has("mcp-config") {
-		cfg, err := mergeMCPConfigs(p.Strings("mcp-config"))
+	mcpValues := p.Strings("mcp-config")
+	if p.Has("ide") {
+		cwd, _ := os.Getwd()
+		if v := ideMCPConfig(ideDirs(), filepath.Clean(cwd)); v != "" {
+			mcpValues = append(mcpValues, v)
+		}
+	}
+	if len(mcpValues) > 0 {
+		cfg, err := mergeMCPConfigs(mcpValues)
 		if err != nil {
 			return err
 		}
