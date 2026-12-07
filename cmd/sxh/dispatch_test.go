@@ -3,107 +3,76 @@ package main
 import (
 	"bytes"
 	"context"
-	"flag"
-	"io"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/sxh-io/sxh/internal/cli"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// LAUNCH-20: the first argument alone decides between the command-line
-// client and the terminal UI.
+// LAUNCH-20, CONF-43: commander's routing, as Claude Code's: the first
+// operand selects a command when it names one, also after known options
+// and after "--"; anything else is the prompt of a session.
 func TestDispatchRouting(t *testing.T) {
 	for _, c := range []struct {
 		args []string
-		cli  bool
+		want string
 	}{
-		{nil, false},
-		{[]string{"daemon", "status"}, true},
-		{[]string{"session", "list"}, true},
-		{[]string{"turn"}, true},
-		{[]string{"events", "replay"}, true},
-		{[]string{"worker", "list"}, true},
-		{[]string{"permission", "list"}, true},
-		{[]string{"config", "validate"}, true},
-		{[]string{"version"}, true},
-		// Flags and prompts start the TUI.
-		{[]string{"--version"}, false},
-		{[]string{"-p", "session"}, false},
-		{[]string{"fix the bug"}, false},
-		{[]string{"session list"}, false}, // one quoted argument is a prompt
-		{[]string{"--", "session"}, false},
-		{[]string{"-n", "scratch", "session"}, false},
-		{[]string{"Session"}, false},
-		{[]string{"sessions"}, false},
-		{[]string{"agents"}, false}, // the agent hub is a TUI start mode
+		{nil, "sxh"},
+		{[]string{"daemon", "status"}, "sxh daemon"},
+		{[]string{"session", "list"}, "sxh session"},
+		{[]string{"turn"}, "sxh turn"},
+		{[]string{"events", "replay"}, "sxh events"},
+		{[]string{"worker", "list"}, "sxh worker"},
+		{[]string{"permission", "list"}, "sxh permission"},
+		{[]string{"version"}, "sxh version"},
+		{[]string{"doctor"}, "sxh doctor"},
+		{[]string{"plugins", "list"}, "sxh plugin"},
+		{[]string{"kill", "abc"}, "sxh stop"},
+		{[]string{"upgrade"}, "sxh update"},
+		{[]string{"auth", "status"}, "sxh auth status"},
+		{[]string{"agents", "--json"}, "sxh agents"},
+		{[]string{"attach", "abc"}, "sxh attach"},
+		// Claude Code: options before a command, and "--", still select it.
+		{[]string{"-p", "doctor"}, "sxh doctor"},
+		{[]string{"-n", "scratch", "session"}, "sxh session"},
+		{[]string{"--", "doctor"}, "sxh doctor"},
+		// Prompts start a session.
+		{[]string{"--version"}, "sxh"},
+		{[]string{"fix the bug"}, "sxh"},
+		{[]string{"session list"}, "sxh"}, // one quoted argument is a prompt
+		{[]string{"Session"}, "sxh"},
+		{[]string{"sessions"}, "sxh"},
+		// `sxh config` is gone: the word is a prompt (Claude Code 2.1.337).
+		{[]string{"config", "list"}, "sxh"},
 	} {
-		if got := isCommand(c.args); got != c.cli {
-			t.Errorf("isCommand(%q) = %v, want %v", c.args, got, c.cli)
-		}
-	}
-	// Every documented subcommand is routed.
-	for _, name := range []string{"daemon", "session", "turn", "events", "worker", "permission", "config", "version"} {
-		if !cli.IsCommand(name) {
-			t.Errorf("%q is not a subcommand", name)
+		got, err := route(c.args)
+		if err != nil || got != c.want {
+			t.Errorf("route(%q) = %q, %v; want %q", c.args, got, err, c.want)
 		}
 	}
 }
 
-// A prompt that equals a subcommand name reaches the TUI as the prompt.
-func TestPromptNamedLikeASubcommand(t *testing.T) {
-	for _, args := range [][]string{{"--", "session"}, {"-n", "scratch", "session"}, {"-c", "--", "daemon"}} {
-		if isCommand(args) {
-			t.Fatalf("%q routed to the CLI", args)
-		}
-		o, err := parseFlags(args, io.Discard)
-		if err != nil {
-			t.Fatalf("%q: %v", args, err)
-		}
-		if len(o.args) != 1 || !cli.IsCommand(o.args[0]) {
-			t.Fatalf("%q: prompt args = %q", args, o.args)
-		}
-	}
-}
-
-// --daemon-settings and --socket before a subcommand apply to it (`sxh
-// --daemon-settings s.json daemon stop` used to start the terminal UI with the prompt
-// "daemon stop", which auto-started a daemon). Other leading flags, and
-// these two before a prompt, still start the TUI.
+// --daemon-settings and --socket before a command apply to it.
 func TestLeadingDaemonFlagsBeforeASubcommand(t *testing.T) {
 	for _, c := range []struct {
 		args []string
 		env  map[string]string
-		rest []string
-		cli  bool
 	}{
-		{[]string{"--daemon-settings", "c.json", "daemon", "stop"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{"daemon", "stop"}, true},
-		{[]string{"-daemon-settings=c.json", "session", "list"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{"session", "list"}, true},
-		{[]string{"--socket", "/s", "--daemon-settings", "c.json", "daemon", "status"}, map[string]string{"SXH_SOCKET_PATH": "/s", "SXH_DAEMON_SETTINGS": "c.json"}, []string{"daemon", "status"}, true},
-		{[]string{"--daemon-settings", "c.json", "fix the bug"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{"fix the bug"}, false},
-		{[]string{"--daemon-settings", "c.json"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{}, false},
-		{[]string{"-n", "x", "daemon"}, nil, nil, false},
-		{[]string{"--daemon-settings"}, nil, nil, false},
-		{[]string{"--daemon-settings=", "daemon"}, nil, nil, false},
-		{[]string{"config", "validate"}, nil, nil, false}, // the config command itself
+		{[]string{"--daemon-settings", "c.json", "daemon", "stop"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}},
+		{[]string{"--daemon-settings=c.json", "session", "list"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}},
+		{[]string{"--socket", "/s", "--daemon-settings", "c.json", "daemon", "status"}, map[string]string{"SXH_SOCKET_PATH": "/s", "SXH_DAEMON_SETTINGS": "c.json"}},
+		{[]string{"-n", "x", "daemon"}, map[string]string{}},
 	} {
-		env, rest, ok := leadingDaemonFlags(c.args)
-		cli := ok && isCommand(rest)
-		if cli != c.cli {
-			t.Errorf("%q: routed to the CLI = %v, want %v", c.args, cli, c.cli)
+		p, err := rootCommand().Parse(c.args)
+		if err != nil {
+			t.Fatalf("%q: %v", c.args, err)
 		}
-		if c.env == nil {
-			if ok {
-				t.Errorf("%q: took leading flags %v", c.args, env)
-			}
-			continue
-		}
-		if !ok || len(env) != len(c.env) || strings.Join(rest, " ") != strings.Join(c.rest, " ") {
-			t.Errorf("%q: env %v rest %q ok %v", c.args, env, rest, ok)
+		env := daemonEnv(p)
+		if len(env) != len(c.env) {
+			t.Errorf("%q: env %v, want %v", c.args, env, c.env)
 		}
 		for k, v := range c.env {
 			if env[k] != v {
@@ -113,26 +82,34 @@ func TestLeadingDaemonFlagsBeforeASubcommand(t *testing.T) {
 	}
 }
 
+// CONF-41: `sxh --help` is Claude Code's page: usage, arguments,
+// options, then the commands, sxh's own marked "(sxh only)".
 func TestHelpListsCommandsAndFlags(t *testing.T) {
 	var buf bytes.Buffer
-	if _, err := parseFlags([]string{"--help"}, &buf); err != flag.ErrHelp {
-		t.Fatalf("err = %v, want flag.ErrHelp", err)
-	}
-	help := buf.String()
+	root := rootCommand()
+	help := root.Help(80)
+	_ = buf
 	for _, want := range []string{
-		"sxh [flags] [prompt]", "sxh <command> [args]",
-		"sxh daemon start|stop|status", "sxh session create|list|get|attach|archive",
-		"sxh turn submit|cancel", "sxh events replay|subscribe", "sxh worker list",
-		"sxh permission list|approve|deny", "sxh config validate", "sxh version",
-		"sxh -- session",
-		"-resume", "-continue", "-print", "-no-autostart", "-daemon-settings",
+		"Usage: sxh [options] [command] [prompt]", "Arguments:\n  prompt", "Options:", "Commands:",
+		"--resume [value]", "-c, --continue", "-p, --print", "--no-autostart", "--daemon-settings",
+		"--settings <file-or-json>", "--setting-sources <sources>", "--mcp-config <configs...>", "--strict-mcp-config",
+		"accept-program [path]", "agents [options]", "attach <id|name>", "auth", "auto-mode", "doctor",
+		"gateway [options]", "import [options] [source]", "install [options] [target]", "logs <id|name>",
+		"plugin|plugins", "purge [options] [path]", "respawn [options] [id]", "rm <id>", "setup-token",
+		"stop|kill <id>", "ultrareview [options] [target]", "update|upgrade",
+		"daemon", "(sxh only)",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("--help lacks %q:\n%s", want, help)
 		}
 	}
-	if run([]string{"--help"}) != exitOK {
-		t.Fatal("--help should exit 0")
+	for _, hidden := range []string{"--max-turns", "--system-prompt-file", "--config <file>"} {
+		if strings.Contains(help, hidden) {
+			t.Errorf("--help shows hidden %q", hidden)
+		}
+	}
+	if _, err := parseFlags([]string{"--help"}, &buf); err != errHelp {
+		t.Fatalf("err = %v, want errHelp", err)
 	}
 }
 

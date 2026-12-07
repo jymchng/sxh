@@ -59,6 +59,7 @@ var ownSummaries = map[string]string{
 	"instructions": "show: the instruction files a session loads (sxh only)",
 	"profile":      "list|show|create|edit|delete: settings profiles (sxh only)",
 	"mcp":          "Configure and manage MCP servers",
+	"version":      "Print the version and build (sxh only)",
 }
 
 // plain is an error printed as it stands, without the "sxh:" prefix:

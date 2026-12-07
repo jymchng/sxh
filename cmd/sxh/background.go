@@ -1,0 +1,78 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+)
+
+// bgPrintConflict is Claude Code's refusal of --bg with --print.
+const bgPrintConflict = "--bg and --print conflict: --print never starts the interactive session that `sxh agents` attaches to, so the job would be unattachable. The prompt is the positional — drop --print: `sxh --bg '<task>'`."
+
+// background runs `sxh --bg [prompt]` (Claude Code's background
+// session): the session is created (or resumed with -r/-c) in
+// sxh-daemon, gets the launch flags, the prompt is submitted, and sxh
+// prints the short id the background commands take and returns. Every
+// sxh session lives in sxh-daemon, so a background session is an
+// ordinary one nobody is attached to.
+func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string, stdout, stderr io.Writer) int {
+	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
+	if sel.resume && sel.id == "" {
+		fmt.Fprintln(stderr, "Error: --bg with --resume needs a session ID: `sxh --bg --resume <session-id> '<task>'`.")
+		return exitError
+	}
+	sid, code, err := selectSession(ctx, link, sel, nil, stderr)
+	if untrusted(err) {
+		fmt.Fprintf(stderr, "Workspace not trusted. Run `sxh` in %s once and accept the trust prompt, then retry.\n", workspace)
+		return exitError
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "sxh:", err)
+		return code
+	}
+	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+		return code
+	}
+	if code := applySettingsFlags(ctx, link, caps, sid, o, stderr); code != 0 {
+		return code
+	}
+	if prompt := strings.TrimSpace(strings.Join(o.args, " ")); prompt != "" {
+		if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+			fmt.Fprintln(stderr, "sxh: attach:", err)
+			return exitError
+		}
+		_, err := link.Submit(ctx, sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
+		_ = link.Detach(context.Background(), sid)
+		if err != nil {
+			fmt.Fprintln(stderr, "sxh: submit:", err)
+			return exitError
+		}
+	}
+	fmt.Fprint(stdout, backgroundedText(runtimedir.SessionShort(sid)))
+	return exitOK
+}
+
+// backgroundedText is what --bg prints, Claude Code's lines.
+func backgroundedText(short string) string {
+	rows := [][2]string{
+		{"sxh agents", "list sessions"},
+		{"sxh attach " + short, "open in this terminal"},
+		{"sxh logs " + short, "show recent output"},
+		{"sxh stop " + short, "stop this session"},
+	}
+	width := 0
+	for _, r := range rows {
+		width = max(width, len(r[0]))
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "backgrounded · %s\n", short)
+	for _, r := range rows {
+		fmt.Fprintf(&b, "  %-*s%s\n", width+4, r[0], r[1])
+	}
+	return b.String()
+}

@@ -58,15 +58,35 @@ func dispatch(args []string) int {
 		fmt.Fprint(os.Stdout, p.Command.Help(helpWidth(os.Stdout)))
 		return exitOK
 	}
-	for parent := p.Parent; parent != nil; parent = parent.Parent {
-		if parent.Has("daemon-settings") {
-			_ = os.Setenv(config.EnvSettings, parent.String("daemon-settings"))
-		}
-		if parent.Has("socket") {
-			_ = os.Setenv("SXH_SOCKET_PATH", parent.String("socket"))
-		}
+	for k, v := range daemonEnv(p) {
+		_ = os.Setenv(k, v)
 	}
 	return p.Command.Run(p)
+}
+
+// daemonEnv is the environment the options given before a command set
+// for it: --daemon-settings and --socket name the daemon the command
+// talks to ($SXH_DAEMON_SETTINGS, $SXH_SOCKET_PATH).
+func daemonEnv(p *cmdline.Parsed) map[string]string {
+	env := map[string]string{}
+	for parent := p.Parent; parent != nil; parent = parent.Parent {
+		if parent.Has("daemon-settings") {
+			env[config.EnvSettings] = parent.String("daemon-settings")
+		}
+		if parent.Has("socket") {
+			env["SXH_SOCKET_PATH"] = parent.String("socket")
+		}
+	}
+	return env
+}
+
+// route is the command a command line runs ("sxh" for a session).
+func route(args []string) (string, error) {
+	p, err := rootCommand().Parse(args)
+	if err != nil {
+		return "", err
+	}
+	return p.Command.Path(), nil
 }
 
 // removedWords are words Claude Code answers with advice when they

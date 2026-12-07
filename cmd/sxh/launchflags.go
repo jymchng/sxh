@@ -62,6 +62,13 @@ type launchFlags struct {
 	inheritMode                string
 	trustWorkspace             bool
 
+	// mcpConfig is the --mcp-config values merged into one
+	// {"mcpServers": {...}} object (JSON text, "" = none); strictMCP is
+	// --strict-mcp-config. They go to the session as the config keys
+	// mcp_config and strict_mcp_config.
+	mcpConfig string
+	strictMCP bool
+
 	debug *debugLog
 }
 
@@ -70,37 +77,37 @@ type launchFlags struct {
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
 var notYet = map[string]string{
-	"ide":                               "sxh has no IDE integration",
-	"brief":                             "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
-	"plugin-dir":                        "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; put the plugin there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
-	"plugin-dir-no-mcp":                 "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; put the plugin there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
-	"plugin-url":                        "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; unpack the archive there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
-	"from-pr":                           "sxh does not link sessions to pull requests; resume by id or name with --resume",
-	"agents":                            "sxh-daemon reads agent definitions from files only; write each one as .sxh/agents/<name>.md (or ~/.sxh/agents/<name>.md)",
+	"ide":                                    "sxh has no IDE integration",
+	"brief":                                  "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
+	"plugin-dir":                             "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; put the plugin there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
+	"plugin-dir-no-mcp":                      "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; put the plugin there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
+	"plugin-url":                             "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; unpack the archive there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
+	"from-pr":                                "sxh does not link sessions to pull requests; resume by id or name with --resume",
+	"agents":                                 "sxh-daemon reads agent definitions from files only; write each one as .sxh/agents/<name>.md (or ~/.sxh/agents/<name>.md)",
 	"exclude-dynamic-system-prompt-sections": "sxh-daemon always sends the per-machine sections in the system prompt",
-	"permission-prompt-tool":            "sxh-daemon asks its attached clients for approvals, not an MCP tool; use --permission-prompts none, or decide from another client with `sxh permission approve|deny`",
-	"prefill":                           "the sxh prompt box cannot be filled from the command line; pass the text as the prompt argument",
-	"init":                              "sxh has no Setup hooks",
-	"init-only":                         "sxh has no Setup hooks",
-	"maintenance":                       "sxh has no Setup hooks",
-	"plan-mode-required":                "sxh has no teammate plan gate; start in plan mode with --permission-mode plan",
-	"plan-mode-instructions":            "sxh's plan mode instructions are fixed; add guidance with --append-system-prompt",
-	"resume-session-at":                 "sxh resumes a session at its end; go back in the session with /rewind",
-	"resume-drops-turn":                 "sxh resumes a session at its end; go back in the session with /rewind",
-	"reply-on-resume":                   "sxh-daemon keeps running turns itself; a resumed session needs no restart of its turn",
-	"rewind-files":                      "restore files from inside the session with /rewind",
-	"advisor":                           "sxh has no advisor tool",
-	"managed-settings":                  "managed settings are read from /etc/sxh/managed-settings.json only",
-	"project-config-root":               "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
-	"instruction-dirs":                  "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
-	"append-subagent-system-prompt":      "sxh-daemon builds a subagent's system prompt from its agent definition only",
-	"append-subagent-system-prompt-file": "sxh-daemon builds a subagent's system prompt from its agent definition only",
-	"forward-subagent-text":             "a subagent is a session of its own in sxh-daemon; read its messages with `sxh events subscribe -session <child id>`",
-	"json-schema":                       "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
-	"disable-slash-commands":            "sxh cannot turn off skills and commands alone; --safe-mode turns off every customization",
-	"enable-auto-mode":                  "this build of sxh has no auto mode",
-	"ignore-persisted-trust":            "sxh-daemon keeps the trust decisions; forget one with /permissions in a session of that folder",
-	"thinking-display":                  "sxh shows thinking as the provider sends it",
+	"permission-prompt-tool":                 "sxh-daemon asks its attached clients for approvals, not an MCP tool; use --permission-prompts none, or decide from another client with `sxh permission approve|deny`",
+	"prefill":                                "the sxh prompt box cannot be filled from the command line; pass the text as the prompt argument",
+	"init":                                   "sxh has no Setup hooks",
+	"init-only":                              "sxh has no Setup hooks",
+	"maintenance":                            "sxh has no Setup hooks",
+	"plan-mode-required":                     "sxh has no teammate plan gate; start in plan mode with --permission-mode plan",
+	"plan-mode-instructions":                 "sxh's plan mode instructions are fixed; add guidance with --append-system-prompt",
+	"resume-session-at":                      "sxh resumes a session at its end; go back in the session with /rewind",
+	"resume-drops-turn":                      "sxh resumes a session at its end; go back in the session with /rewind",
+	"reply-on-resume":                        "sxh-daemon keeps running turns itself; a resumed session needs no restart of its turn",
+	"rewind-files":                           "restore files from inside the session with /rewind",
+	"advisor":                                "sxh has no advisor tool",
+	"managed-settings":                       "managed settings are read from /etc/sxh/managed-settings.json only",
+	"project-config-root":                    "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
+	"instruction-dirs":                       "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
+	"append-subagent-system-prompt":          "sxh-daemon builds a subagent's system prompt from its agent definition only",
+	"append-subagent-system-prompt-file":     "sxh-daemon builds a subagent's system prompt from its agent definition only",
+	"forward-subagent-text":                  "a subagent is a session of its own in sxh-daemon; read its messages with `sxh events subscribe -session <child id>`",
+	"json-schema":                            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
+	"disable-slash-commands":                 "sxh cannot turn off skills and commands alone; --safe-mode turns off every customization",
+	"enable-auto-mode":                       "this build of sxh has no auto mode",
+	"ignore-persisted-trust":                 "sxh-daemon keeps the trust decisions; forget one with /permissions in a session of that folder",
+	"thinking-display":                       "sxh shows thinking as the provider sends it",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -169,8 +176,19 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		f.inheritMode = "default"
 	}
 	f.trustWorkspace = p.Has("trust-workspace")
+	f.strictMCP = p.Has("strict-mcp-config")
+	if p.Has("mcp-config") {
+		cfg, err := mergeMCPConfigs(p.Strings("mcp-config"))
+		if err != nil {
+			return err
+		}
+		f.mcpConfig = cfg
+	}
 
 	// Validation, with Claude Code's messages.
+	if f.background && print {
+		return usagef("%s", bgPrintConflict)
+	}
 	if p.Has("session-id") {
 		f.sessionID = strings.ToLower(strings.TrimSpace(p.String("session-id")))
 		if !uuidPattern.MatchString(f.sessionID) {
@@ -424,6 +442,12 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.safeMode {
 		c["extensions"] = "off"
 	}
+	if f.mcpConfig != "" {
+		c["mcp_config"] = f.mcpConfig
+	}
+	if f.strictMCP {
+		c["strict_mcp_config"] = "true"
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -527,4 +551,68 @@ func keysOf(m map[string]any) []string {
 	}
 	sortStrings(out)
 	return out
+}
+
+// mergeMCPConfigs reads the values of --mcp-config, as Claude Code
+// does: a value that parses as JSON is the configuration itself,
+// anything else the path of a file holding it; each must be an object
+// with an "mcpServers" object. Later servers replace earlier ones of the
+// same name. The errors are Claude Code's.
+func mergeMCPConfigs(values []string) (string, error) {
+	servers := map[string]json.RawMessage{}
+	fail := func(msg string) (string, error) {
+		return "", usagef("Error: Invalid MCP configuration:\n%s", msg)
+	}
+	for _, v := range values {
+		data := []byte(v)
+		if !json.Valid(data) {
+			path := v
+			if abs, err := filepath.Abs(path); err == nil {
+				path = abs
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return fail("MCP config file not found: " + path)
+			}
+			if !json.Valid(b) {
+				return fail("MCP config is not a valid JSON")
+			}
+			data = b
+		}
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(data, &obj); err != nil || obj == nil {
+			return fail("Invalid input: expected object, received " + jsonKind(data))
+		}
+		raw, ok := obj["mcpServers"]
+		var m map[string]json.RawMessage
+		if !ok {
+			return fail("mcpServers: Invalid input: expected record, received undefined")
+		}
+		if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+			return fail("mcpServers: Invalid input: expected record, received " + jsonKind(raw))
+		}
+		for name, srv := range m {
+			servers[name] = srv
+		}
+	}
+	b, err := json.Marshal(map[string]any{"mcpServers": servers})
+	return string(b), err
+}
+
+// jsonKind names a JSON value's type in Claude Code's (zod's) words.
+func jsonKind(data []byte) string {
+	t := strings.TrimSpace(string(data))
+	switch {
+	case t == "null":
+		return "null"
+	case strings.HasPrefix(t, "["):
+		return "array"
+	case strings.HasPrefix(t, "\""):
+		return "string"
+	case t == "true" || t == "false":
+		return "boolean"
+	case strings.HasPrefix(t, "{"):
+		return "object"
+	}
+	return "number"
 }

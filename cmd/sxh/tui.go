@@ -77,8 +77,8 @@ type options struct {
 	print       bool
 	version     bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
-	hub  bool
-	args []string
+	hub           bool
+	args          []string
 	settingsFlags // --profile, --settings, --setting-sources (profile.go)
 	launchFlags   // the rest of Claude Code's options (launchflags.go)
 	// parsed is the command line as given, for the checks that need to
@@ -142,7 +142,7 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	o.reduced = p.Has("reduced-motion")
 	o.motion = p.String("motion")
 	o.theme = p.String("theme")
-	o.linear = p.Has("linear") || p.Has("ax-screen-reader")
+	o.linear = p.Has("linear") || p.Has("ax-screen-reader") || p.Has("screen-reader")
 	o.print = p.Has("print")
 	o.role = "approver"
 	if p.Has("role") {
@@ -307,6 +307,9 @@ func launch(o *options) int {
 		}
 	}
 
+	if o.background {
+		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
+	}
 	if o.print {
 		return headless(ctx, link, caps, o, workspace)
 	}

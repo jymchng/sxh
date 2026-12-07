@@ -294,18 +294,43 @@ func stopCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Pars
 
 func rmCommand() *cmdline.Command {
 	return &cmdline.Command{
-		Name: "rm", Args: []cmdline.Arg{{Name: "<id>"}}, AnyArgs: true,
-		Options: []*cmdline.Option{
-			{Flags: "--discard-unpushed <commit>@<worktree-id>", Hidden: true},
-			{Flags: "--force-remove-worktree <worktree-id>", Hidden: true},
-		},
+		// Raw, as Claude Code parses rm's options itself: its usage term
+		// is `rm <id>`, without [options].
+		Name: "rm", Args: []cmdline.Arg{{Name: "<id>"}}, Raw: true,
 		Summary: "If it's safe, remove a background session from the list and delete its worktree. Its conversation is kept: `sxh --resume` lists it. Works on sessions that have already exited",
 		Text: "Usage: sxh rm <id> [--discard-unpushed <commit>@<worktree-id>] [--force-remove-worktree <worktree-id>]\n\n" +
 			"  If it's safe, remove a background session from the list and delete its worktree. Its conversation is kept: `sxh --resume <id>` opens it. Unlike `stop`, works on already-exited sessions.\n" +
 			"  --discard-unpushed <commit>@<worktree-id>  also discard the worktree's unpushed commits (and any uncommitted changes) while it is still the same worktree at that commit — pass the value a previous 'sxh rm <id>' reported\n" +
 			"  --force-remove-worktree <worktree-id>      delete the worktree directory even though git couldn't remove it (its repository must list it as a worktree; no uncommitted changes to tracked files; the branch is kept) — pass the value a previous 'sxh rm <id>' reported\n",
-		Run: viaDaemon(rmCmd, offlineNoMatch(false)),
+		Run: rmRun,
 	}
+}
+
+// rmOptions are rm's own options.
+var rmOptions = []*cmdline.Option{
+	{Flags: "--discard-unpushed <commit>@<worktree-id>"},
+	{Flags: "--force-remove-worktree <worktree-id>"},
+}
+
+// rmRun parses rm's arguments (Claude Code's hand-written parser: the
+// help text, the two options, one id).
+func rmRun(raw *cmdline.Parsed) int {
+	for _, a := range raw.Args {
+		if a == "--" {
+			break
+		}
+		if a == "-h" || a == "--help" {
+			fmt.Print(raw.Command.Text)
+			return 0
+		}
+	}
+	c := &cmdline.Command{Name: "rm", Args: []cmdline.Arg{{Name: "<id>"}}, AnyArgs: true, Options: rmOptions, Text: raw.Command.Text}
+	p, err := c.Parse(raw.Args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return viaDaemon(rmCmd, offlineNoMatch(false))(p)
 }
 
 // rmCmd archives the session (it leaves every list; its conversation

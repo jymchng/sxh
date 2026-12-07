@@ -32,20 +32,24 @@ func TestSettingsFlagValues(t *testing.T) {
 			t.Errorf("resolveSettings(%q) = %s, %v; want %s", in, got, err, want)
 		}
 	}
+	// Claude Code 2.1.337 (study 2.1): inline JSON only when the trimmed
+	// value starts with "{" and ends with "}"; anything else is a path.
 	for in, want := range map[string]string{
-		`{"model": `:                  "not a settings object",
-		filepath.Join(dir, "missing"): "no such file",
-		`[1, 2]`:                      "no such file", // not "{": a path
-		`null`:                        "no such file",
+		`{"model": }`:                  "Error: Invalid JSON provided to --settings",
+		`{"model": `:                   "Error: Settings file not found: ",
+		filepath.Join(dir, "missing"): "Error: Settings file not found: " + filepath.Join(dir, "missing"),
+		`[1, 2]`:                       "Error: Settings file not found: ",
+		`null`:                         "Error: Settings file not found: ",
 	} {
 		if _, err := resolveSettings(in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("resolveSettings(%q): %v, want %q", in, err, want)
 		}
 	}
+	// A file that is not a settings object is ignored without a message.
 	arr := filepath.Join(dir, "arr.json")
 	_ = os.WriteFile(arr, []byte(`[1]`), 0o600)
-	if _, err := resolveSettings(arr); err == nil || !strings.Contains(err.Error(), "not a settings object") {
-		t.Errorf("array file: %v", err)
+	if got, err := resolveSettings(arr); err != nil || got != nil {
+		t.Errorf("array file: %s, %v", got, err)
 	}
 
 	for in, want := range map[string]string{
@@ -56,7 +60,7 @@ func TestSettingsFlagValues(t *testing.T) {
 			t.Errorf("normalizeSources(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	if _, err := normalizeSources("user,policy"); err == nil || !strings.Contains(err.Error(), `"policy"`) {
+	if _, err := normalizeSources("user,policy"); err == nil || err.Error() != "Error processing --setting-sources: Invalid setting source: policy. Valid options are: user, project, local" {
 		t.Errorf("unknown source: %v", err)
 	}
 }
@@ -142,10 +146,9 @@ func TestApplySettingsFlags(t *testing.T) {
 	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", resumed, &stderr); code != exitError || len(h.CallsTo("session.archive")) != 1 {
 		t.Fatalf("a resumed session was discarded: exit %d", code)
 	}
-	bad, _ := parseFlags([]string{"--settings", "/nonexistent/s.json"}, &bytes.Buffer{})
-	stderr.Reset()
-	if code := applySettingsFlags(context.Background(), daemonlink.NewFake(), f.Caps, "ses-1", bad, &stderr); code != exitError || !strings.Contains(stderr.String(), "--settings") {
-		t.Fatalf("bad --settings: exit %d %q", code, stderr.String())
+	// A missing --settings file is refused before any session exists.
+	if _, err := parseFlags([]string{"--settings", "/nonexistent/s.json"}, &bytes.Buffer{}); err == nil || err.Error() != "Error: Settings file not found: /nonexistent/s.json" {
+		t.Fatalf("bad --settings: %v", err)
 	}
 	// SXH_PROFILE is named as such in errors.
 	t.Setenv(EnvProfile, "envprof")
