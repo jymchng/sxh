@@ -181,7 +181,7 @@ daemon, has no key for. Keys are camelCase. The sections:
 | `daemon.workspace` | the trust gate | `{"requireTrust": true}` |
 | `daemon.mcp` | limits of the MCP client | `{"startupTimeout": "30s", "callTimeout": "2m"}` |
 | `daemon.network` | proxy, CA certificates, client certificate, retries | `{"proxy": "http://proxy.example.com:3128"}` |
-| `daemon.web` | `web_fetch` and `web_search` | `{"search": {"backend": "provider"}}` |
+| `daemon.web` | `WebFetch` and `WebSearch` | `{"search": {"backend": "provider"}}` |
 | `daemon.workers`, `daemon.actor`, `daemon.tools`, `daemon.processes`, `daemon.monitors`, `daemon.goals`, `daemon.schedules`, `daemon.memory`, `daemon.history`, `daemon.agents`, `daemon.worktree`, `daemon.extensions`, `daemon.instructions`, `daemon.artifacts`, `daemon.database`, `daemon.debug` | limits and switches of those areas | [daemon-settings.md](daemon-settings.md) |
 
 A misspelt key under `daemon`, `providers` or `sandbox` stops the daemon
