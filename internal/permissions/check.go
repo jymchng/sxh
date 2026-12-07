@@ -97,7 +97,7 @@ func (s *Service) ModeOf(ctx context.Context, r sqlite.Runner, sess *session.Ses
 	if m == ModeBypass && view.DisableBypass {
 		return ModeDefault, ModeSourceSettings
 	}
-	if m == ModeAuto && s.AutoSettingsFor(ctx, sess.ID, sess.WorkspacePath).Disabled {
+	if m == ModeAuto && s.AutoSettingsFor(ctx, sess).Disabled {
 		// Auto mode is turned off: the session asks, as Claude Code's
 		// does with permissions.disableAutoMode.
 		return ModeDefault, ModeSourceSettings
@@ -160,7 +160,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			q.WorkspaceRoot = sess.WorkspacePath
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
 			if q.Mode == ModeAuto || q.Mode == ModePlan {
-				as := s.AutoSettingsFor(ctx, sess.ID, sess.WorkspacePath)
+				as := s.AutoSettingsFor(ctx, sess)
 				q.ClassifyAllShell = as.ClassifyAllShell
 				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil
 			}

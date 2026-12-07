@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -56,24 +57,26 @@ type AutoSettings struct {
 	// settings permissions.disableAutoMode); Source names what disables it.
 	Disabled bool
 	Source   string
-	// ClassifyAllShell and PlanAuto: see Query.
+	// ClassifyAllShell and PlanAuto: see Query. PlanAuto is set only for
+	// a session whose default mode is auto or plan (Claude Code: plan
+	// mode uses the classifier "when auto mode is available").
 	ClassifyAllShell bool
 	PlanAuto         bool
 }
 
-// AutoSettingsFunc returns the auto mode settings of a session's
-// workspace. Like SettingsSource it is called for every evaluation.
-type AutoSettingsFunc func(ctx context.Context, sessionID, workspacePath string) AutoSettings
+// AutoSettingsFunc returns the auto mode settings of a session. Like
+// SettingsSource it is called for every evaluation in auto or plan mode.
+type AutoSettingsFunc func(ctx context.Context, sess *session.Session) AutoSettings
 
 // SetAutoSettings installs the auto mode settings source.
 func (s *Service) SetAutoSettings(f AutoSettingsFunc) { s.autoSettings = f }
 
 // AutoSettingsFor returns the auto mode settings of a session.
-func (s *Service) AutoSettingsFor(ctx context.Context, sessionID, workspacePath string) AutoSettings {
-	if s.autoSettings == nil {
+func (s *Service) AutoSettingsFor(ctx context.Context, sess *session.Session) AutoSettings {
+	if s.autoSettings == nil || sess == nil {
 		return AutoSettings{}
 	}
-	return s.autoSettings(ctx, sessionID, workspacePath)
+	return s.autoSettings(ctx, sess)
 }
 
 // DenialLimits are Claude Code's: after this many classifier blocks in a
@@ -133,7 +136,7 @@ func (c denialCount) limitText() string {
 // Texts of auto mode. The prompt reasons are Claude Code 2.1.337's words
 // (docs/cc-parity/permission-modes.md).
 const (
-	autoAllowedReason = "auto mode: allowed by the classifier"
+	autoAllowedReason = tools.AutoAllowReason
 	// AutoConfirmPrefix starts the reason of a prompt raised in place of
 	// a classifier block.
 	AutoConfirmPrefix = "Auto mode needs your confirmation for this "
@@ -214,16 +217,9 @@ func autoSubject(q Query) string {
 	return "tool"
 }
 
-// AutoDenialMessage is what the model is told about a blocked call. It
-// follows Claude Code's denial text: the reason, what to do next, and
-// that working around the block is not acceptable.
-func AutoDenialMessage(tool, reason string) string {
-	return tools.AutoDenialPrefix + " Reason: " + strings.TrimRight(reason, ". ") + ". " +
-		"If you have other tasks that do not depend on this action, continue with those. " +
-		"You may try to reach the goal with another tool that would naturally be used for it, but do not work around this denial in ways that defeat its intent, for example by hiding the same action in a script or a test. " +
-		"If this action is essential to the user's request, first try a safer way. Finish as much of the rest of the task as you can, then stop and tell the user what you were trying to do and why you need this permission, and let the user decide. " +
-		"To allow this kind of action in the future, the user can add a permission rule for " + tool + "."
-}
+// AutoDenialMessage is what the model is told about a blocked call
+// (tools.AutoDenialMessage).
+func AutoDenialMessage(tool, reason string) string { return tools.AutoDenialMessage(tool, reason) }
 
 // interpreters are the commands whose wildcard allow rules auto mode
 // ignores: such a rule would let arbitrary code past the classifier

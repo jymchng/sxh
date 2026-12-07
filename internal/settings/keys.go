@@ -96,8 +96,8 @@ const (
 	KeyDefaultMode   = "permissions.defaultMode"
 	KeyAdditionalDir = "permissions.additionalDirectories"
 	KeyDisableBypass = "permissions.disableBypassPermissionsMode"
-	// Auto mode (Claude Code's key names). The autoMode.* keys are not
-	// read from the project scope: AutoModeScopes.
+	// Auto mode (Claude Code's key names). The rule lists are not read
+	// from the project and local scopes: AutoModeScopes.
 	KeyDisableAuto     = "permissions.disableAutoMode"
 	KeyAutoAllow       = "autoMode.allow"
 	KeyAutoSoftDeny    = "autoMode.soft_deny"
@@ -169,17 +169,17 @@ var keys = []*Key{
 	{Name: KeyDisableAuto, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
 		Description: "\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."},
 	{Name: KeyAutoAllow, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
-		Description: "Auto mode: exceptions the classifier allows, as plain sentences. \"$defaults\" keeps the built-in entries at that position. Not read from the project scope."},
+		Description: "Auto mode: exceptions the classifier allows, as plain sentences. \"$defaults\" keeps the built-in entries at that position. Not read from the project and local scopes."},
 	{Name: KeyAutoSoftDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
-		Description: "Auto mode: destructive or irreversible actions the classifier blocks unless the user asked for them. \"$defaults\" keeps the built-in entries. Not read from the project scope."},
+		Description: "Auto mode: destructive or irreversible actions the classifier blocks unless the user asked for them. \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
 	{Name: KeyAutoHardDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
-		Description: "Auto mode: security boundaries the classifier always blocks. \"$defaults\" keeps the built-in entries. Not read from the project scope."},
+		Description: "Auto mode: security boundaries the classifier always blocks. \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
 	{Name: KeyAutoEnvironment, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("entry"),
-		Description: "Auto mode: what the classifier is told about the setup (trusted repositories, domains, services). \"$defaults\" keeps the built-in entries. Not read from the project scope."},
+		Description: "Auto mode: what the classifier is told about the setup (trusted repositories, domains, services). \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
 	{Name: KeyAutoClassifyAll, Type: TypeBool, Status: StatusApplied,
-		Description: "Auto mode: no allow rule answers for a shell command; every command that is not read-only goes to the classifier. Not read from the project scope."},
+		Description: "Auto mode: no allow rule answers for a shell command; every command that is not read-only goes to the classifier. True in any scope turns it on."},
 	{Name: KeyAutoDuringPlan, Type: TypeBool, Status: StatusApplied,
-		Description: "Plan mode sends what it would ask about to the auto mode classifier (default true)."},
+		Description: "Plan mode sends what it would ask about to the auto mode classifier when the session's default mode is auto or plan (default true). False in any scope turns it off."},
 	{Name: KeyEnv, Type: TypeStringMap, Status: StatusApplied,
 		check: func(v any) error {
 			for k, val := range v.(map[string]string) {
@@ -261,10 +261,11 @@ var keyIndex = func() map[string]*Key {
 }()
 
 // AutoModeScopes reports whether a scope may configure the auto mode
-// classifier (the autoMode.* keys). The project scope may not: a
-// checked-in settings file could otherwise allow its own actions, as in
-// Claude Code.
-func AutoModeScopes(sc Scope) bool { return sc != ScopeProject }
+// classifier's rules (autoMode.allow, soft_deny, hard_deny, environment).
+// The project and local scopes may not: a settings file inside the
+// repository could otherwise allow its own actions. Claude Code 2.1.337
+// reads these lists from the user, flag and policy settings only.
+func AutoModeScopes(sc Scope) bool { return sc != ScopeProject && sc != ScopeLocal }
 
 // Keys lists every known key in display order.
 func Keys() []*Key { return append([]*Key(nil), keys...) }

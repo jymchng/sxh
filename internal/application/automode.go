@@ -77,34 +77,46 @@ func (m *AutoModeModule) context(ctx context.Context, info agent.TurnInfo) (stri
 	return AutoModeInstructions, nil
 }
 
+// MetaInteractive marks, in a session's metadata, a session an
+// interactive client created (session.create {interactive: true}).
+const MetaInteractive = "interactive"
+
 // settings implements permissions.AutoSettingsFunc.
-func (m *AutoModeModule) settings(ctx context.Context, sessionID, workspace string) permissions.AutoSettings {
+func (m *AutoModeModule) settings(ctx context.Context, sess *session.Session) permissions.AutoSettings {
 	c := m.s.cfg
-	as := permissions.AutoSettings{ClassifyAllShell: c.AutoMode.ClassifyAllShell, PlanAuto: c.AutoMode.PlanUsesAuto()}
+	as := permissions.AutoSettings{ClassifyAllShell: c.AutoMode.ClassifyAllShell}
 	if c.Permissions.DisableAutoMode {
 		as.Disabled, as.Source = true, "the daemon configuration (permissions.disable_auto_mode)"
 	}
-	sm := m.s.settingsMod()
-	if sm == nil {
-		return as
+	planSetting, defMode := c.AutoMode.PlanUsesAuto(), c.Permissions.DefaultMode
+	if sm := m.s.settingsMod(); sm != nil {
+		snap := sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+		if d, scope := snap.String(settings.KeyDisableAuto); d == "disable" && !as.Disabled {
+			as.Disabled, as.Source = true, fmt.Sprintf("the %s settings (permissions.disableAutoMode)", scope)
+		}
+		// Both switches only tighten: any scope turns the stricter
+		// behaviour on (Claude Code marks classifyAllShell restrictive
+		// and reads useAutoModeDuringPlan as "no scope says false").
+		as.ClassifyAllShell = as.ClassifyAllShell || snap.AnyBool(settings.KeyAutoClassifyAll, true)
+		planSetting = planSetting && !snap.AnyBool(settings.KeyAutoDuringPlan, false)
+		if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
+			defMode = mode
+		}
 	}
-	snap := sm.sessionSnapshot(ctx, sessionID, workspace)
-	if d, scope := snap.String(settings.KeyDisableAuto); d == "disable" && !as.Disabled {
-		as.Disabled, as.Source = true, fmt.Sprintf("the %s settings (permissions.disableAutoMode)", scope)
-	}
-	if v, ok := snap.BoolFrom(settings.KeyAutoClassifyAll, settings.AutoModeScopes); ok {
-		as.ClassifyAllShell = v
-	}
-	if v, ok := snap.BoolFrom(settings.KeyAutoDuringPlan, func(settings.Scope) bool { return true }); ok {
-		as.PlanAuto = v
-	}
+	// Plan mode uses the classifier where auto mode is the way the
+	// session works by default: the default mode is auto or plan, or
+	// nothing is configured and an interactive client created the
+	// session (its built-in start mode is auto).
+	autoByDefault := defMode == string(permissions.ModeAuto) || defMode == string(permissions.ModePlan) ||
+		(defMode == "" && sess.Metadata[MetaInteractive] == "true")
+	as.PlanAuto = planSetting && autoByDefault && !as.Disabled
 	return as
 }
 
 // AutoModeAvailable reports whether a session may run in auto mode, and
 // what turns it off otherwise.
 func (s *Services) AutoModeAvailable(ctx context.Context, sess *session.Session) (bool, string) {
-	as := s.perms.AutoSettingsFor(ctx, sess.ID, sess.WorkspacePath)
+	as := s.perms.AutoSettingsFor(ctx, sess)
 	return !as.Disabled, as.Source
 }
 
@@ -174,7 +186,8 @@ type AutoModeView struct {
 	// what turns it off.
 	Available  bool
 	DisabledBy string
-	// ClassifyAllShell and PlanUsesAuto are the effective switches.
+	// ClassifyAllShell and PlanUsesAuto are the effective switches of
+	// this session.
 	ClassifyAllShell bool
 	PlanUsesAuto     bool
 	// Rules are the classifier's rule lists in use ("$defaults"
@@ -189,7 +202,7 @@ type AutoModeView struct {
 
 // AutoModeState returns the auto mode state of a session.
 func (s *Services) AutoModeState(ctx context.Context, sess *session.Session) AutoModeView {
-	as := s.perms.AutoSettingsFor(ctx, sess.ID, sess.WorkspacePath)
+	as := s.perms.AutoSettingsFor(ctx, sess)
 	rules := s.AutoModeRules(ctx, sess)
 	return AutoModeView{
 		Available: !as.Disabled && s.autoMode() != nil, DisabledBy: as.Source,

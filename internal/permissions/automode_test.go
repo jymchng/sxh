@@ -183,7 +183,7 @@ func TestCheckAutoModeClassifier(t *testing.T) {
 	// Blocked: denied, recorded, explained.
 	block = true
 	ok, reason, err = svc.Check(ctx, req)
-	if err != nil || ok || !strings.HasPrefix(reason, tools.AutoDenialPrefix) || !strings.Contains(reason, "Reason: [Git Destructive] force push to main.") {
+	if err != nil || ok || !strings.HasPrefix(reason, tools.AutoDenialPrefix) || tools.AutoDenialReason(reason) != "[Git Destructive] force push to main" {
 		t.Fatalf("block: ok=%v reason=%q err=%v", ok, reason, err)
 	}
 	var payload struct {
@@ -299,7 +299,7 @@ func TestAutoModeDisabled(t *testing.T) {
 		called = true
 		return ClassifyResult{}, nil
 	})
-	svc.SetAutoSettings(func(context.Context, string, string) AutoSettings {
+	svc.SetAutoSettings(func(context.Context, *session.Session) AutoSettings {
 		return AutoSettings{Disabled: true, Source: "config"}
 	})
 	sess, err := (sqlite.SessionRepo{}).GetTx(ctx, db.SQL(), req.SessionID)

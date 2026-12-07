@@ -21,11 +21,6 @@ type Gate interface {
 	Check(ctx context.Context, req CheckRequest) (bool, string, error)
 }
 
-// AutoDenialPrefix starts the reason of a call the auto mode classifier
-// blocked (permissions.AutoDenialMessage). The executor gives such a
-// reason to the model as it is.
-const AutoDenialPrefix = "Permission for this action was denied by the auto mode classifier."
-
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
 	SessionID   string
@@ -178,6 +173,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
+	autoAllowed := false // the auto mode classifier allowed the call
 	if e.gate != nil {
 		approved, reason, err := e.gate.Check(ctx, CheckRequest{
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
@@ -191,12 +187,17 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 		if !approved {
 			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
-			out := "denied by permission policy: " + reason
+			out, data := "denied by permission policy: "+reason, maps.Clone(preview)
 			if strings.HasPrefix(reason, AutoDenialPrefix) {
 				out = reason // the auto mode classifier's message, as it is
+				if data == nil {
+					data = map[string]any{}
+				}
+				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeBlocked, autoModeReason: AutoDenialReason(reason)}
 			}
-			return Result{Output: out, IsError: true, Data: maps.Clone(preview)}, nil
+			return Result{Output: out, IsError: true, Data: data}, nil
 		}
+		autoAllowed = reason == AutoAllowReason
 	}
 
 	timeout := e.Timeout
@@ -246,6 +247,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	res.Data["tool"] = name
 	res.Data["duration_ms"] = res.Duration.Milliseconds()
+	if autoAllowed {
+		res.Data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeAllowed}
+	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.
 	if res.IsError {

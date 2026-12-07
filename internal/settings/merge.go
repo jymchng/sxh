@@ -240,22 +240,18 @@ func (s *Snapshot) StringsFrom(key string, keep func(Scope) bool) (list []string
 	return list, true
 }
 
-// BoolFrom returns the value of a bool key in the highest scope keep
-// accepts, and whether any such scope sets it.
-func (s *Snapshot) BoolFrom(key string, keep func(Scope) bool) (value, set bool) {
+// AnyBool reports whether any scope sets a bool key to want.
+func (s *Snapshot) AnyBool(key string, want bool) bool {
 	e := s.Entry(key)
 	if e == nil || !e.Set {
-		return false, false
+		return false
 	}
-	for _, sc := range append(append([]Scope(nil), Precedence...), ScopeSystem) {
-		if !keep(sc) {
-			continue
-		}
-		if v, ok := e.ByScope[sc].(bool); ok {
-			return v, true
+	for _, v := range e.ByScope {
+		if b, ok := v.(bool); ok && b == want {
+			return true
 		}
 	}
-	return false, false
+	return false
 }
 
 // Map returns the merged value of a map key.

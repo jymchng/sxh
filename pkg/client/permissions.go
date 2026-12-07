@@ -16,6 +16,9 @@ const (
 	ModePlan              = "plan"
 	ModeDontAsk           = "dontAsk"
 	ModeBypassPermissions = "bypassPermissions"
+	// ModeAuto: a classifier answers in place of the permission prompt
+	// (feature auto_mode).
+	ModeAuto = "auto"
 )
 
 // Grant scopes of permission.approve and permission.rules.add.
@@ -219,7 +222,7 @@ type Blocked struct {
 	Summary    string   `json:"summary"`
 	Title      string   `json:"title"`
 	Reason     string   `json:"reason"`
-	Source     string   `json:"source"` // session|workspace|config|mode|protected|default
+	Source     string   `json:"source"` // session|workspace|config|mode|protected|default|classifier
 	RuleID     string   `json:"rule_id"`
 	Mode       string   `json:"mode"`
 	Risk       string   `json:"risk"`

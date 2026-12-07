@@ -181,6 +181,7 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 		sess.Metadata[k] = v
 	}
 	if opts.Interactive {
+		sess.Metadata[MetaInteractive] = "true"
 		if mode := s.interactiveStartMode(ctx, sess); mode != "" {
 			sess.Config[ConfigPermissionMode] = mode
 		}
