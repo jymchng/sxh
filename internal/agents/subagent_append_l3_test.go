@@ -7,7 +7,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
-// CONF-62: --append-subagent-system-prompt (session config
+// CONF-143: --append-subagent-system-prompt (session config
 // subagent_append_system_prompt) ends the system prompt of the
 // session's subagents, not the session's own.
 func TestSubagentAppendSystemPrompt(t *testing.T) {

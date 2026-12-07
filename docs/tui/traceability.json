@@ -3587,6 +3587,121 @@
     "status": "done",
     "tests": "cmd/sxh: TestBackgroundedText (tmuxArgs), TestLaunchValidationErrors"
   },
+  "CONF-57": {
+    "impl": "cmd/sxh/launchflags.go; internal/application/configure.go; internal/providers/anthropic",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestAddBetas"
+  },
+  "CONF-58": {
+    "impl": "cmd/sxh/launchflags.go; internal/tui/app/app.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestPrefillFlags; internal/tui/app: TestPrefillFillsThePromptBox"
+  },
+  "CONF-59": {
+    "impl": "cmd/sxh/launchflags.go; internal/application/permissions.go",
+    "status": "done",
+    "tests": "internal/server: TestIgnorePersistedTrust"
+  },
+  "CONF-140": {
+    "impl": "internal/application/configure.go, execution.go; internal/runtime/agent/loop.go (withDynamic)",
+    "status": "done",
+    "tests": "internal/server: TestExcludeDynamicSections"
+  },
+  "CONF-141": {
+    "impl": "internal/extensions/module",
+    "status": "done",
+    "tests": "internal/extensions/module: TestDisableSlashCommands"
+  },
+  "CONF-142": {
+    "impl": "internal/permissions/modes.go; internal/application/permissions.go; cmd/sxh/tui.go",
+    "status": "done",
+    "tests": "internal/server: TestPlanModeFlags"
+  },
+  "CONF-143": {
+    "impl": "internal/application/execution.go (subagentAppend), configure.go",
+    "status": "done",
+    "tests": "internal/agents: TestSubagentAppendSystemPrompt"
+  },
+  "CONF-144": {
+    "impl": "cmd/sxh/headless.go (forwardSubagent)",
+    "status": "done",
+    "tests": "cmd/sxh: TestForwardSubagentText"
+  },
+  "CONF-145": {
+    "impl": "internal/application/structured.go; cmd/sxh/headless_output.go",
+    "status": "done",
+    "tests": "internal/server: TestStructuredOutput; cmd/sxh: TestJSONSchemaResult"
+  },
+  "CONF-146": {
+    "impl": "internal/agents/jsonagents.go; internal/application/agents.go",
+    "status": "done",
+    "tests": "internal/agents: TestSessionAgents"
+  },
+  "CONF-147": {
+    "impl": "internal/extensions/module/session_plugins.go; cmd/sxh/plugindirs.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestSessionPluginDirs; cmd/sxh: TestPluginArchives"
+  },
+  "CONF-148": {
+    "impl": "internal/extensions/module/prompt_tool.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestPermissionPromptTool"
+  },
+  "CONF-149": {
+    "impl": "internal/hooks; internal/extensions/module/setup_hooks.go; cmd/sxh/session.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestSetupHooks"
+  },
+  "CONF-150": {
+    "impl": "cmd/sxh/resumeat.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestResumeAtOptions"
+  },
+  "CONF-151": {
+    "impl": "internal/application/prompt_snapshot.go",
+    "status": "done",
+    "tests": "internal/server: TestSystemPromptSnapshot"
+  },
+  "CONF-152": {
+    "impl": "internal/application/config_root.go; internal/instructions",
+    "status": "done",
+    "tests": "internal/server: TestProjectConfigFlags"
+  },
+  "CONF-153": {
+    "impl": "internal/application/brief_advisor.go",
+    "status": "done",
+    "tests": "internal/server: TestBriefAndAdvisor"
+  },
+  "CONF-154": {
+    "impl": "internal/application/pr_link.go; cmd/sxh/frompr.go",
+    "status": "done",
+    "tests": "internal/server: TestSessionPRLink; cmd/sxh: TestFromPR"
+  },
+  "CONF-155": {
+    "impl": "cmd/sxh/ide.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestIDELockFiles"
+  },
+  "CONF-156": {
+    "impl": "internal/extensions/module/session_channels.go, mcp_calls.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestSessionChannels"
+  },
+  "CONF-157": {
+    "impl": "cmd/sxh/launchflags.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestImplementedFlagsConfig"
+  },
+  "CONF-158": {
+    "impl": "internal/cli/updater.go, install.go; cmd/sxh-daemon/updater.go; cmd/sxh/root.go",
+    "status": "done",
+    "tests": "internal/cli: TestUpdaterSettings; cmd/sxh-daemon: TestUpdaterSettingsCommand; cmd/sxh: TestVersionPolicyRefusal"
+  },
+  "CONF-159": {
+    "impl": "cmd/sxh/deeplink.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestDeepLinkOptions"
+  },
   "CONF-100": {
     "impl": "internal/mcp/scopes.go (Store, ProjectKey); internal/extensions/module/mcp_scopes.go (loadServers)",
     "status": "done",

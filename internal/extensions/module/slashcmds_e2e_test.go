@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// CONF-60: --disable-slash-commands (session config slash_commands
+// CONF-141: --disable-slash-commands (session config slash_commands
 // "off") hides every skill and custom command of the session; another
 // session of the workspace still sees them.
 func TestDisableSlashCommands(t *testing.T) {

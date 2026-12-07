@@ -125,7 +125,7 @@ func TestIgnorePersistedTrust(t *testing.T) {
 	}
 }
 
-// CONF-61: --plan-mode-instructions replaces the plan-mode workflow
+// CONF-142: --plan-mode-instructions replaces the plan-mode workflow
 // (the read-only preamble and the exit_plan_mode footer stay);
 // --plan-mode-required keeps the session in plan mode until a plan is
 // approved.

@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 75 | 15 | 0 | 0 | 0 | 90 |
 | P1 | 317 | 32 | 2 | 5 | 1 | 357 |
-| P2 | 107 | 25 | 7 | 9 | 3 | 151 |
+| P2 | 130 | 25 | 7 | 9 | 3 | 174 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 523 | 77 | 26 | 28 | 25 | 679 |
+| all | 546 | 77 | 26 | 28 | 25 | 702 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -749,6 +749,29 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-54 | P1 | both | `--tools` restricts the built-in tools offered (`none`, `default`, names in Claude Code's or sxh's spelling);… | done | internal/application/configure.go, agents.go (tools, disallowed_tools, feature session_tools) | internal/server: TestLaunchFlagSessionConfig |  |
 | CONF-55 | P1 | both | `sxh doctor` reports the installation, the daemon and its settings, providers and Claude Code's "Invalid sett… | done | internal/cli/doctor.go; cmd/sxh-daemon/doctor.go (doctor-settings) | internal/cli: TestDoctorListsInvalidSettings |  |
 | CONF-56 | P2 | client | `--tmux` (and `--tmux=classic`) with `--worktree` opens the session in a tmux session, or a new window inside… | done | cmd/sxh/tmux.go | cmd/sxh: TestBackgroundedText (tmuxArgs), TestLaunchValidationErrors |  |
+| CONF-57 | P2 | client+daemon | `--betas` sends the beta names in the `anthropic-beta` header of the session's Anthropic requests (session co… | done | cmd/sxh/launchflags.go; internal/application/configure.go; internal/providers/anthropic | internal/providers/anthropic: TestAddBetas |  |
+| CONF-58 | P2 | client+daemon | `--prefill` and `--prefill-b64` put text in the prompt box without sending it. | done | cmd/sxh/launchflags.go; internal/tui/app/app.go | cmd/sxh: TestPrefillFlags; internal/tui/app: TestPrefillFillsThePromptBox |  |
+| CONF-59 | P2 | client+daemon | `--ignore-persisted-trust` (session config `ignore_persisted_trust`) ignores remembered permission decisions. | done | cmd/sxh/launchflags.go; internal/application/permissions.go | internal/server: TestIgnorePersistedTrust |  |
+| CONF-140 | P2 | client+daemon | `--exclude-dynamic-system-prompt-sections` moves the workspace-root line from the system prompt to the first … | done | internal/application/configure.go, execution.go; internal/runtime/agent/loop.go (withDynamic) | internal/server: TestExcludeDynamicSections |  |
+| CONF-141 | P2 | client+daemon | `--disable-slash-commands` (session config `slash_commands` = false) turns off skills and custom commands. | done | internal/extensions/module | internal/extensions/module: TestDisableSlashCommands |  |
+| CONF-142 | P2 | client+daemon | `--plan-mode-required` starts in plan mode and refuses leaving it before an approved plan; `--plan-mode-instr… | done | internal/permissions/modes.go; internal/application/permissions.go; cmd/sxh/tui.go | internal/server: TestPlanModeFlags |  |
+| CONF-143 | P2 | client+daemon | `--append-subagent-system-prompt[-file]` appends text to the system prompt of every subagent of the session. | done | internal/application/execution.go (subagentAppend), configure.go | internal/agents: TestSubagentAppendSystemPrompt |  |
+| CONF-144 | P2 | client+daemon | `--forward-subagent-text` prints a subagent's text and thinking as stream-json messages with `parent_tool_use… | done | cmd/sxh/headless.go (forwardSubagent) | cmd/sxh: TestForwardSubagentText |  |
+| CONF-145 | P2 | client+daemon | `--json-schema` offers the `StructuredOutput` tool with Claude Code's reminder and retry limit, and prints `s… | done | internal/application/structured.go; cmd/sxh/headless_output.go | internal/server: TestStructuredOutput; cmd/sxh: TestJSONSchemaResult |  |
+| CONF-146 | P2 | client+daemon | `--agents` defines session agent types over the file agents (session config `agents`). | done | internal/agents/jsonagents.go; internal/application/agents.go | internal/agents: TestSessionAgents |  |
+| CONF-147 | P2 | client+daemon | `--plugin-dir`, `--plugin-dir-no-mcp` and `--plugin-url` load plugins (directories, .zip files and URLs) for … | done | internal/extensions/module/session_plugins.go; cmd/sxh/plugindirs.go | internal/extensions/module: TestSessionPluginDirs; cmd/sxh: TestPluginArchives |  |
+| CONF-148 | P2 | client+daemon | `--permission-prompt-tool` has an MCP tool answer the session's permission requests. | done | internal/extensions/module/prompt_tool.go | internal/extensions/module: TestPermissionPromptTool |  |
+| CONF-149 | P2 | client+daemon | `--init`, `--init-only` and `--maintenance` run the `Setup` hooks (method `hooks.run_setup`). | done | internal/hooks; internal/extensions/module/setup_hooks.go; cmd/sxh/session.go | internal/extensions/module: TestSetupHooks |  |
+| CONF-150 | P2 | client+daemon | `--resume-session-at`, `--resume-drops-turn`, `--reply-on-resume` and `--rewind-files` rewind a resumed sessi… | done | cmd/sxh/resumeat.go | cmd/sxh: TestResumeAtOptions |  |
+| CONF-151 | P2 | client+daemon | `--system-prompt-snapshot on` keeps the first rendered system prompt until the session compacts. | done | internal/application/prompt_snapshot.go | internal/server: TestSystemPromptSnapshot |  |
+| CONF-152 | P2 | client+daemon | `--project-config-root` and `--instruction-dirs` move the project configuration and add instruction folders. | done | internal/application/config_root.go; internal/instructions | internal/server: TestProjectConfigFlags |  |
+| CONF-153 | P2 | client+daemon | `--brief` offers `SendUserMessage` and the brief-mode section; `--advisor` offers the `Advisor` tool backed b… | done | internal/application/brief_advisor.go | internal/server: TestBriefAndAdvisor |  |
+| CONF-154 | P2 | client+daemon | A session that runs `gh pr create` records the pull request in its metadata; `--from-pr` resumes it. | done | internal/application/pr_link.go; cmd/sxh/frompr.go | internal/server: TestSessionPRLink; cmd/sxh: TestFromPR |  |
+| CONF-155 | P2 | client+daemon | `--ide` connects to the one available editor from its lock file as MCP server `ide`. | done | cmd/sxh/ide.go | cmd/sxh: TestIDELockFiles |  |
+| CONF-156 | P2 | client+daemon | `--channels` and `--dangerously-load-development-channels` deliver the named MCP servers' channel messages to… | done | internal/extensions/module/session_channels.go, mcp_calls.go | internal/extensions/module: TestSessionChannels |  |
+| CONF-157 | P2 | client+daemon | Each implemented Claude Code launch option sends its session configuration key, and the client checks the dae… | done | cmd/sxh/launchflags.go | cmd/sxh: TestImplementedFlagsConfig |  |
+| CONF-158 | P2 | client+daemon | Claude Code's updater settings are applied: autoUpdatesChannel, minimumVersion, requiredMinimumVersion, requi… | done | internal/cli/updater.go, install.go; cmd/sxh-daemon/updater.go; cmd/sxh/root.go | internal/cli: TestUpdaterSettings; cmd/sxh-daemon: TestUpdaterSettingsCommand; cmd/sxh: TestVersionPolicyRefusal |  |
+| CONF-159 | P2 | client+daemon | The deep-link launch options set the workspace and show Claude Code's deep-link notice. | done | cmd/sxh/deeplink.go | cmd/sxh: TestDeepLinkOptions |  |
 | CONF-100 | P1 | both | MCP servers come from Claude Code's scopes: local (`~/.sxh.json` `projects["<project>"].mcpServers`, the defa… | done | internal/mcp/scopes.go (Store, ProjectKey); internal/extensions/module/mcp_scopes.go (loadServers) | internal/mcp: TestStoreScopes, TestProjectKeyGitRoot; internal/extensions/module: TestMCPScopesFromGlobalFile, TestMCPOAuthSignInAndLocalScope |  |
 | CONF-101 | P1 | both | A server entry follows Claude Code's schema for stdio, sse, http (`streamable-http`) and ws, with its validat… | done | internal/mcp/entry.go (ParseEntry), config.go | internal/mcp: TestEntrySchemaAsClaudeCode, TestParseServersAndFingerprint |  |
 | CONF-102 | P1 | daemon | Scopes merge in Claude Code's order (plugin < user < approved project < local < managed < dynamic); a name ke… | done | internal/mcp/resolve.go (Resolve, CheckDynamic) | internal/mcp: TestResolvePrecedence; internal/extensions/module: TestMCPScopesFromGlobalFile |  |

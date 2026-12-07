@@ -15,7 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// CONF-63: --forward-subagent-text writes the subagent's messages to
+// CONF-144: --forward-subagent-text writes the subagent's messages to
 // stream-json with the parent_tool_use_id of the task call.
 func TestForwardSubagentText(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
