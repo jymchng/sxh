@@ -20,7 +20,6 @@ func stored(note string) keyStatus  { return keyStatus{StatusStored, note} }
 const (
 	whyAccount   = "Needs an Anthropic account, organization or claude.ai service; sxh signs in to none."
 	whyRemote    = "Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have."
-	whyUpdater   = "sxh has no self-updater and no version policy."
 	whyPlugins   = "sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md)."
 	whyCloudAuth = "sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper."
 	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
@@ -260,11 +259,11 @@ var statusTable = map[string]keyStatus{
 
 	// Remote, updates, voice, auto mode.
 	"remote":                            stored(whyRemote),
-	"autoUpdatesChannel":                stored(whyUpdater),
-	"minimumVersion":                    stored(whyUpdater),
-	"requiredMinimumVersion":            stored(whyUpdater),
-	"requiredMaximumVersion":            stored(whyUpdater),
-	"downloadsMirrorUrl":                stored(whyUpdater),
+	"autoUpdatesChannel":                applied("sxh update and sxh install follow the channel (latest or stable); sxh publishes one release line, so both name the latest release."),
+	"minimumVersion":                    applied("sxh update skips a release below it."),
+	"requiredMinimumVersion":            applied("Managed: sxh refuses to start below it, except update, install and doctor."),
+	"requiredMaximumVersion":            applied("Managed: sxh update skips a release above it and sxh refuses to start above it."),
+	"downloadsMirrorUrl":                applied("Managed: an https URL that replaces the release site of sxh install and sxh update."),
 	"voice":                             stored(whyVoice),
 	"voiceEnabled":                      stored(whyVoice),
 	"skipDangerousModePermissionPrompt": applied("The TUI skips the bypassPermissions warning; in bypassPermissions mode the daemon approves the pending .mcp.json servers without asking (user and managed settings)."),
