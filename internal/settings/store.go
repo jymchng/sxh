@@ -21,6 +21,10 @@ const workspaceIdle = 30 * time.Minute
 // Store caches the scope files, detects their changes and writes them.
 // It is safe for concurrent use.
 type Store struct {
+	// GlobalFile is the path of sxh's global state file (~/.sxh.json),
+	// named by the message about a workspace nobody has trusted.
+	GlobalFile string
+
 	paths  Paths
 	home   string
 	system []SystemValue
@@ -38,6 +42,7 @@ type Store struct {
 type snapKey struct {
 	workspace string
 	trusted   bool
+	untrusted bool
 	profile   string
 	inline    string
 	sources   string
@@ -56,6 +61,12 @@ type Request struct {
 	// all three. The managed policy, the flag scope and the system layer
 	// always load.
 	Sources string
+	// AllowUntrusted: the session was created by a client that could not
+	// ask whether the folder is trusted (a non-interactive run) and
+	// nobody has decided since. Its project and local files then load
+	// without their permissions.allow entries, as in Claude Code's print
+	// mode. Ignored when Trusted.
+	AllowUntrusted bool
 }
 
 // SourcesNone is the Sources value that loads none of the user, project
@@ -175,9 +186,10 @@ func probe(path string) (exists bool, data []byte, problem error) {
 	return true, data, nil
 }
 
-// build turns a probed state into a File, carrying over the last valid
-// values of prev (the previous load of the same path) where the new
-// content is invalid.
+// build turns a probed state into a File. A file with errors is rejected
+// as a whole; when prev (the previous load of the same path) was valid,
+// its content stays in effect until the file is fixed, so that a typo
+// made while the daemon runs does not drop the file's deny rules.
 func build(scope Scope, path string, exists bool, data []byte, problem error, prev *File) *File {
 	var f *File
 	switch {
@@ -188,33 +200,26 @@ func build(scope Scope, path string, exists bool, data []byte, problem error, pr
 	default:
 		f = Parse(scope, path, data)
 	}
-	if prev == nil {
-		return f
-	}
-	if f.SyntaxError {
-		for k, v := range prev.Values {
-			f.Values[k] = v
-			f.Stale[k] = true
-		}
-		if len(prev.Values) > 0 {
-			for i := range f.Diagnostics {
-				f.Diagnostics[i].Message += "; the last valid version of the file stays in effect"
-			}
-		}
-		return f
-	}
-	for k := range f.Invalid {
-		if v, ok := prev.Values[k]; ok {
-			f.Values[k] = v
-			f.Stale[k] = true
-			for i := range f.Diagnostics {
-				if f.Diagnostics[i].Key == k && f.Diagnostics[i].Severity == SeverityError {
-					f.Diagnostics[i].Message += "; the last valid value stays in effect"
-				}
-			}
-		}
-	}
+	keepLastValid(f, prev)
 	return f
+}
+
+// keepLastValid carries the content of the last valid version of a file
+// over to its rejected new version.
+func keepLastValid(f, prev *File) {
+	if prev == nil || !f.Rejected || prev.Tree == nil || len(prev.Tree) == 0 {
+		return
+	}
+	f.Tree = prev.Tree
+	for k, v := range prev.Values {
+		f.Values[k] = v
+		f.Stale[k] = true
+	}
+	for i := range f.Diagnostics {
+		if f.Diagnostics[i].Severity == SeverityError {
+			f.Diagnostics[i].Message += "; the last valid version of the file stays in effect"
+		}
+	}
 }
 
 func read(scope Scope, path string, prev *File) *File {
@@ -261,7 +266,8 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 	if workspace != "" {
 		st.used[workspace] = time.Now()
 	}
-	key := snapKey{workspace, trusted, req.Profile, req.Inline, req.Sources}
+	untrusted := req.AllowUntrusted && !trusted
+	key := snapKey{workspace, trusted, untrusted, req.Profile, req.Inline, req.Sources}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
@@ -299,9 +305,13 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		}
 		fi := FileInfo{File: st.fileLocked(scope, path, ws), Loaded: true}
 		if ws != "" && !trusted {
-			fi.Loaded = false
-			if fi.Exists {
-				fi.Skipped = "untrusted workspace"
+			if untrusted {
+				fi.Untrusted = true
+			} else {
+				fi.Loaded = false
+				if fi.Exists {
+					fi.Skipped = "untrusted workspace"
+				}
 			}
 		}
 		if !sourceLoads(req.Sources, scope) {
@@ -310,9 +320,18 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 				fi.Skipped = SkippedBySources
 			}
 		}
+		if fi.Loaded && fi.Rejected && len(fi.Stale) == 0 {
+			// Skipped entirely; its problems are still reported.
+			fi.Loaded, fi.Skipped = false, SkippedInvalid
+		}
 		files = append(files, fi)
 	}
-	s := Merge(workspace, trusted, files, st.system, st.home)
+	for i := range files {
+		if fi := &files[i]; fi.Loaded && fi.Rejected && len(fi.Stale) == 0 {
+			fi.Loaded, fi.Skipped = false, SkippedInvalid
+		}
+	}
+	s := mergeWith(workspace, trusted, files, st.system, st.home, st.GlobalFile)
 	s.Profile = req.Profile
 	s.Sources = req.Sources
 	s.Diagnostics = append(s.Diagnostics, extra...)

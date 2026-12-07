@@ -1,0 +1,320 @@
+package settings
+
+import "strings"
+
+// What sxh does with each key of Claude Code's schema: applied (the
+// daemon acts on the value; the note says how or where) or stored (the
+// value is validated, merged, served by settings.get and written by
+// settings.update; the note says why sxh does not act on it). A nested
+// key takes the entry of its nearest listed ancestor.
+
+type keyStatus struct {
+	status string
+	note   string
+}
+
+func applied(note string) keyStatus { return keyStatus{StatusApplied, note} }
+func stored(note string) keyStatus  { return keyStatus{StatusStored, note} }
+
+// Reasons shared by several stored keys.
+const (
+	whyAccount   = "Needs an Anthropic account, organization or claude.ai service; sxh signs in to none."
+	whyRemote    = "Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have."
+	whyUpdater   = "sxh has no self-updater and no version policy."
+	whyPlugins   = "sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md)."
+	whyMCPPolicy = "sxh has no managed list of MCP servers: servers come from the MCP files and project servers are approved with mcp.approve."
+	whyCloudAuth = "sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper."
+	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
+	whyAutoMode  = "sxh has no auto permission mode (it has no classifier)."
+	whyWorkflows = "sxh has no dynamic workflows."
+	whyVoice     = "sxh has no voice input."
+	whyPolicy    = "sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry."
+	whyHostOnly  = "Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host."
+	whyNotRead   = "Not acted on: sxh's own implementation of this area does not read the key."
+	whyDaemon    = "Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file."
+)
+
+var statusTable = map[string]keyStatus{
+	"$schema": stored("Editor support only; no program reads it."),
+
+	// Credentials and providers.
+	"apiKeyHelper":               applied("Daemon-level: the key helper of the default provider when that provider names none (user, flag and managed settings; docs/daemon-settings.md)."),
+	"proxyAuthHelper":            stored(whyCloudAuth),
+	"awsCredentialExport":        stored(whyCloudAuth),
+	"awsAuthRefresh":             stored(whyCloudAuth),
+	"gcpAuthRefresh":             stored(whyCloudAuth),
+	"otelHeadersHelper":          stored("sxh exports no OpenTelemetry data."),
+	"allowedProviders":           stored("Names Anthropic's provider kinds; sxh's providers are the entries of the daemon's `providers` key."),
+	"processWrapper":             stored("sxh starts no background supervisor through a corporate launcher."),
+	"policyHelper":               stored(whyPolicy),
+	"policyHelpers":              stored(whyPolicy),
+	"xaaIdp":                     stored("sxh's MCP client has no cross-app access (XAA) sign-in."),
+	"wslInheritsWindowsSettings": stored(whyPolicy),
+	"parentSettingsBehavior":     stored(whyPolicy),
+	"managedSourcesBehavior":     stored(whyPolicy),
+
+	// Sessions, transcripts, attribution.
+	"cleanupPeriodDays":               applied("Sessions without activity for that many days are deleted with their files (default 30). The sweep is daemon-wide: the user and managed settings count."),
+	"desktopSessionCleanupPeriodDays": stored(whyRemote),
+	"syncClaudeAiSkills":              stored(whyAccount),
+	"syncClaudeAiPlugins":             stored(whyAccount),
+	"skillListingMaxDescChars":        stored(whyNotRead),
+	"skillListingBudgetFraction":      stored(whyNotRead),
+	"env":                             applied("Variables of the commands the session runs; they replace inherited values of the same name. Network and provider variables also govern the daemon's requests for the session."),
+	"attribution":                     stored("sxh adds no attribution text to commits or pull requests, so there is nothing to change."),
+	"attributionProject":              stored(whyAccount),
+	"attributionProjectPolicy":        stored(whyAccount),
+	"includeCoAuthoredBy":             stored("sxh adds no co-author trailer to commits, so there is nothing to switch off."),
+	"includeGitInstructions":          stored("sxh's system prompt has no separate commit and pull request section."),
+	"fileSuggestion":                  stored(whyClient),
+	"respectGitignore":                stored(whyClient),
+	"breakReminder":                   stored(whyClient),
+	"quietHours":                      stored(whyClient),
+
+	// Permissions.
+	"permissions":                                             applied("See the permissions.* keys."),
+	"permissions.allow":                                       applied("Matching tool calls run without asking."),
+	"permissions.deny":                                        applied("Matching tool calls are refused. A deny rule of any source beats every allow rule."),
+	"permissions.ask":                                         applied("Matching tool calls always ask."),
+	"permissions.defaultMode":                                 applied("Permission mode of sessions that have none set. sxh has no auto mode: \"auto\" is accepted and a session then starts in \"default\"."),
+	"permissions.disableBypassPermissionsMode":                applied("\"disable\" forbids the bypassPermissions mode."),
+	"permissions.additionalDirectories":                       applied("Directories the file tools may use besides the workspace root."),
+	"permissions.blockReadsOutsideWorkingDirectories":         stored(whyNotRead),
+	"permissions.blockFileToolReadsOutsideWorkingDirectories": stored(whyHostOnly),
+	"permissions.blockWritesOutsideWorkingDirectories":        stored(whyNotRead),
+	"permissions.blockReadsExemptPaths":                       stored(whyHostOnly),
+	"permissions.workingDirectoriesAsGiven":                   stored(whyHostOnly),
+	"permissions.workingDirectoriesExclude":                   stored(whyHostOnly),
+	"permissions.disableAutoMode":                             stored(whyAutoMode),
+	"permissions.denyInsteadOfPrompting":                      stored(whyNotRead),
+	"additionalDirectoryConfigRoots":                          stored(whyHostOnly),
+
+	// Models.
+	"model":                  applied("Model of sessions that have none set: an alias, a model id or provider/model. Below --model and the ANTHROPIC_MODEL (SXH_MODEL) environment variable."),
+	"fallbackModel":          applied("Models tried in order when the session's model is overloaded or unavailable; \"default\" is the default model. The first entry the providers offer is used."),
+	"availableModels":        applied("The models a session may select: session.configure refuses the others and model.list hides them. The default model stays available unless enforceAvailableModels is true."),
+	"enforceAvailableModels": applied("With true the default model must be in availableModels too."),
+	"availableModelsMatch":   applied("\"exact\" makes availableModels entries match one model id instead of a family or a prefix (managed settings)."),
+	"deniedModels":           applied("Models no session may select, whatever availableModels says (managed settings)."),
+	"modelOverrides":         stored("sxh maps model names per provider in the daemon's `providers` key (aliases, allowedModels)."),
+	"modelPicker":            stored("sxh's model picker lists the models of the configured providers (model.list)."),
+	"modelPricing":           stored("sxh takes prices from the daemon's `providers` key."),
+	"modelCatalogUrl":        stored(whyAccount),
+	"modelCatalogPublicKey":  stored(whyAccount),
+	"effortLevel":            applied("Reasoning effort of sessions that have none set."),
+	"maxEffortLevel":         applied("Ceiling of the reasoning effort of every model call; the lowest value of any source wins."),
+	"modelSettings":          applied("Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored."),
+	"modelSettings.<model>.autoCompactWindow": stored(whyNotRead),
+	"ultracode":               stored(whyWorkflows),
+	"autoCompactWindow":       stored(whyNotRead),
+	"advisorModel":            stored("sxh has no advisor tool."),
+	"fastMode":                stored(whyAccount),
+	"fastModePerSessionOptIn": stored(whyAccount),
+	"alwaysThinkingEnabled":   applied("false turns extended thinking off for the session's model calls."),
+	"promptCacheTtl":          stored(whyNotRead),
+	"subagentPromptCacheTtl":  stored(whyNotRead),
+
+	// MCP.
+	"enableAllProjectMcpServers":        stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
+	"enabledMcpjsonServers":             stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
+	"disabledMcpjsonServers":            stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
+	"disableClaudeAiConnectors":         stored(whyAccount),
+	"managedMcpServers":                 stored(whyMCPPolicy),
+	"allowedMcpServers":                 stored(whyMCPPolicy),
+	"deniedMcpServers":                  stored(whyMCPPolicy),
+	"allowManagedMcpServersOnly":        stored(whyMCPPolicy),
+	"disableLocalMcpServers":            stored(whyMCPPolicy),
+	"desktopMcpServersListScope":        stored(whyRemote),
+	"allowAllClaudeAiMcps":              stored(whyAccount),
+	"allowClaudeInChromeWithManagedMcp": stored(whyAccount),
+
+	// Skills, hooks, tools.
+	"skillOverrides":                  stored(whyNotRead),
+	"disableBundledSkills":            stored(whyNotRead),
+	"disableDirectMcpSkills":          stored(whyNotRead),
+	"hooks":                           applied("Hook commands by event; the hooks of every source run."),
+	"disableAllHooks":                 stored(whyNotRead),
+	"allowManagedHooksOnly":           stored(whyNotRead),
+	"allowedHttpHookUrls":             stored("sxh runs command hooks only."),
+	"httpHookAllowedEnvVars":          stored("sxh runs command hooks only."),
+	"allowManagedPermissionRulesOnly": stored(whyNotRead),
+	"worktree":                        stored(whyNotRead),
+	"disableReplyCheck":               stored("sxh has no reply check."),
+	"disableAgentView":                stored(whyClient),
+	"disableRemoteControl":            stored(whyRemote),
+	"disableWorkflows":                stored(whyWorkflows),
+	"enableWorkflows":                 stored(whyWorkflows),
+	"workflowSizeGuideline":           stored(whyWorkflows),
+	"workflowKeywordTriggerEnabled":   stored(whyWorkflows),
+	"skipWorkflowUsageWarning":        stored(whyWorkflows),
+	"disableArtifact":                 stored(whyAccount),
+	"enableArtifact":                  stored(whyAccount),
+	"disableSkillShellExecution":      stored(whyNotRead),
+	"disableWindowsBashCommandSplit":  stored("sxh does not run on Windows."),
+	"defaultShell":                    stored("sxh's shell tool runs bash; it has no PowerShell tool."),
+	"bashEditDiffEnabled":             stored(whyNotRead),
+	"bashOutputMaxChars":              stored("sxh limits command output in the daemon settings (docs/daemon-settings.md)."),
+	"taskOutputMaxChars":              stored("sxh limits command output in the daemon settings (docs/daemon-settings.md)."),
+	"respondToBashCommands":           stored(whyClient),
+	"skipWebFetchPreflight":           stored("sxh's web_fetch makes no preflight request to Anthropic."),
+	"strictPluginOnlyCustomization":   stored(whyPlugins),
+
+	// Status line and display.
+	"statusLine":                       stored("For clients: the TUI runs the command and shows its output."),
+	"subagentStatusLine":               stored(whyClient),
+	"prUrlTemplate":                    stored(whyClient),
+	"footerLinksRegexes":               stored(whyClient),
+	"outputStyle":                      applied("Output style of sessions that have none set."),
+	"viewMode":                         stored(whyClient),
+	"language":                         applied("The language of the replies: a section of the system prompt asks for it."),
+	"feedbackSurveyRate":               stored(whyAccount),
+	"feedbackDrafts":                   stored(whyAccount),
+	"spinnerTipsEnabled":               stored(whyClient),
+	"clawdFileProgressEnabled":         stored(whyClient),
+	"spinnerVerbs":                     stored(whyClient),
+	"spinnerTipsOverride":              stored(whyClient),
+	"syntaxHighlightingDisabled":       stored(whyClient),
+	"maxProseWidth":                    stored(whyClient),
+	"spellcheck":                       stored(whyClient),
+	"terminalTitleFromRename":          stored(whyClient),
+	"promptSuggestionEnabled":          stored(whyClient),
+	"emojiCompletionEnabled":           stored(whyClient),
+	"awaySummaryEnabled":               stored(whyClient),
+	"responseComparisonEnabled":        stored(whyAccount),
+	"showClearContextOnPlanAccept":     stored(whyClient),
+	"askUserQuestionTimeout":           stored(whyClient),
+	"dialogExpiry":                     stored(whyRemote),
+	"agent":                            stored(whyNotRead),
+	"modelProposedGoals":               stored(whyNotRead),
+	"companyAnnouncements":             stored(whyClient),
+	"tui":                              stored(whyClient),
+	"prefersReducedMotion":             stored(whyClient),
+	"timeFormat":                       stored(whyClient),
+	"timeZone":                         stored(whyClient),
+	"doneMeansMerged":                  stored(whyNotRead),
+	"totalTokensReminder":              stored(whyNotRead),
+	"totalTokensReminderBudget":        stored(whyNotRead),
+	"totalTokensReminderAfterUserTurn": stored(whyNotRead),
+	"showThinkingSummaries":            stored(whyClient),
+	"theme":                            stored(whyClient),
+	"editorMode":                       stored(whyClient),
+	"keybindingFlavor":                 stored(whyClient),
+	"vimInsertModeRemaps":              stored(whyClient),
+	"verbose":                          stored(whyClient),
+	"preferredNotifChannel":            stored(whyClient),
+	"autoScrollEnabled":                stored(whyClient),
+	"wheelScrollAccelerationEnabled":   stored(whyClient),
+	"showTurnDuration":                 stored(whyClient),
+	"showMessageTimestamps":            stored(whyClient),
+	"terminalProgressBarEnabled":       stored(whyClient),
+	"teammateMode":                     stored(whyClient),
+	"defaultView":                      stored(whyClient),
+	"axScreenReader":                   stored(whyClient),
+
+	// Plugins and marketplaces.
+	"enabledPlugins":               stored(whyPlugins),
+	"prependPlugins":               stored(whyPlugins),
+	"appendPlugins":                stored(whyPlugins),
+	"extraKnownMarketplaces":       stored(whyPlugins),
+	"additionalMarketplaces":       stored(whyPlugins),
+	"strictKnownMarketplaces":      stored(whyPlugins),
+	"allowedMarketplaces":          stored(whyPlugins),
+	"blockedMarketplaces":          stored(whyPlugins),
+	"disableCommandPluginSources":  stored(whyPlugins),
+	"disableSideloadFlags":         stored(whyPlugins),
+	"pluginSuggestionMarketplaces": stored(whyPlugins),
+	"pluginConfigs":                stored(whyPlugins),
+	"pluginTrustMessage":           stored(whyPlugins),
+	"channelsEnabled":              stored(whyAccount),
+	"allowedChannelPlugins":        stored(whyAccount),
+
+	// Sign-in and organization.
+	"forceLoginMethod":                      stored(whyAccount),
+	"forceLoginGatewayUrl":                  stored(whyAccount),
+	"gatewayInternalNetworks":               stored(whyAccount),
+	"forceLoginOrgUUID":                     stored(whyAccount),
+	"allowNestedModelAccessUnderForceLogin": stored(whyAccount),
+	"allowedAdminConsoleOrgUUIDs":           stored(whyAccount),
+	"forceRemoteSettingsRefresh":            stored(whyAccount),
+
+	// Sandbox.
+	"sandbox": applied(whyDaemon + " The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored."),
+
+	// Compaction, memory, checkpoints.
+	"autoCompactEnabled":          stored(whyNotRead),
+	"precomputeCompactionEnabled": stored(whyNotRead),
+	"precomputeArmTokens":         stored(whyHostOnly),
+	"autoCompactRaisedForLoad":    stored(whyHostOnly),
+	"autoCompactOfferAnswer":      stored(whyHostOnly),
+	"idleCompaction":              stored(whyNotRead),
+	"switchModelsOnFlag":          stored(whyAccount),
+	"autoContinueAtUsageLimit":    stored(whyAccount),
+	"fileCheckpointingEnabled":    stored(whyNotRead),
+	"todoFeatureEnabled":          stored(whyNotRead),
+	"autoMemoryEnabled":           stored(whyNotRead),
+	"autoMemoryDirectory":         stored(whyNotRead),
+	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),
+	"plansDirectory":              stored(whyNotRead),
+	"claudeMd":                    stored(whyNotRead),
+	"claudeMdExcludes":            stored(whyNotRead),
+
+	// Remote, updates, voice, auto mode.
+	"remote":                            stored(whyRemote),
+	"autoUpdatesChannel":                stored(whyUpdater),
+	"minimumVersion":                    stored(whyUpdater),
+	"requiredMinimumVersion":            stored(whyUpdater),
+	"requiredMaximumVersion":            stored(whyUpdater),
+	"downloadsMirrorUrl":                stored(whyUpdater),
+	"voice":                             stored(whyVoice),
+	"voiceEnabled":                      stored(whyVoice),
+	"skipDangerousModePermissionPrompt": stored(whyClient),
+	"disableAutoMode":                   stored(whyAutoMode),
+	"skipAutoPermissionPrompt":          stored(whyAutoMode),
+	"useAutoModeDuringPlan":             stored(whyAutoMode),
+	"autoMode":                          stored(whyAutoMode),
+	"remoteTools":                       stored(whyRemote),
+	"sshConfigs":                        stored(whyRemote),
+	"sshHostCommands":                   stored(whyRemote),
+	"remoteControlAtStartup":            stored(whyRemote),
+	"remoteControl":                     stored(whyRemote),
+	"isolatePeerMachines":               stored(whyRemote),
+	"daemonColdStart":                   stored("Names Claude Code's own background daemon; sxh-daemon is started by its service or by the client."),
+	"crossSessionInbound":               stored(whyRemote),
+	"remoteMessageReceipts":             stored(whyRemote),
+	"autoUploadSessions":                stored(whyAccount),
+	"inputNeededNotifEnabled":           stored(whyAccount),
+	"agentPushNotifEnabled":             stored(whyAccount),
+	"disableDeepLinkRegistration":       stored("sxh registers no URL protocol handler."),
+
+	// sxh's own keys.
+	KeyDefaultProf: applied("Profile of new sessions whose client names none (user and managed settings)."),
+	KeyProviders:   applied(whyDaemon),
+	KeyDaemon:      applied(whyDaemon),
+}
+
+// applyStatus fills Status and Note of a key that was registered without
+// them, from the table: the key's own entry, else its nearest ancestor's.
+func applyStatus(k *Key) {
+	if k.Status != "" {
+		return
+	}
+	name := k.Name
+	for {
+		if st, ok := statusTable[name]; ok {
+			k.Status = st.status
+			if k.Note == "" {
+				k.Note = st.note
+			}
+			return
+		}
+		i := strings.LastIndexByte(name, '.')
+		if i < 0 {
+			break
+		}
+		name = name[:i]
+	}
+	k.Status = StatusStored
+	if k.Note == "" {
+		k.Note = whyNotRead
+	}
+}

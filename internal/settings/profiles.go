@@ -142,26 +142,12 @@ func buildProfile(name string, where Scope, path string, exists bool, data []byt
 	if prev == nil || !exists {
 		return f
 	}
-	// Same last-valid-value rules as the other files (store.go, build).
-	if f.SyntaxError {
-		for k, v := range prev.Values {
-			f.Values[k] = v
-			f.Stale[k] = true
-		}
+	// The last valid version stays in effect, as for the other files
+	// (store.go, build).
+	if f.Rejected && len(prev.Tree) > 0 {
 		f.Description = prev.Description
-		if len(prev.Values) > 0 {
-			for i := range f.Diagnostics {
-				f.Diagnostics[i].Message += "; the last valid version of the file stays in effect"
-			}
-		}
-		return f
 	}
-	for k := range f.Invalid {
-		if v, ok := prev.Values[k]; ok {
-			f.Values[k] = v
-			f.Stale[k] = true
-		}
-	}
+	keepLastValid(f, prev)
 	return f
 }
 
