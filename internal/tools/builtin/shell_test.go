@@ -59,7 +59,7 @@ func TestShellTimeoutPerCall(t *testing.T) {
 	// The call's own timeout applies instead of the default.
 	start := time.Now()
 	res := run(t, reg, "execute_shell", `{"command":"sleep 15","timeout":300}`)
-	if !res.IsError || res.Data["timed_out"] != true || res.Data["timeout_ms"] != int64(300) || !strings.Contains(res.Output, "[command timed out]") {
+	if !res.IsError || res.Data["timed_out"] != true || res.Data["timeout_ms"] != int64(300) || res.Output != "Exit code 137\nCommand timed out after 300ms" {
 		t.Fatalf("per-call timeout: %+v", res)
 	}
 	if d := time.Since(start); d > 10*time.Second {
@@ -297,10 +297,17 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 	if !res.IsError || res.Output != "Exit code 4\nout-text\n--- stderr ---\nerr-text" {
 		t.Errorf("both streams: %+v", res)
 	}
-	// A timeout fails with the code of the kill.
+	// A command stopped at its timeout, without and with output:
+	// Claude Code's "Exit code 143\nCommand timed out after 700ms" and
+	// "Exit code 143\nCommand timed out after 1s\nbegun\nerr-begun" (it
+	// stops the command with SIGTERM, sxh with SIGKILL: 137).
 	res = run(t, reg, "execute_shell", `{"command":"sleep 15","timeout":300}`)
-	if !res.IsError || res.Output != "Exit code 137\n[command timed out]" || res.Data["exit_code"] != 137 {
+	if !res.IsError || res.Output != "Exit code 137\nCommand timed out after 300ms" || res.Data["exit_code"] != 137 || res.Data["timed_out"] != true {
 		t.Errorf("timeout: %q %v", res.Output, res.Data)
+	}
+	res = run(t, reg, "execute_shell", `{"command":"echo begun; sleep 15","timeout":1500}`)
+	if !res.IsError || res.Output != "Exit code 137\nCommand timed out after 1s\nbegun" || res.Data["timed_out"] != true {
+		t.Errorf("timeout with output: %q %v", res.Output, res.Data)
 	}
 	// Success is unchanged.
 	if res = run(t, reg, "execute_shell", `{"command":"true"}`); res.IsError || res.Output != "" || res.Data["exit_code"] != 0 {

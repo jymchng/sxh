@@ -466,12 +466,13 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			}
 		}
 	}
-	// A failed command starts with its exit code, as Claude Code's Bash
-	// result does ("Exit code 143", then the output): the model reads the
-	// code, and a command that failed without output has a text. An
-	// empty error result is rejected by the Anthropic API.
-	if failed && code != 0 {
-		out = strings.TrimRight(tools.ExitCodeText(code)+"\n"+out, "\n")
+	// A failed command reads as Claude Code's Bash result does: "Exit
+	// code 143", "Command timed out after 1m 30s" when it was stopped at
+	// its timeout, then the output. The model reads the code, and a
+	// command that failed without output has a text: an empty error
+	// result is rejected by the Anthropic API.
+	if failed {
+		out = tools.FailedCommandText(code, res.TimedOut, timeout.Milliseconds(), out)
 	}
 	var notes []string
 	if run.Sandboxed {
@@ -486,9 +487,6 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		data["sandbox_note"] = run.SandboxNote
 		notes = append(notes, "[not sandboxed: "+run.SandboxNote+"]")
 	}
-	if res.TimedOut {
-		notes = append(notes, "[command timed out]")
-	}
 	if clamped {
 		data["timeout_clamped"] = true
 		notes = append(notes, fmt.Sprintf("[the requested timeout was reduced to the maximum of %s]", timeout))
@@ -502,10 +500,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		notes = append(notes, fmt.Sprintf("[cwd reset to %s: the previous working directory is gone or outside the session's workspace roots]", run.Root))
 	}
 	if len(notes) > 0 {
-		out += "\n" + strings.Join(notes, "\n")
-		if !res.TimedOut {
-			out = strings.TrimLeft(out, "\n")
-		}
+		out = strings.TrimLeft(out+"\n"+strings.Join(notes, "\n"), "\n")
 	}
 	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": code})
 	return tools.Result{Output: out, Data: data, IsError: failed}, nil

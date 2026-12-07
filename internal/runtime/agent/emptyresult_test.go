@@ -202,9 +202,11 @@ func TestShellKilledWithoutOutputKeepsTheSessionWorking(t *testing.T) {
 }
 
 // brokenHistory is a history stored by a daemon that still recorded
-// empty error results: a command that failed without output (with its
-// exit code), another tool's empty error (current and older item
-// shape), and a quiet success.
+// empty error results: a command that failed without output, in the
+// exact shape of the item in the owner's stuck session (c1: exit code
+// 143, not timed out, a 90 s timeout); a command stopped at its timeout
+// whose text is gone (c5); another tool's empty error, in the current
+// and the older item shape (c2, c3); and a quiet success (c4).
 func brokenHistory(t *testing.T, s *richStore) {
 	t.Helper()
 	add := func(turn string, typ conversation.ItemType, content string) {
@@ -221,10 +223,12 @@ func brokenHistory(t *testing.T, s *richStore) {
 	add("trn_old", conversation.ToolCall, `{"call_id":"c2","name":"mcp__srv__do","arguments":{},"response_id":"r1"}`)
 	add("trn_old", conversation.ToolCall, `{"call_id":"c3","name":"mcp__srv__do","arguments":{},"response_id":"r1"}`)
 	add("trn_old", conversation.ToolCall, `{"call_id":"c4","name":"execute_shell","arguments":{"command":"true"},"response_id":"r1"}`)
-	add("trn_old", conversation.ToolResult, `{"call_id":"c1","output":"","is_error":true,"exit_code":143,"cwd":"/w","timeout_ms":120000}`)
+	add("trn_old", conversation.ToolCall, `{"call_id":"c5","name":"execute_shell","arguments":{"command":"sleep 100","timeout":90000},"response_id":"r1"}`)
+	add("trn_old", conversation.ToolResult, `{"call_id":"c1","cwd":"/root/python_projects/agt","exit_code":143,"is_error":true,"output":"","timed_out":false,"timeout_ms":90000}`)
 	add("trn_old", conversation.ToolResult, `{"call_id":"c2","output":"","is_error":true}`)
 	add("trn_old", conversation.ToolResult, `{"call_id":"c3","output":{"output":" \n","is_error":true},"is_error":true}`)
 	add("trn_old", conversation.ToolResult, `{"call_id":"c4","output":"","is_error":false,"exit_code":0}`)
+	add("trn_old", conversation.ToolResult, `{"call_id":"c5","cwd":"/w","exit_code":137,"is_error":true,"output":"","timed_out":true,"timeout_ms":90000}`)
 }
 
 // TOOL-85: a session whose stored history holds empty error results
@@ -244,7 +248,8 @@ func TestStoredEmptyErrorResultsReplayAnthropic(t *testing.T) {
 	want := `[{"content":"Exit code 143","is_error":true,"tool_use_id":"c1","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c3","type":"tool_result"},` +
-		`{"content":"(execute_shell completed with no output)","tool_use_id":"c4","type":"tool_result"}]`
+		`{"content":"(execute_shell completed with no output)","tool_use_id":"c4","type":"tool_result"},` +
+		`{"content":"Exit code 137\nCommand timed out after 1m 30s","is_error":true,"tool_use_id":"c5","type":"tool_result"}]`
 	if string(raw) != want {
 		t.Fatalf("replayed results:\n%s\nwant\n%s", raw, want)
 	}
@@ -274,7 +279,7 @@ func TestStoredEmptyErrorResultsReplayOpenAI(t *testing.T) {
 			texts = append(texts, fmt.Sprint(mm["tool_call_id"], "=", mm["content"]))
 		}
 	}
-	want := "c1=Exit code 143|c2=Command failed with no output|c3=Command failed with no output|c4=(execute_shell completed with no output)"
+	want := "c1=Exit code 143|c2=Command failed with no output|c3=Command failed with no output|c4=(execute_shell completed with no output)|c5=Exit code 137\nCommand timed out after 1m 30s"
 	if strings.Join(texts, "|") != want {
 		t.Fatalf("replayed tool messages:\n%s\nwant\n%s", strings.Join(texts, "|"), want)
 	}
@@ -295,7 +300,7 @@ func TestHistoryEmptyErrorResultWithExitCode(t *testing.T) {
 			}
 		}
 	}
-	want := `c1="Exit code 143"/true|c2=""/true|c3=" \n"/true|c4=""/false`
+	want := `c1="Exit code 143"/true|c2=""/true|c3=" \n"/true|c4=""/false|c5="Exit code 137\nCommand timed out after 1m 30s"/true`
 	if strings.Join(got, "|") != want {
 		t.Fatalf("results = %s\nwant      %s", strings.Join(got, "|"), want)
 	}

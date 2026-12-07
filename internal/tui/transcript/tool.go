@@ -613,7 +613,10 @@ func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
 	}
 	out = strings.Join(lines, "\n")
 	var txt []string
-	if sd.TimedOut {
+	if sd.TimedOut && !saysTimedOut(lines) {
+		// Older results end with "[command timed out]"; newer ones say
+		// "Command timed out after 1m 30s" under the exit code, as
+		// Claude Code's do, and need no row.
 		t := "Timed out"
 		if sd.TimeoutMs > 0 {
 			t += " after " + formatTimeout(time.Duration(sd.TimeoutMs)*time.Millisecond)
@@ -641,6 +644,20 @@ func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
 		rows = append(rows, resultBlock(wrapSpans([]span{{text: t, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)...)
 	}
 	return out, rows
+}
+
+// saysTimedOut reports that a command's result has the timeout line of
+// tools.TimedOutText among its first lines.
+func saysTimedOut(lines []string) bool {
+	for i, l := range lines {
+		if i > 1 {
+			break
+		}
+		if strings.HasPrefix(l, "Command timed out") {
+			return true
+		}
+	}
+	return false
 }
 
 // timeoutRows is the "  ⎿  (timeout 10m)" row of a finished call that
