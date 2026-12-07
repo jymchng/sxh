@@ -5,7 +5,7 @@ package application
 // `!` job under Working with its last output line while it runs, then
 // under Completed as done (the last line, or "(no output)"), failed
 // ("exit 3 — <last line>") or stopped; sxh-daemon reports the same for a
-// session whose latest run is a user shell command (docs/protocol/hub.md).
+// session whose latest run is a user shell command (docs/protocol/agents.md §3.5, workspace.md "Shell jobs").
 //
 // The running state lives in memory (the last output line moves with every
 // chunk); the start and the outcome are written to shell_jobs, so a

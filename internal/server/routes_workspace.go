@@ -48,7 +48,7 @@ func init() {
 	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder, FeatureOverviewResult)
 }
 
-// Features of the agent hub's shell jobs (docs/protocol/hub.md).
+// Features of the agent hub's shell jobs (docs/protocol/workspace.md "Shell jobs", agents.md §3.5).
 const (
 	FeatureShellAsync      = "shell_async"
 	FeatureOverviewShell   = "overview_shell"
