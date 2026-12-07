@@ -546,3 +546,33 @@ func TestModelPickerDefaultEffort(t *testing.T) {
 		}
 	}
 }
+
+// CONF-137: the fallback line survives a resume, as it stays in Claude
+// Code's transcript: on attach the client reads the session's durable
+// model.fallback events back (events.replay, types filter) and puts the
+// line at its place again; reading twice adds no second line.
+func TestModelFallbackSurvivesResume(t *testing.T) {
+	var env any
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		e := l.Event("model.fallback", map[string]any{"turn_id": "turn-1",
+			"from": map[string]any{"model": "gpt-6-luna"}, "to": map[string]any{"model": "gpt-6-mini"},
+			"fallback_reason": "overloaded", "notice": "Switched to gpt-6-mini due to high demand for gpt-6-luna"})
+		env = e.Envelope
+		l.Respond("events.replay", map[string]any{"events": []any{env}})
+	}, "model_switch", "model_fallback")
+	f.run(f.m.runAttachHooks(), 0)
+	f.mustContain("⚠ Switched to gpt-6-mini due to high demand for gpt-6-luna")
+	f.run(f.m.runAttachHooks(), 0)
+	if n := strings.Count(f.screen(), "Switched to gpt-6-mini"); n != 1 {
+		t.Fatalf("%d fallback lines", n)
+	}
+	calls := f.link.CallsTo("events.replay")
+	if len(calls) == 0 {
+		t.Fatal("no events.replay")
+	}
+	args := calls[0].Args[0].(map[string]any)
+	if ty, _ := args["types"].([]string); len(ty) != 1 || ty[0] != "model.fallback" {
+		t.Fatalf("events.replay %v", args)
+	}
+}

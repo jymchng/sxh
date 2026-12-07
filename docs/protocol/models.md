@@ -349,6 +349,11 @@ included).
   text for clients to show: `Switched to <to> due to high demand for
   <from>`, or `Switched to <to> because <from> is not available` (with
   ` (<error>)` for an unknown model).
+  The event is durable and stays in the session's log: a client that
+  attaches later (a resume, a reconnect) reads the notices back with
+  `events.replay {session_id, types: ["model.fallback"]}` and shows them
+  at their place in the conversation, as Claude Code keeps the warning
+  in its transcript.
 
 ## Configuration
 

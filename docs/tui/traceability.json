@@ -3760,9 +3760,9 @@
     "tests": "internal/tui/app: TestDoctorIsACheckupTurn, TestDoctorVersionMismatch"
   },
   "CONF-137": {
-    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line)",
+    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line); read back on attach with events.replay types [model.fallback] (internal/tui/app/model_fallback.go replayFallbacks)",
     "status": "done",
-    "tests": "internal/tui/app: TestModelFallbackNotice"
+    "tests": "internal/tui/app: TestModelFallbackNotice, TestModelFallbackSurvivesResume"
   },
   "CONF-138": {
     "impl": "internal/tui/dialogs/config/config.go (Setting.Group, collapse, group view); internal/tui/app/cmd_config.go (messaging rows)",
