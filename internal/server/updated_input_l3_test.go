@@ -17,7 +17,7 @@ import (
 // Claude Code's updatedInput; a value that is not an object is refused.
 func TestApproveUpdatedInput(t *testing.T) {
 	e := startE1(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "ask"}}
 	})
 	ctx := context.Background()
 	apr := e.d.Client(t)

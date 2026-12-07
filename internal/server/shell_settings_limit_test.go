@@ -53,11 +53,11 @@ func TestSkipWebFetchPreflightSetting(t *testing.T) {
 	}))
 	defer check.Close()
 	e := startE1(t, func(c *config.Config) {
-		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"web_fetch"}, Effect: "allow"})
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"WebFetch"}, Effect: "allow"})
 		c.Web.Fetch.PreflightURL = check.URL + "/?domain="
 	})
 	fetch := func(host string) string {
-		return e.shellTool("web_fetch", map[string]any{"url": "https://" + host + "/", "prompt": "summarize"})
+		return e.shellTool("WebFetch", map[string]any{"url": "https://" + host + "/", "prompt": "summarize"})
 	}
 	if fetch("one.invalid"); hits.Load() != 1 {
 		t.Fatalf("preflight requests without the setting: %d", hits.Load())

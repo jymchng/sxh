@@ -20,7 +20,7 @@ func TestChatView(t *testing.T) {
 	f.startTurn("T1", "fix the build")
 	f.user("T1", "fix the build")
 	f.reasoning("T1", "looking at the makefile")
-	f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "make"}, "ok\n", false)
+	f.runTool("T1", "c1", "Bash", map[string]any{"command": "make"}, "ok\n", false)
 	f.assistant("T1", "narration the user does not see")
 	f.call("T1", "c2", BriefTool, map[string]any{"message": "The build is **fixed**."})
 	o := opts()

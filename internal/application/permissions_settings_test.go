@@ -94,27 +94,27 @@ func TestPermissionSettingsKeys(t *testing.T) {
 	}
 
 	// The tool offer.
-	defs := []tools.Definition{{Name: "read_file"}, {Name: builtin.ToolAskUserQuestion}, {Name: builtin.ToolEnterPlanMode},
+	defs := []tools.Definition{{Name: "Read"}, {Name: builtin.ToolAskUserQuestion}, {Name: builtin.ToolEnterPlanMode},
 		{Name: builtin.ToolExitPlanMode}, {Name: builtin.ToolEnterWorktree}, {Name: builtin.ToolExitWorktree}}
 	got := s.filterPermissionTools(ctx, agent.TurnInfo{SessionID: sess.ID, WorkspacePath: sess.WorkspacePath}, defs)
-	if len(got) != 1 || got[0].Name != "read_file" {
+	if len(got) != 1 || got[0].Name != "Read" {
 		t.Errorf("offered: %+v", got)
 	}
 
 	// The gate: a write outside is refused, a command that would ask is
 	// denied without a prompt.
 	outside := filepath.Join(t.TempDir(), "x.txt")
-	ok, reason, err := s.perms.Check(ctx, tools.CheckRequest{SessionID: sess.ID, Tool: "write_file", Resource: outside,
+	ok, reason, err := s.perms.Check(ctx, tools.CheckRequest{SessionID: sess.ID, Tool: "Write", Resource: outside,
 		Effects: []tools.Effect{tools.EffectWrite}, Path: &tools.PathInfo{Given: outside, Abs: outside, Real: outside, Write: true, Outside: true}})
 	if err != nil || ok || !strings.Contains(reason, "the permissions.blockWritesOutsideWorkingDirectories setting blocks writes outside the working directories") {
 		t.Errorf("write outside: %v %q %v", ok, reason, err)
 	}
-	ok, reason, err = s.perms.Check(ctx, tools.CheckRequest{SessionID: sess.ID, Tool: "execute_shell", Resource: "make deploy",
+	ok, reason, err = s.perms.Check(ctx, tools.CheckRequest{SessionID: sess.ID, Tool: "Bash", Resource: "make deploy",
 		Effects: []tools.Effect{tools.EffectShell}})
 	if err != nil || ok || !strings.HasPrefix(reason, tools.NoPromptPrefix) {
 		t.Errorf("command: %v %q %v", ok, reason, err)
 	}
-	ok, _, err = s.perms.Check(ctx, tools.CheckRequest{SessionID: sess.ID, Tool: "execute_shell", Resource: "git status",
+	ok, _, err = s.perms.Check(ctx, tools.CheckRequest{SessionID: sess.ID, Tool: "Bash", Resource: "git status",
 		Effects: []tools.Effect{tools.EffectShell}})
 	if err != nil || !ok {
 		t.Errorf("managed allow rule: %v %v", ok, err)

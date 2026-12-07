@@ -30,10 +30,10 @@ func writeQuery(mode Mode, tool, p string, outside bool) Query {
 func TestEvaluateBlockOutsideWrites(t *testing.T) {
 	rs := defaultRules()
 	rs.Settings = append(rs.Settings, mustParse(t, "Edit(//etc/**)", Allow)...)
-	rs.Session = []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "write_file", ResourcePattern: "*", Effect: Allow}}
+	rs.Session = []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "Write", ResourcePattern: "*", Effect: Allow}}
 	want := "/etc/hosts is outside /work/proj; the permissions.blockWritesOutsideWorkingDirectories setting blocks writes outside the working directories. Ask the user to add the directory with /add-dir, or to remove that setting."
 	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModePlan, ModeAuto, ModeBypass, ModeDontAsk} {
-		for _, tool := range []string{"write_file", "edit_file", "notebook_edit"} {
+		for _, tool := range []string{"Write", "Edit", "NotebookEdit"} {
 			v := Evaluate(writeQuery(m, tool, "/etc/hosts", true), rs)
 			if v.Effect != Deny || v.Reason != want || v.Classify {
 				t.Errorf("%s %s: %+v", m, tool, v)
@@ -41,45 +41,45 @@ func TestEvaluateBlockOutsideWrites(t *testing.T) {
 		}
 	}
 	// Without the setting the allow rule decides.
-	off := writeQuery(ModeDefault, "edit_file", "/etc/hosts", true)
+	off := writeQuery(ModeDefault, "Edit", "/etc/hosts", true)
 	off.BlockOutsideWrites = false
 	if v := Evaluate(off, rs); v.Effect != Allow {
 		t.Errorf("without the setting: %+v", v)
 	}
 	// A link inside that leads outside.
-	link := writeQuery(ModeBypass, "write_file", "/work/proj/out", true)
+	link := writeQuery(ModeBypass, "Write", "/work/proj/out", true)
 	link.Path.Real = "/srv/out"
 	if v := Evaluate(link, rs); v.Effect != Deny || !strings.HasPrefix(v.Reason, "/work/proj/out resolves through a symlink to /srv/out, which is outside /work/proj; the permissions.blockWritesOutsideWorkingDirectories setting") {
 		t.Errorf("link: %+v", v)
 	}
 	// The working directories are listed.
-	multi := writeQuery(ModeBypass, "write_file", "/etc/hosts", true)
+	multi := writeQuery(ModeBypass, "Write", "/etc/hosts", true)
 	multi.WorkingDirs = []string{"/work/proj", "/work/lib"}
 	if v := Evaluate(multi, rs); !strings.HasPrefix(v.Reason, "/etc/hosts is outside /work/proj, /work/lib;") {
 		t.Errorf("working dirs: %+v", v)
 	}
 	// Inside, and a read outside: not the block's business.
-	if v := Evaluate(writeQuery(ModeBypass, "write_file", "/work/proj/a.go", false), rs); v.Effect != Allow {
+	if v := Evaluate(writeQuery(ModeBypass, "Write", "/work/proj/a.go", false), rs); v.Effect != Allow {
 		t.Errorf("inside: %+v", v)
 	}
-	read := q(ModeBypass, "read_file", readFx, "/etc/hosts")
+	read := q(ModeBypass, "Read", readFx, "/etc/hosts")
 	read.Path, read.BlockOutsideWrites = outsideInfo("/etc/hosts"), true
 	if v := Evaluate(read, rs); v.Effect != Allow {
 		t.Errorf("read outside: %+v", v)
 	}
 	// A shell command is not limited.
-	sh := q(ModeBypass, "execute_shell", shellFx, "echo x > /etc/hosts")
+	sh := q(ModeBypass, "Bash", shellFx, "echo x > /etc/hosts")
 	sh.BlockOutsideWrites = true
 	if v := Evaluate(sh, rs); v.Effect != Allow {
 		t.Errorf("shell: %+v", v)
 	}
 	// The session's own files pass the block (and then ask as usual).
-	plan := writeQuery(ModeDefault, "write_file", "/home/u/.sxh/plans/ses_1.md", true)
+	plan := writeQuery(ModeDefault, "Write", "/home/u/.sxh/plans/ses_1.md", true)
 	plan.Session.WriteExempt = []string{"/home/u/.sxh/plans/ses_1.md", "/home/u/.sxh/projects/-work-proj/memory"}
 	if v := Evaluate(plan, defaultRules()); v.Effect != Ask {
 		t.Errorf("plan file: %+v", v)
 	}
-	mem := writeQuery(ModeBypass, "write_file", "/home/u/.sxh/projects/-work-proj/memory/MEMORY.md", true)
+	mem := writeQuery(ModeBypass, "Write", "/home/u/.sxh/projects/-work-proj/memory/MEMORY.md", true)
 	mem.Session = plan.Session
 	if v := Evaluate(mem, rs); v.Effect != Allow {
 		t.Errorf("memory: %+v", v)
@@ -87,7 +87,7 @@ func TestEvaluateBlockOutsideWrites(t *testing.T) {
 	// A deny rule still speaks first.
 	denied := defaultRules()
 	denied.Settings = mustParse(t, "Edit(//etc/**)", Deny)
-	if v := Evaluate(writeQuery(ModeDefault, "edit_file", "/etc/hosts", true), denied); v.Effect != Deny || !strings.HasPrefix(v.Reason, "denied by") {
+	if v := Evaluate(writeQuery(ModeDefault, "Edit", "/etc/hosts", true), denied); v.Effect != Deny || !strings.HasPrefix(v.Reason, "denied by") {
 		t.Errorf("deny rule: %+v", v)
 	}
 	// Settings files, inside the working directories too.
@@ -95,14 +95,14 @@ func TestEvaluateBlockOutsideWrites(t *testing.T) {
 		DropInDirs: []string{"/etc/sxh/managed-settings.d"}}
 	for _, p := range []string{"/work/proj/.sxh/settings.json", "/work/proj/.sxh/settings.local.json", "/work/proj/sub/.claude/settings.json",
 		"/work/proj/.claude/settings.local.json", "/work/proj/.claude", "/work/proj/.sxh"} {
-		query := writeQuery(ModeBypass, "write_file", p, false)
+		query := writeQuery(ModeBypass, "Write", p, false)
 		query.Session = sp
 		if v := Evaluate(query, rs); v.Effect != Deny || v.Reason != p+": "+BlockedSettingsWriteReason {
 			t.Errorf("settings file %s: %+v", p, v)
 		}
 	}
 	for _, p := range []string{"/home/u/.sxh/settings.json", "/etc/sxh/managed-settings.d/10-x.json", "/etc/sxh"} {
-		query := writeQuery(ModeBypass, "write_file", p, true)
+		query := writeQuery(ModeBypass, "Write", p, true)
 		query.Session = sp
 		query.Session.WriteExempt = []string{"/"} // only the settings check is left
 		if v := Evaluate(query, rs); v.Effect != Deny || !strings.HasSuffix(v.Reason, BlockedSettingsWriteReason) {
@@ -110,14 +110,14 @@ func TestEvaluateBlockOutsideWrites(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"/work/proj/settings.json", "/work/proj/.sxh/other.json", "/work/proj/x.json"} {
-		query := writeQuery(ModeBypass, "write_file", p, false)
+		query := writeQuery(ModeBypass, "Write", p, false)
 		query.Session = sp
 		if v := Evaluate(query, rs); v.Effect != Allow {
 			t.Errorf("not a settings file %s: %+v", p, v)
 		}
 	}
 	// While a drop-in folder cannot be resolved every .json file counts.
-	anyJSON := writeQuery(ModeBypass, "write_file", "/work/proj/x.json", false)
+	anyJSON := writeQuery(ModeBypass, "Write", "/work/proj/x.json", false)
 	anyJSON.Session.AnyJSON = true
 	if v := Evaluate(anyJSON, rs); v.Effect != Deny {
 		t.Errorf("any json: %+v", v)
@@ -159,7 +159,7 @@ func settingsService(t *testing.T, view SettingsView) (*Service, func(cfg map[st
 		if err := (sqlite.SessionRepo{}).InsertTx(ctx, db.SQL(), sess); err != nil {
 			t.Fatal(err)
 		}
-		return tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "execute_shell", Resource: "make deploy",
+		return tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "Bash", Resource: "make deploy",
 			Effects: []tools.Effect{tools.EffectShell}, CallID: "c1"}
 	}
 }
@@ -175,7 +175,7 @@ func TestCheckDenyInsteadOfPrompting(t *testing.T) {
 	req := newReq(nil)
 	ok, reason, err := svc.Check(ctx, req)
 	if err != nil || ok || !strings.HasPrefix(reason, tools.NoPromptPrefix) ||
-		!strings.HasSuffix(reason, "What required approval: sxh requested permissions to use execute_shell, but you haven't granted it yet.") ||
+		!strings.HasSuffix(reason, "What required approval: sxh requested permissions to use Bash, but you haven't granted it yet.") ||
 		!strings.Contains(reason, "— nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed;") {
 		t.Fatalf("refusal: %v %q %v", ok, reason, err)
 	}
@@ -263,9 +263,9 @@ func TestManagedRulesOnly(t *testing.T) {
 	settingsRules = append(settingsRules, rules("flag", Deny, "Bash(wget *)")...)
 	settingsRules = append(settingsRules, rules("managed", Allow, "Bash(git *)")...)
 	rs := managedRulesOnly(RuleSet{Default: Ask, Settings: settingsRules,
-		Session:   []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "npm *", Effect: Allow}, {ID: "g2", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "dd *", Effect: Deny}},
-		Workspace: []PolicyRule{{ID: "g3", Source: SourceWorkspace, ToolPattern: "execute_shell", ResourcePattern: "go *", Effect: Allow}},
-		Config:    []PolicyRule{{ID: "config:0", Source: SourceConfig, ToolPattern: "execute_shell", ResourcePattern: "echo *", Effect: Allow}},
+		Session:   []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: "npm *", Effect: Allow}, {ID: "g2", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: "dd *", Effect: Deny}},
+		Workspace: []PolicyRule{{ID: "g3", Source: SourceWorkspace, ToolPattern: "Bash", ResourcePattern: "go *", Effect: Allow}},
+		Config:    []PolicyRule{{ID: "config:0", Source: SourceConfig, ToolPattern: "Bash", ResourcePattern: "echo *", Effect: Allow}},
 	})
 	cases := []struct {
 		cmd  string
@@ -275,7 +275,7 @@ func TestManagedRulesOnly(t *testing.T) {
 		{"npm test", Ask}, {"dd if=x", Deny}, {"go test", Ask}, {"echo hi", Ask},
 	}
 	for _, c := range cases {
-		query := q(ModeDefault, "execute_shell", shellFx, c.cmd)
+		query := q(ModeDefault, "Bash", shellFx, c.cmd)
 		query.ManagedRulesOnly = true
 		if v := Evaluate(query, rs); v.Effect != c.want {
 			t.Errorf("%s: %+v", c.cmd, v)
@@ -290,13 +290,13 @@ func TestManagedRulesOnly(t *testing.T) {
 	if notInEffect != 7 {
 		t.Errorf("rules not in effect: %d", notInEffect)
 	}
-	query := q(ModeDefault, "execute_shell", shellFx, "make build")
+	query := q(ModeDefault, "Bash", shellFx, "make build")
 	query.ManagedRulesOnly = true
 	if opts := GrantOptions(query); len(opts) != 1 || opts[0].Scope != ScopeOnce {
 		t.Errorf("grant options: %+v", opts)
 	}
 	edit, _ := json.Marshal([]GrantOption{{Scope: ScopeOnce, Label: "Yes"}})
-	if m := ThenModes("edit_file", &sqlite.ApprovalDetail{Risk: string(RiskLow), GrantOptions: edit}); len(m) != 0 {
+	if m := ThenModes("Edit", &sqlite.ApprovalDetail{Risk: string(RiskLow), GrantOptions: edit}); len(m) != 0 {
 		t.Errorf("then modes: %v", m)
 	}
 
@@ -305,7 +305,7 @@ func TestManagedRulesOnly(t *testing.T) {
 	ctx := context.Background()
 	req := newReq(nil)
 	if _, err := svc.AddGrant(ctx, GrantSpec{Scope: ScopeSession, SessionID: req.SessionID, WorkspacePath: "/work/proj",
-		ToolPattern: "execute_shell", ResourcePattern: "npm *", Effect: Allow, CreatedBy: "alice"}); err != nil {
+		ToolPattern: "Bash", ResourcePattern: "npm *", Effect: Allow, CreatedBy: "alice"}); err != nil {
 		t.Fatal(err)
 	}
 	got, _, err := svc.RuleSetFor(ctx, svc.db.SQL(), req.SessionID, "/work/proj")

@@ -221,7 +221,7 @@ func TestSkillOverridesAndShell(t *testing.T) {
 		}
 	}
 	for _, ev := range e.events(sid, "tool.execution.started") {
-		if strings.Contains(mustJSON(ev), "execute_shell") {
+		if strings.Contains(mustJSON(ev), "Bash") {
 			t.Fatalf("a shell command ran: %v", ev)
 		}
 	}

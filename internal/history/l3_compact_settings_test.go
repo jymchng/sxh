@@ -3,6 +3,7 @@ package history_test
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -121,6 +122,12 @@ func summaryScript(summary string, turns map[string]int64) *fake.Script {
 	s := &fake.Script{Rules: []fake.Rule{{
 		Name: "summary", MatchSystem: "^You compact conversations",
 		Steps: []fake.ScriptStep{{Text: []string{summary}}}, Then: "repeat_last",
+	}, {
+		// A compaction of the whole conversation forks it (Claude Code's
+		// /compact): the conversation's system prompt, the instructions
+		// in a last user message.
+		Name: "fork summary", Match: "^" + regexp.QuoteMeta(history.ForkSummaryMarker),
+		Steps: []fake.ScriptStep{{Text: []string{summary}}}, Then: "repeat_last",
 	}}}
 	for input, tokens := range turns {
 		s.Rules = append(s.Rules, fake.Rule{
@@ -131,10 +138,20 @@ func summaryScript(summary string, turns map[string]int64) *fake.Script {
 	return s
 }
 
+// isSummary reports whether r is a compaction summary call, standalone
+// or forking the conversation.
+func isSummary(r providers.Request) bool {
+	if strings.HasPrefix(r.System, "You compact conversations") {
+		return true
+	}
+	n := len(r.Messages)
+	return n > 0 && strings.HasPrefix(r.Messages[n-1].Text(), history.ForkSummaryMarker)
+}
+
 func summaryCalls(f *fake.Fake) int {
 	n := 0
 	for _, r := range f.Requests() {
-		if strings.HasPrefix(r.System, "You compact conversations") {
+		if isSummary(r) {
 			n++
 		}
 	}
@@ -181,7 +198,7 @@ func TestL3PrecomputedCompaction(t *testing.T) {
 					t.Fatal("no background summary after the context reached 80% of the window")
 				}
 				for _, r := range f.Requests() {
-					if text := requestText(r); strings.HasPrefix(r.System, "You compact conversations") &&
+					if text := requestText(r); isSummary(r) &&
 						(!strings.Contains(text, "first question") || strings.Contains(text, "second question")) {
 						t.Fatalf("background summary input:\n%s", text)
 					}
@@ -195,7 +212,7 @@ func TestL3PrecomputedCompaction(t *testing.T) {
 			}
 			var main providers.Request
 			for _, r := range f.Requests() {
-				if !strings.HasPrefix(r.System, "You compact conversations") {
+				if !isSummary(r) {
 					main = r
 				}
 			}

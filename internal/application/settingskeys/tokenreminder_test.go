@@ -87,7 +87,7 @@ func reminderText(n string) string {
 
 func toolThenText(textUsage providers.Usage) []fake.Step {
 	return []fake.Step{
-		fake.ToolCallStep{CallID: "c1", Tool: "read_file", Args: json.RawMessage(`{"path":"missing.txt"}`),
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"file_path":"missing.txt"}`),
 			Usage: providers.Usage{InputTokens: 1000, OutputTokens: 10}},
 		fake.TextStep{Chunks: []string{"done"}, Usage: textUsage},
 	}
@@ -143,7 +143,7 @@ func TestTokensReminderAfterUserTurnOff(t *testing.T) {
 	if got := reminders(reqs[1]); len(got) != 1 || got[0] != reminderText("998990") {
 		t.Fatalf("after the tool batch: %q", got)
 	}
-	f.SetSteps(fake.ToolCallStep{CallID: "c2", Tool: "read_file", Args: json.RawMessage(`{"path":"missing.txt"}`),
+	f.SetSteps(fake.ToolCallStep{CallID: "c2", Tool: "Read", Args: json.RawMessage(`{"file_path":"missing.txt"}`),
 		Usage: providers.Usage{InputTokens: 5000, OutputTokens: 10}}, fake.TextStep{Chunks: []string{"done"}})
 	e.run(t, "second task")
 	reqs = f.Requests()

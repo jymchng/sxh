@@ -57,7 +57,7 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	}
 	// Claude Code's Read stands for sxh's reading tools; Bash is denied.
 	joined := " " + strings.Join(names, " ") + " "
-	if !strings.Contains(joined, " read_file ") || strings.Contains(joined, "shell") || strings.Contains(joined, "write_file") || strings.Contains(joined, "edit_file") {
+	if !strings.Contains(joined, " read_file ") || strings.Contains(joined, "shell") || strings.Contains(joined, "Write") || strings.Contains(joined, "Edit") {
 		t.Fatalf("offered built-in tools %v, want the Read tools only", names)
 	}
 	// none: no built-in tool; bad values are refused.

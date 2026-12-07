@@ -149,17 +149,17 @@ func TestSettingsClaudeMdAndExcludes(t *testing.T) {
 	}
 }
 
-// autoMemoryEnabled false: no memory tool, no memory section.
+// autoMemoryEnabled false: no memory section.
 // autoMemoryDirectory moves the project memory; a project-settings value
 // is ignored.
 func TestSettingsAutoMemory(t *testing.T) {
 	h := startKeys(t, "")
 	r := h.turn(h.session(nil), "hi")
-	if !toolNames(r)["memory"] || !strings.Contains(r.System, "# Memory") {
+	if !strings.Contains(r.System, "# Memory") {
 		t.Fatal("memory missing by default")
 	}
 	r = h.turn(h.session(map[string]any{"autoMemoryEnabled": false}), "hi")
-	if toolNames(r)["memory"] || strings.Contains(r.System, "# Memory") {
+	if strings.Contains(r.System, "# Memory") {
 		t.Fatal("memory still offered with autoMemoryEnabled false")
 	}
 
@@ -243,14 +243,14 @@ func TestSettingsFileCheckpointingEnabled(t *testing.T) {
 	}
 }
 
-// todoFeatureEnabled false: todo_write (TodoWrite) is not offered.
+// todoFeatureEnabled false: TodoWrite (opted in) is not offered.
 func TestSettingsTodoFeatureEnabled(t *testing.T) {
-	h := startKeys(t, "")
-	if !toolNames(h.turn(h.session(nil), "hi"))["todo_write"] {
-		t.Fatal("todo_write missing by default")
+	h := startKeys(t, "", func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
+	if !toolNames(h.turn(h.session(nil), "hi"))["TodoWrite"] {
+		t.Fatal("TodoWrite missing by default")
 	}
-	if toolNames(h.turn(h.session(map[string]any{"todoFeatureEnabled": false}), "hi"))["todo_write"] {
-		t.Fatal("todo_write offered with todoFeatureEnabled false")
+	if toolNames(h.turn(h.session(map[string]any{"todoFeatureEnabled": false}), "hi"))["TodoWrite"] {
+		t.Fatal("TodoWrite offered with todoFeatureEnabled false")
 	}
 }
 
@@ -271,12 +271,12 @@ func TestSettingsMainThreadAgent(t *testing.T) {
 		t.Fatalf("agent prompt does not replace the base prompt:\n%s", r.System)
 	}
 	names := toolNames(r)
-	if !names["read_file"] || names["execute_shell"] || names["write_file"] {
+	if !names["Read"] || names["Bash"] || names["Write"] {
 		t.Fatalf("tools not restricted: %v", names)
 	}
 	// Unknown agent: default behaviour.
 	r = h.turn(h.session(map[string]any{"agent": "nobody"}), "hi")
-	if strings.Contains(r.System, "REVIEWER") || !toolNames(r)["execute_shell"] {
+	if strings.Contains(r.System, "REVIEWER") || !toolNames(r)["Bash"] {
 		t.Fatal("unknown agent changed the session")
 	}
 }
@@ -302,7 +302,7 @@ func gitInit(t *testing.T, dir string, files ...string) {
 }
 
 // worktree.sparsePaths and worktree.symlinkDirectories shape the
-// worktree enter_worktree (EnterWorktree) makes.
+// worktree EnterWorktree makes.
 func TestSettingsWorktreeSparseAndSymlinks(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -315,7 +315,7 @@ func TestSettingsWorktreeSparseAndSymlinks(t *testing.T) {
 	sid := h.session(map[string]any{"worktree": map[string]any{"sparsePaths": []any{"a"}, "symlinkDirectories": []any{"deps"}, "baseRef": "head"},
 		"permissions": map[string]any{"allow": []any{"EnterWorktree"}}})
 	args, _ := json.Marshal(map[string]string{"name": "w1"})
-	h.turn(sid, "go", fake.ToolCallStep{CallID: "c1", Tool: "enter_worktree", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+	h.turn(sid, "go", fake.ToolCallStep{CallID: "c1", Tool: "EnterWorktree", Args: args}, fake.TextStep{Chunks: []string{"done"}})
 	real, _ := filepath.EvalSymlinks(h.ws)
 	wt := filepath.Join(real, builtin.WorktreeDir, "w1")
 	if _, err := os.Stat(filepath.Join(wt, "a", "x.txt")); err != nil {
@@ -343,8 +343,8 @@ func TestSettingsWorktreeBgIsolation(t *testing.T) {
 		if err := h.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "background": "true"}, nil); err != nil {
 			t.Fatal(err)
 		}
-		args, _ := json.Marshal(map[string]string{"path": filepath.Join(h.ws, "new.txt"), "content": "x"})
-		h.turn(sid, "go", fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+		args, _ := json.Marshal(map[string]string{"file_path": filepath.Join(h.ws, "new.txt"), "content": "x"})
+		h.turn(sid, "go", fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: args}, fake.TextStep{Chunks: []string{"done"}})
 		reqs := h.d.Fake().Requests()
 		return reqs[len(reqs)-1]
 	}
@@ -376,7 +376,7 @@ func TestSettingsBashEditDiff(t *testing.T) {
 	run := func(flag map[string]any, cmd string) map[string]any {
 		sid := h.session(flag)
 		args, _ := json.Marshal(map[string]string{"command": cmd})
-		h.turn(sid, "go", fake.ToolCallStep{CallID: "s1", Tool: "execute_shell", Args: args}, fake.TextStep{Chunks: []string{"done"}})
+		h.turn(sid, "go", fake.ToolCallStep{CallID: "s1", Tool: "Bash", Args: args}, fake.TextStep{Chunks: []string{"done"}})
 		list, err := h.d.App.ConversationList(context.Background(), sid, 0, 1000)
 		if err != nil {
 			t.Fatal(err)

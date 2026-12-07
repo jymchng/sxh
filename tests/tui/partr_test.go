@@ -69,7 +69,7 @@ func TestTitleStackSavedAndRestored(t *testing.T) {
 // config]"); in a terminal each turn is framed by OSC 133 marks and a
 // finished turn rings the bell.
 func TestScreenReaderUserSettingAndTurnMarks(t *testing.T) {
-	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Ask("execute_shell")},
+	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Ask("Bash")},
 		UserSettings: map[string]any{"sxhTui": map[string]any{"motion": "off", "screenReader": true}}})
 	term := harness.Open(t, harness.Options{
 		Command: harness.Command{
