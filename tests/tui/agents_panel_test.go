@@ -8,7 +8,8 @@ import (
 )
 
 // Agent panel (AGENT-06/07/08, owner request 2026-12-03, cc live capture
-// 2026-12-03): ↓ from the composer moves into the panel, Enter views the
+// 2026-12-03 and 2026-12-07): ↓ from the composer moves into the panel
+// (`main`, then the agents), Enter views the
 // selected agent and the panel stays below the footer with `main` and the
 // other agent, the focus staying on the opened row; ↑ to `main` and Enter
 // return to the main conversation.
@@ -20,6 +21,9 @@ func TestAgentPanelStaysInChildView(t *testing.T) {
 	term.WaitFor("Panel-agents-started.")
 	term.WaitFor(func(s harness.Screen) bool { return len(panelRows(s)) == 3 })
 
+	// Claude Code 2.1.337: ↓ selects `main` first, then the agents.
+	term.Send(harness.KeyDown)
+	term.WaitFor(func(s harness.Screen) bool { return panelSel(s) == 0 && s.Contains("↑/↓ to select") })
 	term.Send(harness.KeyDown)
 	term.WaitFor("enter to view · x to stop")
 	term.Send(harness.KeyDown)
