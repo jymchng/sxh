@@ -90,8 +90,12 @@ type OverviewEntry struct {
 	SessionID string `json:"session_id"`
 	Name      string `json:"name"`
 	// NameSource is "user" once session.update set the name (feature
-	// session_name_source).
-	NameSource      string `json:"name_source,omitempty"`
+	// session_name_source), "auto" for a name the daemon generated
+	// (feature session_auto_name).
+	NameSource string `json:"name_source,omitempty"`
+	// Intent is the session's first prompt on one line (feature
+	// overview_intent).
+	Intent          string `json:"intent,omitempty"`
 	WorkspacePath   string `json:"workspace_path"`
 	Kind            string `json:"kind"`
 	ParentSessionID string `json:"parent_session_id,omitempty"`
@@ -132,6 +136,9 @@ type OverviewEntry struct {
 	// HubHolder: the session only holds an agent hub (feature
 	// hub_holder); hubs do not list it.
 	HubHolder bool `json:"hub_holder,omitempty"`
+	// ShellJob: the session was created for one shell job
+	// (SessionShell with Job; feature shell_terminal).
+	ShellJob bool `json:"shell_job,omitempty"`
 }
 
 // OverviewShell is a session's shell job in session.overview: State is

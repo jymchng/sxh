@@ -52,6 +52,11 @@ func init() {
 	// `!` job, Enter in the agents view). A job that SIGINT or SIGQUIT
 	// ended is stopped.
 	RegisterFeatures(FeatureShellTerminal)
+	// overview_intent: session.overview entries carry intent (the
+	// session's first prompt) and a running turn that reports no activity
+	// reads its prompt. session_auto_name: the daemon names the listed
+	// sessions with the model (name_source "auto"; agents.auto_name).
+	RegisterFeatures(FeatureOverviewIntent, FeatureSessionAutoName)
 }
 
 // Features of the agent hub's shell jobs (docs/protocol/workspace.md "Shell jobs", agents.md §3.5).
@@ -62,6 +67,8 @@ const (
 	FeatureHubHolder       = "hub_holder"
 	FeatureOverviewResult  = "overview_result"
 	FeatureShellTerminal   = "shell_terminal"
+	FeatureOverviewIntent  = "overview_intent"
+	FeatureSessionAutoName = "session_auto_name"
 )
 
 // FeatureLocalCommands advertises session.record_local_command.
@@ -237,6 +244,9 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				// Async (feature shell_async): answer once the command
 				// has started; it runs on as the session's shell job.
 				Async bool `json:"async"`
+				// Job (with async, feature shell_terminal): the session
+				// was created for this command (metadata shell_job).
+				Job bool `json:"job"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
@@ -246,7 +256,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			res, err := app.SessionShell(ctx, application.ShellOptions{
 				SessionID: p.SessionID, Command: p.Command, Timeout: time.Duration(p.TimeoutMS) * time.Millisecond,
-				IdempotencyKey: p.IdempotencyKey, By: ClientIDFrom(ctx), Respond: p.Respond, Async: p.Async,
+				IdempotencyKey: p.IdempotencyKey, By: ClientIDFrom(ctx), Respond: p.Respond, Async: p.Async, Job: p.Job,
 			})
 			if err != nil {
 				return nil, MapError(err)

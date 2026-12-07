@@ -508,6 +508,10 @@ type ShellOptions struct {
 	// and its outcome is recorded when it ends. session.overview reports
 	// it meanwhile; session.shell_cancel stops it.
 	Async bool
+	// Job (with Async, feature shell_terminal) marks the session as a
+	// shell job session (metadata shell_job): it was created for this
+	// command, as Claude Code's `!` job of the agents view.
+	Job bool
 }
 
 // ShellResult is the outcome of a user shell command.
@@ -582,7 +586,15 @@ type shellContent struct {
 // recorded either way.
 func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellResult, error) {
 	if !opts.Async {
+		if opts.Job {
+			return nil, invalidParams("job needs async")
+		}
 		return s.sessionShell(ctx, opts, nil)
+	}
+	if opts.Job {
+		if _, err := s.askActor(ctx, opts.SessionID, msgUpdateSession{Merge: map[string]string{session.MetaShellJob: "1"}}); err != nil {
+			return nil, err
+		}
 	}
 	if m, err := s.wsModule(); err == nil && m != nil && opts.IdempotencyKey != "" {
 		// A retried call of a command that still runs: the same answer.

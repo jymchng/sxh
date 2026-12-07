@@ -231,6 +231,9 @@ type ShellOptions struct {
 	// no timeout unless Timeout is set; session.overview reports it and
 	// SessionShellCancel stops it.
 	Async bool
+	// Job (with Async, feature shell_terminal) marks the session as a
+	// shell job session (session.overview shell_job).
+	Job bool
 }
 
 // ShellResult is the outcome of a user shell command. Deferred reports
@@ -278,6 +281,9 @@ func (c *Client) SessionShell(ctx context.Context, sessionID, command string, op
 	}
 	if opts.Async {
 		params["async"] = true
+	}
+	if opts.Job {
+		params["job"] = true
 	}
 	var out ShellResult
 	if err := c.Do(ctx, "session.shell", params, &out); err != nil {
