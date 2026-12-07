@@ -227,3 +227,25 @@ func TestRunMergeOutputKeepsOrder(t *testing.T) {
 		}
 	}
 }
+
+// Output written before the stop is kept even when the reader is behind
+// (it was still in the pipe at the stop): the stop drains the pipe
+// before the cut.
+func TestRunStopKeepsOutputStillInThePipe(t *testing.T) {
+	for _, merge := range []bool{true, false} {
+		// The first delivery holds the reader past the stop: the rest of
+		// the output is in the pipe then.
+		var first sync.Once
+		res, err := Run(context.Background(), "/bin/bash", []string{"-c", `for i in $(seq 1 3000); do echo line$i; done; echo err-end >&2; sleep 30`},
+			Options{Timeout: 1500 * time.Millisecond, MergeOutput: merge, OnOutput: func(string, []byte) {
+				first.Do(func() { time.Sleep(2500 * time.Millisecond) })
+			}})
+		if err != nil || !res.TimedOut {
+			t.Fatalf("merge=%v: %+v %v", merge, res, err)
+		}
+		all := string(res.Stdout) + string(res.Stderr)
+		if !strings.Contains(all, "line3000\n") || !strings.Contains(all, "err-end") {
+			t.Fatalf("merge=%v: output written before the stop lost (%d bytes)", merge, len(all))
+		}
+	}
+}

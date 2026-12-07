@@ -121,6 +121,10 @@ func (f *fgState) capture(stream string, b []byte) {
 
 func (f *fgState) finish(code int, signal string) { f.code, f.signal = code, signal }
 
+// shimStopAckWait bounds the wait for the shim's answer to a stop
+// request.
+const shimStopAckWait = 2 * time.Second
+
 // ForegroundKillGrace is the time between SIGTERM and SIGKILL when a
 // foreground run is stopped (timeout, cancellation).
 var ForegroundKillGrace = execution.DefaultGrace
@@ -224,6 +228,25 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		pgid := p.rec.PGID
 		// Mark the run as ending so a late promotion is refused.
 		p.stopRequested = true
+		cut, ctl := p.stopCut, p.ctl
+		p.mu.Unlock()
+		// Cut the output now: what the command wrote before the stop is
+		// kept, even if still in a pipe; what it writes once it got
+		// SIGTERM is not (Claude Code makes the result when the stop
+		// begins).
+		switch {
+		case p.out != nil:
+			p.out.Stop()
+		case cut != nil && ctl != nil:
+			if _, err := ctl.Write([]byte{shimStopByte}); err == nil {
+				select {
+				case <-cut:
+				case <-p.done:
+				case <-time.After(shimStopAckWait):
+				}
+			}
+		}
+		p.mu.Lock()
 		fg.stopped = true
 		p.mu.Unlock()
 		execution.TerminateGroup(pgid, ForegroundKillGrace)
