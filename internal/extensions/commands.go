@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -272,19 +273,22 @@ func SplitArguments(s string) []string {
 	return out
 }
 
-// RenderTemplate substitutes "$ARGUMENTS" with the raw argument string
-// and "$1".."$9" with the positional arguments (missing ones become
-// empty). When the template has no placeholder and arguments were
-// given, they are appended as a final "ARGUMENTS: ..." line so they are
-// never dropped silently. "!`cmd`" shell expansions are left as text;
-// Render runs them.
+// RenderTemplate substitutes the argument placeholders of a template as
+// Claude Code 2.1.337 does: "$ARGUMENTS" is the raw argument string (the
+// empty string without arguments), "$ARGUMENTS[N]" and its shorthand
+// "$N" are the N-th argument counted from 0 ("$0" is the first; quotes
+// group words). A positional placeholder without its argument stays as
+// written. When no placeholder was replaced and arguments were given,
+// they are appended as a final "ARGUMENTS: ..." line so they are never
+// dropped silently. "!`cmd`" shell expansions are left as text; Render
+// runs them.
 func RenderTemplate(body, arguments string) string {
 	out, _ := Render(body, arguments, nil)
 	return out
 }
 
 // substitute replaces the argument placeholders of text and reports
-// whether there was one.
+// whether one was replaced.
 func substitute(text, arguments string, args []string) (string, bool) {
 	used := false
 	var b strings.Builder
@@ -295,22 +299,64 @@ func substitute(text, arguments string, args []string) (string, bool) {
 		}
 		rest := text[i+1:]
 		if strings.HasPrefix(rest, "ARGUMENTS") {
+			// "$ARGUMENTS[N]": the N-th argument, or as written.
+			if idx, n, ok := bracketIndex(rest[len("ARGUMENTS"):]); ok {
+				if idx < len(args) {
+					b.WriteString(args[idx])
+					used = true
+				} else {
+					b.WriteString(text[i : i+1+len("ARGUMENTS")+n])
+				}
+				i += len("ARGUMENTS") + n
+				continue
+			}
 			b.WriteString(arguments)
 			i += len("ARGUMENTS")
 			used = true
 			continue
 		}
-		if len(rest) > 0 && rest[0] >= '1' && rest[0] <= '9' && (len(rest) == 1 || rest[1] < '0' || rest[1] > '9') {
-			if n := int(rest[0] - '1'); n < len(args) {
-				b.WriteString(args[n])
+		// "$N", not followed by a word character.
+		d := 0
+		for d < len(rest) && rest[d] >= '0' && rest[d] <= '9' {
+			d++
+		}
+		if d > 0 && d <= 6 && (d == len(rest) || !isWordByte(rest[d])) {
+			idx, _ := strconv.Atoi(rest[:d])
+			if idx < len(args) {
+				b.WriteString(args[idx])
+				used = true
+			} else {
+				b.WriteString(text[i : i+1+d])
 			}
-			i++
-			used = true
+			i += d
 			continue
 		}
 		b.WriteByte('$')
 	}
 	return b.String(), used
+}
+
+// bracketIndex parses "[N]" at the start of s: the index and the bytes
+// read.
+func bracketIndex(s string) (idx, n int, ok bool) {
+	if len(s) < 3 || s[0] != '[' {
+		return 0, 0, false
+	}
+	end := strings.IndexByte(s, ']')
+	if end < 2 || end > 7 {
+		return 0, 0, false
+	}
+	for _, c := range s[1:end] {
+		if c < '0' || c > '9' {
+			return 0, 0, false
+		}
+	}
+	idx, _ = strconv.Atoi(s[1:end])
+	return idx, end + 1, true
+}
+
+func isWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // Segment is a piece of a template: literal text, or a shell expansion
@@ -426,7 +472,7 @@ func Render(body, arguments string, run ShellFunc) (string, error) {
 	}
 	out := b.String()
 	if !used && strings.TrimSpace(arguments) != "" {
-		out = strings.TrimRight(out, "\n") + "\n\nARGUMENTS: " + arguments
+		out += "\n\nARGUMENTS: " + arguments // Claude Code keeps the body's own line ends
 	}
 	return out, nil
 }

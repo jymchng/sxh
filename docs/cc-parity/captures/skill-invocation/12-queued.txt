@@ -1,0 +1,30 @@
+
+✻ Churned for 1s · done 3:13 AM
+
+❯ /my-skill
+
+● Ahoy, matey! SKILLMARK
+
+✻ Churned for 4s · done 3:14 AM
+
+❯ Write a 900-word essay about the sea. No tools.
+
+● The Sea
+
+  The sea is at once a place, a force, and an idea. It covers most of the planet, shaping coastlines and weather,
+  carrying ships and stories, and connecting people who might otherwise remain strangers. From a quiet harbor at dawn to
+  a storm-tossed horizon at night, the sea seems to change its nature without ever changing its essential character. It
+  can be generous and sustaining, beautiful and calming, yet also dangerous and indifferent. To look at the sea is to
+  encounter something larger than human life, something that invites both wonder and humility.
+
+  For countless generations, people have depended on the sea. Coastal communities have drawn food from its waters, while
+  fishermen have passed their knowledge from one generation to the next: how to read clouds, recognize currents, and
+  sense the coming weather. The sea has also served as a highway. Long before modern aircraft and digital communication,
+
+❯ /my-skill Queued Quentin
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

@@ -447,6 +447,9 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 	if o.Delivery != "" {
 		params["delivery"] = o.Delivery
 	}
+	if o.Command != nil {
+		params["command"] = o.Command
+	}
 	var t state.Turn
 	err := l.doFor(ctx, sessionID, "turn.submit", params, &t)
 	return t, err

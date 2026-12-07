@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // Local command records (feature local_commands). Claude Code 2.1.336
@@ -250,47 +251,6 @@ func LocalCommandBlocks(command, args string, stdout, stderr *string) []string {
 	return []string{localCommandCaveat, record, "<" + tag + ">" + escapeHarnessTags(out) + "</" + tag + ">"}
 }
 
-// harnessTags are the tags whose opening bracket escapeHarnessTags
-// escapes, so that recorded text cannot open or close a frame of its own.
-var harnessTags = []string{
-	"command-name", "command-message", "command-args", "command-contents", "skill-format",
-	"bash-input", "bash-stdout", "bash-stderr", "bash-exit-code",
-	"local-command-stdout", "local-command-stderr", "local-command-caveat",
-	"task-notification", "system-reminder", "persisted-output",
-}
-
-// escapeHarnessTags is a reduced Claude Code cI: "<" becomes "&lt;" where
-// it opens or closes one of the harness tags (case-insensitive). Claude
-// Code escapes a longer list of tag names and their Unicode lookalikes.
-func escapeHarnessTags(s string) string {
-	if !strings.Contains(s, "<") {
-		return s
-	}
-	lower := strings.ToLower(s)
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '<' {
-			rest := lower[i+1:]
-			rest = strings.TrimPrefix(rest, "/")
-			hit := false
-			for _, t := range harnessTags {
-				if strings.HasPrefix(rest, t) {
-					if len(rest) == len(t) || !isTagNameByte(rest[len(t)]) {
-						hit = true
-						break
-					}
-				}
-			}
-			if hit {
-				b.WriteString("&lt;")
-				continue
-			}
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
-}
-
-func isTagNameByte(c byte) bool {
-	return c == '-' || c == '_' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
-}
+// escapeHarnessTags escapes the harness tags of recorded text
+// (agent.EscapeHarnessTags).
+func escapeHarnessTags(s string) string { return agent.EscapeHarnessTags(s) }

@@ -130,8 +130,8 @@ func (s *Services) runMidTurnPromptHooks(ctx context.Context, t TurnStart) (Turn
 // may be delivered to the running turn of its session (also what send
 // now raises).
 func midTurnEligible(t *turn.Turn) bool {
-	if t.Status != turn.Queued || t.Kind() != turn.KindAgent {
-		return false
+	if t.Status != turn.Queued || t.Kind() != turn.KindAgent || isCommandTurn(t) {
+		return false // a queued command runs alone, after the turn (command_turn.go)
 	}
 	if src := t.Metadata[turn.MetaSource]; src != SourceUser && src != "" {
 		return false

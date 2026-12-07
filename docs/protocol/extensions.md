@@ -25,6 +25,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_progress` | the ephemeral `hook.progress` event |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
+| `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
@@ -136,7 +137,7 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
   whose name is taken is not listed and is reported in `problems`.
 - MCP prompts appear only once their server is connected.
 
-### `commands.render {session_id, name, arguments, run_shell?}`
+### `commands.render {session_id, name, arguments, run_shell?, invocation?}`
 
 Controller. `name` may carry a leading `/`. `arguments` is the raw text
 after the name. The method runs concurrently with other requests of the
@@ -150,11 +151,18 @@ connection decides). Result:
  "fork": false, "agent": ""}
 ```
 
-- `command`: the body with `$ARGUMENTS` (raw text) and `$1`…`$9`
-  (shell-like words; quotes group) substituted; without placeholders the
-  arguments are appended as `ARGUMENTS: …`.
+- `command`: the body with the argument placeholders substituted as in
+  Claude Code 2.1.337: `$ARGUMENTS` is the raw text (empty without
+  arguments); `$ARGUMENTS[N]` and its shorthand `$N` are the N-th argument
+  **counted from 0** (shell-like words; quotes group; `$0` is the first),
+  and stay as written when there is no such argument. When nothing was
+  replaced and arguments were given, `\n\nARGUMENTS: <arguments>` is
+  appended to the body as it is.
 - `skill`: `Skill: <name>\nBase directory for this skill: <dir>\n\n` + the
-  body with the same substitution.
+  body with the same substitution. With `invocation: true` (feature
+  `command_invocation`) the `Skill: <name>` line is left out: the prompt is
+  Claude Code's, `Base directory for this skill: <dir>\n\n<body>`, meant
+  for `turn.submit {command}`, whose command tags name the skill.
 - `mcp_prompt`: `prompts/get` on the server; positional words map to the
   declared arguments in order (surplus words join the last one); a missing
   required argument is `invalid params`. Message texts are joined with blank
@@ -180,8 +188,64 @@ connection decides). Result:
 - `fork: true` (only with `run_shell`): the skill has `context: fork`;
   `prompt` is empty, nothing ran, and the client starts it with
   `skills.run`. Without `run_shell` a fork skill renders like any skill.
-- Rendering does not submit anything: the client submits `prompt` with
-  `turn.submit` (and may apply `model` / `allowed_tools`).
+- Rendering does not submit anything: the client submits the turn
+  (below) and may apply `model` / `allowed_tools`.
+
+### Running a command (command turns)
+
+Feature `command_invocation`. Claude Code 2.1.337 parity
+([study](../cc-parity/skill-invocation.md)): when the user runs
+`/my-skill Blackbeard the Great`, the conversation shows that line, not
+the SKILL.md, and the model gets the command as tags followed by the
+expanded prompt.
+
+A client renders with `commands.render {invocation: true}` and submits
+
+```json
+turn.submit {"session_id": "ses_…", "input": "/my-skill Blackbeard the Great",
+  "command": {"name": "my-skill", "args": "Blackbeard the Great",
+              "prompt": "Base directory for this skill: /…/skills/my-skill\n\n# My Skill\n…"}}
+```
+
+- `input` is the line as typed. It is `Turn.input` (the queue view, what
+  `turn.queue.remove` gives back to the composer, what UserPromptSubmit
+  hooks get as the prompt). Left empty it defaults to `/<name> <args>`.
+- `command.name` is the command name (a leading `/` is dropped; no spaces
+  or angle brackets, at most 256 bytes); `command.args` the raw argument
+  text (at most 64 KiB); `command.prompt` the expanded prompt (required,
+  at most 4 MiB). Invalid values are -32602.
+- `Turn.metadata` carries `command_name` and `command_args`. The prompt is
+  not part of the public `Turn`.
+- When the turn starts it writes two items:
+
+  ```json
+  {"type": "user_message", "content": {"text": "/my-skill Blackbeard the Great",
+     "slash_command": {"name": "my-skill", "args": "Blackbeard the Great"}}}
+  {"type": "context", "content": {"text": "<the prompt>", "source": "command"}}
+  ```
+
+  Clients draw the `user_message` as the command line and do not show a
+  `context` item of source `command` (`session.export` leaves it out of
+  the Markdown and text formats too; JSONL keeps every item).
+- **What the model sees**: one user message of two text blocks, as Claude
+  Code sends it. The first is
+
+  ```
+  <command-message>my-skill</command-message>
+  <command-name>/my-skill</command-name>
+  <command-args>Blackbeard the Great</command-args>
+  ```
+
+  (no `<command-args>` line without arguments; `<` of the name and harness
+  tags in the arguments are escaped), the second is the prompt. History
+  rebuilt from storage (later turns, compaction, restart) gives the same
+  message.
+- **Queue**: with `queue: true` a command turn waits like any turn, but it
+  is never delivered to the running turn at a tool round, `turn.send_now`
+  does not raise it, and no queued prompt joins it when it starts: Claude
+  Code runs a queued slash command alone, after the turn.
+- A client talking to a daemon without the feature submits the rendered
+  prompt as `input` (the old behaviour: the prompt is the user message).
 
 ### `skills.list {session_id}`
 
@@ -215,6 +279,11 @@ session starts with the rendered skill as its prompt (the limits of the
 {"name": "research", "agent": "Explore", "child_session_id": "ses_…", "child_turn_id": "trn_…",
  "shell_ran": []}
 ```
+
+The subagent is named after the skill (the child session's `name`, so
+`@<skill>` addresses it) and described by the line the user typed
+(`/research coffee`), as in Claude Code ("Running in the background as
+@research"; feature `command_invocation`).
 
 `subagent.started` / `subagent.completed` and `skill.loaded {context:
 "fork", child_session_id}` are emitted on the session; the result reaches

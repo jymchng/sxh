@@ -225,7 +225,7 @@ func TestSkillEffort(t *testing.T) {
 func TestSkillShellUnderPermissions(t *testing.T) {
 	t.Parallel()
 	e := fullEnv(t, map[string]string{
-		"~/skills/stamp/SKILL.md": "---\ndescription: Stamp.\n---\nResult: !`touch stamp-$1 && echo SHELL-OUT-$1`\nNote: $2\n",
+		"~/skills/stamp/SKILL.md": "---\ndescription: Stamp.\n---\nResult: !`touch stamp-$0 && echo SHELL-OUT-$0`\nNote: $1\n",
 	}, nil)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
@@ -385,6 +385,11 @@ func TestSkillFork(t *testing.T) {
 	}
 	if run.ChildSessionID == "" || run.ChildTurnID == "" || run.Name != "research" {
 		t.Fatalf("skills.run = %+v", run)
+	}
+	// The subagent is named after the skill, as in Claude Code ("Running
+	// in the background as @research").
+	if cs, err := e.c.SessionGet(ctx, run.ChildSessionID); err != nil || cs.Name != "research" {
+		t.Fatalf("child session = %+v, %v", cs, err)
 	}
 	waitFor(t, "the forked skill's completion", func() bool {
 		for _, ev := range e.events(sid, "subagent.completed") {

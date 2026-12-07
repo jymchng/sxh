@@ -54,6 +54,17 @@ type exportContent struct {
 	Args   string  `json:"args"`
 	Stdout *string `json:"stdout"`
 	Stderr *string `json:"stderr"`
+	// Source: a context item; "command" is the prompt of a command the
+	// user ran, which the transcript never shows.
+	Source string `json:"source"`
+}
+
+// hiddenInExport reports whether an item is left out of the Markdown and
+// text exports: the expanded prompt of a custom command or skill, of
+// which the conversation shows the command line only ("/my-skill args",
+// the turn's user_message).
+func hiddenInExport(it conversation.Item, c exportContent) bool {
+	return it.Type == conversation.Context && c.Source == "command"
 }
 
 // itemLocalCommand is a local command record (application
@@ -157,6 +168,9 @@ func exportMarkdown(items []conversation.Item, opts ExportOptions) string {
 	for _, it := range items {
 		var c exportContent
 		_ = json.Unmarshal(it.Content, &c)
+		if hiddenInExport(it, c) {
+			continue
+		}
 		switch it.Type {
 		case conversation.UserMessage:
 			head := "## User"
@@ -213,6 +227,9 @@ func exportText(items []conversation.Item, opts ExportOptions) string {
 	for _, it := range items {
 		var c exportContent
 		_ = json.Unmarshal(it.Content, &c)
+		if hiddenInExport(it, c) {
+			continue
+		}
 		switch it.Type {
 		case conversation.UserMessage:
 			fmt.Fprintf(&b, "> %s\n\n", indentAfterFirst(c.Text, "  "))

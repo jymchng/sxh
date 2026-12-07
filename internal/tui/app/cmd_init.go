@@ -45,7 +45,9 @@ func init() {
 				default:
 					m.toast("Asking the model to write "+target, 5*time.Second)
 				}
-				return m.sendCommandPrompt(r.Prompt)
+				// As in Claude Code the transcript keeps "❯ /init", not
+				// the prompt (customcmds.go).
+				return m.sendCommandTurn("init", args, r.Prompt, "")
 			})
 		},
 	})

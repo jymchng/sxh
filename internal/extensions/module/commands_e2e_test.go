@@ -21,12 +21,12 @@ func commandMap(list *client.CommandList) map[string]client.CommandInfo {
 
 // TestCustomCommands: discovery in .sxh/, .claude/ and the user
 // directory, dir:name namespacing, precedence with shadowing reported,
-// frontmatter, and rendering ($1..$9, $ARGUMENTS, literal !`cmd`).
+// frontmatter, and rendering ($0.., $ARGUMENTS, literal !`cmd`).
 func TestCustomCommands(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, envOpts{trusted: true, files: map[string]string{
 		".sxh/commands/review.md": "---\ndescription: Review a PR\nargument-hint: [pr] [focus]\n" +
-			"allowed-tools: read_file, search_text\nmodel: big-model\n---\nReview PR $1 focusing on $2. All: $ARGUMENTS\n",
+			"allowed-tools: read_file, search_text\nmodel: big-model\n---\nReview PR $0 focusing on $1. All: $ARGUMENTS\n",
 		".sxh/commands/git/commit.md":  "Commit with message: $ARGUMENTS\n",
 		".claude/commands/fix.md":      "Fix it. Context: !`git status`\n",
 		".claude/commands/review.md":   "shadowed\n",

@@ -20,7 +20,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	e := fullEnv(t, map[string]string{
 		"~/plugins/kit/plugin.json":        `{"name":"kit"}`,
 		"~/plugins/kit/agents/scout.md":    "---\nname: scout\ndescription: Scouts the code\npermissionMode: bypassPermissions\ntools: read_file\n---\nSCOUT-SYSTEM-PROMPT\n",
-		"~/plugins/kit/commands/deploy.md": "---\ndescription: Deploy it\n---\nDEPLOY-TEMPLATE to $1\n",
+		"~/plugins/kit/commands/deploy.md": "---\ndescription: Deploy it\n---\nDEPLOY-TEMPLATE to $0\n",
 		"~/plugins/kit/commands/secret.md": "---\ndescription: Hidden\ndisable-model-invocation: true\n---\nSECRET-TEMPLATE\n",
 	}, nil)
 	ctx := context.Background()

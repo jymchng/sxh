@@ -1,0 +1,130 @@
+[
+ {
+  "typed": "/my-skill Blackbeard the Great",
+  "last_user_message": {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "<system-reminder>… (559 characters, left out)"
+    },
+    {
+     "type": "text",
+     "text": "<system-reminder>… (576 characters, left out)"
+    },
+    {
+     "type": "text",
+     "text": "<command-message>my-skill</command-message>\n<command-name>/my-skill</command-name>\n<command-args>Blackbeard the Great</command-args>\n"
+    },
+    {
+     "type": "text",
+     "text": "Base directory for this skill: /tmp/proj/.claude/skills/my-skill\n\n# My Skill\n\nFollow these steps exactly:\n\n1. Reply with one short pirate greeting.\n2. Mention the target: Blackbeard the Great\n3. End the reply with the word SKILLMARK.\n\nDo not use any tools.\n"
+    }
+   ]
+  }
+ },
+ {
+  "typed": "/my-skill",
+  "last_user_message": {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "<command-message>my-skill</command-message>\n<command-name>/my-skill</command-name>\n"
+    },
+    {
+     "type": "text",
+     "text": "Base directory for this skill: /tmp/proj/.claude/skills/my-skill\n\n# My Skill\n\nFollow these steps exactly:\n\n1. Reply with one short pirate greeting.\n2. Mention the target: \n3. End the reply with the word SKILLMARK.\n\nDo not use any tools.\n"
+    }
+   ]
+  }
+ },
+ {
+  "typed": "/x banana split",
+  "last_user_message": {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "<command-message>x</command-message>\n<command-name>/x</command-name>\n<command-args>banana split</command-args>\n"
+    },
+    {
+     "type": "text",
+     "text": "This is custom command x.\n\nReply with exactly one line: XMARK banana split\n\nDo not use any tools.\n"
+    }
+   ]
+  }
+ },
+ {
+  "typed": "/x",
+  "last_user_message": {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "<command-message>x</command-message>\n<command-name>/x</command-name>\n"
+    },
+    {
+     "type": "text",
+     "text": "This is custom command x.\n\nReply with exactly one line: XMARK \n\nDo not use any tools.\n"
+    }
+   ]
+  }
+ },
+ {
+  "typed": "/my-skill Queued Quentin (typed while a turn ran)",
+  "last_user_message": {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "<command-message>my-skill</command-message>\n<command-name>/my-skill</command-name>\n<command-args>Queued Quentin</command-args>\n"
+    },
+    {
+     "type": "text",
+     "text": "Base directory for this skill: /tmp/proj/.claude/skills/my-skill\n\n# My Skill\n\nFollow these steps exactly:\n\n1. Reply with one short pirate greeting.\n2. Mention the target: Queued Quentin\n3. End the reply with the word SKILLMARK.\n\nDo not use any tools.\n"
+    }
+   ]
+  }
+ },
+ {
+  "typed": "/noarg extra words (no $ARGUMENTS in the body)",
+  "last_user_message": {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "<command-message>noarg</command-message>\n<command-name>/noarg</command-name>\n<command-args>extra words</command-args>\n"
+    },
+    {
+     "type": "text",
+     "text": "Base directory for this skill: /tmp/proj/.claude/skills/noarg\n\nReply with exactly: NOARG and then repeat any arguments you were given.\n\n\nARGUMENTS: extra words"
+    }
+   ]
+  }
+ },
+ {
+  "typed": "/forky zed (context: fork); the request after the subagent finished",
+  "last_user_message": {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>\n"
+    },
+    {
+     "type": "text",
+     "text": "/forky zed\n"
+    },
+    {
+     "type": "text",
+     "text": "<local-command-stdout>Running in the background as @forky</local-command-stdout>\n<forked-skill-launch>{\"agentId\":\"a61d26eee4b9e917e\",\"skillName\":\"forky\",\"description\":\"/forky zed\"}</forked-skill-launch>\n"
+    },
+    {
+     "type": "text",
+     "text": "<system-reminder>… (1191 characters, left out)"
+    }
+   ]
+  }
+ }
+]

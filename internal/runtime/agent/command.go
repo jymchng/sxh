@@ -1,0 +1,94 @@
+package agent
+
+import "strings"
+
+// A command turn runs a custom command, a skill or an MCP prompt the
+// user typed as "/name args" (turn.submit {command}). Claude Code
+// 2.1.337 sends such a command to the model as one user message of two
+// text blocks (docs/cc-parity/skill-invocation.md): the command tags,
+//
+//	<command-message>my-skill</command-message>
+//	<command-name>/my-skill</command-name>
+//	<command-args>the arguments</command-args>
+//
+// and the expanded prompt (a skill's starts with "Base directory for
+// this skill: <dir>"). The transcript shows the command line only. sxh
+// stores the line as a user_message item {text: "/my-skill the
+// arguments", slash_command: {name, args}} followed by a context item {text:
+// <prompt>, source: "command"}; HistoryToMessagesWith maps the two onto
+// that message.
+
+// ContextSourceCommand is the source of the context item that carries a
+// command's expanded prompt.
+const ContextSourceCommand = "command"
+
+// CommandRef names the command of a user_message item.
+type CommandRef struct {
+	Name string `json:"name"`
+	Args string `json:"args,omitempty"`
+}
+
+// CommandLine is the line the user typed: "/name args".
+func CommandLine(name, args string) string {
+	if args = strings.TrimSpace(args); args != "" {
+		return "/" + name + " " + args
+	}
+	return "/" + name
+}
+
+// CommandText is the model text of the command's user message: Claude
+// Code's command tags (its Co(name, args)). The <command-args> line is
+// left out when there are no arguments.
+func CommandText(name, args string) string {
+	name = strings.ReplaceAll(name, "<", "&lt;")
+	text := "<command-message>" + name + "</command-message>\n<command-name>/" + name + "</command-name>"
+	if args != "" {
+		text += "\n<command-args>" + EscapeHarnessTags(args) + "</command-args>"
+	}
+	return text
+}
+
+// harnessTags are the tags whose opening bracket EscapeHarnessTags
+// escapes, so that recorded text cannot open or close a frame of its own.
+var harnessTags = []string{
+	"command-name", "command-message", "command-args", "command-contents", "skill-format",
+	"bash-input", "bash-stdout", "bash-stderr", "bash-exit-code",
+	"local-command-stdout", "local-command-stderr", "local-command-caveat",
+	"task-notification", "system-reminder", "persisted-output",
+}
+
+// EscapeHarnessTags is a reduced Claude Code cI: "<" becomes "&lt;" where
+// it opens or closes one of the harness tags (case-insensitive). Claude
+// Code escapes a longer list of tag names and their Unicode lookalikes.
+func EscapeHarnessTags(s string) string {
+	if !strings.Contains(s, "<") {
+		return s
+	}
+	lower := strings.ToLower(s)
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '<' {
+			rest := lower[i+1:]
+			rest = strings.TrimPrefix(rest, "/")
+			hit := false
+			for _, t := range harnessTags {
+				if strings.HasPrefix(rest, t) {
+					if len(rest) == len(t) || !isTagNameByte(rest[len(t)]) {
+						hit = true
+						break
+					}
+				}
+			}
+			if hit {
+				b.WriteString("&lt;")
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func isTagNameByte(c byte) bool {
+	return c == '-' || c == '_' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+}

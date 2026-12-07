@@ -224,9 +224,14 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 with `kind ∈ primary | fork | subagent`.
 
 ### turn
-- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?}` → `Turn` —
+- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
   without `queue` a busy session answers -32002; with `queue: true` the
   turn is stored `QUEUED` and starts when the session is free (FIFO).
+  `command: {name, args?, prompt}` makes it a **command turn** (feature
+  `command_invocation`): `input` is the line the user typed (`/name args`)
+  and stays the user message, `prompt` is the command's expanded prompt,
+  which only the model gets
+  ([extensions](protocol/extensions.md#running-a-command-command-turns)).
   A queued user prompt may instead be taken by the running turn at its
   next tool-round boundary (feature `queue_mid_turn`; `delivery:
   "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).
@@ -259,6 +264,9 @@ then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context`
 and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
 `context` = `{text, source}`: extra model context attached to the turn's user message.
+A command turn's `user_message` is `{text: "/name args", slash_command: {name, args?}}`
+and its prompt is the `context` item of source `command` that follows it;
+clients show the first as typed and hide the second (feature `command_invocation`).
 
 ### events
 - `events.subscribe {session_id, cursor?, buffer?}` → `{subscription_id, cursor}`

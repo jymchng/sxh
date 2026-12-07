@@ -271,8 +271,16 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	tr.ExecutionID = tr.ID
 	sess.CurrentTurnID = tr.ID
 
-	var item *conversation.Item
-	if agentTurn && !shellReply {
+	// A command turn (command_turn.go) writes the command line and, as a
+	// context item after it, the command's prompt.
+	var item, cmdItem *conversation.Item
+	switch {
+	case !agentTurn || shellReply:
+	case isCommandTurn(tr):
+		if item, cmdItem, err = commandItemsFor(tr); err != nil {
+			return err
+		}
+	default:
 		if item, err = userItemFor(tr); err != nil {
 			return err
 		}
@@ -288,7 +296,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 		foldTurns []*turn.Turn
 		foldEvs   []Event
 	)
-	if agentTurn {
+	if agentTurn && !isCommandTurn(tr) {
 		for _, orig := range fold {
 			if orig.ID == tr.ID || !midTurnFoldable(orig) {
 				continue
@@ -339,6 +347,11 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 				return err
 			}
 		}
+		if cmdItem != nil {
+			if err := a.svc.repos.Items.AppendTx(ctx, tx, cmdItem); err != nil {
+				return err
+			}
+		}
 		if ctxItem != nil {
 			if err := a.svc.repos.Items.AppendTx(ctx, tx, ctxItem); err != nil {
 				return err
@@ -353,7 +366,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			}
 		}
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	}, append(startEvents(tr, item, ctxItem, started, sessionStatusEvent(sess, startEvt)), foldEvs...)...); err != nil {
+	}, append(startEvents(tr, []*conversation.Item{item, cmdItem, ctxItem}, started, sessionStatusEvent(sess, startEvt)), foldEvs...)...); err != nil {
 		return err
 	}
 	if err := a.svc.startExecution(ctx, sess, tr); err != nil {
@@ -364,13 +377,12 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 }
 
 // startEvents lists the durable events of a turn start, in order.
-func startEvents(tr *turn.Turn, item, ctxItem *conversation.Item, started map[string]any, status Event) []Event {
+func startEvents(tr *turn.Turn, items []*conversation.Item, started map[string]any, status Event) []Event {
 	evs := []Event{evm(event.TurnStarted, started)}
-	if item != nil {
-		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}))
-	}
-	if ctxItem != nil {
-		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": ctxItem.ID, "turn_id": tr.ID, "type": string(ctxItem.Type)}))
+	for _, item := range items {
+		if item != nil {
+			evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}))
+		}
 	}
 	return append(evs, status)
 }

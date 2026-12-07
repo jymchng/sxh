@@ -79,6 +79,18 @@ type SubmitOptions struct {
 	// (a prompt a slash command produced); only when the daemon
 	// advertises GateQueueMidTurn.
 	Delivery string
+	// Command makes this a command turn (turn.submit{command}): the
+	// input is the line the user typed, "/name args", and Prompt is the
+	// command's expanded prompt, which only the model gets. Only when
+	// the daemon advertises command_invocation.
+	Command *SubmitCommand
+}
+
+// SubmitCommand is the command of a command turn.
+type SubmitCommand struct {
+	Name   string `json:"name"`
+	Args   string `json:"args,omitempty"`
+	Prompt string `json:"prompt"`
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it

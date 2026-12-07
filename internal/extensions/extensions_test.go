@@ -69,7 +69,7 @@ func TestParseFrontmatter(t *testing.T) {
 func TestDiscoverCommandsNamespacingAndPrecedence(t *testing.T) {
 	ws, user := t.TempDir(), t.TempDir()
 	write(t, filepath.Join(ws, ".sxh/commands/hello.md"), "---\ndescription: Say hello\nargument-hint: [who]\n---\nHello $ARGUMENTS\n")
-	write(t, filepath.Join(ws, ".sxh/commands/git/commit.md"), "Commit with message $1\n")
+	write(t, filepath.Join(ws, ".sxh/commands/git/commit.md"), "Commit with message $0\n")
 	write(t, filepath.Join(ws, ".sxh/commands/a/b/deep.md"), "deep\n")
 	write(t, filepath.Join(ws, ".sxh/commands/notes.txt"), "ignored\n")
 	write(t, filepath.Join(ws, ".sxh/commands/bad name.md"), "ignored\n")
@@ -100,7 +100,7 @@ func TestDiscoverCommandsNamespacingAndPrecedence(t *testing.T) {
 	if c := by["compat"]; c.Source != SourceClaude || c.Model != "m1" || !reflect.DeepEqual(c.AllowedTools, []string{"read_file", "search_text"}) {
 		t.Fatalf("compat = %+v", c)
 	}
-	if c := by["git:commit"]; c.Description != "Commit with message $1" {
+	if c := by["git:commit"]; c.Description != "Commit with message $0" {
 		t.Fatalf("description fallback = %q", c.Description)
 	}
 	if c := by["mine"]; c.Scope != ScopeUser || c.Source != SourceUser {
@@ -127,9 +127,14 @@ func TestDiscoverCommandsNamespacingAndPrecedence(t *testing.T) {
 func TestRenderTemplate(t *testing.T) {
 	cases := []struct{ body, args, want string }{
 		{"Hello $ARGUMENTS!", "big world", "Hello big world!"},
-		{"fix $1 in $2 ($3)", `issue-7 "src/a b.go"`, "fix issue-7 in src/a b.go ()"},
-		{"$1 and all: $ARGUMENTS", "x y", "x and all: x y"},
-		{"cost is $5 or $10 or $", "a", "cost is  or $10 or $"},
+		// Positional arguments count from 0, as in Claude Code; one
+		// without its argument stays as written.
+		{"fix $0 in $1 ($2)", `issue-7 "src/a b.go"`, "fix issue-7 in src/a b.go ($2)"},
+		{"$0 and all: $ARGUMENTS", "x y", "x and all: x y"},
+		{"$ARGUMENTS[1] then $ARGUMENTS[0], not $ARGUMENTS[7]", "x y", "y then x, not $ARGUMENTS[7]"},
+		{"First arg: $0 ; second: $1 ; all: $ARGUMENTS", "", "First arg: $0 ; second: $1 ; all: "},
+		{"cost is $5 or $10 or $ or $1x", "a", "cost is $5 or $10 or $ or $1x\n\nARGUMENTS: a"},
+		{"body\n", "foo bar", "body\n\n\nARGUMENTS: foo bar"},
 		{"no placeholder", "extra words", "no placeholder\n\nARGUMENTS: extra words"},
 		{"no placeholder\n", "", "no placeholder\n"},
 		{"status: !`git status`", "", "status: !`git status`"},

@@ -189,8 +189,21 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 	return res, nil
 }
 
+// RenderOptions are the options of commands.render.
+type RenderOptions struct {
+	// RunShell runs the template's shell expansions as execute_shell
+	// calls of the session instead of leaving them as text.
+	RunShell bool
+	// Invocation renders the prompt of a command turn (turn.submit
+	// {command}, feature command_invocation): a skill's prompt starts
+	// with its base directory line, as in Claude Code, without the
+	// "Skill: <name>" line (the turn's command tags name it).
+	Invocation bool
+}
+
 // CommandsRender implements commands.render.
-func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string, runShell bool) (dto.CommandRender, error) {
+func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string, o RenderOptions) (dto.CommandRender, error) {
+	runShell := o.RunShell
 	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
 	if name == "" {
 		return dto.CommandRender{}, invalid("name is required")
@@ -249,7 +262,11 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		if runShell && out.ShellExpansion {
 			run = m.shellRunner(ctx, sessionID, "", "", "skill:"+e.skill.Name, &out.ShellRan)
 		}
-		if out.Prompt, err = extensions.SkillPromptWith(*e.skill, arguments, run); err != nil {
+		render := extensions.SkillPromptWith
+		if o.Invocation {
+			render = extensions.SkillInvocationPrompt
+		}
+		if out.Prompt, err = render(*e.skill, arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 	default:

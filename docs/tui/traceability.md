@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
-| P1 | 201 | 32 | 2 | 5 | 1 | 241 |
-| P2 | 87 | 25 | 7 | 9 | 3 | 131 |
+| P1 | 202 | 32 | 2 | 5 | 1 | 242 |
+| P2 | 89 | 25 | 7 | 9 | 3 | 133 |
 | P3 | 23 | 5 | 17 | 14 | 21 | 80 |
-| all | 378 | 77 | 26 | 28 | 25 | 534 |
+| all | 381 | 77 | 26 | 28 | 25 | 537 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -212,6 +212,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-54 | P1 | both | sxh-specific overlays: `/sessions` (sessions browser with search, archived filter and states), `/approvals` (… | done | internal/tui (TUI-3) | TestApprovalsCommand | /approvals |
 | CMD-55 | P1 | TUI | Effort slider (`/effort` without an argument): the supported levels on one bar (CC: `low medium high xhigh ma… | planned |  |  |  |
 | CMD-56 | P3 | both | Ultracode: `/effort ultracode [on\\|off]` and Tab in the effort slider (`Ultracode off, Tab to toggle`) turn o… | n.a. |  |  | sxh has no dynamic-workflow (multi-agent script) tool; revisit if the AGENT area adds one |
+| CMD-57 | P1 | both | Running a custom command, a skill or an MCP prompt (`/my-skill args`, typed or chosen in the `/` menu: Tab co… | done | internal/application/command_turn.go; internal/runtime/agent/command.go, history.go; internal/server/command_turn.go, routes_core.go (turn.submit command); internal/extensions/module/ops.go (commands.render invocation); internal/extensions/commands.go (arguments), skills.go (SkillInvocationPrompt); internal/history/export.go; internal/tui/app/customcmds.go, cmd_init.go; docs/protocol/extensions.md (Running a command) | go test ./internal/extensions/module -run 'TestCommandTurnSkill\|TestCommandTurnValidation\|TestCommandTurnPromptHook'; go test ./internal/extensions -run 'TestRenderTemplate\|TestRenderShell'; go test ./internal/tui/app -run 'TestSkillInvocation\|TestSkillMenuEnterAndTab\|TestInitIsACommandTurn\|TestGoldenSkillInvocation' | docs/cc-parity/skill-invocation.md. Positional arguments now count from 0 ($1 is the second argument). No UserPromptExpansion hook; the model-invoked skill tool is unchanged. |
+| CMD-58 | P2 | both | A custom command or skill typed while a turn runs is queued as its line (`❯ /my-skill args` with the `Queued`… | done | internal/tui/app/customcmds.go (queueWhileBusy), midturn.go (runLocal); internal/application/midturn.go (midTurnEligible), actors.go (no fold into a command turn) | go test ./internal/tui/app -run TestSkillInvocationQueuedWhileBusy; go test ./internal/extensions/module -run TestCommandTurnQueued | The TUI's queue is local: a queued command is lost when the TUI exits, like queued built-in commands. |
+| CMD-59 | P2 | both | A `context: fork` skill run as `/name args` keeps `❯ /name args` and `⎿ Running in the background as @name` i… | done | internal/tui/app/customcmds.go (skillRan); internal/extensions/module/skills.go (SkillsRun: subagent name and description) | go test ./internal/tui/app -run TestForkedSkillRecord; go test ./internal/extensions/module -run TestSkillFork | Needs local_commands and command_invocation; otherwise the old toast. |
 
 ## 1.7 KEY — keybindings
 

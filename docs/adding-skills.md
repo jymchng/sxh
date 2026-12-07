@@ -75,8 +75,9 @@ Add these keys to the YAML frontmatter as needed:
 | `context: fork` | Runs the skill in a subagent; `agent` selects its type, defaulting to `general-purpose`. |
 | `allowed-tools`, `model`, `effort` | Specify requested tools, model, or reasoning effort for the skill. |
 
-The body supports `$ARGUMENTS` and positional `$1` through `$9`; quoted
-arguments group words. If there are no placeholders, supplied arguments are
+The body supports `$ARGUMENTS` and positional `$0`, `$1`, … (also written
+`$ARGUMENTS[0]`; counted from 0, as in Claude Code); quoted arguments group
+words. If there are no placeholders, supplied arguments are
 appended to the prompt. Inline shell expansions are subject to session
 permission rules; see [Extensions: custom commands and skills](extensions.md#custom-commands)
 for expansion syntax and the full field reference.

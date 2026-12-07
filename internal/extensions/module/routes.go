@@ -114,8 +114,11 @@ func routes(s *server.Server) []server.RouteSpec {
 			// execute_shell calls of the session, under its permission
 			// rules) instead of leaving them as text.
 			RunShell bool `json:"run_shell"`
+			// Invocation renders the prompt of a command turn
+			// (turn.submit {command}, feature command_invocation).
+			Invocation bool `json:"invocation"`
 		}) (any, error) {
-			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, p.RunShell)
+			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, RenderOptions{RunShell: p.RunShell, Invocation: p.Invocation})
 		})},
 		{Method: methods.SkillsRun, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

@@ -1,0 +1,29 @@
+
+❯ plain prompt: say OK
+
+  Thought for 7s
+
+● OK
+
+✻ Worked for 8s · done 3:17 AM
+
+❯ /noarg extra words
+  ⎿  2 skills available
+
+● NOARG extra words
+
+✻ Churned for 7s · done 3:17 AM
+
+❯ /forky zed
+  ⎿  Running in the background as @forky
+
+● Agent "/forky zed" finished · 3s
+
+● FORKMARK zed
+
+✻ Brewed for 6s · done 3:17 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · /tasks to see subagents
