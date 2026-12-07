@@ -2,8 +2,11 @@
 // and toasts (design §2.1 rows 9–10).
 //
 // The footer is a list of registered segments. Each segment renders from a
-// Ctx (the session mirror plus local UI facts) and has a priority; at
-// narrow widths the lowest-priority left segments are dropped first.
+// Ctx (the session mirror plus local UI facts) and has a priority, which
+// orders it. The row is laid out as Claude Code 2.1.337 lays out its
+// footer (docs/cc-parity/footer-parity.md): the state segments (the
+// permission mode, the background-tasks pill) never shrink, and the key
+// hints after them are cut with "…" when the row is too narrow.
 // Later features add segments (agents, background tasks, pending
 // approvals …) with RegisterSegment and warnings with RegisterWarning,
 // each in its own file.
@@ -14,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -66,10 +71,34 @@ func (c Ctx) Val(name string) string {
 }
 
 // StatePriority separates state segments from hints: a left segment with
-// a lower Priority (the permission mode, a request waiting) reports state
-// and is never dropped for a toast; the others (key hints, todos) are
-// hints, which a toast outranks.
+// a lower Priority (the permission mode, a request waiting, the
+// background-tasks pill) reports state: it is never cut for a hint or a
+// toast. The others (key hints, todos) are hints, cut with "…" from the
+// end of the row when it is too narrow.
 const StatePriority = 15
+
+// HintPriority is where the key hints start (`esc to interrupt`,
+// `ctrl+t to hide tasks`, `? for shortcuts`, `← for agents`,
+// `↓ to manage`). Claude Code shows none of them while the composer
+// holds a draft (its showKeyHints / showHint are off then): a left
+// segment with Priority >= HintPriority is hidden while the composer is
+// not empty, unless the footer has the focus (ValFocus).
+const HintPriority = 20
+
+// Segment names Footer knows.
+const (
+	// InterruptSegment is `esc to interrupt`: the cycle hint after the
+	// mode shows only when this hint fits beside it.
+	InterruptSegment = "interrupt"
+	// TasksSegment is the background-tasks pill (`1 shell`, registered by
+	// the hub package): with it Claude Code shows neither the cycle hint
+	// after a mode nor `? for shortcuts`.
+	TasksSegment = "tasks"
+)
+
+// ValFocus names the focused footer pill ("" while the composer has the
+// focus). It is hub.ValFocus; the app publishes it.
+const ValFocus = "tui5.focus"
 
 // ValInterruptVerb names the verb of the interrupt hint (`esc to <verb>`);
 // empty means "interrupt".
@@ -85,13 +114,20 @@ const maxToastRows = 2
 // Segment is one footer segment.
 type Segment struct {
 	Name string
-	// Priority orders left segments (lower = more important, shown first
-	// and dropped last). Right segments are ordered the same way, joined
-	// with " · ".
+	// Priority orders left segments (lower = shown first). Below
+	// StatePriority a segment is state and never cut; from HintPriority
+	// on it is a key hint, hidden while the composer holds a draft. Right
+	// segments are ordered the same way, joined with " · ".
 	Priority int
 	Right    bool
-	// Detail is an optional suffix dropped first at narrow widths (e.g.
-	// "(shift+tab to cycle)" after the mode).
+	// Exclusive makes the segment the whole left side while it shows
+	// (`! for shell mode`).
+	Exclusive bool
+	// Fallback marks a hint shown only when no key hint precedes it and
+	// there is no background-tasks pill (`? for shortcuts`).
+	Fallback bool
+	// Detail is an optional suffix shown only when the row has room for
+	// it (e.g. "(shift+tab to cycle)" after the mode).
 	Render func(c Ctx) (text, detail string)
 }
 
@@ -133,39 +169,151 @@ func snapshot() ([]Segment, []Warning) {
 
 const sep = " · "
 
+// part is one rendered left segment.
+type part struct {
+	name, text, detail string
+	state              bool
+}
+
+// parts renders the segments that show: the left ones in order, and the
+// right ones' texts. It applies the visibility rules that span segments:
+// an Exclusive segment stands alone, key hints hide behind a draft, and a
+// Fallback hint gives way to any other key hint and to the tasks pill.
+func parts(c Ctx, segs []Segment) (left []part, right []string) {
+	draft := !c.ComposerEmpty && c.Val(ValFocus) == ""
+	hint, pill := false, false
+	var fallbacks []int
+	var alone *part
+	for _, s := range segs {
+		if !s.Right && s.Priority >= HintPriority && draft {
+			continue
+		}
+		t, d := s.Render(c)
+		if t == "" {
+			continue
+		}
+		switch {
+		case s.Right:
+			right = append(right, t)
+			continue
+		case s.Exclusive:
+			if alone == nil {
+				alone = &part{s.Name, t, d, true}
+			}
+		case s.Fallback:
+			if hint {
+				continue
+			}
+			fallbacks = append(fallbacks, len(left))
+		case s.Priority >= HintPriority:
+			hint = true
+		}
+		if s.Name == TasksSegment {
+			pill = true
+		}
+		left = append(left, part{s.Name, t, d, s.Priority < StatePriority})
+	}
+	if alone != nil {
+		return []part{*alone}, right
+	}
+	if pill {
+		for i := len(fallbacks) - 1; i >= 0; i-- {
+			left = append(left[:fallbacks[i]], left[fallbacks[i]+1:]...)
+		}
+		// Claude Code: no cycle hint after the mode beside the pill
+		// (`⏵⏵ accept edits on · 1 shell · ↓ to manage`).
+		for i := range left {
+			if left[i].name == "mode" {
+				left[i].detail = ""
+			}
+		}
+	}
+	return left, right
+}
+
+// joinParts joins segments with the dim " · ".
+func joinParts(c Ctx, ps []part, details bool) string {
+	out := make([]string, 0, len(ps))
+	for _, p := range ps {
+		t := p.text
+		if details && p.detail != "" {
+			t += " " + p.detail
+		}
+		out = append(out, t)
+	}
+	return strings.Join(out, c.Theme.Render(theme.Subtle, sep))
+}
+
+// layoutLeft lays the left segments out in avail cells, as Claude Code
+// 2.1.337 does (`XEe`):
+//
+//   - The state segments never shrink. Their details (the cycle hint)
+//     show when the state segments with their details, plus
+//     ` · esc to interrupt…` while that hint shows, fit in avail:
+//     `⏵⏵ accept edits on (shift+tab to cycle)` from 40 columns,
+//     `… (shift+tab to cycle) · esc to interrupt` from 60.
+//   - The hints follow, joined with " · ", and are cut with "…" at the
+//     end of the row: `⏵⏵ accept edits on · 1 shell · ↓ to mana…`.
+//   - With no room for a hint the state segments are clipped at the edge.
+//
+// whole reports that nothing was cut.
+func layoutLeft(c Ctx, left []part, avail int) (line string, whole bool) {
+	var states, hints []part
+	interrupt := ""
+	for _, p := range left {
+		if p.state {
+			states = append(states, p)
+			continue
+		}
+		if p.name == InterruptSegment {
+			interrupt = p.text
+		}
+		hints = append(hints, p)
+	}
+	dsep := c.Theme.Render(theme.Subtle, sep)
+	details := true
+	need := term.Width(joinParts(c, states, true))
+	if interrupt != "" {
+		need += term.Width(sep) + term.Width(interrupt) + term.Width(c.Glyphs.Ellipsis)
+	}
+	if need > avail {
+		details = false
+	}
+	lead := joinParts(c, states, details)
+	if len(hints) == 0 {
+		if term.Width(lead) <= avail {
+			return lead, true
+		}
+		return clip(lead, avail), false
+	}
+	if lead != "" {
+		lead += dsep
+	}
+	room := avail - term.Width(lead)
+	if room < 1 {
+		return clip(lead, avail), false
+	}
+	h := joinParts(c, hints, true)
+	if term.Width(h) <= room {
+		return lead + h, true
+	}
+	return lead + term.TruncateWith(h, room, c.Glyphs.Ellipsis), false
+}
+
+// clip cuts s at w cells without a tail, trailing blanks removed.
+func clip(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	return strings.TrimRight(ansi.Truncate(s, w, ""), " ")
+}
+
 // Footer renders the footer row: two-column margin, left segments, and
 // either the toast or the right status right-aligned with a 2-column
 // right margin. Exactly one line of at most w cells.
 func Footer(c Ctx, toast string, w int) string {
 	segs, _ := snapshot()
-	type part struct {
-		text, detail string
-		state        bool
-	}
-	var left []part
-	var right []string
-	for _, s := range segs {
-		t, d := s.Render(c)
-		if t == "" {
-			continue
-		}
-		if s.Right {
-			right = append(right, t)
-		} else {
-			left = append(left, part{t, d, s.Priority < StatePriority})
-		}
-	}
-	join := func(ps []part, details bool) string {
-		var out []string
-		for _, p := range ps {
-			t := p.text
-			if details && p.detail != "" {
-				t += " " + p.detail
-			}
-			out = append(out, t)
-		}
-		return strings.Join(out, c.Theme.Render(theme.Subtle, sep))
-	}
+	left, right := parts(c, segs)
 	rightText := ""
 	if toast != "" {
 		rightText = c.Theme.Render(theme.Subtle, term.Sanitize(toast, term.Inline))
@@ -174,6 +322,34 @@ func Footer(c Ctx, toast string, w int) string {
 	} else if len(right) > 0 {
 		rightText = c.Theme.Render(theme.Subtle, strings.Join(right, sep))
 	}
+	const margin = 2
+	if toast != "" {
+		return toastFooter(c, left, toast, rightText, w)
+	}
+	if rightText != "" {
+		// The right status keeps its place while the state segments fit
+		// beside it; the hints are cut first.
+		room := w - 2*margin - 2 - term.Width(rightText)
+		var states []part
+		for _, p := range left {
+			if p.state {
+				states = append(states, p)
+			}
+		}
+		if l, whole := layoutLeft(c, left, room); whole || (len(states) > 0 && term.Width(joinParts(c, states, false)) <= room) {
+			return compose(l, rightText, w)
+		}
+	}
+	// Claude Code pads the row two columns on each side.
+	l, _ := layoutLeft(c, left, w-2*margin)
+	return term.Truncate("  "+l, w)
+}
+
+// toastFooter is the footer with a toast on its right (not used by the
+// main screen, where a toast shows on the notifications row or replaces
+// the footer).
+func toastFooter(c Ctx, left []part, toast, rightText string, w int) string {
+	join := func(ps []part, details bool) string { return joinParts(c, ps, details) }
 	const margin = 2
 	avail := w - margin
 	// Try with details, then without, then drop low-priority segments.
@@ -192,34 +368,29 @@ func Footer(c Ctx, toast string, w int) string {
 			return compose(l, rightText, w)
 		}
 	}
-	if toast != "" {
-		// A toast outranks every hint ("Press Ctrl-C again to exit" must
-		// show at 40 columns) but not a state segment (the permission
-		// mode): keep the most important state segment, drop the hints,
-		// and cut the toast to the room left.
-		// Every state segment that fits stays (the mode, `◎ /goal
-		// active`, a request waiting), the least important dropped first.
-		var states []part
-		for _, p := range left {
-			if p.state {
-				states = append(states, p)
-			}
+	// A toast outranks every hint ("Press Ctrl-C again to exit" must
+	// show at 40 columns) but not a state segment (the permission
+	// mode): keep the most important state segment, drop the hints,
+	// and cut the toast to the room left.
+	// Every state segment that fits stays (the mode, `◎ /goal
+	// active`, a request waiting), the least important dropped first.
+	var states []part
+	for _, p := range left {
+		if p.state {
+			states = append(states, p)
 		}
-		room := w - 2*margin - 2
-		l := "" // too narrow for any: the toast alone
-		for n := len(states); n >= 1; n-- {
-			if s := join(states[:n], false); room-term.Width(s)-2 >= minToast {
-				l = s
-				room -= term.Width(s) + 2
-				break
-			}
-		}
-		t := term.TruncateWith(term.Sanitize(toast, term.Inline), max(room, 1), "…")
-		return compose(l, c.Theme.Render(theme.Subtle, t), w)
 	}
-	// Drop the right status before the most important left segment.
-	l := join(left[:min(1, len(left))], false)
-	return term.Truncate("  "+l, w)
+	room := w - 2*margin - 2
+	l := "" // too narrow for any: the toast alone
+	for n := len(states); n >= 1; n-- {
+		if s := join(states[:n], false); room-term.Width(s)-2 >= minToast {
+			l = s
+			room -= term.Width(s) + 2
+			break
+		}
+	}
+	t := term.TruncateWith(term.Sanitize(toast, term.Inline), max(room, 1), "…")
+	return compose(l, c.Theme.Render(theme.Subtle, t), w)
 }
 
 // FooterRows is Footer for the main screen: one row, except that a toast
@@ -273,13 +444,11 @@ func wrapRows(s string, w int) []string { return term.Wrap(s, max(w, 1)) }
 // the ones a toast hides only when there is no room for them.
 func stateSegments(c Ctx) []string {
 	segs, _ := snapshot()
+	left, _ := parts(c, segs)
 	var out []string
-	for _, s := range segs {
-		if s.Right || s.Priority >= StatePriority {
-			continue
-		}
-		if t, _ := s.Render(c); t != "" {
-			out = append(out, t)
+	for _, p := range left {
+		if p.state {
+			out = append(out, p.text)
 		}
 	}
 	return out

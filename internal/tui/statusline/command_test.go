@@ -153,9 +153,11 @@ func TestFooterRightOverride(t *testing.T) {
 		t.Fatalf("built-in footer (no model name): %q", got)
 	}
 
-	// The command's line replaces the built-in right side.
+	// The command's line replaces the built-in right side, and
+	// `? for shortcuts` goes (Claude Code hides it beside a custom
+	// status line).
 	s.SetExt(ExtCommand, &CommandState{Text: "calc ⎇ main"})
-	if got := plain(); !strings.HasSuffix(got, "calc ⎇ main") || strings.Contains(got, "gpt-6-luna") {
+	if got := plain(); !strings.HasSuffix(got, "calc ⎇ main") || strings.Contains(got, "gpt-6-luna") || strings.Contains(got, "for shortcuts") {
 		t.Fatalf("command footer: %q", got)
 	}
 	if w := term.Width(Footer(c, "", 80)); w > 80 {
@@ -169,7 +171,7 @@ func TestFooterRightOverride(t *testing.T) {
 	}
 	// An empty line shows nothing on the right.
 	s.SetExt(ExtCommand, &CommandState{})
-	if got := plain(); strings.Contains(got, "gpt-6-luna") || !strings.HasSuffix(got, "for shortcuts") {
+	if got := plain(); got != "" {
 		t.Fatalf("empty output: %q", got)
 	}
 	// An error is shown, shortened, and never widens the row.
