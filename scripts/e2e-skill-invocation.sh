@@ -105,7 +105,7 @@ Do not use any tools.
 EOF
 cat >"$W/config.json" <<EOF
 {"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
- "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},"workspace":{"require_trust":true},
  "extensions":{"user_dir":"$W/user"},
  "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
  "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
@@ -113,9 +113,13 @@ EOF
 
 tmux -S "$SOCK" new-session -d -x 120 -y 40 \
 	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+# The project's skills and commands load only in a trusted workspace:
+# the config asks for a trust decision, answered here.
+wait_for 'trust' 30 || { screen; echo "no trust prompt" >&2; exit 1; }
+tmux -S "$SOCK" send-keys Up # "Yes, I trust this folder" (the default is "No, exit")
+sleep 0.5
+tmux -S "$SOCK" send-keys Enter
 wait_for 'for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
-# A new workspace may ask whether it is trusted (its skills load only then).
-if screen | grep -Eqi 'trust'; then tmux -S "$SOCK" send-keys Enter; sleep 2; fi
 
 say "1. /my-skill with arguments"
 typeline "/my-skill Blackbeard the Great"
