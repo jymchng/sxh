@@ -502,7 +502,7 @@ func TestHubHelpAndOverlays(t *testing.T) {
 	out := plain(h.View(e, 120, 40))
 	for _, want := range []string{"shift+↑/↓ to reorder", "ctrl+r to rename", "ctrl+s to switch views", "ctrl+t to pin to top", "esc to quit",
 		"ctrl+f to find", "ctrl+j for newline", "? to close", "alt+↑/↓ to jump groups", "@ to mention", "ctrl+x to remove",
-		"alt+1-5 to open", "ctrl+enter to start and open"} {
+		"alt+1-5 to open"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("shortcuts lack %q:\n%s", want, out)
 		}

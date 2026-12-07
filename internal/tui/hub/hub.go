@@ -892,11 +892,12 @@ func (h *Hub) Selected() string {
 	return h.sel
 }
 
-// composing reports a task being typed in the dispatch input. Claude
-// Code then marks no row (Enter creates a session, it opens none) and
-// the arrow keys stay with the text.
+// composing reports a task being typed in the dispatch input, shell mode
+// (`!`) included. Claude Code then marks no row (Enter creates a session,
+// it opens none): the selected row only keeps its name undimmed, and the
+// arrow keys stay with the text (capture 337-cc-typing-rows).
 func (h *Hub) composing() bool {
-	return !h.peekOpen && h.mode == "" && h.in.Value() != ""
+	return !h.peekOpen && h.mode == "" && !h.in.Empty()
 }
 
 // marked reports whether the row key shows the selection marker.
@@ -3123,6 +3124,8 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	switch {
 	case h.marked(r.key):
 		title = th.Render(theme.Suggestion, title)
+	case r.key == h.sel:
+		// selected while a task is typed: no marker, the name undimmed
 	case e.SessionID == h.o.CameFrom:
 		title = th.RenderMerged(title, theme.TextStrong)
 	default:
@@ -3550,7 +3553,6 @@ func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 	add(true, "alt+↑/↓ to jump groups")
 	add(true, keyName(env, ActGroupBy)+" to switch views")
 	add(true, "ctrl+j for newline")
-	add(true, keyName(env, ActDispOpen)+" to start and open")
 	add(true, "@ to mention")
 	if e != nil {
 		pin := " to pin to top"

@@ -1,0 +1,24 @@
+1 awaiting input · 2 working · 2 completed · refreshing every 2s
+new: default model · default effort · /home/dev/src/calc · shared workspace
+left calc-mod · enter returns · esc returns
+
+  Needs input
+  ✻ refactor parser  approve execute_shell: go test ./parser…  approval ×1   20m
+
+❯ Working
+  · lint pass        Running golangci-lint                                    9m
+  · docs sweep       Editing docs/protocol.md               ↳2 (1 running)    5m
+
+  Completed
+  ∙ calc-mod         idle                                                    58m
+  ∙ flaky test hunt  provider error: rate limited                             1h
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+❯ start a task · @ for agent or workspace
+────────────────────────────────────────────────────────────────────────────────
+  ctrl+f to find            ctrl+j for newline    esc to return
+  alt+↑/↓ to jump groups    @ to mention          ? to close
+  ctrl+s to switch views    alt+1-5 to open       f1 for all keys
