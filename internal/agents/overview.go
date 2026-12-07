@@ -16,7 +16,61 @@ const (
 	OverviewInterrupted = "interrupted"
 	OverviewIdle        = "idle"
 	OverviewArchived    = "archived"
+	// OverviewStopped: the latest run was stopped by the user (a
+	// cancelled turn, a stopped shell job); feature overview_stopped.
+	OverviewStopped = "stopped"
 )
+
+// Shell job states (OverviewEntry.Shell.State).
+const (
+	ShellRunning = "running"
+	ShellDone    = "done"
+	ShellFailed  = "failed"
+	ShellStopped = "stopped"
+)
+
+// ShellFacts is a session's latest user shell command ("!",
+// session.shell): Claude Code's shell job of the agents view.
+type ShellFacts struct {
+	ShellID  string `json:"shell_id"`
+	Command  string `json:"command"`
+	State    string `json:"state"`
+	ExitCode int    `json:"exit_code"`
+	// Signal is set when a signal ended the command ("SIGKILL").
+	Signal string `json:"signal,omitempty"`
+	// LastLine is the last non-empty output line so far.
+	LastLine  string    `json:"last_line,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+	// OutputAt is when the command last wrote output (zero: none yet).
+	OutputAt time.Time `json:"output_at,omitzero"`
+	EndedAt  time.Time `json:"ended_at,omitzero"`
+}
+
+// Activity is the row text of a shell job, in Claude Code's words: the
+// last output line while it runs and once done ("(no output)" without
+// one), "exit 3 — <last line>" or "SIGKILL (137)" for a failure,
+// "stopped" for a stopped job.
+func (s *ShellFacts) Activity() string {
+	switch s.State {
+	case ShellRunning:
+		return s.LastLine
+	case ShellStopped:
+		return "stopped"
+	case ShellFailed:
+		head := fmt.Sprintf("exit %d", s.ExitCode)
+		if s.Signal != "" {
+			return fmt.Sprintf("%s (%d)", s.Signal, s.ExitCode)
+		}
+		if s.LastLine != "" {
+			return head + " — " + s.LastLine
+		}
+		return head
+	}
+	if s.LastLine == "" {
+		return "(no output)"
+	}
+	return s.LastLine
+}
 
 // Facts is what the daemon knows about one session, gathered by the
 // application from durable state (sessions, turns, approvals, messages,
@@ -75,6 +129,12 @@ type Facts struct {
 	// StalledSince is set while the running turn has made no progress
 	// for the stall threshold: the time of its last progress (HUB-03).
 	StalledSince *time.Time
+	// Shell is the session's latest user shell command when it is the
+	// session's latest run (started after the latest turn); nil otherwise.
+	Shell *ShellFacts
+	// HubHolder: the session only holds an agent hub (session metadata
+	// hub_holder): hubs do not list it.
+	HubHolder bool
 }
 
 // Waiting is the background work a child waits on after its turn ended:
@@ -133,6 +193,12 @@ type OverviewEntry struct {
 	LastActivityAt      time.Time  `json:"last_activity_at"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
+	// Shell is the session's latest user shell command when that is its
+	// latest run (feature overview_shell): status and activity follow it.
+	Shell *ShellFacts `json:"shell,omitempty"`
+	// HubHolder marks a session that only holds an agent hub (session
+	// metadata hub_holder "1", feature hub_holder): hubs do not list it.
+	HubHolder bool `json:"hub_holder,omitempty"`
 }
 
 // NeedsInput reports a pending approval or interaction.
@@ -149,10 +215,22 @@ func (f Facts) OverviewStatus() string {
 		return OverviewRunning
 	case f.QueuedTurns > 0:
 		return OverviewQueued
+	case f.Shell != nil:
+		switch f.Shell.State {
+		case ShellRunning:
+			return OverviewRunning
+		case ShellFailed:
+			return OverviewFailed
+		case ShellStopped:
+			return OverviewStopped
+		}
+		return OverviewIdle
 	case f.TurnStatus == "FAILED":
 		return OverviewFailed
 	case f.TurnStatus == "INTERRUPTED" || f.SessionStatus == "INTERRUPTED":
 		return OverviewInterrupted
+	case f.TurnStatus == "CANCELLED":
+		return OverviewStopped
 	}
 	return OverviewIdle
 }
@@ -180,6 +258,9 @@ func (f Facts) AgentStatus() string {
 func (f Facts) Activity() string {
 	if w := f.Waiting; w != nil && !f.ActiveTurn && f.QueuedTurns == 0 {
 		return w.Text()
+	}
+	if f.Shell != nil && !f.NeedsInput() && !f.ActiveTurn && f.QueuedTurns == 0 && f.SessionStatus != "ARCHIVED" {
+		return f.Shell.Activity()
 	}
 	switch f.OverviewStatus() {
 	case OverviewNeedsInput:
@@ -211,6 +292,9 @@ func (f Facts) Activity() string {
 		return "failed: " + msg
 	case OverviewInterrupted:
 		return "interrupted"
+	case OverviewStopped:
+		// Claude Code's agents view: a stopped session reads `stopped`.
+		return "stopped"
 	}
 	return ""
 }
@@ -314,6 +398,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			Description:     f.Description, SubagentType: f.SubagentType,
 			Usage: f.Usage, SubtreeUsage: a.usage,
 			LastActivityAt: f.lastActivity(), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+			Shell: f.Shell, HubHolder: f.HubHolder,
 		}
 		if a.total == 0 {
 			e.SubtreeUsage = f.Usage
@@ -323,6 +408,9 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 		}
 		if e.Status == OverviewFailed {
 			e.Error, e.ErrorCode, e.Retryable = f.TurnError, f.TurnErrorCode, f.TurnRetryable
+			if f.Shell != nil && f.Shell.State == ShellFailed {
+				e.Error, e.ErrorCode, e.Retryable = f.Shell.Activity(), "", false
+			}
 		}
 		out = append(out, e)
 	}

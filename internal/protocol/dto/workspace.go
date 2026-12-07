@@ -174,6 +174,9 @@ type ShellResult struct {
 	// Stdout is its preview.
 	OutputFile string `json:"output_file,omitempty"`
 	OutputSize int64  `json:"output_size,omitempty"`
+	// Async (feature shell_async): the command was started by a call
+	// with async true and still runs; only ShellID is set.
+	Async bool `json:"async,omitempty"`
 }
 
 // TodoItem is one entry of a todo list.

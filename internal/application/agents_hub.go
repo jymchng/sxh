@@ -34,6 +34,8 @@ type hubData struct {
 	approvalSince map[string]time.Time
 	attached      map[string][]string
 	connected     func(clientID string) bool
+	// shells: the latest user shell command of each session (shell_jobs.go).
+	shells map[string]agents.ShellFacts
 }
 
 // connectedClients counts the session's attached clients that are
@@ -81,6 +83,11 @@ func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 	for _, run := range runs {
 		d.runs[run.ChildSessionID] = run
 	}
+	if ws, werr := m.s.wsModule(); werr == nil && ws != nil {
+		if d.shells, err = ws.shellJobs(ctx); err != nil {
+			return nil, err
+		}
+	}
 	pending, err := m.s.perms.List(ctx, "", string(permission.Pending))
 	if err != nil {
 		return nil, err
@@ -118,6 +125,14 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		f.TurnErrorCode, f.TurnRetryable = b.ErrorCode, b.Retryable
 		st := turn.Status(b.Status)
 		f.ActiveTurn = st.Active() && s.CurrentTurnID == b.TurnID
+	}
+	f.HubHolder = s.Metadata[session.MetaHubHolder] != ""
+	if job, ok := d.shells[s.ID]; ok && !f.ActiveTurn && job.StartedAt.After(d.latest[s.ID].CreatedAt) {
+		// The session's latest run is a user shell command: the row
+		// follows it, and its output and end count as activity.
+		job := job
+		f.Shell = &job
+		f.LastEventAt = maxTime(f.LastEventAt, maxTime(job.OutputAt, job.EndedAt))
 	}
 	if u, ok := d.usage[s.ID]; ok {
 		uu := usageOf(u)

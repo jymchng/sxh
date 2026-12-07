@@ -99,6 +99,11 @@ type Lineage struct {
 const (
 	MetaNameSource = "name_source"
 	NameSourceUser = "user"
+	// MetaHubHolder marks ("1") a session a client created only to hold
+	// an agent hub (`sxh agents`): session.overview reports it as
+	// hub_holder and hubs do not list it, as Claude Code's agents view
+	// has no session of its own.
+	MetaHubHolder = "hub_holder"
 )
 
 // Session is the durable session aggregate. Mutation happens only through
