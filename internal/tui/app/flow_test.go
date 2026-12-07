@@ -53,8 +53,8 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 	f.checkFrame()
 
 	call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "execute_shell", "arguments": map[string]any{"command": "ls -la"}})
-	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "operation": "execute", "state": "PENDING", "expires_at": start.Add(10 * time.Minute).UnixNano()})
+	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "Bash", "arguments": map[string]any{"command": "ls -la"}})
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "operation": "execute", "state": "PENDING", "expires_at": start.Add(10 * time.Minute).UnixNano()})
 	status := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnWaitingForApproval})
 	f.emit(call, perm, status)
 	scr = f.screen()

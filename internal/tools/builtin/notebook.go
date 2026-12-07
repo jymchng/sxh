@@ -20,7 +20,7 @@ import (
 const notebookMaxBytes = 100 << 20
 
 // notebookOutputsMax bounds the text and image data of a cell's outputs
-// shown by read_file (Claude Code: 10000 characters).
+// shown by Read (Claude Code: 10000 characters).
 const notebookOutputsMax = 10000
 
 // notebookOutputTextMax bounds one output's text (Claude Code: the shell
@@ -321,7 +321,7 @@ func cellID(c *jsonObject, i int) string {
 	return "cell-" + strconv.Itoa(i)
 }
 
-// findCell is Claude Code's cell lookup for notebook_edit: the index of
+// findCell is Claude Code's cell lookup for NotebookEdit: the index of
 // the cell to change (for insert, the index the new cell takes), or its
 // refusal. A "cell-N" id names the cell at index N when no cell has that
 // id.
@@ -356,7 +356,7 @@ func findCell(cells []*jsonObject, id, mode string) (int, string) {
 	return idx, ""
 }
 
-// nbOutput is one cell output as read_file shows it.
+// nbOutput is one cell output as Read shows it.
 type nbOutput struct {
 	text      string
 	imageData string // base64
@@ -364,7 +364,7 @@ type nbOutput struct {
 	unknown   bool
 }
 
-// renderedCell is one cell as read_file shows it.
+// renderedCell is one cell as Read shows it.
 type renderedCell struct {
 	ID       string `json:"cell_id"`
 	Type     string `json:"cellType"`
@@ -448,7 +448,7 @@ func renderCells(nb any, cells []*jsonObject) []renderedCell {
 					size += len(r.text) + len(r.imageData)
 				}
 				if size > notebookOutputsMax {
-					rc.outputs = []nbOutput{{text: fmt.Sprintf("Outputs are too large to include. Use execute_shell with: cat <notebook_path> | jq '.cells[%d].outputs'", i)}}
+					rc.outputs = []nbOutput{{text: fmt.Sprintf("Outputs are too large to include. Use Bash with: cat <notebook_path> | jq '.cells[%d].outputs'", i)}}
 				}
 			}
 		}
@@ -457,7 +457,7 @@ func renderCells(nb any, cells []*jsonObject) []renderedCell {
 	return out
 }
 
-// cellText is a cell's opening and source as read_file shows it.
+// cellText is a cell's opening and source as Read shows it.
 func cellText(c renderedCell) string {
 	var meta strings.Builder
 	if c.Type != "code" {

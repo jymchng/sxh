@@ -123,7 +123,7 @@ func TestHubJobOutputViewLikeClaudeCode(t *testing.T) {
 // prompt.
 func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 	f := newFixture(t, harness.DaemonOptions{
-		Rules:  []harness.Rule{harness.Ask("execute_shell")},
+		Rules:  []harness.Rule{harness.Ask("Bash")},
 		Config: map[string]any{"agents": map[string]any{"auto_name": true}},
 	})
 	term := f.start(normal)

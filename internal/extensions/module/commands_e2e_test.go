@@ -26,7 +26,7 @@ func TestCustomCommands(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, envOpts{trusted: true, files: map[string]string{
 		".sxh/commands/review.md": "---\ndescription: Review a PR\nargument-hint: [pr] [focus]\n" +
-			"allowed-tools: read_file, search_text\nmodel: big-model\n---\nReview PR $0 focusing on $1. All: $ARGUMENTS\n",
+			"allowed-tools: Read, Grep\nmodel: big-model\n---\nReview PR $0 focusing on $1. All: $ARGUMENTS\n",
 		".sxh/commands/git/commit.md":  "Commit with message: $ARGUMENTS\n",
 		".claude/commands/fix.md":      "Fix it. Context: !`git status`\n",
 		".claude/commands/review.md":   "shadowed\n",
@@ -55,7 +55,7 @@ func TestCustomCommands(t *testing.T) {
 		t.Fatalf("commands = %v", names)
 	}
 	if c := cmds["review"]; c.Kind != "command" || c.Scope != "project" || c.Source != ".sxh" || c.Description != "Review a PR" ||
-		c.ArgumentHint != "[pr] [focus]" || c.Model != "big-model" || strings.Join(c.AllowedTools, ",") != "read_file,search_text" {
+		c.ArgumentHint != "[pr] [focus]" || c.Model != "big-model" || strings.Join(c.AllowedTools, ",") != "Read,Grep" {
 		t.Fatalf("review = %+v", c)
 	}
 	if c := cmds["fix"]; c.Source != ".claude" || c.Scope != "project" {

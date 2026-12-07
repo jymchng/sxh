@@ -8,7 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
-// Interaction tools: ask_user_question and exit_plan_mode. They block
+// Interaction tools: AskUserQuestion and ExitPlanMode. They block
 // until a human answers through the daemon (package
 // internal/interactions, which supplies the handler that raises the
 // durable interaction and waits). The definitions live here so the tool
@@ -21,13 +21,13 @@ type InteractionHandler func(ctx context.Context, input json.RawMessage) (tools.
 
 // ToolAskUserQuestion and ToolExitPlanMode name the interaction tools.
 const (
-	ToolAskUserQuestion = "ask_user_question"
-	ToolExitPlanMode    = "exit_plan_mode"
+	ToolAskUserQuestion = "AskUserQuestion"
+	ToolExitPlanMode    = "ExitPlanMode"
 )
 
 // askUserQuestionSchema is Claude Code's AskUserQuestion input (2.1.336):
 // 1-4 questions, 2-4 options each (label, description, preview),
-// multiSelect. ask_user_question also
+// multiSelect. AskUserQuestion also
 // accepts the older multi_select spelling.
 const askUserQuestionSchema = `{"type":"object","properties":{` +
 	`"questions":{"type":"array","minItems":1,"maxItems":4,"description":"Questions to ask the user (1-4 questions)","items":{"type":"object","properties":{` +
@@ -55,7 +55,7 @@ Usage notes:
 - Use multiSelect: true to allow multiple answers to be selected for a question
 - If you recommend a specific option, make that the first option in the list and add "(Recommended)" at the end of the label
 
-Plan mode note: In plan mode, use this tool to clarify requirements or choose between approaches BEFORE finalizing your plan. Do NOT use this tool to ask "Is my plan ready?" or "Should I proceed?" - use exit_plan_mode for plan approval.
+Plan mode note: In plan mode, use this tool to clarify requirements or choose between approaches BEFORE finalizing your plan. Do NOT use this tool to ask "Is my plan ready?" or "Should I proceed?" - use ExitPlanMode for plan approval.
 `
 
 // askExtendedNote is Claude Code's text for a host that renders extended
@@ -107,7 +107,7 @@ const askExtendedSchema = `{"type":"object","properties":{` +
 	`"required":["question","header"],"additionalProperties":false}}},` +
 	`"required":["questions"],"additionalProperties":false}`
 
-// AskOptions selects the host variant of ask_user_question: Extended
+// AskOptions selects the host variant of AskUserQuestion: Extended
 // questions (config tools.ask_user_question.extended) and the preview
 // format ("markdown" or "html").
 type AskOptions struct {
@@ -199,12 +199,12 @@ func (t *interactionTool) Execute(ctx context.Context, input json.RawMessage) (t
 	return t.handle(ctx, input)
 }
 
-// NewAskUserQuestion returns the ask_user_question tool backed by h.
+// NewAskUserQuestion returns the AskUserQuestion tool backed by h.
 func NewAskUserQuestion(h InteractionHandler) tools.Tool {
 	return NewAskUserQuestionWith(h, AskOptions{})
 }
 
-// NewAskUserQuestionWith returns the ask_user_question variant o.
+// NewAskUserQuestionWith returns the AskUserQuestion variant o.
 func NewAskUserQuestionWith(h InteractionHandler, o AskOptions) tools.Tool {
 	schema := askUserQuestionSchema
 	if o.Extended {

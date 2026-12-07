@@ -5,11 +5,11 @@ import "testing"
 func TestSandboxAutoAllow(t *testing.T) {
 	sandboxed := SandboxCall{Sandboxed: true, AutoAllow: true}
 	eval := func(mode Mode, cmd string, rs RuleSet, c SandboxCall) Verdict {
-		qq := q(mode, "execute_shell", shellFx, cmd)
+		qq := q(mode, "Bash", shellFx, cmd)
 		return adjustForSandbox(qq, rs, Evaluate(qq, rs), c)
 	}
 
-	// The shipped "execute_shell asks" rule is what auto-allow replaces.
+	// The shipped "Bash asks" rule is what auto-allow replaces.
 	if v := eval(ModeDefault, "make build", defaultRules(), sandboxed); v.Effect != Allow || v.Source != SourceSandbox {
 		t.Fatalf("sandboxed command: %+v", v)
 	}
@@ -23,13 +23,13 @@ func TestSandboxAutoAllow(t *testing.T) {
 
 	// An explicit deny rule always wins.
 	deny := defaultRules()
-	deny.Config = append(deny.Config, PolicyRule{ID: "config:1", Source: SourceConfig, ToolPattern: "execute_shell", ResourcePattern: "make *", Effect: Deny})
+	deny.Config = append(deny.Config, PolicyRule{ID: "config:1", Source: SourceConfig, ToolPattern: "Bash", ResourcePattern: "make *", Effect: Deny})
 	if v := eval(ModeDefault, "make build", deny, sandboxed); v.Effect != Deny {
 		t.Fatalf("deny rule: %+v", v)
 	}
 	// So does an ask rule that names the command.
 	ask := defaultRules()
-	ask.Config = append(ask.Config, PolicyRule{ID: "config:1", Source: SourceConfig, ToolPattern: "execute_shell", ResourcePattern: "make *", Effect: Ask})
+	ask.Config = append(ask.Config, PolicyRule{ID: "config:1", Source: SourceConfig, ToolPattern: "Bash", ResourcePattern: "make *", Effect: Ask})
 	if v := eval(ModeDefault, "make build", ask, sandboxed); v.Effect != Ask {
 		t.Fatalf("specific ask rule: %+v", v)
 	}
@@ -41,9 +41,9 @@ func TestSandboxAutoAllow(t *testing.T) {
 		t.Fatalf("critical removal: %+v", v)
 	}
 	// Other tools are not touched.
-	wq := q(ModeDefault, "write_file", writeFx, "a.txt")
+	wq := q(ModeDefault, "Write", writeFx, "a.txt")
 	if v := adjustForSandbox(wq, askRules(), Evaluate(wq, askRules()), sandboxed); v.Effect != Ask {
-		t.Fatalf("write_file: %+v", v)
+		t.Fatalf("Write: %+v", v)
 	}
 }
 
@@ -51,19 +51,19 @@ func TestSandboxEscapeAlwaysAsks(t *testing.T) {
 	escape := SandboxCall{Escape: true}
 	allowAll := RuleSet{Default: Allow}
 	for _, mode := range []Mode{ModeDefault, ModeAcceptEdits, ModeBypass} {
-		qq := q(mode, "execute_shell", shellFx, "curl https://example.com")
+		qq := q(mode, "Bash", shellFx, "curl https://example.com")
 		v := adjustForSandbox(qq, allowAll, Evaluate(qq, allowAll), escape)
 		if v.Effect != Ask || v.Source != SourceSandbox || v.Risk == RiskLow {
 			t.Fatalf("%s: escape verdict %+v", mode, v)
 		}
 	}
 	// dontAsk turns the prompt into a denial; a deny rule stays a deny.
-	qq := q(ModeDontAsk, "execute_shell", shellFx, "ls")
+	qq := q(ModeDontAsk, "Bash", shellFx, "ls")
 	if v := adjustForSandbox(qq, allowAll, Evaluate(qq, allowAll), escape); v.Effect != Deny {
 		t.Fatalf("dontAsk: %+v", v)
 	}
-	deny := RuleSet{Default: Allow, Config: []PolicyRule{{ID: "c", Source: SourceConfig, ToolPattern: "execute_shell", Effect: Deny}}}
-	qq = q(ModeDefault, "execute_shell", shellFx, "ls")
+	deny := RuleSet{Default: Allow, Config: []PolicyRule{{ID: "c", Source: SourceConfig, ToolPattern: "Bash", Effect: Deny}}}
+	qq = q(ModeDefault, "Bash", shellFx, "ls")
 	if v := adjustForSandbox(qq, deny, Evaluate(qq, deny), escape); v.Effect != Deny {
 		t.Fatalf("deny rule: %+v", v)
 	}

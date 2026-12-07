@@ -63,9 +63,9 @@ func TestLinearLabelsEveryKind(t *testing.T) {
 	l.add("u", state.ItemUser, map[string]any{"text": "go"})
 	l.add("r", state.ItemReasoning, map[string]any{"summary": "Planning the change\nmore"})
 	l.add("a", state.ItemAssistant, map[string]any{"text": "Results:\n\n| Name | Size |\n|---|---:|\n| a.go | 10 |\n| b.go | 20 |\n\nDone."})
-	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "edit_file", "arguments": map[string]any{"path": "calc.py", "old_string": "def f():\n    return 1\n", "new_string": "def f():\n    return 2\n"}})
+	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "Edit", "arguments": map[string]any{"path": "calc.py", "old_string": "def f():\n    return 1\n", "new_string": "def f():\n    return 2\n"}})
 	l.add("cr", state.ItemToolResult, map[string]any{"call_id": "c1", "output": "ok"})
-	l.add("b", state.ItemToolCall, map[string]any{"call_id": "c2", "name": "execute_shell", "arguments": map[string]any{"command": "false"}})
+	l.add("b", state.ItemToolCall, map[string]any{"call_id": "c2", "name": "Bash", "arguments": map[string]any{"command": "false"}})
 	l.add("br", state.ItemToolResult, map[string]any{"call_id": "c2", "output": map[string]any{"output": "boom\nmore", "is_error": true}})
 	l.add("sys", state.ItemSystem, map[string]any{"text": "Model switched to luna"})
 	l.add("sh", itemUserShell, map[string]any{"command": "git status", "stdout": "clean\n", "exit_code": 0})
@@ -115,8 +115,8 @@ func TestLinearLabelsEveryKind(t *testing.T) {
 func TestLinearNumberedApprovalWithScopes(t *testing.T) {
 	l := newLin(t)
 	l.p.Grants = true
-	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "execute_shell", "arguments": map[string]any{"command": "npm test"}})
-	l.event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "c1", "tool": "execute_shell", "state": "PENDING", "scopes": []string{"once", "session", "workspace"}})
+	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "Bash", "arguments": map[string]any{"command": "npm test"}})
+	l.event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "c1", "tool": "Bash", "state": "PENDING", "scopes": []string{"once", "session", "workspace"}})
 	l.want(l.flush(),
 		"tool: Bash(npm test)",
 		"Permission Required: Bash(npm test)",
@@ -159,8 +159,8 @@ func TestLinearNumberedApprovalWithScopes(t *testing.T) {
 func TestLinearOutsideReadsChoice(t *testing.T) {
 	l := newLin(t)
 	l.p.Grants = true
-	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "read_file", "arguments": map[string]any{"path": "/etc/hostname"}})
-	l.event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "c1", "tool": "read_file", "state": "PENDING",
+	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "Read", "arguments": map[string]any{"path": "/etc/hostname"}})
+	l.event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "c1", "tool": "Read", "state": "PENDING",
 		"title": "Read outside the working directories", "reason": "Auto mode and the sandbox read outside the working directories without asking.",
 		"grant_options": []map[string]any{
 			{"scope": "outside_reads", "label": "Yes, and keep allowing any reads outside the working directories"},
@@ -219,7 +219,7 @@ func questionContent(state string, answer any) map[string]any {
 
 func TestLinearQuestionByNumbers(t *testing.T) {
 	l := newLin(t)
-	l.add("tc", state.ItemToolCall, map[string]any{"call_id": "q1", "name": "ask_user_question", "arguments": map[string]any{"questions": []any{}}})
+	l.add("tc", state.ItemToolCall, map[string]any{"call_id": "q1", "name": "AskUserQuestion", "arguments": map[string]any{"questions": []any{}}})
 	l.add("q", itemQuestion, questionContent("PENDING", nil))
 	l.want(l.flush(),
 		"Question 1 of 2: Database: Which database?",

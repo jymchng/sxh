@@ -16,7 +16,7 @@ import (
 // Schedules and wake-ups (docs/protocol/schedules.md).
 func init() {
 	RegisterRoutes("schedule", scheduleRoutes)
-	RegisterFeatures("schedules", "schedule_wakeup", "cron_tools", FeatureWakeupInterrupt)
+	RegisterFeatures("schedules", "ScheduleWakeup", "cron_tools", FeatureWakeupInterrupt)
 }
 
 // FeatureWakeupInterrupt advertises the wake-up rules of Claude Code

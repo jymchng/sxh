@@ -107,7 +107,7 @@ func (l *liveOutput) send(stream string, chunk []byte) {
 // ShellEnv resolves how a session's shell commands run: the user's shell
 // with its snapshot, the working directory carried over from the previous
 // command and the session's environment. The application installs one in
-// ShellConfig.Env; without it execute_shell runs in the detected shell in
+// ShellConfig.Env; without it Bash runs in the detected shell in
 // the workspace root and nothing persists between calls.
 type ShellEnv interface {
 	PrepareShell(ctx context.Context, req ShellPrepare) (*ShellRun, error)
@@ -191,15 +191,15 @@ type ShellCwd struct {
 	Reset bool
 }
 
-// ConfigureShell lets the application complete the execute_shell
+// ConfigureShell lets the application complete the Bash
 // configuration of a freshly built registry (limits, ShellConfig.Env),
 // before the registry is used. It is a no-op when the registry has no
-// execute_shell.
+// Bash.
 func ConfigureShell(reg *tools.Registry, set func(*ShellConfig)) {
 	if reg == nil || set == nil {
 		return
 	}
-	if t, err := reg.Get("execute_shell"); err == nil {
+	if t, err := reg.Get("Bash"); err == nil {
 		if sh, ok := t.(*executeShell); ok {
 			set(&sh.cfg)
 		}
@@ -237,7 +237,7 @@ type shellArgs struct {
 
 func (a shellArgs) unsandboxed() bool { return a.DisableSandbox || a.DisableSandboxCC }
 
-// ShellAsksUnsandboxed reports whether an execute_shell input asks to
+// ShellAsksUnsandboxed reports whether an Bash input asks to
 // run outside the command sandbox.
 func ShellAsksUnsandboxed(input json.RawMessage) bool {
 	var a shellArgs
@@ -291,7 +291,7 @@ func (t *executeShell) Definition() tools.Definition {
 	desc := fmt.Sprintf("Run a shell command on the user's machine, in the session's workspace. It runs in the user's shell (bash or zsh when available) with their aliases, functions and PATH, so bash syntax works. "+
 		"The working directory persists between calls while it stays inside the session's workspace roots (cd into a subdirectory once, then run commands there); a cd outside them is reset to the workspace root. Environment variables, shell options and other shell state do not persist. "+
 		"The command is stopped after %s unless you pass timeout (milliseconds, at most %d). "+
-		"Output longer than %d characters is saved to a file: you get a short preview of its start and end and the file's path; read the part you need with read_file, or with grep, head, tail or sed -n. "+
+		"Output longer than %d characters is saved to a file: you get a short preview of its start and end and the file's path; read the part you need with Read, or with grep, head, tail or sed -n. "+
 		"Give description: a short, active-voice summary of what the command does (5-10 words), shown to the user. Requires approval by default.",
 		t.defaultTimeout(), t.maxTimeout().Milliseconds(), t.outputLimit())
 	props := fmt.Sprintf(`"command":{"type":"string","description":"The command line to run."},`+
@@ -314,7 +314,7 @@ func (t *executeShell) Definition() tools.Definition {
 		}
 	}
 	return tools.Definition{
-		Name:        "execute_shell",
+		Name:        "Bash",
 		Description: desc,
 		InputSchema: schema(`{` + props + `}`),
 		Effects:     []tools.Effect{tools.EffectShell},

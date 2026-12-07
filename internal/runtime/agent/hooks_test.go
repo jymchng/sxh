@@ -150,7 +150,7 @@ func TestLoopGroupsParallelToolCallsPerResponse(t *testing.T) {
 	f.SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "two", Match: "two tools", Steps: []fake.ScriptStep{
 			{Text: []string{"doing two"}, ToolCalls: []fake.ToolCall{
-				{ID: "a", Name: "write_file", Args: json.RawMessage(`{"content":"A","path":"a.txt"}`)},
+				{ID: "a", Name: "Write", Args: json.RawMessage(`{"content":"A","path":"a.txt"}`)},
 				{ID: "b", Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
 			}},
 			{Text: []string{"done two"}},
@@ -205,8 +205,8 @@ func TestHooksOrderAndMutation(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
 		fake.MultiToolCallStep{Calls: []fake.ToolCall{
-			{ID: "w", Name: "write_file", Args: json.RawMessage(`{"path":"h.txt","content":"original"}`)},
-			{ID: "x", Name: "execute_shell", Args: json.RawMessage(`{"command":"touch blocked.txt"}`)},
+			{ID: "w", Name: "Write", Args: json.RawMessage(`{"path":"h.txt","content":"original"}`)},
+			{ID: "x", Name: "Bash", Args: json.RawMessage(`{"command":"touch blocked.txt"}`)},
 		}},
 		fake.TextStep{Chunks: []string{"finished"}},
 	)
@@ -239,9 +239,9 @@ func TestHooksOrderAndMutation(t *testing.T) {
 		BeforeToolCall: []func(context.Context, *ToolCallInfo) (*tools.Result, error){func(_ context.Context, c *ToolCallInfo) (*tools.Result, error) {
 			rec("btool:" + c.CallID)
 			switch c.Name {
-			case "write_file":
+			case "Write":
 				c.Input = json.RawMessage(`{"path":"h.txt","content":"rewritten"}`)
-			case "execute_shell":
+			case "Bash":
 				return &tools.Result{Output: "blocked by hook", IsError: true}, nil
 			}
 			return nil, nil
@@ -443,7 +443,7 @@ func TestDeltaAndThinkingCorrelateWithItem(t *testing.T) {
 func TestToolFilterBlocksCalls(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "s1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"touch nope.txt"}`)},
+		fake.ToolCallStep{CallID: "s1", Tool: "Bash", Args: json.RawMessage(`{"command":"touch nope.txt"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	noShell := func(_ context.Context, _ TurnInfo, defs []tools.Definition) []tools.Definition {
@@ -461,11 +461,11 @@ func TestToolFilterBlocksCalls(t *testing.T) {
 	}
 	req := f.Requests()[0]
 	for _, d := range req.Tools {
-		if d.Name == "execute_shell" {
+		if d.Name == "Bash" {
 			t.Fatal("filtered tool offered to the model")
 		}
 	}
-	if strings.Contains(req.System, "execute_shell") || !strings.Contains(req.System, "read_file") {
+	if strings.Contains(req.System, "Bash") || !strings.Contains(req.System, "Read") {
 		t.Fatalf("system tool list not filtered: %q", req.System)
 	}
 	if _, err := os.Stat(filepath.Join(env.ws.Root(), "nope.txt")); !os.IsNotExist(err) {
@@ -595,9 +595,9 @@ func TestHistoryGroupingLegacyAndResponseIDs(t *testing.T) {
 	legacy := []conversation.Item{
 		mk(conversation.UserMessage, `{"text":"hi"}`),
 		mk(conversation.AssistantMessage, `{"text":"working"}`),
-		mk(conversation.ToolCall, `{"call_id":"c1","name":"read_file","arguments":{}}`),
+		mk(conversation.ToolCall, `{"call_id":"c1","name":"Read","arguments":{}}`),
 		mk(conversation.ToolResult, `{"call_id":"c1","output":{"output":"one","is_error":false},"is_error":false}`),
-		mk(conversation.ToolCall, `{"call_id":"c2","name":"read_file","arguments":{}}`),
+		mk(conversation.ToolCall, `{"call_id":"c2","name":"Read","arguments":{}}`),
 		mk(conversation.ToolResult, `{"call_id":"c2","output":"two","is_error":false}`),
 		mk(conversation.AssistantMessage, `{"text":"done"}`),
 	}
@@ -615,12 +615,12 @@ func TestHistoryGroupingLegacyAndResponseIDs(t *testing.T) {
 
 	// Response ids: a call of a different response starts a new message.
 	asst := mk(conversation.AssistantMessage, `{"text":"A"}`)
-	other := mk(conversation.ToolCall, `{"call_id":"z","name":"read_file","arguments":{},"response_id":"itm_other"}`)
+	other := mk(conversation.ToolCall, `{"call_id":"z","name":"Read","arguments":{},"response_id":"itm_other"}`)
 	got = HistoryToMessages([]conversation.Item{asst, other})
 	if len(got) != 2 {
 		t.Fatalf("different response must not merge: %+v", got)
 	}
-	same := mk(conversation.ToolCall, `{"call_id":"y","name":"read_file","arguments":{},"response_id":"`+asst.ID+`"}`)
+	same := mk(conversation.ToolCall, `{"call_id":"y","name":"Read","arguments":{},"response_id":"`+asst.ID+`"}`)
 	got = HistoryToMessages([]conversation.Item{asst, same})
 	if len(got) != 1 || len(got[0].Blocks) != 2 {
 		t.Fatalf("same response must merge: %+v", got)

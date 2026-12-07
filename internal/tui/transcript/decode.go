@@ -34,17 +34,17 @@ type resultDecode struct {
 	exitCode       *int
 	// interrupted: the call was cut short by the turn's cancellation.
 	interrupted bool
-	// edit is an edit_file result's {path, hunks, replacements}.
+	// edit is an Edit result's {path, hunks, replacements}.
 	edit json.RawMessage
 	// truncated: output is the model-visible excerpt; artifactID names
 	// the full output (artifact.get) and fullSize its bytes.
 	truncated  bool
 	artifactID string
 	fullSize   int64
-	// shell is an execute_shell result's rendered data (shell.md).
+	// shell is an Bash result's rendered data (shell.md).
 	shell shellData
-	// read is a read_file result's summary ({type, lines, size, cells,
-	// pages}) and notebook a notebook_edit result's ({edit_mode,
+	// read is a Read result's summary ({type, lines, size, cells,
+	// pages}) and notebook a NotebookEdit result's ({edit_mode,
 	// cell_id, new_source, ...}).
 	read, notebook json.RawMessage
 	// auto is the auto mode classifier's decision on the call
@@ -60,7 +60,7 @@ type autoDecision struct {
 	Reason   string `json:"reason"`
 }
 
-// shellData is the execute_shell result data a client renders
+// shellData is the Bash result data a client renders
 // (docs/protocol/shell.md, "Client rendering of shell calls").
 type shellData struct {
 	Cwd            string   `json:"cwd"`

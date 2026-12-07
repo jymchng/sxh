@@ -19,7 +19,7 @@ func wakeupFixture(t *testing.T) (*fixture, *harness.Term) {
 	}
 	f := newFixture(t, harness.DaemonOptions{
 		Provider: harness.FakeScript(wakeupScript),
-		Rules:    []harness.Rule{harness.Allow("execute_shell"), harness.Allow("schedule_wakeup")},
+		Rules:    []harness.Rule{harness.Allow("Bash"), harness.Allow("ScheduleWakeup")},
 	})
 	return f, f.start(classic)
 }

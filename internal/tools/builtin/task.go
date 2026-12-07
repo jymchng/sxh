@@ -10,7 +10,7 @@ import (
 )
 
 // TaskToolName is the name of the subagent delegation tool.
-const TaskToolName = "task"
+const TaskToolName = "Agent"
 
 // TaskRequest is one validated `task` tool call.
 type TaskRequest struct {
@@ -29,7 +29,7 @@ type TaskRequest struct {
 	// Isolation is "worktree" (the child runs in a new git worktree,
 	// removed when it ends unchanged; Claude Code's isolation) or "".
 	Isolation string
-	// Name, when set, is the child session's title, so that send_message
+	// Name, when set, is the child session's title, so that SendMessage
 	// can address it by name (Claude Code's name parameter).
 	Name string
 }
@@ -62,7 +62,7 @@ func (t *taskTool) Definition() tools.Definition {
 			"subagent_type":{"type":"string","description":"agent type to use (default general-purpose)"},
 			"model":{"type":"string","description":"optional model override for the subagent"},
 			"effort":{"type":["string","integer"],"description":"optional effort level for the subagent: a named level (low, medium, high, xhigh, max) or an integer"},
-			"name":{"type":"string","description":"Name for the spawned agent. Makes it addressable via send_message({to: name}) while it is running."},
+			"name":{"type":"string","description":"Name for the spawned agent. Makes it addressable via SendMessage({to: name}) while it is running."},
 			"isolation":{"type":"string","enum":["worktree"],"description":"Isolation mode. \"worktree\" creates a temporary git worktree so the agent works on an isolated copy of the repo."},
 			"run_in_background":{"type":"boolean","description":"Agents run in the background by default; you will be notified when one completes. Set to false only when your very next action depends on this agent's result and nothing else could usefully happen while it runs — otherwise leave it in the background so the user can hand you other work."}
 		},"required":["description","prompt"]`),

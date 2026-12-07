@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The large output of execute_shell as Claude Code 2.1.336's Bash tool
+// The large output of Bash as Claude Code 2.1.336's Bash tool
 // hands it to the model (docs/cc-parity/tool-audit.md §2.1, TOOL-30): the
 // whole output is saved to a file and the model gets a <persisted-output>
 // block naming it, with the first 500 and the last 1500 characters

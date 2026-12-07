@@ -15,11 +15,11 @@ import (
 
 func TestEveryBuiltinDeclaresEffects(t *testing.T) {
 	want := map[string]tools.Effect{
-		"read_file": tools.EffectRead, "list_directory": tools.EffectRead, "search_files": tools.EffectRead,
-		"search_text": tools.EffectRead, "git_status": tools.EffectRead, "git_diff": tools.EffectRead,
-		"write_file": tools.EffectWrite, "edit_file": tools.EffectWrite, "git_commit": tools.EffectWrite,
+		"Read": tools.EffectRead, "list_directory": tools.EffectRead, "Glob": tools.EffectRead,
+		"Grep": tools.EffectRead, "git_status": tools.EffectRead, "git_diff": tools.EffectRead,
+		"Write": tools.EffectWrite, "Edit": tools.EffectWrite, "git_commit": tools.EffectWrite,
 		"create_worktree": tools.EffectWrite, "remove_worktree": tools.EffectWrite,
-		"execute_shell": tools.EffectShell, "notebook_edit": tools.EffectWrite,
+		"Bash": tools.EffectShell, "NotebookEdit": tools.EffectWrite,
 	}
 	_, reg := testWorkspace(t)
 	for _, d := range reg.List() {
@@ -34,7 +34,7 @@ func TestEveryBuiltinDeclaresEffects(t *testing.T) {
 			t.Fatalf("%s ReadOnly() = %v", d.Name, d.ReadOnly())
 		}
 	}
-	shell, _ := reg.Get("execute_shell")
+	shell, _ := reg.Get("Bash")
 	if got := tools.Summarize(shell, json.RawMessage(`{"command":"rm -rf build"}`)); got != "rm -rf build" {
 		t.Fatalf("shell summary = %q", got)
 	}
@@ -71,7 +71,7 @@ func TestToolProvidersContributeTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"phase0_global_tool", "phase0_daemon_tool", "read_file"} {
+	for _, n := range []string{"phase0_global_tool", "phase0_daemon_tool", "Read"} {
 		if _, err := reg.Get(n); err != nil {
 			t.Fatalf("missing %s: %v", n, err)
 		}
@@ -88,7 +88,7 @@ func TestToolProvidersContributeTools(t *testing.T) {
 	}
 	// Duplicate names fail the registry build instead of shadowing.
 	dup := func(*workspace.Workspace, SessionInfo) ([]tools.Tool, error) {
-		return []tools.Tool{echoTool{name: "read_file"}}, nil
+		return []tools.Tool{echoTool{name: "Read"}}, nil
 	}
 	if _, err := RegistryForSession(ws, DefaultShellConfig(), SessionInfo{}, dup); err == nil {
 		t.Fatal("duplicate tool name must fail")
@@ -120,7 +120,7 @@ func TestShellStreamsLiveOutputThroughCallContext(t *testing.T) {
 	exec := tools.NewExecutor(reg, nil, 10*time.Second, nil, nil)
 	exec.Emit = rec.emit
 	res, err := exec.ExecuteCall(context.Background(), tools.Call{
-		SessionID: "ses_1", TurnID: "trn_1", CallID: "call_9", Name: "execute_shell",
+		SessionID: "ses_1", TurnID: "trn_1", CallID: "call_9", Name: "Bash",
 		Input: json.RawMessage(`{"command":"echo one; echo two >&2; printf partial"}`),
 	})
 	if err != nil || res.IsError {
@@ -137,7 +137,7 @@ func TestShellStreamsLiveOutputThroughCallContext(t *testing.T) {
 	var stdout, stderr string
 	for _, ev := range rec.events {
 		if ev["_type"] != ToolOutputEvent || ev["_session"] != "ses_1" || ev["call_id"] != "call_9" ||
-			ev["turn_id"] != "trn_1" || ev["tool"] != "execute_shell" {
+			ev["turn_id"] != "trn_1" || ev["tool"] != "Bash" {
 			t.Fatalf("bad event %+v", ev)
 		}
 		switch ev["stream"] {
@@ -152,11 +152,11 @@ func TestShellStreamsLiveOutputThroughCallContext(t *testing.T) {
 	}
 }
 
-// B8: execute_shell sees the daemon environment (HOME, PATH).
+// B8: Bash sees the daemon environment (HOME, PATH).
 func TestShellInheritsDaemonEnvironment(t *testing.T) {
 	t.Setenv("SXH_B8_PROBE", "visible")
 	_, reg := testWorkspace(t)
-	res := run(t, reg, "execute_shell", `{"command":"echo \"$SXH_B8_PROBE|$HOME\"; command -v sh"}`)
+	res := run(t, reg, "Bash", `{"command":"echo \"$SXH_B8_PROBE|$HOME\"; command -v sh"}`)
 	if res.IsError {
 		t.Fatalf("shell: %+v", res)
 	}

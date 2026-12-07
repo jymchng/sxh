@@ -128,15 +128,15 @@ func TestInterruptedToolResultIsMarked(t *testing.T) {
 	}
 }
 
-// An edit_file result carries its hunks (REND-06).
+// An Edit result carries its hunks (REND-06).
 func TestEditResultCarriesHunks(t *testing.T) {
 	env := newP0Env(t)
 	if err := env.ws.WriteFile("f.txt", []byte("a\nb\nc\nd\ne\nf\n")); err != nil {
 		t.Fatal(err)
 	}
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "r", Tool: "read_file", Args: json.RawMessage(`{"path":"f.txt"}`)},
-		fake.ToolCallStep{CallID: "e", Tool: "edit_file", Args: json.RawMessage(`{"path":"f.txt","old_string":"e","new_string":"E"}`)},
+		fake.ToolCallStep{CallID: "r", Tool: "Read", Args: json.RawMessage(`{"path":"f.txt"}`)},
+		fake.ToolCallStep{CallID: "e", Tool: "Edit", Args: json.RawMessage(`{"path":"f.txt","old_string":"e","new_string":"E"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	loop := env.loop(f, DefaultConfig())

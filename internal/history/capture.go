@@ -17,8 +17,8 @@ import (
 // and a file_snapshots row records it with the session's newest item
 // sequence. After the call the row gets the file's post state, which is
 // what a later restore compares against to detect edits made since.
-// Tools with the write effect whose resource is not a path (git_commit,
-// worktrees) and shell commands are not snapshotted: rewind lists them as
+// Tools with the write effect whose resource is not a path (worktrees)
+// and shell commands are not snapshotted: rewind lists them as
 // not restorable.
 
 // snapshotPath returns the workspace-relative path a write tool call

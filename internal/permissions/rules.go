@@ -39,7 +39,7 @@ const (
 //
 // ToolPattern uses path.Match syntax over the tool name. ResourcePattern
 // is matched against the call's resource (the path of a file tool, the
-// command of execute_shell): "*" matches any run of characters including
+// command of Bash): "*" matches any run of characters including
 // "/", "?" one character, "\" escapes the next character. An empty
 // ResourcePattern matches every resource.
 type PolicyRule struct {
@@ -253,7 +253,7 @@ type Verdict struct {
 	// Classify is set on an Ask verdict that the auto mode classifier
 	// answers in place of the user (automode.go). It is never set for a
 	// protected or critical path, an ask rule the user wrote, or
-	// enter_plan_mode: those prompt in every mode.
+	// EnterPlanMode: those prompt in every mode.
 	Classify bool
 	// AutoBlock is set on an Ask verdict whose prompt waits only
 	// AutoBlockWindow: the refusal the model gets when nobody answers
@@ -418,7 +418,7 @@ func matchSpellings(r PolicyRule, spellings []string, match func(string) bool) b
 
 // searchTools take a pattern or a query as their resource and a
 // directory as their path.
-var searchTools = map[string]bool{"search_files": true, "search_text": true}
+var searchTools = map[string]bool{"Glob": true, "Grep": true}
 
 // bestMatch returns the winning rule of one layer: the most specific tool
 // pattern, then the most specific resource pattern, then the most
@@ -554,7 +554,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return set(Allow, SourceDefault, "", "user interaction")
 	}
 
-	// enter_plan_mode: the user decides, whatever the rules (below,
+	// EnterPlanMode: the user decides, whatever the rules (below,
 	// after finish is defined).
 	enterPlan := q.Tool == EnterPlanModeTool
 	if enterPlan && q.Mode == ModePlan {
@@ -723,7 +723,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))
 	}
 
-	// A preapproved resource (web_fetch on a documentation host) is
+	// A preapproved resource (WebFetch on a documentation host) is
 	// allowed when nothing above decided.
 	if isPreapproved(q) {
 		return decide(Allow, SourceDefault, nil, "Preapproved host")
@@ -848,9 +848,6 @@ func outsideGrantOptions(q Query) []GrantOption {
 		return nil
 	}
 	dir := filepath.Dir(q.Path.Abs)
-	if q.Tool == "list_directory" {
-		dir = q.Path.Abs
-	}
 	if dir == "/" || dir == "." {
 		return nil
 	}
@@ -879,7 +876,7 @@ func TitleFor(q Query) string {
 		return "Enter plan mode"
 	case isShellTool(q.Effects):
 		return "Bash command"
-	case q.Tool == "write_file":
+	case q.Tool == "Write":
 		if q.Resource != "" && (q.WorkspaceRoot != "" || q.Path != nil) {
 			p := q.Resource
 			if q.Path != nil {
@@ -894,7 +891,7 @@ func TitleFor(q Query) string {
 		return "Create file"
 	case isFileEditTool(q.Tool):
 		return "Edit file"
-	case q.Tool == "web_search":
+	case q.Tool == "WebSearch":
 		return "Web Search"
 	case hasClass(q.Effects, EffectClassNetwork):
 		return "Fetch"

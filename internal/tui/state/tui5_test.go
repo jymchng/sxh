@@ -16,7 +16,7 @@ func load(t *testing.T, items ...Item) *Session {
 }
 
 func TestBackgroundProcessLifecycle(t *testing.T) {
-	call := item("i1", "t1", ItemToolCall, 1, obj{"call_id": "c1", "name": "execute_shell", "arguments": obj{"command": "make slow"}})
+	call := item("i1", "t1", ItemToolCall, 1, obj{"call_id": "c1", "name": "Bash", "arguments": obj{"command": "make slow"}})
 	s := load(t, call)
 	rev := s.Item("i1").Rev
 	ch := s.Apply(durable(1, "process.started", obj{"process_id": "prc_1", "session_id": "ses_1", "command": "make slow", "call_id": "c1", "started_by": "agent"}))
@@ -165,11 +165,11 @@ func TestSubagentLifecycle(t *testing.T) {
 	if c == nil || !c.Live() || c.TypeName() != "Explore" || a.Running() != 1 || a.RunningBackground() != 1 {
 		t.Fatalf("child = %+v", c)
 	}
-	s.Apply(ephemeral(2, "subagent.progress", obj{"child_session_id": "ses_c", "activity": "Reading long.txt", "tool": "read_file", "tokens": 1200}))
+	s.Apply(ephemeral(2, "subagent.progress", obj{"child_session_id": "ses_c", "activity": "Reading long.txt", "tool": "Read", "tokens": 1200}))
 	if c.Activity != "Reading long.txt" || c.Tokens != 1200 || len(c.ToolCalls) != 1 {
 		t.Fatalf("progress = %+v", c)
 	}
-	s.Apply(durable(2, "subagent.attention", obj{"child_session_id": "ses_c", "kind": "approval", "state": "requested", "approval_id": "ap_1", "tool": "execute_shell"}))
+	s.Apply(durable(2, "subagent.attention", obj{"child_session_id": "ses_c", "kind": "approval", "state": "requested", "approval_id": "ap_1", "tool": "Bash"}))
 	if len(a.OpenAttention()) != 1 {
 		t.Fatal("attention not open")
 	}

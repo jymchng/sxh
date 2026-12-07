@@ -28,12 +28,12 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 
 	good := json.RawMessage(`{"todos":[{"content":"Run the tests","active_form":"Running the tests","status":"in_progress"},{"content":"Fix the bug","status":"pending"}]}`)
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "t1", Name: "todo_write", Args: good}}},
+		{ToolCalls: []fakeCall{{ID: "t1", Name: "TodoWrite", Args: good}}},
 		{Text: []string{"planned"}},
 	}})
 	turnID := submitAndWait(t, d, c, sid, "plan it", "COMPLETED")
 	if res := toolResult(t, lastRequest(t, d), "t1"); res.IsError {
-		t.Fatalf("todo_write rejected a valid list: %+v", res)
+		t.Fatalf("TodoWrite rejected a valid list: %+v", res)
 	}
 
 	got, err := c.SessionTodos(ctx, sid)
@@ -58,7 +58,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	// Two items in progress: rejected as a whole, the stored list stays.
 	bad := json.RawMessage(`{"todos":[{"content":"A","status":"in_progress"},{"content":"B","status":"in_progress"}]}`)
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "t2", Name: "todo_write", Args: bad}}},
+		{ToolCalls: []fakeCall{{ID: "t2", Name: "TodoWrite", Args: bad}}},
 		{Text: []string{"oops"}},
 	}})
 	submitAndWait(t, d, c, sid, "break it", "COMPLETED")
@@ -84,7 +84,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	}
 	done := json.RawMessage(`{"todos":[{"id":"1","content":"Run the tests","status":"completed"},{"id":"2","content":"Fix the bug","status":"completed"}]}`)
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "t3", Name: "todo_write", Args: done}}},
+		{ToolCalls: []fakeCall{{ID: "t3", Name: "TodoWrite", Args: done}}},
 		{Text: []string{"all done"}},
 	}})
 	submitAndWait(t, d, c, sid, "finish", "COMPLETED")
@@ -254,7 +254,7 @@ func TestInstructionsChainImportsRulesAndInitPrompt(t *testing.T) {
 	// Touching a .go file activates the path rule from the next model call.
 	args, _ := json.Marshal(map[string]any{"path": "cmd/main.go"})
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "r1", Name: "read_file", Args: args}}},
+		{ToolCalls: []fakeCall{{ID: "r1", Name: "Read", Args: args}}},
 		{Text: []string{"read"}},
 	}})
 	submitAndWait(t, d, c, sid, "read main", "COMPLETED")
@@ -335,7 +335,7 @@ func TestSessionDeleteWithActivationsAndHeldShellItems(t *testing.T) {
 	sid := newSession(t, c, repo, "admin")
 	args, _ := json.Marshal(map[string]any{"path": "main.go"})
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "r1", Name: "read_file", Args: args}}},
+		{ToolCalls: []fakeCall{{ID: "r1", Name: "Read", Args: args}}},
 		{Text: []string{"read"}},
 	}})
 	submitAndWait(t, d, c, sid, "read main", "COMPLETED")

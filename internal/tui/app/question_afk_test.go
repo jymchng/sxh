@@ -23,7 +23,7 @@ func afkFixture(t *testing.T) *fixture {
 }
 
 // twoQuestions raises a two-question interaction: its item, and with call
-// the ask_user_question tool call that raised it.
+// the AskUserQuestion tool call that raised it.
 func twoQuestions(f *fixture, id string, call bool) {
 	payload := map[string]any{"questions": []map[string]any{
 		{"question": "Which colour do you prefer?", "header": "Colour", "options": []map[string]any{
@@ -33,7 +33,7 @@ func twoQuestions(f *fixture, id string, call bool) {
 	}}
 	if call {
 		c := f.ev("message.created", map[string]any{"item_id": "call-" + id, "turn_id": "turn-1", "type": state.ItemToolCall})
-		c.Item = item("call-"+id, "turn-1", state.ItemToolCall, 20, map[string]any{"call_id": "cq-" + id, "name": "ask_user_question", "arguments": payload})
+		c.Item = item("call-"+id, "turn-1", state.ItemToolCall, 20, map[string]any{"call_id": "cq-" + id, "name": "AskUserQuestion", "arguments": payload})
 		f.emit(c)
 	}
 	q := f.ev("message.created", map[string]any{"item_id": "q-" + id, "turn_id": "turn-1", "type": state.ItemQuestion})

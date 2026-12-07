@@ -72,7 +72,7 @@ func TestDomainPreflight(t *testing.T) {
 		{"array.test", CodePreflightFailed, "Unable to verify if domain array.test is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai."},
 		{"broken.test", CodePreflightFailed, "Unable to verify if domain broken.test is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai."},
 		{"slow.test", CodePreflightDeadline, "Unable to verify if domain slow.test is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai."},
-		{"limited.test", CodePreflightLimited, "The safety check for domain limited.test is rate-limited (too many domain checks from this network; the limit is shared and can stay exhausted for minutes). Do not retry web_fetch in a loop or sleep to wait it out; continue without this page and report that its safety check was rate-limited. A single later attempt is fine; if that is rate-limited too, stop."},
+		{"limited.test", CodePreflightLimited, "The safety check for domain limited.test is rate-limited (too many domain checks from this network; the limit is shared and can stay exhausted for minutes). Do not retry WebFetch in a loop or sleep to wait it out; continue without this page and report that its safety check was rate-limited. A single later attempt is fine; if that is rate-limited too, stop."},
 	}
 	for _, c := range cases {
 		_, err := f.Fetch(ctx, c.host, "http://"+c.host+"/page")
@@ -98,7 +98,7 @@ func TestDomainPreflight(t *testing.T) {
 		t.Fatalf("skip: %v checks=%d", err, checks.Load())
 	}
 
-	// The web_fetch tool returns the refusal as an error result.
+	// The WebFetch tool returns the refusal as an error result.
 	f.Preflight = &DomainCheck{URL: svc.URL + "/api/web/domain_info?domain="}
 	tool := &FetchTool{Fetcher: f, Summarize: func(context.Context, string) (string, error) { return "x", nil }}
 	res, err := tool.Execute(ctx, []byte(`{"url":"https://blocked.test/a","prompt":"p"}`))

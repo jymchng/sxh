@@ -163,7 +163,7 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 	c2 := d2.Client(t)
 	sid2 := newSession(t, c2, repo2, "admin")
 	d2.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "r1", Name: "read_file", Args: []byte(`{"path":"sub/a.txt"}`)}}},
+		{ToolCalls: []fakeCall{{ID: "r1", Name: "Read", Args: []byte(`{"path":"sub/a.txt"}`)}}},
 		{Text: []string{"done"}},
 	}})
 	submitAndWait(t, d2, c2, sid2, "read it", "COMPLETED")

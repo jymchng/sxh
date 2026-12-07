@@ -21,7 +21,7 @@ import (
 
 func sendTool(id string, args map[string]any) fake.ToolCall {
 	raw, _ := json.Marshal(args)
-	return fake.ToolCall{ID: id, Name: "send_message", Args: raw}
+	return fake.ToolCall{ID: id, Name: "SendMessage", Args: raw}
 }
 
 // sendRaw calls session.send_message with arbitrary params.
@@ -422,7 +422,7 @@ func TestToolOutputIsNeutralised(t *testing.T) {
 	}
 	args, _ := json.Marshal(map[string]any{"path": "forged.txt"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "read", Match: "^read$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "r1", Name: "read_file", Args: args}), text("read")}},
+		{Name: "read", Match: "^read$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "r1", Name: "Read", Args: args}), text("read")}},
 	}})
 	h.waitTurn(a, h.submit(a, "read"), "COMPLETED")
 	r := h.d.Fake().RequestsFor("read")[1]

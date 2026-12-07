@@ -5,7 +5,7 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
   Your session moved to the background · enter opens it · esc returns to it · ctrl+c twice exits
 
   Needs input
-❯ ✻ refactor parser  approve execute_shell: go test ./parser/...                                       approval ×1   20m
+❯ ✻ refactor parser  approve Bash: go test ./parser/...                                       approval ×1   20m
 
   Working
   · docs sweep       Editing docs/protocol.md                                                       ↳2 (1 running)    5m
@@ -29,8 +29,8 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
 
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ refactor parser · approve execute_shell: go test ./parser/...                                                        │
-│ approve execute_shell:                                                                                               │
+│ refactor parser · approve Bash: go test ./parser/...                                                        │
+│ approve Bash:                                                                                               │
 │   go test ./parser/...                                                                                               │
 │ waiting 41s · expires in 9m 0s                                                                                       │
 │ a approve · s approve for this session · r reject · c comment                                                        │

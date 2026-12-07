@@ -337,12 +337,29 @@ func (rt *monitorRT) flush() {
 
 // eventText is the text of a batch of lines: the lines, then a note of
 // those beyond the per-event cap.
-func eventText(rec Monitor, lines []string, dropped int) string {
+func eventText(rec Monitor, lines []string, dropped int, logPath string) string {
 	text := strings.Join(lines, "\n")
 	if dropped > 0 {
-		text += fmt.Sprintf("\n[+%d lines not shown; the full output is in the log: process_output {\"process_id\":%q}]", dropped, rec.ProcessID)
+		where := "the output file of task " + rec.ProcessID
+		if logPath != "" {
+			where = logPath + " (read it with Read)"
+		}
+		text += fmt.Sprintf("\n[+%d lines not shown; the full output is in %s]", dropped, where)
 	}
 	return text
+}
+
+// logPathOf is the output file of a monitor's process ("" when unknown).
+func (m *Manager) logPathOf(processID string) string {
+	if processID == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if p, err := m.Get(ctx, processID); err == nil {
+		return p.LogPath
+	}
+	return ""
 }
 
 // deliver commits one monitor.event for the lines and injects the input:
@@ -369,10 +386,10 @@ func (rt *monitorRT) deliver(rec Monitor, lines []string, dropped int, end *Task
 	if end != nil {
 		kind, n = KindMonitorEnded, *end
 		if len(lines) > 0 {
-			n.Body = eventElement(eventText(rec, lines, dropped)) + n.Body
+			n.Body = eventElement(eventText(rec, lines, dropped, m.logPathOf(rec.ProcessID))) + n.Body
 		}
 	} else {
-		n = MonitorEventNotification(rec.ID, rec.Description, eventText(rec, lines, dropped))
+		n = MonitorEventNotification(rec.ID, rec.Description, eventText(rec, lines, dropped, m.logPathOf(rec.ProcessID)))
 	}
 	turnID, err := m.enqueue(rec.SessionID, n.XML(), SourceMonitor, map[string]string{
 		MetaKind: kind, MetaMonitorID: rec.ID, MetaProcessID: rec.ProcessID,

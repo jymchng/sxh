@@ -16,22 +16,22 @@ import (
 )
 
 // notebookEdit is Claude Code's NotebookEdit (2.1.336): it replaces,
-// inserts or deletes one cell of a Jupyter notebook. Like edit_file it
-// needs a prior read_file of the notebook in the session, and refuses a
+// inserts or deletes one cell of a Jupyter notebook. Like Edit it
+// needs a prior Read of the notebook in the session, and refuses a
 // notebook that changed on disk since.
 type notebookEdit struct{ ws *workspace.Workspace }
 
-// NewNotebookEdit returns the notebook_edit tool over a workspace.
+// NewNotebookEdit returns the NotebookEdit tool over a workspace.
 func NewNotebookEdit(ws *workspace.Workspace) tools.Tool { return &notebookEdit{ws: ws} }
 
 func (t *notebookEdit) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "notebook_edit",
+		Name: "NotebookEdit",
 		Description: "Replaces, inserts, or deletes a single cell in a Jupyter notebook (.ipynb file).\n\n" +
 			"Usage:\n" +
-			"- You must use the read_file tool on the notebook in this conversation before editing — this tool will fail otherwise.\n" +
+			"- You must use the Read tool on the notebook in this conversation before editing — this tool will fail otherwise.\n" +
 			"- `path` is relative to the workspace root or absolute.\n" +
-			"- `cell_id` is the `id` attribute shown in the read_file tool's `<cell id=\"...\">` output. It is required for `replace` and `delete`.\n" +
+			"- `cell_id` is the `id` attribute shown in the Read tool's `<cell id=\"...\">` output. It is required for `replace` and `delete`.\n" +
 			"- `edit_mode` defaults to `replace`. Use `insert` to add a new cell after the cell with the given `cell_id` (or at the beginning of the notebook if `cell_id` is omitted) — `cell_type` is required when inserting. Use `delete` to remove the cell.\n" +
 			"- Editing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
 		InputSchema: schema(`{"path":{"type":"string","description":"The Jupyter notebook file to edit: relative to the workspace root, or absolute."},` +
@@ -118,7 +118,7 @@ func (t *notebookEdit) check(ctx context.Context, loc workspace.Location, a note
 		return ln, "new_source is required."
 	}
 	if filepath.Ext(loc.Abs) != ".ipynb" {
-		return ln, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the edit_file tool."
+		return ln, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the Edit tool."
 	}
 	if a.EditMode == "insert" && a.CellType == "" {
 		return ln, "Cell type is required when using edit_mode=insert."
@@ -155,7 +155,7 @@ func (t *notebookEdit) check(ctx context.Context, loc workspace.Location, a note
 }
 
 // notTextKind is why a file's bytes are not plain UTF-8 text, as
-// read_file detects it ("" when they are).
+// Read detects it ("" when they are).
 func notTextKind(raw []byte) string {
 	tf, err := readLines(strings.NewReader(string(raw)), 0, 0, int64(len(raw))+1)
 	if err != nil {
@@ -168,9 +168,9 @@ func notTextKind(raw []byte) string {
 // plain UTF-8 text.
 func notTextRefusal(kind string) string {
 	if kind == "utf16le_odd_length" {
-		return fmt.Sprintf("File %s. Saving it would drop its last byte, so nothing was written. Fix its length with a shell command, or ask the user, then read_file it again.", notTexts[kind])
+		return fmt.Sprintf("File %s. Saving it would drop its last byte, so nothing was written. Fix its length with a shell command, or ask the user, then Read it again.", notTexts[kind])
 	}
-	return fmt.Sprintf("File %s. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding), or ask the user whether to convert it to UTF-8 first. To replace the whole file with new UTF-8 text anyway, delete it first, then write_file it.", notTexts[kind])
+	return fmt.Sprintf("File %s. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding), or ask the user whether to convert it to UTF-8 first. To replace the whole file with new UTF-8 text anyway, delete it first, then Write it.", notTexts[kind])
 }
 
 // errCellAttachments is Claude Code's refusal to turn a cell with

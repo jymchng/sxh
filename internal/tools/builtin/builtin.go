@@ -16,7 +16,7 @@ func schema(props string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":` + props + `,"additionalProperties":false}`)
 }
 
-// ShellConfig configures execute_shell.
+// ShellConfig configures Bash.
 type ShellConfig struct {
 	// Timeout is the default timeout of one command (2m); MaxTimeout the
 	// longest a call may ask for through its timeout parameter (10m).
@@ -33,7 +33,7 @@ type ShellConfig struct {
 	// Env resolves the user's shell, the session's working directory and
 	// its environment (see ShellEnv). nil runs in the workspace root.
 	Env ShellEnv
-	// Runner runs execute_shell through the daemon's process manager
+	// Runner runs Bash through the daemon's process manager
 	// (promotable foreground runs, run_in_background). nil runs the
 	// command directly and offers no run_in_background.
 	Runner ShellRunner

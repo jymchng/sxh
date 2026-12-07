@@ -25,10 +25,10 @@ func TestDecodeProtocolExamples(t *testing.T) {
 	var c Command
 	if err := json.Unmarshal([]byte(`{"name": "git:commit", "kind": "command", "description": "Commit staged changes",
 	  "argument_hint": "[message]", "scope": "project", "source": ".sxh", "path": "/abs/ws/.sxh/commands/git/commit.md",
-	  "allowed_tools": ["execute_shell"], "model": ""}`), &c); err != nil {
+	  "allowed_tools": ["Bash"], "model": ""}`), &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.label() != "/git:commit [message]" || c.AllowedTools[0] != "execute_shell" {
+	if c.label() != "/git:commit [message]" || c.AllowedTools[0] != "Bash" {
 		t.Fatalf("%+v", c)
 	}
 }

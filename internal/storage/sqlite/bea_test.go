@@ -14,8 +14,8 @@ func TestGrantRepo(t *testing.T) {
 	repo := GrantRepo{}
 	past := now().Add(-time.Minute)
 	grants := []*Grant{
-		{ID: "grt_1", Scope: GrantScopeSession, SessionID: "ses_a", ToolPattern: "execute_shell", ResourcePattern: "npm *", Effect: "allow", CreatedBy: "c1", SourceApprovalID: "apr_1"},
-		{ID: "grt_2", Scope: GrantScopeWorkspace, WorkspacePath: "/w", ToolPattern: "edit_file", Effect: "allow"},
+		{ID: "grt_1", Scope: GrantScopeSession, SessionID: "ses_a", ToolPattern: "Bash", ResourcePattern: "npm *", Effect: "allow", CreatedBy: "c1", SourceApprovalID: "apr_1"},
+		{ID: "grt_2", Scope: GrantScopeWorkspace, WorkspacePath: "/w", ToolPattern: "Edit", Effect: "allow"},
 		{ID: "grt_3", Scope: GrantScopeSession, SessionID: "ses_b", ToolPattern: "x", Effect: "deny"},
 		{ID: "grt_4", Scope: GrantScopeWorkspace, WorkspacePath: "/w", ToolPattern: "old", Effect: "allow", ExpiresAt: &past},
 	}
@@ -37,7 +37,7 @@ func TestGrantRepo(t *testing.T) {
 	if got[0].ResourcePattern != "npm *" || got[0].SourceApprovalID != "apr_1" || got[0].CreatedBy != "c1" || got[0].CreatedAt.IsZero() {
 		t.Fatalf("round trip: %+v", got[0])
 	}
-	dup, err := repo.FindTx(ctx, db.SQL(), &Grant{Scope: GrantScopeSession, SessionID: "ses_a", ToolPattern: "execute_shell", ResourcePattern: "npm *", Effect: "allow"})
+	dup, err := repo.FindTx(ctx, db.SQL(), &Grant{Scope: GrantScopeSession, SessionID: "ses_a", ToolPattern: "Bash", ResourcePattern: "npm *", Effect: "allow"})
 	if err != nil || dup == nil || dup.ID != "grt_1" {
 		t.Fatalf("find: %+v %v", dup, err)
 	}

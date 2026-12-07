@@ -9,11 +9,11 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// write_file {path, content}: "● Write(<path>)", then
+// Write {path, content}: "● Write(<path>)", then
 // "  ⎿  Wrote N lines to <path>" and the first numbered lines of the file
 // (all of them in Detailed mode).
 func init() {
-	RegisterTool("write_file", ToolRenderer{
+	RegisterTool("Write", ToolRenderer{
 		Title: "Write",
 		Arg:   func(a json.RawMessage) string { return argString(a, "path") },
 		Body:  writeBody,

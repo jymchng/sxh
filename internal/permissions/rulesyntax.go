@@ -30,8 +30,8 @@ import (
 //	mcp__server__tool          one MCP tool
 //	Agent(Explore)             a tool whose resource is a name: exact text, "*" wildcards
 //
-// Tool names are sxh tool names (execute_shell, read_file, git_*, ...) or
-// the Claude Code names, which are aliases (see ToolAliases).
+// Tool names are Claude Code's (Bash, Read, Edit, ...); ToolAliases
+// lists the names that stand for other tools.
 //
 // File rules follow .gitignore: "*" and "?" stay inside one path
 // component, "**" crosses components, and a pattern that names a
@@ -66,44 +66,25 @@ type RuleContext struct {
 	Home string
 }
 
-// toolAliases maps Claude Code tool names to the sxh tools they govern.
+// toolAliases maps the rule names that stand for other tools than the
+// one of the same name (tools are named as in Claude Code 2.1.337):
+// Read rules also govern Glob and Grep, and the older Claude Code names
+// (Task, KillShell, KillBash, ListPeers, MultiEdit) stand for today's
+// tools. Any other name stands for the tool of that name; a name no tool
+// has (git_commit, an sxh name of 0.1.33 such as execute_shell) matches
+// nothing.
 var toolAliases = map[string][]string{
-	"Bash":            {"execute_shell"},
-	"Read":            {"read_file", "list_directory", "search_files", "search_text"},
-	"Write":           {"write_file"},
-	"MultiEdit":       {"edit_file"},
-	"LS":              {"list_directory"},
-	"Glob":            {"search_files"},
-	"Grep":            {"search_text"},
-	"WebFetch":        {"web_fetch"},
-	"WebSearch":       {"web_search"},
-	"Agent":           {"task"},
-	"Task":            {"task"},
-	"Skill":           {"skill"},
-	"TodoWrite":       {"todo_write"},
-	"ExitPlanMode":    {"exit_plan_mode"},
-	"AskUserQuestion": {"ask_user_question"},
-	"SendMessage":     {"send_message"},
-	"Monitor":         {"monitor"},
-	"BashOutput":      {"process_output"},
-	"KillShell":       {"process_stop"},
-	"KillBash":        {"process_stop"},
-	// docs/cc-parity/tool-audit.md §4.
-	"TaskStop":       {"process_stop", "monitor_stop", "mcp_task_stop"},
-	"TaskOutput":     {"process_output"},
-	"CronCreate":     {"cron_create"},
-	"CronList":       {"cron_list"},
-	"CronDelete":     {"cron_delete"},
-	"ScheduleWakeup": {"schedule_wakeup"},
-	"ListAgents":     {"list_agents"},
-	"EnterPlanMode":  {"enter_plan_mode"},
-	"EnterWorktree":  {"enter_worktree"},
-	"ExitWorktree":   {"exit_worktree"},
+	"Read":      {"Read", "Glob", "Grep"},
+	"MultiEdit": {"Edit"},
+	"Task":      {"Agent"},
+	"KillShell": {"TaskStop"},
+	"KillBash":  {"TaskStop"},
+	"ListPeers": {"ListAgents"},
 }
 
 // pathTools are the tools whose resource is a file path: a specifier on
 // them is a file rule.
-var pathTools = map[string]bool{"read_file": true, "list_directory": true, "write_file": true, "edit_file": true}
+var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true}
 
 // ToolAliases returns the Claude Code tool names accepted in settings
 // rules with the sxh tools each one stands for. "Edit" and

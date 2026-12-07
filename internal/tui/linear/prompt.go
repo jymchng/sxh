@@ -233,9 +233,9 @@ func (p *Printer) menu(opts []string) {
 func scopeLabel(scope, tool string) string {
 	noun := tool
 	switch tool {
-	case "execute_shell":
+	case "Bash":
 		noun = "this command"
-	case "edit_file", "write_file":
+	case "Edit", "Write":
 		noun = "file edits"
 	}
 	switch scope {

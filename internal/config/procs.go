@@ -26,7 +26,7 @@ type Processes struct {
 	// MaxPerSession per session (default 16).
 	MaxRunning    int `json:"max_running"`
 	MaxPerSession int `json:"max_per_session"`
-	// AutoBackgroundAfter promotes a foreground execute_shell call that
+	// AutoBackgroundAfter promotes a foreground Bash call that
 	// runs longer than this to the background (0 = off; >= the shell
 	// timeout = at the timeout instead of killing it).
 	AutoBackgroundAfter Duration `json:"auto_background_after"`

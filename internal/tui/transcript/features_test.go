@@ -22,10 +22,10 @@ func TestGroupReadsAndSearches(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "look around")
-	f.runTool("T1", "c1", "read_file", map[string]any{"path": "a.go"}, "package a\n", false)
-	f.runTool("T1", "c2", "read_file", map[string]any{"path": "b.go"}, "package b\n", false)
-	f.runTool("T1", "c3", "search_text", map[string]any{"query": "greet"}, "a.go:1: greet\n", false)
-	f.runTool("T1", "c4", "read_file", map[string]any{"path": "missing.go"}, "no such file", true)
+	f.runTool("T1", "c1", "Read", map[string]any{"path": "a.go"}, "package a\n", false)
+	f.runTool("T1", "c2", "Read", map[string]any{"path": "b.go"}, "package b\n", false)
+	f.runTool("T1", "c3", "Grep", map[string]any{"query": "greet"}, "a.go:1: greet\n", false)
+	f.runTool("T1", "c4", "Read", map[string]any{"path": "missing.go"}, "no such file", true)
 	f.assistant("T1", "Done.")
 	f.finish("T1", state.TurnCompleted, "")
 	o := opts()
@@ -52,8 +52,8 @@ func TestGroupRunningShowsLatest(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Second)
 	f.startTurn("T1", "look")
-	f.runTool("T1", "c1", "read_file", map[string]any{"path": "a.go"}, "x\n", false)
-	f.call("T1", "c2", "read_file", map[string]any{"path": "README.md"})
+	f.runTool("T1", "c1", "Read", map[string]any{"path": "a.go"}, "x\n", false)
+	f.call("T1", "c2", "Read", map[string]any{"path": "README.md"})
 	o := opts()
 	scr := screenText(m, f.s, 80, 12, o)
 	if !strings.Contains(scr, "● Reading 2 files… (ctrl+o to expand)") || !strings.Contains(scr, "  ⎿  README.md") {
@@ -96,7 +96,7 @@ func TestThoughtSegments(t *testing.T) {
 	}
 	// A second segment after a shell command folds with it and the first
 	// segment into one group (the answer text is streamed, not an item).
-	f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "make"}, "ok\n", false)
+	f.runTool("T1", "c1", "Bash", map[string]any{"command": "make"}, "ok\n", false)
 	f.thinking("T1", "Now verify.")
 	f.tick(3 * time.Second)
 	f.delta("T1", " Verified.")
@@ -264,7 +264,7 @@ func TestClickExpandsCollapsedTool(t *testing.T) {
 
 	// A click on a group expands its members (REND-24).
 	f.startTurn("T2", "count again")
-	f.runTool("T2", "c2", "execute_shell", map[string]any{"command": "seq 1 9"}, numbers(9), false)
+	f.runTool("T2", "c2", "Bash", map[string]any{"command": "seq 1 9"}, numbers(9), false)
 	f.finish("T2", state.TurnCompleted, "")
 	h = m.HitTest(rowOf("Ran 1 shell command (ctrl+o to expand)"))
 	if h.Kind != HitBlock || !h.Collapsible || h.Expanded || !m.Toggle(h.Key) {
@@ -356,9 +356,9 @@ func TestFocusView(t *testing.T) {
 	f.assistant("T1", "first answer")
 	f.finish("T1", state.TurnCompleted, "")
 	f.startTurn("T2", "second")
-	f.runTool("T2", "c1", "read_file", map[string]any{"path": "a.go"}, "x\n", false)
-	f.runTool("T2", "c2", "edit_file", map[string]any{"path": "a.go", "old_string": "x", "new_string": "y\nz"}, "ok", false)
-	f.runTool("T2", "c3", "execute_shell", map[string]any{"command": "make"}, "ok\n", false)
+	f.runTool("T2", "c1", "Read", map[string]any{"path": "a.go"}, "x\n", false)
+	f.runTool("T2", "c2", "Edit", map[string]any{"path": "a.go", "old_string": "x", "new_string": "y\nz"}, "ok", false)
+	f.runTool("T2", "c3", "Bash", map[string]any{"command": "make"}, "ok\n", false)
 	f.assistant("T2", "second answer")
 	f.finish("T2", state.TurnCompleted, "")
 	o := opts()
@@ -462,8 +462,8 @@ func TestRunningTailAndTimeout(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-9 * time.Second)
 	f.startTurn("T1", "wait")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 20", "timeout": 30})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 20", "timeout": 30})
+	f.toolStarted("T1", "c1", "Bash")
 	o := opts()
 	// Collapsed, a running command is a group naming it (REND-24).
 	scr := screenText(m, f.s, 80, 10, o)
@@ -489,7 +489,7 @@ func TestRunningTailAndTimeout(t *testing.T) {
 		t.Fatalf("collapsed, the tail is a line count:\n%s", scr)
 	}
 	f.result("T1", "c1", "done", false)
-	f.toolEnded("T1", "c1", "execute_shell", false)
+	f.toolEnded("T1", "c1", "Bash", false)
 	o.Detailed = true
 	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "⎿  (timeout 30s)") {
 		t.Fatalf("finished call keeps its timeout row (tui/20):\n%s", scr)
@@ -501,9 +501,9 @@ func TestExitCodeAndReadLines(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "go")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "make fail"})
+	f.call("T1", "c1", "Bash", map[string]any{"command": "make fail"})
 	f.item("T1", state.ItemToolResult, map[string]any{"call_id": "c1", "output": "boom", "is_error": true, "exit_code": 2})
-	f.call("T1", "c2", "execute_shell", map[string]any{"command": "ls"})
+	f.call("T1", "c2", "Bash", map[string]any{"command": "ls"})
 	f.result("T1", "c2", "a.go\tfile\t10\nlonger_name.go\tfile\t2000\n", false)
 	o := opts()
 	scr := screenText(m, f.s, 80, 20, o)
@@ -522,9 +522,9 @@ func TestExitCodeAndReadLines(t *testing.T) {
 	m2 := New()
 	g := newFx(t).withModel(m2)
 	g.startTurn("T1", "read")
-	g.call("T1", "c1", "read_file", map[string]any{"path": "calc.py"})
+	g.call("T1", "c1", "Read", map[string]any{"path": "calc.py"})
 	g.result("T1", "c1", strings.Repeat("line\n", 23), false)
-	g.call("T1", "c2", "execute_shell", map[string]any{"command": "true"}) // joins the group
+	g.call("T1", "c2", "Bash", map[string]any{"command": "true"}) // joins the group
 	o.Detailed = true
 	if scr = screenText(m2, g.s, 80, 20, o); !strings.Contains(scr, "⎿  Read 23 lines") || strings.Contains(scr, "     line") {
 		t.Fatalf("detailed Read shows a line count (tui/12):\n%s", scr)

@@ -578,13 +578,13 @@ func TestLineCountsFromEdits(t *testing.T) {
 	// Write tools ask by default; this test is about line accounting, so
 	// allow edits explicitly.
 	e := start(t, func(c *config.Config) {
-		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"write_file", "edit_file"}, Effect: "allow"})
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"Write", "Edit"}, Effect: "allow"})
 	})
 	ctx := context.Background()
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Match: "edit", Steps: []fake.ScriptStep{
-		{ToolCalls: []fake.ToolCall{{Name: "write_file", Args: json.RawMessage(`{"path":"a.txt","content":"one\ntwo\nthree\n"}`)}}},
-		{ToolCalls: []fake.ToolCall{{Name: "edit_file", Args: json.RawMessage(`{"path":"a.txt","old_string":"two\n","new_string":"2\nzwei\n"}`)}}},
-		{ToolCalls: []fake.ToolCall{{Name: "edit_file", Args: json.RawMessage(`{"path":"a.txt","old_string":"missing","new_string":"x"}`)}}},
+		{ToolCalls: []fake.ToolCall{{Name: "Write", Args: json.RawMessage(`{"path":"a.txt","content":"one\ntwo\nthree\n"}`)}}},
+		{ToolCalls: []fake.ToolCall{{Name: "Edit", Args: json.RawMessage(`{"path":"a.txt","old_string":"two\n","new_string":"2\nzwei\n"}`)}}},
+		{ToolCalls: []fake.ToolCall{{Name: "Edit", Args: json.RawMessage(`{"path":"a.txt","old_string":"missing","new_string":"x"}`)}}},
 		{Text: []string{"edited"}},
 	}}}})
 	tr := e.runTurn(t, "edit", client.SubmitOptions{})
@@ -595,7 +595,7 @@ func TestLineCountsFromEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// edit_file: +2 -1; write_file: unknown (partial); the failed edit is
+	// Edit: +2 -1; Write: unknown (partial); the failed edit is
 	// not counted.
 	if su.LinesAdded == nil || *su.LinesAdded != 2 || *su.LinesRemoved != 1 || !su.LinesPartial {
 		t.Fatalf("lines = %v %v partial=%v", su.LinesAdded, su.LinesRemoved, su.LinesPartial)

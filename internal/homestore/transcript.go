@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,13 +119,13 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 			Content: []map[string]any{{"type": "thinking", "thinking": str("summary")}}}
 	case conversation.ToolCall:
 		row.Type = "assistant"
-		input := c["arguments"]
+		input := toolnames.CurrentInput(str("name"), c["arguments"])
 		delete(c, "arguments")
 		if len(input) == 0 || !json.Valid(input) {
 			input = json.RawMessage("{}")
 		}
 		row.Message = &Message{Role: "assistant", Model: rc.model,
-			Content: []map[string]any{{"type": "tool_use", "id": str("call_id"), "name": str("name"), "input": input}}}
+			Content: []map[string]any{{"type": "tool_use", "id": str("call_id"), "name": toolnames.Current(str("name")), "input": input}}}
 	case conversation.ToolResult:
 		row.Type = "user"
 		out := c["output"]

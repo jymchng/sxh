@@ -17,9 +17,9 @@ type writeFile struct{ ws *workspace.Workspace }
 
 func (t *writeFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "write_file",
+		Name: "Write",
 		Description: "Create or overwrite a file. path is relative to the workspace root or absolute. " +
-			"To overwrite an existing file, read it with read_file first in this conversation: write_file refuses a file that you have not read, or that changed on disk since you read it. A new file needs no read. Prefer edit_file to change part of an existing file. " +
+			"To overwrite an existing file, read it with Read first in this conversation: Write refuses a file that you have not read, or that changed on disk since you read it. A new file needs no read. Prefer Edit to change part of an existing file. " +
 			"Writing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
 		InputSchema: schema(`{"path":{"type":"string","description":"The file to write: relative to the workspace root, or absolute."},"content":{"type":"string","description":"The content to write to the file"}}`),
 		Effects:     []tools.Effect{tools.EffectWrite},
@@ -110,9 +110,9 @@ type editFile struct{ ws *workspace.Workspace }
 
 func (t *editFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "edit_file",
+		Name: "Edit",
 		Description: "Replace an exact substring in a file. path is relative to the workspace root or absolute. " +
-			"Read the file with read_file first in this conversation: edit_file refuses a file that you have not read. " +
+			"Read the file with Read first in this conversation: Edit refuses a file that you have not read. " +
 			"old_string must match the file exactly (indentation included) and be unique in it unless replace_all is true; otherwise the edit fails. An empty old_string creates a file that does not exist yet. " +
 			"Editing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
 		InputSchema: schema(`{"path":{"type":"string","description":"The file to edit: relative to the workspace root, or absolute."},"old_string":{"type":"string","description":"The text to replace"},"new_string":{"type":"string","description":"The text to replace it with (must be different from old_string)"},"replace_all":{"type":"boolean","description":"Replace all occurrences of old_string (default false)"}}`),
@@ -128,7 +128,7 @@ const (
 	errEditRepeated    = "Found %d matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.\nString: %s"
 	errEditFileExists  = "Cannot create new file - file already exists."
 	errEditFileMissing = "File does not exist. Note: your current working directory is %s."
-	errEditNotebook    = "File is a Jupyter Notebook. Use the notebook_edit to edit this file."
+	errEditNotebook    = "File is a Jupyter Notebook. Use the NotebookEdit to edit this file."
 )
 
 type editArgs struct {
@@ -138,7 +138,7 @@ type editArgs struct {
 	ReplaceAll bool   `json:"replace_all"`
 }
 
-// editPlan is a checked edit_file call.
+// editPlan is a checked Edit call.
 type editPlan struct {
 	exists  bool   // the file exists
 	content string // its text

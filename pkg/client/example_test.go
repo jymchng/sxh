@@ -181,7 +181,7 @@ func ExampleClient_Approve() {
 		log.Fatal(err)
 	}
 	for _, a := range list.Approvals {
-		if a.Tool == "execute_shell" {
+		if a.Tool == "Bash" {
 			if _, err := c.Deny(ctx, a.ID, "no shell today"); err != nil {
 				log.Fatal(err)
 			}

@@ -108,7 +108,7 @@ event: content_block_stop
 data: {"type":"content_block_stop","index":2}
 
 event: content_block_start
-data: {"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"toolu_7","name":"read_file"}}
+data: {"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"toolu_7","name":"Read"}}
 
 event: content_block_delta
 data: {"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"a\"}"}}

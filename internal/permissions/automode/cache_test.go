@@ -14,8 +14,8 @@ import (
 // line; the last user line and the action end breakpoints.
 func TestCacheBlocks(t *testing.T) {
 	system := SystemPrompt(Rules{}, Context{User: "me", WorkingDirs: []string{"/w"}})
-	h := []Entry{{Role: RoleUser, Text: "list"}, {Tool: "execute_shell", Input: "ls"}, {Role: RoleUser, Text: "push it"}, {Role: RoleMeta, Text: "m"}}
-	user := UserContent(h, Entry{Tool: "execute_shell", Input: "git push --force"}, stage1Suffix)
+	h := []Entry{{Role: RoleUser, Text: "list"}, {Tool: "Bash", Input: "ls"}, {Role: RoleUser, Text: "push it"}, {Role: RoleMeta, Text: "m"}}
+	user := UserContent(h, Entry{Tool: "Bash", Input: "git push --force"}, stage1Suffix)
 	sys, blocks := CacheBlocks(system, user)
 	if len(sys) != 2 || !sys[0].Cache || sys[1].Cache || !strings.HasPrefix(sys[1].Text, "\n## Session Context") || providers.JoinSystem(sys) != system {
 		t.Fatalf("system blocks = %+v", sys)
@@ -35,12 +35,12 @@ func TestCacheBlocks(t *testing.T) {
 	if len(blocks) != 1+5+1+1 {
 		t.Fatalf("blocks = %d", len(blocks))
 	}
-	want := []string{`{"user":"push it"}`, `{"execute_shell":"git push --force"}`}
+	want := []string{`{"user":"push it"}`, `{"Bash":"git push --force"}`}
 	if strings.Join(marked, "|") != strings.Join(want, "|") {
 		t.Fatalf("breakpoints on %q, want %q", marked, want)
 	}
 	// Stage 2 differs only after the transcript: the same breakpoints.
-	_, b2 := CacheBlocks(system, UserContent(h, Entry{Tool: "execute_shell", Input: "git push --force"}, stage2Suffix))
+	_, b2 := CacheBlocks(system, UserContent(h, Entry{Tool: "Bash", Input: "git push --force"}, stage2Suffix))
 	for i := 0; i < len(blocks)-1; i++ {
 		if b2[i] != blocks[i] {
 			t.Fatalf("stage 2 block %d differs", i)

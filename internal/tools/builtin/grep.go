@@ -38,10 +38,10 @@ const grepTimedOut = "The search stopped before it finished, most likely at its 
 
 func (t *searchText) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "search_text",
+		Name: "Grep",
 		Description: "A powerful search tool built on ripgrep's rules\n" +
 			"  Usage:\n" +
-			"  - ALWAYS use search_text for search tasks. NEVER invoke `grep` or `rg` as an execute_shell command. The search_text tool has been optimized for correct permissions and access.\n" +
+			"  - ALWAYS use Grep for search tasks. NEVER invoke `grep` or `rg` as an Bash command. The Grep tool has been optimized for correct permissions and access.\n" +
 			"  - Supports full regex syntax (e.g., \"log.*Error\", \"function\\s+\\w+\")\n" +
 			"  - Filter files with glob parameter (e.g., \"*.js\", \"**/*.tsx\") or type parameter (e.g., \"js\", \"py\", \"rust\")\n" +
 			"  - Output modes: \"content\" shows matching lines, \"files_with_matches\" shows only file paths (default), \"count\" shows match counts\n" +
@@ -137,7 +137,7 @@ type grepArgs struct {
 	HeadLimit  flexInt  `json:"head_limit"`
 	Offset     flexInt  `json:"offset"`
 	Multiline  flexBool `json:"multiline"`
-	// The parameters of sxh's search_text before 0.1.7, still taken:
+	// The parameters of sxh's Grep before 0.1.7, still taken:
 	// query is a literal (a regular expression with regex: true) whose
 	// default output is "content"; max_hits is head_limit.
 	Query   string   `json:"query"`
@@ -410,7 +410,7 @@ type grepFile struct {
 	count int        // matching lines (count mode)
 }
 
-// grepRun is one search_text call.
+// grepRun is one Grep call.
 type grepRun struct {
 	ws                *workspace.Workspace
 	re                *regexp.Regexp

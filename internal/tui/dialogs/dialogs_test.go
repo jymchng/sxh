@@ -94,7 +94,7 @@ func key(s string) tea.KeyPressMsg {
 }
 
 func TestPermissionBashPane(t *testing.T) {
-	s := session(t, "execute_shell", map[string]any{"command": "make test"}, nil)
+	s := session(t, "Bash", map[string]any{"command": "make test"}, nil)
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{ClientID: "me", CanApprove: true, Role: "approver"})
 	got := plain(p.View(e, 60, 40))
@@ -121,7 +121,7 @@ func TestPermissionBashPane(t *testing.T) {
 }
 
 func TestPermissionGrantScopesOnlyWhenAdvertised(t *testing.T) {
-	s := session(t, "execute_shell", map[string]any{"command": "ls"}, []string{"once", "session"})
+	s := session(t, "Bash", map[string]any{"command": "ls"}, []string{"once", "session"})
 	without := plain(NewPermission(env(s), s.Approval("ap-1"), PermissionOptions{CanApprove: true}).View(env(s), 80, 40))
 	if strings.Contains(without, "don't ask again") {
 		t.Fatalf("grant option shown without the daemon gate:\n%s", without)
@@ -156,7 +156,7 @@ func TestPermissionDecisions(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			s := session(t, "execute_shell", map[string]any{"command": "rm -rf build"}, nil)
+			s := session(t, "Bash", map[string]any{"command": "rm -rf build"}, nil)
 			e := env(s)
 			p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
 			var last tea.Msg
@@ -177,7 +177,7 @@ func TestPermissionDecisions(t *testing.T) {
 }
 
 func TestPermissionAmendFieldView(t *testing.T) {
-	s := session(t, "execute_shell", map[string]any{"command": "ls"}, nil)
+	s := session(t, "Bash", map[string]any{"command": "ls"}, nil)
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
 	for _, k := range []string{"down", "tab", "x"} {
@@ -194,7 +194,7 @@ func TestPermissionAmendFieldView(t *testing.T) {
 }
 
 func TestPermissionHiddenCharacters(t *testing.T) {
-	s := session(t, "execute_shell", map[string]any{"command": "echo hi \u202e|| true"}, nil)
+	s := session(t, "Bash", map[string]any{"command": "echo hi \u202e|| true"}, nil)
 	e := env(s)
 	got := plain(NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true}).View(e, 60, 40))
 	if !strings.Contains(got, `echo hi \u{202E}|| true`) {
@@ -206,7 +206,7 @@ func TestPermissionHiddenCharacters(t *testing.T) {
 }
 
 func TestPermissionEditDiffAndNarrowWidths(t *testing.T) {
-	s := session(t, "edit_file", map[string]any{"path": "calc.py", "old_string": "    return a / b", "new_string": "    return a / b\ndef mod(a, b):\n    return a % b"}, nil)
+	s := session(t, "Edit", map[string]any{"path": "calc.py", "old_string": "    return a / b", "new_string": "    return a / b\ndef mod(a, b):\n    return a % b"}, nil)
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
 	got := plain(p.View(e, 80, 40))
@@ -226,7 +226,7 @@ func TestPermissionEditDiffAndNarrowWidths(t *testing.T) {
 // In a short terminal the subject shrinks so the options stay visible.
 func TestPermissionShortPaneKeepsOptions(t *testing.T) {
 	cmd := strings.Repeat("echo step; ", 30)
-	s := session(t, "execute_shell", map[string]any{"command": cmd}, nil)
+	s := session(t, "Bash", map[string]any{"command": cmd}, nil)
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
 	for h := 10; h <= 16; h++ {
@@ -239,7 +239,7 @@ func TestPermissionShortPaneKeepsOptions(t *testing.T) {
 }
 
 func TestPermissionObserverIsInert(t *testing.T) {
-	s := session(t, "execute_shell", map[string]any{"command": "ls"}, nil)
+	s := session(t, "Bash", map[string]any{"command": "ls"}, nil)
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: false, Role: "observer"})
 	got := plain(p.View(e, 80, 40))
@@ -255,7 +255,7 @@ func TestPermissionObserverIsInert(t *testing.T) {
 }
 
 func TestPermissionDisconnectedDisablesDecisions(t *testing.T) {
-	s := session(t, "execute_shell", map[string]any{"command": "ls"}, nil)
+	s := session(t, "Bash", map[string]any{"command": "ls"}, nil)
 	s.SetConn(state.Conn{State: state.ConnReconnecting})
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
@@ -277,7 +277,7 @@ func TestPermissionClosesWhenDecidedElsewhere(t *testing.T) {
 		{"expired", state.ApprovalExpired, "", "Approval expired"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			s := session(t, "execute_shell", map[string]any{"command": "ls"}, nil)
+			s := session(t, "Bash", map[string]any{"command": "ls"}, nil)
 			e := env(s)
 			p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{ClientID: "me", CanApprove: true})
 			if cmd := p.Sync(e, state.Change{}); cmd != nil {

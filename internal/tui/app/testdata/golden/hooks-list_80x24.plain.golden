@@ -15,7 +15,7 @@
   3 hooks on 2 events
 
   PreToolUse
-    [User] ~/.config/sxh/hooks/check.sh    execute_shell · command
+    [User] ~/.config/sxh/hooks/check.sh    Bash · command
   ❯ [Project] ./scripts/guard.sh --strict  (all) · command
 
   UserPromptSubmit

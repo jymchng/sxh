@@ -25,7 +25,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 		files: map[string]string{"secret.txt": "TOP-SECRET-CONTENT"},
 		configure: func(c *config.Config) {
 			c.Hooks.PreToolUse = hookList(
-				config.HookSpec{Matcher: "read_file", Command: `echo "reading is not allowed here" >&2; exit 2`},
+				config.HookSpec{Matcher: "Read", Command: `echo "reading is not allowed here" >&2; exit 2`},
 				config.HookSpec{Matcher: "list_directory", Command: "sleep 30", Timeout: config.Duration(time.Second)},
 			)
 			c.Hooks.PostToolUse = hookList(
@@ -43,7 +43,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 	if len(hl.Hooks) != 3 || len(hl.Events) != 14 {
 		t.Fatalf("hooks.list = %+v", hl)
 	}
-	if h := hl.Hooks[0]; h.Event != "PreToolUse" || h.Matcher != "read_file" || h.Scope != "user" || h.Source != "config:hooks" || h.TimeoutMS != 60000 {
+	if h := hl.Hooks[0]; h.Event != "PreToolUse" || h.Matcher != "Read" || h.Scope != "user" || h.Source != "config:hooks" || h.TimeoutMS != 60000 {
 		t.Fatalf("hook[0] = %+v", h)
 	}
 	if hl.Hooks[1].TimeoutMS != 1000 {
@@ -52,7 +52,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 
 	// 1. Blocked call.
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "read_file", Args: json.RawMessage(`{"path":"secret.txt"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"path":"secret.txt"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	if tr := e.run(e.c, sid, "read it"); tr.Status != "COMPLETED" {
@@ -71,7 +71,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 		t.Fatalf("hook.executed = %v", evs)
 	}
 	ev := evs[0]
-	if ev["event"] != "PreToolUse" || ev["blocked"] != true || ev["tool"] != "read_file" || ev["call_id"] != "c1" ||
+	if ev["event"] != "PreToolUse" || ev["blocked"] != true || ev["tool"] != "Read" || ev["call_id"] != "c1" ||
 		ev["exit_code"] != float64(2) || !strings.Contains(ev["message"].(string), "reading is not allowed") || ev["scope"] != "user" {
 		t.Fatalf("hook.executed = %v", ev)
 	}
@@ -188,7 +188,7 @@ func TestNotificationHook(t *testing.T) {
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "n1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"echo hi"}`)},
+		fake.ToolCallStep{CallID: "n1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo hi"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	if _, err := e.c.TurnSubmitWith(ctx, sid, "run it", client.SubmitOptions{}); err != nil {

@@ -15,7 +15,7 @@ import (
 )
 
 // TestMonitorHooksAsShell (BG-15, BG-21): a Monitor command runs the
-// shell's PreToolUse hooks (tool_name execute_shell), and every
+// shell's PreToolUse hooks (tool_name Bash), and every
 // automatic input the monitor delivers fires UserPromptSubmit once,
 // with its trigger as "source".
 func TestMonitorHooksAsShell(t *testing.T) {
@@ -26,9 +26,9 @@ func TestMonitorHooksAsShell(t *testing.T) {
 	e := newEnv(t, envOpts{
 		modules: func() []application.Module { return []application.Module{&application.ProcsModule{}} },
 		configure: func(c *config.Config) {
-			c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell", "monitor"}, Effect: "allow"}}
+			c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash", "monitor"}, Effect: "allow"}}
 			c.Monitors.BatchWindow = config.Duration(200_000_000)
-			c.Hooks.PreToolUse = hookList(config.HookSpec{Matcher: "execute_shell",
+			c.Hooks.PreToolUse = hookList(config.HookSpec{Matcher: "Bash",
 				Command: `grep -o '"tool_name":"[a-z_]*"' >> ` + pre})
 			c.Hooks.UserPromptSubmit = hookList(config.HookSpec{
 				Command: `(grep -o '"source":"[a-z_]*"' || echo typed) >> ` + ups})
@@ -52,7 +52,7 @@ func TestMonitorHooksAsShell(t *testing.T) {
 		return strings.Contains(string(b), "monitor_ended")
 	})
 	b, _ := os.ReadFile(pre)
-	if strings.TrimSpace(string(b)) != `"tool_name":"execute_shell"` {
+	if strings.TrimSpace(string(b)) != `"tool_name":"Bash"` {
 		t.Fatalf("PreToolUse runs for the monitor command: %q", b)
 	}
 	b, _ = os.ReadFile(ups)

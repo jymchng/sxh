@@ -18,7 +18,7 @@ type ShellTools struct {
 	// Shell is the program commands run in. Empty selects the user's
 	// shell: $SHELL when it is bash or zsh, else bash, else /bin/sh.
 	Shell string `json:"shell,omitempty"`
-	// ShellMaxTimeout is the longest timeout a single execute_shell call
+	// ShellMaxTimeout is the longest timeout a single Bash call
 	// may ask for (default 10m).
 	ShellMaxTimeout Duration `json:"shell_max_timeout,omitempty"`
 	// ShellSnapshot switches the shell snapshot (the user's functions,

@@ -86,7 +86,7 @@ func (m *AgentsModule) settleIsolation(ctx context.Context, childID string) {
 	}
 	path := sess.Metadata[MetaWorktreePath]
 	if !dirExists(path) || sess.WorkspacePath != path || worktreeSessionOf(sess) != nil {
-		return // gone, or the child moved elsewhere (enter_worktree): leave it alone
+		return // gone, or the child moved elsewhere (EnterWorktree): leave it alone
 	}
 	gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()

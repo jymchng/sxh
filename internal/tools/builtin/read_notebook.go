@@ -12,7 +12,7 @@ import (
 
 // notebookJQHint is Claude Code's pointer to reading part of a large
 // notebook with the shell.
-const notebookJQHint = `Use execute_shell with jq to read specific portions:
+const notebookJQHint = `Use Bash with jq to read specific portions:
   cat <notebook_path> | jq '.cells[:20]' # First 20 cells
   cat <notebook_path> | jq '.cells[100:120]' # Cells 100-120
   cat <notebook_path> | jq '.cells | length' # Count total cells

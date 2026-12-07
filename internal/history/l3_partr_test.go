@@ -34,7 +34,7 @@ type editContent struct {
 // (features edit_hunks, usage_estimates, provider_retry_events).
 func TestL3EditHunksPreviewAndEstimates(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"edit_file"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Edit"}, Effect: "ask"}}
 	}})
 	var caps struct {
 		Features []string `json:"features"`
@@ -55,9 +55,9 @@ func TestL3EditHunksPreviewAndEstimates(t *testing.T) {
 	}
 	args := json.RawMessage(`{"path":"calc.py","old_string":"l6","new_string":"six\nand a half"}`)
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "rd1", Tool: "read_file", Args: json.RawMessage(`{"path":"calc.py"}`)},
-		fake.ToolCallStep{CallID: "ed1", Tool: "edit_file", Args: args},
-		fake.ToolCallStep{CallID: "ed2", Tool: "edit_file", Args: args},
+		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"calc.py"}`)},
+		fake.ToolCallStep{CallID: "ed1", Tool: "Edit", Args: args},
+		fake.ToolCallStep{CallID: "ed2", Tool: "Edit", Args: args},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	latest, _, _ := e.d.App.EventsLatest(context.Background(), e.sid)
@@ -99,7 +99,7 @@ func TestL3EditHunksPreviewAndEstimates(t *testing.T) {
 				Tool    string      `json:"tool"`
 				Preview editContent `json:"preview"`
 			}
-			if err := json.Unmarshal(ev.Payload, &p); err != nil || p.CallID != "ed1" || p.Tool != "edit_file" {
+			if err := json.Unmarshal(ev.Payload, &p); err != nil || p.CallID != "ed1" || p.Tool != "Edit" {
 				t.Fatalf("tool.preview = %s (%v)", ev.Payload, err)
 			}
 			preview, sawPreview = p.Preview, true
@@ -174,17 +174,17 @@ func TestL3EditHunksPreviewAndEstimates(t *testing.T) {
 	}
 }
 
-// The execute_shell result data a client renders (docs/protocol/shell.md,
+// The Bash result data a client renders (docs/protocol/shell.md,
 // "Client rendering of shell calls") is in the durable tool_result item:
 // a command that leaves the workspace roots reports cwd_reset and the
 // directory it was reset to, the timeout that applied, and whether it
 // ran in the sandbox.
 func TestL3ShellResultDataInItem(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
 	}})
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "execute_shell", Args: json.RawMessage(`{"command":"cd / && echo hi","timeout":30000,"description":"Leave the workspace"}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":"cd / && echo hi","timeout":30000,"description":"Leave the workspace"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	e.run(t, "leave")

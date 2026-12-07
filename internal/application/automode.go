@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"io"
 	"log/slog"
 	"os/user"
@@ -695,11 +696,11 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 			if c.Name == "" || (callID != "" && c.CallID == callID) {
 				continue
 			}
-			e := automode.Entry{Tool: c.Name, Input: string(c.Arguments)}
+			e := automode.Entry{Tool: toolnames.Current(c.Name), Input: string(toolnames.CurrentInput(c.Name, c.Arguments))}
 			var args struct {
 				Command string `json:"command"`
 			}
-			if c.Name == "execute_shell" && json.Unmarshal(c.Arguments, &args) == nil && args.Command != "" {
+			if c.Name == "Bash" && json.Unmarshal(c.Arguments, &args) == nil && args.Command != "" {
 				e.Input = args.Command
 			}
 			out = append(out, e)

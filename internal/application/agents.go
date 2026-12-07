@@ -60,7 +60,7 @@ const ConfigAgentMemory = "agent_memory"
 const ConfigAgentCacheTTL = "agent_cache_ttl"
 
 // ConfigMessagePeers is the deprecated session config key that listed
-// the sessions outside its tree that the session's send_message tool
+// the sessions outside its tree that the session's SendMessage tool
 // could address. Every live session is addressable now (owner decision
 // D13, Claude Code parity); the key is still validated and stored but
 // has no effect.
@@ -451,7 +451,7 @@ func (m *AgentsModule) mentionContext(ctx context.Context, info agent.TurnInfo) 
 	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
 		return "", nil
 	}
-	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow["task"]) || f.deny["task"] {
+	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
 		return "", nil
 	}
 	set := m.Definitions(ctx, info.WorkspacePath)
@@ -460,7 +460,7 @@ func (m *AgentsModule) mentionContext(ctx context.Context, info agent.TurnInfo) 
 
 // ---- tools ----
 
-// toolProvider contributes send_message to every session and task to
+// toolProvider contributes SendMessage to every session and task to
 // sessions below the depth limit.
 func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -755,17 +755,17 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 
 // AsyncLaunchText is Claude Code 2.1.337's result of an Agent call that
 // runs in the background (status async_launched, no output file the
-// model may read), with sxh's send_message
+// model may read), with sxh's SendMessage
 // (docs/cc-parity/background-wakeup.md §4).
 func AsyncLaunchText(agentID string) string {
 	return "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\n" +
-		"agentId: " + agentID + " (internal ID - do not mention to user. Use send_message with to: '" + agentID + "', summary: '<5-10 word recap>' to continue this agent.)\n" +
+		"agentId: " + agentID + " (internal ID - do not mention to user. Use SendMessage with to: '" + agentID + "', summary: '<5-10 word recap>' to continue this agent.)\n" +
 		"The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives \u2014 do not report, assume, or predict them; continue other work or respond to the user in the meantime.\n" +
 		"In your own words, briefly tell the user what you launched \u2014 do not echo this tool result. Agent results will arrive in a subsequent message. If the user asks for progress, say the agent is still running."
 }
 
 // runningBackgroundAgents counts the running background subagents that
-// sessionID started (schedule_wakeup refuses while any runs).
+// sessionID started (ScheduleWakeup refuses while any runs).
 func (s *Services) runningBackgroundAgents(ctx context.Context, sessionID string) int {
 	m := s.Agents()
 	if m == nil {
@@ -1064,7 +1064,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		Status: procs.TaskCompleted, Result: m.boundedResult(strings.TrimSpace(tr.Result), childID),
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
-		an.ToolUseID = c // resumed by the parent's send_message
+		an.ToolUseID = c // resumed by the parent's SendMessage
 	}
 	switch status {
 	case agents.StatusCompleted:
@@ -1098,7 +1098,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 }
 
 // MetaFromCallID is the turn metadata of a subagent's turn that a
-// parent's send_message started: the call, the tool-use-id of the
+// parent's SendMessage started: the call, the tool-use-id of the
 // agent's next notice (Claude Code's resumed task).
 const MetaFromCallID = "from_call_id"
 
@@ -1456,7 +1456,7 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 	}
 }
 
-// shellCall is a running execute_shell call of a session (its command,
+// shellCall is a running Bash call of a session (its command,
 // the call, whether it runs in the background), forwarded to a parent
 // with subagent.progress.
 type shellCall struct {

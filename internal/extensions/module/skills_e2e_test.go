@@ -85,11 +85,11 @@ func TestSkillPaths(t *testing.T) {
 			{Text: []string{"early done"}},
 		}},
 		{Name: "readme", Match: "^readme$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "r0", Name: "read_file", Args: read("README.md")}}},
+			{ToolCalls: []fake.ToolCall{{ID: "r0", Name: "Read", Args: read("README.md")}}},
 			{Text: []string{"readme done"}},
 		}},
 		{Name: "go", Match: "^go$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "read_file", Args: read(filepath.Join(e.ws, "cmd", "main.go"))}}},
+			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "Read", Args: read(filepath.Join(e.ws, "cmd", "main.go"))}}},
 			{ToolCalls: []fake.ToolCall{skillCall("s2", "gostyle", "")}},
 			{Text: []string{"go done"}},
 		}},
@@ -217,7 +217,7 @@ func TestSkillEffort(t *testing.T) {
 }
 
 // TestSkillShellUnderPermissions: the !`cmd` expansions of a skill run
-// as execute_shell calls of the session. In the default mode a command
+// as Bash calls of the session. In the default mode a command
 // needs an approval: denied, the command does not run and the skill
 // fails; approved, its output replaces the expansion. Without run_shell
 // commands.render leaves the expansion as text. Argument text cannot
@@ -256,7 +256,7 @@ func TestSkillShellUnderPermissions(t *testing.T) {
 	// Denied: the command does not run and the render fails.
 	ch := render("b")
 	ap := pendingApproval(t, e, sid)
-	if ap.Tool != "execute_shell" || ap.Resource != "touch stamp-b && echo SHELL-OUT-b" || ap.RequestedBy != "skill:stamp" {
+	if ap.Tool != "Bash" || ap.Resource != "touch stamp-b && echo SHELL-OUT-b" || ap.RequestedBy != "skill:stamp" {
 		t.Fatalf("approval = %+v", ap)
 	}
 	if _, err := e.c.PermissionDeny(ctx, ap.ID, "no"); err != nil {
@@ -285,7 +285,7 @@ func TestSkillShellUnderPermissions(t *testing.T) {
 	}
 	ran := false
 	for _, ev := range e.events(sid, "tool.execution.completed") {
-		if ev["tool"] == "execute_shell" && ev["resource"] == "touch stamp-c && echo SHELL-OUT-c" {
+		if ev["tool"] == "Bash" && ev["resource"] == "touch stamp-c && echo SHELL-OUT-c" {
 			ran = true
 		}
 	}
@@ -306,7 +306,7 @@ func TestSkillShellUnderPermissions(t *testing.T) {
 			t.Fatal(err)
 		}
 		ap := pendingApproval(t, e, sid)
-		if ap.TurnID != tr.ID || ap.Tool != "execute_shell" {
+		if ap.TurnID != tr.ID || ap.Tool != "Bash" {
 			t.Fatalf("approval in the turn = %+v", ap)
 		}
 		if _, err := e.c.PermissionDecide(ctx, ap.ID, approve, ""); err != nil {

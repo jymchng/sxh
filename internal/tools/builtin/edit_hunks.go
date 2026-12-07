@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Edit hunks: what a client needs to draw an edit_file call as a diff
+// Edit hunks: what a client needs to draw an Edit call as a diff
 // with real file line numbers and context (docs/protocol/turns.md,
 // "Edit hunks"). A hunk is a line-aligned region of the file around one
 // or more replacements, before and after the edit.
@@ -123,7 +123,7 @@ func hunkLines(s string) []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
-// editData is the "edit" value of an edit_file result or preview.
+// editData is the "edit" value of an Edit result or preview.
 func editData(path string, hunks []map[string]any, replacements int) map[string]any {
 	return map[string]any{"path": path, "hunks": hunks, "replacements": replacements}
 }

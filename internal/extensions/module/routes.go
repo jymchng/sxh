@@ -111,7 +111,7 @@ func routes(s *server.Server) []server.RouteSpec {
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
 			// RunShell runs the template's shell expansions (as
-			// execute_shell calls of the session, under its permission
+			// Bash calls of the session, under its permission
 			// rules) instead of leaving them as text.
 			RunShell bool `json:"run_shell"`
 			// Invocation renders the prompt of a command turn

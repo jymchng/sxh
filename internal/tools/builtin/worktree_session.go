@@ -11,39 +11,38 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// enter_worktree and exit_worktree are Claude Code 2.1.336's
+// EnterWorktree and ExitWorktree are Claude Code 2.1.336's
 // EnterWorktree and ExitWorktree: they move the session (its workspace
 // root, its shell working directory and its file-read state) into a git
-// worktree and back. create_worktree and remove_worktree stay: they make
-// and delete a worktree without moving the session. The application
+// worktree and back. The application
 // implements the move (WorktreeMover); this file holds the definitions,
 // Claude Code's texts and the input validation. See
 // docs/cc-parity/tool-audit.md §2.13.
 
 // Tool names.
 const (
-	ToolEnterWorktree = "enter_worktree"
-	ToolExitWorktree  = "exit_worktree"
+	ToolEnterWorktree = "EnterWorktree"
+	ToolExitWorktree  = "ExitWorktree"
 )
 
-// WorktreeDir is where enter_worktree and an isolated task create
+// WorktreeDir is where EnterWorktree and an isolated task create
 // worktrees, below the repository's top level (Claude Code:
-// .claude/worktrees/). create_worktree uses the same directory.
+// .claude/worktrees/).
 const WorktreeDir = worktreesDir
 
 // WorktreeBranchPrefix starts the branch of a worktree that
-// enter_worktree or an isolated task creates (Claude Code: the branch of
+// EnterWorktree or an isolated task creates (Claude Code: the branch of
 // worktree <name> is worktree-<name>).
 const WorktreeBranchPrefix = "worktree-"
 
-// WorktreeEnter is one validated enter_worktree call: Name or Path (or
+// WorktreeEnter is one validated EnterWorktree call: Name or Path (or
 // neither: a generated name).
 type WorktreeEnter struct {
 	Name string
 	Path string
 }
 
-// WorktreeExit is one validated exit_worktree call.
+// WorktreeExit is one validated ExitWorktree call.
 type WorktreeExit struct {
 	Action         string // "keep" or "remove"
 	DiscardChanges bool
@@ -58,7 +57,7 @@ type WorktreeMover interface {
 	ExitWorktree(ctx context.Context, ws *workspace.Workspace, req WorktreeExit) (tools.Result, error)
 }
 
-// NewWorktreeTools returns enter_worktree and exit_worktree over ws.
+// NewWorktreeTools returns EnterWorktree and ExitWorktree over ws.
 func NewWorktreeTools(ws *workspace.Workspace, m WorktreeMover) []tools.Tool {
 	return []tools.Tool{&enterWorktree{ws: ws, m: m}, &exitWorktree{ws: ws, m: m}}
 }
@@ -79,9 +78,9 @@ const enterWorktreeDescription = "Use this tool ONLY when explicitly instructed 
 	"## Behavior\n\n" +
 	"- Creates a new git worktree inside `" + WorktreeDir + "/` of the repository on a new branch (`" + WorktreeBranchPrefix + "<name>`), from the current HEAD\n" +
 	"- Switches the session's working directory (its workspace root and shell directory) to the new worktree\n" +
-	"- Use exit_worktree to leave the worktree mid-session (keep or remove)\n\n" +
+	"- Use ExitWorktree to leave the worktree mid-session (keep or remove)\n\n" +
 	"## Entering an existing worktree\n\n" +
-	"Pass `path` instead of `name` to switch the session into a worktree that already exists (e.g., one you just created with `git worktree add`). The path must appear in `git worktree list` for the current repository; other paths are rejected. exit_worktree will not remove a worktree entered this way; use `action: \"keep\"` to return to the original directory.\n\n" +
+	"Pass `path` instead of `name` to switch the session into a worktree that already exists (e.g., one you just created with `git worktree add`). The path must appear in `git worktree list` for the current repository; other paths are rejected. ExitWorktree will not remove a worktree entered this way; use `action: \"keep\"` to return to the original directory.\n\n" +
 	"Switching with `path` also works when the session is already in a worktree (the previous worktree is left on disk, untouched, and only the new one is tracked for exit-time cleanup).\n\n" +
 	"## Parameters\n\n" +
 	"- `name` (optional): A name for a new worktree. If neither `name` nor `path` is provided, a random name is generated.\n" +
@@ -94,13 +93,13 @@ const enterWorktreeSchema = `{"type":"object","properties":{` +
 
 // exitWorktreeDescription is Claude Code's ExitWorktree prompt for a git
 // session, with sxh's names.
-const exitWorktreeDescription = "Exit a worktree session created by enter_worktree and return the session to the original working directory.\n\n" +
+const exitWorktreeDescription = "Exit a worktree session created by EnterWorktree and return the session to the original working directory.\n\n" +
 	"## Scope\n\n" +
-	"This tool ONLY operates on worktrees created by enter_worktree in this session. It will NOT touch:\n" +
+	"This tool ONLY operates on worktrees created by EnterWorktree in this session. It will NOT touch:\n" +
 	"- Worktrees you created manually with `git worktree add`\n" +
-	"- Worktrees from a previous session (even if created by enter_worktree then)\n" +
-	"- The directory you're in if enter_worktree was never called\n\n" +
-	"If called outside an enter_worktree session, the tool is a **no-op**: it reports that no worktree session is active and takes no action. Filesystem state is unchanged.\n\n" +
+	"- Worktrees from a previous session (even if created by EnterWorktree then)\n" +
+	"- The directory you're in if EnterWorktree was never called\n\n" +
+	"If called outside an EnterWorktree session, the tool is a **no-op**: it reports that no worktree session is active and takes no action. Filesystem state is unchanged.\n\n" +
 	"## When to Use\n\n" +
 	"- The user explicitly asks to \"exit the worktree\", \"leave the worktree\", \"go back\", or otherwise end the worktree session\n" +
 	"- Do NOT call this proactively — only when the user asks\n\n" +
@@ -110,9 +109,9 @@ const exitWorktreeDescription = "Exit a worktree session created by enter_worktr
 	"  - `\"remove\"` — delete the worktree directory, and its branch too unless git refuses the delete. Use this for a clean exit when the work is done or abandoned.\n" +
 	"- `discard_changes` (optional, default false): only meaningful with `action: \"remove\"`. If the worktree has uncommitted files or commits not on the original branch, the tool will REFUSE to remove it unless this is set to `true`. If the tool returns an error listing changes, confirm with the user before re-invoking with `discard_changes: true`.\n\n" +
 	"## Behavior\n\n" +
-	"- Restores the session's working directory to where it was before enter_worktree\n" +
+	"- Restores the session's working directory to where it was before EnterWorktree\n" +
 	"- Clears CWD-dependent state (file-read state; the system prompt and instruction files are loaded from the original directory from the next turn on)\n" +
-	"- Once exited, enter_worktree can be called again to create a fresh worktree"
+	"- Once exited, EnterWorktree can be called again to create a fresh worktree"
 
 const exitWorktreeSchema = `{"type":"object","properties":{` +
 	`"action":{"type":"string","enum":["keep","remove"],"description":"\"keep\" leaves the worktree and branch on disk; \"remove\" deletes the worktree and, unless git refuses, its branch."},` +

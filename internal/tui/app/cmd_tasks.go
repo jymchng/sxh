@@ -432,7 +432,7 @@ func itoaApp(n int) string {
 	return string(b)
 }
 
-// promoteShell moves the running foreground execute_shell call to the
+// promoteShell moves the running foreground Bash call to the
 // background (BG-06, KEY-06). Inside tmux the key must be pressed twice
 // (Ctrl+B is tmux's prefix).
 func (m *Model) promoteShell(key string) tea.Cmd {
@@ -534,7 +534,7 @@ func (m *Model) foregroundChild() string {
 	return ""
 }
 
-// runningShellCall returns the call id of the running execute_shell call
+// runningShellCall returns the call id of the running Bash call
 // of the active turn.
 func (m *Model) runningShellCall() string {
 	t := m.s.ActiveTurn()
@@ -548,7 +548,7 @@ func (m *Model) runningShellCall() string {
 			continue
 		}
 		cid, name, _ := it.ToolCall()
-		if name != "execute_shell" || m.s.ToolResult(cid) != nil {
+		if name != "Bash" || m.s.ToolResult(cid) != nil {
 			continue
 		}
 		if ts := m.s.Tool(cid); ts != nil && ts.Running {

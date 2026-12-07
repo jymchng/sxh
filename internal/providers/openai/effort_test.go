@@ -41,7 +41,7 @@ func TestOpenAIEffortMapOverride(t *testing.T) {
 func TestOpenAIToolUseStartEvents(t *testing.T) {
 	// Two parallel calls; the id and name of the second arrive in
 	// separate chunks. One start event per call, before completion.
-	fixture := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"read_file","arguments":""}}]}}]}
+	fixture := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"Read","arguments":""}}]}}]}
 
 data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":"}}]}}]}
 
@@ -79,7 +79,7 @@ data: [DONE]
 			msg = ev.Message
 		}
 	}
-	want := []string{"start:call_a:read_file", "start:call_b:list_directory", "complete"}
+	want := []string{"start:call_a:Read", "start:call_b:list_directory", "complete"}
 	if len(order) != len(want) {
 		t.Fatalf("events = %v", order)
 	}

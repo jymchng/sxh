@@ -22,7 +22,7 @@ import (
 )
 
 // The command sandbox (PERM-17, docs/protocol/sandbox.md). It belongs to
-// the shell area: the shell module decides, for every execute_shell
+// the shell area: the shell module decides, for every Bash
 // command, whether it runs inside the sandbox, and wraps it. The
 // permission service asks the same question through one hook
 // (permissions.Service.SetSandbox, installed in initSandbox), so a
@@ -141,7 +141,7 @@ func (sb *sandboxState) classify(command string, unsandboxed bool) (sandboxMode,
 // sandboxCall is the permission hook (permissions.SandboxFunc): it tells
 // the permission service whether a shell call will run sandboxed.
 func (m *shellModule) sandboxCall(_ context.Context, req tools.CheckRequest) permissions.SandboxCall {
-	if req.Tool != "execute_shell" {
+	if req.Tool != "Bash" {
 		return permissions.SandboxCall{}
 	}
 	var in struct {

@@ -132,12 +132,12 @@ func toolResult(t *testing.T, f *fake.Fake, callID string) providers.ToolResultB
 }
 
 func writeStep(callID, path string) fake.ToolCallStep {
-	return fake.ToolCallStep{CallID: callID, Tool: "write_file", Args: json.RawMessage(`{"path":"` + path + `","content":"x"}`)}
+	return fake.ToolCallStep{CallID: callID, Tool: "Write", Args: json.RawMessage(`{"path":"` + path + `","content":"x"}`)}
 }
 
 func shellStep(callID, cmd string) fake.ToolCallStep {
 	args, _ := json.Marshal(map[string]string{"command": cmd})
-	return fake.ToolCallStep{CallID: callID, Tool: "execute_shell", Args: args}
+	return fake.ToolCallStep{CallID: callID, Tool: "Bash", Args: args}
 }
 
 func text(s string) fake.TextStep { return fake.TextStep{Chunks: []string{s}} }
@@ -155,7 +155,7 @@ func TestL3WriteAsksThenAcceptEdits(t *testing.T) {
 
 	tr := submit(t, c, sid, "write a")
 	a := pendingApproval(t, c, sid)
-	if a.Title != "Create file" || a.Tool != "write_file" || a.CallID != "c1" || a.Resource != "a.txt" ||
+	if a.Title != "Create file" || a.Tool != "Write" || a.CallID != "c1" || a.Resource != "a.txt" ||
 		len(a.Input) == 0 || a.Summary == "" || len(a.ThenModes) != 1 || a.ThenModes[0] != client.ModeAcceptEdits {
 		t.Fatalf("approval = %+v", a)
 	}
@@ -297,7 +297,7 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	}
 	sawConfig := false
 	for _, r := range rules.Rules {
-		sawConfig = sawConfig || (r.Source == "config" && r.ToolPattern == "execute_shell" && !r.Removable)
+		sawConfig = sawConfig || (r.Source == "config" && r.ToolPattern == "Bash" && !r.Removable)
 	}
 	if !sawConfig || len(rules.Protected.Dirs) == 0 {
 		t.Fatalf("config rules / protected missing: %+v", rules)
@@ -354,7 +354,7 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 }
 
 // Plan mode denies writers outright (no prompt, reason names
-// exit_plan_mode, recorded as blocked) while a read-only shell command
+// ExitPlanMode, recorded as blocked) while a read-only shell command
 // follows the rules (it asks).
 func TestL3PlanModeShellAllowList(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
@@ -374,7 +374,7 @@ func TestL3PlanModeShellAllowList(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitTurn(t, d, sid, tr, "COMPLETED")
-	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "exit_plan_mode") {
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "ExitPlanMode") {
 		t.Fatalf("writer result = %+v", res)
 	}
 	if _, err := os.Stat(filepath.Join(d.Dir, "ws", "f.txt")); err == nil {
@@ -464,7 +464,7 @@ func TestL3DontAskAndExplicitDeny(t *testing.T) {
 	// wins over acceptEdits.
 	obs := d.Client(t)
 	attach(t, obs, sid, "observer")
-	spec := client.RuleSpec{ToolPattern: "write_file", ResourcePattern: "b.*"}
+	spec := client.RuleSpec{ToolPattern: "Write", ResourcePattern: "b.*"}
 	if _, err := obs.PermissionRuleAdd(ctx, sid, client.ScopeSession, spec, "deny"); rpcCode(err) != -32004 {
 		t.Fatalf("observer rules.add: %v", err)
 	}

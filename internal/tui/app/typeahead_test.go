@@ -13,8 +13,8 @@ import (
 func raisePrompt(f *fixture) {
 	f.t.Helper()
 	call := f.ev("message.created", map[string]any{"item_id": "it-5", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "execute_shell", "arguments": map[string]any{"command": "ls"}})
-	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
+	call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "Bash", "arguments": map[string]any{"command": "ls"}})
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"})
 	f.emit(call, perm)
 	if !strings.Contains(f.screen(), "Do you want to proceed?") {
 		f.t.Fatalf("no permission prompt:\n%s", f.screen())

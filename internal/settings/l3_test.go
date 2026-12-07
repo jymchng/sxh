@@ -113,7 +113,7 @@ func (e *env) run(t *testing.T, c *client.Client, sid, input, want string) strin
 
 func shell(callID, cmd string) fake.ToolCallStep {
 	args, _ := json.Marshal(map[string]string{"command": cmd})
-	return fake.ToolCallStep{CallID: callID, Tool: "execute_shell", Args: args}
+	return fake.ToolCallStep{CallID: callID, Tool: "Bash", Args: args}
 }
 
 func say(s string) fake.TextStep { return fake.TextStep{Chunks: []string{s}} }
@@ -261,7 +261,7 @@ func TestL3SettingsGet(t *testing.T) {
 	if len(got.Diagnostics) != 1 || got.Diagnostics[0].Key != "bogus" || got.Diagnostics[0].Severity != "warning" || got.Diagnostics[0].Line != 1 {
 		t.Fatalf("diagnostics: %+v", got.Diagnostics)
 	}
-	if got.ToolAliases["Bash"][0] != "execute_shell" {
+	if got.ToolAliases["Bash"][0] != "Bash" {
 		t.Fatalf("aliases: %v", got.ToolAliases)
 	}
 	if _, err := c.SettingsGetWorkspace(ctx, "relative/path"); rpcCode(err) != -32602 {
@@ -322,7 +322,7 @@ func TestL3RulesApplyAndHotReload(t *testing.T) {
 		}
 	}
 	if listed == nil || listed.Rule != "Bash(echo:*)" || listed.Scope != "user" || listed.File != e.user || listed.Removable ||
-		listed.ToolPattern != "execute_shell" || listed.ResourcePattern != "echo *" || listed.Effect != "allow" {
+		listed.ToolPattern != "Bash" || listed.ResourcePattern != "echo *" || listed.Effect != "allow" {
 		t.Fatalf("permission.rules.list: %+v", rules.Rules)
 	}
 
@@ -617,8 +617,8 @@ func TestL3DefaultsReachTheSession(t *testing.T) {
 		t.Fatalf("default mode: %v %+v", err, rules)
 	}
 	args, _ := json.Marshal(map[string]string{"path": "a.txt", "content": "x"})
-	e.d.Fake().SetSteps(fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: args}, shell("c1", "printenv SXH_SETTINGS_PROBE"),
-		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"` + filepath.Join(extra, "note.txt") + `"}`)}, say("done"))
+	e.d.Fake().SetSteps(fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: args}, shell("c1", "printenv SXH_SETTINGS_PROBE"),
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"path":"` + filepath.Join(extra, "note.txt") + `"}`)}, say("done"))
 	e.run(t, c, sid, "go", "COMPLETED")
 	if len(approvals(t, c, sid)) != 0 {
 		t.Fatal("acceptEdits from settings still asked for the write")
@@ -640,7 +640,7 @@ func TestL3DefaultsReachTheSession(t *testing.T) {
 		}
 	}
 	if r := toolResult(t, e.d.Fake(), "r1"); r.IsError || !strings.Contains(r.Content, "outside-content") {
-		t.Fatalf("additionalDirectories did not reach read_file: %+v", r)
+		t.Fatalf("additionalDirectories did not reach Read: %+v", r)
 	}
 
 	// The session's own configuration wins over the settings defaults.

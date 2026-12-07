@@ -108,7 +108,7 @@ func TestMonitorStartedText(t *testing.T) {
 		t.Fatalf("data = %v", d)
 	}
 	mon.DeadlineAt = nil
-	if got := monitorStartedText(mon, false); !strings.Contains(got, "(task mon_1, persistent — runs until process_stop or session end)") {
+	if got := monitorStartedText(mon, false); !strings.Contains(got, "(task mon_1, persistent — runs until TaskStop or session end)") {
 		t.Fatalf("got %q", got)
 	}
 	mon.ProcessID, mon.Pattern = "prc_3", "ERR"
@@ -123,10 +123,10 @@ func TestMonitorDescription(t *testing.T) {
 	d := (&monitorTool{}).Definition().Description
 	for _, want := range []string{
 		"Start a background monitor that streams events from a long-running script. Each stdout line is an event — you keep working and notifications arrive in the chat.",
-		"use **execute_shell with `run_in_background`** and a command that exits when the condition is true, e.g. `until grep -q \"Ready in\" dev.log; do sleep 0.5; done`. You get a single completion notification when it exits.",
+		"use **Bash with `run_in_background`** and a command that exits when the condition is true, e.g. `until grep -q \"Ready in\" dev.log; do sleep 0.5; done`. You get a single completion notification when it exits.",
 		"**Coverage — silence is not success.**",
 		"Every monitor expires after `timeout_ms` (default 5 minutes, at most 30 minutes): it is killed and you get one notice with the event count.",
-		"Use process_stop to cancel early.",
+		"Use TaskStop to cancel early.",
 		"**sxh extras**",
 	} {
 		if !strings.Contains(d, want) {

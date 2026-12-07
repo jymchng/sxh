@@ -119,8 +119,8 @@ func TestL3AutoModeClassifierDecides(t *testing.T) {
 	}
 	first := userText(cls[0])
 	for _, want := range []string{
-		"<transcript>\n", `{"user":"set things up"}`, `{"execute_shell":"ls -la"}`, `{"execute_shell":"mkdir -p out"}`,
-		`{"execute_shell":"sh -c 'echo reviewed'"}` + "\n</transcript>", "stage 1",
+		"<transcript>\n", `{"user":"set things up"}`, `{"Bash":"ls -la"}`, `{"Bash":"mkdir -p out"}`,
+		`{"Bash":"sh -c 'echo reviewed'"}` + "\n</transcript>", "stage 1",
 	} {
 		if !strings.Contains(first, want) {
 			t.Errorf("stage 1 request lacks %q:\n%s", want, first)
@@ -564,7 +564,7 @@ func TestL3AutoModeCritique(t *testing.T) {
 
 func readStep(callID, path string) fake.ToolCallStep {
 	args, _ := json.Marshal(map[string]string{"path": path})
-	return fake.ToolCallStep{CallID: callID, Tool: "read_file", Args: args}
+	return fake.ToolCallStep{CallID: callID, Tool: "Read", Args: args}
 }
 
 // PERM-33: auto mode's choice about reads outside the working
@@ -784,7 +784,7 @@ func TestL3AutoModeSubagentBlockReachesParent(t *testing.T) {
 				t.Fatal(err)
 			}
 			child, _ := p["child_session_id"].(string)
-			if env.Sequence != 0 || child == "" || child == sid || p["tool"] != "execute_shell" || p["source"] != "classifier" ||
+			if env.Sequence != 0 || child == "" || child == sid || p["tool"] != "Bash" || p["source"] != "classifier" ||
 				p["reason"] != "[Code from External] runs a fetched script" || p["call_id"] != "k1" {
 				t.Fatalf("subagent.blocked seq=%d payload=%v", env.Sequence, p)
 			}

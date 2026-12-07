@@ -28,7 +28,7 @@ func TestL3TrustGatesSessionCreate(t *testing.T) {
 		"AGENTS.md":             "# rules",
 		".mcp.json":             `{"mcpServers":{"a":{},"b":{}}}`,
 		".sxh/hooks.json":       `{"hooks":{"PreToolUse":[]}}`,
-		".sxh/permissions.json": `{"rules":[{"tools":["execute_shell"],"effect":"allow"}]}`,
+		".sxh/permissions.json": `{"rules":[{"tools":["Bash"],"effect":"allow"}]}`,
 	} {
 		if err := os.WriteFile(filepath.Join(ws, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)

@@ -27,7 +27,7 @@ import (
 var shellTurnSeq int
 
 // shell runs one user turn whose model response is a single
-// execute_shell call and returns the tool result the model got back.
+// Bash call and returns the tool result the model got back.
 func (e *e1) shell(args map[string]any) string {
 	e.t.Helper()
 	shellTurnSeq++
@@ -35,7 +35,7 @@ func (e *e1) shell(args map[string]any) string {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: name, Match: "^" + name,
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_"+name, "execute_shell", args)}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_"+name, "Bash", args)}},
 			{Text: []string{"ok"}},
 		},
 	}}})
@@ -318,7 +318,7 @@ func TestShellTimeoutKillsWithoutAutoBackground(t *testing.T) {
 
 func TestShellDescriptionInApprovalAndBackgroundNotice(t *testing.T) {
 	e := startE1(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "ask"}}
 	})
 	ctx := context.Background()
 	apr := e.d.Client(t)
@@ -328,7 +328,7 @@ func TestShellDescriptionInApprovalAndBackgroundNotice(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "bg", Match: "^start it",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_desc", "execute_shell", map[string]any{
+			{ToolCalls: []fake.ToolCall{toolCall("call_desc", "Bash", map[string]any{
 				"command": "echo built; exit 3", "description": "Build the docs", "run_in_background": true,
 			})}},
 			{Text: []string{"started"}},
@@ -376,7 +376,7 @@ func TestShellDescriptionInApprovalAndBackgroundNotice(t *testing.T) {
 func TestShellLaunchEnvironment(t *testing.T) {
 	needUserShell(t)
 	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
 		c.Auth.Tokens = map[string]string{"tok-ctl": "controller", "tok-apr": "approver"}
 		c.Tools.ShellEnvAllow = []string{"MY_SITE_VAR"}
 	}})

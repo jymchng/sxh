@@ -134,7 +134,7 @@ func TestArraysMergeAcrossScopes(t *testing.T) {
 		t.Fatalf("rules are not ordered deny, ask, allow: %s", joined)
 	}
 	// A deny of the lowest scope beats an allow of a higher one.
-	q := permissions.Query{Tool: "read_file", Resource: "sub/.env", Effects: []string{"read"}, WorkspaceRoot: f.ws}
+	q := permissions.Query{Tool: "Read", Resource: "sub/.env", Effects: []string{"read"}, WorkspaceRoot: f.ws}
 	if v := permissions.Evaluate(q, permissions.RuleSet{Default: permissions.Ask, Settings: snap.Rules}); v.Effect != permissions.Deny {
 		t.Fatalf("user deny vs project allow: %s (%s)", v.Effect, v.Reason)
 	}

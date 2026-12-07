@@ -17,10 +17,10 @@ func TestMatch(t *testing.T) {
 	}{
 		{"", "anything", true},
 		{"*", "anything", true},
-		{"execute_shell", "execute_shell", true},
-		{"execute_shell", "execute_shell2", false},
-		{"write_file|edit_file", "edit_file", true},
-		{"write_file|edit_file", "read_file", false},
+		{"Bash", "Bash", true},
+		{"Bash", "execute_shell2", false},
+		{"Write|Edit", "Edit", true},
+		{"Write|Edit", "Read", false},
 		{"mcp__*", "mcp__db__query", true},
 		{"mcp__db__*", "mcp__web__get", false},
 		{" write_* | git_* ", "git_commit", true},
@@ -36,8 +36,8 @@ func TestMatch(t *testing.T) {
 
 func TestParseHooksJSONBothShapes(t *testing.T) {
 	doc := `{"permissions":{"ignored":true},"hooks":{
-		"PreToolUse":[{"matcher":"execute_shell","command":"check.sh","timeout":5}],
-		"PostToolUse":[{"matcher":"write_file|edit_file","hooks":[
+		"PreToolUse":[{"matcher":"Bash","command":"check.sh","timeout":5}],
+		"PostToolUse":[{"matcher":"Write|Edit","hooks":[
 			{"type":"command","command":"fmt.sh","timeout":"1500ms"},
 			{"type":"command","command":"lint.sh"}]}],
 		"Stop":[{"command":"notify.sh"}]}}`
@@ -49,16 +49,16 @@ func TestParseHooksJSONBothShapes(t *testing.T) {
 	if len(list) != 4 {
 		t.Fatalf("hooks = %+v", list)
 	}
-	if h := list[0]; h.Event != PreToolUse || h.Matcher != "execute_shell" || h.Timeout != 5*time.Second || h.Scope != "project" {
+	if h := list[0]; h.Event != PreToolUse || h.Matcher != "Bash" || h.Timeout != 5*time.Second || h.Scope != "project" {
 		t.Fatalf("flat hook = %+v", h)
 	}
-	if h := list[1]; h.Event != PostToolUse || h.Matcher != "write_file|edit_file" || h.Command != "fmt.sh" || h.Timeout != 1500*time.Millisecond {
+	if h := list[1]; h.Event != PostToolUse || h.Matcher != "Write|Edit" || h.Command != "fmt.sh" || h.Timeout != 1500*time.Millisecond {
 		t.Fatalf("nested hook = %+v", h)
 	}
-	if got := Select(list, PostToolUse, "edit_file"); len(got) != 2 {
+	if got := Select(list, PostToolUse, "Edit"); len(got) != 2 {
 		t.Fatalf("Select = %+v", got)
 	}
-	if got := Select(list, PostToolUse, "read_file"); len(got) != 0 {
+	if got := Select(list, PostToolUse, "Read"); len(got) != 0 {
 		t.Fatalf("Select = %+v", got)
 	}
 
@@ -132,8 +132,8 @@ func TestRunExitCodes(t *testing.T) {
 func TestRunReceivesPayloadAndRunsInWorkspace(t *testing.T) {
 	dir := t.TempDir()
 	h := Hook{Event: PreToolUse, Command: `cat > payload.json; pwd > cwd.txt; echo "$SXH_PROJECT_DIR|$CLAUDE_PROJECT_DIR|$SXH_HOOK_EVENT" > env.txt`}
-	p := Payload{SessionID: "s1", TurnID: "t1", ToolName: "execute_shell", ToolInput: json.RawMessage(`{"command":"ls"}`), ToolUseID: "c1"}
-	res := (&Runner{}).Dispatch(context.Background(), []Hook{h}, PreToolUse, "execute_shell", dir, p, nil)
+	p := Payload{SessionID: "s1", TurnID: "t1", ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"ls"}`), ToolUseID: "c1"}
+	res := (&Runner{}).Dispatch(context.Background(), []Hook{h}, PreToolUse, "Bash", dir, p, nil)
 	if len(res.Outcomes) != 1 || res.Outcomes[0].ExitCode != 0 || res.Blocked {
 		t.Fatalf("result = %+v", res)
 	}
@@ -145,7 +145,7 @@ func TestRunReceivesPayloadAndRunsInWorkspace(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatalf("payload is not JSON: %s", raw)
 	}
-	if got["session_id"] != "s1" || got["hook_event_name"] != "PreToolUse" || got["tool_name"] != "execute_shell" ||
+	if got["session_id"] != "s1" || got["hook_event_name"] != "PreToolUse" || got["tool_name"] != "Bash" ||
 		got["cwd"] != dir || got["tool_input"].(map[string]any)["command"] != "ls" || got["tool_use_id"] != "c1" {
 		t.Fatalf("payload = %s", raw)
 	}
@@ -226,17 +226,17 @@ func TestRunHonoursContextCancel(t *testing.T) {
 func TestDispatchStopsAtFirstBlockAndCollectsContext(t *testing.T) {
 	dir := t.TempDir()
 	list := []Hook{
-		{Event: PreToolUse, Matcher: "execute_shell", Command: `echo '{"additionalContext":"ctx-1"}'`},
-		{Event: PreToolUse, Matcher: "read_file", Command: "touch wrong-matcher"},
+		{Event: PreToolUse, Matcher: "Bash", Command: `echo '{"additionalContext":"ctx-1"}'`},
+		{Event: PreToolUse, Matcher: "Read", Command: "touch wrong-matcher"},
 		{Event: PostToolUse, Matcher: "*", Command: "touch wrong-event"},
 		{Event: PreToolUse, Matcher: "*", Command: "echo denied >&2; exit 2"},
 		{Event: PreToolUse, Matcher: "*", Command: "touch after-block"},
 	}
 	var seen []string
-	res := (&Runner{}).Dispatch(context.Background(), list, PreToolUse, "execute_shell", dir, Payload{}, func(o Outcome) {
+	res := (&Runner{}).Dispatch(context.Background(), list, PreToolUse, "Bash", dir, Payload{}, func(o Outcome) {
 		seen = append(seen, o.Hook.Command)
 	})
-	if !res.Blocked || res.Reason != "PreToolUse:execute_shell hook error: ["+res.Outcomes[len(res.Outcomes)-1].Hook.Command+"]: denied" {
+	if !res.Blocked || res.Reason != "PreToolUse:Bash hook error: ["+res.Outcomes[len(res.Outcomes)-1].Hook.Command+"]: denied" {
 		t.Fatalf("result = %+v", res)
 	}
 	if len(res.Outcomes) != 2 || len(seen) != 2 || len(res.Context) != 1 || res.Context[0] != "ctx-1" {

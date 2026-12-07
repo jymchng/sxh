@@ -32,12 +32,12 @@ type e1 struct {
 	ws  string
 }
 
-// startE1 starts a daemon where execute_shell is allowed and schedules
+// startE1 starts a daemon where Bash is allowed and schedules
 // tick fast, creates a session and attaches a controller.
 func startE1(t *testing.T, configure func(*config.Config)) *e1 {
 	t.Helper()
 	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
 		c.Schedules.Tick = config.Duration(50 * time.Millisecond)
 		c.Schedules.MinInterval = config.Duration(200 * time.Millisecond)
 		c.Monitors.BatchWindow = config.Duration(100 * time.Millisecond)
@@ -385,7 +385,7 @@ func TestE1ToolBackgroundPromotesARunningShellCall(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "bg", Match: "^long job",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_bg1", "execute_shell", map[string]any{"command": "echo started; sleep 2.5; echo finished"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_bg1", "Bash", map[string]any{"command": "echo started; sleep 2.5; echo finished"})}},
 			{Text: []string{"moved on"}},
 		},
 	}}})
@@ -422,7 +422,7 @@ func TestE1RunInBackgroundAndUserStopNotice(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "bg", Match: "^bg start",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_r1", "execute_shell", map[string]any{"command": "sleep 30", "run_in_background": true})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_r1", "Bash", map[string]any{"command": "sleep 30", "run_in_background": true})}},
 			{Text: []string{"started"}},
 		},
 	}}})
@@ -478,8 +478,8 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 		Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{toolCall("c1", "process_output", map[string]any{"process_id": mine.ID, "tail_lines": 1})}},
 			{ToolCalls: []fake.ToolCall{toolCall("c2", "process_output", map[string]any{"process_id": theirs.ID})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c3", "process_stop", map[string]any{"process_id": theirs.ID})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c4", "process_stop", map[string]any{"task_id": mine.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c3", "TaskStop", map[string]any{"process_id": theirs.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c4", "TaskStop", map[string]any{"task_id": mine.ID})}},
 			{Text: []string{"done"}},
 		},
 	}}})
@@ -509,14 +509,14 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 		t.Fatalf("another session's process was stoppable: %q", r)
 	}
 	if r := result(4); !strings.HasPrefix(r, "Successfully stopped task: "+mine.ID+" (") {
-		t.Fatalf("process_stop task_id: %q", r)
+		t.Fatalf("TaskStop task_id: %q", r)
 	}
 	if p, _ := e.c.ProcessGet(ctx, theirs.ID); !p.Running() {
 		t.Fatal("the agent stopped another session's process")
 	}
 	p, err := e.c.ProcessGet(ctx, mine.ID)
 	if err != nil || p.Running() || p.Detail != "stopped by agent" {
-		t.Fatalf("process_stop: %+v %v", p, err)
+		t.Fatalf("TaskStop: %+v %v", p, err)
 	}
 	// The agent stopped it itself: no turn, no notice.
 	e.assertQuiet(300*time.Millisecond, "agent stop")

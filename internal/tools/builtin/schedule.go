@@ -14,7 +14,7 @@ import (
 // ScheduleToolOptions are the optional hooks of the scheduling tools.
 type ScheduleToolOptions struct {
 	// BackgroundAgents counts the session's running background subagents.
-	// While any runs, schedule_wakeup is refused: each child's completion
+	// While any runs, ScheduleWakeup is refused: each child's completion
 	// notification starts the session's next turn by itself, and a
 	// wake-up to check on them only adds turns (side-by-side 2026-12-03
 	// row 11.3).
@@ -22,8 +22,8 @@ type ScheduleToolOptions struct {
 }
 
 // ScheduleTools returns the agent's scheduling tools for one session:
-// schedule_wakeup (the self-paced loop) and cron_create, cron_list and
-// cron_delete (Claude Code's CronCreate, CronList and CronDelete; BG-22).
+// ScheduleWakeup (the self-paced loop) and CronCreate, CronList and
+// CronDelete (Claude Code's CronCreate, CronList and CronDelete; BG-22).
 func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOptions) []tools.Tool {
 	if svc == nil {
 		return nil
@@ -60,7 +60,7 @@ const fallbackWakeupSeconds = 1200
 
 func (t *scheduleWakeup) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "schedule_wakeup",
+		Name: "ScheduleWakeup",
 		Description: "Schedule your own next turn: after delay_seconds the prompt comes back to you as an automatic turn in this session. " +
 			"Use it to pace a loop yourself (check again later) instead of waiting or polling. One call schedules one wake-up.\n" +
 			// Claude Code 2.1.337's ScheduleWakeup paragraph on background
@@ -88,7 +88,7 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	}
 	switch {
 	case sid == "":
-		return tools.Result{Output: "schedule_wakeup needs a session", IsError: true}, nil
+		return tools.Result{Output: "ScheduleWakeup needs a session", IsError: true}, nil
 	case a.DelaySeconds < 1 || a.DelaySeconds > maxWakeupSeconds:
 		return tools.Result{Output: fmt.Sprintf("delay_seconds must be between 1 and %d", maxWakeupSeconds), IsError: true}, nil
 	case strings.TrimSpace(a.Prompt) == "":

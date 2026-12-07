@@ -11,7 +11,7 @@ import (
 )
 
 // SkillToolName is the name of the skill tool.
-const SkillToolName = "skill"
+const SkillToolName = "Skill"
 
 // LoadedSkill is what the skill tool returns for one skill.
 type LoadedSkill struct {

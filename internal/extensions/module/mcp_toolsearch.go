@@ -66,21 +66,15 @@ const deferredHeader = "The following deferred tools are now available via ToolS
 	"Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:"
 
 // DeferredBuiltins are the built-in tools deferred behind ToolSearch:
-// the sxh tools whose Claude Code counterparts have shouldDefer: true
-// (NotebookEdit, WebFetch, WebSearch, SendMessage, TaskStop, Monitor,
-// TodoWrite, EnterPlanMode, ExitPlanMode, CronCreate/List/Delete,
-// EnterWorktree, ExitWorktree), with the sxh variants of the same tools
-// (monitor_stop, create_worktree, remove_worktree). A name that is not
-// registered is ignored.
+// those Claude Code 2.1.337 sends with defer_loading (shouldDefer: true).
+// A name that is not registered is ignored.
 var DeferredBuiltins = []string{
-	"cron_create", "cron_delete", "cron_list",
-	"create_worktree", "remove_worktree", "enter_worktree", "exit_worktree",
-	"enter_plan_mode", "exit_plan_mode",
-	"monitor", "monitor_stop", "process_stop",
-	"notebook_edit",
-	"send_message",
-	"todo_write",
-	"web_fetch", "web_search",
+	"CronCreate", "CronDelete", "CronList",
+	"EnterPlanMode", "ExitPlanMode",
+	"EnterWorktree", "ExitWorktree",
+	"Monitor", "NotebookEdit", "SendMessage", "TaskStop",
+	"TodoWrite",
+	"WebFetch", "WebSearch",
 }
 
 var deferredBuiltin = func() map[string]bool {

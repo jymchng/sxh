@@ -40,7 +40,7 @@ func setup(t *testing.T, configure func(*config.Config)) *env {
 	t.Helper()
 	// Writes run without approval here (the shipped default asks).
 	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "ask"}}
 		if configure != nil {
 			configure(c)
 		}
@@ -156,7 +156,7 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "rd1", Tool: "read_file", Args: json.RawMessage(`{"path":"a.txt"}`)},
+		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"a.txt"}`)},
 		fake.TextStep{Chunks: []string{"it says one"}},
 	)
 	e.turn(t, "what does a.txt say?")
@@ -223,7 +223,7 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 			}
 		case "assistant":
 			b := msg["content"].([]any)[0].(map[string]any)
-			if b["type"] == "tool_use" && b["id"] == "rd1" && b["name"] == "read_file" {
+			if b["type"] == "tool_use" && b["id"] == "rd1" && b["name"] == "Read" {
 				in, _ := b["input"].(map[string]any)
 				sawUse = in["path"] == "a.txt"
 			}
@@ -275,7 +275,7 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 func TestTitleTodosAndJobState(t *testing.T) {
 	e := setup(t, nil)
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "td1", Tool: "todo_write", Args: json.RawMessage(
+		fake.ToolCallStep{CallID: "td1", Tool: "TodoWrite", Args: json.RawMessage(
 			`{"todos":[{"content":"Run the tests","active_form":"Running the tests","status":"in_progress"},{"content":"Ship","status":"pending"}]}`)},
 		fake.TextStep{Chunks: []string{"planned"}},
 	)
@@ -348,13 +348,13 @@ func TestFileHistoryFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"f.txt"}`)},
-		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"path":"f.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
 		fake.TextStep{Chunks: []string{"written"}},
 	)
 	e.turn(t, "rewrite f.txt")
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "w2", Tool: "write_file", Args: json.RawMessage(`{"path":"f.txt","content":"v3\n"}`)},
+		fake.ToolCallStep{CallID: "w2", Tool: "Write", Args: json.RawMessage(`{"path":"f.txt","content":"v3\n"}`)},
 		fake.TextStep{Chunks: []string{"written"}},
 	)
 	e.turn(t, "rewrite it again")
@@ -428,9 +428,9 @@ func TestDeleteRemovesSessionFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "td1", Tool: "todo_write", Args: json.RawMessage(`{"todos":[{"content":"One","status":"pending"}]}`)},
-		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"f.txt"}`)},
-		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
+		fake.ToolCallStep{CallID: "td1", Tool: "TodoWrite", Args: json.RawMessage(`{"todos":[{"content":"One","status":"pending"}]}`)},
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"path":"f.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	e.turn(t, "do it")
@@ -684,11 +684,11 @@ func TestBackfillAtStart(t *testing.T) {
 func TestHookTranscriptPathAndEnvFile(t *testing.T) {
 	payload := filepath.Join(t.TempDir(), "payload.json")
 	e := setup(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
 		c.Hooks.SessionStart = config.HookList{{Command: `cat > ` + payload + `; test "$SXH_ENV_FILE" = "$CLAUDE_ENV_FILE" && echo 'export STORE_GREETING="hello from the hook"' >> "$CLAUDE_ENV_FILE"`}}
 	})
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "sh1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"printf '%s' \"$STORE_GREETING\" > greeting.txt","timeout":30000,"description":"Write the greeting"}`)},
+		fake.ToolCallStep{CallID: "sh1", Tool: "Bash", Args: json.RawMessage(`{"command":"printf '%s' \"$STORE_GREETING\" > greeting.txt","timeout":30000,"description":"Write the greeting"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	e.turn(t, "greet")
@@ -990,16 +990,16 @@ func TestClaudeCodeShapedFiles(t *testing.T) {
 // toolUseResult of an error is "Error: <text>".
 func TestTranscriptToolResultTexts(t *testing.T) {
 	e := setup(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
 	})
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "sh1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"true"}`)},
+		fake.ToolCallStep{CallID: "sh1", Tool: "Bash", Args: json.RawMessage(`{"command":"true"}`)},
 		fake.TextStep{Chunks: []string{"quiet"}},
 	)
 	e.turn(t, "run true")
 	e.status(t) // the quiet call is written in an earlier pass than the next result
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "sh2", Tool: "execute_shell", Args: json.RawMessage(`{"command":"echo out-text; echo err-text >&2; exit 4"}`)},
+		fake.ToolCallStep{CallID: "sh2", Tool: "Bash", Args: json.RawMessage(`{"command":"echo out-text; echo err-text >&2; exit 4"}`)},
 		fake.TextStep{Chunks: []string{"failed"}},
 	)
 	e.turn(t, "run a failing command")
@@ -1017,7 +1017,7 @@ func TestTranscriptToolResultTexts(t *testing.T) {
 			}
 		}
 	}
-	if b := got["sh1"]; b == nil || b["content"] != "(execute_shell completed with no output)" || b["is_error"] != nil {
+	if b := got["sh1"]; b == nil || b["content"] != "(Bash completed with no output)" || b["is_error"] != nil {
 		t.Fatalf("quiet success: %v", b)
 	}
 	if b := got["sh2"]; b == nil || b["content"] != "Exit code 4\nout-text\nerr-text" || b["is_error"] != true {

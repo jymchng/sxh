@@ -207,8 +207,8 @@ func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-9 * time.Second)
 	f.startTurn("T1", "wait")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 20 && echo finished", "timeout": 30})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 20 && echo finished", "timeout": 30})
+	f.toolStarted("T1", "c1", "Bash")
 	collapsed := opts()
 	collapsed.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
 	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (9s)") {
@@ -251,7 +251,7 @@ func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 		t.Fatalf("collapsed hint with output (the tail shows expanded):\n%s", scr)
 	}
 	f.result("T1", "c1", "finished", false)
-	f.toolEnded("T1", "c1", "execute_shell", false)
+	f.toolEnded("T1", "c1", "Bash", false)
 	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") {
 		t.Fatalf("hint after the command ended:\n%s", scr)
 	}
@@ -259,8 +259,8 @@ func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 		t.Fatalf("collapsed hint after the command ended:\n%s", scr)
 	}
 	// Only shell commands can move to the background.
-	f.call("T1", "c2", "read_file", map[string]any{"path": "a"})
-	f.toolStarted("T1", "c2", "read_file")
+	f.call("T1", "c2", "Read", map[string]any{"path": "a"})
+	f.toolStarted("T1", "c2", "Read")
 	o.Now = o.Now.Add(time.Minute)
 	if scr := screenText(m, f.s, 80, 14, o); strings.Contains(scr, "run in background") {
 		t.Fatalf("hint under a tool that is not a shell command:\n%s", scr)
@@ -278,8 +278,8 @@ func TestRunningCommandDescriptionAndCwd(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-3 * time.Second)
 	f.startTurn("T1", "wait")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "make test", "description": "Run the tests"})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "make test", "description": "Run the tests"})
+	f.toolStarted("T1", "c1", "Bash")
 	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "started": true,
 		"timeout_ms": 120000, "cwd": "/home/dev/src/calc", "description": "Run the tests"}))
 	o := opts()
@@ -303,8 +303,8 @@ func TestRunningCommandOutsideRootAndAppliedTimeout(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-3 * time.Second)
 	f.startTurn("T1", "wait")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "make", "timeout": 3600000})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "make", "timeout": 3600000})
+	f.toolStarted("T1", "c1", "Bash")
 	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "started": true,
 		"timeout_ms": 600000, "cwd": "/home/dev/src/calc/sub"}))
 	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿  $ make (3s)\n     in /home/dev/src/calc/sub") {
@@ -331,13 +331,13 @@ func TestShellResultNotes(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "cd / && sleep 99", "timeout": 3600000})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "cd / && sleep 99", "timeout": 3600000})
+	f.toolStarted("T1", "c1", "Bash")
 	out := "hi\n[command timed out]\n[the requested timeout was reduced to the maximum of 10m0s]\n[cwd reset to /home/dev/src/calc: the command ended outside the session's workspace roots]"
 	f.resultWith("T1", "c1", out, true, map[string]any{"exit_code": 124, "cwd": "/home/dev/src/calc", "cwd_reset": true,
 		"timed_out": true, "timeout_ms": 600000, "timeout_clamped": true, "sandbox_note": "bubblewrap is not installed",
 		"sandbox_blocked_hosts": []string{"example.com"}, "output_bytes": 2 << 20, "output_file": "/tmp/out.txt"})
-	f.toolEnded("T1", "c1", "execute_shell", true)
+	f.toolEnded("T1", "c1", "Bash", true)
 	if scr := screenText(m, f.s, 100, 30, opts()); !strings.Contains(scr, "  Ran 1 shell command · 1 failed (ctrl+o to expand)") || strings.Contains(scr, "[") {
 		t.Fatalf("collapsed:\n%s", scr)
 	}
@@ -371,12 +371,12 @@ func TestShellResultClaudeCodeNotes(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "cd / && curl -s example.com"})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "cd / && curl -s example.com"})
+	f.toolStarted("T1", "c1", "Bash")
 	out := "hi\nShell cwd was reset to /home/dev/src/calc\n<sandbox_violations>\ndeny network-outbound example.com:80 (host is not on the allow list)\n</sandbox_violations>"
 	f.resultWith("T1", "c1", out, false, map[string]any{"exit_code": 0, "cwd": "/home/dev/src/calc", "cwd_reset": true,
 		"sandboxed": true, "sandbox_blocked_hosts": []string{"example.com:80"}})
-	f.toolEnded("T1", "c1", "execute_shell", false)
+	f.toolEnded("T1", "c1", "Bash", false)
 	o := opts()
 	o.Detailed = true
 	scr := screenText(m, f.s, 100, 30, o)
@@ -400,10 +400,10 @@ func TestShellNotesNeedData(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "cd /"})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "cd /"})
+	f.toolStarted("T1", "c1", "Bash")
 	f.resultWith("T1", "c1", "[cwd reset to /x: gone]", false, nil)
-	f.toolEnded("T1", "c1", "execute_shell", false)
+	f.toolEnded("T1", "c1", "Bash", false)
 	o := opts()
 	o.Detailed = true
 	if scr := screenText(m, f.s, 100, 20, o); !strings.Contains(scr, "[cwd reset to /x: gone]") || strings.Contains(scr, "Shell cwd") {
@@ -420,14 +420,14 @@ func TestShellResultExitCodeLines(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 99", "timeout": 90000})
+	f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 99", "timeout": 90000})
 	f.resultWith("T1", "c1", "Exit code 137\nCommand timed out after 1m 30s\nbegun", true, map[string]any{
 		"exit_code": 137, "cwd": "/w", "timed_out": true, "timeout_ms": 90000})
-	f.call("T1", "c2", "execute_shell", map[string]any{"command": "pkill -f daemon"})
+	f.call("T1", "c2", "Bash", map[string]any{"command": "pkill -f daemon"})
 	f.resultWith("T1", "c2", "Exit code 143", true, map[string]any{"exit_code": 143, "cwd": "/w", "timed_out": false, "timeout_ms": 120000})
-	f.call("T1", "c3", "execute_shell", map[string]any{"command": "grep nothing f"})
+	f.call("T1", "c3", "Bash", map[string]any{"command": "grep nothing f"})
 	f.resultWith("T1", "c3", "", false, map[string]any{"exit_code": 1, "cwd": "/w", "timeout_ms": 120000, "return_code_interpretation": "No matches found"})
-	f.call("T1", "c4", "execute_shell", map[string]any{"command": "diff a b"})
+	f.call("T1", "c4", "Bash", map[string]any{"command": "diff a b"})
 	f.resultWith("T1", "c4", "1c1\n< a", false, map[string]any{"exit_code": 1, "cwd": "/w", "timeout_ms": 120000, "return_code_interpretation": "Files differ"})
 	o := opts()
 	o.Detailed = true

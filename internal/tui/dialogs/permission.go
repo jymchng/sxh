@@ -208,9 +208,9 @@ func scopeLabel(scope string, a *state.Approval) string {
 
 func toolNoun(tool string) string {
 	switch tool {
-	case "execute_shell":
+	case "Bash":
 		return "this command"
-	case "edit_file", "write_file":
+	case "Edit", "Write":
 		return "file edits"
 	}
 	return tool
@@ -797,7 +797,7 @@ type spec struct {
 
 // shellCommand returns the command of a shell request.
 func shellCommand(a *state.Approval, args json.RawMessage) (string, bool) {
-	if a.Tool != "execute_shell" {
+	if a.Tool != "Bash" {
 		return "", false
 	}
 	var in struct {
@@ -827,7 +827,7 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	}
 	base := filepath.Base(path)
 	switch a.Tool {
-	case "execute_shell":
+	case "Bash":
 		cmd := in.Command
 		if cmd == "" {
 			cmd = a.Resource
@@ -844,10 +844,10 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		}
 		return spec{title: "Bash command", subject: cmd, reason: "This command requires approval",
 			question: "Do you want to proceed?", noun: "command"}
-	case "edit_file":
+	case "Edit":
 		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path, intent: path,
 			old: in.OldString, new: in.NewString, question: "Do you want to make this edit to " + base + "?", noun: "edit"}
-	case "write_file":
+	case "Write":
 		return spec{title: "Create file", kind: "diff", subject: in.Content, path: path, intent: path, new: in.Content, create: true,
 			question: "Do you want to create " + base + "?", noun: "file"}
 	}
@@ -888,7 +888,7 @@ func describeOutsideRead(a *state.Approval, args json.RawMessage) spec {
 	if in.Path == "" {
 		in.Path = a.Resource
 	}
-	name := map[string]string{"read_file": "Read", "list_directory": "List", "search_files": "Search", "search_text": "Grep"}[a.Tool]
+	name := map[string]string{"Read": "Read", "list_directory": "List", "Glob": "Search", "Grep": "Grep"}[a.Tool]
 	if name == "" {
 		name = a.Tool
 	}
@@ -906,7 +906,7 @@ func describeWeb(a *state.Approval, args json.RawMessage) (spec, bool) {
 	}
 	_ = json.Unmarshal(args, &in)
 	switch a.Tool {
-	case "web_fetch":
+	case "WebFetch":
 		if in.URL == "" {
 			in.URL = a.Resource
 		}
@@ -916,7 +916,7 @@ func describeWeb(a *state.Approval, args json.RawMessage) (spec, bool) {
 		}
 		return spec{title: "Fetch", subject: in.URL, reason: reason, ownReason: true,
 			question: "Do you want to allow sxh to fetch this content?", noun: "request"}, true
-	case "web_search":
+	case "WebSearch":
 		if in.Query == "" {
 			in.Query = a.Resource
 		}

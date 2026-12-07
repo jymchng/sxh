@@ -619,7 +619,7 @@ func TestHubPeekCommentDigitsAndHighRisk(t *testing.T) {
 	h.SetOverview(es, "", t0, false)
 	h.sel = "b"
 	kx(h, e, "space")
-	ap := state.Approval{ID: "ap", SessionID: "b", Tool: "execute_shell", State: state.ApprovalPending,
+	ap := state.Approval{ID: "ap", SessionID: "b", Tool: "Bash", State: state.ApprovalPending,
 		Input: json.RawMessage(`{"command":"rm -rf build"}`), Scopes: []string{"once", "session"}}
 	ap.Risk, ap.Reason = state.RiskHigh, "deletes files"
 	h.SetPeek(PeekData{SessionID: "b", Approvals: []state.Approval{ap}})

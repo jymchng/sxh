@@ -300,7 +300,7 @@ func scriptHooks(l *daemonlink.FakeLink) {
 	l.Respond("hooks.list", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false,
 		"events": []string{"PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionStart", "Notification", "PreCompact"},
 		"hooks": []obj{
-			{"event": "PreToolUse", "matcher": "execute_shell", "command": "~/.config/sxh/hooks/check.sh", "timeout_ms": 5000, "scope": "user", "source": "config:hooks"},
+			{"event": "PreToolUse", "matcher": "Bash", "command": "~/.config/sxh/hooks/check.sh", "timeout_ms": 5000, "scope": "user", "source": "config:hooks"},
 			{"event": "PreToolUse", "matcher": "", "command": "./scripts/guard.sh --strict\x1b[2J", "timeout_ms": 60000, "scope": "project", "source": ".sxh/settings.json"},
 			{"event": "UserPromptSubmit", "matcher": "", "command": "echo prompt >> log.txt", "scope": "plugin", "source": "plugin:toolkit"},
 		}})
@@ -329,7 +329,7 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	if f.topID() != "hooks" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Hooks", "3 hooks on 2 events", "PreToolUse", "[User] ~/.config/sxh/hooks/check.sh", "execute_shell · command",
+	f.mustContain("Hooks", "3 hooks on 2 events", "PreToolUse", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command",
 		"[Project] ./scripts/guard.sh --strict", "(all) · command", "UserPromptSubmit", "[Plugin] echo prompt >> log.txt")
 	if strings.Contains(f.screen(), "[2J") {
 		t.Fatalf("command not sanitised:\n%s", f.screen())
@@ -407,7 +407,7 @@ func scriptSkills(l *daemonlink.FakeLink) {
 	}, "problems": []obj{{"path": "/home/dev/src/calc/.sxh/skills/broken/SKILL.md", "message": "missing description"}}})
 	l.Respond("commands.list", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false, "commands": []obj{
 		{"name": "git:commit", "kind": "command", "description": "Commit staged changes", "argument_hint": "[message]", "scope": "project",
-			"source": ".sxh", "path": "/home/dev/src/calc/.sxh/commands/git/commit.md", "allowed_tools": []string{"execute_shell"}, "model": "big-model"},
+			"source": ".sxh", "path": "/home/dev/src/calc/.sxh/commands/git/commit.md", "allowed_tools": []string{"Bash"}, "model": "big-model"},
 		{"name": "hello", "kind": "command", "description": "Say hello", "scope": "user", "source": "user"},
 		{"name": "pdf-tools", "kind": "skill", "description": "Extract text from PDFs", "argument_hint": "<file>", "scope": "user", "source": "user"},
 		{"name": "mcp__test__greet", "kind": "mcp_prompt", "description": "Greet someone", "scope": "mcp", "source": "mcp:test", "server": "test",
@@ -482,7 +482,7 @@ func TestSkillsCommandsTabListsOneName(t *testing.T) {
 		"Skills", "/pdf-tools <file>", "MCP prompts", "/mcp__test__greet <who>", "Greet someone (MCP test)")
 	f.key("enter")
 	f.mustContain("/git:commit [message]", "Kind:", "custom command", "Source:", "project · .sxh", "File:", "commands/git/commit.md",
-		"Model:", "big-model", "Allowed tools:", "execute_shell")
+		"Model:", "big-model", "Allowed tools:", "Bash")
 	f.key("esc")
 	f.key("left")
 	f.mustContain("3 skills")

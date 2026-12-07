@@ -30,7 +30,7 @@ import (
 // Shell commands may touch any path, as in Claude Code: an allow rule or
 // grant on commands ("cat *") does not cover a command that names a path
 // outside the working directories (that command asks), and acceptEdits
-// does not auto-allow it. A rule on the whole tool (Bash, execute_shell),
+// does not auto-allow it. A rule on the whole tool (Bash, Bash),
 // bypassPermissions and the sandbox apply as usual.
 
 // SourceWorkingDirs marks an "ask" decided because the call reaches
@@ -80,7 +80,7 @@ func pathSpellings(q Query) []string {
 }
 
 // resourceIsPath reports whether the call's resource is its file path
-// (read_file, list_directory, write_file, edit_file; not the search
+// (Read, Write, Edit; not the search
 // tools, whose resource is the pattern or the query).
 func resourceIsPath(q Query) bool {
 	return q.Path != nil && q.Path.Given == q.Resource

@@ -113,8 +113,8 @@ func TestLoopPlainCompletion(t *testing.T) {
 
 func TestLoopToolCallRoundTrip(t *testing.T) {
 	loop, st, f, ws := newLoopEnv(t,
-		fake.ToolCallStep{CallID: "c1", Tool: "write_file", Args: json.RawMessage(`{"path":"out.txt","content":"hi"}`), FinalText: "writing"},
-		fake.ToolCallStep{CallID: "c2", Tool: "read_file", Args: json.RawMessage(`{"path":"out.txt"}`), FinalText: "reading"},
+		fake.ToolCallStep{CallID: "c1", Tool: "Write", Args: json.RawMessage(`{"path":"out.txt","content":"hi"}`), FinalText: "writing"},
+		fake.ToolCallStep{CallID: "c2", Tool: "Read", Args: json.RawMessage(`{"path":"out.txt"}`), FinalText: "reading"},
 		fake.TextStep{Chunks: []string{"the file says hi"}},
 	)
 	tr := TurnRequest{SessionID: "ses_b", TurnID: "trn_b", WorkspacePath: ws.Root()}
@@ -168,7 +168,7 @@ func TestLoopPermissionDenialFeedsModel(t *testing.T) {
 	gate := &denyGate{}
 	exec := tools.NewExecutor(reg, gate, 5*time.Second, observability.NewNopLogger(), nil)
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"ls"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"ls"}`)},
 		fake.TextStep{Chunks: []string{"cannot run that"}},
 	)
 	st := &memStore{items: map[string][]conversation.Item{}}
@@ -203,7 +203,7 @@ func TestLoopPermissionDenialFeedsModel(t *testing.T) {
 type denyGate struct{}
 
 func (denyGate) Check(context.Context, tools.CheckRequest) (bool, string, error) {
-	return false, "matched rule execute_shell", nil
+	return false, "matched rule Bash", nil
 }
 
 func TestLoopCancellation(t *testing.T) {
@@ -274,7 +274,7 @@ func TestLoopNoIterationLimitByDefault(t *testing.T) {
 func TestHistoryToMessages(t *testing.T) {
 	sid, tid := "ses_h", "trn_h"
 	user, _ := conversation.NewUserMessage(sid, tid, "hello")
-	call, _ := conversation.NewToolCall(sid, tid, "c1", "read_file", json.RawMessage(`{"path":"a"}`))
+	call, _ := conversation.NewToolCall(sid, tid, "c1", "Read", json.RawMessage(`{"path":"a"}`))
 	result, _ := conversation.NewToolResult(sid, tid, "c1", json.RawMessage(`"data"`), false)
 	asst, _ := conversation.NewAssistantMessage(sid, tid, "done")
 	sys, _ := conversation.NewSystem(sid, tid, "sys")
@@ -297,11 +297,11 @@ func TestHistoryHealsToolCallsWithoutResults(t *testing.T) {
 	sid, tid := "ses_h", "trn_h"
 	user, _ := conversation.NewUserMessage(sid, tid, "fix it")
 	asst, _ := conversation.NewAssistantMessage(sid, tid, "running two")
-	c1, _ := conversation.NewToolCall(sid, tid, "c1", "read_file", json.RawMessage(`{}`))
-	c2, _ := conversation.NewToolCall(sid, tid, "c2", "execute_shell", json.RawMessage(`{}`))
+	c1, _ := conversation.NewToolCall(sid, tid, "c1", "Read", json.RawMessage(`{}`))
+	c2, _ := conversation.NewToolCall(sid, tid, "c2", "Bash", json.RawMessage(`{}`))
 	r1, _ := conversation.NewToolResult(sid, tid, "c1", json.RawMessage(`"data"`), false)
 	next, _ := conversation.NewUserMessage(sid, "trn_2", "use python3 instead")
-	c3, _ := conversation.NewToolCall(sid, "trn_2", "c3", "execute_shell", json.RawMessage(`{}`))
+	c3, _ := conversation.NewToolCall(sid, "trn_2", "c3", "Bash", json.RawMessage(`{}`))
 	late, _ := conversation.NewToolResult(sid, tid, "c2", json.RawMessage(`"late"`), false)
 
 	results := func(m providers.Message) map[string]providers.ToolResultBlock {

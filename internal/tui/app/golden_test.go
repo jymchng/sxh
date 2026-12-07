@@ -35,7 +35,7 @@ func runningTurn(f *fixture) {
 	user.Item = item("it-1", "turn-1", state.ItemUser, 1, map[string]any{"text": "add a mod() function to calc.py next to div(), then run the tests"})
 	f.emit(st, user)
 	call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "c1", "name": "read_file", "arguments": map[string]any{"path": "calc.py"}})
+	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "c1", "name": "Read", "arguments": map[string]any{"path": "calc.py"}})
 	res := f.ev("message.created", map[string]any{"item_id": "it-3", "turn_id": "turn-1", "type": state.ItemToolResult})
 	res.Item = item("it-3", "turn-1", state.ItemToolResult, 3, map[string]any{"call_id": "c1", "output": map[string]any{"output": "def add(a, b):\n    return a + b\n\ndef div(a, b):\n    return a / b\n", "is_error": false}})
 	f.emit(call, res)
@@ -66,8 +66,8 @@ var scenarios = []scenario{
 	{name: "permission", role: daemonlink.RoleApprover, setup: func(f *fixture) {
 		runningTurn(f)
 		call := f.ev("message.created", map[string]any{"item_id": "it-5", "turn_id": "turn-1", "type": state.ItemToolCall})
-		call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "execute_shell", "arguments": map[string]any{"command": "python -m pytest -q --cov=calc --cov-report=term-missing tests/"}})
-		perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING", "expires_at": fixedNow.Add(10 * time.Minute).UnixNano()})
+		call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "Bash", "arguments": map[string]any{"command": "python -m pytest -q --cov=calc --cov-report=term-missing tests/"}})
+		perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING", "expires_at": fixedNow.Add(10 * time.Minute).UnixNano()})
 		f.emit(call, perm)
 	}},
 	{name: "help", role: daemonlink.RoleApprover, setup: func(f *fixture) {

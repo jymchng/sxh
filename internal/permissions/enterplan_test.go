@@ -2,12 +2,12 @@ package permissions
 
 import "testing"
 
-// enter_plan_mode asks the user in every mode but plan mode, whatever
+// EnterPlanMode asks the user in every mode but plan mode, whatever
 // the allow rules; dontAsk denies, a deny rule blocks, and the approval
 // offers only "Yes" (TOOL-37).
 func TestEnterPlanModeAlwaysAsks(t *testing.T) {
 	allowAll := shipped()
-	allowAll.Settings = []PolicyRule{{ID: "s:0", Source: SourceSettings, ToolPattern: "enter_plan_mode", Effect: Allow}}
+	allowAll.Settings = []PolicyRule{{ID: "s:0", Source: SourceSettings, ToolPattern: "EnterPlanMode", Effect: Allow}}
 	for _, mode := range []Mode{ModeDefault, ModeAcceptEdits, ModeBypass} {
 		q := Query{Tool: EnterPlanModeTool, Mode: mode}
 		if v := Evaluate(q, allowAll); v.Effect != Ask || v.Reason != EnterPlanModePrompt {
@@ -24,7 +24,7 @@ func TestEnterPlanModeAlwaysAsks(t *testing.T) {
 		t.Fatalf("plan: %+v", v)
 	}
 	deny := shipped()
-	deny.Settings = []PolicyRule{{ID: "s:1", Source: SourceSettings, ToolPattern: "enter_plan_mode", Effect: Deny}}
+	deny.Settings = []PolicyRule{{ID: "s:1", Source: SourceSettings, ToolPattern: "EnterPlanMode", Effect: Deny}}
 	if v := Evaluate(Query{Tool: EnterPlanModeTool, Mode: ModeDefault}, deny); v.Effect != Deny {
 		t.Fatalf("deny rule: %+v", v)
 	}

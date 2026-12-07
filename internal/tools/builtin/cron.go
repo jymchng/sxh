@@ -13,7 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
-// cron_create, cron_list and cron_delete (BG-22): Claude Code's
+// CronCreate, CronList and CronDelete (BG-22): Claude Code's
 // CronCreate, CronList and CronDelete over the daemon scheduler, with
 // Claude Code's result wording. Jobs are daemon-persisted (CC keeps
 // session-only jobs in its process), so the results say so.
@@ -42,13 +42,13 @@ type cronCreate struct{ cronBase }
 func (t *cronCreate) Definition() tools.Definition {
 	days := int(t.svc.Expiry() / (24 * time.Hour))
 	return tools.Definition{
-		Name: "cron_create",
+		Name: "CronCreate",
 		Description: "Schedule a prompt to be enqueued at a future time. Use for both recurring schedules and one-shot reminders. " +
 			"Uses standard 5-field cron in the user's local timezone: minute hour day-of-month month day-of-week. \"0 9 * * *\" means 9am local.\n" +
 			"One-shot tasks (recurring: false): for \"remind me at X\" or \"at <time>, do Y\" requests, fire once then auto-delete. Pin minute/hour/day-of-month/month to specific values.\n" +
 			"Recurring jobs (recurring: true, the default): for \"every N minutes\" / \"every hour\" / \"weekdays at 9am\" requests, e.g. \"*/5 * * * *\".\n" +
 			"When you are about to agree to do something at a set time or at fixed intervals, use this tool and not a promise in your reply, which nothing would carry out; to catch a change as it happens, use monitor. Never use it to wait for subagents you started: their completion notifications start your next turn by themselves.\n" +
-			fmt.Sprintf("Jobs are kept by sxh-daemon (they survive restarts) and fire only while the session can take turns. Recurring jobs auto-expire after %d days; tell the user about the limit when scheduling one. Returns a job ID you can pass to cron_delete.", days),
+			fmt.Sprintf("Jobs are kept by sxh-daemon (they survive restarts) and fire only while the session can take turns. Recurring jobs auto-expire after %d days; tell the user about the limit when scheduling one. Returns a job ID you can pass to CronDelete.", days),
 		InputSchema: schema(`{"cron":{"type":"string","description":"Standard 5-field cron expression in local time: \"M H DoM Mon DoW\" (e.g. \"*/5 * * * *\" = every 5 minutes, \"30 14 28 2 *\" = Feb 28 at 2:30pm local once)."},"prompt":{"type":"string","description":"The prompt to enqueue at each fire time."},"recurring":{"type":"boolean","description":"true (default) = fire on every cron match until deleted or auto-expired. false = fire once at the next match, then auto-delete. Use false for \"remind me at X\" one-shot requests with pinned minute/hour/dom/month."}}`),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "cron",
@@ -82,7 +82,7 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	never := tools.Result{Output: fmt.Sprintf("Cron expression '%s' does not match any calendar date in the next year.", expr), IsError: true}
 	switch {
 	case sid == "":
-		return tools.Result{Output: "cron_create needs a session", IsError: true}, nil
+		return tools.Result{Output: "CronCreate needs a session", IsError: true}, nil
 	case strings.TrimSpace(a.Prompt) == "":
 		return tools.Result{Output: "prompt is required", IsError: true}, nil
 	case len(strings.Fields(expr)) != 5:
@@ -125,7 +125,7 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	var out string
 	if recurring {
 		days := int(t.svc.Expiry() / (24 * time.Hour))
-		out = fmt.Sprintf("Scheduled recurring job %s (%s).%s %s. Auto-expires after %d days. Use cron_delete to cancel sooner.", sch.ID, human, next, cronKept, days)
+		out = fmt.Sprintf("Scheduled recurring job %s (%s).%s %s. Auto-expires after %d days. Use CronDelete to cancel sooner.", sch.ID, human, next, cronKept, days)
 	} else {
 		out = fmt.Sprintf("Scheduled one-shot task %s (%s).%s %s. It will fire once then auto-delete.", sch.ID, human, next, cronKept)
 	}
@@ -136,8 +136,8 @@ type cronList struct{ cronBase }
 
 func (t *cronList) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "cron_list",
-		Description: "List all cron jobs scheduled via cron_create (and /loop) in this session.",
+		Name:        "CronList",
+		Description: "List all cron jobs scheduled via CronCreate (and /loop) in this session.",
 		InputSchema: schema(`{}`),
 		Effects:     []tools.Effect{tools.EffectRead},
 	}
@@ -146,7 +146,7 @@ func (t *cronList) Definition() tools.Definition {
 func (t *cronList) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	sid := t.session(ctx)
 	if sid == "" {
-		return tools.Result{Output: "cron_list needs a session", IsError: true}, nil
+		return tools.Result{Output: "CronList needs a session", IsError: true}, nil
 	}
 	list, err := t.svc.List(ctx, sid, false)
 	if err != nil {
@@ -193,9 +193,9 @@ type cronDelete struct{ cronBase }
 
 func (t *cronDelete) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "cron_delete",
-		Description: "Cancel a cron job previously scheduled with cron_create (or a /loop) in this session. When you are about to stop a job that cron_create scheduled, use it.",
-		InputSchema: schema(`{"id":{"type":"string","description":"Job ID returned by cron_create."}}`),
+		Name:        "CronDelete",
+		Description: "Cancel a cron job previously scheduled with CronCreate (or a /loop) in this session. When you are about to stop a job that CronCreate scheduled, use it.",
+		InputSchema: schema(`{"id":{"type":"string","description":"Job ID returned by CronCreate."}}`),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "id",
 	}

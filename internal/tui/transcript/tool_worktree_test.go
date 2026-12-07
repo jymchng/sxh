@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TOOL-54: enter_worktree and exit_worktree have their own rows, titled
+// TOOL-54: EnterWorktree and ExitWorktree have their own rows, titled
 // with Claude Code's tool names, and show the tool's result text.
 func TestWorktreeToolLines(t *testing.T) {
 	m := New()
@@ -19,13 +19,13 @@ func TestWorktreeToolLines(t *testing.T) {
 		f.resultWith("T1", id, out, false, nil)
 		f.toolEnded("T1", id, name, false)
 	}
-	run("c1", "enter_worktree", map[string]any{"name": "feature-x"},
-		"Created worktree at /r/.sxh-worktrees/feature-x on branch worktree-feature-x. The session is now working in the worktree. Use exit_worktree to leave mid-session.")
-	run("c2", "exit_worktree", map[string]any{"action": "remove", "discard_changes": true},
+	run("c1", "EnterWorktree", map[string]any{"name": "feature-x"},
+		"Created worktree at /r/.sxh-worktrees/feature-x on branch worktree-feature-x. The session is now working in the worktree. Use ExitWorktree to leave mid-session.")
+	run("c2", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true},
 		"Exited and removed worktree at /r/.sxh-worktrees/feature-x. Session is now back in /r.")
-	run("c3", "enter_worktree", map[string]any{"path": "/r/.sxh-worktrees/other"},
-		"Entered worktree at /r/.sxh-worktrees/other on branch b. The session is now working in the worktree. Use exit_worktree to leave mid-session.")
-	run("c4", "exit_worktree", map[string]any{"action": "keep"},
+	run("c3", "EnterWorktree", map[string]any{"path": "/r/.sxh-worktrees/other"},
+		"Entered worktree at /r/.sxh-worktrees/other on branch b. The session is now working in the worktree. Use ExitWorktree to leave mid-session.")
+	run("c4", "ExitWorktree", map[string]any{"action": "keep"},
 		"Exited worktree. Your work is preserved at /r/.sxh-worktrees/other on branch b. Session is now back in /r.")
 	o := opts()
 	o.Detailed = true

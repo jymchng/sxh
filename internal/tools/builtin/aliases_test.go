@@ -13,11 +13,11 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
-// stopRecorder stands in for process_stop: it records its input.
+// stopRecorder stands in for TaskStop: it records its input.
 type stopRecorder struct{ got json.RawMessage }
 
 func (s *stopRecorder) Definition() tools.Definition {
-	return tools.Definition{Name: "process_stop", InputSchema: schema(`{"process_id":{"type":"string"}}`)}
+	return tools.Definition{Name: "TaskStop", InputSchema: schema(`{"process_id":{"type":"string"}}`)}
 }
 
 func (s *stopRecorder) Execute(_ context.Context, in json.RawMessage) (tools.Result, error) {
@@ -26,8 +26,8 @@ func (s *stopRecorder) Execute(_ context.Context, in json.RawMessage) (tools.Res
 }
 
 // BG-29 / COMP-19: the texts in Claude Code's words name TaskStop and
-// Read; the registry answers to both as aliases of process_stop and
-// read_file, not listed to the model.
+// Read; the registry answers to both as aliases of TaskStop and
+// Read, not listed to the model.
 func TestClaudeCodeAliases(t *testing.T) {
 	ws, reg := testWorkspace(t)
 	stop := &stopRecorder{}
@@ -52,18 +52,18 @@ func TestClaudeCodeAliases(t *testing.T) {
 	if err != nil || res.IsError || string(stop.got) != `{"process_id":"prc_7"}` {
 		t.Fatalf("TaskStop: %+v %v input %s", res, err, stop.got)
 	}
-	if name, in := reg.Resolve("TaskStop", json.RawMessage(`{"shell_id":"prc_8"}`)); name != "process_stop" || string(in) != `{"process_id":"prc_8"}` {
+	if name, in := reg.Resolve("TaskStop", json.RawMessage(`{"shell_id":"prc_8"}`)); name != "TaskStop" || string(in) != `{"process_id":"prc_8"}` {
 		t.Fatalf("shell_id: %s %s", name, in)
 	}
-	// A registry without process_stop has no TaskStop.
+	// A registry without TaskStop has no TaskStop.
 	_, bare := testWorkspace(t)
 	RegisterClaudeCodeAliases(bare)
 	if name, _ := bare.Resolve("TaskStop", nil); name != "TaskStop" {
-		t.Fatalf("TaskStop without process_stop resolved to %s", name)
+		t.Fatalf("TaskStop without TaskStop resolved to %s", name)
 	}
 }
 
-// read_file reads a daemon-kept file of the calling session outside the
+// Read reads a daemon-kept file of the calling session outside the
 // workspace (the output file a notice names), and nothing else there.
 func TestReadFileSessionFiles(t *testing.T) {
 	_, reg := testWorkspace(t)
@@ -81,7 +81,7 @@ func TestReadFileSessionFiles(t *testing.T) {
 	read := func(session, path string) tools.Result {
 		ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: session})
 		in, _ := json.Marshal(map[string]string{"path": path})
-		res, err := regGet(reg, "read_file").Execute(ctx, in)
+		res, err := regGet(reg, "Read").Execute(ctx, in)
 		if err != nil {
 			t.Fatal(err)
 		}

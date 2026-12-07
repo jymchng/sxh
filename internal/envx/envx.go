@@ -67,12 +67,12 @@ var Aliases = []Alias{
 	{"SXH_STOP_HOOK_BLOCK_CAP", "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", Read, "consecutive Stop-hook blocks honoured (default 8)"},
 	{"SXH_SUBAGENT_EFFORT", "CLAUDE_CODE_SUBAGENT_EFFORT", Read, "default effort of subagents (agents.subagent_effort)"},
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
-	// Web tools (web_fetch, web_search).
-	{"SXH_DISABLE_WEB_FETCH", "CLAUDE_CODE_DISABLE_WEB_FETCH", Read, "remove the web_fetch tool"},
-	{"SXH_WEBFETCH_CACHE_TTL_MS", "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS", Read, "how long web_fetch reuses a fetched page, milliseconds (default 900000)"},
-	{"SXH_WEBFETCH_DEADLINE_MS", "CLAUDE_CODE_WEBFETCH_DEADLINE_MS", Read, "deadline of one web_fetch download, redirects included, milliseconds (default 300000)"},
-	{"SXH_MAX_WEB_SEARCHES_PER_SESSION", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION", Read, "web_search calls a session may make (default 200)"},
-	{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", Read, "small, fast model that reads web_fetch pages on an anthropic provider; the haiku model DISABLE_PROMPT_CACHING_HAIKU names (default claude-haiku-4-5)"},
+	// Web tools (WebFetch, WebSearch).
+	{"SXH_DISABLE_WEB_FETCH", "CLAUDE_CODE_DISABLE_WEB_FETCH", Read, "remove the WebFetch tool"},
+	{"SXH_WEBFETCH_CACHE_TTL_MS", "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS", Read, "how long WebFetch reuses a fetched page, milliseconds (default 900000)"},
+	{"SXH_WEBFETCH_DEADLINE_MS", "CLAUDE_CODE_WEBFETCH_DEADLINE_MS", Read, "deadline of one WebFetch download, redirects included, milliseconds (default 300000)"},
+	{"SXH_MAX_WEB_SEARCHES_PER_SESSION", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION", Read, "WebSearch calls a session may make (default 200)"},
+	{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", Read, "small, fast model that reads WebFetch pages on an anthropic provider; the haiku model DISABLE_PROMPT_CACHING_HAIKU names (default claude-haiku-4-5)"},
 	{"SXH_ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", Read, "older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset)"},
 	// Prompt caching (anthropic provider, docs/cc-parity/prompt-caching.md).
 	{"SXH_PROMPT_CACHE_TTL", "CLAUDE_CODE_PROMPT_CACHE_TTL", Read, "prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting"},

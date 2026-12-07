@@ -6,7 +6,7 @@
       "steps": [
         {
           "text": ["Sendnow-working. ", "Starting the long shell."],
-          "tool_calls": [{"id": "call_sendnow", "name": "execute_shell", "args": {"command": ": ; sleep 90; echo sendnow-bg-done", "timeout": 120000}}]
+          "tool_calls": [{"id": "call_sendnow", "name": "Bash", "args": {"command": ": ; sleep 90; echo sendnow-bg-done", "timeout": 120000}}]
         },
         {"text": ["Sendnow-not-delivered-marker."]}
       ]

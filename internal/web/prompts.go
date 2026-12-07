@@ -9,14 +9,14 @@ import (
 	"time"
 )
 
-// Model-facing texts of web_fetch and web_search: Claude Code 2.1.336's
-// WebFetch and WebSearch texts, with sxh's tool names (web_fetch,
-// web_search, execute_shell for Bash) and without naming Claude.
+// Model-facing texts of WebFetch and WebSearch: Claude Code 2.1.336's
+// WebFetch and WebSearch texts, with sxh's tool names (WebFetch,
+// WebSearch, Bash for Bash) and without naming Claude.
 
-// FetchDescription is web_fetch's description; ttl is the cache
+// FetchDescription is WebFetch's description; ttl is the cache
 // lifetime it mentions.
 func FetchDescription(ttl time.Duration) string {
-	return "IMPORTANT: web_fetch WILL FAIL for authenticated or private URLs. Before using this tool, check if the URL points to an authenticated service (e.g. Google Docs, Confluence, Jira, GitHub). If so, look for a specialized MCP tool that provides authenticated access.\n" +
+	return "IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Before using this tool, check if the URL points to an authenticated service (e.g. Google Docs, Confluence, Jira, GitHub). If so, look for a specialized MCP tool that provides authenticated access.\n" +
 		"\n- Fetches content from a specified URL and processes it using an AI model" +
 		"\n- Takes a URL and a prompt as input" +
 		"\n- Fetches the URL content, converts HTML to markdown" +
@@ -27,13 +27,13 @@ func FetchDescription(ttl time.Duration) string {
 		"\n  - IMPORTANT: If an MCP-provided web fetch tool is available, prefer using that tool instead of this one, as it may have fewer restrictions." +
 		"\n  - The URL must be a fully-formed valid URL" +
 		"\n  - HTTP URLs will be automatically upgraded to HTTPS" +
-		"\n  - localhost and other hostnames without a dot are not supported; for a local server, use curl via execute_shell" +
+		"\n  - localhost and other hostnames without a dot are not supported; for a local server, use curl via Bash" +
 		"\n  - The prompt should describe what information you want to extract from the page" +
 		"\n  - This tool is read-only and does not modify any files" +
 		"\n  - Results may be summarized if the content is very large" +
 		"\n  - Includes a self-cleaning cache (entries expire after " + Minutes(ttl) + ") for faster responses when repeatedly accessing the same URL" +
-		"\n  - When a URL redirects to a different host, the tool will inform you and provide the redirect URL in a special format. You should then make a new web_fetch request with the redirect URL to fetch the content." +
-		"\n  - For GitHub URLs, prefer using the gh CLI via execute_shell instead (e.g., gh pr view, gh issue view, gh api).\n"
+		"\n  - When a URL redirects to a different host, the tool will inform you and provide the redirect URL in a special format. You should then make a new WebFetch request with the redirect URL to fetch the content." +
+		"\n  - For GitHub URLs, prefer using the gh CLI via Bash instead (e.g., gh pr view, gh issue view, gh api).\n"
 }
 
 // Minutes renders a duration as Claude Code's cache note does: whole
@@ -46,7 +46,7 @@ func Minutes(d time.Duration) string {
 	return fmt.Sprintf("%d minutes", n)
 }
 
-// FetchSchema is web_fetch's input schema (Claude Code's WebFetch).
+// FetchSchema is WebFetch's input schema (Claude Code's WebFetch).
 const FetchSchema = `{"type":"object","properties":{` +
 	`"url":{"type":"string","format":"uri","description":"The URL to fetch content from"},` +
 	`"prompt":{"type":"string","description":"The prompt to run on the fetched content"},` +
@@ -89,7 +89,7 @@ const NoAnswer = "The small, fast model that reads the content gave no answer. T
 
 // PartialNote ends an answer that covered only part of a page.
 func PartialNote(total, from, to int) string {
-	return fmt.Sprintf("\n\n[web_fetch note: this page's text is %d characters long and the answer above covers only characters %d to %d; the final %d were not read — to read on, call web_fetch again with the same url and offset: %d.]",
+	return fmt.Sprintf("\n\n[WebFetch note: this page's text is %d characters long and the answer above covers only characters %d to %d; the final %d were not read — to read on, call WebFetch again with the same url and offset: %d.]",
 		total, from, to, total-to, to)
 }
 
@@ -134,7 +134,7 @@ func HTTPErrorText(code int, retryAfter string) string {
 	if retryAfter != "" {
 		ra = "\nRetry-After: " + retryAfter
 	}
-	return fmt.Sprintf("The server returned HTTP %d %s.%s\n\nThe response body was not retrieved. If this URL requires authentication, use an authenticated tool (e.g. `gh` for GitHub, or an MCP-provided fetch tool) instead of web_fetch.",
+	return fmt.Sprintf("The server returned HTTP %d %s.%s\n\nThe response body was not retrieved. If this URL requires authentication, use an authenticated tool (e.g. `gh` for GitHub, or an MCP-provided fetch tool) instead of WebFetch.",
 		code, StatusText(code), ra)
 }
 
@@ -155,7 +155,7 @@ func RedirectText(r *Redirect, prompt string, offset int) string {
 	}
 	var next string
 	if ok && withheld == 0 && !longHost {
-		next = "To complete your request, I need to fetch content from the redirected URL. Please use web_fetch again with these parameters:\n    - url: \"" + shown + "\"\n    - prompt: \"" + prompt + "\""
+		next = "To complete your request, I need to fetch content from the redirected URL. Please use WebFetch again with these parameters:\n    - url: \"" + shown + "\"\n    - prompt: \"" + prompt + "\""
 		if offset > 0 {
 			next += fmt.Sprintf("\n    - offset: %d", offset)
 		}
@@ -166,7 +166,7 @@ func RedirectText(r *Redirect, prompt string, offset int) string {
 		r.OriginalURL, line, r.StatusCode, StatusText(r.StatusCode), next)
 }
 
-// SearchDescription is web_search's description (Claude Code's full
+// SearchDescription is WebSearch's description (Claude Code's full
 // WebSearch text); month is the current month ("December 2026").
 func SearchDescription(month string) string {
 	return "\n- Allows you to search the web and use the results to inform responses" +
@@ -191,7 +191,7 @@ func SearchDescription(month string) string {
 		"\n  - Example: If the user asks for \"latest React docs\", search for \"React documentation\" with the current year, NOT last year\n"
 }
 
-// SearchSchema is web_search's input schema (Claude Code's WebSearch).
+// SearchSchema is WebSearch's input schema (Claude Code's WebSearch).
 const SearchSchema = `{"type":"object","properties":{` +
 	`"query":{"type":"string","minLength":2,"description":"The search query to use"},` +
 	`"allowed_domains":{"type":"array","items":{"type":"string"},"description":"Only include search results from these domains"},` +
@@ -224,7 +224,7 @@ type SearchItem struct {
 	IsHits    bool   `json:"-"`
 }
 
-// SearchOutcome is what web_search returns.
+// SearchOutcome is what WebSearch returns.
 type SearchOutcome struct {
 	Query           string
 	Items           []SearchItem
@@ -267,7 +267,7 @@ func BudgetText(limit int) string {
 	if limit == 1 {
 		calls = "call"
 	}
-	return fmt.Sprintf("Web search was not performed: this session's web search budget is used up (limit: %d web_search %s, shared by every agent in this session; it does not refill). Continue with the information already gathered instead of searching again, and say so in your answer; do not work around the limit by querying search engines with curl or wget from execute_shell, by querying them in a browser or through a computer-use tool, or by searching or fetching through a third-party reader, proxy or archive service. If more searches are genuinely needed, ask the user to raise SXH_MAX_WEB_SEARCHES_PER_SESSION.", limit, calls)
+	return fmt.Sprintf("Web search was not performed: this session's web search budget is used up (limit: %d WebSearch %s, shared by every agent in this session; it does not refill). Continue with the information already gathered instead of searching again, and say so in your answer; do not work around the limit by querying search engines with curl or wget from Bash, by querying them in a browser or through a computer-use tool, or by searching or fetching through a third-party reader, proxy or archive service. If more searches are genuinely needed, ask the user to raise SXH_MAX_WEB_SEARCHES_PER_SESSION.", limit, calls)
 }
 
 // DefaultSearchBudget is the number of searches a session may make

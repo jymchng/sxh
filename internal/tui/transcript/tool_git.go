@@ -2,7 +2,9 @@ package transcript
 
 import "encoding/json"
 
-// git_status and git_diff take no summary argument; git_commit {message}
+// Tools removed in sxh 0.1.34 (Claude Code has no git tools), kept so
+// that sessions of older versions still render: git_status and git_diff
+// take no summary argument; git_commit {message}
 // shows the message. All use the default output body.
 func init() {
 	RegisterTool("git_status", ToolRenderer{Title: "GitStatus"})

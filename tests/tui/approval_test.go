@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
 
-// askShell submits the prompt whose script calls execute_shell (an "ask"
+// askShell submits the prompt whose script calls Bash (an "ask"
 // tool) and waits for the permission prompt.
 func askShell(t *testing.T, term *harness.Term) harness.Screen {
 	t.Helper()
@@ -89,7 +89,7 @@ func selectNo(t *testing.T, term *harness.Term) {
 	t.Fatalf("no \"No\" option in the permission prompt:\n%s", term.Screen().Framed())
 }
 
-// askDeny submits the prompt whose script calls execute_shell for the
+// askDeny submits the prompt whose script calls Bash for the
 // deny scenarios and waits for the permission prompt.
 func askDeny(t *testing.T, term *harness.Term) {
 	t.Helper()

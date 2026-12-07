@@ -703,7 +703,7 @@ func (m *Module) configChanged(ctx context.Context, sessionID, source, file stri
 
 // monitorShellHooks returns the PreToolUse hooks of the shell tool that
 // a command-based monitor call must also run: those matching
-// execute_shell and not already matching the monitor tool.
+// Bash and not already matching the monitor tool.
 func monitorShellHooks(list []hooks.Hook, call *agent.ToolCallInfo) []hooks.Hook {
 	if call.Name != "monitor" {
 		return nil

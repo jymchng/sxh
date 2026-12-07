@@ -72,7 +72,7 @@ func (m *Model) renderFocus(b *block, c RenderCtx) []string {
 		_, name, args := toolCall(it)
 		title, _ := toolTitle(name, args)
 		title = term.Sanitize(title, term.Inline)
-		if name == "task" || name == "spawn_agent" || name == "agent" {
+		if name == "Agent" || name == "task" || name == "spawn_agent" || name == "agent" {
 			agents++
 		}
 		t := counts[title]
@@ -83,7 +83,7 @@ func (m *Model) renderFocus(b *block, c RenderCtx) []string {
 		}
 		t.n++
 		switch name {
-		case "edit_file":
+		case "Edit":
 			for _, op := range lineDiff(splitLines(argString(args, "old_string")), splitLines(argString(args, "new_string"))) {
 				switch op.kind {
 				case '+':
@@ -92,7 +92,7 @@ func (m *Model) renderFocus(b *block, c RenderCtx) []string {
 					t.del++
 				}
 			}
-		case "write_file":
+		case "Write":
 			t.add += len(splitLines(argString(args, "content")))
 		}
 	}

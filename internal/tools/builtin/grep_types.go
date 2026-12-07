@@ -2,7 +2,7 @@
 
 package builtin
 
-// rgTypes are ripgrep's default file types: search_text's type
+// rgTypes are ripgrep's default file types: Grep's type
 // parameter selects files whose name matches one of the globs.
 var rgTypes = map[string][]string{
 	"ada":           {"*.adb", "*.ads"},

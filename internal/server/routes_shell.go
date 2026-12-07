@@ -21,7 +21,7 @@ func init() {
 	RegisterFeatures(FeatureShellOneStream)
 }
 
-// FeatureShellOneStream: the model's execute_shell commands write stdout
+// FeatureShellOneStream: the model's Bash commands write stdout
 // and stderr down one pipe, so their tool.output chunks all have
 // stream "stdout", in the order written, and the result text has no
 // "--- stderr ---" marker (TOOL-87, docs/protocol/shell.md).

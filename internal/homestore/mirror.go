@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -437,11 +439,13 @@ func (m *Module) writeSessionMeta(ctx context.Context, sess *session.Session) {
 		}
 		last = at
 		var c struct {
-			Text    string `json:"text"`
-			Name    string `json:"name"`
-			IsError bool   `json:"is_error"`
+			Text      string          `json:"text"`
+			Name      string          `json:"name"`
+			IsError   bool            `json:"is_error"`
+			Arguments json.RawMessage `json:"arguments"`
 		}
 		_ = json.Unmarshal([]byte(raw), &c)
+		c.Name = toolnames.Current(c.Name)
 		switch conversation.ItemType(typ) {
 		case conversation.UserMessage:
 			meta.UserMessageCount++
@@ -456,18 +460,27 @@ func (m *Module) writeSessionMeta(ctx context.Context, sess *session.Session) {
 		case conversation.ToolCall:
 			meta.ToolCounts[c.Name]++
 			switch {
-			case c.Name == "task":
+			case c.Name == "Agent":
 				meta.UsesTaskAgent = true
 			case strings.HasPrefix(c.Name, "mcp__"):
 				meta.UsesMCP = true
-			case c.Name == "web_search":
+			case c.Name == "WebSearch":
 				meta.UsesWebSearch = true
-			case c.Name == "web_fetch":
+			case c.Name == "WebFetch":
 				meta.UsesWebFetch = true
-			case c.Name == "git_commit":
-				meta.GitCommits++
-			case c.Name == "git_push":
-				meta.GitPushes++
+			case c.Name == "Bash":
+				// Claude Code counts the git commits and pushes its
+				// Bash calls ran.
+				var a struct {
+					Command string `json:"command"`
+				}
+				_ = json.Unmarshal(c.Arguments, &a)
+				if gitCommitRE.MatchString(a.Command) {
+					meta.GitCommits++
+				}
+				if gitPushRE.MatchString(a.Command) {
+					meta.GitPushes++
+				}
 			}
 		case conversation.ToolResult:
 			if c.IsError {
@@ -719,3 +732,10 @@ func (m *Module) removeMirrors(sessionID string) {
 	_ = os.Remove(m.layout.Join(usageDataDir, sessionMetaDir, sessionID+".json"))
 	_ = os.Remove(m.layout.Join(usageDataDir, facetsDir, sessionID+".json"))
 }
+
+// gitCommitRE and gitPushRE find a git commit or push in a shell
+// command (session meta git_commits, git_pushes).
+var (
+	gitCommitRE = regexp.MustCompile(`(^|[;&|(\s])git\s+(-[^\s]+\s+)*commit\b`)
+	gitPushRE   = regexp.MustCompile(`(^|[;&|(\s])git\s+(-[^\s]+\s+)*push\b`)
+)

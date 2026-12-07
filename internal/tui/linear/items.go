@@ -39,7 +39,7 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 			return // the question or plan item speaks for it
 		}
 		p.line("tool:", ToolTitle(name, args))
-		if name == "edit_file" {
+		if name == "Edit" {
 			for _, l := range editLines(args) {
 				p.line("", "  "+l)
 			}
@@ -90,7 +90,7 @@ func (p *Printer) block(label, text string) {
 }
 
 func interactionTool(name string) bool {
-	return name == "ask_user_question" || name == "exit_plan_mode"
+	return name == "AskUserQuestion" || name == "ExitPlanMode"
 }
 
 // interactionHeader restates a question or plan seen only after it was
@@ -348,7 +348,7 @@ func plainMarkdown(md string) string {
 
 // ---- edits ----
 
-// editLines describes an edit_file call's change line by line. Line
+// editLines describes an Edit call's change line by line. Line
 // numbers are relative to the edited region (the daemon does not report
 // the file position yet, as in the transcript's diff).
 func editLines(args json.RawMessage) []string {

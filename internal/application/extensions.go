@@ -204,7 +204,7 @@ func (s *Services) withPluginAgents(ctx context.Context, workspaceRoot string, s
 	return set
 }
 
-// SetShellRunner installs the runner execute_shell uses for every
+// SetShellRunner installs the runner Bash uses for every
 // session registry built afterwards (the process manager: promotable
 // foreground runs and run_in_background). nil restores direct runs.
 func (s *Services) SetShellRunner(r builtin.ShellRunner) {

@@ -428,6 +428,6 @@ func (s *Services) moveHolder(ctx context.Context, sessionID, callID string) boo
 }
 
 // movableTool reports whether calls of the tool can move to the
-// background once they run: execute_shell (a managed process) and task
+// background once they run: Bash (a managed process) and task
 // (a background subagent).
-func movableTool(name string) bool { return name == "execute_shell" || name == "task" }
+func movableTool(name string) bool { return name == "Bash" || name == "Agent" }

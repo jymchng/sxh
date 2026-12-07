@@ -145,7 +145,7 @@ func sendCall(id, to, text string, wake *bool) fake.ToolCall {
 		m["wake"] = *wake
 	}
 	args, _ := json.Marshal(m)
-	return fake.ToolCall{ID: id, Name: "send_message", Args: args}
+	return fake.ToolCall{ID: id, Name: "SendMessage", Args: args}
 }
 
 func text(s ...string) fake.ScriptStep { return fake.ScriptStep{Text: s} }

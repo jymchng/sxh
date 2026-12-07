@@ -52,7 +52,7 @@ func (c Checkpoint) Prompt() string {
 	return p
 }
 
-// UnrestorableSummaries lists what cannot be undone ("execute_shell: go
+// UnrestorableSummaries lists what cannot be undone ("Bash: go
 // test ./..."), accepting objects {tool, summary} or plain strings.
 func (c Checkpoint) UnrestorableSummaries() []string {
 	return Summaries(c.Unrestorable)

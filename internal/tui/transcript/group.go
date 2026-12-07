@@ -103,13 +103,13 @@ func mcpServer(name string) string {
 }
 
 // groupTools maps read-only tool names to their group kind (tools whose
-// output the user rarely needs to see). execute_shell is classified per
+// output the user rarely needs to see). Bash is classified per
 // command (toolGroupKind).
 var groupTools = map[string]groupKind{
-	"read_file":      gkRead,
+	"Read":      gkRead,
 	"list_directory": gkList,
-	"search_files":   gkSearch,
-	"search_text":    gkSearch,
+	"Glob":   gkSearch,
+	"Grep":    gkSearch,
 }
 
 // backgroundShell reports a shell call that runs as a managed background
@@ -146,7 +146,7 @@ func backgroundShell(s *state.Session, callID string, args json.RawMessage) bool
 
 // toolGroupKind is a tool call's group kind (gkNone: not groupable).
 func toolGroupKind(name string, args json.RawMessage) groupKind {
-	if name == "execute_shell" {
+	if name == "Bash" {
 		return classifyShell(argString(args, "command"))
 	}
 	if mcpServer(name) != "" {
@@ -283,7 +283,7 @@ func (m *Model) memberKind(b *block) groupKind {
 		case state.ItemToolCall:
 			cid, name, args := toolCall(it)
 			k := toolGroupKind(name, args)
-			if k == gkNone || cid == "" || (name == "execute_shell" && backgroundShell(m.s, cid, args)) {
+			if k == gkNone || cid == "" || (name == "Bash" && backgroundShell(m.s, cid, args)) {
 				return gkNone
 			}
 			switch inspectTool(m.s, it).phase {
@@ -409,7 +409,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				continue
 			}
 			g.counts[k]++
-			if v.name == "read_file" {
+			if v.name == "Read" {
 				if p := toolArg(it); p != "" && !slices.Contains(g.paths, p) {
 					g.paths = append(g.paths, p)
 				}
@@ -449,7 +449,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			// the previous one (CC keeps its latest display hint).
 			if h := toolHint(v, it, m.o.Glyphs); rank >= hintRank && h != nil {
 				g.hint, g.shell, hintRank = h, nil, rank
-				if rank == 2 && v.name == "execute_shell" {
+				if rank == 2 && v.name == "Bash" {
 					g.shell = &v
 				}
 			}
@@ -467,7 +467,7 @@ func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
 	if g == nil {
 		g = term.Unicode
 	}
-	if v.name == "execute_shell" {
+	if v.name == "Bash" {
 		cmd := argString(v.args, "command")
 		if len(cmd) > hintScan {
 			// The hint keeps 300 characters: do not sanitise a huge command.

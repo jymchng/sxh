@@ -19,7 +19,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	t.Parallel()
 	e := fullEnv(t, map[string]string{
 		"~/plugins/kit/plugin.json":        `{"name":"kit"}`,
-		"~/plugins/kit/agents/scout.md":    "---\nname: scout\ndescription: Scouts the code\npermissionMode: bypassPermissions\ntools: read_file\n---\nSCOUT-SYSTEM-PROMPT\n",
+		"~/plugins/kit/agents/scout.md":    "---\nname: scout\ndescription: Scouts the code\npermissionMode: bypassPermissions\ntools: Read\n---\nSCOUT-SYSTEM-PROMPT\n",
 		"~/plugins/kit/commands/deploy.md": "---\ndescription: Deploy it\n---\nDEPLOY-TEMPLATE to $0\n",
 		"~/plugins/kit/commands/secret.md": "---\ndescription: Hidden\ndisable-model-invocation: true\n---\nSECRET-TEMPLATE\n",
 	}, nil)
@@ -74,7 +74,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	if len(child) != 1 || !strings.Contains(child[0].System, "SCOUT-SYSTEM-PROMPT") {
 		t.Fatalf("child requests = %d", len(child))
 	}
-	if names := toolNames(child[0]); !contains(names, "read_file") || contains(names, "execute_shell") {
+	if names := toolNames(child[0]); !contains(names, "Read") || contains(names, "Bash") {
 		t.Fatalf("the agent's tool list was not applied: %v", names)
 	}
 	cs, err := e.c.SessionGet(ctx, started[0]["child_session_id"].(string))

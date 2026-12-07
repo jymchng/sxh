@@ -2,7 +2,7 @@ package agents_test
 
 // L3 test of session-to-session messaging between unrelated sessions
 // (owner request 2026-12-03, Claude Code 2.1.335 parity): every live
-// session is addressable, list_agents lists the others with relation
+// session is addressable, ListAgents lists the others with relation
 // "other", the message drains at the receiver's next tool round and the
 // receiver answers with "@reply". No gating (owner decision D13).
 
@@ -20,13 +20,13 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 	h := start(t)
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "b-work", Match: "^work$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "b1", Name: "list_agents"}}, Hold: "b-hold"},
+			{ToolCalls: []fake.ToolCall{{ID: "b1", Name: "ListAgents"}}, Hold: "b-hold"},
 		}},
 		{Name: "b-inbox", Match: "ping from alpha", Steps: []fake.ScriptStep{
 			calls(sendTool("b2", map[string]any{"to": "@reply", "text": "pong from beta"})), text("replied"),
 		}},
 		{Name: "a-find", Match: "^find beta$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "a1", Name: "list_agents"}),
+			calls(fake.ToolCall{ID: "a1", Name: "ListAgents"}),
 			calls(sendTool("a2", map[string]any{"to": "beta", "text": "ping from alpha"})),
 			text("sent"),
 		}},
@@ -52,7 +52,7 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 	listed := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
 	for _, want := range []string{"@beta", "(" + b + "): other, ", "workspace " + h.ws, "last active", "Other sessions on this daemon"} {
 		if !strings.Contains(listed, want) {
-			t.Fatalf("list_agents lacks %q:\n%s", want, listed)
+			t.Fatalf("ListAgents lacks %q:\n%s", want, listed)
 		}
 	}
 	sent := h.events(a, "message.sent")

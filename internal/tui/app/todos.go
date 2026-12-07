@@ -17,7 +17,7 @@ import (
 )
 
 // The todo checklist (PLAN-08, KEY-04; design §2.4.7). The daemon keeps
-// the list (todo_write, todo.updated, session.todos); the TUI shows it in
+// the list (TodoWrite, todo.updated, session.todos); the TUI shows it in
 // the live area and Ctrl+T hides or shows it. Hidden is a per-session UI
 // choice kept in the mirror's extension map.
 
@@ -69,7 +69,7 @@ func (m *Model) seedTodos() tea.Cmd {
 	}
 }
 
-// todoArgs reads todo_write arguments ({todos: [...]}).
+// todoArgs reads TodoWrite arguments ({todos: [...]}).
 func todoArgs(args json.RawMessage) []state.Todo {
 	var in struct {
 		Todos []state.Todo `json:"todos"`
@@ -91,7 +91,7 @@ func todoRows(th *theme.Theme, g *term.GlyphSet, todos []state.Todo, w int) []st
 	return out
 }
 
-// turnHasTodoCall reports whether a todo_write call precedes the item in
+// turnHasTodoCall reports whether a TodoWrite call precedes the item in
 // its turn (the call's header already shows the list).
 func turnHasTodoCall(s *state.Session, it *state.Item) bool {
 	if s == nil {
@@ -101,7 +101,7 @@ func turnHasTodoCall(s *state.Session, it *state.Item) bool {
 		if o.TurnID != it.TurnID || o.Seq >= it.Seq || o.Type != state.ItemToolCall {
 			continue
 		}
-		if _, name, _ := o.ToolCall(); name == "todo_write" {
+		if _, name, _ := o.ToolCall(); name == "TodoWrite" {
 			return true
 		}
 	}
@@ -174,9 +174,9 @@ func init() {
 		}
 	})
 
-	// The todo_write call shows the list it wrote (Claude Code's
+	// The TodoWrite call shows the list it wrote (Claude Code's
 	// "● Update Todos" block).
-	transcript.RegisterTool("todo_write", transcript.ToolRenderer{
+	transcript.RegisterTool("TodoWrite", transcript.ToolRenderer{
 		Title: "Update Todos",
 		Body: func(call, _ *state.Item, c transcript.RenderCtx) []string {
 			_, _, args := call.ToolCall()

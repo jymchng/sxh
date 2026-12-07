@@ -40,7 +40,7 @@ func TestHistoryWrapsMidTurnPrompt(t *testing.T) {
 	}
 	items := []conversation.Item{
 		mk(conversation.UserMessage, map[string]any{"text": "start"}),
-		mk(conversation.ToolCall, map[string]any{"call_id": "c1", "name": "read_file", "arguments": map[string]any{}}),
+		mk(conversation.ToolCall, map[string]any{"call_id": "c1", "name": "Read", "arguments": map[string]any{}}),
 		mk(conversation.ToolResult, map[string]any{"call_id": "c1", "output": "ok"}),
 		mk(conversation.UserMessage, map[string]any{"text": "later", "delivered": "mid_turn", "queued_turn_id": "trn_q"}),
 		mk(conversation.Context, map[string]any{"text": "hook context"}),

@@ -111,7 +111,7 @@ func TestEvaluateDeniesDaemonStateInEveryMode(t *testing.T) {
 	sock := filepath.Join(run, "sxh.sock")
 	// Even an allow rule naming exactly the path does not lift it.
 	rs := RuleSet{Default: Allow, Session: []PolicyRule{
-		{ID: "s", Source: SourceSession, ToolPattern: "edit_file", ResourcePattern: sock, Effect: Allow},
+		{ID: "s", Source: SourceSession, ToolPattern: "Edit", ResourcePattern: sock, Effect: Allow},
 		{ID: "all", Source: SourceSession, ToolPattern: "*", ResourcePattern: "*", Effect: Allow},
 	}}
 	mk := func(m Mode, tool string, fx []string, res string) Query {
@@ -120,9 +120,9 @@ func TestEvaluateDeniesDaemonStateInEveryMode(t *testing.T) {
 		return qq
 	}
 	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass} {
-		v := Evaluate(mk(m, "edit_file", writeFx, sock), rs)
+		v := Evaluate(mk(m, "Edit", writeFx, sock), rs)
 		if v.Effect != Deny || v.Source != SourceProtected || !strings.Contains(v.Reason, run) {
-			t.Errorf("mode %s edit_file: %+v", m, v)
+			t.Errorf("mode %s Edit: %+v", m, v)
 		}
 	}
 	for _, cmd := range []string{
@@ -132,16 +132,16 @@ func TestEvaluateDeniesDaemonStateInEveryMode(t *testing.T) {
 		"ln -sf /tmp/evil " + sock,
 		"tee " + filepath.Join(data, "http.token"),
 	} {
-		if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, cmd), rs); v.Effect != Deny || v.Source != SourceProtected {
+		if v := Evaluate(mk(ModeBypass, "Bash", shellFx, cmd), rs); v.Effect != Deny || v.Source != SourceProtected {
 			t.Errorf("shell %q: %+v", cmd, v)
 		}
 	}
 	// sed edits only with -i.
 	snap := filepath.Join(data, "shell", "snapshot.sh")
-	if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, "sed -n '1,5p' "+snap), rs); v.Effect != Allow {
+	if v := Evaluate(mk(ModeBypass, "Bash", shellFx, "sed -n '1,5p' "+snap), rs); v.Effect != Allow {
 		t.Errorf("sed -n (read): %+v", v)
 	}
-	if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, "sed -i s/a/b/ "+snap), rs); v.Effect != Deny {
+	if v := Evaluate(mk(ModeBypass, "Bash", shellFx, "sed -i s/a/b/ "+snap), rs); v.Effect != Deny {
 		t.Errorf("sed -i: %+v", v)
 	}
 	// Saved output stays writable, but not as a way out through a link.
@@ -149,26 +149,26 @@ func TestEvaluateDeniesDaemonStateInEveryMode(t *testing.T) {
 	if err := os.MkdirAll(out, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, "rm "+filepath.Join(out, "old.log")), rs); v.Effect != Allow {
+	if v := Evaluate(mk(ModeBypass, "Bash", shellFx, "rm "+filepath.Join(out, "old.log")), rs); v.Effect != Allow {
 		t.Errorf("rm of saved output: %+v", v)
 	}
 	if err := os.Symlink(run, filepath.Join(out, "escape")); err == nil {
-		if v := Evaluate(mk(ModeBypass, "edit_file", writeFx, filepath.Join(out, "escape", "sxh.sock")), rs); v.Effect != Deny {
+		if v := Evaluate(mk(ModeBypass, "Edit", writeFx, filepath.Join(out, "escape", "sxh.sock")), rs); v.Effect != Deny {
 			t.Errorf("link out of the open folder: %+v", v)
 		}
 	}
 	// Reading and unrelated writes are untouched.
-	if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, "ls "+run), rs); v.Effect != Allow {
+	if v := Evaluate(mk(ModeBypass, "Bash", shellFx, "ls "+run), rs); v.Effect != Allow {
 		t.Errorf("ls of the runtime dir: %+v", v)
 	}
-	if v := Evaluate(mk(ModeBypass, "edit_file", writeFx, filepath.Join(work, "a.go")), rs); v.Effect != Allow {
+	if v := Evaluate(mk(ModeBypass, "Edit", writeFx, filepath.Join(work, "a.go")), rs); v.Effect != Allow {
 		t.Errorf("workspace edit: %+v", v)
 	}
-	if v := Evaluate(mk(ModeBypass, "read_file", readFx, sock), rs); v.Effect != Allow {
+	if v := Evaluate(mk(ModeBypass, "Read", readFx, sock), rs); v.Effect != Allow {
 		t.Errorf("read: %+v", v)
 	}
 	// Without daemon paths the query behaves as before.
-	qq := q(ModeBypass, "edit_file", writeFx, sock)
+	qq := q(ModeBypass, "Edit", writeFx, sock)
 	if v := Evaluate(qq, rs); v.Effect != Allow {
 		t.Errorf("no daemon state: %+v", v)
 	}

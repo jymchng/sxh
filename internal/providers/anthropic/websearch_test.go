@@ -23,9 +23,9 @@ func TestWebSearchServerTool(t *testing.T) {
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &got)
 		_, _ = io.WriteString(w, `{"content":[
- {"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"go 1.25"}},
+ {"type":"server_tool_use","id":"srvtoolu_1","name":"WebSearch","input":{"query":"go 1.25"}},
  {"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","title":"Go 1.25","url":"https://go.dev/blog/go1.25"}]},
- {"type":"server_tool_use","id":"srvtoolu_2","name":"web_search","input":{"query":"x"}},
+ {"type":"server_tool_use","id":"srvtoolu_2","name":"WebSearch","input":{"query":"x"}},
  {"type":"web_search_tool_result","tool_use_id":"srvtoolu_2","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}},
  {"type":"text","text":"Go 1.25 is out."}],
  "usage":{"input_tokens":10,"output_tokens":5}}`)
@@ -43,7 +43,7 @@ func TestWebSearchServerTool(t *testing.T) {
 	if tool["type"] != "web_search_20250305" || tool["max_uses"] != float64(8) || tool["allowed_domains"].([]any)[0] != "go.dev" {
 		t.Fatalf("tool %v", tool)
 	}
-	if tc := got["tool_choice"].(map[string]any); tc["type"] != "tool" || tc["name"] != "web_search" || got["model"] != "claude-test" || got["system"] != "sys" {
+	if tc := got["tool_choice"].(map[string]any); tc["type"] != "tool" || tc["name"] != "WebSearch" || got["model"] != "claude-test" || got["system"] != "sys" {
 		t.Fatalf("request %v", got)
 	}
 	b := resp.Blocks

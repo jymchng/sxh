@@ -1,6 +1,6 @@
 // Package interactions implements durable requests from the model to the
-// humans attached to a session: questions (the ask_user_question tool),
-// plan approvals (the exit_plan_mode tool) and MCP elicitations (an MCP
+// humans attached to a session: questions (the AskUserQuestion tool),
+// plan approvals (the ExitPlanMode tool) and MCP elicitations (an MCP
 // server asking for input during a tool call, elicitation.go).
 //
 // An interaction is persisted before it is announced, blocks the tool
@@ -33,8 +33,8 @@ const (
 
 // Tool names of the interaction tools.
 const (
-	ToolAskUserQuestion = "ask_user_question"
-	ToolExitPlanMode    = "exit_plan_mode"
+	ToolAskUserQuestion = "AskUserQuestion"
+	ToolExitPlanMode    = "ExitPlanMode"
 )
 
 // Durable event types (defined in internal/domain/event).
@@ -122,7 +122,7 @@ const NoPreference = "[No preference]"
 var reservedLabels = []string{NoPreference, "[User dismissed", "[User did not answer this question", "The user did not answer this question."}
 
 // QuestionPayload is the payload of a question interaction (and the input
-// of ask_user_question). Title is the extended questions' heading.
+// of AskUserQuestion). Title is the extended questions' heading.
 type QuestionPayload struct {
 	Title     string     `json:"title,omitempty"`
 	Questions []Question `json:"questions"`
@@ -650,9 +650,9 @@ func PlanResult(a PlanAnswer, plan string, edited bool) string {
 		b.WriteString("The user did not approve the plan. Plan mode is still on: do not make changes.")
 		if strings.TrimSpace(a.Feedback) != "" {
 			b.WriteString("\nThe user's feedback:\n" + a.Feedback)
-			b.WriteString("\nRevise the plan and present it again with exit_plan_mode.")
+			b.WriteString("\nRevise the plan and present it again with ExitPlanMode.")
 		} else {
-			b.WriteString("\nAsk what to change, or revise the plan and present it again with exit_plan_mode.")
+			b.WriteString("\nAsk what to change, or revise the plan and present it again with ExitPlanMode.")
 		}
 		return b.String()
 	}

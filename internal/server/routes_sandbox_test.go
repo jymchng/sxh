@@ -1,7 +1,7 @@
 package server_test
 
 // L3 tests of the command sandbox (PERM-17, CMD-40) against a real
-// daemon: execute_shell inside bubblewrap, sandbox.auto_allow,
+// daemon: Bash inside bubblewrap, sandbox.auto_allow,
 // dangerously_disable_sandbox, excluded commands, sandbox.status and the
 // sandbox entry of runtime.capabilities.
 
@@ -35,7 +35,7 @@ func TestSandboxConfinesAutoAllowedShellCommands(t *testing.T) {
 	e := startE1(t, func(c *config.Config) {
 		// Every shell command asks: only sandbox.auto_allow lets the
 		// sandboxed ones run without an approval.
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "ask"}}
 		c.Sandbox.Enabled, c.Sandbox.AutoAllow = true, true
 		c.Sandbox.ExcludedCommands = []string{"touch " + outside + "/*"}
 		c.Sandbox.Network.AllowedDomains = []string{"example.invalid"}
@@ -108,7 +108,7 @@ func TestSandboxConfinesAutoAllowedShellCommands(t *testing.T) {
 		e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 			Name: name, Match: "^" + name,
 			Steps: []fake.ScriptStep{
-				{ToolCalls: []fake.ToolCall{toolCall("call_"+name, "execute_shell", args)}},
+				{ToolCalls: []fake.ToolCall{toolCall("call_"+name, "Bash", args)}},
 				{Text: []string{"done"}},
 			},
 		}}})
@@ -147,8 +147,8 @@ func TestSandboxDisabledAdvertisesDependencies(t *testing.T) {
 	}
 	reqs := e.d.Fake().RequestsFor(fmt.Sprintf("sh%d", shellTurnSeq))
 	for _, tool := range reqs[0].Tools {
-		if tool.Name == "execute_shell" && strings.Contains(tool.Description, "sandbox") {
-			t.Fatalf("execute_shell describes a sandbox that is off: %s", tool.Description)
+		if tool.Name == "Bash" && strings.Contains(tool.Description, "sandbox") {
+			t.Fatalf("Bash describes a sandbox that is off: %s", tool.Description)
 		}
 	}
 	st, err := e.c.SandboxStatus(ctx, "")

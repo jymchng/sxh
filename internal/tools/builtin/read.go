@@ -20,7 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// read_file is Claude Code's Read (2.1.336; docs/cc-parity/read-glob-notebook.md):
+// Read is Claude Code's Read (2.1.336; docs/cc-parity/read-glob-notebook.md):
 // text with line numbers ("N\t<line>"), images as image blocks, PDFs as a
 // document or as page pictures (pages), notebooks as cells with outputs.
 // Its limits and texts are Claude Code's, word for word, with sxh's tool
@@ -63,7 +63,7 @@ type readFile struct {
 
 func (t *readFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "read_file",
+		Name: "Read",
 		Description: "Reads a file from the local filesystem. You can access any file directly by using this tool.\n" +
 			"Assume this tool is able to read all files on the machine. If the User provides a path to a file assume that path is valid. It is okay to read a file that does not exist; an error will be returned.\n" +
 			"- path is relative to the workspace root or absolute; the output file of one of this session's background commands, or a saved command output, can be read by its absolute path\n" +
@@ -73,11 +73,11 @@ func (t *readFile) Definition() tools.Definition {
 			"- This tool allows sxh to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as sxh is driven by a multimodal LLM.\n" +
 			"- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), you MUST provide the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). Reading a large PDF without the pages parameter will fail. Maximum 20 pages per request.\n" +
 			"- This tool can read Jupyter notebooks (.ipynb files) and returns all cells with their outputs, combining code, text, and visualizations.\n" +
-			"- This tool can only read files, not directories. To list files in a directory, use list_directory or execute_shell.\n" +
+			"- This tool can only read files, not directories. To read a directory, use an ls command via the Bash tool.\n" +
 			"- You will regularly be asked to read screenshots. If the User provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n" +
 			"- If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents.\n" +
 			"- Reading outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.\n" +
-			"- Do NOT re-read a file you just edited to verify — edit_file/write_file would have errored if the change failed, and the harness tracks file state for you.",
+			"- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
 		InputSchema: schema(`{"path":{"type":"string","description":"The file to read: relative to the workspace root, or absolute."},` +
 			`"offset":{"type":"integer","minimum":0,"description":"The line number to start reading from. Only provide if the file is too large to read at once"},` +
 			`"limit":{"type":"integer","exclusiveMinimum":0,"description":"The number of lines to read. Only provide if the file is too large to read at once."},` +
@@ -88,20 +88,20 @@ func (t *readFile) Definition() tools.Definition {
 	}
 }
 
-// SetSessionFiles installs the check that lets read_file read a
+// SetSessionFiles installs the check that lets Read read a
 // session's daemon-kept files outside the workspace (see readFile).
 func SetSessionFiles(reg *tools.Registry, fn func(ctx context.Context, sessionID, path string) bool) {
 	if reg == nil {
 		return
 	}
-	if t, err := reg.Get("read_file"); err == nil {
+	if t, err := reg.Get("Read"); err == nil {
 		if rf, ok := t.(*readFile); ok {
 			rf.sessionFile = fn
 		}
 	}
 }
 
-// readArgs is read_file's input after Claude Code's coercions: numbers
+// readArgs is Read's input after Claude Code's coercions: numbers
 // may come as strings or one-element arrays, a negative offset and a
 // limit below 1 are dropped, length is taken as limit, an empty pages is
 // no pages.
@@ -334,7 +334,7 @@ func (t *readFile) isSessionFile(ctx context.Context, p string) bool {
 	return t.sessionFile(ctx, cc.SessionID, clean) && t.sessionFile(ctx, cc.SessionID, real)
 }
 
-// reader is one read_file call.
+// reader is one Read call.
 type reader struct {
 	t         *readFile
 	ctx       context.Context
@@ -370,7 +370,7 @@ func (r *reader) largeHint(bytes int64, tokens int) string {
 	if r.a.AllowLarge || !fits {
 		return " Even with allow_large, this is more than fits in the context you have left this turn (other large reads in the same turn share that room)."
 	}
-	return " To read it anyway, up to what still fits in your context, call read_file again with allow_large: true — only if you genuinely need all of it or the user asked for the whole file."
+	return " To read it anyway, up to what still fits in your context, call Read again with allow_large: true — only if you genuinely need all of it or the user asked for the whole file."
 }
 
 // estimateTokens is a rough token count of text (about four bytes a
@@ -524,10 +524,10 @@ func (r *reader) firstPage(tf textFile, content string, tokens, maxTokens int) (
 	hint := r.largeHint(0, tokens)
 	var banner string
 	if !byChars && n < tf.totalLines {
-		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing lines 1-%d of %d total (%d tokens, %s). Call read_file with offset=%d limit=%d for the next page, or search_text to find a specific section.%s Do NOT answer from this page alone if the answer may be further in the file.]",
+		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing lines 1-%d of %d total (%d tokens, %s). Call Read with offset=%d limit=%d for the next page, or Grep to find a specific section.%s Do NOT answer from this page alone if the answer may be further in the file.]",
 			r.shown, n, tf.totalLines, tokens, capText, n+1, n, hint)
 	} else {
-		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing the first %d of %d characters (%d tokens, %s); this file has very long lines and cannot be paginated by line. Use search_text to find a specific section, or read_file with offset/limit to page through it.%s Do NOT answer from this excerpt alone if the answer may be elsewhere in the file.]",
+		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing the first %d of %d characters (%d tokens, %s); this file has very long lines and cannot be paginated by line. Use Grep to find a specific section, or Read with offset/limit to page through it.%s Do NOT answer from this excerpt alone if the answer may be elsewhere in the file.]",
 			r.shown, len(page), len(content), tokens, capText, hint)
 	}
 	return page, n, banner
@@ -667,16 +667,16 @@ var notTexts = map[string]string{
 	"utf16le_odd_length": "starts with the UTF-16LE byte-order mark (FF FE) but has an odd number of bytes",
 }
 
-// notTextNotice is the note read_file adds after such a file's text.
+// notTextNotice is the note Read adds after such a file's text.
 func notTextNotice(kind string) string {
 	if kind == "utf16le_odd_length" {
-		return fmt.Sprintf("[This file %s. Its last byte is not shown above. edit_file will refuse it until its length is fixed; write_file can replace it.]", notTexts[kind])
+		return fmt.Sprintf("[This file %s. Its last byte is not shown above. Edit will refuse it until its length is fixed; Write can replace it.]", notTexts[kind])
 	}
 	extra := ""
 	if kind == "not_utf8" {
 		extra = " Its undecodable bytes show above as U+FFFD."
 	}
-	return fmt.Sprintf("[This file %s.%s edit_file and write_file will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", notTexts[kind], extra)
+	return fmt.Sprintf("[This file %s.%s Edit and Write will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", notTexts[kind], extra)
 }
 
 // readHead reads the first n bytes of a file.

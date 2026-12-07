@@ -77,7 +77,7 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Msg }
 
-// Fetcher fetches pages for web_fetch.
+// Fetcher fetches pages for WebFetch.
 type Fetcher struct {
 	// Client returns the HTTP client of the call (the session's network:
 	// proxy, CA, mTLS). It must not follow redirects itself; Fetch sets
@@ -151,7 +151,7 @@ func (f *Fetcher) Fetch(ctx context.Context, key, raw string) (Outcome, error) {
 	if err := ValidURL(raw); err != nil {
 		var fe *Error
 		if errors.As(err, &fe) && fe.Code == "dotless_host" {
-			fe.Msg = "web_fetch cannot fetch localhost or other hostnames without a dot." + f.DotlessHint
+			fe.Msg = "WebFetch cannot fetch localhost or other hostnames without a dot." + f.DotlessHint
 		}
 		return Outcome{}, err
 	}

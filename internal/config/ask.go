@@ -2,7 +2,7 @@ package config
 
 import "fmt"
 
-// AskUserQuestion configures ask_user_question (Claude Code's
+// AskUserQuestion configures AskUserQuestion (Claude Code's
 // AskUserQuestion) for the host the questions are shown in.
 type AskUserQuestion struct {
 	// Extended advertises Claude Code's extended questions, which a host
@@ -17,7 +17,7 @@ type AskUserQuestion struct {
 }
 
 func init() {
-	RegisterValidator("ask_user_question", func(c *Config) error {
+	RegisterValidator("AskUserQuestion", func(c *Config) error {
 		switch c.Tools.AskUserQuestion.PreviewFormat {
 		case "", "markdown", "html":
 			return nil

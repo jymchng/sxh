@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -164,7 +165,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
 			openAssistant, openResp = true, it.ID
 		case conversation.ToolCall:
-			use := providers.ToolUseBlock{CallID: content.CallID, Name: content.Name, Input: content.Arguments}
+			use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
 			last := len(out) - 1
 			sameResponse := openAssistant && last >= 0 && out[last].Role == providers.RoleAssistant &&
 				(content.ResponseID == "" || openResp == "" || content.ResponseID == openResp)

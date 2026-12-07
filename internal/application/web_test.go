@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/observability"
 )
 
-// tools.list describes web_fetch and web_search; web.fetch.disabled and
+// tools.list describes WebFetch and WebSearch; web.fetch.disabled and
 // web.search.backend "off" remove them.
 func TestWebToolsListed(t *testing.T) {
 	names := func(mut func(*config.Config)) map[string]bool {
@@ -35,11 +35,11 @@ func TestWebToolsListed(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(func(*config.Config) {}); !got["web_fetch"] || !got["web_search"] {
+	if got := names(func(*config.Config) {}); !got["WebFetch"] || !got["WebSearch"] {
 		t.Fatalf("default: %v", got)
 	}
 	got := names(func(c *config.Config) { c.Web.Fetch.Disabled = true; c.Web.Search.Backend = "off" })
-	if got["web_fetch"] || got["web_search"] {
+	if got["WebFetch"] || got["WebSearch"] {
 		t.Fatalf("disabled: %v", got)
 	}
 }

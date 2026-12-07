@@ -60,7 +60,7 @@ type Request struct {
 	ExpiresAt      time.Time
 	// Approval context (migration 0002): the raw tool input JSON, the
 	// model's tool call id and a one-line human summary of what is being
-	// approved (for execute_shell, the command).
+	// approved (for Bash, the command).
 	Input   json.RawMessage
 	CallID  string
 	Summary string

@@ -67,7 +67,7 @@ func TestTodoWriteTool(t *testing.T) {
 		return nil
 	})
 	def := tool.Definition()
-	if def.Name != "todo_write" || !json.Valid(def.InputSchema) || def.Description == "" {
+	if def.Name != "TodoWrite" || !json.Valid(def.InputSchema) || def.Description == "" {
 		t.Fatalf("definition: %+v", def)
 	}
 

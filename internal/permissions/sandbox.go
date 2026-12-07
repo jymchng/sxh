@@ -49,7 +49,7 @@ const (
 // A denial is never changed: deny rules, plan mode and dontAsk win. An
 // ask is kept when it comes from a protected or critical path
 // (Verdict.Floor) or from an ask rule that names a command (a rule with a
-// resource pattern); a blanket "execute_shell asks" rule and the default
+// resource pattern); a blanket "Bash asks" rule and the default
 // policy are what auto-allow replaces.
 func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 	if v.Effect == Deny || !isShellTool(q.Effects) {

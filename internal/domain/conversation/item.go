@@ -30,8 +30,8 @@ const (
 // an ItemMapper is registered (internal/runtime/agent Hooks.ItemMappers).
 const (
 	UserShell      ItemType = "user_shell"      // user "!" command: {command, output, exit_code}
-	Question       ItemType = "question"        // ask_user_question interaction
-	Plan           ItemType = "plan"            // exit_plan_mode interaction
+	Question       ItemType = "question"        // AskUserQuestion interaction
+	Plan           ItemType = "plan"            // ExitPlanMode interaction
 	TodoList       ItemType = "todo_list"       // full todo snapshot
 	Compaction     ItemType = "compaction"      // {summary, through_seq, ...}
 	InboundMessage ItemType = "inbound_message" // inter-session message delivery

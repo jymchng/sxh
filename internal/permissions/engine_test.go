@@ -24,24 +24,24 @@ func TestEngineEvaluation(t *testing.T) {
 	e, err := NewEngine(config.Permissions{
 		DefaultEffect: "deny",
 		Rules: []config.RuleConfig{
-			{Tools: []string{"read_file", "list_directory"}, Effect: "allow"},
-			{Tools: []string{"execute_shell"}, Effect: "ask"},
+			{Tools: []string{"Read", "list_directory"}, Effect: "allow"},
+			{Tools: []string{"Bash"}, Effect: "ask"},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := e.Evaluate("read_file", ""); d.Effect != Allow {
-		t.Fatalf("read_file: %v", d)
+	if d := e.Evaluate("Read", ""); d.Effect != Allow {
+		t.Fatalf("Read: %v", d)
 	}
-	if d := e.Evaluate("execute_shell", "ls"); d.Effect != Ask {
+	if d := e.Evaluate("Bash", "ls"); d.Effect != Ask {
 		t.Fatalf("shell: %v", d)
 	}
 	if d := e.Evaluate("unknown_tool", ""); d.Effect != Deny {
 		t.Fatalf("default: %v", d)
 	}
 	def := DefaultEngine()
-	if def.Evaluate("execute_shell", "").Effect != Ask || def.Evaluate("read_file", "").Effect != Allow {
+	if def.Evaluate("Bash", "").Effect != Ask || def.Evaluate("Read", "").Effect != Allow {
 		t.Fatal("default engine policy wrong")
 	}
 }
@@ -132,15 +132,15 @@ func newTestService(t *testing.T, ttl time.Duration, rules []config.RuleConfig, 
 
 func TestCheckAllowDenyFastPath(t *testing.T) {
 	svc, _, _ := newTestService(t, time.Minute, []config.RuleConfig{
-		{Tools: []string{"read_file"}, Effect: "allow"},
-		{Tools: []string{"execute_shell"}, Effect: "deny"},
+		{Tools: []string{"Read"}, Effect: "allow"},
+		{Tools: []string{"Bash"}, Effect: "deny"},
 	}, nil)
-	req := tools.CheckRequest{SessionID: "ses_" + hexStr(), TurnID: "trn_" + hexStr(), Tool: "read_file"}
+	req := tools.CheckRequest{SessionID: "ses_" + hexStr(), TurnID: "trn_" + hexStr(), Tool: "Read"}
 	approved, reason, err := svc.Check(context.Background(), req)
 	if err != nil || !approved || reason == "" {
 		t.Fatalf("allow: %v %v %s", approved, err, reason)
 	}
-	req.Tool = "execute_shell"
+	req.Tool = "Bash"
 	approved, reason, err = svc.Check(context.Background(), req)
 	if err != nil || approved || !strings.Contains(reason, "rule") {
 		t.Fatalf("deny: %v %v %s", approved, err, reason)
@@ -150,7 +150,7 @@ func TestCheckAllowDenyFastPath(t *testing.T) {
 func TestApprovalFlowHappyPath(t *testing.T) {
 	var hookCalls []turn.Status
 	svc, db, _ := newTestService(t, 5*time.Second, []config.RuleConfig{
-		{Tools: []string{"execute_shell"}, Effect: "ask"},
+		{Tools: []string{"Bash"}, Effect: "ask"},
 	}, func(sessionID, turnID string, to turn.Status) error {
 		hookCalls = append(hookCalls, to)
 		return nil
@@ -159,7 +159,7 @@ func TestApprovalFlowHappyPath(t *testing.T) {
 	sid, tid := "ses_"+hexStr(), "trn_"+hexStr()
 	result := make(chan struct{ ok bool }, 1)
 	go func() {
-		ok, _, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: tid, Tool: "execute_shell"})
+		ok, _, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: tid, Tool: "Bash"})
 		if err != nil {
 			t.Errorf("check: %v", err)
 		}
@@ -212,12 +212,12 @@ func TestApprovalFlowHappyPath(t *testing.T) {
 
 func TestApprovalDenyPath(t *testing.T) {
 	svc, _, _ := newTestService(t, 5*time.Second, []config.RuleConfig{
-		{Tools: []string{"execute_shell"}, Effect: "ask"},
+		{Tools: []string{"Bash"}, Effect: "ask"},
 	}, nil)
 	sid, tid := "ses_"+hexStr(), "trn_"+hexStr()
 	res := make(chan bool, 1)
 	go func() {
-		ok, _, _ := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: tid, Tool: "execute_shell"})
+		ok, _, _ := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: tid, Tool: "Bash"})
 		res <- ok
 	}()
 	var approvalID string
@@ -245,11 +245,11 @@ func TestApprovalDenyPath(t *testing.T) {
 
 func TestApprovalTimeout(t *testing.T) {
 	svc, db, _ := newTestService(t, 80*time.Millisecond, []config.RuleConfig{
-		{Tools: []string{"execute_shell"}, Effect: "ask"},
+		{Tools: []string{"Bash"}, Effect: "ask"},
 	}, nil)
 	sid := "ses_" + hexStr()
 	start := time.Now()
-	ok, reason, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_" + hexStr(), Tool: "execute_shell"})
+	ok, reason, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_" + hexStr(), Tool: "Bash"})
 	if err != nil || ok || !strings.Contains(reason, "timed out") {
 		t.Fatalf("timeout: %v %v %s", ok, err, reason)
 	}
@@ -271,14 +271,14 @@ func TestApprovalTimeout(t *testing.T) {
 
 func TestApprovalCancelledByCaller(t *testing.T) {
 	svc, db, _ := newTestService(t, time.Minute, []config.RuleConfig{
-		{Tools: []string{"execute_shell"}, Effect: "ask"},
+		{Tools: []string{"Bash"}, Effect: "ask"},
 	}, nil)
 	sid := "ses_" + hexStr()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_x", Tool: "execute_shell"})
+		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_x", Tool: "Bash"})
 	}()
 	waitPending(t, svc, sid)
 	cancel()
@@ -306,14 +306,14 @@ func TestApprovalCancelledByCaller(t *testing.T) {
 // every pending approval durably; a late decision is rejected.
 func TestRecoverCancelsPendingApprovals(t *testing.T) {
 	svc, db, _ := newTestService(t, time.Hour, []config.RuleConfig{
-		{Tools: []string{"execute_shell"}, Effect: "ask"},
+		{Tools: []string{"Bash"}, Effect: "ask"},
 	}, nil)
 	sid := "ses_" + hexStr()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_r", Tool: "execute_shell"})
+		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_r", Tool: "Bash"})
 	}()
 	waitPending(t, svc, sid)
 	// Daemon shutdown: the waiting execution goes away without touching

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tools/toolnames"
 	"strings"
 	"time"
 
@@ -185,7 +186,7 @@ func exportMarkdown(items []conversation.Item, opts ExportOptions) string {
 			if opts.OmitTools {
 				continue
 			}
-			fmt.Fprintf(&b, "### Tool call: %s\n\n%s\n\n", c.Name, fence("json", compactJSON(c.Arguments)))
+			fmt.Fprintf(&b, "### Tool call: %s\n\n%s\n\n", toolnames.Current(c.Name), fence("json", compactJSON(c.Arguments)))
 		case conversation.ToolResult:
 			if opts.OmitTools {
 				continue
@@ -240,7 +241,7 @@ func exportText(items []conversation.Item, opts ExportOptions) string {
 			if opts.OmitTools {
 				continue
 			}
-			fmt.Fprintf(&b, "* %s(%s)\n", c.Name, clip(compactJSON(c.Arguments), 400))
+			fmt.Fprintf(&b, "* %s(%s)\n", toolnames.Current(c.Name), clip(compactJSON(c.Arguments), 400))
 		case conversation.ToolResult:
 			if opts.OmitTools {
 				continue

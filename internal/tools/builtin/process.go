@@ -15,7 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// ShellRunner runs execute_shell commands through the daemon's process
+// ShellRunner runs Bash commands through the daemon's process
 // manager (internal/procs): foreground runs stay promotable to the
 // background while they run (tool.background, auto-background), and
 // run_in_background starts a managed process. The application installs
@@ -29,7 +29,7 @@ type ShellRunner interface {
 	StartBackground(ctx context.Context, req ShellRequest) (*BackgroundProcess, error)
 }
 
-// ShellRequest is one execute_shell command for a ShellRunner.
+// ShellRequest is one Bash command for a ShellRunner.
 type ShellRequest struct {
 	SessionID, TurnID, CallID string
 	Command                   string
@@ -45,7 +45,7 @@ type ShellRequest struct {
 }
 
 // BackgroundProcess identifies a managed process started or promoted by
-// execute_shell.
+// Bash.
 type BackgroundProcess struct {
 	ID  string
 	PID int
@@ -128,7 +128,7 @@ func backgroundCwdHint(command, dir string) string {
 // that it must not poll the output file or sleep while it waits.
 func backgroundStartText(bg *BackgroundProcess) string {
 	if bg.LogPath == "" {
-		return fmt.Sprintf("Command running in background with ID: %s. You will be notified when it completes \u2014 do not poll it or sleep while waiting. Use process_output with that ID only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.", bg.ID)
+		return fmt.Sprintf("Command running in background with ID: %s. You will be notified when it completes \u2014 do not poll it or sleep while waiting.", bg.ID)
 	}
 	return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. You will be notified when it completes \u2014 do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.", bg.ID, bg.LogPath)
 }
@@ -191,14 +191,12 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
 	}
 	if told {
-		msg += " You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop."
+		msg += " You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop."
 		if bg.Auto && strings.TrimSpace(soFar) == "" {
 			msg += " No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes."
 		}
 		if bg.LogPath != "" {
-			msg += " To check interim output, use read_file on that file path."
-		} else {
-			msg += " To check interim output, use process_output with that ID."
+			msg += " To check interim output, use Read on that file path."
 		}
 	}
 	if soFar != "" {
@@ -308,7 +306,7 @@ type processStop struct{ procTool }
 
 func (t *processStop) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "process_stop",
+		Name: "TaskStop",
 		Description: "\n- Stops a running background task by its ID\n- Takes a task_id parameter identifying the task to stop: a background command (process id) or a monitor (monitor id)\n" +
 			"- A process gets SIGTERM to its process group, then SIGKILL after a grace period; monitors watching it end\n- Returns a success or failure status\n" +
 			"- Use this tool when you need to terminate a long-running task\n",
@@ -374,7 +372,7 @@ func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools
 	}, nil
 }
 
-// stopMonitor stops a monitor of this session for process_stop.
+// stopMonitor stops a monitor of this session for TaskStop.
 func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result, error) {
 	mon, err := t.m.GetMonitor(ctx, id)
 	if err != nil || mon.SessionID != t.session(ctx) {
@@ -412,7 +410,7 @@ var monitorDescription string
 
 func (t *monitorTool) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "monitor",
+		Name:        "Monitor",
 		Description: strings.TrimRight(monitorDescription, "\n"),
 		InputSchema: schema(`{"description":{"type":"string","description":"Short human-readable description of what you are monitoring (shown in notifications)."},"command":{"type":"string","description":"Shell command or script. Each stdout line is an event; exit ends the watch."},"process_id":{"type":"string","description":"An already running background process of this session to watch instead of a command."},"ws":{"type":"object","description":"WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.","properties":{"url":{"type":"string","description":"ws:// or wss:// URL"},"protocols":{"type":"array","items":{"type":"string"}}},"required":["url"]},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},` +
 			`"timeout_ms":{"type":"number","minimum":1000,"maximum":3600000,"default":300000,"description":"Kill the monitor after this deadline. Default 300000ms. Deadlines above 1800000ms are capped to 1800000ms. You are notified at expiry and can re-arm."},` +
@@ -518,7 +516,7 @@ func monitorStartedData(mon *procs.Monitor) map[string]any {
 func monitorStartedText(mon *procs.Monitor, existing bool) string {
 	var b strings.Builder
 	// Claude Code's text for a monitor without a deadline (`persistent`).
-	timeout := "persistent \u2014 runs until process_stop or session end"
+	timeout := "persistent \u2014 runs until TaskStop or session end"
 	if mon.DeadlineAt != nil {
 		timeout = "expires in " + ccDuration(mon.DeadlineAt.Sub(mon.CreatedAt).Round(time.Second)) +
 			" unless the source ends first; you get one notice at expiry \u2014 re-arm if you still need the watch"

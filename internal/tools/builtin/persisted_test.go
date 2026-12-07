@@ -73,7 +73,7 @@ func TestBackgroundTexts(t *testing.T) {
 	}
 	// Moved for a message the user sent now (Claude Code 2.1.337, live).
 	msg := &BackgroundProcess{ID: "prc_3", LogPath: "/d/l", ForMessage: true}
-	if got := backgroundedText(msg, ""); got != "Command was moved to the background (ID: prc_3) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /d/l. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop. To check interim output, use read_file on that file path." {
+	if got := backgroundedText(msg, ""); got != "Command was moved to the background (ID: prc_3) so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: /d/l. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path." {
 		t.Fatal(got)
 	}
 	if got := backgroundCwdHint("cd /tmp && make", "/w"); got != "\nSession cwd remains /w; directory changes made by the backgrounded command do not apply to subsequent commands." {
@@ -84,7 +84,7 @@ func TestBackgroundTexts(t *testing.T) {
 	}
 	auto := &BackgroundProcess{ID: "prc_2", LogPath: "/d/l", Auto: true, After: 1500 * 1e6, Timeout: 120 * 1e9}
 	if got := backgroundedText(auto, "so far"); !strings.HasPrefix(got, "so far\nCommand was moved to the background (ID: prc_2) after running for 2s. Output is being written to: /d/l. You will be notified") ||
-		strings.Contains(got, "No output had been read") || !strings.Contains(got, "stop it with process_stop") {
+		strings.Contains(got, "No output had been read") || !strings.Contains(got, "stop it with TaskStop") {
 		t.Fatal(got)
 	}
 }

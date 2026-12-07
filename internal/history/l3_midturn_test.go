@@ -18,8 +18,8 @@ func TestL3QueuedPromptDeliveredMidTurn(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "write_file", Args: writeArgs("a.txt", "one")}}},
-		fake.ScriptStep{ToolCalls: []fake.ToolCall{{ID: "c2", Name: "write_file", Args: writeArgs("b.txt", "two")}}},
+		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Write", Args: writeArgs("a.txt", "one")}}},
+		fake.ScriptStep{ToolCalls: []fake.ToolCall{{ID: "c2", Name: "Write", Args: writeArgs("b.txt", "two")}}},
 		fake.TextStep{Chunks: []string{"done, and the reviewers too"}},
 	)
 	turnID := e.submit(t, "start the work")
@@ -111,7 +111,7 @@ func TestL3QueuedTurnEndWaitsForTurn(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "write_file", Args: writeArgs("a.txt", "one")}}},
+		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Write", Args: writeArgs("a.txt", "one")}}},
 		fake.TextStep{Chunks: []string{"first done"}},
 		fake.TextStep{Chunks: []string{"second done"}},
 	)

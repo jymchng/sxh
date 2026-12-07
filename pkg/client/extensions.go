@@ -89,7 +89,7 @@ type ShellExpansion struct {
 
 // RenderOptions are the options of CommandsRenderWith.
 type RenderOptions struct {
-	// RunShell runs the template's shell expansions as execute_shell
+	// RunShell runs the template's shell expansions as Bash
 	// calls of the session, under its permission rules: the call waits
 	// for an approval when one is needed and fails when a command is
 	// denied or fails.

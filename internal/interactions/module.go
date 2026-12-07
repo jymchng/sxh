@@ -27,8 +27,8 @@ func init() {
 }
 
 // Module is the interactions application module: it owns the service,
-// registers the ask_user_question and exit_plan_mode tools, hides
-// exit_plan_mode outside plan mode, and cancels interactions left pending
+// registers the AskUserQuestion and ExitPlanMode tools, hides
+// ExitPlanMode outside plan mode, and cancels interactions left pending
 // by a restart. Protocol routes (internal/server/routes_interactions.go)
 // reach it through Services.Module(ModuleName).
 type Module struct {
@@ -94,8 +94,8 @@ func (c committer) Commit(ctx context.Context, sessionID string, fn func(tx *sql
 	return err
 }
 
-// filterTools offers exit_plan_mode only while the session is in plan
-// mode, and enter_plan_mode only outside it.
+// filterTools offers ExitPlanMode only while the session is in plan
+// mode, and EnterPlanMode only outside it.
 func (m *Module) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	mode, _, err := m.app.PermissionMode(ctx, info.SessionID)
 	hide := builtin.ToolExitPlanMode
@@ -111,12 +111,12 @@ func (m *Module) filterTools(ctx context.Context, info agent.TurnInfo, defs []to
 	return out
 }
 
-// notInPlanMode answers exit_plan_mode outside plan mode (Claude Code's
+// notInPlanMode answers ExitPlanMode outside plan mode (Claude Code's
 // ExitPlanMode text, sxh tool name), whether the loop refuses the hidden
 // tool or the tool itself runs.
-const notInPlanMode = "You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. If your plan was already approved, continue with implementation."
+const notInPlanMode = "You are not in plan mode. To enter plan mode, call the EnterPlanMode tool first. If your plan was already approved, continue with implementation."
 
-// validateEnterPlanMode refuses enter_plan_mode in a subagent before the
+// validateEnterPlanMode refuses EnterPlanMode in a subagent before the
 // user is asked (Claude Code's text).
 func (m *Module) validateEnterPlanMode(ctx context.Context) string {
 	call, ok := tools.CallFrom(ctx)
@@ -130,20 +130,20 @@ func (m *Module) validateEnterPlanMode(ctx context.Context) string {
 	return ""
 }
 
-// enterPlanMode implements enter_plan_mode: the permission gate has asked
+// enterPlanMode implements EnterPlanMode: the permission gate has asked
 // the user (permissions.EnterPlanModeTool), so the session switches to
 // plan mode.
 func (m *Module) enterPlanMode(ctx context.Context) (tools.Result, error) {
 	call, ok := tools.CallFrom(ctx)
 	if !ok || call.SessionID == "" {
-		return errResult("enter_plan_mode needs a session"), nil
+		return errResult("EnterPlanMode needs a session"), nil
 	}
 	if msg := m.validateEnterPlanMode(ctx); msg != "" {
 		return errResult("%s", msg), nil
 	}
 	mode, _, err := m.app.PermissionMode(ctx, call.SessionID)
 	if err != nil {
-		return errResult("enter_plan_mode: %v", err), nil
+		return errResult("EnterPlanMode: %v", err), nil
 	}
 	if mode != permissions.ModePlan {
 		if _, err := m.app.SessionConfigure(ctx, call.SessionID, map[string]string{permissions.SessionConfigKey: string(permissions.ModePlan)}, "model"); err != nil {
@@ -237,15 +237,15 @@ func decodeStrict(input json.RawMessage, v any) error {
 	return dec.Decode(v)
 }
 
-// askQuestion implements ask_user_question.
+// askQuestion implements AskUserQuestion.
 func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	call, ok := tools.CallFrom(ctx)
 	if !ok || call.SessionID == "" {
-		return errResult("ask_user_question needs a session"), nil
+		return errResult("AskUserQuestion needs a session"), nil
 	}
 	var p QuestionPayload
 	if err := decodeStrict(builtin.NormalizeAskInput(input), &p); err != nil {
-		return errResult("invalid ask_user_question input: %v", err), nil
+		return errResult("invalid AskUserQuestion input: %v", err), nil
 	}
 	ask := m.app.Config().Tools.AskUserQuestion
 	p.PreviewFormat = ""
@@ -253,14 +253,14 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 		p.PreviewFormat = "html"
 	}
 	if !ask.Extended && p.extended() {
-		return errResult("invalid ask_user_question input: title, kind and the text and number question fields are not available here"), nil
+		return errResult("invalid AskUserQuestion input: title, kind and the text and number question fields are not available here"), nil
 	}
 	if err := p.Validate(); err != nil {
-		return errResult("invalid ask_user_question input: %v", trimErr(err)), nil
+		return errResult("invalid AskUserQuestion input: %v", trimErr(err)), nil
 	}
 	payload, err := json.Marshal(p)
 	if err != nil {
-		return errResult("invalid ask_user_question input: %v", err), nil
+		return errResult("invalid AskUserQuestion input: %v", err), nil
 	}
 	out, err := m.svc.Ask(ctx, Request{SessionID: call.SessionID, TurnID: call.TurnID, CallID: call.CallID, Kind: KindQuestion, Payload: payload})
 	if err != nil {
@@ -289,15 +289,15 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 	return tools.Result{Output: "The user declined to answer the questions. Do not ask them again right away; continue with what you know or ask what they want instead.", Data: data, IsError: true}, nil
 }
 
-// exitPlanMode implements exit_plan_mode.
+// exitPlanMode implements ExitPlanMode.
 func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	call, ok := tools.CallFrom(ctx)
 	if !ok || call.SessionID == "" {
-		return errResult("exit_plan_mode needs a session"), nil
+		return errResult("ExitPlanMode needs a session"), nil
 	}
 	mode, source, err := m.app.PermissionMode(ctx, call.SessionID)
 	if err != nil {
-		return errResult("exit_plan_mode: %v", err), nil
+		return errResult("ExitPlanMode: %v", err), nil
 	}
 	if mode != permissions.ModePlan {
 		return errResult("%s", notInPlanMode), nil
@@ -309,10 +309,10 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 		Plan string `json:"plan"`
 	}
 	if err := decodeStrict(input, &in); err != nil {
-		return errResult("invalid exit_plan_mode input: %v", err), nil
+		return errResult("invalid ExitPlanMode input: %v", err), nil
 	}
 	if len(in.Plan) == 0 || len(in.Plan) > MaxPlanBytes || strings.TrimSpace(in.Plan) == "" {
-		return errResult("invalid exit_plan_mode input: the plan must be non-empty Markdown of at most %d bytes", MaxPlanBytes), nil
+		return errResult("invalid ExitPlanMode input: the plan must be non-empty Markdown of at most %d bytes", MaxPlanBytes), nil
 	}
 	payload := PlanPayload{Plan: in.Plan}
 	if sess, err := m.app.SessionGet(ctx, call.SessionID); err == nil {

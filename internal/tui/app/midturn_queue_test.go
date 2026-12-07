@@ -210,7 +210,7 @@ func TestSendNowCutRows(t *testing.T) {
 
 	f.turnStarted("t2", "run it")
 	call := f.ev("message.created", map[string]any{"item_id": "c-it", "turn_id": "t2", "type": state.ItemToolCall})
-	call.Item = item("c-it", "t2", state.ItemToolCall, 9, map[string]any{"call_id": "c9", "name": "execute_shell", "arguments": map[string]any{"command": "sleep 9"}})
+	call.Item = item("c-it", "t2", state.ItemToolCall, 9, map[string]any{"call_id": "c9", "name": "Bash", "arguments": map[string]any{"command": "sleep 9"}})
 	f.emit(call, f.ev("turn.cancelled", map[string]any{"turn_id": "t2", "status": state.TurnCancelled, "error": "cancelled", "interrupted_by": "send_now"}))
 	scr := f.screen()
 	if !strings.Contains(scr, "Interrupted") || strings.Contains(scr, "do instead") {

@@ -6,7 +6,7 @@ import (
 )
 
 // The session todo list (docs/protocol/workspace.md, feature todos): the
-// model replaces the whole list with todo_write; the daemon persists a
+// model replaces the whole list with TodoWrite; the daemon persists a
 // todo_list item and emits todo.updated {turn_id, item_id, todos}.
 // session.todos returns the latest list.
 

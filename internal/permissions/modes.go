@@ -19,7 +19,7 @@ const (
 	ModeAcceptEdits Mode = "acceptEdits"
 	// ModePlan denies every tool that writes or executes, except shell
 	// commands on the read-only allow-list (which follow the normal
-	// rules). The model leaves it through exit_plan_mode.
+	// rules). The model leaves it through ExitPlanMode.
 	ModePlan Mode = "plan"
 	// ModeDontAsk turns every "ask" into a denial: nothing prompts.
 	ModeDontAsk Mode = "dontAsk"
@@ -80,9 +80,9 @@ const (
 )
 
 // PlanDenyReason is the denial reason for a tool blocked by plan mode. It
-// names exit_plan_mode so the model knows how to leave plan mode.
+// names ExitPlanMode so the model knows how to leave plan mode.
 func PlanDenyReason(tool string) string {
-	return fmt.Sprintf("plan mode: %s is not allowed while planning; present your plan with exit_plan_mode and wait for approval before making changes", tool)
+	return fmt.Sprintf("plan mode: %s is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes", tool)
 }
 
 // PlanModeInstructions is the system-prompt section added to every model
@@ -91,32 +91,32 @@ func PlanDenyReason(tool string) string {
 const PlanModeInstructions = `Plan mode is active. The user wants you to plan before making any change.
 - Explore and read freely: read files, list and search them, and run read-only shell commands.
 - Do not create, edit or delete files, do not run commands that change anything, and do not commit. The daemon denies such tool calls while plan mode is on.
-- When something is unclear, ask the user with ask_user_question.
-- When your plan is ready, call exit_plan_mode with the complete plan in Markdown. The user reviews it and may edit it. Implement only after it is approved, and follow the approved version.`
+- When something is unclear, ask the user with AskUserQuestion.
+- When your plan is ready, call ExitPlanMode with the complete plan in Markdown. The user reviews it and may edit it. Implement only after it is approved, and follow the approved version.`
 
 // EnterPlanModeTool is the tool through which the model asks to enter
 // plan mode. It asks the user in every mode but plan mode, and no allow
 // rule or grant answers for the user (Claude Code's EnterPlanMode:
 // personOnly); dontAsk turns the prompt into a denial.
-const EnterPlanModeTool = "enter_plan_mode"
+const EnterPlanModeTool = "EnterPlanMode"
 
-// EnterPlanModePrompt is the question of an enter_plan_mode approval.
+// EnterPlanModePrompt is the question of an EnterPlanMode approval.
 const EnterPlanModePrompt = "Enter plan mode?"
 
 // interactionTools are the tools that are themselves a question to the
 // user. They never need an approval of their own (only an explicit deny
 // rule blocks them).
-var interactionTools = map[string]bool{"ask_user_question": true, "exit_plan_mode": true}
+var interactionTools = map[string]bool{"AskUserQuestion": true, "ExitPlanMode": true}
 
 var (
 	fileEditMu    sync.RWMutex
-	fileEditTools = map[string]bool{"write_file": true, "edit_file": true}
+	fileEditTools = map[string]bool{"Write": true, "Edit": true}
 )
 
 // RegisterFileEditTool marks a tool as a file edit tool: acceptEdits
 // auto-approves it and its resource is checked against the protected
 // paths. The tool must take the file path as its resource. The built-ins
-// write_file and edit_file are registered.
+// Write and Edit are registered.
 func RegisterFileEditTool(name string) {
 	if name == "" {
 		return

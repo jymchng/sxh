@@ -18,7 +18,7 @@ func truncatedShellTurn(f *fixture) {
 	st := f.ev("turn.started", map[string]any{"turn_id": "turn-1"})
 	st.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Input: "count", Status: state.TurnRunning, StartedAt: &start, CreatedAt: start}
 	call := f.ev("message.created", map[string]any{"item_id": "c-1", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("c-1", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "k1", "name": "execute_shell", "arguments": map[string]any{"command": "seq 1 40"}})
+	call.Item = item("c-1", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "k1", "name": "Bash", "arguments": map[string]any{"command": "seq 1 40"}})
 	res := f.ev("message.created", map[string]any{"item_id": "r-1", "turn_id": "turn-1", "type": state.ItemToolResult})
 	res.Item = item("r-1", "turn-1", state.ItemToolResult, 3, map[string]any{
 		"call_id": "k1", "output": "1\n2\n3\n4\n5\n[output truncated]", "is_error": false,

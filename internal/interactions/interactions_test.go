@@ -406,7 +406,7 @@ func TestPlanApprovalAndEditedPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := PlanResult(rej, "", false); !strings.Contains(text, "did not approve") || !strings.Contains(text, "smaller steps") || !strings.Contains(text, "exit_plan_mode") {
+	if text := PlanResult(rej, "", false); !strings.Contains(text, "did not approve") || !strings.Contains(text, "smaller steps") || !strings.Contains(text, "ExitPlanMode") {
 		t.Fatalf("rejection: %s", text)
 	}
 	if text := PlanResult(PlanAnswer{}, "", false); !strings.Contains(text, "Plan mode is still on") {

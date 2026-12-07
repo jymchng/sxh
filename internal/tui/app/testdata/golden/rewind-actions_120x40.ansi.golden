@@ -28,7 +28,7 @@
   [38;5;179mRewind[m
   [38;5;231mrun the tests[m
   [38;5;246mFiles changed since: parse.go[m
-  [38;5;220m⚠ Not undone by a code restore: execute_shell: go test ./...[m
+  [38;5;220m⚠ Not undone by a code restore: Bash: go test ./...[m
 
   [38;5;153m❯[m [38;5;246m1. [m[38;5;153mRestore code and conversation[m
     [38;5;246m2. [mRestore conversation

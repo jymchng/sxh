@@ -12,19 +12,19 @@ func toolDisplay(name string, args []byte) (title, arg string) {
 		return s
 	}
 	switch name {
-	case "execute_shell":
+	case "Bash":
 		return "Bash", str("command")
-	case "read_file":
+	case "Read":
 		return "Read", str("path")
-	case "write_file":
+	case "Write":
 		return "Write", str("path")
-	case "edit_file":
+	case "Edit":
 		return "Update", str("path")
 	case "list_directory":
 		return "List", str("path")
-	case "search_files":
+	case "Glob":
 		return "Search", str("pattern")
-	case "notebook_edit":
+	case "NotebookEdit":
 		p := str("notebook_path")
 		if p == "" {
 			p = str("path")
@@ -33,14 +33,14 @@ func toolDisplay(name string, args []byte) (title, arg string) {
 			p += "@" + id
 		}
 		return "Edit Notebook", p
-	case "search_text":
+	case "Grep":
 		if p := str("pattern"); p != "" {
 			return "Grep", p
 		}
 		return "Grep", str("query")
-	case "web_fetch":
+	case "WebFetch":
 		return "Fetch", str("url")
-	case "web_search":
+	case "WebSearch":
 		if q := str("query"); q != "" {
 			return "Web Search", `"` + q + `"`
 		}

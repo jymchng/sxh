@@ -9,9 +9,9 @@ import (
 )
 
 // SendMessageToolName is the name of the inter-session messaging tool.
-const SendMessageToolName = "send_message"
+const SendMessageToolName = "SendMessage"
 
-// SendRequest is one validated `send_message` tool call. Wake is nil when
+// SendRequest is one validated `SendMessage` tool call. Wake is nil when
 // the model did not pass it.
 type SendRequest struct {
 	To             string
@@ -29,7 +29,7 @@ type SendRequest struct {
 // "message refused: <reason>".
 type MessageSender func(ctx context.Context, req SendRequest) (tools.Result, error)
 
-// NewSendMessageTool builds the `send_message` tool.
+// NewSendMessageTool builds the `SendMessage` tool.
 func NewSendMessageTool(send MessageSender) tools.Tool { return &sendMessageTool{send: send} }
 
 type sendMessageTool struct{ send MessageSender }
@@ -39,7 +39,7 @@ func (t *sendMessageTool) Definition() tools.Definition {
 		Name: SendMessageToolName,
 		Description: "Send a message to another agent session: your parent (to: \"parent\"), one of your " +
 			"subagents, all of them (to: \"children\"), another session of your session tree, or any " +
-			"other live session on this daemon (list them with list_agents), by the name list_agents " +
+			"other live session on this daemon (list them with ListAgents), by the name ListAgents " +
 			"shows (a handle, or a unique handle prefix; \"name [ref]\" when names collide), session id " +
 			"or title. To answer " +
 			"the sender of the last message you received, use to: \"@reply\". The recipient reads it at " +
@@ -48,7 +48,7 @@ func (t *sendMessageTool) Definition() tools.Definition {
 			"wake to false to leave the message queued without starting a turn on an idle recipient, " +
 			"and notify_when_idle to be told once when the recipient has nothing left to do.",
 		InputSchema: schema(`{
-			"to":{"type":"string","description":"\"parent\", \"children\", \"@reply\", a name from list_agents (handle, or \"name [ref]\"), a session id, or a session title"},
+			"to":{"type":"string","description":"\"parent\", \"children\", \"@reply\", a name from ListAgents (handle, or \"name [ref]\"), a session id, or a session title"},
 			"message":{"type":"string","description":"Plain text message content. The recipient sees the first line as a preview, so make the first line a clear, self-contained sentence saying what this is about."},
 			"text":{"type":"string","description":"Deprecated: use message instead."},
 			"summary":{"type":"string","description":"optional short label shown in previews"},

@@ -197,12 +197,12 @@ func TestCancelQueuedTurn(t *testing.T) {
 // never a premature turn.completed.
 func TestApprovalWindowEmitsStatusChanged(t *testing.T) {
 	app := newServicesWith(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"write_file"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Write"}, Effect: "ask"}}
 	})
 	ctx := context.Background()
 	f := fakeOf(t, app)
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "write_file", Args: []byte(`{"path":"a.txt","content":"x"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Write", Args: []byte(`{"path":"a.txt","content":"x"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	sess, _ := app.SessionCreate(ctx, "b1", filepath.Join(t.TempDir(), "ws"), "")

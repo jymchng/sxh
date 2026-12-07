@@ -14,12 +14,12 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// search_files is Claude Code's Glob (2.1.336; docs/cc-parity/read-glob-notebook.md):
+// Glob is Claude Code's Glob (2.1.336; docs/cc-parity/read-glob-notebook.md):
 // ripgrep's file list (rg --files --glob <pattern> --hidden --no-ignore,
 // symbolic links not followed) sorted by modification time, oldest
 // first (rg --sort=modified), at most 100 paths.
 
-// globMaxResults is the number of paths search_files returns (Claude
+// globMaxResults is the number of paths Glob returns (Claude
 // Code: 100).
 const globMaxResults = 100
 
@@ -28,7 +28,7 @@ type searchFiles struct{ ws *workspace.Workspace }
 
 func (t *searchFiles) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "search_files",
+		Name: "Glob",
 		Description: "- Fast file pattern matching tool that works with any codebase size\n" +
 			"- Supports glob patterns like \"**/*.js\" or \"src/**/*.ts\"\n" +
 			"- Returns matching file paths sorted by modification time\n" +
@@ -197,7 +197,7 @@ func globFiles(root, pattern string) ([]string, error) {
 	return out, nil
 }
 
-// newGlobOverride compiles a search_files pattern as one rg --glob.
+// newGlobOverride compiles a Glob pattern as one rg --glob.
 func newGlobOverride(root, pattern string) *globSet {
 	gs := &globSet{base: root}
 	if r, ok := parseGitignoreLine(pattern); ok {

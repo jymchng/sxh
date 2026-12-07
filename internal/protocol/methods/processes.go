@@ -7,7 +7,7 @@ const (
 	ProcessGet   = "process.get"
 	ProcessLogs  = "process.logs"
 	ProcessStop  = "process.stop"
-	// ToolBackground promotes a running execute_shell call to a managed
+	// ToolBackground promotes a running Bash call to a managed
 	// background process (Ctrl+B).
 	ToolBackground = "tool.background"
 
