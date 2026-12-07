@@ -264,6 +264,9 @@ then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context`
 and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
 `context` = `{text, source}`: extra model context attached to the turn's user message.
+A command turn's `user_message` is `{text: "/name args", slash_command: {name, args?}}`
+and its prompt is the `context` item of source `command` that follows it;
+clients show the first as typed and hide the second (feature `command_invocation`).
 
 ### events
 - `events.subscribe {session_id, cursor?, buffer?}` → `{subscription_id, cursor}`
