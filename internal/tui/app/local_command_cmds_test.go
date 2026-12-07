@@ -60,7 +60,7 @@ func wantRecord(t *testing.T, f *fixture, command, args, out, display string, st
 }
 
 func TestThemeRecords(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, withRecords(nil), recFeatures...)
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/theme light")
 	wantRecord(t, f, "theme", "light", "Theme set to light", "", false)
 	f.mustContain("❯ /theme light", "⎿  Theme set to light")
@@ -70,7 +70,7 @@ func TestThemeRecords(t *testing.T) {
 	f.key("esc")
 	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
 
-	g := cfgFixture(t, map[string]string{"tui.json": `{}`}, nil)
+	g := cfgFixture(t, nil, nil)
 	g.command("/theme light")
 	if !strings.Contains(g.toastText(), "Theme set to") || recordCount(g) != 0 {
 		t.Fatalf("toast %q records %d", g.toastText(), recordCount(g))
@@ -163,7 +163,7 @@ func TestPluginRecords(t *testing.T) {
 }
 
 func TestConfigRecords(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, withRecords(nil), recFeatures...)
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config motion=reduced")
 	wantRecord(t, f, "config", "motion=reduced", "Set motion to reduced", "", false)
 	// Claude Code: "x isn't a /config setting…" is a system record.
@@ -338,7 +338,7 @@ func TestBranchAndStatuslineRecords(t *testing.T) {
 		t.Fatalf("record %+v %q", p, p.out())
 	}
 
-	g := cfgFixture(t, map[string]string{"tui.json": `{}`}, withRecords(nil), recFeatures...)
+	g := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	g.command("/statusline echo hi")
 	wantRecord(t, g, "statusline", "echo hi", "Status line command saved to "+g.m.settingsSource(), "", false)
 	g.command("/statusline off")

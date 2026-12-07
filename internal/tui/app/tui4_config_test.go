@@ -1,8 +1,8 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,13 +17,17 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/prefs/prefstest"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 )
 
 // cfgFixture is a fixture with the user directory ($HOME/.sxh) under a
-// temporary home. files are written into the
-// config directory before the attach hooks run.
+// temporary home and a preference store over it: settings.json there is
+// the user settings file (served by prefstest, through the daemon's own
+// settings store), ../.sxh.json the global state file. files are written
+// into the user directory before the attach hooks run.
 func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.FakeLink), features ...string) *fixture {
 	t.Helper()
 	// Scheduled status line runs are recorded, never slept on.
@@ -46,25 +50,37 @@ func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.F
 	f.m.o.ConfigDir = dir
 	f.m.o.Term.Home = home
 	f.m.o.HistoryPath = filepath.Join(dir, "history.jsonl")
+	f.prefs = withPrefStore(t, f, dir)
 	f.m.cfg = tuiSettings{}
 	f.run(f.m.runAttachHooks(), 0)
 	return f
 }
 
+// withPrefStore gives the fixture's model a preference store whose user
+// settings file is dir/settings.json.
+func withPrefStore(t *testing.T, f *fixture, dir string) *prefstest.Daemon {
+	t.Helper()
+	d := prefstest.New(t, dir, filepath.Join(t.TempDir(), "ws"))
+	s := &prefs.Store{Link: d, Workspace: d.Workspace, SessionID: f.m.sid(), Home: d.Layout()}
+	v, _ := s.Load(context.Background())
+	f.m.o.Prefs, f.m.prefs = s, v
+	f.m.runPrefHooks()
+	return d
+}
+
 func plainCfg(t *testing.T) *fixture { return cfgFixture(t, nil, nil) }
 
-// tuiJSON reads tui.json back as a map.
-func tuiJSON(t *testing.T, f *fixture) map[string]any {
+// settingsJSON reads the user settings file back as a map ({} when it
+// does not exist).
+func settingsJSON(t *testing.T, f *fixture) map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile(f.m.settingsPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v map[string]any
-	if err := json.Unmarshal(raw, &v); err != nil {
-		t.Fatalf("tui.json does not parse: %v\n%s", err, raw)
-	}
-	return v
+	return prefstest.ReadJSON(t, f.prefs.UserFile())
+}
+
+// globalJSON reads the global state file (~/.sxh.json) back.
+func globalJSON(t *testing.T, f *fixture) map[string]any {
+	t.Helper()
+	return prefstest.ReadJSON(t, f.prefs.GlobalFile())
 }
 
 // ---- /config ----
@@ -84,75 +100,190 @@ func TestGoldenConfigSearch(t *testing.T) {
 	})
 }
 
-func TestConfigSearchListAndKeys(t *testing.T) {
+// CONF-125: Claude Code's rows in its order, with its labels and values
+// in a fresh directory; the search line has the focus, ↓ enters the
+// list, the hints follow the row kind, Esc closes.
+func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 	f := plainCfg(t)
 	f.command("/config")
 	if f.topID() != cfgdlg.ID {
 		t.Fatalf("top dialog %q", f.topID())
 	}
-	// The search box has focus on open; the Status and Usage tabs sit
-	// beside Config.
-	f.mustContain("Settings", "Status", "Config", "Usage", "Search settings…", "Theme", "Motion", "Terminal title",
-		"↓ to navigate · ←/→ to switch · Esc to close", "Saved to ~/.sxh/tui.json")
-
-	// Typing filters; Esc clears the query first.
-	f.typeText("verb")
-	f.mustContain("Verbose output", "Spinner verbs", "Esc to clear")
-	if strings.Contains(f.screen(), "Motion") {
-		t.Fatalf("filter kept Motion:\n%s", f.screen())
+	d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog)
+	var got []string
+	for _, r := range d.Tab(ConfigTabName).(*cfgdlg.Settings).Rows() {
+		got = append(got, r.Label+"="+r.Shown())
 	}
-	f.key("esc")
-	if f.topID() != cfgdlg.ID {
-		t.Fatal("Esc with a query closed the dialog")
+	want := []string{"Auto-compact=on", "Auto-compact window=auto", "Idle compaction=on", "Show tips=on", "Reduce motion=off",
+		"Thinking mode=on", "Prompt suggestions=on", "Session recap=on", "Rewind code (checkpoints)=on", "Dynamic workflows=on",
+		"Ultracode keyword trigger=on", "Dynamic workflow size=medium (default)", "Verbose output=off", "Terminal progress bar=on",
+		"Show turn duration=on", "Time format=auto", "Default permission mode=Auto (default)", "Worktree base ref=fresh",
+		"Use auto mode during plan=on", "Respect .gitignore in file picker=on", "Skip the /copy picker=off", "Copy on select=on",
+		"Auto-scroll=on", "Open agents view by default=off", "← opens agents=on", "Theme=Dark mode", "Local notifications=Disabled",
+		"Output style=default", "Language=Default (English)", "Editor mode=normal", "Question auto-continue timeout=never",
+		"Show last response in external editor=off", "Show PR status footer=on", "Model=gpt-6-luna",
+		"Auto-connect to IDE (external terminal)=off", "Dialog expiry=default", "Messaging=default",
+		"Motion=full", "Spinner verbs=whimsical", "Mouse=off", "Terminal title=off", "Footer status=on"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
 	}
-	f.mustContain("Motion")
-
-	// Down enters the list; Space toggles a boolean.
-	f.key("down") // theme
-	f.key("down") // motion
-	f.key("down") // verbose
-	f.mustContain("❯ Verbose output", `tui.json "verbose" · detailed transcript (ctrl+o)`, "Space to change")
-	f.key("space")
-	if !f.m.verbose {
-		t.Fatal("verbose not applied live")
-	}
-	if v := tuiJSON(t, f)["verbose"]; v != true {
-		t.Fatalf("tui.json verbose = %v", v)
-	}
-	f.key("enter") // Enter toggles too
-	if f.m.verbose || tuiJSON(t, f)["verbose"] != false {
-		t.Fatal("Enter did not toggle verbose back")
-	}
-
-	// Left/Right adjust an enum, in both directions; Enter cycles.
-	f.key("up") // motion
-	f.mustContain("❯ Motion", "←/→ to adjust")
-	f.key("right")
-	if f.m.o.Motion != anim.MotionReduced || tuiJSON(t, f)["motion"] != "reduced" {
-		t.Fatalf("motion %v / %v", f.m.o.Motion, tuiJSON(t, f)["motion"])
-	}
-	f.key("left")
-	if f.m.o.Motion != anim.MotionFull {
-		t.Fatalf("left: motion %v", f.m.o.Motion)
-	}
-	f.key("enter")
-	f.key("enter")
-	if f.m.o.Motion != anim.MotionOff {
-		t.Fatalf("enter twice: motion %v", f.m.o.Motion)
-	}
-
-	// Up from the first row returns to the search box; typing in the
-	// list goes to the search box too.
-	f.key("up")
-	f.key("up")
-	f.mustContain("↓ to navigate")
+	f.mustContain("Settings", "Status", "Config", "Usage", "⌕ Search settings…", "Auto-compact", "auto ›",
+		"↓ to navigate · ↑ to switch tabs · Esc to go back")
 	f.key("down")
-	f.typeText("t")
-	f.mustContain("⌕ t", "↓ to navigate")
-	f.key("esc")
+	f.mustContain("❯ Auto-compact", "↑/↓ to navigate · Space to toggle · / to search · Esc to close")
+	f.key("down")
+	f.mustContain("↑/↓ to navigate · / to search · Enter to open · Esc to close")
 	f.key("esc")
 	if f.topID() != "" {
 		t.Fatalf("Esc did not close: %q", f.topID())
+	}
+}
+
+// CONF-126, CONF-127: each row writes where Claude Code writes it: user
+// settings (booleans as true/false; Thinking mode on removes the key),
+// the global state file, the local settings; the change shows at once;
+// closing records one line per row, in the order first changed, with
+// the final value.
+func TestConfigWritesWhereClaudeCodeWrites(t *testing.T) {
+	f := plainCfg(t)
+	f.command("/config")
+	f.typeText("verbose")
+	f.key("down")
+	f.key("space")
+	if !f.m.verbose || settingsJSON(t, f)["verbose"] != true {
+		t.Fatalf("verbose %v / %v", f.m.verbose, settingsJSON(t, f))
+	}
+	f.key("/")
+	for range "verbose" {
+		f.key("backspace")
+	}
+	f.typeText("copy on")
+	f.key("down")
+	f.key("space")
+	if globalJSON(t, f)["copyOnSelect"] != false || f.m.o.CopyOnSelect {
+		t.Fatalf("copyOnSelect: %v", globalJSON(t, f))
+	}
+	f.key("/")
+	for range "copy on" {
+		f.key("backspace")
+	}
+	f.typeText("thinking")
+	f.key("down")
+	f.key("space")
+	if settingsJSON(t, f)["alwaysThinkingEnabled"] != false {
+		t.Fatalf("thinking off: %v", settingsJSON(t, f))
+	}
+	f.key("space")
+	if _, set := settingsJSON(t, f)["alwaysThinkingEnabled"]; set {
+		t.Fatalf("thinking on keeps the key: %v", settingsJSON(t, f))
+	}
+	f.key("/")
+	for range "thinking" {
+		f.key("backspace")
+	}
+	f.typeText("notif")
+	f.key("down")
+	f.mustContain("‹ Disabled ›", "←/→ to adjust")
+	f.key("right")
+	if settingsJSON(t, f)["preferredNotifChannel"] != "auto" {
+		t.Fatalf("notif: %v", settingsJSON(t, f))
+	}
+	f.key("right")
+	f.mustContain("‹ iTerm2 (OSC 9) ›")
+	f.key("esc")
+	rec := f.screen()
+	for _, l := range []string{"Set Verbose output to on", "Set Copy on select to off", "Set Thinking mode to on", "Set Local notifications to iTerm2 (OSC 9)"} {
+		if !strings.Contains(rec, l) {
+			t.Fatalf("record lacks %q:\n%s", l, rec)
+		}
+	}
+	if strings.Index(rec, "Set Verbose output") > strings.Index(rec, "Set Local notifications") {
+		t.Fatalf("record order:\n%s", rec)
+	}
+}
+
+// CONF-126: a submenu row (Time format) takes the pane, ✔ on the value
+// in use; Enter selects and writes it; the Language row takes text and
+// an empty value removes the key; Dynamic workflow size goes to the
+// global state file.
+func TestConfigSubmenusAndText(t *testing.T) {
+	f := plainCfg(t)
+	f.command("/config")
+	f.typeText("time format")
+	f.key("down")
+	f.key("enter")
+	f.mustContain("Time format", "❯ ✔ auto", "24-hour-utc", "↑/↓ to navigate · Enter to select · Esc to go back")
+	if strings.Contains(f.screen(), "Search settings") {
+		t.Fatalf("the submenu does not take the pane:\n%s", f.screen())
+	}
+	f.key("down")
+	f.key("down")
+	f.key("enter")
+	if settingsJSON(t, f)["timeFormat"] != "24-hour" || !f.m.o.Clock24 {
+		t.Fatalf("timeFormat: %v clock24 %v", settingsJSON(t, f), f.m.o.Clock24)
+	}
+	f.mustContain("Time format  24-hour ›")
+	f.key("/")
+	for range "time format" {
+		f.key("backspace")
+	}
+	f.typeText("language")
+	f.key("down")
+	f.key("enter")
+	f.mustContain("Response and voice language", "> e.g., Japanese", "Leave empty for default (English)", "Enter to save · Esc to go back")
+	f.typeText("French")
+	f.key("enter")
+	if settingsJSON(t, f)["language"] != "French" {
+		t.Fatalf("language: %v", settingsJSON(t, f))
+	}
+	f.key("enter")
+	for range "French" {
+		f.key("backspace")
+	}
+	f.key("enter")
+	if _, set := settingsJSON(t, f)["language"]; set {
+		t.Fatalf("an empty language keeps the key: %v", settingsJSON(t, f))
+	}
+	f.key("/")
+	for range "language" {
+		f.key("backspace")
+	}
+	f.typeText("workflow size")
+	f.key("down")
+	f.key("left")
+	if globalJSON(t, f)["workflowSizeGuideline"] != "small" {
+		t.Fatalf("workflow size: %v", globalJSON(t, f))
+	}
+}
+
+// CONF-128: /config key=value takes Claude Code's row ids and answers
+// with its words, one line per pair.
+func TestConfigKeyValueAsClaudeCode(t *testing.T) {
+	f := plainCfg(t)
+	f.command("/config verbose=yes editor=vim foo=bar tips=maybe notifChannel=x dialogExpiry=5m theme=nope verbose timeFormat=24-hour")
+	want := []string{
+		"Set Verbose output to true",
+		"Set Editor mode to vim",
+		"foo isn't a /config setting. Run /config to see what's available.",
+		`Show tips takes true or false, not "maybe".`,
+		"Local notifications takes one of: auto, iterm2, terminal_bell, iterm2_with_bell, kitty, ghostty, notifications_disabled.",
+		"Dialog expiry can't be enabled with key=value — open /config to change it from the panel.",
+		"Theme takes one of: auto, dark, light, light-daltonized, dark-daltonized, light-ansi, dark-ansi. For custom themes, use /theme.",
+		`Expected key=value, got "verbose". Run /config to open settings.`,
+		"Set Time format to 24-hour",
+	}
+	scr := f.screen()
+	for _, w := range want {
+		if !strings.Contains(strings.Join(strings.Fields(scr), " "), w) {
+			t.Errorf("lacks %q:\n%s", w, scr)
+		}
+	}
+	got := settingsJSON(t, f)
+	if got["verbose"] != true || got["editorMode"] != "vim" || got["timeFormat"] != "24-hour" || !f.m.comp.VimEnabled() {
+		t.Fatalf("settings %v vim %v", got, f.m.comp.VimEnabled())
+	}
+	if _, set := got["spinnerTipsEnabled"]; set {
+		t.Fatal("a refused value was written")
 	}
 }
 
@@ -161,114 +292,42 @@ func TestConfigSearchTakesKeysBoundElsewhere(t *testing.T) {
 	f.command("/config")
 	f.typeText("a?b c")
 	f.key("backspace")
-	f.mustContain("⌕ a?b ▏")
+	f.mustContain("⌕ a?b ")
 	if f.topID() != cfgdlg.ID {
 		t.Fatalf("top %q", f.topID())
 	}
 	f.send(tea.PasteMsg{Content: "mouse"})
-	f.mustContain("⌕ a?b mouse▏")
+	f.mustContain("⌕ a?b mouse")
 }
 
-func TestConfigAppliesEverySettingLive(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{"socket": "/run/x.sock", "futureKey": {"a": [1, 2]}}`}, nil)
-	f.command("/config theme=light motion=off clock=24h spinnerVerbs=plain mouse=on title=on footerStatus=off verbose=on")
-	m := f.m
-	if m.th.Name != "light" || m.o.Motion != anim.MotionOff || !m.o.Clock24 || !m.o.PlainVerbs || !m.o.Term.Mouse || !m.o.Title || !m.verbose || !m.cfg.hideRight {
-		t.Fatalf("not applied: theme=%s motion=%v clock24=%v plain=%v mouse=%v title=%v verbose=%v hide=%v",
-			m.th.Name, m.o.Motion, m.o.Clock24, m.o.PlainVerbs, m.o.Term.Mouse, m.o.Title, m.verbose, m.cfg.hideRight)
-	}
-	if !strings.Contains(f.toastText(), "Set theme to light") {
-		t.Fatalf("toast %q", f.toastText())
-	}
-	got := tuiJSON(t, f)
-	want := map[string]any{"theme": "light", "motion": "off", "clock": "24h", "spinnerVerbs": "plain", "mouse": true, "title": true, "footerStatus": false, "verbose": true, "socket": "/run/x.sock"}
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("tui.json %s = %v, want %v", k, got[k], v)
-		}
-	}
-	// Unknown keys survive the writes, in their place.
-	raw, _ := os.ReadFile(m.settingsPath())
-	if !strings.Contains(string(raw), `"futureKey": {`) || strings.Index(string(raw), "socket") > strings.Index(string(raw), "theme") {
-		t.Fatalf("unknown keys or order lost:\n%s", raw)
-	}
-	// No temporary file is left behind.
-	ents, _ := os.ReadDir(m.o.ConfigDir)
-	if len(ents) != 1 {
-		t.Fatalf("config dir has %d entries", len(ents))
-	}
-	// The composer follows the theme.
-	if f.m.env().Theme.Name != "light" {
-		t.Fatal("dialog env keeps the old theme")
-	}
-}
-
-func TestConfigRejectsBadValues(t *testing.T) {
-	f := plainCfg(t)
-	for cmd, want := range map[string]string{
-		"/config motion=fast":  `motion: "fast" is not one of full, reduced, off`,
-		"/config mouse=maybe":  `mouse: "maybe" is not on or off`,
-		"/config nope=1":       `unknown setting "nope"`,
-		"/config theme":        "Usage: /config key=value",
-		"/config theme=nosuch": `theme: "nosuch" is not one of`,
-	} {
-		f.command(cmd)
-		if !strings.Contains(f.toastText(), want) {
-			t.Errorf("%s: toast %q, want %q", cmd, f.toastText(), want)
-		}
-	}
-	if _, err := os.Stat(f.m.settingsPath()); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a rejected value wrote tui.json (%v)", err)
-	}
-}
-
-func TestConfigBrokenFileIsNotOverwritten(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{"theme": "light",`}, nil)
-	f.command("/config")
-	// The problem replaces the storage line; the path's tail may be cut
-	// with "…" when the temp directory is long, so match its stable part.
-	f.mustContain(".sxh/")
-	f.key("down")
-	f.key("down")
-	f.key("right") // motion → reduced: applied, not saved
-	if f.m.o.Motion != anim.MotionReduced {
-		t.Fatal("motion not applied for the session")
-	}
-	if !strings.Contains(f.toastText(), "motion applied for this session, not saved") {
-		t.Fatalf("toast %q", f.toastText())
-	}
-	raw, _ := os.ReadFile(f.m.settingsPath())
-	if string(raw) != `{"theme": "light",` {
-		t.Fatalf("broken tui.json was rewritten: %s", raw)
-	}
-}
-
-func TestConfigWithoutConfigDir(t *testing.T) {
+// CONF-120: a setting the store cannot write is applied for the session
+// and the toast says it was not saved.
+func TestConfigWithoutStore(t *testing.T) {
 	f := newTUI4Fixture(t, nil)
 	f.command("/config")
-	f.mustContain("this session only (no config directory)")
+	f.typeText("motion")
 	f.key("down")
-	f.key("down")
+	f.key("down") // Motion (Reduce motion is first)
 	f.key("right")
-	if f.m.o.Motion != anim.MotionReduced || !strings.Contains(f.toastText(), "not saved: no config directory") {
+	if f.m.o.Motion != anim.MotionReduced || !strings.Contains(f.toastText(), "not saved: no settings store") {
 		t.Fatalf("motion %v toast %q", f.m.o.Motion, f.toastText())
 	}
 }
 
+// CONF-120: verbose and the footer status are read from the settings at
+// start.
 func TestConfigStartupSettings(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{"verbose": true, "footerStatus": false}`}, nil)
+	f := cfgFixture(t, map[string]string{"settings.json": `{"verbose": true, "sxhTui": {"footerStatus": false}}`}, nil)
 	if !f.m.verbose || !f.m.cfg.hideRight {
 		t.Fatalf("verbose=%v hideRight=%v", f.m.verbose, f.m.cfg.hideRight)
 	}
-	if strings.Contains(f.footerText(), "gpt-6-luna") {
-		t.Fatalf("footer status shown although footerStatus is false:\n%s", f.screen())
-	}
 	f.command("/config footerStatus=on")
 	f.advance(7 * time.Second) // the toast expires
-	// The footer's right side has no model name (Claude Code; owner
-	// decision 2026-12-04); the setting only turns it back on.
 	if f.m.cfg.hideRight {
 		t.Fatalf("footer status still hidden after footerStatus=on:\n%s", f.screen())
+	}
+	if v := settingsJSON(t, f)["sxhTui"].(map[string]any)["footerStatus"]; v != true {
+		t.Fatalf("sxhTui.footerStatus = %v", v)
 	}
 }
 
@@ -296,8 +355,11 @@ func TestConfigTabSeam(t *testing.T) {
 
 	f := plainCfg(t)
 	f.command("/config")
-	// /config opens on its own tab even when another one sorts first.
-	f.mustContain("Status", "Config", "Search settings…", "↓ to navigate · ←/→ to switch · Esc to close")
+	// /config opens on its own tab even when another one sorts first;
+	// ↑ from the search line reaches the tab bar, where ←/→ switch.
+	f.mustContain("Status", "Config", "Search settings…", "↓ to navigate · ↑ to switch tabs · Esc to go back")
+	f.key("up")
+	f.mustContain("↓ to navigate · ←/→ to switch · Esc to close")
 	f.key("left")
 	f.mustContain("extra tab body")
 	f.key("right")
@@ -306,16 +368,9 @@ func TestConfigTabSeam(t *testing.T) {
 	f.mustContain("extra tab body")
 	f.key("shift+tab")
 	f.mustContain("Search settings…")
-	// In the list, ←/→ on a boolean row switch tabs; Tab always does.
-	f.key("down")
-	f.key("down")
-	f.key("down") // verbose (boolean)
-	f.mustContain("Space to change · Tab to switch")
-	f.key("left")
-	f.mustContain("extra tab body")
 	f.key("esc")
 	if f.topID() != "" {
-		t.Fatal("Esc on another tab did not close")
+		t.Fatal("Esc did not close")
 	}
 	// OpenConfig opens a named tab.
 	f.run(f.m.OpenConfig("Status"), 0)
@@ -351,8 +406,8 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 	if f.m.th.Name != "light" {
 		t.Fatalf("highlight on Light, theme %s", f.m.th.Name)
 	}
-	if _, err := os.Stat(f.m.settingsPath()); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("preview wrote tui.json")
+	if _, set := settingsJSON(t, f)["theme"]; set {
+		t.Fatal("preview wrote the theme")
 	}
 	f.key("up")
 	f.key("up") // auto
@@ -370,8 +425,8 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 	if !strings.Contains(f.toastText(), "Kept theme as Dark mode") {
 		t.Fatalf("toast %q", f.toastText())
 	}
-	if _, err := os.Stat(f.m.settingsPath()); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("Esc wrote tui.json")
+	if _, set := settingsJSON(t, f)["theme"]; set {
+		t.Fatal("Esc wrote the theme")
 	}
 
 	// Enter saves; a custom theme file is applied.
@@ -380,10 +435,10 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 		f.key("down")
 	}
 	f.key("enter")
-	if f.m.th.Name != "solar" || tuiJSON(t, f)["theme"] != "solar" {
-		t.Fatalf("theme %s, tui.json %v", f.m.th.Name, tuiJSON(t, f)["theme"])
+	if f.m.th.Name != "solar" || settingsJSON(t, f)["theme"] != "solar" {
+		t.Fatalf("theme %s, tui.json %v", f.m.th.Name, settingsJSON(t, f)["theme"])
 	}
-	if !strings.Contains(f.toastText(), "Theme set to solar · saved to ~/.sxh/tui.json") {
+	if !strings.Contains(f.toastText(), "Theme set to solar · saved to ~/.sxh/settings.json") {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	// The picker reopens with the saved theme marked.
@@ -391,7 +446,7 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 	f.mustContain("❯ ✔ solar (custom)")
 	// A digit chooses directly.
 	f.key("3")
-	if f.m.th.Name != "light" || tuiJSON(t, f)["theme"] != "light" {
+	if f.m.th.Name != "light" || settingsJSON(t, f)["theme"] != "light" {
 		t.Fatalf("digit: theme %s", f.m.th.Name)
 	}
 }
@@ -399,7 +454,7 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 func TestThemeByName(t *testing.T) {
 	f := themeFixture(t)
 	f.command("/theme light-daltonized")
-	if f.m.th.Name != "light-daltonized" || tuiJSON(t, f)["theme"] != "light-daltonized" {
+	if f.m.th.Name != "light-daltonized" || settingsJSON(t, f)["theme"] != "light-daltonized" {
 		t.Fatalf("theme %s", f.m.th.Name)
 	}
 	f.command("/theme nosuch")
@@ -455,7 +510,7 @@ func TestThemeWithoutConfigDir(t *testing.T) {
 	}
 	f.key("down")
 	f.key("enter")
-	if f.m.th.Name != "light" || !strings.Contains(f.toastText(), "not saved: no config directory") {
+	if f.m.th.Name != "light" || !strings.Contains(f.toastText(), "not saved: no settings store") {
 		t.Fatalf("theme %s toast %q", f.m.th.Name, f.toastText())
 	}
 }
@@ -465,7 +520,7 @@ func TestThemeWithoutConfigDir(t *testing.T) {
 func slFixture(command string) func(t *testing.T) *fixture {
 	return func(t *testing.T) *fixture {
 		cfg, _ := json.Marshal(map[string]any{"statusLine": map[string]any{"type": "command", "command": command}})
-		return cfgFixture(t, map[string]string{"tui.json": string(cfg)}, scriptModels, "model_switch")
+		return cfgFixture(t, map[string]string{"settings.json": string(cfg)}, scriptModels, "model_switch")
 	}
 }
 
@@ -559,9 +614,11 @@ func TestStatuslineDebounceAndRefresh(t *testing.T) {
 
 	// refreshInterval re-arms after each run.
 	f.command("/statusline off")
-	if err := cfgdlg.Set(f.m.settingsPath(), "statusLine", statusline.CommandConfig{Type: "command", Command: "echo n", RefreshInterval: 7, Padding: 2}); err != nil {
+	v, err := f.m.o.Prefs.Set(context.Background(), prefs.StatusLine, statusline.CommandConfig{Type: "command", Command: "echo n", RefreshInterval: 7, Padding: 2})
+	if err != nil {
 		t.Fatal(err)
 	}
+	f.m.prefs = v
 	delays, ticks = nil, nil
 	f.run(f.m.statuslineReload(), 0)
 	if len(delays) != 1 || delays[0] != 7*time.Second {
@@ -624,18 +681,18 @@ func TestStatuslineOutputIsSanitised(t *testing.T) {
 }
 
 func TestStatuslineSetShowAndRemove(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{"theme": "dark"}`}, nil)
+	f := cfgFixture(t, map[string]string{"settings.json": `{"theme": "dark"}`}, nil)
 	f.command("/statusline")
-	f.mustContain("Status line", "Command:", "none (the footer shows the model and context)", `~/.sxh/tui.json "statusLine"`, "/statusline <command>", `"session_id": "ses-1"`)
+	f.mustContain("Status line", "Command:", "none (the footer shows the model and context)", `~/.sxh/settings.json "statusLine"`, "/statusline <command>", `"session_id": "ses-1"`)
 	f.key("esc")
 
 	f.command("/statusline echo from-cmd")
-	if !strings.Contains(f.toastText(), "Status line command saved to ~/.sxh/tui.json") {
+	if !strings.Contains(f.toastText(), "Status line command saved to ~/.sxh/settings.json") {
 		t.Fatalf("toast %q", f.toastText())
 	}
-	sl, _ := tuiJSON(t, f)["statusLine"].(map[string]any)
-	if sl["type"] != "command" || sl["command"] != "echo from-cmd" || tuiJSON(t, f)["theme"] != "dark" {
-		t.Fatalf("tui.json %v", tuiJSON(t, f))
+	sl, _ := settingsJSON(t, f)["statusLine"].(map[string]any)
+	if sl["type"] != "command" || sl["command"] != "echo from-cmd" || settingsJSON(t, f)["theme"] != "dark" {
+		t.Fatalf("settings.json %v", settingsJSON(t, f))
 	}
 	f.advance(7 * time.Second)
 	f.mustContain("from-cmd")
@@ -644,7 +701,7 @@ func TestStatuslineSetShowAndRemove(t *testing.T) {
 	f.key("esc")
 
 	f.command("/statusline off")
-	if _, ok := tuiJSON(t, f)["statusLine"]; ok {
+	if _, ok := settingsJSON(t, f)["statusLine"]; ok {
 		t.Fatal("statusLine not removed")
 	}
 	f.advance(7 * time.Second)
@@ -652,31 +709,40 @@ func TestStatuslineSetShowAndRemove(t *testing.T) {
 }
 
 func TestStatuslineInvalidConfigAndNoConfigDir(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{"statusLine": {"type": "http", "command": "x"}}`}, nil)
-	f.mustContain(`statusline: statusLine.type: "http" is not`)
+	// The daemon refuses an invalid statusLine with the whole file (its
+	// diagnostic is /doctor's): no command runs.
+	f := cfgFixture(t, map[string]string{"settings.json": `{"statusLine": {"type": "http", "command": "x"}}`}, nil)
 	if f.m.cfg.sl.runs != 0 {
 		t.Fatal("an invalid statusLine ran a command")
 	}
 
 	g := newTUI4Fixture(t, nil)
 	g.command("/statusline echo x")
-	if !strings.Contains(g.toastText(), "No config directory") {
+	if !strings.Contains(g.toastText(), "No settings store") {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }
 
 // ---- /doctor ----
 
+// doctorPane is a fixture whose client may not submit: /doctor shows
+// its local report as a pane.
+func doctorPane(t *testing.T, files map[string]string) *fixture {
+	f := cfgFixture(t, files, nil)
+	f.m.o.Role = daemonlink.RoleObserver
+	return f
+}
+
 func TestGoldenDoctor(t *testing.T) {
-	goldens(t, "doctor-ok", plainCfg, func(f *fixture) { f.command("/doctor") })
+	goldens(t, "doctor-ok", func(t *testing.T) *fixture { return doctorPane(t, nil) }, func(f *fixture) { f.command("/doctor") })
 }
 
 func TestGoldenDoctorProblems(t *testing.T) {
 	goldens(t, "doctor-problems", func(t *testing.T) *fixture {
-		return cfgFixture(t, map[string]string{
-			"tui.json":         `{"motion": "fast", "colour": "red", "theme": "nosuch"}`,
+		return doctorPane(t, map[string]string{
+			"settings.json":    `{"theme": "nosuch", "permissions": {"defaultMode": "yolo"}}`,
 			"keybindings.json": `{"version": 1, "bindings": [{"context": "nowhere", "bindings": {"x": "app:exit"}}]}`,
-		}, nil)
+		})
 	}, func(f *fixture) {
 		f.link.SetError(daemonlink.ErrFakeOutage)
 		f.send(daemonlink.ConnMsg{SessionID: "ses-1", State: state.ConnReconnecting})
@@ -684,12 +750,17 @@ func TestGoldenDoctorProblems(t *testing.T) {
 	})
 }
 
+// CONF-135: the local report lists the settings files' problems as
+// Claude Code's "Invalid settings" lines, and the old files still in
+// place.
 func TestDoctorReportsProblemsWithFixes(t *testing.T) {
-	f := cfgFixture(t, map[string]string{
-		"tui.json":         `{"motion": "fast", "colour": "red", "theme": "nosuch", "statusLine": {"command": ""}}`,
+	f := doctorPane(t, map[string]string{
+		"settings.json":    `{"permissions": {"defaultMode": "yolo"}}`,
 		"keybindings.json": `{not json`,
-	}, nil)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 60})
+		"themes/x.json":    `{}`,
+	})
+	f.m.o.FormerFiles = []string{"~/.sxh/tui.json is not read any more"}
+	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
 	f.command("/doctor")
 	if f.topID() != "doctor" {
 		t.Fatalf("top %q", f.topID())
@@ -700,13 +771,10 @@ func TestDoctorReportsProblemsWithFixes(t *testing.T) {
 	f.mustContain(
 		"Daemon", "✔ Connection", "connected · /tmp/sxh.sock", "✔ Health", "sxh 0.1.0 · sxh-daemon 0.1.0",
 		"Terminal", "Unicode glyphs", "kitty keyboard protocol not reported",
-		"Configuration",
-		`key "motion": "fast" is not one of full, reduced, off`,
-		`key "colour": unknown key (ignored)`,
-		"statusLine.command: empty",
-		"⚠ Theme", "nosuch:", "Run /theme to pick a theme",
+		"Configuration", "⚠ Settings", "Invalid settings", "settings.json › permissions.defaultMode",
+		"Files with errors are skipped entirely",
+		"⚠ Old files", "~/.sxh/tui.json is not read any more",
 		"✘ keybindings.json", "delete the file to use the default keys",
-		"1 problem · 3 warnings",
 	)
 	f.key("esc")
 	if f.topID() != "" {
@@ -719,8 +787,31 @@ func TestDoctorReportsProblemsWithFixes(t *testing.T) {
 	f.mustContain("✘ Health", "runtime.health failed: fake outage", "Start sxh-daemon")
 }
 
+// CONF-136: /doctor is a checkup turn, as Claude Code's: the notice
+// line first, then the turn, whose prompt carries the local report.
+func TestDoctorIsACheckupTurn(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"settings.json": `{"permissions": {"defaultMode": "yolo"}}`}, nil)
+	f.command("/doctor hooks")
+	if f.topID() == "doctor" {
+		t.Fatal("a client that may submit got the pane")
+	}
+	f.mustContain("/status checks your setup if the model can't be reached")
+	var prompt string
+	for _, c := range f.link.Calls() {
+		raw, _ := json.Marshal(c.Args)
+		if strings.Contains(string(raw), "Health-check the user's sxh setup") {
+			prompt = string(raw)
+		}
+	}
+	for _, want := range []string{"Invalid settings", "permissions.defaultMode", "focus on: hooks", "Daemon"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("the turn lacks %q: %s (calls %v)", want, prompt, methodNames(f.link))
+		}
+	}
+}
+
 func TestDoctorVersionMismatch(t *testing.T) {
-	f := plainCfg(t)
+	f := doctorPane(t, nil)
 	f.m.o.Version = "0.2.0"
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
 	f.command("/doctor")

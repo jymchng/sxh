@@ -22,7 +22,8 @@ import (
 // Code. The pane (dialogs/question_afk.go) owns the timer; this file
 // feeds it the clock, the user's activity and the terminal's focus.
 
-// SettingQuestionTimeout is the tui.json key (Claude Code's name).
+// SettingQuestionTimeout is the /config row id and settings key
+// (Claude Code's name).
 const SettingQuestionTimeout = "askUserQuestionTimeout"
 
 // afkState is what the idle timers need from the app.

@@ -72,7 +72,7 @@ func TestBackgroundHintOnScreen(t *testing.T) {
 	}
 }
 
-// REND-19: tui.json showTurnDuration (and /config) hides the row after a
+// REND-19: the showTurnDuration setting (and /config) hides the row after a
 // turn; the setting is saved.
 func TestShowTurnDurationSetting(t *testing.T) {
 	finish := func(f *fixture) {
@@ -87,22 +87,22 @@ func TestShowTurnDurationSetting(t *testing.T) {
 		done.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Input: "go", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &at, CreatedAt: start}
 		f.emit(done)
 	}
-	f := cfgFixture(t, map[string]string{"tui.json": `{"showTurnDuration": false}`}, nil)
+	f := cfgFixture(t, map[string]string{"settings.json": `{"showTurnDuration": false}`}, nil)
 	if !display(f.m).hideTurnDuration {
-		t.Fatal("showTurnDuration false not read from tui.json")
+		t.Fatal("showTurnDuration false not read from the settings")
 	}
 	finish(f)
 	if scr := f.screen(); !strings.Contains(scr, "Done.") || strings.Contains(scr, " for 3s") {
 		t.Fatalf("duration row shown although the setting is off:\n%s", scr)
 	}
-	f.command("/config showTurnDuration=on")
+	f.command("/config turnDuration=on")
 	if display(f.m).hideTurnDuration {
 		t.Fatal("/config did not apply")
 	}
 	if scr := f.screen(); !strings.Contains(scr, " for 3s · done ") {
 		t.Fatalf("duration row missing after turning it on:\n%s", scr)
 	}
-	if got := tuiJSON(t, f); got["showTurnDuration"] != true {
+	if got := settingsJSON(t, f); got["showTurnDuration"] != true {
 		t.Fatalf("not saved: %v", got)
 	}
 	// Default: shown; /config lists the setting.
@@ -114,33 +114,32 @@ func TestShowTurnDurationSetting(t *testing.T) {
 	d.mustContain("Show turn duration")
 }
 
-// REND-21: tui.json "hyperlinks" overrides the terminal probe;
-// SXH_TUI_HYPERLINKS wins over the file.
+// REND-21: sxhTui.hyperlinks overrides the terminal probe;
+// SXH_TUI_HYPERLINKS wins over the setting.
 func TestHyperlinksOverride(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{"hyperlinks": false}`}, nil)
+	f := cfgFixture(t, map[string]string{"settings.json": `{"sxhTui": {"hyperlinks": false}}`}, nil)
 	if f.m.o.Term.Hyperlinks {
-		t.Fatal("tui.json hyperlinks false not applied")
+		t.Fatal("sxhTui.hyperlinks false not applied")
 	}
 	if f.m.trOptions().Hyperlinks != f.m.o.Term.Hyperlinks {
 		t.Fatal("the transcript does not follow the setting")
 	}
-	g := cfgFixture(t, map[string]string{"tui.json": `{}`}, nil)
+	g := cfgFixture(t, nil, nil)
 	g.m.o.Term.Hyperlinks = true
 	env := map[string]string{"SXH_TUI_HYPERLINKS": "0"}
 	lookupEnv = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
 	t.Cleanup(func() { lookupEnv = os.LookupEnv })
-	for _, h := range attachHooks {
-		h(g.m)
-	}
+	g.m.runPrefHooks()
 	if g.m.o.Term.Hyperlinks {
 		t.Fatal("SXH_TUI_HYPERLINKS=0 not applied")
 	}
 }
 
 // REND-04: Ctrl+T in the theme picker turns code highlighting off and on,
-// saves tui.json syntaxHighlighting and keeps the picker open.
+// saves syntaxHighlightingDisabled (user settings) and keeps the picker
+// open.
 func TestThemePickerTogglesSyntax(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, nil)
+	f := cfgFixture(t, nil, nil)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/theme")
 	f.mustContain("Syntax highlighting on (ctrl+t to disable)")
@@ -149,9 +148,8 @@ func TestThemePickerTogglesSyntax(t *testing.T) {
 		t.Fatal("ctrl+t did not turn highlighting off")
 	}
 	f.mustContain("Syntax highlighting disabled (ctrl+t to enable)")
-	raw, _ := os.ReadFile(f.m.settingsPath())
-	if !strings.Contains(string(raw), `"syntaxHighlighting": false`) {
-		t.Fatalf("not saved: %s", raw)
+	if got := settingsJSON(t, f); got["syntaxHighlightingDisabled"] != true {
+		t.Fatalf("not saved: %v", got)
 	}
 	f.key("ctrl+t")
 	if f.m.o.NoSyntax {

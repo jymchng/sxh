@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"github.com/sxh-io/sxh/internal/tui/prefs/prefstest"
 	"strings"
 	"testing"
 	"time"
@@ -187,8 +188,7 @@ func TestStartupWarningsFooterRow(t *testing.T) {
 func TestFocusCommand(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	conversation(f, 2)
-	var saved []bool
-	f.m.o.SaveFocus = func(on bool) error { saved = append(saved, on); return nil }
+	d := withPrefStore(t, f, t.TempDir())
 	f.typeText("/focus")
 	f.key("enter")
 	scr := f.screen()
@@ -200,8 +200,9 @@ func TestFocusCommand(t *testing.T) {
 	if scr = f.screen(); !strings.Contains(scr, "Focus view disabled") || !strings.Contains(scr, "question 1") {
 		t.Fatalf("/focus again restores:\n%s", scr)
 	}
-	if len(saved) != 2 || !saved[0] || saved[1] {
-		t.Fatalf("persisted: %v", saved)
+	// Persisted as sxhTui.focusView in the user settings.
+	if tui, _ := prefstest.ReadJSON(t, d.UserFile())["sxhTui"].(map[string]any); tui["focusView"] != false {
+		t.Fatalf("persisted: %v", prefstest.ReadJSON(t, d.UserFile()))
 	}
 }
 
