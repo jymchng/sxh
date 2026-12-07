@@ -630,9 +630,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					if mode == "shell" {
 						sent = "!" + sent // a failed command comes back as typed
 					}
-					if mode == "job" && daemonlink.IsCode(err, daemonlink.CodeConflict) {
-						// The job ended meanwhile: Claude Code's refusal.
-						h.ReplyRefused(r.SessionID, r.Text)
+					if mode == "job" && (daemonlink.IsCode(err, daemonlink.CodeConflict) || daemonlink.IsCode(err, daemonlink.CodeNotFound)) {
+						// The job is over: Claude Code's refusal, by
+						// whether its output is still kept.
+						h.ReplyRefused(r.SessionID, r.Text, daemonlink.IsCode(err, daemonlink.CodeNotFound))
 					} else {
 						h.ReplyDone(result, err, sent)
 					}

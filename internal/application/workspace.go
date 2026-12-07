@@ -689,6 +689,14 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	s.events.Ephemeral(ctx, sess.ID, event.ProcessOutput, map[string]any{
 		"shell_id": shellID, "command": opts.Command, "started": true,
 	})
+	// A shell job runs on a pseudo terminal (shell_term.go): its output
+	// is one raw stream that session.shell_output serves, and
+	// session.shell_input writes to it. The terminal is there before the
+	// call answers: a client may read it at once.
+	var jt *jobTerm
+	if opts.Async {
+		jt = m.termStart(sess.ID, shellID)
+	}
 	if started != nil {
 		started <- shellID
 	}
@@ -728,13 +736,8 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	if opts.Async {
 		autoBg = 0 // a shell job is not moved to the background: it is one
 	}
-	// A shell job runs on a pseudo terminal (shell_term.go): its output
-	// is one raw stream that session.shell_output serves, and
-	// session.shell_input writes to it.
-	var jt *jobTerm
 	ranOnPTY := false
 	if opts.Async {
-		jt = m.termStart(sess.ID, shellID)
 		pres, err := execution.RunPTY(runCtx, uc.argv[0], uc.argv[1:], execution.PTYOptions{
 			Dir: uc.dir, Env: uc.env, Timeout: timeout, MaxOutputBytes: limit,
 			OnOutput: func(p []byte) {

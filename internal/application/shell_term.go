@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/execution"
 )
 
@@ -223,7 +224,9 @@ type ShellInputOptions struct {
 // SessionShellInput writes input to the terminal of the session's running
 // shell job and sizes it (session.shell_input). A session without a
 // running job on a terminal is a conflict: Claude Code answers a reply to
-// an ended job with "That session isn't running".
+// an ended job with "That session isn't running". A shell job session
+// whose output is no longer kept is not found (ErrShellOutputGone), as
+// Claude Code's "Output no longer available" for such a reply.
 func (s *Services) SessionShellInput(ctx context.Context, opts ShellInputOptions) error {
 	m, err := s.wsModule()
 	if err != nil {
@@ -238,14 +241,21 @@ func (s *Services) SessionShellInput(ctx context.Context, opts ShellInputOptions
 	if opts.Input == "" && opts.Cols == 0 {
 		return invalidParams("input or cols and rows are required")
 	}
-	if _, err := s.SessionGet(ctx, opts.SessionID); err != nil {
+	sess, err := s.SessionGet(ctx, opts.SessionID)
+	if err != nil {
 		return err
 	}
 	var term *execution.PTY
-	if t := m.termOf(opts.SessionID, opts.ShellID); t != nil {
+	t := m.termOf(opts.SessionID, opts.ShellID)
+	if t != nil {
 		t.mu.Lock()
 		term = t.term
 		t.mu.Unlock()
+	}
+	if t == nil && sess.Metadata[session.MetaShellJob] != "" {
+		// A job session whose output is not kept any more: Claude Code
+		// answers a reply to it with "Output no longer available".
+		return ErrShellOutputGone
 	}
 	if term == nil {
 		return fmt.Errorf("%w: no shell job is running on a terminal in session %s", ErrConflict, opts.SessionID)

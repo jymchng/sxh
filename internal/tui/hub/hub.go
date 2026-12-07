@@ -828,10 +828,15 @@ func (h *Hub) ReplyDone(text string, err error, sentText string) {
 }
 
 // ReplyRefused reports that a shell job refused a reply because it is
-// over (it ended between the overview and the reply): the text goes back
-// into the reply and Claude Code's line shows under it.
-func (h *Hub) ReplyRefused(sessionID, text string) {
+// over: the text stays in the reply and Claude Code's line shows under
+// it. gone: sxh-daemon no longer keeps the job's output (it was stopped,
+// or ended five minutes ago), which Claude Code answers with `Output no
+// longer available`; else `That session isn't running`.
+func (h *Hub) ReplyRefused(sessionID, text string, gone bool) {
 	h.refused[sessionID] = jobNotRunning
+	if gone {
+		h.refused[sessionID] = outputGoneText
+	}
 	if h.peekOpen && h.peekID == sessionID {
 		if h.rep.Empty() {
 			h.rep.SetValue(text)
@@ -1960,12 +1965,17 @@ func (h *Hub) attach() tea.Cmd {
 		return emit(AttachChildIntent{RootID: r.root, ChildID: r.e.SessionID})
 	}
 	h.markSeen(r.e.SessionID)
-	if h.o.Terminal && r.e.ShellJob && r.e.Shell != nil {
+	if h.jobRow(r.e) && r.e.Shell != nil {
 		// Claude Code: Enter on a `!` job opens its output.
 		return tea.Batch(h.savePrefs(), emit(OpenJobIntent{SessionID: r.e.SessionID, ShellID: r.e.Shell.ShellID}))
 	}
 	return tea.Batch(h.savePrefs(), emit(AttachIntent{SessionID: r.e.SessionID}))
 }
+
+// jobRow reports the row of a shell job session on a daemon that serves
+// its terminal: Enter opens its output, a reply is its input, the peek
+// is its line (Claude Code's `!` jobs, HUB-30).
+func (h *Hub) jobRow(e *Entry) bool { return h.o.Terminal && e != nil && e.ShellJob }
 
 // entryOf finds a listed session or an expanded child by id.
 func (h *Hub) entryOf(id string) *Entry {
@@ -2296,12 +2306,17 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 	if e == nil || text == "" {
 		return nil
 	}
-	if h.o.Terminal && e.ShellJob && !h.comment {
+	if h.jobRow(e) && !h.comment {
 		// Claude Code: a reply to a `!` job is its input; an ended job
 		// refuses it and the text stays.
 		if !shellRunning(e) {
-			h.refused[e.SessionID] = jobNotRunning
-			return nil
+			// sxh-daemon knows whether the output is still kept; the
+			// text stays in the reply either way.
+			if e.Shell == nil || e.Shell.State == ShellStopped {
+				h.refused[e.SessionID] = outputGoneText
+				return nil
+			}
+			return emit(ReplyIntent{SessionID: e.SessionID, ShellID: e.Shell.ShellID, Text: text, Mode: "job"})
 		}
 		if !h.o.CanSubmit {
 			h.result = "replying needs a controller role"
@@ -4002,8 +4017,20 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 		add(theme.Subtle, "This session is no longer listed.")
 	} else {
 		grp := groupOf(e)
-		add(theme.TextStrong, h.sessionLabel(e)+" · "+h.activityOf(e, grp, "", env.Now))
+		if h.jobRow(e) {
+			// Claude Code's peek of a job: its row's line (the last
+			// output line, `exit 3 — bad`, `stopped`), nothing else.
+			if a := h.activityOf(e, grp, "", env.Now); a != "" {
+				add(theme.Text, a)
+			} else {
+				body = append(body, "")
+			}
+		} else {
+			add(theme.TextStrong, h.sessionLabel(e)+" · "+h.activityOf(e, grp, "", env.Now))
+		}
 		switch {
+		case h.jobRow(e):
+			// a job has no exchange to show
 		case h.peek == nil:
 			add(theme.Subtle, "loading…")
 		case h.peek.Err != "":
@@ -4039,6 +4066,8 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	switch {
 	case h.comment:
 		ph = "comment for the agent"
+	case e != nil && h.jobRow(e):
+		// a job takes a reply as its input (HUB-30): Claude Code's `reply`
 	case e != nil && groupOf(e) == GroupRunning:
 		ph = "steer — the agent reads it at its next step"
 	case h.peek != nil && len(h.peek.Questions) > 0:
@@ -4073,11 +4102,13 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 		// Claude Code: the refusal stays under the reply (dim).
 		body = append(body, th.Render(theme.Subtle, term.Truncate(msg, inner)))
 	}
-	out := []string{g.RoundTL + strings.Repeat(g.BoxH, w-2) + g.RoundTR}
+	// Claude Code draws the panel's border dim.
+	dim := theme.Spec{Faint: true}.Render
+	out := []string{dim(g.RoundTL + strings.Repeat(g.BoxH, w-2) + g.RoundTR)}
 	for _, l := range body {
-		out = append(out, g.BoxV+" "+term.PadRight(term.Truncate(l, w-4), w-4)+" "+g.BoxV)
+		out = append(out, dim(g.BoxV)+" "+term.PadRight(term.Truncate(l, w-4), w-4)+" "+dim(g.BoxV))
 	}
-	out = append(out, g.RoundBL+strings.Repeat(g.BoxH, w-2)+g.RoundBR)
+	out = append(out, dim(g.RoundBL+strings.Repeat(g.BoxH, w-2)+g.RoundBR))
 	if cy < 0 || len(reply) == 0 {
 		return out, 0, -1
 	}

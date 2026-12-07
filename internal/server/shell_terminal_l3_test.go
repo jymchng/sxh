@@ -134,6 +134,31 @@ func TestShellTerminalInterrupt(t *testing.T) {
 	if _, err := c.SessionShellOutput(ctx, sid2, "", 0, 0); rpcCode(err) != -32001 {
 		t.Fatalf("output of a cancelled job: %v, want not found", err)
 	}
+	// Input to a session without a running job is a conflict (Claude
+	// Code: `That session isn't running`).
+	if err := c.SessionShellInput(ctx, sid2, "", "x\r", 0, 0); rpcCode(err) != -32002 {
+		t.Fatalf("input to a stopped command: %v, want a conflict", err)
+	}
+
+	// A shell job session (session.shell {job}) whose output is gone
+	// answers input with not found: Claude Code's `Output no longer
+	// available` for a reply to a stopped job.
+	sid3 := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	res, err = c.SessionShell(ctx, sid3, "echo up; sleep 60", client.ShellOptions{Async: true, Job: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readShell(t, c, sid3, "the first line", func(o *client.ShellOutput, all string) bool { return strings.Contains(all, "up") })
+	if e := overviewOf(t, c, sid3); !e.ShellJob {
+		t.Fatalf("a job session is not marked: %+v", e)
+	}
+	if ok, err := c.SessionShellCancel(ctx, sid3, res.ShellID, ""); err != nil || !ok {
+		t.Fatalf("shell_cancel: %v %v", ok, err)
+	}
+	waitFor(t, "the cancelled job", func() bool { return overviewOf(t, c, sid3).Status == "stopped" })
+	if err := c.SessionShellInput(ctx, sid3, "", "x\r", 0, 0); rpcCode(err) != -32001 {
+		t.Fatalf("input to a stopped job session: %v, want not found", err)
+	}
 }
 
 // HUB-30: the feature is advertised.
