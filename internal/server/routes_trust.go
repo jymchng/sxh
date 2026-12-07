@@ -113,6 +113,8 @@ func trustRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, trustErr(err)
 			}
+			// The settings follow the decision at once.
+			s.app.WorkspaceTrustChanged()
 			return trustDTO(st, m.Required()), nil
 		}},
 	}
