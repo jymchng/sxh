@@ -27,7 +27,7 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 		}
 	}
 	set(map[string]any{"system_prompt": "You are a pirate.", "system_prompt_replace": "true",
-		"append_system_prompt": "Always end with ARRR.", "tools": "Read,Bash", "disallowed_tools": "Bash"})
+		"append_system_prompt": "Always end with ARRR.", "tools": "Read,Bash", "disallowed_tools": "Bash", "betas": "beta-one,beta-two"})
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ahoy"}}}}}})
 	tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
 	if err != nil {
@@ -41,6 +41,9 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	}
 	if !strings.HasSuffix(strings.TrimSpace(req.System), "Always end with ARRR.") {
 		t.Fatalf("appended text is not last:\n%s", req.System)
+	}
+	if strings.Join(req.Betas, ",") != "beta-one,beta-two" {
+		t.Fatalf("betas = %v", req.Betas)
 	}
 	var names []string
 	for _, tl := range req.Tools {
@@ -67,7 +70,7 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	if !strings.HasPrefix(req.System, "You are a pirate.\n\nYou are sxh") {
 		t.Fatalf("without replace the base instructions follow:\n%s", req.System)
 	}
-	for _, bad := range []map[string]any{{"system_prompt_replace": "yes"}, {"tools": "a\nb"}} {
+	for _, bad := range []map[string]any{{"system_prompt_replace": "yes"}, {"tools": "a\nb"}, {"betas": "a b;c"}} {
 		bad["session_id"] = sid
 		if err := c.Do(ctx, "session.configure", bad, nil); err == nil {
 			t.Errorf("%v accepted", bad)

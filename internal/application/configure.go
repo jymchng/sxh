@@ -29,6 +29,10 @@ const (
 	// "system_prompt_flags".
 	ConfigSystemPromptReplace = "system_prompt_replace"
 	ConfigAppendSystemPrompt  = "append_system_prompt"
+	// ConfigBetas is Claude Code's --betas: comma-separated Anthropic
+	// beta feature names sent in the anthropic-beta header of the
+	// session's requests to Anthropic providers. Feature "session_betas".
+	ConfigBetas = "betas"
 )
 
 // PermissionModeDefault is the only permission mode accepted without a
@@ -206,6 +210,19 @@ func (s *Services) registerCoreValidators() {
 	s.RegisterConfigValidator(ConfigAppendSystemPrompt, func(_ context.Context, c ConfigCheck) error {
 		if len(c.Value) > maxSystemPrompt {
 			return fmt.Errorf("append_system_prompt exceeds %d bytes", maxSystemPrompt)
+		}
+		return nil
+	})
+	s.RegisterConfigValidator(ConfigBetas, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > 4096 {
+			return fmt.Errorf("betas exceeds 4096 bytes")
+		}
+		for _, b := range splitList(c.Value) {
+			for _, r := range b {
+				if !(r == '-' || r == '_' || r == '.' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+					return fmt.Errorf("betas: %q is not a beta name", b)
+				}
+			}
 		}
 		return nil
 	})
@@ -394,4 +411,14 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 		return s.repos.Sessions.UpdateTx(ctx, tx, sess)
 	}, evm(event.SessionConfigChanged, map[string]any{"session_id": sess.ID, "changed": changed, "by": by}))
 	return nil, err
+}
+
+// splitList splits a comma- or space-separated list, dropping empty
+// entries.
+func splitList(v string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+		out = append(out, f)
+	}
+	return out
 }

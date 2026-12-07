@@ -72,6 +72,8 @@ type launchFlags struct {
 	// mcp_non_interactive, so the project's .mcp.json servers still
 	// waiting for approval are used without asking, as in Claude Code.
 	nonInteractive bool
+	// betas are --betas, sent as session config "betas".
+	betas []string
 
 	debug *debugLog
 }
@@ -126,6 +128,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	print := p.Has("print")
 	f.nonInteractive = print
+	f.betas = splitToolList(p.Strings("betas"))
 	f.allowedTools = splitToolList(p.Strings("allowed-tools"))
 	f.disallowedTools = splitToolList(p.Strings("disallowed-tools"))
 	if p.Has("tools") {
@@ -455,6 +458,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.nonInteractive {
 		c["mcp_non_interactive"] = "true"
 	}
+	if len(f.betas) > 0 {
+		c["betas"] = strings.Join(f.betas, ",")
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -483,6 +489,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.toolsSet {
 		n["--tools"] = "session_tools"
+	}
+	if len(f.betas) > 0 {
+		n["--betas"] = "session_betas"
 	}
 	return n
 }
@@ -546,6 +555,7 @@ var configFlags = map[string]string{
 	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
 	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
+	"mcp_non_interactive": "--print", "betas": "--betas",
 }
 
 // flagNames lists the options of a configuration change, for errors.

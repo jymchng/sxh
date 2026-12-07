@@ -254,6 +254,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Tools:     toProviderDefs(asm.defs),
 			MaxTokens: tr.MaxTokens,
 			Effort:    settings.Effort,
+			Betas:     settings.Betas,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
 

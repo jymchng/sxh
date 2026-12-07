@@ -32,6 +32,8 @@ type ModelSettings struct {
 	SystemAppend string
 	// Effort is sent as providers.Request.Effort.
 	Effort string
+	// Betas is sent as providers.Request.Betas.
+	Betas []string
 }
 
 // Resolver returns the settings for the next model call. The loop calls it

@@ -126,7 +126,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--ax-screen-reader", "Render screen-reader friendly output (flat text, no decorative borders or animations)."),
 		opt("--bg, --background", "Start the session in the background and return immediately. Prints the id that `sxh attach`, `logs`, `stop` and `rm` take; `sxh agents` lists them. With --resume <session-id>, continues that session in the background under the same ID"),
 		opt("--bare", "Minimal mode: skip hooks, plugin sync, auto-memory and SXH.md auto-discovery, and load no user, project or local settings file. Sets SXH_SIMPLE=1 for the session's commands. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], --add-dir, --mcp-config, --settings, --agents, --plugin-dir."),
-		opt("--betas <betas...>", "Not available in sxh: beta headers belong to a provider's `headers` in ~/.sxh/settings.json"),
+		opt("--betas <betas...>", "Beta headers to include in requests to Anthropic providers"),
 		opt("--brief", "Turn on the SendUserMessage tool, which the model uses to message you"),
 		opt("--chrome", "Not available in sxh (there is no browser extension)"),
 		opt("--cloud [description|session_id|url]", "Not available in sxh (there are no cloud sessions; sessions run in sxh-daemon)"),
@@ -288,7 +288,6 @@ func rootOptions() []*cmdline.Option {
 // each is accepted and answers with one line (exit status 1). The text
 // follows "sxh: --flag: ".
 var noService = map[string]string{
-	"betas":                                 "sxh sends no beta headers from the command line; set the provider's `headers` in ~/.sxh/settings.json",
 	"chrome":                                "sxh has no browser extension",
 	"no-chrome":                             "sxh has no browser extension",
 	"cloud":                                 "sxh has no cloud sessions; sessions run in sxh-daemon on this machine (start one in the background with --bg)",
