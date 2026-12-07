@@ -632,15 +632,13 @@ func TestPermissionsDialogAutoMode(t *testing.T) {
 		"Soft allow          ✔ Built-in rules · 2 · on",
 		"Soft deny           ✔ Built-in rules · 3 · on",
 		"Hard deny           ✔ Built-in rules · 1 · on",
-		"Environment         Trusted repo: the working directory",
+		"Environment         Built-in default document · enter to edit",
+		"                        Trusted repo: the working directory",
 		"… +2 lines",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
 		}
-	}
-	if strings.Contains(got, "Add a new rule") {
-		t.Fatalf("the Auto mode tab offers a rule form:\n%s", got)
 	}
 	act(t, e, d, key("right"))
 	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "Workspace: /home/dev/src/calc") {

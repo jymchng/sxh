@@ -128,6 +128,8 @@ type PermissionsOptions struct {
 	BlockedRetry bool
 	// MidTurn: a turn runs, so a retry is told at the next prompt.
 	MidTurn func() bool
+	// Editor names the user's editor, for "View in editor (vi)".
+	Editor string
 }
 
 // Permissions is the /permissions dialog (capture tui/27, PERM-13): tabs
@@ -452,10 +454,15 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 	}
 	switch a {
 	case keymap.SelectCancel:
-		if d.o.BlockedRetry {
-			return true, d.closeBlocked()
+		var report tea.Cmd
+		if out := d.auto.out; len(out) > 0 {
+			d.auto.out = nil
+			report = intent(AutoOutcomesIntent{Outcomes: out})
 		}
-		return true, Close(d.ID(), "")
+		if d.o.BlockedRetry {
+			return true, tea.Batch(d.closeBlocked(), report)
+		}
+		return true, tea.Batch(Close(d.ID(), ""), report)
 	case ActionRulesSearch:
 		if d.tab() != tabBlocked {
 			d.typing = true

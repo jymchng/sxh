@@ -82,6 +82,9 @@ func (m *Model) editDraft() tea.Cmd {
 }
 
 func (m *Model) editorDone(r editorDoneMsg) tea.Cmd {
+	if r.purpose == "auto-view" || r.purpose == "auto-env" {
+		return m.autoEditorDone(r)
+	}
 	if r.purpose == "keybindings" {
 		if r.err != nil {
 			m.toasts.Show("editor: "+r.err.Error(), m.now, 5*time.Second)

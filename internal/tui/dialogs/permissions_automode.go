@@ -132,8 +132,13 @@ type AutoEditorIntent struct {
 }
 
 // AutoOutcome is one line the Auto mode tab reports when /permissions
-// closes: Text, then Bold in bold.
-type AutoOutcome struct{ Text, Bold string }
+// closes: Text, then Bold in bold, then Tail.
+type AutoOutcome struct{ Text, Bold, Tail string }
+
+// AutoOutcomesIntent carries the lines of the changes made on the Auto
+// mode tab when the dialog closes; the application records them under
+// "/permissions", as Claude Code does.
+type AutoOutcomesIntent struct{ Outcomes []AutoOutcome }
 
 type autoView int
 
@@ -178,7 +183,10 @@ func (d *Permissions) autoSection(name string) AutoModeSection {
 		return s
 	}
 	// A daemon without sections: the resolved lists are all there is.
-	s := AutoModeSection{BuiltinOn: !d.list.AutoMode.Custom, Control: "other", Source: "config"}
+	s := AutoModeSection{BuiltinOn: true, Control: "empty"}
+	if d.list.AutoMode.Custom {
+		s.Control, s.Source = "other", "config"
+	}
 	switch name {
 	case autoAllow:
 		s.Builtin = len(d.list.AutoMode.Rules.Allow)
@@ -462,7 +470,11 @@ func (d *Permissions) autoOpenBuiltins() {
 		}
 		opts = append(opts, Option{Label: label, Value: "toggle"})
 	}
-	opts = append(opts, Option{Label: "View in editor", Value: "view"}, Option{Label: "Cancel", Value: "cancel"})
+	view := "View in editor"
+	if d.o.Editor != "" {
+		view += " (" + d.o.Editor + ")"
+	}
+	opts = append(opts, Option{Label: view, Value: "view"}, Option{Label: "Cancel", Value: "cancel"})
 	a.sel = NewSelect(opts)
 	a.sel.HideIndexes = true
 }

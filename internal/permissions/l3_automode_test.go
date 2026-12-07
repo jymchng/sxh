@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/sxh-io/sxh/internal/permissions/automode"
+	"github.com/sxh-io/sxh/internal/settings"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -421,5 +424,99 @@ func TestL3ManualIsTheDefaultMode(t *testing.T) {
 	}
 	if m, err := permissions.ParseMode("manual"); err != nil || m != permissions.ModeDefault {
 		t.Fatalf("ParseMode(manual) = %q, %v", m, err)
+	}
+}
+
+// PERM-28: permission.rules.list reports the classifier's lists as
+// configured (auto_mode.sections), a list joins the daemon configuration
+// and the user settings with "$defaults" counted once, and the user
+// settings switch the built-in rules of a section they own.
+func TestL3AutoModeSections(t *testing.T) {
+	t.Setenv(settings.EnvUserFile, filepath.Join(t.TempDir(), "settings.json"))
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.AutoMode.HardDeny = []string{"$defaults", "Forbidden File: writing forbidden.txt."}
+	}})
+	ctx := context.Background()
+	c := d.Client(t)
+	sid, _ := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	type section struct {
+		Builtin   int    `json:"builtin"`
+		BuiltinOn bool   `json:"builtin_on"`
+		Control   string `json:"control"`
+		Source    string `json:"source"`
+		Entries   []struct {
+			Text, Source string
+		} `json:"entries"`
+		User     []string `json:"user"`
+		UserSet  bool     `json:"user_set"`
+		Defaults []string `json:"defaults"`
+	}
+	type autoMode struct {
+		Rules    map[string][]string `json:"rules"`
+		Sections map[string]section  `json:"sections"`
+	}
+	list := func() autoMode {
+		t.Helper()
+		var out struct {
+			AutoMode autoMode `json:"auto_mode"`
+		}
+		if err := c.Do(ctx, "permission.rules.list", map[string]any{"session_id": sid}, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.AutoMode
+	}
+	set := func(key string, value any) {
+		t.Helper()
+		op := "set"
+		if value == nil {
+			op = "unset"
+		}
+		if _, err := c.SettingsUpdate(ctx, sid, "user", key, op, value); err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+	}
+	defaults := automode.Defaults()
+	am := list()
+	if s := am.Sections["soft_deny"]; s.Control != "empty" || !s.BuiltinOn || s.Builtin != len(defaults.SoftDeny) ||
+		len(s.Defaults) != s.Builtin || len(s.Entries) != 0 || s.UserSet {
+		t.Fatalf("soft_deny unset = %+v", s)
+	}
+	if s := am.Sections["hard_deny"]; s.Control != "other" || s.Source != "config" || !s.BuiltinOn || len(s.Entries) != 1 ||
+		s.Entries[0].Source != "config" || s.UserSet {
+		t.Fatalf("hard_deny from the configuration = %+v", s)
+	}
+	if n := len(am.Rules["hard_deny"]); n != len(defaults.HardDeny)+1 {
+		t.Fatalf("hard_deny in use: %d rules", n)
+	}
+	// The user's first rule keeps the built-in ones.
+	set("autoMode.soft_deny", []string{"$defaults", "Never touch files under /srv/prod"})
+	am = list()
+	if s := am.Sections["soft_deny"]; s.Control != "user" || !s.BuiltinOn || !s.UserSet || len(s.User) != 2 ||
+		len(s.Entries) != 1 || s.Entries[0].Source != "user" || s.Entries[0].Text != "Never touch files under /srv/prod" {
+		t.Fatalf("soft_deny with a user rule = %+v", s)
+	}
+	if n := len(am.Rules["soft_deny"]); n != len(defaults.SoftDeny)+1 {
+		t.Fatalf("soft_deny in use: %d rules", n)
+	}
+	// Without "$defaults" the built-in rules of the section are off.
+	set("autoMode.soft_deny", []string{"Never touch files under /srv/prod"})
+	am = list()
+	if s := am.Sections["soft_deny"]; s.Control != "user" || s.BuiltinOn || len(am.Rules["soft_deny"]) != 1 {
+		t.Fatalf("soft_deny switched off = %+v, %d rules in use", s, len(am.Rules["soft_deny"]))
+	}
+	// A list joins its sources; the built-in rules count once, and the
+	// configuration keeps them on whatever the user settings say.
+	set("autoMode.hard_deny", []string{"$defaults", "Mine: never run the release script."})
+	am = list()
+	if s := am.Sections["hard_deny"]; s.Control != "other" || s.Source != "config" || !s.BuiltinOn || len(s.Entries) != 2 || !s.UserSet {
+		t.Fatalf("hard_deny joined = %+v", s)
+	}
+	if got, want := am.Rules["hard_deny"], append(append([]string{}, defaults.HardDeny...), "Forbidden File: writing forbidden.txt.", "Mine: never run the release script."); !reflect.DeepEqual(got, want) {
+		t.Fatalf("hard_deny in use = %q", got)
+	}
+	// Removing the user's list restores the section.
+	set("autoMode.soft_deny", nil)
+	if s := list().Sections["soft_deny"]; s.Control != "empty" || !s.BuiltinOn || s.UserSet {
+		t.Fatalf("soft_deny after unset = %+v", s)
 	}
 }

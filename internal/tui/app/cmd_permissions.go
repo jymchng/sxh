@@ -29,6 +29,7 @@ func init() {
 				AutoMode:     m.gate(string(daemonlink.GateAutoMode)),
 				BlockedRetry: m.gate(string(daemonlink.GatePermissionBlockedRetry)),
 				MidTurn:      func() bool { return m.s.ActiveTurn() != nil },
+				Editor:       autoEditorName(),
 			})
 			return tea.Batch(m.Push(d), m.loadRules(), m.loadBlocked())
 		},
