@@ -466,3 +466,29 @@ func TestDenialLimitPromptRules(t *testing.T) {
 		t.Fatalf("counts after the session total prompt: %+v", c)
 	}
 }
+
+// PERM-36: an ask rule's prompt says which rule asked, in Claude Code 2.1.337's
+// words: the settings source by its name there, "overrides auto mode" in
+// auto mode, and no hint for a rule of the managed settings.
+func TestAskRuleReason(t *testing.T) {
+	for _, c := range []struct {
+		scope string
+		mode  Mode
+		want  string
+	}{
+		{"local", ModeDefault, "Rule Bash(git status:*) from project local settings says to ask.\n/permissions to update rules"},
+		{"local", ModeBypass, "Rule Bash(git status:*) from project local settings says to ask.\n/permissions to update rules"},
+		{"project", ModeAcceptEdits, "Rule Bash(git status:*) from shared project settings says to ask.\n/permissions to update rules"},
+		{"flag", ModeDefault, "Rule Bash(git status:*) from command line arguments says to ask.\n/permissions to update rules"},
+		{"user", ModeAuto, "Rule Bash(git status:*) from user settings overrides auto mode.\n/permissions to let auto mode decide"},
+		{"managed", ModeAuto, "Rule Bash(git status:*) from enterprise managed settings says to ask."},
+		{"managed", ModeDefault, "Rule Bash(git status:*) from enterprise managed settings says to ask."},
+	} {
+		rs := RuleSet{Settings: []PolicyRule{{ID: "s1", Source: SourceSettings, ToolPattern: "execute_shell", ResourcePattern: "git status*",
+			Effect: Ask, Text: "Bash(git status:*)", Scope: c.scope}}}
+		v := Evaluate(q(c.mode, "execute_shell", shellFx, "git status"), rs)
+		if v.Effect != Ask || v.Reason != c.want {
+			t.Errorf("%s/%s: %s %q, want ask %q", c.scope, c.mode, v.Effect, v.Reason, c.want)
+		}
+	}
+}

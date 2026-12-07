@@ -641,7 +641,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 			case l == "":
 				extra = append(extra, "")
 			default:
-				extra = append(extra, Indent(l, w, 1)...)
+				extra = append(extra, Indent(ruleReasonLine(th, l), w, 1)...)
 			}
 		}
 		if autoBlock != "" {
@@ -960,6 +960,25 @@ func sortedKeys(m map[string]any) []string {
 const autoConfirmPrefix = "Auto mode needs your confirmation for this "
 
 // reasonLines splits an approval reason into its sanitised lines.
+// ruleReasonLine styles a line of an ask rule's reason as Claude Code
+// 2.1.337 does: the rule in bold ("Rule **Bash(git status:*)** from user
+// settings says to ask."), the hint below it dim ("/permissions to
+// update rules").
+func ruleReasonLine(th *theme.Theme, l string) string {
+	if strings.HasPrefix(l, "/permissions to ") {
+		return th.Render(theme.Subtle, l)
+	}
+	rest, ok := strings.CutPrefix(l, "Rule ")
+	if !ok || !(strings.HasSuffix(l, " says to ask.") || strings.HasSuffix(l, " overrides auto mode.")) {
+		return l
+	}
+	i := strings.LastIndex(rest, " from ")
+	if i <= 0 {
+		return l
+	}
+	return "Rule " + theme.Spec{Bold: true}.Render(rest[:i]) + rest[i:]
+}
+
 func reasonLines(reason string) []string {
 	if !strings.Contains(reason, "\n") {
 		return nil

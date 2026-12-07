@@ -285,19 +285,55 @@ func AutoUnavailableWhy(err error) string {
 	return msg
 }
 
-// autoOverrideReason is the reason of a prompt an ask rule raises in
-// auto mode (Claude Code: "Rule Bash(git status:*) from user settings
-// overrides auto mode. /permissions to let auto mode decide").
-func autoOverrideReason(r *PolicyRule) string {
+// AskRuleHint and AskRuleAutoHint are the second line of the reason of
+// a prompt an ask rule raised (Claude Code 2.1.337's words).
+const (
+	AskRuleHint     = "/permissions to update rules"
+	AskRuleAutoHint = "/permissions to let auto mode decide"
+)
+
+// settingsSourceName names a settings scope as Claude Code 2.1.337
+// names its settings sources in a prompt.
+func settingsSourceName(scope string) string {
+	switch scope {
+	case "user":
+		return "user settings"
+	case "project":
+		return "shared project settings"
+	case "local":
+		return "project local settings"
+	case "flag":
+		return "command line arguments"
+	case "managed":
+		return "enterprise managed settings"
+	case "":
+		return ""
+	}
+	return scope + " settings"
+}
+
+// askRuleReason is the reason of a prompt an ask rule raises, as Claude
+// Code 2.1.337 words it: "Rule Bash(git status:*) from project local
+// settings says to ask." / "/permissions to update rules", and in auto
+// mode "Rule … from user settings overrides auto mode." / "/permissions
+// to let auto mode decide". A rule of the managed settings always "says
+// to ask", without a hint: the user cannot change it.
+func askRuleReason(r *PolicyRule, mode Mode) string {
 	rule := r.Text
 	if rule == "" {
 		rule = ruleLabel(r)
 	}
 	from := ""
-	if r.Scope != "" {
-		from = " from " + r.Scope + " settings"
+	if name := settingsSourceName(r.Scope); name != "" {
+		from = " from " + name
 	}
-	return "Rule " + rule + from + " overrides auto mode.\n/permissions to let auto mode decide"
+	switch {
+	case r.Scope == "managed":
+		return "Rule " + rule + from + " says to ask."
+	case mode == ModeAuto:
+		return "Rule " + rule + from + " overrides auto mode.\n" + AskRuleAutoHint
+	}
+	return "Rule " + rule + from + " says to ask.\n" + AskRuleHint
 }
 
 func autoSubject(q Query) string {

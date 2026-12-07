@@ -11,7 +11,7 @@ decision of 2026-12-05 to label `bypassPermissions` `⏵⏵ auto on` is
 reversed, and so is plan decision D5 (no auto mode, bypass always in the
 cycle).
 
-Requirement rows: PERM-23 to PERM-28 (`docs/tui/research/requirements.md`).
+Requirement rows: PERM-23 to PERM-36 (`docs/tui/research/requirements.md`).
 The footer layout itself is in `footer-parity.md`.
 
 Evidence sources:
@@ -115,10 +115,23 @@ In order:
    and a rule whose prefix is an interpreter or a runner (`python`,
    `node`, `bash`, `ssh`, `eval`, `sudo`, `npm run`, …; B). The Allow tab
    of `/permissions` says so: "Rules off in auto mode aren't listed."
-4. **A read outside the working directories** prompts with its own dialog
-   (`probe-read-outside-prompt`).
+4. **A read outside the working directories** (Read, Glob, Grep) raises a
+   one-time choice (§2.7), then runs without asking.
 5. **Everything else goes to the classifier.** Its answer allows the call
    or denies it; no prompt.
+
+An ask rule of the managed settings reads `Rule … from enterprise managed
+settings says to ask.` in every mode, with no hint (B). In the other
+modes an ask rule's prompt reads (`bypass-ask-rule-prompt`):
+
+```
+ Rule Bash(git status:*) from project local settings says to ask.
+ /permissions to update rules
+```
+
+The rule is bold, the hint dim (B). Settings sources are named `user
+settings`, `shared project settings`, `project local settings`,
+`command line arguments`, `enterprise managed settings` (B, `xw`).
 
 `autoMode.classifyAllShell` sends every shell command that is not
 read-only to the classifier, whatever the allow rules say; any scope that
@@ -127,7 +140,8 @@ sets it turns it on (B).
 ### 2.2 The classifier (L: `classifier-stage1-block.json`, `classifier-stage2-block.json`)
 
 A side request to the session's model (a dedicated model first, where the
-provider has one: `classifier-stage1-dedicated-model.json`), with:
+provider has one: `classifier-stage1-dedicated-model.json`; when that
+model fails the session's model answers), with:
 
 - **System prompt**: a security monitor's instructions, then the rules in
   a `<permissions>` block (Environment, HARD BLOCK, SOFT BLOCK, ALLOW, and
@@ -153,6 +167,9 @@ provider has one: `classifier-stage1-dedicated-model.json`), with:
 - The main request tells the provider it runs in auto mode
   (`main-request-safeguards.json`); a gateway that does not implement the
   provider side gets a notice (`dialog-gateway-classifier`).
+- The classifier's requests carry `querySource: "auto_mode"` and their
+  tokens count in the session's usage and cost, not in the context
+  window (B).
 
 Rules (C): `allow` (16 named rules), `soft_deny` (72), `hard_deny` (1,
 "Data Exfiltration") and `environment` (a document about the
@@ -189,7 +206,22 @@ prompt instead of a denial:
 ```
 
 The bar is dim, the text 211. An allowed call resets the consecutive
-count.
+count. The first such prompt of a run of blocks answers itself (B):
+
+```
+ ⚠ Claude Code will automatically block this request in 1:54, to avoid holding up an unattended session
+```
+
+in the warning colour, counting down from 2:00; at 0:00 the call is
+blocked as the classifier decided. Only one prompt per run of blocks is
+timed (`timedFallbackShown`, cleared when a call passes); the prompt of
+the total limit (20) is not timed and resets both counts.
+
+**Critical removals** (B): `rm`/`rmdir` of a critical path asks in auto
+mode and in bypass mode, as a safety check no rule or classifier answers;
+the prompt has the same 2:00 window. After 3 such prompts nobody answered
+(`maxDialogTimeouts`) the next one is refused without asking.
+`CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` turns the window off.
 
 **Classifier unavailable** (L: `auto-classifier-down`): Claude Code denies
 ("fails closed"). The transcript row reads
@@ -207,7 +239,64 @@ uses the auto mode's checks for the read-only work it allows
 mode then offers `Yes, and use auto mode` first, in place of
 `Yes, auto-accept edits`.
 
-### 2.5 Settings (B, C)
+### 2.5 Bypass permissions (B, L: `bypass-start`, `bypass-probes`, `bypass-ask-rule-prompt`, `start-m-skip-dialog`, `plan-mode-bypass-notice`)
+
+- **Enabled** by `--dangerously-skip-permissions`,
+  `--permission-mode bypassPermissions` (start in it) or
+  `--allow-dangerously-skip-permissions` (in the cycle only). Refused for
+  root outside a sandbox (`--dangerously-skip-permissions cannot be used
+  with root/sudo privileges for security reasons`; `IS_SANDBOX=1` lifts
+  it). The first use shows `WARNING: Claude Code running in Bypass
+  Permissions mode` with `No, exit` / `Yes, I accept`; accepting stores
+  `skipDangerousModePermissionPrompt` and the dialog does not return.
+  `permissions.disableBypassPermissionsMode: "disable"` removes the mode.
+- **Footer**: `⏵⏵ bypass permissions on (shift+tab to cycle)`, 211.
+- **What runs**: everything, without a prompt and without a classifier:
+  writes to `.git`, to the product's own settings, outside the working
+  directories, reads anywhere (`bypass-probes`).
+- **What does not**: a deny rule denies; an ask rule prompts
+  (`bypass-ask-rule-prompt`); a critical removal is confirmed (§2.3).
+- **Plan mode** in a session started with bypass does not prompt for
+  edits and commands, and says so (`plan-mode-bypass-notice`).
+
+### 2.6 `claude auto-mode` (C)
+
+`defaults [--label PREFIX]` prints the built-in rules as JSON, `config`
+the rules in use, `critique [--model M]` asks a model for feedback on the
+custom rules, `reset [-y]` removes `autoMode` from the user settings.
+
+### 2.7 Reads outside the working directories (B, L: `probe-read-outside-prompt`)
+
+The first Read, Glob or Grep outside the working directories in auto mode
+asks once, with an explainer and four answers:
+
+```
+ Read outside the working directories
+ …
+ Allow this read outside the working directories?
+ ❯ 1. Yes, and keep allowing any reads outside the working directories
+   2. No, and block reads outside the working directories from now on
+   3. No, and ask again next time
+   4. Yes, but ask again next time
+```
+
+- **1** runs the read and ends the question for good
+  (`hasSeenAutoModeOutsideReadPrompt` in the global configuration).
+- **4** runs it; the session does not ask again, the next session does.
+- **2** refuses it and writes
+  `permissions.blockReadsOutsideWorkingDirectories: true` to the user
+  settings: the file tools then refuse such reads in every mode and
+  project, with "The user chose to block reads outside the working
+  directories (permissions.blockReadsOutsideWorkingDirectories). Ask the
+  user to add the directory with /add-dir, or to remove that setting."
+  When the setting cannot be saved the block holds for the session and
+  the model is told to say so.
+- **3** refuses it ("The user did not allow this read outside the working
+  directories.") and asks again at the next one.
+
+Neither "No" ends the turn; Esc does.
+
+### 2.8 Settings (B, C)
 
 | Key | Meaning |
 |---|---|
@@ -216,6 +305,9 @@ mode then offers `Yes, and use auto mode` first, in place of
 | `autoMode.allow`, `.soft_deny`, `.hard_deny`, `.environment` | rule lists; `"$defaults"` keeps the built-in ones |
 | `autoMode.classifyAllShell` | no allow-rule fast path for shell commands |
 | `useAutoModeDuringPlan` | §2.4 |
+| `permissions.blockReadsOutsideWorkingDirectories` | §2.7 |
+| `permissions.disableBypassPermissionsMode: "disable"` | §2.5 |
+| `skipDangerousModePermissionPrompt` | §2.5 |
 
 ## 3. Transcript rows of a classifier decision (L, B)
 
@@ -253,10 +345,27 @@ mode then offers `Yes, and use auto mode` first, in place of
 ```
 
 All 246, the count bold, the bar dim (`auto-blocked-push.ansi`). The
-reason is cut to 200 characters. There is no `●` header for the call. A
-notification shows for a few seconds on the row above the composer:
-`bash blocked by auto mode` (211) ` · /permissions · Auto mode: …` (246),
-cut at the width.
+reason is cut to 200 characters. There is no `●` header for the call.
+
+A notification shows for 8 seconds on the row above the composer
+(`auto-denial-limit-4.ansi`; B, `P0n`):
+
+```
+bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] canned blo…
+```
+
+- `bash blocked by auto mode` in the error colour (211), the rest dim
+  (246). The tool's name and `Auto mode: <reason>` are each cut to 40
+  cells.
+- Blocks within 8 seconds of one another, or while the notice still
+  shows, fold: `2 recent blocks by auto mode · /permissions · Auto mode: …`.
+- A call that did not run because the classifier gave no usable answer
+  has no notice in the session itself (its row says so, §2.3). For a
+  subagent's call the parent's screen shows, in the warning colour,
+  `Agent's bash not run` (or `2 agent actions not run`) and the dim
+  ` · auto mode's check had no usable answer`.
+- A subagent's blocked call raises the same notice on the parent's
+  screen.
 
 ### 3.3 `/permissions` (L: `permissions-auto-1..6`)
 
@@ -270,27 +379,40 @@ Tabs: `Recently blocked   Allow   Ask   Deny   Auto mode   Workspace`.
 - **Auto mode**: "Extra rules for auto mode. Rules are plain sentences;
   new rules are saved to your user settings." Rows `Soft allow`,
   `Soft deny`, `Hard deny` (`✔ Built-in rules · 72 · on`) and
-  `Environment` (the document's first lines, `… +16 lines`).
+  `Environment` (the document's first lines, `… +16 lines`). It is an
+  editor (`permissions-auto-add-1`, `-add-3`, `-rule-1`, `-edit`,
+  `-delete-confirm`, `-disable-confirm`, `-disabled`, `-env-replace`,
+  `-builtins-frame`, `-search`): `Add a new rule…` asks for the kind
+  (Soft allow, Soft deny, Hard deny, Environment) and a sentence, saved
+  to the user settings; a rule of the user settings can be edited or
+  deleted; the built-in rules of a section can be turned off and on
+  (`"$defaults"` in the list) and viewed; writing an environment replaces
+  the built-in document after a confirmation; `/` searches.
+- **Approving a blocked call** (Enter, or `r` to retry now) adds no rule:
+  the model is told it may retry the exact call, and the classifier,
+  which reviews the retry like any call, reads that grant as the user's
+  word.
 
 ## 4. sxh now
 
-### 4.1 Modes, start mode, cycle
+sxh follows every point of §1 to §3. Where Claude Code names itself or
+"Claude" in a text, sxh says "sxh". The headings below name the code and
+the tests.
+
+### 4.1 Modes, start mode, cycle (PERM-23, PERM-27)
 
 - **`auto` is a permission mode** of sxh-daemon (`internal/permissions`,
-  `ModeAuto`), advertised by the feature `auto_mode`.
+  `ModeAuto`), advertised by the feature `auto_mode`. `manual` is accepted
+  as a name of `default` wherever a mode is given.
 - **Start mode**: a session created by an interactive client
   (`session.create {interactive: true}`, which the TUI sends when it has a
   terminal) starts in `auto`, unless `permissions.default_mode` is set in
   the daemon configuration, `permissions.defaultMode` in a settings file,
   auto mode is disabled, or the session is a subagent's. API and headless
   (`-p`) sessions keep `default`, as Claude Code's `-p`.
-- **Cycle** (`internal/tui/app/modes.go`, `nextMode`): Claude Code's
-  (§1.3). Bypass is in the cycle after `--dangerously-skip-permissions`,
-  `--allow-dangerously-skip-permissions` or
-  `--permission-mode bypassPermissions`; the daemon still refuses it
-  without `permissions.allow_bypass`. Auto is in the cycle when the daemon
-  has the feature; a daemon that refuses it (disabled) is skipped without
-  a message and left out of the next rounds.
+  `--permission-mode auto` where auto mode is off starts in `default`
+  without a message.
+- **Cycle** (`internal/tui/app/modes.go`, `nextMode`): §1.3.
 - **Labels** (`internal/tui/statusline/segments.go`): §1.1, word for word,
   with the cycle-hint rules of `footer-parity.md`. Linear mode announces
   `[auto mode on]`, `[bypass permissions on]`, `[don't ask on]`.
@@ -299,143 +421,212 @@ Tabs: `Recently blocked   Allow   Ask   Deny   Auto mode   Workspace`.
   file. A session left in `auto` then behaves as `default`, and
   `session.configure {permission_mode: "auto"}` is refused (-32004).
 
-### 4.2 What decides a call
+### 4.2 What decides a call (PERM-23, PERM-33, PERM-36)
 
 `permissions.Evaluate` follows §2.1:
 
 | Call | Verdict in auto mode |
 |---|---|
-| matches a deny rule, a protected path or a managed floor | as in every mode |
-| matches an ask rule | prompt; the reason reads "Rule `<rule>` from `<scope>` settings overrides auto mode." / "/permissions to let auto mode decide" |
+| matches a deny rule or a managed floor | as in every mode |
+| matches an ask rule | prompt; the reason reads `Rule <rule> from <source> overrides auto mode.` / `/permissions to let auto mode decide` (a managed rule: `… says to ask.`) |
 | read-only tool, read-only shell command inside the working directories | allow, no classifier |
-| file edit inside the working directories | allow, no classifier |
-| matches an allow rule | allow, no classifier; except, for a shell call, a tool-wide rule and a wildcard rule on an interpreter or runner prefix (`BypassesClassifier`), which are ignored in auto mode |
-| read outside the working directories | prompt |
+| file edit inside the working directories, the file commands accept-edits allows | allow, no classifier |
+| matches an allow rule | allow, no classifier; except, for a shell call, a tool-wide rule and a wildcard rule on an interpreter or runner prefix (`BypassesClassifier`), which are ignored in auto mode and not listed on the Allow tab |
+| read outside the working directories by a file tool | the one-time choice of §2.7 (`internal/permissions/outside_reads.go`), then allow |
+| start of a subagent | the classifier |
 | anything else that would prompt in the default mode | the classifier |
+
+In the other modes an ask rule's prompt reads `Rule <rule> from <source>
+says to ask.` / `/permissions to update rules`, with Claude Code's source
+names; the dialog draws the rule bold and the hint dim.
 
 `auto_mode.classify_all_shell` (or `autoMode.classifyAllShell` in any
 settings scope) removes the allow-rule fast path for shell commands. The
-sandbox's own allowances (a sandboxed command that needs no approval)
-stand as in the other modes.
+sandbox's own allowances stand as in the other modes.
 
-### 4.3 The classifier (`internal/permissions/automode`)
+The read block (`permissions.blockReadsOutsideWorkingDirectories`) makes
+the file tools refuse reads outside the working directories in every
+mode, with Claude Code's message; a shell command that names such a path
+then asks the user in auto mode, since the classifier cannot check what
+it reads.
 
-- **Model**: the session's provider and model; `auto_mode.provider` and
-  `auto_mode.model` name another one. `auto_mode.timeout` bounds one
-  decision (default 60 s).
-- **Prompt**: Claude Code's structure with sxh's own text: the security
-  monitor's instructions (context, threat model, default rule, scope, user
-  intent, evaluation rules), `<permissions>` with Environment, HARD BLOCK,
-  SOFT BLOCK, ALLOW and the user's deny rules, the classification process,
-  the output format, the session context. sxh's default rules are a
-  condensed set written for it (1 hard deny, 21 soft deny, 9 allow, 7
-  environment lines; the rule names are Claude Code's where the rule is
-  the same, so a reason reads `[Git Destructive] …`).
+### 4.3 The classifier (`internal/permissions/automode`; PERM-24, PERM-25, PERM-34)
+
+- **Model**: `auto_mode.provider` and `auto_mode.model` name a dedicated
+  one; when it fails, or none is set, the session's provider and model
+  answer. `auto_mode.timeout` bounds one decision (default 60 s).
+- **Prompt**: Claude Code's structure with sxh's own text: the monitor's
+  instructions, `<permissions>` with Environment, HARD BLOCK, SOFT BLOCK,
+  ALLOW and the user's deny rules, the classification process, the output
+  format, the session context. The built-in rules cover every default
+  rule of Claude Code 2.1.337 under the same names (16 allow, 72 soft
+  deny, 1 hard deny, 21 environment entries), written in sxh's own
+  words, so a reason reads `[Git Destructive] …` in both.
 - **Transcript**: `<transcript>` JSON lines `</transcript>`: the user's
   messages, messages from a delegating agent (marked as such), the tool
   calls so far, and the call under review. No assistant text, no tool
   results. At most 200 entries of 8 KB.
 - **Two stages**, with Claude Code's limits (2112 and 10240 tokens) and
   closing instructions; a stage-1 `no` allows, anything else goes to stage
-  2. Answer format `<block>yes|no</block><category>…</category><reason>…</reason>`.
-  One retry per stage.
+  2. Answers: `<block>yes|no</block><category>…</category><reason>…</reason>`
+  and the `<severity>N</severity>` form (50 and above blocks). One retry
+  per stage.
 - **Rules**: `auto_mode.allow`, `.soft_deny`, `.hard_deny`, `.environment`
-  in the daemon configuration; `autoMode.*` in user and managed settings
-  replace a list (project and local settings are ignored for these keys,
-  as in Claude Code). `"$defaults"` keeps the built-in list.
-- **Denial**: the model gets "Permission for this action was denied by the
-  auto mode classifier. Reason: …" with the same guidance as Claude
-  Code's, the call is recorded (`permission.blocked`, source
-  `classifier`), and the tool result carries
-  `auto_mode: {decision: "blocked", reason}`.
+  in the daemon configuration and `autoMode.*` in the user, flag and
+  managed settings are joined, source after source (project and local
+  settings are ignored for these keys, as in Claude Code). The built-in
+  rules of a list apply when no source sets it or one names
+  `"$defaults"`.
+- **Usage**: each classifier request is recorded as `usage.recorded` with
+  `purpose: "auto_mode"`: it adds to the session's tokens and cost, and
+  is left out of the context-window figure.
+- **Block**: the model gets "Permission for this action was denied by the
+  sxh auto mode classifier. Reason: …" with Claude Code's guidance, the
+  call is recorded (`permission.blocked`, source `classifier`), and the
+  tool result carries `auto_mode: {decision: "blocked", reason}`.
+- **No usable answer** (no provider, error, timeout, unreadable): the
+  call is blocked, as in Claude Code. The model gets Claude Code's text
+  ("Auto mode could not evaluate this action and is blocking it for
+  safety … This is not a judgment that the action is unsafe.", or the
+  "temporarily unavailable" text for a provider error), the result
+  carries `auto_mode: {decision: "unavailable"}`, the row reads
+  `Not run · auto mode's check had no usable answer`, and the block
+  counts towards the limits.
 - **Denial limits**: 3 consecutive, 20 in the session; the next blocked
-  call becomes a prompt with Claude Code's text (§2.3). An allowed call,
-  or the user's approval of that prompt, resets the consecutive count.
+  call becomes a prompt with Claude Code's text (§2.3). The first prompt
+  of a run of blocks answers itself after 120 s (`auto_block: true` on
+  the approval, the countdown line in the dialog); the total-limit prompt
+  is not timed and resets the counts.
+- **Critical removals** in auto and bypass mode: the same 120 s window;
+  after 3 unanswered prompts the next is refused without asking;
+  `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` turns the window off.
 - **Plan mode**: §2.4, for interactive sessions whose default mode is
   auto or plan (`auto_mode.use_during_plan`, `useAutoModeDuringPlan`). A
-  plan may be approved into auto mode: the plan interaction's payload
-  says `auto_mode: true`, the pane offers `Yes, and use auto mode`, the
-  answer is `next_mode: "auto"`.
-- **Subagents** inherit the mode; the classifier sees the delegating
-  agent's instructions as such, not as the user's.
+  plan may be approved into auto mode: the pane offers `Yes, and use auto
+  mode` first, then `Yes, auto-accept edits`; the answer is
+  `next_mode: "auto"`. The linear interface offers the same options.
+- **Subagents** inherit the mode; their start is reviewed; the classifier
+  sees the delegating agent's instructions as such, not as the user's.
 
-### 4.4 Transcript, dialogs
+### 4.4 Bypass permissions (PERM-30)
+
+- **Enabled at launch** by the three flags of §2.5; the daemon still
+  refuses the mode without `permissions.allow_bypass` or an admin
+  attachment (earlier owner decision, kept: "bypass still requires the
+  existing allow-bypass gate"), and
+  `permissions.disableBypassPermissionsMode` removes it.
+- **Root** outside a sandbox is refused with Claude Code's message
+  (`IS_SANDBOX=1` lifts it).
+- **Warning dialog** on first use, `WARNING: sxh running in Bypass
+  Permissions mode`, `No, exit` / `Yes, I accept`; accepting stores
+  `skipDangerousModePermissionPrompt` in `tui.json`.
+- **Policy**: deny rules deny, ask rules prompt, a critical removal is
+  confirmed (with the window of §2.3); everything else runs, protected
+  paths and paths outside the working directories included.
+- **Footer**: `⏵⏵ bypass permissions on (shift+tab to cycle)`.
+
+### 4.5 Transcript, notifications, dialogs (PERM-28, PERM-29, PERM-32, PERM-35)
 
 - `  ⎿  Allowed by auto mode` after the result of a call the classifier
-  allowed, in the dim colour; not on a fast path, not for a rule's allow,
-  not under the subagent tool (`internal/tui/transcript/tool.go`).
-- A blocked call renders as §3.2, with the reason cut to 200 characters,
-  and raises the notification `bash blocked by auto mode · /permissions ·
-  Auto mode: …`.
-- The approval dialog keeps the lines of an auto-mode reason; the
-  denial-limit notice stands behind the dim bar in the error colour.
-- `/permissions` has the tab `Auto mode` (before `Workspace`) when the
-  daemon has the feature: the counts of the rule lists and the first
-  environment lines. `Recently blocked` lists classifier blocks as
-  `<call> · Auto mode: <reason>`.
+  allowed, dim; not on a fast path, not for a rule's allow, not under the
+  subagent tool. Like Claude Code's it belongs to the live view: it shows
+  for calls that ran while this client watched and is gone after the
+  transcript is rebuilt (`internal/tui/transcript/autorows.go`).
+- A blocked call renders as §3.2, the reason cut to 200 characters.
+- **Notifications** (`internal/tui/app/cmd_automode.go`): §3.2, with the
+  lead in the error or warning colour, the 40-cell cuts and the fold
+  counts. The daemon tells a session's ancestors about a child's
+  classifier block with the ephemeral event `subagent.blocked`.
+- **Approval dialog**: an ask rule's reason on two lines (rule bold, hint
+  dim); the denial-limit notice behind the dim bar in the error colour;
+  the countdown `⚠ sxh will automatically block this request in M:SS, to
+  avoid holding up an unattended session`; the choice of §2.7 with its
+  four answers.
+- **`/permissions`**: `Recently blocked` (first tab when auto mode
+  blocked something) reads as §3.3, with Enter to approve and `r` to
+  retry (`permission.blocked.retry`); the transcript then shows `Told sxh
+  it may retry <calls>. Auto mode checks it again; this adds no rule.`
+  The `Allow` tab leaves out the rules that are off in auto mode. The
+  `Auto mode` tab is the editor of §3.3
+  (`internal/tui/dialogs/permissions_automode.go`), writing the user
+  settings through `settings.update`.
 
-## 5. Differences left
+### 4.6 `sxh auto-mode` (PERM-31)
 
-Deliberate:
+`sxh auto-mode defaults [--label PREFIX] | config | critique [--model M] |
+reset [-y]`, with Claude Code's help text and JSON shapes
+(`internal/cli/automode.go`); `critique` asks the daemon
+(`permission.auto_mode.critique`).
 
-- **Classifier unavailable**: sxh asks the user ("Auto mode could not
-  check this action (…), so it asks you instead."); Claude Code denies and
-  shows `Not run · auto mode's check had no usable answer`. Asking is the
-  safe fallback chosen for sxh: nothing runs without a decision.
-- **Rules and prompt text**: sxh's own, far shorter than Claude Code's.
-  Claude Code's texts are not redistributed.
-- **No dedicated classifier model and no provider-side safeguard**: sxh
-  asks the session's model (or the configured one). Claude Code tries a
-  dedicated model first and tells its API it runs in auto mode.
-- **"Allowed by auto mode" is durable** in sxh: the decision is part of
-  the tool result, so the row is still there after a redraw, a resume or
-  on another client. Claude Code's row is gone once the transcript is
-  redrawn (§3.1).
-- **Bypass confirmation**: Claude Code shows a dialog the first time
-  bypass is used; sxh relies on `permissions.allow_bypass` in the daemon
-  configuration, as before.
-- **`/permissions`**: the Auto mode tab is read-only in sxh (rules are
-  edited in the settings file or the daemon configuration); Claude Code's
-  has an editor. Recently blocked keeps sxh's intro line because it also
-  lists what deny rules, plan mode and dontAsk blocked; `r` to retry is
-  not there.
-- **Severity format**: the `<severity>N</severity>` variant of the
-  classifier's answer is not used.
-- **Plan pane labels**: sxh's other labels (`Yes, and auto-accept edits`,
-  `Tell sxh what to change`) are older than this study and not changed
-  here.
-- **Classifier usage** is not added to the session's token counts.
-- **Linear mode** prints no "Allowed by auto mode" line and offers the
-  plan options without auto mode.
+## 5. Earlier owner decisions kept, and what has no counterpart
+
+Nothing in §1 to §3 is left different by choice of this work. These
+points remain, each for the reason given:
+
+- **`permissions.allow_bypass`** (owner, this task: "bypass still requires
+  the existing allow-bypass gate"): the daemon serves several clients, so
+  a launch flag of one of them does not unlock bypass by itself.
+- **Plan mode is enforced by the daemon in every session** (plan decision
+  D6, STANCE-11), also in one started with bypass; so Claude Code's
+  notice "plan mode won't ask before most edits or commands" has nothing
+  to announce in sxh.
+- **`/auto-mode-setup`** is recorded as not applicable under CMD-45: it
+  is gated by a server flag in Claude Code and was not offered by the
+  build studied.
+- **Rule and prompt text**: the structure, the rule names and the UI
+  strings are Claude Code's; the sentences of the built-in rules and of
+  the classifier's instructions are sxh's own, because Claude Code's
+  texts are not redistributable.
+- **Provider-side parts**: the notice for a gateway that lacks the
+  provider's auto mode support (`dialog-gateway-classifier`) and the
+  provider-specific dedicated classifier model belong to Claude Code's
+  own API; sxh's classifier works with any configured provider and takes
+  a dedicated model from `auto_mode.model`.
+- **Sandbox wording of the outside-read explainer**: Claude Code has
+  variants for a sandbox that enforces the read block; sxh uses the text
+  of the capture (the sandbox does not enforce it).
 
 ## 6. Protocol and configuration
 
-`docs/protocol/permissions.md` (Auto mode), `docs/config.md`
-(`auto_mode`, `permissions.disable_auto_mode`),
-`docs/protocol/settings.md` (the `autoMode` keys).
+`docs/protocol/permissions.md` (Auto mode, approvals, blocked calls),
+`docs/protocol/agents.md` (`subagent.blocked`), `docs/config.md`
+(`auto_mode`, `permissions.disable_auto_mode`, `tui.json`),
+`docs/protocol/settings.md` (the `autoMode` keys,
+`permissions.blockReadsOutsideWorkingDirectories`).
 
 ## 7. Tests
 
 - Classifier (`internal/permissions/automode`): prompt structure, rule
-  resolution with `$defaults`, the transcript, the two stages, parsing,
-  retries, `ErrUnavailable`.
+  resolution with `$defaults`, the transcript, the two stages, parsing
+  (severity included), retries, `ErrUnavailable`.
 - Policy (`internal/permissions`): `TestEvaluateAutoMode`,
-  `TestBypassesClassifier`, `TestCheckAutoModeClassifier`,
-  `TestCheckAutoModeFallsBackToAsking`, `TestCheckAutoModeDenialLimit`,
+  `TestAskRuleReason`, `TestBypassesClassifier`,
+  `TestCheckAutoModeClassifier`, `TestCheckAutoModeNoAnswerBlocks`,
+  `TestCheckAutoModeDenialLimit`, `TestCheckAutoModeLimitPromptAutoBlocks`,
+  `TestCriticalRemovalPromptAutoBlocks`, `TestDenialLimitPromptRules`,
+  `TestEvaluateOutsideReads`, `TestCheckOutsideReadsChoice`,
   `TestAutoModeDisabled`; against a daemon with the fake provider:
-  `TestL3AutoModeClassifierDecides`, `TestL3AutoModeAsksWhenClassifierFails`,
-  `TestL3AutoModeStartMode`; `TestL3PlanApprovalIntoAutoMode`
-  (`internal/interactions`).
+  `TestL3AutoModeClassifierDecides`, `TestL3AutoModeBlockedRetry`,
+  `TestL3AutoModeBlocksWhenClassifierFails`, `TestL3AutoModeStartMode`,
+  `TestL3ManualIsTheDefaultMode`, `TestL3AutoModeSections`,
+  `TestL3AutoModeCritique`, `TestL3AutoModeOutsideReadsChoice`,
+  `TestL3AutoModeClassifierUsageAndFallback`,
+  `TestL3AutoModeSubagentBlockReachesParent`;
+  `TestL3PlanApprovalIntoAutoMode` (`internal/interactions`).
 - TUI: `TestNextModeAsClaudeCode`, `TestModeCycleAuto`,
   `TestModeCycleWaitsForDaemon`, `TestModeCycleBypassAndRefusal`,
   `TestLiveModesTodosQuestion`, the footer tests and goldens of
   `footer-parity.md` (`footer-auto-turn*`, `footer-bypass-turn`),
   `TestAutoModeAllowedRow`, `TestAutoModeBlockedRows`,
   `TestAutoModeBlockedToast`, `TestPermissionAutoModeReasonLines`,
+  `TestPermissionAutoBlockCountdown`, `TestPermissionOutsideReadsChoice`,
+  `TestLinearOutsideReadsChoice`, `TestUsageOfAutoModeClassifier`,
   `TestPermissionsDialogAutoMode`, `TestPlanPaneOffersAutoMode`,
   `TestModeAnnouncementAsFooter`.
 - Live: `scripts/e2e-permission-modes.sh` (tmux, the gateway,
   `gpt-6-luna`): start mode, cycle, a read-only command, a classifier
-  allow with its row, a classifier block with its rows, `/permissions`,
-  the stored events, `--permission-mode`, auto mode disabled, bypass, an
-  unreachable classifier. Screens in `captures/permission-modes/sxh/`.
+  allow with its row, a classifier block with its rows, `/permissions`
+  (approve a blocked call, the Auto mode tab), the stored events,
+  `--permission-mode`, auto mode disabled, bypass (warning, launch
+  rules), a classifier without an answer. Screens in
+  `captures/permission-modes/sxh/`.

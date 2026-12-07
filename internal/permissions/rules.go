@@ -600,10 +600,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 
 	// 3. settings ask rules.
 	if r := firstMatch(rs.Settings, q, Ask); r != nil {
-		if q.Mode == ModeAuto {
-			return finish(Ask, r.Source, r.ID, autoOverrideReason(r))
-		}
-		return finish(Ask, r.Source, r.ID, "matched "+ruleLabel(r))
+		return finish(Ask, r.Source, r.ID, askRuleReason(r, q.Mode))
 	}
 
 	// The read block: the file tools refuse a read outside the working
