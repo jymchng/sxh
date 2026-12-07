@@ -181,7 +181,7 @@ func init() {
 		}
 		// A child view keeps the panel of its root (AGENT-08). A blank
 		// row separates the panel from the footer (Claude Code).
-		rows := hub.PanelViewRows(m.env(), m.panelRows(), w, m.panelMaxRows(), m.viewing(), "main", sel)
+		rows := hub.PanelViewRowsDecorated(m.env(), m.panelRows(), w, m.panelMaxRows(), m.viewing(), "main", sel, subStatus(m).deco)
 		if len(rows) == 0 {
 			return nil
 		}
