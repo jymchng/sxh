@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -256,8 +257,7 @@ func TestTUI5GoldenHubPeek(t *testing.T) {
 		}
 		f.m.openHub(false)
 		f.advance(0)
-		f.key("home")
-		f.key("down") // refactor parser, waiting for an approval
+		f.key("home") // refactor parser, waiting for an approval
 		f.key("space")
 	})
 }
@@ -291,6 +291,106 @@ func TestTUI5GoldenHubPeekReply(t *testing.T) {
 		f.typeText("Now add a test for division by zero")
 		f.key("ctrl+j")
 		f.typeText("and run the suite.")
+	})
+}
+
+// hubRemoval is the hub with two working rows and the routes Ctrl+X
+// needs; gone drops sessions from the next overviews.
+func hubRemoval(f *fixture) (gone func(ids ...string)) {
+	all := append(hubEntries(), map[string]any{"session_id": "ses-6", "name": "lint pass", "status": "running", "turn_id": "t-6",
+		"activity": "Running golangci-lint", "last_activity_at": fixedNow.Add(-time.Second).Format(time.RFC3339),
+		"created_at": fixedNow.Add(-9 * time.Minute).Format(time.RFC3339)})
+	serve := func(skip ...string) {
+		var rows []map[string]any
+		for _, e := range all {
+			if !slices.Contains(skip, e["session_id"].(string)) {
+				rows = append(rows, e)
+			}
+		}
+		f.route(router{"session.overview": okv(map[string]any{"sessions": rows}),
+			"session.archive": okv(map[string]any{"status": "ARCHIVED"}),
+			"session.delete":  okv(map[string]any{"deleted": true})})
+	}
+	serve()
+	f.m.openHub(false)
+	f.advance(0)
+	return serve
+}
+
+// HUB-23: Ctrl+X once stops the row and arms it where it is (Claude
+// Code: `stopped · ctrl+x again to remove`, footer `ctrl+x to confirm`).
+func TestTUI5GoldenHubArmed(t *testing.T) {
+	tui5Golden(t, "hub-armed", func(f *fixture) {
+		hubRemoval(f)
+		f.selectRow("ses-6")
+		f.key("ctrl+x")
+	})
+}
+
+// HUB-23: the last row of a group is removed (Ctrl+X twice): the row
+// now at its place is selected, here the next group's header, which then
+// offers no `ctrl+x to remove all` (Claude Code 2.1.337).
+func TestTUI5GoldenHubRemovedLastOfGroup(t *testing.T) {
+	tui5Golden(t, "hub-removed-group-end", func(f *fixture) {
+		gone := hubRemoval(f)
+		f.key("home")
+		f.key("ctrl+down")
+		f.key("ctrl+down") // Completed
+		f.key("up")        // the last working row
+		id := f.hub().Selected()
+		f.key("ctrl+x")
+		f.key("ctrl+x")
+		gone(id)
+		f.advance(0)
+	})
+}
+
+// HUB-23: the only row of a group is removed: its header leaves too and
+// the first row of the next group is selected.
+func TestTUI5GoldenHubRemovedOnlyRow(t *testing.T) {
+	tui5Golden(t, "hub-removed-only-row", func(f *fixture) {
+		gone := hubRemoval(f)
+		f.selectRow("ses-2")
+		f.key("ctrl+x")
+		f.key("ctrl+x")
+		gone("ses-2")
+		f.advance(0)
+	})
+}
+
+// HUB-23: the last row of the list is removed: the row above is selected.
+func TestTUI5GoldenHubRemovedLastRow(t *testing.T) {
+	tui5Golden(t, "hub-removed-last-row", func(f *fixture) {
+		gone := hubRemoval(f)
+		f.key("end")
+		f.key("ctrl+x")
+		f.key("ctrl+x")
+		gone("ses-4")
+		f.advance(0)
+	})
+}
+
+// HUB-24: Ctrl+F turns the input into the name filter.
+func TestTUI5GoldenHubFind(t *testing.T) {
+	tui5Golden(t, "hub-find", func(f *fixture) {
+		hubRemoval(f)
+		f.key("ctrl+f")
+		f.typeText("pa")
+	})
+}
+
+// HUB-24: the `?` grid on a working row and on a group header.
+func TestTUI5GoldenHubShortcuts(t *testing.T) {
+	tui5Golden(t, "hub-shortcuts", func(f *fixture) {
+		hubRemoval(f)
+		f.selectRow("ses-6")
+		f.key("?")
+	})
+	tui5Golden(t, "hub-shortcuts-header", func(f *fixture) {
+		hubRemoval(f)
+		f.key("home")
+		f.key("ctrl+down")
+		f.key("?")
 	})
 }
 

@@ -259,9 +259,24 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if h.Input() != "" { // sent: the input is free for the next task
 		t.Fatalf("input kept after dispatch: %q", h.Input())
 	}
+	// Claude Code: the first Esc on a typed task says `esc again to
+	// clear`, the second clears it, any other key forgets the first.
 	key(h, e, "z")
-	if m := key(h, e, "esc"); m != nil { // the first esc clears the input
-		t.Fatalf("esc with input: %#v", m)
+	if m := key(h, e, "esc"); m != nil || h.Input() != "z" {
+		t.Fatalf("first esc with input: %#v, input %q", m, h.Input())
+	}
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "\n  esc again to clear") {
+		t.Fatalf("no `esc again to clear` footer:\n%s", out)
+	}
+	key(h, e, "y")
+	if m := key(h, e, "esc"); m != nil || h.Input() != "zy" {
+		t.Fatalf("esc after another key cleared at once: %#v, input %q", m, h.Input())
+	}
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "enter to create · esc×2 to clear · ctrl+f to find") && !strings.Contains(out, "esc again to clear") {
+		t.Fatalf("footer while typing:\n%s", out)
+	}
+	if m := key(h, e, "esc"); m != nil || h.Input() != "" {
+		t.Fatalf("second esc: %#v, input %q", m, h.Input())
 	}
 	if m, ok := key(h, e, "esc").(LeaveIntent); !ok || m.Quit {
 		t.Fatalf("esc: %#v", m)

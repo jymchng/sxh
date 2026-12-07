@@ -1,0 +1,20 @@
+1 awaiting input · 2 working · 2 completed · refreshing eve…
+left calc-mod · enter returns · esc returns
+
+  Needs input
+  ✻ refactor parser  approve execute_she…  approval ×1   20m
+
+  Working
+❯ · lint pass        Running golangci-lint                9m
+  · docs sweep       Editing docs/pro…  ↳2 (1 running)    5m
+
+────────────────────────────────────────────────────────────
+❯ start a task · @ for agent or workspace
+────────────────────────────────────────────────────────────
+  shift+↑/↓ to reorder      ctrl+t to pin to top
+  ctrl+r to rename          alt+1-5 to open
+  ctrl+f to find            ctrl+x to stop
+  alt+↑/↓ to jump groups    esc to return
+  ctrl+s to switch views    ? to close
+  ctrl+j for newline        f1 for all keys
+  @ to mention

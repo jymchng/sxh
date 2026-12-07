@@ -104,9 +104,16 @@ func init() {
 		if st.inflight {
 			return nil
 		}
-		if m.hub() != nil {
+		if h := m.hub(); h != nil {
 			if st.pollAt.IsZero() || !m.now.Before(st.pollAt) {
 				return m.pollHub()
+			}
+			// The peeked row left the list and the selection, with the
+			// peek, moved to the row that took its place: load that peek.
+			// Never beside an overview: it would count the peek's own
+			// short attachment as another client (HUB-05 ` ● n`).
+			if id := h.TakePeekWanted(); id != "" {
+				return m.peek(id)
 			}
 			return nil
 		}
@@ -267,6 +274,12 @@ func (m *Model) pollHub() tea.Cmd {
 				}
 				if h.TakePrefsDirty() {
 					m.saveHubPrefs(h.Prefs())
+				}
+				// The peek moved to another row while this overview was
+				// on its way (HUB-23): load it now, the frame hook may
+				// not run again on a quiet screen.
+				if id := h.TakePeekWanted(); id != "" {
+					return m.peek(id)
 				}
 			}
 			return nil

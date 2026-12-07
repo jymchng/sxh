@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/composer"
@@ -276,7 +277,25 @@ type Hub struct {
 	o       Options
 	entries map[string]*Entry
 	sel     string // selection key (a session id, a header or a child row)
-	prefs   Prefs
+	// The selection is Claude Code's (agents view 2.1.337, `kp.syncRows`
+	// and `clampFocus`): it follows its row by key while the row is
+	// listed, wherever the row moves; selIdx is the row's index in the
+	// listed rows (headers count) when it was last there. When the row
+	// leaves the list (removed, archived, deleted elsewhere) the row now
+	// at that index is selected, or the last row when the list got
+	// shorter. selSeen is false until the selection was listed once (the
+	// first session is selected then). selLoose is true from such a move
+	// until the user selects or acts on a row: the selection then stays
+	// at its index and follows no row, and a group header selected that
+	// way offers no group action (Ctrl+X does nothing on it), so a
+	// repeated Ctrl+X never reaches the next group.
+	selIdx   int
+	selSeen  bool
+	selLoose bool
+	// peekWant is the session whose peek data the app must load because
+	// the selection moved by itself (TakePeekWanted).
+	peekWant string
+	prefs    Prefs
 	// def are the hub-only defaults of new sessions; agents are the "@"
 	// agent completions (agent.definitions.list).
 	def       Defaults
@@ -354,11 +373,22 @@ type Hub struct {
 	// row, or stopSec the armed group header (every row in it); stopRan
 	// is true when the first press stopped a running turn. The armed
 	// rows say `ctrl+x again to remove` until stopAt+stopArm.
+	// stopGrp is the group the armed row was listed under when armed:
+	// it stays there while armed, even when the first press stopped its
+	// turn (Claude Code keeps the armed row's group and sort key), and
+	// moves to Completed, the selection with it, when the arm ends.
 	stopID  string
 	stopSec string
 	stopAt  time.Time
 	stopRan bool
-	ctrlC   time.Time
+	stopGrp Group
+	// escClear is true after a first Esc on a typed task (Claude Code:
+	// the footer reads `esc again to clear`, a second Esc clears it, any
+	// other key forgets the first).
+	escClear bool
+	// findPrev is the selection before Ctrl+F: Esc brings it back.
+	findPrev string
+	ctrlC    time.Time
 
 	// Peek decisions (HUB-09): comment is true while the reply is a
 	// comment for the first approval (c); armed is the option a first
@@ -530,7 +560,7 @@ func (h *Hub) typing() bool {
 func (h *Hub) SetCameFrom(id, title string) {
 	h.o.CameFrom, h.o.CameFromTitle = id, title
 	if id != "" {
-		h.sel = id
+		h.selectKey(id)
 	}
 }
 
@@ -570,7 +600,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		if old := h.entries[id]; old != nil {
 			next[id] = old
 		} else {
-			next[id] = &Entry{SessionID: id, Status: StatusStarting, Activity: "starting", CreatedAt: t}
+			next[id] = &Entry{SessionID: id, Status: StatusStarting, Activity: startingText, CreatedAt: t}
 		}
 	}
 	for id, p := range h.renamed {
@@ -613,6 +643,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		}
 	}
 	h.warnShared()
+	h.syncSel()
 }
 
 // warnShared shows, once per workspace, that several live sessions edit
@@ -640,8 +671,8 @@ func (h *Hub) warnShared() {
 // in Running as `starting` until the next overview has it (HUB-10).
 func (h *Hub) Dispatched(id, title string, at time.Time) {
 	h.starting[id] = at
-	h.entries[id] = &Entry{SessionID: id, Name: title, Status: StatusStarting, Activity: "starting", CreatedAt: at, LastActivityAt: at}
-	h.sel = id
+	h.entries[id] = &Entry{SessionID: id, Name: title, Status: StatusStarting, Activity: startingText, CreatedAt: at, LastActivityAt: at}
+	h.selectKey(id)
 	if !at.IsZero() {
 		h.now = at
 	}
@@ -752,6 +783,7 @@ func (h *Hub) Removed(ids ...string) {
 		}
 		h.trees[root] = kept
 	}
+	h.syncSel()
 }
 
 // armed_ reports a live Ctrl+X arm at now.
@@ -796,6 +828,10 @@ func (h *Hub) armText(env dialogs.Env, r listRow, now time.Time) string {
 	}
 	return t
 }
+
+// startingText is the activity of a dispatched row until the first
+// overview has it (Claude Code: `starting…`).
+const startingText = "starting…"
 
 // Hub notice keys and lifetimes.
 const (
@@ -851,7 +887,107 @@ func (h *Hub) Notice(now time.Time) string {
 }
 
 // Selected returns the selected session id.
-func (h *Hub) Selected() string { return h.sel }
+func (h *Hub) Selected() string {
+	h.syncSel()
+	return h.sel
+}
+
+// composing reports a task being typed in the dispatch input, shell mode
+// (`!`) included. Claude Code then marks no row (Enter creates a session,
+// it opens none): the selected row only keeps its name undimmed, and the
+// arrow keys stay with the text (capture 337-cc-typing-rows).
+func (h *Hub) composing() bool {
+	return !h.peekOpen && h.mode == "" && !h.in.Empty()
+}
+
+// marked reports whether the row key shows the selection marker.
+func (h *Hub) marked(key string) bool { return key == h.sel && !h.composing() }
+
+// selectKey selects a row because the user chose it (a key, a dispatch,
+// the session they came from): the selection follows that row again, and
+// a Ctrl+X arm on another row ends (Claude Code disarms when the focus
+// leaves the armed row).
+func (h *Hub) selectKey(key string) {
+	if key != h.sel {
+		h.disarm()
+	}
+	h.sel, h.selLoose = key, false
+	if key == "" {
+		h.selSeen = false
+	}
+}
+
+// follow makes the selection follow its row again after it was placed by
+// index (selLoose): the user acted on the row.
+func (h *Hub) follow() { h.selLoose = false }
+
+// syncSel keeps the selection on a listed row after the list changed
+// (Claude Code's syncRows, then clampFocus). A selection that is listed
+// follows its row; one that never was listed goes to the first session;
+// one whose row left takes the row at the same index, the last row when
+// there is none. With the peek open the peek follows a session row and
+// closes on a group header (Claude Code closes the preview there).
+func (h *Hub) syncSel() []listRow {
+	rows := h.listRows()
+	if len(rows) == 0 {
+		return rows // nothing listed (loading, or no match): keep the key
+	}
+	i := indexKey(rows, h.sel)
+	switch {
+	case i >= 0 && !h.selLoose:
+		h.selIdx, h.selSeen = i, true
+		return rows
+	case i < 0 && !h.selSeen:
+		h.sel, h.selLoose = firstSession(rows), false
+		h.selIdx, h.selSeen = indexKey(rows, h.sel), true
+		return rows
+	}
+	// The row left the list, or the selection is at its index since an
+	// earlier one did.
+	n := min(max(h.selIdx, 0), len(rows)-1)
+	h.selIdx = n
+	if rows[n].key == h.sel {
+		return rows
+	}
+	h.disarmOther(rows[n].key)
+	h.sel, h.selLoose = rows[n].key, true
+	if !h.peekOpen {
+		return rows
+	}
+	if rows[n].kind == rowHeader {
+		h.peekOpen, h.peek, h.result = false, nil, ""
+		h.comment, h.qPick, h.armed = false, 0, -1
+		h.rep.Clear()
+		return rows
+	}
+	if id := rows[n].e.SessionID; id != h.peekID {
+		h.peekID, h.peek, h.result = id, nil, ""
+		h.comment, h.qPick, h.armed = false, 0, -1
+		h.rep.Clear()
+		h.peekWant = id
+		h.markSeen(id)
+	}
+	return rows
+}
+
+// disarmOther ends a Ctrl+X arm that is not on the row key.
+func (h *Hub) disarmOther(key string) {
+	if h.stopSec != "" && headerKey+h.stopSec != key || h.stopSec == "" && h.stopID != "" && h.stopID != key {
+		h.disarm()
+	}
+}
+
+// TakePeekWanted returns, once, the session whose peek the app must load
+// because the selection moved to it by itself (the peeked row left the
+// list); "" when there is none.
+func (h *Hub) TakePeekWanted() string {
+	id := h.peekWant
+	h.peekWant = ""
+	if !h.peekOpen || id != h.peekID {
+		return ""
+	}
+	return id
+}
 
 // PeekOpen reports the peeked session ("" when closed).
 func (h *Hub) PeekOpen() string {
@@ -1038,7 +1174,7 @@ func (h *Hub) vertical(dir int) bool {
 	}
 	row, rows := c.CaretRow(w)
 	if rows <= 1 && !h.peekOpen {
-		return false
+		return h.composing() // no row is marked while a task is typed
 	}
 	if (dir < 0 && row > 0) || (dir > 0 && row < rows-1) {
 		key := "down"
@@ -1053,6 +1189,8 @@ func (h *Hub) vertical(dir int) bool {
 // HandleAction implements dialogs.Dialog.
 func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	h.now = env.Now
+	escClear := h.escClear
+	h.escClear = false
 	if h.confirm != nil {
 		return true, h.answerConfirm(a == ActOpen || a == ActDispOpen)
 	}
@@ -1136,9 +1274,9 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		}
 		if len(keys) > 0 {
 			if a == ActTop {
-				h.sel = keys[0]
+				h.selectKey(keys[0])
 			} else {
-				h.sel = keys[len(keys)-1]
+				h.selectKey(keys[len(keys)-1])
 			}
 		}
 		return true, h.peekFollow()
@@ -1178,7 +1316,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			h.say("no row " + itoa(n) + " on screen")
 			return true, nil
 		}
-		h.sel = h.visible[n-1]
+		h.selectKey(h.visible[n-1])
 		return true, h.attach()
 	case ActPeek:
 		return true, h.togglePeek()
@@ -1206,18 +1344,36 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	case ActMoveUp, ActMoveDown:
 		return true, h.reorder(map[keymap.Action]int{ActMoveUp: -1, ActMoveDown: 1}[a])
 	case ActGroupBy:
+		// Claude Code: the selection follows its session into the other
+		// view and a Ctrl+X arm ends.
+		h.selRow()
+		h.follow()
+		h.disarm()
 		if h.prefs.GroupBy == GroupByWorkspace {
 			h.prefs.GroupBy = ""
-			h.say("grouped by state")
 		} else {
 			h.prefs.GroupBy = GroupByWorkspace
-			h.say("grouped by workspace")
 		}
 		h.prefsDirty = true
 		return true, h.savePrefs()
 	case ActFind:
+		// Claude Code: the input becomes the name filter (`⌕ n:`) and
+		// the first match is selected; Esc brings the selection back.
+		if h.peekOpen {
+			return true, nil
+		}
+		h.findPrev = h.Selected()
 		h.mode = "find"
-		h.find.SetValue(h.filter)
+		// A task typed so far becomes the filter, as in Claude Code
+		// (`enter to create · esc×2 to clear · ctrl+f to find`).
+		q := strings.Join(strings.Fields(h.in.Value()), " ")
+		if h.in.ShellMode() {
+			q = ""
+		}
+		h.in.Clear()
+		h.find.SetValue(q)
+		h.setFilter(q)
+		h.selectKey("")
 		return true, nil
 	case ActSessions:
 		return true, emit(SessionsIntent{})
@@ -1236,19 +1392,26 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		return true, emit(RefreshIntent{})
 	case ActBack, keymap.AppEscape:
 		switch {
-		case h.peekOpen && !h.rep.Empty():
+		case h.peekOpen && h.comment && !h.rep.Empty():
 			h.rep.Clear()
 		case h.peekOpen && (h.comment || h.qPick > 0):
 			h.comment, h.qPick, h.result = false, 0, ""
 		case h.peekOpen:
+			// Claude Code: Esc closes the peek, a typed reply or not
+			// (`enter to send · esc to close`); Ctrl+Y brings it back.
 			h.peekOpen, h.peek, h.result = false, nil, ""
 			h.comment, h.qPick, h.armed = false, 0, -1
+			h.rep.Clear()
 		case !h.in.Empty():
+			// Claude Code: the first Esc on a typed task says `esc
+			// again to clear`, the second clears it (`esc×2 to clear`).
+			// Shell mode with nothing typed leaves at once.
+			if !escClear && h.in.Value() != "" {
+				h.escClear = true
+				return true, nil
+			}
 			h.in.Clear()
 			h.unsay()
-		case h.filter != "":
-			h.filter = ""
-			h.find.Clear()
 		default:
 			return true, emit(LeaveIntent{Quit: h.o.Root})
 		}
@@ -1265,17 +1428,23 @@ func (h *Hub) modeAction(env dialogs.Env, a keymap.Action, key string) (bool, te
 		if h.mode == "rename" {
 			return true, h.saveRename()
 		}
-		h.mode = "" // keep the filter, give the keys back to the list
-		return true, nil
+		// Claude Code: Enter opens the selected match (`enter to open`).
+		if r := h.selRow(); r == nil || r.kind == rowHeader {
+			return true, nil
+		}
+		cmd := h.attach()
+		h.endFind(false)
+		return true, cmd
 	case ActBack, keymap.AppEscape:
 		if h.mode == "rename" {
 			h.mode, h.renID = "", ""
 			h.ren.Clear()
 			return true, nil
 		}
-		h.mode, h.filter = "", ""
-		h.find.Clear()
+		h.endFind(true)
 		return true, nil
+	case ActFind:
+		return true, nil // already finding
 	case ActTop, ActBottom, ActAttach, ActOpenNth, ActFork:
 		if key == "home" || key == "end" || key == "right" || strings.HasPrefix(key, "alt+") {
 			h.edit(keyPress(key))
@@ -1319,8 +1488,7 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 		h.ren.Clear()
 		return true, nil
 	case h.mode == "find":
-		h.mode, h.filter = "", ""
-		h.find.Clear()
+		h.endFind(true)
 		return true, nil
 	case h.peekOpen && !h.rep.Empty():
 		h.rep.Clear()
@@ -1340,6 +1508,7 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 // HandleKey handles text input and the peek decision keys.
 func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	h.now = env.Now
+	h.escClear = false
 	k := msg.Keystroke()
 	if h.confirm != nil {
 		if c := h.confirm; (k == "n" || k == "N") && c.no != nil {
@@ -1619,8 +1788,10 @@ func (h *Hub) attach() tea.Cmd {
 	if r == nil {
 		return nil
 	}
+	h.follow()
 	switch r.kind {
 	case rowHeader:
+		h.disarm()
 		h.toggleCollapse(r.sec)
 		return h.savePrefs()
 	case rowChild:
@@ -1664,6 +1835,7 @@ func (h *Hub) togglePeek() tea.Cmd {
 	if id == "" {
 		return nil
 	}
+	h.follow()
 	h.peekOpen, h.peekID, h.peek, h.result = true, id, nil, ""
 	h.markSeen(id)
 	return tea.Batch(h.savePrefs(), emit(PeekIntent{SessionID: id}))
@@ -1698,6 +1870,13 @@ func (h *Hub) savePrefs() tea.Cmd {
 	return emit(PrefsIntent{Prefs: h.prefs.clone()})
 }
 
+// uncollapse unfolds a section.
+func (h *Hub) uncollapse(sec string) {
+	if h.collapsed(sec) {
+		h.toggleCollapse(sec)
+	}
+}
+
 func (h *Hub) toggleCollapse(sec string) {
 	h.prefsDirty = true
 	for i, c := range h.prefs.Collapsed {
@@ -1722,7 +1901,7 @@ func (h *Hub) toggleChildren() tea.Cmd {
 	}
 	if h.expanded[id] {
 		delete(h.expanded, id)
-		h.sel = id
+		h.selectKey(id)
 		return nil
 	}
 	if e := h.entries[id]; e == nil || e.Children == 0 {
@@ -1740,16 +1919,17 @@ func (h *Hub) togglePin() tea.Cmd {
 	if e == nil {
 		return nil
 	}
+	h.follow() // the selection goes with the row into or out of Pinned
+	h.disarm()
 	h.prefsDirty = true
 	for i, p := range h.prefs.Pinned {
 		if p == e.SessionID {
 			h.prefs.Pinned = append(h.prefs.Pinned[:i:i], h.prefs.Pinned[i+1:]...)
-			h.say("unpinned " + term.Sanitize(e.Title(), term.Inline))
-			return h.savePrefs()
+			return h.savePrefs() // no notice, as Claude Code: the row moves
 		}
 	}
 	h.prefs.Pinned = append(h.prefs.Pinned, e.SessionID)
-	h.say("pinned " + term.Sanitize(e.Title(), term.Inline))
+	h.uncollapse(pinnedSec) // Claude Code unfolds Pinned for the new pin
 	return h.savePrefs()
 }
 
@@ -1779,6 +1959,7 @@ func (h *Hub) reorder(d int) tea.Cmd {
 	if i < 0 || j < 0 || j >= len(ids) {
 		return nil
 	}
+	h.follow()
 	ids[i], ids[j] = ids[j], ids[i]
 	if r.sec == pinnedSec {
 		h.prefs.Pinned = ids
@@ -1825,6 +2006,7 @@ func (h *Hub) startRename() tea.Cmd {
 		h.say("renaming needs a controller role")
 		return nil
 	}
+	h.follow()
 	h.mode, h.renID = "rename", e.SessionID
 	h.ren.SetValue(h.renamePrefill(e))
 	return nil
@@ -1894,11 +2076,23 @@ func (h *Hub) RenameDone(r RenameIntent, err error, now time.Time) {
 	h.result_("Couldn't rename: " + err.Error() + " · the session may have been removed")
 }
 
+// endFind leaves the filter (Esc, Ctrl+C or an opened match): every row
+// is listed again and, with restore, the row selected before Ctrl+F is
+// selected again (Claude Code's savedFocusJobId).
+func (h *Hub) endFind(restore bool) {
+	h.mode, h.filter = "", ""
+	h.find.Clear()
+	if restore && h.findPrev != "" && rowAt(h.listRows(), h.findPrev) != nil {
+		h.selectKey(h.findPrev)
+	}
+	h.findPrev = ""
+}
+
 // setFilter applies the find query; the selection stays on a listed row.
 func (h *Hub) setFilter(q string) {
 	h.filter = strings.TrimSpace(q)
 	if rowAt(h.listRows(), h.sel) == nil {
-		h.sel = ""
+		h.selectKey("")
 	}
 }
 
@@ -2194,6 +2388,13 @@ func subjectFits(a state.Approval) bool {
 func (h *Hub) stop(now time.Time) tea.Cmd {
 	r := h.selRow()
 	if r != nil && r.kind == rowHeader {
+		if h.selLoose {
+			// The header was reached because the selected row left
+			// (Ctrl+X twice on the last row of the group above): Claude
+			// Code's Ctrl+X does nothing there until the user selects
+			// the header, so repeated presses never remove a group.
+			return nil
+		}
 		return h.removeGroup(r, now)
 	}
 	if r != nil && r.kind == rowChild {
@@ -2222,7 +2423,7 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		return nil
 	}
 	h.disarm()
-	h.stopID, h.stopAt = e.SessionID, now
+	h.stopID, h.stopAt, h.stopGrp = e.SessionID, now, h.groupOf(e)
 	h.unsay()
 	if running {
 		return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
@@ -2262,20 +2463,9 @@ func (h *Hub) terminate() tea.Cmd {
 // second press within 2 s removes them all; the attached session is left
 // out.
 func (h *Hub) removeGroup(r *listRow, now time.Time) tea.Cmd {
-	var ids []string
-	for _, s := range h.sections() {
-		if s.key != r.sec {
-			continue
-		}
-		for _, e := range s.rows {
-			if !h.mine(e.SessionID) && e.Status != StatusStarting {
-				ids = append(ids, e.SessionID)
-			}
-		}
-	}
+	ids := h.removable(r.sec)
 	if len(ids) == 0 {
-		h.say("nothing to remove in " + r.label)
-		return nil
+		return nil // Claude Code: nothing to remove, nothing said
 	}
 	if h.stopSec == r.sec && now.Sub(h.stopAt) < stopArm {
 		h.disarm()
@@ -2294,36 +2484,32 @@ func (h *Hub) removeGroup(r *listRow, now time.Time) tea.Cmd {
 // move steps the selection over the listed rows: headers included,
 // except while the peek is open (↑/↓ then peek the adjacent sessions).
 func (h *Hub) move(d int) {
-	rows := h.listRows()
-	if len(rows) == 0 {
-		return
-	}
+	rows := h.syncSel()
 	i := indexKey(rows, h.sel)
 	if i < 0 {
-		h.sel = firstSession(rows)
 		return
 	}
 	for j := i + d; j >= 0 && j < len(rows); j += d {
 		if h.peekOpen && rows[j].kind == rowHeader {
 			continue
 		}
-		h.sel = rows[j].key
+		h.selectKey(rows[j].key)
 		return
 	}
+	h.follow() // at the edge: the key still chose this row
 }
 
 // jumpGroup moves to the next or previous group header (Alt+↑/↓).
 func (h *Hub) jumpGroup(next bool) {
-	rows := h.listRows()
+	rows := h.syncSel()
 	i := indexKey(rows, h.sel)
 	if i < 0 {
-		h.sel = firstSession(rows)
 		return
 	}
 	if next {
 		for j := i + 1; j < len(rows); j++ {
 			if rows[j].kind == rowHeader {
-				h.sel = rows[j].key
+				h.selectKey(rows[j].key)
 				return
 			}
 		}
@@ -2331,7 +2517,7 @@ func (h *Hub) jumpGroup(next bool) {
 	}
 	for j := i - 1; j >= 0; j-- {
 		if rows[j].kind == rowHeader {
-			h.sel = rows[j].key
+			h.selectKey(rows[j].key)
 			return
 		}
 	}
@@ -2389,11 +2575,25 @@ func replyCap(maxH int) int { return max(1, min(5, (maxH-2)/2)) }
 func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	th, g := env.Theme, env.Glyphs
 	now := env.Now
+	if now.After(h.now) {
+		h.now = now // the list holds an armed row in its group until the arm ends
+	}
 	h.cur.w, h.cur.h, h.cur.ok = w, hgt, false
+	h.syncSel() // before the footer: it reads the selection
+	// Claude Code's bottom: the dispatch input between two rules, which
+	// Ctrl+F turns into the name filter (`⌕ n:`); the peek panel takes
+	// the place of all three.
 	in, cx, cy := h.inputLines(env, w, inputCap(hgt))
-	bottom := []string{th.Render(theme.Rule, layout.Rule(w, g.Rule))}
-	bottom = append(bottom, in...)
-	bottom = append(bottom, th.Render(theme.Rule, layout.Rule(w, g.Rule)))
+	if h.mode == "find" {
+		in, cx, cy = h.findLine(env, w)
+	}
+	peekFits := h.peekOpen && hgt >= 8
+	var bottom []string
+	if !peekFits {
+		bottom = []string{th.Render(theme.Rule, layout.Rule(w, g.Rule))}
+		bottom = append(bottom, in...)
+		bottom = append(bottom, th.Render(theme.Rule, layout.Rule(w, g.Rule)))
+	}
 	h.syncMentions()
 	menu := []string(nil)
 	if h.menuOpen() {
@@ -2415,16 +2615,13 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		}
 	}
 	avail := max(hgt-len(bottom), 0)
-	if !h.peekOpen && cy >= 0 && h.mode == "" {
+	if !h.peekOpen && cy >= 0 && (h.mode == "" || h.mode == "find") {
 		h.cur.x, h.cur.y, h.cur.ok = cx, avail+1+cy, true
 	}
 
-	head, fx, fy := h.header(env, w, hgt)
-	if h.mode == "find" && fy >= 0 && fy < avail {
-		h.cur.x, h.cur.y, h.cur.ok = fx, fy, true
-	}
+	head := h.header(env, w, hgt)
 	var peek []string
-	if h.peekOpen {
+	if peekFits {
 		maxPeek := hgt * 2 / 5
 		if hgt < 24 {
 			maxPeek = avail - len(head)
@@ -2470,10 +2667,8 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	return layout.Fit(out, w, hgt)
 }
 
-// header renders the product, defaults and counts lines by size (HUB-16),
-// and the filter line while finding; fx, fy are the filter's caret (fy
-// -1: none).
-func (h *Hub) header(env dialogs.Env, w, hgt int) ([]string, int, int) {
+// header renders the product, defaults and counts lines by size (HUB-16).
+func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 	th, g := env.Theme, env.Glyphs
 	sep := " " + g.Sep + " "
 	counts := h.countsLine()
@@ -2520,37 +2715,7 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) ([]string, int, int) {
 		}
 		lines = append(lines, th.Render(theme.Subtle, term.Truncate(b, w)))
 	}
-	fx, fy := 0, -1
-	if h.mode == "find" || h.filter != "" {
-		label := "  filter " + g.Prompt + " "
-		shown, total := 0, len(h.entries)
-		for _, r := range h.listRows() {
-			if r.kind == rowSession {
-				shown++
-			}
-		}
-		tail := "  " + itoa(shown) + " of " + itoa(total)
-		if h.mode != "find" {
-			tail += sep + "ctrl+f to edit" + sep + "esc to clear"
-		}
-		h.find.SetTheme(th)
-		h.find.SetGlyphs(g)
-		h.find.SetPlaceholder("state: name: ws: agent: tag: or words")
-		fw := max(w-term.Width(label)-term.Width(tail), 8)
-		fl, cx, _ := h.find.View(fw, 1)
-		text := ""
-		if len(fl) > 0 {
-			text = fl[0]
-		}
-		if h.mode != "find" {
-			text = th.Render(theme.Text, term.TruncateWith(h.filter, fw, g.Ellipsis))
-		}
-		line := th.Render(theme.Suggestion, label) + text
-		line += strings.Repeat(" ", max(w-term.Width(line)-term.Width(tail), 1)) + th.Render(theme.Subtle, tail)
-		fx, fy = term.Width(label)+cx, len(lines)
-		lines = append(lines, term.Truncate(line, w))
-	}
-	return append(lines, ""), fx, fy
+	return append(lines, "")
 }
 
 // helpView lists the hub keys from the keymap (rebindings included).
@@ -2639,12 +2804,9 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 	if len(h.entries) == 0 {
 		return h.emptyView(env, w, room), 0
 	}
-	rows := h.listRows()
+	rows := h.syncSel()
 	if len(rows) == 0 {
 		return []string{"  " + th.Render(theme.Subtle, "no session matches the filter")}, 0
-	}
-	if rowAt(rows, h.sel) == nil {
-		h.sel = firstSession(rows)
 	}
 	type block struct {
 		head listRow
@@ -2732,22 +2894,23 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 func (h *Hub) headerRow(env dialogs.Env, r listRow, w int) string {
 	th, g := env.Theme, env.Glyphs
 	marker := "  "
-	if r.key == h.sel {
+	if h.marked(r.key) {
 		marker = th.Render(theme.Suggestion, g.Prompt) + " "
 	}
 	label := term.Sanitize(r.label, term.Inline)
 	if strings.HasPrefix(r.sec, "ws:") {
 		label = term.ElidePath(label, max(w-20, 10))
 	}
-	text := th.Render(theme.TextStrong, label)
+	// Claude Code: the name in bold (the selection colour when
+	// selected), and the number of rows after a folded group (`Working 1`).
+	sp := th.Spec(theme.TextStrong)
+	if h.marked(r.key) {
+		sp = th.Spec(theme.Suggestion)
+	}
+	sp.Bold = true
+	text := sp.Render(label)
 	if h.collapsed(r.sec) {
-		fold := "▸ "
-		if g.ASCII {
-			fold = "> "
-		}
-		text = th.Render(theme.Subtle, fold) + text + th.Render(theme.Subtle, " "+g.Sep+" "+plural(r.count, "session")+" hidden")
-	} else if strings.HasPrefix(r.sec, "ws:") || r.sec == pinnedSec {
-		text += th.Render(theme.Subtle, " ("+itoa(r.count)+")")
+		text += " " + th.Render(theme.Subtle, itoa(r.count))
 	}
 	return term.Truncate(marker+text, w)
 }
@@ -2916,14 +3079,22 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 	if h.loading {
 		expl = "Loading sessions from sxh-daemon…"
 	}
+	// Claude Code puts its paragraph at the bottom of the list, one
+	// empty row above the input; it goes first when rows are short.
+	var para []string
 	for _, l := range term.Wrap(expl, max(w-4, 10)) {
-		out = append(out, "  "+th.Render(theme.Subtle, l))
+		para = append(para, "  "+th.Render(theme.Subtle, l))
 	}
-	if len(out) > room {
-		// Drop the explanation first, then the group descriptions.
-		out = out[:room]
+	if len(out)+len(para)+1 > room {
+		if len(out) > room {
+			out = out[:room]
+		}
+		return out
 	}
-	return out
+	for len(out)+len(para)+1 < room {
+		out = append(out, "")
+	}
+	return append(append(out, para...), "")
 }
 
 // rowView renders one row (HUB-05).
@@ -2932,14 +3103,14 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	e := r.e
 	grp := h.groupOf(e)
 	marker := "  "
-	if r.key == h.sel {
+	if h.marked(r.key) {
 		marker = th.Render(theme.Suggestion, g.Prompt) + " "
 	}
 	indent := ""
 	if r.kind == rowChild {
 		indent = strings.Repeat("  ", r.depth)
 	}
-	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate, r.key == h.sel)
+	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate, h.marked(r.key))
 	titleW := max(nonZero(h.nameW, nameMin)-len(indent), 6)
 	title := h.label(env, r)
 	if n := h.others(e); n > 0 {
@@ -2951,8 +3122,10 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	// Claude Code: the selected row's name in the selection colour, the
 	// others dim; the session you came from bold and not dimmed.
 	switch {
-	case r.key == h.sel:
+	case h.marked(r.key):
 		title = th.Render(theme.Suggestion, title)
+	case r.key == h.sel:
+		// selected while a task is typed: no marker, the name undimmed
 	case e.SessionID == h.o.CameFrom:
 		title = th.RenderMerged(title, theme.TextStrong)
 	default:
@@ -3195,13 +3368,42 @@ func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	return lines, cx, cy
 }
 
+// findLine is the input while finding (Ctrl+F), as Claude Code draws its
+// name filter in place of the dispatch input (capture 337-cc-find): `⌕`
+// dim, `n:` in the selection colour, then the query and the caret. The
+// query takes sxh's tokens too (`state:`, `ws:`, `agent:`, `tag:`).
+func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
+	th, g := env.Theme, env.Glyphs
+	glass := "⌕"
+	if g.ASCII {
+		glass = "/"
+	}
+	label := th.Render(theme.Subtle, glass) + " " + th.Render(theme.Suggestion, "n:")
+	lw := term.Width(glass) + 3
+	h.find.SetTheme(th)
+	h.find.SetGlyphs(g)
+	h.find.SetPlaceholder("")
+	pw := term.Width(g.Prompt) + 1
+	fw := max(w-lw, 4) + pw // the composer's own prompt is cut off below
+	fl, cx, _ := h.find.View(fw, 1)
+	text := ""
+	if len(fl) > 0 {
+		text = ansi.Cut(fl[0], pw, fw)
+	}
+	return []string{term.Truncate(label+text, w)}, lw + max(cx-pw, 0), 0
+}
+
 // footer is the key hint row for the current selection (HUB-11), in
-// Claude Code's words: the model of new sessions first, then the keys for
-// the selected row, `? for shortcuts` last.
+// Claude Code's words and order (agents view 2.1.337, bundle `Ru`): the
+// model of new sessions first, then the keys for the selected row, `? for
+// shortcuts` last. As there, `space to reply` needs 55 columns and the
+// Ctrl+X hint 80; a header reached because its neighbour left offers no
+// `ctrl+x to remove all` (see selLoose).
 func (h *Hub) footer(env dialogs.Env, w int) string {
-	th := env.Theme
+	th, g := env.Theme, env.Glyphs
 	stop := keyName(env, ActStop)
 	var parts []string
+	shell := ""
 	r := h.selRow()
 	model := nonEmpty(h.def.Model, h.o.Model)
 	withModel := func(p ...string) []string {
@@ -3210,39 +3412,69 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		}
 		return p
 	}
+	armed := h.armed_(env.Now)
+	remove := stop + " to remove"
+	if armed {
+		remove = stop + " to confirm"
+	}
 	switch {
 	case h.helpOpen:
 		parts = []string{"any key to close"}
 	case h.mode == "rename":
 		parts = []string{"enter to save", "esc to cancel"}
-	case h.armed_(env.Now):
-		parts = []string{stop + " to confirm"}
 	case h.mode == "find":
-		parts = []string{"enter to keep the filter", "↑/↓ to select", "esc to clear"}
-	case !h.peekOpen && !h.in.Empty():
-		parts = withModel("enter to create", "ctrl+enter to open it", "esc to clear", keyName(env, ActFind)+" to find")
+		parts = withModel("enter to open", "esc to clear")
 	case h.peekOpen && h.comment:
 		parts = []string{"enter to reject with the comment", "ctrl+enter to approve with it", "esc to drop it"}
 	case h.peekOpen:
-		parts = []string{"enter to open", "space to close", stop + " to remove"}
+		parts = []string{"enter to open", "space to close", remove}
 		switch {
+		case !h.rep.Empty():
+			parts = []string{"enter to send", "esc to close", remove}
 		case h.peek != nil && len(h.peek.Approvals) > 0:
 			parts = []string{"a to approve", "r to reject", "c to comment", "→ to attach", "space to close"}
 		case h.peek != nil && len(h.peek.Questions) > 0:
 			parts = []string{"1-9 to pick", "enter to answer", "→ to attach", "space to close"}
 		}
+	case armed:
+		parts = []string{remove}
+	case h.escClear && !h.in.Empty():
+		parts = []string{"esc again to clear"}
+	case h.in.ShellMode():
+		parts = withModel()
+		if h.in.Value() == "" && r != nil && r.kind == rowSession && r.e.Status != StatusStarting && w >= 80 {
+			parts = append(parts, remove)
+		}
+		shell = "! for shell mode"
+	case !h.in.Empty():
+		times := "×"
+		if g.ASCII {
+			times = " x"
+		}
+		parts = withModel("enter to create", "esc"+times+"2 to clear", keyName(env, ActFind)+" to find")
 	case r != nil && r.kind == rowHeader:
 		action := "enter to collapse"
 		if h.collapsed(r.sec) {
 			action = "enter to expand"
 		}
-		parts = withModel(action, stop+" to remove all", "? for shortcuts")
+		parts = withModel(action)
+		if w >= 80 && !h.selLoose && len(h.removable(r.sec)) > 0 {
+			parts = append(parts, stop+" to remove all")
+		}
+		parts = append(parts, "? for shortcuts")
 	case r != nil && r.kind == rowChild:
 		parts = withModel("enter to open", "space to peek", "tab to fold", "? for shortcuts")
 	case r != nil:
-		parts = withModel("enter to open", "space to reply")
-		if g := h.groupOf(r.e); g != GroupRunning && g != GroupNeedsYou {
-			parts = append(parts, stop+" to remove") // Claude Code hints it on finished rows only
+		enter := "enter to open"
+		if r.e.SessionID == h.o.CameFrom {
+			enter = "enter to return" // Claude Code's word for the session you came from
+		}
+		parts = withModel(enter)
+		if w >= 55 {
+			parts = append(parts, "space to reply")
+		}
+		if w >= 80 && r.e.Status != StatusStarting && !h.mine(r.e.SessionID) {
+			parts = append(parts, remove) // never promised on the attached session
 		}
 		if r.e.Children > 0 {
 			parts = append(parts, "tab for subagents")
@@ -3251,40 +3483,95 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 	default:
 		parts = withModel("? for shortcuts")
 	}
-	return "  " + th.Render(theme.Subtle, term.TruncateWith(arrows(env.Glyphs, strings.Join(parts, " "+env.Glyphs.Sep+" ")), w-2, env.Glyphs.Ellipsis))
+	sep := " " + g.Sep + " "
+	text := arrows(g, strings.Join(parts, sep))
+	if shell == "" {
+		return "  " + th.Render(theme.Subtle, term.TruncateWith(text, w-2, g.Ellipsis))
+	}
+	if text != "" {
+		text += sep
+	}
+	return "  " + term.Truncate(th.Render(theme.Subtle, text)+th.Render(theme.ShellBorder, shell), w-2)
+}
+
+// removable are the sessions of a section that Ctrl+X on its header
+// removes: all but the attached one and those still starting.
+func (h *Hub) removable(sec string) []string {
+	var ids []string
+	for _, s := range h.sections() {
+		if s.key != sec {
+			continue
+		}
+		for _, e := range s.rows {
+			if !h.mine(e.SessionID) && e.Status != StatusStarting {
+				ids = append(ids, e.SessionID)
+			}
+		}
+	}
+	return ids
 }
 
 // shortcutsView is the `?` grid that replaces the footer (Claude Code
-// 2.1.336, capture agents-hub-parity/cc-08): three rows, filled column by
-// column, each column as wide as its widest hint plus four spaces. The
+// 2.1.337, bundle `ed`, captures agents-hub-parity/337-cc-help*): three
+// rows, filled column by column, each column as wide as its widest hint
+// plus four spaces. As there, the hints follow the selected row: rename,
+// pin (or unpin) and Ctrl+X (`to stop` while it works, `to remove` once
+// it ended) only on a session row, none of them on a group header. The
 // keys come from the keymap, so rebindings show.
 func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 	g := env.Glyphs
-	open := "alt+1-9"
-	switch n := len(h.visible); {
+	open := ""
+	n := 0
+	for _, r := range h.listRows() {
+		if r.kind != rowHeader {
+			n++
+		}
+	}
+	switch {
 	case n == 1:
 		open = "alt+1"
-	case n > 1 && n < 9:
-		open = "alt+1-" + itoa(n)
+	case n > 1:
+		open = "alt+1-" + itoa(min(n, 9))
 	}
 	leave := "esc to return"
 	if h.o.Root {
 		leave = "esc to quit"
 	}
-	items := []string{
-		keyName(env, ActRename) + " to rename",
-		keyName(env, ActFind) + " to find",
-		"alt+↑/↓ to jump groups",
-		keyName(env, ActGroupBy) + " to switch views",
-		"ctrl+j for newline",
-		"@ to mention",
-		keyName(env, ActPin) + " to pin to top",
-		open + " to open",
-		keyName(env, ActStop) + " to remove",
-		leave,
-		"? to close",
-		"f1 for all keys", // sxh: the full key list (Claude Code has none)
+	var e *Entry
+	if r := h.selRow(); r != nil && r.kind == rowSession && r.e.Status != StatusStarting {
+		e = r.e
 	}
+	var items []string
+	add := func(on bool, item string) {
+		if on {
+			items = append(items, item)
+		}
+	}
+	add(e != nil, "shift+↑/↓ to reorder")
+	add(e != nil, keyName(env, ActRename)+" to rename")
+	add(true, keyName(env, ActFind)+" to find")
+	add(true, "alt+↑/↓ to jump groups")
+	add(true, keyName(env, ActGroupBy)+" to switch views")
+	add(true, "ctrl+j for newline")
+	add(true, "@ to mention")
+	if e != nil {
+		pin := " to pin to top"
+		if h.pinned(e.SessionID) {
+			pin = " to unpin"
+		}
+		add(true, keyName(env, ActPin)+pin)
+	}
+	add(open != "", open+" to open")
+	if e != nil && !h.mine(e.SessionID) {
+		verb := " to remove"
+		if grp := h.groupOf(e); grp == GroupRunning || grp == GroupNeedsYou {
+			verb = " to stop"
+		}
+		add(true, keyName(env, ActStop)+verb)
+	}
+	add(true, leave)
+	add(true, "? to close")
+	add(true, "f1 for all keys") // sxh: the full key list (Claude Code has none)
 	for i := range items {
 		items[i] = arrows(g, items[i])
 	}
