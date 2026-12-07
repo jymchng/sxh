@@ -195,7 +195,7 @@ func TestFirstRunDetectsAPIKey(t *testing.T) {
 		}
 		return nil
 	})
-	if b, err := os.ReadFile(filepath.Join(data, "sxh-daemon.log")); err == nil && strings.Contains(string(b), "sk-test-not-a-real-key") {
+	if b, err := os.ReadFile(filepath.Join(data, "daemon.log")); err == nil && strings.Contains(string(b), "sk-test-not-a-real-key") {
 		t.Error("the API key was written to the daemon log")
 	}
 }
@@ -267,7 +267,7 @@ func TestDaemonStartHonoursSXHConfig(t *testing.T) {
 	defer ln.Close()
 	write(map[string]any{"enabled": true, "listen": ln.Addr().String()})
 	out, code = runSxh(t, env, 30*time.Second, "daemon", "start")
-	logPath := filepath.Join(data, "sxh-daemon.log")
+	logPath := filepath.Join(data, "daemon.log")
 	if code == 0 || !strings.Contains(out, "sxh-daemon") || !strings.Contains(out, logPath) {
 		t.Fatalf("failed start: exit %d, want an error naming %s:\n%s", code, logPath, out)
 	}
