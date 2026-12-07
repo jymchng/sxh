@@ -1,13 +1,16 @@
-// Package config is the /config (alias /settings) dialog (design §2.4.11,
-// capture tui/26, requirements CMD-30, CFG-01, CFG-02): a tabbed pane
-// whose Settings tab is a searchable list of the TUI's own settings, and
-// the tui.json store behind it (store.go).
+// Package config is the /config (alias /settings) dialog as Claude Code
+// 2.1.337 draws it (docs/cc-parity/source-notes/configuration-2.1.337.md
+// §9, requirements CMD-30, CFG-01, CFG-02, CONF-125..129): a tabbed pane
+// whose Config tab is a searchable list of settings. A row is a toggle
+// (Space), a value cycled in place (←/→, "‹ value ›"), or a submenu
+// (Enter, "value ›") that takes the whole pane.
 //
 // The dialog is a frame around TabViews. The app builds the tabs; other
 // features add theirs (Status, Usage …) with the app's RegisterConfigTab.
 // Like every dialog it does no I/O: changing a setting returns a Changed
-// intent, and the app applies it, writes tui.json and hands the new rows
-// back with Settings.SetRows.
+// intent (or Open, for rows another dialog edits), and the app applies
+// it, saves it where Claude Code keeps it and hands the new rows back
+// with Settings.SetRows.
 package config
 
 import (
@@ -34,6 +37,7 @@ const (
 	ActToggle  keymap.Action  = "config:toggle"  // space
 	ActNextTab keymap.Action  = "config:nextTab" // tab
 	ActPrevTab keymap.Action  = "config:prevTab" // shift+tab
+	ActSearch  keymap.Action  = "config:search"  // / in the list
 )
 
 func init() {
@@ -46,6 +50,7 @@ func init() {
 		{"up", keymap.SelectPrev, ""}, {"ctrl+p", keymap.SelectPrev, ""},
 		{"down", keymap.SelectNext, ""}, {"ctrl+n", keymap.SelectNext, ""},
 		{"enter", keymap.SelectAccept, ""}, {"esc", keymap.SelectCancel, ""},
+		{"/", ActSearch, "Search the settings"},
 		{"left", keymap.TabsPrev, ""}, {"right", keymap.TabsNext, ""},
 		{"space", ActToggle, "Change the highlighted setting"},
 		{"tab", ActNextTab, "Next settings tab"},
@@ -185,6 +190,9 @@ func (d *Dialog) hint(w int) string {
 }
 
 func (d *Dialog) Height(env dialogs.Env, w int) int {
+	if d.full() {
+		return dialogs.Frame{Hint: d.hint(w)}.Height(d.view().Height(env, w))
+	}
 	n := 2
 	if v := d.view(); v != nil {
 		n += v.Height(env, w)
@@ -192,8 +200,19 @@ func (d *Dialog) Height(env dialogs.Env, w int) int {
 	return dialogs.Frame{Hint: d.hint(w)}.Height(n)
 }
 
+// fullPane is a tab that shows a submenu in place of the whole pane.
+type fullPane interface{ FullPane() bool }
+
+func (d *Dialog) full() bool {
+	f, ok := d.view().(fullPane)
+	return ok && f.FullPane()
+}
+
 func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: d.hint(w)}
+	if d.full() {
+		return f.Render(env, d.view().Lines(env, w, max(h-f.Height(0), 0)), w, h)
+	}
 	body := []string{d.hdr.View(env.Theme, w)}
 	room := h - f.Height(1)
 	if v := d.view(); v != nil {
@@ -208,25 +227,51 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	return f.Render(env, body, w, h)
 }
 
-// Kind is the type of a setting.
+// Kind is the type of a setting row.
 type Kind uint8
 
 const (
-	Bool Kind = iota // Value is "on" or "off"
-	Enum             // Value is one of Values
+	// Bool is on or off; Space toggles it.
+	Bool Kind = iota
+	// Enum cycles through Options in place with ←/→ (and Space).
+	Enum
+	// Menu opens a submenu of Options with Enter ("value ›").
+	Menu
+	// Text opens a one-line input with Enter (Language).
+	Text
+	// Open asks the app to open another dialog with Enter (Theme,
+	// Model): the row sends Opened.
+	Open
 )
 
-// Setting is one row of the Settings tab.
+// Option is one value of an Enum or Menu row.
+type Option struct {
+	Value string
+	Label string
+	// Desc is shown beside the label in a submenu (Output style).
+	Desc string
+}
+
+// Setting is one row of the Config tab.
 type Setting struct {
-	Key    string // tui.json key
-	Label  string
-	Kind   Kind
-	Values []string // Enum: the values in cycle order
-	Value  string
-	// Note is shown dim after the value ("applies next start").
-	Note string
-	// Help is one line shown under the list for the highlighted row.
-	Help string
+	// Key identifies the row in Changed and Opened (the settings key it
+	// writes, such as "autoCompactEnabled").
+	Key   string
+	Label string
+	Kind  Kind
+	// Value is the current value: On or Off for Bool, an Option value
+	// for Enum and Menu, the text for Text.
+	Value   string
+	Options []Option
+	// Display is the text shown for the value when set ("medium
+	// (default)" while the key is unset); else the label of the
+	// current option, or the value.
+	Display string
+	// Title and Desc head a submenu (Title defaults to Label).
+	Title, Desc string
+	// Placeholder and Footnote are a Text row's input hint and the line
+	// under it.
+	Placeholder, Footnote string
 	// Locked says why the row cannot be changed here ("" = it can).
 	Locked string
 }
@@ -245,6 +290,19 @@ func OnOff(b bool) string {
 	return Off
 }
 
+// Shown is the value as the row shows it.
+func (r Setting) Shown() string {
+	if r.Display != "" {
+		return r.Display
+	}
+	for _, o := range r.Options {
+		if o.Value == r.Value {
+			return o.Label
+		}
+	}
+	return r.Value
+}
+
 // Changed asks the app to set a setting. The app applies it, saves it and
 // calls Settings.SetRows with the outcome.
 type Changed struct {
@@ -252,31 +310,48 @@ type Changed struct {
 	Value string
 }
 
-// Settings is the Settings tab: a search box over the settings list.
+// Opened asks the app to open the dialog of an Open row.
+type Opened struct{ Key string }
+
+// focus is the part of the Config tab that has the keyboard.
+type focus uint8
+
+const (
+	inSearch focus = iota
+	inList
+	inTabs
+)
+
+// Settings is the Config tab: a search line over the settings list. It
+// opens with the search line focused, as Claude Code's.
 type Settings struct {
 	search kit.SearchBox
 	rows   []Setting
-	// Source is where the settings are stored, as shown to the user
-	// (~/.sxh/tui.json).
-	Source string
-	// Problem is shown instead of the storage line (an unreadable file).
-	Problem string
-	inList  bool
-	cur     int // index into filtered()
-	offset  int
+	focus  focus
+	cur    int // index into filtered()
+	offset int
+	// sub is the open submenu (nil: the list).
+	sub *submenu
 }
 
-// NewSettings builds the tab. The search box has focus.
-func NewSettings(rows []Setting, source string) *Settings {
-	return &Settings{rows: rows, Source: source, search: kit.SearchBox{Placeholder: "Search settings…"}}
+// submenu is a Menu or Text row opened over the whole pane.
+type submenu struct {
+	row  Setting
+	cur  int
+	text []rune // Text rows
+}
+
+// NewSettings builds the tab.
+func NewSettings(rows []Setting) *Settings {
+	return &Settings{rows: rows, search: kit.SearchBox{Placeholder: "Search settings…"}}
 }
 
 // SetRows replaces the rows (after a change), keeping the highlight on
 // the same key.
 func (s *Settings) SetRows(rows []Setting) {
 	key := ""
-	if r, ok := s.focused(); ok {
-		key = r.Key
+	if fl := s.filtered(); s.cur < len(fl) {
+		key = fl[s.cur].Key
 	}
 	s.rows = rows
 	fl := s.filtered()
@@ -286,8 +361,8 @@ func (s *Settings) SetRows(rows []Setting) {
 			s.cur = i
 		}
 	}
-	if len(fl) == 0 {
-		s.inList = false
+	if len(fl) == 0 && s.focus == inList {
+		s.focus = inSearch
 	}
 }
 
@@ -297,16 +372,28 @@ func (s *Settings) Rows() []Setting { return s.rows }
 // Query is the search text.
 func (s *Settings) Query() string { return s.search.Query }
 
-// InList reports whether the list (not the search box) has focus.
-func (s *Settings) InList() bool { return s.inList }
+// InList reports whether the list (not the search line) has focus.
+func (s *Settings) InList() bool { return s.focus == inList }
 
+// FullPane reports whether a submenu takes the pane.
+func (s *Settings) FullPane() bool { return s.sub != nil }
+
+// Submenu names the open submenu's row ("" = none).
+func (s *Settings) Submenu() string {
+	if s.sub == nil {
+		return ""
+	}
+	return s.sub.row.Key
+}
+
+// filtered is the rows whose label matches the query.
 func (s *Settings) filtered() []Setting {
 	if strings.TrimSpace(s.search.Query) == "" {
 		return s.rows
 	}
 	var out []Setting
 	for _, r := range s.rows {
-		if kit.Match(s.search.Query, r.Label+" "+r.Key+" "+r.Value) {
+		if kit.Match(s.search.Query, r.Label) {
 			out = append(out, r)
 		}
 	}
@@ -315,248 +402,440 @@ func (s *Settings) filtered() []Setting {
 
 func (s *Settings) focused() (Setting, bool) {
 	fl := s.filtered()
-	if !s.inList || s.cur < 0 || s.cur >= len(fl) {
+	if s.focus != inList || s.cur < 0 || s.cur >= len(fl) {
 		return Setting{}, false
 	}
 	return fl[s.cur], true
 }
 
-// change moves the highlighted setting to its next (dir > 0) or previous
-// value.
-func (s *Settings) change(dir int) tea.Cmd {
-	r, ok := s.focused()
-	if !ok || r.Locked != "" {
-		return nil
-	}
-	next := ""
-	switch r.Kind {
-	case Bool:
-		next = OnOff(r.Value != On)
-	case Enum:
-		if len(r.Values) == 0 {
-			return nil
-		}
-		i := 0
-		for j, v := range r.Values {
-			if v == r.Value {
-				i = j
-			}
-		}
-		next = r.Values[((i+dir)%len(r.Values)+len(r.Values))%len(r.Values)]
-	}
-	if next == r.Value {
-		return nil
-	}
-	c := Changed{Key: r.Key, Value: next}
+func change(key, value string) tea.Cmd {
+	c := Changed{Key: key, Value: value}
 	return func() tea.Msg { return c }
 }
 
-func (s *Settings) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	n := len(s.filtered())
-	switch a {
-	case keymap.SelectNext:
-		switch {
-		case !s.inList && n > 0:
-			s.inList, s.cur = true, 0
-		case s.inList:
-			s.cur = min(s.cur+1, n-1)
-		}
-		return true, nil
-	case keymap.SelectPrev:
-		if s.inList {
-			if s.cur == 0 {
-				s.inList = false
-			} else {
-				s.cur--
-			}
-		}
-		return true, nil
-	case ActToggle:
-		if !s.inList {
-			s.type_(" ")
-			return true, nil
-		}
-		return true, s.change(1)
-	case keymap.SelectAccept:
-		if !s.inList {
-			if n > 0 {
-				s.inList, s.cur = true, 0
-			}
-			return true, nil
-		}
-		return true, s.change(1)
-	case keymap.TabsPrev, keymap.TabsNext:
-		// In the list, ←/→ adjust an enum; elsewhere they switch tabs.
-		if r, ok := s.focused(); ok && r.Kind == Enum {
-			if a == keymap.TabsPrev {
-				return true, s.change(-1)
-			}
-			return true, s.change(1)
-		}
-		return false, nil
-	case keymap.SelectCancel:
-		if s.search.Query != "" {
-			s.search.Query = ""
-			s.inList, s.cur, s.offset = false, 0, 0
-			return true, nil
-		}
-		return false, nil
+// step moves an Enum or Bool row to its next (dir > 0) or previous value.
+func (s *Settings) step(r Setting, dir int) tea.Cmd {
+	if r.Locked != "" {
+		return nil
 	}
-	return false, nil
+	switch r.Kind {
+	case Bool:
+		return change(r.Key, OnOff(r.Value != On))
+	case Enum:
+		if len(r.Options) == 0 {
+			return nil
+		}
+		i := -1
+		for j, o := range r.Options {
+			if o.Value == r.Value {
+				i = j
+			}
+		}
+		if i < 0 && dir < 0 {
+			i = 0
+		}
+		next := r.Options[((i+dir)%len(r.Options)+len(r.Options))%len(r.Options)]
+		return change(r.Key, next.Value)
+	}
+	return nil
 }
 
-// type_ edits the query and returns focus to the search box.
-func (s *Settings) type_(text string) {
-	s.search.Type(text)
-	s.inList, s.cur, s.offset = false, 0, 0
+// open starts the submenu of r (Enter).
+func (s *Settings) open(r Setting) tea.Cmd {
+	if r.Locked != "" {
+		return nil
+	}
+	switch r.Kind {
+	case Menu:
+		s.sub = &submenu{row: r}
+		for i, o := range r.Options {
+			if o.Value == r.Value {
+				s.sub.cur = i
+			}
+		}
+	case Text:
+		s.sub = &submenu{row: r, text: []rune(r.Value)}
+	case Open:
+		k := r.Key
+		return func() tea.Msg { return Opened{Key: k} }
+	default:
+		return s.step(r, 1)
+	}
+	return nil
 }
 
-func (s *Settings) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if s.search.HandleKey(msg) {
-		s.inList, s.cur, s.offset = false, 0, 0
+func (s *Settings) subAction(a keymap.Action) (bool, tea.Cmd) {
+	sub := s.sub
+	n := len(sub.row.Options)
+	switch a {
+	case keymap.SelectPrev:
+		if sub.row.Kind == Menu && n > 0 {
+			sub.cur = (sub.cur - 1 + n) % n
+		}
+	case keymap.SelectNext:
+		if sub.row.Kind == Menu && n > 0 {
+			sub.cur = (sub.cur + 1) % n
+		}
+	case keymap.SelectAccept:
+		s.sub = nil
+		if sub.row.Kind == Text {
+			return true, change(sub.row.Key, strings.TrimSpace(string(sub.text)))
+		}
+		if sub.cur < n && sub.row.Options[sub.cur].Value != sub.row.Value {
+			return true, change(sub.row.Key, sub.row.Options[sub.cur].Value)
+		}
+	case keymap.SelectCancel, keymap.AppEscape:
+		s.sub = nil
+	case ActSearch:
+		if sub.row.Kind == Text {
+			sub.text = append(sub.text, '/')
+		}
 	}
 	return true, nil
 }
 
-// Paste types pasted text into the search box.
+func (s *Settings) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if s.sub != nil {
+		return s.subAction(a)
+	}
+	n := len(s.filtered())
+	switch s.focus {
+	case inTabs:
+		switch a {
+		case keymap.SelectNext:
+			s.focus = inSearch
+			return true, nil
+		case keymap.SelectPrev:
+			return true, nil
+		}
+		// ←/→ switch tabs, Esc closes: the dialog's.
+		return false, nil
+	case inSearch:
+		switch a {
+		case keymap.SelectNext, keymap.SelectAccept:
+			if n > 0 {
+				s.focus, s.cur = inList, 0
+			}
+			return true, nil
+		case keymap.SelectPrev:
+			s.focus = inTabs
+			return true, nil
+		case ActToggle:
+			s.type_(" ")
+			return true, nil
+		case ActSearch:
+			s.type_("/")
+			return true, nil
+		case keymap.SelectCancel:
+			if s.search.Query != "" {
+				s.search.Query = ""
+				s.cur, s.offset = 0, 0
+				return true, nil
+			}
+			return false, nil
+		case keymap.TabsPrev, keymap.TabsNext:
+			return true, nil
+		}
+		return false, nil
+	}
+	r, _ := s.focused()
+	switch a {
+	case keymap.SelectNext:
+		// The list wraps from the last row to the first.
+		if n > 0 {
+			s.cur = (s.cur + 1) % n
+		}
+	case keymap.SelectPrev:
+		if s.cur == 0 {
+			s.focus = inSearch
+		} else {
+			s.cur--
+		}
+	case ActToggle:
+		if r.Kind == Bool || r.Kind == Enum {
+			return true, s.step(r, 1)
+		}
+	case keymap.SelectAccept:
+		return true, s.open(r)
+	case keymap.TabsPrev, keymap.TabsNext:
+		if r.Kind == Enum {
+			if a == keymap.TabsPrev {
+				return true, s.step(r, -1)
+			}
+			return true, s.step(r, 1)
+		}
+	case ActSearch:
+		s.focus = inSearch
+	case keymap.SelectCancel:
+		return false, nil
+	default:
+		return false, nil
+	}
+	return true, nil
+}
+
+// type_ edits the query and returns focus to the search line.
+func (s *Settings) type_(text string) {
+	s.search.Type(text)
+	s.focus, s.cur, s.offset = inSearch, 0, 0
+}
+
+func (s *Settings) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if s.sub != nil {
+		if s.sub.row.Kind == Text {
+			switch {
+			case msg.Code == tea.KeyBackspace:
+				if n := len(s.sub.text); n > 0 {
+					s.sub.text = s.sub.text[:n-1]
+				}
+			case msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt) == 0:
+				s.sub.text = append(s.sub.text, []rune(term.Sanitize(msg.Text, term.Inline))...)
+			}
+		}
+		return true, nil
+	}
+	if s.focus == inTabs {
+		return true, nil
+	}
+	if s.search.HandleKey(msg) {
+		s.focus, s.cur, s.offset = inSearch, 0, 0
+	}
+	return true, nil
+}
+
+// Paste types pasted text into the search line (or a Text submenu).
 func (s *Settings) Paste(text string) bool {
-	s.type_(strings.ReplaceAll(text, "\n", " "))
+	text = strings.ReplaceAll(text, "\n", " ")
+	if s.sub != nil {
+		if s.sub.row.Kind == Text {
+			s.sub.text = append(s.sub.text, []rune(term.Sanitize(text, term.Inline))...)
+		}
+		return true
+	}
+	s.type_(text)
 	return true
 }
 
+// Hint is Claude Code's key hint for the focused part and row kind.
 func (s *Settings) Hint(multi, narrow bool) string {
-	var parts []string
-	if s.inList {
-		if r, ok := s.focused(); ok && r.Kind == Enum {
-			parts = append(parts, "←/→ to adjust")
-		} else {
-			parts = append(parts, "Space to change")
+	if s.sub != nil {
+		if s.sub.row.Kind == Text {
+			return "Enter to save · Esc to go back"
 		}
-		if multi && !narrow {
-			parts = append(parts, "Tab to switch")
-		}
-	} else {
-		parts = append(parts, "↓ to navigate")
+		return "↑/↓ to navigate · Enter to select · Esc to go back"
+	}
+	switch s.focus {
+	case inTabs:
 		if multi {
-			parts = append(parts, "←/→ to switch")
+			return "↓ to navigate · ←/→ to switch · Esc to close"
 		}
+		return "↓ to navigate · Esc to close"
+	case inSearch:
+		esc := "Esc to go back"
+		if s.search.Query != "" {
+			esc = "Esc to clear"
+		}
+		if multi {
+			return "↓ to navigate · ↑ to switch tabs · " + esc
+		}
+		return "↓ to navigate · " + esc
 	}
-	esc := "Esc to close"
-	if s.search.Query != "" {
-		esc = "Esc to clear"
+	nav := "↑/↓ to navigate"
+	if len(s.filtered()) == 1 {
+		nav = "↑ to navigate"
 	}
-	return strings.Join(append(parts, esc), " · ")
+	r, _ := s.focused()
+	switch {
+	case r.Locked != "":
+		return nav + " · / to search · Esc to close"
+	case r.Kind == Bool:
+		return nav + " · Space to toggle · / to search · Esc to close"
+	case r.Kind == Enum:
+		return nav + " · ←/→ to adjust · / to search · Esc to close"
+	}
+	return nav + " · / to search · Enter to open · Esc to close"
 }
 
 func (s *Settings) Height(env dialogs.Env, w int) int {
-	return 3 + max(len(s.filtered()), 1) + 2
+	if s.sub != nil {
+		return len(s.subLines(env, w))
+	}
+	return 2 + max(len(s.filtered()), 1)
 }
 
-func (s *Settings) row(env dialogs.Env, r Setting, focused bool, labelW, w int) string {
-	th := env.Theme
-	marker := "  "
-	if focused {
-		marker = th.Render(theme.Suggestion, env.Glyphs.Prompt) + " "
+// searchLine is "⌕ Search settings…" with the cursor while focused.
+func (s *Settings) searchLine(env dialogs.Env, w int) string {
+	th, g := env.Theme, env.Glyphs
+	focused := s.focus == inSearch
+	ph := s.search.Placeholder
+	var text string
+	switch {
+	case !focused && s.search.Query == "":
+		text = th.Render(theme.Subtle, g.Search+" "+ph)
+	case !focused:
+		text = th.Render(theme.Subtle, g.Search+" ") + kit.Clean(s.search.Query)
+	case s.search.Query == "":
+		first, rest := string([]rune(ph)[:1]), string([]rune(ph)[1:])
+		text = th.Render(theme.Suggestion, g.Search) + " " + inverse(first) + th.Render(theme.Subtle, rest)
+	default:
+		text = th.Render(theme.Suggestion, g.Search) + " " + kit.Clean(s.search.Query) + inverse(" ")
 	}
-	label := term.PadRight(term.Truncate(r.Label, labelW), labelW)
-	value := r.Value
+	return term.Truncate("  "+text, w)
+}
+
+func (s *Settings) row(env dialogs.Env, r Setting, cursor, focused bool, labelW, w int) string {
+	th, g := env.Theme, env.Glyphs
+	marker := "  "
+	switch {
+	case cursor && focused:
+		marker = th.Render(theme.Suggestion, g.Prompt) + " "
+	case cursor:
+		marker = th.Render(theme.Subtle, g.Prompt) + " "
+	}
+	label := term.PadRight(term.Truncate(kit.Clean(r.Label), labelW), labelW)
+	value := kit.Clean(r.Shown())
+	tok := theme.Text
 	switch {
 	case r.Locked != "":
-		label, value = th.Render(theme.Subtle, label), th.Render(theme.Subtle, value)
-	case focused:
-		label = th.Render(theme.Suggestion, label)
+		tok = theme.Subtle
+	case cursor && focused:
+		tok = theme.Suggestion
 	}
-	row := "  " + marker + label + value
-	note := r.Note
+	paint := func(t string) string {
+		if tok == theme.Text {
+			return t
+		}
+		return th.Render(tok, t)
+	}
+	out := "  " + marker + paint(label)
+	switch {
+	case r.Kind == Enum && cursor && focused && r.Locked == "":
+		out += th.Render(theme.Subtle, "‹ ") + paint(value) + th.Render(theme.Subtle, " ›")
+	case r.Kind == Menu || r.Kind == Text || r.Kind == Open:
+		out += paint(value) + th.Render(theme.Subtle, " ›")
+	default:
+		out += paint(value)
+	}
 	if r.Locked != "" {
-		note = r.Locked
-	}
-	if note != "" {
-		if n := "  " + note; term.Width(row)+term.Width(n) <= w {
-			row += th.Render(theme.Subtle, n)
+		if n := "  " + r.Locked; term.Width(out)+term.Width(n) <= w {
+			out += th.Render(theme.Subtle, n)
 		}
 	}
-	return term.Truncate(row, w)
+	return term.Truncate(out, w)
 }
 
-func (s *Settings) detail(env dialogs.Env, w int) string {
-	text := "Saved to " + s.Source
-	if s.Problem != "" {
-		return "  " + env.Theme.Render(theme.Warning, term.Truncate(kit.Clean(s.Problem), max(w-2, 1)))
+func (s *Settings) subLines(env dialogs.Env, w int) []string {
+	th, g := env.Theme, env.Glyphs
+	sub := s.sub
+	title := sub.row.Title
+	if title == "" {
+		title = sub.row.Label
 	}
-	if r, ok := s.focused(); ok {
-		// The highlighted row names its key; the path is on the line
-		// shown while the search box has focus.
-		text = FileName + " " + `"` + r.Key + `"`
-		if r.Help != "" {
-			text += " · " + r.Help
+	out := []string{kit.Title(env, kit.Clean(title))}
+	if sub.row.Desc != "" {
+		out = append(out, kit.Para(env, sub.row.Desc, w, 2, theme.Subtle)...)
+	}
+	out = append(out, "")
+	if sub.row.Kind == Text {
+		line := "  " + th.Render(theme.Suggestion, ">") + " "
+		if len(sub.text) == 0 {
+			ph := []rune(sub.row.Placeholder)
+			if len(ph) > 0 {
+				line += inverse(string(ph[:1])) + th.Render(theme.Subtle, string(ph[1:]))
+			} else {
+				line += inverse(" ")
+			}
+		} else {
+			line += kit.Clean(string(sub.text)) + inverse(" ")
 		}
+		out = append(out, term.Truncate(line, w))
+		if sub.row.Footnote != "" {
+			out = append(out, "", "  "+kit.Dim(env, term.Truncate(sub.row.Footnote, max(w-2, 1))))
+		}
+		return out
 	}
-	return "  " + kit.Dim(env, term.Truncate(text, max(w-2, 1)))
+	labelW := 0
+	for _, o := range sub.row.Options {
+		labelW = max(labelW, term.Width(kit.Clean(o.Label)))
+	}
+	for i, o := range sub.row.Options {
+		marker := "  "
+		if i == sub.cur {
+			marker = th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		check := "  "
+		if o.Value == sub.row.Value {
+			check = th.Render(theme.Success, g.Check) + " "
+		}
+		label := kit.Clean(o.Label)
+		if o.Desc != "" {
+			label = term.PadRight(label, labelW+3)
+		}
+		if i == sub.cur {
+			label = th.Render(theme.Suggestion, label)
+		}
+		line := "  " + marker + check + label
+		if o.Desc != "" {
+			line += kit.Clean(o.Desc)
+		}
+		out = append(out, term.Truncate(line, w))
+	}
+	return out
 }
 
 func (s *Settings) Lines(env dialogs.Env, w, h int) []string {
-	out := s.search.View(env, w, !s.inList)
+	if s.sub != nil {
+		out := s.subLines(env, w)
+		if len(out) > h {
+			out = out[:max(h, 0)]
+		}
+		return out
+	}
+	out := []string{s.searchLine(env, w), ""}
 	fl := s.filtered()
 	room := h - len(out)
 	if room <= 0 {
 		return out[:max(min(h, len(out)), 0)]
 	}
-	// The storage line needs two rows; it goes when the list is short of
-	// room.
-	withDetail := room-2 >= min(max(len(fl), 1), 3)
-	if withDetail {
-		room -= 2
-	}
 	if len(fl) == 0 {
-		msg := "No settings match “" + s.search.Query + "”"
+		msg := "No settings match “" + kit.Clean(s.search.Query) + "”"
 		if len(s.rows) == 0 {
 			msg = "No settings"
 		}
-		out = append(out, "    "+kit.Dim(env, term.Truncate(msg, max(w-4, 1))))
-	} else {
-		labelW := 0
-		for _, r := range s.rows {
-			labelW = max(labelW, term.Width(r.Label))
-		}
-		labelW = min(labelW+3, max(w/2, 12))
-		cur := s.cur
-		if !s.inList {
-			cur = 0
-		}
-		n, rows, both := len(fl), room, false
-		if n > room {
-			// Roomy lists keep a row above and below for "N more";
-			// short ones share one row under the list.
-			both = room >= 5
-			rows = max(room-1, 1)
-			if both {
-				rows = room - 2
-			}
-		}
-		s.offset = kit.Window(n, cur, s.offset, rows)
-		start, end := s.offset, min(s.offset+rows, n)
-		if both {
-			if start > 0 {
-				out = append(out, kit.More(env, true, start, 4))
-			} else {
-				out = append(out, "")
-			}
-		}
-		for i := start; i < end; i++ {
-			out = append(out, s.row(env, fl[i], s.inList && i == s.cur, labelW, w))
-		}
-		switch rest := n - end; {
-		case room < 2:
-			// No row to spare for "N more".
-		case rest > 0:
-			out = append(out, kit.More(env, false, rest, 4))
-		case start > 0 && !both:
-			out = append(out, kit.More(env, true, start, 4))
-		}
+		return append(out, "    "+kit.Dim(env, term.Truncate(msg, max(w-4, 1))))
 	}
-	if withDetail {
-		out = append(out, "", s.detail(env, w))
+	// The label column fits the longest label shown, plus two cells.
+	labelW := 0
+	for _, r := range fl {
+		labelW = max(labelW, term.Width(kit.Clean(r.Label)))
+	}
+	labelW = min(labelW+2, max(w/2, 12))
+	n, rows := len(fl), room
+	top, bottom := false, false
+	if n > room {
+		rows = max(room-1, 1)
+		s.offset = kit.Window(n, s.cur, s.offset, rows)
+		top = s.offset > 0
+		bottom = s.offset+rows < n
+		if top && bottom {
+			rows = max(room-2, 1)
+			s.offset = kit.Window(n, s.cur, s.offset, rows)
+		}
+	} else {
+		s.offset = 0
+	}
+	start, end := s.offset, min(s.offset+rows, n)
+	if start > 0 && room >= 2 {
+		out = append(out, kit.More(env, true, start, 4))
+	}
+	for i := start; i < end; i++ {
+		out = append(out, s.row(env, fl[i], i == s.cur, s.focus == inList, labelW, w))
+	}
+	if rest := n - end; rest > 0 && room >= 2 {
+		out = append(out, kit.More(env, false, rest, 4))
 	}
 	return out
 }
+
+// inverse draws the text cursor: the cell in reverse video.
+func inverse(s string) string { return theme.Spec{Reverse: true}.Render(s) }

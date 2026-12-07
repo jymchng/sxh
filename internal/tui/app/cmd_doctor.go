@@ -2,39 +2,56 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/doctor"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// /doctor: the daemon connection, versions, terminal capabilities and
-// config validity, each problem with a proposed fix (CMD-43).
+// /doctor as Claude Code 2.1.337 (CMD-43, CONF-135, CONF-136): a
+// checkup turn. The model health-checks the setup from local data and
+// proposes fixes before it changes anything; sxh hands it the local
+// report it gathers first (the daemon connection and health, versions,
+// the terminal, the settings files with Claude Code's "Invalid settings"
+// lines, keybindings, theme, status line, files of older versions). As
+// in Claude Code the line "/status checks your setup if the model can't
+// be reached" goes first. When no turn can run (no connection, or this
+// client may not submit), the report is shown as a pane instead.
 
 func init() {
 	commands.Register(&commands.Command{
-		Name:        "doctor",
-		Description: "Check the daemon connection, the terminal and the configuration",
-		Run: func(h commands.Host, _ string) tea.Cmd {
+		Name: "doctor", ArgHint: "[focus]",
+		Description: "Health-check your setup and fix issues: the daemon, settings files, extensions, memory files, hooks, permissions",
+		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
 				return nil
 			}
-			return m.runDoctor()
+			return m.runDoctor(args)
 		},
 	})
 }
+
+// doctorNotice is Claude Code's first line of a /doctor run.
+const doctorNotice = "/status checks your setup if the model can't be reached"
+
+// doctorPrompt asks for the checkup; the local report follows it.
+const doctorPrompt = `Health-check the user's sxh setup and fix issues. Start with read-only checks from local data: the sxh-daemon connection and version, settings files that fail validation (they are skipped entirely), unused skills, MCP servers and plugins against their context cost, duplicated or bloated AGENTS.md / CLAUDE.md memory files, slow hooks, the default permission mode, and read-only commands that are often denied and could be pre-approved. Report the findings before proposing any change; do not read secret-bearing fields of configuration files and do not edit anything until the user agrees.
+
+The local report sxh gathered:
+
+`
 
 // colourName names a colour profile.
 func colourName(p colorprofile.Profile) string {
@@ -70,29 +87,29 @@ func (m *Model) doctorFacts() doctor.Facts {
 	for _, r := range m.o.Caps.Runtime.Refused {
 		f.RuntimeRefused = append(f.RuntimeRefused, r.Reason)
 	}
+	f.SettingsRead = m.prefs.Loaded
+	for _, sc := range m.prefs.Scopes {
+		if sc.Exists {
+			f.SettingsFiles++
+		}
+	}
+	f.InvalidSettings = invalidSettings(m.prefs.Diagnostics, home)
+	f.Former = m.o.FormerFiles
+	if raw, ok := m.prefs.Raw(prefs.StatusLine); ok {
+		if cfg, err := statusline.ParseCommandConfig(raw); err != nil {
+			f.StatusLineErr = err.Error()
+		} else if cfg.Enabled() {
+			f.StatusLine = cfg.Command
+			if last := m.cfg.sl.last; last != nil && last.Err != "" {
+				f.StatusLineErr = last.Err
+			}
+		}
+	}
 	if m.o.ConfigDir == "" {
-		f.TUIFile.Path, f.Keys.Path = cfgdlg.FileName, "keybindings.json"
+		f.Keys.Path = "keybindings.json"
 		return f
 	}
 	f.ThemesDir = term.HomeRel(m.themesDir(), home)
-
-	tf := m.loadSettings()
-	f.TUIFile = doctor.FileFacts{Path: term.HomeRel(tf.Path, home), Exists: tf.Exists}
-	if tf.Err != nil {
-		f.TUIFile.Err = tf.Err.Error()
-	}
-	for _, p := range cfgdlg.Validate(tf) {
-		f.TUIFile.Problems = append(f.TUIFile.Problems, fmt.Sprintf("key %q: %s", p.Key, p.Message))
-	}
-	if cfg, err := statusline.ParseCommandConfig(tf.Raw("statusLine")); err != nil {
-		f.TUIFile.Problems = append(f.TUIFile.Problems, err.Error())
-		f.StatusLineErr = err.Error()
-	} else if cfg.Enabled() {
-		f.StatusLine = cfg.Command
-		if last := m.cfg.sl.last; last != nil && last.Err != "" {
-			f.StatusLineErr = last.Err
-		}
-	}
 
 	kpath := filepath.Join(m.o.ConfigDir, "keybindings.json")
 	_, diags := keymap.LoadFile(kpath)
@@ -106,8 +123,8 @@ func (m *Model) doctorFacts() doctor.Facts {
 		f.Keys.Problems = append(f.Keys.Problems, d.String())
 	}
 
-	// The theme tui.json names, as the next start will resolve it.
-	if name := tf.String("theme"); name != "" && m.cfg.themeName == "" {
+	// The theme setting, as the next start will resolve it.
+	if name := m.savedTheme(); name != "" && m.cfg.themeName == "" {
 		f.ThemeName = name
 	}
 	if _, err := m.resolveTheme(f.ThemeName); err != nil {
@@ -116,22 +133,67 @@ func (m *Model) doctorFacts() doctor.Facts {
 	return f
 }
 
-// runDoctor asks the daemon for its health, then shows the report.
-func (m *Model) runDoctor() tea.Cmd {
-	facts := m.doctorFacts()
-	link, ctx := m.o.Link, m.ctx
-	return func() tea.Msg {
-		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		h, err := link.Health(hctx)
-		if err != nil {
-			facts.HealthErr = err.Error()
+// invalidSettings words settings.get's diagnostics as Claude Code's
+// "Invalid settings" lines: "<file> › <key>: <message>", or "<file>:
+// <message>" for a file that does not parse.
+func invalidSettings(diags []prefs.Diagnostic, home string) []string {
+	var out []string
+	for _, d := range diags {
+		if d.Severity == "info" {
+			continue
+		}
+		file := term.HomeRel(d.File, home)
+		if file == "" {
+			file = d.Scope + " settings"
+		}
+		msg := term.Sanitize(d.Message, term.Inline)
+		if d.Key != "" {
+			out = append(out, file+" › "+d.Key+": "+msg)
 		} else {
-			facts.HealthStatus, facts.UptimeMs = h.Status, h.UptimeMs
-			if h.Version != "" {
-				facts.DaemonVersion = h.Version
+			out = append(out, file+": "+msg)
+		}
+	}
+	return out
+}
+
+// runDoctor reads the settings and the daemon's health again, then
+// starts the checkup turn with the report (or shows the report).
+func (m *Model) runDoctor(args string) tea.Cmd {
+	link, ctx, store, sid := m.o.Link, m.ctx, m.o.Prefs, m.sid()
+	return func() tea.Msg {
+		var pv *prefs.Values
+		if store != nil {
+			store.SetSession(sid)
+			if v, err := store.Load(ctx); err == nil || v.Loaded {
+				pv = v
 			}
 		}
-		return later(func(m *Model) tea.Cmd { return m.Push(doctor.New(doctor.Build(facts))) })
+		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		h, herr := link.Health(hctx)
+		return later(func(m *Model) tea.Cmd {
+			if pv != nil {
+				m.prefs = pv.Carry(m.prefs, prefSt(m).pending)
+			}
+			facts := m.doctorFacts()
+			if herr != nil {
+				facts.HealthErr = herr.Error()
+			} else {
+				facts.HealthStatus, facts.UptimeMs = h.Status, h.UptimeMs
+				if h.Version != "" {
+					facts.DaemonVersion = h.Version
+				}
+			}
+			report := doctor.Build(facts)
+			if herr != nil || !facts.Connected || !m.o.Role.CanSubmit() || m.sid() == "" {
+				return m.Push(doctor.New(report))
+			}
+			prompt := doctorPrompt + doctor.Text(report)
+			if focus := strings.TrimSpace(args); focus != "" {
+				prompt += "\nThe user asks to focus on: " + focus + "\n"
+			}
+			return tea.Batch(m.record("doctor", args, doctorNotice, recSystem, toastFallback(doctorNotice, 4*time.Second)),
+				m.sendCommandTurn("doctor", args, prompt, ""))
+		})
 	}
 }

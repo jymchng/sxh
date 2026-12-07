@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )

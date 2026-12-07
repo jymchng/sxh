@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/themepick"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -119,6 +120,11 @@ func (m *Model) themeIntent(msg tea.Msg) tea.Cmd {
 		return m.chooseTheme(c.Name, "")
 	case themepick.Cancelled:
 		m.restoreTheme()
+		if m.cfg.themeFromConfig {
+			// Back to /config: nothing changed.
+			m.cfg.themeFromConfig = false
+			return nil
+		}
 		// Claude Code's picker answers Esc with "Theme set to <the theme
 		// in use>", kept like a choice.
 		name := m.themeName()
@@ -131,18 +137,52 @@ func (m *Model) themeIntent(msg tea.Msg) tea.Cmd {
 }
 
 // chooseTheme applies and saves a theme by name; args are the /theme
-// arguments ("" from the picker).
+// arguments ("" from the picker). Opened from the /config Theme row,
+// the choice joins /config's record instead.
 func (m *Model) chooseTheme(name, args string) tea.Cmd {
-	note, err := m.applySetting("theme", name)
-	m.refreshSettings()
-	switch {
-	case err != nil:
-		return m.record("theme", args, err.Error(), recSystem, toastFallback(err.Error(), 6*time.Second))
-	case note != "":
-		return m.record("theme", args, "Theme set to "+name+"\n"+note, recUser, toastFallback(note, 6*time.Second))
+	if !m.themeAllowed(name) {
+		text := "Unknown theme " + name + ": " + strings.Join(themeValues(m.themeChoices()), ", ")
+		return m.record("theme", args, text, recSystem, toastFallback(text, 6*time.Second))
 	}
-	return m.record("theme", args, "Theme set to "+name,
-		recUser, toastFallback("Theme set to "+themepick.Label(name)+" · saved to "+m.settingsSource(), 4*time.Second))
+	note, save := m.setTheme(name)
+	if m.cfg.themeFromConfig {
+		m.cfg.themeFromConfig = false
+		m.noteConfigChange("theme", "Set Theme to "+themepick.Label(name))
+		m.refreshSettings()
+		if note != "" {
+			m.toast(note, 6*time.Second)
+		}
+		return save
+	}
+	if note != "" {
+		return tea.Batch(save, m.record("theme", args, "Theme set to "+name+"\n"+note, recUser, toastFallback(note, 6*time.Second)))
+	}
+	return tea.Batch(save, m.record("theme", args, "Theme set to "+name,
+		recUser, toastFallback("Theme set to "+themepick.Label(name)+" · saved to "+m.settingsSource(), 4*time.Second)))
+}
+
+// themeValues are the theme names /theme takes: the built-in ones, then
+// the custom and plugin ones.
+func themeValues(custom []string) []string {
+	var out []string
+	for _, b := range themepick.Builtins {
+		out = append(out, b[0])
+	}
+	return append(out, custom...)
+}
+
+// themeAllowed says whether /theme knows the name (built-in names in
+// both spellings: ansi16 is dark-ansi).
+func (m *Model) themeAllowed(name string) bool {
+	if _, ok := theme.Builtin(name); ok {
+		return true
+	}
+	for _, v := range themeValues(m.themeChoices()) {
+		if v == name {
+			return true
+		}
+	}
+	return false
 }
 
 // newCustomTheme writes the template to themes/custom.json (custom-2.json

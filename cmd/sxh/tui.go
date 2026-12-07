@@ -197,8 +197,9 @@ func run(args []string) int {
 	// Preferences come from the settings files, through the daemon
 	// (config.go); a tui.json left from sxh up to 0.1.28 is not read.
 	userHome, _ := os.UserHomeDir()
-	if w := formerTUIFileWarning(cfgDir, userHome); w != "" {
-		fmt.Fprintln(os.Stderr, w)
+	formerNotes := formerFileNotes(cfgDir, userHome)
+	for _, n := range formerNotes {
+		fmt.Fprintln(os.Stderr, "sxh: warning: "+n)
 	}
 	// The file sxh reads paths from is the file an autostarted daemon gets.
 	o.config = config.ResolvePath(o.config)
@@ -480,7 +481,7 @@ func run(args []string) int {
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
-		ReloadTheme: loadTheme, Warnings: warnings,
+		ReloadTheme: loadTheme, Warnings: append(warnings, formerNotes...), FormerFiles: formerNotes,
 		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:        strings.Join(o.args, " "),

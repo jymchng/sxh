@@ -31,6 +31,12 @@ const (
 	// GateSettings: the layered settings files (settings.get; the
 	// `settings` feature, docs/protocol/settings.md).
 	GateSettings Gate = "settings"
+	// GateModelRefresh: model.list {refresh} fetches the providers'
+	// model lists again (feature model_refresh, docs/protocol/models.md).
+	GateModelRefresh Gate = "model_refresh"
+	// GateModelRef: session.configure {model} takes provider/model
+	// references (feature model_ref).
+	GateModelRef Gate = "model_ref"
 )
 
 func init() {
@@ -65,4 +71,6 @@ func init() {
 	RegisterGate(GateRuntimeUsage, []string{"runtime.usage"})
 	RegisterGate(GateWorktreeSessions, []string{"session.create_worktree"})
 	RegisterGate(GateSettings, []string{"settings.get"})
+	RegisterGate(GateModelRefresh, nil)
+	RegisterGate(GateModelRef, nil)
 }

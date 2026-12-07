@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
 // The question pane's idle timeout: Claude Code's askUserQuestionTimeout

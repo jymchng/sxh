@@ -118,6 +118,10 @@ type Options struct {
 	FocusView    bool                         // start in the /focus view (TERM-10)
 	ReloadTheme  func() (*theme.Theme, error) // re-read on focus (nil: no hot reload)
 	Warnings     []string                     // start-up hints (tmux), shown as toasts
+	// FormerFiles are notes about files of older sxh versions that are
+	// still in place and not read (tui.json, config.json); /doctor
+	// lists them.
+	FormerFiles []string
 }
 
 // Model is the root tea.Model.

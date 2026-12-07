@@ -16,7 +16,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -61,7 +60,7 @@ type tuiConfig struct {
 // snapshot.
 func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 	c := tuiConfig{
-		Theme:              theme.FromSetting(v.String(prefs.Theme)),
+		Theme:              strings.TrimSpace(v.String(prefs.Theme)),
 		Motion:             v.String(prefs.Motion),
 		Clock24:            app.Clock24(v.String(prefs.TimeFormat), getenv),
 		SpinnerVerbs:       v.String(prefs.SpinnerVerbs),
@@ -120,21 +119,26 @@ func (c tuiConfig) notify() app.NotifyOptions {
 // daemon's files; see internal/sxhhome.
 func sxhConfigDir() string { return sxhhome.Dir() }
 
-// formerTUIFileWarning is the one line printed while a tui.json of sxh
-// up to 0.1.28 is still in the user directory ("" when there is none).
-// The file is not read and not converted.
-func formerTUIFileWarning(cfgDir, home string) string {
-	if cfgDir == "" {
-		return ""
+// formerFileNotes are the notes about files of older sxh versions still
+// in place: a tui.json of sxh up to 0.1.28 in the user directory, and
+// the daemon's config.json (config.FormerConfigNote). Neither is read
+// nor converted; the notes say where the settings live now, as Claude
+// Code warns about files it no longer reads.
+func formerFileNotes(cfgDir, home string) []string {
+	var out []string
+	if cfgDir != "" {
+		p := filepath.Join(cfgDir, sxhhome.TUIFile)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			settings := term.HomeRel(filepath.Join(cfgDir, sxhhome.SettingsFile), home)
+			out = append(out, term.HomeRel(p, home)+" is not read any more: preferences are in "+settings+
+				` (theme, editorMode, verbose, ...; the sxh-only ones under "`+settingsKeyTUI+`") and `+
+				term.HomeRel(sxhhome.GlobalFile(), home)+" (copyOnSelect, copyFullResponse, ...). Set them again with /config, then delete the file.")
+		}
 	}
-	p := filepath.Join(cfgDir, sxhhome.TUIFile)
-	if _, err := os.Stat(p); err != nil {
-		return ""
+	if note := config.FormerConfigNote(); note != "" {
+		out = append(out, note)
 	}
-	settings := term.HomeRel(filepath.Join(cfgDir, sxhhome.SettingsFile), home)
-	return "sxh: warning: " + term.HomeRel(p, home) + " is no longer read: preferences are in " + settings +
-		` (theme, editorMode, verbose, ...; the sxh-only ones under "` + settingsKeyTUI + `") and ` +
-		term.HomeRel(sxhhome.GlobalFile(), home) + " (copyOnSelect, copyFullResponse, ...). Set them again with /config, then delete the file."
+	return out
 }
 
 // autostartPref reads sxhTui.autostart from the user settings file. It

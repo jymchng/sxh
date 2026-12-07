@@ -1,6 +1,9 @@
-// Package doctor is the /doctor report (requirement CMD-43): the daemon
-// connection, the versions, what the terminal supports and whether the
-// configuration files are valid, each problem with a proposed fix.
+// Package doctor is the local /doctor report (requirements CMD-43,
+// CONF-135, CONF-136): the daemon connection, the versions, what the
+// terminal supports and whether the settings files are valid (in Claude
+// Code's "Invalid settings" lines: "<file> › <key>: <message>"), each
+// problem with a proposed fix. /doctor hands the report to the model's
+// checkup turn (Text) and shows it as a pane when no turn can run.
 //
 // It is pure data: the app gathers the Facts (one runtime.health call and
 // the config files), Build turns them into a Report, and New shows it.
@@ -110,8 +113,16 @@ type Facts struct {
 
 	// ConfigDir is the sxh config directory ("" = unknown).
 	ConfigDir string
-	TUIFile   FileFacts
-	Keys      FileFacts
+	// SettingsRead says the settings files were read (settings.get);
+	// SettingsFiles counts them and InvalidSettings lists their
+	// problems in Claude Code's words.
+	SettingsRead    bool
+	SettingsFiles   int
+	InvalidSettings []string
+	// Former are notes about files of older sxh versions still in place
+	// (tui.json, config.json), which are not read.
+	Former []string
+	Keys   FileFacts
 	// ThemeName is the configured theme; ThemeErr why it did not resolve.
 	ThemeName string
 	ThemeErr  string
@@ -159,7 +170,7 @@ func Build(f Facts) Report {
 	switch {
 	case f.HealthErr != "":
 		d.Checks = append(d.Checks, Check{Name: "Health", Status: Fail, Detail: "runtime.health failed: " + f.HealthErr,
-			Fix: "Start sxh-daemon (sxh starts it unless \"autostart\" is false in tui.json) and check the socket path."})
+			Fix: "Start sxh-daemon (sxh starts it unless sxhTui.autostart is false in ~/.sxh/settings.json) and check the socket path."})
 	case f.HealthStatus != "" && f.HealthStatus != "ok":
 		d.Checks = append(d.Checks, Check{Name: "Health", Status: Warn, Detail: "sxh-daemon reports " + f.HealthStatus,
 			Fix: "Look at the sxh-daemon log for the cause."})
@@ -226,7 +237,7 @@ func Build(f Facts) Report {
 	t.Checks = append(t.Checks, clip)
 	mouse := Check{Name: "Mouse", Detail: "on"}
 	if !f.Term.Mouse {
-		mouse.Status, mouse.Detail = Info, "off (tui.json \"mouse\" or SXH_TUI_DISABLE_MOUSE)"
+		mouse.Status, mouse.Detail = Info, "off (sxhTui.mouse or SXH_TUI_DISABLE_MOUSE)"
 	}
 	t.Checks = append(t.Checks, mouse)
 	r.Sections = append(r.Sections, t)
@@ -237,9 +248,21 @@ func Build(f Facts) Report {
 		c.Checks = append(c.Checks, Check{Name: "Config directory", Status: Warn, Detail: "unknown",
 			Fix: "Set HOME or SXH_CONFIG_DIR so settings can be saved."})
 	}
-	c.Checks = append(c.Checks, fileCheck("tui.json", f.TUIFile,
-		"Fix the JSON in "+f.TUIFile.Path+", or delete the file to use the defaults.",
-		"Remove or correct the entry in "+f.TUIFile.Path+" (/config writes valid values)."))
+	set := Check{Name: "Settings"}
+	switch {
+	case len(f.InvalidSettings) > 0:
+		set.Status, set.Detail = Warn, "Invalid settings\n"+strings.Join(f.InvalidSettings, "\n")
+		set.Fix = "Files with errors are skipped entirely, not just the invalid settings."
+	case !f.SettingsRead:
+		set.Status, set.Detail = Info, "not read (sxh-daemon has no settings files support, or is not connected)"
+	default:
+		set.Detail = fmt.Sprintf("valid · %d settings files", f.SettingsFiles)
+	}
+	c.Checks = append(c.Checks, set)
+	for _, n := range f.Former {
+		c.Checks = append(c.Checks, Check{Name: "Old files", Status: Warn, Detail: n,
+			Fix: "Set the values again where they live now (/config), then delete the old file."})
+	}
 	c.Checks = append(c.Checks, fileCheck("keybindings.json", f.Keys,
 		"Fix the JSON in "+f.Keys.Path+", or delete the file to use the default keys.",
 		"Correct the entry in "+f.Keys.Path+"; it is skipped until then."))
@@ -282,6 +305,39 @@ func nonEmpty(s, d string) string {
 		return d
 	}
 	return s
+}
+
+// Text is the report as plain text (the local findings the /doctor
+// checkup turn starts from).
+func Text(r Report) string {
+	var b strings.Builder
+	for i, s := range r.Sections {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(s.Title + "\n")
+		for _, c := range s.Checks {
+			mark := "ok"
+			switch c.Status {
+			case Info:
+				mark = "info"
+			case Warn:
+				mark = "warning"
+			case Fail:
+				mark = "failed"
+			}
+			lines := strings.Split(c.Detail, "\n")
+			b.WriteString("- " + c.Name + " (" + mark + "): " + lines[0] + "\n")
+			for _, l := range lines[1:] {
+				b.WriteString("  " + l + "\n")
+			}
+			if c.Fix != "" {
+				b.WriteString("  Suggested fix: " + c.Fix + "\n")
+			}
+		}
+	}
+	b.WriteString("\n" + r.Summary() + "\n")
+	return b.String()
 }
 
 // Lines renders the report at width w.
