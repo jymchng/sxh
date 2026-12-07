@@ -168,6 +168,10 @@ func (m *Model) openHub(root bool) {
 	if m.hub() != nil {
 		return
 	}
+	if why := m.agentViewOff(); why != "" {
+		m.toasts.Show("Agent view "+why, m.now, 6*time.Second)
+		return
+	}
 	m.unfocusFooter()
 	title := m.s.Info().Name
 	if title == "" {

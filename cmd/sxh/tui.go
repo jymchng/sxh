@@ -314,6 +314,14 @@ func launch(o *options) int {
 		}
 	}
 
+	if why := app.AgentViewOff(pv, os.Getenv); why != "" && (o.background || o.hub) {
+		what := "--bg"
+		if o.hub {
+			what = "`sxh agents`"
+		}
+		fmt.Fprintln(os.Stderr, "sxh: "+what+" "+why)
+		return exitError
+	}
 	if o.background {
 		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
 	}

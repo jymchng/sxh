@@ -344,6 +344,9 @@ func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
 // leftPressed implements the double ← into the hub.
 func (m *Model) leftPressed() composer.Result {
 	st := hubUI(m)
+	if m.agentViewOff() != "" {
+		return composer.Result{}
+	}
 	if !st.leftAt.IsZero() && m.now.Sub(st.leftAt) < leftWindow {
 		st.leftAt = time.Time{}
 		m.toasts.Clear()

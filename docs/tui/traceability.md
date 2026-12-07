@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 75 | 15 | 0 | 0 | 0 | 90 |
 | P1 | 341 | 32 | 2 | 5 | 1 | 381 |
-| P2 | 124 | 25 | 7 | 9 | 3 | 168 |
+| P2 | 127 | 25 | 7 | 9 | 3 | 171 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 564 | 77 | 26 | 28 | 25 | 720 |
+| all | 567 | 77 | 26 | 28 | 25 | 723 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -827,6 +827,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-173 | P2 | client | `companyAnnouncements`: the first entry on the first start (numStartups 1), a random one afterwards, shown un… | done | internal/tui/app/cmd_config.go (pickAnnouncement); internal/tui/transcript/items.go (Header.Announcement) | internal/tui/app: TestCompanyAnnouncements |  |
 | CONF-174 | P2 | client | `maxProseWidth` (an integer of at least 40): paragraphs and headings of responses, also in lists and blockquo… | done | internal/tui/transcript/markdown.go (proseWidth); internal/tui/app/view.go (maxProseWidth) | internal/tui/transcript: TestMaxProseWidth |  |
 | CONF-175 | P2 | client | `showClearContextOnPlanAccept`: the plan pane offers "Yes, clear context (N% used) and auto-accept edits" (or… | done | internal/tui/dialogs/plan.go (ClearContext); internal/tui/app/interactions.go (planClearContext); host.go (newSessionWith) | internal/tui/app: TestPlanClearContext, TestPlanInteractionFlow |  |
+| CONF-176 | P2 | client | `wheelScrollAccelerationEnabled` (default on): fast mouse-wheel events ramp the scroll step from 3 lines (Cla… | done | internal/tui/app/wheel.go; update.go | internal/tui/app: TestWheelAcceleration |  |
+| CONF-177 | P2 | client | `axScreenReader` from managed, flag or user settings selects the linear (screen-reader) layout; project setti… | done | cmd/sxh/config.go (configFrom) | cmd/sxh: TestAXScreenReaderSetting, TestConfigFromSettings |  |
+| CONF-178 | P2 | client | `disableAgentView` (any scope, or SXH_DISABLE_AGENT_VIEW): the hub stays closed (/hub, double ← does nothing)… | done | internal/tui/app/agentview.go, cmd_hub.go, cmd_footer.go; cmd/sxh/tui.go | internal/tui/app: TestDisableAgentView |  |
 
 ## STANCE
 

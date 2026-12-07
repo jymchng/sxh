@@ -3854,6 +3854,21 @@
     "status": "done",
     "tests": "internal/tui/app: TestPlanClearContext, TestPlanInteractionFlow"
   },
+  "CONF-176": {
+    "impl": "internal/tui/app/wheel.go; update.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestWheelAcceleration"
+  },
+  "CONF-177": {
+    "impl": "cmd/sxh/config.go (configFrom)",
+    "status": "done",
+    "tests": "cmd/sxh: TestAXScreenReaderSetting, TestConfigFromSettings"
+  },
+  "CONF-178": {
+    "impl": "internal/tui/app/agentview.go, cmd_hub.go, cmd_footer.go; cmd/sxh/tui.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestDisableAgentView"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",
