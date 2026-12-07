@@ -18,7 +18,7 @@ import (
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
-	"github.com/sxh-io/sxh/internal/tui/prefs/prefstest"
+	"github.com/sxh-io/sxh/internal/settings/prefstest"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 )

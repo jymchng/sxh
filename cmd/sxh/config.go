@@ -11,7 +11,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
-	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/app"
@@ -215,7 +214,7 @@ func daemonPaths(cfgPath, socketFlag string) (socket, dataDir string, err error)
 }
 
 // settingsKeyTUI is the object of sxh-only client preferences.
-const settingsKeyTUI = settings.KeyTUI
+const settingsKeyTUI = "sxhTui"
 
 func expandHome(p string) string {
 	if strings.HasPrefix(p, "~/") {
