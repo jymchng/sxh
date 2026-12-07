@@ -7,7 +7,7 @@ animations and live updates), lists what was aligned and what stays
 different, and names the owner decisions.
 
 Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22, HUB-23,
-HUB-24, HUB-25, HUB-26, HUB-27, HUB-28
+HUB-24, HUB-25, HUB-26, HUB-27, HUB-28, HUB-29 to HUB-36
 (`docs/tui/research/requirements.md` §1.14), decision D3.
 
 Sections 1 to 7 are the study of Claude Code 2.1.336. Section 8 repeats it
@@ -17,7 +17,10 @@ list, and a second side-by-side pass over every hub state. Section 9
 jobs, stopped sessions and the hub's own session, studied with hooks on
 every event and model sessions next to shell jobs. It also corrects the
 row glyph of a finished model session (§9.5): rows 117 and 134 of the
-tables below describe ended **jobs**.
+tables below describe ended **jobs**. Section 10 (2026-12-07, same
+version) closes the differences §9.7 listed: row names and generated
+titles, a job's output view, replies to a job, the session a view was
+opened from, and what else showed in those flows.
 
 ## 1. Method and evidence
 
@@ -325,10 +328,9 @@ Kept by earlier owner decisions or sxh requirements (§7 still applies):
 2. **Dispatch placeholder** (HUB-10): `start a task · @ for agent or
    workspace, ! for a shell job`; Claude Code `describe a task for a new
    session`.
-3. **Notice line** (HUB-21): sxh shows hints and results on a line above
-   the footer (`Press Ctrl-C again to exit · sessions keep running in
-   sxh-daemon`, `not dispatched: …`); Claude Code swaps the footer row.
-   `esc again to clear` is in the footer row in both.
+3. **Notice line** (HUB-21): aligned in §10.6. A notice stands in the
+   footer's row in both, and the exit line is Claude Code's. What stays
+   is how long a notice shows (§10.9 point 1).
 4. **Peek content** (HUB-07, HUB-09): sxh shows the last exchange, the
    pending approval or question with its keys (`a to approve · r to reject
    · c to comment`); Claude Code shows the last output line.
@@ -580,6 +582,11 @@ session that never ran, a failed, an interrupted or a stopped one keep
 
 ### 9.7 Differences kept
 
+All ten points are closed by §10, except point 9 (chips, an owner
+decision). Point by point: 1 → §10.2; 2, 3 and 7 → §10.6; 4 → §10.4;
+5 → §10.3; 6 and 10 → §10.7; 8 → §10.6 (the command's lines count from
+1). The list below is the state before §10.
+
 1. **Row names**. Claude Code labels a job with the first three words of
    its command and a session with a generated title (`pong response`);
    sxh names a job `! <command>` and a session after its prompt, cut by
@@ -631,3 +638,195 @@ session that never ran, a failed, an interrupted or a stopped one keep
 - Live: `scripts/e2e-hub-parity.sh` steps 0, 1, 12 and 13;
   `WITH_CLAUDE=1` runs the shell jobs of step 12 in `claude agents` too
   and compares the glyph and the activity text of every job row.
+
+## 10. Row names, a job's output, replies, the current session (2026-12-07)
+
+Owner request of 2026-12-07: close every difference §9.7 left, and what
+else shows in the same flows. Requirement rows HUB-29 to HUB-36. What
+stays different is in §10.9, each point with the owner decision behind
+it.
+
+### 10.1 Method
+
+- Claude Code 2.1.337 as in §9.1: tmux (`tmux -S <private socket>`), 120x30
+  and 80 columns, an isolated `CLAUDE_CONFIG_DIR` whose `settings.json`
+  holds the provider variables in its `env` block, a throwaway git
+  project, the gateway `http://127.0.0.1:4000`, model `gpt-6-luna`.
+- Three views side by side: a root `claude agents`; a `claude` session
+  that opens its agents view with `←` on an empty prompt (the view "opened
+  from a session"); a second root `claude agents` that sees that session
+  from outside.
+- **Keys with times**: the footer's row was sampled every 0.1 s after a
+  key to read how long a line stays (`Press Ctrl-C again to exit`: 800 ms;
+  `Cleared · ctrl+y to restore`: 5 s; the output-gone line: until the next
+  key).
+- **The 2.1.337 bundle** was read for the rules behind the screens: the
+  row label (`tn`), the namer's request (`agent_namer`), the retype
+  timing (`Sa`, `Xp`), the sampler of an exec job (its `blocked` state),
+  the texts of the refusals, the count in the exit line (`runningCount`),
+  the footer's `see more` (`/(?:^| · )approve /` on the row's `needs`).
+- **The supervisor's log** in the isolated config, for when a worker is
+  retired (`bg retire … settled, idle 68m`).
+- Screens: `captures/agents-hub-parity/337c-cc-*` (Claude Code) and
+  `337c-sxh-*` (sxh, branch `worktree-agent-hubjobs`). Paths are written
+  `/tmp/hp/cc` and `/tmp/hp/ws`.
+
+### 10.2 Row names
+
+| | Claude Code 2.1.337 | sxh now |
+|---|---|---|
+| A row without a name | The first three words of the prompt, or of the command for a `!` job, and `…` when there is more, at most 25 columns: `reply with the…`, `for i in…`, `sleep 300`, `read -p 'name?…`. | The same (HUB-29). `session.overview` carries the first prompt as `intent`; the name given at creation (`ws-1207-1015`, `! sleep 300`) never shows. |
+| The generated title | Once the session's turn said or did something (its first text or tool call, or its end) the supervisor asks the model for a `2-4 word lowercase label for this job` with the prompt and the agent's first words as quoted data, at most 32 output tokens. It refuses placeholders (`untitled`), answers to the quoted text (`i cannot …`), markup and names of jobs that are not over, and asks up to three times. `pong response`. A `!` job is never named. | sxh-daemon does the same for the sessions a hub lists, on the session's provider and model, and stores the name with `name_source: "auto"` (HUB-31, feature `session_auto_name`, config `agents.auto_name`). Names of finished sessions may repeat, as there. |
+| The retype animation | The title is typed over the label from the left, one character per step; the rest of the old label stays, dim. A step is `max(16 ms, 360 ms / length)`. Only for a row's first real name. | The same (`internal/tui/hub/retype.go`); the name column holds the old label's tail until the animation ends. Not with reduced motion. |
+| Ctrl+R | Starts from the real name, generated ones included; an empty field for a row without one. | The same. |
+| A session without a prompt | `current session` in the view opened from it, `new session` from another view. | The same (HUB-33). |
+
+### 10.3 Enter on a `!` job: its output
+
+| Moment | Claude Code 2.1.337 | Capture |
+|---|---|---|
+| Enter on a running job | The job's terminal takes the whole screen: no header, no list, no footer. The output so far, then what the job prints, live. | `337c-cc-02` |
+| Keys | Every key goes to the job's terminal: text is echoed by it, Enter ends the line, PgUp arrives as `^[[5~`. There is no scrollback: a job that printed 100 lines shows the last rows. | `337c-cc-03`, `337c-cc-20` |
+| Ctrl+C | Interrupts the job. The view closes, the row reads `stopped` under `Completed`, and the footer's row reads `That session was stopped`. | `337c-cc-07` |
+| The job ends while open | A dim line follows the output: `— done · Ctrl+Z to return —`. The view stays; only Ctrl+Z acts. | `337c-cc-04` |
+| Ctrl+Z | Back to the list: the job is selected, its name bold, the footer starts `enter to return`. | `337c-cc-05` |
+| Enter on a finished job | Its output and `— done · Ctrl+Z to return —`, for five minutes after it ended. | `337c-cc-05` |
+| Enter on a stopped job, or on one that ended more than five minutes ago | Nothing opens. The footer's row reads `Output no longer available — this shell command has exited` (error colour) until the next key. | `337c-cc-06` |
+
+sxh now (HUB-30): sxh-daemon runs a shell job on a pseudo terminal, keeps
+its last 256 KiB of output while it runs and five minutes after, and
+drops it at once when the job is stopped (feature `shell_terminal`:
+`session.shell_output`, `session.shell_input`). The hub draws the output
+with a terminal emulator at the screen's size and sizes the job's
+terminal to it; keys, pastes and the terminal's answers go to the job in
+the order typed. The texts, the end line, Ctrl+C, Ctrl+Z and the
+no-scrollback behaviour are Claude Code's (`337c-sxh-02` to `-05`).
+
+### 10.4 A reply to a job
+
+| | Claude Code 2.1.337 | Capture |
+|---|---|---|
+| Space on a job | The peek holds the job's line (the last output line, `exit 3 — bad`, `stopped`), an empty row and `❯ reply`; its border is dim. No command, no transcript. | `337c-cc-08` |
+| Reply to a running job | The text and Enter are written to the job's terminal. The row and the peek read the reply, then the job's next line. | `337c-cc-08` |
+| Reply to a finished job | Refused. The text stays in the field, a dim line under it reads `That session isn't running — restart it first`, the footer `enter to send · esc to close · ctrl+x to remove`. | `337b-cc-12` |
+| Reply to a job whose output is gone | The same, with `Output no longer available — this shell command has exited`. | `337c-cc-19` |
+| The unsent reply | Each row keeps its own reply and its refusal line while the view is open. | |
+
+sxh now: the same (HUB-30, `337c-sxh-06` to `-08`). sxh-daemon tells the
+two refusals apart (`session.shell_input`: conflict, or not found once
+the output is gone).
+
+### 10.5 A job that waits at a prompt
+
+Claude Code samples a job every 2 s. Output that ends in an unfinished
+line (no newline after it) followed by 2 s of quiet makes the job
+`blocked`: the row moves to `Needs input` with a steady `✻` in the
+warning colour and the unfinished line as its activity (`name?` for `read
+-p 'name? '`), and the counts line counts it as `awaiting input`
+(`337c-cc-22`). The echo of keys typed without Enter in the output view
+does the same. The next output puts the job back under `Working`.
+
+sxh now (HUB-35): sxh-daemon reports such a job with `shell.waiting` and
+the status `needs_input` (feature `overview_shell_waiting`); the hub
+lists it as Claude Code does and puts it back under `Working` when a
+reply is sent (`337c-sxh-16`).
+
+### 10.6 Smaller rules
+
+| | Claude Code 2.1.337 | sxh now |
+|---|---|---|
+| `starting…` | A dispatched row reads `starting…` with the spinner turning: a `!` job until the first sample, 2 s after the start, whatever it printed before (`337c-cc-09`); a model session until its worker runs. | The same for a `!` job; a model session reads `starting…` until sxh-daemon lists its turn (HUB-32). |
+| A dispatched model session | Reads its prompt as activity until its first tool call or text. | The same: a running turn that reports nothing reads its prompt (`session.overview` `activity`, feature `overview_intent`). |
+| A finished session's glyph | `✻` (success) while its worker lives; the supervisor retires a settled worker that is not attached and not pinned after an hour of idleness, and the row reads `∙` from then on. | `∙` an hour after the last activity, never for a pinned row, a row another client is attached to or this client's own session (HUB-32). |
+| A task under four characters | Not dispatched; the footer's row reads `Too short. Describe the task` and the text stays (`337c-cc-01`). A `!` command may be shorter. | The same. |
+| Notices | A hint or an error stands in the footer's row; the key hints are back when it leaves. | The same (HUB-32); how long a notice stays is HUB-21 (§10.9). |
+| The peek over a notice | With the peek open its key hints are the last row; a notice shown before is back when the peek closes (`337c-cc-25`). | The same (HUB-36). |
+| Ctrl+C once | Always arms the exit: `Press Ctrl-C again to exit`, and ` · 1 agent will keep running` when rows are working or awaiting input, for 800 ms. It also clears a typed task (`337c-cc-23`) or closes the peek, whose typed reply stays the row's. | The same (HUB-36). |
+| A cleared task | After Ctrl+C or Esc twice: `Cleared · ctrl+y to restore` for 5 s; Ctrl+Y brings the text back; typing or Ctrl+F takes the line away (`337c-cc-24`). | The same. |
+| `space to see more` | In the footer of a row that waits for an approval (`approve Bash: …`), its own or a subagent's; every other row reads `space to reply`. | The same. |
+| A command that does not exist | `exit 127 — /bin/bash: line 1: nosuchcommand_zz: command not found`. | The same: sxh-daemon's shell prologue and the command are one script line (`internal/shellenv`), so the shell counts the command's lines from 1, for the Bash tool too. It read `line 13` before. |
+
+### 10.7 The session a view was opened from
+
+| | Claude Code 2.1.337 | Capture |
+|---|---|---|
+| Before its first prompt | Under `Needs input`: `✻ current session`, bold, with the directory's name as activity while it is selected and `send a prompt to start` otherwise. Footer `enter to return · space to reply · ? for shortcuts`. | `337c-cc-14`, `337c-cc-15` |
+| The notice | Over the list: `Your session moved to the background · enter opens it · esc returns to it · ctrl+c twice exits`, with ` and ends it` for a session without a prompt and ` and it keeps running` for a working one. It wraps at words at 80 columns. | `337c-cc-14`, `337c-cc-17`, `337c-cc-21` |
+| From another view | `new session`, `send a prompt to start`, not bold. | `337c-cc-16` |
+| After its turn | Under `Completed` with its generated name, bold (selection colour when selected, default colour otherwise). | `337c-cc-18` |
+| Ctrl+C twice | Leaves Claude Code; a session that never got a prompt is ended and no resume line is printed. | |
+| Esc in a root view | Leaves Claude Code (`esc to quit` in the `?` grid). | |
+
+sxh now (HUB-33): the same rows, notice, endings and wrapping
+(`337c-sxh-11` to `-15`); leaving sxh from that hub deletes a session that
+never got a prompt and that no other client is attached to. The line `left
+<name> · enter returns · esc returns` is gone. Esc in a root hub leaves
+sxh. `sxh session list` no longer lists the session that only holds a
+root hub (`--all` does; HUB-34).
+
+### 10.8 Protocol
+
+- `shell_terminal`: `session.shell_output {session_id, shell_id?, offset,
+  wait_ms}`, `session.shell_input {session_id, shell_id?, input, cols,
+  rows}`, `session.shell {job}`, `OverviewEntry.shell_job`
+  (`docs/protocol/workspace.md`, "The terminal of a shell job").
+- `overview_intent`: `OverviewEntry.intent`; the activity of a running
+  turn that reports none is its prompt (`docs/protocol/agents.md` §3.5).
+- `session_auto_name`: generated names, `name_source: "auto"`, config
+  `agents.auto_name` (`agents.md` §3.8).
+- `overview_shell_waiting`: `shell.waiting`, status `needs_input`
+  (`agents.md` §3.5).
+
+All four are advertised in `runtime.capabilities`. The hub gates each
+behaviour on its feature: on an older daemon rows keep the session title,
+Enter on a job attaches to its session, a reply is a prompt, and a job at
+a prompt stays under `Working`.
+
+### 10.9 What stays, by owner decision
+
+1. **How long a notice stays** (HUB-21, owner report of 2026-12-03 that
+   hub notices never left): sxh's notices leave after 8 s, or after their
+   own time. Claude Code's hint line has no timer; it leaves when the
+   task text changes, the selection moves or the find field opens, which
+   take a notice away in sxh too. The times Claude Code does set are the same in sxh (800 ms, 5 s,
+   2 s for the Ctrl+X arm).
+2. **`ctrl+x to remove` on the session this client is attached to**
+   (HUB-24): sxh does not offer it, since sxh-daemon refuses to delete a
+   session with an attached client.
+3. **Row chips** (HUB-05, §8.4 point 5): tokens, `approval ×1`, `shared`,
+   `↳n` stay on sxh's rows.
+4. **The peek of a model session** (HUB-07, HUB-09, §8.4 point 4): the
+   last exchange and the pending decision with its keys.
+5. **Header and placeholder** (§8.4 points 1 and 2), the order inside
+   `Needs input` and `Working` (HUB-03: stable), `f1 for all keys` and
+   sxh's extra keys (§8.4 points 6 to 9).
+
+### 10.10 Tests
+
+- Daemon: `internal/execution/pty_test.go`;
+  `internal/server/shell_terminal_l3_test.go`
+  (TestShellTerminalOutputAndInput, TestShellTerminalInterrupt,
+  TestShellJobWaitingForInput, TestShellTerminalCapability);
+  `internal/server/agents_namer_l3_test.go` (TestOverviewIntentAndPrompt,
+  TestSessionAutoName, TestSessionAutoNameRefusesNonLabels,
+  TestSessionAutoNameOff); `internal/application`: TestCleanName,
+  TestNamerPrompt, TestShellJobWaiting; `internal/agents`:
+  TestOverviewShellJob; `internal/shellenv`: TestCommandLinesCountFromOne;
+  `internal/cli`: TestListedSessionsHideHubHolders.
+- Hub: `internal/tui/hub/hub_jobs_test.go` (TestIntentLabel,
+  TestHubRowLabels, TestHubRetypeAnimation,
+  TestHubJobStartingUntilFirstSample, TestHubFinishedSessionRetires,
+  TestHubTooShort, TestHubCurrentSession, TestHubJobOutputView,
+  TestHubJobOutputEnds, TestHubJobReplies, TestHubJobWaitingForInput,
+  TestHubCtrlCClearsAndClosesPeek, TestHubFooterSeeMore,
+  TestHubFindClearsNotice).
+- App: the hub golden screens of `internal/tui/app` were regenerated
+  (labels, `current session`, the notice in the footer's row).
+- End to end (real daemon, pty and tmux backends): `tests/tui`
+  TestHubJobOutputViewLikeClaudeCode,
+  TestHubCurrentSessionAndGeneratedTitle,
+  TestHubJobWaitsForInputLikeClaudeCode.
+- Live: `scripts/e2e-hub-parity.sh` steps 1 and 14 to 22. With
+  `WITH_CLAUDE=1` the job rows, the output views, the peeks, the notices,
+  the refusal lines, the waiting job, the cleared task and Ctrl+C in the
+  peek are run in `claude agents` too and compared line by line.

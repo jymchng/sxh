@@ -1423,6 +1423,9 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		if h.vertical(map[keymap.Action]int{ActUp: -1, ActDown: 1}[a]) {
 			return true, nil
 		}
+		if !h.peekOpen {
+			h.unsay() // Claude Code: moving the selection takes a hint away
+		}
 		h.move(map[keymap.Action]int{ActUp: -1, ActDown: 1}[a])
 		return true, h.peekFollow()
 	case ActTop, ActBottom:

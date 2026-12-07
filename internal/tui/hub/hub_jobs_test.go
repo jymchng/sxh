@@ -860,4 +860,14 @@ func TestHubFindClearsNotice(t *testing.T) {
 	if r := lastRow(h, e); !strings.Contains(r, "for shortcuts") {
 		t.Errorf("after the find: %q", r)
 	}
+	// Moving the selection takes a notice away too.
+	selectRow(t, h, e, "stop")
+	h.OutputGone("stop", t0)
+	if r := lastRow(h, e); !strings.Contains(r, "Output no longer available") {
+		t.Fatalf("the notice: %q", r)
+	}
+	key(h, e, "up")
+	if r := lastRow(h, e); !strings.Contains(r, "for shortcuts") {
+		t.Errorf("after ↑: %q", r)
+	}
 }
