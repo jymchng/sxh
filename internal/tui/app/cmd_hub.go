@@ -37,6 +37,14 @@ type hubState struct {
 	parked     map[string]*parkedSession
 	errBackoff time.Duration
 	prefs      hub.Prefs // the hub choices when no state directory is set (tests)
+	// viaHub are the sessions this client reached through a hub: a hub
+	// opened from one of them shows no `Your session moved to the
+	// background` notice (Claude Code shows it for the session the
+	// client started in only).
+	viaHub map[string]bool
+	// jobAttached is the shell job session this client attached to as
+	// controller for its open output view ("" when none).
+	jobAttached string
 }
 
 type parkedSession struct {
@@ -127,7 +135,8 @@ func init() {
 		case hub.RefreshIntent, hub.AttachIntent, hub.PeekIntent, hub.DispatchIntent, hub.ReplyIntent,
 			hub.DecideIntent, hub.StopIntent, hub.DeleteIntent, hub.ArchiveIntent, hub.TerminateIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg,
 			hub.AttachChildIntent, hub.TreeIntent, hub.RenameIntent, hub.DeleteManyIntent, hub.SessionsIntent,
-			hub.ApprovalsIntent, hub.PrefsIntent, hub.QuestionIntent:
+			hub.ApprovalsIntent, hub.PrefsIntent, hub.QuestionIntent,
+			hub.OpenJobIntent, hub.JobInputIntent, hub.CloseJobIntent, jobOutputMsg:
 		default:
 			return nil
 		}
@@ -159,6 +168,9 @@ func (m *Model) openHub(root bool) {
 		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),
 		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)),
 		NameSource: m.gate(string(daemonlink.GateNameSource)),
+		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
+		Terminal:   m.gate(string(daemonlink.GateShellTerminal)),
+		Moved:      !root && !m.o.Hub && !hubUI(m).viaHub[m.s.ID()],
 	}
 	if o.Workspace == "" {
 		o.Workspace = m.o.Workspace
@@ -311,10 +323,16 @@ var shellJobGrace = 1500 * time.Millisecond
 // daemon answers when the command ends, so the call goes on in the
 // background and only a refusal within shellJobGrace is an error (the
 // call's deadline is not: the command keeps running in sxh-daemon).
-func startShellJob(ctx context.Context, link daemonlink.Link, sid, command string, async bool) error {
+//
+// job marks the session as a shell job session (feature shell_terminal):
+// it was created for this command.
+func startShellJob(ctx context.Context, link daemonlink.Link, sid, command string, async, job bool) error {
 	params := map[string]any{"session_id": sid, "command": command, "idempotency_key": newIdemKey()}
 	if async {
 		params["async"] = true
+		if job {
+			params["job"] = true
+		}
 		return link.Call(ctx, "session.shell", params, nil)
 	}
 	done := make(chan error, 1)
@@ -351,11 +369,29 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		}
 		return m.pollHub()
 	case hub.LeaveIntent:
+		if r.Quit && r.End != "" && m.gate(string(daemonlink.GateDelete)) {
+			// The session the hub was opened from never got a prompt:
+			// leaving ends it, as Claude Code does (HUB-33).
+			end := r.End
+			return async(func() func(*Model) tea.Cmd {
+				_ = link.Detach(ctx, end)
+				_, _ = deleteSession(ctx, link, "", end)
+				return func(*Model) tea.Cmd { return quit }
+			})
+		}
 		if r.Quit {
 			return quit
 		}
 		m.dlg.Remove(hub.ID)
 		return nil
+	case hub.OpenJobIntent:
+		return m.openJob(r.SessionID, r.ShellID)
+	case hub.JobInputIntent:
+		return m.jobInput(r.SessionID, r.ShellID, r.Data, 0, 0)
+	case hub.CloseJobIntent:
+		return m.closeJob()
+	case jobOutputMsg:
+		return m.jobOutput(r)
 	case hub.AttachIntent:
 		return m.attachFromHub(r.SessionID)
 	case hub.AttachChildIntent:
@@ -492,6 +528,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		}
 		caps, environ := m.o.Caps, m.launchEnviron()
 		shellAsync := m.gate(string(daemonlink.GateShellAsync))
+		shellJob := m.gate(string(daemonlink.GateShellTerminal))
 		return async(func() func(*Model) tea.Cmd {
 			var info state.SessionInfo
 			var err error
@@ -518,7 +555,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 						// HUB-10 "!": a shell job in its own session. The
 						// row is live from here (HUB-25): the dispatch
 						// does not wait for the command.
-						return startShellJob(ctx, link, info.ID, r.Text, shellAsync)
+						return startShellJob(ctx, link, info.ID, r.Text, shellAsync, shellJob)
 					}
 					_, err := link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
 					return err
@@ -536,7 +573,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					m.toasts.Show("the new session's commands do not get this shell's environment: "+rpcErrText(envErr), m.now, 5*time.Second)
 				}
 				if h != nil {
-					h.Dispatched(info.ID, name, m.now)
+					h.Dispatched(info.ID, name, m.now, r.Text)
 				}
 				if r.Attach {
 					return m.attachFromHub(info.ID)
@@ -556,10 +593,15 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			err = asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
 				var err error
 				switch {
+				case mode == "job":
+					// A reply to a running shell job is its input
+					// (HUB-30), as typed and entered.
+					err = link.Call(ctx, "session.shell_input", map[string]any{"session_id": r.SessionID, "shell_id": r.ShellID, "input": r.Text + "\r"}, nil)
+					result = ""
 				case mode == "shell":
 					// The command runs as the session's shell job: the
 					// row shows it (HUB-25).
-					err = startShellJob(ctx, link, r.SessionID, r.Text, shellAsync)
+					err = startShellJob(ctx, link, r.SessionID, r.Text, shellAsync, false)
 					result = "! " + r.Text + " started"
 				case mode == "steer" && steer && r.TurnID != "":
 					err = link.Call(ctx, "turn.steer", map[string]any{"session_id": r.SessionID, "turn_id": r.TurnID, "input": r.Text, "idempotency_key": newIdemKey()}, nil)
@@ -581,7 +623,12 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					if mode == "shell" {
 						sent = "!" + sent // a failed command comes back as typed
 					}
-					h.ReplyDone(result, err, sent)
+					if mode == "job" && daemonlink.IsCode(err, daemonlink.CodeConflict) {
+						// The job ended meanwhile: Claude Code's refusal.
+						h.ReplyRefused(r.SessionID, r.Text)
+					} else {
+						h.ReplyDone(result, err, sent)
+					}
 				}
 				hubUI(m).pollAt = m.now.Add(300 * time.Millisecond)
 				return nil
@@ -1138,6 +1185,11 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 		m.dlg.Remove(hub.ID)
 		return nil
 	}
+	st := hubUI(m)
+	if st.viaHub == nil {
+		st.viaHub = map[string]bool{}
+	}
+	st.viaHub[id] = true
 	return m.switchTo(id, nil)
 }
 

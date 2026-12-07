@@ -148,6 +148,9 @@ type (
 	// reply: the command runs in the session, MSG-18).
 	ReplyIntent struct {
 		SessionID, TurnID, Text, Mode string
+		// ShellID names the running shell job a "job" reply is the input
+		// of (Mode "job": the text is written to the job's terminal).
+		ShellID string
 	}
 	// DecideIntent decides an approval from the peek (HUB-09).
 	DecideIntent struct {
@@ -169,8 +172,13 @@ type (
 	// ForkIntent forks a session (HUB-20).
 	ForkIntent struct{ SessionID string }
 	// LeaveIntent closes the hub: back to the conversation, or quit when
-	// the hub is the first screen.
-	LeaveIntent struct{ Quit bool }
+	// the hub is the first screen. End names the session to delete
+	// before quitting: the one the hub was opened from when it never got
+	// a prompt (Claude Code ends such a session on exit).
+	LeaveIntent struct {
+		Quit bool
+		End  string
+	}
 	// AttachChildIntent opens a subagent session in its root's child
 	// view (a Tab-expanded child row).
 	AttachChildIntent struct{ RootID, ChildID string }
@@ -236,6 +244,20 @@ type Options struct {
 	// given at creation (Entry.NameSource, feature session_name_source).
 	// Without it every name counts as the user's for Ctrl+R.
 	NameSource bool
+	// Intent: the daemon reports each session's first prompt
+	// (Entry.Intent, feature overview_intent). Rows are then labelled as
+	// Claude Code labels them: a real name, else the first three words
+	// of the prompt or the command, else `current session` or `new
+	// session`; a session that never got a prompt needs input.
+	Intent bool
+	// Terminal: the daemon serves a shell job's terminal (feature
+	// shell_terminal): Enter on a job opens its output, a reply is its
+	// input and an ended job refuses one.
+	Terminal bool
+	// Moved: the hub was opened from the session this client started in
+	// (not from one it opened from a hub): Claude Code's notice `Your
+	// session moved to the background` shows.
+	Moved bool
 }
 
 // Defaults are the hub-only settings of new sessions (HUB-10): /model,
@@ -410,13 +432,26 @@ type Hub struct {
 	grants  bool // the daemon offers grant scopes (permission_grants)
 
 	starting map[string]time.Time // dispatched sessions not yet in an overview
+
+	// retype are the rows whose first real name is being typed over
+	// their old label (Claude Code's retype animation, retype.go).
+	retype map[string]*retyping
+	// out is the open output view of a shell job (output.go); back is
+	// the row the user last returned from (it reads `enter to return`).
+	out  *outputView
+	back string
+	// drafts and refused keep each row's unsent reply and the refusal
+	// under it (Claude Code keeps both per row).
+	drafts  map[string]string
+	refused map[string]string
 }
 
 // New builds the hub.
 func New(o Options) *Hub {
 	h := &Hub{o: o, entries: map[string]*Entry{}, loading: true, starting: map[string]time.Time{},
 		in: nil, rep: newInput(), find: newInput(), ren: newInput(), inW: 80, repW: 76,
-		prefs: o.Prefs, flash: map[string]flashMark{}, expanded: map[string]bool{}, trees: map[string][]childRow{}, treeErr: map[string]string{}, renY: -1, armed: -1}
+		prefs: o.Prefs, flash: map[string]flashMark{}, expanded: map[string]bool{}, trees: map[string][]childRow{}, treeErr: map[string]string{}, renY: -1, armed: -1,
+		retype: map[string]*retyping{}, drafts: map[string]string{}, refused: map[string]string{}}
 	h.sel = o.CameFrom
 	h.def = Defaults{Isolate: "shared"}
 	h.in = composer.New(composer.Options{
@@ -569,6 +604,7 @@ func (h *Hub) typing() bool {
 // SetCameFrom marks the session the user just left.
 func (h *Hub) SetCameFrom(id, title string) {
 	h.o.CameFrom, h.o.CameFromTitle = id, title
+	h.back = ""
 	if id != "" {
 		h.selectKey(id)
 	}
@@ -609,6 +645,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 			continue
 		}
 		delete(h.starting, e.SessionID)
+		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
 		if shellRunning(&e) {
 			// When the hub saw the job's output change (spinning): a
 			// job seen for the first time counts from its own times.
@@ -639,6 +676,35 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 			delete(h.renamed, id)
 		default:
 			e.Name, e.NameSource = p.name, "user"
+		}
+	}
+	if h.o.Intent && h.o.Motion == anim.MotionFull {
+		// A row's first real name is typed over its label (Claude
+		// Code's retype animation), once per row.
+		for id, e := range next {
+			old := h.entries[id]
+			if old == nil || named(old) || !named(e) || old.Status == StatusStarting && old.Intent == "" {
+				continue
+			}
+			if r := h.retype[id]; r != nil && r.done {
+				continue
+			}
+			h.retype[id] = &retyping{old: h.intentLabelOf(old), at: at}
+		}
+	}
+	for id := range h.retype {
+		if next[id] == nil {
+			delete(h.retype, id)
+		}
+	}
+	for id := range h.drafts {
+		if next[id] == nil {
+			delete(h.drafts, id)
+		}
+	}
+	for id := range h.refused {
+		if next[id] == nil {
+			delete(h.refused, id)
 		}
 	}
 	h.entries = next
@@ -698,9 +764,14 @@ func (h *Hub) warnShared() {
 
 // Dispatched records a session created from the dispatch input; it shows
 // in Running as `starting` until the next overview has it (HUB-10).
-func (h *Hub) Dispatched(id, title string, at time.Time) {
+// intent is the prompt or the command when it differs from the title.
+func (h *Hub) Dispatched(id, title string, at time.Time, intent ...string) {
 	h.starting[id] = at
-	h.entries[id] = &Entry{SessionID: id, Name: title, Status: StatusStarting, Activity: startingText, CreatedAt: at, LastActivityAt: at}
+	e := &Entry{SessionID: id, Name: title, Intent: title, Status: StatusStarting, Activity: startingText, CreatedAt: at, LastActivityAt: at}
+	if len(intent) > 0 && intent[0] != "" {
+		e.Intent = strings.Join(strings.Fields(intent[0]), " ")
+	}
+	h.entries[id] = e
 	h.selectKey(id)
 	if !at.IsZero() {
 		h.now = at
@@ -754,6 +825,21 @@ func (h *Hub) ReplyDone(text string, err error, sentText string) {
 		return
 	}
 	h.result = text
+}
+
+// ReplyRefused reports that a shell job refused a reply because it is
+// over (it ended between the overview and the reply): the text goes back
+// into the reply and Claude Code's line shows under it.
+func (h *Hub) ReplyRefused(sessionID, text string) {
+	h.refused[sessionID] = jobNotRunning
+	if h.peekOpen && h.peekID == sessionID {
+		if h.rep.Empty() {
+			h.rep.SetValue(text)
+		}
+		h.result = ""
+		return
+	}
+	h.drafts[sessionID] = text
 }
 
 // Toast files a result notice under the input at now: it waits for the
@@ -857,6 +943,14 @@ func (h *Hub) armText(env dialogs.Env, r listRow, now time.Time) string {
 	}
 	return t
 }
+
+// minTask is the shortest task the hub dispatches (Claude Code: four
+// characters after trimming; a `!` command has no minimum) and tooShort
+// the hint for a shorter one.
+const (
+	minTask  = 4
+	tooShort = "Too short. Describe the task"
+)
 
 // startingText is the activity of a dispatched row until the first
 // overview has it (Claude Code: `starting…`).
@@ -1075,7 +1169,7 @@ func (h *Hub) Animating(now time.Time) bool {
 // with activity in the last freshFor, or a row still starting (Claude
 // Code spins a session until its process is up).
 func spinning(e *Entry, now time.Time) bool {
-	if e.Status == StatusStarting {
+	if e.Status == StatusStarting || jobStarting(e, now) {
 		return true
 	}
 	if shellRunning(e) {
@@ -1106,6 +1200,9 @@ func (h *Hub) NextFrame(now time.Time) time.Time {
 		}
 	}
 	if t := h.notes.Deadline(now); !t.IsZero() && (next.IsZero() || t.Before(next)) {
+		next = t
+	}
+	if t := h.retypeNext(now); !t.IsZero() && (next.IsZero() || t.Before(next)) {
 		next = t
 	}
 	if h.armed_(now) {
@@ -1230,6 +1327,9 @@ func (h *Hub) vertical(dir int) bool {
 // HandleAction implements dialogs.Dialog.
 func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	h.now = env.Now
+	if h.out != nil {
+		return true, nil // the output view takes its keys raw (RawKey)
+	}
 	escClear := h.escClear
 	h.escClear = false
 	if h.confirm != nil {
@@ -1239,7 +1339,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		// Any key closes the help.
 		h.helpOpen = false
 		if a == ActQuit {
-			return true, emit(LeaveIntent{Quit: true})
+			return true, emit(LeaveIntent{Quit: true, End: h.endOnExit()})
 		}
 		return true, nil
 	}
@@ -1428,7 +1528,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		h.helpOpen = true
 		return true, nil
 	case ActQuit:
-		return true, emit(LeaveIntent{Quit: true})
+		return true, emit(LeaveIntent{Quit: true, End: h.endOnExit()})
 	case ActRefresh:
 		return true, emit(RefreshIntent{})
 	case ActBack, keymap.AppEscape:
@@ -1440,9 +1540,9 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		case h.peekOpen:
 			// Claude Code: Esc closes the peek, a typed reply or not
 			// (`enter to send · esc to close`); Ctrl+Y brings it back.
+			h.stashReply()
 			h.peekOpen, h.peek, h.result = false, nil, ""
 			h.comment, h.qPick, h.armed = false, 0, -1
-			h.rep.Clear()
 		case !h.in.Empty():
 			// Claude Code: the first Esc on a typed task says `esc
 			// again to clear`, the second clears it (`esc×2 to clear`).
@@ -1521,6 +1621,9 @@ func (h *Hub) answerConfirm(yes bool) tea.Cmd {
 // double press leaves sxh.
 func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 	h.now = env.Now
+	if h.out != nil {
+		return true, nil // the view's keys are RawKey's
+	}
 	switch {
 	case h.confirm != nil:
 		return true, h.answerConfirm(false)
@@ -1533,13 +1636,14 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 		return true, nil
 	case h.peekOpen && !h.rep.Empty():
 		h.rep.Clear()
+		delete(h.drafts, h.peekID)
 		return true, nil
 	case !h.peekOpen && !h.in.Empty():
 		h.in.Clear()
 		return true, nil
 	}
 	if !h.ctrlC.IsZero() && env.Now.Sub(h.ctrlC) < exitArm {
-		return true, emit(LeaveIntent{Quit: true})
+		return true, emit(LeaveIntent{Quit: true, End: h.endOnExit()})
 	}
 	h.ctrlC = env.Now
 	h.sayFor(noteExit, "Press Ctrl-C again to exit · sessions keep running in sxh-daemon", exitArm)
@@ -1549,6 +1653,9 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 // HandleKey handles text input and the peek decision keys.
 func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	h.now = env.Now
+	if h.out != nil {
+		return true, nil
+	}
 	h.escClear = false
 	k := msg.Keystroke()
 	if h.confirm != nil {
@@ -1595,6 +1702,10 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 // lines, and a long paste collapses to a placeholder as in the
 // conversation (the full text is sent).
 func (h *Hub) Paste(text string) bool {
+	if h.out != nil {
+		h.outputPaste(text)
+		return true
+	}
 	if h.mode != "" {
 		text = strings.Join(strings.Fields(text), " ") // one line
 	}
@@ -1661,8 +1772,9 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 		}
 		return nil
 	}
-	if len([]rune(text)) < 3 && !(shell && text != "") {
-		h.say("a task needs at least 3 characters")
+	if len([]rune(text)) < minTask && !(shell && text != "") {
+		// Claude Code: a hint, and the text stays.
+		h.say(tooShort)
 		return nil
 	}
 	if !h.o.CanSubmit {
@@ -1677,9 +1789,9 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if in.Workspace == "" {
 		in.Workspace = h.def.Workspace
 	}
-	if !shell && len([]rune(in.Text)) < 3 {
+	if !shell && len([]rune(in.Text)) < minTask {
 		h.restore(text)
-		h.say("a task needs at least 3 characters besides the workspace")
+		h.say(tooShort)
 		return nil
 	}
 	switch h.def.Isolate {
@@ -1839,6 +1951,10 @@ func (h *Hub) attach() tea.Cmd {
 		return emit(AttachChildIntent{RootID: r.root, ChildID: r.e.SessionID})
 	}
 	h.markSeen(r.e.SessionID)
+	if h.o.Terminal && r.e.ShellJob && r.e.Shell != nil {
+		// Claude Code: Enter on a `!` job opens its output.
+		return tea.Batch(h.savePrefs(), emit(OpenJobIntent{SessionID: r.e.SessionID, ShellID: r.e.Shell.ShellID}))
+	}
 	return tea.Batch(h.savePrefs(), emit(AttachIntent{SessionID: r.e.SessionID}))
 }
 
@@ -1868,8 +1984,8 @@ func (h *Hub) peekable() string {
 
 func (h *Hub) togglePeek() tea.Cmd {
 	if h.peekOpen {
+		h.stashReply() // kept for the row; Ctrl+Y brings it back too
 		h.peekOpen, h.peek, h.result = false, nil, ""
-		h.rep.Clear() // Ctrl+Y brings an unsent reply back
 		return nil
 	}
 	id := h.peekable()
@@ -1878,6 +1994,7 @@ func (h *Hub) togglePeek() tea.Cmd {
 	}
 	h.follow()
 	h.peekOpen, h.peekID, h.peek, h.result = true, id, nil, ""
+	h.loadReply(id)
 	h.markSeen(id)
 	return tea.Batch(h.savePrefs(), emit(PeekIntent{SessionID: id}))
 }
@@ -1889,10 +2006,33 @@ func (h *Hub) peekFollow() tea.Cmd {
 	if !h.peekOpen || id == h.peekID || id == "" {
 		return nil
 	}
+	h.stashReply()
 	h.peekID, h.peek, h.result = id, nil, ""
-	h.rep.Clear()
+	h.loadReply(id)
 	h.markSeen(id)
 	return tea.Batch(h.savePrefs(), emit(PeekIntent{SessionID: id}))
+}
+
+// stashReply keeps the unsent reply for its row and empties the field
+// (Claude Code keeps a reply draft per row; the field's kill ring has it
+// too, for Ctrl+Y). A comment for an approval is not a reply.
+func (h *Hub) stashReply() {
+	if !h.peekOpen || h.peekID == "" {
+		return
+	}
+	if v := h.rep.Value(); v != "" && !h.comment {
+		h.drafts[h.peekID] = v
+	} else {
+		delete(h.drafts, h.peekID)
+	}
+	h.rep.Clear()
+}
+
+// loadReply puts a row's kept reply back into the field.
+func (h *Hub) loadReply(id string) {
+	if v := h.drafts[id]; v != "" && h.rep.Empty() {
+		h.rep.SetValue(v)
+	}
 }
 
 // savePrefs asks the app to store the prefs when they changed.
@@ -2056,7 +2196,7 @@ func (h *Hub) startRename() tea.Cmd {
 // renamePrefill is the text the rename field starts with: the session's
 // name when the user chose it, else "" (see startRename).
 func (h *Hub) renamePrefill(e *Entry) string {
-	if h.o.NameSource && e.NameSource != "user" {
+	if h.o.NameSource && !named(e) {
 		if _, ok := h.renamed[e.SessionID]; !ok {
 			return ""
 		}
@@ -2146,6 +2286,26 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 	text := strings.TrimSpace(h.rep.Expanded())
 	if e == nil || text == "" {
 		return nil
+	}
+	if h.o.Terminal && e.ShellJob && !h.comment {
+		// Claude Code: a reply to a `!` job is its input; an ended job
+		// refuses it and the text stays.
+		if !shellRunning(e) {
+			h.refused[e.SessionID] = jobNotRunning
+			return nil
+		}
+		if !h.o.CanSubmit {
+			h.result = "replying needs a controller role"
+			return nil
+		}
+		if t, ok := take(h.rep); ok {
+			text = strings.TrimSpace(t)
+		}
+		delete(h.drafts, e.SessionID)
+		delete(h.refused, e.SessionID)
+		// The row reads the reply until the job prints again.
+		e.Activity, e.Shell.LastLine, e.shellSeen = text, text, h.now
+		return emit(ReplyIntent{SessionID: e.SessionID, ShellID: e.Shell.ShellID, Text: text, Mode: "job"})
 	}
 	if strings.HasPrefix(text, "/") {
 		return h.replyCommand(e, text)
@@ -2625,6 +2785,12 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		h.now = now // the list holds an armed row in its group until the arm ends
 	}
 	h.cur.w, h.cur.h, h.cur.ok = w, hgt, false
+	if h.out != nil {
+		// The output view of a shell job takes the whole screen.
+		lines := h.out.lines(w, hgt)
+		h.cur.x, h.cur.y, h.cur.ok = h.out.cursor()
+		return lines
+	}
 	h.syncSel() // before the footer: it reads the selection
 	// Claude Code's bottom: the dispatch input between two rules, which
 	// Ctrl+F turns into the name filter (`⌕ n:`); the peek panel takes
@@ -2651,7 +2817,11 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	case h.confirm != nil:
 		bottom = append(bottom, "  "+th.Render(theme.Warning, term.TruncateWith(arrows(g, h.confirm.text), w-2, g.Ellipsis)))
 	case h.Notice(now) != "":
-		bottom = append(bottom, "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.Notice(now), term.Inline)), w-2)))
+		tok := theme.Subtle
+		if n, _ := h.notes.At(now); n.Tag == tagError {
+			tok = theme.Error // Claude Code's error line (setError)
+		}
+		bottom = append(bottom, "  "+th.Render(tok, term.Truncate(arrows(g, term.Sanitize(h.Notice(now), term.Inline)), w-2)))
 	}
 	if len(menu) == 0 {
 		if h.shortcuts && h.confirm == nil && !h.helpOpen {
@@ -2745,23 +2915,47 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 	for i, l := range lines {
 		lines[i] = term.Truncate(l, w)
 	}
-	if h.o.CameFrom != "" && hgt >= 16 {
-		title := nonEmpty(h.o.CameFromTitle, h.o.CameFrom)
-		if e := h.entries[h.o.CameFrom]; e != nil {
-			title = e.Title() // a rename in the hub shows here at once
-		}
-		title = term.Sanitize(title, term.Inline)
-		b := "left " + title
-		if e := h.entries[h.o.CameFrom]; e != nil && groupOf(e) == GroupRunning {
-			b += " — still running"
-		}
-		b += sep + "enter returns"
-		if !h.o.Root {
-			b += sep + "esc returns"
-		}
-		lines = append(lines, th.Render(theme.Subtle, term.Truncate(b, w)))
+	if b := h.movedNotice(sep); b != "" && hgt >= 16 {
+		lines = append(lines, "", "  "+th.Render(theme.Subtle, term.Truncate(b, w-2)))
 	}
 	return append(lines, "")
+}
+
+// movedNotice is Claude Code's line over the list of a hub opened from
+// the session the client started in (agents view 2.1.337): `Your session
+// moved to the background · enter opens it · esc returns to it · ctrl+c
+// twice exits`, ending ` and ends it` for a session that never got a
+// prompt (leaving deletes it), ` and it keeps running` while it works,
+// and with nothing once it finished. "" for a root hub and for a hub
+// opened from a session the user reached through a hub.
+func (h *Hub) movedNotice(sep string) string {
+	if !h.o.Moved || h.o.Root || h.o.CameFrom == "" {
+		return ""
+	}
+	b := "Your session moved to the background" + sep + "enter opens it" + sep + "esc returns to it" + sep + "ctrl+c twice exits"
+	e := h.entries[h.o.CameFrom]
+	switch {
+	case e == nil:
+	case h.endOnExit() != "":
+		b += " and ends it"
+	case groupOf(e) == GroupRunning || (groupOf(e) == GroupNeedsYou && !e.fresh && e.Status != StatusFailed && e.Status != StatusInterrupted):
+		b += " and it keeps running"
+	}
+	return b
+}
+
+// endOnExit is the session that leaving sxh from this hub ends: the one
+// the hub was opened from when it never got a prompt and no other client
+// is attached to it (Claude Code deletes such a session on exit).
+func (h *Hub) endOnExit() string {
+	if !h.o.Moved || h.o.Root {
+		return ""
+	}
+	e := h.entries[h.o.CameFrom]
+	if e == nil || !e.fresh || h.others(e) > 0 {
+		return ""
+	}
+	return e.SessionID
 }
 
 // helpView lists the hub keys from the keymap (rebindings included).
@@ -2999,7 +3193,7 @@ const (
 // badge of other attached clients).
 func (h *Hub) label(env dialogs.Env, r listRow) string {
 	e, g := r.e, env.Glyphs
-	title := term.Sanitize(e.Title(), term.Inline)
+	title := term.Sanitize(h.sessionLabel(e), term.Inline)
 	if r.kind == rowChild {
 		title = term.Sanitize(nonEmpty(e.Description, nonEmpty(e.SubagentType, e.Title())), term.Inline)
 		if e.SubagentType != "" && e.Description != "" {
@@ -3030,10 +3224,11 @@ func (h *Hub) nameWidth(env dialogs.Env, rows []listRow, w int) int {
 		widest = max(widest, term.Width(h.label(env, r))+badge+indent)
 	}
 	limit := max(nameCap, w/3)
-	// Below 80 columns a long name (a shell job is named after its
-	// command) would leave nothing for the activity: keep it room (the
-	// 12 columns an activity needs at 40, HUB-16).
-	if narrow := max(nameMin, w*3/5-8); narrow < limit {
+	// Below 80 columns a long name would leave nothing for the activity:
+	// keep it room (the 12 columns an activity needs at 40, HUB-16).
+	// With Claude Code's labels (an unnamed row has at most 25 columns)
+	// the column is Claude Code's at every width.
+	if narrow := max(nameMin, w*3/5-8); narrow < limit && !h.o.Intent {
 		limit = narrow
 	}
 	return min(widest, limit)
@@ -3166,8 +3361,22 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 		indent = strings.Repeat("  ", r.depth)
 	}
 	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate, h.marked(r.key))
+	if tok == theme.Success && glyph != "∙" && glyph != "." && h.retired(e, now) {
+		// Claude Code retires a finished session's idle worker after an
+		// hour: its ✻ becomes ∙, the colour stays.
+		glyph = "∙"
+		if g.ASCII {
+			glyph = "."
+		}
+	}
 	titleW := max(nonZero(h.nameW, nameMin)-len(indent), 6)
 	title := h.label(env, r)
+	typed := -1
+	if r.kind == rowSession {
+		if text, n, ok := h.retypeOf(e, title, now); ok {
+			title, typed = text, n
+		}
+	}
 	if n := h.others(e); n > 0 {
 		// HUB-05: other clients attached right now (` ● n`).
 		badge := " " + g.Bullet + " " + itoa(n)
@@ -3176,15 +3385,24 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	title = term.PadRight(term.TruncateWith(title, titleW, g.Ellipsis), titleW)
 	// Claude Code: the selected row's name in the selection colour, the
 	// others dim; the session you came from bold and not dimmed.
+	paint := func(s string) string { return th.Render(theme.Subtle, s) }
 	switch {
+	case h.marked(r.key) && e.SessionID == h.cameFrom() && h.o.Intent:
+		paint = func(s string) string { return th.RenderMerged(th.Render(theme.Suggestion, s), theme.TextStrong) }
 	case h.marked(r.key):
-		title = th.Render(theme.Suggestion, title)
+		paint = func(s string) string { return th.Render(theme.Suggestion, s) }
 	case r.key == h.sel:
 		// selected while a task is typed: no marker, the name undimmed
-	case e.SessionID == h.o.CameFrom:
-		title = th.RenderMerged(title, theme.TextStrong)
-	default:
-		title = th.Render(theme.Subtle, title)
+		paint = func(s string) string { return s }
+	case e.SessionID == h.cameFrom():
+		paint = func(s string) string { return th.RenderMerged(s, theme.TextStrong) }
+	}
+	if typed >= 0 && typed <= len(title) {
+		// The retype animation: the typed part in the row's colour, the
+		// rest of the old label dim.
+		title = paint(title[:typed]) + th.Render(theme.Subtle, title[typed:])
+	} else {
+		title = paint(title)
 	}
 	if r.kind == rowSession && h.mode == "rename" && e.SessionID == h.renID {
 		// Ctrl+R: the name cell is the editor (Claude Code: same column,
@@ -3228,7 +3446,7 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	rightS := strings.Join(right, "  ")
 	left := marker + indent + th.Render(tok, glyph) + " " + title + "  "
 	avail := w - term.Width(left) - term.Width(rightS) - 2
-	act := activityText(e, grp)
+	act := h.activityOf(e, grp, r.key, now)
 	actTok := theme.Subtle
 	if arm := h.armText(env, r, now); arm != "" {
 		act, actTok = arm, theme.Error
@@ -3324,7 +3542,7 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 	case grp == GroupNeedsYou:
 		return need, theme.Warning
 	case grp == GroupRunning:
-		if !animate && e.Status != StatusStarting {
+		if !animate && e.Status != StatusStarting && !jobStarting(e, now) {
 			return star, theme.Subtle
 		}
 		if motion != anim.MotionFull {
@@ -3351,6 +3569,57 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 	// process, a steady ✻ in the success colour (∙ is for a job whose
 	// process is gone).
 	return star, theme.Success
+}
+
+// jobSample is how long a shell job reads `starting…`: Claude Code
+// samples a job's output every two seconds and shows the first sample
+// then, whatever the job printed before.
+const jobSample = 2 * time.Second
+
+// jobStarting reports a running shell job before its first sample.
+func jobStarting(e *Entry, now time.Time) bool {
+	return shellRunning(e) && !e.Shell.StartedAt.IsZero() && now.Sub(e.Shell.StartedAt) < jobSample
+}
+
+// retireAfter is how long a finished session keeps its ✻: Claude Code
+// retires a settled worker that is not attached, not pinned and idle for
+// an hour, and the row's glyph is ∙ from then on.
+const retireAfter = time.Hour
+
+// retired reports a finished session that Claude Code would have retired.
+func (h *Hub) retired(e *Entry, now time.Time) bool {
+	if e.Shell != nil || e.TurnID == "" || groupOf(e) != GroupIdle || h.pinned(e.SessionID) || e.AttachedClients > 0 || h.mine(e.SessionID) {
+		return false
+	}
+	at := lastActive(e)
+	return !at.IsZero() && now.Sub(at) >= retireAfter
+}
+
+// cameFrom is the row marked as the one the user came from (bold, `enter
+// to return`): the job whose output was last open, else the session the
+// hub was opened from.
+func (h *Hub) cameFrom() string {
+	if h.back != "" {
+		return h.back
+	}
+	return h.o.CameFrom
+}
+
+// activityOf is a row's activity at now: activityText, except for what
+// depends on the hub's own state (Claude Code's agents view): a shell job
+// reads `starting…` until its first sample, a session that never got a
+// prompt reads `send a prompt to start`, and the session the hub came
+// from, selected, reads its directory until then.
+func (h *Hub) activityOf(e *Entry, grp Group, key string, now time.Time) string {
+	switch {
+	case jobStarting(e, now):
+		return startingText
+	case e.fresh && e.SessionID == h.o.CameFrom && key == h.sel:
+		return filepath.Base(filepath.Clean(e.WorkspacePath))
+	case e.fresh:
+		return "send a prompt to start"
+	}
+	return activityText(e, grp)
 }
 
 // activityText is the literal activity of a row (HUB-05).
@@ -3534,12 +3803,17 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		parts = withModel("enter to open", "space to peek", "tab to fold", "? for shortcuts")
 	case r != nil:
 		enter := "enter to open"
-		if r.e.SessionID == h.o.CameFrom {
+		if r.e.SessionID == h.cameFrom() {
 			enter = "enter to return" // Claude Code's word for the session you came from
 		}
 		parts = withModel(enter)
 		if w >= 55 {
-			parts = append(parts, "space to reply")
+			if h.o.Intent && (r.e.PendingApprovals > 0 || r.e.PendingInteractions > 0 || r.e.ChildrenNeedingInput > 0) {
+				// Claude Code: a row that waits for a decision.
+				parts = append(parts, "space to see more")
+			} else {
+				parts = append(parts, "space to reply")
+			}
 		}
 		if w >= 80 && r.e.Status != StatusStarting && !h.mine(r.e.SessionID) {
 			parts = append(parts, remove) // never promised on the attached session
@@ -3707,7 +3981,7 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 		add(theme.Subtle, "This session is no longer listed.")
 	} else {
 		grp := groupOf(e)
-		add(theme.TextStrong, e.Title()+" · "+activityText(e, grp))
+		add(theme.TextStrong, h.sessionLabel(e)+" · "+h.activityOf(e, grp, "", env.Now))
 		switch {
 		case h.peek == nil:
 			add(theme.Subtle, "loading…")
@@ -3755,6 +4029,9 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	h.repW = max(w-4, 1)
 	reply, cx, cy := h.rep.View(h.repW, replyCap(maxH))
 	room := maxH - 2
+	if h.refused[h.peekID] != "" {
+		room-- // the refusal line under the reply
+	}
 	// The children block gives way first: whole, its count line, or none.
 	if free := room - len(body) - 1 - len(reply); free < len(kids) {
 		kids = kids[:max(min(free, 1), 0)]
@@ -3771,6 +4048,10 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	}
 	replyAt := len(body)
 	body = append(body, reply...)
+	if msg := h.refused[h.peekID]; msg != "" {
+		// Claude Code: the refusal stays under the reply (dim).
+		body = append(body, th.Render(theme.Subtle, term.Truncate(msg, inner)))
+	}
 	out := []string{g.RoundTL + strings.Repeat(g.BoxH, w-2) + g.RoundTR}
 	for _, l := range body {
 		out = append(out, g.BoxV+" "+term.PadRight(term.Truncate(l, w-4), w-4)+" "+g.BoxV)

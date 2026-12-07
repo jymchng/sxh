@@ -230,7 +230,7 @@ func TestDispatchPaste(t *testing.T) {
 func TestCursorRowMultiline(t *testing.T) {
 	e := env(term.Unicode)
 	for _, n := range []int{1, 3, 12} {
-		for _, hint := range []string{"", "a task needs at least 3 characters"} {
+		for _, hint := range []string{"", tooShort} {
 			h := New(Options{CanSubmit: true})
 			h.SetOverview(entries(), "", t0, false)
 			for i := 0; i < n; i++ {
