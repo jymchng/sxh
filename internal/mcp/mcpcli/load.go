@@ -17,11 +17,16 @@ type view struct {
 	servers  []mcp.Resolved
 	pending  map[string]bool
 	rejected map[string]bool
-	off      map[string]bool
+	// rejectedStatus is the status text of a rejected server.
+	rejectedStatus string
+	off            map[string]bool
 	// enterprise says that managed-mcp.json has exclusive control.
 	enterprise bool
 	// diagnostics are the problems of the files read.
 	diagnostics []mcp.Diagnostic
+	// defs are the definitions of each file scope (user, project,
+	// local, enterprise), before the scopes are merged.
+	defs map[string][]mcp.Definition
 }
 
 func (v *view) find(name string) (mcp.Resolved, bool) {
@@ -48,7 +53,7 @@ func (v *view) usable() []string {
 func (e *Env) load() *view {
 	st := e.store()
 	choices := st.Choices()
-	v := &view{store: st, trusted: choices.Trusted, pending: map[string]bool{}, rejected: map[string]bool{}, off: map[string]bool{}}
+	v := &view{store: st, trusted: choices.Trusted, pending: map[string]bool{}, rejected: map[string]bool{}, off: map[string]bool{}, rejectedStatus: e.statusRejected()}
 	if e.Settings != nil {
 		v.settings = e.Settings(st.Project, v.trusted)
 	}
@@ -67,6 +72,7 @@ func (e *Env) load() *view {
 	v.diagnostics = append(v.diagnostics, d...)
 	v.diagnostics = append(v.diagnostics, v.settings.Diagnostics...)
 	v.enterprise = in.EnterprisePresent
+	v.defs = map[string][]mcp.Definition{mcp.ScopeUser: in.User, mcp.ScopeLocal: in.Local, mcp.ScopeProject: in.Project, mcp.ScopeEnterprise: in.Enterprise, mcp.ScopeManaged: v.settings.Managed}
 	if e.Plugins != nil {
 		in.Plugin = e.Plugins(st.Project, v.trusted)
 	}

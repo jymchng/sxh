@@ -20,6 +20,7 @@ import (
 // Settings keys.
 const (
 	KeyEnableAll       = "enableAllProjectMcpServers"
+	KeySkipDangerous   = "skipDangerousModePermissionPrompt"
 	KeyEnabled         = "enabledMcpjsonServers"
 	KeyDisabled        = "disabledMcpjsonServers"
 	KeyAllowed         = "allowedMcpServers"
@@ -44,6 +45,10 @@ type Values struct {
 	Managed []mcp.Definition
 	// Diagnostics report entries that were not used.
 	Diagnostics []mcp.Diagnostic
+	// SkipDangerous is skipDangerousModePermissionPrompt of the user or
+	// managed settings: with it, a bypassPermissions session uses the
+	// pending .mcp.json servers without asking, as in Claude Code.
+	SkipDangerous bool
 }
 
 // Approval classifies a .mcp.json server: rejected when
@@ -126,6 +131,12 @@ func Read(snap *settings.Snapshot) Values {
 		var all bool
 		if raw, ok := f.doc.Get(KeyEnableAll); ok && json.Unmarshal(raw, &all) == nil && all {
 			v.EnableAll = true
+		}
+		if f.scope == settings.ScopeUser || f.scope == settings.ScopeManaged {
+			var skip bool
+			if raw, ok := f.doc.Get(KeySkipDangerous); ok && json.Unmarshal(raw, &skip) == nil && skip {
+				v.SkipDangerous = true
+			}
 		}
 		if f.scope == settings.ScopeLocal && (f.doc.Has(KeyEnabled) || f.doc.Has(KeyDisabled) || f.doc.Has(KeyEnableAll)) {
 			v.LocalHas = true

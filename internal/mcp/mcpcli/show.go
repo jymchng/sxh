@@ -24,7 +24,6 @@ const (
 	statusError      = "✘ Connection error"
 	statusNeedsAuth  = "! Needs authentication"
 	statusPending    = "⏸ Pending approval (run `sxh` to approve)"
-	statusRejected   = "✘ Rejected (see disabledMcpjsonServers in settings)"
 	statusNotChecked = "- Not checked (folder not trusted; run `sxh` here)"
 	statusDisabled   = "⊘ Disabled for this project (re-enable via /mcp)"
 )
@@ -133,7 +132,7 @@ func (v *view) state(name string) string {
 	case v.pending[name]:
 		return statusPending
 	case v.rejected[name]:
-		return statusRejected
+		return v.rejectedStatus
 	case v.off[name]:
 		return statusDisabled
 	}
@@ -183,10 +182,17 @@ func cmdList(ctx context.Context, e *Env) error {
 		}
 	}
 	if len(shown) == 0 {
-		fmt.Fprintln(e.Stdout, "No MCP servers configured. Use `sxh mcp add` to add a server.")
+		e.ink(e.Stdout, "No MCP servers configured. Use `sxh mcp add` to add a server.")
+		e.printDiagnostics(v)
 		return nil
 	}
-	fmt.Fprint(e.Stdout, "Checking MCP server health…\n\n")
+	// In a terminal Claude Code's Ink frame shows the line while the
+	// checks run and replaces it with the result.
+	checking := "Checking MCP server health…\n\n"
+	if e.Term.StdoutTTY {
+		checking += "\n"
+	}
+	fmt.Fprint(e.Stdout, checking)
 	results := make([]health, len(shown))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, batchSize(e))
@@ -204,9 +210,15 @@ func cmdList(ctx context.Context, e *Env) error {
 		}(i, s)
 	}
 	wg.Wait()
-	for i, s := range shown {
-		fmt.Fprintln(e.Stdout, lineOf(s, results[i]))
+	if e.Term.StdoutTTY {
+		fmt.Fprint(e.Stdout, "\r\x1b[3A\x1b[J")
 	}
+	lines := make([]string, len(shown))
+	for i, s := range shown {
+		lines[i] = lineOf(s, results[i])
+	}
+	e.ink(e.Stdout, strings.Join(lines, "\n"))
+	e.printDiagnostics(v)
 	return nil
 }
 
@@ -223,7 +235,7 @@ func cmdGet(ctx context.Context, p parsed, e *Env) error {
 	v := e.load()
 	s, ok := v.find(name)
 	if !ok {
-		return e.fail(notFoundPending(name, v.usable(), len(v.pending) > 0))
+		return e.failX(notFoundPending(name, v.usable(), len(v.pending) > 0))
 	}
 	h := health{status: v.state(name)}
 	if h.status == "" {
@@ -282,9 +294,10 @@ func cmdGet(ctx context.Context, p parsed, e *Env) error {
 	case mcp.ScopeManaged:
 		lines = append(lines, "", "This server is provided by your organization's managed settings and cannot be removed locally.")
 	}
-	for _, l := range lines {
-		fmt.Fprintln(e.Stdout, strings.TrimRight(l, " "))
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
 	}
+	e.ink(e.Stdout, strings.Join(lines, "\n"))
 	return nil
 }
 

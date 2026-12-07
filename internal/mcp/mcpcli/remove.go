@@ -73,15 +73,14 @@ func cmdRemove(_ context.Context, p parsed, e *Env) error {
 	if p.set["scope"] {
 		scope, err := mcp.ParseScope(p.value("scope"))
 		if err != nil {
-			return e.fail(err.Error())
+			return e.failX(err.Error())
 		}
 		raw := st.Entry(scope, name)
 		if err := st.Remove(name, scope); err != nil {
-			return e.fail(err.Error())
+			return e.failX(err.Error())
 		}
 		e.forgetCredentials(name, raw)
-		fmt.Fprintf(e.Stdout, "Removed MCP server %s from %s config\n", name, scope)
-		fmt.Fprintf(e.Stdout, "File modified: %s\n", st.DescribeFile(scope))
+		e.ink(e.Stdout, e.ok(fmt.Sprintf("Removed MCP server %s from %s config", name, scope))+"\nFile modified: "+st.DescribeFile(scope))
 		return nil
 	}
 	var found []string
@@ -98,25 +97,24 @@ func cmdRemove(_ context.Context, p parsed, e *Env) error {
 			if s.Scope == mcp.ScopeEnterprise {
 				where = mcp.ScopeLabel(mcp.ScopeEnterprise)
 			}
-			return e.fail(fmt.Sprintf("MCP server \"%s\" is provided by your organization (%s) and cannot be removed locally.", name, where))
+			return e.failX(fmt.Sprintf("MCP server \"%s\" is provided by your organization (%s) and cannot be removed locally.", name, where))
 		}
 		var names []string
 		for _, scope := range []string{mcp.ScopeLocal, mcp.ScopeProject, mcp.ScopeUser} {
 			names = append(names, st.Names(scope)...)
 		}
-		return e.fail(notFound(name, names))
+		return e.failX(notFound(name, names))
 	case 1:
 		scope := found[0]
 		raw := st.Entry(scope, name)
 		if err := st.Remove(name, scope); err != nil {
-			return e.fail(err.Error())
+			return e.failX(err.Error())
 		}
 		e.forgetCredentials(name, raw)
-		fmt.Fprintf(e.Stdout, "Removed MCP server \"%s\" from %s config\n", name, scope)
-		fmt.Fprintf(e.Stdout, "File modified: %s\n", st.DescribeFile(scope))
+		e.ink(e.Stdout, e.ok(fmt.Sprintf("Removed MCP server \"%s\" from %s config", name, scope))+"\nFile modified: "+st.DescribeFile(scope))
 		return nil
 	}
-	fmt.Fprintf(e.Stderr, "MCP server \"%s\" exists in multiple scopes:\n", name)
+	fmt.Fprintln(e.Stderr, e.cross(fmt.Sprintf("MCP server \"%s\" exists in multiple scopes:", name)))
 	for _, scope := range found {
 		fmt.Fprintf(e.Stderr, "  - %s (%s)\n", mcp.ScopeLabel(scope), st.DescribeFile(scope))
 	}
@@ -130,7 +128,7 @@ func cmdRemove(_ context.Context, p parsed, e *Env) error {
 func cmdReset(_ context.Context, e *Env) error {
 	st := e.store()
 	if err := st.ResetProjectChoices(); err != nil {
-		return e.fail("Error: Failed to reset project choices: legacy approvals in ~/.sxh.json could not be cleared (is the file writable?). Nothing was changed.")
+		return e.fail(e.crossAlt("Failed to reset project choices: legacy approvals in ~/.sxh.json could not be cleared (is the file writable?). Nothing was changed.", "Error: "))
 	}
 	if e.LocalSettings != nil {
 		path := e.LocalSettings(st.Project)
@@ -139,11 +137,11 @@ func cmdReset(_ context.Context, e *Env) error {
 				break
 			}
 			if _, err := settings.RemoveMember(path, key); err != nil {
-				return e.fail(fmt.Sprintf("Error: Failed to reset project choices: %v (legacy approvals in ~/.sxh.json were cleared; local settings were not)", err))
+				return e.fail(e.crossAlt(fmt.Sprintf("Failed to reset project choices: %v (legacy approvals in ~/.sxh.json were cleared; local settings were not)", err), "Error: "))
 			}
 		}
 	}
-	fmt.Fprintln(e.Stdout, "Project-scoped (.mcp.json) server approvals and rejections stored for this project have been reset.")
+	lines := []string{e.ok("Project-scoped (.mcp.json) server approvals and rejections stored for this project have been reset.")}
 	v := e.load()
 	var approved, rejected []string
 	pending := 0
@@ -161,14 +159,15 @@ func cmdReset(_ context.Context, e *Env) error {
 		}
 	}
 	if len(approved) > 0 {
-		fmt.Fprintln(e.Stdout, serverList(approved, "is still approved by other settings and will connect automatically without prompting.", "are still approved by other settings and will connect automatically without prompting."))
+		lines = append(lines, serverList(approved, "is still approved by other settings and will connect automatically without prompting.", "are still approved by other settings and will connect automatically without prompting."))
 	}
 	if len(rejected) > 0 {
-		fmt.Fprintln(e.Stdout, serverList(rejected, "remains rejected by other settings and will not prompt.", "remain rejected by other settings and will not prompt."))
+		lines = append(lines, serverList(rejected, "remains rejected by other settings and will not prompt.", "remain rejected by other settings and will not prompt."))
 	}
 	if pending > 0 {
-		fmt.Fprintln(e.Stdout, "You will be prompted for approval next time you start sxh.")
+		lines = append(lines, "You will be prompted for approval next time you start sxh.")
 	}
+	e.ink(e.Stdout, strings.Join(lines, "\n"))
 	return nil
 }
 

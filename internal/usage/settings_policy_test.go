@@ -3,6 +3,7 @@ package usage_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -141,5 +142,38 @@ func TestModelPickerShapesModelList(t *testing.T) {
 	l, _ = m.ModelList(ctx, e.sid)
 	if len(l.Models) != 2 || l.Models[0].Model != "sxh-fake-1" || l.Models[1].Display != "Thinker" || !l.Picker.ReplaceBuiltIn {
 		t.Fatalf("replace: %+v", l.Models)
+	}
+}
+
+// --managed-settings reaches the session's settings through
+// session.configure {managed_settings} (CONF-73); a restricted model is
+// refused with Claude Code's text and its print-mode line (CONF-74).
+func TestManagedSettingsSessionKey(t *testing.T) {
+	e := start(t, fakeModels)
+	ctx := context.Background()
+	if _, err := e.c.SessionAttach(ctx, e.sid, "approver"); err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": e.sid,
+		"managed_settings": map[string]any{"availableModels": []string{"fake-think"}, "model": "ignored"}}, &out); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := e.d.App.SettingsForSession(ctx, e.sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := snap.Strings("availableModels"); len(got) != 1 || got[0] != "fake-think" {
+		t.Fatalf("availableModels %v", got)
+	}
+	if m, _ := snap.String("model"); m != "" {
+		t.Fatalf("model is not restrictive: %q", m)
+	}
+	model := "fake-plain"
+	_, err = e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Model: &model})
+	var re *client.RPCError
+	if !errors.As(err, &re) || re.Code != -32602 || re.Message != "Model 'fake-plain' is not available. Your organization restricts model selection." ||
+		re.Data != `Model "fake-plain" is restricted by your organization's settings. Using sxh-fake-1 instead.` {
+		t.Fatalf("refusal: %#v", err)
 	}
 }

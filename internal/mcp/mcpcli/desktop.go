@@ -1,14 +1,11 @@
 package mcpcli
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -19,56 +16,138 @@ import (
 // Mac and under WSL (from the Windows profile); elsewhere the command
 // refuses.
 
-// desktopConfig finds Claude Desktop's file and whether it is read from
-// Windows under WSL.
+// desktopFile is Claude Desktop's configuration file name.
+const desktopFile = "claude_desktop_config.json"
+
+// desktopPackages are the Microsoft Store packages of Claude Desktop.
+var desktopPackages = []string{"Claude_pzs8sxrjxfjjc", "AnthropicPBC.Claude_fnn82j28hfe8t"}
+
+// isWSL is Claude Code's test: WSL_DISTRO_NAME or WSL_INTEROP, else a
+// kernel string that names Microsoft or WSL.
+func (e *Env) isWSL() bool {
+	if e.getenv("WSL_DISTRO_NAME") != "" || e.getenv("WSL_INTEROP") != "" {
+		return true
+	}
+	v, err := os.ReadFile("/proc/version")
+	if err != nil {
+		return false
+	}
+	k := strings.ToLower(string(v))
+	return strings.Contains(k, "microsoft") || strings.Contains(k, "wsl")
+}
+
+// windowsToWSL turns "C:\\Users\\me" into "/mnt/c/Users/me" ("" if it
+// is not a drive path).
+func windowsToWSL(p string) string {
+	if len(p) < 2 || p[1] != ':' || !(p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z') {
+		return ""
+	}
+	return "/mnt/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// desktopIn finds Claude Desktop's file in a Windows profile.
+func desktopIn(profile string) string {
+	local := filepath.Join(profile, "AppData", "Local")
+	var candidates []string
+	for _, pkg := range desktopPackages {
+		dir := filepath.Join(local, "Packages", pkg)
+		if exists(dir) {
+			candidates = append(candidates, filepath.Join(local, "Claude-Data", strings.ToLower(pkg), desktopFile),
+				filepath.Join(dir, "LocalCache", "Roaming", "Claude", desktopFile))
+		}
+	}
+	candidates = append(candidates, filepath.Join(profile, "AppData", "Roaming", "Claude", desktopFile))
+	for _, c := range candidates {
+		if exists(c) {
+			return c
+		}
+	}
+	return ""
+}
+
+// desktopConfig finds Claude Desktop's file as Claude Code does: on a
+// Mac in ~/Library/Application Support/Claude; under WSL in the Windows
+// profile (USERPROFILE, else every profile under /mnt/c/Users). path is
+// "" when it is not found (Claude Code then reports no servers).
 func (e *Env) desktopConfig() (path string, wsl bool, err error) {
-	switch e.goos() {
-	case "darwin":
+	switch {
+	case e.goos() == "darwin":
 		home, herr := os.UserHomeDir()
 		if herr != nil {
 			return "", false, herr
 		}
-		return filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json"), false, nil
-	case "linux":
-		if v, rerr := os.ReadFile("/proc/version"); rerr == nil && strings.Contains(strings.ToLower(string(v)), "microsoft") {
-			matches, _ := filepath.Glob("/mnt/c/Users/*/AppData/Roaming/Claude/claude_desktop_config.json")
-			if user := e.getenv("USER"); user != "" {
-				p := filepath.Join("/mnt/c/Users", user, "AppData", "Roaming", "Claude", "claude_desktop_config.json")
-				if _, serr := os.Stat(p); serr == nil {
-					return p, true, nil
-				}
-			}
-			if len(matches) > 0 {
-				return matches[0], true, nil
-			}
-			return "", true, nil
+		return filepath.Join(home, "Library", "Application Support", "Claude", desktopFile), false, nil
+	case e.goos() == "linux" && e.isWSL():
+		if profile := windowsToWSL(e.getenv("USERPROFILE")); profile != "" && exists(profile) {
+			return desktopIn(profile), true, nil
 		}
+		entries, _ := os.ReadDir("/mnt/c/Users")
+		for _, d := range entries {
+			switch d.Name() {
+			case "Public", "Default", "Default User", "All Users":
+				continue
+			}
+			if p := desktopIn(filepath.Join("/mnt/c/Users", d.Name())); p != "" {
+				return p, true, nil
+			}
+		}
+		return "", true, nil
 	}
 	return "", false, fmt.Errorf("Unsupported platform - Claude Desktop integration only works on macOS and WSL.")
 }
 
-var (
-	windowsPathRE = regexp.MustCompile(`^[A-Za-z]:[\\/]|\\`)
-	unsetVarRE    = regexp.MustCompile(`%[A-Za-z_][A-Za-z0-9_]*%`)
-)
+// desktopEntry is the stdio entry of Claude Desktop.
+type desktopEntry struct {
+	Command string            `json:"command"`
+	Args    []string          `json:"args"`
+	Env     map[string]string `json:"env"`
+}
+
+// windowsValue is Claude Code's test of a value that only works on
+// Windows: a backslash, a drive path ("C:/"), a "-x:/" option value or
+// "%/".
+func windowsValue(v string) bool {
+	if strings.Contains(v, "\\") || strings.Contains(v, "%/") {
+		return true
+	}
+	word := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_'
+	}
+	for i := 0; i+2 < len(v); i++ {
+		c := v[i]
+		if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') && v[i+1] == ':' && v[i+2] == '/' &&
+			(i == 0 || !(word(v[i-1]) && v[i-1] != '_')) {
+			return true
+		}
+		if c == '-' && (i == 0 || !(word(v[i-1]) || v[i-1] == '-')) {
+			j := i + 1
+			for j < len(v) && (word(v[j]) || v[j] == '-') {
+				j++
+			}
+			if j > i+1 && j+1 < len(v) && v[j] == ':' && v[j+1] == '/' {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // windowsOnly reports a Desktop entry that cannot run under WSL: a
-// Windows path or a %VARIABLE%.
-func windowsOnly(raw json.RawMessage) bool {
-	var s struct {
-		Command string            `json:"command"`
-		Args    []string          `json:"args"`
-		Env     map[string]string `json:"env"`
-	}
-	if json.Unmarshal(raw, &s) != nil {
-		return false
-	}
-	vals := append([]string{s.Command}, s.Args...)
-	for _, v := range s.Env {
+// value that looks like a Windows path, before or after ${VAR}
+// expansion, or that names an unset variable.
+func (e *Env) windowsOnly(d desktopEntry) bool {
+	vals := append([]string{d.Command}, d.Args...)
+	for _, v := range d.Env {
 		vals = append(vals, v)
 	}
 	for _, v := range vals {
-		if windowsPathRE.MatchString(v) || unsetVarRE.MatchString(v) {
+		expanded, missing := mcp.ExpandString(v, e.lookup)
+		if len(missing) > 0 || windowsValue(v) || windowsValue(expanded) {
 			return true
 		}
 	}
@@ -82,14 +161,14 @@ func plural(n int, word string) string {
 	return word + "s"
 }
 
-func cmdDesktop(_ context.Context, p parsed, e *Env) error {
+func cmdDesktop(ctx context.Context, p parsed, e *Env) error {
 	scope, err := mcp.ParseScope(p.value("scope"))
 	if err != nil {
-		return e.fail(err.Error())
+		return e.failX(err.Error())
 	}
 	path, wsl, err := e.desktopConfig()
 	if err != nil {
-		return e.fail(err.Error())
+		return e.failX(err.Error())
 	}
 	servers := mcp.Object{}
 	var leftOut []string
@@ -99,7 +178,11 @@ func cmdDesktop(_ context.Context, p parsed, e *Env) error {
 			if raw, ok := doc.Get("mcpServers"); ok {
 				all, _ := mcp.ParseObject(raw)
 				for _, f := range all {
-					if wsl && windowsOnly(f.Value) {
+					var d desktopEntry
+					if json.Unmarshal(f.Value, &d) != nil || d.Command == "" {
+						continue
+					}
+					if wsl && e.windowsOnly(d) {
 						leftOut = append(leftOut, f.Key)
 						continue
 					}
@@ -117,86 +200,69 @@ func cmdDesktop(_ context.Context, p parsed, e *Env) error {
 	}
 	if len(servers) == 0 {
 		if leftMsg != "" {
-			return e.fail(leftMsg)
+			return e.failX(leftMsg)
 		}
 		fmt.Fprintln(e.Stdout, "No MCP servers found in the Claude Desktop config, or the file doesn't exist.")
 		return nil
 	}
 	if leftMsg != "" {
-		fmt.Fprintf(e.Stdout, "Warning: %s\n", leftMsg)
+		fmt.Fprintln(e.Stdout, e.warning(leftMsg, ""))
 	}
-	st := e.store()
+	// Names already configured in any scope (Claude Code reads them all).
 	taken := map[string]bool{}
-	for _, n := range st.Names(scope) {
+	for _, n := range e.load().usable() {
 		taken[n] = true
 	}
 	names := servers.Keys()
-	selected := names
-	if e.StdinTTY && e.Stdin != nil {
-		fmt.Fprintf(e.Stdout, "Import MCP servers from Claude Desktop\nFound %d MCP %s in Claude Desktop.\n", len(names), plural(len(names), "server"))
-		anyTaken := false
-		for i, n := range names {
-			mark := ""
-			if taken[n] {
-				mark, anyTaken = " (already exists)", true
-			}
-			fmt.Fprintf(e.Stdout, "  %d. %s%s\n", i+1, n, mark)
-		}
-		if anyTaken {
-			fmt.Fprintln(e.Stdout, "Some of these names are taken. If selected, those servers get a number added to the name.")
-		}
-		fmt.Fprint(e.Stdout, "Which servers do you want to import? (numbers separated by spaces; Enter imports those not taken; q cancels) ")
-		line, _ := bufio.NewReader(e.Stdin).ReadString('\n')
-		line = strings.TrimSpace(line)
-		switch {
-		case line == "q":
-			fmt.Fprintln(e.Stdout, "\nNo servers were imported.")
-			return nil
-		case line == "":
-			selected = nil
-			for _, n := range names {
-				if !taken[n] {
-					selected = append(selected, n)
-				}
-			}
-		default:
-			selected = nil
-			for _, f := range strings.Fields(line) {
-				i, cerr := strconv.Atoi(f)
-				if cerr != nil || i < 1 || i > len(names) {
-					return e.fail(fmt.Sprintf("Not a server number: %s", f))
-				}
-				selected = append(selected, names[i-1])
-			}
+	pk := &picker{e: e, names: names, taken: taken}
+	for _, n := range names {
+		if !taken[n] {
+			pk.selected = append(pk.selected, n)
 		}
 	}
-	imported, failed := 0, 0
-	for _, n := range selected {
-		raw, _ := servers.Get(n)
-		target := n
-		if taken[n] {
-			for i := 1; ; i++ {
-				c := fmt.Sprintf("%s_%d", n, i)
-				if !taken[c] && !servers.Has(c) {
-					target = c
-					break
-				}
-			}
+	if e.StdinTTY && e.Stdin != nil {
+		if !pk.run(ctx) {
+			return nil // Ctrl+C twice: Claude Code exits at once
 		}
+	}
+	if pk.cancelled {
+		fmt.Fprint(e.Stdout, "\nNo servers were imported.\n")
+		return nil
+	}
+	imported := 0
+	var failures []string
+	rename := func(n string) string {
+		if !taken[n] {
+			return n
+		}
+		i := 1
+		for taken[fmt.Sprintf("%s_%d", n, i)] || servers.Has(fmt.Sprintf("%s_%d", n, i)) {
+			i++
+		}
+		return fmt.Sprintf("%s_%d", n, i)
+	}
+	for _, n := range names {
+		if !pk.isSelected(n) {
+			continue
+		}
+		raw, _ := servers.Get(n)
+		target := rename(n)
 		if _, err := e.addServer(target, raw, scope); err != nil {
-			fmt.Fprintf(e.Stdout, "\nCould not import %s: %v\n", n, err)
-			failed++
+			failures = append(failures, fmt.Sprintf("Could not import %s: %v", n, err))
 			continue
 		}
 		taken[target] = true
 		imported++
 	}
 	if imported > 0 {
-		fmt.Fprintf(e.Stdout, "\nImported %d MCP %s to %s config.\n", imported, plural(imported, "server"), scope)
+		fmt.Fprintf(e.Stdout, "\n%s\n", e.paint(colSuccess, fmt.Sprintf("Imported %d MCP %s to %s config.", imported, plural(imported, "server"), scope)))
 	} else {
-		fmt.Fprintln(e.Stdout, "\nNo servers were imported.")
+		fmt.Fprint(e.Stdout, "\nNo servers were imported.\n")
 	}
-	if failed > 0 {
+	for _, f := range failures {
+		fmt.Fprintf(e.Stdout, "\n%s\n", e.paint(colError, f))
+	}
+	if len(failures) > 0 {
 		return exitError{1}
 	}
 	return nil

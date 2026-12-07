@@ -53,9 +53,17 @@ const maxMCPConfig = 1 << 20
 type mcpSel struct {
 	dynamic string // ConfigMCPConfig
 	strict  bool
-	// auto: pending .mcp.json servers are approved for this session
-	// (non-interactive session, or bypassPermissions mode).
-	auto bool
+	// nonInteractive: a session nobody watches ("sxh -p"). As Claude
+	// Code's print mode, it skips the trust dialog (the project's
+	// .mcp.json is read in an untrusted folder) and uses the pending
+	// .mcp.json servers without asking.
+	nonInteractive bool
+	// bypass: bypassPermissions mode; pending .mcp.json servers are used
+	// without asking when skipDangerousModePermissionPrompt is set.
+	bypass bool
+	// noProjectSettings: setting_sources leaves the project settings
+	// out; then nothing is approved without asking.
+	noProjectSettings bool
 }
 
 // variant names the selection ("" = the workspace's own server set).
@@ -63,8 +71,30 @@ func (s mcpSel) variant() string {
 	if s == (mcpSel{}) {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.auto)))
+	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.bypass) + boolText(s.noProjectSettings)))
 	return hex.EncodeToString(sum[:8])
+}
+
+// autoApprove reports that the session uses pending .mcp.json servers
+// without asking (Claude Code's y0t: print mode, or bypassPermissions
+// with skipDangerousModePermissionPrompt; only when the project
+// settings are a loaded source).
+func (s mcpSel) autoApprove(skipDangerous bool) bool {
+	return !s.noProjectSettings && (s.nonInteractive || (s.bypass && skipDangerous))
+}
+
+// projectSource reports that setting_sources ("" = all) includes the
+// project settings.
+func projectSource(sources string) bool {
+	if strings.TrimSpace(sources) == "" {
+		return true
+	}
+	for _, p := range strings.Split(sources, ",") {
+		if strings.TrimSpace(p) == "project" {
+			return true
+		}
+	}
+	return false
 }
 
 func boolText(b bool) string {
@@ -76,9 +106,11 @@ func boolText(b bool) string {
 
 func selOf(cfg map[string]string) (mcpSel, bool) {
 	sel := mcpSel{
-		dynamic: cfg[ConfigMCPConfig],
-		strict:  cfg[ConfigStrictMCP] == "true",
-		auto:    cfg[ConfigMCPNonInteractive] == "true" || cfg[application.ConfigPermissionMode] == "bypassPermissions",
+		dynamic:           cfg[ConfigMCPConfig],
+		strict:            cfg[ConfigStrictMCP] == "true",
+		nonInteractive:    cfg[ConfigMCPNonInteractive] == "true",
+		bypass:            cfg[application.ConfigPermissionMode] == "bypassPermissions",
+		noProjectSettings: !projectSource(cfg[application.ConfigSettingSources]),
 	}
 	_, a := cfg[ConfigMCPConfig]
 	_, b := cfg[ConfigStrictMCP]
@@ -102,7 +134,9 @@ func (m *Module) selection(ctx context.Context, sessionID string, cfg map[string
 	c, ok := m.sels[sessionID]
 	m.mu.Unlock()
 	if ok && time.Since(c.at) < time.Second {
-		c.sel.auto = c.sel.auto || sel.auto
+		c.sel.nonInteractive = c.sel.nonInteractive || sel.nonInteractive
+		c.sel.bypass = c.sel.bypass || sel.bypass
+		c.sel.noProjectSettings = sel.noProjectSettings
 		return c.sel
 	}
 	out := sel
@@ -272,7 +306,9 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 	for _, n := range choices.Off {
 		in.Off[n] = true
 	}
-	if snap.trusted {
+	// A non-interactive session treats the folder as trusted, as
+	// Claude Code's print mode skips the trust dialog.
+	if snap.trusted || sel.nonInteractive {
 		in.Project, diags = st.ProjectScope()
 		report(diags)
 		in.Approval = func(name string) string {
@@ -288,7 +324,11 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 			if a == mcp.Pending && (choices.EnableAll || contains(choices.Enabled, name)) {
 				a = mcp.Approved
 			}
-			if a == mcp.Pending && sel.auto {
+			// Claude Code (y0t): a pending server is approved without
+			// asking in print mode, or in bypassPermissions mode with
+			// skipDangerousModePermissionPrompt, when the project
+			// settings are a loaded source.
+			if a == mcp.Pending && sel.autoApprove(values.SkipDangerous) {
 				a = mcp.Approved
 			}
 			return a
@@ -334,7 +374,7 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 		// A headersHelper is a shell command; one written in the
 		// workspace's configuration (local or project scope) runs only
 		// where the workspace's trust is persisted, as in Claude Code.
-		if s.HeadersHelper != "" && !snap.trusted && (s.Scope == mcp.ScopeLocal || s.Scope == mcp.ScopeProject) {
+		if s.HeadersHelper != "" && !snap.trusted && !sel.nonInteractive && (s.Scope == mcp.ScopeLocal || s.Scope == mcp.ScopeProject) {
 			s.HeadersHelperRefused = "this workspace has no persisted trust, so add the server at user scope or in a managed MCP config instead"
 			problem(s.Source, "MCP server "+s.Name+": headersHelper not run: "+s.HeadersHelperRefused)
 		}

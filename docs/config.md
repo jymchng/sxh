@@ -54,6 +54,11 @@ as Claude Code's `user < project < local < flag < policy`.
   message ("Ignoring 2 permissions.allow entries from
   .sxh/settings.json: this workspace has not been trusted. …").
 - `SXH_SETTINGS_USER_FILE` (an absolute path) replaces the user file.
+- `--managed-settings <json>` (Claude Code's SDK parent tier) gives a
+  session managed settings of its own: only what restricts is kept, and
+  it is the managed scope alone when no managed file exists; under
+  managed files it is left out unless they set
+  `parentSettingsBehavior: "merge"` (then it merges under them).
 
 ## Merging
 
@@ -204,7 +209,10 @@ The most used keys:
 | `autoMode.*`, `useAutoModeDuringPlan` | the auto mode classifier's rules ([protocol/permissions.md](protocol/permissions.md#auto-mode)); `autoMode` only from the user, flag and managed files |
 | `env` | [The env block](#the-env-block) |
 | `model` | the model of sessions that set none: an alias, a model id or `provider/model` |
-| `availableModels`, `deniedModels`, `enforceAvailableModels`, `availableModelsMatch` | the models a session may select: `session.configure` refuses the others and a settings `model` outside them is ignored |
+| `availableModels`, `deniedModels`, `enforceAvailableModels`, `availableModelsMatch` | the models a session may select, as Claude Code: unset allows every model, a list what it names (a family alias the whole family, a version prefix the ids that extend it, `availableModelsMatch: "exact"` only exact ids), an empty list only the default model; the default model is exempt unless `enforceAvailableModels`; `deniedModels` (managed only) subtracts. `/model` and `session.configure` refuse the others with `Model 'x' is not available. Your organization restricts model selection.`; `sxh -p --model x` prints `Model "x" is restricted by your organization's settings. Using <default> instead.` and runs on the default model; a settings `model` outside them is ignored; `/model` lists only allowed models |
+| `fallbackModel` | models tried in order when a turn's model is overloaded or not available (`--fallback-model` wins over every file), with Claude Code's notice `Switched to X due to high demand for Y` |
+| `alwaysThinkingEnabled` | `false` turns reasoning off; absent or `true`, models that support thinking think by default (`--thinking`) |
+| `modelPicker` | the rows of the `/model` picker (labels, descriptions), added after the provider models or replacing them |
 | `effortLevel`, `modelSettings.<model>.effortLevel`, `maxEffortLevel`, `modelSettings.<model>.maxEffortLevel` | the effort of every model call: the session's own, else the model's, else `effortLevel`, clamped to the lowest ceiling |
 | `language` | Claude Code's "# Language" section of the system prompt |
 | `outputStyle` | the output style of sessions that set none |

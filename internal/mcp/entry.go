@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	neturl "net/url"
 	"os"
 	"regexp"
@@ -36,17 +37,47 @@ type Field struct {
 // configuration files do when Claude Code rewrites them.
 type Object []Field
 
+// SyntaxError is a JSON document that does not parse; Index is the
+// byte (0-based) where it fails, as Claude Code reports it.
+type SyntaxError struct {
+	Err   error
+	Index int
+}
+
+func (e *SyntaxError) Error() string { return e.Err.Error() }
+func (e *SyntaxError) Unwrap() error { return e.Err }
+
+// Position gives the 1-based line and column of byte i of data.
+func Position(data []byte, i int) (line, column int) {
+	i = min(max(i, 0), len(data))
+	before := data[:i]
+	line = bytes.Count(before, []byte("\n")) + 1
+	return line, i - (bytes.LastIndexByte(before, '\n') + 1) + 1
+}
+
 // ParseObject decodes a JSON object. An empty or null document is an
-// empty object.
+// empty object. A syntax error is a *SyntaxError.
 func ParseObject(data []byte) (Object, error) {
+	orig := data
+	lead := len(data) - len(bytes.TrimLeft(data, " \t\r\n"))
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 || bytes.Equal(data, []byte("null")) {
 		return Object{}, nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
+	syntax := func(err error) error {
+		var se *json.SyntaxError
+		switch {
+		case errors.As(err, &se):
+			return &SyntaxError{Err: err, Index: lead + int(se.Offset) - 1}
+		case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+			return &SyntaxError{Err: err, Index: len(orig)}
+		}
+		return err
+	}
 	tok, err := dec.Token()
 	if err != nil {
-		return nil, err
+		return nil, syntax(err)
 	}
 	if d, ok := tok.(json.Delim); !ok || d != '{' {
 		return nil, errors.New("not a JSON object")
@@ -55,20 +86,24 @@ func ParseObject(data []byte) (Object, error) {
 	for dec.More() {
 		kt, err := dec.Token()
 		if err != nil {
-			return nil, err
+			return nil, syntax(err)
 		}
 		key, _ := kt.(string)
 		var raw json.RawMessage
 		if err := dec.Decode(&raw); err != nil {
-			return nil, err
+			return nil, syntax(err)
 		}
 		out = out.Set(key, raw)
 	}
 	if _, err := dec.Token(); err != nil {
-		return nil, err
+		return nil, syntax(err)
 	}
 	if dec.More() {
-		return nil, errors.New("data after the JSON object")
+		i := int(dec.InputOffset())
+		for i < len(data) && strings.ContainsRune(" \t\r\n", rune(data[i])) {
+			i++
+		}
+		return nil, &SyntaxError{Err: errors.New("data after the JSON object"), Index: lead + i}
 	}
 	return out, nil
 }

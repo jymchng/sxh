@@ -3435,6 +3435,31 @@
     "status": "done",
     "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorInvalidSettings"
   },
+  "CONF-70": {
+    "impl": "internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors"
+  },
+  "CONF-71": {
+    "impl": "internal/usage/module.go (apply), fallback_chain.go (thinkingPref); internal/providers (ThinkingDisabled, ThinkingAlways), anthropic/anthropic.go (applyEffort), openai/openai.go",
+    "status": "done",
+    "tests": "internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch"
+  },
+  "CONF-72": {
+    "impl": "internal/usage/picker.go, routes.go; internal/protocol/dto/models.go (ModelPicker); docs/protocol/models.md",
+    "status": "done",
+    "tests": "internal/usage: TestModelPickerShapesModelList"
+  },
+  "CONF-73": {
+    "impl": "internal/settings/parent.go, store.go (Request.Managed); internal/application/profiles.go (ConfigManagedSettings), settings.go, automode.go, configure.go; internal/server/routes_core.go; internal/protocol/dto/dto.go",
+    "status": "done",
+    "tests": "internal/settings: TestManagedSettingsParentTier; internal/usage: TestManagedSettingsSessionKey"
+  },
+  "CONF-74": {
+    "impl": "internal/settings/policy.go (ModelAllowed, ModelRestricted, ModelRestrictedNotice); internal/application/settings_policy.go (validateModel)",
+    "status": "done",
+    "tests": "internal/settings: TestAvailableModelsAsClaudeCode, TestModelPolicy; internal/usage: TestManagedSettingsSessionKey"
+  },
   "CONF-40": {
     "impl": "cmd/sxh/flags.go (rootOptions), root.go (rootCommand)",
     "status": "done",
@@ -3596,6 +3621,16 @@
     "impl": "internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md",
     "status": "done",
     "tests": "internal/extensions/module: TestMCPScopesFromGlobalFile"
+  },
+  "CONF-115": {
+    "impl": "internal/extensions/module/mcp_scopes.go (mcpSel.autoApprove, projectSource); internal/mcp/mcpsettings/mcpsettings.go (SkipDangerous); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPNonInteractiveSession, TestMCPSelectionAutoApproval"
+  },
+  "CONF-116": {
+    "impl": "internal/mcp/mcpcli/term.go, picker.go, diag.go, desktop.go, show.go, remove.go, add.go, env.go; internal/mcp/entry.go (SyntaxError, Position); docs/extensions.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestColorLevel, TestWrapText, TestTerminalOutput, TestListDiagnostics, TestDesktopPicker"
   },
   "CONF-120": {
     "impl": "internal/tui/prefs (Store, Values: user settings via settings.get/settings.update, local scope, ~/.sxh.json globals); internal/settings/keys_client.go (client keys, sxhTui object); cmd/sxh/config.go (configFrom, autostartPref, prefStore); cmd/sxh/tui.go; internal/tui/app/prefs.go. tui.json is not read",

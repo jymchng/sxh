@@ -82,7 +82,12 @@ they are stored in the session's `config` and inherited by its subagents.
 |---|---|---|
 | `mcp_config` | JSON text `{"mcpServers": {name: entry}}` (≤ 1 MiB; `""` = none) | `--mcp-config`: the session's dynamic servers. An invalid document is `invalid params`. |
 | `strict_mcp_config` | `"true"` or `""` | `--strict-mcp-config`: only the dynamic servers are used. Any other value is `invalid params`. |
-| `mcp_non_interactive` | `"true"` or `""` | a session nobody watches (`sxh -p`): pending project servers are used without asking, as Claude Code does in print mode. |
+| `mcp_non_interactive` | `"true"` or `""` (approver role) | a session nobody watches (`sxh -p`), as Claude Code's print mode: the project's `.mcp.json` is read even in an untrusted folder (print mode skips the trust dialog; a local or project `headersHelper` runs too), and pending project servers are used without asking. Rejected ones (`disabledMcpjsonServers`) stay off. |
+
+Pending project servers are also used without asking in a
+`bypassPermissions` session when the user or managed settings set
+`skipDangerousModePermissionPrompt`. Neither applies when the session's
+`setting_sources` leaves out `project`.
 
 A client reads every `--mcp-config` argument (a file or JSON text), merges
 their `mcpServers` and sends the result as `mcp_config`.
