@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/version"
@@ -120,10 +122,13 @@ func cmdLogin(ctx context.Context, p parsed, e *Env) error {
 	}
 	waitCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// The prompt for a pasted redirect URL runs beside the wait for the
+	// browser's redirect; it writes nothing once the wait is over.
+	out := &gatedWriter{w: e.Stdout}
 	if e.Stdin != nil {
 		go func() {
 			const prompt = "Or paste the redirect URL here: "
-			fmt.Fprint(e.Stdout, prompt)
+			fmt.Fprint(out, prompt)
 			sc := bufio.NewScanner(e.Stdin)
 			for sc.Scan() {
 				line := strings.TrimSpace(sc.Text())
@@ -131,13 +136,14 @@ func cmdLogin(ctx context.Context, p parsed, e *Env) error {
 					return
 				}
 				if line != "" {
-					fmt.Fprint(e.Stdout, "That doesn't look like a redirect URL for this sign-in — paste the full address from the browser page this sign-in opened.\n")
+					fmt.Fprint(out, "That doesn't look like a redirect URL for this sign-in — paste the full address from the browser page this sign-in opened.\n")
 				}
-				fmt.Fprint(e.Stdout, prompt)
+				fmt.Fprint(out, prompt)
 			}
 		}()
 	}
 	tok, err := flow.Wait(waitCtx)
+	out.close()
 	if e.Stdin != nil {
 		fmt.Fprintln(e.Stdout)
 	}
@@ -156,4 +162,26 @@ func cmdLogin(ctx context.Context, p parsed, e *Env) error {
 	}
 	fmt.Fprintf(e.Stdout, "Authenticated with \"%s\". Its tools are now available in sxh.\n", name)
 	return nil
+}
+
+// gatedWriter serializes writes and drops them once closed.
+type gatedWriter struct {
+	mu     sync.Mutex
+	w      io.Writer
+	closed bool
+}
+
+func (g *gatedWriter) Write(p []byte) (int, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		return len(p), nil
+	}
+	return g.w.Write(p)
+}
+
+func (g *gatedWriter) close() {
+	g.mu.Lock()
+	g.closed = true
+	g.mu.Unlock()
 }
