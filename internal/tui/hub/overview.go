@@ -33,8 +33,33 @@ const (
 	StatusInterrupted = "interrupted"
 	StatusIdle        = "idle"
 	StatusArchived    = "archived"
-	StatusStarting    = "starting" // client-side: dispatched, first poll not back yet
+	// StatusStopped: the latest run was stopped by the user (feature
+	// overview_stopped; Claude Code's `stopped`).
+	StatusStopped  = "stopped"
+	StatusStarting = "starting" // client-side: dispatched, first poll not back yet
 )
+
+// Shell job states (session.overview shell.state, feature overview_shell).
+const (
+	ShellRunning = "running"
+	ShellDone    = "done"
+	ShellFailed  = "failed"
+	ShellStopped = "stopped"
+)
+
+// Shell is a session's latest user shell command when that is its latest
+// run: Claude Code's `!` job of the agents view.
+type Shell struct {
+	ShellID   string    `json:"shell_id"`
+	Command   string    `json:"command"`
+	State     string    `json:"state"`
+	ExitCode  int       `json:"exit_code"`
+	Signal    string    `json:"signal,omitempty"`
+	LastLine  string    `json:"last_line,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+	OutputAt  time.Time `json:"output_at"`
+	EndedAt   time.Time `json:"ended_at"`
+}
 
 // Entry is one session.overview entry.
 type Entry struct {
@@ -77,12 +102,21 @@ type Entry struct {
 	// Stalled: the daemon saw no progress of the running turn for its
 	// stall threshold (session.overview stalled, HUB-03).
 	Stalled bool `json:"stalled,omitempty"`
+	// Shell is the session's shell job (session.overview shell).
+	Shell *Shell `json:"shell,omitempty"`
+	// HubHolder: the session only holds an agent hub (session.overview
+	// hub_holder): the hub does not list it.
+	HubHolder bool `json:"hub_holder,omitempty"`
 	// WaitSince is when the session started waiting (needs-you age); the
 	// app fills it from the oldest pending approval when known.
 	WaitSince time.Time `json:"-"`
 	// WaitDetail names what is waiting ("approve execute_shell: ls").
 	WaitDetail string `json:"-"`
 }
+
+// MetaHubHolder is the session metadata key ("1") of a session created
+// only to hold an agent hub (`sxh agents`): hubs do not list it.
+const MetaHubHolder = "hub_holder"
 
 // Title is the row title: the name, else the description, else the id.
 func (e *Entry) Title() string {
@@ -147,6 +181,19 @@ func groupOf(e *Entry) Group {
 		return GroupRunning
 	}
 	return GroupIdle
+}
+
+// shellRunning reports a row whose shell job runs.
+func shellRunning(e *Entry) bool { return e.Shell != nil && e.Shell.State == ShellRunning }
+
+// stopped reports a row whose latest run the user stopped: the daemon
+// says so (status stopped), or, on a daemon without that status, the
+// latest turn of an idle session was cancelled.
+func stopped(e *Entry) bool {
+	if e.Status == StatusStopped {
+		return true
+	}
+	return e.Status == StatusIdle && strings.EqualFold(e.TurnStatus, "CANCELLED") && e.Shell == nil
 }
 
 // reasonChip is the `Needs input` chip (HUB-03): approval ×N, question,
@@ -226,7 +273,7 @@ func FromSessions(list []state.SessionInfo, pending []state.Approval) []Entry {
 	}
 	var out []Entry
 	for _, s := range list {
-		if strings.EqualFold(s.Status, "ARCHIVED") {
+		if strings.EqualFold(s.Status, "ARCHIVED") || s.Metadata[MetaHubHolder] != "" {
 			continue
 		}
 		e := Entry{SessionID: s.ID, Name: s.Name, NameSource: s.Metadata["name_source"], WorkspacePath: s.WorkspacePath, SessionStatus: s.Status,

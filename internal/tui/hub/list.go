@@ -403,6 +403,9 @@ func (f filter) match(e *Entry, g Group, pinned bool) bool {
 				return true
 			}
 		}
+		if strings.HasPrefix(StatusStopped, v) && stopped(e) {
+			return true
+		}
 		return strings.HasPrefix(strings.ToLower(e.Status), v)
 	}) {
 		return false

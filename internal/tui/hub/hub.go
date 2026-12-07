@@ -151,7 +151,8 @@ type (
 		Scope, Note           string
 	}
 	// StopIntent interrupts a session's active turn.
-	StopIntent struct{ SessionID, TurnID string }
+	// ShellID names the running shell job to stop instead (HUB-25).
+	StopIntent struct{ SessionID, TurnID, ShellID string }
 	// DeleteIntent deletes a session for good (Ctrl+X twice, as Claude
 	// Code: session.archive then session.delete).
 	DeleteIntent struct{ SessionID string }
@@ -200,6 +201,10 @@ type Options struct {
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
+	// Holder is the session that only holds this root hub (`sxh agents`,
+	// HUB-27): it is never listed, as Claude Code's agents view has no
+	// session of its own.
+	Holder string
 	// Attached is the session this client is attached to behind the hub
 	// (the one `sxh agents` opened, when there is no CameFrom): it is
 	// never removed from here and does not count as another client.
@@ -592,6 +597,11 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		}
 		if e.Kind == "subagent" {
 			continue // children show on their root row (HUB-13)
+		}
+		if e.HubHolder || (h.o.Holder != "" && e.SessionID == h.o.Holder) {
+			// The session behind a root hub is not a job (HUB-27):
+			// Claude Code's agents view has no session of its own.
+			continue
 		}
 		delete(h.starting, e.SessionID)
 		next[e.SessionID] = &e
@@ -2411,13 +2421,18 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		return emit(DeleteIntent{SessionID: e.SessionID})
 	}
 	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
+	stopIt := StopIntent{SessionID: e.SessionID, TurnID: e.TurnID}
+	if shellRunning(e) {
+		// A running shell job is stopped as Claude Code stops a `!` job.
+		running, stopIt = true, StopIntent{SessionID: e.SessionID, ShellID: e.Shell.ShellID}
+	}
 	if h.mine(e.SessionID) {
 		// The session the user left stays attached, so it cannot be
 		// removed from here: never promise a second press that is refused.
 		h.disarm()
 		if running {
 			h.unsay()
-			return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
+			return emit(stopIt)
 		}
 		h.say("cannot remove the session you are attached to")
 		return nil
@@ -2426,7 +2441,7 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 	h.stopID, h.stopAt, h.stopGrp = e.SessionID, now, h.groupOf(e)
 	h.unsay()
 	if running {
-		return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
+		return emit(stopIt)
 	}
 	return nil
 }
@@ -3243,10 +3258,12 @@ var spinFrames = []string{"·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "
 var asciiSpinFrames = []string{"-", "\\", "|", "/"}
 
 // rowGlyph is the state glyph (HUB-05, HUB-15), Claude Code's agents
-// view: the spinner while a turn shows activity, a steady ✻ for a live
-// session that is quiet (dim) or needs you (warning), ∙ once the turn
-// ended (success, error, or dim when stopped or never run), ● instead of
-// the spinner with reduced motion. A spinning or ● glyph takes the
+// view (2.1.337, bundle `Zr`): the spinner while a turn or a shell job
+// shows activity, a steady ✻ for a live session that is quiet (dim),
+// needs you (warning) or finished its turn (success), ∙ for a run that
+// left nothing live: a finished shell job (success), a failure (error),
+// a stopped, interrupted or never-run session (dim); ● instead of the
+// spinner with reduced motion. A spinning or ● glyph takes the
 // selection colour on the selected row and is dim elsewhere.
 func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now time.Time, animate, selected bool) (string, theme.Token) {
 	moving := theme.Subtle
@@ -3262,7 +3279,7 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 	switch {
 	case e.Status == StatusFailed:
 		return bad, theme.Error
-	case e.Status == StatusInterrupted:
+	case e.Status == StatusInterrupted || stopped(e):
 		return dot, theme.Subtle
 	case grp == GroupNeedsYou:
 		return need, theme.Warning
@@ -3283,10 +3300,17 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 		i := int(now.UnixNano()/int64(spinStep)) % len(frames)
 		return frames[i], moving
 	}
+	if e.Shell != nil {
+		return dot, theme.Success // a finished shell job: no process is left
+	}
 	if e.TurnID == "" || e.ForkedFrom != "" || e.Kind == "fork" {
 		return dot, theme.Subtle
 	}
-	return dot, theme.Success
+	// A session whose turn completed stays resident in sxh-daemon and
+	// takes a reply at once: Claude Code's finished session with a live
+	// process, a steady ✻ in the success colour (∙ is for a job whose
+	// process is gone).
+	return star, theme.Success
 }
 
 // activityText is the literal activity of a row (HUB-05).
@@ -3302,6 +3326,10 @@ func activityText(e *Entry, grp Group) string {
 		return "failed"
 	case e.Status == StatusInterrupted:
 		return "interrupted"
+	case stopped(e):
+		return "stopped" // Claude Code's word (an older daemon sends none)
+	case shellRunning(e):
+		return "" // a job that printed nothing yet (Claude Code: empty)
 	case e.ForkedFrom != "" || e.Kind == "fork":
 		return "send a prompt to start"
 	case grp == GroupIdle:

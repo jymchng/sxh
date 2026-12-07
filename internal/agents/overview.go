@@ -129,6 +129,9 @@ type Facts struct {
 	// StalledSince is set while the running turn has made no progress
 	// for the stall threshold: the time of its last progress (HUB-03).
 	StalledSince *time.Time
+	// Result is the final assistant text of the latest turn, on one
+	// line, when that turn completed ("" otherwise).
+	Result string
 	// Shell is the session's latest user shell command when it is the
 	// session's latest run (started after the latest turn); nil otherwise.
 	Shell *ShellFacts
@@ -295,6 +298,10 @@ func (f Facts) Activity() string {
 	case OverviewStopped:
 		// Claude Code's agents view: a stopped session reads `stopped`.
 		return "stopped"
+	case OverviewIdle:
+		// A finished session reads its result (Claude Code's agents
+		// view: the last assistant message); feature overview_result.
+		return f.Result
 	}
 	return ""
 }

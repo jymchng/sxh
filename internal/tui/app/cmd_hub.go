@@ -166,7 +166,7 @@ func (m *Model) openHub(root bool) {
 	if !root {
 		o.CameFrom, o.CameFromTitle = m.s.ID(), title
 	}
-	o.Attached = m.s.ID()
+	o.Attached, o.Holder = m.s.ID(), m.o.HubHolder
 	h := hub.New(o)
 	m.dlg.Push(h)
 	hubUI(m).pollAt = time.Time{}
@@ -229,8 +229,11 @@ func (m *Model) pollHub() tea.Cmd {
 				st.errBackoff = 0
 			}
 			next := hub.PollEvery + st.errBackoff
-			if m.feedLive() && err == nil {
-				next = livePoll // the feed brings changes; polling is the safety net
+			if m.feedLive() && err == nil && !shellJobRuns(entries) {
+				// The feed brings changes; polling is the safety net. A
+				// running shell job's output is not on the feed: its last
+				// line is polled at Claude Code's cadence (2 s).
+				next = livePoll
 			}
 			st.pollAt = m.now.Add(next)
 			st.bgPollAt = m.now.Add(30*time.Second + st.errBackoff)
@@ -244,7 +247,7 @@ func (m *Model) pollHub() tea.Cmd {
 				status := make(map[string]string, len(entries))
 				for i := range entries {
 					e := &entries[i]
-					if e.SessionID == m.s.ID() || e.Kind == "subagent" || e.Status == hub.StatusArchived {
+					if e.SessionID == m.s.ID() || e.Kind == "subagent" || e.Status == hub.StatusArchived || e.HubHolder || e.SessionID == m.o.HubHolder {
 						continue
 					}
 					others++
@@ -285,6 +288,43 @@ func (m *Model) pollHub() tea.Cmd {
 			return nil
 		}
 	})
+}
+
+// shellJobRuns reports an overview with a running shell job.
+func shellJobRuns(entries []hub.Entry) bool {
+	for i := range entries {
+		if s := entries[i].Shell; s != nil && s.State == hub.ShellRunning {
+			return true
+		}
+	}
+	return false
+}
+
+// shellJobGrace is how long a dispatch waits for a shell job's call on a
+// daemon without shell_async: a refusal arrives within it, a running
+// command does not answer before it ends.
+const shellJobGrace = 1500 * time.Millisecond
+
+// startShellJob starts command in session sid as a shell job (HUB-25):
+// it returns as soon as the job runs, as Claude Code's `!` jobs do. On a
+// daemon with shell_async the call itself answers at once; an older
+// daemon answers when the command ends, so the call goes on in the
+// background and only a refusal within shellJobGrace is an error (the
+// call's deadline is not: the command keeps running in sxh-daemon).
+func startShellJob(ctx context.Context, link daemonlink.Link, sid, command string, async bool) error {
+	params := map[string]any{"session_id": sid, "command": command, "idempotency_key": newIdemKey()}
+	if async {
+		params["async"] = true
+		return link.Call(ctx, "session.shell", params, nil)
+	}
+	done := make(chan error, 1)
+	go func() { done <- link.Call(ctx, "session.shell", params, nil) }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(shellJobGrace):
+		return nil
+	}
 }
 
 // hubIntent runs a hub intent.
@@ -451,6 +491,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			}
 		}
 		caps, environ := m.o.Caps, m.launchEnviron()
+		shellAsync := m.gate(string(daemonlink.GateShellAsync))
 		return async(func() func(*Model) tea.Cmd {
 			var info state.SessionInfo
 			var err error
@@ -466,7 +507,6 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				// PATH, virtualenv, ... as the launcher's session does.
 				_, envErr = daemonlink.ApplyLaunchEnv(ctx, link, caps, info.ID, environ)
 			}
-			var shellExit *int
 			if err == nil {
 				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
 					if len(changes) > 0 {
@@ -475,15 +515,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 						}
 					}
 					if r.Shell {
-						// HUB-10 "!": a shell job in its own session.
-						var res struct {
-							ExitCode int `json:"exit_code"`
-						}
-						if err := link.Call(ctx, "session.shell", map[string]any{"session_id": info.ID, "command": r.Text, "idempotency_key": newIdemKey()}, &res); err != nil {
-							return err
-						}
-						shellExit = &res.ExitCode
-						return nil
+						// HUB-10 "!": a shell job in its own session. The
+						// row is live from here (HUB-25): the dispatch
+						// does not wait for the command.
+						return startShellJob(ctx, link, info.ID, r.Text, shellAsync)
 					}
 					_, err := link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
 					return err
@@ -502,9 +537,6 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				}
 				if h != nil {
 					h.Dispatched(info.ID, name, m.now)
-					if shellExit != nil {
-						h.Toast("! "+r.Text+" exited "+strconv.Itoa(*shellExit), m.now)
-					}
 				}
 				if r.Attach {
 					return m.attachFromHub(info.ID)
@@ -515,6 +547,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		})
 	case hub.ReplyIntent:
 		mode := r.Mode
+		shellAsync := m.gate(string(daemonlink.GateShellAsync))
 		steer := m.gate(string(daemonlink.GateSteer))
 		queue := m.gate(string(daemonlink.GateTurnQueue))
 		return async(func() func(*Model) tea.Cmd {
@@ -524,11 +557,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				var err error
 				switch {
 				case mode == "shell":
-					var res struct {
-						ExitCode int `json:"exit_code"`
-					}
-					err = link.Call(ctx, "session.shell", map[string]any{"session_id": r.SessionID, "command": r.Text, "idempotency_key": newIdemKey()}, &res)
-					result = "! " + r.Text + " exited " + strconv.Itoa(res.ExitCode)
+					// The command runs as the session's shell job: the
+					// row shows it (HUB-25).
+					err = startShellJob(ctx, link, r.SessionID, r.Text, shellAsync)
+					result = "! " + r.Text + " started"
 				case mode == "steer" && steer && r.TurnID != "":
 					err = link.Call(ctx, "turn.steer", map[string]any{"session_id": r.SessionID, "turn_id": r.TurnID, "input": r.Text, "idempotency_key": newIdemKey()}, nil)
 					result = "sent · the agent reads it at its next step"
@@ -581,6 +613,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		}
 		return async(func() func(*Model) tea.Cmd {
 			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
+				if r.ShellID != "" {
+					// A running shell job (HUB-25): session.shell_cancel.
+					return link.Call(ctx, "session.shell_cancel", map[string]any{"session_id": r.SessionID, "shell_id": r.ShellID}, nil)
+				}
 				return link.Cancel(ctx, r.SessionID, r.TurnID)
 			})
 			return func(m *Model) tea.Cmd {
@@ -770,6 +806,40 @@ func deleteSession(ctx context.Context, link daemonlink.Link, own, sid string) (
 		return []string{sid}, nil
 	}
 	return res.DeletedIDs, nil
+}
+
+// MetaHubHolder is the session metadata key that marks a hub's holder.
+const MetaHubHolder = hub.MetaHubHolder
+
+// RemoveHubHolder deletes the session that only held a root hub (plain
+// `sxh agents`, HUB-27) when nothing ever ran in it: no turn, no shell
+// job. It reports whether the session is gone. A holder that was used
+// (opened from another client and given a prompt) is kept and becomes a
+// plain session: its mark is cleared.
+func RemoveHubHolder(ctx context.Context, link daemonlink.Link, id string) bool {
+	if id == "" {
+		return false
+	}
+	var r struct {
+		Sessions []hub.Entry `json:"sessions"`
+	}
+	if err := link.Call(ctx, "session.overview", map[string]any{}, &r); err != nil {
+		return false
+	}
+	for i := range r.Sessions {
+		e := &r.Sessions[i]
+		if e.SessionID != id {
+			continue
+		}
+		if e.TurnID != "" || e.Shell != nil || e.QueuedTurns > 0 || e.Children > 0 {
+			_ = link.Call(ctx, "session.update", map[string]any{"session_id": id, "metadata": map[string]string{hub.MetaHubHolder: ""}}, nil)
+			return false
+		}
+		_ = link.Detach(ctx, id)
+		_, err := deleteSession(ctx, link, "", id)
+		return err == nil
+	}
+	return true // already gone
 }
 
 // hubDecidedMsg reports a decision made from the peek.

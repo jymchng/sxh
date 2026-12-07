@@ -43,7 +43,9 @@ func init() {
 	// and activity following it). overview_stopped: status "stopped" for
 	// a session whose latest run the user stopped. hub_holder: sessions
 	// with metadata hub_holder are flagged in session.overview.
-	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder)
+	// overview_result: the activity of a session whose latest turn
+	// completed is that turn's final assistant text.
+	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder, FeatureOverviewResult)
 }
 
 // Features of the agent hub's shell jobs (docs/protocol/hub.md).
@@ -52,6 +54,7 @@ const (
 	FeatureOverviewShell   = "overview_shell"
 	FeatureOverviewStopped = "overview_stopped"
 	FeatureHubHolder       = "hub_holder"
+	FeatureOverviewResult  = "overview_result"
 )
 
 // FeatureLocalCommands advertises session.record_local_command.
