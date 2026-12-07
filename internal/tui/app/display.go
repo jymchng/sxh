@@ -5,15 +5,17 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
-// Display settings the app reads from tui.json itself (REND-19):
+// Display settings the app reads from the preferences itself (REND-19):
 //
-//	showTurnDuration  bool, default true: the "Worked for 10s · done 12:58"
-//	                  row after each turn (Claude Code's showTurnDuration)
-//	hyperlinks        bool, default: the terminal probe. Links as OSC 8
-//	                  hyperlinks (true) or "text (url)" (false); the
-//	                  SXH_TUI_HYPERLINKS environment variable wins
+//	showTurnDuration   bool, default true: the "Worked for 10s · done
+//	                   12:58" row after each turn (Claude Code's key, in
+//	                   the user settings)
+//	sxhTui.hyperlinks  bool, default: the terminal probe. Links as OSC 8
+//	                   hyperlinks (true) or "text (url)" (false); the
+//	                   SXH_TUI_HYPERLINKS environment variable wins
 //
 // /config lists and changes them (cmd_config.go).
 
@@ -26,21 +28,16 @@ type displayState struct {
 func display(m *Model) *displayState { return feature[displayState](m, "partr.display") }
 
 func init() {
-	RegisterAttachHook(func(m *Model) tea.Cmd {
-		// Read at every attach: /config saves what it changes, so the
-		// file is always the current value.
-		if m.settingsPath() != "" {
-			f := m.loadSettings()
-			display(m).hideTurnDuration = !f.Bool("showTurnDuration", true)
-			// REND-21 override of the OSC 8 probe: tui.json "hyperlinks".
-			if on := f.Bool("hyperlinks", true); on == f.Bool("hyperlinks", false) {
-				m.o.Term.Hyperlinks = on
-			}
+	// Read whenever the preferences change (start, settings.changed).
+	RegisterPrefHook(func(m *Model) {
+		display(m).hideTurnDuration = !m.prefs.Bool(prefs.TurnDuration, true)
+		// REND-21 override of the OSC 8 probe: sxhTui.hyperlinks.
+		if m.prefs.IsSet(prefs.Hyperlinks) {
+			m.o.Term.Hyperlinks = m.prefs.Bool(prefs.Hyperlinks, true)
 		}
 		if v, ok := lookupEnv("SXH_TUI_HYPERLINKS"); ok && v != "" {
 			m.o.Term.Hyperlinks = v != "0" && v != "false" && v != "off"
 		}
-		return nil
 	})
 }
 

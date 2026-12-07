@@ -325,14 +325,14 @@ func (m *Model) editorArgv() []string {
 // Synchronized output (TERM-13). bubbletea asks the terminal about DEC
 // mode 2026 at start and wraps each paint in begin/end when the terminal
 // says it supports it. For a terminal that misreports the mode (paints
-// that freeze or tear), tui.json "synchronizedOutput": false or
+// that freeze or tear), the setting sxhTui.synchronizedOutput: false or
 // SXH_TUI_SYNC_OUTPUT=0 is the fallback: the answer is dropped, so every
 // paint is written plainly; ctrl+l still clears and repaints in full.
 func (m *Model) syncOutputAllowed() bool {
 	if v, ok := syncOutputEnv(); ok {
 		return v
 	}
-	return m.loadSettings().Bool("synchronizedOutput", true)
+	return m.prefs.Bool(prefs.SynchronizedOutput, true)
 }
 
 var lookupEnv = os.LookupEnv

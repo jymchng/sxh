@@ -90,7 +90,8 @@ func init() {
 // statuslineReload reads tui.json's statusLine and runs the command once.
 func (m *Model) statuslineReload() tea.Cmd {
 	sl := &m.cfg.sl
-	cfg, err := statusline.ParseCommandConfig(m.loadSettings().Raw("statusLine"))
+	raw, _ := m.prefs.Raw(prefs.StatusLine)
+	cfg, err := statusline.ParseCommandConfig(raw)
 	if cfg != sl.cfg {
 		sl.last = nil
 	}

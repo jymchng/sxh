@@ -130,7 +130,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	})
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxh-daemon when it is not running")
 	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
-	fs.StringVar(&o.motion, "motion", "", "animation: full|reduced|off (also SXH_TUI_MOTION, tui.json \"motion\")")
+	fs.StringVar(&o.motion, "motion", "", "animation: full|reduced|off (also SXH_TUI_MOTION, settings sxhTui.motion)")
 	str(&o.theme, "", "theme", "theme: "+strings.Join(theme.Names(), ", ")+" or a custom theme name")
 	fs.BoolVar(&o.linear, "linear", false, "append-only output (screen readers, logs)")
 	fs.BoolVar(&o.linear, "screen-reader", false, "alias of --linear")
@@ -187,12 +187,11 @@ func run(args []string) int {
 		return exitOK
 	}
 	cfgDir := sxhConfigDir()
-	tc, err := loadTUIConfig(filepath.Join(cfgDir, "tui.json"))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh: warning: ignoring tui.json:", err)
-	}
-	if o.socket == "" {
-		o.socket = expandHome(tc.Socket)
+	// Preferences come from the settings files, through the daemon
+	// (config.go); a tui.json left from sxh up to 0.1.28 is not read.
+	userHome, _ := os.UserHomeDir()
+	if w := formerTUIFileWarning(cfgDir, userHome); w != "" {
+		fmt.Fprintln(os.Stderr, w)
 	}
 	// The file sxh reads paths from is the file an autostarted daemon gets.
 	o.config = config.ResolvePath(o.config)
@@ -212,7 +211,7 @@ func run(args []string) int {
 	defer cancel()
 
 	clientID := clientIdentity()
-	autostart := tc.Autostart == nil || *tc.Autostart
+	autostart := autostartPref(cfgDir)
 	start := daemonlink.AutostartOptions{
 		Socket: socket, DataDir: dataDir, ConfigPath: o.config, ClientID: clientID,
 		Disabled: o.noAutostart || !autostart,
@@ -246,6 +245,13 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "sxh: runtime.capabilities:", err)
 		return exitError
 	}
+
+	store := prefStore(link, workspace)
+	pv, perr := store.Load(ctx)
+	if perr != nil && caps.Gate(daemonlink.GateSettings) {
+		fmt.Fprintln(os.Stderr, "sxh: warning: preferences not read:", perr)
+	}
+	tc := configFrom(pv, os.Getenv)
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)
@@ -368,6 +374,14 @@ func run(args []string) int {
 		}
 	}
 
+	// With the session known, its own layers (flag settings, profile)
+	// take part in the preferences, and writes are authorized by it.
+	store.SetSession(sid)
+	if v, err := store.Load(ctx); err == nil {
+		pv = v
+		tc = configFrom(pv, os.Getenv)
+	}
+
 	themeName := o.theme
 	if themeName == "" {
 		themeName = tc.Theme
@@ -435,12 +449,12 @@ func run(args []string) int {
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile),
 		Workspace: workspace, Version: version.String(), Socket: socket,
-		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
+		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock24,
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
-		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
+		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
 		ReloadTheme: loadTheme, Warnings: warnings,
-		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
+		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt: strings.Join(o.args, " "),
 		Notify: tc.notify(),

@@ -20,7 +20,7 @@ import (
 
 // /theme: the theme picker with a live preview (CMD-31, CFG-03, CFG-04).
 // Moving the highlight shows the whole screen in that theme, Enter saves
-// it to tui.json, Esc restores the theme in use before.
+// it as "theme" in the user settings, Esc restores the theme in use before.
 //
 // Outcomes (Claude Code 2.1.336, docs/cc-parity/local-command-records.md):
 // a theme set is recorded as "❯ /theme" "⎿  Theme set to <name>", and
@@ -85,16 +85,13 @@ func (m *Model) openThemePicker() tea.Cmd {
 }
 
 // toggleSyntax turns code highlighting on or off from the theme picker
-// (Ctrl+T, REND-04) and saves tui.json syntaxHighlighting.
+// (Ctrl+T, REND-04) and saves syntaxHighlightingDisabled (user settings).
 func (m *Model) toggleSyntax() tea.Cmd {
 	m.o.NoSyntax = !m.o.NoSyntax
 	if p, ok := m.dlg.Top().(*themepick.Picker); ok {
 		p.SetSyntax(!m.o.NoSyntax)
 	}
-	if err := m.saveSetting("syntaxHighlighting", !m.o.NoSyntax); err != nil {
-		m.toast("Syntax highlighting changed for this session, not saved: "+err.Error(), 6*time.Second)
-	}
-	return nil
+	return m.setPref(prefs.SyntaxOff, m.o.NoSyntax)
 }
 
 // restoreTheme undoes the picker's preview.

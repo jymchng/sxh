@@ -44,7 +44,7 @@ func pluginThemes(m *Model) *pluginThemeState { return feature[pluginThemeState]
 func init() {
 	// The saved theme may be a plugin's: read plugin.list once attached.
 	RegisterAttachHook(func(m *Model) tea.Cmd {
-		if !theme.IsPluginName(m.loadSettings().String("theme")) {
+		if !theme.IsPluginName(m.savedTheme()) {
 			return nil
 		}
 		return m.fetchPluginThemes(applySavedPluginTheme)
@@ -147,7 +147,7 @@ func (m *Model) loadPluginTheme(p pluginTheme) (*theme.Theme, error) {
 // applySavedPluginTheme switches to the plugin theme tui.json names once
 // plugin.list is known; a theme that is gone is reported once.
 func applySavedPluginTheme(m *Model) tea.Cmd {
-	name := m.loadSettings().String("theme")
+	name := m.savedTheme()
 	if !theme.IsPluginName(name) || m.dlg.Get(themepick.ID) != nil {
 		return nil
 	}

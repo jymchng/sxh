@@ -442,6 +442,16 @@ type Store struct {
 	mu sync.Mutex
 }
 
+// SetSession names the session the next reads and writes go through.
+func (s *Store) SetSession(id string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.SessionID = id
+	s.mu.Unlock()
+}
+
 // ErrUnknownKey: the daemon has no key for a preference.
 var ErrUnknownKey = errors.New("sxh-daemon does not know this setting")
 

@@ -36,6 +36,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -64,8 +65,8 @@ type Options struct {
 	Clock24     bool
 	// Title sets the terminal window title from the session name.
 	Title bool
-	// ConfigDir is the sxh config directory holding tui.json, themes/ and
-	// keybindings.json ("" = settings cannot be saved).
+	// ConfigDir is the sxh config directory holding themes/ and
+	// keybindings.json ("" = unknown).
 	ConfigDir string
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
@@ -87,8 +88,11 @@ type Options struct {
 	// both) and KeyDiagnostics the problems found loading it.
 	KeysPath       string
 	KeyDiagnostics []keymap.Diagnostic
-	// ConfigPath is tui.json (/vim stores editorMode there).
-	ConfigPath string
+	// Prefs reads and writes the client's preferences (nil: changes
+	// apply to this session only); PrefValues is the snapshot read at
+	// start.
+	Prefs      *prefs.Store
+	PrefValues *prefs.Values
 	// EditorMode "vim" starts the composer in vim mode; VimRemaps maps
 	// two-key INSERT sequences to keys (for example "jj": "esc").
 	EditorMode string
@@ -107,7 +111,6 @@ type Options struct {
 	CopyOnSelect bool                         // copy a mouse selection on release (TERM-07)
 	NoSyntax     bool                         // code highlighting off
 	FocusView    bool                         // start in the /focus view (TERM-10)
-	SaveFocus    func(on bool) error          // persists /focus (nil: not persisted)
 	ReloadTheme  func() (*theme.Theme, error) // re-read on focus (nil: no hot reload)
 	Warnings     []string                     // start-up hints (tmux), shown as toasts
 }
@@ -130,6 +133,9 @@ type Model struct {
 	dlg     dialogs.Stack
 	toasts  statusline.Toasts
 	verbose bool // ctrl+o detailed transcript
+	// prefs is the snapshot of the client's preferences (prefs.go); never
+	// nil.
+	prefs *prefs.Values
 
 	// double-press windows (800 ms)
 	ctrlCAt, ctrlDAt, escAt time.Time
@@ -195,6 +201,10 @@ func New(o Options) *Model {
 		clock: o.Clock, tr: newTranscript(), w: 80, h: 24,
 	}
 	m.now = m.clock.Now()
+	m.prefs = o.PrefValues
+	if m.prefs == nil {
+		m.prefs = &prefs.Values{}
+	}
 	ch := m.s.Load(o.Snapshot)
 	m.s.SetConn(state.Conn{State: state.ConnConnecting})
 	m.comp = composer.New(composer.Options{

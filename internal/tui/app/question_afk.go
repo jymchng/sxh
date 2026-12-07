@@ -46,7 +46,7 @@ func envMillis(name string) (time.Duration, bool) {
 // questionTimeout is the idle timeout and countdown window of question
 // panes (zero timeout: questions wait until they are answered).
 func (m *Model) questionTimeout() (timeout, countdown time.Duration) {
-	timeout = dialogs.AFKTimeouts[m.loadSettings().String(SettingQuestionTimeout)]
+	timeout = dialogs.AFKTimeouts[m.prefs.String(prefs.QuestionTimeout)]
 	if d, ok := envMillis("CLAUDE_AFK_TIMEOUT_MS"); ok {
 		timeout = d
 	}
@@ -54,9 +54,9 @@ func (m *Model) questionTimeout() (timeout, countdown time.Duration) {
 	return timeout, countdown
 }
 
-// questionTimeoutSetting is the tui.json value as /config shows it.
+// questionTimeoutSetting is the setting as /config shows it.
 func (m *Model) questionTimeoutSetting() string {
-	v := m.loadSettings().String(SettingQuestionTimeout)
+	v := m.prefs.String(prefs.QuestionTimeout)
 	if _, ok := dialogs.AFKTimeouts[v]; ok {
 		return v
 	}
