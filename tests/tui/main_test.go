@@ -296,6 +296,18 @@ func (f *fixture) turnStatuses(sessionID string) []string {
 	return out
 }
 
+// turnActive reports that a turn of the session has not ended.
+func (f *fixture) turnActive(sessionID string) bool {
+	for _, st := range f.turnStatuses(sessionID) {
+		switch st {
+		case "COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED":
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // waitTurnsSettled waits until the daemon reports no active turn for the
 // session. Use it where the footer cannot show the idle hint (at narrow
 // widths a permission mode indicator takes the hint's place).
