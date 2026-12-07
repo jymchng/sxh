@@ -683,3 +683,23 @@ func TestPermissionAutoModeReasonLines(t *testing.T) {
 		}
 	}
 }
+
+// PERM-27: a plan whose payload offers the auto mode reads Claude Code's
+// "Yes, and use auto mode" first; choosing it, or shift+tab, answers
+// next_mode auto.
+func TestPlanPaneOffersAutoMode(t *testing.T) {
+	s := interactionSession(t, state.KindPlan, map[string]any{"plan": planText, "auto_mode": true}, "approver")
+	e := env(s)
+	p := NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+	got := plain(p.View(e, 80, 60))
+	if !strings.Contains(got, "❯ 1. Yes, and use auto mode") || !strings.Contains(got, "2. Yes, manually approve edits") || strings.Contains(got, "auto-accept edits") {
+		t.Fatalf("options:\n%s", got)
+	}
+	if a, ok := act(t, e, p, key("1")).(PlanAnswerIntent); !ok || !a.Approved || a.NextMode != "auto" {
+		t.Fatalf("answer = %#v", a)
+	}
+	p = NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+	if a, ok := act(t, e, p, key("shift+tab")).(PlanAnswerIntent); !ok || a.NextMode != "auto" {
+		t.Fatalf("shift+tab answer = %#v", a)
+	}
+}
