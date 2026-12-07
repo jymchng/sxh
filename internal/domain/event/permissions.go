@@ -17,8 +17,4 @@ const (
 	// block has source "classifier" and classifier {category, stage,
 	// model}.
 	PermissionBlocked = "permission.blocked"
-	// PermissionBlockedApproved reports blocked calls the user approved
-	// for a retry in /permissions (permission.blocked.retry): they leave
-	// the list of recent blocks. Payload: {sequences, calls, retry}.
-	PermissionBlockedApproved = "permission.blocked.approved"
 )

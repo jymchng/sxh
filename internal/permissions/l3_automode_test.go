@@ -2,7 +2,6 @@ package permissions_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -181,93 +180,6 @@ func TestL3AutoModeClassifierDecides(t *testing.T) {
 	if !rules.AutoMode.Available || len(rules.AutoMode.Rules.SoftDeny) < 10 || len(rules.AutoMode.Rules.HardDeny) != 1 ||
 		rules.AutoMode.MaxConsecutiveDenials != 3 || !strings.Contains(strings.Join(rules.Modes, ","), "auto") {
 		t.Fatalf("rules.list auto_mode: %+v modes=%v", rules.AutoMode, rules.Modes)
-	}
-}
-
-// PERM-29: /permissions approves a call auto mode blocked, as Claude
-// Code 2.1.337 ("Enter to approve", "r to retry", "Approving adds no
-// rule"): the model is told it may retry the exact command, the
-// classifier reviews the retry with the grant as the user's word, and no
-// rule exists afterwards.
-func TestL3AutoModeBlockedRetry(t *testing.T) {
-	d := daemontest.Start(t, daemontest.Options{})
-	ctx := context.Background()
-	c := d.Client(t)
-	sid, _ := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
-	const cmd = "sh -c 'echo forced'"
-	blockedBy := text("<block>yes</block><category>Git Destructive</category><reason>[Git Destructive] Block it</reason>")
-	d.Fake().SetSteps(
-		shellStep("c1", cmd), text("<block>yes</block>"), blockedBy, text("blocked"),
-		// The retry turn: the same command, which the classifier allows.
-		shellStep("c2", cmd), text("<block>no</block>"), text("done"),
-	)
-	waitTurn(t, d, sid, submit(t, c, sid, "try it"), "COMPLETED")
-	blocked, err := c.PermissionBlocked(ctx, sid, 0)
-	if err != nil || len(blocked) != 1 {
-		t.Fatalf("blocked = %v %+v", err, blocked)
-	}
-
-	// Only auto mode's blocks can be approved, and only known ones.
-	if _, err := c.PermissionBlockedRetry(ctx, sid, []int64{blocked[0].Sequence + 1000}, true); err == nil {
-		t.Fatal("an unknown block was approved")
-	}
-
-	before := len(classifierRequests(d.Fake()))
-	res, err := c.PermissionBlockedRetry(ctx, sid, []int64{blocked[0].Sequence}, true)
-	if err != nil || res.TurnID == "" || res.AtNextPrompt || len(res.Calls) != 1 || res.Calls[0] != cmd {
-		t.Fatalf("retry = %+v, %v", res, err)
-	}
-	waitTurn(t, d, sid, res.TurnID, "COMPLETED")
-	if out := toolResult(t, d.Fake(), "c2"); out.IsError || !strings.Contains(out.Content, "forced") {
-		t.Fatalf("the retried command did not run: %+v", out)
-	}
-	cls := classifierRequests(d.Fake())
-	if len(cls) != before+1 {
-		t.Fatalf("%d classifier requests for the retry, want 1 (the retry is reviewed again)", len(cls)-before)
-	}
-	grant := tools.RetryGrantText([]string{cmd}, true)
-	quoted, _ := json.Marshal(grant)
-	if !strings.Contains(userText(cls[len(cls)-1]), `{"user":`+string(quoted)+`}`) {
-		t.Fatalf("the classifier does not read the grant as the user's word:\n%s", userText(cls[len(cls)-1]))
-	}
-	var rules struct {
-		Rules []json.RawMessage `json:"rules"`
-	}
-	if err := c.Do(ctx, "permission.rules.list", map[string]any{"session_id": sid}, &rules); err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rules.Rules {
-		if strings.Contains(string(r), "echo forced") {
-			t.Fatalf("approving added a rule: %s", r)
-		}
-	}
-
-	// Approving without a retry records the grant for the next request
-	// and takes the block off the list.
-	if blocked, _ = c.PermissionBlocked(ctx, sid, 0); len(blocked) != 1 {
-		t.Fatalf("a retried block left the list: %+v", blocked)
-	}
-	res, err = c.PermissionBlockedRetry(ctx, sid, []int64{blocked[0].Sequence}, false)
-	if err != nil || res.ItemID == "" || res.TurnID != "" {
-		t.Fatalf("approve = %+v, %v", res, err)
-	}
-	if blocked, _ = c.PermissionBlocked(ctx, sid, 0); len(blocked) != 0 {
-		t.Fatalf("an approved block is still listed: %+v", blocked)
-	}
-	d.Fake().SetSteps(text("ok"))
-	waitTurn(t, d, sid, submit(t, c, sid, "go on"), "COMPLETED")
-	reqs := d.Fake().Requests()
-	last := reqs[len(reqs)-1]
-	seen := false
-	for _, m := range last.Messages {
-		for _, b := range m.Blocks {
-			if tb, ok := b.(providers.TextBlock); ok && tb.Text == grant {
-				seen = true
-			}
-		}
-	}
-	if !seen {
-		t.Fatal("the next request does not carry the grant")
 	}
 }
 

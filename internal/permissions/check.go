@@ -306,65 +306,21 @@ func (s *Service) RecentBlocked(ctx context.Context, sessionID string, limit int
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	approved, err := s.approvedBlocks(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
 	rows, err := s.db.SQL().QueryContext(ctx, `SELECT sequence, occurred_at, payload FROM events
-		WHERE session_id=? AND type=? ORDER BY sequence DESC LIMIT ?`, sessionID, event.PermissionBlocked, limit+len(approved))
+		WHERE session_id=? AND type=? ORDER BY sequence DESC LIMIT ?`, sessionID, event.PermissionBlocked, limit)
 	if err != nil {
 		return nil, fmt.Errorf("permissions: list blocked: %w", err)
 	}
 	defer rows.Close()
 	out := []Blocked{}
-	for rows.Next() && len(out) < limit {
+	for rows.Next() {
 		var b Blocked
 		var payload string
 		if err := rows.Scan(&b.Sequence, &b.OccurredAt, &payload); err != nil {
 			return nil, err
 		}
-		if approved[b.Sequence] {
-			continue // approved in /permissions: no longer a recent block
-		}
 		b.Payload = json.RawMessage(payload)
 		out = append(out, b)
 	}
 	return out, rows.Err()
-}
-
-// approvedBlocks returns the sequences of the blocks the user approved
-// for a retry (permission.blocked.approved events).
-func (s *Service) approvedBlocks(ctx context.Context, sessionID string) (map[int64]bool, error) {
-	rows, err := s.db.SQL().QueryContext(ctx, `SELECT payload FROM events WHERE session_id=? AND type=?`,
-		sessionID, event.PermissionBlockedApproved)
-	if err != nil {
-		return nil, fmt.Errorf("permissions: list approved blocks: %w", err)
-	}
-	defer rows.Close()
-	out := map[int64]bool{}
-	for rows.Next() {
-		var payload string
-		if err := rows.Scan(&payload); err != nil {
-			return nil, err
-		}
-		var p struct {
-			Sequences []int64 `json:"sequences"`
-		}
-		if json.Unmarshal([]byte(payload), &p) == nil {
-			for _, q := range p.Sequences {
-				out[q] = true
-			}
-		}
-	}
-	return out, rows.Err()
-}
-
-// ApproveBlocked takes blocks off the list of recent blocks (the user
-// approved them for a retry; no rule is added).
-func (s *Service) ApproveBlocked(ctx context.Context, sessionID string, sequences []int64, calls []string, retry bool) error {
-	if s.broker == nil {
-		return nil
-	}
-	return s.broker.Durable(ctx, sessionID, event.PermissionBlockedApproved,
-		marshal(map[string]any{"session_id": sessionID, "sequences": sequences, "calls": calls, "retry": retry}))
 }

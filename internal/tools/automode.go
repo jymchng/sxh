@@ -1,9 +1,6 @@
 package tools
 
-import (
-	"strconv"
-	"strings"
-)
+import "strings"
 
 // Auto mode (the "auto" permission mode, docs/protocol/permissions.md):
 // how a classifier decision travels from the gate to the model and to
@@ -85,41 +82,3 @@ const (
 	autoModeDecision    = "decision"
 	autoModeReason      = "reason"
 )
-
-// RetryGrantText is what the model (and the auto mode classifier) reads
-// when the user approved blocked calls for a retry in /permissions
-// (Claude Code 2.1.337's text): the grant covers the exact calls only.
-func RetryGrantText(calls []string, commands bool) string {
-	noun := "call"
-	if commands {
-		noun = "command"
-	}
-	quoted := make([]string, len(calls))
-	for i, c := range calls {
-		quoted[i] = strconv.Quote(c)
-	}
-	this, whole, one, it := "these exact "+noun+"s", "each as one whole string", "these", "them"
-	if len(calls) == 1 {
-		this, whole, one, it = "this exact "+noun, "as one whole string", "this one", "it"
-	}
-	return "Permission granted for " + this + " only, " + whole + ": " + strings.Join(quoted, ", ") +
-		". This does not approve any other " + noun + ", any part of " + one + ", or running " + it +
-		" with added options such as turning off the sandbox, extra network access, or running in the background. You may now retry " +
-		this + " if you would like."
-}
-
-// RetryNotice is the transcript line of such a grant, in two parts
-// around the calls: Claude Code 2.1.337's "Told Claude it may retry
-// <calls>. Auto mode checks it again; this adds no rule.", with the
-// product's name where Claude Code names its own (as every sxh text).
-func RetryNotice(n int, atNextPrompt bool) (lead, tail string) {
-	lead = "Told sxh it may retry"
-	if atNextPrompt {
-		lead = "At your next prompt, sxh will be told it may retry"
-	}
-	tail = "Auto mode checks them again; this adds no rule."
-	if n == 1 {
-		tail = "Auto mode checks it again; this adds no rule."
-	}
-	return lead, tail
-}
