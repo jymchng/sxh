@@ -241,6 +241,27 @@ func (c *Client) PermissionBlocked(ctx context.Context, sessionID string, limit 
 	return out.Blocked, nil
 }
 
+// BlockedRetry is the outcome of PermissionBlockedRetry.
+type BlockedRetry struct {
+	Calls        []string `json:"calls"`
+	AtNextPrompt bool     `json:"at_next_prompt"`
+	TurnID       string   `json:"turn_id"`
+	ItemID       string   `json:"item_id"`
+}
+
+// PermissionBlockedRetry approves calls the auto mode classifier blocked
+// (sequences from PermissionBlocked) for a retry: the model is told it
+// may retry the exact calls and the classifier reviews them again; no
+// rule is added. With retry and an idle session a turn starts at once.
+// Approver role.
+func (c *Client) PermissionBlockedRetry(ctx context.Context, sessionID string, sequences []int64, retry bool) (*BlockedRetry, error) {
+	var out BlockedRetry
+	if err := c.Do(ctx, "permission.blocked.retry", map[string]any{"session_id": sessionID, "sequences": sequences, "retry": retry}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // TrustEntry is one project configuration file trusting would load.
 type TrustEntry struct {
 	Kind   string `json:"kind"`

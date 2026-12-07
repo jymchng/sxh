@@ -370,6 +370,8 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 			Source    string          `json:"source"`
+			Trigger   string          `json:"trigger"`
+			Retry     *RetryGrant     `json:"retry"`
 			Command   *struct {
 				Name string `json:"name"`
 				Args string `json:"args"`
@@ -379,7 +381,18 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 			continue
 		}
 		switch it.Type {
+		case ItemLocalCommand:
+			// A retry grant of /permissions is the user's word (only
+			// PermissionBlockedRetry writes one); other client command
+			// records say nothing about what the agent may do.
+			if c.Retry != nil && c.Retry.Text != "" {
+				out = append(out, automode.Entry{Role: automode.RoleUser, Text: c.Retry.Text})
+			}
 		case conversation.UserMessage:
+			if c.Trigger == TriggerPermissionRetry && c.Source == SourceSystem && c.Retry != nil {
+				out = append(out, automode.Entry{Role: automode.RoleUser, Text: c.Text})
+				continue
+			}
 			text := c.Text
 			if c.Command != nil && c.Command.Name != "" {
 				text = strings.TrimSpace("/" + c.Command.Name + " " + c.Command.Args)

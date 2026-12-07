@@ -398,6 +398,9 @@ func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
 		raw, _ := json.Marshal(map[string]string{"text": tr.Input, "source": tr.Metadata[turn.MetaSource]})
 		return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
 	}
+	if isPermissionRetry(tr) {
+		return retryUserItem(tr)
+	}
 	return conversation.NewUserMessage(tr.SessionID, tr.ID, tr.Input)
 }
 
