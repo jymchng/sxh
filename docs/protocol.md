@@ -162,8 +162,11 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.restart {drain_ms?}` → `{restarting, pid, drain_ms}` — feature `daemon_restart`: the daemon restarts in place as on SIGHUP (`sxh daemon restart`): it lets running turns finish for up to `drain_ms` (default 30000) (a turn still running then is suspended and resumed by the successor, feature `turn_resume`), starts its successor with the control socket and every session socket as inherited descriptors, and exits once the successor is armed; socket paths, files and session tokens stay, and no connection attempt is refused. `-32005` when the daemon cannot restart in place (an embedded server) or a restart is already under way. A successor that fails to start aborts the restart and the daemon keeps serving ([transport](protocol/transport.md#session-sockets-across-restarts))
 
 ### session
-- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?}` → `Session`
-  (area create checks may reject with a coded error). `profile` and
+- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?}` → `Session`
+  (area create checks may reject with a coded error). `interactive: true`
+  (feature `auto_mode`) marks a session a person's terminal created: with
+  no configured default mode it starts in the `auto` permission mode
+  ([protocol/permissions.md](protocol/permissions.md#auto-mode)). `profile` and
   `settings` are the session's flag scope
   ([protocol/profiles.md](protocol/profiles.md)). `untrusted: "allow"`
   (feature `session_create_untrusted`, admin connections) is for a client

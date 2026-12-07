@@ -289,6 +289,12 @@ calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
 `shell_description` / `edit_hunks` era of the item and need no feature of
 their own: a client reads them when present.
 
+With the feature `auto_mode`, the result of a call the auto mode
+classifier decided carries `auto_mode`: `{"decision": "allowed"}`, or
+`{"decision": "blocked", "reason": "…"}` on the error result of a call
+it blocked ([permissions.md](permissions.md#auto-mode)). A call a rule, a
+mode's fast path or a person decided has no `auto_mode`.
+
 #### Media and read summaries
 
 Feature `tool_result_media`. A tool result whose content for the model is

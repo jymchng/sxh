@@ -198,7 +198,14 @@ middle of a call.
   `file`, and `match` (`""`, `path` or `domain`). They are not removable
   through `permission.rules.remove`; use `settings.update`. `mode_source`
   is `settings` when the mode comes from `permissions.defaultMode` or was
-  forced back to `default` by `permissions.disableBypassPermissionsMode`.
+  forced back to `default` by `permissions.disableBypassPermissionsMode`
+  or `permissions.disableAutoMode`.
+- The auto mode reads `permissions.disableAutoMode`, `autoMode.allow`,
+  `autoMode.soft_deny`, `autoMode.hard_deny`, `autoMode.environment`
+  (user and managed scopes only), `autoMode.classifyAllShell` and
+  `useAutoModeDuringPlan`
+  ([permissions.md](permissions.md#auto-mode)); `permission.rules.list`
+  returns the result in `auto_mode`.
 - `session.configure {permission_mode: bypassPermissions}` is `-32004`
   when a settings scope disables that mode.
 - `hooks.list` reports hooks of the settings files with scope `user`,

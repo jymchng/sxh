@@ -69,9 +69,13 @@ Keys the daemon applies:
 | `permissions.allow` | list of rules | union | Matching tool calls run without asking. |
 | `permissions.ask` | list of rules | union | Matching tool calls always ask, in every mode; no grant or allow rule silences them. |
 | `permissions.deny` | list of rules | union | Matching tool calls are refused. A deny rule of any scope beats every allow rule. |
-| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` | highest scope | Permission mode of sessions that have none set. `bypassPermissions` is honoured only in the user and managed scopes, in user profiles and in session settings; never from a project or local file or a project profile. |
+| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`, `auto` | highest scope | Permission mode of sessions that have none set. Without it (and without `permissions.default_mode` in the daemon configuration) an interactive session starts in `auto`, as in Claude Code. `bypassPermissions` is honoured only in the user and managed scopes, in user profiles and in session settings; never from a project or local file or a project profile. |
 | `permissions.additionalDirectories` | list of directories | union | Extra roots for the file tools, besides the workspace root. `~/` is the home directory; a relative path is relative to the workspace root. Applies from the next turn. |
 | `permissions.disableBypassPermissionsMode` | `"disable"` | highest scope | No session of the workspace runs in `bypassPermissions`: selecting it is refused and a session already in it falls back to `default`. |
+| `permissions.disableAutoMode` | `"disable"` | highest scope | No session of the workspace runs in `auto`: it is not the start mode, selecting it is refused, it leaves the Shift+Tab cycle, and a session already in it falls back to `default`. |
+| `autoMode.allow`, `autoMode.soft_deny`, `autoMode.hard_deny`, `autoMode.environment` | lists of sentences | user and managed scopes only | Rules of the auto mode classifier ([protocol/permissions.md](protocol/permissions.md#auto-mode)). A list replaces the built-in one; the entry `"$defaults"` keeps the built-in rules at that place. Ignored in project and local files: a repository cannot loosen the rules that review it. |
+| `autoMode.classifyAllShell` | boolean | any scope turns it on | In auto mode every shell command that is not read-only goes to the classifier, whatever the allow rules say. |
+| `useAutoModeDuringPlan` | boolean | any scope turns it off | `false`: plan mode does not use the auto mode's checks. |
 | `env` | object of strings | per variable | Variables added to the environment of commands the shell tool runs. Applies from the next turn. The session's whole effective `env` (every scope, plus the network variables of Claude Code's `~/.claude/settings.json`, `.claude/settings.json` and `.claude/settings.local.json`) also governs the daemon's own requests for that session: proxy and `NO_PROXY`, CA and client certificate, `API_TIMEOUT_MS`, retries, the provider's key and custom headers, read per turn without changing the daemon's environment. Claude Code names are accepted under their `SXH_` names too. See [configuration.md, network](configuration.md#network). |
 | `model` | string | highest scope | Model of sessions that have none set. Applies from the next model call. |
 | `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | highest scope | Reasoning effort of sessions that have none set. Applies from the next model call. |
@@ -322,6 +326,10 @@ file.
 | `permissions.rules[]` selected by `effects` (`write`, `network`, …) | stays in the daemon configuration | Settings rules select tools by name only. The shipped defaults (shell, writes and network ask) are such rules. |
 | `permissions.default_effect` | stays in the daemon configuration | |
 | `permissions.allow_bypass` | stays in the daemon configuration | A settings file can only restrict (`disableBypassPermissionsMode`). |
+| `permissions.disable_auto_mode` | `permissions.disableAutoMode: "disable"` in a settings file | Either one turns the auto mode off. |
+| `auto_mode.allow`, `.soft_deny`, `.hard_deny`, `.environment` | `autoMode.*` in the user or managed settings | A settings list replaces the configuration's list of the same name. |
+| `auto_mode.classify_all_shell`, `auto_mode.use_during_plan` | `autoMode.classifyAllShell`, `useAutoModeDuringPlan` | The stricter value wins. |
+| `auto_mode.provider`, `auto_mode.model`, `auto_mode.timeout` | stay in the daemon configuration | The classifier's model (default: the session's) and the time one decision may take (default `60s`). |
 | `hooks` | `hooks` in a settings file | Same shape. Both sources run. |
 | `<workspace>/.sxh/settings.json` with `hooks` only | unchanged | The file is now the project scope and takes the other keys too. |
 | "Don't ask again in this workspace" grants | unchanged | They stay in the daemon database (`permission.rules.*`), separate from the settings files. |

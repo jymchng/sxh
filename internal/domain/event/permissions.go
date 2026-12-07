@@ -11,8 +11,10 @@ const (
 	// grant_added fields plus removed_by.
 	PermissionGrantRemoved = "permission.grant_removed"
 	// PermissionBlocked reports a tool call the policy denied without
-	// asking (deny rule, plan mode, dontAsk). Payload: {session_id,
-	// turn_id, call_id, tool, resource, summary, title, reason, source,
-	// rule_id, mode, risk, effects}.
+	// asking (deny rule, plan mode, dontAsk, the auto mode classifier).
+	// Payload: {session_id, turn_id, call_id, tool, resource, summary,
+	// title, reason, source, rule_id, mode, risk, effects}; a classifier
+	// block has source "classifier" and classifier {category, stage,
+	// model}.
 	PermissionBlocked = "permission.blocked"
 )

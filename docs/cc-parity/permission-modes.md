@@ -309,7 +309,7 @@ Tabs: `Recently blocked   Allow   Ask   Deny   Auto mode   Workspace`.
 | matches an ask rule | prompt; the reason reads "Rule `<rule>` from `<scope>` settings overrides auto mode." / "/permissions to let auto mode decide" |
 | read-only tool, read-only shell command inside the working directories | allow, no classifier |
 | file edit inside the working directories | allow, no classifier |
-| matches an allow rule | allow, no classifier; except a tool-wide shell or subagent rule and an interpreter or runner prefix (`BypassesClassifier`), which are ignored in auto mode |
+| matches an allow rule | allow, no classifier; except, for a shell call, a tool-wide rule and a wildcard rule on an interpreter or runner prefix (`BypassesClassifier`), which are ignored in auto mode |
 | read outside the working directories | prompt |
 | anything else that would prompt in the default mode | the classifier |
 

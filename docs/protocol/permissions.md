@@ -17,6 +17,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
+| `auto_mode` | The `auto` permission mode exists ([Auto mode](#auto-mode)): `session.create` takes `interactive`, `permission.rules.list` returns `auto_mode`, tool results carry `auto_mode`, `permission.blocked` has the source `classifier`, and a plan may be approved with `next_mode: "auto"`. |
 | `tool_paths_outside` | The file tools accept any path, relative to the workspace root or absolute. A path outside the working directories is decided by the policy (verdict source `working_dirs`, see [Paths outside the working directories](#paths-outside-the-working-directories)) instead of refused by the tool. |
 | `tool_read_before_write` | `edit_file` and `write_file` refuse an existing file the session has not read with `read_file`, or that changed on disk since, before any permission prompt, with Claude Code's texts ([edit-grep](../cc-parity/edit-grep.md)). |
 | `tool_grep` | `search_text` takes Claude Code Grep's input (`pattern`, `output_mode`, `-A`/`-B`/`-C`, `-n`, `-i`, `-o`, `type`, `multiline`, `head_limit`, `offset`) and gives its output; `query`, `regex` and `max_hits` still work. |
@@ -47,7 +48,9 @@ shows what the daemon asks, and sends the decision of an authorised human.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `permissions.default_mode` | `default` | Mode of a session whose `permission_mode` is not set. `bypassPermissions` is only accepted here together with `allow_bypass: true`. |
+| `permissions.default_mode` | `default` | Mode of a session whose `permission_mode` is not set. `bypassPermissions` is only accepted here together with `allow_bypass: true`. When the key is not set at all, a session created with `interactive: true` starts in `auto` ([Auto mode](#auto-mode)). |
+| `permissions.disable_auto_mode` | `false` | Removes the `auto` mode: no session starts in it, `session.configure` refuses it, and a session left in it is treated as `default`. Not valid together with `default_mode: "auto"`. |
+| `auto_mode` | built-in rules | The auto mode classifier: its rule lists, model and options. See [Auto mode](#auto-mode). |
 | `permissions.allow_bypass` | `false` | Lets a controller select `bypassPermissions`. Without it only a client attached as **admin** may. |
 | `permissions.interaction_timeout` | `0s` (none) | The daemon's deadline for a question, plan approval or elicitation nobody answers in any client: it then expires unanswered. Separate from the terminal's idle timeout of a question (`askUserQuestionTimeout`), see [interactions.md](interactions.md#idle-timeout-of-a-question). |
 | `permissions.rules[].tools` | none | Tool-name globs. |
@@ -80,8 +83,7 @@ applies to the next tool call of a running turn.
 | `plan` | Tools that write or execute are **denied**; the denial names `exit_plan_mode`. A shell command on the read-only allow-list is not denied and follows the rules. Read, network and agent tools follow the rules. |
 | `dontAsk` | Whatever would ask is denied. Nothing prompts. |
 | `bypassPermissions` | Everything is allowed except explicit deny rules; protected and critical paths still ask. Needs an admin attachment or `permissions.allow_bypass`. |
-
-There is no `auto` mode (it needs a classifier).
+| `auto` | Nothing routine prompts: read-only calls, edits inside the working directories and calls an allow rule covers run; every other call that would ask is decided by a classifier (a side request to a model), which allows or denies it. See [Auto mode](#auto-mode). |
 
 With the command sandbox on (`sandbox.enabled`, [sandbox](sandbox.md)),
 `sandbox.auto_allow` turns the *ask* of a shell command that runs sandboxed
@@ -89,11 +91,12 @@ into *allow* (verdict source `sandbox`), and `dangerously_disable_sandbox`
 makes a shell call ask in every mode. Deny rules, plan mode and `dontAsk`
 are never relaxed.
 
-Errors of `session.configure` for this key: `-32602` for an unknown mode
-(there is no `auto`), and `-32004` (`message: "denied"`) when
-`bypassPermissions` is requested by a client whose attachment on the session is
-not **admin** and `permissions.allow_bypass` is off. Nothing in the call is
-applied then.
+Errors of `session.configure` for this key: `-32602` for an unknown mode,
+and `-32004` (`message: "denied"`) when `bypassPermissions` is requested by
+a client whose attachment on the session is not **admin** and
+`permissions.allow_bypass` is off, or when `auto` is requested where auto
+mode is turned off (`data.message`: `auto mode is disabled by <source>`).
+Nothing in the call is applied then.
 
 A session whose parent session (subagent lineage) is in plan mode is treated as
 being in plan mode, whatever its own setting.
@@ -166,6 +169,8 @@ Three adjustments apply to the result:
 - **Protected and critical paths** (below) are never allowed without asking,
   in any mode, unless an allow rule names exactly that resource.
 - In `dontAsk`, a remaining "ask" becomes a denial.
+- In `auto`, a remaining "ask" goes to the classifier, with the exceptions
+  listed under [Auto mode](#auto-mode).
 
 `ask_user_question` and `exit_plan_mode` never need an approval of their own
 (only an explicit deny rule blocks them).
@@ -209,6 +214,7 @@ directory: a link inside the workspace that leads out is outside.
 | `plan` | asks | denied (plan mode) |
 | `dontAsk` | denied | denied |
 | `bypassPermissions` | allowed | allowed |
+| `auto` | asks | the classifier decides |
 
 Unchanged for such a call: deny rules (matched on the path as written and on
 where its links land; `Read(//etc/**)` also covers a search below `/etc`),
@@ -352,7 +358,7 @@ note as the reason the model sees.
 | `permission.cancelled` | yes | `reason`: the requesting execution went away (turn cancelled, daemon restart) |
 | `permission.grant_added` | yes | `{grant_id, scope, session_id, workspace_path, tool_pattern, resource_pattern, effect, created_by, source_approval_id, created_at}` |
 | `permission.grant_removed` | yes | the same plus `removed_by` |
-| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}` |
+| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`. |
 
 While an approval waits, the owning turn is `WAITING_FOR_APPROVAL`
 (`turn.status_changed {reason: "approval"}`), and an ephemeral
@@ -370,7 +376,7 @@ Role: read (no attachment). Params `{session_id}`. Result:
   "session_id": "ses_…",
   "mode": "default",
   "mode_source": "session",
-  "modes": ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"],
+  "modes": ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions", "auto"],
   "bypass_allowed": true,
   "default_effect": "allow",
   "rules": [
@@ -399,6 +405,8 @@ attachment on the session) may select `bypassPermissions`. Rules are listed in
 evaluation order. Configuration rules have ids `config:<n>`, are not removable,
 and carry `tool_effects` when they select tools by effect (the shipped write
 rule is `{"tool_pattern": "*", "tool_effects": ["write"], "effect": "ask"}`).
+With the feature `auto_mode` the result also has `auto_mode`
+([Auto mode](#auto-mode)).
 Errors: `-32602` without `session_id`; `-32001` unknown session.
 
 ### `permission.rules.add`
@@ -427,6 +435,150 @@ Role: **approver**. Params `{session_id, rule_id}`. Only a session grant of
 that session or a workspace grant of its workspace can be removed. Result
 `{removed: true, rule}`. Errors: `-32001` unknown rule (including a
 configuration rule or a rule of another session).
+
+## Auto mode
+
+Feature `auto_mode`. The mode follows Claude Code 2.1.337's auto mode
+([study](../cc-parity/permission-modes.md)): routine calls run without a
+prompt, and a classifier (a side request to a model) decides the calls
+that would otherwise ask.
+
+### Where it applies
+
+- **Start mode.** `session.create {…, interactive: true}` marks a session
+  created by a person's terminal. Such a session starts with
+  `permission_mode: "auto"` unless `permissions.default_mode` is set in
+  the daemon configuration, a settings file sets
+  `permissions.defaultMode`, auto mode is turned off, the session has a
+  parent, or the call names a mode. Without `interactive` a session
+  starts as before (`permissions.default_mode`, else `default`).
+- **Turning it off.** `permissions.disable_auto_mode: true` (daemon
+  configuration) or `permissions.disableAutoMode: "disable"` (any settings
+  file). `session.configure {permission_mode: "auto"}` then fails with
+  `-32004`, and a session whose stored mode is `auto` is evaluated as
+  `default` (`mode_source: "settings"`).
+- **Subagents** inherit the mode of their parent session.
+
+### What decides a call
+
+| Call | Verdict |
+|---|---|
+| Matches a deny rule; protected or critical path; a floor of the managed settings | as in every mode |
+| Matches an ask rule somebody wrote for it: a settings `ask` rule, an ask grant, or a configuration ask rule that names resources | asks. For a settings rule the `reason` is `Rule <rule> from <scope> settings overrides auto mode.` and, on a second line, `/permissions to let auto mode decide`. The broad configuration rules (the shipped "shell and writes ask") are what the classifier replaces |
+| Read-only tool; shell command on the [read-only allow-list](#read-only-shell-allow-list-plan-mode) that names no path outside the working directories | allowed, no classifier |
+| File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier |
+| Matches an allow rule or grant | allowed, no classifier. Ignored for a shell call in auto mode: an allow rule on the whole tool or on any command, and a wildcard rule whose prefix is an interpreter or a command runner (`python`, `python3`, `node`, `deno`, `tsx`, `ruby`, `perl`, `php`, `lua`, `npx`, `bunx`, `npm run`, `yarn run`, `pnpm run`, `bun run`, `npm exec`, `pnpm dlx`, `bash`, `sh`, `zsh`, `fish`, `ssh`, `eval`, `exec`, `env`, `xargs`, `sudo`; also `npm *` and `pyth*`). A rule that names one exact command is kept |
+| Read outside the working directories | asks |
+| Anything else that would ask | the classifier |
+
+`auto_mode.classify_all_shell` (or `autoMode.classifyAllShell: true` in any
+settings file) sends every shell command that is not read-only to the
+classifier, whatever the allow rules say. The [sandbox](sandbox.md) applies
+as in the other modes.
+
+### The classifier
+
+For each such call the daemon sends up to two requests to the session's
+provider and model (`auto_mode.provider` and `auto_mode.model` name another
+one). No tools are offered.
+
+- **System prompt**: the monitor's instructions, the rules inside
+  `<permissions>` (Environment, HARD BLOCK, SOFT BLOCK, ALLOW, the user's
+  deny rules), the classification process, the output format and the
+  session context (working directories).
+- **User message**: `<transcript>`, one JSON object per line,
+  `</transcript>`, then the stage's instruction. The transcript has the
+  user's messages (`{"user": "…"}`), the messages of a delegating agent in
+  a subagent session (`{"delegating_agent": "…"}`), the session's earlier
+  tool calls (`{"<tool>": <input>}`; a shell call as its command text) and
+  the call under review, last. Assistant text and tool results are not
+  sent. At most 200 entries, each cut at 8 KiB.
+- **Stage 1** (`max_tokens` 2112) screens without the allow rules and
+  without user intent; `<block>no</block>` allows the call. Otherwise
+  **stage 2** (`max_tokens` 10240) decides with the full process.
+- **Answer**: `<block>yes|no</block>`, and for a block
+  `<category>…</category><reason>…</reason>`.
+- A request that fails or cannot be read is retried once. `auto_mode.timeout`
+  (default `60s`) bounds the whole decision.
+
+Outcomes:
+
+| Outcome | Effect |
+|---|---|
+| allow | The call runs. Its `tool_result` item has `auto_mode: {"decision": "allowed"}`. |
+| block | The call does not run. The model gets `Permission for this action was denied by the auto mode classifier. Reason: <reason>` and guidance on going on without it; the `tool_result` item (`is_error: true`) has `auto_mode: {"decision": "blocked", "reason": "<reason>"}`; `permission.blocked` is recorded with `source: "classifier"`. |
+| block, over the limit | After 3 consecutive blocks or 20 in the session (`max_consecutive_denials`, `max_total_denials`) the blocked call asks instead. `reason`: `Auto mode needs your confirmation for this command.` (`tool` for another tool), `<N> consecutive actions were blocked. Please review the transcript before continuing.`, an empty line, `Latest blocked action: <reason>`. An allowed call or an approval of this prompt resets the consecutive count. |
+| no answer (no provider, error, timeout, unreadable) | The call **asks**, as in `default` mode. `reason` starts with `Auto mode could not check this action (<why>), so it asks you instead.`, then the reason the call would ask for. Nothing runs without a decision. |
+
+A classifier decision has verdict source `classifier`. Clients render
+`auto_mode.decision`: `Allowed by auto mode` under the call's result, and
+for a block `Blocked by auto mode · /permissions to review` with the
+reason.
+
+While a session is in auto mode the daemon appends a short section to the
+system prompt of every model call: start working without waiting for
+approvals, destructive or hard-to-undo actions still need the user's
+explicit request, send nothing to places the user did not name, and do not
+work around a block.
+
+### Plan mode
+
+With auto mode available, plan mode uses the same checks for the calls it
+does not deny, for an interactive session whose default mode is `auto` or
+`plan`, or that has no configured default (`auto_mode.use_during_plan`,
+default true; `useAutoModeDuringPlan: false` in any settings file turns it
+off). The payload of a plan interaction then has `auto_mode: true`, and
+its answer may carry `next_mode: "auto"`
+([interactions.md](interactions.md)); where auto mode is off that value is
+`-32602`.
+
+### Configuration
+
+```json
+{
+  "auto_mode": {
+    "allow": ["$defaults", "Running the project's own deploy script against staging is allowed."],
+    "soft_deny": ["$defaults"],
+    "hard_deny": ["$defaults"],
+    "environment": ["$defaults", "Trusted internal hosts: *.corp.example"],
+    "classify_all_shell": false,
+    "use_during_plan": true,
+    "provider": "",
+    "model": "",
+    "timeout": "60s"
+  }
+}
+```
+
+A rule is a plain sentence. A list that is set replaces the built-in one;
+the entry `"$defaults"` stands for the built-in rules at that place. The
+settings keys `autoMode.allow`, `autoMode.soft_deny`, `autoMode.hard_deny`
+and `autoMode.environment` replace the configuration's list of the same
+name; they are read from the user and managed settings only, never from a
+project's or a local settings file (a repository cannot loosen the rules
+that review it).
+
+### `permission.rules.list` → `auto_mode`
+
+```json
+{
+  "available": true,
+  "disabled_by": "",
+  "classify_all_shell": false,
+  "plan_uses_auto": true,
+  "custom": false,
+  "provider": "local",
+  "model": "gpt-6-luna",
+  "max_consecutive_denials": 3,
+  "max_total_denials": 20,
+  "rules": {"allow": ["…"], "soft_deny": ["…"], "hard_deny": ["…"], "environment": ["…"]}
+}
+```
+
+`rules` are the resolved lists for the session; `custom` says whether any
+of them is configured; `disabled_by` names, in words, what turned the mode
+off (`the daemon configuration (permissions.disable_auto_mode)`,
+`the user settings (permissions.disableAutoMode)`).
 
 ## Workspace trust
 
