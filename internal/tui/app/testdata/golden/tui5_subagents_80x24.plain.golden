@@ -12,13 +12,13 @@
   ⎿  Searching calc.py for def
      9s · ↓ 1.8k tokens
 
-
 ✽ Tailing… (9s)
 
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────
-  esc to interrupt · ← 2 agents · ↓ to manage
+  esc to interrupt · ↓ to manage
+
   ● main
-  ◯ Explore  Reading long.txt                                                 9s
-  ◯ Explore  Searching calc.py for def                        9s · ↓ 1.8k tokens
+  ◯ Explore  Reading long.txt                                               9s
+  ◯ Explore  Searching calc.py for def                      9s · ↓ 1.8k tokens

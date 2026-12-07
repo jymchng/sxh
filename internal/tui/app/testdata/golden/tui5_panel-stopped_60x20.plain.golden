@@ -1,0 +1,20 @@
+❯ Use two Explore agents to inspect long.txt and list
+  functions
+
+● Explore(Inspect long file boundaries) gpt-6-luna
+  ⎿  Backgrounded agent (ctrl+o to expand)
+
+● Explore(List project functions)
+  ⎿  Searching calc.py for def
+     11s · ↓ 1.8k tokens
+
+✽ Tailing… (11s · no response for 11s)
+
+───────────────────────────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────────────────────────
+  enter to view · x to clear
+
+  ● main
+❯ ◯ Explore  Reading long.txt                 stopped · 9s
+  ◯ Explore  Searching calc.py for def 11s · ↓ 1.8k tokens

@@ -13,8 +13,8 @@
 ───────────────────────────────────────────────── calc-mod ─
 ❯
 ────────────────────────────────────────────────────────────
-  esc to interrupt · ← 2 agents
-  enter to view · x to stop · ctrl+x ctrl+k to stop all age…
+  enter to view · x to stop
+
   ● main
-❯ ◯ Explore  Reading long.txt                             9s
-  ◯ Explore  Searching calc.py for def    9s · ↓ 1.8k tokens
+❯ ◯ Explore  Reading long.txt                           9s
+  ◯ Explore  Searching calc.py for def  9s · ↓ 1.8k tokens

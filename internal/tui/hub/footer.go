@@ -89,11 +89,14 @@ func focusOf(c statusline.Ctx) *Focus {
 	return &Focus{Pill: p, Row: row}
 }
 
+// pill renders the background-tasks pill; focused, it is drawn in
+// reverse video over its text alone, as Claude Code draws it (capture
+// run3-01-down.ansi).
 func pill(c statusline.Ctx, text string, focused bool) string {
 	if focused {
 		sp := c.Theme.Spec(theme.Suggestion)
 		sp.Reverse = true
-		return sp.Render(" " + text + " ")
+		return sp.Render(text)
 	}
 	return c.Theme.Render(theme.Subtle, text)
 }
