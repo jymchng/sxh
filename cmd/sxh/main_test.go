@@ -142,24 +142,43 @@ func TestDaemonPathsFollowDataDir(t *testing.T) {
 	}
 }
 
-func TestLoadTUIConfig(t *testing.T) {
+// CONF-120: the start-up preferences come from the settings files and
+// ~/.sxh.json; a tui.json of an older sxh is not read, only named in a
+// warning, as is the daemon's old config.json.
+func TestConfigFromSettings(t *testing.T) {
+	c := configFrom(prefsOf(t, `{"theme":"light","timeFormat":"24-hour","prefersReducedMotion":true,"sxhTui":{"spinnerVerbs":"plain","mouse":false}}`), noEnv)
+	if c.Theme != "light" || c.Motion != "reduced" || !c.Clock24 || c.SpinnerVerbs != "plain" || c.Mouse == nil || *c.Mouse || c.Title != nil {
+		t.Fatalf("got %+v", c)
+	}
+	if c := configFrom(prefsOf(t, `{"sxhTui":{"motion":"off"},"prefersReducedMotion":true}`), noEnv); c.Motion != "off" {
+		t.Fatalf("sxhTui.motion wins: %q", c.Motion)
+	}
 	dir := t.TempDir()
-	if c, err := loadTUIConfig(filepath.Join(dir, "none.json")); err != nil || c.Theme != "" {
-		t.Fatalf("missing file: %+v %v", c, err)
+	if !autostartPref(dir) {
+		t.Fatal("autostart is on by default")
 	}
-	p := filepath.Join(dir, "tui.json")
-	if err := os.WriteFile(p, []byte(`{"theme":"light","motion":"reduced","autostart":false}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"sxhTui":{"autostart":false}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := loadTUIConfig(p)
-	if err != nil || c.Theme != "light" || c.Motion != "reduced" || c.Autostart == nil || *c.Autostart {
-		t.Fatalf("got %+v %v", c, err)
+	if autostartPref(dir) {
+		t.Fatal("sxhTui.autostart false ignored")
 	}
-	if err := os.WriteFile(p, []byte(`{"theme":`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"sxhTui":`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadTUIConfig(p); err == nil {
-		t.Fatal("broken tui.json accepted")
+	if !autostartPref(dir) {
+		t.Fatal("a broken file is the default")
+	}
+	// tui.json is named, never read.
+	if err := os.WriteFile(filepath.Join(dir, "tui.json"), []byte(`{"autostart":false,"theme":"light"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes := formerFileNotes(dir, filepath.Dir(dir))
+	if len(notes) == 0 || !strings.Contains(notes[0], "tui.json is not read any more: preferences are in ~/") || !strings.Contains(notes[0], "Set them again with /config") {
+		t.Fatalf("notes %q", notes)
+	}
+	if formerFileNotes(t.TempDir(), "") != nil && len(formerFileNotes(t.TempDir(), "")) > 0 && strings.Contains(formerFileNotes(t.TempDir(), "")[0], "tui.json") {
+		t.Fatal("a note without tui.json")
 	}
 }
 

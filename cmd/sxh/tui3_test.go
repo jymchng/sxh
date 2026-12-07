@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -102,19 +101,15 @@ func TestRefusedAutoModeFallsBackSilently(t *testing.T) {
 	}
 }
 
-// PERM-19, D14: the approval alert is off unless tui.json turns it on.
+// PERM-19, D14: the approval alert is off unless the settings turn it on
+// (sxhTui.approvalNotify).
 func TestNotifyConfig(t *testing.T) {
-	dir := t.TempDir()
-	p := filepath.Join(dir, "tui.json")
-	if c, _ := loadTUIConfig(p); c.notify() != (app.NotifyOptions{}) {
+	if c := configFrom(prefsOf(t, ""), noEnv); c.notify() != (app.NotifyOptions{}) {
 		t.Fatalf("default notify = %+v, want off", c.notify())
 	}
-	if err := os.WriteFile(p, []byte(`{"approvalNotify":"osc9","approvalTitleBadge":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	c, err := loadTUIConfig(p)
-	if err != nil || c.notify() != (app.NotifyOptions{Mode: app.NotifyOSC9, TitleBadge: true}) {
-		t.Fatalf("got %+v %v", c.notify(), err)
+	c := configFrom(prefsOf(t, `{"sxhTui":{"approvalNotify":"osc9","approvalTitleBadge":true}}`), noEnv)
+	if c.notify() != (app.NotifyOptions{Mode: app.NotifyOSC9, TitleBadge: true}) {
+		t.Fatalf("got %+v", c.notify())
 	}
 }
 

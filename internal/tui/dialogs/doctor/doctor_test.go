@@ -20,9 +20,9 @@ func healthy() Facts {
 	return Facts{
 		TUIVersion: "0.1.0", DaemonVersion: "0.1.0", Socket: "/run/sxh.sock", Connection: "connected", Connected: true,
 		HealthStatus: "ok", UptimeMs: 3_723_000, Protocol: "1.0", Features: 12,
-		Term:      TermFacts{Colors: "truecolor", Mouse: true, KittyKeys: true},
-		ConfigDir: "/home/dev/.config/sxh",
-		TUIFile:   FileFacts{Path: "~/.config/sxh/tui.json", Exists: true},
+		Term:         TermFacts{Colors: "truecolor", Mouse: true, KittyKeys: true},
+		ConfigDir:    "/home/dev/.config/sxh",
+		SettingsRead: true, SettingsFiles: 2,
 		Keys:      FileFacts{Path: "~/.config/sxh/keybindings.json"},
 		ThemeName: "dark", ThemesDir: "~/.config/sxh/themes",
 	}
@@ -82,7 +82,7 @@ func TestHealthyReport(t *testing.T) {
 		"Colours":          "truecolor",
 		"Keyboard":         "kitty keyboard protocol",
 		"Mouse":            "on",
-		"tui.json":         "valid · ~/.config/sxh/tui.json",
+		"Settings":         "valid · 2 settings files",
 		"keybindings.json": "not present (defaults) · ~/.config/sxh/keybindings.json",
 		"Theme":            "dark",
 	} {
@@ -104,7 +104,7 @@ func TestEveryProblemHasAFix(t *testing.T) {
 	f.HealthErr = "dial unix /run/sxh.sock: connect: no such file"
 	f.DaemonVersion = "0.0.9"
 	f.Term = TermFacts{Colors: "16 colours", ASCII: true, InTmux: true}
-	f.TUIFile = FileFacts{Path: "~/.config/sxh/tui.json", Exists: true, Problems: []string{`key "motion": "fast" is not one of full, reduced, off`, `key "colour": unknown key (ignored)`}}
+	f.InvalidSettings = []string{`~/.sxh/settings.json › permissions.defaultMode: Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"`}
 	f.Keys = FileFacts{Path: "~/.config/sxh/keybindings.json", Exists: true, Err: "invalid JSON: unexpected end"}
 	f.ThemeName, f.ThemeErr = "solar", "open solar.json: no such file or directory"
 	f.StatusLine, f.StatusLineErr = "~/bin/status.sh", "exit status 127"
@@ -112,7 +112,7 @@ func TestEveryProblemHasAFix(t *testing.T) {
 
 	want := map[string]Status{
 		"Connection": Fail, "Health": Fail, "Versions": Warn, "Colours": Info, "Unicode": Info, "Keyboard": Info,
-		"Clipboard": Info, "Mouse": Info, "tui.json": Warn, "keybindings.json": Fail, "Theme": Warn, "Status line": Warn,
+		"Clipboard": Info, "Mouse": Info, "Settings": Warn, "keybindings.json": Fail, "Theme": Warn, "Status line": Warn,
 	}
 	for name, st := range want {
 		c := find(t, r, name)
@@ -147,7 +147,7 @@ func TestEveryProblemHasAFix(t *testing.T) {
 				t.Fatalf("width %d lacks %q:\n%s", w, s, plain)
 			}
 		}
-		if w >= 80 && (!strings.Contains(plain, `key "motion": "fast" is not one of full, reduced, off`+"\n") || !strings.Contains(plain, `key "colour": unknown key (ignored)`)) {
+		if w >= 80 && !strings.Contains(plain, "Invalid settings\n") {
 			t.Fatalf("width %d: problems not one per line:\n%s", w, plain)
 		}
 	}
@@ -193,5 +193,36 @@ func TestDialog(t *testing.T) {
 	_, cmd := d.HandleAction(e, keymap.SelectCancel, "")
 	if c, ok := cmd().(dialogs.CloseMsg); !ok || c.ID != ID {
 		t.Fatal("Esc does not close")
+	}
+}
+
+// CONF-135: the settings files' problems are listed as Claude Code's
+// "Invalid settings" lines, with its suggested fix; files of older sxh
+// versions are named; the plain text carries both for the checkup turn.
+func TestSettingsAndOldFilesInTheReport(t *testing.T) {
+	f := healthy()
+	if c := find(t, Build(f), "Settings"); c.Status != OK || c.Detail != "valid · 2 settings files" {
+		t.Fatalf("valid settings: %+v", c)
+	}
+	f.InvalidSettings = []string{"~/.sxh/settings.json › cleanupPeriodDays: Expected number, but received string", "/w/.sxh/settings.json: Invalid or malformed JSON"}
+	f.Former = []string{"~/.sxh/tui.json is not read any more"}
+	r := Build(f)
+	c := find(t, r, "Settings")
+	if c.Status != Warn || !strings.HasPrefix(c.Detail, "Invalid settings\n~/.sxh/settings.json › cleanupPeriodDays:") || c.Fix != "Files with errors are skipped entirely, not just the invalid settings." {
+		t.Fatalf("invalid settings: %+v", c)
+	}
+	if o := find(t, r, "Old files"); o.Status != Warn || o.Fix == "" {
+		t.Fatalf("old files: %+v", o)
+	}
+	text := Text(r)
+	for _, want := range []string{"- Settings (warning): Invalid settings", "  /w/.sxh/settings.json: Invalid or malformed JSON", "  Suggested fix: Files with errors", "- Old files (warning): ~/.sxh/tui.json is not read any more"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("text lacks %q:\n%s", want, text)
+		}
+	}
+	f.SettingsRead = false
+	f.InvalidSettings = nil
+	if c := find(t, Build(f), "Settings"); c.Status != Info {
+		t.Fatalf("unread settings: %+v", c)
 	}
 }
