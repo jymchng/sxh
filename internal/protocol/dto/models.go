@@ -38,6 +38,31 @@ type Model struct {
 	Source string `json:"source,omitempty"`
 	// Default marks the provider's default model.
 	Default bool `json:"default,omitempty"`
+	// Description and BehavesAs come from a modelPicker row (Source
+	// "picker"): the row's own text and the model whose behaviour the
+	// row stands for.
+	Description string `json:"description,omitempty"`
+	BehavesAs   string `json:"behaves_as,omitempty"`
+}
+
+// ModelPicker is the session's modelPicker setting with its rows resolved
+// (Claude Code's curated /model picker): the rows in order, and whether
+// they replace the built-in list (only the default row stays).
+type ModelPicker struct {
+	Options        []ModelPickerOption `json:"options"`
+	ReplaceBuiltIn bool                `json:"replace_built_in"`
+}
+
+// ModelPickerOption is one row of a modelPicker.
+type ModelPickerOption struct {
+	// Model is the row's model as written; Provider and Resolved the
+	// model it names.
+	Model       string `json:"model"`
+	Provider    string `json:"provider"`
+	Resolved    string `json:"resolved"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+	BehavesAs   string `json:"behaves_as,omitempty"`
 }
 
 // ModelProvider describes one configured provider in model.list.
@@ -89,6 +114,10 @@ type ModelListResult struct {
 	// Session is present when session_id was given: the provider, model
 	// and effort the session's next model call uses.
 	Session *SessionModel `json:"session,omitempty"`
+	// Picker is the session's modelPicker (session_id given and the
+	// setting set); Models then already lists its rows (feature
+	// model_picker).
+	Picker *ModelPicker `json:"picker,omitempty"`
 }
 
 // SessionModel is a session's effective model selection.

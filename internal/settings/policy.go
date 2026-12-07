@@ -215,7 +215,32 @@ func (s *Snapshot) ModelAllowed(model string, isDefault bool) (bool, string) {
 
 // FallbackModels lists fallbackModel: the models tried in order when the
 // session's model is overloaded or unavailable ("default" is the default
-// model).
+// model). The flag scope's list (--fallback-model) wins over every file,
+// managed included, as Claude Code's "CLI --fallback-model takes
+// precedence".
 func (s *Snapshot) FallbackModels() []string {
+	if e := s.Entry(KeyFallbackModel); e != nil {
+		if v, ok := e.ByScope[ScopeFlag]; ok {
+			if l := toStrings(v); len(l) > 0 {
+				return l
+			}
+		}
+	}
 	return s.Strings(KeyFallbackModel)
+}
+
+func toStrings(v any) []string {
+	switch t := v.(type) {
+	case []string:
+		return t
+	case []any:
+		var out []string
+		for _, x := range t {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
 }

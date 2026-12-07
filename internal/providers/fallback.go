@@ -2,6 +2,8 @@ package providers
 
 import (
 	"context"
+	"net/http"
+	"strings"
 	"sync"
 )
 
@@ -38,6 +40,67 @@ func (s *FallbackState) fail(after int) bool {
 		return true
 	}
 	return false
+}
+
+// trip makes the fallback active at once (a model that is not
+// available); it returns true when it was not active yet.
+func (s *FallbackState) trip() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active {
+		return false
+	}
+	s.active = true
+	return true
+}
+
+// Reasons a fallback takes over, as Claude Code 2.1.337 names them.
+const (
+	FallbackOverloaded  = "overloaded"
+	FallbackServerError = "server_error"
+	FallbackNotFound    = "model_not_found"
+	FallbackDenied      = "permission_denied"
+)
+
+// IsModelUnavailable reports whether a failure says the model itself
+// cannot be used (unknown model, no access to it): the fallback takes
+// over at once instead of after repeated failures.
+func IsModelUnavailable(err error) bool {
+	return FallbackReason(err) == FallbackNotFound || FallbackReason(err) == FallbackDenied
+}
+
+// FallbackReason classifies a failure for the fallback model: overloaded
+// (HTTP 503/529), server_error (another 5xx), model_not_found (404, or a
+// body naming the model as unknown), permission_denied (a body denying
+// access to the model); "" when the failure is not one a fallback helps.
+func FallbackReason(err error) string {
+	pe, ok := AsError(err)
+	if !ok {
+		return ""
+	}
+	msg := strings.ToLower(pe.Msg)
+	aboutModel := strings.Contains(msg, "model")
+	switch {
+	case pe.Kind == ErrOverloaded:
+		return FallbackOverloaded
+	case pe.Kind == ErrServer && pe.StatusCode >= 500:
+		return FallbackServerError
+	case pe.StatusCode == http.StatusNotFound,
+		aboutModel && (strings.Contains(msg, "not found") || strings.Contains(msg, "not_found") ||
+			strings.Contains(msg, "does not exist") || strings.Contains(msg, "unknown model")):
+		return FallbackNotFound
+	case aboutModel && (pe.Kind == ErrAuth || pe.Kind == ErrBadRequest) &&
+		(strings.Contains(msg, "access") || strings.Contains(msg, "permission") || strings.Contains(msg, "not allowed") || strings.Contains(msg, "not available")):
+		return FallbackDenied
+	}
+	return ""
+}
+
+// countsForFallback reports whether a failure counts toward the
+// threshold (high demand: overloaded or a server error).
+func countsForFallback(err error) bool {
+	r := FallbackReason(err)
+	return r == FallbackOverloaded || r == FallbackServerError
 }
 
 func (s *FallbackState) succeed() {
@@ -101,7 +164,7 @@ func (w *WithFallback) CreateResponse(ctx context.Context, req Request) (Stream,
 	}
 	st, err := w.Primary.CreateResponse(ctx, req)
 	if err != nil {
-		if IsOverloaded(err) && ctx.Err() == nil && w.State.fail(w.after()) {
+		if ctx.Err() == nil && ((IsModelUnavailable(err) && w.State.trip()) || (countsForFallback(err) && w.State.fail(w.after()))) {
 			w.tripped(err)
 			return w.callFallback(ctx, req)
 		}
@@ -134,7 +197,7 @@ func (s *fallbackStream) Next(ctx context.Context) (StreamEvent, error) {
 		}
 	case cause == ErrStreamClosed:
 		s.settled = true
-	case IsOverloaded(cause):
+	case countsForFallback(cause):
 		s.settled = true
 		if s.w.State.fail(s.w.after()) {
 			s.w.tripped(cause)
