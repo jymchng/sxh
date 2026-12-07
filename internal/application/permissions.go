@@ -44,6 +44,19 @@ func (permissionsModule) Init(s *Services) error {
 		s.RegisterPermissionMode(string(m))
 	}
 	s.RegisterConfigValidator(ConfigPermissionMode, s.validatePermissionMode)
+	s.RegisterConfigValidator(ConfigPlanModeInstructions, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > maxSystemPrompt {
+			return fmt.Errorf("plan_mode_instructions exceeds %d bytes", maxSystemPrompt)
+		}
+		return nil
+	})
+	s.RegisterConfigValidator(ConfigPlanModeRequired, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`plan_mode_required must be "true" or "false"`)
+	})
 	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{s.planModeContext}})
 	return nil
 }
@@ -61,6 +74,11 @@ func (s *Services) BypassAllowed(role attachment.Role) bool {
 // validatePermissionMode guards bypassPermissions. The core validator
 // already rejects unknown modes.
 func (s *Services) validatePermissionMode(ctx context.Context, c ConfigCheck) error {
+	if c.Value != string(permissions.ModePlan) && c.Effective(ConfigPlanModeRequired) == "true" && c.Session != nil {
+		if mode, _, err := s.PermissionMode(ctx, c.Session.ID); err == nil && mode == permissions.ModePlan {
+			return NewCodedError(codeDenied, "denied", "plan mode is required before implementation: present a plan with exit_plan_mode and have it approved")
+		}
+	}
 	if c.Value != string(permissions.ModeBypass) {
 		return nil
 	}
@@ -79,8 +97,25 @@ func (s *Services) planModeContext(ctx context.Context, info agent.TurnInfo) (st
 	if err != nil || mode != permissions.ModePlan {
 		return "", nil
 	}
-	return permissions.PlanModeInstructions, nil
+	sess, err := s.SessionGet(ctx, info.SessionID)
+	if err != nil {
+		return permissions.PlanModeInstructions, nil
+	}
+	return permissions.PlanModeInstructionsWith(sess.Config[ConfigPlanModeInstructions]), nil
 }
+
+// Session configuration of Claude Code's plan-mode flags (feature
+// "plan_mode_flags").
+const (
+	// ConfigPlanModeInstructions replaces the workflow part of the
+	// plan-mode instructions (--plan-mode-instructions); the read-only
+	// preamble and the exit_plan_mode footer stay.
+	ConfigPlanModeInstructions = "plan_mode_instructions"
+	// ConfigPlanModeRequired ("true", --plan-mode-required): while the
+	// session is in plan mode it leaves it only through an approved
+	// plan (exit_plan_mode); session.configure cannot switch it out.
+	ConfigPlanModeRequired = "plan_mode_required"
+)
 
 // PermissionMode returns the effective permission mode of a session and
 // where it comes from (session, parent or default).

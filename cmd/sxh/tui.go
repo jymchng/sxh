@@ -175,6 +175,10 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	if err := o.launchFlags.read(p); err != nil {
 		return nil, err
 	}
+	if o.planRequired && o.permMode == "" && !o.skipPerms {
+		// Plan mode is required before implementation: start in it.
+		o.permMode = "plan"
+	}
 	if o.print && o.role == "observer" {
 		return nil, usagef("Error: --role observer cannot send a prompt (--print)")
 	}

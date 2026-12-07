@@ -123,3 +123,38 @@ func TestIgnorePersistedTrust(t *testing.T) {
 		t.Fatalf("with ignore_persisted_trust: permissions.allow = %s", got)
 	}
 }
+
+// CONF-61: --plan-mode-instructions replaces the plan-mode workflow
+// (the read-only preamble and the exit_plan_mode footer stay);
+// --plan-mode-required keeps the session in plan mode until a plan is
+// approved.
+func TestPlanModeFlags(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "plan",
+		"plan_mode_required": "true", "plan_mode_instructions": "1. Write the test first.\n2. Then the plan."}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	sys := reqs[len(reqs)-1].System
+	for _, want := range []string{"Plan mode is active.", "1. Write the test first.", "call exit_plan_mode"} {
+		if !strings.Contains(sys, want) {
+			t.Fatalf("system prompt lacks %q:\n%s", want, sys)
+		}
+	}
+	if strings.Contains(sys, "Explore and read freely") {
+		t.Fatalf("the default workflow is still there:\n%s", sys)
+	}
+	err = c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "default"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "plan mode is required") {
+		t.Fatalf("leaving required plan mode: %v", err)
+	}
+}

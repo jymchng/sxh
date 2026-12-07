@@ -87,6 +87,11 @@ type launchFlags struct {
 	// noSlash is --disable-slash-commands (session config
 	// slash_commands "off").
 	noSlash bool
+	// planRequired and planInstructions are --plan-mode-required and
+	// --plan-mode-instructions (session config plan_mode_required,
+	// plan_mode_instructions).
+	planRequired     bool
+	planInstructions string
 
 	debug *debugLog
 }
@@ -108,8 +113,6 @@ var notYet = map[string]string{
 	"init":                                   "sxh has no Setup hooks",
 	"init-only":                              "sxh has no Setup hooks",
 	"maintenance":                            "sxh has no Setup hooks",
-	"plan-mode-required":                     "sxh has no teammate plan gate; start in plan mode with --permission-mode plan",
-	"plan-mode-instructions":                 "sxh's plan mode instructions are fixed; add guidance with --append-system-prompt",
 	"resume-session-at":                      "sxh resumes a session at its end; go back in the session with /rewind",
 	"resume-drops-turn":                      "sxh resumes a session at its end; go back in the session with /rewind",
 	"reply-on-resume":                        "sxh-daemon keeps running turns itself; a resumed session needs no restart of its turn",
@@ -140,6 +143,8 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.thinkingDisplay = p.String("thinking-display")
 	f.prefill = p.String("prefill")
 	f.noSlash = p.Has("disable-slash-commands")
+	f.planRequired = p.Has("plan-mode-required")
+	f.planInstructions = p.String("plan-mode-instructions")
 	f.ignoreTrust = p.Has("ignore-persisted-trust") || truthy(os.Getenv("SXH_IGNORE_PERSISTED_TRUST"))
 	if p.Has("prefill-b64") {
 		v := strings.TrimRight(p.String("prefill-b64"), "=")
@@ -492,6 +497,12 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.noSlash {
 		c["slash_commands"] = "off"
 	}
+	if f.planRequired {
+		c["plan_mode_required"] = "true"
+	}
+	if f.planInstructions != "" {
+		c["plan_mode_instructions"] = f.planInstructions
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -532,6 +543,12 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.noSlash {
 		n["--disable-slash-commands"] = "disable_slash_commands"
+	}
+	if f.planRequired {
+		n["--plan-mode-required"] = "plan_mode_flags"
+	}
+	if f.planInstructions != "" {
+		n["--plan-mode-instructions"] = "plan_mode_flags"
 	}
 	return n
 }
@@ -596,6 +613,7 @@ var configFlags = map[string]string{
 	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
 	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
+	"plan_mode_required": "--plan-mode-required", "plan_mode_instructions": "--plan-mode-instructions",
 }
 
 // flagNames lists the options of a configuration change, for errors.
