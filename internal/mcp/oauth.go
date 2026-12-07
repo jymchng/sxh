@@ -529,8 +529,10 @@ type Flow struct {
 }
 
 type callbackResult struct {
-	code string
-	err  error
+	// detail is the page's "error: description" of a refusal.
+	detail string
+	code   string
+	err    error
 }
 
 // StartAuth discovers the authorization server, registers sxh as a
@@ -595,44 +597,102 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 	f.AuthorizeURL = meta.AuthorizationEndpoint + sep + q.Encode()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
-		err := f.deliver(r.URL.Query())
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			fmt.Fprintf(w, "<!DOCTYPE html><title>sxh</title><p>Authentication failed: %s</p>", html.EscapeString(err.Error()))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/callback" {
+			writeCallbackPage(w, http.StatusNotFound, "Not found",
+				"This is the sxh MCP OAuth callback listener. It only handles /callback. If your OAuth provider redirected here, the registered redirect_uri must be "+f.RedirectURI+".", "")
 			return
 		}
-		fmt.Fprint(w, "<!DOCTYPE html><title>sxh</title><p>Authentication successful. You can close this window and return to sxh.</p>")
+		res, err := f.decide(r.URL.Query())
+		if callbackHook != nil {
+			callbackHook()
+		}
+		// The page is written and flushed before the result goes to
+		// Wait: Wait closes the listener, which must not cut the page.
+		switch {
+		case err != nil:
+			msg := "Close this tab and try again from sxh."
+			switch {
+			case errors.Is(err, errStateMismatch):
+				msg = "Invalid state parameter. " + msg
+			case errors.Is(err, errAlreadyComplete):
+				msg = "Sign-in is already finishing. You can close this tab."
+			}
+			writeCallbackPage(w, http.StatusBadRequest, "Authentication failed", msg, err.Error())
+		case res.err != nil:
+			writeCallbackPage(w, http.StatusOK, "Authentication failed", "Close this tab and try again from sxh.", res.detail)
+		default:
+			writeCallbackPage(w, http.StatusOK, "Authentication successful", "You can close this tab and return to sxh.", "")
+		}
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+		if err == nil {
+			f.result <- res
+		}
 	})
 	f.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = f.srv.Serve(ln) }()
 	return f, nil
 }
 
-// deliver hands the redirect's query to Wait.
-func (f *Flow) deliver(q url.Values) error {
+var (
+	errStateMismatch   = errors.New("the state does not match this sign-in")
+	errAlreadyComplete = errors.New("this sign-in is already complete")
+)
+
+// decide checks the redirect's query and claims the sign-in for it (the
+// first valid redirect wins). The caller hands the result to Wait.
+func (f *Flow) decide(q url.Values) (callbackResult, error) {
 	var res callbackResult
 	switch {
 	case q.Get("state") != f.state:
-		return errors.New("the state does not match this sign-in")
+		return res, errStateMismatch
 	case q.Get("error") != "":
 		msg := q.Get("error")
+		res.detail = msg + ": " + q.Get("error_description")
 		if d := q.Get("error_description"); d != "" {
 			msg += ": " + d
 		}
 		res.err = fmt.Errorf("the authorization server refused: %s", msg)
 	case q.Get("code") == "":
-		return errors.New("the redirect carries no code")
+		return res, errors.New("the redirect carries no code")
 	default:
 		res.code = q.Get("code")
 	}
-	sent := false
-	f.once.Do(func() { f.result <- res; sent = true })
-	if !sent {
-		return errors.New("this sign-in is already complete")
+	claimed := false
+	f.once.Do(func() { claimed = true })
+	if !claimed {
+		return res, errAlreadyComplete
 	}
+	return res, nil
+}
+
+// deliver hands the redirect's query to Wait.
+func (f *Flow) deliver(q url.Values) error {
+	res, err := f.decide(q)
+	if err != nil {
+		return err
+	}
+	f.result <- res
 	return res.err
+}
+
+// writeCallbackPage writes the page the browser shows after the
+// redirect, with Claude Code's headings and messages.
+func writeCallbackPage(w http.ResponseWriter, status int, heading, message, detail string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Connection", "close")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	var b strings.Builder
+	fmt.Fprintf(&b, "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>%s</title></head><body><h1>%s</h1><p>%s</p>",
+		html.EscapeString(heading), html.EscapeString(heading), html.EscapeString(message))
+	if detail != "" {
+		fmt.Fprintf(&b, "<pre>%s</pre>", html.EscapeString(detail))
+	}
+	b.WriteString("</body></html>\n")
+	_, _ = io.WriteString(w, b.String())
 }
 
 // Complete accepts the URL the browser was redirected to.
@@ -673,9 +733,19 @@ func (f *Flow) Wait(ctx context.Context) (*Token, error) {
 	return t, nil
 }
 
-// Close stops the callback listener.
+// Close stops the callback listener gracefully: a page still being
+// written to the browser is finished first (at most a few seconds).
 func (f *Flow) Close() {
-	if f.srv != nil {
+	if f.srv == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if f.srv.Shutdown(ctx) != nil {
 		_ = f.srv.Close()
 	}
 }
+
+// callbackHook runs in the callback handler between the decision and
+// the response (tests widen the window of the shutdown race with it).
+var callbackHook func()
