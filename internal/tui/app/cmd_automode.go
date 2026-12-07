@@ -24,6 +24,17 @@ func autoBlockedToast(tool, reason string, g *term.GlyphSet) string {
 
 func init() {
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type == "tool.execution.completed" {
+			// The call ran while this client watched: its "Allowed by
+			// auto mode" row may show (transcript.AutoRows).
+			var p struct {
+				CallID string `json:"call_id"`
+			}
+			if ev.Decode(&p) == nil {
+				m.autoRows.Live(p.CallID)
+			}
+			return nil
+		}
 		if ev.Type != "permission.blocked" {
 			return nil
 		}

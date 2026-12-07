@@ -57,6 +57,8 @@ type Options struct {
 	Header     Header
 	Clock24    bool
 	PlainVerbs bool
+	// Auto tracks the "Allowed by auto mode" rows that show (nil: none).
+	Auto *AutoRows
 	// ShowAll (ctrl+e in transcript mode) also shows what stays summarised
 	// in the detailed view, such as the content of files read.
 	ShowAll bool
