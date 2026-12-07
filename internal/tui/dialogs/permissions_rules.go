@@ -2,6 +2,7 @@ package dialogs
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -25,6 +26,8 @@ type Rule struct {
 	// ToolEffects selects tools by effect (configuration rules such as
 	// {"tool_pattern": "*", "tool_effects": ["write"]}).
 	ToolEffects []string `json:"tool_effects,omitempty"`
+	// AutoOff: an allow rule that answers for nothing in auto mode.
+	AutoOff bool `json:"auto_off,omitempty"`
 }
 
 // RulesList is the permission.rules.list result.
@@ -40,12 +43,33 @@ type RulesList struct {
 		Dirs  []string `json:"dirs"`
 		Files []string `json:"files"`
 	} `json:"protected"`
+	// AutoMode is the auto mode state (feature auto_mode; nil otherwise).
+	AutoMode *AutoModeInfo `json:"auto_mode"`
+}
+
+// AutoModeInfo is permission.rules.list's auto_mode object.
+type AutoModeInfo struct {
+	Available        bool   `json:"available"`
+	DisabledBy       string `json:"disabled_by"`
+	ClassifyAllShell bool   `json:"classify_all_shell"`
+	Custom           bool   `json:"custom"`
+	Model            string `json:"model"`
+	Rules            struct {
+		Allow       []string `json:"allow"`
+		SoftDeny    []string `json:"soft_deny"`
+		HardDeny    []string `json:"hard_deny"`
+		Environment []string `json:"environment"`
+	} `json:"rules"`
+	// Sections are the lists as configured (nil from an older daemon:
+	// the tab is then read-only).
+	Sections map[string]AutoModeSection `json:"sections"`
 }
 
 // BlockedEntry is one recently blocked call (permission.blocked.list,
 // PERM-14): a call denied without asking by a deny rule, plan mode or
 // dontAsk.
 type BlockedEntry struct {
+	Sequence int64  `json:"sequence"`
 	Tool     string `json:"tool"`
 	Resource string `json:"resource"`
 	Title    string `json:"title"`
@@ -53,6 +77,13 @@ type BlockedEntry struct {
 	Reason   string `json:"reason"`
 	Mode     string `json:"mode"`
 	Source   string `json:"source"`
+}
+
+// BlockedRetryIntent approves calls auto mode blocked for a retry
+// (permission.blocked.retry): Approve is told to the model with the next
+// request, Retry starts it now. No rule is added.
+type BlockedRetryIntent struct {
+	Approve, Retry []int64
 }
 
 // RulesRefreshIntent asks the app to (re)load the rule list.
@@ -89,6 +120,16 @@ type PermissionsOptions struct {
 	CanEdit   bool   // approver role: may add and remove rules
 	Role      string // shown when it may not
 	Workspace string // the session's workspace path
+	// AutoMode adds the Auto mode tab (sxh-daemon feature auto_mode).
+	AutoMode bool
+	// BlockedRetry makes Recently blocked Claude Code 2.1.337's list of
+	// the commands auto mode blocked: Enter approves, r retries (feature
+	// permission_blocked_retry).
+	BlockedRetry bool
+	// MidTurn: a turn runs, so a retry is told at the next prompt.
+	MidTurn func() bool
+	// Editor names the user's editor, for "View in editor (vi)".
+	Editor string
 }
 
 // Permissions is the /permissions dialog (capture tui/27, PERM-13): tabs
@@ -113,6 +154,11 @@ type Permissions struct {
 	confirm string // rule id awaiting confirmation
 	notice  string
 	sent    bool
+	// Recently blocked marks, by sequence (BlockedRetry).
+	approved, retry map[int64]bool
+	movedTab        bool
+	// the Auto mode tab
+	auto autoTab
 }
 
 const (
@@ -120,13 +166,27 @@ const (
 	tabAllow
 	tabAsk
 	tabDeny
+	tabAuto // shown only with PermissionsOptions.AutoMode
 	tabWorkspace
 )
 
+// tab is the current tab's kind: without the Auto mode tab the fifth
+// label is Workspace.
+func (d *Permissions) tab() int {
+	if !d.o.AutoMode && d.tabs.Index == tabAuto {
+		return tabWorkspace
+	}
+	return d.tabs.Index
+}
+
 // NewPermissions opens on the Allow tab, loading.
 func NewPermissions(o PermissionsOptions) *Permissions {
-	return &Permissions{o: o, addScope: "session",
-		tabs: Tabs{Title: "Permissions", Labels: []string{"Recently blocked", "Allow", "Ask", "Deny", "Workspace"}, Index: tabAllow}}
+	labels := []string{"Recently blocked", "Allow", "Ask", "Deny", "Workspace"}
+	if o.AutoMode {
+		// Claude Code 2.1.337's tabs with auto mode.
+		labels = []string{"Recently blocked", "Allow", "Ask", "Deny", "Auto mode", "Workspace"}
+	}
+	return &Permissions{o: o, addScope: "session", tabs: Tabs{Title: "Permissions", Labels: labels, Index: tabAllow}}
 }
 
 // SetRules installs a loaded rule list (rev is the grant revision it was
@@ -137,7 +197,108 @@ func (d *Permissions) SetRules(l RulesList, rev int64) {
 }
 
 // SetBlocked installs the recently blocked list.
-func (d *Permissions) SetBlocked(b []BlockedEntry) { d.blocked = b }
+// With BlockedRetry the dialog opens on the list when auto mode blocked
+// something (Claude Code: the "recent" tab comes first then).
+func (d *Permissions) SetBlocked(b []BlockedEntry) {
+	first := d.blocked == nil
+	d.blocked = b
+	if d.blocked == nil {
+		d.blocked = []BlockedEntry{}
+	}
+	if first && d.o.BlockedRetry && !d.movedTab && !d.adding && d.confirm == "" && d.autoBlocks() > 0 {
+		d.tabs.Index, d.cursor = tabBlocked, 0
+	}
+	for q := range d.approved {
+		if !d.hasBlock(q) {
+			delete(d.approved, q)
+			delete(d.retry, q)
+		}
+	}
+	d.clamp()
+}
+
+func (d *Permissions) hasBlock(seq int64) bool {
+	for _, b := range d.blocked {
+		if b.Sequence == seq {
+			return true
+		}
+	}
+	return false
+}
+
+// autoBlocks counts the calls the auto mode classifier blocked.
+func (d *Permissions) autoBlocks() int {
+	n := 0
+	for _, b := range d.blocked {
+		if b.Source == "classifier" {
+			n++
+		}
+	}
+	return n
+}
+
+// marks returns the sequences marked for approval and for a retry, in
+// list order. A retry mark wins, as in Claude Code.
+func (d *Permissions) marks() (approve, retry []int64) {
+	for i := len(d.blocked) - 1; i >= 0; i-- { // oldest first
+		q := d.blocked[i].Sequence
+		switch {
+		case d.retry[q]:
+			retry = append(retry, q)
+		case d.approved[q]:
+			approve = append(approve, q)
+		}
+	}
+	return approve, retry
+}
+
+// closeBlocked closes the dialog, sending the marks.
+func (d *Permissions) closeBlocked() tea.Cmd {
+	approve, retry := d.marks()
+	if len(approve)+len(retry) == 0 {
+		return Close(d.ID(), "")
+	}
+	if len(retry) > 0 {
+		// Claude Code sends the retried commands only.
+		approve = nil
+	}
+	return tea.Batch(intent(BlockedRetryIntent{Approve: approve, Retry: retry}), Close(d.ID(), ""))
+}
+
+// mark toggles the focused block's approval (retry: its retry mark).
+func (d *Permissions) mark(retry bool) {
+	if d.cursor >= len(d.blocked) {
+		return
+	}
+	b := d.blocked[d.cursor]
+	switch {
+	case !d.o.CanEdit:
+		d.notice = "Approving needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
+		return
+	case b.Source != "classifier":
+		d.notice = "This row can't be approved here: auto mode did not block it"
+		return
+	}
+	if d.approved == nil {
+		d.approved, d.retry = map[int64]bool{}, map[int64]bool{}
+	}
+	q := b.Sequence
+	d.notice = ""
+	if retry {
+		if d.retry[q] {
+			delete(d.retry, q)
+		} else {
+			d.retry[q], d.approved[q] = true, true
+		}
+		return
+	}
+	if d.approved[q] {
+		delete(d.approved, q)
+	} else {
+		d.approved[q] = true
+	}
+	delete(d.retry, q)
+}
 
 // SetError shows a failed load or edit.
 func (d *Permissions) SetError(err string) { d.err, d.sent = err, false }
@@ -158,7 +319,7 @@ func (d *Permissions) Contexts() []keymap.Context {
 }
 
 func (d *Permissions) effect() string {
-	switch d.tabs.Index {
+	switch d.tab() {
 	case tabAllow:
 		return "allow"
 	case tabAsk:
@@ -177,7 +338,7 @@ func (d *Permissions) rows() []Rule {
 	q := strings.ToLower(d.search)
 	var out []Rule
 	for _, r := range d.list.Rules {
-		switch d.tabs.Index {
+		switch d.tab() {
 		case tabWorkspace:
 			if r.Source != "workspace" {
 				continue
@@ -185,6 +346,9 @@ func (d *Permissions) rows() []Rule {
 		case tabAllow, tabAsk, tabDeny:
 			if r.Effect != d.effect() {
 				continue
+			}
+			if r.AutoOff && d.list.Mode == "auto" {
+				continue // "Rules off in auto mode aren't listed."
 			}
 		default:
 			continue
@@ -199,12 +363,15 @@ func (d *Permissions) rows() []Rule {
 
 // hasAdd reports whether the tab starts with "Add a new rule…".
 func (d *Permissions) hasAdd() bool {
-	return d.tabs.Index == tabAllow || d.tabs.Index == tabAsk || d.tabs.Index == tabDeny
+	return d.tab() == tabAllow || d.tab() == tabAsk || d.tab() == tabDeny
 }
 
 func (d *Permissions) count() int {
-	if d.tabs.Index == tabBlocked {
+	if d.tab() == tabBlocked {
 		return len(d.blocked)
+	}
+	if d.tab() == tabAuto {
+		return len(d.autoRows())
 	}
 	n := len(d.rows())
 	if d.hasAdd() {
@@ -254,6 +421,9 @@ func parseRule(s string) (tool, resource string, ok bool) {
 
 // HandleAction implements Dialog.
 func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if d.tab() == tabAuto && d.auto.view != autoList {
+		return d.autoAction(a, key)
+	}
 	if d.adding {
 		return d.addAction(a)
 	}
@@ -284,15 +454,23 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 	}
 	switch a {
 	case keymap.SelectCancel:
-		return true, Close(d.ID(), "")
+		var report tea.Cmd
+		if out := d.auto.out; len(out) > 0 {
+			d.auto.out = nil
+			report = intent(AutoOutcomesIntent{Outcomes: out})
+		}
+		if d.o.BlockedRetry {
+			return true, tea.Batch(d.closeBlocked(), report)
+		}
+		return true, tea.Batch(Close(d.ID(), ""), report)
 	case ActionRulesSearch:
-		if d.tabs.Index != tabBlocked {
+		if d.tab() != tabBlocked {
 			d.typing = true
 		}
 		return true, nil
 	case keymap.TabsPrev, keymap.TabsNext:
 		d.tabs.Action(a)
-		d.cursor, d.notice = 0, ""
+		d.cursor, d.notice, d.movedTab = 0, "", true
 		return true, nil
 	case keymap.SelectPrev:
 		if n := d.count(); n > 0 {
@@ -314,7 +492,11 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 
 // activate handles Enter on the focused row.
 func (d *Permissions) activate(env Env) tea.Cmd {
-	if d.tabs.Index == tabBlocked {
+	if d.tab() == tabBlocked && d.o.BlockedRetry && d.cursor < len(d.blocked) && d.blocked[d.cursor].Source == "classifier" {
+		d.mark(false)
+		return nil
+	}
+	if d.tab() == tabBlocked {
 		// Offer an allow rule for the blocked call (the retry is the
 		// model's next attempt once the rule exists).
 		if d.cursor >= len(d.blocked) || d.list == nil || d.sent {
@@ -330,6 +512,9 @@ func (d *Permissions) activate(env Env) tea.Cmd {
 	}
 	if d.list == nil || d.sent {
 		return nil
+	}
+	if d.tab() == tabAuto {
+		return d.autoActivate()
 	}
 	i := d.cursor
 	if d.hasAdd() {
@@ -385,12 +570,21 @@ func (d *Permissions) addAction(a keymap.Action) (bool, tea.Cmd) {
 
 // HandleKey implements Dialog: text for the search box and the add form.
 func (d *Permissions) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if d.tab() == tabAuto && d.auto.view != autoList {
+		return d.autoKey(msg), nil
+	}
 	var field *string
 	switch {
 	case d.adding:
 		field = &d.addText
 	case d.typing:
 		field = &d.search
+	case d.tab() == tabBlocked && d.o.BlockedRetry && d.confirm == "":
+		if msg.String() == "r" {
+			d.mark(true)
+			return true, nil
+		}
+		return false, nil
 	default:
 		return false, nil
 	}
@@ -417,6 +611,9 @@ func (d *Permissions) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 // Paste adds text to the active field.
 func (d *Permissions) Paste(text string) bool {
 	switch {
+	case d.tab() == tabAuto && d.auto.view == autoInput:
+		d.auto.text += strings.ReplaceAll(term.Sanitize(text, term.Prose), "\r", "")
+	case d.tab() == tabAuto && d.auto.view != autoList:
 	case d.adding:
 		d.addText += term.Sanitize(text, term.Inline)
 	case d.typing:
@@ -451,6 +648,9 @@ var tabIntro = map[int]string{
 
 // View implements Dialog.
 func (d *Permissions) View(env Env, w, h int) []string {
+	if rows, ok := d.autoViewRows(env, w, h); ok {
+		return rows
+	}
 	th, g := env.Theme, env.Glyphs
 	body := []string{d.tabs.View(th, w), ""}
 	var list []string // the rows (cut first when short)
@@ -464,16 +664,22 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		mode = env.Session.PermissionMode()
 	}
 	switch {
-	case d.tabs.Index == tabBlocked:
+	case d.tab() == tabBlocked:
 		if !env.HasGate(GatePermissionBlocked) {
 			body = append(body, "  "+th.Render(theme.Subtle, "Recently blocked calls need sxh-daemon "+GatePermissionBlocked+" support."))
 		} else if len(d.blocked) == 0 {
 			body = append(body, "  No recent blocks. Calls the rules or the mode deny will appear here.")
+		} else if d.o.BlockedRetry && d.autoBlocks() > 0 {
+			body = append(body, "  Commands auto mode recently blocked. Approving adds no rule.", "")
+			list = d.blockedRows(env, w)
 		} else {
-			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk), newest first.", "")
+			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk, auto mode), newest first.", "")
 			for i, b := range d.blocked {
 				line := term.Sanitize(blockedRule(b), term.Inline)
 				why := b.Reason
+				if b.Source == "classifier" && why != "" {
+					why = "Auto mode: " + why // as Claude Code's list reads
+				}
 				if why == "" && b.Mode != "" {
 					why = b.Mode + " mode"
 				}
@@ -485,8 +691,17 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		}
 	case d.list == nil && d.err == "":
 		body = append(body, "  "+th.Render(theme.Subtle, "Loading rules…"))
+	case d.tab() == tabAuto:
+		var head []string
+		head, list = d.autoModeRows(env, w)
+		body = append(body, head...)
 	default:
-		body = append(body, "  "+tabIntro[d.tabs.Index])
+		intro := tabIntro[d.tab()]
+		if d.tab() == tabAllow && mode == "auto" {
+			// Claude Code 2.1.337's Allow tab in auto mode.
+			intro = "sxh won't ask for these. Rules off in auto mode aren't listed."
+		}
+		body = append(body, "  "+intro)
 		if mode != "" {
 			m := "  " + th.Render(theme.Subtle, "Mode: "+mode)
 			if d.list != nil && d.list.ModeSource == "parent" {
@@ -494,7 +709,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			}
 			body = append(body, m)
 		}
-		if d.tabs.Index == tabWorkspace && d.o.Workspace != "" {
+		if d.tab() == tabWorkspace && d.o.Workspace != "" {
 			body = append(body, "  "+th.Render(theme.Subtle, "Workspace: "+term.Sanitize(d.o.Workspace, term.Inline)))
 		}
 		body = append(body, "")
@@ -521,7 +736,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		if len(rows) == 0 && d.search != "" {
 			list = append(list, "    "+th.Render(theme.Subtle, "No rules match"))
 		}
-		if d.tabs.Index == tabWorkspace && d.list != nil && len(d.list.Protected.Dirs)+len(d.list.Protected.Files) > 0 {
+		if d.tab() == tabWorkspace && d.list != nil && len(d.list.Protected.Dirs)+len(d.list.Protected.Files) > 0 {
 			prot := append(append([]string{}, d.list.Protected.Dirs...), d.list.Protected.Files...)
 			list = append(list, "")
 			list = append(list, term.WrapIndent(th.Render(theme.Subtle, "Protected paths always ask: "+strings.Join(prot, ", ")), w, "  ", "  ")...)
@@ -535,8 +750,12 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	}
 	hint := "↓ to navigate · ←/→ to switch · / to search · Esc to close"
 	switch {
-	case d.tabs.Index == tabBlocked:
+	case d.tab() == tabBlocked && d.o.BlockedRetry && d.autoBlocks() > 0:
+		hint = "↑/↓ to navigate · r to retry · Enter to approve · Esc to " + d.escLabel()
+	case d.tab() == tabBlocked:
 		hint = "Enter to allow · ←/→ to switch · Esc to close"
+	case d.tab() == tabAuto && !d.sent && d.list != nil:
+		hint = d.autoHint()
 	case d.adding:
 		hint = "Enter to add · ←/→ to change scope · Esc to cancel"
 	case d.typing:
@@ -566,6 +785,115 @@ func (d *Permissions) row(env Env, i int, label string, w int) string {
 		return "  " + th.Render(theme.Suggestion, g.Prompt) + " " + term.Truncate(label, max1(w-4))
 	}
 	return "    " + term.Truncate(label, max1(w-4))
+}
+
+// escLabel says what Esc does on the Recently blocked tab (Claude Code
+// 2.1.337: "close", "approve N blocked", "retry N blocked", or "tell
+// Claude next prompt" for a retry marked while a turn runs).
+func (d *Permissions) escLabel() string {
+	approve, retry := d.marks()
+	switch {
+	case len(retry) > 0 && d.o.MidTurn != nil && d.o.MidTurn():
+		return "tell sxh next prompt"
+	case len(retry) > 0:
+		return "retry " + strconv.Itoa(len(retry)) + " blocked"
+	case len(approve) > 0:
+		return "approve " + strconv.Itoa(len(approve)) + " blocked"
+	}
+	return "close"
+}
+
+// blockedReasonMax is where Claude Code cuts a block's reason in the
+// list (200 characters).
+const blockedReasonMax = 200
+
+// blockedLabel is what a blocked call is called in the list: the
+// command's description when the call gave one, else the call.
+func blockedLabel(b BlockedEntry) string {
+	for _, s := range []string{b.Summary, b.Resource, b.Title, b.Tool} {
+		if s = strings.TrimSpace(term.Sanitize(s, term.Inline)); s != "" {
+			return s
+		}
+	}
+	return "call"
+}
+
+// blockedRows draws the Recently blocked list as Claude Code 2.1.337
+// (captures/permission-modes/claude-code/permissions-auto-1.txt):
+//
+//	❯ 1. ✘ Force push  Auto mode: [Git Destructive] Block `git push …
+//	                   (the reason, dim, wrapped under itself)
+//
+//	╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+//	 git push --force origin master
+//	╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+//
+// An approved row shows ✔, a row marked for a retry adds "(retry)".
+func (d *Permissions) blockedRows(env Env, w int) []string {
+	th, g := env.Theme, env.Glyphs
+	var out []string
+	for i, b := range d.blocked {
+		lead := "    "
+		if i == d.cursor {
+			lead = "  " + th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		num := strconv.Itoa(i+1) + ". "
+		mark := th.Render(theme.Error, g.Cross)
+		if d.approved[b.Sequence] {
+			mark = th.Render(theme.Success, g.Check)
+		}
+		label := blockedLabel(b)
+		if d.retry[b.Sequence] {
+			label += th.Render(theme.Subtle, " (retry)")
+		}
+		why := strings.Join(strings.Fields(term.Sanitize(b.Reason, term.Inline)), " ")
+		if b.Source == "classifier" {
+			why = "Auto mode: " + truncateRunes(nonEmptyStr(why, "No reason provided"), blockedReasonMax, g.Ellipsis)
+		} else if why == "" && b.Mode != "" {
+			why = b.Mode + " mode"
+		}
+		head := lead + num + mark + " " + label
+		indent := 4 + len(num) + 2 + term.Width(label) + 2
+		avail := w - indent
+		if why == "" || avail < 20 {
+			out = append(out, term.Truncate(head, max1(w)))
+			if why != "" {
+				for _, ln := range term.Wrap(why, max1(w-9)) {
+					out = append(out, strings.Repeat(" ", 9)+th.Render(theme.Subtle, ln))
+				}
+			}
+			continue
+		}
+		for j, ln := range term.Wrap(why, avail) {
+			if j == 0 {
+				out = append(out, head+"  "+th.Render(theme.Subtle, ln))
+			} else {
+				out = append(out, strings.Repeat(" ", indent)+th.Render(theme.Subtle, ln))
+			}
+		}
+	}
+	if d.cursor < len(d.blocked) {
+		b := d.blocked[d.cursor]
+		cmd := nonEmptyStr(strings.TrimSpace(term.Sanitize(b.Resource, term.ToolOutput)), b.Tool)
+		rule := "  " + th.Render(theme.Subtle, strings.Repeat(g.Dashed, max1(w-4)))
+		out = append(out, "", rule)
+		for _, ln := range strings.Split(cmd, "\n") {
+			for _, wl := range term.Wrap(ln, max1(w-5)) {
+				out = append(out, "   "+wl)
+			}
+		}
+		out = append(out, rule)
+	}
+	return out
+}
+
+// truncateRunes cuts s to n runes, the ellipsis included.
+func truncateRunes(s string, n int, ellipsis string) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + ellipsis
 }
 
 // searchBox is the rounded search field (tui/27).

@@ -42,15 +42,17 @@ After `make build` in the sxh checkout, run the binary directly and point it
 at the project and daemon configuration you want to use:
 
 ```sh
-/path/to/sxh/bin/sxh --config /path/to/config.json --workspace /path/to/project
+/path/to/sxh/bin/sxh --daemon-settings /path/to/daemon-settings.json --workspace /path/to/project
 ```
 
-Alternatively, export `SXH_CONFIG=/path/to/config.json`, change into the
+Alternatively, export `SXH_DAEMON_SETTINGS=/path/to/daemon-settings.json`
+(a settings file for a daemon of its own: `providers`, `daemon.dataDir`,
+`daemon.socket`), change into the
 project directory, and run `/path/to/sxh/bin/sxh`. The workspace defaults to
 the current directory. The client looks for `sxh-daemon` beside itself and
 starts it when needed. Use the same configuration for daemon commands, for
 example `sxh daemon status` and `sxh daemon stop`, so they address the intended
-socket. See [Configuration](configuration.md#which-file-is-read).
+socket. See [Configuration](configuration.md#the-files).
 
 ## Return to work
 
@@ -62,29 +64,27 @@ lists client flags and commands.
 
 ## Configure a compatible endpoint
 
-To use an OpenAI-compatible server, create `~/.sxh/config.json`
-(or `$SXH_CONFIG_DIR/config.json` when that variable is set):
+To use an OpenAI-compatible server, create `~/.sxh/settings.json`
+(or `$SXH_CONFIG_DIR/settings.json` when that variable is set):
 
 ```json
 {
+  "model": "main/your-model",
   "providers": {
-    "default": "main",
-    "registry": {
-      "main": {
-        "type": "openai",
-        "model": "your-model",
-        "base_url": "http://localhost:4000/v1",
-        "api_key_env": "OPENAI_API_KEY"
-      }
+    "main": {
+      "type": "openai",
+      "baseUrl": "http://localhost:4000/v1",
+      "apiKeyEnv": "OPENAI_API_KEY"
     }
   }
 }
 ```
 
 Set the named environment variable as required by your provider. Run
-`sxh config validate`, then stop any running daemon with `sxh daemon stop`
-before starting `sxh` again. See [Configuration](configuration.md) and
-[Providers](providers.md) for more options.
+`sxh doctor`, then `sxh daemon restart`. The same file takes several
+providers, models listed by the endpoint or by you, aliases and key
+helpers: see [Writing sxh configuration](configuration.md), the guide to
+every settings file, and [its provider examples](configuration.md#providers).
 
 If `sxh` cannot be found, check your `PATH` as described in the installation
 guide. If prompts are refused because no provider is configured, check the

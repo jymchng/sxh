@@ -470,7 +470,7 @@ func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) (strin
 
 // toolResultItem builds the durable tool_result item. Content:
 // {call_id, output, is_error, exit_code?, truncated?, artifact?,
-// interrupted?, edit?, web?} where
+// interrupted?, edit?, web?, auto_mode?} where
 // output is the model-visible text as a JSON string (rows written before
 // this shape hold {"output": text, "is_error": bool} there; readers accept
 // both, see resultText).
@@ -501,6 +501,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	}
 	if len(res.Parts) > 0 {
 		content["parts"] = res.Parts
+	}
+	if am, ok := res.Data[tools.DataAutoMode]; ok && am != nil {
+		// The auto mode classifier decided this call: {decision, reason?}
+		// (docs/protocol/permissions.md, Auto mode).
+		content[tools.DataAutoMode] = am
 	}
 	if w, ok := res.Data["web"]; ok && w != nil {
 		content["web"] = w // web_fetch / web_search summary (internal/web)

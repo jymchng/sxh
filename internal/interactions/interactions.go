@@ -465,19 +465,25 @@ type PlanPayload struct {
 	// PlanPath is the daemon-owned plan file ("" when plan files are
 	// unavailable). plan.get returns its current content.
 	PlanPath string `json:"plan_path,omitempty"`
+	// AutoMode reports that the session may leave plan mode for the auto
+	// mode (next_mode "auto"; clients offer "Yes, and use auto mode").
+	AutoMode bool `json:"auto_mode,omitempty"`
 }
 
 // Modes a plan approval may switch to.
 const (
 	NextModeAcceptEdits = "acceptEdits"
 	NextModeDefault     = "default"
+	// NextModeAuto is valid where the plan payload says auto_mode.
+	NextModeAuto = "auto"
 )
 
 // PlanAnswer is the answer to a plan interaction.
 type PlanAnswer struct {
 	Approved bool `json:"approved"`
 	// NextMode is the permission mode the session leaves plan mode for
-	// when the plan is approved: acceptEdits or default (the default).
+	// when the plan is approved: acceptEdits, default (the default), or
+	// auto where the auto mode is available.
 	NextMode string `json:"next_mode,omitempty"`
 	// Feedback tells the model what to change (rejection) or what to keep
 	// in mind (approval).
@@ -511,9 +517,9 @@ func ParsePlanAnswer(raw json.RawMessage) (PlanAnswer, json.RawMessage, error) {
 		switch a.NextMode {
 		case "":
 			a.NextMode = NextModeDefault
-		case NextModeAcceptEdits, NextModeDefault:
+		case NextModeAcceptEdits, NextModeDefault, NextModeAuto:
 		default:
-			return a, nil, fmt.Errorf("%w: next_mode must be acceptEdits or default", ErrInvalid)
+			return a, nil, fmt.Errorf("%w: next_mode must be acceptEdits, default or auto", ErrInvalid)
 		}
 	} else if a.NextMode != "" {
 		return a, nil, fmt.Errorf("%w: next_mode is only valid with approved: true", ErrInvalid)

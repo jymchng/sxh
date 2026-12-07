@@ -153,7 +153,7 @@ func exitInfo(s *state.Session) app.ExitInfo {
 func sendReply(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, r linear.Reply) error {
 	switch r.Kind {
 	case linear.ReplyDecide:
-		_, err := link.Decide(ctx, r.ID, daemonlink.Decision{Approve: r.Approve, Note: r.Note, Scope: r.Scope})
+		_, err := link.Decide(ctx, r.ID, daemonlink.Decision{Approve: r.Approve, Note: r.Note, Scope: r.Scope, Deny: r.Deny})
 		return err
 	case linear.ReplyAnswer, linear.ReplyCancel:
 		if !caps.Gate(daemonlink.GateInteractions) {

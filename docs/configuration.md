@@ -1,0 +1,576 @@
+# Writing sxh configuration
+
+sxh is configured the way Claude Code is: JSON settings files in a few
+fixed places, merged in a fixed order. If you know Claude Code's
+`settings.json`, you know this page: replace `.claude` by `.sxh`. The one
+thing sxh adds is [providers](#providers): any number of model
+providers, each with its own models.
+
+This page is the practical guide. The references are:
+
+| Reference | Covers |
+|---|---|
+| [config.md](config.md) | every settings key of a session, permission rule syntax, profiles |
+| [daemon-settings.md](daemon-settings.md) | every key of the `daemon` section, `providers`, `sandbox`, the network settings |
+| [cli.md](cli.md) | command-line flags and commands |
+| [differences-from-cc.md](differences-from-cc.md) | where sxh departs from Claude Code, and why |
+
+## The files
+
+| File | Scope | Who writes it | Read by |
+|---|---|---|---|
+| `/etc/sxh/managed-settings.json` and `/etc/sxh/managed-settings.d/*.json` (macOS: `/Library/Application Support/sxh/`) | managed | the machine's administrator | sessions and the daemon |
+| `--settings <file-or-json>` on the command line | flag | you, for one session | that session |
+| `<project>/.sxh/settings.local.json` | local | you, for one project; not checked in | sessions in that project, once you trust it |
+| `<project>/.sxh/settings.json` | project | the team; checked in | sessions in that project, once you trust it |
+| `~/.sxh/settings.json` | user | you, for everything | sessions and the daemon |
+| `~/.sxh.json` | global state | sxh (`sxh mcp add`, `/config`, trust answers) | sxh |
+| `<project>/.mcp.json` | project MCP servers | the team; checked in | sessions in that project, after approval |
+
+`$SXH_CONFIG_DIR` replaces `~/.sxh` (and `~/.sxh.json` becomes
+`$SXH_CONFIG_DIR/.sxh.json`), as `CLAUDE_CONFIG_DIR` does for Claude
+Code. Nothing else is read: there is no `config.json` and no `tui.json`
+(see [Coming from config.json](#coming-from-configjson)).
+
+`~/.sxh.json` is sxh's `~/.claude.json`. sxh writes it; you rarely edit
+it by hand. It holds your MCP servers of the user and local scopes,
+the projects you trusted and a few interface preferences.
+
+## Which file wins
+
+Highest first:
+
+**managed > `--settings` > local > project > user**
+
+- A **single value** (`model`, `permissions.defaultMode`) comes from the
+  highest file that sets it.
+- **Lists** (`permissions.allow`, `permissions.deny`, the hooks of an
+  event) are joined: every file adds its entries, duplicates are dropped.
+- **Objects** (`env`, `permissions`, `providers`, `daemon`) are merged
+  key by key; for the same key the higher file wins.
+
+So a project can add permission rules and hooks to yours, and you can
+override the project's `model` in `settings.local.json`.
+
+What you pass on the command line or pick in the interface for one
+session (`--model`, `--permission-mode`, `/model` with `s`) is above all
+files except the managed restrictions.
+
+`--setting-sources user,project,local` chooses which of the three files
+a session loads (an empty value loads none); the managed settings and
+`--settings` always load.
+
+### What the daemon reads
+
+One daemon (`sxh-daemon`) serves all your projects. The keys that
+configure it (`providers`, the default `model`, `sandbox`, the
+`daemon` section) are read at its start from:
+
+**managed > daemon flag settings > user**
+
+and never from a project's files: a checked-in file must not point the
+daemon at another endpoint. The daemon flag settings are
+`sxh-daemon --settings <file-or-json>`, `sxh daemon start --settings`,
+`sxh --daemon-settings` or `$SXH_DAEMON_SETTINGS`; most people only use
+`~/.sxh/settings.json`. After changing these keys run
+`sxh daemon restart`. Everything else is picked up while sxh runs.
+
+## Checking a file
+
+```sh
+sxh doctor
+```
+
+lists every settings file that was read and every problem, with the
+file, the key and what is wrong. A file with a value of the wrong type
+is skipped whole, as in Claude Code, so fix what `sxh doctor` reports.
+Keys sxh does not know are left alone.
+
+## A first user file
+
+`~/.sxh/settings.json`:
+
+```json
+{
+  "model": "work/fast",
+  "providers": {
+    "work": {
+      "type": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyEnv": "EXAMPLE_API_KEY",
+      "models": [{ "id": "example-model-large", "aliases": ["fast"] }]
+    }
+  },
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": ["Bash(git status)", "Bash(git diff:*)"],
+    "deny": ["Read(.env)", "Read(~/.ssh/**)"]
+  },
+  "env": { "EDITOR": "vim" }
+}
+```
+
+The API key is not in the file: `apiKeyEnv` names the environment
+variable that holds it.
+
+## Keys
+
+The keys are Claude Code's. The ones you will use most:
+
+| Key | Type | Default | Example |
+|---|---|---|---|
+| `model` | string | the first provider's default model | `"work/fast"`, `"claude-opus-5-5"` |
+| `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | the model's default | `"high"` |
+| `permissions.allow` | list of rules | `[]` | `["Bash(npm test:*)"]` |
+| `permissions.ask` | list of rules | `[]` | `["Bash(git push:*)"]` |
+| `permissions.deny` | list of rules | `[]` | `["Read(.env)"]` |
+| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` | `default` | `"acceptEdits"` |
+| `permissions.additionalDirectories` | list of directories | `[]` | `["~/notes", "../shared"]` |
+| `env` | object of strings | `{}` | `{"GOFLAGS": "-mod=mod"}` |
+| `hooks` | object: event → list | `{}` | [Hooks](#hooks) |
+| `outputStyle` | string | `default` | `"Explanatory"` |
+| `statusLine` | object | none | `{"type": "command", "command": "~/.sxh/statusline.sh"}` |
+| `cleanupPeriodDays` | number | `30` | `90` |
+| `apiKeyHelper` | string | none | `"/usr/local/bin/print-llm-key"` |
+| `providers` | object of providers by name | detected from `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | [Providers](#providers) |
+| `sandbox` | object | on where the system supports it | `{"enabled": true}` |
+| `daemon` | object | see the reference | `{"http": {"enabled": true}}` |
+
+Every key, with its type and whether sxh acts on it, is in
+[config.md](config.md). `providers`, `sandbox` and `daemon` are in
+[daemon-settings.md](daemon-settings.md).
+
+### The `daemon` section
+
+Everything about the daemon process that Claude Code, which has no
+daemon, has no key for. Keys are camelCase. The sections:
+
+| Key | Holds | Example |
+|---|---|---|
+| `daemon.dataDir` | where state is kept (default `~/.sxh`) | `"/var/lib/sxh"` |
+| `daemon.http` | the HTTP and WebSocket transport (off by default) | `{"enabled": true, "listen": "127.0.0.1:7600"}` |
+| `daemon.auth` | bearer tokens of the HTTP transport and their roles | [daemon-settings.md, auth](daemon-settings.md#auth) |
+| `daemon.socket` | the Unix socket path | `{"path": "/run/user/1000/sxh.sock"}` |
+| `daemon.log` | log level and format | `{"level": "debug"}` |
+| `daemon.permissions` | the machine-level permission policy under every settings file, and `allowBypass` | `{"allowBypass": true}` |
+| `daemon.workspace` | the trust gate | `{"requireTrust": true}` |
+| `daemon.mcp` | limits of the MCP client | `{"startupTimeout": "30s", "callTimeout": "2m"}` |
+| `daemon.network` | proxy, CA certificates, client certificate, retries | `{"proxy": "http://proxy.example.com:3128"}` |
+| `daemon.web` | `web_fetch` and `web_search` | `{"search": {"backend": "provider"}}` |
+| `daemon.workers`, `daemon.actor`, `daemon.tools`, `daemon.processes`, `daemon.monitors`, `daemon.goals`, `daemon.schedules`, `daemon.memory`, `daemon.history`, `daemon.agents`, `daemon.worktree`, `daemon.extensions`, `daemon.instructions`, `daemon.artifacts`, `daemon.database`, `daemon.debug` | limits and switches of those areas | [daemon-settings.md](daemon-settings.md) |
+
+A misspelt key under `daemon`, `providers` or `sandbox` stops the daemon
+at start with the file, the key and the nearest known key:
+
+```text
+/home/you/.sxh/settings.json: daemon.http.lisen: unknown key (did you mean "listen"?)
+```
+
+Most `daemon` keys also have an `SXH_*` environment variable, which wins
+over the files (listed in the reference).
+
+## The `env` block
+
+```json
+{ "env": { "GOFLAGS": "-mod=mod", "HTTPS_PROXY": "http://proxy.example.com:3128" } }
+```
+
+`env` sets environment variables for the commands a session runs, and
+for the session's own network requests (proxy, CA bundle, timeouts,
+the key variables your providers name). As in Claude Code, a value here
+overrides the variable sxh was started with, and a project's value
+overrides yours. A project may not set the variables that would move
+sxh's own files or credentials (the list is in
+[config.md](config.md)).
+
+The variables are those of Claude Code where sxh has the function
+(`API_TIMEOUT_MS`, `HTTPS_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`,
+`ANTHROPIC_MODEL`, `MCP_TIMEOUT`, ...), also accepted with the `SXH_`
+prefix. Do not put secrets in a checked-in file: put them in
+`settings.local.json`, in your user file, or better in your shell's
+environment.
+
+## Permission rules
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(npm run test:*)", "Edit(/docs/**)", "WebFetch(domain:example.com)"],
+    "ask":   ["Bash(git push:*)"],
+    "deny":  ["Read(.env)", "Read(~/.ssh/**)", "Bash(curl:*)"],
+    "defaultMode": "acceptEdits",
+    "additionalDirectories": ["../shared-lib"]
+  }
+}
+```
+
+- A rule is `Tool` or `Tool(specifier)`: `Bash(git diff:*)` (a command
+  prefix), `Read(~/notes/**)` (a path pattern), `mcp__server__tool`.
+- `deny` beats `ask`, which beats `allow`, whatever file each comes from.
+- Rules of all files add up. A project cannot remove your `deny`.
+- `defaultMode: "bypassPermissions"` is honoured from your user file and
+  the managed file, not from a project.
+
+Rule syntax in full: [config.md, Permission rules](config.md#permission-rules).
+The interface writes these lists for you when you answer "don't ask
+again" (`/permissions` shows and edits them).
+
+## Hooks
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      { "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "gofmt -l .", "timeout": 30 }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "git status --short" }] }
+    ]
+  }
+}
+```
+
+The shape and the events are Claude Code's
+([extensions.md](extensions.md) lists the events and what each hook
+receives and may answer). Hooks of every file run: a project adds
+hooks to yours. Project hooks run only in a project you trusted.
+
+## MCP servers
+
+Add servers with the command, as in Claude Code:
+
+```sh
+sxh mcp add files -- npx -y @modelcontextprotocol/server-filesystem ~/notes
+sxh mcp add --transport http --scope user issues https://mcp.example.com/mcp
+sxh mcp add --scope project db -e DB_URL='${DB_URL}' -- db-mcp-server
+sxh mcp list
+sxh mcp remove files
+```
+
+| Scope | Stored in | Visible |
+|---|---|---|
+| `local` (default) | `~/.sxh.json`, under `projects["<project path>"].mcpServers` | to you, in this project |
+| `user` | `~/.sxh.json`, top-level `mcpServers` | to you, in every project |
+| `project` | `<project>/.mcp.json` | to everyone on the project, after each person approves it |
+
+An entry looks the same in all three:
+
+```json
+{
+  "mcpServers": {
+    "files":  { "type": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/you/notes"], "env": {} },
+    "issues": { "type": "http", "url": "https://mcp.example.com/mcp", "headers": { "Authorization": "Bearer ${ISSUES_TOKEN}" } }
+  }
+}
+```
+
+`${VAR}` is replaced from the environment, so tokens stay out of the
+file. Settings keys decide which project servers load without asking
+(`enableAllProjectMcpServers`, `enabledMcpjsonServers`,
+`disabledMcpjsonServers`); `--mcp-config <file-or-json>` adds servers to
+one session and `--strict-mcp-config` uses only those. Timeouts are
+under `daemon.mcp`. More: [extensions.md](extensions.md).
+
+## Providers
+
+Claude Code talks to one API. sxh talks to as many providers as you
+name under `providers`, each with its own endpoint, credentials and
+models. A provider is `anthropic` (the Messages API) or `openai` (any
+OpenAI-compatible endpoint: OpenAI, LiteLLM and other gateways,
+OpenRouter, vLLM, Ollama).
+
+A provider's models come from either or both of:
+
+- **the endpoint's own list**: `"discoverModels": true` asks
+  `GET <baseUrl>/models` (Anthropic: `GET /v1/models`);
+- **a whitelist**: `models`, the models you name, with aliases.
+
+and `allowedModels` restricts both to the names or patterns it lists.
+
+### No file at all
+
+With `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` set and no `providers`,
+sxh uses that API (`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` when set).
+That is all a single-provider setup needs.
+
+### One provider, models from the endpoint
+
+```json
+{
+  "providers": {
+    "gateway": {
+      "type": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyEnv": "EXAMPLE_API_KEY",
+      "discoverModels": true
+    }
+  }
+}
+```
+
+Every model the endpoint lists can be picked. With no `model` anywhere,
+the first one the endpoint lists is used; name the one you want:
+
+```json
+{ "model": "gateway/example-model-large" }
+```
+
+### A whitelist with aliases
+
+```json
+{
+  "model": "work/fast",
+  "providers": {
+    "work": {
+      "type": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyEnv": "EXAMPLE_API_KEY",
+      "models": [
+        { "id": "example-model-small", "aliases": ["fast"] },
+        { "id": "example-model-large", "aliases": ["deep"], "contextWindow": 400000 },
+        "example-model-preview"
+      ]
+    }
+  }
+}
+```
+
+Only these three models exist for `work`; any other name is refused. An
+entry is an id, or an object with `id` and optional `aliases`,
+`display`, `contextWindow`, `maxOutput`, `supportsEffort`,
+`supportsThinking`, `pricing`. The first entry is the provider's default
+unless the provider sets `"model"`.
+
+### Both: the endpoint's list, completed and restricted
+
+```json
+{
+  "providers": {
+    "gateway": {
+      "type": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyEnv": "EXAMPLE_API_KEY",
+      "discoverModels": true,
+      "allowedModels": ["example-model-*", "team/*"],
+      "models": [
+        { "id": "example-model-large", "aliases": ["deep"],
+          "pricing": { "inputPerMtok": 2, "outputPerMtok": 8 } }
+      ]
+    }
+  }
+}
+```
+
+- The endpoint lists its models; your `models` entries add aliases,
+  prices and limits to the ones you describe (and exist even when the
+  endpoint is down).
+- `allowedModels` keeps only the ids that match: here the embedding and
+  image models of the gateway never show up. `*` matches any run of
+  characters, `?` one character.
+
+The endpoint's list is kept for `discoveryTtl` (10 minutes when not
+set) and on disk, so sxh starts with the last list even when the
+endpoint is slow; **r** in `/model` fetches it again.
+
+### Several providers
+
+```json
+{
+  "model": "claude/claude-opus-5-5",
+  "providers": {
+    "claude": {
+      "type": "anthropic",
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "discoverModels": true
+    },
+    "gateway": {
+      "type": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyEnv": "EXAMPLE_API_KEY",
+      "discoverModels": true,
+      "allowedModels": ["example-model-*"]
+    },
+    "local": {
+      "type": "openai",
+      "baseUrl": "http://localhost:11434/v1",
+      "headers": { "Authorization": "Bearer unused" },
+      "models": [{ "id": "example-local-model", "aliases": ["offline"] }],
+      "timeout": "20m"
+    }
+  }
+}
+```
+
+There is no limit on the number of providers. Names are yours (no
+spaces, no `/`).
+
+### Authentication
+
+Never write a key in a settings file. A provider gets its credentials
+in one of three ways:
+
+| Key | Use |
+|---|---|
+| `apiKeyEnv` | the **name** of an environment variable that holds the key |
+| `apiKeyHelper` | a command that prints the key: for keys that expire or live in a secret store. Run when the provider is first used, again after `apiKeyHelperTtl` (5 minutes when not set) and when the endpoint answers 401 |
+| `headerEnv` | `{"Header-Name": "ENV_VAR"}` for endpoints that want the key in another header; `customHeadersEnv` names a variable with `Name: Value` lines |
+
+```json
+{
+  "providers": {
+    "vault": {
+      "type": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyHelper": "/usr/local/bin/print-llm-key",
+      "apiKeyHelperTtl": "15m",
+      "discoverModels": true
+    },
+    "edge": {
+      "type": "openai",
+      "baseUrl": "https://edge.example.com/v1",
+      "headerEnv": { "X-Api-Key": "EDGE_API_KEY" },
+      "models": ["example-model-small"]
+    }
+  }
+}
+```
+
+The top-level `apiKeyHelper` of Claude Code is honoured too: it serves
+the default provider when that provider names no helper of its own.
+
+### The default provider and model
+
+The top-level `model` names the default. It takes:
+
+| Form | Means |
+|---|---|
+| `"provider/model"` | that provider, that model (id or alias) |
+| `"provider/"` | that provider, its own default model |
+| `"alias"` or `"model-id"` | the provider that lists that name (the first in file order when several do) |
+
+Without `model`, the first provider in the file is the default, with its
+own default model (`"model"` inside the provider, else the first of its
+`models`, else the first the endpoint lists).
+
+A project can set `model` in its `.sxh/settings.json` with the same
+forms: it selects among the providers **you** defined; a project cannot
+define providers.
+
+### Picking a model
+
+```sh
+sxh --model gateway/example-model-large     # provider/model
+sxh --model deep                            # an alias, whichever provider has it
+sxh --model claude/                         # a provider's default
+sxh -p --model offline "summarise README"   # the same in print mode
+```
+
+In the interface, `/model` lists the models grouped by provider, with
+each provider's endpoint and the state of its list. **Enter** saves the
+pick as your default (`model` in `~/.sxh/settings.json`), **s** uses it
+for this session only, **r** fetches the lists again. `/model
+gateway/example-model-large` and `/model deep` pick without the list.
+
+Order of precedence for a session, as in Claude Code: `--model` or a
+pick in `/model`, then `ANTHROPIC_MODEL`, then `model` from the settings
+files (highest file first), then the daemon's default.
+
+Restricting what can be picked: `allowedModels` per provider (above),
+and Claude Code's `availableModels` for all sessions (a list of
+references; usually set in the managed file).
+
+## Coming from config.json
+
+sxh up to 0.1.27 read `~/.config/sxh/config.json` (later
+`~/.sxh/config.json`), `--config` and `$SXH_CONFIG`. sxh no longer reads
+them and does not convert them: move the keys by hand, once. When a key
+of the old file turns up in a settings file, sxh stops and names the new
+key.
+
+| config.json | Settings file |
+|---|---|
+| `--config <file>`, `$SXH_CONFIG` | `sxh-daemon --settings <file-or-json>`, `sxh --daemon-settings`, `$SXH_DAEMON_SETTINGS`; or put the keys in `~/.sxh/settings.json` |
+| `providers.registry.<name>` | `providers.<name>` |
+| `providers.default` + `providers.registry.<name>.model` | `model: "<name>/<model>"` |
+| `base_url`, `api_key_env`, `header_env`, `custom_headers_env`, `discover_models`, `discovery_timeout`, `fallback_model`, `effort_map` (in a provider) | `baseUrl`, `apiKeyEnv`, `headerEnv`, `customHeadersEnv`, `discoverModels`, `discoveryTimeout`, `fallbackModel`, `effortMap` |
+| `models[].context_window`, `max_output`, `supports_effort`, `supports_thinking`, `thinking_mode`, `pricing.input_per_mtok` ... | `contextWindow`, `maxOutput`, `supportsEffort`, `supportsThinking`, `thinkingMode`, `pricing.inputPerMtok` ... |
+| `mcp.servers.<name>` | `mcpServers.<name>` in `~/.sxh.json` (`sxh mcp add --scope user ...`) |
+| `mcp.startup_timeout`, `mcp.call_timeout`, other `mcp.*` | `daemon.mcp.startupTimeout`, `daemon.mcp.callTimeout`, `daemon.mcp.*` |
+| `hooks` | `hooks` (top level, same content) |
+| `sandbox.*` | `sandbox.*` with Claude Code's names (`auto_allow` → `autoAllowBashIfSandboxed`, `fail_if_unavailable` → `failIfUnavailable`, `allow_unsandboxed_commands` → `allowUnsandboxedCommands`, `excluded_commands` → `excludedCommands`) |
+| `permissions.default_mode` | `permissions.defaultMode` |
+| `permissions.allow_bypass`, `default_effect`, `rules`, `interaction_timeout` | `daemon.permissions.allowBypass`, `defaultEffect`, `rules`, `interactionTimeout` |
+| `data_dir`, `shutdown_timeout` | `daemon.dataDir`, `daemon.shutdownTimeout` |
+| every other section (`http`, `auth`, `socket`, `database`, `log`, `workspace`, `network`, `web`, `workers`, `tools`, `agents`, `memory`, ...) | the same section under `daemon`, keys in camelCase (`require_trust` → `requireTrust`, `allowed_hosts` → `allowedHosts`) |
+| `~/.sxh/tui.json` | `/config` writes preferences to `~/.sxh/settings.json` and `~/.sxh.json` |
+
+Before, `config.json`:
+
+```json
+{
+  "http": { "enabled": true, "listen": "127.0.0.1:7600" },
+  "permissions": { "allow_bypass": true },
+  "workspace": { "require_trust": false },
+  "providers": {
+    "default": "gateway",
+    "registry": {
+      "gateway": {
+        "type": "openai",
+        "model": "example-model-large",
+        "base_url": "https://llm.example.com/v1",
+        "api_key_env": "EXAMPLE_API_KEY",
+        "timeout": "10m",
+        "models": [{ "id": "example-model-large", "aliases": ["deep"] }]
+      },
+      "edge": {
+        "type": "openai",
+        "model": "example-model-small",
+        "base_url": "https://edge.example.com/v1",
+        "header_env": { "Authorization": "EDGE_AUTHORIZATION" }
+      }
+    }
+  },
+  "mcp": {
+    "startup_timeout": "45s",
+    "servers": { "issues": { "type": "http", "url": "https://mcp.example.com/mcp" } }
+  }
+}
+```
+
+After, `~/.sxh/settings.json`:
+
+```json
+{
+  "model": "gateway/example-model-large",
+  "providers": {
+    "gateway": {
+      "type": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyEnv": "EXAMPLE_API_KEY",
+      "timeout": "10m",
+      "models": [{ "id": "example-model-large", "aliases": ["deep"] }]
+    },
+    "edge": {
+      "type": "openai",
+      "baseUrl": "https://edge.example.com/v1",
+      "headerEnv": { "Authorization": "EDGE_AUTHORIZATION" },
+      "models": ["example-model-small"]
+    }
+  },
+  "daemon": {
+    "http": { "enabled": true, "listen": "127.0.0.1:7600" },
+    "permissions": { "allowBypass": true },
+    "workspace": { "requireTrust": false },
+    "mcp": { "startupTimeout": "45s" }
+  }
+}
+```
+
+and the MCP server, once:
+
+```sh
+sxh mcp add --transport http --scope user issues https://mcp.example.com/mcp
+```
+
+Then `sxh daemon restart`, `sxh doctor`, and delete the old file.

@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/ccpm/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ Run the shell command: ls -la
+
+  Listed 1 directory
+
+● total 20
+  drwxrwxr-x 3 root root 4096 Dec  7 06:18 .
+  drwxrwxr-x 6 root root 4096 Dec  7 06:18 ..
+  drwxrwxr-x 7 root root 4096 Dec  7 06:18 .git
+  -rw-rw-r-- 1 root root    6 Dec  7 06:18 README.md
+  -rw-rw-r-- 1 root root   29 Dec  7 06:18 main.go
+
+✻ Worked for 7s · done 6:18 AM
+
+❯ Use the Write tool to create notes.txt containing the single line: hi
+
+● Write(notes.txt)
+  ⎿  Wrote 1 line to notes.txt
+      1 hi
+
+● Created notes.txt with the single line hi.
+
+✻ Crunched for 5s · done 6:19 AM
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

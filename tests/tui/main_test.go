@@ -138,9 +138,11 @@ func (f *fixture) ready(term *harness.Term) {
 }
 
 // waitReady waits for the first full frame in raw mode on the alternate
-// screen.
+// screen. A session that starts in a permission mode other than the
+// manual one shows the mode where the shortcuts hint would be (a bare
+// install starts in the auto mode, PERM-23).
 func waitReady(term *harness.Term) {
-	term.WaitFor(harness.All(promptGlyph, hintShortcuts))
+	term.WaitFor(harness.All(promptGlyph, harness.Any(hintShortcuts, anyModeOn)))
 	term.WaitModes("raw mode on the alternate screen", func(m harness.Modes) bool { return m.AltScreen && !m.Cooked })
 }
 

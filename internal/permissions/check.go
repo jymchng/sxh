@@ -97,6 +97,11 @@ func (s *Service) ModeOf(ctx context.Context, r sqlite.Runner, sess *session.Ses
 	if m == ModeBypass && view.DisableBypass {
 		return ModeDefault, ModeSourceSettings
 	}
+	if m == ModeAuto && s.AutoSettingsFor(ctx, sess).Disabled {
+		// Auto mode is turned off: the session asks, as Claude Code's
+		// does with permissions.disableAutoMode.
+		return ModeDefault, ModeSourceSettings
+	}
 	return m, src
 }
 
@@ -154,6 +159,20 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			sessionID = sess.ID
 			q.WorkspaceRoot = sess.WorkspacePath
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
+			as := s.AutoSettingsFor(ctx, sess)
+			if q.Mode == ModeAuto || q.Mode == ModePlan {
+				q.ClassifyAllShell = as.ClassifyAllShell
+				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil
+			}
+			q.BlockOutsideReads, q.BlockSource = as.BlockOutsideReads, as.BlockSource
+			s.mu.Lock()
+			if s.outsideBlocked[sess.ID] {
+				q.BlockOutsideReads = true
+			}
+			s.mu.Unlock()
+			if q.Mode == ModeAuto && outsideRead(q) {
+				q.OutsideReadsAnswered = s.outsideReadsAnswered(ctx, sess.ID)
+			}
 		case errors.Is(err, sqlite.ErrNotFound):
 			// No session record: configuration rules and the default mode.
 		default:
@@ -169,7 +188,11 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 
 // promptDetail builds what the approval prompt shows for a request.
 func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail {
-	opts, err := json.Marshal(GrantOptions(q))
+	offered, title := GrantOptions(q), TitleFor(q)
+	if v.OutsideReads {
+		offered, title = outsideReadsOptions(), OutsideReadsTitle
+	}
+	opts, err := json.Marshal(offered)
 	if err != nil {
 		opts = []byte("[]")
 	}
@@ -178,7 +201,7 @@ func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail 
 		effects = []string{}
 	}
 	return &sqlite.ApprovalDetail{
-		ApprovalID: approvalID, Title: TitleFor(q), Risk: string(v.Risk), Reason: v.Reason,
+		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: v.Reason,
 		Effects: effects, GrantOptions: opts, Applied: json.RawMessage("{}"),
 	}
 }
@@ -196,7 +219,13 @@ func ThenModes(tool string, d *sqlite.ApprovalDetail) []string {
 
 // Detail returns the prompt details of an approval.
 func (s *Service) Detail(ctx context.Context, approvalID string) (*sqlite.ApprovalDetail, error) {
-	return sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
+	d, err := sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
+	if d != nil {
+		s.mu.Lock()
+		d.AutoBlock = s.autoBlocking[approvalID]
+		s.mu.Unlock()
+	}
+	return d, err
 }
 
 // grantForDecisionTx creates the grant of a scoped approval. The scope
@@ -261,6 +290,12 @@ func offeredScopes(opts []GrantOption) string {
 // policy denied without asking (deny rule, plan mode, dontAsk), so clients
 // can list recent blocks and offer a rule.
 func (s *Service) recordBlocked(ctx context.Context, req tools.CheckRequest, q Query, v Verdict) {
+	s.recordBlockedWith(ctx, req, q, v, nil)
+}
+
+// recordBlockedWith is recordBlocked with extra payload fields (the
+// classifier's details for an auto mode block).
+func (s *Service) recordBlockedWith(ctx context.Context, req tools.CheckRequest, q Query, v Verdict, extra map[string]any) {
 	if s.broker == nil || req.SessionID == "" {
 		return
 	}
@@ -270,6 +305,9 @@ func (s *Service) recordBlocked(ctx context.Context, req tools.CheckRequest, q Q
 		"reason": v.Reason, "source": string(v.Source), "rule_id": v.RuleID,
 		"mode": string(q.Mode), "risk": string(v.Risk), "title": TitleFor(q),
 		"effects": q.Effects,
+	}
+	for k, x := range extra {
+		payload[k] = x
 	}
 	_ = s.broker.Durable(ctx, req.SessionID, event.PermissionBlocked, marshal(payload))
 }
@@ -287,21 +325,65 @@ func (s *Service) RecentBlocked(ctx context.Context, sessionID string, limit int
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	approved, err := s.approvedBlocks(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.SQL().QueryContext(ctx, `SELECT sequence, occurred_at, payload FROM events
-		WHERE session_id=? AND type=? ORDER BY sequence DESC LIMIT ?`, sessionID, event.PermissionBlocked, limit)
+		WHERE session_id=? AND type=? ORDER BY sequence DESC LIMIT ?`, sessionID, event.PermissionBlocked, limit+len(approved))
 	if err != nil {
 		return nil, fmt.Errorf("permissions: list blocked: %w", err)
 	}
 	defer rows.Close()
 	out := []Blocked{}
-	for rows.Next() {
+	for rows.Next() && len(out) < limit {
 		var b Blocked
 		var payload string
 		if err := rows.Scan(&b.Sequence, &b.OccurredAt, &payload); err != nil {
 			return nil, err
 		}
+		if approved[b.Sequence] {
+			continue // approved in /permissions: no longer a recent block
+		}
 		b.Payload = json.RawMessage(payload)
 		out = append(out, b)
 	}
 	return out, rows.Err()
+}
+
+// approvedBlocks returns the sequences of the blocks the user approved
+// for a retry (permission.blocked.approved events).
+func (s *Service) approvedBlocks(ctx context.Context, sessionID string) (map[int64]bool, error) {
+	rows, err := s.db.SQL().QueryContext(ctx, `SELECT payload FROM events WHERE session_id=? AND type=?`,
+		sessionID, event.PermissionBlockedApproved)
+	if err != nil {
+		return nil, fmt.Errorf("permissions: list approved blocks: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var payload string
+		if err := rows.Scan(&payload); err != nil {
+			return nil, err
+		}
+		var p struct {
+			Sequences []int64 `json:"sequences"`
+		}
+		if json.Unmarshal([]byte(payload), &p) == nil {
+			for _, q := range p.Sequences {
+				out[q] = true
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
+// ApproveBlocked takes blocks off the list of recent blocks (the user
+// approved them for a retry; no rule is added).
+func (s *Service) ApproveBlocked(ctx context.Context, sessionID string, sequences []int64, calls []string, retry bool) error {
+	if s.broker == nil {
+		return nil
+	}
+	return s.broker.Durable(ctx, sessionID, event.PermissionBlockedApproved,
+		marshal(map[string]any{"session_id": sessionID, "sequences": sequences, "calls": calls, "retry": retry}))
 }

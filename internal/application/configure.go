@@ -35,6 +35,11 @@ const (
 // registered mode (the permissions workstream registers the others).
 const PermissionModeDefault = "default"
 
+// permissionModeManual is Claude Code's alias of the default mode
+// (permissions.ModeManualAlias); session.configure and session.create
+// take it and store "default".
+const permissionModeManual = "manual"
+
 // maxSystemPrompt bounds a configured system prompt.
 const maxSystemPrompt = 64 << 10
 
@@ -222,6 +227,15 @@ func (s *Services) registerCoreValidators() {
 func (s *Services) SessionConfigure(ctx context.Context, sessionID string, changes map[string]string, by string) (*session.Session, error) {
 	if len(changes) == 0 {
 		return nil, fmt.Errorf("session.configure: no changes")
+	}
+	if changes[ConfigPermissionMode] == permissionModeManual {
+		// Claude Code's second name of the default mode.
+		normal := make(map[string]string, len(changes))
+		for k, v := range changes {
+			normal[k] = v
+		}
+		normal[ConfigPermissionMode] = PermissionModeDefault
+		changes = normal
 	}
 	before, err := s.SessionGet(ctx, sessionID)
 	if err != nil {

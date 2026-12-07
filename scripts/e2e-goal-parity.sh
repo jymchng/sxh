@@ -48,6 +48,11 @@ fi
 export HOME="$W/home" SXH_CONFIG_DIR="$W/home/.sxh"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
 mkdir -p "$HOME"
+# A launch in bypassPermissions mode is refused for root outside a sandbox
+# and confirmed once (PERM-30): this run says it is a sandbox and has its
+# own client configuration with the warning accepted.
+mkdir -p "$SXH_CONFIG_DIR"
+echo '{"skipDangerousModePermissionPrompt": true}' > "$SXH_CONFIG_DIR/tui.json"
 SOCK=$W/t.sock
 CSOCK=$W/c.sock
 fail=0
@@ -112,8 +117,8 @@ QUEUED='keep each file empty'
 
 say "sxh: /goal, then a queued message during the goal's turn"
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
-wait_for "$SOCK" 'auto on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
+wait_for "$SOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$SOCK"; echo "sxh did not start" >&2; exit 1; }
 typeline "$SOCK" "/goal $GOAL"
 wait_for "$SOCK" 'Goal set: files a.txt' 30 && ok "Goal set shown" || bad "no Goal set line"
 wait_for "$SOCK" 'esc to interrupt' 30 || true
@@ -154,8 +159,8 @@ if [ "${DEFER:-1}" = 1 ]; then
 	DSOCK=$W/d.sock
 	mkdir -p "$W/ws2"
 	tmux -S "$DSOCK" new-session -d -x 120 -y 50 \
-		"SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws2 --dangerously-skip-permissions"
-	wait_for "$DSOCK" 'auto on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
+		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws2 --dangerously-skip-permissions"
+	wait_for "$DSOCK" 'mode on|permissions on|edits on|for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
 	typeline "$DSOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
 	wait_for "$DSOCK" 'esc to interrupt' 20 || true
 	for ((i = 0; i < 120; i++)); do

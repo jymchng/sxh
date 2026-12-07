@@ -139,13 +139,14 @@ const (
 
 	modeAcceptEdits = "accept edits on"
 	modePlan        = "plan mode on"
+	modeAuto        = "auto mode on"
 
 	permissionQuestion = "Do you want to proceed?" // permission pane (§2.4.1)
 )
 
 var (
 	// The default mode shows "manual mode on" or no mode segment at all.
-	anyModeOn = regexp.MustCompile(`(accept edits|plan|bypass permissions|don't ask) (mode )?on`)
+	anyModeOn = regexp.MustCompile(`(accept edits|plan|auto|bypass permissions|don't ask) (mode )?on`)
 
 	// Numbered permission options: "1. Yes" first, a "No" option later.
 	optionYes = regexp.MustCompile(`1\. Yes`)

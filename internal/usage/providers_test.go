@@ -213,3 +213,29 @@ func TestAPIKeyHelperSuppliesTheKey(t *testing.T) {
 		t.Fatalf("h = %+v models %v (discovery %+v)", p, providerModels(l, "h"), p.Discovery)
 	}
 }
+
+// TestDaemonFlagSettingsAreTheSystemLayer (CONF-03): the per-session
+// keys of the daemon's own flag settings are the lowest layer of every
+// session; a "model" there selects the provider too.
+func TestDaemonFlagSettingsAreTheSystemLayer(t *testing.T) {
+	e := start(t, func(c *config.Config) {
+		c.Providers.Registry["other"] = config.ProviderConfig{Type: "fake", Model: "other-1",
+			Models: []config.ModelConfig{{ID: "other-1"}, {ID: "other-2", Aliases: []string{"two"}}}}
+		c.SystemSettings = []byte(`{"model": "two", "effortLevel": "high"}`)
+	})
+	ctx := context.Background()
+	l, err := e.c.ModelList(ctx, e.sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Session == nil || l.Session.Provider != "other" || l.Session.Model != "other-2" {
+		t.Fatalf("session selection = %+v, want other/other-2 from the daemon's settings", l.Session)
+	}
+	// The session's own choice wins over the settings.
+	if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Model: client.String("fake/sxh-fake-1")}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ = e.c.ModelList(ctx, e.sid); l.Session.Provider != "fake" || l.Session.Model != "sxh-fake-1" {
+		t.Fatalf("after configure = %+v", l.Session)
+	}
+}

@@ -1,0 +1,40 @@
+
+❯ @@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(7)\"","description":"py"}}@@
+
+  Did not run 1 call
+  ⎿  $ python3 -c "print(7)"
+  ⎿  Not run · auto mode's check had no usable answer
+
+● Done.
+
+✻ Worked for 0s · done 6:36 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"go version","description":"go"}}@@
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Crunched for 0s · done 6:36 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"git status","description":"status"}}@@
+
+● Status
+  ⎿  $ git status
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ status
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ git status
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Rule Bash(git status:*) from user settings overrides auto mode.
+ /permissions to let auto mode decide
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt

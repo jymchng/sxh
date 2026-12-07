@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/observability"
@@ -172,6 +173,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
+	autoAllowed := false // the auto mode classifier allowed the call
 	if e.gate != nil {
 		approved, reason, err := e.gate.Check(ctx, CheckRequest{
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
@@ -185,8 +187,23 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 		if !approved {
 			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
-			return Result{Output: "denied by permission policy: " + reason, IsError: true, Data: maps.Clone(preview)}, nil
+			out, data := "denied by permission policy: "+reason, maps.Clone(preview)
+			if strings.HasPrefix(reason, AutoDenialPrefix) {
+				out = reason // the auto mode classifier's message, as it is
+				if data == nil {
+					data = map[string]any{}
+				}
+				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeBlocked, autoModeReason: AutoDenialReason(reason)}
+			} else if strings.HasPrefix(reason, AutoUnavailablePrefix) || strings.Contains(reason, AutoTemporaryMarker) {
+				out = reason // no verdict: Claude Code's text, as it is
+				if data == nil {
+					data = map[string]any{}
+				}
+				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeUnavailable}
+			}
+			return Result{Output: out, IsError: true, Data: data}, nil
 		}
+		autoAllowed = reason == AutoAllowReason
 	}
 
 	timeout := e.Timeout
@@ -236,6 +253,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	res.Data["tool"] = name
 	res.Data["duration_ms"] = res.Duration.Milliseconds()
+	if autoAllowed {
+		res.Data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeAllowed}
+	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.
 	if res.IsError {

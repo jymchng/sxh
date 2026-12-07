@@ -136,7 +136,7 @@ func TestSendWithKeyRetriesOnceAfter401(t *testing.T) {
 		}
 		return keys[0], nil
 	}
-	resp, err := SendWithKey(ctx, HTTPOptions{}, key, "static", build)
+	resp, err := SendWithKey(ctx, HTTPOptions{}, key, "", build)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,9 +157,16 @@ func TestSendWithKeyRetriesOnceAfter401(t *testing.T) {
 		t.Fatalf("static key: %v %v %v", resp, err, seen)
 	}
 	resp.Body.Close()
-	// A failing helper is an error that names the setting.
-	bad := func(context.Context, bool) (string, error) { return "", errors.New("the command failed") }
-	if _, err = SendWithKey(ctx, HTTPOptions{}, bad, "", build); err == nil || !strings.Contains(err.Error(), "apiKeyHelper") {
+	// A key from the environment wins over the helper, as Claude Code
+	// prefers ANTHROPIC_API_KEY to apiKeyHelper.
+	seen, calls = nil, 0
+	if resp, err = SendWithKey(ctx, HTTPOptions{}, key, "new", build); err != nil || resp.StatusCode != 200 || calls != 0 {
+		t.Fatalf("environment key with a helper: %v %v, %d helper calls", resp, err, calls)
+	}
+	resp.Body.Close()
+	// A failing helper is an error in Claude Code's words.
+	bad := func(context.Context, bool) (string, error) { return "", errors.New("exited 1: no vault") }
+	if _, err = SendWithKey(ctx, HTTPOptions{}, bad, "", build); err == nil || !strings.Contains(err.Error(), "apiKeyHelper failed: exited 1: no vault") {
 		t.Fatalf("failing helper: %v", err)
 	}
 }

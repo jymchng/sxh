@@ -381,7 +381,7 @@ func TestL3RulesApplyAndHotReload(t *testing.T) {
 		pending = list[0]
 		return true
 	})
-	if !strings.Contains(pending.Reason, "user settings rule Bash(echo:*)") {
+	if pending.Reason != "Rule Bash(echo:*) from user settings says to ask.\n/permissions to update rules" {
 		t.Fatalf("approval reason: %q", pending.Reason)
 	}
 	if _, err := c.PermissionApprove(ctx, pending.ID, client.ApproveOptions{}); err != nil {

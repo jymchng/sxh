@@ -39,6 +39,11 @@ fi
 export HOME="$W/home" SXH_CONFIG_DIR="$W/home/.sxh"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
 mkdir -p "$HOME"
+# A launch in bypassPermissions mode is refused for root outside a sandbox
+# and confirmed once (PERM-30): this run says it is a sandbox and has its
+# own client configuration with the warning accepted.
+mkdir -p "$SXH_CONFIG_DIR"
+echo '{"skipDangerousModePermissionPrompt": true}' > "$SXH_CONFIG_DIR/tui.json"
 SOCK=$W/t.sock
 fail=0
 
@@ -125,14 +130,14 @@ cat >"$W/daemon-settings.json" <<EOF
 EOF
 
 tmux -S "$SOCK" new-session -d -x 120 -y 40 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
+	"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
 # The project's skills and commands load only in a trusted workspace:
 # the config asks for a trust decision, answered here.
 wait_for 'trust' 30 || { screen; echo "no trust prompt" >&2; exit 1; }
 tmux -S "$SOCK" send-keys Up # "Yes, I trust this folder" (the default is "No, exit")
 sleep 0.5
 tmux -S "$SOCK" send-keys Enter
-wait_for 'auto on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
+wait_for 'mode on|permissions on|edits on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 say "1. /my-skill with arguments"
 typeline "/my-skill Blackbeard the Great"
