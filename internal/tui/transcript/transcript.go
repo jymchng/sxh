@@ -55,7 +55,7 @@ type Options struct {
 	Motion     anim.Motion
 	Detailed   bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
 	Header     Header
-	Clock24    bool
+	Clock      anim.TimeFormat
 	PlainVerbs bool
 	// Auto tracks the "Allowed by auto mode" rows that show (nil: none).
 	Auto *AutoRows

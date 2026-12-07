@@ -119,7 +119,7 @@ func (d *Schedules) View(env Env, w, h int) []string {
 		if !s.Enabled {
 			meta = append(meta, th.Render(theme.Warning, "paused"))
 		} else if s.NextRunAt != nil {
-			meta = append(meta, "next "+anim.FormatClock(s.NextRunAt.Local(), false))
+			meta = append(meta, "next "+anim.FormatClock(*s.NextRunAt, env.Clock))
 		}
 		meta = append(meta, plural(s.RunCount, "run"))
 		if s.CreatedBy == "agent" {

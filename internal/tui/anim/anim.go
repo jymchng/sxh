@@ -301,10 +301,6 @@ func trimZero(s string) string {
 	return s
 }
 
-// FormatClock renders a wall-clock time as "12:58 PM" (12h) or "12:58".
-func FormatClock(t time.Time, twentyFour bool) string {
-	if twentyFour {
-		return t.Format("15:04")
-	}
-	return t.Format("3:04 PM")
-}
+// FormatClock renders a wall-clock time with c: "12:58 PM", "12:58",
+// "12:58Z" or c's strftime pattern.
+func FormatClock(t time.Time, c TimeFormat) string { return c.Format(t) }

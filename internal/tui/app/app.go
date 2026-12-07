@@ -62,7 +62,7 @@ type Options struct {
 	Version     string
 	Socket      string
 	PlainVerbs  bool
-	Clock24     bool
+	TimeFormat  anim.TimeFormat
 	// Title sets the terminal window title from the session name.
 	Title bool
 	// ConfigDir is the sxh config directory holding themes/ and
@@ -293,7 +293,7 @@ func (m *Model) menuItems() []composer.MenuItem {
 
 // env is the dialog environment.
 func (m *Model) env() dialogs.Env {
-	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate}
+	return dialogs.Env{Theme: m.th, Glyphs: m.g, Keys: m.keys, Now: m.now, Session: m.s, Gate: m.gate, Clock: m.o.TimeFormat}
 }
 
 // Push opens a dialog.

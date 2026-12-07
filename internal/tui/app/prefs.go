@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -135,7 +136,9 @@ func (m *Model) reloadPrefs() tea.Cmd {
 			}
 			m.prefs = v.Carry(m.prefs, prefSt(m).pending)
 			m.runPrefHooks()
-			return nil
+			// The status line follows its setting (a flag or profile
+			// value read with the session, a settings file edit).
+			return m.statuslineReload()
 		})
 	}
 }
@@ -172,6 +175,11 @@ func init() {
 func loadPrefsNow(ctx context.Context, s *prefs.Store) *prefs.Values {
 	v, _ := s.Load(ctx)
 	return v
+}
+
+// ClockOf is the clock of Claude Code's timeFormat and timeZone.
+func ClockOf(format, zone string, getenv func(string) string) anim.TimeFormat {
+	return anim.ParseClock(format, zone, Clock24(format, getenv))
 }
 
 // Clock24 says whether times are shown on a 24-hour clock for Claude

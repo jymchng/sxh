@@ -3774,6 +3774,16 @@
     "status": "done",
     "tests": "internal/tui/app: TestConfigAutoUpdateChannel, TestGoldenConfig"
   },
+  "CONF-160": {
+    "impl": "internal/tui/anim/clock.go (TimeFormat, ParseClock, Strftime); internal/tui/app/prefs.go (ClockOf); cmd_config.go pref hook; transcript, dialogs and hub use it",
+    "status": "done",
+    "tests": "internal/tui/anim: TestTimeFormatPresetsPatternsAndZones; internal/tui/app: TestConfigWritesWhereClaudeCodeWrites"
+  },
+  "CONF-161": {
+    "impl": "internal/tui/app/cmd_statusline.go (statuslineSetting, reload on preference reload); internal/tui/app/prefs.go (reloadPrefs)",
+    "status": "done",
+    "tests": "internal/tui/app: TestStatuslineUnderTheHookPolicy"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

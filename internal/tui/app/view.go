@@ -45,7 +45,7 @@ func (m *Model) trOptions() transcript.Options {
 	return transcript.Options{
 		Auto:  m.autoRows,
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
-		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
+		Header: m.o.Header, Clock: m.o.TimeFormat, PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 	}

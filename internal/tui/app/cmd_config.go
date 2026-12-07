@@ -199,8 +199,11 @@ func configRows() []configRow {
 		{id: "turnDuration", label: "Show turn duration", kind: cfgdlg.Bool, pref: prefs.TurnDuration, def: cfgdlg.On,
 			apply: func(m *Model, v string) tea.Cmd { display(m).hideTurnDuration = v != cfgdlg.On; return nil }},
 		{id: "timeFormat", label: "Time format", kind: cfgdlg.Menu, pref: prefs.TimeFormat, def: "auto",
-			opts:  sameOpts("auto", "12-hour", "24-hour", "24-hour-utc"),
-			apply: func(m *Model, v string) tea.Cmd { m.o.Clock24 = Clock24(v, os.Getenv); return nil }},
+			opts: sameOpts("auto", "12-hour", "24-hour", "24-hour-utc"),
+			apply: func(m *Model, v string) tea.Cmd {
+				m.o.TimeFormat = ClockOf(v, m.prefs.String(prefs.TimeZone), os.Getenv)
+				return nil
+			}},
 		{id: "permissionMode", label: "Default permission mode", kind: cfgdlg.Enum, pref: prefs.DefaultMode, def: "auto",
 			unset: "Auto (default)", opts: permissionModeLabels},
 		{id: "worktreeBaseRef", label: "Worktree base ref", kind: cfgdlg.Enum, pref: prefs.WorktreeBaseRef, def: "fresh",
@@ -492,6 +495,10 @@ func init() {
 			if m.prefs.Bool(prefs.Verbose, false) {
 				m.verbose = true
 			}
+		}
+		// timeFormat and timeZone apply at once (a settings file edit too).
+		if m.prefs.IsSet(prefs.TimeFormat) || m.prefs.IsSet(prefs.TimeZone) {
+			m.o.TimeFormat = ClockOf(m.prefs.String(prefs.TimeFormat), m.prefs.String(prefs.TimeZone), os.Getenv)
 		}
 		m.cfg.hideRight = !m.prefs.Bool(prefs.FooterStatus, true)
 		m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)

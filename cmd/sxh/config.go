@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -29,6 +30,7 @@ type tuiConfig struct {
 	Theme        string
 	Motion       string // full | reduced | off
 	Clock24      bool
+	Clock        anim.TimeFormat
 	SpinnerVerbs string // whimsical | plain
 	ScreenReader bool
 	Mouse        *bool
@@ -63,6 +65,7 @@ func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 		Theme:              strings.TrimSpace(v.String(prefs.Theme)),
 		Motion:             v.String(prefs.Motion),
 		Clock24:            app.Clock24(v.String(prefs.TimeFormat), getenv),
+		Clock:              app.ClockOf(v.String(prefs.TimeFormat), v.String(prefs.TimeZone), getenv),
 		SpinnerVerbs:       v.String(prefs.SpinnerVerbs),
 		ScreenReader:       v.Bool(prefs.ScreenReader, false),
 		EditorMode:         v.String(prefs.EditorMode),

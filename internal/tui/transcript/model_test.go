@@ -50,7 +50,7 @@ func optionVariants() map[string]Options {
 	lightO.Theme = light
 	reduced := base
 	reduced.Motion = anim.MotionReduced
-	reduced.Clock24, reduced.PlainVerbs = true, true
+	reduced.Clock, reduced.PlainVerbs = anim.Clock24(), true
 	return map[string]Options{"default": base, "detailed": detailed, "ascii": ascii, "nocolor": noColor, "light": lightO, "reduced": reduced}
 }
 
@@ -441,12 +441,12 @@ func TestTurnSummaryVariants(t *testing.T) {
 	f.tick(28 * time.Second)
 	f.finish("T1", state.TurnCompleted, "")
 	o := opts()
-	o.Clock24, o.PlainVerbs = true, true
+	o.Clock, o.PlainVerbs = anim.Clock24(), true
 	got := strip(m.View(f.s, 80, 24, o))[2]
 	if want := "✻ Worked for 28s · done 11:00"; got != want {
 		t.Errorf("summary = %q, want %q", got, want)
 	}
-	o.Clock24, o.PlainVerbs = false, false
+	o.Clock, o.PlainVerbs = anim.TimeFormat{}, false
 	got = strip(m.View(f.s, 80, 24, o))[2]
 	if want := "✻ " + anim.VerbFor("T1", false).Past + " for 28s · done 11:00 AM"; got != want {
 		t.Errorf("summary = %q, want %q", got, want)

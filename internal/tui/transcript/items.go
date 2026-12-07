@@ -216,10 +216,7 @@ func renderAssistant(it *state.Item, c RenderCtx) []string {
 
 // stampRow is the right-aligned "HH:MM:SS · model" row of the detailed view.
 func stampRow(it *state.Item, c RenderCtx) string {
-	stamp := it.CreatedAt.Local().Format("15:04:05")
-	if !c.O.Clock24 {
-		stamp = it.CreatedAt.Local().Format("03:04:05 PM")
-	}
+	stamp := c.O.Clock.FormatSeconds(it.CreatedAt)
 	model := ""
 	if c.S != nil {
 		if t := c.S.Turn(it.TurnID); t != nil && t.Model != "" {
@@ -509,7 +506,7 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			txt += " for " + elapsed
 		}
 		if t.CompletedAt != nil {
-			txt += " " + g.Sep + " done " + anim.FormatClock(t.CompletedAt.Local(), c.O.Clock24)
+			txt += " " + g.Sep + " done " + anim.FormatClock(*t.CompletedAt, c.O.Clock)
 		}
 		if c.O.HideTurnDuration {
 			txt = g.Summary

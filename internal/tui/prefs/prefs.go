@@ -103,6 +103,7 @@ var (
 	ProgressBar     = U(settings.KeyProgressBar)
 	TurnDuration    = U(settings.KeyTurnDuration)
 	TimeFormat      = U(settings.KeyTimeFormat)
+	TimeZone        = U("timeZone")
 	DefaultMode     = U("permissions", "defaultMode")
 	WorktreeBaseRef = U(settings.KeyWorktree, "baseRef")
 	AutoModeInPlan  = U(settings.KeyAutoModeInPlan)
@@ -120,7 +121,10 @@ var (
 	Model              = U(settings.KeyModel)
 	ModelSettings      = U(settings.KeyModelSettings)
 	StatusLine         = U(settings.KeyStatusLine)
-	SkipDangerous      = U(settings.KeySkipDangerous)
+	// DisableAllHooks and AllowManagedHooksOnly gate the status line.
+	DisableAllHooks       = U("disableAllHooks")
+	AllowManagedHooksOnly = U("allowManagedHooksOnly")
+	SkipDangerous         = U(settings.KeySkipDangerous)
 	// AvailableModels is read only: the models /model offers.
 	AvailableModels = U(settings.KeyAvailable)
 	// DeniedModels, AvailableModelsMatch and EnforceAvailableModels are
