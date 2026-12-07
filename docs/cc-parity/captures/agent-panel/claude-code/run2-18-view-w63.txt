@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /tmp/ccp/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be
+  1m tokens · update Claude Code, or see the docs
+
+› From main
+❯ Run Bash command exactly ./slow.sh 150 alpha in the
+  foreground with timeout 300000, and report its output.
+
+● Running 1 shell command · 1m 20s…
+  ⎿  $ ./slow.sh 150 alpha (1m 13s)
+
+
+
+
+
+✽ Befuddling… (1m 25s · ↓ 12.2k tokens)
+  ⎿  Tip: Use /btw to ask a side question without interrupting
+     Claude
+
+─────────────────────────────────────────── Alpha slow script ─
+❯ Message @general-purpose…
+───────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to stop · ↓ to …
+
+  ◯ main
+  ● general-purpose  Alpha slow scri… 1m 24s · ↓ 12.2k tokens

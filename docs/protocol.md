@@ -117,6 +117,7 @@ session resolved from the params with at least the listed role.
 | `process.stop` | — | controller (session of `process_id`) |
 | `monitor.stop` | — | controller (session of `monitor_id`) |
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
+| `schedule.wakeups.cancel` | — | controller (`session_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel`, `agent.background`, `agent.foreground` | — | controller (`session_id`, a subagent session) |
@@ -176,6 +177,11 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
 - `session.get {session_id}` → `Session`
 - `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`; with feature `session_name_source` a `name` set here records metadata `name_source: "user"` (unless the call's `metadata` names `name_source`), and a metadata update that leaves `name_source` out keeps it: clients tell a name the user chose from the one given at creation, and prefill a rename only with the former (`session.overview` entries carry `name_source`, [agents](protocol/agents.md#35-sessionoverview))
+  With feature `hub_holder` (HUB-27) the metadata key `hub_holder` marks
+  the session a root agent hub sits on; it is kept the same way (only an
+  update whose `metadata` names it changes it, an empty value clears it)
+  and `session.overview` flags the session
+  ([protocol/agents.md](protocol/agents.md) §3.5).
 - `session.configure {session_id, <key>: <value>, …}` → `Session` —
   sets session configuration; applies from the next model call of a
   running turn. Core keys: `permission_mode`, `provider`, `model`,
@@ -243,7 +249,9 @@ with `kind ∈ primary | fork | subagent`.
   next tool-round boundary (feature `queue_mid_turn`; `delivery:
   "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).
   Submission never blocks on worker capacity.
-- `turn.cancel {session_id, turn_id}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately
+- `turn.cancel {session_id, turn_id}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately.
+  It is the user's interrupt: the session's pending wake-ups are cancelled with the turn
+  (feature `wakeup_interrupt`; [schedules](protocol/schedules.md#wake-ups-and-the-interrupt))
 - `turn.get {session_id, turn_id}` → `Turn`
 - `turn.list {session_id, limit?}` → `{turns: [Turn]}`
 - `turn.queue.list {session_id}` → `{turns: [Turn]}` — queued turns, oldest first

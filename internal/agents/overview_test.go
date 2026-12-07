@@ -49,3 +49,63 @@ func TestBuildOverviewAggregatesTrees(t *testing.T) {
 		t.Fatalf("fork %+v", f)
 	}
 }
+
+// HUB-26: a session whose latest turn the user stopped reads `stopped`
+// (Claude Code's agents view), not idle; a turn that is active, queued or
+// waiting for a decision still wins.
+func TestOverviewStoppedSession(t *testing.T) {
+	stopped := Facts{SessionID: "s", SessionStatus: "IDLE", TurnID: "t", TurnStatus: "CANCELLED"}
+	if got := stopped.OverviewStatus(); got != OverviewStopped {
+		t.Fatalf("status %q, want stopped", got)
+	}
+	if got := stopped.Activity(); got != "stopped" {
+		t.Fatalf("activity %q, want stopped", got)
+	}
+	done := Facts{SessionID: "s", SessionStatus: "IDLE", TurnID: "t", TurnStatus: "COMPLETED"}
+	if done.OverviewStatus() != OverviewIdle || done.Activity() != "" {
+		t.Fatalf("completed: %q %q", done.OverviewStatus(), done.Activity())
+	}
+	queued := stopped
+	queued.QueuedTurns = 1
+	if queued.OverviewStatus() != OverviewQueued {
+		t.Fatalf("queued after a stop: %q", queued.OverviewStatus())
+	}
+	e := BuildOverview([]Facts{stopped})[0]
+	if e.Status != OverviewStopped || e.Activity != "stopped" {
+		t.Fatalf("entry: %q %q", e.Status, e.Activity)
+	}
+}
+
+// HUB-25: the row of a session whose latest run is a user shell command,
+// in Claude Code's words.
+func TestOverviewShellJob(t *testing.T) {
+	for _, tc := range []struct {
+		shell            ShellFacts
+		status, activity string
+	}{
+		{ShellFacts{State: ShellRunning}, OverviewRunning, ""},
+		{ShellFacts{State: ShellRunning, LastLine: "w1 4"}, OverviewRunning, "w1 4"},
+		{ShellFacts{State: ShellDone, LastLine: "w1 40"}, OverviewIdle, "w1 40"},
+		{ShellFacts{State: ShellDone}, OverviewIdle, "(no output)"},
+		{ShellFacts{State: ShellFailed, ExitCode: 3, LastLine: "bad"}, OverviewFailed, "exit 3 — bad"},
+		{ShellFacts{State: ShellFailed, ExitCode: 2}, OverviewFailed, "exit 2"},
+		{ShellFacts{State: ShellFailed, ExitCode: 137, Signal: "SIGKILL"}, OverviewFailed, "SIGKILL (137)"},
+		{ShellFacts{State: ShellStopped, LastLine: "once"}, OverviewStopped, "stopped"},
+	} {
+		sh := tc.shell
+		f := Facts{SessionID: "s", SessionStatus: "IDLE", Shell: &sh}
+		e := BuildOverview([]Facts{f})[0]
+		if e.Status != tc.status || e.Activity != tc.activity || e.Shell == nil {
+			t.Errorf("%+v: status %q activity %q, want %q %q", tc.shell, e.Status, e.Activity, tc.status, tc.activity)
+		}
+		if tc.status == OverviewFailed && e.Error != tc.activity {
+			t.Errorf("%+v: error %q", tc.shell, e.Error)
+		}
+	}
+	// A pending approval or an active turn wins over the job.
+	sh := ShellFacts{State: ShellDone, LastLine: "x"}
+	f := Facts{SessionID: "s", SessionStatus: "ACTIVE", Shell: &sh, PendingApprovals: 1}
+	if f.OverviewStatus() != OverviewNeedsInput || f.Activity() != "waiting for approval" {
+		t.Fatalf("approval over a job: %q %q", f.OverviewStatus(), f.Activity())
+	}
+}

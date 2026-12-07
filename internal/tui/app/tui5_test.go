@@ -404,10 +404,35 @@ func TestTUI5GoldenChildView(t *testing.T) {
 	})
 }
 
-// The agent panel focused from main: the first agent selected, its hint.
+// The agent panel focused from main: ↓ selects `main`, ↓ again the first
+// agent, whose hint takes the footer row (Claude Code 2.1.337).
 func TestTUI5GoldenPanelFocus(t *testing.T) {
 	tui5Golden(t, "panel-focus", func(f *fixture) {
 		subagents(f)
+		f.key("down")
+		f.key("down")
+	})
+}
+
+// A background shell beside the agents: the pill counts the background
+// agent too, and ↓ selects the pill first (`enter to view tasks`).
+func TestTUI5GoldenPanelPill(t *testing.T) {
+	tui5Golden(t, "panel-pill", func(f *fixture) {
+		subagents(f)
+		f.emit(f.ev("process.started", map[string]any{"process_id": "prc_9", "session_id": "ses-1", "command": "make watch", "started_by": "agent", "pid": 4243}))
+		completeTurn(f, "turn-1")
+		f.key("down")
+	})
+}
+
+// A stopped agent keeps its row for 30 s: `stopped · <elapsed>`, and x
+// clears it.
+func TestTUI5GoldenPanelStopped(t *testing.T) {
+	tui5Golden(t, "panel-stopped", func(f *fixture) {
+		subagents(f)
+		f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "cancelled", "duration_ms": 9000}))
+		f.advance(2 * time.Second)
+		f.key("down")
 		f.key("down")
 	})
 }
@@ -420,6 +445,7 @@ func TestTUI5GoldenPanelChildViewed(t *testing.T) {
 		f.route(agentsRouter())
 		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
 		f.key("down")
+		f.key("down")
 		f.key("enter")
 	})
 }
@@ -430,6 +456,7 @@ func TestTUI5GoldenPanelMainSelected(t *testing.T) {
 		subagents(f)
 		f.route(agentsRouter())
 		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
+		f.key("down")
 		f.key("down")
 		f.key("enter")
 		f.key("up")
@@ -570,12 +597,27 @@ func TestTUI5FooterPillsAndFocus(t *testing.T) {
 	f := tui5Fixture(t)
 	f.route(router{"process.stop": okv(map[string]any{"id": "prc_1", "status": "killed"})})
 	backgroundShell(f)
-	f.has("2 background tasks", "↓ to manage", "Running in the background (↓ to manage)")
+	// Claude Code names shells and monitors: `1 shell, 1 monitor`.
+	f.has("1 shell, 1 monitor", "↓ to manage", "Running in the background (↓ to manage)")
 	f.key("down")
 	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillTasks {
 		t.Fatalf("focus = %+v", fc)
 	}
 	f.has("enter to view tasks")
+	// ↑ from the pill returns to the composer.
+	f.key("up")
+	if f.m.focus() != nil {
+		t.Fatal("up from the pill kept the focus")
+	}
+	f.has("↓ to manage")
+	// With nothing under the pill, ↓ on it opens the tasks pane.
+	f.key("down")
+	f.key("down")
+	if _, ok := f.m.dlg.Get(dialogs.TasksID).(*dialogs.Tasks); !ok || f.m.focus() != nil {
+		t.Fatal("down on a lone pill did not open /tasks")
+	}
+	f.key("esc")
+	f.key("down")
 	f.key("enter")
 	if _, ok := f.m.dlg.Get(dialogs.TasksID).(*dialogs.Tasks); !ok {
 		t.Fatal("enter on the tasks pill did not open /tasks")
@@ -766,14 +808,26 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 	f.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	subagents(f)
-	f.has("← 2 agents", "main", "Explore", "Reading long.txt", "Searching calc.py for def")
-	// ↓ from the composer selects the first agent (main is the one shown).
+	// Running subagents raise no `← N agents` (Claude Code counts other
+	// sessions there): the panel lists them and `↓ to manage` leads in.
+	f.has("↓ to manage", "● main", "Explore", "Reading long.txt", "Searching calc.py for def")
+	f.lacks("← 2 agents")
+	// ↓ from the composer selects `main` (Claude Code 2.1.337), and the
+	// hint takes the footer row.
 	f.key("down")
-	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillAgents || fc.Row != 1 {
+	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillAgents || fc.Row != 0 {
 		t.Fatalf("focus = %+v", fc)
 	}
-	f.has(hub.HintChild)
+	f.has("  "+hub.HintMainShown+"\n", "❯ ● main")
+	f.lacks("esc to interrupt")
+	f.lacks("· ↓ to manage")
 	f.key("down")
+	f.has(hub.HintChild+" · "+hub.HintStopAll, "❯ ◯ Explore")
+	f.key("down")
+	f.key("down") // the last row: ↓ stays
+	if fc := f.m.focus(); fc == nil || fc.Row != 2 {
+		t.Fatalf("focus = %+v", fc)
+	}
 	f.key("x")
 	if p := f.lastCall("agent.cancel"); p["session_id"] != "ses-c2" {
 		t.Fatalf("agent.cancel %+v", p)
@@ -790,13 +844,81 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 	if f.m.focus() != nil {
 		t.Fatal("esc did not leave the footer")
 	}
+	f.has("esc to interrupt", "↓ to manage")
 	// ↑ from main leaves the panel too.
 	f.key("down")
-	f.key("up")
 	f.key("up")
 	if f.m.focus() != nil {
 		t.Fatal("up from main did not return to the composer")
 	}
+	// A stopped agent keeps its row: `stopped · <elapsed>`, `x to clear`
+	// clears it and the selection moves up.
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c2", "status": "cancelled", "duration_ms": 9000}))
+	f.key("down")
+	f.key("down")
+	f.key("down")
+	f.has("stopped · 9s", hub.HintChildDone)
+	f.lacks(hub.HintStopAll)
+	f.key("x")
+	if fc := f.m.focus(); fc == nil || fc.Row != 1 {
+		t.Fatalf("focus after clearing = %+v", fc)
+	}
+	f.lacks("stopped · 9s")
+	f.has("Reading long.txt")
+}
+
+// TestTUI5PanelPillWalk: with a background shell the pill counts the
+// background agents (`N background tasks`), ↓ walks the pill, `main`,
+// the agents, and ↑ walks back through the pill to the composer (Claude
+// Code captures run3-01 … run3-06).
+func TestTUI5PanelPillWalk(t *testing.T) {
+	f := tui5Fixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.emit(f.ev("process.started", map[string]any{"process_id": "prc_9", "session_id": "ses-1", "command": "make watch", "started_by": "agent", "pid": 4243}))
+	// One shell and one background agent (the other runs in the
+	// foreground): 2 background tasks.
+	f.has("2 background tasks · esc to interrupt · ↓ to manage")
+	f.lacks("(shift+tab to cycle)")
+	want := []struct {
+		key, pill string
+		row       int
+		has       string
+	}{
+		{"down", hub.PillTasks, 0, "enter to view tasks"},
+		{"down", hub.PillAgents, 0, hub.HintMainShown},
+		{"down", hub.PillAgents, 1, hub.HintChild},
+		{"up", hub.PillAgents, 0, hub.HintMainShown},
+		{"up", hub.PillTasks, 0, "enter to view tasks"},
+	}
+	for i, w := range want {
+		f.key(w.key)
+		if fc := f.m.focus(); fc == nil || fc.Pill != w.pill || fc.Row != w.row {
+			t.Fatalf("step %d (%s): focus = %+v", i, w.key, fc)
+		}
+		f.has(w.has)
+	}
+	f.key("up")
+	if f.m.focus() != nil {
+		t.Fatal("up from the pill kept the focus")
+	}
+}
+
+// TestTUI5SubagentsHint: a background agent that completes leaves the
+// panel at once and the footer reads `/tasks to see subagents` for 30 s
+// (Claude Code captures run3-07-one-finish-1 and -4).
+func TestTUI5SubagentsHint(t *testing.T) {
+	f := tui5Fixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.lacks("/tasks to see subagents")
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "completed", "duration_ms": 9000}))
+	f.has("/tasks to see subagents · esc to interrupt · ↓ to manage", "Searching calc.py for def")
+	f.lacks("Reading long.txt")
+	f.advance(29 * time.Second)
+	f.has("/tasks to see subagents")
+	f.advance(2 * time.Second)
+	f.lacks("/tasks to see subagents")
 }
 
 // TestTUI5PanelStaysInChildView: Enter on an agent row views it and the
@@ -814,6 +936,7 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 		}
 		return childSnapshot(id), nil
 	}
+	f.key("down") // main
 	f.key("down") // the first agent
 	f.key("enter")
 	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
@@ -855,7 +978,8 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 		t.Fatal("up from main kept the focus")
 	}
 	// Esc in the panel gives the focus back without changing the view.
-	f.key("down")
+	f.key("down") // main
+	f.key("down") // ses-c1
 	f.key("enter")
 	f.key("esc")
 	if f.m.focus() != nil || f.m.s.ID() != "ses-c1" {
@@ -1284,7 +1408,7 @@ func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 			}
 			// Down focuses the pill; its hint becomes `enter to view tasks`.
 			f.key("down")
-			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ auto mode on ·  1 shell  · esc to interrupt · enter to view tasks" {
+			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · enter to view tasks" {
 				t.Fatalf("focused footer %q", got)
 			}
 			// Idle: no `? for shortcuts` beside the pill.
@@ -1294,5 +1418,149 @@ func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 				t.Fatalf("idle footer %q", got)
 			}
 		})
+	}
+}
+
+// TestTUI5FooterWithPanelAsClaudeCode: the footer row beside the agent
+// panel, state by state, as the Claude Code 2.1.337 captures show it
+// (docs/cc-parity/agent-panel.md §3; the captures run in auto mode, the
+// test in accept-edits mode): subagents alone raise no pill and no
+// `← N agents`, only `↓ to manage`; a pill drops the cycle hint; the
+// hints are cut with an ellipsis and the pill is never shortened.
+func TestTUI5FooterWithPanelAsClaudeCode(t *testing.T) {
+	const mode = "  ⏵⏵ accept edits on"
+	shell := func(f *fixture) {
+		f.emit(f.ev("process.started", map[string]any{"process_id": "prc_9", "session_id": "ses-1", "command": "make watch", "started_by": "agent", "pid": 4243}))
+	}
+	done := func(f *fixture) {
+		f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "completed", "duration_ms": 9000}))
+	}
+	view := func(f *fixture) {
+		f.route(agentsRouter())
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+			snap := childSnapshot(id)
+			snap.Session.Config = map[string]string{"permission_mode": "acceptEdits"}
+			snap.Turns = []state.Turn{{ID: "kt", SessionID: id, Status: state.TurnRunning}}
+			return snap, nil
+		}
+		f.run(f.m.viewChild("ses-c2"), 0)
+	}
+	for _, tc := range []struct {
+		name  string
+		w     int
+		setup func(f *fixture)
+		want  string
+	}{
+		// run1-b: a turn with subagents.
+		{"turn", 120, nil, mode + " (shift+tab to cycle) · esc to interrupt · ↓ to manage"},
+		// run1-c: the turn ended, a background agent still runs.
+		{"idle", 120, func(f *fixture) { completeTurn(f, "turn-1") }, mode + " (shift+tab to cycle) · ↓ to manage"},
+		// run2-06-up: a background agent completed.
+		{"completed", 120, done, mode + " (shift+tab to cycle) · /tasks to see subagents · esc to interrupt · ↓ to manage"},
+		// run3-06-up, run3-launch-8: a shell beside the agents.
+		{"pill", 120, shell, mode + " · 2 background tasks · esc to interrupt · ↓ to manage"},
+		// run3-07-one-finish-1: the pill loses the completed agent.
+		{"pill completed", 120, func(f *fixture) { shell(f); done(f); completeTurn(f, "turn-1") }, mode + " · 1 shell · /tasks to see subagents · ↓ to manage"},
+		// run3-08-main-w50, -w40: the hint is cut, then dropped.
+		{"pill w50", 50, func(f *fixture) { shell(f); completeTurn(f, "turn-1") }, mode + " · 2 background tasks · ↓ t…"},
+		{"pill w44", 44, func(f *fixture) { shell(f); completeTurn(f, "turn-1") }, mode + " · 2 background tasks"},
+		// run3-13-down: a subagent's shell counts in the pill (Claude
+		// Code lists it under Shells, `running · general-purpose
+		// subagent`): the foreground command of the second agent and the
+		// first, background agent.
+		{"agent shell", 120, func(f *fixture) {
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell", "phase": "tool_call"}))
+		}, mode + " · 2 background tasks · esc to interrupt · ↓ to manage"},
+		// The command ended: no task without a panel row, no pill.
+		{"agent shell ended", 120, func(f *fixture) {
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell", "phase": "tool_call"}))
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "thinking", "phase": "thinking"}))
+		}, mode + " (shift+tab to cycle) · esc to interrupt · ↓ to manage"},
+		// Background shells of a subagent (subagent.shells).
+		{"agent background shells", 120, func(f *fixture) {
+			f.emit(f.eph("subagent.shells", map[string]any{"child_session_id": "ses-c1", "shells": 2}))
+		}, mode + " · 3 background tasks · esc to interrupt · ↓ to manage"},
+		// run3-12-draft-in-view: a draft hides the hints, not the pill.
+		{"pill draft", 120, func(f *fixture) { shell(f); completeTurn(f, "turn-1"); f.typeText("hi") }, mode + " · 2 background tasks"},
+		// run2-17-esc: the view of a running agent.
+		{"agent view", 120, view, mode + " (shift+tab to cycle) · esc to stop · ↓ to manage"},
+		// run3-11-esc-view-finished: an agent's view keeps main's pill.
+		{"agent view pill", 120, func(f *fixture) { shell(f); view(f) }, mode + " · 2 background tasks · esc to stop · ↓ to manage"},
+		// run2-18-view-w63, -w50: cut inside the hints.
+		{"agent view w63", 63, view, mode + " (shift+tab to cycle) · esc to stop · ↓ …"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := footerFixture(t)
+			f.send(tea.WindowSizeMsg{Width: tc.w, Height: 40})
+			f.configChanged("acceptEdits")
+			subagents(f)
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			f.checkFrame()
+			if got := footerRow(f); got != tc.want {
+				t.Fatalf("footer row:\n got %q\nwant %q\n%s", got, tc.want, f.screen())
+			}
+			if !strings.Contains(f.screen(), "\n\n  ● main") && !strings.Contains(f.screen(), "\n\n  ◯ main") {
+				t.Fatalf("no blank row between the footer and the panel:\n%s", f.screen())
+			}
+		})
+	}
+}
+
+// TestTUI5TasksListsSubagentShells: the tasks dialog lists a subagent's
+// shells under Shells with `running · <type> subagent`, as Claude Code
+// 2.1.337 (capture run3-15-tasks-dialog): its background shells
+// (subagent.shells) and the command it runs in the foreground
+// (subagent.progress). x on the foreground command moves it to the
+// background in the child (tool.background) and stops it; x on a
+// background one stops the process.
+func TestTUI5TasksListsSubagentShells(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"tool.background": okv(map[string]any{"id": "prc_fg", "status": "running", "promoted": true}),
+		"process.stop":    okv(map[string]any{"id": "prc_x"}),
+		"session.tree":    okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	subagents(f)
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell",
+		"phase": "tool_call", "command": "./slow.sh 200 three", "call_id": "k7"}))
+	f.emit(f.eph("subagent.shells", map[string]any{"child_session_id": "ses-c1", "shells": 1,
+		"processes": []map[string]any{{"id": "prc_c1", "command": "sleep 300", "name": "Long wait", "started_at": "2026-12-07T08:00:00Z"}}}))
+	f.typeText("/tasks")
+	f.key("enter")
+	scr := f.screen()
+	for _, want := range []string{"Shells", "Background agents", "Long wait", "./slow.sh 200 three", "running · Explore subagent", "4 background tasks"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("tasks dialog without %q:\n%s", want, scr)
+		}
+	}
+	selected := func() string {
+		for _, l := range strings.Split(f.screen(), "\n") {
+			if strings.Contains(l, "❯") && !strings.Contains(l, "Use two Explore") {
+				return l
+			}
+		}
+		return ""
+	}
+	for i := 0; i < 6 && !strings.Contains(selected(), "./slow.sh"); i++ {
+		f.key("down")
+	}
+	if !strings.Contains(selected(), "./slow.sh 200 three") {
+		t.Fatalf("the subagent's command is not selectable:\n%s", f.screen())
+	}
+	f.key("x")
+	if p := f.lastCall("tool.background"); p["session_id"] != "ses-c2" || p["call_id"] != "k7" {
+		t.Fatalf("tool.background %+v", p)
+	}
+	if p := f.lastCall("process.stop"); p["process_id"] != "prc_fg" {
+		t.Fatalf("process.stop %+v", p)
+	}
+	for i := 0; i < 6 && !strings.Contains(selected(), "Long wait"); i++ {
+		f.key("up")
+	}
+	f.key("x")
+	if p := f.lastCall("process.stop"); p["process_id"] != "prc_c1" {
+		t.Fatalf("process.stop %+v\n%s", p, f.screen())
 	}
 }

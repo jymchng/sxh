@@ -107,7 +107,7 @@ func TestFooterStatesAsClaudeCode(t *testing.T) {
 			f.configChanged("acceptEdits")
 			shellIdle(f)
 			f.key("down")
-		}, "  ⏵⏵ accept edits on ·  1 shell  · enter to view tasks"},
+		}, "  ⏵⏵ accept edits on · 1 shell · enter to view tasks"},
 		// Shell mode stands alone.
 		{"shell mode", func(f *fixture) { f.configChanged("acceptEdits"); f.typeText("!") }, "  ! for shell mode"},
 		{"shell mode in a turn", func(f *fixture) {

@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-07 11:00 CET (auto mode, bypass, agent panel, wake-up bug)
+
+**Owner:** What does auto mode do in sxh? Make it behave like bypass (then reverted: continue the auto mode being implemented). Keep bypass permissions only if Claude Code has it. Will sxh's auto mode work identically to Claude Code's? The scheduled wake-up and goal check-in seem buggy.
+
+- **Auto mode (in progress, `worktree-agent-automode`):** interactive sessions start in auto; read-only calls, edits inside the working directories and allow-rule calls run; your own ask rules still prompt; other calls that would ask go to a classifier (`Allowed by auto mode` / `Blocked by auto mode · /permissions to review`); 3 blocks in a row or 20 per session fall back to asking; no verdict means it asks. The auto = bypass decision was reverted at the owner's request.
+- **Identical?** Everything around the decision matches Claude Code 2.1.337. The per-call verdict cannot be identical: Claude Code's classifier runs on Anthropic's servers with its own model and prompt; sxh asks the configured model (or `auto_mode.model`) with the request structure observed in Claude Code.
+- **Bypass:** kept, because Claude Code 2.1.337 has it (`⏵⏵ bypass permissions on (shift+tab to cycle)`); made to follow its rules (ask rules prompt, deny rules deny, protected paths).
+- **Agent panel and pills:** released in v0.1.25.
+- **Wake-up / check-in bug:** sxh bug confirmed by the texts; `worktree-agent-wakeint` reproduces it, compares with Claude Code and fixes the root cause.
+
+## 2026-12-07 06:55 CET (footer word for word, worktrees, hub gaps, public repo)
+
+**Owner:** 1. Match Claude Code word for word (bypass label and start mode). 2. Do not remove the remaining worktrees. 3. Fix the hub gaps so it matches Claude Code's UI/UX, studying with tool hooks and tmux on localhost:4000 and gpt-6-luna. Make the GitHub repository public so the release runs can run.
+
+- **1:** `worktree-agent-automode` (Fable) studies Claude Code's `auto` mode with hooks, tmux and the gateway, then adds an `auto` mode, makes it the start mode, labels bypass `⏵⏵ bypass permissions on` and aligns the cycle and every mode text word for word.
+- **2:** the 12 remaining worktrees stay.
+- **3:** `worktree-agent-hubshell` (Fable): asynchronous `!` shell jobs live under Working with their last output line, no false dispatch failure, `stopped` for a stopped session, and the hub's start state as `claude agents` (same study method).
+- **Public repository:** before the change, all git history was scanned for keys and tokens (Anthropic, OpenAI, GitHub, AWS, Slack, private keys); none were found. `jymchng/sxh` is now public, and the release runs for v0.1.19 to v0.1.22 were re-run.
+
 ## 2026-12-07 05:30 CET (hub Ctrl+R and cursor, question timeout, trust default, skills, footer)
 
 **Owner:** Verify Ctrl+R renames in Claude Code's agents hub and implement it; replicate the cursor behaviour after archiving; is there a timeout for AskUserQuestion; `require_trust` should default to true; `/my-skill` + Enter must not send the whole SKILL.md; align the hub UI; align the footer (`⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt`); clean up stale worktrees.

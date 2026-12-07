@@ -1,0 +1,30 @@
+  general-purpose, description 'Alpha slow script', task: run the Bash command './slow.sh 150 alpha' in the foreground
+  (timeout 300000) and report its output; (2) subagent_type Explore, description 'Beta slow script', task: run the Bash
+  command './slow.sh 100 beta' in the foreground (timeout 300000) and report its output. Then say launched and end
+  your turn.
+
+● Agent(Alpha slow script)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Explore(Beta slow script)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Launched both background subagents.
+
+✻ Waiting for 2 background agents to finish
+
+› Message from @Explore (ctrl+o to expand)
+
+  Thought for 12s
+
+● The Beta agent did not run ./slow.sh 100 beta, so it has no output to report. I haven’t received Alpha’s result yet.
+
+● Agent "Beta slow script" finished · 17s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑/↓ to select
+
+❯ ● main
+  ◯ general-purpose  Alpha slow script                                                            56s · ↓ 12.2k tokens

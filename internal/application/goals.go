@@ -10,7 +10,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
-	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/procs"
@@ -61,7 +60,7 @@ func (m *GoalsModule) Init(s *Services) error {
 	}, goals.Deps{
 		Store: goalStore{s}, Complete: m.complete, Transcript: m.transcript,
 		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log,
-		BackgroundWork: m.backgroundWork, SessionBusy: m.sessionBusy, Go: m.bg.spawn,
+		BackgroundWork: m.backgroundWork, SessionBusy: s.sessionBusy, Go: m.bg.spawn,
 	})
 	if err != nil {
 		return err
@@ -170,15 +169,6 @@ func (m *GoalsModule) backgroundWork(ctx context.Context, sessionID string) ([]g
 	}
 	goals.SortWork(work)
 	return work, nil
-}
-
-// sessionBusy reports a turn of the session running or waiting in its
-// queue.
-func (m *GoalsModule) sessionBusy(ctx context.Context, sessionID string) bool {
-	var one int
-	err := m.s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM turns WHERE session_id=? AND status IN (?,?,?,?) LIMIT 1`,
-		sessionID, turn.Queued, turn.Pending, turn.Running, turn.WaitingForApproval).Scan(&one)
-	return err == nil
 }
 
 // complete makes the evaluator's model call: tool-less, one user

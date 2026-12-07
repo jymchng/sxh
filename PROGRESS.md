@@ -4,6 +4,42 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 12:30 CET: wake-ups and the interrupt (v0.1.26)
+
+**Landed on `main`:** `worktree-agent-wakeint`: root cause of the owner's "Interrupted" wake-up rows: a wake-up due during a turn was queued and started as soon as Esc stopped the turn, and the other pending wake-ups stayed armed. Now, as Claude Code 2.1.337: a due wake-up waits for an idle session; Esc/Ctrl+C stopping a turn (and Esc/Ctrl+C on an idle session with an empty composer) cancel pending wake-ups with `Pending wakeup cancelled`; a draft or a repeat within 1 s keeps them; goal check-ins and recurring schedules are kept; the wake-up turn reads `∷ Agent resuming /loop wakeup (<time>)`; interrupted rows dim (BG-32; `schedule.wakeups.cancel`, `schedule.wakeups_cancelled`, feature `wakeup_interrupt`).
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed only `TestApprovalDecidedBySDKClient/approve` under load; passes alone 3/3.
+
+**In flight:** `worktree-agent-automode`, `worktree-agent-hubjobs`, `worktree-agent-ccstore` (`~/.sxh` mirrors `~/.claude`), `worktree-agent-wakeint` follow-up (interrupted row after a denied permission, to verify against Claude Code).
+
+## 2026-12-07 11:00 CET: agent panel and footer pills (v0.1.25)
+
+**Landed on `main`:** `worktree-agent-agentpanel` (Fable, relaunched on Opus 5.5 after repeated 529s): the agent panel under the footer (`● main`, one row per subagent: type, description, elapsed, tokens; ↓ to the pill, `main`, the agents; Enter views an agent; `x` stops; Esc back), footer pills as Claude Code 2.1.337 (`1 shell`, `N background tasks` once agents run beside shells, a subagent's shells counted; `← N agents` counts other sessions waiting, not subagents), `subagent.shells` event (feature `subagent_shells`), tasks dialog lists a subagent's shells (AGENT-20; AGENT-06, AGENT-07, BG-02 updated).
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed only `TestDaemonStartHonoursSXHConfig` and `TestHubRowGlyphsLikeClaudeCode` under load; both pass alone 2/2.
+
+**Owner decisions:** auto mode stays Claude Code's (classifier-gated; the auto = bypass idea was reverted); bypassPermissions is kept because Claude Code 2.1.337 has it, with its rules. No `√ Update installed` row.
+
+**In flight:** `worktree-agent-automode`, `worktree-agent-hubjobs`, `worktree-agent-wakeint` (automatic turns after an interrupt all read `Interrupted`).
+
+## 2026-12-07 09:30 CET: hub shell jobs, stopped sessions, start state (v0.1.24)
+
+**Landed on `main`:** `worktree-agent-hubshell` (Fable, resumed after an API 529): `!cmd` jobs dispatch asynchronously (`session.shell {async}`), live under Working with the last output line, end with `∙` and Claude Code's texts (`exit 3 — bad`, `SIGKILL (137)`), Ctrl+X stops them (`session.shell_cancel`); stopped sessions read `stopped`; plain `sxh agents` sits on a hidden `hub_holder` session and starts on `nothing running`; finished model sessions show a steady `✻` with their final text (HUB-25..28; features `shell_async`, `overview_shell`, `overview_stopped`, `overview_result`, `hub_holder`; migration 0034).
+
+**Tests:** gofmt, vet, build and the full `go test ./...` green.
+
+**In flight:** `worktree-agent-automode`, `worktree-agent-agentpanel` (relaunched on Opus 5.5 after repeated Fable 529s), `worktree-agent-hubjobs` (job names, Enter opens the output view, replies to finished jobs refused, the rest of §9.7). Owner rule: agents must close every difference; no leftover lists.
+
+## 2026-12-07 08:30 CET: /goal status rows as Claude Code (v0.1.23)
+
+**Landed on `main`:** `worktree-agent-goalrow`: `◯ Goal not yet met… continuing` (dim), `✔ Goal achieved (1m · 3 turns · 953 tokens)` with the largest duration unit, Ctrl+O adds `Goal:` and `Reason:` lines, rows above the turn summary, the `Continuing toward the goal` row removed (BG-31). The `◎ /goal active (48m)` indicator already matched.
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed only `TestEventLanesLag` (latency under load), which passes alone 2/2.
+
+**In flight:** `worktree-agent-automode` (auto mode, labels word for word), `worktree-agent-hubshell` (live shell jobs, stopped state), `worktree-agent-agentpanel` (agent panel, footer pills). The last two stopped on an API 529 overload and were resumed.
+
+**Open for the owner:** the `(ctrl+o to expand)` hint on goal rows (Claude Code's fullscreen renderer hides it, its classic renderer shows it); `✘ Goal couldn't be achieved` needs an `impossible` verdict in the daemon's evaluator.
+
 ## 2026-12-07 06:40 CET: skills, question timeout, trust default, hub and footer alignment merged (v0.1.19 to v0.1.22)
 
 **Landed on `main`:**

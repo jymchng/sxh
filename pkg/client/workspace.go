@@ -226,6 +226,11 @@ type ShellOptions struct {
 	// Respond starts the model turn that answers the command (feature
 	// shell_respond).
 	Respond bool
+	// Async returns once the command has started (ShellResult.Async,
+	// feature shell_async): it runs on as the session's shell job, with
+	// no timeout unless Timeout is set; session.overview reports it and
+	// SessionShellCancel stops it.
+	Async bool
 }
 
 // ShellResult is the outcome of a user shell command. Deferred reports
@@ -252,6 +257,9 @@ type ShellResult struct {
 	// there (OutputSize UTF-16 units); Stdout is its preview.
 	OutputFile string `json:"output_file,omitempty"`
 	OutputSize int64  `json:"output_size,omitempty"`
+	// Async: the command was started with ShellOptions.Async and still
+	// runs; only ShellID is set.
+	Async bool `json:"async,omitempty"`
 }
 
 // SessionShell runs a user "!" command in the session's workspace
@@ -267,6 +275,9 @@ func (c *Client) SessionShell(ctx context.Context, sessionID, command string, op
 	}
 	if opts.Respond {
 		params["respond"] = true
+	}
+	if opts.Async {
+		params["async"] = true
 	}
 	var out ShellResult
 	if err := c.Do(ctx, "session.shell", params, &out); err != nil {

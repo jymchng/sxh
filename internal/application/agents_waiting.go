@@ -23,16 +23,11 @@ import (
 // there is none. since is the end of the run's last turn.
 func (m *AgentsModule) waitingOf(ctx context.Context, childID string) *agents.Waiting {
 	w := &agents.Waiting{}
-	if mgr := ProcsOf(m.s); mgr != nil {
-		if list, err := mgr.List(ctx, childID); err == nil {
-			for _, p := range list {
-				if p.Status == procs.StatusRunning && p.StartedBy == procs.StartedByAgent {
-					w.Shells++
-					if p.Name != "" {
-						w.Descriptions = append(w.Descriptions, p.Name)
-					}
-				}
-			}
+	running := m.childShells(ctx, childID)
+	w.Shells = len(running)
+	for _, p := range running {
+		if p.Name != "" {
+			w.Descriptions = append(w.Descriptions, p.Name)
 		}
 	}
 	if runs, err := m.runs.RunsByParentTx(ctx, m.s.db.SQL(), childID); err == nil {
@@ -52,6 +47,50 @@ func (m *AgentsModule) waitingOf(ctx context.Context, childID string) *agents.Wa
 		}
 	}
 	return w
+}
+
+// childShells lists the background shells childID's agent started that
+// still run.
+func (m *AgentsModule) childShells(ctx context.Context, childID string) []*procs.Process {
+	mgr := ProcsOf(m.s)
+	if mgr == nil {
+		return nil
+	}
+	list, err := mgr.List(ctx, childID)
+	if err != nil {
+		return nil
+	}
+	var out []*procs.Process
+	for _, p := range list {
+		if p.Status == procs.StatusRunning && p.StartedBy == procs.StartedByAgent {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// onChildShells tells a child's parent which background shells the
+// child runs, when one starts or ends: ephemeral subagent.shells
+// {child_session_id, shells, processes: [{id, command, name?,
+// started_at}]} (the footer's pill counts a subagent's shells and the
+// tasks dialog lists them, as Claude Code does).
+func (m *AgentsModule) onChildShells(ctx context.Context, env events.Envelope) {
+	parent := m.subagentParent(ctx, env.SessionID)
+	if parent == "" {
+		return
+	}
+	running := m.childShells(ctx, env.SessionID)
+	list := make([]map[string]any, 0, len(running))
+	for _, p := range running {
+		e := map[string]any{"id": p.ID, "command": p.Command, "started_at": p.StartedAt.UTC().Format(time.RFC3339Nano)}
+		if p.Name != "" {
+			e["name"] = p.Name
+		}
+		list = append(list, e)
+	}
+	m.s.events.Ephemeral(ctx, parent, event.SubagentShells, map[string]any{
+		"child_session_id": env.SessionID, "shells": len(running), "processes": list,
+	})
 }
 
 // enterWaiting records, once per ended turn, that the run of childID

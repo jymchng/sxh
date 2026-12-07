@@ -9,7 +9,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
-	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -20,13 +19,23 @@ import (
 
 // Footer value names shared with the app.
 const (
-	ValFocus     = "tui5.focus"     // the focused pill: PillAgents, PillTasks or ""
-	ValFocusRow  = "tui5.focus.row" // the selected panel row; "-1" = the pill itself
+	ValFocus     = "tui5.focus"     // the focused part: PillTasks (the pill), PillAgents (a panel row) or ""
+	ValFocusRow  = "tui5.focus.row" // the selected panel row: "0" = main, "i" = the i-th agent
 	ValNeedYou   = "tui5.needyou"   // other sessions waiting for the user (HUB-14)
 	ValForAgents = "tui5.foragents" // "1" while `← for agents` shows
-	ValAgents    = "tui5.agents"    // running agents of the panel's session ("" = the viewed session's)
 	ValDone      = "tui5.done"      // other sessions that just finished (HUB-14: `← N done`)
 	ValNeedCue   = "tui5.needcue"   // "awaiting" or "done" while the need-you count is coloured (HUB-14)
+	// The agent panel of the panel's session (the root while a child is
+	// viewed): how many agent rows it lists, and the hint for the
+	// selected row ("" while no row is selected).
+	ValPanel     = "tui5.panel"
+	ValPanelHint = "tui5.panel.hint"
+	// ValPill is the background-tasks pill's text ("" = none), counted
+	// on the panel's session: its shells and monitors, the shells its
+	// agents run, and its running background agents (PillText).
+	ValPill = "tui5.pill"
+	// ValSubagentsHint is "1" while `/tasks to see subagents` shows.
+	ValSubagentsHint = "tui5.subagents.hint"
 )
 
 // Pills.
@@ -35,24 +44,34 @@ const (
 	PillTasks  = "tasks"
 )
 
-// Focus is the footer focus: a pill, and for the agents pill the
-// selected panel row (-1 = the pill itself).
+// Focus is the footer focus: the background-tasks pill (PillTasks), or
+// a row of the agent panel (PillAgents; Row 0 = main, i = the i-th
+// agent). ↓ from the composer walks the pill, main, then the agents.
 type Focus struct {
 	Pill string
 	Row  int
 }
 
-// Footer order (Claude Code 2.1.336): the mode, the background-tasks
-// pill, then the key hints (`esc to interrupt`, `ctrl+t to hide tasks`,
-// agents), with the pill's `↓ to manage` last:
-// `⏵⏵ auto mode on · 33 background tasks · esc to interrupt · ↓ to manage`.
+// Footer order (Claude Code 2.1.337): the mode, the background-tasks
+// pill, then the key hints (`/tasks to see subagents`, `esc to
+// interrupt`, `ctrl+t to hide tasks`, `← N agents`), with `↓ to manage`
+// last:
+// `⏵⏵ auto mode on · 6 background tasks · ← 3 agents · ↓ to manage`.
 // The pill is state, like the mode (Claude Code never shrinks it); at
-// narrow widths the hints go first.
+// narrow widths the hints are cut from the end with `…`. While a row of
+// the agent panel is selected the panel's hint takes the whole row.
 func init() {
+	statusline.RegisterSegment(statusline.Segment{Name: "panel.hint", Priority: 0, Exclusive: true, Render: panelHintSegment})
+	statusline.RegisterSegment(statusline.Segment{Name: "subagents.hint", Priority: SubagentsHintPriority, Render: subagentsHint})
 	statusline.RegisterSegment(statusline.Segment{Name: "agents", Priority: 30, Render: agentsSegment})
 	statusline.RegisterSegment(statusline.Segment{Name: "tasks", Priority: TasksPriority, Render: tasksSegment})
 	statusline.RegisterSegment(statusline.Segment{Name: "tasks.hint", Priority: 55, Render: tasksHint})
 }
+
+// SubagentsHintPriority places `/tasks to see subagents` before `esc to
+// interrupt`; below statusline.HintPriority, so a draft does not hide it
+// (Claude Code keeps it beside a draft).
+const SubagentsHintPriority = statusline.HintPriority - 1
 
 // TasksPriority places the background-tasks pill right after the mode,
 // before the hints, as a state segment (statusline.StatePriority).
@@ -71,53 +90,32 @@ func focusOf(c statusline.Ctx) *Focus {
 	return &Focus{Pill: p, Row: row}
 }
 
+// pill renders the background-tasks pill; focused, it is drawn in
+// reverse video over its text alone, as Claude Code draws it (capture
+// run3-01-down.ansi).
 func pill(c statusline.Ctx, text string, focused bool) string {
 	if focused {
 		sp := c.Theme.Spec(theme.Suggestion)
 		sp.Reverse = true
-		return sp.Render(" " + text + " ")
+		return sp.Render(text)
 	}
 	return c.Theme.Render(theme.Subtle, text)
 }
 
-// agentsSegment is `← N agents` (running subagents, with `· N awaiting
-// input` when hub sessions wait), `← N agents` for hub sessions awaiting
-// input (Claude Code's words: `← 2 agents`, `← 1 agent`), `← N done` or
-// `← for agents`.
+// agentsSegment is the hint for the other sessions (Claude Code's fleet
+// hint; docs/cc-parity/agent-panel.md §2): `← N agents` while N other
+// sessions wait for the user (`← 2 agents`, `← 1 agent`), `← N done`
+// when some just finished, or `← for agents`. It does not count the
+// session's own subagents: the panel under the footer lists them, and
+// `↓ to manage` (tasksHint) leads there.
 func agentsSegment(c statusline.Ctx) (string, string) {
 	if c.S == nil {
 		return "", ""
 	}
-	f := focusOf(c)
-	focused := f != nil && f.Pill == PillAgents && f.Row < 0
 	left := c.Glyphs.Left + " "
-	n := c.S.Agents().Running()
-	if v := c.Val(ValAgents); v != "" {
-		n, _ = strconv.Atoi(v) // the root's agents while a child is viewed
-	}
 	needYou, _ := strconv.Atoi(c.Val(ValNeedYou))
 	done, _ := strconv.Atoi(c.Val(ValDone))
 	switch {
-	case n > 0:
-		txt := left + plural(n, "agent")
-		if needYou > 0 {
-			txt += " · " + needCount(c, needYou) + " awaiting input"
-		}
-		if done > 0 {
-			txt += " · " + c.Theme.Render(theme.Success, capped(done)+" done")
-		}
-		detail := ""
-		switch {
-		case focused:
-			detail = c.Theme.Render(theme.Subtle, "enter to select · ↓ to manage")
-		case f == nil && c.ComposerEmpty && tasksText(c) == "":
-			// With the tasks pill, its `↓ to manage` (tasksHint) ends
-			// the row once for both, as in Claude Code.
-			// Claude Code: `← 3 agents · ↓ to manage` (↓ from an empty
-			// composer enters the panel), in main and in a child's view.
-			detail = c.Theme.Render(theme.Subtle, c.Glyphs.Sep+" "+c.Glyphs.Down+" to manage")
-		}
-		return pill(c, txt, focused), detail
 	case needYou > 0:
 		// Claude Code: the count is coloured for 2.5 s when it changes
 		// (warning) or a session finishes (success), then dim.
@@ -155,14 +153,63 @@ func capped(n int) string {
 	return itoa(n)
 }
 
-// tasksText is the pill's text: `1 shell`, `2 monitors`, `N background
-// tasks` ("" when nothing runs in the background).
+// panelHintSegment is the hint for the selected panel row; it replaces
+// the mode and the key hints while the panel has the focus.
+func panelHintSegment(c statusline.Ctx) (string, string) {
+	h := c.Val(ValPanelHint)
+	if h == "" {
+		return "", ""
+	}
+	return c.Theme.Render(theme.Subtle, arrows(c.Glyphs, h)), ""
+}
+
+// subagentsHint is `/tasks to see subagents`: Claude Code shows it,
+// before `esc to interrupt`, for 30 s after a subagent left the panel.
+func subagentsHint(c statusline.Ctx) (string, string) {
+	if c.Val(ValSubagentsHint) != "1" {
+		return "", ""
+	}
+	return c.Theme.Render(theme.Subtle, "/tasks to see subagents"), ""
+}
+
+// panelCount reads a panel value (0 when unset).
+func panelCount(c statusline.Ctx, name string) int {
+	n, _ := strconv.Atoi(c.Val(name))
+	return n
+}
+
+// tasksText is the pill's text (ValPill), by Claude Code 2.1.337's
+// rules (docs/cc-parity/agent-panel.md §3; PillText).
 func tasksText(c statusline.Ctx) string {
 	if c.S == nil {
 		return ""
 	}
-	b := c.S.Background()
-	return dialogs.TasksSummary(b.RunningShells(), b.ActiveMonitors(), 0)
+	return c.Val(ValPill)
+}
+
+// PillText is the background-tasks pill for the running background
+// shells, monitors and agents ("" = no pill). The pill needs a task
+// without a panel row: a background shell (the session's, or one its
+// agents run) or a monitor. Agents alone show no pill; the panel lists
+// them. With only shells and monitors it names them: `1 shell`,
+// `2 monitors`, `1 shell, 2 monitors`. With background agents running
+// too the count takes them in: one shell and three agents read `4
+// background tasks`.
+func PillText(shells, monitors, agents int) string {
+	switch {
+	case shells+monitors == 0:
+		return ""
+	case agents > 0:
+		return plural(shells+monitors+agents, "background task")
+	}
+	var parts []string
+	if shells > 0 {
+		parts = append(parts, plural(shells, "shell"))
+	}
+	if monitors > 0 {
+		parts = append(parts, plural(monitors, "monitor"))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // tasksSegment is the background-tasks pill (reverse video while
@@ -176,232 +223,33 @@ func tasksSegment(c statusline.Ctx) (string, string) {
 	return pill(c, txt, f != nil && f.Pill == PillTasks), ""
 }
 
-// tasksHint is the pill's key hint at the end of the row: `↓ to manage`,
-// or `enter to view tasks` while the pill is focused.
+// tasksHint is the key hint at the end of the row, shown with the pill
+// or while the panel lists agents: `↓ to manage`, or `enter to view
+// tasks` while the pill is focused.
 func tasksHint(c statusline.Ctx) (string, string) {
-	if tasksText(c) == "" {
+	if tasksText(c) == "" && panelCount(c, ValPanel) == 0 {
 		return "", ""
 	}
 	if f := focusOf(c); f != nil && f.Pill == PillTasks {
 		return c.Theme.Render(theme.Subtle, "enter to view tasks"), ""
 	}
 	if f := focusOf(c); f != nil {
-		return "", "" // the agent panel has the focus: its own hints show
+		return "", "" // the agent panel has the focus: its own hint shows
 	}
 	return c.Theme.Render(theme.Subtle, c.Glyphs.Down+" to manage"), ""
 }
 
-// Pills returns the footer pills that are shown, in order: agents when
-// the panel lists any (agents is len(PanelRows) of the panel's session,
-// which is the root while a child is viewed), tasks from s.
-func Pills(s *state.Session, agents int) []string {
+// Pills returns the footer parts ↓ reaches, top to bottom: the
+// background-tasks pill when it shows (pill, PillText), then the agent
+// panel when it lists any (agents is len(PanelRows) of the panel's
+// session, which is the root while a child is viewed).
+func Pills(pill string, agents int) []string {
 	var out []string
-	if agents > 0 {
-		out = append(out, PillAgents)
-	}
-	b := s.Background()
-	if b.RunningShells()+b.ActiveMonitors() > 0 {
+	if pill != "" {
 		out = append(out, PillTasks)
 	}
-	return out
-}
-
-// PanelRows returns the agents listed in the panel: the live children of
-// s, the ones waiting for input first (stable within each group). keep
-// is a child that stays listed after it finished (the one being viewed,
-// AGENT-08); "" keeps none.
-func PanelRows(s *state.Session, keep string) []*state.Subagent {
-	return PanelRowsAt(s, keep, time.Time{})
-}
-
-// Linger times of finished rows in the panel (AGENT-06): a successful
-// child stays DoneLinger with ✔ (CC removes it at once), a failed,
-// cancelled or interrupted one FailedLinger. Both count from the
-// server's end time (session.tree ended_at, subagent.completed).
-const (
-	DoneLinger   = 5 * time.Second
-	FailedLinger = 30 * time.Second
-)
-
-// lingerUntil is when a finished child leaves the panel (zero: live, or
-// end unknown).
-func lingerUntil(a *state.Subagent) time.Time {
-	if a.Live() || a.EndedAt.IsZero() {
-		return time.Time{}
-	}
-	if a.Status == state.AgentCompleted {
-		return a.EndedAt.Add(DoneLinger)
-	}
-	return a.EndedAt.Add(FailedLinger)
-}
-
-// NextLinger is the next time a finished row leaves the panel at now
-// (zero when none lingers), for the repaint deadline.
-func NextLinger(s *state.Session, now time.Time) time.Time {
-	var next time.Time
-	for _, a := range s.Agents().All() {
-		if u := lingerUntil(a); !u.IsZero() && now.Before(u) && (next.IsZero() || u.Before(next)) {
-			next = u
-		}
-	}
-	return next
-}
-
-// PanelRowsAt is PanelRows at now: finished children also stay their
-// linger time (a zero now keeps live children only).
-func PanelRowsAt(s *state.Session, keep string, now time.Time) []*state.Subagent {
-	var need, rest []*state.Subagent
-	for _, a := range s.Agents().All() {
-		lingers := !now.IsZero() && now.Before(lingerUntil(a))
-		if !a.Live() && !lingers && (keep == "" || a.ChildID != keep) {
-			continue
-		}
-		if a.Live() && len(a.Attention) > 0 {
-			need = append(need, a)
-		} else {
-			rest = append(rest, a)
-		}
-	}
-	return append(need, rest...)
-}
-
-// Panel hints (AGENT-07): the row above the panel while it has focus.
-const (
-	HintChild     = "enter to view · x to stop · ctrl+x ctrl+k to stop all agents"
-	HintMain      = "↑/↓ to select · enter to view"
-	HintViewed    = "↑/↓ to select · ctrl+x ctrl+k to stop all agents"
-	HintMainShown = "↑/↓ to select"
-)
-
-// PanelView renders the agent panel under the footer (AGENT-06/07/08):
-// `main` then one row per child of s (rows from PanelRows), at most
-// maxRows children then `↓ N more`. viewing is the child shown in the
-// conversation ("" = main): its row is `●` and bold, the others `◯` and
-// dim. sel is the focused row: 0 = main, i = rows[i-1], -1 = the panel
-// has no focus. A focused panel starts with the hint row for the
-// selection, and the selected row has `❯` in column 0 and the suggestion
-// colour.
-func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainLabel string, sel int) []string {
-	rows := PanelRowsAt(s, viewing, env.Now)
-	if len(rows) == 0 && viewing == "" {
-		return nil
-	}
-	th, g := env.Theme, env.Glyphs
-	var out []string
-	if sel >= 0 {
-		hint := HintChild
-		switch {
-		case sel == 0 && viewing == "":
-			hint = HintMainShown
-		case sel == 0:
-			hint = HintMain
-		case sel-1 < len(rows) && rows[sel-1].ChildID == viewing:
-			hint = HintViewed
-		}
-		out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith(arrows(g, hint), w-2, g.Ellipsis)))
-	}
-	// row draws one line: the marker column, the state glyph, then text
-	// styled by its role (selected: suggestion colour; viewed: bold;
-	// otherwise dim).
-	row := func(selected, viewed bool, name, mid, right string, midTok theme.Token) string {
-		pre := "  "
-		if selected {
-			pre = th.Render(theme.Suggestion, g.Prompt) + " "
-		}
-		glyph := g.RadioOff
-		if viewed {
-			glyph = g.Bullet
-		}
-		tok := theme.Subtle
-		switch {
-		case selected:
-			tok = theme.Suggestion
-		case viewed:
-			tok = theme.TextStrong
-		}
-		style := func(t theme.Token, s string) string {
-			sp := th.Spec(t)
-			if viewed {
-				sp.Bold = true
-			}
-			return sp.Render(s)
-		}
-		if midTok == theme.Warning && !selected {
-			midTok = theme.Warning
-		} else {
-			midTok = tok
-		}
-		left := pre + style(tok, glyph+" "+name)
-		if mid == "" && right == "" {
-			return left
-		}
-		left += "  "
-		avail := w - term.Width(left) - term.Width(right) - 2
-		midS := ""
-		if avail > 4 {
-			midS = style(midTok, term.TruncateWith(mid, avail, g.Ellipsis))
-		}
-		pad := max(w-term.Width(left)-term.Width(midS)-term.Width(right), 1)
-		return term.Truncate(left+midS+strings.Repeat(" ", pad)+style(tok, right), w)
-	}
-	out = append(out, row(sel == 0, viewing == "", term.Sanitize(nonEmpty(mainLabel, "main"), term.Inline), "", "", theme.Subtle))
-	if maxRows < 1 {
-		maxRows = 1
-	}
-	csel := sel - 1
-	start := 0
-	if csel >= maxRows {
-		start = csel - maxRows + 1
-	}
-	end := min(len(rows), start+maxRows)
-	for i := start; i < end; i++ {
-		a := rows[i]
-		typ := a.TypeName()
-		if a.Descendants > 0 {
-			typ += " (+" + itoa(a.Descendants) + ")"
-		}
-		// The middle text: the live activity once the agent works, its
-		// description before that (AGENT-06, cc live capture 12).
-		act := a.Activity
-		midTok := theme.Subtle
-		if len(a.Attention) > 0 {
-			at := a.Attention[0]
-			switch {
-			case at.Kind != "interaction" && at.Tool != "" && !at.At.IsZero():
-				// Structured blocked text (AGENT-06, cc B7):
-				// `▲ approval: <tool> · waiting 40s`.
-				act = "▲ approval: " + at.Tool + " " + g.Sep + " waiting " + ElapsedSince(at.At, env.Now)
-			default:
-				act = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[at.Kind == "interaction"]
-				if at.Tool != "" {
-					act += ": " + at.Tool
-				}
-			}
-			midTok = theme.Warning
-		}
-		if !a.Live() {
-			// A lingering finished row (DoneLinger, FailedLinger).
-			switch a.Status {
-			case state.AgentCompleted:
-				act = g.Check + " done"
-			case state.AgentFailed:
-				act, midTok = g.Cross+" failed", theme.Warning
-			default:
-				act, midTok = g.Cross+" stopped", theme.Warning
-			}
-		}
-		act = nonEmpty(act, a.Label())
-		stats := statsLine(a, env.Now)
-		if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
-			// Blocked on its own background work: structured text, no
-			// counters (AGENT-06, cc B7).
-			act += " " + g.Sep + " since " + a.WaitingSince.Local().Format("3:04 PM")
-			stats = ""
-		}
-		out = append(out, row(i == csel, a.ChildID == viewing, term.Sanitize(typ, term.Inline), term.Sanitize(act, term.Inline), stats, midTok))
-	}
-	if more := len(rows) - end; more > 0 {
-		out = append(out, "    "+th.Render(theme.Subtle, g.Down+" "+itoa(more)+" more"))
+	if agents > 0 {
+		out = append(out, PillAgents)
 	}
 	return out
 }

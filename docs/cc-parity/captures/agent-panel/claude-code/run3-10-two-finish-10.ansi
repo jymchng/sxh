@@ -1,0 +1,30 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.337[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mgpt-6-luna · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/ccp/proj[39m
+
+[38;5;220m⚠[39m [38;5;220mModel "gpt-6-luna" isn't recognized[38;5;246m · context assumed to be 1m tokens · update Claude Code, or see ]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the docs[39m]8;;\
+
+[38;5;246m›[39m [38;5;246mFrom main[39m
+[38;5;246m[48;5;237m❯ [38;5;231mRun Bash command exactly [38;5;153m./slow.sh 150 two[38;5;231m in the foreground with timeout 300000, and report its output.[39m
+
+[49m  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+
+
+
+
+
+
+
+
+
+
+[38;5;37m────────────────────────────────────────────[38;5;16m[48;5;37m Two: wait 150 and a much longer description to test truncation of the row [38;5;37m[49m─
+[39m❯ [2mMessage @general-purpose…[0m
+[38;5;37m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246m↑/↓ to select[39m
+
+  [38;5;246m◯ main[39m
+[38;5;153m❯[39m [1m[38;5;114m● [38;5;153mgeneral-purpose[0m  [1m[38;5;153mRunning `slow.sh`[0m                                                         [1m2m 49s · ↓ 12.9k tokens[0m
+  [38;5;246m◯ general-purpose[39m  [38;5;246mThree: wait 200[39m                                                           [38;5;246m2m 54s · ↓ 12.2k tokens[39m

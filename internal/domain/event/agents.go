@@ -8,7 +8,8 @@ const (
 	// description, subagent_type, background, model, depth, run, source?}.
 	SubagentStarted = "subagent.started"
 	// SubagentProgress (ephemeral) reports a running child's activity.
-	// Payload: {child_session_id, activity, tool?, phase?, tokens?}.
+	// Payload: {child_session_id, activity, tool?, phase?, tokens?,
+	// command?, call_id?, background?} (command for an execute_shell call).
 	SubagentProgress = "subagent.progress"
 	// SubagentBlocked (ephemeral) reports that the auto mode classifier
 	// blocked a call of a child, or gave no verdict for it. It goes to
@@ -25,6 +26,10 @@ const (
 	// Payload: {child_session_id, call_id, child_turn_id, description,
 	// shells, agents, descriptions?, since, run, activity, duration_ms}.
 	SubagentWaiting = "subagent.waiting"
+	// SubagentShells (ephemeral) reports how many background shells a
+	// child runs, when one starts or ends. Payload: {child_session_id,
+	// shells, processes: [{id, command, name?, started_at}]}.
+	SubagentShells = "subagent.shells"
 	// SubagentBackgrounded reports that a client moved a running
 	// foreground child to the background (agent.background). Payload:
 	// {child_session_id, call_id, turn_id, description, by_client}.
@@ -70,4 +75,4 @@ const (
 	MessageCancelled = "message.cancelled"
 )
 
-func init() { RegisterEphemeral(SubagentProgress, SubagentBlocked) }
+func init() { RegisterEphemeral(SubagentProgress, SubagentBlocked, SubagentShells) }

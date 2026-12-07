@@ -1,0 +1,30 @@
+
+
+● Agent(Three: wait 200)
+  ⎿  Backgrounded agent (↓ to…
+
+● Launched the shell command and all
+  three background subagents.
+
+✻ Waiting for 3 background agents to
+  finish
+
+› Message from @general-purpose (ctrl+o
+  to expand)
+
+  Thought for 6s
+
+● The “One” agent finished and reported
+  one. The “Two” and “Three” agents and
+  the shell command are still pending.
+
+● Agent "One: wait 45" finished · 1m 5s
+
+────────────────────────────────────────
+❯ wait for the remaining results
+────────────────────────────────────────
+  ⏵⏵ auto mode on · 3 background tasks
+
+  ● main
+  ◯ general-purpose 1m 56s · ↓ 12.2k to…
+  ◯ general-purpose 1m 46s · ↓ 12.2k to…

@@ -365,6 +365,14 @@ func TestHubNameColumnWidth(t *testing.T) {
 	if h.nameW != 53 {
 		t.Fatalf("160 columns: name width %d, want 53", h.nameW)
 	}
+	// Narrow: the name leaves room for the activity (a shell job's last
+	// line), below 80 columns.
+	for w, want := range map[int]int{80: 40, 60: 28, 40: 16} {
+		h.View(e, w, 30)
+		if h.nameW != want {
+			t.Fatalf("%d columns: name width %d, want %d", w, h.nameW, want)
+		}
+	}
 	h.SetOverview(entries(), "", t0, false)
 	h.View(e, 120, 30)
 	if h.nameW != len("wants approval") {
@@ -886,7 +894,21 @@ func TestRowGlyphLikeClaudeCode(t *testing.T) {
 		{"starting spins", Entry{Status: StatusStarting}, false, false, anim.MotionFull, "", theme.Subtle},
 		{"reduced motion", Entry{Status: StatusRunning, LastActivityAt: fresh}, true, false, anim.MotionReduced, "●", theme.Subtle},
 		{"needs you", Entry{Status: StatusNeedsInput, PendingApprovals: 1}, false, false, anim.MotionFull, "✻", theme.Warning},
-		{"done", Entry{Status: StatusIdle, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Success},
+		// A session whose turn completed is still live in sxh-daemon:
+		// Claude Code's finished session with a live process (2.1.337,
+		// 337b-cc-06), a steady ✻ in the success colour.
+		{"done", Entry{Status: StatusIdle, TurnID: "t"}, false, false, anim.MotionFull, "✻", theme.Success},
+		// Shell jobs (HUB-25): the spinner or a steady ✻ while they run,
+		// ∙ once ended (no process is left): done, failed, stopped.
+		{"shell job printing", Entry{Status: StatusRunning, LastActivityAt: fresh, Shell: &Shell{State: ShellRunning}}, true, false, anim.MotionFull, "", theme.Subtle},
+		{"shell job quiet", Entry{Status: StatusRunning, Shell: &Shell{State: ShellRunning}}, false, false, anim.MotionFull, "✻", theme.Subtle},
+		{"shell job done", Entry{Status: StatusIdle, Shell: &Shell{State: ShellDone}}, false, false, anim.MotionFull, "∙", theme.Success},
+		{"shell job failed", Entry{Status: StatusFailed, Shell: &Shell{State: ShellFailed, ExitCode: 3}}, false, false, anim.MotionFull, "∙", theme.Error},
+		{"shell job stopped", Entry{Status: StatusStopped, Shell: &Shell{State: ShellStopped}}, false, false, anim.MotionFull, "∙", theme.Subtle},
+		// HUB-26: a stopped session is dim, also on a daemon that still
+		// says idle for it (the cancelled turn tells).
+		{"stopped", Entry{Status: StatusStopped, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Subtle},
+		{"stopped, older daemon", Entry{Status: StatusIdle, TurnID: "t", TurnStatus: "CANCELLED"}, false, false, anim.MotionFull, "∙", theme.Subtle},
 		{"never ran", Entry{Status: StatusIdle}, false, false, anim.MotionFull, "∙", theme.Subtle},
 		{"failed", Entry{Status: StatusFailed, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Error},
 		{"interrupted", Entry{Status: StatusInterrupted, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Subtle},

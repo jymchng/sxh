@@ -8,7 +8,8 @@ import (
 )
 
 // Agent panel (AGENT-06/07/08, owner request 2026-12-03, cc live capture
-// 2026-12-03): ↓ from the composer moves into the panel, Enter views the
+// 2026-12-03 and 2026-12-07): ↓ from the composer moves into the panel
+// (`main`, then the agents), Enter views the
 // selected agent and the panel stays below the footer with `main` and the
 // other agent, the focus staying on the opened row; ↑ to `main` and Enter
 // return to the main conversation.
@@ -20,6 +21,9 @@ func TestAgentPanelStaysInChildView(t *testing.T) {
 	term.WaitFor("Panel-agents-started.")
 	term.WaitFor(func(s harness.Screen) bool { return len(panelRows(s)) == 3 })
 
+	// Claude Code 2.1.337: ↓ selects `main` first, then the agents.
+	term.Send(harness.KeyDown)
+	term.WaitFor(func(s harness.Screen) bool { return panelSel(s) == 0 && s.Contains("↑/↓ to select") })
 	term.Send(harness.KeyDown)
 	term.WaitFor("enter to view · x to stop")
 	term.Send(harness.KeyDown)
@@ -32,7 +36,8 @@ func TestAgentPanelStaysInChildView(t *testing.T) {
 	s = term.WaitFor(func(s harness.Screen) bool {
 		rows := panelRows(s)
 		return len(rows) == 3 && strings.Contains(rows[0], "◯ main") && strings.Contains(rows[1], "◯ general-purpose") &&
-			strings.HasPrefix(rows[2], "❯ ● general-purpose") && s.Contains("↑/↓ to select · ctrl+x ctrl+k to stop all agents")
+			strings.HasPrefix(rows[2], "❯ ● general-purpose") && hasLine(s, "  ↑/↓ to select") &&
+			!s.Contains("stop all agents") // Claude Code: the stop-all hint needs 90 columns
 	})
 	term.Checkpoint("agent-panel-child")
 
@@ -67,6 +72,16 @@ func panelRows(s harness.Screen) []string {
 		}
 	}
 	return out
+}
+
+// hasLine reports a screen line that reads want, trailing blanks aside.
+func hasLine(s harness.Screen, want string) bool {
+	for _, l := range strings.Split(s.String(), "\n") {
+		if strings.TrimRight(l, " ") == want {
+			return true
+		}
+	}
+	return false
 }
 
 // panelSel is the index of the selected panel row (-1: none).

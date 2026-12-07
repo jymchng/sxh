@@ -1,0 +1,129 @@
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude[0m [1mCode[0m [38;5;246mv2.1.337[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mgpt-6-luna[39m [38;5;246m·[39m [38;5;246mAPI[39m [38;5;246mUsage[39m [38;5;246mBilling[39m
+[38;5;174m ▝▝[39m   [38;5;174m▝▝[39m   [38;5;246m/tmp/claude-0/s/246201887044/scratchpad/cc/proj[39m
+
+  [38;5;246mSwitched[39m [38;5;246mback[39m [38;5;246mto[39m [38;5;246mthe[39m [38;5;246mclassic[39m [38;5;246mrenderer[39m
+
+[38;5;220m⚠[39m [38;5;220mModel[39m [38;5;220m"gpt-6-luna"[39m [38;5;220misn't[39m [38;5;220mrecognized[38;5;246m ·[39m [38;5;246mcontext[39m [38;5;246massumed[39m [38;5;246mto[39m [38;5;246mbe[39m [38;5;246m1m[39m [38;5;246mtokens[39m [38;5;246m·[39m [38;5;246mupdate[39m [38;5;246mClaude[39m [38;5;246mCode,[39m [38;5;246mor[39m [38;5;246msee[39m [38;5;246m]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the docs[39m]8;;\
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/goal the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn, then [39m
+[38;5;231mend the turn at once)[39m
+[38;5;246m[49m [39m [38;5;246m⎿[39m [38;5;246m [39mGoal set: the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn,
+     then end the turn at once)
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m7s[0m[38;5;246m (ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;231m●[39m I’ll check the counter, increment it once, and stop.
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m11s[0m[38;5;246m,[39m [38;5;246mread[39m [1m[38;5;246m2[0m[38;5;246m files[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m 1[39m [38;5;246maction[39m [38;5;246mnot[39m [38;5;246mrun[39m [38;5;246m·[39m [38;5;246mrejected[39m
+
+[38;5;114m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mAdded [1m1[0m line, removed [1m1[0m line
+     [38;5;167m[48;5;52m 1 -[38;5;231m0                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 1 +[38;5;231m1                                                                                                       [39m[49m
+
+[38;5;231m●[39m Incremented [38;5;153mcounter.txt[39m from 0 to 1.
+
+[38;5;246m◯[39m [38;5;246mGoal[39m [38;5;246mnot[39m [38;5;246myet[39m [38;5;246mmet…[39m [38;5;246mcontinuing[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m6s[0m[38;5;246m (ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;231m●[39m I’ll increment the counter once more, then stop.
+
+[38;5;114m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mAdded [1m1[0m line, removed [1m1[0m line
+     [38;5;167m[48;5;52m 1 -[38;5;231m1                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 1 +[38;5;231m2                                                                                                       [39m[49m
+
+[38;5;231m●[39m Incremented [38;5;153mcounter.txt[39m from 1 to 2.
+
+[38;5;246m◯[39m [38;5;246mGoal[39m [38;5;246mnot[39m [38;5;246myet[39m [38;5;246mmet…[39m [38;5;246mcontinuing[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;231m●[39m I’ll increment the counter once, reaching 3, then stop.
+
+[38;5;114m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mAdded [1m1[0m line, removed [1m1[0m line
+     [38;5;167m[48;5;52m 1 -[38;5;231m2                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 1 +[38;5;231m3                                                                                                       [39m[49m
+
+[38;5;231m●[39m Incremented [38;5;153mcounter.txt[39m from 2 to 3.
+
+[38;5;114m✔[39m Goal achieved[38;5;246m (1m[39m [38;5;246m·[39m [38;5;246m3[39m [38;5;246mturns[39m [38;5;246m·[39m [38;5;246m953[39m [38;5;246mtokens)[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;246m✻[39m [38;5;246mCrunched[39m [38;5;246mfor[39m [38;5;246m1m[39m [38;5;246m5s[39m [38;5;246m·[39m [38;5;246mdone[39m [38;5;246m7:08[39m [38;5;246mAM[39m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/goal the file counter.txt contains the number 8 (rule for the agent: raise the number by exactly 1 per turn, then [39m
+[38;5;231mend the turn at once; never raise it twice in one turn)[39m
+[38;5;246m[49m [39m [38;5;246m⎿[39m [38;5;246m [39mGoal set: the file counter.txt contains the number 8 (rule for the agent: raise the number by exactly 1 per turn,
+     then end the turn at once; never raise it twice in one turn)
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m8s[0m[38;5;246m (ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;231m●[39m I’ll raise the counter by one and stop.
+
+[38;5;211m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [38;5;211mCouldn't[39m [38;5;211medit[39m [38;5;211mfile[39m
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m14s[0m[38;5;246m,[39m [38;5;246mread[39m [1m[38;5;246m1[0m[38;5;246m file[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;114m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mAdded [1m1[0m line, removed [1m1[0m line
+     [38;5;167m[48;5;52m 1 -[38;5;231m0                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 1 +[38;5;231m1                                                                                                       [39m[49m
+
+[38;5;231m●[39m Incremented [38;5;153mcounter.txt[39m from 0 to 1.
+
+[38;5;246m◯[39m [38;5;246mGoal[39m [38;5;246mnot[39m [38;5;246myet[39m [38;5;246mmet…[39m [38;5;246mcontinuing[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m6s[0m[38;5;246m (ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;114m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mAdded [1m1[0m line, removed [1m1[0m line
+     [38;5;167m[48;5;52m 1 -[38;5;231m1                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 1 +[38;5;231m2                                                                                                       [39m[49m
+
+[38;5;231m●[39m Incremented [38;5;153mcounter.txt[39m from 1 to 2.
+
+[38;5;246m◯[39m [38;5;246mGoal[39m [38;5;246mnot[39m [38;5;246myet[39m [38;5;246mmet…[39m [38;5;246mcontinuing[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m3s[0m[38;5;246m (ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;114m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mAdded [1m1[0m line, removed [1m1[0m line
+     [38;5;167m[48;5;52m 1 -[38;5;231m2                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 1 +[38;5;231m3                                                                                                       [39m[49m
+
+[38;5;231m●[39m Incremented [38;5;153mcounter.txt[39m from 2 to 3.
+
+[38;5;246m◯[39m [38;5;246mGoal[39m [38;5;246mnot[39m [38;5;246myet[39m [38;5;246mmet…[39m [38;5;246mcontinuing[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+  [38;5;246mThought[39m [38;5;246mfor[39m [1m[38;5;246m5s[0m[38;5;246m (ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[38;5;114m●[39m [1mUpdate[0m(]8;id=1z09z17;file:///tmp/claude-0/s/246201887044/scratchpad/cc/proj/counter.txt\counter.txt]8;;\)
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mAdded [1m1[0m line, removed [1m1[0m line
+     [38;5;167m[48;5;52m 1 -[38;5;231m3                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 1 +[38;5;231m4                                                                                                       [39m[49m
+
+[38;5;231m●[39m Incremented [38;5;153mcounter.txt[39m from 3 to 4.
+
+[38;5;246m◯[39m [38;5;246mGoal[39m [38;5;246mnot[39m [38;5;246myet[39m [38;5;246mmet…[39m [38;5;246mcontinuing[39m [38;5;246m(ctrl+o[39m [38;5;246mto[39m [38;5;246mexpand)[39m
+
+[3m[38;5;246m∷[0m [3m[38;5;246mInterrupted[0m [3m[38;5;246m·[0m [3m[38;5;246mWhat[0m [3m[38;5;246mshould[0m [3m[38;5;246mClaude[0m [3m[38;5;246mdo[0m [3m[38;5;246minstead?[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/goal clear[39m [49m
+[38;5;246m [39m [38;5;246m⎿[39m [38;5;246m [39mGoal cleared: the file counter.txt contains the number 8 (rule for the agent: raise the number by exactly 1 per
+     turn, then end the turn at once; never raise it twice in one turn)
+
+[38;5;246m∷[39m [3m[38;5;246mAuto mode lets Claude handle permission prompts automatically — Claude checks each tool call for risky actions[0m
+  [3m[38;5;246mand prompt injection before executing. Actions Claude identifies as safe are executed, while actions Claude [0m
+  [3m[38;5;246midentifies as risky are blocked and Claude may try a different approach. Ideal for long-running tasks. [0m
+  [3m[38;5;246mSessions are slightly more expensive. Claude can make mistakes that allow harmful commands to run, it's [0m
+  [3m[38;5;246mrecommended[0m [3m[38;5;246mto[0m [3m[38;5;246monly[0m [3m[38;5;246muse[0m [3m[38;5;246min[0m [3m[38;5;246misolated[0m [3m[38;5;246menvironments.[0m [3m[38;5;246mShift+Tab[0m [3m[38;5;246mto[0m [3m[38;5;246mchange[0m [3m[38;5;246mmode.[0m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ 
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵[39m [38;5;220mauto[39m [38;5;220mmode[39m [38;5;220mon[38;5;246m (shift+tab[39m [38;5;246mto[39m [38;5;246mcycle)[39m
+                  [38;5;246mtmux[39m [38;5;246mfocus-events[39m [38;5;246moff[39m [38;5;246m·[39m [38;5;246madd[39m [38;5;246m'set[39m [38;5;246m-g[39m [38;5;246mfocus-events[39m [38;5;246mon'[39m [38;5;246mto[39m [38;5;246m~/.tmux.conf[39m [38;5;246mand[39m [38;5;246mreattach[39m [38;5;246mfor[39m [38;5;246mfocus[39m [38;5;246mtracking[39m
+

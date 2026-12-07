@@ -1,0 +1,30 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /tmp/ccp/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ Use the Agent tool to launch one general-purpose subagent in the background (run_in_background true) with description
+  'Sleep then report' whose task is: run the Bash command 'sleep 40; echo sub-done' in the foreground and report the
+  output. Then tell me you launched it and end your turn.
+
+● Agent(Sleep then report)
+
+· Processing… (7s · ↓ 57 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+
+
+
+
+
+
+

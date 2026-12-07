@@ -1,6 +1,7 @@
 package agents_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -93,5 +94,91 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 	root, _ = h.c.SessionTree(h.ctx, sid)
 	if c := root.Children[0]; c.Waiting != nil || c.EndedAt == nil || c.Status != "completed" {
 		t.Fatalf("tree child after: %+v", c)
+	}
+}
+
+// AGENT-20: the parent hears how many background shells a child runs
+// (ephemeral subagent.shells), when one starts and when it ends, so the
+// footer's pill counts a subagent's shells as Claude Code does.
+func TestChildShellsReportedToParent(t *testing.T) {
+	h := start(t)
+	sh, _ := json.Marshal(map[string]any{"command": "sleep 1", "description": "Short wait", "run_in_background": true})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
+			calls(taskCall("c1", "builder", "BUILDER go", true)),
+			text("started"),
+		}},
+		{Name: "child", Match: "^BUILDER", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "s1", Name: "execute_shell", Args: sh}),
+			text("build started"),
+		}},
+		{Name: "exit", Match: "Background command", Steps: []fake.ScriptStep{text("build finished")}},
+		{Name: "notice", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "approver")
+	st, err := h.c.Subscribe(h.ctx, sid, 0, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Unsubscribe()
+	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
+	var apID string
+	h.eventually("child approval", func() bool {
+		for _, c := range h.children(sid) {
+			if evs := h.events(c, "permission.requested"); len(evs) > 0 {
+				apID, _ = payload(evs[0])["approval_id"].(string)
+			}
+		}
+		return apID != ""
+	})
+	if _, err := h.c.Approve(h.ctx, apID, ""); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(h.ctx, 30*time.Second)
+	defer cancel()
+	var seen []float64
+	progressCmd := false
+	for len(seen) < 2 {
+		env, ok := st.Next(ctx)
+		if !ok {
+			t.Fatalf("subagent.shells seen %v, want [1 0]", seen)
+		}
+		if env.Type == "subagent.progress" {
+			var p struct {
+				Command    string `json:"command"`
+				CallID     string `json:"call_id"`
+				Background bool   `json:"background"`
+			}
+			_ = json.Unmarshal(env.Payload, &p)
+			if p.Command == "sleep 1" && p.CallID == "s1" && p.Background {
+				progressCmd = true
+			}
+			continue
+		}
+		if env.Type != "subagent.shells" {
+			continue
+		}
+		var p struct {
+			Child     string  `json:"child_session_id"`
+			Shells    float64 `json:"shells"`
+			Processes []struct {
+				ID      string `json:"id"`
+				Command string `json:"command"`
+				Name    string `json:"name"`
+			} `json:"processes"`
+		}
+		if json.Unmarshal(env.Payload, &p) != nil || p.Child == "" || len(p.Processes) != int(p.Shells) {
+			t.Fatalf("payload %s", env.Payload)
+		}
+		if p.Shells == 1 && (p.Processes[0].Command != "sleep 1" || p.Processes[0].ID == "" || p.Processes[0].Name != "Short wait") {
+			t.Fatalf("payload %s", env.Payload)
+		}
+		seen = append(seen, p.Shells)
+	}
+	if !progressCmd {
+		t.Fatal("no subagent.progress with the shell call's command")
+	}
+	if seen[0] != 1 || seen[1] != 0 {
+		t.Fatalf("subagent.shells %v, want [1 0]", seen)
 	}
 }

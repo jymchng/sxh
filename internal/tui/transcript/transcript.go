@@ -125,6 +125,9 @@ type ToolRenderer struct {
 	// reviewer's comment, sanitised to one line. nil, or a nil return,
 	// means "Not run · rejected".
 	Denied func(call, result *state.Item, note string, c RenderCtx) []string
+	// Hidden draws nothing for the tool's calls, in the detailed view
+	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
+	Hidden bool
 }
 
 // LookupTool returns a tool's registered renderer (to wrap it).
@@ -143,6 +146,30 @@ func RegisterSummaryExtra(fn SummaryExtra) {
 	regMu.Lock()
 	defer regMu.Unlock()
 	summaryExtras = append(summaryExtras, fn)
+}
+
+// summaryLeads are rows drawn above a finished turn's summary row, with a
+// blank row between (Claude Code draws the goal evaluation row before
+// the `✻ Worked for …` row).
+var summaryLeads []SummaryExtra
+
+// RegisterSummaryLead adds a producer of rows shown above a finished
+// turn's summary row. The Touch rule of SummaryExtra applies.
+func RegisterSummaryLead(fn SummaryExtra) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	summaryLeads = append(summaryLeads, fn)
+}
+
+func leadsFor(t *state.Turn, c RenderCtx) []string {
+	regMu.RLock()
+	fns := summaryLeads
+	regMu.RUnlock()
+	var out []string
+	for _, fn := range fns {
+		out = append(out, fn(t, c)...)
+	}
+	return out
 }
 
 func extrasFor(t *state.Turn, c RenderCtx) []string {

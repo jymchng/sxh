@@ -5,9 +5,12 @@
 # the hub behaviour Claude Code 2.1.337 has (docs/cc-parity/
 # agents-hub-parity.md, verified 2026-12-04 on 2.1.336 and 2026-12-07 on
 # 2.1.337):
+#   0. a fresh `sxh agents` lists nothing (`nothing running`): the session
+#      that holds the hub is not a row (HUB-27);
 #   1. a dispatched task runs and its row lands in the list, with Claude
-#      Code's glyphs (spinner · ✢ * ✶ ✻ ✽ or steady ✻ while it works, ∙
-#      once it ended);
+#      Code's glyphs (spinner · ✢ * ✶ ✻ ✽ or steady ✻ while it works; a
+#      finished session holds a steady ✻ and reads its result, ∙ is for
+#      ended jobs);
 #   2. Ctrl+R edits the selected row's name in place: footer "enter to
 #      save · esc to cancel", the activity stays on the row, Esc cancels;
 #   3. Enter saves: the row shows the new name at once with no notice,
@@ -34,10 +37,19 @@
 #  11. Ctrl+F turns the input into the name filter "⌕ n:", the footer
 #      reads "enter to open · esc to clear", the first match is selected
 #      and Esc brings the earlier selection back.
-# With WITH_CLAUDE=1 the rename steps and the removal of step 9 also run in
-# `claude agents` (an isolated CLAUDE_CONFIG_DIR in the work dir, `!` shell
-# jobs, no model call) and both screens are printed for comparison; the
-# isolated sessions and supervisor are removed at the end.
+#  12. shell jobs (HUB-25, HUB-26): a `!` job is under Working at once
+#      with its last output line, a silent one holds a steady ✻ with no
+#      text, a finished one reads its last line, `(no output)`, `exit N —
+#      line`; after 35 s the running job is still Working and its command
+#      did not come back into the input (no false "not dispatched");
+#      Ctrl+X stops a job, which then reads `stopped` under Completed;
+#  13. leaving the hub deletes its holder session; the jobs stay.
+# With WITH_CLAUDE=1 the rename steps, the removal of step 9 and the shell
+# jobs of step 12 also run in `claude agents` (an isolated
+# CLAUDE_CONFIG_DIR in the work dir, `!` shell jobs, no model call): the
+# glyph and the activity text of every job row are compared with sxh's, and
+# both screens are printed; the isolated sessions and supervisor are
+# removed at the end.
 #
 # Usage: scripts/e2e-hub-parity.sh            (sxh only)
 #        WITH_CLAUDE=1 scripts/e2e-hub-parity.sh   (sxh, then Claude Code)
@@ -139,6 +151,11 @@ say "sxh agents: dispatch a task"
 tmux -S "$SOCK" new-session -d -x 120 -y 36 \
 	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws agents"
 wait_for "$SOCK" 'for shortcuts' 30 || { screen "$SOCK"; echo "sxh agents did not start" >&2; exit 1; }
+# Claude Code's agents view has no session of its own: a fresh start lists
+# nothing. The session that holds the hub is marked and not a row.
+wait_for "$SOCK" 'nothing running' 10 && ok "a fresh hub lists nothing: $(screen "$SOCK" | grep -m1 'nothing running')" || bad "a fresh hub lists a session: $(screen "$SOCK" | sed '/^$/d' | sed -n '3,6p')"
+holders() { sessions | python3 -c 'import json,sys; print(sum(1 for s in json.load(sys.stdin) or [] if (s.get("metadata") or {}).get("hub_holder")))'; }
+[ "$(holders)" = 1 ] && ok "sxh-daemon has the hub's holder session, marked hub_holder" || bad "holder sessions in sxh-daemon: $(holders)"
 tmux -S "$SOCK" send-keys -l -- "$TASK"
 sleep 0.3
 tmux -S "$SOCK" send-keys Enter
@@ -150,7 +167,8 @@ for ((i = 0; i < 400; i++)); do
 	if grep -q '[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▲◐◇○]' <<<"$scr"; then bad "a glyph Claude Code does not use: $(grep -m1 '[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▲◐◇○]' <<<"$scr")"; break; fi
 	row=$(grep -E '^(❯| ) . reply with the single' <<<"$scr" | head -1 || true)
 	g=${row:2:1} # characters, not bytes (LC_ALL above)
-	case "$g" in ·|✢|\*|✶|✻|✽) SPUN="$SPUN$g" ;; ∙) break ;; esac
+	case "$g" in ·|✢|\*|✶|✻|✽) SPUN="$SPUN$g" ;; esac
+	grep -Eq '^[0-9]+ completed' <<<"$scr" && break
 	sleep 0.05
 done
 if [ -n "$SPUN" ]; then ok "the running row showed Claude Code's glyphs: $(grep -o . <<<"$SPUN" | sort -u | tr -d '\n')"; else ok "the turn finished before a sample (no spinner seen)"; fi
@@ -159,7 +177,10 @@ wait_for "$SOCK" '^(❯| ) . reply with the single' 30 && ok "the dispatched row
 selected "$SOCK" | grep -q 'reply with the single' && ok "the dispatched row is selected" || bad "the selection did not move to the dispatched row"
 # The turn ends: the row is idle (a row still starting cannot be renamed,
 # as in Claude Code).
-wait_for "$SOCK" '^❯ ∙ reply with the single' 120 && ok "the turn finished: the row shows ∙ (Claude Code's ended glyph)" || bad "the dispatched turn did not finish"
+# A finished session holds a steady ✻ (Claude Code 2.1.337: its process is
+# live; ∙ is for ended jobs) and reads its result.
+wait_for "$SOCK" '^1 completed' 120 && ok "the turn finished" || bad "the dispatched turn did not finish"
+wait_for "$SOCK" '^❯ ✻ reply with the single.*  [Pp]ong' 10 && ok "the finished row: steady ✻ and the result: $(selected "$SOCK" | sed -E 's/ +/ /g')" || bad "the finished row: $(selected "$SOCK")"
 
 say "sxh agents: Claude Code's group and counts words"
 scr=$(screen "$SOCK")
@@ -189,7 +210,7 @@ row=$(selected "$SOCK")
 # Claude Code prefills only a name the user chose: the dispatched
 # session's name is its prompt (Claude Code's prompt label), so the field
 # starts empty (the row's name cell is blank before the activity).
-grep -Eq '^❯ . +idle' <<<"$row" && ok "the field starts empty for a name from the prompt" || bad "the field is prefilled: $row"
+grep -Eq '^❯ . {10,}[^ ]' <<<"$row" && ok "the field starts empty for a name from the prompt" || bad "the field is prefilled: $row"
 SXH_EDIT=$(screen "$SOCK")
 tmux -S "$SOCK" send-keys -l zzz
 sleep 0.3
@@ -348,6 +369,103 @@ tmux -S "$SOCK" send-keys Escape
 wait_for "$SOCK" '^❯ start a task' 3 && ok "Esc clears the filter" || bad "Esc did not leave the filter"
 [ "$(rowname "$(selected "$SOCK")")" = "$BEFORE" ] && ok "the earlier selection is back: $BEFORE" || bad "selection after Esc: $(selected "$SOCK") (was $BEFORE)"
 
+# job SOCK COMMAND: dispatch a shell job from the input.
+job() {
+	tmux -S "$1" send-keys '!'
+	sleep 0.3
+	tmux -S "$1" send-keys -l -- "$2"
+	sleep 0.2
+	tmux -S "$1" send-keys Enter
+}
+# jobrow SOCK TEXT: the first list row with TEXT.
+jobrow() { screen "$1" | grep -E '^(❯| ) [^ ] ' | grep -F -- "$2" | head -1 || true; }
+# cells ROW: "glyph|activity" of a list row (the name and the age left out).
+cells() { python3 -c 'import re,sys
+r=sys.argv[1]
+if not r: print("(no row)"); sys.exit()
+g=r[2]
+p=[x for x in re.split(r"  +", r[4:].rstrip()) if x]
+if p and re.fullmatch(r"\d+[smhd]", p[-1]): p.pop()
+print(g+"|"+(p[1] if len(p)>1 else ""))' "$1"; }
+# group SOCK TEXT: the group header above the row with TEXT.
+group() { screen "$1" | awk -v t="$2" '/^(❯| ) (Needs input|Working|Completed|Pinned)/ {g=$0; sub(/^(❯| ) /,"",g)} index($0,t) && /^(❯| ) [^ ] / {print g; exit}'; }
+LOOP='for i in $(seq 1 600); do echo w1 $i; sleep 1; done'
+# shell_jobs SOCK PREFIX WHO: step 12 on one hub. PREFIX is what the hub
+# puts before the command in the row name ("! " in sxh, nothing in Claude
+# Code). Sets J_* (glyph|activity per job) for the comparison.
+shell_jobs() {
+	local S=$1 P=$2 who=$3 t0 r i gl
+	job "$S" "$LOOP"
+	t0=$(date +%s)
+	wait_for "$S" "^❯ . ${P}for i in" 5 && ok "$who: the job row is listed and selected" || bad "$who: no job row: $(screen "$S" | sed '/^$/d' | sed -n '1,8p')"
+	[ "$(group "$S" "${P}for i in")" = Working ] && ok "$who: the running job is under Working" || bad "$who: the running job is under '$(group "$S" "${P}for i in")'"
+	wait_for "$S" "${P}for i in.* w1 [0-9]+ " 8 && ok "$who: the row reads the job's last output line: $(cells "$(jobrow "$S" "${P}for i in")")" || bad "$who: no last line on the row: $(jobrow "$S" "${P}for i in")"
+	gl=""
+	for ((i = 0; i < 40; i++)); do r=$(jobrow "$S" "${P}for i in"); gl="$gl${r:2:1}"; sleep 0.1; done
+	gl=$(grep -o . <<<"$gl" | sort -u | tr -d '\n')
+	grep -q '[^·✢*✶✻✽]' <<<"$gl" && bad "$who: a running job shows a glyph that is not the spinner: $gl" || ok "$who: the running job's glyphs: $gl"
+	job "$S" 'sleep 300'
+	wait_for "$S" "^❯ . ${P}sleep 300" 5 || bad "$who: no row for sleep 300"
+	sleep 4.5 # past the first samples: the spinner has stopped
+	J_QUIET=$(cells "$(jobrow "$S" "${P}sleep 300")")
+	[ "$J_QUIET" = '✻|' ] && ok "$who: a silent job holds a steady ✻ with no text" || bad "$who: the silent job row: $J_QUIET ($(jobrow "$S" "${P}sleep 300"))"
+	job "$S" 'echo a1'
+	wait_for "$S" "∙ ${P}echo a1 " 20 || bad "$who: echo a1 did not finish"
+	J_DONE=$(cells "$(jobrow "$S" "${P}echo a1")")
+	job "$S" 'echo bad; exit 3'
+	wait_for "$S" "∙ ${P}echo bad; exit" 20 || bad "$who: echo bad; exit 3 did not finish"
+	J_FAIL=$(cells "$(jobrow "$S" "${P}echo bad; exit")")
+	job "$S" 'echo oops >&2; exit 1'
+	wait_for "$S" "∙ ${P}echo oops" 20 || bad "$who: echo oops did not finish"
+	J_ERR=$(cells "$(jobrow "$S" "${P}echo oops")")
+	job "$S" 'true'
+	wait_for "$S" "∙ ${P}true " 20 || bad "$who: true did not finish"
+	J_NONE=$(cells "$(jobrow "$S" "${P}true ")")
+	[ "$J_DONE" = '∙|a1' ] && ok "$who: a finished job reads its last line: $J_DONE" || bad "$who: finished job: $J_DONE"
+	[ "$J_FAIL" = '∙|exit 3 — bad' ] && ok "$who: a failed job reads its exit code and last line: $J_FAIL" || bad "$who: failed job: $J_FAIL"
+	[ "$J_ERR" = '∙|exit 1 — oops' ] && ok "$who: stderr counts as output: $J_ERR" || bad "$who: failed job with stderr: $J_ERR"
+	[ "$J_NONE" = '∙|(no output)' ] && ok "$who: a job without output: $J_NONE" || bad "$who: job without output: $J_NONE"
+	[ "$(group "$S" "${P}echo bad; exit")" = Completed ] && ok "$who: ended jobs are under Completed" || bad "$who: the failed job is under '$(group "$S" "${P}echo bad; exit")'"
+	# The job outlives every call deadline (sxh: 15 s per call, and the
+	# old synchronous dispatch gave up after ~30 s).
+	while (($(date +%s) - t0 < 35)); do sleep 1; done
+	r=$(jobrow "$S" "${P}for i in")
+	grep -Eq ' w1 [0-9]+ ' <<<"$r" && [ "$(group "$S" "${P}for i in")" = Working ] && ok "$who: after 35 s the job is still Working: $(cells "$r")" || bad "$who: after 35 s: $r"
+	screen "$S" | grep -q 'not dispatched' && bad "$who: a dispatch failure shows: $(screen "$S" | grep -m1 'not dispatched')" || ok "$who: no dispatch failure"
+	screen "$S" | grep -Eq '^❯ (start a task|describe a task)' && ok "$who: the command did not come back into the input" || bad "$who: the input holds text: $(screen "$S" | grep -B1 -A1 -m1 '^❯ ' | tail -1)"
+	J_LIVE=$(screen "$S")
+	# Ctrl+X stops a running job: it reads `stopped` under Completed.
+	pick "$S" "${P}sleep 300" || bad "$who: could not select sleep 300: $(selected "$S")"
+	tmux -S "$S" send-keys C-x
+	wait_for "$S" 'stopped · ctrl\+x again to remove' 3 && ok "$who: the stopped job is armed in place: stopped · ctrl+x again to remove" || bad "$who: no armed stopped row: $(jobrow "$S" "${P}sleep 300")"
+	sleep 3.5
+	J_STOP=$(cells "$(jobrow "$S" "${P}sleep 300")")
+	[ "$J_STOP" = '∙|stopped' ] && [ "$(group "$S" "${P}sleep 300")" = Completed ] && ok "$who: the stopped job reads stopped under Completed: $J_STOP" || bad "$who: stopped job: $J_STOP under '$(group "$S" "${P}sleep 300")'"
+	pick "$S" "${P}for i in" || bad "$who: could not select the loop: $(selected "$S")"
+	tmux -S "$S" send-keys C-x
+	wait_for "$S" 'stopped · ctrl\+x again to remove' 3 || bad "$who: no armed row for the loop"
+	sleep 3.5
+	J_STOP2=$(cells "$(jobrow "$S" "${P}for i in")")
+	[ "$J_STOP2" = '∙|stopped' ] && ok "$who: a stopped job with output reads stopped too: $J_STOP2" || bad "$who: stopped loop: $J_STOP2"
+	J_END=$(screen "$S")
+}
+
+say "sxh agents: shell jobs"
+shell_jobs "$SOCK" '! ' sxh
+SXH_J="$J_QUIET $J_DONE $J_FAIL $J_ERR $J_NONE $J_STOP $J_STOP2"
+SXH_LIVE=$J_LIVE
+SXH_END=$J_END
+
+say "sxh agents: leaving the hub deletes its holder session"
+BEFORE_N=$(sessions | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))')
+tmux -S "$SOCK" send-keys C-c
+sleep 0.4
+tmux -S "$SOCK" send-keys C-c
+for ((i = 0; i < 40; i++)); do [ "$(holders)" = 0 ] && break; sleep 0.25; done
+[ "$(holders)" = 0 ] && ok "no holder session is left in sxh-daemon" || bad "holder sessions left: $(holders)"
+AFTER_N=$(sessions | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))')
+[ "$AFTER_N" = $((BEFORE_N - 1)) ] && ok "the jobs stay: $AFTER_N sessions" || bad "sessions before $BEFORE_N, after $AFTER_N"
+
 if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	command -v claude >/dev/null || { echo "WITH_CLAUDE=1 needs claude on PATH" >&2; exit 2; }
 	say "claude agents (isolated config): Ctrl+R on a shell job"
@@ -365,6 +483,7 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 		tmux -S "$CSOCK" send-keys Enter
 	fi
 	wait_for "$CSOCK" 'for shortcuts' 30 || { screen "$CSOCK"; echo "claude agents did not start" >&2; exit 1; }
+	screen "$CSOCK" | grep -q 'nothing running' && ok "Claude Code starts on: $(screen "$CSOCK" | grep -m1 'nothing running')" || bad "Claude Code does not start on 'nothing running': sxh differs"
 	tmux -S "$CSOCK" send-keys '!'
 	sleep 0.3
 	tmux -S "$CSOCK" send-keys -l 'echo cc-job'
@@ -401,7 +520,15 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	CC_AFTER=$(rowname "$(selected "$CSOCK")")
 	[ -n "$CC_NEXT" ] && [ "$CC_AFTER" = "$CC_NEXT" ] && ok "Claude Code selects the row below too: $CC_AFTER" ||
 		bad "Claude Code selected '$CC_AFTER' after the removal (the row below was '$CC_NEXT'): sxh differs"
-	say "Claude Code after the removal"; screen "$CSOCK" | sed '/^$/d' | head -9; screen "$CSOCK" | tail -1
+	CC_REMOVED=$(screen "$CSOCK")
+	say "claude agents: shell jobs"
+	shell_jobs "$CSOCK" '' claude
+	CC_J="$J_QUIET $J_DONE $J_FAIL $J_ERR $J_NONE $J_STOP $J_STOP2"
+	[ "$CC_J" = "$SXH_J" ] && ok "sxh and Claude Code agree on the glyph and text of every job row: $SXH_J" ||
+		bad "job rows differ: sxh '$SXH_J', Claude Code '$CC_J'"
+	say "Claude Code with live shell jobs"; printf '%s\n' "$J_LIVE" | sed '/^$/d' | head -14
+	say "Claude Code after the stops"; printf '%s\n' "$J_END" | sed '/^$/d' | head -14
+	say "Claude Code after the removal"; printf '%s\n' "$CC_REMOVED" | sed '/^$/d' | head -9; printf '%s\n' "$CC_REMOVED" | tail -1
 	say "Claude Code while renaming"; printf '%s\n' "$CC_EDIT" | sed '/^$/d' | head -12; printf '%s\n' "$CC_EDIT" | tail -1
 	say "Claude Code after Enter"; printf '%s\n' "$CC_SAVED" | sed '/^$/d' | head -8; printf '%s\n' "$CC_SAVED" | tail -1
 	say "Claude Code ? grid"; printf '%s\n' "$CC_GRID" | tail -3
@@ -413,6 +540,8 @@ say "sxh ? grid"; printf '%s\n' "$SXH_GRID" | tail -3
 say "sxh armed row"; printf '%s\n' "$SXH_ARM" | grep -E 'again to remove|to confirm'
 say "sxh after the removal"; printf '%s\n' "$SXH_REMOVED" | sed '/^$/d' | head -10; printf '%s\n' "$SXH_REMOVED" | tail -1
 say "sxh while finding"; printf '%s\n' "$SXH_FIND" | sed '/^$/d' | tail -6
+say "sxh with live shell jobs"; printf '%s\n' "$SXH_LIVE" | sed '/^$/d' | head -16
+say "sxh after the stops"; printf '%s\n' "$SXH_END" | sed '/^$/d' | head -16
 
 if [ "$fail" = 0 ]; then say "hub parity: PASS"; else say "hub parity: FAIL"; fi
 exit "$fail"

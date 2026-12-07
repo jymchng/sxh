@@ -23,6 +23,9 @@ const (
 	ScheduleGet    = "schedule.get"
 	ScheduleUpdate = "schedule.update"
 	ScheduleDelete = "schedule.delete"
+	// ScheduleWakeupsCancel cancels a session's pending wake-ups (the
+	// user's interrupt of an idle session).
+	ScheduleWakeupsCancel = "schedule.wakeups.cancel"
 
 	SessionGoalSet   = "session.goal.set"
 	SessionGoalGet   = "session.goal.get"

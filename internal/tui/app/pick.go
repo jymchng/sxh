@@ -39,7 +39,7 @@ func PickSession(ctx context.Context, o PickOptions, popts ...tea.ProgramOption)
 	if err := o.Link.Call(ctx, "session.list", map[string]any{"limit": 500}, &r); err != nil {
 		return "", err
 	}
-	pm := newPickModel(ctx, o, r.Sessions)
+	pm := newPickModel(ctx, o, withoutHubHolders(r.Sessions))
 	if _, err := tea.NewProgram(pm, popts...).Run(); err != nil {
 		return "", err
 	}

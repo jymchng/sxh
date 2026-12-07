@@ -559,12 +559,16 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 		sess.Name = m.Name
 	}
 	if m.Metadata != nil {
-		prev := sess.Metadata[session.MetaNameSource]
+		prev, holder := sess.Metadata[session.MetaNameSource], sess.Metadata[session.MetaHubHolder]
 		sess.Metadata = m.Metadata
 		if _, ok := m.Metadata[session.MetaNameSource]; !ok && prev != "" {
 			// name_source is kept by the daemon: a metadata update that
 			// does not mention it (a client's stale copy) keeps it.
 			sess.Metadata[session.MetaNameSource] = prev
+		}
+		if _, ok := m.Metadata[session.MetaHubHolder]; !ok && holder != "" {
+			// So is hub_holder: only an update that names it changes it.
+			sess.Metadata[session.MetaHubHolder] = holder
 		}
 	}
 	if m.SetName {

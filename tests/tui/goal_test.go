@@ -50,3 +50,58 @@ func TestGoalIndicator(t *testing.T) {
 		}
 	})
 }
+
+const goalRowsScript = "testdata/scripts/goal_rows.json"
+
+var goalAchievedRow = regexp.MustCompile(`✔ Goal achieved \(\d+s · 2 turns · [\d.]+k? tokens\) \(ctrl\+o to expand\)`)
+
+// BG-31: the /goal status rows read as Claude Code 2.1.337's. A goal
+// that is not met after its first turn shows `◯ Goal not yet met…
+// continuing`, the continuation prompt stays hidden, and the run ends
+// with `✔ Goal achieved (<elapsed> · 2 turns · <tokens> tokens)` above
+// its one summary row. The detailed transcript (ctrl+o) adds the
+// condition and the evaluator's reasons.
+func TestGoalStatusRows(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		if !harness.FakeScriptsSupported() {
+			t.Skip("this checkout's fake provider has no JSON scripts")
+		}
+		f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(goalRowsScript)})
+		term := f.start(sz)
+		submit(term, "/goal the e2e marker file exists")
+		term.WaitFlat("Goal-work-second-marker.")
+		term.WaitFlat("Goal achieved")
+		s := term.WaitFor(harness.Not("/goal active"))
+		term.Checkpoint("goal-rows")
+		notMet := s.Row("◯ Goal not yet met… continuing (ctrl+o to expand)")
+		if notMet < 0 {
+			t.Fatalf("no not-met row:\n%s", s.Framed())
+		}
+		if !goalAchievedRow.MatchString(s.String()) {
+			t.Errorf("achieved row differs:\n%s", s.Framed())
+		}
+		if first, second := s.Row("Goal-work-first-marker."), s.Row("Goal-work-second-marker."); !(first < notMet && notMet < second) {
+			t.Errorf("not-met row on row %d, answers on rows %d and %d:\n%s", notMet, first, second, s.Framed())
+		}
+		if met, sum := s.Row("✔ Goal achieved"), s.LastRow("✻ "); sum != met+2 || s.Count("✻ ") != 1 {
+			t.Errorf("achieved row on row %d, summary row on row %d (%d summary rows): want one, two rows below:\n%s", met, sum, s.Count("✻ "), s.Framed())
+		}
+		for _, not := range []string{"Continuing toward the goal", "Continue toward the goal", "goal-judge-not-yet", "not met yet"} {
+			if s.Contains(not) {
+				t.Errorf("%q on screen:\n%s", not, s.Framed())
+			}
+		}
+
+		term.Send(harness.Ctrl('o'))
+		s = term.WaitFor(func(s harness.Screen) bool { return s.Contains("Reason: goal-judge-met") })
+		term.Checkpoint("goal-rows-detailed")
+		for _, want := range []string{"◯ Goal not yet met… continuing", "  Goal: the e2e marker file exists", "  Reason: goal-judge-not-yet", "  Reason: goal-judge-met"} {
+			if !s.Contains(want) {
+				t.Errorf("no %q in the detailed transcript:\n%s", want, s.Framed())
+			}
+		}
+		if s.Contains("continuing (ctrl+o to expand)") {
+			t.Errorf("expand hint in the detailed transcript:\n%s", s.Framed())
+		}
+	})
+}

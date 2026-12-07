@@ -7,11 +7,17 @@ animations and live updates), lists what was aligned and what stays
 different, and names the owner decisions.
 
 Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22, HUB-23,
-HUB-24 (`docs/tui/research/requirements.md` §1.14), decision D3.
+HUB-24, HUB-25, HUB-26, HUB-27, HUB-28
+(`docs/tui/research/requirements.md` §1.14), decision D3.
 
 Sections 1 to 7 are the study of Claude Code 2.1.336. Section 8 repeats it
 on **Claude Code 2.1.337** (2026-12-07): the cursor after a row leaves the
-list, and a second side-by-side pass over every hub state.
+list, and a second side-by-side pass over every hub state. Section 9
+(2026-12-07, same version) closes the three open points of §8.4: shell
+jobs, stopped sessions and the hub's own session, studied with hooks on
+every event and model sessions next to shell jobs. It also corrects the
+row glyph of a finished model session (§9.5): rows 117 and 134 of the
+tables below describe ended **jobs**.
 
 ## 1. Method and evidence
 
@@ -310,6 +316,8 @@ and `/delete` from the peek reply, and rows that leave on a refresh.
 
 ### 8.4 Differences kept, and open points
 
+Points 10 to 12 below are closed: §9.
+
 Kept by earlier owner decisions or sxh requirements (§7 still applies):
 
 1. **Header lines**: sxh names the client, the daemon, the defaults of new
@@ -375,3 +383,251 @@ Open points outside the hub package, for the owner:
   `tui5_hub-peek-reply`, `tui5_hub-multiline`.
 - Live: `scripts/e2e-hub-parity.sh` (steps 9 to 11; `WITH_CLAUDE=1` runs
   the removal in `claude agents` too and compares the selected row).
+
+## 9. Shell jobs, stopped sessions, the hub's own session (2026-12-07)
+
+Owner decision of 2026-12-07: close the three open points of §8.4 so that
+`sxh agents` reads like `claude agents` 2.1.337 with live shell jobs and
+model sessions. Requirement rows HUB-25 to HUB-28.
+
+### 9.1 Method
+
+- Claude Code 2.1.337 as in §8.1: tmux (`tmux -S <private socket>`), 120x30
+  and then 60 and 40 columns, an isolated `CLAUDE_CONFIG_DIR` and a
+  throwaway git project, every `CLAUDE*` and `ANTHROPIC*` variable of the
+  surrounding session dropped, the gateway `http://127.0.0.1:4000`, model
+  `gpt-6-luna`, `claude agents --model gpt-6-luna --permission-mode
+  default`.
+- **Hooks**: the isolated `settings.json` configures one command on every
+  hook event; it appends its stdin JSON with a timestamp to a log. The
+  timeline is `captures/agents-hub-parity/337b-cc-27-hooks.md`.
+- **Provider settings**: background sessions do not inherit `ANTHROPIC_*`
+  from the environment of `claude agents`. With the variables only in the
+  environment a dispatched session ends in `StopFailure
+  (authentication_failed)` and sits under `Needs input` with `login
+  required — run /login` (`337b-cc-15`). The study puts them in the `env`
+  block of the isolated `settings.json`.
+- **Timing**: the screen was sampled every 0.1 s and every change logged
+  with its time; the jobs print their own clock (`echo "tick $(date +%s.%N)"`),
+  so the delay between a line printed and a line shown is read from the
+  screen.
+- **State files**: each job has a `state.json` under the isolated config
+  (`state`, `detail`, `tempo`, `output.result`, `template`); read to name
+  the states behind the rows.
+- Screens: `captures/agents-hub-parity/337b-cc-*` (Claude Code) and
+  `337b-sxh-*` (sxh, branch `worktree-agent-hubshell`). The project path is
+  written `/tmp/hp/cc` and `/tmp/hp/ws` in them.
+
+### 9.2 Shell jobs (`!command`)
+
+What Claude Code does:
+
+| Moment | Claude Code 2.1.337 | Capture |
+|---|---|---|
+| Enter on `!cmd` | The row is under `Working` about 0.5 s later, selected. Name: the first three words of the command and `…` (at most 25 columns). Activity `starting…`, the spinner turning. No hook fires for a shell job (`template: exec`). | `337b-cc-03` |
+| While it runs | The activity is the job's last non-empty output line. The output is sampled about every 2 s: a line shows 1.1 to 2.9 s after it was printed. The spinner turns during the sample period in which the output changed, then the row holds a steady dim `✻`. A job that prints nothing (`sleep 300`) holds `✻` with an empty activity. The age counts. | `337b-cc-03`, `337b-cc-04` |
+| It ends with exit 0 | Under `Completed`, newest first: `∙` in the success colour (114), the last non-empty line, or `(no output)`. The age is frozen at the run time (`41s`). | `337b-cc-02`, `337b-cc-05` |
+| It fails | `∙` in the error colour (211): `exit 3 — bad` (the code, a dash, the last line), `exit 2` without output, `exit 1 — oops` (stderr is output), `exit 127 — /bin/bash: line 1: nosuchcommand_zz: command not found`, `SIGKILL (137)` for a signal. | `337b-cc-09` |
+| Text | Escape sequences are removed, a tab is a space, a long line is cut with `…`. The activity text is always dim (246). | `337b-cc-09` |
+| Ctrl+X while it runs | The job stops. The row stays in `Working` for 2 s as `∙ <name>  stopped · ctrl+x again to remove` in the error colour, the footer reads `ctrl+x to confirm`; then it is the first row of `Completed`: `∙` dim (246), activity `stopped` (the last line is gone). `state.json`: `state: stopped, detail: stopped`. | `337b-cc-06`, `337b-cc-07`, `337b-cc-08` |
+| Space | The peek is the row's line, an empty line and `❯ reply`; footer `enter to open · space to close · ctrl+x to remove`. A reply to an ended job answers `That session isn't running — restart it first`. | `337b-cc-10` to `337b-cc-12` |
+| Enter | Opens the job's output; an ended one reads `— failed · Ctrl+Z to return —`. | `337b-cc-13`, `337b-cc-14` |
+
+What sxh did (v0.1.22): the hub called `session.shell` and waited for the
+command. The row read `idle` under `Completed` while the command ran, and
+a command that outlived the call's 15 s deadline (retried once: about 30 s)
+came back into the dispatch input as `not dispatched: … sxh-daemon did not
+answer in time` although it kept running.
+
+What sxh does now (HUB-25):
+
+- **Dispatch**. `session.shell {async: true}` (feature `shell_async`)
+  returns `{shell_id, async: true}` as soon as the command runs; the hub
+  shows the row at once (`starting…`, the spinner), selected. On a daemon
+  without the feature the hub leaves the synchronous call running and
+  treats only a refusal in the first 1.5 s as a failure. There is no
+  `exited N` notice and no false `not dispatched`.
+- **Daemon**. The command runs detached from the call and the connection,
+  is never moved to the background automatically and has no default
+  timeout. The daemon keeps each session's latest user command in the
+  table `shell_jobs` (state `running|done|failed|stopped`, exit code,
+  signal, last line, times) and the last line of a running one in memory.
+  `session.overview` reports it as `shell` with Claude Code's texts as
+  `activity` (feature `overview_shell`). A command that ran when the
+  daemon stopped is `stopped` after the restart; archiving or ending the
+  session stops it.
+- **Row while it runs**. Under `Working`; the activity is the last output
+  line. The hub polls every 2 s while a job runs (Claude Code's sample
+  period; the event feed carries no output), and the spinner turns for
+  the poll period in which the hub saw the output change (2.8 s), else a
+  steady `✻`. A silent job shows no text. No `shared` chip and no
+  shared-workspace warning for jobs.
+- **Row when it ended**. Under `Completed` with `∙`: success colour and
+  the last line or `(no output)`; error colour and `exit N — line`, `exit
+  N`, `SIGKILL (137)`; the age frozen.
+- **Ctrl+X** on a running job sends `session.shell_cancel`; the row arms
+  in place (`stopped · ctrl+x again to remove`, footer `ctrl+x to
+  confirm`) and then reads `stopped`, dim, as the first row of
+  `Completed`.
+- **Peek**: the head line (`<name> · <activity>`), an empty line and the
+  reply field; no `no messages yet`.
+- Below 80 columns the name column leaves room for the activity (28
+  columns at 60, 16 at 40): a job is named after its whole command.
+
+Measured on sxh (same sampler; the machine ran other test suites at the
+time, load average near 30): the row 1.7 to 1.9 s after Enter, a line
+shown 0.5 to 1.8 s after it was printed, the ended state 0.6 to 0.7 s
+after the end (the durable `user_shell` event refreshes the hub at once).
+
+### 9.3 A stopped session
+
+Claude Code: a stopped job or session is `∙` dim under `Completed` with
+the activity `stopped` (`state.json` `state: stopped, detail: stopped`).
+sxh-daemon said `idle` for a session whose turn was cancelled, and the hub
+showed `idle`.
+
+Now (HUB-26): `session.overview` has the status `stopped` (feature
+`overview_stopped`) with the activity `stopped`, for a cancelled turn and
+for a stopped shell job. The hub shows `∙` dim and `stopped` dim, and does
+the same on a daemon without the feature (`status: idle` with
+`turn_status: CANCELLED`). `state:stopped` in the find field matches it.
+
+### 9.4 The hub's own session
+
+Claude Code:
+
+- A fresh `claude agents` lists **nothing** (`nothing running`, the three
+  group descriptions, the paragraph; `337b-cc-01`). It has no session of
+  its own. A pre-warmed spare session exists (its `SessionStart` hook
+  fires when the view starts; `state.json` has `spare: true`) and is not
+  listed; a dispatched task claims it (`UserPromptSubmit` carries the
+  spare's `session_id`) and a new spare starts (`SessionStart`).
+- Opened **from a session** (`←` on an empty prompt, footer `← for
+  agents`), the view lists that session as `current session`: before any
+  prompt under `Needs input` (`✻ current session  cc  0s`, `337b-cc-20`),
+  after a turn under `Completed`, bold, `✻` in the success colour with
+  `replied pong` (`337b-cc-22`). A notice reads `Your session moved to the
+  background · enter opens it · esc returns to it · ctrl+c twice exits
+  [and ends it]`; the footer starts with `enter to return`.
+
+sxh listed the session `sxh agents` was attached to (a new `ws-MMDD-HHMM`
+or the workspace's latest one).
+
+Now (HUB-27):
+
+- Plain `sxh agents` (no `-c`, `-r`, `-w`, `-n`, no prompt) creates a
+  **holder** session and marks it with the metadata key `hub_holder`. The
+  daemon flags it in `session.overview` (`hub_holder: true`, feature
+  `hub_holder`); hubs do not list it or count it, and the `/resume`
+  picker, the startup picker and `sxh -c` skip it. The hub starts on
+  `nothing running` (`337b-sxh-01`).
+- Leaving the hub deletes the holder (no `sxh --resume` line for it). A
+  holder that was used (a turn, a shell command, a queued turn, a child)
+  is kept and loses the mark. A hub whose terminal went away cannot
+  delete its holder: the next hub deletes holders that have no client
+  attached, are older than a minute and were never used.
+- `sxh agents -c`, `-r`, `-w`, `-n` or with a prompt, and the hub opened
+  from a session (`/hub`, `←←`), keep the session and list it, as Claude
+  Code lists `current session`.
+
+### 9.5 A finished model session
+
+The earlier passes (§4, §8) saw ended rows only for shell jobs and wrote
+`∙` for every ended row. With model sessions next to shell jobs (`337b-cc-16`,
+`337b-cc-19`):
+
+- A session whose turn ended shows a steady **`✻` in the success colour**
+  (114), not `∙`. The bundle function that picks the glyph (`Zr`) returns
+  `∙` only for a job that is terminal **and** has no live process;
+  a finished session keeps its worker for a while (the supervisor log
+  later reads `bg retire <id>: <cause>, idle Nm`), a shell job has none.
+- Its activity is the turn's last assistant message (`pong`,
+  `state.json` `output.result`); the age is frozen at the run time (`6s`).
+- Hooks: `UserPromptSubmit`, `Stop` (`last_assistant_message`), then a
+  `Notification` from the agents view itself: `agent_completed`, `"<name>
+  finished"`. With a tool: `PreToolUse`, `PermissionRequest`,
+  `Notification agent_needs_input` (`"<name> needs your input: approve
+  Bash: …"`), `PostToolUse`, `Stop`.
+- Waiting for an approval: `✻` in the warning colour (220) under `Needs
+  input`, activity `approve Bash: <command>`; the peek shows that line,
+  `waiting 48s` and `❯ enter to open and answer` (`337b-cc-17`,
+  `337b-cc-18`). While the tool runs the activity is the tool's
+  description and the spinner turns.
+
+Now (HUB-28): a session whose latest turn completed shows a steady `✻` in
+the success colour, and `session.overview` gives the turn's final
+assistant text (one line, at most 400 bytes) as its `activity` (feature
+`overview_result`); the hub shows `idle` when there is none. In sxh the
+session stays live in sxh-daemon, so the row never changes to `∙`. A
+session that never ran, a failed, an interrupted or a stopped one keep
+`∙`.
+
+### 9.6 Side by side
+
+| | Claude Code 2.1.337 | sxh |
+|---|---|---|
+| Fresh start | `nothing running` (`337b-cc-01`) | `nothing running · live` (`337b-sxh-01`) |
+| Job printing | `✢ for i in…  w1 14  14s` | `· ! for i in $(seq 1 40); do echo w1 $i; …  w1 14  14s` |
+| Silent job | `✻ sleep 300  10s` | `✻ ! sleep 300  11s` |
+| Done | `∙ echo a1  a1  0s` | `∙ ! echo a1  a1  0s` |
+| Failed | `∙ echo bad; exit…  exit 3 — bad  1s` | `∙ ! echo bad; exit 3  exit 3 — bad  0s` |
+| Signal | `∙ kill -9 $$  SIGKILL (137)` | `∙ ! kill -9 $$  SIGKILL (137)` |
+| No output | `∙ true  (no output)` | `∙ ! true  (no output)` |
+| Armed stop | `∙ sleep 300  stopped · ctrl+x again to remove`, footer `ctrl+x to confirm` | the same (`337b-sxh-06`) |
+| Stopped | `∙ sleep 300  stopped` | `∙ ! sleep 300  stopped` |
+| Finished session | `✻ pong response  pong  6s` | `✻ reply with the single word pong and not…  pong  8.9k tok  2s` |
+| 60 and 40 columns | `337b-cc-25`, `337b-cc-26` | `337b-sxh-13`, `337b-sxh-14` |
+
+### 9.7 Differences kept
+
+1. **Row names**. Claude Code labels a job with the first three words of
+   its command and a session with a generated title (`pong response`);
+   sxh names a job `! <command>` and a session after its prompt, cut by
+   the name column (the earlier naming decision, §7).
+2. **`starting…`**. Claude Code shows it until the first output sample;
+   sxh until sxh-daemon lists the job (well under a second), then an
+   empty activity until the first line.
+3. **A dispatched model session** reads its prompt as activity in Claude
+   Code until the first tool; sxh shows `starting…` then `running` (the
+   name column already is the prompt).
+4. **Reply to an ended job**. Claude Code refuses (`That session isn't
+   running — restart it first`); in sxh the job's session is an ordinary
+   session and a reply starts a model turn in it.
+5. **Enter on a job** opens Claude Code's raw output view (`Ctrl+Z to
+   return`); sxh attaches to the job's session, which shows the command
+   and its output as a `!` command.
+6. **The session a hub came from** keeps its name and the line `left
+   <name> · enter returns · esc returns`; Claude Code calls it `current
+   session` with its notice. Before its first prompt Claude Code lists it
+   under `Needs input`; sxh under `Completed` with `∙`.
+7. **Retiring**. Claude Code turns a finished session's `✻` into `∙` once
+   its idle worker is retired; sxh sessions stay live.
+8. **Exit code 127 text** depends on the shell that ran the command; the
+   line number in bash's message differs (`line 1` in Claude Code, the
+   snapshot's line in sxh).
+9. **Chips**: tokens and cost stay on model rows (§8.4 point 5).
+10. **Esc in a root hub** quits sxh (`esc to quit`, earlier design); not
+    studied here.
+
+### 9.8 Tests
+
+- Daemon: `internal/server/shell_async_l3_test.go`
+  (TestShellAsyncJobRunsAndCompletes, TestShellAsyncJobOutcomes,
+  TestShellAsyncJobStopped, TestOverviewHubHolder);
+  `internal/agents/overview_test.go` (TestOverviewStoppedSession,
+  TestOverviewShellJob).
+- Hub: `internal/tui/hub/hub_shell_test.go` (TestHubShellJobRows,
+  TestHubShellJobSpinsWhileOutputChanges, TestHubStopShellJob,
+  TestHubStoppedSessionActivity, TestHubHolderNotListed);
+  TestRowGlyphLikeClaudeCode, TestHubNameColumnWidth.
+- App: `internal/tui/app/tui5_hub_shell_test.go`
+  (TestTUI5GoldenHubShellJobs with the golden screens
+  `tui5_hub-shell-jobs_*`, TestTUI5HubShellJobAsync,
+  TestTUI5HubShellJobOlderDaemon, TestTUI5HubHolderNotListed,
+  TestHubHolderRemoveAndSweep); `cmd/sxh`:
+  TestSelectSessionSkipsHubHolders.
+- End to end (real daemon, pty and tmux backends): `tests/tui`
+  TestHubShellJobsLikeClaudeCode, TestHubRowGlyphsLikeClaudeCode.
+- Live: `scripts/e2e-hub-parity.sh` steps 0, 1, 12 and 13;
+  `WITH_CLAUDE=1` runs the shell jobs of step 12 in `claude agents` too
+  and compares the glyph and the activity text of every job row.

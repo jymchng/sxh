@@ -12,15 +12,20 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // Footer focus, the agent panel and the ← entry to the hub (BG-02,
 // AGENT-06, KEY rows for footer focus, HUB-01/14).
 //
-// ↓ on the last row of the composer (outside history) focuses the footer: the agents panel when
-// agents run, else the tasks pill. ←/→ move between pills, ↑ goes back,
-// Enter opens (the tasks pane, a child's transcript), x stops. Any other
-// key returns to the composer and acts there.
+// ↓ on the last row of the composer (outside history) focuses the
+// footer, as in Claude Code 2.1.337 (docs/cc-parity/agent-panel.md §4):
+// the background-tasks pill when there is one, else the panel's `main`
+// row. ↓ goes on to `main` and the agent rows, ↑ goes back the same way
+// and past the top returns to the composer. Enter opens (the tasks pane,
+// a child's transcript, main), x stops a running agent or clears a
+// finished row, Esc returns to the composer. Any other key returns to
+// the composer and acts there.
 //
 // ← on an empty composer shows `press ← again for the agent list` and a
 // second ← within 3 s opens the hub.
@@ -33,6 +38,8 @@ const leftWindow = 3 * time.Second
 // footState is the footer's per-model state (feature[T]).
 type footState struct {
 	focus *hub.Focus // nil: the composer has the focus
+	// cleared are the finished panel rows the user removed with x.
+	cleared map[string]bool
 	// needYou counts other sessions waiting for the user and others the
 	// other sessions the overview knows (HUB-14); `← for agents` shows
 	// until showUntil when there are some.
@@ -125,11 +132,32 @@ func init() {
 		}
 		return ""
 	})
-	RegisterStatusValue(hub.ValAgents, func(m *Model) string {
-		if childView(m) == nil {
+	RegisterStatusValue(hub.ValPanel, func(m *Model) string {
+		if !m.panelShown() {
 			return ""
 		}
-		return strconv.Itoa(m.panelSession().Agents().Running())
+		return strconv.Itoa(len(m.panelRows()))
+	})
+	RegisterStatusValue(hub.ValPill, func(m *Model) string { return m.pillText() })
+	RegisterStatusValue(hub.ValPanelHint, func(m *Model) string {
+		f := m.focus()
+		if f == nil || f.Pill != hub.PillAgents || !m.panelShown() {
+			return ""
+		}
+		stopAll := ""
+		if ks := m.keys.KeysFor(keymap.Global, keymap.AgentsStopAll); len(ks) > 0 {
+			stopAll = ks[0]
+		}
+		h := hub.PanelHint(m.panelRows(), f.Row, m.viewing(), stopAll, m.w)
+		// Claude Code cuts the hint with an ellipsis inside the row's
+		// two-column margins.
+		return term.TruncateWith(h, max(m.w-4, 1), m.g.Ellipsis)
+	})
+	RegisterStatusValue(hub.ValSubagentsHint, func(m *Model) string {
+		if hub.SubagentsHintAt(m.panelSession(), m.panelRows(), m.now) {
+			return "1"
+		}
+		return ""
 	})
 	RegisterStatusValue(hub.ValForAgents, func(m *Model) string {
 		if st := foot(m); st.others > 0 && m.now.Before(st.showUntil) {
@@ -144,19 +172,20 @@ func init() {
 		return nil
 	})
 	RegisterBelowFooter(func(m *Model, w int) []string {
-		if m.h < 16 {
+		if !m.panelShown() {
 			return nil
-		}
-		maxRows := 5
-		if m.h < 30 {
-			maxRows = 3
 		}
 		sel := -1
 		if f := m.focus(); f != nil && f.Pill == hub.PillAgents {
 			sel = f.Row
 		}
-		// A child view keeps the panel of its root (AGENT-08).
-		return hub.PanelView(m.env(), m.panelSession(), w, maxRows, m.viewing(), "main", sel)
+		// A child view keeps the panel of its root (AGENT-08). A blank
+		// row separates the panel from the footer (Claude Code).
+		rows := hub.PanelViewRows(m.env(), m.panelRows(), w, m.panelMaxRows(), m.viewing(), "main", sel)
+		if len(rows) == 0 {
+			return nil
+		}
+		return append([]string{""}, rows...)
 	})
 	RegisterLiveSection(LiveSection{Name: "agents-waiting", Priority: 40, Render: func(m *Model, w int, o LiveOpts) []string {
 		r := hub.WaitingRow(m.env(), m.s)
@@ -175,7 +204,7 @@ func init() {
 		}
 		st := foot(m)
 		next := hub.NextLinger(m.panelSession(), m.now) // a finished row leaves
-		for _, t := range []time.Time{st.showUntil, st.doneUntil, st.cueUntil} {
+		for _, t := range []time.Time{st.showUntil, st.doneUntil, st.cueUntil, hub.NextSubagentsHint(m.panelSession(), m.panelRows(), m.now)} {
 			if m.now.Before(t) && (next.IsZero() || t.Before(next)) {
 				next = t
 			}
@@ -206,13 +235,65 @@ func (m *Model) viewing() string {
 	return ""
 }
 
-// panelRows are the panel's agent rows (row i+1 of the focus; 0 = main).
+// panelRows are the panel's agent rows (row i+1 of the focus; 0 = main):
+// the ones the session lists, less the finished rows the user cleared.
 func (m *Model) panelRows() []*state.Subagent {
-	return hub.PanelRowsAt(m.panelSession(), m.viewing(), m.now)
+	rows := hub.PanelRowsAt(m.panelSession(), m.viewing(), m.now)
+	cleared := foot(m).cleared
+	if len(cleared) == 0 {
+		return rows
+	}
+	out := rows[:0:0]
+	for _, a := range rows {
+		if !cleared[a.ChildID] || a.Live() || a.ChildID == m.viewing() {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
-// pills are the footer pills shown.
-func (m *Model) pills() []string { return hub.Pills(m.s, len(m.panelRows())) }
+// panelShown reports that the screen has room for the agent panel.
+func (m *Model) panelShown() bool { return m.h >= 16 }
+
+// panelMaxRows is how many agent rows the panel shows at once: Claude
+// Code's 5, fewer on a short screen.
+func (m *Model) panelMaxRows() int {
+	if m.h < 30 {
+		return 3
+	}
+	return hub.PanelMaxRows
+}
+
+// pills are the footer parts ↓ reaches: the background-tasks pill, then
+// the agent panel.
+func (m *Model) pills() []string {
+	n := 0
+	if m.panelShown() {
+		n = len(m.panelRows())
+		if n == 0 && m.viewing() != "" {
+			n = 1 // a child view keeps the panel for its `main` row
+		}
+	}
+	return hub.Pills(m.pillText(), n)
+}
+
+// pillText is the background-tasks pill, counted on the panel's session
+// (the root while a child is viewed, as Claude Code keeps main's pill in
+// an agent's view): its shells and monitors, the shells its agents run
+// (Claude Code lists them under Shells, `running · general-purpose
+// subagent`), and its running background agents.
+func (m *Model) pillText() string {
+	s := m.panelSession()
+	b := s.Background()
+	shells, agents := b.RunningShells(), 0
+	for _, a := range m.panelRows() {
+		shells += a.RunningShells()
+		if a.Live() && a.Background {
+			agents++
+		}
+	}
+	return hub.PillText(shells, b.ActiveMonitors(), agents)
+}
 
 // panelRowOf is the focus row of a child ("" = main).
 func (m *Model) panelRowOf(childID string) int {
@@ -273,22 +354,17 @@ func (m *Model) leftPressed() composer.Result {
 	return composer.Result{Handled: true, Toast: "press ← again for the agent list", ToastFor: leftWindow}
 }
 
-// focusFooter focuses the first pill; false when there is none.
+// focusFooter focuses the first footer part (the pill, else the panel's
+// `main` row); false when there is none.
 func (m *Model) focusFooter() bool {
 	pills := m.pills()
 	if len(pills) == 0 {
 		return false
 	}
-	f := &hub.Focus{Pill: pills[0], Row: -1}
-	if f.Pill == hub.PillAgents {
-		// The first row that is not the one shown: the first agent on
-		// main, `main` in a child view (cc live captures 13, 19).
-		f.Row = 0
-		if m.viewing() == "" && len(m.panelRows()) > 0 {
-			f.Row = 1
-		}
-	}
-	foot(m).focus = f
+	// Claude Code selects the pill first, and `main` when there is no
+	// pill, in main and in a child's view (live captures run2-01,
+	// run3-01, run2-19).
+	foot(m).focus = &hub.Focus{Pill: pills[0], Row: 0}
 	m.dlg.Push(&footerFocus{m: m})
 	return true
 }
@@ -324,7 +400,7 @@ func (d *footerFocus) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
 		ok = ok || p == f.Pill
 	}
 	if !ok {
-		f.Pill, f.Row = pills[0], -1
+		f.Pill, f.Row = pills[0], 0
 	}
 	if f.Pill == hub.PillAgents {
 		f.Row = max(min(f.Row, len(m.panelRows())), 0)
@@ -349,33 +425,40 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 		return false, nil
 	}
 	pills := m.pills()
-	idx := 0
-	for i, p := range pills {
-		if p == f.Pill {
-			idx = i
+	has := func(p string) bool {
+		for _, q := range pills {
+			if q == p {
+				return true
+			}
 		}
+		return false
 	}
 	rows := m.panelRows()
 	switch msg.Keystroke() {
 	case "left", "right":
-		if len(pills) > 1 {
-			if msg.Keystroke() == "left" {
-				idx = (idx + len(pills) - 1) % len(pills)
-			} else {
-				idx = (idx + 1) % len(pills)
-			}
-			f.Pill, f.Row = pills[idx], -1
-		}
+		// Claude Code moves between the footer's pills with ←/→; sxh has
+		// one (the panel is reached with ↓), so the keys stay here.
 		return true, nil
 	case "up":
-		if f.Pill == hub.PillAgents && f.Row > 0 {
+		switch {
+		case f.Pill == hub.PillAgents && f.Row > 0:
 			f.Row--
-			return true, nil
+		case f.Pill == hub.PillAgents && has(hub.PillTasks):
+			f.Pill, f.Row = hub.PillTasks, 0
+		default:
+			m.unfocusFooter()
 		}
-		m.unfocusFooter()
 		return true, nil
 	case "down":
-		if f.Pill == hub.PillAgents && f.Row < len(rows) {
+		switch {
+		case f.Pill == hub.PillTasks && has(hub.PillAgents):
+			f.Pill, f.Row = hub.PillAgents, 0
+		case f.Pill == hub.PillTasks:
+			// Nothing under the pill: ↓ opens the tasks pane (Claude
+			// Code).
+			m.unfocusFooter()
+			return true, m.Push(dialogs.NewTasks())
+		case f.Row < len(rows):
 			f.Row++
 		}
 		return true, nil
@@ -400,18 +483,29 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 		}
 		return true, nil
 	case "x":
-		if f.Pill == hub.PillAgents && f.Row > 0 && f.Row <= len(rows) {
+		switch {
+		case f.Pill == hub.PillTasks:
+			m.unfocusFooter()
+			return true, m.Push(dialogs.NewTasks())
+		case f.Row > 0 && f.Row <= len(rows):
 			a := rows[f.Row-1]
+			if a.ChildID == m.viewing() {
+				break // the viewed row: x is text for the composer (Claude Code)
+			}
 			if !a.Live() {
+				// x clears a finished row; the selection moves up.
+				st := foot(m)
+				if st.cleared == nil {
+					st.cleared = map[string]bool{}
+				}
+				st.cleared[a.ChildID] = true
+				f.Row--
 				return true, nil
 			}
 			return true, m.stopTask(dialogs.TaskStopIntent{Kind: dialogs.TaskAgent, ID: a.ChildID, Label: a.Label()})
+		default:
+			return true, nil
 		}
-		if f.Pill == hub.PillTasks {
-			m.unfocusFooter()
-			return true, m.Push(dialogs.NewTasks())
-		}
-		return true, nil
 	}
 	// Anything else goes back to the composer and acts there.
 	m.unfocusFooter()

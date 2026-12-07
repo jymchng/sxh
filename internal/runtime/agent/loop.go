@@ -366,9 +366,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageTools), map[string]any{
 				"iteration": iteration, "pending_call": use.CallID, "tool": use.Name,
 			})
-			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
+			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, shellProgress(use, map[string]any{
 				"phase": agent.PhaseToolCall, "tool": use.Name, "call_id": use.CallID, "turn_id": tr.TurnID,
-			})
+			}))
 			out, err := l.runTool(ctx, hooks, info, use, allowed)
 			if err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
@@ -931,4 +931,25 @@ func mustJSON(v any) json.RawMessage {
 		return json.RawMessage("{}")
 	}
 	return b
+}
+
+// shellProgress adds an execute_shell call's command and whether it runs
+// in the background to its agent.progress payload: a parent shows a
+// subagent's running shell (Claude Code lists it under Shells and counts
+// it in the footer's pill).
+func shellProgress(use providers.ToolUseBlock, payload map[string]any) map[string]any {
+	if use.Name != "execute_shell" {
+		return payload
+	}
+	var in struct {
+		Command    string `json:"command"`
+		Background bool   `json:"run_in_background"`
+	}
+	if json.Unmarshal(use.Input, &in) == nil && in.Command != "" {
+		payload["command"] = in.Command
+		if in.Background {
+			payload["background"] = true
+		}
+	}
+	return payload
 }

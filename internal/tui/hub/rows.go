@@ -402,7 +402,10 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 		return append(transcript.UserPrompt("/goal "+cond, c.W, c.O, transcript.UserPromptStyle{Glyph: true}),
 			elbowRows(c, "Goal set: "+cond)...), true
 	case src == "system" && kind == "goal_continue":
-		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, term.TruncateWith("Continuing toward the goal: "+clean(goalCondition(text, "Continue toward the goal:")), c.W-2, c.O.Glyphs.Ellipsis))}, true
+		// Hidden, as Claude Code's continuation (a meta row), when the
+		// row `◯ Goal not yet met… continuing` before it says it; else
+		// that row itself (BG-31, goalrows.go).
+		return goalContinueRows(t, text, c), true
 	case src == "system" && kind == "goal_checkin":
 		// Claude Code 2.1.336: the idle check-in is a task notification
 		// shown as `● Goal check-in: background work still running`; the
@@ -698,13 +701,19 @@ func taskNotificationSummary(text string) (summary, status string, ok bool) {
 	return strings.SplitN(un.Replace(m[1]), "\n", 2)[0], status, true
 }
 
-// scheduleRows: `● Scheduled run · <prompt>` (wake-ups say so).
+// scheduleRows: `● Scheduled run · <prompt>`. A wake-up the agent set
+// (schedule_wakeup) is Claude Code 2.1.337's row
+// `∷ Claude resuming /loop wakeup (Dec 7 10:34am)`, which does not show
+// the prompt: the model wrote it for itself.
 func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	label := "Scheduled run"
 	if t.Metadata["trigger"] == "schedule_wakeup" {
-		label = "Scheduled wake-up"
-		text = strings.TrimPrefix(text, "[scheduled wake-up you set earlier] ")
+		at := t.CreatedAt
+		if t.StartedAt != nil {
+			at = *t.StartedAt
+		}
+		return transcript.NoticeRow("Agent resuming /loop wakeup ("+wakeupTime(at)+")", c)
 	}
 	if sc := c.S.Background().Schedule(t.Metadata["schedule_id"]); sc != nil && sc.RunCount > 1 {
 		label += " #" + itoa(sc.RunCount)
@@ -713,6 +722,9 @@ func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
 	row := bullet(c, theme.Subtle) + th.Render(theme.Subtle, label+" "+g.Sep+" ") + clean(first)
 	return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
 }
+
+// wakeupTime is Claude Code's cqe(): "Dec 7 10:34am", local time.
+func wakeupTime(t time.Time) string { return t.Local().Format("Jan 2 3:04pm") }
 
 // taskNotificationRows: `● Agent "<description>" finished · <elapsed>`
 // for a background agent's completion notice.
@@ -820,26 +832,8 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 	var out []string
 	for _, ev := range b.MarksFor(t.ID) {
 		switch ev.Kind {
-		case state.MarkGoalAchieved:
-			// `✔ Goal achieved (1m 1s · 1 turn · 1.2k tokens)` (cc 23):
-			// tokens only when the mirror counted every record.
-			row := th.Render(theme.Success, g.Check) + " Goal achieved"
-			detail := ev.Detail
-			if ev.TokensKnown {
-				if detail != "" {
-					detail += " · "
-				}
-				detail += anim.FormatTokens(ev.Tokens) + " tokens"
-			}
-			if detail != "" {
-				row += th.Render(theme.Subtle, " ("+detail+")")
-			}
-			out = append(out, row)
-			if ev.Text != "" {
-				out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith(clean(ev.Text), c.W-2, g.Ellipsis)))
-			}
-		case state.MarkGoalNotMet:
-			out = append(out, th.Render(theme.Subtle, term.TruncateWith("◯ Goal not met yet: "+clean(ev.Text), c.W, g.Ellipsis)))
+		case state.MarkGoalAchieved, state.MarkGoalNotMet:
+			// Drawn above the summary row (goalStatusRows, goalrows.go).
 		case state.MarkGoalPaused:
 			out = append(out, th.Render(theme.Subtle, term.TruncateWith(goalPausedLine(ev.Detail, ev.Text), c.W, g.Ellipsis)))
 		case state.MarkGoalCleared:

@@ -35,6 +35,9 @@ type childSlot struct {
 	polling bool
 }
 
+// errSkipped marks a call that was not made.
+var errSkipped = errors.New("skipped")
+
 // treePollEvery is the root tree refresh cadence while a child is viewed.
 const treePollEvery = time.Second
 
@@ -241,18 +244,41 @@ func (m *Model) pollRootTree() tea.Cmd {
 	}
 	slot.polling = true
 	link, ctx, root := m.o.Link, m.ctx, cv.parentID
+	// The root's shells and monitors too: the footer's pill counts them
+	// in the child's view (Claude Code keeps main's pill there), and the
+	// parked root gets no events.
+	procs, mons := m.gate(string(daemonlink.GateProcesses)), m.gate(string(daemonlink.GateMonitors))
 	return async(func() func(*Model) tea.Cmd {
 		var r struct {
 			Root state.TreeNode `json:"root"`
 		}
+		var bg struct {
+			Processes []state.Process `json:"processes"`
+			Monitors  []state.Monitor `json:"monitors"`
+		}
 		err := callInto(link, ctx, "session.tree", map[string]any{"session_id": root}, &r)
+		var perr, merr error = errSkipped, errSkipped
+		if procs {
+			perr = callInto(link, ctx, "process.list", map[string]any{"session_id": root}, &bg)
+		}
+		if mons {
+			merr = callInto(link, ctx, "monitor.list", map[string]any{"session_id": root}, &bg)
+		}
 		return func(m *Model) tea.Cmd {
 			slot := feature[childSlot](m, "tui5.child")
 			slot.polling = false
 			slot.pollAt = m.now.Add(treePollEvery)
-			if cv := childView(m); err == nil && cv != nil && cv.parentID == root {
+			if cv := childView(m); cv != nil && cv.parentID == root {
 				if p := hubUI(m).parked[root]; p != nil {
-					p.s.SeedTree(r.Root)
+					if err == nil {
+						p.s.SeedTree(r.Root)
+					}
+					if perr == nil {
+						p.s.SeedProcesses(bg.Processes)
+					}
+					if merr == nil {
+						p.s.SeedMonitors(bg.Monitors)
+					}
 				}
 			}
 			return m.arm()

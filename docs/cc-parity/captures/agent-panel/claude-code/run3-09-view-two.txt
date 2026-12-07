@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /tmp/ccp/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+› From main
+❯ Run Bash command exactly ./slow.sh 150 two in the foreground with timeout 300000, and report its output.
+
+  Running 1 shell command · 2m 13s…
+  ⎿  $ ./slow.sh 150 two (2m 5s)
+
+
+
+
+
+
+
+· Pontificating… (2m 15s · ↓ 12.2k tokens)
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+
+──────────────────────────────────────────── Two: wait 150 and a much longer description to test truncation of the row ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑/↓ to select · ctrl+x ctrl+k to stop all agents
+
+  ◯ main
+❯ ● general-purpose  Two: wait 150 and a much longer description to test truncation of the row 2m 17s · ↓ 12.2k tokens
+  ◯ general-purpose  Three: wait 200                                                            2m 7s · ↓ 12.2k tokens

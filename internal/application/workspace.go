@@ -76,6 +76,7 @@ type workspaceModule struct {
 	repoKeys map[string]string        // workspace path -> repository key
 	inflight map[string]chan struct{} // idempotent shell calls in progress
 	running  map[string]*shellRun     // shell id -> running user command (shell_reply.go)
+	jobs     map[string]*shellJob     // session id -> its running shell job (shell_jobs.go)
 }
 
 func (m *workspaceModule) Name() string { return workspaceModuleName }
@@ -111,6 +112,11 @@ func (m *workspaceModule) Init(s *Services) error {
 		}
 		return TurnStartDecision{}, nil
 	})
+	// A session that is archived or terminated stops its user commands
+	// (a shell job runs with no client waiting for it).
+	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
+		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) { m.cancelShells(env.SessionID) })
+	}
 	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {
 		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) {
 			m.flushIfIdle(ctx, env.SessionID)
@@ -122,6 +128,9 @@ func (m *workspaceModule) Init(s *Services) error {
 // Recover appends the shell items left pending by a previous run: core
 // recovery has interrupted every turn, so no session is mid-turn.
 func (m *workspaceModule) Recover(ctx context.Context) error {
+	if err := m.recoverJobs(ctx); err != nil {
+		return fmt.Errorf("recover shell jobs: %w", err)
+	}
 	rows, err := m.s.db.SQL().QueryContext(ctx, `SELECT DISTINCT session_id FROM pending_shell_items`)
 	if err != nil {
 		return err
@@ -491,6 +500,12 @@ type ShellOptions struct {
 	// Respond starts a model turn that answers the command's output once
 	// it is recorded (Claude Code's respondToBashCommands).
 	Respond bool
+	// Async returns as soon as the command has started (ShellResult.Async,
+	// feature shell_async): it runs as the session's shell job, with no
+	// timeout unless Timeout is set, is never moved to the background,
+	// and its outcome is recorded when it ends. session.overview reports
+	// it meanwhile; session.shell_cancel stops it.
+	Async bool
 }
 
 // ShellResult is the outcome of a user shell command.
@@ -522,7 +537,15 @@ type ShellResult struct {
 	// units) long, and Stdout holds the preview.
 	OutputFile string `json:"output_file,omitempty"`
 	OutputSize int64  `json:"output_size,omitempty"`
+	// Async: the command was started and still runs (ShellOptions.Async);
+	// only ShellID is set.
+	Async bool `json:"async,omitempty"`
 }
+
+// asyncShellTimeout bounds an async command that names no timeout: in
+// effect none (Claude Code's shell jobs run until they end or are
+// stopped).
+const asyncShellTimeout = 30 * 24 * time.Hour
 
 // shellContent is the content of a user_shell item.
 type shellContent struct {
@@ -556,6 +579,47 @@ type shellContent struct {
 // not killed when the requesting client disconnects, and its outcome is
 // recorded either way.
 func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellResult, error) {
+	if !opts.Async {
+		return s.sessionShell(ctx, opts, nil)
+	}
+	if m, err := s.wsModule(); err == nil && m != nil && opts.IdempotencyKey != "" {
+		// A retried call of a command that still runs: the same answer.
+		if id := m.runningShell(opts.SessionID, opts.IdempotencyKey); id != "" {
+			return &ShellResult{ShellID: id, Async: true}, nil
+		}
+	}
+	type outcome struct {
+		res *ShellResult
+		err error
+	}
+	started, done := make(chan string, 1), make(chan outcome, 1)
+	bg := context.WithoutCancel(ctx)
+	go func() {
+		res, err := s.sessionShell(bg, opts, started)
+		if err != nil {
+			s.log.Warn("workspace: async shell command", "session", opts.SessionID, "error", err.Error())
+		}
+		done <- outcome{res, err}
+	}()
+	ack := func(id string) (*ShellResult, error) { return &ShellResult{ShellID: id, Async: true}, nil }
+	select {
+	case id := <-started:
+		return ack(id)
+	case o := <-done:
+		// Refused before it started (or an idempotent replay); a command
+		// that started and ended at once is still reported as started.
+		select {
+		case id := <-started:
+			return ack(id)
+		default:
+		}
+		return o.res, o.err
+	}
+}
+
+// sessionShell runs a user shell command to its end. started, when set,
+// receives the shell id once the command is tracked and about to run.
+func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started chan<- string) (*ShellResult, error) {
 	m, err := s.wsModule()
 	if err != nil {
 		return nil, err
@@ -575,6 +639,9 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = s.shellTimeout
+		if opts.Async {
+			timeout = asyncShellTimeout
+		}
 	}
 	sess, err := s.SessionGet(ctx, opts.SessionID)
 	if err != nil {
@@ -604,9 +671,13 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	runCtx, stop := context.WithCancel(baseCtx)
 	defer stop()
 	m.trackShell(shellID, &shellRun{sessionID: sess.ID, idemKey: opts.IdempotencyKey, cancel: stop})
+	m.jobStart(ctx, sess.ID, shellID, opts.Command, time.Now().UTC())
 	s.events.Ephemeral(ctx, sess.ID, event.ProcessOutput, map[string]any{
 		"shell_id": shellID, "command": opts.Command, "started": true,
 	})
+	if started != nil {
+		started <- shellID
+	}
 	var outMu sync.Mutex
 	written := map[string]int64{}
 	limit := int64(s.maxOutputBytes)
@@ -624,6 +695,7 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 		written[stream] += int64(len(p))
 		outMu.Unlock()
 		spill.write(p)
+		m.jobOutput(sess.ID, shellID, p)
 		s.events.Ephemeral(runCtx, sess.ID, event.ProcessOutput, map[string]any{
 			"shell_id": shellID, "stream": stream, "chunk": strings.ToValidUTF8(string(p), "\uFFFD"),
 		})
@@ -636,7 +708,12 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 		runErr error
 		bg     *procs.Process
 		bgAuto bool
+		signal string
 	)
+	autoBg := timeout
+	if opts.Async {
+		autoBg = 0 // a shell job is not moved to the background: it is one
+	}
 	if mgr := ProcsOf(s); mgr != nil {
 		// Through the process manager, as the model's commands run: the
 		// command can be moved to the background (session.shell_background,
@@ -645,10 +722,10 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 		fr, err := mgr.RunForeground(runCtx, procs.ForegroundSpec{
 			SessionID: sess.ID, CallID: shellID, Command: opts.Command, Name: opts.Command,
 			Argv: uc.argv, Cwd: uc.dir, Env: uc.env, Timeout: timeout, MaxOutputBytes: limit,
-			OnOutput: onOutput, AutoBackgroundAfter: timeout, StartedBy: procs.StartedByUser,
+			OnOutput: onOutput, AutoBackgroundAfter: autoBg, StartedBy: procs.StartedByUser,
 		})
 		res = execution.Result{ExitCode: fr.ExitCode, Stdout: fr.Stdout, Stderr: fr.Stderr, Duration: fr.Duration, TimedOut: fr.TimedOut}
-		runErr, bg, bgAuto = err, fr.Backgrounded, fr.Auto
+		runErr, bg, bgAuto, signal = err, fr.Backgrounded, fr.Auto, fr.Signal
 	} else {
 		res, runErr = execution.Run(runCtx, uc.argv[0], uc.argv[1:], execution.Options{
 			Dir: uc.dir, Env: uc.env, Timeout: timeout, MaxOutputBytes: limit, OnOutput: onOutput,
@@ -664,6 +741,7 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 		// Interrupted by the user (Esc): like Claude Code, nothing of
 		// the command enters the conversation and no turn follows.
 		spill.discard()
+		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobStopped, res.ExitCode, "", "")
 		s.events.Ephemeral(baseCtx, sess.ID, event.ProcessOutput, map[string]any{
 			"shell_id": shellID, "ended": true, "interrupted": true,
 		})
@@ -672,6 +750,7 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	}
 	if runErr != nil && baseCtx.Err() != nil {
 		spill.discard()
+		m.jobEnd(context.Background(), sess.ID, shellID, ShellJobStopped, res.ExitCode, "", "")
 		return nil, NewCodedError(codeUnavailable, "unavailable", "the daemon is shutting down; the command was stopped")
 	}
 	content := shellContent{
@@ -710,6 +789,20 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 		s.persistShellOutput(&content, spill)
 	default:
 		spill.discard()
+	}
+	// The session's shell job (session.overview): done, or failed with
+	// its exit code or signal.
+	switch {
+	case runErr != nil:
+		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobFailed, -1, "", cleanLine([]byte(runErr.Error())))
+	case bg != nil:
+		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobDone, 0, "", "moved to the background")
+	case res.TimedOut:
+		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobFailed, -1, "", "timed out")
+	case res.ExitCode == 0:
+		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobDone, 0, "", "")
+	default:
+		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobFailed, res.ExitCode, signal, "")
 	}
 	raw, _ := json.Marshal(content)
 	item, err := conversation.New(sess.ID, "", conversation.UserShell, raw)

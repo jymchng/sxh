@@ -13,8 +13,8 @@
 ───────────────────────────── Inspect long file boundaries ─
 ❯ Message @Explore…
 ────────────────────────────────────────────────────────────
-  ? for shortcuts · ← 2 agents
   ↑/↓ to select · enter to view
+
 ❯ ◯ main
-  ● Explore  Reading long.txt                             9s
-  ◯ Explore  Searching calc.py for def    9s · ↓ 1.8k tokens
+  ● Explore  Reading long.txt                           9s
+  ◯ Explore  Searching calc.py for def  9s · ↓ 1.8k tokens

@@ -132,3 +132,272 @@ Constants: `Q = 30` (minutes, overridable by
   goal on a failed turn (`Goal paused · the last turn could not finish`).
 - Work ids are sxh ids (child session ids, `proc_…`, `mon_…`) rather
   than Claude Code's short task ids.
+
+# Status rows and indicator (Claude Code 2.1.337)
+
+Owner report (2026-12-07): when a goal is not met Claude Code shows
+`◯ Goal not yet met… continuing`; sxh showed `◯ Goal not met yet:
+<reason>`. This part records the rows of the `goal_status` attachment
+(requirement BG-31) and a check of the `◎ /goal active` indicator
+(BG-26) against 2.1.337.
+
+Sources: the 2.1.337 bundle (the `goal_status` case of the attachment
+renderer; the Stop-hook pass that yields the attachment; the prompt-hook
+verdict schema `{ok, reason, impossible?}`) and a live run on 2026-12-07
+in tmux at 120×40 (isolated `CLAUDE_CONFIG_DIR`, gateway model
+`gpt-6-luna`): `/goal the file counter.txt contains the number 3 (rule
+for the agent: raise the number by exactly 1 per turn, then end the turn
+at once)`, a second goal interrupted and cleared, and `/goal prove that
+the integer 7 is an even number …` for the failed state. Captures (text
+and ANSI): `captures/goal-rows/claude-code/`; sxh after the change:
+`captures/goal-rows/sxh-after/`.
+
+## The rows
+
+Bundle, one attachment `{type: "goal_status", met, failed?, sentinel?,
+condition, reason, iterations?, durationMs?, tokens?}` per evaluation:
+
+| State | Row | Colours (dark theme, 256 colours) |
+|---|---|---|
+| not met, the goal goes on | `◯ Goal not yet met… continuing` | all dim (246) |
+| met | `✔ Goal achieved (1m · 3 turns · 953 tokens)` | `✔ ` success (114), text default, statistics dim |
+| failed (the evaluator answered `impossible`) | `✘ Goal couldn't be achieved (19s · 1 turn · 174 tokens)` | mark and text error (211), statistics dim |
+| `sentinel` (a bookkeeping entry read when a session resumes) | nothing | |
+
+- Statistics only when met or failed, each part when defined:
+  duration with the largest unit only (`19s`, `1m`; 65 s reads `1m`),
+  `N turn(s)` (the goal's iterations), `N tokens` (`953`, `1.3k`).
+- Hint: outside the detailed transcript the row ends with a dim
+  ` (ctrl+o to expand)`: `◯ Goal not yet met… continuing (ctrl+o to
+  expand)`, `✔ Goal achieved (1m · 3 turns · 953 tokens) (ctrl+o to
+  expand)` (captures `classic.txt`, `failed-classic.txt`, with
+  `/tui default`). The fullscreen renderer (the default on this build,
+  and what the owner quoted) hides every `(ctrl+o to expand)` hint, on
+  these rows as on `Thought for 6s` (`achieved.txt`, `failed.txt`).
+- Failed only: the evaluator's reason follows, dim, indented two
+  columns and wrapped, also outside the detailed transcript.
+- Detailed transcript (Ctrl+O; `verbose.txt`, `classic-verbose.txt`,
+  `failed-verbose.txt`): no hint; dim lines indented two columns and
+  wrapped at the terminal width: `Goal: <condition>`, then (not failed)
+  `Reason: <reason>`. Failed: the reason, then `Goal: <condition>`.
+- The row has a blank row before it (`addMargin`) and the next block
+  starts after a blank row.
+- Not shown: the condition and the reason outside the detailed
+  transcript (except the failed reason); the continuation prompt (a
+  hidden meta row); a row for a paused goal's evaluation.
+- One query runs the whole goal: `✻ Crunched for 1m 5s · done 7:08 AM`
+  comes once, after `✔ Goal achieved …`, timed from the `/goal` prompt.
+
+```
+● Incremented counter.txt from 1 to 2.
+
+◯ Goal not yet met… continuing
+
+● I’ll increment the counter once, reaching 3, then stop.
+…
+● Incremented counter.txt from 2 to 3.
+
+✔ Goal achieved (1m · 3 turns · 953 tokens)
+
+✻ Crunched for 1m 5s · done 7:08 AM
+```
+
+Ctrl+O:
+
+```
+◯ Goal not yet met… continuing
+  Goal: the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn, then end
+  the turn at once)
+  Reason: The transcript says, “Incremented `counter.txt` from 1 to 2,” so it does not show the file containing 3.
+```
+
+## sxh (BG-31)
+
+- `internal/tui/hub/goalrows.go`: the two rows word for word, with the
+  same colours (246, 114 in the e2e capture), the statistics with the
+  duration's largest unit, the `Goal:` and `Reason:` lines in the
+  detailed transcript. Before: `◯ Goal not met yet: <reason>` and
+  `✔ Goal achieved (1m 1s · 1 turn · 1.2k tokens)` with the condition
+  under it, both under the summary row.
+- The hint ` (ctrl+o to expand)` is shown, as on sxh's other expandable
+  rows (`Thought for 7s (ctrl+o to expand)`): sxh follows Claude Code's
+  classic renderer for these hints.
+- `internal/tui/transcript/goalrun.go`: the rows stand above the summary
+  row; a goal run has one summary row, after its last evaluation, timed
+  from the run's first turn; the `● Continuing toward the goal: …` row
+  of a continuation turn is gone (hidden prompt).
+- A session opened after an evaluation has no mark of it (marks come
+  from live events): the continuation prompt, which names the condition
+  and the evaluator's reason, then draws the not-met row, and the turn
+  before a continuation still has no summary row. The achieved row of a
+  goal that ended before the session was opened is not drawn.
+- `internal/tui/state/bg.go`: a blocked verdict (the goal pauses) adds
+  no not-met row; the `Goal paused · …` row says it. A not-met verdict
+  the iteration limit follows shows `Goal cleared (max iterations): …`
+  only.
+
+Differences left:
+
+- **Failed state**: the sxh evaluator has no `impossible` verdict, so
+  sxh never shows `✘ Goal couldn't be achieved`; an impossible goal runs
+  until the iteration limit clears it.
+- sxh keeps its own rows for states Claude Code does not have or shows
+  elsewhere: `Goal paused · …`, `Goal cleared (max iterations): …`.
+- The `/goal` status dialog still formats the elapsed time as `1m 1s`.
+- A wrapped row breaks at hyphens too (sxh's wrapper); Claude Code
+  breaks at spaces only.
+
+## The indicator `◎ /goal active (48m)` in 2.1.337
+
+Bundle: the component (`Ite`, was `ORe` in 2.1.336) and its place are
+unchanged: U+25CE, `/goal active` plus ` (<elapsed>)` once the goal is
+one second old (largest unit only: `4s`, `1m`, `48m`, `2h`), elapsed
+since the goal was set, re-read every second under a minute and every
+minute after; `/goal paused` (static) while the goal is paused; the
+`permission` colour (153 with 256 colours), breathing 18 % towards black
+over 20 frames in 4 s with true colour; `flexShrink: 0`. It sits last on
+the notifications row (the row above the composer's top rule), after
+the notices column, `draft stashed` and a dim ` · ` when something
+precedes it.
+
+Live (`captures/goal-rows/claude-code/ind-*`):
+
+- Shown from `/goal` until the goal is achieved, failed or cleared, also
+  while the session is idle after Esc (`ind-idle-120.txt`); right-aligned
+  with a two-column margin, under the spinner line and its tip.
+- Beside a notice: `esc again to clear · ◎ /goal active (1m)`,
+  `ctrl+y to paste deleted text · ◎ /goal active (1m)`. A notice too
+  long for the row is cut with `…` (`tmux focus-events off · … reattach
+  for focus t… · ◎ /goal active (1s)`); the indicator is never cut for
+  it.
+- Widths: whole down to 24 columns (`  ◎ /goal active (46s)`). Under 24
+  columns the text wraps inside its box and only its last line shows
+  (`     (48s)` at 23 and 22 columns, `  active (23s)` at 16).
+
+sxh (`internal/tui/statusline/goal.go`, `notice.go`; BG-26) matches the
+glyph, text, elapsed format, colour (153 in the e2e capture), row,
+margin, separator and the paused text. Left as before: a notice too long
+for the row wraps onto a row above instead of being cut
+(`composer-parity.md`, item 3), and under 24 columns sxh shows the
+indicator whole while it fits and cuts it with `…` after (sxh's minimum
+width is 40 columns).
+
+# Wake-ups, check-ins and the interrupt (Claude Code 2.1.337)
+
+Owner report (2026-12-07), from a real sxh session: after Esc on a shell
+call every automatic turn that followed ended with the interrupted row
+instead of running:
+
+```
+● Bash(cd … && timeout 600 uv run pytest …)
+  ⎿  Interrupted · What should the agent do instead?
+● Scheduled wake-up · Check /tmp/tui-tests.log (prc_ed035ad7870e…
+  ⎿  Interrupted · What should the agent do instead?
+● Scheduled wake-up · Check /tmp/tui-tests.log again (prc_ed035a…
+  ⎿  Interrupted · What should the agent do instead?
+● Goal check-in: background work no longer running
+  ⎿  Interrupted · What should the agent do instead?
+```
+
+Studied in Claude Code 2.1.337 with an isolated `CLAUDE_CONFIG_DIR`,
+hooks on every event, `--debug-file`, tmux at 120×45 and the gateway
+model `gpt-6-luna` (L = live, captures in
+`captures/wakeup-interrupt/claude-code/`), and in the bundle
+(`strings` of the 2.1.337 binary; B).
+
+## Root cause in sxh
+
+No cancel state outlived the interrupted turn, and no row was attached
+to the wrong turn: each row above is a turn of its own that started and
+that the user then interrupted. The scheduler was the cause:
+
+1. A wake-up that came due while a turn ran was fired into the session
+   queue. The user's Esc stopped the running turn, the queue drained and
+   the wake-up's turn started at once: the agent came back by itself a
+   moment after the user had stopped it.
+2. The other wake-ups the agent had set stayed pending and fired at
+   their times, each starting another turn to interrupt.
+
+Claude Code does neither: it fires no scheduled task while a turn runs,
+and a user interrupt cancels every pending wake-up. The regression test
+`TestWakeupInterruptCancelsPendingWakeups` (`internal/server`) failed on
+the old code with `a wake-up fired while the turn ran: … Status:QUEUED …
+trigger:schedule_wakeup`.
+
+## Claude Code's rules
+
+| # | Behaviour | Evidence |
+|---|---|---|
+| W1 | **No scheduled task fires while a turn runs.** The cron scheduler's tick returns while the session is loading (`if(d()&&!y)return`); a due task fires at the first check after the turn ends. A wake-up due during a 170 s tool call did not fire (`b1-due-during-tool.txt`). | B, L |
+| W2 | **A user interrupt cancels every pending dynamic `/loop` wake-up** (the tasks ScheduleWakeup creates, kind `loop`): `r1t()` removes them and the tick in flight, logs `[loop/dynamic] cancelled N pending loop wakeup(s) on user abort` (`debug-excerpt.log`) and reports `tengu_loop_ended` with reason `user_abort`. Recurring cron tasks (`/loop 5m`, CronCreate) are not touched. | B, L |
+| W3 | Notice: `Pending wakeup cancelled`, dim, right-aligned on the notifications row above the composer, for 8 s (`key: "loop-wakeup-cancelled"`, `timeoutMs: 8000`; `b2-esc.txt`, `c1-esc-idle.txt`). Shown only when something was cancelled. | B, L |
+| W4 | Which key presses cancel (`avo`, the Esc / Ctrl+C decision table; `Rrt` gives the side effect): Esc or Ctrl+C that **stops a running turn** (`b2-esc.txt`); **Esc on the idle session with an empty composer** (`c1-esc-idle.txt`); **Ctrl+C on the idle session**, before the draft is cleared and instead of arming exit (with a draft: B; with an empty composer: `c2-ctrlc-idle.txt`); a remote interrupt; stopping an agent drops that agent's scheduled tasks. | B, L |
+| W5 | Esc with a **draft** belongs to the draft: the wake-up is kept. An Esc within 1 s of a press that acted (`pvo = 1000`) is a **repeat**: the wake-up is kept and the notice says `/loop kept · pause, then Esc to stop it` for 3 s (`r1-repeat-kept.txt`); Esc after a pause cancels (`r3-esc-after-pause.txt`). Ctrl+C has no repeat guard for a wake-up. | B, L |
+| W6 | **The ScheduleWakeup call draws no row**, in the detailed view either (`userFacingName(){return""}`, `renderToolUseMessage(){return null}`; `a1-pending.txt`, `w2-wakeup-verbose.txt`). No footer or indicator shows a pending wake-up. Hook payloads: `tool_input {delaySeconds, reason, prompt, noop}`, `tool_response {scheduledFor, clampedDelaySeconds, wasClamped}`; the Stop hook lists `session_crons` (`hooks-excerpt.log`). | B, L |
+| W7 | **The wake-up's turn** starts with the system row `∷ Claude resuming /loop wakeup (Dec 7 10:34am)` (subtype `scheduled_task_fire`; time by `cqe`: `Mon D h:mmam`, local): the glyph U+2237 dim, the text dim italic, at the left edge (`w1-wakeup-done.ansi`). The prompt is not shown (the UserPromptSubmit hook gets it, with no prefix). Other cron fires read `Running scheduled task (<time>)`. | B, L |
+| W8 | **Interrupted rows.** Under the tool call that was running: `  ⎿  Interrupted · What should Claude do instead?`, the whole row dim (`b2-esc.ansi`, `g7-esc-user-tool.txt`). For a turn interrupted with no call in flight (while the model thinks or writes): the notice row `∷ Interrupted · What should Claude do instead?`, dim italic, glyph included, at the left edge, a blank row before (`u2-esc-user-streaming.ansi`, `g3-esc-during-checkin.txt`). | L |
+| W9 | **Goal check-ins are kept across an interrupt.** The idle timer is cleared and re-armed only in the stop-hook pass, which an aborted turn never reaches, so the pending check-in and the deferral run survive; the goal is not paused (`paused` is set by the PauseGoal tool only) and the indicator stays `◎ /goal active`. Live, with `CLAUDE_CODE_GOAL_CHECKIN_MINUTES=1`: deferred at 09:14:51Z; check-in at 09:15:51Z, **Esc during its turn**; the next check-in still came at 09:17:51Z (`after 120s deferred`); a user turn with a tool call **interrupted** at 09:18:35Z; the next check-in came at 09:21:51Z (`after 240s deferred`; `g3`, `g5`, `g7`, `g8`, `debug-excerpt.log`). | B, L |
+
+## sxh (BG-32)
+
+Daemon:
+
+- **Hold** (W1): a due wake-up (a one-shot the agent set with
+  `schedule_wakeup`) stays pending while the session has a turn running
+  or queued (`scheduler.Deps.SessionBusy`) and fires at the first tick
+  after the session is idle. Other schedules still queue behind the
+  running turn, which runs them at the same moment Claude Code does
+  (after the turn).
+- **Cancel** (W2, W4): `turn.cancel`, `agent.cancel` and the cancel that
+  reaches a foreground child of an interrupted parent go through
+  `Services.TurnInterrupt`: the session's pending wake-ups end
+  (`schedule.ended`, reason `cancelled`, detail `interrupt`) before the
+  turn stops and once more after, and a wake-up turn left in the queue
+  is dequeued. `schedule.wakeups.cancel {session_id}` does it for an
+  idle session. Recurring schedules, `schedule.create` one-shots,
+  `cron_create` jobs and goal check-ins are kept; cancelling a queued
+  turn, `turn.send_now` and the daemon's own cancels cancel nothing.
+- **Notice** (W3): one ephemeral `schedule.wakeups_cancelled` per
+  interrupt that cancelled something. Feature `wakeup_interrupt`;
+  `docs/protocol/schedules.md` "Wake-ups and the interrupt".
+- **Check-ins** (W9): already as Claude Code (`goals.OnTurnEnd` returns
+  for a cancelled turn before it touches the timer or the deferral);
+  now pinned by `TestGoalCheckinsSurviveAnInterrupt`.
+
+Terminal client:
+
+- Notice `Pending wakeup cancelled` on the notifications row for 8 s
+  (W3); Esc on the idle session with an empty composer and Ctrl+C on the
+  idle session cancel the pending wake-ups; a draft keeps them for Esc;
+  the repeat guard and its notice `/loop kept · pause, then Esc to stop
+  it` (3 s) as W5 (`internal/tui/app/wakeup_interrupt.go`).
+- The `schedule_wakeup` call draws no row (W6; `ToolRenderer.Hidden`).
+- The wake-up's turn is `∷ Agent resuming /loop wakeup (Dec 7 10:58am)`
+  (W7); the prompt, which held the `(prc_…)` text of the report, is not
+  shown.
+- Interrupted rows as W8: all dim under a tool call (`Interrupted` was
+  in the error colour), and `∷ Interrupted · What should the agent do
+  instead?` in dim italics for a turn with no call in flight (was
+  `  ⎿  Interrupted · …`).
+
+Live after the fix (`captures/wakeup-interrupt/sxh-after/`, same
+scenarios, same gateway): a wake-up due during a 170 s shell call does
+not fire (`s2-due-during-tool.txt`); Esc shows the interrupted row and
+`Pending wakeup cancelled`, and nothing starts afterwards (`s3-esc.txt`,
+`s4-after.txt`); a wake-up on the idle session runs under
+`∷ Agent resuming /loop wakeup (…)` (`s5-wakeup-done.txt`, detailed:
+`s6-wakeup-detailed.txt`); the repeat guard, Esc and Ctrl+C on the idle
+session (`s7-repeat-kept.txt`, `s8-esc-idle.txt`, `s9-ctrlc-idle.txt`);
+a goal's first check-in interrupted with Esc and the second at its time,
+two minutes later (`g2-esc-during-checkin.txt`, `g3-second-checkin.txt`);
+then a user turn interrupted during a shell call, after which the
+background command's exit notice started the next turn and the goal was
+achieved (`g4-esc-user-tool.txt`, `g5-goal-achieved.txt`; the command
+ended before the third check-in was due, so the check-in after an
+interrupted user turn is covered by
+`TestGoalCheckinsSurviveAnInterrupt` only).
+
+Naming and tool shape, as before this study: sxh's rows say `Agent` and
+`the agent` where Claude Code says `Claude`; `schedule_wakeup` keeps its
+own fields (`delay_seconds` 1 to 86400, `prompt`; no `reason`, `noop` or
+`stop`, no clamp to 60 to 3600 s), recorded in `tool-audit.md` §2.11.

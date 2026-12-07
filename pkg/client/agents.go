@@ -126,6 +126,26 @@ type OverviewEntry struct {
 	LastActivityAt      time.Time   `json:"last_activity_at"`
 	CreatedAt           time.Time   `json:"created_at"`
 	UpdatedAt           time.Time   `json:"updated_at"`
+	// Shell is the session's latest user shell command when that is its
+	// latest run (feature overview_shell).
+	Shell *OverviewShell `json:"shell,omitempty"`
+	// HubHolder: the session only holds an agent hub (feature
+	// hub_holder); hubs do not list it.
+	HubHolder bool `json:"hub_holder,omitempty"`
+}
+
+// OverviewShell is a session's shell job in session.overview: State is
+// running, done, failed or stopped.
+type OverviewShell struct {
+	ShellID   string    `json:"shell_id"`
+	Command   string    `json:"command"`
+	State     string    `json:"state"`
+	ExitCode  int       `json:"exit_code"`
+	Signal    string    `json:"signal,omitempty"`
+	LastLine  string    `json:"last_line,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+	OutputAt  time.Time `json:"output_at,omitzero"`
+	EndedAt   time.Time `json:"ended_at,omitzero"`
 }
 
 // OverviewOptions filters SessionOverview.
