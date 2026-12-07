@@ -44,6 +44,17 @@ type SettingsView struct {
 	// DisableBypass is permissions.disableBypassPermissionsMode: no
 	// session of the workspace runs in bypassPermissions.
 	DisableBypass bool
+	// ManagedRulesOnly is allowManagedPermissionRulesOnly (managed
+	// settings): RuleSetFor marks every rule but the managed ones not in
+	// effect (managedonly.go).
+	ManagedRulesOnly bool
+	// BlockOutsideWrites is permissions.blockWritesOutsideWorkingDirectories
+	// (true in any scope; BlockWritesSource names the highest such scope).
+	BlockOutsideWrites bool
+	BlockWritesSource  string
+	// DenyInsteadOfPrompting is permissions.denyInsteadOfPrompting (user,
+	// flag or managed settings).
+	DenyInsteadOfPrompting bool
 }
 
 // SettingsSource returns the settings view of a workspace path. It is
@@ -173,6 +184,13 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			if q.Mode == ModeAuto && outsideRead(q) {
 				q.OutsideReadsAnswered = s.outsideReadsAnswered(ctx, sess.ID)
 			}
+			view := s.settingsFor(ctx, sess.ID, sess.WorkspacePath)
+			q.ManagedRulesOnly = view.ManagedRulesOnly
+			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
+			q.BlockOutsideWrites = s.writesBlocked(sess.ID, view.BlockOutsideWrites)
+			if q.BlockOutsideWrites && fileWrite(q) {
+				q.Session = s.sessionPathsFor(ctx, sess)
+			}
 		case errors.Is(err, sqlite.ErrNotFound):
 			// No session record: configuration rules and the default mode.
 		default:
@@ -210,11 +228,30 @@ func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail 
 // with then_mode: acceptEdits for a low-risk file edit (not a protected
 // path, not outside the working directories, where acceptEdits would
 // still ask).
+//
+// A low-risk edit always offers "don't ask again" grants, except under
+// allowManagedPermissionRulesOnly, where no answer changes the
+// permissions (GrantOptions offers "once" alone): then no mode switch is
+// offered either, as in Claude Code.
 func ThenModes(tool string, d *sqlite.ApprovalDetail) []string {
-	if isFileEditTool(tool) && d != nil && d.Risk == string(RiskLow) {
+	if isFileEditTool(tool) && d != nil && d.Risk == string(RiskLow) && !onceOnly(d) {
 		return []string{string(ModeAcceptEdits)}
 	}
 	return []string{}
+}
+
+// onceOnly reports whether an approval offers no grant beyond "once".
+func onceOnly(d *sqlite.ApprovalDetail) bool {
+	var opts []GrantOption
+	if json.Unmarshal(d.GrantOptions, &opts) != nil || len(opts) == 0 {
+		return false
+	}
+	for _, o := range opts {
+		if o.Scope != ScopeOnce {
+			return false
+		}
+	}
+	return true
 }
 
 // Detail returns the prompt details of an approval.

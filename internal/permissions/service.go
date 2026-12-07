@@ -73,6 +73,14 @@ type Service struct {
 	// the sessions fenced without the setting (outside_reads.go).
 	outsideAnswered map[string]bool
 	outsideBlocked  map[string]bool
+	// sessionPaths and writeBlocked: the write block (outside_writes.go).
+	sessionPaths SessionPathsFunc
+	writeBlocked map[string]bool
+	// promptHooks, stopTurn and refused: permissions.denyInsteadOfPrompting
+	// (noprompt.go).
+	promptHooks PromptHooksFunc
+	stopTurn    StopTurnFunc
+	refused     map[string]int
 	// autoWindow replaces AutoBlockWindow in tests (0: the constant).
 	autoWindow time.Duration
 }
@@ -138,6 +146,7 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	}
 	switch v.Effect {
 	case Allow:
+		s.callWentThrough(req.SessionID)
 		return true, v.Reason, nil
 	case Deny:
 		s.recordBlocked(ctx, req, q, v)
@@ -148,8 +157,16 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		// a verdict, and after too many blocks, the user is asked.
 		done, approved, reason, err := s.autoCheck(ctx, req, q, &v)
 		if done || err != nil {
+			if approved {
+				s.callWentThrough(req.SessionID)
+			}
 			return approved, reason, err
 		}
+	}
+	if q.DenyInsteadOfPrompting {
+		// Nobody is asked (noprompt.go).
+		approved, reason := s.refuseWithoutPrompt(ctx, req, q, v)
+		return approved, reason, nil
 	}
 
 	if why := criticalFloor(q); why != "" && v.Floor != "" && v.AutoBlock == "" &&
