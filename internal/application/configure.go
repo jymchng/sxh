@@ -33,6 +33,10 @@ const (
 	// beta feature names sent in the anthropic-beta header of the
 	// session's requests to Anthropic providers. Feature "session_betas".
 	ConfigBetas = "betas"
+	// ConfigThinkingDisplay is Claude Code's --thinking-display:
+	// "summarized" or "omitted", how a provider returns thinking
+	// content. Feature "thinking_display".
+	ConfigThinkingDisplay = "thinking_display"
 )
 
 // PermissionModeDefault is the only permission mode accepted without a
@@ -225,6 +229,13 @@ func (s *Services) registerCoreValidators() {
 			}
 		}
 		return nil
+	})
+	s.RegisterConfigValidator(ConfigThinkingDisplay, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "summarized", "omitted":
+			return nil
+		}
+		return fmt.Errorf(`thinking_display must be "summarized" or "omitted"`)
 	})
 	s.RegisterConfigValidator(ConfigSystemPromptReplace, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

@@ -74,6 +74,8 @@ type launchFlags struct {
 	nonInteractive bool
 	// betas are --betas, sent as session config "betas".
 	betas []string
+	// thinkingDisplay is --thinking-display (session config).
+	thinkingDisplay string
 
 	debug *debugLog
 }
@@ -112,7 +114,6 @@ var notYet = map[string]string{
 	"json-schema":                            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
 	"disable-slash-commands":                 "sxh cannot turn off skills and commands alone; --safe-mode turns off every customization",
 	"ignore-persisted-trust":                 "sxh-daemon keeps the trust decisions; forget one with /permissions in a session of that folder",
-	"thinking-display":                       "sxh shows thinking as the provider sends it",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -129,6 +130,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	print := p.Has("print")
 	f.nonInteractive = print
 	f.betas = splitToolList(p.Strings("betas"))
+	f.thinkingDisplay = p.String("thinking-display")
 	f.allowedTools = splitToolList(p.Strings("allowed-tools"))
 	f.disallowedTools = splitToolList(p.Strings("disallowed-tools"))
 	if p.Has("tools") {
@@ -461,6 +463,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if len(f.betas) > 0 {
 		c["betas"] = strings.Join(f.betas, ",")
 	}
+	if f.thinkingDisplay != "" {
+		c["thinking_display"] = f.thinkingDisplay
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -492,6 +497,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if len(f.betas) > 0 {
 		n["--betas"] = "session_betas"
+	}
+	if f.thinkingDisplay != "" {
+		n["--thinking-display"] = "thinking_display"
 	}
 	return n
 }
@@ -555,7 +563,7 @@ var configFlags = map[string]string{
 	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
 	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
-	"mcp_non_interactive": "--print", "betas": "--betas",
+	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display",
 }
 
 // flagNames lists the options of a configuration change, for errors.

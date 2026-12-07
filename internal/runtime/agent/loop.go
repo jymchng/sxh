@@ -248,13 +248,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		allowed := asm.allowed
 
 		req := providers.Request{
-			Model:     settings.Model,
-			System:    asm.system,
-			Messages:  append([]providers.Message(nil), messages...),
-			Tools:     toProviderDefs(asm.defs),
-			MaxTokens: tr.MaxTokens,
-			Effort:    settings.Effort,
-			Betas:     settings.Betas,
+			Model:           settings.Model,
+			System:          asm.system,
+			Messages:        append([]providers.Message(nil), messages...),
+			Tools:           toProviderDefs(asm.defs),
+			MaxTokens:       tr.MaxTokens,
+			Effort:          settings.Effort,
+			Betas:           settings.Betas,
+			ThinkingDisplay: settings.ThinkingDisplay,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
 

@@ -318,7 +318,11 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 		return
 	}
 	if !budgetMode {
-		body.Thinking = &thinkingParam{Type: "adaptive", Display: "summarized"}
+		display := "summarized"
+		if req.ThinkingDisplay != "" {
+			display = req.ThinkingDisplay
+		}
+		body.Thinking = &thinkingParam{Type: "adaptive", Display: display}
 		body.OutputConfig = &outputConfig{Effort: req.Effort}
 		body.Temperature = 0
 		return
@@ -337,7 +341,7 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 	if body.MaxTokens < budget+4096 {
 		body.MaxTokens = budget + 4096
 	}
-	body.Thinking = &thinkingParam{Type: "enabled", BudgetTokens: budget}
+	body.Thinking = &thinkingParam{Type: "enabled", BudgetTokens: budget, Display: req.ThinkingDisplay}
 	body.Temperature = 0
 }
 
