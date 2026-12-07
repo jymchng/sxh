@@ -278,7 +278,9 @@ func TestImplementedFlagsConfig(t *testing.T) {
 // every command except update, install and doctor.
 func TestVersionPolicyRefusal(t *testing.T) {
 	old := versionPolicy
-	versionPolicy = func() string { return "sxh 1.0.0 is older than the minimum version required by your organization (2.0.0)." }
+	versionPolicy = func() string {
+		return "sxh 1.0.0 is older than the minimum version required by your organization (2.0.0)."
+	}
 	t.Cleanup(func() { versionPolicy = old })
 	for cmd, refused := range map[string]bool{"": true, "mcp": true, "update": false, "install": false, "doctor": false} {
 		if got := refuseVersion(cmd); got != refused {
