@@ -44,11 +44,16 @@ func Modes() []Mode {
 	return []Mode{ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass, ModeAuto}
 }
 
+// ModeManualAlias is Claude Code's second name of the default mode
+// ("manual": its footer reads "manual mode on", and --permission-mode
+// and defaultMode take the word).
+const ModeManualAlias = "manual"
+
 // ParseMode converts a protocol/config string into a Mode. The empty
-// string is ModeDefault.
+// string and "manual" are ModeDefault.
 func ParseMode(s string) (Mode, error) {
 	switch Mode(s) {
-	case "":
+	case "", ModeManualAlias:
 		return ModeDefault, nil
 	case ModeDefault, ModeAcceptEdits, ModePlan, ModeDontAsk, ModeBypass, ModeAuto:
 		return Mode(s), nil

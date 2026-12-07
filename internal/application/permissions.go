@@ -100,9 +100,11 @@ func (s *Services) PermissionMode(ctx context.Context, sessionID string) (permis
 // so it cannot race other session updates. Setting the current value is
 // a no-op without an event.
 func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessionID, mode, by string) error {
-	if _, err := permissions.ParseMode(mode); err != nil {
+	parsed, err := permissions.ParseMode(mode)
+	if err != nil {
 		return err
 	}
+	mode = string(parsed) // "manual" is stored as "default"
 	sess, err := s.repos.Sessions.GetTx(ctx, tx, sessionID)
 	if err != nil {
 		return err

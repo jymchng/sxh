@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -399,4 +400,26 @@ func autoDecisionOf(t *testing.T, c *client.Client, sid, callID string) string {
 		}
 	}
 	return ""
+}
+
+// PERM-27: "manual" is Claude Code's second name of the default mode;
+// session.configure takes it and the session reports "default".
+func TestL3ManualIsTheDefaultMode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	sid, mode := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	if mode != client.ModeAuto {
+		t.Fatalf("start mode %q", mode)
+	}
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String("manual")}); err != nil {
+		t.Fatalf("permission_mode manual: %v", err)
+	}
+	r, err := c.PermissionRules(ctx, sid)
+	if err != nil || r.Mode != client.ModeDefault {
+		t.Fatalf("mode after manual = %q, %v", r.Mode, err)
+	}
+	if m, err := permissions.ParseMode("manual"); err != nil || m != permissions.ModeDefault {
+		t.Fatalf("ParseMode(manual) = %q, %v", m, err)
+	}
 }
