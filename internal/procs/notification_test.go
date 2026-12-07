@@ -60,6 +60,31 @@ func TestExitSemantics(t *testing.T) {
 	if _, ok := exitSemantics("grep x", 2); ok {
 		t.Error("exit code 2 of grep is a failure")
 	}
+	// TOOL-86: the last command is found as Claude Code 2.1.337 finds
+	// it (captured for each of these lines): quotes, redirections and
+	// comments separate nothing.
+	for cmd, want := range map[string]string{
+		"grep zzzqqq fa 2>&1":         "No matches found",
+		"grep 'x;y' fa":               "No matches found",
+		`grep "x|y" fa`:               "No matches found",
+		"grep zzzqqq fa &> /dev/null": "No matches found",
+		"grep zzzqqq fa # false":      "No matches found",
+		"false || grep zzzqqq fa":     "No matches found",
+		"echo 'a; false' | grep zzz":  "No matches found",
+		"echo a |& grep zzz":          "No matches found",
+		"sleep 1 & grep zzz f":        "No matches found",
+		"grep x f\n":                  "No matches found",
+		`grep "a\"; false" f`:         "No matches found",
+		"(grep zzzqqq fa)":            "",
+		"grep zzzqqq fa && true":      "",
+		"grep x f; echo t; false":     "",
+		"grep x f\nfalse":             "",
+		"":                            "",
+	} {
+		if note, ok := ExitSemantics(cmd, 1); note != want || ok != (want != "") {
+			t.Errorf("%q: %q %v, want %q", cmd, note, ok, want)
+		}
+	}
 }
 
 // A summary past 1000 characters keeps its first 500 and last 300 around

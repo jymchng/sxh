@@ -73,6 +73,9 @@ type shellData struct {
 	SandboxNote    string   `json:"sandbox_note"`
 	OutputBytes    int64    `json:"output_bytes"`
 	OutputFile     string   `json:"output_file"`
+	// ExitNote says what an exit code that is no failure means ("No
+	// matches found" for exit code 1 of grep).
+	ExitNote string `json:"return_code_interpretation"`
 }
 
 // present reports whether the result carried shell data at all (older

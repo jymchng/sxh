@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — tool results are never empty (TOOL-85, TOOL-86)
+
+### Fixed
+- A shell command that failed without output left the session stuck: the
+  Anthropic API rejected every later request with `content cannot be empty
+  if is_error is true`. This happened when a command killed its own shell
+  (`pkill -f` or `pgrep -f … | xargs kill` matching words of its own command
+  line: exit code 143, no output). A failed command's result now reads as
+  Claude Code's does, `Exit code 143`, then the output; a session that
+  already holds such a result works again at its next message.
+- No tool result is sent to a model empty, for any tool and provider: a
+  failed call reads `Command failed with no output`, a successful one
+  `(<tool> completed with no output)`.
+
+### Changed
+- A command stopped at its timeout reads `Exit code 137`, `Command timed
+  out after 1m 30s`, then its output (was the output and `[command timed
+  out]`).
+- Exit code 1 of `grep`, `rg`, `find`, `diff`, `test` and `[` (also `git
+  grep`, `git diff`) as the last command of a line is no failure any more,
+  as in Claude Code; the terminal shows `No matches found` for a quiet one.
+- A shell result reports 128+signal for a command ended by a signal in
+  every case.
+
 ## Unreleased — one directory, `~/.sxh`, laid out as Claude Code's (STORE)
 
 ### Changed
