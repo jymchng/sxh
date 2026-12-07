@@ -3,6 +3,7 @@ package mcpcli
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -219,19 +220,25 @@ func (p *picker) run(ctx context.Context) bool {
 	defer fmt.Fprint(e.Stdout, "\x1b[?25h")
 	p.draw()
 	input := make(chan []byte)
-	go func() {
+	done := make(chan struct{})
+	defer close(done)
+	go func(in io.Reader) {
 		b := make([]byte, 256)
 		for {
-			n, err := e.Stdin.Read(b)
+			n, err := in.Read(b)
 			if n > 0 {
-				input <- append([]byte(nil), b[:n]...)
+				select {
+				case input <- append([]byte(nil), b[:n]...):
+				case <-done:
+					return
+				}
 			}
 			if err != nil {
 				close(input)
 				return
 			}
 		}
-	}()
+	}(e.Stdin)
 	var buf []byte
 	var hintTimer <-chan time.Time
 	finish := func() bool {
