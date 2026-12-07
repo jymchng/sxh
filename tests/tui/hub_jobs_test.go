@@ -105,6 +105,10 @@ func TestHubJobOutputViewLikeClaudeCode(t *testing.T) {
 		t.Fatalf("the peek after the reply:\n%s", s.Framed())
 	}
 	term.Send(harness.KeyEsc)
+	// The peek is closed before the next key: Esc and a key in one read
+	// are Alt+key to a terminal program (seen with tmux on a busy machine,
+	// where Esc is a bare 0x1b: the peek stayed open and nothing stopped).
+	term.WaitFor(hubPlaceholder)
 	term.Send(harness.Ctrl('x')) // stop it
 	term.WaitFor("stopped · ctrl+x again to remove")
 	term.Send(harness.Ctrl('c'))
@@ -224,6 +228,10 @@ func TestHubJobWaitsForInputLikeClaudeCode(t *testing.T) {
 		t.Fatalf("after the reply:\n%s", s.Framed())
 	}
 	term.Send(harness.KeyEsc)
+	// The peek is closed before the next key: Esc and a key in one read
+	// are Alt+key to a terminal program (seen with tmux on a busy machine,
+	// where Esc is a bare 0x1b: the peek stayed open and nothing stopped).
+	term.WaitFor(hubPlaceholder)
 	term.Send(harness.Ctrl('x')) // stop it
 	term.WaitFor("stopped · ctrl+x again to remove")
 	term.Send(harness.Ctrl('c'))
