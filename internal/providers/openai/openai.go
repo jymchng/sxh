@@ -188,6 +188,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if req.System != "" {
 		body.Messages = append(body.Messages, chatMessage{Role: "system", Content: req.System})
 	}
+	toolNames := providers.ToolNames(req.Messages)
 	for _, m := range req.Messages {
 		switch m.Role {
 		case providers.RoleUser, providers.RoleSystem:
@@ -213,8 +214,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				if !ok {
 					continue
 				}
+				// Never an empty result (a tool message has no error
+				// flag: the text alone says that the call failed).
 				body.Messages = append(body.Messages, chatMessage{
-					Role: "tool", ToolCallID: tr.CallID, Content: tr.Content,
+					Role: "tool", ToolCallID: tr.CallID, Content: tr.ModelText(toolNames[tr.CallID]),
 				})
 				if tr.HasMedia() {
 					media = append(media, mediaParts(tr)...)

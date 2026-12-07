@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -483,7 +484,23 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
 
-	data := map[string]any{"exit_code": res.ExitCode, "timed_out": res.TimedOut, "timeout_ms": timeout.Milliseconds()}
+	// A command ended by a signal reports 128+signal, as a shell does
+	// (the process manager already does).
+	code := res.ExitCode
+	if code < 0 && res.Signal > 0 {
+		code = 128 + res.Signal
+	}
+	// Claude Code's reading of the exit code: exit code 1 of grep, diff,
+	// test and a few others is no failure.
+	exitNote, benign := "", false
+	if !res.TimedOut {
+		exitNote, benign = procs.ExitSemantics(a.Command, code)
+	}
+	failed := res.TimedOut || (code != 0 && !benign)
+	data := map[string]any{"exit_code": code, "timed_out": res.TimedOut, "timeout_ms": timeout.Milliseconds()}
+	if benign && exitNote != "" {
+		data["return_code_interpretation"] = exitNote
+	}
 	if a.Description != "" {
 		data["description"] = a.Description
 	}
@@ -510,6 +527,14 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			}
 		}
 	}
+	// A failed command reads as Claude Code's Bash result does: "Exit
+	// code 143", "Command timed out after 1m 30s" when it was stopped at
+	// its timeout, then the output. The model reads the code, and a
+	// command that failed without output has a text: an empty error
+	// result is rejected by the Anthropic API.
+	if failed {
+		out = tools.FailedCommandText(code, res.TimedOut, timeout.Milliseconds(), out)
+	}
 	var notes []string
 	if run.Sandboxed {
 		data["sandboxed"] = true
@@ -522,9 +547,6 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 	} else if run.SandboxNote != "" {
 		data["sandbox_note"] = run.SandboxNote
 		notes = append(notes, "[not sandboxed: "+run.SandboxNote+"]")
-	}
-	if res.TimedOut {
-		notes = append(notes, "[command timed out]")
 	}
 	if clamped {
 		data["timeout_clamped"] = true
@@ -539,13 +561,10 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		notes = append(notes, fmt.Sprintf("[cwd reset to %s: the previous working directory is gone or outside the session's workspace roots]", run.Root))
 	}
 	if len(notes) > 0 {
-		out += "\n" + strings.Join(notes, "\n")
-		if !res.TimedOut {
-			out = strings.TrimLeft(out, "\n")
-		}
+		out = strings.TrimLeft(out+"\n"+strings.Join(notes, "\n"), "\n")
 	}
-	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": res.ExitCode})
-	return tools.Result{Output: out, Data: data, IsError: res.TimedOut || res.ExitCode != 0}, nil
+	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": code})
+	return tools.Result{Output: out, Data: data, IsError: failed}, nil
 }
 
 // outputSpool keeps the head and the tail of a command's output (stdout
