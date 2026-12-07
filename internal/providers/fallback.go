@@ -170,7 +170,7 @@ func (w *WithFallback) CreateResponse(ctx context.Context, req Request) (Stream,
 		}
 		return nil, err
 	}
-	return &fallbackStream{Stream: st, w: w}, nil
+	return &fallbackStream{Stream: st, w: w, ctx: ctx, req: req}, nil
 }
 
 // fallbackStream counts mid-stream overload failures of the primary.
@@ -178,6 +178,28 @@ type fallbackStream struct {
 	Stream
 	w       *WithFallback
 	settled bool
+	// ctx and req are the call's, to hand it to the fallback when the
+	// primary fails before streaming anything.
+	ctx     context.Context
+	req     Request
+	emitted bool
+}
+
+// handOver continues a call whose primary failed before it streamed
+// anything on the fallback, so the switch costs no retry. It reports
+// false when the call must fail as it is (output already streamed, or
+// the fallback could not start).
+func (s *fallbackStream) handOver() bool {
+	if s.emitted || s.ctx == nil || s.ctx.Err() != nil {
+		return false
+	}
+	st, err := s.w.callFallback(s.ctx, s.req)
+	if err != nil {
+		return false
+	}
+	_ = s.Stream.Close()
+	s.Stream = st
+	return true
 }
 
 func (s *fallbackStream) Next(ctx context.Context) (StreamEvent, error) {
@@ -191,16 +213,38 @@ func (s *fallbackStream) Next(ctx context.Context) (StreamEvent, error) {
 	}
 	switch {
 	case cause == nil:
+		s.emitted = true
 		if ev.Kind == EventMessageComplete {
 			s.settled = true
 			s.w.State.succeed()
 		}
 	case cause == ErrStreamClosed:
 		s.settled = true
+	case IsModelUnavailable(cause):
+		s.settled = true
+		if s.w.State.trip() {
+			s.w.tripped(cause)
+			if s.handOver() {
+				return s.Stream.Next(ctx)
+			}
+			// The next attempt goes to the fallback: let the caller retry.
+			if pe, ok := AsError(cause); ok && !pe.Retryable {
+				cp := *pe
+				cp.Retryable = true
+				if err != nil {
+					err = &cp
+				} else {
+					ev.Err = &cp
+				}
+			}
+		}
 	case countsForFallback(cause):
 		s.settled = true
 		if s.w.State.fail(s.w.after()) {
 			s.w.tripped(cause)
+			if s.handOver() {
+				return s.Stream.Next(ctx)
+			}
 		}
 	default:
 		s.settled = true

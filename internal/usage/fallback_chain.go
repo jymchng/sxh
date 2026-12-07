@@ -217,5 +217,7 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 			},
 		}
 	}
-	cs.Provider = next
+	if next != nil {
+		cs.Provider = next
+	}
 }
