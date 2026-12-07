@@ -154,6 +154,53 @@ func TestLinearNumberedApprovalWithScopes(t *testing.T) {
 	}
 }
 
+// PERM-33: auto mode's choice about reads outside the working
+// directories in linear mode: Claude Code's four answers.
+func TestLinearOutsideReadsChoice(t *testing.T) {
+	l := newLin(t)
+	l.p.Grants = true
+	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "read_file", "arguments": map[string]any{"path": "/etc/hostname"}})
+	l.event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "c1", "tool": "read_file", "state": "PENDING",
+		"title": "Read outside the working directories", "reason": "Auto mode and the sandbox read outside the working directories without asking.",
+		"grant_options": []map[string]any{
+			{"scope": "outside_reads", "label": "Yes, and keep allowing any reads outside the working directories"},
+			{"scope": "once", "label": "Yes, but ask again next time"}},
+		"deny_options": []map[string]any{
+			{"id": "block_outside_reads", "label": "No, and block reads outside the working directories from now on"},
+			{"id": "", "label": "No, and ask again next time"}}})
+	out := l.flush()
+	for _, want := range []string{
+		"Permission Required: Read outside the working directories: Read(/etc/hostname)",
+		"  Auto mode and the sandbox read outside the working directories without asking.",
+		"  Allow this read outside the working directories?",
+		"  1. Yes, and keep allowing any reads outside the working directories",
+		"  2. No, and block reads outside the working directories from now on",
+		"  3. No, and ask again next time",
+		"  4. Yes, but ask again next time",
+		"Type 1-4 and Enter (y allows this read, n refuses it).",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("choice prompt lacks %q:\n%s", want, out)
+		}
+	}
+	cases := map[string]Reply{
+		"1": {Kind: ReplyDecide, ID: "a1", Approve: true, Scope: "outside_reads"},
+		"2": {Kind: ReplyDecide, ID: "a1", Deny: "block_outside_reads"},
+		"3": {Kind: ReplyDecide, ID: "a1"},
+		"n": {Kind: ReplyDecide, ID: "a1"},
+		"4": {Kind: ReplyDecide, ID: "a1", Approve: true},
+		"y": {Kind: ReplyDecide, ID: "a1", Approve: true},
+	}
+	for in, want := range cases {
+		if r, ok := l.p.Input(l.s, in); !ok || r == nil || !reflect.DeepEqual(*r, want) {
+			t.Fatalf("%q: %+v", in, r)
+		}
+	}
+	if r, ok := l.p.Input(l.s, "5"); !ok || r != nil || !strings.Contains(l.out.String(), "warning: type a number from 1 to 4") {
+		t.Fatalf("out of range: %v %v", r, ok)
+	}
+}
+
 func questionContent(state string, answer any) map[string]any {
 	c := map[string]any{
 		"interaction_id": "int_1", "kind": "question", "state": state,

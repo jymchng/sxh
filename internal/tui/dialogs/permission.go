@@ -43,6 +43,9 @@ type DecideExIntent struct {
 	Scope      string
 	ThenMode   string
 	Input      json.RawMessage
+	// Deny names the deny option chosen (state.DenyOption.ID), sent as a
+	// true parameter of permission.deny.
+	Deny string
 }
 
 // Gate names (daemonlink gates; strings keep dialogs free of daemonlink).
@@ -104,6 +107,11 @@ type Permission struct {
 // rules). A high-risk request focuses "No".
 func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission {
 	p := &Permission{id: PermissionID(a.ID), o: o, armed: -1}
+	if a.OutsideReadsChoice() {
+		p.sel = NewSelect(outsideReadsOptions(a))
+		p.sel.Inert = !o.CanApprove
+		return p
+	}
 	opts := []Option{{Label: "Yes", Value: "yes"}}
 	if env.HasGate(GateGrantScopes) {
 		for _, m := range a.ThenModes {
@@ -140,6 +148,49 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 	}
 	p.sel.Inert = !o.CanApprove
 	return p
+}
+
+// The answers of auto mode's choice about reads outside the working
+// directories, in Claude Code 2.1.337's order and words (the daemon's
+// labels when it sends them).
+const (
+	outsideReadsKeep  = "Yes, and keep allowing any reads outside the working directories"
+	outsideReadsBlock = "No, and block reads outside the working directories from now on"
+	outsideReadsAgain = "No, and ask again next time"
+	outsideReadsOnce  = "Yes, but ask again next time"
+	// outsideReadsBlockID is the deny option of "block from now on".
+	outsideReadsBlockID = "block_outside_reads"
+)
+
+func outsideReadsOptions(a *state.Approval) []Option {
+	keep, block, again, once := outsideReadsKeep, outsideReadsBlock, outsideReadsAgain, outsideReadsOnce
+	label := func(dst *string, s string) {
+		if s = term.Sanitize(s, term.Inline); s != "" {
+			*dst = s
+		}
+	}
+	for _, g := range a.GrantOptions {
+		switch g.Scope {
+		case state.ScopeOutsideReads:
+			label(&keep, g.Label)
+		case "once":
+			label(&once, g.Label)
+		}
+	}
+	for _, d := range a.DenyOptions {
+		switch d.ID {
+		case outsideReadsBlockID:
+			label(&block, d.Label)
+		case "":
+			label(&again, d.Label)
+		}
+	}
+	return []Option{
+		{Label: keep, Value: "scope:" + state.ScopeOutsideReads},
+		{Label: block, Value: "deny:" + outsideReadsBlockID},
+		{Label: again, Value: "no"},
+		{Label: once, Value: "yes"},
+	}
 }
 
 // PermissionID is the dialog id for an approval.
@@ -269,6 +320,24 @@ func (p *Permission) choose(ap *state.Approval) tea.Cmd {
 	}
 	d := DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: note}
 	thenMode := ""
+	if ap.OutsideReadsChoice() {
+		// Neither "No" of the choice stops the turn: the model is told
+		// and goes on (Claude Code).
+		p.sent = true
+		switch {
+		case o.Value == "yes":
+			d.Approve = true
+		case strings.HasPrefix(o.Value, "scope:"):
+			d.Approve, d.Scope = true, strings.TrimPrefix(o.Value, "scope:")
+		case strings.HasPrefix(o.Value, "deny:"):
+			x := DecideExIntent{ApprovalID: ap.ID, Note: note, Deny: strings.TrimPrefix(o.Value, "deny:")}
+			if p.Foreign() {
+				x.SessionID = ap.SessionID
+			}
+			return intent(x)
+		}
+		return p.emit(ap, d, "", nil)
+	}
 	switch {
 	case o.Value == "yes":
 		d.Approve = true
@@ -458,6 +527,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 		return nil
 	}
 	sp := describe(a, p.args(env, a))
+	if a.OutsideReadsChoice() {
+		sp = describeOutsideRead(a, p.args(env, a))
+	}
 
 	var head, subj, body []string
 	title := sp.title
@@ -799,6 +871,26 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	}
 	sp.subject = subj
 	return sp
+}
+
+// describeOutsideRead is auto mode's choice about reads outside the
+// working directories (Claude Code 2.1.337): "Read(/etc/hostname)", the
+// daemon's explanation, "Allow this read outside the working
+// directories?".
+func describeOutsideRead(a *state.Approval, args json.RawMessage) spec {
+	var in struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if in.Path == "" {
+		in.Path = a.Resource
+	}
+	name := map[string]string{"read_file": "Read", "list_directory": "List", "search_files": "Search", "search_text": "Grep"}[a.Tool]
+	if name == "" {
+		name = a.Tool
+	}
+	return spec{title: "Read outside the working directories", subject: name + "(" + in.Path + ")",
+		question: "Allow this read outside the working directories?", noun: "read"}
 }
 
 // describeWeb is Claude Code's WebFetch and WebSearch prompt: the URL

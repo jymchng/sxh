@@ -511,6 +511,9 @@ func (l *Client) Decide(ctx context.Context, approvalID string, d Decision) (sta
 	if d.Scope != "" && d.Scope != "once" {
 		params["scope"] = d.Scope
 	}
+	if !d.Approve && d.Deny != "" {
+		params[d.Deny] = true
+	}
 	var a state.Approval
 	err := l.do(ctx, method, params, &a)
 	if IsCode(err, CodeConflict) {

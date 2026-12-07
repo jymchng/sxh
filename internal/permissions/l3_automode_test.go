@@ -560,3 +560,126 @@ func TestL3AutoModeCritique(t *testing.T) {
 		}
 	})
 }
+
+func readStep(callID, path string) fake.ToolCallStep {
+	args, _ := json.Marshal(map[string]string{"path": path})
+	return fake.ToolCallStep{CallID: callID, Tool: "read_file", Args: args}
+}
+
+// PERM-33: auto mode's choice about reads outside the working
+// directories through the protocol: the approval's title, options and
+// deny_options; "block from now on" writes the user setting and the file
+// tools refuse such reads in every session and mode; "keep allowing"
+// ends the asking for the user.
+func TestL3AutoModeOutsideReadsChoice(t *testing.T) {
+	ctx := context.Background()
+	outside := filepath.Join(t.TempDir(), "note.txt")
+	if err := os.WriteFile(outside, []byte("hello from outside\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("block", func(t *testing.T) {
+		t.Setenv(settings.EnvUserFile, filepath.Join(t.TempDir(), "settings.json"))
+		d := daemontest.Start(t, daemontest.Options{})
+		c := d.Client(t)
+		ws := filepath.Join(d.Dir, "ws")
+		sid, _ := interactiveSession(t, c, ws, "approver")
+		d.Fake().SetSteps(readStep("r1", outside), text("done"))
+		tr := submit(t, c, sid, "read it")
+		a := pendingApproval(t, c, sid)
+		if a.Title != "Read outside the working directories" || !strings.HasPrefix(a.Reason, "Auto mode and the sandbox read outside the working directories without asking.") {
+			t.Fatalf("approval %+v", a)
+		}
+		if len(a.GrantOptions) != 2 || a.GrantOptions[0].Scope != client.ScopeOutsideReads || a.GrantOptions[1].Scope != "once" ||
+			len(a.DenyOptions) != 2 || a.DenyOptions[0].ID != client.DenyBlockOutsideReads || a.DenyOptions[1].ID != "" {
+			t.Fatalf("options %+v %+v", a.GrantOptions, a.DenyOptions)
+		}
+		if _, err := c.PermissionDenyWith(ctx, a.ID, client.DenyOptions{BlockOutsideReads: true}); err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr, "COMPLETED")
+		res := toolResult(t, d.Fake(), "r1")
+		if !res.IsError || !strings.Contains(res.Content, "The user chose to block reads outside the working directories (permissions.blockReadsOutsideWorkingDirectories).") {
+			t.Fatalf("tool result %+v", res)
+		}
+		st, err := c.SettingsGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, e := range st.Settings {
+			if e.Key == "permissions.blockReadsOutsideWorkingDirectories" {
+				found = e.Set && string(e.Value) == "true" && e.Scope == "user"
+			}
+		}
+		if !found {
+			t.Fatalf("the user setting was not written: %s", res.Content)
+		}
+		// Another session, default mode: the file tool refuses the read.
+		other := newSession(t, d, c, filepath.Join(d.Dir, "ws2"), "approver")
+		d.Fake().SetSteps(readStep("r2", outside), text("done"))
+		tr = submit(t, c, other, "read it")
+		waitTurn(t, d, other, tr, "COMPLETED")
+		res = toolResult(t, d.Fake(), "r2")
+		if !res.IsError || !strings.Contains(res.Content, "settings block reads outside the working directories") {
+			t.Fatalf("blocked read result %+v", res)
+		}
+		noApprovals(t, c, other)
+		// block_outside_reads answers nothing else.
+		d.Fake().SetSteps(shellStep("s1", "sh -c 'echo x > made.txt'"), text("done"))
+		tr = submit(t, c, other, "write")
+		b := pendingApproval(t, c, other)
+		if _, err := c.PermissionDenyWith(ctx, b.ID, client.DenyOptions{BlockOutsideReads: true}); err == nil {
+			t.Fatal("block_outside_reads was accepted on an ordinary approval")
+		}
+		if _, err := c.PermissionDeny(ctx, b.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, other, tr, "COMPLETED")
+	})
+	// Without a user settings file to write, "block" fences the session
+	// and the model is told to say so (Claude Code does the same).
+	t.Run("block without user settings", func(t *testing.T) {
+		d := daemontest.Start(t, daemontest.Options{})
+		c := d.Client(t)
+		sid, _ := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+		d.Fake().SetSteps(readStep("r1", outside), readStep("r2", outside), text("done"))
+		tr := submit(t, c, sid, "read it")
+		a := pendingApproval(t, c, sid)
+		if _, err := c.PermissionDenyWith(ctx, a.ID, client.DenyOptions{BlockOutsideReads: true}); err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr, "COMPLETED")
+		if res := toolResult(t, d.Fake(), "r1"); !res.IsError || !strings.Contains(res.Content, "Tell the user: the setting could not be saved to user settings") ||
+			!strings.Contains(res.Content, "the file tools are fenced for this session only") {
+			t.Fatalf("tool result %+v", res)
+		}
+		if res := toolResult(t, d.Fake(), "r2"); !res.IsError || !strings.Contains(res.Content, "block reads outside the working directories") {
+			t.Fatalf("second read in the fenced session %+v", res)
+		}
+	})
+	t.Run("keep allowing", func(t *testing.T) {
+		d := daemontest.Start(t, daemontest.Options{})
+		c := d.Client(t)
+		sid, _ := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+		d.Fake().SetSteps(readStep("r1", outside), text("done"))
+		tr := submit(t, c, sid, "read it")
+		a := pendingApproval(t, c, sid)
+		got, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeOutsideReads})
+		if err != nil || !strings.Contains(string(got.Applied), `"outside_reads"`) {
+			t.Fatalf("approve: %+v (%v)", got, err)
+		}
+		waitTurn(t, d, sid, tr, "COMPLETED")
+		if res := toolResult(t, d.Fake(), "r1"); res.IsError || !strings.Contains(res.Content, "hello from outside") {
+			t.Fatalf("tool result %+v", res)
+		}
+		// A new session of the user reads without the choice.
+		next, _ := interactiveSession(t, c, filepath.Join(d.Dir, "ws2"), "approver")
+		d.Fake().SetSteps(readStep("r2", outside), text("done"))
+		tr = submit(t, c, next, "read it")
+		waitTurn(t, d, next, tr, "COMPLETED")
+		if res := toolResult(t, d.Fake(), "r2"); res.IsError || !strings.Contains(res.Content, "hello from outside") {
+			t.Fatalf("second session's read %+v", res)
+		}
+		noApprovals(t, c, next)
+	})
+}

@@ -15,6 +15,10 @@ type ApprovalPrompt struct {
 	GrantOptions []GrantOption   `json:"grant_options,omitempty"`
 	ThenModes    []string        `json:"then_modes,omitempty"`
 	Applied      json.RawMessage `json:"applied,omitempty"`
+	// DenyOptions: the refusals offered beyond the plain one, in the
+	// order to show them (auto mode's choice about reads outside the
+	// working directories).
+	DenyOptions []DenyOption `json:"deny_options,omitempty"`
 	// AutoBlock: sxh-daemon blocks the request by itself at ExpiresAt.
 	AutoBlock bool `json:"auto_block,omitempty"`
 }
@@ -26,6 +30,28 @@ type GrantOption struct {
 	Scope string     `json:"scope"`
 	Rule  *GrantRule `json:"rule,omitempty"`
 	Label string     `json:"label"`
+}
+
+// DenyOption is one refusal an approval offers: ID is the
+// permission.deny parameter to set ("" for the plain refusal).
+type DenyOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// ScopeOutsideReads is the grant scope of "keep allowing any reads
+// outside the working directories"; an approval that offers it is auto
+// mode's one-time choice about such reads.
+const ScopeOutsideReads = "outside_reads"
+
+// OutsideReadsChoice reports whether the approval is that choice.
+func (p ApprovalPrompt) OutsideReadsChoice() bool {
+	for _, g := range p.GrantOptions {
+		if g.Scope == ScopeOutsideReads {
+			return true
+		}
+	}
+	return false
 }
 
 // GrantRule is the rule of a grant option.
@@ -57,6 +83,9 @@ func (p ApprovalPrompt) merge(n ApprovalPrompt) ApprovalPrompt {
 	}
 	if len(n.ThenModes) > 0 {
 		p.ThenModes = n.ThenModes
+	}
+	if len(n.DenyOptions) > 0 {
+		p.DenyOptions = n.DenyOptions
 	}
 	p.AutoBlock = p.AutoBlock || n.AutoBlock
 	if len(n.Applied) > 0 && string(n.Applied) != "null" && string(n.Applied) != "{}" {

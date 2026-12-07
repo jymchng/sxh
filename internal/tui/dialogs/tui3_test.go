@@ -851,3 +851,59 @@ func TestBypassWarningAsClaudeCode(t *testing.T) {
 		t.Fatalf("esc = %+v", m)
 	}
 }
+
+// PERM-33: auto mode's choice about reads outside the working
+// directories reads as Claude Code 2.1.337's
+// (captures/permission-modes/claude-code/probe-read-outside-prompt), and
+// each answer sends its decision; neither "No" stops the turn.
+func TestPermissionOutsideReadsChoice(t *testing.T) {
+	explainer := "Auto mode and the sandbox read outside the working directories without asking. Yes or No answers for this read; the rest is for later reads. Block: the file tools refuse reads outside the working directories in every project. The sandbox doesn't enforce it on this machine (off, filesystem rules relaxed, managed read-path lock on, or working directory name has glob characters). Auto mode asks before each shell command it can't check. To undo, remove permissions.blockReadsOutsideWorkingDirectories from your user settings; file tools follow next session, sandboxed commands at once."
+	prompt := state.ApprovalPrompt{Title: "Read outside the working directories", Reason: explainer,
+		GrantOptions: []state.GrantOption{
+			{Scope: state.ScopeOutsideReads, Label: "Yes, and keep allowing any reads outside the working directories"},
+			{Scope: "once", Label: "Yes, but ask again next time"}},
+		DenyOptions: []state.DenyOption{
+			{ID: "block_outside_reads", Label: "No, and block reads outside the working directories from now on"},
+			{ID: "", Label: "No, and ask again next time"}}}
+	open := func() (Env, *Permission, *state.Approval) {
+		s := richSession(t, "read_file", map[string]any{"path": "/etc/hostname"}, state.Approval{ApprovalPrompt: prompt})
+		e := env(s)
+		a := s.PendingApprovals()[0]
+		return e, NewPermission(e, a, PermissionOptions{CanApprove: true}), a
+	}
+	e, p, a := open()
+	var rows []string
+	for _, l := range strings.Split(plain(p.View(e, 120, 40)), "\n") {
+		rows = append(rows, strings.TrimRight(l, " "))
+	}
+	got := strings.Join(rows, "\n")
+	for _, want := range []string{
+		" Read outside the working directories\n",
+		"\n Read(/etc/hostname)\n",
+		"\n Auto mode and the sandbox read outside the working directories without asking. Yes or No answers for this read; the\n rest is for later reads. Block: the file tools refuse reads outside the working directories in every project. The\n sandbox doesn't enforce it on this machine (off, filesystem rules relaxed, managed read-path lock on, or working\n directory name has glob characters). Auto mode asks before each shell command it can't check. To undo, remove\n permissions.blockReadsOutsideWorkingDirectories from your user settings; file tools follow next session, sandboxed\n commands at once.\n\n Allow this read outside the working directories?\n ❯ 1. Yes, and keep allowing any reads outside the working directories\n   2. No, and block reads outside the working directories from now on\n   3. No, and ask again next time\n   4. Yes, but ask again next time\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("choice dialog:\n%s\nwant:\n%s", got, want)
+		}
+	}
+	answer := func(n int) tea.Msg {
+		t.Helper()
+		e, p, _ := open()
+		for i := 1; i < n; i++ {
+			act(t, e, p, key("down"))
+		}
+		return act(t, e, p, key("enter"))
+	}
+	if d, ok := answer(1).(DecideIntent); !ok || !d.Approve || d.Scope != "outside_reads" || d.CancelTurn || d.ApprovalID != a.ID {
+		t.Fatalf("keep allowing: %+v", answer(1))
+	}
+	if d, ok := answer(2).(DecideExIntent); !ok || d.Approve || d.Deny != "block_outside_reads" {
+		t.Fatalf("block: %+v", answer(2))
+	}
+	if d, ok := answer(3).(DecideIntent); !ok || d.Approve || d.CancelTurn || d.Scope != "" {
+		t.Fatalf("ask again: %+v", answer(3))
+	}
+	if d, ok := answer(4).(DecideIntent); !ok || !d.Approve || d.Scope != "" {
+		t.Fatalf("yes once: %+v", answer(4))
+	}
+}
