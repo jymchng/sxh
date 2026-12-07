@@ -12,7 +12,7 @@ newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 - **AskUserQuestion timeout:** none by default in Claude Code. The `askUserQuestionTimeout` user setting (60s, 5m, 10m) shows `auto-continue in Ns · any key to stay` in the last 20 s and then continues with the answers selected so far, telling the model "No response after Ns — the user may be away from keyboard. ...". sxh does the same (v0.1.20); `permissions.interaction_timeout` stays as the daemon-side deadline.
 - **Trust:** `workspace.require_trust` defaults to true (v0.1.20); `sxh -p` skips the question as Claude Code's `-p` does; the home folder's Yes lasts one run.
 - **Skills:** `/my-skill` + Enter shows only `/my-skill args`; the SKILL.md body goes to the model as a hidden block, as in Claude Code (v0.1.19). Positional arguments now count from 0.
-- **Footer:** in progress (`worktree-agent-footer`).
+- **Footer (v0.1.22):** sxh now reads `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt` in a bypass turn and `⏸ manual mode on · ? for shortcuts` idle in default mode, with Claude Code's hint order, draft rule and narrow cuts. Still different by earlier owner decision: bypass is labelled `auto on` (Claude Code: `auto mode on` for its separate auto mode), and sxh starts in default mode where Claude Code starts in auto. Owner to decide whether to change both.
 - **Worktrees:** 67 merged, clean worktrees removed; 12 left with unmerged commits, uncommitted edits or notes, pending your decision.
 - **Release blocker:** GitHub does not start the release jobs for v0.1.19+ (billing: failed payment or spending limit). Fix billing, then `gh run rerun <id>`.
 

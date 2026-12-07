@@ -4,7 +4,7 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
-## 2026-12-07 05:30 CET: skills, question timeout, trust default and hub alignment merged (v0.1.19 to v0.1.21)
+## 2026-12-07 06:40 CET: skills, question timeout, trust default, hub and footer alignment merged (v0.1.19 to v0.1.22)
 
 **Landed on `main`:**
 - v0.1.19, `worktree-agent-skillinvoke`: `/my-skill` runs as a command turn. The transcript keeps `/name args`; the model gets Claude Code's `<command-message>`/`<command-name>`/`<command-args>` tags plus the SKILL.md body as a hidden block (`turn.submit {command}`, feature `command_invocation`; CMD-57..59). Template positional arguments now count from 0 (`$0` first), as in Claude Code.
@@ -16,7 +16,7 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 
 **Blocker:** the release workflow does not start for v0.1.19 onward: GitHub refuses the jobs ("recent account payments have failed or your spending limit needs to be increased"). Owner to fix billing, then re-run the release runs.
 
-**In flight:** `worktree-agent-footer`: session footer as Claude Code's (`⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt`).
+- v0.1.22, `worktree-agent-footer`: session footer as Claude Code 2.1.337: mode indicator always shown (`⏸ manual mode on`), dim `(shift+tab to cycle)` after a non-default mode, hint order and draft rule, narrow-width cuts (COMP-38..40; study `docs/cc-parity/footer-parity.md`). Full `go test ./...` green.
 
 **Open:** hub `!` shell jobs dispatch synchronously and show `idle` while running; stopped sessions read `idle` (Claude Code: `stopped`); Claude Code's interactive default permission mode is `auto`, sxh's is not.
 
