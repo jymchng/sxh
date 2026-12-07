@@ -20,7 +20,7 @@ import (
 type AutostartOptions struct {
 	Socket     string
 	DataDir    string // daemon.log goes here
-	ConfigPath string // forwarded as sxh-daemon -config
+	ConfigPath string // the daemon's flag settings (a file or a JSON object), forwarded as sxh-daemon -settings
 	ClientID   string
 	// ExtraArgs are appended to the daemon's arguments (`sxh daemon start`).
 	ExtraArgs []string
@@ -162,7 +162,7 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, error) {
 	args := []string{"-socket", o.Socket}
 	if o.ConfigPath != "" {
-		args = append(args, "-config", o.ConfigPath)
+		args = append(args, "-settings", o.ConfigPath)
 	}
 	args = append(args, o.ExtraArgs...)
 	cmd := exec.Command(bin, args...)

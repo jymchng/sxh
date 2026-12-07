@@ -124,7 +124,10 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.noShellEnv, "no-shell-env", false, "do not pass this shell's PATH, virtualenv and similar variables to the session's commands")
 	str(&o.socket, "", "socket", "sxh-daemon socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
-	str(&o.config, "", "config", "sxh-daemon configuration file (default: $SXH_CONFIG, then ~/.sxh/config.json)")
+	str(&o.config, "", "daemon-settings", "extra settings for sxh-daemon when sxh starts it: a settings JSON file or a JSON object (default: $"+config.EnvSettings+")")
+	fs.Func("config", "removed: config.json is no longer read (use --daemon-settings with a settings file)", func(string) error {
+		return errors.New(config.FormerFlagMessage)
+	})
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxh-daemon when it is not running")
 	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
 	fs.StringVar(&o.motion, "motion", "", "animation: full|reduced|off (also SXH_TUI_MOTION, tui.json \"motion\")")

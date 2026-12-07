@@ -126,7 +126,10 @@ type startFlags struct {
 func parseStartFlags(args []string) startFlags {
 	var f startFlags
 	fs := flag.NewFlagSet("daemon start", flag.ExitOnError)
-	fs.StringVar(&f.config, "config", "", "configuration file (default: $SXH_CONFIG, then "+config.DefaultPath()+")")
+	fs.StringVar(&f.config, "settings", "", "extra settings for the daemon: a settings JSON file or a JSON object (default: $"+config.EnvSettings+"); "+config.DefaultPath()+" is read in any case")
+	fs.Func("config", "removed: config.json is no longer read (use --settings with a settings file)", func(string) error {
+		return errors.New(config.FormerFlagMessage)
+	})
 	fs.StringVar(&f.socket, "socket", "", "override unix socket path")
 	fs.StringVar(&f.db, "db", "", "override database path")
 	fs.StringVar(&f.http, "http", "", "override HTTP listen address")
@@ -136,8 +139,8 @@ func parseStartFlags(args []string) startFlags {
 	return f
 }
 
-// startPlan resolves what `sxh daemon start` runs: the configuration
-// file (flag, SXH_CONFIG, default file), the socket the daemon will
+// startPlan resolves what `sxh daemon start` runs: the flag settings
+// (--settings, $SXH_DAEMON_SETTINGS), the socket the daemon will
 // listen on, and the sxh-daemon arguments. The resolved file and socket
 // are always passed explicitly, so the daemon and this CLI agree on them.
 func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
@@ -164,8 +167,8 @@ func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
 }
 
 // clientPlan resolves the configuration that `sxh daemon stop|status`
-// talk to: the -config flag, then SXH_CONFIG, then the default file, with
-// -socket overriding the socket. The flags may follow the subcommand.
+// talk to: the settings files with the --settings flag (or
+// $SXH_DAEMON_SETTINGS), with -socket overriding the socket. The flags may follow the subcommand.
 func clientPlan(f startFlags) (*config.Config, error) {
 	cfg, err := config.LoadRuntime(config.ResolvePath(f.config), func(c *config.Config) {
 		if f.socket != "" {
@@ -609,7 +612,7 @@ const Usage = `Commands:
   sxh peers [--session <session>] [--all]
   sxh memory list|show|search|save|edit|forget|export|import
   sxh instructions show
-  sxh config validate [--config FILE]
+  sxh config validate [--settings FILE-OR-JSON]
   sxh plugin validate [--json] <path>
   sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
   sxh version

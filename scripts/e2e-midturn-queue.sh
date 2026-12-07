@@ -53,9 +53,9 @@ fail=0
 
 cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
-	# `sxh daemon stop` does not reach a daemon started with -socket/-config
-	# (no pid file), so stop it by its private config path.
-	pkill -f -- "-config $W/config.json" 2>/dev/null || true
+	# `sxh daemon stop` does not reach a daemon started with -socket/-settings
+	# (no pid file), so stop it by its private settings path.
+	pkill -f -- "-settings $W/daemon-settings.json" 2>/dev/null || true
 	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
 }
 trap cleanup EXIT
@@ -112,15 +112,16 @@ else
 fi
 
 mkdir -p "$W/ws" "$W/state"
-cat >"$W/config.json" <<EOF
-{"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
- "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},"workspace":{"require_trust":false},
- "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
- "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
+cat >"$W/daemon-settings.json" <<EOF
+{"daemon":{"dataDir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allowBypass":true},"workspace":{"requireTrust":false}},
+ "model":"local/$MODEL",
+ "providers":{"local":{"type":"openai",
+ "baseUrl":"$GATEWAY","apiKeyEnv":"SXH_TEST_API_KEY","timeout":"90s"}}}
 EOF
 
 tmux -S "$SOCK" new-session -d -x 120 -y 50 \
-	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+	"SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
 wait_for 'auto on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 SLOW='Run the shell command "sleep 12 && echo seven" in the foreground, then reply with one short sentence.'

@@ -17,14 +17,14 @@ import (
 	"github.com/sxh-io/sxh/internal/server"
 )
 
-// `sxh daemon stop -config <file>`: the flags may follow the subcommand.
+// `sxh daemon stop -settings <file>`: the flags may follow the subcommand.
 // They used to be ignored, so stop looked in the default data directory.
 func TestDaemonStopFlagsFollowSubcommand(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
-	cfgPath := filepath.Join(dir, "config.json")
+	cfgPath := filepath.Join(dir, "settings.json")
 	writeConfig(t, cfgPath, dir)
-	cfg, err := clientPlan(parseStartFlags([]string{"-config", cfgPath, "-socket", filepath.Join(dir, "x.sock")}))
+	cfg, err := clientPlan(parseStartFlags([]string{"-settings", cfgPath, "-socket", filepath.Join(dir, "x.sock")}))
 	if err != nil {
 		t.Fatal(err)
 	}

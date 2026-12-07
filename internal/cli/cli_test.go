@@ -20,7 +20,7 @@ func isolate(t *testing.T) (xdg string) {
 	t.Setenv("SXH_CONFIG_DIR", filepath.Join(xdg, "sxh"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, ".run"))
 	for _, k := range []string{
-		"SXH_CONFIG", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_RUNTIME_DIR", "SXH_DB_PATH", "SXH_HTTP_ENABLED",
+		"SXH_CONFIG", "SXH_DAEMON_SETTINGS", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_RUNTIME_DIR", "SXH_DB_PATH", "SXH_HTTP_ENABLED",
 		"SXH_PROVIDER_DEFAULT", "SXH_PROVIDER_TYPE", "SXH_PROVIDER_MODEL",
 		"ANTHROPIC_API_KEY", "OPENAI_API_KEY",
 	} {
@@ -34,70 +34,77 @@ func writeConfig(t *testing.T, path, dataDir string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := `{"data_dir": "` + dataDir + `", "http": {"enabled": false}}`
+	body := `{"daemon": {"dataDir": "` + dataDir + `", "http": {"enabled": false}}}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// `sxh daemon start` must hand the daemon the configuration file it
-// resolved and the socket it will wait on. It used to pass neither, so
-// with SXH_CONFIG the daemon started on built-in defaults while the CLI
-// waited on the configured socket.
-func TestDaemonStartForwardsConfigAndSocket(t *testing.T) {
+// `sxh daemon start` must hand the daemon the flag settings it resolved
+// and the socket it will wait on. It used to pass neither, so with the
+// environment variable the daemon started on built-in defaults while
+// the CLI waited on the configured socket.
+func TestDaemonStartForwardsSettingsAndSocket(t *testing.T) {
 	xdg := isolate(t)
 	envDir, flagDir, defDir := t.TempDir(), t.TempDir(), t.TempDir()
 	envCfg := filepath.Join(t.TempDir(), "env.json")
 	flagCfg := filepath.Join(t.TempDir(), "flag.json")
-	defCfg := filepath.Join(xdg, "sxh", "config.json")
+	defCfg := filepath.Join(xdg, "sxh", "settings.json")
 	writeConfig(t, envCfg, envDir)
 	writeConfig(t, flagCfg, flagDir)
 
-	// Nothing configured: no -config, the default socket (sxh.sock in
+	// Nothing configured: no -settings, the default socket (sxh.sock in
 	// the runtime directory of the data dir).
 	opts, err := startPlan(startFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if opts.ConfigPath != "" || opts.Socket != runtimedir.ClientSocket(filepath.Join(xdg, "sxh")) || !strings.HasPrefix(opts.Socket, os.Getenv("XDG_RUNTIME_DIR")) {
-		t.Fatalf("bare: config %q socket %q", opts.ConfigPath, opts.Socket)
+		t.Fatalf("bare: settings %q socket %q", opts.ConfigPath, opts.Socket)
 	}
 
-	// The default file, once it exists.
+	// The user settings file: the daemon reads it itself, so it is not
+	// forwarded, and the socket follows its data directory.
 	writeConfig(t, defCfg, defDir)
-	if opts, err = startPlan(startFlags{}); err != nil || opts.ConfigPath != defCfg || opts.Socket != runtimedir.ClientSocket(defDir) {
-		t.Fatalf("default file: %v config %q socket %q", err, opts.ConfigPath, opts.Socket)
+	if opts, err = startPlan(startFlags{}); err != nil || opts.ConfigPath != "" || opts.Socket != runtimedir.ClientSocket(defDir) {
+		t.Fatalf("user settings: %v settings %q socket %q", err, opts.ConfigPath, opts.Socket)
 	}
 
-	// SXH_CONFIG (the reported bug).
-	t.Setenv("SXH_CONFIG", envCfg)
+	// SXH_DAEMON_SETTINGS (the reported bug).
+	t.Setenv("SXH_DAEMON_SETTINGS", envCfg)
 	opts, err = startPlan(startFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if opts.ConfigPath != envCfg || opts.Socket != runtimedir.ClientSocket(envDir) || opts.DataDir != envDir {
-		t.Fatalf("SXH_CONFIG: config %q socket %q data %q", opts.ConfigPath, opts.Socket, opts.DataDir)
+		t.Fatalf("SXH_DAEMON_SETTINGS: settings %q socket %q data %q", opts.ConfigPath, opts.Socket, opts.DataDir)
 	}
 	if opts.Disabled || opts.Wait <= 0 {
 		t.Fatalf("start must spawn and must be bounded: %+v", opts)
 	}
 
-	// --config wins; the other flags are forwarded.
-	opts, err = startPlan(parseStartFlags([]string{"--config", flagCfg, "-socket", "/tmp/x.sock", "-db", "/tmp/x.db", "-http", "127.0.0.1:0", "-log-level", "debug"}))
+	// --settings wins; the other flags are forwarded.
+	opts, err = startPlan(parseStartFlags([]string{"--settings", flagCfg, "-socket", "/tmp/x.sock", "-db", "/tmp/x.db", "-http", "127.0.0.1:0", "-log-level", "debug"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if opts.ConfigPath != flagCfg || opts.Socket != "/tmp/x.sock" || opts.DataDir != flagDir {
-		t.Fatalf("flags: config %q socket %q data %q", opts.ConfigPath, opts.Socket, opts.DataDir)
+		t.Fatalf("flags: settings %q socket %q data %q", opts.ConfigPath, opts.Socket, opts.DataDir)
 	}
 	if want := []string{"-db", "/tmp/x.db", "-http", "127.0.0.1:0", "-log-level", "debug"}; !reflect.DeepEqual(opts.ExtraArgs, want) {
 		t.Fatalf("extra args = %q, want %q", opts.ExtraArgs, want)
 	}
 
 	// A named file that does not exist is an error, not a silent default.
-	t.Setenv("SXH_CONFIG", filepath.Join(t.TempDir(), "missing.json"))
+	t.Setenv("SXH_DAEMON_SETTINGS", filepath.Join(t.TempDir(), "missing.json"))
 	if _, err = startPlan(startFlags{}); err == nil || !strings.Contains(err.Error(), "missing.json") {
-		t.Fatalf("missing SXH_CONFIG: err = %v", err)
+		t.Fatalf("missing SXH_DAEMON_SETTINGS: err = %v", err)
+	}
+	// config.json's variable is refused, not ignored.
+	t.Setenv("SXH_DAEMON_SETTINGS", "")
+	t.Setenv("SXH_CONFIG", envCfg)
+	if _, err = startPlan(startFlags{}); err == nil || !strings.Contains(err.Error(), "SXH_DAEMON_SETTINGS") {
+		t.Fatalf("SXH_CONFIG: err = %v", err)
 	}
 }
 
@@ -134,9 +141,9 @@ func TestConfigValidate(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"config", "validate"},
-		{"config", "validate", "--config", cfg},
-		{"config", "--config", cfg, "validate"},
-		{"config", "--config=" + cfg, "validate"},
+		{"config", "validate", "--settings", cfg},
+		{"config", "--settings", cfg, "validate"},
+		{"config", "--settings=" + cfg, "validate"},
 	} {
 		if code := Run(args); code != 0 {
 			t.Errorf("%q: exit %d", args, code)

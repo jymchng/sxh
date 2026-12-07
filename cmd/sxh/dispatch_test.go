@@ -70,8 +70,8 @@ func TestPromptNamedLikeASubcommand(t *testing.T) {
 	}
 }
 
-// --config and --socket before a subcommand apply to it (`sxh --config
-// cfg.json daemon stop` used to start the terminal UI with the prompt
+// --daemon-settings and --socket before a subcommand apply to it (`sxh
+// --daemon-settings s.json daemon stop` used to start the terminal UI with the prompt
 // "daemon stop", which auto-started a daemon). Other leading flags, and
 // these two before a prompt, still start the TUI.
 func TestLeadingDaemonFlagsBeforeASubcommand(t *testing.T) {
@@ -81,14 +81,14 @@ func TestLeadingDaemonFlagsBeforeASubcommand(t *testing.T) {
 		rest []string
 		cli  bool
 	}{
-		{[]string{"--config", "c.json", "daemon", "stop"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{"daemon", "stop"}, true},
-		{[]string{"-config=c.json", "session", "list"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{"session", "list"}, true},
-		{[]string{"--socket", "/s", "--config", "c.json", "daemon", "status"}, map[string]string{"SXH_SOCKET_PATH": "/s", "SXH_CONFIG": "c.json"}, []string{"daemon", "status"}, true},
-		{[]string{"--config", "c.json", "fix the bug"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{"fix the bug"}, false},
-		{[]string{"--config", "c.json"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{}, false},
+		{[]string{"--daemon-settings", "c.json", "daemon", "stop"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{"daemon", "stop"}, true},
+		{[]string{"-daemon-settings=c.json", "session", "list"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{"session", "list"}, true},
+		{[]string{"--socket", "/s", "--daemon-settings", "c.json", "daemon", "status"}, map[string]string{"SXH_SOCKET_PATH": "/s", "SXH_DAEMON_SETTINGS": "c.json"}, []string{"daemon", "status"}, true},
+		{[]string{"--daemon-settings", "c.json", "fix the bug"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{"fix the bug"}, false},
+		{[]string{"--daemon-settings", "c.json"}, map[string]string{"SXH_DAEMON_SETTINGS": "c.json"}, []string{}, false},
 		{[]string{"-n", "x", "daemon"}, nil, nil, false},
-		{[]string{"--config"}, nil, nil, false},
-		{[]string{"--config=", "daemon"}, nil, nil, false},
+		{[]string{"--daemon-settings"}, nil, nil, false},
+		{[]string{"--daemon-settings=", "daemon"}, nil, nil, false},
 		{[]string{"config", "validate"}, nil, nil, false}, // the config command itself
 	} {
 		env, rest, ok := leadingDaemonFlags(c.args)
@@ -125,7 +125,7 @@ func TestHelpListsCommandsAndFlags(t *testing.T) {
 		"sxh turn submit|cancel", "sxh events replay|subscribe", "sxh worker list",
 		"sxh permission list|approve|deny", "sxh config validate", "sxh version",
 		"sxh -- session",
-		"-resume", "-continue", "-print", "-no-autostart", "-config",
+		"-resume", "-continue", "-print", "-no-autostart", "-daemon-settings",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("--help lacks %q:\n%s", want, help)
@@ -166,7 +166,7 @@ func TestFirstRunDetection(t *testing.T) {
 	}
 	defer ulink.Close()
 	notice := firstRun(ctx, ulink, "/home/dev")
-	for _, want := range []string{"No model provider is configured", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.sxh/config.json", "base_url"} {
+	for _, want := range []string{"No model provider is configured", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.sxh/settings.json", "baseUrl"} {
 		if !strings.Contains(notice, want) {
 			t.Errorf("notice lacks %q:\n%s", want, notice)
 		}

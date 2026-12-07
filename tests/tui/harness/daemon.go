@@ -97,11 +97,11 @@ func LiveOpenAI(tb testing.TB) Provider {
 			// The daemon requires the fake provider to stay configured.
 			"fake": map[string]any{"type": "fake", "model": FakeModel},
 			"live": map[string]any{
-				"type":        "openai",
-				"model":       LiveModel(),
-				"base_url":    envOr(EnvLiveBaseURL, "http://localhost:4000/v1"),
-				"api_key_env": liveKeyEnv,
-				"timeout":     "120s",
+				"type":      "openai",
+				"model":     LiveModel(),
+				"baseUrl":   envOr(EnvLiveBaseURL, "http://localhost:4000/v1"),
+				"apiKeyEnv": liveKeyEnv,
+				"timeout":   "120s",
 			},
 		},
 		env: []string{liveKeyEnv + "=" + envOr(EnvLiveAPIKey, "dummy")},
@@ -128,8 +128,9 @@ type DaemonOptions struct {
 	// are evaluated before it.
 	DefaultEffect string
 	Rules         []Rule
-	// Config is merged over the generated configuration (nested maps
-	// merge key by key), for settings the options above do not cover.
+	// Config is merged over the generated settings document (nested
+	// maps merge key by key), for settings the options above do not
+	// cover: {"daemon": {"http": {...}}}, {"sandbox": {...}}, ...
 	Config map[string]any
 	// Env adds environment variables ("K=V") to the daemon process.
 	Env []string
@@ -186,7 +187,7 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		Dir:        dir,
 		Socket:     filepath.Join(dir, "s.sock"),
 		DataDir:    filepath.Join(dir, "data"),
-		ConfigPath: filepath.Join(dir, "config.json"),
+		ConfigPath: filepath.Join(dir, "daemon-settings.json"),
 		LogPath:    filepath.Join(dir, "sxh-daemon.log"),
 		GateDir:    filepath.Join(dir, "gates"),
 		scriptPath: filepath.Join(dir, "script.json"),
@@ -209,19 +210,25 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 	if rules == nil {
 		rules = []Rule{}
 	}
+	// The daemon's flag settings (sxh-daemon -settings): the "daemon"
+	// section, the providers and the default model.
 	cfg := map[string]any{
-		"data_dir":    d.DataDir,
-		"database":    map[string]any{"path": filepath.Join(d.DataDir, "sxh.db")},
-		"socket":      map[string]any{"path": d.Socket},
-		"http":        map[string]any{"enabled": false},
-		"artifacts":   map[string]any{"dir": filepath.Join(d.DataDir, "artifacts")},
-		"log":         map[string]any{"level": "debug", "format": "text"},
-		"workers":     map[string]any{"approval_wait_timeout": "5m"},
-		"providers":   map[string]any{"default": prov.name, "registry": prov.registry},
-		"permissions": map[string]any{"default_effect": effect, "rules": rules},
-		// Scenarios open temporary workspaces nobody trusted: the trust
-		// gate (on by default) is off unless a scenario turns it on.
-		"workspace": map[string]any{"require_trust": false},
+		"daemon": map[string]any{
+			"dataDir":     d.DataDir,
+			"database":    map[string]any{"path": filepath.Join(d.DataDir, "sxh.db")},
+			"socket":      map[string]any{"path": d.Socket},
+			"http":        map[string]any{"enabled": false},
+			"artifacts":   map[string]any{"dir": filepath.Join(d.DataDir, "artifacts")},
+			"log":         map[string]any{"level": "debug", "format": "text"},
+			"workers":     map[string]any{"approvalWaitTimeout": "5m"},
+			"permissions": map[string]any{"defaultEffect": effect, "rules": rules},
+			// Scenarios open temporary workspaces nobody trusted: the
+			// trust gate (on by default) is off unless a scenario turns
+			// it on.
+			"workspace": map[string]any{"requireTrust": false},
+		},
+		"model":     prov.name + "/",
+		"providers": prov.registry,
 	}
 	mergeMaps(cfg, o.Config)
 	raw, err := json.MarshalIndent(cfg, "", "  ")
@@ -258,7 +265,7 @@ func (d *Daemon) start() {
 		d.tb.Fatal(err)
 	}
 	defer logf.Close()
-	cmd := exec.Command(d.bin, "-config", d.ConfigPath)
+	cmd := exec.Command(d.bin, "-settings", d.ConfigPath)
 	cmd.Env = d.env
 	cmd.Dir = d.Dir
 	cmd.Stdout, cmd.Stderr = logf, logf

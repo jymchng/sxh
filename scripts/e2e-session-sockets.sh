@@ -42,7 +42,7 @@ SOCK=$W/t.sock
 fail=0
 cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
-	pkill -f -- "-config $W/config.json" 2>/dev/null || true
+	pkill -f -- "-settings $W/daemon-settings.json" 2>/dev/null || true
 	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
 }
 trap cleanup EXIT
@@ -60,14 +60,15 @@ if [ -n "${SXH_BIN:-}" ]; then BIN=$SXH_BIN; else
 	(cd "$ROOT" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' make -s build BINARY_DIR="$BIN" >/dev/null)
 fi
 mkdir -p "$W/ws" "$W/state"
-cat >"$W/config.json" <<EOF
-{"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},
- "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},"workspace":{"require_trust":false},
- "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
- "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
+cat >"$W/daemon-settings.json" <<EOF
+{"daemon":{"dataDir":"$W/state","database":{"path":"$W/state/sxh.db"},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allowBypass":true},"workspace":{"requireTrust":false}},
+ "model":"local/$MODEL",
+ "providers":{"local":{"type":"openai",
+ "baseUrl":"$GATEWAY","apiKeyEnv":"SXH_TEST_API_KEY","timeout":"90s"}}}
 EOF
 tmux -S "$SOCK" new-session -d -x 120 -y 40 \
-	"SXH_DATA_DIR=$W/state SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+	"SXH_DATA_DIR=$W/state SXH_TEST_API_KEY=x $BIN/sxh --daemon-settings $W/daemon-settings.json --workspace $W/ws --dangerously-skip-permissions"
 wait_for 'auto on|for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 say "1. the session socket of the attached session"
@@ -135,7 +136,7 @@ say "3. planned restart: sxh daemon restart keeps the sockets"
 P0=$(cat "$PIDF"); I0=$(ino "$S"); C0=$(ino "$CTL")
 probe 6 "$W/probe1"
 sleep 0.5
-SXH_DATA_DIR=$W/state "$BIN/sxh" daemon restart --config "$W/config.json" | sed 's/^/  /'
+SXH_DATA_DIR=$W/state "$BIN/sxh" daemon restart --settings "$W/daemon-settings.json" | sed 's/^/  /'
 wait
 P1=$(cat "$PIDF")
 [ "$P1" != "$P0" ] && ok "new daemon pid $P0 -> $P1" || bad "pid unchanged ($P0)"
@@ -259,7 +260,7 @@ typeline "$LONG: 'sleep 6; echo alpha', then 'sleep 6; echo beta', then 'sleep 6
 T1=$(start_long kiwi 'echo alpha') && ok "turn $T1 runs its first tool call ($(turn_field "$T1" status))" || bad "the turn did not start its first tool call"
 sleep 1
 P1=$(cat "$PIDF")
-SXH_DATA_DIR=$W/state "$BIN/sxh" daemon restart -drain 1s --config "$W/config.json" | sed 's/^/  /'
+SXH_DATA_DIR=$W/state "$BIN/sxh" daemon restart -drain 1s --settings "$W/daemon-settings.json" | sed 's/^/  /'
 P2=$(cat "$PIDF"); [ "$P2" != "$P1" ] && ok "daemon restarted, pid $P1 -> $P2" || bad "pid unchanged"
 ST=$(wait_turn_done "$T1")
 echo "  turn $T1: $ST, result: $(turn_field "$T1" result | head -c 200)"
@@ -297,7 +298,7 @@ ss -xlp | grep -F "$(dirname "$S")/" | sed 's/^/    /'
 
 say "8. quit: every session socket and file goes"
 tmux -S "$SOCK" send-keys C-c; sleep 0.5; tmux -S "$SOCK" send-keys C-c; sleep 1
-SXH_DATA_DIR=$W/state "$BIN/sxh" --config "$W/config.json" daemon stop >/dev/null 2>&1 || pkill -f -- "-config $W/config.json" || true
+SXH_DATA_DIR=$W/state "$BIN/sxh" --daemon-settings "$W/daemon-settings.json" daemon stop >/dev/null 2>&1 || pkill -f -- "-settings $W/daemon-settings.json" || true
 sleep 2
 ls "$(dirname "$S")"/*.sock >/dev/null 2>&1 && bad "sockets left: $(ls "$(dirname "$S")")" || ok "no session socket left"
 ls "$REG"/*.json "$REG"/*.key >/dev/null 2>&1 && bad "registry/key files left" || ok "no registry or key file left"

@@ -23,12 +23,12 @@ func configUsage() string {
 		verbs = append(verbs, v)
 	}
 	sort.Strings(verbs)
-	return "usage: sxh config " + strings.Join(verbs, "|") + " [flags]   (sxh config validate [--config FILE])"
+	return "usage: sxh config " + strings.Join(verbs, "|") + " [flags]   (sxh config validate [--settings FILE-OR-JSON])"
 }
 
 // configCmd dispatches `sxh config <verb> [args]`. For compatibility
 // with the previous CLI, flags may also precede the verb:
-// `sxh config --config FILE validate`.
+// `sxh config --settings FILE validate`.
 func configCmd(args []string) {
 	var lead []string
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
@@ -52,21 +52,32 @@ func configCmd(args []string) {
 }
 
 // configValidate loads the daemon configuration the way sxh-daemon does
-// (flag, SXH_CONFIG, the default file; then the environment) and reports
-// whether it is valid, without contacting the daemon.
+// (the user settings file, the --settings value or $SXH_DAEMON_SETTINGS,
+// the managed settings; then the environment) and reports whether it is
+// valid, without contacting the daemon.
 func configValidate(args []string) {
 	fs := flag.NewFlagSet("config validate", flag.ExitOnError)
-	path := fs.String("config", "", "configuration file (default: $SXH_CONFIG, then "+config.DefaultPath()+")")
+	path := fs.String("settings", "", "extra settings: a settings JSON file or a JSON object (default: $"+config.EnvSettings+")")
 	_ = fs.Parse(args)
-	resolved := config.ResolvePath(*path)
-	cfg, err := config.LoadRuntime(resolved, nil)
+	cfg, err := config.LoadRuntime(config.ResolvePath(*path), nil)
 	if err != nil {
 		fatal("invalid: %v", err)
 	}
-	if resolved == "" {
-		fmt.Println("configuration OK (no configuration file: built-in defaults and environment)")
+	if len(cfg.Sources) == 0 {
+		fmt.Println("configuration OK (no settings file: built-in defaults and environment)")
 	} else {
-		fmt.Println("configuration OK:", resolved)
+		var names []string
+		for _, s := range cfg.Sources {
+			name := s.Path
+			if name == "" {
+				name = "--settings"
+			}
+			names = append(names, name+" ("+s.Label+")")
+		}
+		fmt.Println("configuration OK:", strings.Join(names, ", "))
+	}
+	if note := config.FormerConfigNote(); note != "" {
+		fmt.Println("warning:", note)
 	}
 	if cfg.Unconfigured() {
 		fmt.Println("warning:", config.UnconfiguredMessage())

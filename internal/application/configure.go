@@ -207,6 +207,7 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 	if err != nil {
 		return nil, err
 	}
+	changes = s.rewriteConfig(ctx, before, changes)
 	cmd := cmdConfigure{changes: changes, by: by}
 	cmd.caller, cmd.hasCaller = CallerFrom(ctx)
 	if _, err := s.askActor(ctx, sessionID, cmd); err != nil {
@@ -217,6 +218,39 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 		s.flagScopeChanged(ctx, before, after, by) // settings.changed (profiles.go)
 	}
 	return after, err
+}
+
+// ConfigRewriter completes the change set of a session.configure call
+// before it is validated: a model reference that names a provider
+// ("provider/model") becomes the two keys. It may add and change keys of
+// changes, a private copy.
+type ConfigRewriter func(ctx context.Context, sess *session.Session, changes map[string]string)
+
+// RegisterConfigRewriter adds a rewriter; they run in registration order.
+func (s *Services) RegisterConfigRewriter(r ConfigRewriter) {
+	if r == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.rewriters = append(s.ext.rewriters, r)
+}
+
+func (s *Services) rewriteConfig(ctx context.Context, sess *session.Session, changes map[string]string) map[string]string {
+	s.ext.mu.RLock()
+	rs := append([]ConfigRewriter(nil), s.ext.rewriters...)
+	s.ext.mu.RUnlock()
+	if len(rs) == 0 {
+		return changes
+	}
+	out := make(map[string]string, len(changes)+1)
+	for k, v := range changes {
+		out[k] = v
+	}
+	for _, r := range rs {
+		r(ctx, sess, out)
+	}
+	return out
 }
 
 // ConfigKeys lists the configuration keys accepted by session.configure

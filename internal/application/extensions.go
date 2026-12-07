@@ -22,6 +22,8 @@ type extensions struct {
 	modules       []Module
 	toolProviders []builtin.ToolProvider
 	validators    map[string][]ConfigValidator
+	rewriters     []ConfigRewriter
+	modelRef      ModelRefResolver
 	permModes     map[string]bool
 	efforts       []string
 	effortSet     map[string]bool

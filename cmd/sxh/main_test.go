@@ -119,7 +119,7 @@ func TestPrintExitLine(t *testing.T) {
 
 func TestDaemonPathsFollowDataDir(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("SXH_CONFIG", filepath.Join(dir, "missing.json"))
+	t.Setenv("SXH_DAEMON_SETTINGS", filepath.Join(dir, "missing.json"))
 	t.Setenv("SXH_DATA_DIR", dir)
 	t.Setenv("SXH_SOCKET_PATH", "")
 	// Without a configured socket: the runtime directory decides, in a

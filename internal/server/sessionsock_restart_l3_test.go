@@ -83,7 +83,7 @@ type realDaemon struct {
 
 func newRealDaemon(t *testing.T) *realDaemon { t.Helper(); return newRealDaemonWith(t, "") }
 
-// newRealDaemonWith is newRealDaemon with extra top-level configuration
+// newRealDaemonWith is newRealDaemon with extra "daemon" section configuration
 // members (a JSON fragment such as `"permissions":{...}`) and, when
 // script is set, the fake provider scripted by that JSON.
 func newRealDaemonWith(t *testing.T, extra string, script ...string) *realDaemon {
@@ -110,8 +110,9 @@ func newRealDaemonWith(t *testing.T, extra string, script ...string) *realDaemon
 	if extra != "" {
 		extra = "," + extra
 	}
-	body := fmt.Sprintf(`{"data_dir":%q,"socket":{"path":%q},"http":{"enabled":false},"log":{"level":"info"},"workspace":{"require_trust":false},
-		"providers":{"default":"f","registry":{"f":{"type":"fake","model":"fake-1","script_path":%q}}}%s}`, d.data, d.sock, scriptPath, extra)
+	// extra holds further keys of the "daemon" section.
+	body := fmt.Sprintf(`{"daemon":{"dataDir":%q,"socket":{"path":%q},"http":{"enabled":false},"log":{"level":"info"},"workspace":{"requireTrust":false}%s},
+		"model":"f/fake-1","providers":{"f":{"type":"fake","scriptPath":%q}}}`, d.data, d.sock, extra, scriptPath)
 	if err := os.WriteFile(d.cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +134,7 @@ func newRealDaemonWith(t *testing.T, extra string, script ...string) *realDaemon
 // start runs a daemon and waits until it answers.
 func (d *realDaemon) start() int {
 	d.t.Helper()
-	cmd := exec.Command(d.bin, "-config", d.cfg)
+	cmd := exec.Command(d.bin, "-settings", d.cfg)
 	cmd.Env = append(os.Environ(), "HOME="+d.dir, "XDG_CONFIG_HOME="+filepath.Join(d.dir, "cfghome"),
 		"XDG_STATE_HOME="+filepath.Join(d.dir, "statehome"))
 	cmd.Stdout, cmd.Stderr = d.logFile, d.logFile

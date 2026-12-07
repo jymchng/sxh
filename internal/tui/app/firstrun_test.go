@@ -33,7 +33,7 @@ func firstRunFixture(t *testing.T) *fixture {
 		Theme: theme.Default(), Motion: anim.MotionFull, Clock: clock,
 		Header: transcript.Header{
 			Version: "0.1.0", DaemonVersion: "0.1.0", Cwd: "~/src/calc",
-			Notice: FirstRunNotice("~/.config/sxh/config.json"),
+			Notice: FirstRunNotice("~/.sxh/settings.json"),
 		},
 		HistoryPath: filepath.Join(t.TempDir(), "history.jsonl"), Workspace: "/home/dev/src/calc",
 		Version: "0.1.0", Socket: "/tmp/sxh.sock",
@@ -47,7 +47,7 @@ func firstRunFixture(t *testing.T) *fixture {
 
 // LAUNCH-22: a fresh install without a provider says so on the first
 // screen, names both environment variables and the configuration file,
-// and shows a minimal example with an OpenAI-compatible base_url.
+// and shows a minimal example with an OpenAI-compatible baseUrl.
 func TestFirstRunNoticeGolden(t *testing.T) {
 	for _, sz := range goldenSizes {
 		t.Run(fmt.Sprintf("%dx%d", sz[0], sz[1]), func(t *testing.T) {
@@ -60,13 +60,13 @@ func TestFirstRunNoticeGolden(t *testing.T) {
 }
 
 func TestFirstRunNoticeContent(t *testing.T) {
-	notice := FirstRunNotice("~/.config/sxh/config.json")
+	notice := FirstRunNotice("~/.sxh/settings.json")
 	for _, want := range []string{
 		"No model provider is configured",
 		"ANTHROPIC_API_KEY", "OPENAI_API_KEY",
 		"~/.config/sxh/config.json",
-		`"base_url": "http://localhost:4000/v1"`,
-		`"api_key_env"`,
+		`"baseUrl": "http://localhost:4000/v1"`,
+		`"apiKeyEnv"`,
 		"sxh daemon stop",
 	} {
 		if !strings.Contains(notice, want) {

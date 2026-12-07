@@ -40,7 +40,7 @@ func resumeScript(calls int, sleep string) string {
 }
 
 // allowAll lets the scripted shell calls run without approvals.
-const allowAll = `"permissions":{"default_effect":"allow","rules":[]}`
+const allowAll = `"permissions":{"defaultEffect":"allow","rules":[]}`
 
 func waitFile(t *testing.T, path string, within time.Duration) {
 	t.Helper()

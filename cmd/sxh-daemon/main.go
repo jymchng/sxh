@@ -40,7 +40,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(plugincli.Run(os.Args[2:], os.Stdout, os.Stderr))
 	}
-	cfgPath := flag.String("config", "", "configuration file (JSON); default: $SXH_CONFIG, then ~/.sxh/config.json")
+	cfgPath := flag.String("settings", "", "extra settings: a settings JSON file or a JSON object (default: $"+config.EnvSettings+"); ~/.sxh/settings.json and the managed settings are read in any case")
+	flag.Func("config", "removed: config.json is no longer read (use -settings with a settings file)", func(string) error {
+		return errors.New(config.FormerFlagMessage)
+	})
 	dbPath := flag.String("db", "", "override database path")
 	socketPath := flag.String("socket", "", "override unix socket path")
 	httpListen := flag.String("http", "", "override HTTP listen address")

@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -83,6 +84,12 @@ func (m *Module) Init(s *application.Services) error {
 
 	s.Events().RegisterCommitHook(event.UsageRecorded, m.usage.EnrichEvent)
 	s.Events().RegisterCommitHook(event.MessageCreated, m.recordLines)
+	s.RegisterConfigRewriter(m.rewriteModelRef)
+	s.SetModelRefResolver(func(ctx context.Context, current, ref string) (string, string) {
+		ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+		defer cancel()
+		return m.catalog.ResolveRef(ctx, current, ref)
+	})
 	s.RegisterConfigValidator(application.ConfigProvider, m.validateProvider)
 	s.RegisterConfigValidator(application.ConfigModel, m.validateModel)
 	s.AddHooks(&agent.Hooks{
@@ -116,6 +123,32 @@ func (m *Module) defaultProvider(p string) string {
 		return m.catalog.DefaultProvider()
 	}
 	return p
+}
+
+// rewriteModelRef lets session.configure {model} name a provider: a
+// "provider/model" reference, or an id or alias only another provider
+// lists, becomes the provider and model keys of the call. A call that
+// sets the provider itself is left as it is.
+func (m *Module) rewriteModelRef(ctx context.Context, sess *session.Session, changes map[string]string) {
+	ref, ok := changes[application.ConfigModel]
+	if _, both := changes[application.ConfigProvider]; !ok || both || ref == "" {
+		return
+	}
+	if sess != nil {
+		ctx = m.app.WithSessionEnv(ctx, sess)
+	}
+	ctx, cancel := context.WithTimeout(ctx, resolveTimeout+time.Second)
+	defer cancel()
+	current := ""
+	if sess != nil {
+		current = sess.Config[application.ConfigProvider]
+	}
+	effective := m.defaultProvider(current)
+	p, model := m.catalog.ResolveRef(ctx, effective, ref)
+	changes[application.ConfigModel] = model
+	if p != effective {
+		changes[application.ConfigProvider] = p
+	}
 }
 
 // validateModel checks the model against the effective provider's list

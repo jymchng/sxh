@@ -160,6 +160,10 @@ func (p ProviderConfig) RequestHeadersFrom(lookup func(string) (string, bool)) (
 	return h, nil
 }
 
+// HasAuthHeader reports whether the header settings may supply the
+// credentials.
+func (p ProviderConfig) HasAuthHeader() bool { return p.hasAuthHeader() }
+
 // hasAuthHeader reports whether the header settings may supply the
 // credentials, so api_key_env is not required.
 func (p ProviderConfig) hasAuthHeader() bool {

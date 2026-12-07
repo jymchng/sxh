@@ -51,6 +51,9 @@ var formerKeys = map[string]map[string]string{
 // formerGuide is where the hand conversion is described.
 const formerGuide = `docs/configuration.md, "Coming from config.json"`
 
+// FormerFlagMessage answers the --config flag sxh and sxh-daemon had.
+const FormerFlagMessage = "--config is gone with config.json: name a settings file with --settings (sxh-daemon, sxh daemon start) or --daemon-settings (sxh); " + formerGuide
+
 // checkFormerKeys refuses a settings document that carries config.json
 // sections.
 func checkFormerKeys(top map[string]json.RawMessage) error {

@@ -35,23 +35,71 @@ func (s *Services) hooks() *agent.Hooks {
 	return s.ext.hooks
 }
 
+// ModelSelection is the provider and model a session's next model call
+// uses: the session's own configuration, then the "model" of its
+// settings files, then the provider's default model. The settings'
+// "model" may name a provider ("provider/model", or a model only one
+// provider lists): it selects that provider for a session that
+// configured none.
+func (s *Services) ModelSelection(sess *session.Session) (provider, model string) {
+	provider = sess.Config[ConfigProvider]
+	model = sess.Config[ConfigModel]
+	if model == "" {
+		if ref := s.settingsDefault(sess, ConfigModel); ref != "" {
+			p, m := s.resolveModelRef(context.Background(), provider, ref)
+			switch {
+			case provider == "":
+				provider, model = p, m
+			case p == provider:
+				model = m
+			}
+			// A settings model of another provider than the one the
+			// session chose does not apply: that provider's default does.
+		}
+	}
+	if provider == "" {
+		provider = s.provReg.DefaultName()
+	}
+	if model == "" {
+		model = s.providerModel(provider)
+	}
+	return provider, model
+}
+
+// ModelRefResolver finds the provider and model a reference names
+// ("provider/model", an alias, a model id), trying current first (""
+// = the default provider).
+type ModelRefResolver func(ctx context.Context, current, ref string) (provider, model string)
+
+// SetModelRefResolver installs the resolver (the models area's
+// catalog). Without one a reference is a model name of the current
+// provider.
+func (s *Services) SetModelRefResolver(r ModelRefResolver) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.modelRef = r
+}
+
+func (s *Services) resolveModelRef(ctx context.Context, current, ref string) (provider, model string) {
+	s.ext.mu.RLock()
+	r := s.ext.modelRef
+	s.ext.mu.RUnlock()
+	if r == nil {
+		if current == "" {
+			current = s.provReg.DefaultName()
+		}
+		return current, ref
+	}
+	return r(ctx, current, ref)
+}
+
 // modelSettings resolves the provider, model, system prompt and effort a
 // session's next model call uses.
 func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, error) {
-	provName := sess.Config[ConfigProvider]
-	if provName == "" {
-		provName = s.provReg.DefaultName()
-	}
+	provName, model := s.ModelSelection(sess)
 	prov, err := s.provReg.Get(provName)
 	if err != nil {
 		return agent.ModelSettings{}, err
-	}
-	model := sess.Config[ConfigModel]
-	if model == "" {
-		model = s.settingsDefault(sess, ConfigModel) // settings files: "model"
-	}
-	if model == "" {
-		model = s.providerModel(provName)
 	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,

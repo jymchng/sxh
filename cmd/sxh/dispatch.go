@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/config"
 	"io"
 	"os"
 	"strings"
@@ -17,8 +18,8 @@ import (
 // Only the first argument is examined, so a prompt that equals a
 // subcommand name is sent by putting anything before it: `sxh -- session`
 // or after a flag, `sxh -n scratch session`. The exception is the two
-// flags that name the daemon, --config and --socket: written before a
-// subcommand (`sxh --config cfg.json daemon stop`) they apply to it
+// flags that name the daemon, --daemon-settings and --socket: written before a
+// subcommand (`sxh --daemon-settings s.json daemon stop`) they apply to it
 // instead of starting the terminal UI with the subcommand as its prompt.
 func dispatch(args []string) int {
 	if env, rest, ok := leadingDaemonFlags(args); ok && isCommand(rest) {
@@ -62,13 +63,13 @@ func informational(args []string) bool {
 	return false
 }
 
-// leadingDaemonFlags strips the --config/--socket flags (either dash
-// form, "flag value" or "flag=value") that start args and returns them as
-// the environment the command-line client reads (SXH_CONFIG,
-// SXH_SOCKET_PATH) with the arguments that follow. ok is false when args
+// leadingDaemonFlags strips the --daemon-settings/--socket flags (either
+// dash form, "flag value" or "flag=value") that start args and returns
+// them as the environment the command-line client reads
+// (SXH_DAEMON_SETTINGS, SXH_SOCKET_PATH) with the arguments that follow. ok is false when args
 // start with anything else or a flag has no value.
 func leadingDaemonFlags(args []string) (env map[string]string, rest []string, ok bool) {
-	vars := map[string]string{"config": "SXH_CONFIG", "socket": "SXH_SOCKET_PATH"}
+	vars := map[string]string{"daemon-settings": config.EnvSettings, "socket": "SXH_SOCKET_PATH"}
 	env = map[string]string{}
 	for len(args) > 0 {
 		name, val, hasVal := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(args[0], "-"), "-"), "=")
@@ -110,8 +111,8 @@ Usage:
 A prompt that is also a command name goes after "--" or after the flags:
   sxh -- session
   sxh -n scratch "session"
---config and --socket may also come before a command and apply to it:
-  sxh --config cfg.json daemon stop
+--daemon-settings and --socket may also come before a command and apply to it:
+  sxh --daemon-settings s.json daemon stop
 
 Terminal UI flags:
 `)

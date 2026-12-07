@@ -55,6 +55,29 @@ type ModelProvider struct {
 	// else the adapter's default), without credentials or query; omitted
 	// for the fake provider.
 	BaseURL string `json:"base_url,omitempty"`
+	// Discovery is the state of the endpoint's model listing, for a
+	// provider that lists its models from GET /v1/models.
+	Discovery *ModelDiscovery `json:"discovery,omitempty"`
+	// AllowedModels is the provider's allow list (ids and patterns),
+	// when it has one.
+	AllowedModels []string `json:"allowed_models,omitempty"`
+	// Auth says where the provider's credentials come from: "env"
+	// (apiKeyEnv), "helper" (apiKeyHelper), "headers" (an authorization
+	// header) or "" (none). Never the credentials themselves.
+	Auth string `json:"auth,omitempty"`
+}
+
+// ModelDiscovery is the state of a provider's endpoint listing
+// (GET /v1/models).
+type ModelDiscovery struct {
+	// State is "ok" (a fresh listing), "stale" (a listing older than its
+	// time to live; a refresh is under way), "failed" (no listing; Error
+	// says why) or "pending" (not fetched yet).
+	State string `json:"state"`
+	// FetchedAt is when the listing in use was fetched (RFC 3339).
+	FetchedAt string `json:"fetched_at,omitempty"`
+	// Error is the last fetch error, when there is one.
+	Error string `json:"error,omitempty"`
 }
 
 // ModelListResult is the result of model.list.
