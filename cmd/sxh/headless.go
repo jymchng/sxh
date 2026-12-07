@@ -69,7 +69,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts == "none",
-		partial: o.includePartial, hookEvents: o.includeHooks}
+		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -103,6 +103,67 @@ type headlessRun struct {
 	// partial and hookEvents add message.delta and hook.* events to
 	// stream-json (--include-partial-messages, --include-hook-events).
 	partial, hookEvents bool
+	// forwardSub writes the text and thinking of the turn's subagents to
+	// stream-json, each line with the parent_tool_use_id of the call that
+	// started the subagent (--forward-subagent-text).
+	forwardSub bool
+}
+
+// forwardSubagent writes the messages of a subagent once it completed
+// (subagent.completed reaches the parent before the parent goes on):
+// its user, assistant and reasoning items, as Claude Code's stream-json
+// messages, each with the parent_tool_use_id of the call that started
+// it. calls maps the subagent sessions to their call ids
+// (subagent.started).
+func (r headlessRun) forwardSubagent(ctx context.Context, e state.Event, calls map[string]string) {
+	var p struct {
+		Child  string `json:"child_session_id"`
+		CallID string `json:"call_id"`
+	}
+	if e.Decode(&p) != nil || p.Child == "" {
+		return
+	}
+	if e.Type == "subagent.started" {
+		calls[p.Child] = p.CallID
+		return
+	}
+	if p.CallID == "" {
+		p.CallID = calls[p.Child]
+	}
+	snap, err := r.link.Attach(ctx, p.Child, daemonlink.RoleObserver)
+	if err != nil {
+		return
+	}
+	defer r.link.Detach(context.Background(), p.Child)
+	cs := state.New()
+	cs.Load(snap)
+	for _, it := range cs.Items() {
+		r.writeForwarded(p.CallID, it)
+	}
+}
+
+// writeForwarded writes a subagent's text and thinking as Claude Code's
+// stream-json messages: its user, assistant and reasoning items, each
+// with the parent_tool_use_id of the call that started the subagent.
+func (r headlessRun) writeForwarded(callID string, it *state.Item) {
+	{
+		text := strings.TrimSpace(it.Text())
+		if text == "" {
+			return
+		}
+		role, block := "assistant", map[string]any{"type": "text", "text": text}
+		switch it.Type {
+		case state.ItemAssistant:
+		case state.ItemReasoning:
+			block = map[string]any{"type": "thinking", "thinking": text}
+		case state.ItemUser:
+			role = "user"
+		default:
+			return
+		}
+		r.writeLine(map[string]any{"type": role, "message": map[string]any{"role": role, "content": []any{block}},
+			"parent_tool_use_id": callID, "session_id": r.sid})
+	}
 }
 
 // limitHit checks a usage.recorded event of the turn against --max-turns
@@ -182,6 +243,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	calls, cost := 0, 0.0
 	denied := map[string]bool{}
+	subCalls := map[string]string{}
 	for {
 		select {
 		case <-sigs:
@@ -196,6 +258,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			for _, e := range ev.Events {
 				s.Apply(e)
+				if r.forwardSub && r.format == formatStreamJSON && (e.Type == "subagent.started" || e.Type == "subagent.completed") {
+					r.forwardSubagent(ctx, e, subCalls)
+				}
 				if sub, msg := r.limitHit(e, turn.ID, &calls, &cost); sub != "" {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 					fmt.Fprintln(r.errw, msg)

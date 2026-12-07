@@ -95,6 +95,8 @@ type launchFlags struct {
 	// subagentAppend is --append-subagent-system-prompt[-file] (session
 	// config subagent_append_system_prompt).
 	subagentAppend string
+	// forwardSub is --forward-subagent-text (-p, stream-json).
+	forwardSub bool
 
 	debug *debugLog
 }
@@ -123,7 +125,6 @@ var notYet = map[string]string{
 	"advisor":                                "sxh has no advisor tool",
 	"project-config-root":                    "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
 	"instruction-dirs":                       "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
-	"forward-subagent-text":                  "a subagent is a session of its own in sxh-daemon; read its messages with `sxh events subscribe -session <child id>`",
 	"json-schema":                            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
 }
 
@@ -179,6 +180,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	if !print {
 		f.subagentAppend = ""
 	}
+	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
 
 	f.agent = p.String("agent")
 	for _, m := range strings.Split(p.String("fallback-model"), ",") {
