@@ -232,7 +232,7 @@ installed.
 
 ## Configuration
 
-See [configuration](../configuration.md#sandbox).
+See [configuration](../daemon-settings.md#sandbox).
 
 | Key | Default | Claude Code | Meaning |
 |---|---|---|---|
