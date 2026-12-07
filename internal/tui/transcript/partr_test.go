@@ -73,7 +73,7 @@ func TestSummaryStillRunningPlural(t *testing.T) {
 // finish"; it returns when they finish.
 func TestSummaryYieldsToWaitingForAgents(t *testing.T) {
 	m, f := finishedTurn(t)
-	f.call("T1", "k1", "task", map[string]any{"description": "Count lines", "run_in_background": true})
+	f.call("T1", "k1", "Agent", map[string]any{"description": "Count lines", "run_in_background": true})
 	f.durable("subagent.started", map[string]any{"child_session_id": "ch", "call_id": "k1", "turn_id": "T1", "description": "Count lines", "background": true})
 	f.tick(5 * time.Second)
 	f.finish("T1", state.TurnCompleted, "")

@@ -30,7 +30,7 @@ func TestAutoModeAllowedRow(t *testing.T) {
 	allowed := map[string]any{"auto_mode": map[string]any{"decision": "allowed"}}
 	run("c1", "git_commit", map[string]any{"message": "wip"}, "committed 1a2b3c4", allowed)
 	run("c2", "git_commit", map[string]any{"message": "fast path"}, "committed 5d6e7f8", nil)
-	run("c3", "task", map[string]any{"description": "look", "prompt": "p"}, "done", allowed)
+	run("c3", "Agent", map[string]any{"description": "look", "prompt": "p"}, "done", allowed)
 	f.finish("T1", "COMPLETED", "")
 	o := opts()
 	// Read back from the stored conversation (no tracker, or a call that

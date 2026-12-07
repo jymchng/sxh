@@ -157,7 +157,7 @@ func TestBackgroundSeeds(t *testing.T) {
 }
 
 func TestSubagentLifecycle(t *testing.T) {
-	call := item("i1", "t1", ItemToolCall, 1, obj{"call_id": "c1", "name": "task", "arguments": obj{"description": "Count lines"}})
+	call := item("i1", "t1", ItemToolCall, 1, obj{"call_id": "c1", "name": "Agent", "arguments": obj{"description": "Count lines"}})
 	s := load(t, call)
 	s.Apply(durable(1, "subagent.started", obj{"child_session_id": "ses_c", "call_id": "c1", "turn_id": "t1", "description": "Count lines", "subagent_type": "Explore", "background": true, "model": "m1", "run": 1}))
 	a := s.Agents()
