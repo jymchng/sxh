@@ -15,7 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// The custom status line (requirements CFG-07, CFG-08): tui.json
+// The custom status line (requirements CFG-07, CFG-08): the settings'
 //
 //	"statusLine": {"type": "command", "command": "~/.config/sxh/statusline.sh",
 //	               "padding": 0, "refreshInterval": 0}
@@ -99,7 +99,7 @@ func init() {
 	})
 }
 
-// CommandConfig is tui.json's statusLine object.
+// CommandConfig is the statusLine setting's object.
 type CommandConfig struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`

@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -66,19 +64,13 @@ func TestTitleStackSavedAndRestored(t *testing.T) {
 	}
 }
 
-// A11Y-03: the user setting tui.json "screenReader" turns on the linear
+// A11Y-03: the user setting sxhTui.screenReader turns on the linear
 // screen-reader output in a real terminal ("[Screen Reader Mode: on via
 // config]"); in a terminal each turn is framed by OSC 133 marks and a
 // finished turn rings the bell.
 func TestScreenReaderUserSettingAndTurnMarks(t *testing.T) {
-	f := newFixture(t)
-	dir := filepath.Join(f.home, ".sxh")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "tui.json"), []byte(`{"motion":"off","screenReader":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Ask("execute_shell")},
+		UserSettings: map[string]any{"sxhTui": map[string]any{"motion": "off", "screenReader": true}}})
 	term := harness.Open(t, harness.Options{
 		Command: harness.Command{
 			Path: harness.TUIBinary(t), Args: tuiArgs(f.d),

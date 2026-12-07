@@ -458,7 +458,24 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 		}
 	}
 	hooks.afterTool(ctx, call, &res)
+	// A failed call always has a text, whatever the tool (an MCP tool,
+	// a hook's denial, ...): Claude Code's "Command failed with no
+	// output". The model, the stored item and the clients read the same
+	// text, and no provider is sent an empty error result.
+	if res.IsError && strings.TrimSpace(res.Output) == "" && !hasMedia(res.Parts) {
+		res.Output = providers.EmptyErrorResultText
+	}
 	return res, nil
+}
+
+// hasMedia reports whether a result carries an image or a document.
+func hasMedia(parts []tools.Part) bool {
+	for _, p := range parts {
+		if p.Type != tools.PartText {
+			return true
+		}
+	}
+	return false
 }
 
 // boundOutput keeps model-visible tool output bounded: oversized outputs
@@ -552,7 +569,7 @@ func resultParts(parts []tools.Part) []providers.ResultPart {
 // (docs/protocol/shell.md, "Client rendering of shell calls"): copied into
 // the tool_result item so every client, live or replaying, sees them.
 var shellResultKeys = []string{
-	"cwd", "cwd_reset", "timed_out", "timeout_ms", "timeout_clamped",
+	"cwd", "cwd_reset", "timed_out", "timeout_ms", "timeout_clamped", "return_code_interpretation",
 	"sandboxed", "sandbox_blocked_hosts", "sandbox_note", "output_bytes", "output_file",
 }
 

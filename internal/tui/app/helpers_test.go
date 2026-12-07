@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/prefs/prefstest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,12 +27,34 @@ var update = flag.Bool("update", false, "rewrite golden files")
 // fixedNow is the golden clock (design §7.6).
 var fixedNow = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 
+// shortTempDir is t.TempDir() with a short path, for directories whose
+// path a test reads off the screen. t.TempDir() is $TMPDIR/<test
+// name><number>/001, and on macOS $TMPDIR alone is 49 columns
+// (/var/folders/…/T/): an 80-column dialog cuts such a path with "…" and
+// the text the test waits for never shows.
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	base := os.TempDir()
+	if st, err := os.Stat("/tmp"); len(base) > len("/tmp/") && err == nil && st.IsDir() {
+		base = "/tmp"
+	}
+	dir, err := os.MkdirTemp(base, "sxt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // fixture builds a model over a FakeLink with a loaded session.
 type fixture struct {
 	t     *testing.T
 	link  *daemonlink.FakeLink
 	m     *Model
 	clock *anim.FakeClock
+	// prefs is the settings side of the daemon when the fixture has a
+	// preference store (cfgFixture).
+	prefs *prefstest.Daemon
 }
 
 func newFixture(t *testing.T, role daemonlink.Role) *fixture {

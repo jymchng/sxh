@@ -39,6 +39,8 @@ type FakeLink struct {
 	DecideFn func(approvalID string, d Decision) (state.Approval, error)
 	// handlers answer Call by method (see Handle in fake_calls.go).
 	handlers map[string]FakeHandler
+	// ConfigureErr, when set, is session.configure's answer (a refusal).
+	ConfigureErr error
 	// CallFn answers Call (the generic RPC escape hatch); nil returns
 	// "method not found".
 	CallFn func(method string, params, result any) error
@@ -300,6 +302,9 @@ func (f *FakeLink) Configure(ctx context.Context, sessionID string, changes map[
 	}
 	if !f.Caps.Gate(GateSessionConfigure) {
 		return state.SessionInfo{}, &RPCError{Method: "session.configure", Code: CodeMethodNotFound, Message: "method not found"}
+	}
+	if f.ConfigureErr != nil {
+		return state.SessionInfo{}, f.ConfigureErr
 	}
 	return f.Snap.Session, nil
 }

@@ -124,6 +124,25 @@ is `-32602`.
   Code does: the TUI's Settings Error / Settings Warning dialog at an
   interactive start, `/doctor` as `- <file> › <path>:
   <message>` lines. Always present (an empty list when nothing is wrong).
+- **Managed settings of a session** (`--managed-settings <json>`,
+  Claude Code's SDK parent tier): `session.create {managed_settings}` or
+  `session.configure {managed_settings}`, a settings object (approver
+  role; stored as the session configuration key `managed_settings`,
+  inherited by subagents, `env` values redacted in `session.get`). Only
+  what restricts is kept (deny and ask rules, `deniedModels`,
+  `availableModels`, `disable*` switches set on, `allowManaged*Only`
+  locks, `maxEffortLevel`, an `"exact"` `availableModelsMatch`, the
+  sandbox deny lists, …). Without managed files it is the managed scope
+  alone; with them it is left out unless they set
+  `parentSettingsBehavior: "merge"`, which merges it under them
+  (`scopes` then lists it with `path` "session managed settings
+  (--managed-settings)", or `skipped` when left out).
+- `session.configure {model}` refuses a model the settings do not allow
+  with code `-32602`, Claude Code's message `Model 'x' is not available.
+  Your organization restricts model selection.` and, as `data`, the line
+  Claude Code's print mode shows before it runs on the default model:
+  `Model "x" is restricted by your organization's settings. Using
+  <default> instead.` (`sxh -p` prints it and continues).
 - The `global` scope is the `env` of `~/.sxh.json`, the lowest source of
   `env` (Claude Code reads `env` from `~/.claude.json`). It is listed in
   `scopes` only when the file exists and is never writable.

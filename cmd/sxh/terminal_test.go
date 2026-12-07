@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/charmbracelet/colorprofile"
@@ -64,32 +62,6 @@ func TestTerminalOptions(t *testing.T) {
 	}
 	if d := terminalOptions(tuiConfig{}, term.Caps{}, envMap(nil)); d.notify != term.NotifyNone {
 		t.Fatal("notifications are off by default (D14)")
-	}
-}
-
-func TestSaveFocusViewKeepsOtherFields(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sxh", "tui.json")
-	save := saveFocusView(path)
-	if err := save(true); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(`{"theme":"light","custom":{"x":1},"focusView":true}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := save(false); err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := os.ReadFile(path)
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if doc["theme"] != "light" || doc["focusView"] != false || doc["custom"] == nil {
-		t.Fatalf("tui.json = %s", raw)
-	}
-	tc, err := loadTUIConfig(path)
-	if err != nil || tc.FocusView || tc.Theme != "light" {
-		t.Fatalf("reload: %+v %v", tc, err)
 	}
 }
 

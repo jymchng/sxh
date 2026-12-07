@@ -76,14 +76,21 @@ Exit codes: 0 ok, 1 error (including sxh-daemon unreachable), 2 bad flags,
 
 The socket comes from the first of these that is set:
 1. `--socket`;
-2. `tui.json`;
-3. the daemon config (`SXH_SOCKET_PATH`, `socket.path`).
+2. the daemon config (`SXH_SOCKET_PATH`, `socket.path`).
 
-If none is set, it is `sxh.sock` in the runtime directory (for example `$XDG_RUNTIME_DIR/sxh/<id>/`; see [configuration](../configuration.md#runtime-directory)). Client settings live in
-`~/.sxh/tui.json` (`theme`, `motion`, `clock`,
-`spinnerVerbs`, `screenReader`, `autostart`, `mouse`, `title`, `socket`, `verbose`,
-`footerStatus`, `statusLine`, `askUserQuestionTimeout`). `/config`, `/theme` and `/statusline` edit it in place
-(atomic writes, unknown keys kept); `/doctor` reports invalid keys. Custom themes are
+If none is set, it is `sxh.sock` in the runtime directory (for example `$XDG_RUNTIME_DIR/sxh/<id>/`; see [configuration](../configuration.md#runtime-directory)). Client preferences
+live where Claude Code keeps them, and the TUI reads and writes them
+through sxh-daemon (`settings.get`, `settings.update`): Claude Code's keys
+(`theme`, `editorMode`, `verbose`, `statusLine`, `preferredNotifChannel`,
+`askUserQuestionTimeout`, `model`, `modelSettings`, ...) in the user
+settings `~/.sxh/settings.json`, its global state keys (`copyOnSelect`,
+`copyFullResponse`, `autoConnectIde`, ...) in `~/.sxh.json`, and sxh-only
+preferences in the `sxhTui` object of the user settings (`motion`,
+`mouse`, `title`, `footerStatus`, `spinnerVerbs`, `screenReader`,
+`autostart`, `hyperlinks`, `synchronizedOutput`, `focusView`, ...).
+`/config`, `/model`, `/theme`, `/vim` and `/statusline` write there;
+`/doctor` reports invalid settings. A `tui.json` left by sxh up to 0.1.28
+is not read: sxh warns at start and in `/doctor` until it is deleted. Custom themes are
 `~/.sxh/themes/<name>.json`. `statusLine {type: "command", command, padding,
 refreshInterval}` runs a shell command with the session as JSON on stdin; its first output
 line replaces the right side of the footer. Key overrides go in
@@ -97,7 +104,7 @@ All of them are under `internal/tui/`.
 | Package | Role | May import |
 |---|---|---|
 | `term` | capability probe, glyph sets, sanitising untrusted text, cell widths, wrapping | leaf |
-| `theme` | colour tokens and built-in themes, `tui.json` overrides | leaf |
+| `theme` | colour tokens and built-in themes, custom theme overrides | leaf |
 | `layout` | row allocation, rules, fitting | leaf |
 | `anim` | clock, ticker, spinner, verbs, duration and token formats | leaf |
 | `keymap` | contexts, actions, chords, defaults, `keybindings.json` | leaf |

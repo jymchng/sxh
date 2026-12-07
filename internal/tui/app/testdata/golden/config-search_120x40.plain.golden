@@ -23,18 +23,18 @@
 
 
 
-
-
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Settings  Status   Config   Usage
 
-  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-  │ ⌕ mo▏                                                                                                              │
-  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-    Motion                           full
-    Mouse                            off
+  ⌕ mo
 
-  Saved to ~/.sxh/tui.json
+  ❯ Reduce motion              off
+    Thinking mode              on
+    Default permission mode    Auto (default)
+    Use auto mode during plan  on
+    Editor mode                normal
+    Model                      gpt-6-luna ›
+    Motion                     full
+    Mouse                      off
 
-  ↓ to navigate · ←/→ to switch · Esc to clear
+  ↓ to navigate · ↑ to switch tabs · Esc to clear

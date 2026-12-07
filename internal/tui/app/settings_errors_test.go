@@ -112,6 +112,9 @@ func TestSettingsErrorDialogNotShown(t *testing.T) {
 func TestDoctorInvalidSettings(t *testing.T) {
 	f := newTUI4Fixture(t, scriptSettingsErrors(fatalSettingsErrors), "settings")
 	f.key("3") // continue past the start dialog
+	// A client that may submit runs the checkup turn; an observer gets
+	// the local report as a pane (CONF-136).
+	f.m.o.Role = daemonlink.RoleObserver
 	f.send(tea.WindowSizeMsg{Width: 200, Height: 80})
 	f.command("/doctor")
 	if f.topID() != "doctor" {

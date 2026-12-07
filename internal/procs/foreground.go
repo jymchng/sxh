@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
@@ -40,6 +39,9 @@ type ForegroundSpec struct {
 	// StartedBy records who started the command (default
 	// StartedByAgent): StartedByUser for a user "!" command.
 	StartedBy string
+	// MergeOutput gives the command one pipe for stdout and stderr (see
+	// StartSpec.MergeOutput).
+	MergeOutput bool
 }
 
 // ForegroundResult is the outcome of a foreground run.
@@ -56,7 +58,19 @@ type ForegroundResult struct {
 	Backgrounded *Process
 	// Auto is true when the promotion came from AutoBackgroundAfter.
 	Auto bool
+	// Via is what promoted the run: ViaToolBackground (the user's
+	// Ctrl+B), ViaSendNow (a message sent now) or ViaAutoBackground.
+	Via string
 }
+
+// What promotes a foreground run (process.started "via").
+const (
+	ViaToolBackground = "tool.background"
+	ViaAutoBackground = "auto_background"
+	// ViaSendNow: the run was moved so that a message the user sent
+	// while it ran reaches the model (turn.send_now, COMP-30).
+	ViaSendNow = "send_now"
+)
 
 // fgState is the capture state of a foreground run. It is guarded by the
 // owning proc's mutex.
@@ -67,6 +81,11 @@ type fgState struct {
 	onOutput func(string, []byte)
 	promoted chan struct{} // closed by Background
 	detached bool
+	// stopped is set when the run is stopped (timeout, cancellation):
+	// what the command writes once it got SIGTERM is not part of the
+	// result, as in Claude Code 2.1.337, whose result is made when the
+	// stop begins.
+	stopped bool
 	// reported is set when RunForeground returns. Until then a promoted
 	// run that exits is reported by the call itself, with its whole
 	// output, and finish sends no exit notice; after a "moved to the
@@ -77,10 +96,11 @@ type fgState struct {
 	reported bool
 	code     int
 	signal   string
+	via      string // what promoted the run (promote)
 }
 
 func (f *fgState) capture(stream string, b []byte) {
-	if f.detached {
+	if f.detached || f.stopped {
 		return
 	}
 	dst := &f.stdout
@@ -101,6 +121,14 @@ func (f *fgState) capture(stream string, b []byte) {
 
 func (f *fgState) finish(code int, signal string) { f.code, f.signal = code, signal }
 
+// shimStopAckWait bounds the wait for the shim's answer to a stop
+// request.
+const shimStopAckWait = 2 * time.Second
+
+// ForegroundKillGrace is the time between SIGTERM and SIGKILL when a
+// foreground run is stopped (timeout, cancellation).
+var ForegroundKillGrace = execution.DefaultGrace
+
 func fgKey(sessionID, callID string) string { return sessionID + "\x00" + callID }
 
 // RunForeground runs a shell command and waits for it. The run ends in
@@ -119,7 +147,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 	ss := StartSpec{
 		SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
 		Command: spec.Command, Name: spec.Name, Argv: spec.Argv, Cwd: spec.Cwd, Env: spec.Env, StartedBy: spec.StartedBy,
-		NotifyOnExit: true,
+		NotifyOnExit: true, MergeOutput: spec.MergeOutput,
 	}
 	if ss.StartedBy == "" {
 		ss.StartedBy = StartedByAgent
@@ -185,10 +213,12 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		}
 		fg.detached = true
 		rec := p.rec
-		res.Backgrounded, res.Auto = &rec, isAuto
+		res.Backgrounded, res.Auto, res.Via = &rec, isAuto, fg.via
 		return res
 	}
-	// kill ends the group unless the run was promoted meanwhile.
+	// kill ends the group unless the run was promoted meanwhile: SIGTERM,
+	// then SIGKILL to what is left of it after the grace period, as
+	// Claude Code 2.1.337 stops a Bash command.
 	kill := func() (promotedInstead bool) {
 		p.mu.Lock()
 		if p.managed {
@@ -198,8 +228,28 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		pgid := p.rec.PGID
 		// Mark the run as ending so a late promotion is refused.
 		p.stopRequested = true
+		cut, ctl := p.stopCut, p.ctl
 		p.mu.Unlock()
-		_ = execution.SignalGroup(pgid, syscall.SIGKILL)
+		// Cut the output now: what the command wrote before the stop is
+		// kept, even if still in a pipe; what it writes once it got
+		// SIGTERM is not (Claude Code makes the result when the stop
+		// begins).
+		switch {
+		case p.out != nil:
+			p.out.Stop()
+		case cut != nil && ctl != nil:
+			if _, err := ctl.Write([]byte{shimStopByte}); err == nil {
+				select {
+				case <-cut:
+				case <-p.done:
+				case <-time.After(shimStopAckWait):
+				}
+			}
+		}
+		p.mu.Lock()
+		fg.stopped = true
+		p.mu.Unlock()
+		execution.TerminateGroup(pgid, ForegroundKillGrace)
 		select {
 		case <-p.done:
 		case <-time.After(m.cfg.WaitDelay + shutdownExtraWait):
@@ -218,13 +268,13 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 			return backgrounded(isAuto), nil
 		case <-auto:
 			auto = nil
-			if _, err := m.promote(p, "auto_background"); err == nil {
+			if _, err := m.promote(p, ViaAutoBackground); err == nil {
 				isAuto = true
 			}
 		case <-timeout.C:
 			if promotable && spec.AutoBackgroundAfter >= spec.Timeout {
 				// Background instead of killing at the timeout.
-				if _, err := m.promote(p, "auto_background"); err == nil {
+				if _, err := m.promote(p, ViaAutoBackground); err == nil {
 					isAuto = true
 					continue // fg.promoted is closed: returns backgrounded
 				}
@@ -233,14 +283,16 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 				return backgrounded(isAuto), nil
 			}
 			res := result()
-			res.TimedOut = true
+			// Claude Code reports 143 for a command stopped at its
+			// timeout, whatever it did with the SIGTERM.
+			res.TimedOut, res.ExitCode, res.Signal = true, execution.TimeoutExitCode, "TERM"
 			return res, nil
 		case <-ctx.Done():
 			// The caller's deadline (the tool executor's timeout) is the
 			// same timeout seen from outside: background instead of
 			// killing when configured to. A cancellation still kills.
 			if promotable && spec.AutoBackgroundAfter >= spec.Timeout && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				if _, err := m.promote(p, "auto_background"); err == nil {
+				if _, err := m.promote(p, ViaAutoBackground); err == nil {
 					return backgrounded(true), nil
 				}
 			}
@@ -257,6 +309,12 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 // promoted=true). The tool call returns early; output keeps flowing into
 // the process log, which starts at the beginning of the command's output.
 func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Process, error) {
+	return m.BackgroundVia(ctx, sessionID, callID, ViaToolBackground)
+}
+
+// BackgroundVia is Background with the reason recorded in
+// process.started and reported to the tool call (ForegroundResult.Via).
+func (m *Manager) BackgroundVia(ctx context.Context, sessionID, callID, via string) (*Process, error) {
 	if sessionID == "" || callID == "" {
 		return nil, fmt.Errorf("%w: session_id and call_id are required", ErrInvalid)
 	}
@@ -270,7 +328,7 @@ func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Pr
 		return nil, err
 	}
 	_ = ctx
-	return m.promote(p, "tool.background")
+	return m.promote(p, via)
 }
 
 // ForegroundCalls lists the call ids of the session's running foreground
@@ -310,6 +368,9 @@ func (m *Manager) promote(p *proc, via string) (*Process, error) {
 		return nil, fmt.Errorf("procs: record process: %w", err)
 	}
 	p.managed = true
+	if p.fg != nil {
+		p.fg.via = via
+	}
 	if p.ctl != nil {
 		// The shim keeps the command when the daemon goes away (shim.go).
 		_, _ = p.ctl.Write([]byte{'P'})

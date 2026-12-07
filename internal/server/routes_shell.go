@@ -18,7 +18,14 @@ func init() {
 	RegisterRoutes("shell", shellRoutes)
 	RegisterFeatures("shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description",
 		"shell_launch_env", "shell_output_file", "sandbox", "session_move")
+	RegisterFeatures(FeatureShellOneStream)
 }
+
+// FeatureShellOneStream: the model's execute_shell commands write stdout
+// and stderr down one pipe, so their tool.output chunks all have
+// stream "stdout", in the order written, and the result text has no
+// "--- stderr ---" marker (TOOL-87, docs/protocol/shell.md).
+const FeatureShellOneStream = "shell_one_stream"
 
 func shellRoutes(s *Server) []RouteSpec {
 	app := s.App()

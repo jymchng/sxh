@@ -186,7 +186,7 @@ func rootOptions() []*cmdline.Option {
 		// sxh's own options.
 		sxhOnly("--daemon-settings <file-or-json>", "Extra settings for sxh-daemon when sxh starts it: a settings JSON file or a JSON object (default: $"+config.EnvSettings+"). Before a command it applies to that command"),
 		sxhOnly("--linear", "Append-only output for logs and pipes, the layout --ax-screen-reader selects"),
-		choice("--motion <mode>", "Animation (also SXH_TUI_MOTION, tui.json \"motion\") (sxh only)", "full", "reduced", "off"),
+		choice("--motion <mode>", "Animation (also SXH_TUI_MOTION, settings sxhTui.motion) (sxh only)", "full", "reduced", "off"),
 		sxhOnly("--no-autostart", "Do not start sxh-daemon when it is not running"),
 		sxhOnly("--no-shell-env", "Do not pass this shell's PATH, virtualenv and similar variables to the session's commands"),
 		sxhOnly("--profile <name>", "Settings profile for the session (also "+EnvProfile+" for new sessions; \"\" = none)"),

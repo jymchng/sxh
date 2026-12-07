@@ -4,6 +4,47 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 17:50 CET: agents in flight
+
+All implementers run on Opus 5.5 since every Fable agent stopped at the Fable limit (resets 2026-12-11 20:00 CET). Worktrees are under `/root/golang_projects/sxh/.claude/worktrees/`; every branch is pushed to `origin` under the same name.
+
+| Agent | Branch | Worktree | Head | Progress |
+|---|---|---|---|---|
+| Prompt caching | `worktree-agent-promptcache` | `agent-promptcache` | `05eddce7` (16:31, pushed) | Claude Code 2.1.337's breakpoints, lifetimes, betas, disable switches, side requests, auto mode classifier blocks, cache pricing (CACHE-01..10, 13 golden cases). Now: first-party global scope with the scope beta and a static/dynamic system split; environment and deferred-tool notices as mid-conversation system messages. |
+| Background wake-ups | `worktree-agent-bgwake` | `agent-bgwake` | `bb6a4724` (16:43; 1 commit unpushed, 29 files uncommitted) | Claude Code's background shell, Monitor and subagent texts ("do not poll or sleep"), `<task-notification>` wake-up turns, study `docs/cc-parity/background-wakeup.md`, BG-33..36. Now: its own test run, then report. |
+| Config lead | `worktree-agent-config` | `agent-config` | `9928513e` (15:15, pushed) | Settings files, precedence, keys and `apiKeyHelper` as Claude Code; many providers with `/models` discovery and whitelists. Coordinates the four sub-branches below and merges them here. |
+| Config: CLI | `worktree-agent-config-cli` | `agent-config-cli` | `675b949a` (16:43, pushed) | Commander-style parser and help, Claude Code's flags and subcommands (CONF-40..56); no `sxh config` command (Claude Code removed `claude config`). |
+| Config: MCP | `worktree-agent-config-mcp` | `agent-config-mcp` | `ed894f1c` (16:43, pushed; 1 file uncommitted) | MCP scopes, entry schema, `--mcp-config`/`--strict-mcp-config`, `headersHelper` trust for local/project servers. |
+| Config: schema | `worktree-agent-config-schema` | `agent-config-schema` | `84896c8c` (16:38, pushed) | Settings schema and validation; `/doctor` lists invalid settings as Claude Code's doctor. |
+| Config: TUI | `worktree-agent-config-tui` | `agent-config-tui` | `c93db662` (16:44, pushed; 3 files uncommitted) | `/config` and `/model` as Claude Code (model records, picker headers grouped by provider), preferences in the settings files and `~/.sxh.json`. |
+
+**Integration worktree** `integration` (`/root/golang_projects/sxh/.claude/worktrees/integ`): `worktree-agent-ci` (CI green on Linux; macOS runner had a corrupt Go cache) and `worktree-agent-emptyerr` follow-up (TOOL-87: SIGTERM then SIGKILL after 1.5 s, one output stream, Claude Code's notes, transcript texts; trap tests wait for the trap) merged; full `go test ./...` running for v0.1.32.
+
+**Owner's machine:** ai-slave3's files moved by hand into `/home/ai-slave3/.sxh` (backup `/home/ai-slave3/sxh-backup-20261207-163942`, database byte-identical), project memory moved for two repositories, `cleanupPeriodDays: 90`; its 0.1.27 daemon is stopped and v0.1.31 is not yet installed there.
+
+## 2026-12-07 20:00 CET: shell results, background wake-ups, CI (v0.1.32)
+
+**Landed on `main`:**
+- `worktree-agent-emptyerr` follow-up (TOOL-87): a timeout sends SIGTERM to the group, then SIGKILL after 1.5 s (exit 143); stdout and stderr in one stream for the model; Claude Code's notes (`Shell cwd was reset to …`, `<sandbox_violations>`); a stop keeps the output written before it (new `execution.OutputReader`, shim `S`/`z` frames); transcript texts as Claude Code.
+- `worktree-agent-bgwake` (BG-33..36): Claude Code's background texts word for word; monitor, agent and stopped-task notices as `<task-notification>` in Claude Code's frames; idle sessions woken by a notification turn; `schedule_wakeup` refuses only wake-ups under 1200 s while subagents run.
+- `worktree-agent-ci`: CI fixes (macOS socket path lengths, handover race, golden `-update` scope, flaky tests).
+
+**Tests:** gofmt, vet, build and the full `go test ./...` green.
+
+**In flight:** `worktree-agent-promptcache` (done, next release), config lead with four sub-branches.
+
+## 2026-12-07 18:00 CET: release build fixed (v0.1.31)
+
+**Landed on `main`:** `TestUnixSocketIsPrivate` took the home store's `.scheduled_tasks.json.tmp.*` file for the socket's staging directory (both start with `.s`), which failed the release builds of v0.1.29 and v0.1.30 (no binaries published for them). The check now matches only the staging directory. v0.1.31 carries everything of v0.1.29 and v0.1.30.
+
+## 2026-12-07 17:30 CET: failed tool calls are never sent empty (v0.1.30)
+
+**Landed on `main`:** `worktree-agent-emptyerr`: root cause of the owner's stuck sessions (`tool_result: content cannot be empty if is_error is true`): a command that killed its own shell (`pkill -f`, `xargs kill`) with no output gave the model empty text with `is_error: true`. Now as Claude Code 2.1.337: `Exit code N`, `Command timed out after …`, then the output; `Command failed with no output` / `(<tool> completed with no output)` in both adapters; exit code 1 of grep/diff/test is no error; stored empty results are rebuilt from `exit_code`/`timed_out`/`timeout_ms`, so stuck sessions recover on their next turn (TOOL-85, TOOL-86).
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed `TestShimAdoptEndedAndStopAdopted` and `TestCtrlCTwiceExitsAndRestoresTerminal/40x12` under load; both pass alone.
+
+**Fable limit:** every Fable agent stopped (limit resets 2026-12-11 20:00 CET); relaunched on Opus 5.5 in their worktrees (owner rule): promptcache, emptyerr follow-up (SIGTERM timeout, stream joining, notes), config lead with four sub-branches (WIP saved), bgwake (WIP saved), ci (WIP saved).
+
 ## 2026-12-07 16:30 CET: ~/.sxh storage and auto mode (v0.1.29)
 
 **Landed on `main`:** `worktree-agent-ccstore`: sxh's files live in `~/.sxh`, `~/.sxh.json` and `<project>/.sxh`, laid out as Claude Code's `~/.claude` (STORE-01..15; `storage.status`, `storage.cleanup`); no migration in code (owner decision: not at 1.0, new places enforced; the move by hand is in `docs/cc-parity/claude-storage.md` §7); sessions idle for more than 30 days are removed by default (`cleanupPeriodDays`); Claude-Code-shaped files written from the database; e2e scripts run in a temporary HOME. `worktree-agent-automode`: sessions start in auto mode (`⏵⏵ auto mode on (shift+tab to cycle)`), classifier-gated in the daemon, blocked-action notices, `/permissions` Recently blocked and Auto mode tabs, bypass with Claude Code's rules (PERM-07/10/15/23..36, LAUNCH-09; `subagent.blocked`, `permission.auto_mode.*`).

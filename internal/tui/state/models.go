@@ -37,6 +37,10 @@ type ModelInfo struct {
 	Pricing        *ModelPricing `json:"pricing,omitempty"`
 	Source         string        `json:"source,omitempty"`
 	Default        bool          `json:"default,omitempty"`
+	// Description and BehavesAs come from a modelPicker row (Source
+	// "picker").
+	Description string `json:"description,omitempty"`
+	BehavesAs   string `json:"behaves_as,omitempty"`
 }
 
 // ModelPricing is a price list in USD per million tokens.

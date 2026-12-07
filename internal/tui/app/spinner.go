@@ -172,7 +172,7 @@ func retryPhrase(r *state.Retry, now time.Time) string {
 	return out
 }
 
-// plainLabel is the activity row's literal label when tui.json
+// plainLabel is the activity row's literal label when the setting
 // spinnerVerbs is "plain" (REND-14): "Waiting for model" until output
 // arrives, "Reasoning" while reasoning streams, "Running <tool>",
 // "Responding", "Compacting conversation" and "Reconnecting" in place of

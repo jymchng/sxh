@@ -4,6 +4,8 @@
 
 
 
+
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Doctor
 
@@ -12,10 +14,10 @@
                       Fix: sxh reconnects by itself. If it does not, check that sxh-daemon is running: sxh-daemon -
                            socket /tmp/sxh.sock
   ✘ Health            runtime.health failed: fake outage
-                      Fix: Start sxh-daemon (sxh starts it unless "autostart" is false in tui.json) and check the
-                           socket path.
+                      Fix: Start sxh-daemon (sxh starts it unless sxhTui.autostart is false in ~/.sxh/settings.json)
+                           and check the socket path.
   ✔ Versions          sxh 0.1.0 · sxh-daemon 0.1.0
-  · Capabilities      protocol 1.0 · 8 features (see /status)
+  · Capabilities      protocol 1.0 · 9 features (see /status)
 
   Terminal
   · Colours           unknown
@@ -23,18 +25,16 @@
   · Keyboard          kitty keyboard protocol not reported
                       Fix: Shift+Enter may arrive as Enter: type \ then Enter for a newline.
   · Clipboard         OSC 52 cannot be probed; a native tool is tried first
-  · Mouse             off (tui.json "mouse" or SXH_TUI_DISABLE_MOUSE)
+  · Mouse             off (sxhTui.mouse or SXH_TUI_DISABLE_MOUSE)
 
   Configuration
-  ⚠ tui.json          key "motion": "fast" is not one of full, reduced, off
-                      key "colour": unknown key (ignored)
-                      Fix: Remove or correct the entry in ~/.sxh/tui.json (/config writes valid values).
+  ✔ Settings          valid · 1 settings files
   ⚠ keybindings.json  nowhere: unknown context "nowhere"
                       Fix: Correct the entry in ~/.sxh/keybindings.json; it is skipped until then.
   ⚠ Theme             nosuch: open nosuch.json: no such file or directory
                       Fix: Run /theme to pick a theme, or fix the file in ~/.sxh/themes.
 
-  2 problems · 3 warnings
+  2 problems · 2 warnings
 
   Esc to close
   ⚠ sxh-daemon connection lost

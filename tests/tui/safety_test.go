@@ -30,11 +30,28 @@ func TestUnicodeAndEmojiWidth(t *testing.T) {
 		waitIdle(term)
 		s := term.Checkpoint("unicode")
 
+		// The answer is as tall as a 60x20 transcript with a one-row
+		// footer; with one more row below it (the footer's tmux hint) its
+		// first row is above the screen, and is read after scrolling up,
+		// once the checks of this screen are done.
+		var above []string
 		for _, want := range []string{"日本語のテキスト", "中文字符", "한국어", "👍", "🎉", "é ñ ü"} {
 			if !s.ContainsFlat(want) {
-				t.Errorf("answer lacks %q:\n%s", want, s.Framed())
+				above = append(above, want)
 			}
 		}
+		defer func() {
+			if len(above) == 0 || t.Failed() {
+				return
+			}
+			term.Send(harness.KeyPgUp)
+			up := term.WaitFlat(above[0])
+			for _, want := range above {
+				if !up.ContainsFlat(want) {
+					t.Errorf("answer lacks %q:\n%s\nafter scrolling up:\n%s", want, s.Framed(), up.Framed())
+				}
+			}
+		}()
 		// The box drawn by the model keeps its shape: top and bottom
 		// borders intact, and every body row still ends with its border.
 		top, bottom := s.Row("┌────────┬────────┐"), s.Row("└────────┴────────┘")

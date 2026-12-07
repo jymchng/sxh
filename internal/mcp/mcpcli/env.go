@@ -29,6 +29,23 @@ func isTerminal(f *os.File) bool {
 	return err == nil
 }
 
+// detectTerminal reads the terminal of standard output and error.
+func detectTerminal() Terminal {
+	t := Terminal{StdoutTTY: isTerminal(os.Stdout), StderrTTY: isTerminal(os.Stderr)}
+	if t.StdoutTTY {
+		t.Columns = 80
+		if ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ); err == nil && ws.Col > 0 {
+			t.Columns = int(ws.Col)
+		}
+	}
+	t.ColorLevel = ColorLevel(os.LookupEnv, t.StdoutTTY)
+	switch strings.ToLower(os.Getenv("SXH_TUI_SCREEN_READER")) {
+	case "1", "true", "yes", "on":
+		t.ScreenReader = true
+	}
+	return t
+}
+
 // DefaultEnv is the environment of the "sxh mcp" process.
 func DefaultEnv() *Env {
 	cwd, _ := os.Getwd()
@@ -38,6 +55,8 @@ func DefaultEnv() *Env {
 	e := &Env{
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		StdinTTY:      isTerminal(os.Stdin),
+		Term:          detectTerminal(),
+		RawMode:       rawStdin,
 		Cwd:           cwd,
 		Home:          sxhhome.Default(),
 		Getenv:        os.LookupEnv,
@@ -156,4 +175,22 @@ func readSecret(prompt string) (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// rawStdin turns off line editing, echo and the signal keys of the input
+// terminal (output processing stays on).
+func rawStdin() (func(), error) {
+	fd := int(os.Stdin.Fd())
+	old, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+	if err != nil {
+		return nil, err
+	}
+	raw := *old
+	raw.Lflag &^= unix.ECHO | unix.ICANON | unix.ISIG | unix.IEXTEN
+	raw.Iflag &^= unix.ICRNL | unix.IXON
+	raw.Cc[unix.VMIN], raw.Cc[unix.VTIME] = 1, 0
+	if err := unix.IoctlSetTermios(fd, ioctlSetTermios, &raw); err != nil {
+		return nil, err
+	}
+	return func() { _ = unix.IoctlSetTermios(fd, ioctlSetTermios, old) }, nil
 }

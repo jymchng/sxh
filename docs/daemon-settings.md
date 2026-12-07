@@ -506,11 +506,11 @@ the source uses a Claude Code name that has no entry.
 | `SXH_STOP_HOOK_BLOCK_CAP` | `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | reads | consecutive Stop-hook blocks honoured (default 8) |
 | `SXH_SUBAGENT_EFFORT` | `CLAUDE_CODE_SUBAGENT_EFFORT` | reads | default effort of subagents (agents.subagent_effort) |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
-| `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the web_fetch tool |
-| `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long web_fetch reuses a fetched page, milliseconds (default 900000) |
-| `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one web_fetch download, redirects included, milliseconds (default 300000) |
-| `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | web_search calls a session may make (default 200) |
-| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads web_fetch pages on an anthropic provider |
+| `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the WebFetch tool |
+| `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long WebFetch reuses a fetched page, milliseconds (default 900000) |
+| `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one WebFetch download, redirects included, milliseconds (default 300000) |
+| `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | WebSearch calls a session may make (default 200) |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads WebFetch pages on an anthropic provider |
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json |
@@ -561,7 +561,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 
 ## web
 
-`web_fetch` and `web_search`, Claude Code's WebFetch and WebSearch
+The `WebFetch` and `WebSearch` tools, as in Claude Code
 ([cc-parity/web-tools.md](cc-parity/web-tools.md)).
 
 ```json
@@ -577,7 +577,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 
 | Key | Env | Default |
 |---|---|---|
-| `daemon.web.fetch.disabled` | `SXH_DISABLE_WEB_FETCH` | `false` (removes `web_fetch`) |
+| `daemon.web.fetch.disabled` | `SXH_DISABLE_WEB_FETCH` | `false` (removes `WebFetch`) |
 | `daemon.web.fetch.provider`, `daemon.web.fetch.model` | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL`, `SXH_ANTHROPIC_SMALL_FAST_MODEL` (anthropic only, when `model` is empty) | the session's provider and model |
 | `daemon.web.fetch.cacheTtl` | `SXH_WEBFETCH_CACHE_TTL_MS` | `15m` |
 | — | `SXH_WEBFETCH_DEADLINE_MS` | `300000` (one fetch, redirects included) |
@@ -589,7 +589,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 | `daemon.web.search.apiKeyEnv` | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_API_KEY` | per backend |
 | `daemon.web.search.maxPerSession` | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `200` |
 
-**Reading a page.** `web_fetch` gives the page to a small, fast model
+**Reading a page.** `WebFetch` gives the page to a small, fast model
 with the call's prompt. The model is `daemon.web.fetch.provider`/`model` when
 set; otherwise the session's provider, with the Haiku model named by
 `ANTHROPIC_DEFAULT_HAIKU_MODEL` (then `ANTHROPIC_SMALL_FAST_MODEL`) on an
@@ -597,7 +597,7 @@ anthropic provider, else the session's model. Pages are fetched through
 the session's network settings (proxy, CA, the session's environment;
 see `daemon.network`).
 
-**Domain safety check.** Before a page is fetched, `web_fetch` asks
+**Domain safety check.** Before a page is fetched, `WebFetch` asks
 Anthropic's domain service (`preflightUrl` followed by the host) whether
 the host may be fetched, as Claude Code does. An allowed host is
 remembered for 5 minutes; a blocked one is refused with `sxh is unable to
@@ -612,10 +612,10 @@ cannot be reached (restricted networks, offline use), set
 
 | Value | Searches with |
 |---|---|
-| `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `web_search` tool** (Claude Code leaves WebSearch out where it cannot search) |
+| `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `WebSearch` tool** (Claude Code leaves WebSearch out where it cannot search) |
 | `provider` | the provider's own search: `anthropic` (server tool) or `openai` (chat completions `web_search_options`, for OpenAI search models and gateways that map it, e.g. LiteLLM) |
 | `brave`, `tavily`, `searxng` | that search API |
-| `off` | no `web_search` tool |
+| `off` | no `WebSearch` tool |
 
 An OpenAI-compatible endpoint that ignores `web_search_options` answers
 from the model's memory, so `auto` does not pick it: set `provider`
@@ -674,7 +674,7 @@ added for background-task parity:
 } }
 ```
 
-Confines the model's `execute_shell` commands at the operating-system level
+Confines the model's `Bash` commands at the operating-system level
 (bubblewrap on Linux; `sandbox-exec` on macOS, untested). Off by default.
 Semantics, backends and the `sandbox.status` method:
 [protocol/sandbox.md](protocol/sandbox.md).
@@ -695,7 +695,7 @@ not from a project's files.
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `sandbox.enabled` | `SXH_SANDBOX` | `false` | Run `execute_shell` commands in the sandbox: writes only below the session's roots, its private `$TMPDIR` and `filesystem.allowWrite`; no network except `network.allowedDomains`. |
+| `sandbox.enabled` | `SXH_SANDBOX` | `false` | Run `Bash` commands in the sandbox: writes only below the session's roots, its private `$TMPDIR` and `filesystem.allowWrite`; no network except `network.allowedDomains`. |
 | `sandbox.autoAllowBashIfSandboxed` | — | `false` | Sandboxed commands run without a permission prompt (Claude Code's `autoAllowBashIfSandboxed`). Deny rules, plan mode, `dontAsk`, ask rules that name a command and protected or critical paths still apply. |
 | `sandbox.allowUnsandboxedCommands` | — | `true` | Offer the model `dangerously_disable_sandbox`; such a call always asks. `false` ignores the parameter. |
 | `sandbox.failIfUnavailable` | — | `false` | When enabled but the sandbox cannot start (no `bwrap`, user namespaces off, unsupported platform), refuse shell commands instead of running them unsandboxed. |
@@ -713,12 +713,12 @@ Invalid domain patterns, empty excluded patterns and relative
 | Key | Env | Default |
 |---|---|---|
 | `daemon.permissions.defaultEffect` | `SXH_DEFAULT_EFFECT` | `allow` |
-| `permissions.rules[].tools` | — | tool-name globs, e.g. `["execute_shell"]` |
+| `permissions.rules[].tools` | — | tool-name globs, e.g. `["Bash"]` |
 | `permissions.rules[].effect` | — | `allow` / `deny` / `ask` |
 
 First matching rule wins; unmatched tools take the default effect.
 Suggested production baseline: allow read-only tools, `ask` for
-`write_file`, `edit_file`, `execute_shell`, `git_commit`, worktrees;
+`Write`, `Edit`, `Bash`, `git_commit`, worktrees;
 `deny` for anything unlisted.
 
 ## workspace

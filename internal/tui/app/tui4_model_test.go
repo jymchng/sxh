@@ -1,12 +1,14 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -51,16 +53,19 @@ func TestModelPickerSwitchesModelAndEffort(t *testing.T) {
 	if f.topID() != "model" {
 		t.Fatalf("top dialog %q", f.topID())
 	}
-	f.mustContain("Select model", "gpt-6-luna ✔", "claude-opus-5-5", "200k context", "$4/$20 per Mtok", "unpriced", "◉ High effort ←/→ to adjust")
+	f.mustContain("Select model", "1. Default (recommended)", "gateway · default provider", "2. gpt-6-luna ✔", "anthropic",
+		"3. claude-opus-5-5", "200k context", "$4/$20 per Mtok", "● High effort ←/→ to adjust",
+		"↑/↓ to navigate · s to use this session only · Enter to save · Esc to cancel")
 	f.key("down")  // claude-opus (levels low, medium, high, max)
 	f.key("right") // high -> max
-	f.mustContain("◉ Max effort")
+	f.mustContain("◈ Max effort")
 	f.key("enter")
 	ch := configureChanges(t, f.link)
 	if ch["model"] != "claude-opus-5-5" || ch["provider"] != "anthropic" || ch["effort"] != "max" {
 		t.Fatalf("changes %v", ch)
 	}
-	if !strings.Contains(f.toastText(), "applies from the next turn") {
+	// Without a settings store the pick is this session's.
+	if f.toastText() != "Set model to Opus 5.5 for this session only with max effort" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	if f.topID() != "" {
@@ -83,7 +88,7 @@ func TestModelPickerEscKeepsModel(t *testing.T) {
 func TestModelPickerNoEffortRowWithoutSupport(t *testing.T) {
 	f := modelFixture(t)
 	f.command("/model")
-	f.key("3") // fake: no effort support -> chosen at once
+	f.key("4") // fake: no effort support -> chosen at once
 	ch := configureChanges(t, f.link)
 	if ch["model"] != "fake" {
 		t.Fatalf("changes %v", ch)
@@ -361,5 +366,153 @@ func TestHeaderFollowsSessionSwap(t *testing.T) {
 	f.mustContain("claude-opus-5-5 · anthropic", "~/src/other")
 	if strings.Contains(f.screen(), "gpt-6-luna") || strings.Contains(f.screen(), "~/src/calc") {
 		t.Fatalf("header kept the previous session:\n%s", f.screen())
+	}
+}
+
+// CONF-130: Enter saves the pick as the model setting (with its
+// provider when that is not the default one) and the effort under
+// modelSettings.<id>.effortLevel; s switches this session only; Default
+// removes the setting.
+func TestModelPickerSavesAsClaudeCode(t *testing.T) {
+	f := cfgFixture(t, nil, scriptModels, "model_switch", "turn_effort")
+	f.command("/model")
+	f.key("down") // from gpt-6-luna (in use) to claude-opus-5-5
+	f.key("left") // high -> medium
+	f.key("enter")
+	got := settingsJSON(t, f)
+	ms, _ := got["modelSettings"].(map[string]any)
+	eff, _ := ms["claude-opus-5-5"].(map[string]any)
+	if got["model"] != "anthropic/claude-opus-5-5" || eff["effortLevel"] != "medium" {
+		t.Fatalf("settings %v", got)
+	}
+	if f.toastText() != "Set model to Opus 5.5 and saved as your default for new sessions with medium effort" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+
+	f.command("/model")
+	f.key("down") // the fake link still reports gpt-6-luna in use
+	f.key("down") // fake
+	f.key("s")
+	if ch := configureChanges(t, f.link); ch["model"] != "fake" {
+		t.Fatalf("changes %v", ch)
+	}
+	if settingsJSON(t, f)["model"] != "anthropic/claude-opus-5-5" {
+		t.Fatalf("s saved: %v", settingsJSON(t, f))
+	}
+
+	f.command("/model")
+	f.key("1")
+	f.key("enter")
+	if _, set := settingsJSON(t, f)["model"]; set {
+		t.Fatalf("Default kept the setting: %v", settingsJSON(t, f))
+	}
+}
+
+// CONF-131: availableModels hides the models it does not allow and
+// refuses /model <name> with Claude Code's words.
+func TestModelAvailableModels(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"settings.json": `{"availableModels": ["gpt-6-luna"]}`}, scriptModels, "model_switch", "turn_effort")
+	f.command("/model")
+	if strings.Contains(f.screen(), "claude-opus-5-5") || !strings.Contains(f.screen(), "gpt-6-luna") {
+		t.Fatalf("availableModels not applied:\n%s", f.screen())
+	}
+	f.key("esc")
+	n := len(f.link.CallsTo("session.configure"))
+	f.command("/model claude-opus-5-5")
+	if f.toastText() != "Model 'claude-opus-5-5' is not available. Your organization restricts model selection." {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	if len(f.link.CallsTo("session.configure")) != n {
+		t.Fatal("a refused model was configured")
+	}
+}
+
+// CONF-131: deniedModels (a managed setting, as the daemon merges it)
+// hides and refuses what it names, the default model included.
+func TestModelDeniedModels(t *testing.T) {
+	f := cfgFixture(t, nil, scriptModels, "model_switch", "turn_effort")
+	f.m.prefs = f.m.prefs.With(prefs.DeniedModels, []string{"anthropic/*", "gpt-6-luna"})
+	f.command("/model")
+	if scr := f.screen(); strings.Contains(scr, "claude-opus-5-5") || strings.Contains(scr, "2. gpt-6-luna") || !strings.Contains(scr, "fake") {
+		t.Fatalf("deniedModels not applied:\n%s", scr)
+	}
+	f.key("esc")
+	f.command("/model claude-opus-5-5")
+	if !strings.Contains(f.toastText(), "is not available") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+// CONF-130: a session model its provider's list does not name gets
+// Claude Code's "isn't recognized" warning, once; the picker shows it as
+// a Custom model row.
+func TestUnknownModelWarning(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models": []map[string]any{
+				{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "default": true},
+			},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-9-nova", "configured": "gpt-9-nova"},
+		})
+	}, "model_switch")
+	want := `Model "gpt-9-nova" isn't recognized · context window unknown · /model lists the models`
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.mustContain(want)
+	f.command("/model")
+	f.mustContain("gpt-9-nova ✔", "Custom model")
+	n := 0
+	for _, w := range f.m.o.Warnings {
+		if w == want {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("warnings %v", f.m.o.Warnings)
+	}
+}
+
+// CONF-130: modelPicker rows, which model.list appends (Source
+// "picker"), show their label and description after the built-in list.
+func TestModelPickerRowsFromSettings(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models": []map[string]any{
+				{"provider": "gateway", "model": "gpt-6-luna", "default": true},
+				{"provider": "gateway", "model": "gpt-6-mini", "display": "Luna Mini", "description": "Local gateway model", "source": "picker"},
+			},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+		})
+	}, "model_switch")
+	f.command("/model")
+	f.mustContain("3. Luna Mini", "Local gateway model")
+}
+
+// CONF-137: model.fallback puts Claude Code's warning line in the
+// conversation: the daemon's notice, or the same words from the reason.
+func TestModelFallbackNotice(t *testing.T) {
+	f := modelFixture(t)
+	f.turnStarted("turn-1", "go")
+	f.emit(f.ev("model.fallback", map[string]any{"turn_id": "turn-1", "iteration": 1,
+		"from": map[string]any{"provider": "gateway", "model": "gpt-6-luna"}, "to": map[string]any{"provider": "gateway", "model": "gpt-6-mini"},
+		"reason": "overloaded", "fallback_reason": "overloaded", "notice": "Switched to gpt-6-mini due to high demand for gpt-6-luna"}))
+	f.mustContain("⚠ Switched to gpt-6-mini due to high demand for gpt-6-luna")
+	// An older daemon: no notice, the words come from the reason.
+	f.emit(f.ev("model.fallback", map[string]any{"turn_id": "turn-1", "iteration": 2,
+		"from": map[string]any{"model": "gpt-6-mini"}, "to": map[string]any{"model": "fake"}, "error_kind": "model_not_found"}))
+	f.mustContain("⚠ Switched to fake because gpt-6-mini is not available")
+}
+
+// CONF-131: the daemon's policy refusal (-32602, Claude Code's text) is
+// shown as is.
+func TestModelPolicyRefusalFromTheDaemon(t *testing.T) {
+	f := modelFixture(t)
+	msg := "Model 'claude-opus-5-5' is not available. Your organization restricts model selection."
+	f.link.ConfigureErr = &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: msg}
+	f.command("/model claude-opus-5-5")
+	if f.toastText() != msg {
+		t.Fatalf("toast %q", f.toastText())
 	}
 }

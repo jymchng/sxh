@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,27 +43,24 @@ func TestTitleStackAroundRun(t *testing.T) {
 	}
 }
 
-// TERM-13: tui.json "synchronizedOutput": false (or SXH_TUI_SYNC_OUTPUT=0)
+// TERM-13: sxhTui.synchronizedOutput false (or SXH_TUI_SYNC_OUTPUT=0)
 // drops the terminal's mode 2026 answer before bubbletea sees it, so no
 // paint is wrapped; other mode reports pass.
 func TestSyncOutputFallback(t *testing.T) {
-	dir := t.TempDir()
-	f := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.ConfigDir = dir }})
+	f := newFixtureWith(t, fixtureOpts{})
 	env := map[string]string{}
 	lookupEnv = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
 	t.Cleanup(func() { lookupEnv = os.LookupEnv })
 	if !f.m.syncOutputAllowed() {
 		t.Fatal("on by default")
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tui.json"), []byte(`{"synchronizedOutput": false}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	f.m.prefs = f.m.prefs.With(prefs.SynchronizedOutput, false)
 	if f.m.syncOutputAllowed() {
-		t.Fatal("tui.json synchronizedOutput false")
+		t.Fatal("sxhTui.synchronizedOutput false")
 	}
 	env["SXH_TUI_SYNC_OUTPUT"] = "1"
 	if !f.m.syncOutputAllowed() {
-		t.Fatal("the env var wins over tui.json")
+		t.Fatal("the env var wins over the setting")
 	}
 	env["SXH_TUI_SYNC_OUTPUT"] = "off"
 	if f.m.syncOutputAllowed() {

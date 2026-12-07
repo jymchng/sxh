@@ -160,7 +160,7 @@ default, so a question waits until somebody answers or declines it.
    tool result data carries `afk_timeout_ms`.
 
    The sxh TUI runs this timer when its setting `askUserQuestionTimeout`
-   (`tui.json`; `/config` row "Question auto-continue timeout") is `60s`,
+   (user settings; `/config` row "Question auto-continue timeout") is `60s`,
    `5m` or `10m`; unset or `never` means no timer. `CLAUDE_AFK_TIMEOUT_MS`
    (`SXH_AFK_TIMEOUT_MS`), in milliseconds, wins over the setting, `never`
    included. The setting is the client's, as in Claude Code, where it is a

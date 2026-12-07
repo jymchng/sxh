@@ -60,7 +60,7 @@ func wantRecord(t *testing.T, f *fixture, command, args, out, display string, st
 }
 
 func TestThemeRecords(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, withRecords(nil), recFeatures...)
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/theme light")
 	wantRecord(t, f, "theme", "light", "Theme set to light", "", false)
 	f.mustContain("❯ /theme light", "⎿  Theme set to light")
@@ -70,7 +70,7 @@ func TestThemeRecords(t *testing.T) {
 	f.key("esc")
 	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
 
-	g := cfgFixture(t, map[string]string{"tui.json": `{}`}, nil)
+	g := cfgFixture(t, nil, nil)
 	g.command("/theme light")
 	if !strings.Contains(g.toastText(), "Theme set to") || recordCount(g) != 0 {
 		t.Fatalf("toast %q records %d", g.toastText(), recordCount(g))
@@ -78,9 +78,9 @@ func TestThemeRecords(t *testing.T) {
 }
 
 func TestModelRecords(t *testing.T) {
-	f := newTUI4Fixture(t, withRecords(scriptModels), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
+	f := cfgFixture(t, nil, withRecords(scriptModels), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
 	f.command("/model claude-opus-5-5")
-	wantRecord(t, f, "model", "claude-opus-5-5", "Set model to `claude-opus-5-5` for this session only", "", false)
+	wantRecord(t, f, "model", "claude-opus-5-5", "Set model to `Opus 5.5` and saved as your default for new sessions", "", false)
 	f.command("/model")
 	f.key("esc")
 	wantRecord(t, f, "model", "", "Kept model as `gpt-6-luna`", "system", false)
@@ -97,7 +97,7 @@ func TestModelRecords(t *testing.T) {
 
 	g := modelFixture(t)
 	g.command("/model claude-opus-5-5")
-	if !strings.Contains(g.toastText(), "Set model to claude-opus-5-5") || recordCount(g) != 0 {
+	if g.toastText() != "Set model to Opus 5.5 for this session only" || recordCount(g) != 0 {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }
@@ -163,15 +163,15 @@ func TestPluginRecords(t *testing.T) {
 }
 
 func TestConfigRecords(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, withRecords(nil), recFeatures...)
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config motion=reduced")
-	wantRecord(t, f, "config", "motion=reduced", "Set motion to reduced", "", false)
+	wantRecord(t, f, "config", "motion=reduced", "Set Motion to reduced", "", false)
 	// Claude Code: "x isn't a /config setting…" is a system record.
 	f.command("/config nope=1")
 	var p recParams
 	p = recParams{}
 	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.Display != "system" || !strings.Contains(p.out(), `unknown setting "nope"`) {
+	if p.Display != "system" || p.out() != "nope isn't a /config setting. Run /config to see what's available." {
 		t.Fatalf("record %+v %q", p, p.out())
 	}
 	// The dialog closed untouched keeps nothing.
@@ -184,21 +184,17 @@ func TestConfigRecords(t *testing.T) {
 	// Settings changed in it are kept together when it closes.
 	f.command("/config")
 	f.key("down")
-	f.key("down")
-	f.key("right")
+	f.key("space")
 	f.key("esc")
-	if f.topID() == "config" {
-		f.key("esc")
-	}
 	p = recParams{}
 	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.Command != "config" || p.Args != "" || !strings.HasPrefix(p.out(), "Set ") || p.Display != "" {
+	if p.Command != "config" || p.Args != "" || p.out() != "Set Auto-compact to off" || p.Display != "" {
 		t.Fatalf("dialog record %+v %q", p, p.out())
 	}
 
 	g := plainCfg(t)
 	g.command("/config motion=reduced")
-	if g.toastText() != "Set motion to reduced" {
+	if g.toastText() != "Set Motion to reduced" {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }
@@ -338,7 +334,7 @@ func TestBranchAndStatuslineRecords(t *testing.T) {
 		t.Fatalf("record %+v %q", p, p.out())
 	}
 
-	g := cfgFixture(t, map[string]string{"tui.json": `{}`}, withRecords(nil), recFeatures...)
+	g := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	g.command("/statusline echo hi")
 	wantRecord(t, g, "statusline", "echo hi", "Status line command saved to "+g.m.settingsSource(), "", false)
 	g.command("/statusline off")

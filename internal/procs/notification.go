@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -44,15 +45,19 @@ const TaskNotificationOpen = "<task-notification>"
 const (
 	TaskCompleted = "completed"
 	TaskFailed    = "failed"
+	TaskKilled    = "killed"
 )
 
-// TaskNotification is one background task's completion notice.
+// TaskNotification is one background task's notice.
 type TaskNotification struct {
 	TaskID     string
 	ToolUseID  string
 	OutputFile string
 	Status     string
 	Summary    string
+	// Body is what follows the summary, already XML: each element on
+	// its own line, with its leading newline (eventElement).
+	Body string
 }
 
 // XML renders the notice as Claude Code's qi does.
@@ -67,8 +72,100 @@ func (n TaskNotification) XML() string {
 			b.WriteString("\n<" + f[0] + ">" + f[1] + "</" + f[0] + ">")
 		}
 	}
+	b.WriteString(n.Body)
 	b.WriteString("\n</task-notification>")
 	return b.String()
+}
+
+// The notices of a monitor, as Claude Code 2.1.337 queues them (bundle:
+// dme and G for an event, Uhn and u5o for the end, Qci for the expiry;
+// live: the queue-operation rows of a session with monitors;
+// docs/cc-parity/background-wakeup.md §5).
+//
+// An event (one batch of stdout lines):
+//
+//	<task-notification>
+//	<task-id>bzjpage19</task-id>
+//	<summary>Monitor event: "tick watcher"</summary>
+//	<event>tick-1</event>
+//	</task-notification>
+//
+// The end of the watched command (the lines not yet delivered go in an
+// <event> after the summary):
+//
+//	<task-notification>
+//	<task-id>bdqtdbnsk</task-id>
+//	<tool-use-id>call_…</tool-use-id>
+//	<output-file>/tmp/…/tasks/bdqtdbnsk.output</output-file>
+//	<status>failed</status>
+//	<summary>Monitor "failing one" script failed (exit 3)</summary>
+//	<event>boom</event>
+//	</task-notification>
+//
+// The expiry is an event whose text is MonitorExpiredText; nothing
+// follows it ("you get one notice at expiry").
+
+// eventElement is Claude Code's G: the <event> of a monitor notice.
+func eventElement(text string) string {
+	return "\n<event>" + xmlEscape(text) + "</event>"
+}
+
+// MonitorEventNotification is the notice of one monitor event.
+func MonitorEventNotification(taskID, description, event string) TaskNotification {
+	return TaskNotification{
+		TaskID:  xmlEscape(taskID),
+		Summary: `Monitor event: "` + xmlEscape(description) + `"`,
+		Body:    eventElement(event),
+	}
+}
+
+// monitorSummary is Claude Code's Uhn: the summary of a monitor's end.
+// producedOutput is whether the command wrote anything to stdout.
+func monitorSummary(description, status string, exitCode *int, producedOutput bool) string {
+	exit := ""
+	if exitCode != nil {
+		exit = fmt.Sprintf(" (exit %d)", *exitCode)
+	}
+	switch status {
+	case TaskFailed:
+		return fmt.Sprintf("Monitor %s script failed%s", quoteDesc(description), exit)
+	case TaskKilled:
+		return fmt.Sprintf("Monitor %s stopped", quoteDesc(description))
+	}
+	if exitCode != nil && !producedOutput {
+		return fmt.Sprintf("Monitor %s ended without producing output%s", quoteDesc(description), exit)
+	}
+	return fmt.Sprintf("Monitor %s stream ended", quoteDesc(description))
+}
+
+// MonitorExpiredText is Claude Code's Qci: the event text of a monitor
+// that reached its deadline after delivering events events. stderrFile
+// is the output file of a command that wrote to stderr only ("" when it
+// did not).
+func MonitorExpiredText(after time.Duration, events int, stderrFile string) string {
+	if events == 0 {
+		hint := ""
+		if stderrFile != "" {
+			hint = "Its command wrote to stderr, which isn't delivered as events and may mean it failed: see `" + stderrFile + "`. "
+		}
+		return "[Monitor expired after " + DurationText(after) + " with no events delivered. " + hint +
+			"Re-arm it if you still need the watch \u2014 and widen the filter if silence was unexpected.]"
+	}
+	unit := "events"
+	if events == 1 {
+		unit = "event"
+	}
+	return fmt.Sprintf("[Monitor expired after %s with %d %s delivered. Re-arm it if you still need the watch.]", DurationText(after), events, unit)
+}
+
+// userStopNotification is Claude Code's pno: the notice of a task the
+// user stopped. It starts no turn: the model gets it with the user's
+// next message.
+func userStopNotification(taskID, toolUseID, outputFile, description string) TaskNotification {
+	return TaskNotification{
+		TaskID: xmlEscape(taskID), ToolUseID: xmlEscape(toolUseID), OutputFile: outputFile, Status: TaskKilled,
+		Summary: xmlEscape(cutSummary("Task " + quoteDesc(description) + " was stopped by the user")),
+	}
 }
 
 // exitNotification is the completion notice of a process that exited on
@@ -153,10 +250,100 @@ var exitNotes = map[string]string{
 	"test": "Condition is false", "[": "Condition is false",
 }
 
-var (
-	cmdSeparators = regexp.MustCompile(`\|\||&&|[;|&\n]`)
-	leadingAssign = regexp.MustCompile(`^(?:[A-Za-z_]\w*=[^\s"'` + "`" + `$\\()<>]*[ \t]+)+`)
-)
+var leadingAssign = regexp.MustCompile(`^(?:[A-Za-z_]\w*=[^\s"'` + "`" + `$\\()<>]*[ \t]+)+`)
+
+// lastCommand returns the last command of a command line: what follows
+// the last ;, newline, |, ||, && or & outside quotes. A redirection's &
+// (2>&1, &>file) and a comment separate nothing: `grep x f 2>&1`,
+// `grep 'a;b' f` and `grep x f # note` are one grep, as Claude Code
+// reads them.
+func lastCommand(command string) string {
+	var last, cur strings.Builder
+	flush := func() {
+		if strings.TrimSpace(cur.String()) != "" {
+			last.Reset()
+			last.WriteString(cur.String())
+		}
+		cur.Reset()
+	}
+	var quote byte // ' or " while inside quotes
+	wordStart := true
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if quote != 0 {
+			cur.WriteByte(c)
+			switch {
+			case c == '\\' && quote == '"' && i+1 < len(command):
+				i++
+				cur.WriteByte(command[i])
+			case c == quote:
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\\':
+			cur.WriteByte(c)
+			if i+1 < len(command) {
+				i++
+				cur.WriteByte(command[i])
+			}
+			wordStart = false
+			continue
+		case '\'', '"':
+			quote = c
+		case '#':
+			if wordStart {
+				// A comment runs to the end of the line.
+				for i < len(command) && command[i] != '\n' {
+					i++
+				}
+				i--
+				continue
+			}
+		case ';', '\n':
+			flush()
+			wordStart = true
+			continue
+		case '|':
+			if i+1 < len(command) && (command[i+1] == '|' || command[i+1] == '&') {
+				i++
+			}
+			flush()
+			wordStart = true
+			continue
+		case '&':
+			prev := byte(0)
+			if i > 0 {
+				prev = command[i-1]
+			}
+			next := byte(0)
+			if i+1 < len(command) {
+				next = command[i+1]
+			}
+			if prev != '>' && prev != '<' && next != '>' {
+				if next == '&' {
+					i++
+				}
+				flush()
+				wordStart = true
+				continue
+			}
+		}
+		cur.WriteByte(c)
+		wordStart = c == ' ' || c == '\t'
+	}
+	flush()
+	return strings.TrimSpace(last.String())
+}
+
+// ExitSemantics is Claude Code's reading of the exit code of a finished
+// command: note is what an exit code that is no failure means ("No
+// matches found" for exit code 1 of grep), and ok is false when the code
+// is a failure, or 0.
+func ExitSemantics(command string, code int) (note string, ok bool) {
+	return exitSemantics(command, code)
+}
 
 // exitSemantics returns the note of an exit code that is no failure for
 // the command (ok false: the code is a failure).
@@ -164,15 +351,7 @@ func exitSemantics(command string, code int) (string, bool) {
 	if code != 1 {
 		return "", false
 	}
-	parts := cmdSeparators.Split(command, -1)
-	last := ""
-	for i := len(parts) - 1; i >= 0; i-- {
-		if strings.TrimSpace(parts[i]) != "" {
-			last = strings.TrimSpace(parts[i])
-			break
-		}
-	}
-	last = leadingAssign.ReplaceAllString(last, "")
+	last := leadingAssign.ReplaceAllString(lastCommand(command), "")
 	words := strings.Fields(last)
 	if len(words) == 0 {
 		return "", false
@@ -199,4 +378,142 @@ func exitSemantics(command string, code int) (string, bool) {
 	}
 	note, ok := exitNotes[name]
 	return note, ok
+}
+
+// DurationText is Claude Code's duration text with hideTrailingZeros
+// (the bundle's Mn): whole seconds below a minute ("20s"), then days,
+// hours, minutes and rounded seconds without trailing zero units ("5m",
+// "1m 30s", "1h", "1h 5m", "1h 0m 5s", "2d 3h").
+func DurationText(d time.Duration) string {
+	ms := d.Milliseconds()
+	if ms < 0 {
+		ms = 0
+	}
+	if ms < 60000 {
+		if ms == 0 {
+			return "0s"
+		}
+		return fmt.Sprintf("%ds", ms/1000)
+	}
+	days := ms / 86400000
+	hours := ms % 86400000 / 3600000
+	mins := ms % 3600000 / 60000
+	secs := (ms%60000 + 500) / 1000
+	if secs == 60 {
+		secs, mins = 0, mins+1
+	}
+	if mins == 60 {
+		mins, hours = 0, hours+1
+	}
+	if hours == 24 {
+		hours, days = 0, days+1
+	}
+	switch {
+	case days > 0:
+		if hours == 0 && mins == 0 {
+			return fmt.Sprintf("%dd", days)
+		}
+		if mins == 0 {
+			return fmt.Sprintf("%dd %dh", days, hours)
+		}
+		return fmt.Sprintf("%dd %dh %dm", days, hours, mins)
+	case hours > 0:
+		if mins == 0 && secs == 0 {
+			return fmt.Sprintf("%dh", hours)
+		}
+		if secs == 0 {
+			return fmt.Sprintf("%dh %dm", hours, mins)
+		}
+		return fmt.Sprintf("%dh %dm %ds", hours, mins, secs)
+	case mins > 0:
+		if secs == 0 {
+			return fmt.Sprintf("%dm", mins)
+		}
+		return fmt.Sprintf("%dm %ds", mins, secs)
+	}
+	return fmt.Sprintf("%ds", secs)
+}
+
+// AgentNoteText is Claude Code's <note> of a background subagent's
+// notice: the same task-id notifies again when the agent is resumed.
+const AgentNoteText = "A task-notification fires each time this agent stops with no live background children of its own. " +
+	"The user can send it another message and resume it, so the same task-id may notify more than once."
+
+// AgentNotice is what the notice of a background subagent's stop says.
+type AgentNotice struct {
+	TaskID      string // the child session
+	ToolUseID   string // the call that started (or last resumed) it
+	Description string
+	Status      string // TaskCompleted, TaskFailed or TaskKilled
+	Error       string // why it failed
+	// StoppedBy is who stopped a killed agent: "user", "parent" (the
+	// parent's turn was stopped) or "" (unknown).
+	StoppedBy      string
+	Result         string // the agent's final text
+	Usage          *AgentUsage
+	WorktreePath   string
+	WorktreeBranch string
+}
+
+// AgentUsage is the <usage> of a subagent's notice.
+type AgentUsage struct {
+	TotalTokens, ToolUses, DurationMs int64
+}
+
+// AgentNotification is Claude Code 2.1.337's notice of a background
+// subagent that stopped (the bundle's enqueueAgentNotification; live:
+// the queue-operation rows of a session with a background Agent;
+// docs/cc-parity/background-wakeup.md §4):
+//
+//	<task-notification>
+//	<task-id>a07d36bf8e0ceaa93</task-id>
+//	<tool-use-id>call_…</tool-use-id>
+//	<status>completed</status>
+//	<summary>Agent "Calculate 19 plus 23" finished</summary>
+//	<note>A task-notification fires each time …</note>
+//	<result>42</result>
+//	<usage><subagent_tokens>12511</subagent_tokens><tool_uses>0</tool_uses><duration_ms>5709</duration_ms></usage>
+//	</task-notification>
+//
+// Claude Code's <output-file> (the subagent's JSONL transcript) is left
+// out: an sxh subagent is a session, read with its tools.
+func AgentNotification(a AgentNotice) TaskNotification {
+	var ending string
+	switch a.Status {
+	case TaskCompleted:
+		ending = "finished"
+	case TaskFailed:
+		e := a.Error
+		if e == "" {
+			e = "Unknown error"
+		}
+		ending = "failed: " + e
+	default:
+		switch a.StoppedBy {
+		case "parent":
+			ending = "was stopped by Claude"
+		case "user":
+			ending = "was stopped by user"
+		default:
+			ending = "was stopped"
+		}
+	}
+	body := "\n<note>" + xmlEscape(AgentNoteText) + "</note>"
+	if a.Result != "" {
+		body += "\n<result>" + xmlEscape(a.Result) + "</result>"
+	}
+	if u := a.Usage; u != nil {
+		body += fmt.Sprintf("\n<usage><subagent_tokens>%d</subagent_tokens><tool_uses>%d</tool_uses><duration_ms>%d</duration_ms></usage>", u.TotalTokens, u.ToolUses, u.DurationMs)
+	}
+	if a.WorktreePath != "" {
+		body += "\n<worktree><worktreePath>" + a.WorktreePath + "</worktreePath>"
+		if a.WorktreeBranch != "" {
+			body += "<worktreeBranch>" + xmlEscape(a.WorktreeBranch) + "</worktreeBranch>"
+		}
+		body += "</worktree>"
+	}
+	return TaskNotification{
+		TaskID: xmlEscape(a.TaskID), ToolUseID: xmlEscape(a.ToolUseID), Status: a.Status,
+		Summary: xmlEscape("Agent " + quoteDesc(a.Description) + " " + ending), Body: body,
+	}
 }

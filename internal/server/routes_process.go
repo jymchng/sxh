@@ -21,7 +21,7 @@ import (
 // Background processes and tool.background (docs/protocol/processes.md).
 func init() {
 	RegisterRoutes("process", processRoutes)
-	RegisterFeatures("processes", "process_logs", "tool_background", "process_exit_trigger", "idle_reaping", "task_notification_xml", "tool_aliases")
+	RegisterFeatures("processes", "process_logs", "tool_background", "process_exit_trigger", "idle_reaping", "task_notification_xml", "task_notification_monitor", "task_notification_agent", "task_notification_human_turn", "tool_aliases")
 }
 
 // e1Err maps BE-E1 area errors (procs, scheduler, goals) onto protocol

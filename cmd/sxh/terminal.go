@@ -1,10 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
@@ -14,11 +11,12 @@ import (
 
 // Terminal integration settings (TUI-6): motion, notifications, progress,
 // clipboard, syntax highlighting, the focus view and high contrast. Each
-// comes from tui.json; some also from the environment.
+// comes from the preferences (config.go); some also from the environment.
 
 // resolveMotion picks the motion level: --motion, then --reduced-motion,
-// then SXH_TUI_MOTION, then SXH_TUI_REDUCED_MOTION, then tui.json
-// "motion", else full (design §4.7).
+// then SXH_TUI_MOTION, then SXH_TUI_REDUCED_MOTION, then the settings
+// (sxhTui.motion, else reduced when prefersReducedMotion), else full
+// (design §4.7).
 func resolveMotion(flag string, flagReduced bool, getenv func(string) string, config string) (anim.Motion, error) {
 	if flag != "" {
 		m, ok := anim.ParseMotion(strings.ToLower(strings.TrimSpace(flag)))
@@ -41,7 +39,7 @@ func envOn(getenv func(string) string, k string) (on, set bool) {
 	return false, false
 }
 
-// terminalSettings are the app options derived from tui.json and the
+// terminalSettings are the app options derived from the preferences and the
 // environment.
 type terminalSettings struct {
 	notify       term.NotifyChannel
@@ -96,34 +94,5 @@ func themeLoader(name, dir string, noColor, ansi16, highContrast bool) func() (*
 			th = th.WithHighContrast()
 		}
 		return th, nil
-	}
-}
-
-// saveFocusView persists /focus in tui.json, keeping every other field
-// (unknown ones included).
-func saveFocusView(path string) func(bool) error {
-	return func(on bool) error {
-		doc := map[string]json.RawMessage{}
-		if raw, err := os.ReadFile(path); err == nil {
-			if err := json.Unmarshal(raw, &doc); err != nil {
-				return err
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		v, _ := json.Marshal(on)
-		doc["focusView"] = v
-		out, err := json.MarshalIndent(doc, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return err
-		}
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, append(out, '\n'), 0o644); err != nil {
-			return err
-		}
-		return os.Rename(tmp, path)
 	}
 }

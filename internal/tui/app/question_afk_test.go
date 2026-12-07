@@ -2,8 +2,7 @@ package app
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"strings"
 	"testing"
 	"time"
@@ -63,7 +62,7 @@ func answerOf(t *testing.T, f *fixture, n int) string {
 }
 
 // TOOL-81: by default a question waits for ever, as in Claude Code; with
-// askUserQuestionTimeout (set through /config, kept in tui.json) the pane
+// askUserQuestionTimeout (set through /config, kept in the user settings) the pane
 // counts down the last 20 s of idle time, any key starts it again, and
 // when it runs out the pane answers with what was selected so far, marked
 // afk_timeout_ms.
@@ -80,23 +79,13 @@ func TestQuestionAutoContinue(t *testing.T) {
 	f.key("esc")
 	f.emit(f.ev("interaction.cancelled", map[string]any{"interaction_id": "int-1", "kind": "question", "state": "CANCELLED", "cancelled_by": "tui"}))
 
-	if _, err := f.m.applySetting(SettingQuestionTimeout, "2m"); err == nil {
-		t.Fatal("2m accepted: the values are never, 60s, 5m, 10m")
+	r, _ := findRow(SettingQuestionTimeout)
+	if msg := f.m.checkEnum(r, "2m"); msg != "Question auto-continue timeout takes one of: never, 60s, 5m, 10m." {
+		t.Fatalf("2m: %q", msg)
 	}
-	if _, err := f.m.applySetting(SettingQuestionTimeout, "60s"); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(f.m.o.ConfigDir, "tui.json")); !strings.Contains(string(b), `"askUserQuestionTimeout": "60s"`) {
-		t.Fatalf("tui.json = %s", b)
-	}
-	var row string
-	for _, r := range f.m.settingRows() {
-		if r.Key == SettingQuestionTimeout {
-			row = r.Label + "=" + r.Value + " " + strings.Join(r.Values, ",")
-		}
-	}
-	if row != "Question auto-continue timeout=60s never,60s,5m,10m" {
-		t.Fatalf("/config row: %q", row)
+	setQuestionTimeout(f, "60s")
+	if got := f.m.setting(r); got.Label+"="+got.Shown() != "Question auto-continue timeout=60s" {
+		t.Fatalf("/config row: %+v", got)
 	}
 
 	twoQuestions(f, "int-2", true)
@@ -143,9 +132,7 @@ func TestQuestionAutoContinue(t *testing.T) {
 // questions with their options.
 func TestQuestionAutoContinueFocus(t *testing.T) {
 	f := afkFixture(t)
-	if _, err := f.m.applySetting(SettingQuestionTimeout, "60s"); err != nil {
-		t.Fatal(err)
-	}
+	setQuestionTimeout(f, "60s")
 	twoQuestions(f, "int-1", false)
 	f.send(tea.FocusMsg{})
 	for i := 0; i < 10; i++ {
@@ -174,9 +161,7 @@ func TestQuestionAutoContinueFocus(t *testing.T) {
 func TestQuestionAutoContinueEnv(t *testing.T) {
 	t.Setenv("CLAUDE_AFK_TIMEOUT_MS", "15000")
 	f := afkFixture(t)
-	if _, err := f.m.applySetting(SettingQuestionTimeout, "never"); err != nil {
-		t.Fatal(err)
-	}
+	setQuestionTimeout(f, "never")
 	twoQuestions(f, "int-1", false)
 	f.mustContain("auto-continue in 15s · any key to stay")
 	f.advance(15 * time.Second)
@@ -200,13 +185,17 @@ func TestQuestionAutoContinueEnv(t *testing.T) {
 func TestGoldenQuestionCountdown(t *testing.T) {
 	goldens(t, "question-countdown", func(t *testing.T) *fixture {
 		f := afkFixture(t)
-		if _, err := f.m.applySetting(SettingQuestionTimeout, "60s"); err != nil {
-			t.Fatal(err)
-		}
+		setQuestionTimeout(f, "60s")
 		return f
 	}, func(f *fixture) {
 		runningTurn(f)
 		twoQuestions(f, "int-1", true)
 		f.advance(48 * time.Second)
 	})
+}
+
+// setQuestionTimeout sets askUserQuestionTimeout in the preference
+// snapshot, as /config does before the write finishes.
+func setQuestionTimeout(f *fixture, v string) {
+	f.m.prefs = f.m.prefs.With(prefs.QuestionTimeout, v)
 }

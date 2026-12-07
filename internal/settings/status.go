@@ -157,7 +157,7 @@ var statusTable = map[string]keyStatus{
 	"taskOutputMaxChars":              stored("sxh limits command output in the daemon settings (docs/daemon-settings.md)."),
 	"respondToBashCommands":           stored(whyClient),
 	"skipWebFetchPreflight":           stored("sxh's web_fetch makes no preflight request to Anthropic."),
-	"strictPluginOnlyCustomization":   stored(whyPlugins),
+	"strictPluginOnlyCustomization":   applied("Locks MCP to plugin, managed and enterprise servers when the managed settings set true or a list with \"mcp\"; the skills, agents and hooks surfaces are not locked."),
 
 	// Status line and display.
 	"statusLine":                       stored("For clients: the TUI runs the command and shows its output."),

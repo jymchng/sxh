@@ -181,7 +181,7 @@ daemon, has no key for. Keys are camelCase. The sections:
 | `daemon.workspace` | the trust gate | `{"requireTrust": true}` |
 | `daemon.mcp` | limits of the MCP client | `{"startupTimeout": "30s", "callTimeout": "2m"}` |
 | `daemon.network` | proxy, CA certificates, client certificate, retries | `{"proxy": "http://proxy.example.com:3128"}` |
-| `daemon.web` | `web_fetch` and `web_search` | `{"search": {"backend": "provider"}}` |
+| `daemon.web` | `WebFetch` and `WebSearch` | `{"search": {"backend": "provider"}}` |
 | `daemon.workers`, `daemon.actor`, `daemon.tools`, `daemon.processes`, `daemon.monitors`, `daemon.goals`, `daemon.schedules`, `daemon.memory`, `daemon.history`, `daemon.agents`, `daemon.worktree`, `daemon.extensions`, `daemon.instructions`, `daemon.artifacts`, `daemon.database`, `daemon.debug` | limits and switches of those areas | [daemon-settings.md](daemon-settings.md) |
 
 A misspelt key under `daemon`, `providers` or `sandbox` stops the daemon
@@ -308,6 +308,27 @@ file. Settings keys decide which project servers load without asking
 `disabledMcpjsonServers`); `--mcp-config <file-or-json>` adds servers to
 one session and `--strict-mcp-config` uses only those. Timeouts are
 under `daemon.mcp`. More: [extensions.md](extensions.md).
+
+## Interface preferences
+
+`/config` and `/model` write where Claude Code writes, and you can edit
+the same keys by hand:
+
+| Where | Keys |
+|---|---|
+| `~/.sxh/settings.json` | Claude Code's: `theme`, `editorMode`, `verbose`, `statusLine`, `preferredNotifChannel`, `askUserQuestionTimeout`, `model`, `modelSettings.<model>.effortLevel`, ... |
+| `~/.sxh.json` | the global ones: `copyOnSelect`, `copyFullResponse`, `autoConnectIde`, `respectGitignore`, `defaultToAgentsView`, ... |
+| `<project>/.sxh/settings.local.json` | `outputStyle` |
+| `sxhTui` in `~/.sxh/settings.json` | sxh's own: `motion`, `mouse`, `title`, `footerStatus`, `spinnerVerbs`, `screenReader`, `autostart`, `hyperlinks`, `synchronizedOutput`, `focusView` |
+
+```json
+{ "theme": "dark", "editorMode": "vim", "sxhTui": { "motion": "off", "mouse": false } }
+```
+
+`/model` with Enter saves `model` (Default removes it); `s` applies the
+pick to the current session only; `r` fetches the providers' model
+lists again. The daemon socket is chosen by `--socket` or
+`daemon.socket`, never by an interface preference.
 
 ## Providers
 
@@ -544,7 +565,7 @@ key.
 | `permissions.allow_bypass`, `default_effect`, `rules`, `interaction_timeout` | `daemon.permissions.allowBypass`, `defaultEffect`, `rules`, `interactionTimeout` |
 | `data_dir`, `shutdown_timeout` | `daemon.dataDir`, `daemon.shutdownTimeout` |
 | every other section (`http`, `auth`, `socket`, `database`, `log`, `workspace`, `network`, `web`, `workers`, `tools`, `agents`, `memory`, ...) | the same section under `daemon`, keys in camelCase (`require_trust` → `requireTrust`, `allowed_hosts` → `allowedHosts`) |
-| `~/.sxh/tui.json` | `/config` writes preferences to `~/.sxh/settings.json` and `~/.sxh.json` |
+| `~/.sxh/tui.json` (`~/.config/sxh/tui.json`) | not read; `/config` writes the preferences to `~/.sxh/settings.json`, `~/.sxh.json` and `sxhTui` ([Interface preferences](#interface-preferences)); its `socket` is `--socket` or `daemon.socket` |
 
 Before, `config.json`:
 

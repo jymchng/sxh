@@ -29,6 +29,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -852,14 +853,20 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if req.Background {
 		data["status"] = agents.StatusRunning
-		// Claude Code's async-launch wording: the parent must not poll.
-		return tools.Result{Output: fmt.Sprintf("Started subagent %q (session %s) in the background. "+
-			"You will be notified automatically when it completes; the notification starts your next turn. "+
-			"You know nothing about its results until that notification arrives: do not report, assume, or predict them. "+
-			"Do not poll it: no send_message or schedule_wakeup to check on it. Continue other work or end your turn. "+
-			"Send it more instructions with send_message (to: %q) only if the task changes.", req.Description, child.ID, child.ID), Data: data}, nil
+		return tools.Result{Output: AsyncLaunchText(child.ID), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
+}
+
+// AsyncLaunchText is Claude Code 2.1.337's result of an Agent call that
+// runs in the background (status async_launched, no output file the
+// model may read), with sxh's send_message
+// (docs/cc-parity/background-wakeup.md §4).
+func AsyncLaunchText(agentID string) string {
+	return "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\n" +
+		"agentId: " + agentID + " (internal ID - do not mention to user. Use send_message with to: '" + agentID + "', summary: '<5-10 word recap>' to continue this agent.)\n" +
+		"The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives \u2014 do not report, assume, or predict them; continue other work or respond to the user in the meantime.\n" +
+		"In your own words, briefly tell the user what you launched \u2014 do not echo this tool result. Agent results will arrive in a subsequent message. If the user asks for progress, say the agent is still running."
 }
 
 // runningBackgroundAgents counts the running background subagents that
@@ -1155,10 +1162,36 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
 		return
 	}
-	notice := messaging.FrameNotification(messaging.Notification{
-		ChildSessionID: childID, Description: run.Description, SubagentType: run.SubagentType,
-		Status: status, Result: m.boundedResult(text, childID) + m.isolationNote(ctx, childID), Usage: usageSummary(u, known),
-	})
+	// Claude Code's <task-notification> of a background agent
+	// (procs.AgentNotification).
+	an := procs.AgentNotice{
+		TaskID: childID, ToolUseID: run.ParentCallID, Description: run.Description,
+		Status: procs.TaskCompleted, Result: m.boundedResult(strings.TrimSpace(tr.Result), childID),
+	}
+	if c := tr.Metadata[MetaFromCallID]; c != "" {
+		an.ToolUseID = c // resumed by the parent's send_message
+	}
+	switch status {
+	case agents.StatusCompleted:
+	case agents.StatusFailed:
+		an.Status, an.Error = procs.TaskFailed, errText
+	default:
+		an.Status = procs.TaskKilled
+		switch nonEmptyStr(stoppedBy, run.StoppedBy) {
+		case StoppedByClient:
+			an.StoppedBy = "user"
+		case StoppedByParent:
+			an.StoppedBy = "parent"
+		}
+	}
+	if known {
+		an.Usage = &procs.AgentUsage{
+			TotalTokens: u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens,
+			ToolUses:    u.ToolCalls, DurationMs: now.Sub(run.StartedAt).Milliseconds(),
+		}
+	}
+	an.WorktreePath, an.WorktreeBranch = m.isolationOf(ctx, childID)
+	notice := procs.AgentNotification(an).XML()
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNotice(actx, parentID, notice, SourceSubagent, map[string]string{
@@ -1169,11 +1202,16 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	})
 }
 
-func usageSummary(u sqlite.RunUsage, known bool) string {
-	if !known {
-		return ""
+// MetaFromCallID is the turn metadata of a subagent's turn that a
+// parent's send_message started: the call, the tool-use-id of the
+// agent's next notice (Claude Code's resumed task).
+const MetaFromCallID = "from_call_id"
+
+func nonEmptyStr(a, b string) string {
+	if a != "" {
+		return a
 	}
-	return usageOf(u).Summary()
+	return b
 }
 
 func (m *AgentsModule) boundedResult(text, childID string) string {

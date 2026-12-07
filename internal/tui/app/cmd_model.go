@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -22,10 +23,16 @@ import (
 // HEAD-14). Data: model.list (BE-C); switching: session.configure
 // {provider, model, effort}, which applies from the next model call.
 //
-// /model outcomes are kept in the conversation as Claude Code 2.1.336
-// keeps them (docs/cc-parity/local-command-records.md): "Set model to X
-// for this session only" as a user record, "Kept model as X" (the picker
-// dismissed or left unchanged) and a refused switch as system records.
+// /model as Claude Code 2.1.337 (CONF-130..134, docs/cc-parity/
+// source-notes/configuration-2.1.337.md §8.4-8.6): Enter in the picker
+// and `/model <name>` switch the session and save the pick as the
+// default for new sessions (user settings "model"; Default removes the
+// key; the effort goes to modelSettings.<model id>.effortLevel), s uses
+// the pick for this session only. availableModels hides the models it
+// does not allow and refuses their names. The outcomes are kept in the
+// conversation as Claude Code keeps them: "Set model to X and saved as
+// your default for new sessions", "Set model to X for this session
+// only", "Kept model as X".
 
 // modelList is the model.list result (BE-C dto.ModelListResult).
 type modelList struct {
@@ -36,13 +43,32 @@ type modelList struct {
 	Models       []state.ModelInfo `json:"models"`
 	EffortLevels []string          `json:"effort_levels"`
 	Providers    []struct {
-		Name string `json:"name"`
+		Name         string `json:"name"`
+		DefaultModel string `json:"default_model"`
+		Discovery    *struct {
+			State string `json:"state"`
+			Error string `json:"error"`
+		} `json:"discovery"`
 	} `json:"providers"`
 	Session *struct {
-		Provider string `json:"provider"`
-		Model    string `json:"model"`
-		Effort   string `json:"effort"`
+		Provider   string `json:"provider"`
+		Model      string `json:"model"`
+		Configured string `json:"configured"`
+		Effort     string `json:"effort"`
 	} `json:"session"`
+}
+
+// pickerProviders are the group headers of the picker.
+func (l modelList) pickerProviders() []modelpick.Provider {
+	var out []modelpick.Provider
+	for _, p := range l.Providers {
+		pr := modelpick.Provider{Name: p.Name, Default: p.Name == l.Default.Provider}
+		if p.Discovery != nil {
+			pr.Discovery, pr.Error = p.Discovery.State, p.Discovery.Error
+		}
+		out = append(out, pr)
+	}
+	return out
 }
 
 func init() {
@@ -56,7 +82,7 @@ func init() {
 				return nil
 			}
 			if strings.TrimSpace(args) == "" {
-				feature[modelPickState](m, "modelpick").fromCommand = true
+				feature[modelPickState](m, "modelpick").from = pickFromCommand
 				return m.openModelPicker()
 			}
 			return m.switchModelArgs(args)
@@ -88,29 +114,36 @@ func init() {
 		if m.dlg.Top() != nil && m.dlg.Top().Modal() {
 			return nil
 		}
-		feature[modelPickState](m, "modelpick").fromCommand = false
+		feature[modelPickState](m, "modelpick").from = pickFromKey
 		return m.openModelPicker()
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
-		if _, ok := msg.(modelpick.Chosen); !ok {
-			return nil
+		switch msg.(type) {
+		case modelpick.Chosen:
+			return func(m *Model, msg tea.Msg) tea.Cmd { return m.applyModelChoice(msg.(modelpick.Chosen)) }
+		case modelpick.Refresh:
+			return func(m *Model, _ tea.Msg) tea.Cmd { return m.refreshModels() }
 		}
-		return func(m *Model, msg tea.Msg) tea.Cmd { return m.applyModelChoice(msg.(modelpick.Chosen)) }
+		return nil
 	})
 	// Esc (or Enter on the model in use) closes the picker with "Kept model
 	// as X": a system record.
 	closeRecorders[modelpick.ID] = func(m *Model, toast string) tea.Cmd {
-		if toast == "" || !feature[modelPickState](m, "modelpick").fromCommand {
+		if toast == "" || feature[modelPickState](m, "modelpick").from != pickFromCommand {
+			if feature[modelPickState](m, "modelpick").from == pickFromConfig {
+				return nil
+			}
 			if toast != "" {
 				m.toast(toast, 4*time.Second)
 			}
 			return nil
 		}
-		text := toast
+		// Claude Code: "Kept model as `X`", a system line.
+		rec, o := toast, recUser
 		if name, ok := strings.CutPrefix(toast, "Kept model as "); ok {
-			text = "Kept model as `" + name + "`"
+			rec, o = "Kept model as "+codeSpan(name), recSystem
 		}
-		return m.record("model", "", text, recSystem, toastFallback(toast, 4*time.Second))
+		return m.record("model", "", rec, o, toastFallback(toast, 4*time.Second))
 	}
 	// The catalogue feeds the footer's ctx N% (context window per model).
 	RegisterAttachHook(func(m *Model) tea.Cmd {
@@ -133,9 +166,22 @@ func init() {
 	})
 }
 
-// modelPickState says whether the open model picker came from /model
-// (its outcome is recorded) or from Alt+P (a toast, as before).
-type modelPickState struct{ fromCommand bool }
+// modelPickState says where the open model picker came from: /model (its
+// outcome is recorded), Alt+P (a toast) or the /config Model row (the
+// outcome joins /config's record).
+type modelPickState struct {
+	from pickFrom
+	// picker is the open picker (refresh updates it).
+	picker *modelpick.Picker
+}
+
+type pickFrom uint8
+
+const (
+	pickFromKey pickFrom = iota
+	pickFromCommand
+	pickFromConfig
+)
 
 // rainbow is the per-letter colour cycle of the ultrathink highlight.
 var rainbow = []theme.Token{theme.Error, theme.Accent, theme.Warning, theme.Success, theme.ModePlan, theme.ModeAcceptEdits}
@@ -174,6 +220,7 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 			p, mod = l.Session.Provider, l.Session.Model
 		}
 		state.SetModelCatalog(m.s, l.Models, p, mod)
+		m.warnUnknownModel(l, p, mod)
 		if then != nil {
 			return then(m, l)
 		}
@@ -183,15 +230,67 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 
 func (m *Model) openModelPicker() tea.Cmd {
 	return m.loadModels(func(m *Model, l modelList) tea.Cmd {
-		provider, model := state.EffectiveModel(m.s)
-		effort := state.Effort(m.s)
-		if l.Session != nil {
-			if l.Session.Model != "" {
-				provider, model = l.Session.Provider, l.Session.Model
-			}
-			effort = l.Session.Effort
+		o := m.pickerOptions(l)
+		p := modelpick.New(o)
+		feature[modelPickState](m, "modelpick").picker = p
+		return m.Push(p)
+	})
+}
+
+// pickerOptions builds the picker from model.list: the models
+// availableModels allows, the model in use, and whether it was picked
+// (the session's own model or the model setting) or is the default.
+func (m *Model) pickerOptions(l modelList) modelpick.Options {
+	provider, model := state.EffectiveModel(m.s)
+	effort := state.Effort(m.s)
+	configured := m.s.Info().Config["model"] != "" || m.prefs.String(prefs.Model) != ""
+	if l.Session != nil {
+		if l.Session.Model != "" {
+			provider, model = l.Session.Provider, l.Session.Model
 		}
-		return m.Push(modelpick.New(l.Models, provider, model, effort, l.EffortLevels))
+		effort = l.Session.Effort
+	}
+	if provider == l.Default.Provider && model == l.Default.Model && m.s.Info().Config["model"] == "" && m.prefs.String(prefs.Model) == "" {
+		configured = false
+	}
+	allow := m.availableModels()
+	var models []state.ModelInfo
+	for _, mi := range l.Models {
+		if allow.allows(mi) {
+			models = append(models, mi)
+		}
+	}
+	return modelpick.Options{
+		Models: models, Providers: l.pickerProviders(),
+		DefaultProvider: l.Default.Provider, DefaultModel: l.Default.Model,
+		Provider: provider, Model: model, Configured: configured,
+		Effort: effort, Levels: l.EffortLevels,
+		FromConfig: feature[modelPickState](m, "modelpick").from == pickFromConfig,
+		CanRefresh: m.gate(string(daemonlink.GateModelRefresh)),
+	}
+}
+
+// refreshModels fetches the providers' model lists again (model.list
+// {refresh: true}) and updates the open picker.
+func (m *Model) refreshModels() tea.Cmd {
+	return call(m, "model.list", map[string]any{"session_id": m.sid(), "refresh": true}, func(m *Model, l modelList, err error) tea.Cmd {
+		st := feature[modelPickState](m, "modelpick")
+		if err != nil {
+			if st.picker != nil {
+				st.picker.Update(st.picker.Models(), l.pickerProviders())
+			}
+			return m.failed("model.list", err)
+		}
+		p, mod := l.Default.Provider, l.Default.Model
+		if l.Session != nil && l.Session.Model != "" {
+			p, mod = l.Session.Provider, l.Session.Model
+		}
+		state.SetModelCatalog(m.s, l.Models, p, mod)
+		if st.picker != nil && m.dlg.Get(modelpick.ID) == st.picker {
+			o := m.pickerOptions(l)
+			st.picker.Update(o.Models, o.Providers)
+		}
+		return nil
 	})
 }
 
@@ -234,9 +333,10 @@ func (m *Model) openEffort() tea.Cmd {
 	})
 }
 
-// switchModelArgs handles `/model [provider/]model [effort]`.
-// A `provider/` prefix is split off only when model.list names that
-// provider (model ids such as "openai/gpt-oss" may contain a slash).
+// switchModelArgs handles `/model <name> [effort]`: the session switches
+// and the name is saved as the default for new sessions, as Claude Code
+// does. The name is a model reference (provider/model, provider/, an id
+// or an alias); the daemon resolves it.
 func (m *Model) switchModelArgs(args string) tea.Cmd {
 	return m.loadModels(func(m *Model, l modelList) tea.Cmd {
 		return m.switchModel(args, l)
@@ -258,65 +358,192 @@ func (l modelList) isProvider(p string) bool {
 	return false
 }
 
+// modelNotAvailable is Claude Code's refusal of a model availableModels
+// does not allow.
+func modelNotAvailable(name string) string {
+	return "Model '" + name + "' is not available. Your organization restricts model selection."
+}
+
 func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 	f := strings.Fields(args)
-	changes := map[string]any{}
 	name := f[0]
-	if p, mod, ok := strings.Cut(name, "/"); ok && mod != "" && l.isProvider(p) {
-		changes["provider"] = p
-		name = mod
+	allow := m.availableModels()
+	if !allow.allowsName(name, l) {
+		text := modelNotAvailable(name)
+		return m.record("model", args, text, recUser, toastFallback(text, 6*time.Second))
 	}
-	changes["model"] = name
-	if len(f) > 1 {
-		e := strings.ToLower(f[1])
-		if e == "auto" || e == "default" {
-			e = ""
+	changes := map[string]any{"model": name}
+	if !m.gate(string(daemonlink.GateModelRef)) {
+		// An older daemon takes the provider apart.
+		if p, mod, ok := strings.Cut(name, "/"); ok && l.isProvider(p) {
+			changes["provider"], changes["model"] = p, mod
 		}
-		changes["effort"] = e
 	}
-	text := "Set model to `" + name + "`"
-	if e, ok := changes["effort"].(string); ok {
-		text += " with " + effortWord(e) + " effort"
+	effort, withEffort := "", len(f) > 1
+	if withEffort {
+		effort = strings.ToLower(f[1])
+		if effort == "auto" || effort == "default" {
+			effort = ""
+		}
+		changes["effort"] = effort
 	}
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
-		return m.record("model", args, text+" for this session only", recUser, toastFallback(strings.ReplaceAll(text, "`", "")+" · applies from the next turn", 5*time.Second))
+		shown := name
+		if info, ok := findModelRef(l, name); ok {
+			shown = displayName(info)
+		}
+		tail := " and saved as your default for new sessions"
+		save := []prefs.Change{{Pref: prefs.Model, Value: name}}
+		if info, ok := findModelRef(l, name); ok && withEffort {
+			save = append(save, effortChange(info.Model, effort))
+		}
+		if m.o.Prefs == nil {
+			// Nowhere to save: the switch is this session's.
+			tail, save = " for this session only", nil
+		}
+		if withEffort {
+			tail += " with " + effortWord(effort) + " effort"
+		}
+		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
+		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
-		return m.record("model", args, configureRefusal(err), recSystem, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
+		text := modelNotChanged(err)
+		return m.record("model", args, text, recUser, toastFallback(text, 6*time.Second))
 	})
+}
+
+// findModelRef finds the model a reference names in model.list.
+func findModelRef(l modelList, ref string) (state.ModelInfo, bool) {
+	if p, mod, ok := strings.Cut(ref, "/"); ok && l.isProvider(p) {
+		if mod == "" {
+			for _, x := range l.Providers {
+				if x.Name == p {
+					return state.FindModel(l.Models, p, x.DefaultModel)
+				}
+			}
+		}
+		return state.FindModel(l.Models, p, mod)
+	}
+	return state.FindModel(l.Models, "", ref)
+}
+
+// displayName names a model in messages: its display name, else its id.
+func displayName(m state.ModelInfo) string {
+	if m.Display != "" {
+		return m.Display
+	}
+	return m.Model
+}
+
+// effortChange writes (or, for the default, removes) the effort of a
+// model: modelSettings.<model id>.effortLevel.
+func effortChange(modelID, effort string) prefs.Change {
+	if effort == "" {
+		return prefs.Change{Pref: prefs.ModelEffort(modelID)}
+	}
+	return prefs.Change{Pref: prefs.ModelEffort(modelID), Value: effort}
 }
 
 // configureRefusal is the daemon's reason for refusing a switch.
 func configureRefusal(err error) string { return errText(err) }
 
+// modelNotChanged is the line of a refused switch: "<reason> · model not
+// changed", or Claude Code's policy refusal alone ("Model 'x' is not
+// available. Your organization restricts model selection.").
+func modelNotChanged(err error) string {
+	t := configureRefusal(err)
+	if strings.HasSuffix(t, "Your organization restricts model selection.") {
+		return t
+	}
+	return t + " · model not changed"
+}
+
+// modelRef is how a pick is saved in the model setting: the id, with
+// its provider when that is not the default provider.
+func modelRef(c modelpick.Chosen, defaultProvider string) string {
+	if c.Provider != "" && c.Provider != defaultProvider {
+		return c.Provider + "/" + c.Model
+	}
+	return c.Model
+}
+
 func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
+	from := feature[modelPickState](m, "modelpick").from
 	changes := map[string]any{}
-	if c.ModelChanged {
+	if c.ModelChanged || !c.SessionOnly {
 		changes["provider"] = c.Provider
 		changes["model"] = c.Model
 	}
 	if c.EffortChanged {
 		changes["effort"] = c.Effort
 	}
-	if !c.ModelChanged || !feature[modelPickState](m, "modelpick").fromCommand {
-		return m.configure(changes, func(m *Model) {
-			switch {
-			case c.ModelChanged && c.EffortChanged:
-				m.toast("Set model to "+c.Model+" with "+effortWord(c.Effort)+" effort · applies from the next turn", 5*time.Second)
-			case c.ModelChanged:
-				m.toast("Set model to "+c.Model+" · applies from the next turn", 5*time.Second)
-			default:
-				effortDone(c.Effort)(m)
-			}
-		})
+	defaultProvider := ""
+	for _, mi := range state.ModelCatalog(m.s) {
+		if mi.Default && defaultProvider == "" {
+			defaultProvider = mi.Provider
+		}
 	}
-	text := "Set model to `" + c.Model + "`"
+	if m.o.Prefs == nil {
+		// Nowhere to save: the choice is this session's.
+		c.SessionOnly = true
+	}
+	var save []prefs.Change
+	if !c.SessionOnly {
+		if c.Default {
+			save = append(save, prefs.Change{Pref: prefs.Model})
+		} else {
+			save = append(save, prefs.Change{Pref: prefs.Model, Value: modelRef(c, defaultProvider)})
+		}
+		if c.EffortChanged && c.ID != "" {
+			save = append(save, effortChange(c.ID, c.Effort))
+		}
+	}
+	tail := " and saved as your default for new sessions"
+	if c.SessionOnly {
+		tail = " for this session only"
+	}
 	if c.EffortChanged {
-		text += " with " + effortWord(c.Effort) + " effort"
+		tail += " with " + effortWord(c.Effort) + " effort"
 	}
+	text, rec := "Set model to "+c.Name+tail, "Set model to "+codeSpan(c.Name)+tail
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
-		return m.record("model", "", text+" for this session only", recUser, toastFallback(strings.ReplaceAll(text, "`", "")+" · applies from the next turn", 5*time.Second))
+		saved := m.setPrefs(save...)
+		switch from {
+		case pickFromConfig:
+			line := "Set model to " + c.Name
+			if !c.Default {
+				line = "Set model to " + modelRef(c, defaultProvider)
+				if c.Name != c.Model {
+					line += " (" + c.Model + ")"
+				}
+			}
+			m.noteConfigChange("model", line)
+			m.refreshSettings()
+			return saved
+		case pickFromKey:
+			m.toast(text, 5*time.Second)
+			return saved
+		}
+		return tea.Batch(saved, m.record("model", "", rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
-		return m.record("model", "", configureRefusal(err), recSystem, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
+		text := modelNotChanged(err)
+		if from != pickFromCommand {
+			m.toast(text, 6*time.Second)
+			return nil
+		}
+		return m.record("model", "", text, recUser, toastFallback(text, 6*time.Second))
+	})
+}
+
+// saveModelSetting is the /config Model row set with key=value: the
+// session switches and the name is saved.
+func (m *Model) saveModelSetting(name string) tea.Cmd {
+	changes := map[string]any{"model": name}
+	return m.configureThen(changes, func(m *Model) tea.Cmd {
+		return m.setPref(prefs.Model, name)
+	}, func(m *Model, err error) tea.Cmd {
+		m.toast(configureRefusal(err)+" · model not changed", 6*time.Second)
+		return nil
 	})
 }
 
@@ -401,4 +628,48 @@ func (m *Model) ultrathinkApplies() bool {
 		}
 	}
 	return true
+}
+
+// codeSpan is name as inline code in a record, as Claude Code writes
+// model names.
+func codeSpan(name string) string { return "`" + name + "`" }
+
+// warnUnknownModel adds Claude Code's banner warning for a session model
+// its provider's list does not name (study §8.4, §8.7) to the start-up
+// warning row, once: the model is used as given, without a known context
+// window. A list still being fetched or that failed says nothing.
+func (m *Model) warnUnknownModel(l modelList, provider, model string) {
+	if model == "" {
+		return
+	}
+	listed := false
+	for _, mi := range l.Models {
+		if mi.Provider != provider && provider != "" {
+			continue
+		}
+		listed = true
+		if mi.Model == model {
+			return
+		}
+		for _, a := range mi.Aliases {
+			if strings.EqualFold(a, model) {
+				return
+			}
+		}
+	}
+	for _, pr := range l.Providers {
+		if pr.Name == provider && pr.Discovery != nil && pr.Discovery.State != "" && pr.Discovery.State != "ready" {
+			return
+		}
+	}
+	if !listed {
+		return
+	}
+	w := `Model "` + model + `" isn't recognized · context window unknown · /model lists the models`
+	for _, x := range m.o.Warnings {
+		if x == w {
+			return
+		}
+	}
+	m.o.Warnings = append(m.o.Warnings, w)
 }

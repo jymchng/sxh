@@ -11,10 +11,15 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/mcp/mcpsettings"
 )
 
 // errEnterprise refuses every addition while managed-mcp.json exists.
 const errEnterprise = "Cannot add MCP server: enterprise MCP configuration is active and has exclusive control over MCP servers"
+
+// errLocked refuses every addition while the managed settings'
+// strictPluginOnlyCustomization locks MCP.
+const errLocked = "Cannot add MCP server: your organization's managed settings allow only MCP servers that plugins provide. Install a plugin that provides this server, or ask your administrator to make it available."
 
 // addServer stores a server in a scope with Claude Code's checks, in its
 // order: the name, the enterprise file, the entry, the organization's
@@ -27,12 +32,18 @@ func (e *Env) addServer(name string, raw json.RawMessage, scope string) (*mcp.En
 	if _, _, present := st.Enterprise(); present {
 		return nil, errors.New(errEnterprise)
 	}
+	var values mcpsettings.Values
+	if e.Settings != nil {
+		values = e.Settings(st.Project, st.Choices().Trusted)
+	}
+	if values.Locked {
+		return nil, errors.New(errLocked)
+	}
 	entry, err := mcp.ParseEntry(raw)
 	if err != nil {
 		return nil, fmt.Errorf("Invalid configuration: %s", mcp.EntryMessage(err))
 	}
 	if e.Settings != nil {
-		values := e.Settings(st.Project, st.Choices().Trusted)
 		if err := values.Policy.CheckAdd(name, entry, scope); err != nil {
 			return nil, err
 		}
@@ -51,11 +62,11 @@ func cmdAdd(_ context.Context, p parsed, e *Env) error {
 	name, target, args := p.args[0], p.args[1], p.args[2:]
 	scope, err := mcp.ParseScope(p.value("scope"))
 	if err != nil {
-		return e.fail(err.Error())
+		return e.failX(err.Error())
 	}
 	transport, err := mcp.ParseTransport(p.value("transport"))
 	if err != nil {
-		return e.fail(err.Error())
+		return e.failX(err.Error())
 	}
 	st := e.store()
 	if transport == "sse" || transport == "http" {
@@ -66,14 +77,14 @@ func cmdAdd(_ context.Context, p parsed, e *Env) error {
 		var headers mcp.Object
 		if p.set["header"] {
 			if headers, err = mcp.ParseHeaders(p.values["header"]); err != nil {
-				return e.fail(err.Error())
+				return e.failX(err.Error())
 			}
 		}
 		var port int
 		if v := p.value("callback-port"); v != "" {
 			n, perr := strconv.ParseFloat(v, 64)
 			if perr != nil || n != float64(int(n)) || n <= 0 || n > 65535 {
-				return e.fail("Error: --callback-port must be a whole number from 1 to 65535")
+				return e.fail(e.crossAlt("--callback-port must be a whole number from 1 to 65535", "Error: "))
 			}
 			port = int(n)
 		}
@@ -84,40 +95,40 @@ func cmdAdd(_ context.Context, p parsed, e *Env) error {
 		var secret string
 		if p.set["client-secret"] && p.value("client-id") != "" {
 			if secret, err = e.readClientSecret(); err != nil {
-				return e.fail(err.Error())
+				return e.failX(err.Error())
 			}
 		}
 		raw := mcp.RemoteEntry(transport, target, headers, oauth)
 		if _, err := e.addServer(name, raw, scope); err != nil {
-			return e.fail(err.Error())
+			return e.failX(err.Error())
 		}
 		if secret != "" {
 			e.saveClientSecret(name, transport, target, p.value("client-id"), secret)
 		}
-		fmt.Fprintf(e.Stdout, "Added %s MCP server %s with URL: %s to %s config\n", label, name, target, scope)
+		fmt.Fprintln(e.Stdout, e.ok(fmt.Sprintf("Added %s MCP server %s with URL: %s to %s config", label, name, target, scope)))
 		if headers != nil {
 			fmt.Fprintf(e.Stdout, "Headers: %s\n", indentJSON(headers))
 		}
 	} else {
 		if p.set["client-id"] || p.set["client-secret"] || p.set["callback-port"] {
-			fmt.Fprint(e.Stderr, "Warning: --client-id, --client-secret, --callback-port, and --xaa only work with HTTP/SSE servers and are ignored for stdio.\n")
+			fmt.Fprintln(e.Stderr, e.warning("--client-id, --client-secret, --callback-port, and --xaa only work with HTTP/SSE servers and are ignored for stdio.", "Warning: "))
 		}
 		urlish := looksLikeURL(target)
 		if !p.set["transport"] && urlish {
-			fmt.Fprintf(e.Stderr, "\nWarning: The command \"%s\" looks like a URL, but is treated as a stdio server because --transport wasn't set.\n", target)
+			fmt.Fprint(e.Stderr, "\n"+e.warning(fmt.Sprintf("The command \"%s\" looks like a URL, but is treated as a stdio server because --transport wasn't set.", target), "Warning: ")+"\n")
 			fmt.Fprintf(e.Stderr, "If this is an HTTP server, use: sxh mcp add --transport http %s %s\n", name, target)
 			fmt.Fprintf(e.Stderr, "If this is an SSE server, use: sxh mcp add --transport sse %s %s\n", name, target)
 		}
 		env := mcp.Object{}
 		if p.set["env"] {
 			if env, err = mcp.ParseEnvPairs(p.values["env"]); err != nil {
-				return e.fail(err.Error())
+				return e.failX(err.Error())
 			}
 		}
 		if _, err := e.addServer(name, mcp.StdioEntry(target, args, env), scope); err != nil {
-			return e.fail(err.Error())
+			return e.failX(err.Error())
 		}
-		fmt.Fprintf(e.Stdout, "Added stdio MCP server %s with command: %s %s to %s config\n", name, target, strings.Join(args, " "), scope)
+		fmt.Fprintln(e.Stdout, e.ok(fmt.Sprintf("Added stdio MCP server %s with command: %s %s to %s config", name, target, strings.Join(args, " "), scope)))
 	}
 	fmt.Fprintf(e.Stdout, "File modified: %s\n", st.DescribeFile(scope))
 	return nil
@@ -154,11 +165,11 @@ func cmdAddJSON(_ context.Context, p parsed, e *Env) error {
 	name, text := p.args[0], p.args[1]
 	scope, err := mcp.ParseScope(p.value("scope"))
 	if err != nil {
-		return e.fail(err.Error())
+		return e.failX(err.Error())
 	}
 	if text == "-" {
 		if text, err = e.readJSONStdin(); err != nil {
-			return e.fail(err.Error())
+			return e.failX(err.Error())
 		}
 	}
 	raw := json.RawMessage(strings.TrimSpace(text))
@@ -179,7 +190,7 @@ func cmdAddJSON(_ context.Context, p parsed, e *Env) error {
 		if json.Unmarshal(raw, &probe) == nil && probe.OAuth != nil && probe.URL != "" &&
 			(probe.Type == "sse" || probe.Type == "http" || probe.Type == "streamable-http") {
 			if secret, err = e.readClientSecret(); err != nil {
-				return e.fail(err.Error())
+				return e.failX(err.Error())
 			}
 			clientID, url, typ = probe.OAuth.ClientID, probe.URL, probe.Type
 			if typ != "sse" {
@@ -189,12 +200,12 @@ func cmdAddJSON(_ context.Context, p parsed, e *Env) error {
 	}
 	entry, err := e.addServer(name, raw, scope)
 	if err != nil {
-		return e.fail(err.Error())
+		return e.failX(err.Error())
 	}
 	if secret != "" {
 		e.saveClientSecret(name, typ, url, clientID, secret)
 	}
-	fmt.Fprintf(e.Stdout, "Added %s MCP server %s to %s config\n", entry.Type, name, scope)
+	e.ink(e.Stdout, e.ok(fmt.Sprintf("Added %s MCP server %s to %s config", entry.Type, name, scope)))
 	return nil
 }
 
@@ -219,6 +230,6 @@ func (e *Env) saveClientSecret(name, typ, url, clientID, secret string) {
 		err = e.Tokens.Save(mcp.ClientSecretKey(cfg), &mcp.Token{ClientID: clientID, ClientSecret: secret, ServerURL: url})
 	}
 	if err != nil {
-		fmt.Fprintf(e.Stderr, "Warning: Server added, but the client secret couldn't be saved (%v). Re-run with --client-secret once secure storage is available.\n", err)
+		fmt.Fprint(e.Stderr, e.warning(fmt.Sprintf("Server added, but the client secret couldn't be saved (%v). Re-run with --client-secret once secure storage is available.\n", err), "Warning: "))
 	}
 }

@@ -137,3 +137,41 @@ func TestMCPResetProjectChoices(t *testing.T) {
 		t.Fatalf("after reset = %+v", list.Servers[0])
 	}
 }
+
+// TestMCPNonInteractiveSession (CONF-115): a non-interactive session
+// ("sxh -p", mcp_non_interactive) behaves as Claude Code's print mode:
+// the project's .mcp.json is read in an untrusted folder, pending
+// servers are used without asking, rejected ones stay rejected
+// (setting_sources: TestMCPSelectionAutoApproval).
+func TestMCPNonInteractiveSession(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{configure: allowMCP, files: map[string]string{
+		".mcp.json": mustJSON(map[string]any{"mcpServers": map[string]any{"proj": mcpServerJSON(), "no": mcpServerJSON()}}),
+	}})
+	// The rejection, as an older version stored it in ~/.sxh.json (the
+	// test daemon runs no settings module).
+	e.write("~/.sxh.json", mustJSON(map[string]any{"projects": map[string]any{e.ws: map[string]any{"disabledMcpjsonServers": []string{"no"}}}}))
+	ctx := context.Background()
+	state := func(sid string) string {
+		l, err := e.c.MCPList(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range l.Servers {
+			out = append(out, s.Name+":"+s.Approval)
+		}
+		sort.Strings(out)
+		return strings.Join(out, ",")
+	}
+	sid := e.session(e.c, "admin")
+	if got := state(sid); got != "" {
+		t.Fatalf("interactive session in an untrusted folder: %s", got)
+	}
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "mcp_non_interactive": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(sid); got != "no:denied,proj:approved" {
+		t.Fatalf("non-interactive: %s", got)
+	}
+}

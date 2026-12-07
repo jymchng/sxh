@@ -76,6 +76,14 @@ settings layer between `--settings` and the local file; with no profile
 selected the precedence is exactly Claude Code's.
 [config.md, Profiles](config.md#profiles).
 
+## 4b. Interface preferences of sxh's own
+
+Preferences Claude Code has no key for (motion, mouse, terminal title,
+footer status, spinner verbs, hyperlinks, ...) are members of one object,
+`sxhTui`, of the user settings, with five `/config` rows of their own
+after Claude Code's rows ([configuration.md](configuration.md#interface-preferences)).
+Notifications are off until you turn them on (owner decision).
+
 ## 5. No migration before 1.0 (owner decision)
 
 sxh is not at 1.0. When a file moves or a key is renamed, sxh enforces

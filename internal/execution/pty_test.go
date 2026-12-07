@@ -77,10 +77,17 @@ func TestRunPTYInputAndInterrupt(t *testing.T) {
 }
 
 func TestRunPTYCancelAndTimeout(t *testing.T) {
+	// The cancel comes once the command wrote "a" (seen on the
+	// terminal): that output must be in the result.
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(200 * time.Millisecond); cancel() }()
+	var once sync.Once
 	start := time.Now()
-	res, err := RunPTY(ctx, "/bin/sh", []string{"-c", "echo a; sleep 30"}, PTYOptions{Grace: 500 * time.Millisecond})
+	res, err := RunPTY(ctx, "/bin/sh", []string{"-c", "echo a; sleep 30"}, PTYOptions{Grace: 500 * time.Millisecond,
+		OnOutput: func(p []byte) {
+			if strings.Contains(string(p), "a") {
+				once.Do(cancel)
+			}
+		}})
 	if err == nil || time.Since(start) > 5*time.Second {
 		t.Fatalf("cancel: err %v after %s", err, time.Since(start))
 	}
@@ -113,4 +120,28 @@ func TestRunPTYResize(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no answer")
 	}
+}
+
+// A command that leaves a process holding the terminal: the result
+// comes after a short wait, with the output written before the command
+// ended, however late the reading goroutine runs.
+func TestRunPTYBackgroundHolderKeepsOutput(t *testing.T) {
+	start := time.Now()
+	res, err := RunPTY(context.Background(), "/bin/sh", []string{"-c", "sleep 30 & i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done"}, PTYOptions{Timeout: 20 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("the result waited %v for the background process", d)
+	}
+	if !strings.Contains(string(res.Stdout), "line1999") {
+		t.Fatalf("output lost: %d bytes, ends %q", len(res.Stdout), tailOf(string(res.Stdout)))
+	}
+}
+
+func tailOf(s string) string {
+	if len(s) > 80 {
+		return s[len(s)-80:]
+	}
+	return s
 }

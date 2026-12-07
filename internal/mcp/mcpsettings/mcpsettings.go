@@ -20,12 +20,14 @@ import (
 // Settings keys.
 const (
 	KeyEnableAll       = "enableAllProjectMcpServers"
+	KeySkipDangerous   = "skipDangerousModePermissionPrompt"
 	KeyEnabled         = "enabledMcpjsonServers"
 	KeyDisabled        = "disabledMcpjsonServers"
 	KeyAllowed         = "allowedMcpServers"
 	KeyDenied          = "deniedMcpServers"
 	KeyManagedServers  = "managedMcpServers"
 	KeyManagedOnly     = "allowManagedMcpServersOnly"
+	KeyStrictPlugin    = "strictPluginOnlyCustomization"
 	ManagedSourceLabel = "managed settings (managedMcpServers)"
 )
 
@@ -44,6 +46,66 @@ type Values struct {
 	Managed []mcp.Definition
 	// Diagnostics report entries that were not used.
 	Diagnostics []mcp.Diagnostic
+	// SkipDangerous is skipDangerousModePermissionPrompt of the user or
+	// managed settings: with it, a bypassPermissions session uses the
+	// pending .mcp.json servers without asking, as in Claude Code.
+	SkipDangerous bool
+	// Locked is strictPluginOnlyCustomization of the managed settings
+	// locking MCP (true, or a list naming "mcp"): only plugins and the
+	// organization provide servers; the user, project and local scopes
+	// are left out and "mcp add" refuses.
+	Locked bool
+}
+
+// lockedValue reads strictPluginOnlyCustomization as Claude Code does:
+// true locks every surface, a list the surfaces it names.
+func lockedValue(v any) (locked, valid bool) {
+	switch x := v.(type) {
+	case bool:
+		return x, true
+	case []string:
+		for _, s := range x {
+			if s == "mcp" {
+				return true, true
+			}
+		}
+		return false, true
+	case []any:
+		ok := true
+		for _, s := range x {
+			str, isStr := s.(string)
+			ok = ok && isStr
+			if str == "mcp" {
+				return true, true
+			}
+		}
+		return !ok, ok
+	case json.RawMessage:
+		var anyV any
+		if json.Unmarshal(x, &anyV) != nil {
+			return true, false
+		}
+		return lockedValue(anyV)
+	}
+	return true, false
+}
+
+// mcpLocked is the managed scope's strictPluginOnlyCustomization, read
+// through the settings registry. A value of the wrong shape locks, as in
+// Claude Code ("treating it as true ... until it is fixed").
+func mcpLocked(snap *settings.Snapshot, managedDoc mcp.Object) bool {
+	if e := snap.Entry(KeyStrictPlugin); e != nil && e.Set {
+		if val, ok := e.ByScope[settings.ScopeManaged]; ok {
+			locked, _ := lockedValue(val)
+			return locked
+		}
+	}
+	// The registry treats a wrong shape as unset; Claude Code locks.
+	if raw, ok := managedDoc.Get(KeyStrictPlugin); ok {
+		locked, _ := lockedValue(raw)
+		return locked
+	}
+	return false
 }
 
 // Approval classifies a .mcp.json server: rejected when
@@ -91,6 +153,7 @@ func Read(snap *settings.Snapshot) Values {
 		return v
 	}
 	managedOnly := false
+	var managedDoc mcp.Object
 	type src struct {
 		scope settings.Scope
 		path  string
@@ -109,11 +172,13 @@ func Read(snap *settings.Snapshot) Values {
 		}
 		files = append(files, src{f.Scope, f.Path, doc})
 		if f.Scope == settings.ScopeManaged {
+			managedDoc = doc
 			if raw, ok := doc.Get(KeyManagedOnly); ok {
 				_ = json.Unmarshal(raw, &managedOnly)
 			}
 		}
 	}
+	v.Locked = mcpLocked(snap, managedDoc)
 	for _, f := range files {
 		var list []string
 		if raw, ok := f.doc.Get(KeyEnabled); ok && json.Unmarshal(raw, &list) == nil {
@@ -126,6 +191,12 @@ func Read(snap *settings.Snapshot) Values {
 		var all bool
 		if raw, ok := f.doc.Get(KeyEnableAll); ok && json.Unmarshal(raw, &all) == nil && all {
 			v.EnableAll = true
+		}
+		if f.scope == settings.ScopeUser || f.scope == settings.ScopeManaged {
+			var skip bool
+			if raw, ok := f.doc.Get(KeySkipDangerous); ok && json.Unmarshal(raw, &skip) == nil && skip {
+				v.SkipDangerous = true
+			}
 		}
 		if f.scope == settings.ScopeLocal && (f.doc.Has(KeyEnabled) || f.doc.Has(KeyDisabled) || f.doc.Has(KeyEnableAll)) {
 			v.LocalHas = true

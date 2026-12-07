@@ -1,12 +1,12 @@
 ────────────────────────────────────────
   Settings  Status   Config   Usage
-  ╭────────────────────────────────────╮
-  │ ⌕ Search settings…                 │
-  ╰────────────────────────────────────╯
-    Theme               dark
-  ❯ Motion              full
-    ↓ 9 more
+  ⌕ Search settings…
 
-  tui.json "motion" · spinner and shimm…
+    Auto-compact        on
+  ❯ Auto-compact window auto ›
+    Idle compaction     on
+    Show tips           on
+    Reduce motion       off
+    ↓ 37 more
 
-  ←/→ to adjust · Esc to close
+  ↑/↓ to navigate · / to search · Enter

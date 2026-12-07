@@ -254,7 +254,7 @@ func ThinkingPhrase(d time.Duration) string {
 
 // ResolveMotion applies the motion settings in precedence order: the
 // --reduced-motion flag, then SXH_TUI_MOTION, then SXH_TUI_REDUCED_MOTION,
-// then the tui.json value. Unknown values are ignored.
+// then the sxhTui.motion setting. Unknown values are ignored.
 func ResolveMotion(flagReduced bool, getenv func(string) string, config string) Motion {
 	if flagReduced {
 		return MotionReduced

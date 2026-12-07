@@ -28,8 +28,8 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -242,12 +242,12 @@ func launch(o *options) int {
 		return exitError
 	}
 	cfgDir := sxhConfigDir()
-	tc, err := loadTUIConfig(filepath.Join(cfgDir, "tui.json"))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh: warning: ignoring tui.json:", err)
-	}
-	if o.socket == "" {
-		o.socket = expandHome(tc.Socket)
+	// Preferences come from the settings files, through the daemon
+	// (config.go); a tui.json left from sxh up to 0.1.28 is not read.
+	userHome, _ := os.UserHomeDir()
+	formerNotes := formerFileNotes(cfgDir, userHome)
+	for _, n := range formerNotes {
+		fmt.Fprintln(os.Stderr, "sxh: warning: "+n)
 	}
 	// The file sxh reads paths from is the file an autostarted daemon gets.
 	o.config = config.ResolvePath(o.config)
@@ -267,7 +267,7 @@ func launch(o *options) int {
 	defer cancel()
 
 	clientID := clientIdentity()
-	autostart := tc.Autostart == nil || *tc.Autostart
+	autostart := autostartPref(cfgDir)
 	start := daemonlink.AutostartOptions{
 		Socket: socket, DataDir: dataDir, ConfigPath: o.config, ClientID: clientID,
 		Disabled: o.noAutostart || !autostart,
@@ -301,6 +301,13 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, "sxh: runtime.capabilities:", err)
 		return exitError
 	}
+
+	store := prefStore(link, workspace)
+	pv, perr := store.Load(ctx)
+	if perr != nil && caps.Gate(daemonlink.GateSettings) {
+		fmt.Fprintln(os.Stderr, "sxh: warning: preferences not read:", perr)
+	}
+	tc := configFrom(pv, os.Getenv)
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)
@@ -387,7 +394,7 @@ func launch(o *options) int {
 		case ans == app.BypassCancelled:
 			return exitOK
 		}
-		if err := cfgdlg.Set(filepath.Join(cfgDir, "tui.json"), "skipDangerousModePermissionPrompt", true); err != nil {
+		if _, err := store.Set(ctx, prefs.SkipDangerous, true); err != nil {
 			fmt.Fprintln(os.Stderr, "sxh: warning: the answer was not saved:", err)
 		}
 	}
@@ -446,6 +453,14 @@ func launch(o *options) int {
 				app.SweepHubHolders(sctx, link, sid, time.Now())
 			}()
 		}
+	}
+
+	// With the session known, its own layers (flag settings, profile)
+	// take part in the preferences, and writes are authorized by it.
+	store.SetSession(sid)
+	if v, err := store.Load(ctx); err == nil {
+		pv = v
+		tc = configFrom(pv, os.Getenv)
 	}
 
 	themeName := o.theme
@@ -515,12 +530,12 @@ func launch(o *options) int {
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile),
 		Workspace: workspace, Version: version.String(), Socket: socket,
-		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
+		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock24,
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
-		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
-		ReloadTheme: loadTheme, Warnings: warnings,
-		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
+		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
+		ReloadTheme: loadTheme, Warnings: append(warnings, formerNotes...), FormerFiles: formerNotes,
+		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:        strings.Join(o.args, " "),
 		Prefill:       o.prefill,

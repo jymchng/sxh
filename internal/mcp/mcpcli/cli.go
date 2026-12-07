@@ -33,6 +33,11 @@ type Env struct {
 	Stdout, Stderr io.Writer
 	// StdinTTY says that standard input is a terminal.
 	StdinTTY bool
+	// Term describes the terminal of standard output and error.
+	Term Terminal
+	// RawMode puts the input terminal in raw mode for the Desktop
+	// import dialog (nil: leave it).
+	RawMode func() (restore func(), err error)
 	// Cwd is the project directory (the current directory).
 	Cwd string
 	// Home holds ~/.sxh.json.
@@ -69,6 +74,14 @@ func (e *Env) getenv(k string) string {
 	return v
 }
 
+// lookup is Getenv, else the process environment.
+func (e *Env) lookup(k string) (string, bool) {
+	if e.Getenv == nil {
+		return os.LookupEnv(k)
+	}
+	return e.Getenv(k)
+}
+
 func (e *Env) goos() string {
 	if e.GOOS == "" {
 		return runtime.GOOS
@@ -89,8 +102,14 @@ func (e exitError) Error() string { return fmt.Sprintf("exit status %d", e.code)
 // fail prints msg on standard error and ends the command with status 1
 // (Claude Code's "return Ss(message)").
 func (e *Env) fail(msg string) error {
-	fmt.Fprintln(e.Stderr, msg)
+	fmt.Fprintln(e.Stderr, e.red(msg))
 	return exitError{1}
+}
+
+// failX is fail with Claude Code's cross ("return Ss(hc(message, ""))"):
+// "✘ message" in a terminal.
+func (e *Env) failX(msg string) error {
+	return e.fail(e.cross(msg))
 }
 
 // commands of "sxh mcp", in help order.

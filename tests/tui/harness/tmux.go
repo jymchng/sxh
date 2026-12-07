@@ -278,9 +278,12 @@ func (t *TmuxTerminal) Screen() Screen {
 	return Screen{Cols: cols, Rows: rows, Lines: padLines(strings.Split(strings.TrimSuffix(out, "\n"), "\n"), rows)}
 }
 
-// ScreenANSI implements Terminal (capture-pane -e -p).
+// ScreenANSI implements Terminal (capture-pane -e -N -p). -N keeps the
+// cells at the end of a row: without it tmux drops the ones a program
+// erased with a background colour (EL), so a band across the row would
+// read as ending with its text.
 func (t *TmuxTerminal) ScreenANSI() string {
-	out, err := t.tmux("capture-pane", "-e", "-p", "-t", tmuxSession)
+	out, err := t.tmux("capture-pane", "-e", "-N", "-p", "-t", tmuxSession)
 	if err != nil {
 		return ""
 	}

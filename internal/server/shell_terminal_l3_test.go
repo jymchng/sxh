@@ -107,10 +107,28 @@ func TestShellTerminalInterrupt(t *testing.T) {
 		t.Fatalf("async session.shell: %+v %v", res, err)
 	}
 	readShell(t, c, sid, "the first line", func(o *client.ShellOutput, all string) bool { return strings.Contains(all, "up") })
-	if err := c.SessionShellInput(ctx, sid, "", "\x03", 0, 0); err != nil {
-		t.Fatalf("^C: %v", err)
+	// A ^C typed while the shell forks sleep can be lost: the child gets
+	// the SIGINT before execve, still under the shell's handler, and
+	// execve forgets it; the shell then waits for a sleep that runs on.
+	// That is the shells' own race (dash and bash alike, seen in about 1
+	// run of 60 when ^C follows "up" at once), not sxh's; a user's second
+	// ^C stops the job, so the test types it again until it stops.
+	stopped := func() bool { return overviewOf(t, c, sid).Status == "stopped" }
+	for i := 0; ; i++ {
+		if err := c.SessionShellInput(ctx, sid, "", "\x03", 0, 0); err != nil {
+			t.Fatalf("^C: %v", err)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for !stopped() && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if stopped() {
+			break
+		}
+		if i == 4 {
+			t.Fatal("timed out waiting for the stopped row")
+		}
 	}
-	waitFor(t, "the stopped row", func() bool { return overviewOf(t, c, sid).Status == "stopped" })
 	if e := overviewOf(t, c, sid); e.Activity != "stopped" || e.Shell == nil || e.Shell.State != "stopped" {
 		t.Fatalf("interrupted job: %+v shell %+v", e, e.Shell)
 	}

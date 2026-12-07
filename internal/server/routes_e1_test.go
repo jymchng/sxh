@@ -214,7 +214,8 @@ func (e *e1) noticeItems() int {
 	}
 	n := 0
 	for _, it := range items {
-		if it.Type == conversation.Context && strings.Contains(string(it.Content), "[sxh notices held since your last turn]") {
+		if it.Type == conversation.Context && (strings.Contains(string(it.Content), "[sxh notices held since your last turn]") ||
+			strings.Contains(string(it.Content), "It is delivered in the same turn as a genuine message from the user")) {
 			n++
 		}
 	}
@@ -443,7 +444,11 @@ func TestE1RunInBackgroundAndUserStopNotice(t *testing.T) {
 	e.assertQuiet(400*time.Millisecond, "user stop")
 	e.submit("what now")
 	got := e.lastRequest()
-	if !strings.Contains(got, "[sxh notices held since your last turn]") || !strings.Contains(got, p.ID) {
+	// Claude Code's notice of a task the user stopped, in the frame of
+	// a notification delivered with the user's message (BG-35).
+	if !strings.Contains(got, "It is delivered in the same turn as a genuine message from the user") ||
+		!strings.Contains(got, "<task-id>"+p.ID+"</task-id>") || !strings.Contains(got, "<status>killed</status>") ||
+		!strings.Contains(got, "was stopped by the user</summary>") {
 		t.Fatalf("held notice not delivered: %q", got)
 	}
 	e.submit("and now")

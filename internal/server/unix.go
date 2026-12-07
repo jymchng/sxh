@@ -233,6 +233,15 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 	}()
 
 	t.mu.Lock()
+	if t.stopped {
+		// Accepted while the transport stops: stop has taken its list of
+		// the connections to close and this one is not on it, so nothing
+		// would end it and stop would wait for as long as the client
+		// keeps it open. The client sees the connection end.
+		t.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
 	t.conns[conn] = struct{}{}
 	t.mu.Unlock()
 	defer func() {

@@ -61,13 +61,15 @@ func TestE1MonitorBatchesMatchingLinesIntoTurns(t *testing.T) {
 	e.waitIdle()
 	var inputs []string
 	for _, tr := range e.turnsFrom("monitor") {
-		if tr.Status != turn.Completed {
-			t.Fatalf("monitor turn %s is %s", tr.ID, tr.Status)
+		// A monitor notice queued behind another one is taken into it
+		// (a task notification, BG-29): it ends delivered_mid_turn.
+		if tr.Status != turn.Completed && (tr.Status != turn.Cancelled || tr.Error != "delivered_mid_turn") {
+			t.Fatalf("monitor turn %s is %s (%s)", tr.ID, tr.Status, tr.Error)
 		}
 		inputs = append(inputs, tr.Input)
 	}
 	all := strings.Join(inputs, "\n")
-	for _, want := range []string{"hit1", "hit2", "hit3", "Monitor ended: the stream ended", m.ID} {
+	for _, want := range []string{"hit1", "hit2", "hit3", "<summary>Monitor \"hits\" stream ended</summary>", m.ID} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("monitor turns lack %q:\n%s", want, all)
 		}
@@ -96,7 +98,7 @@ func TestE1MonitorFilterAndDeadline(t *testing.T) {
 	if m.EndReason != "expired" || m.FiredCount != 0 || m.LineCount != 0 {
 		t.Fatalf("expired monitor: %+v", m)
 	}
-	e.waitSourceTurn("monitor", m.ID, "Monitor expired", "Its command was stopped")
+	e.waitSourceTurn("monitor", m.ID, "[Monitor expired after 1s with no events delivered. Re-arm it if you still need the watch")
 	// Lines that do not match started no turn: the expiry is the only one.
 	if mt := e.turnsFrom("monitor"); len(mt) != 1 || strings.Contains(mt[0].Input, "tick") {
 		t.Fatalf("monitor turns: %d", len(mt))
