@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 08:30 CET: /goal status rows as Claude Code (v0.1.23)
+
+**Landed on `main`:** `worktree-agent-goalrow`: `◯ Goal not yet met… continuing` (dim), `✔ Goal achieved (1m · 3 turns · 953 tokens)` with the largest duration unit, Ctrl+O adds `Goal:` and `Reason:` lines, rows above the turn summary, the `Continuing toward the goal` row removed (BG-31). The `◎ /goal active (48m)` indicator already matched.
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed only `TestEventLanesLag` (latency under load), which passes alone 2/2.
+
+**In flight:** `worktree-agent-automode` (auto mode, labels word for word), `worktree-agent-hubshell` (live shell jobs, stopped state), `worktree-agent-agentpanel` (agent panel, footer pills). The last two stopped on an API 529 overload and were resumed.
+
+**Open for the owner:** the `(ctrl+o to expand)` hint on goal rows (Claude Code's fullscreen renderer hides it, its classic renderer shows it); `✘ Goal couldn't be achieved` needs an `impossible` verdict in the daemon's evaluator.
+
 ## 2026-12-07 06:40 CET: skills, question timeout, trust default, hub and footer alignment merged (v0.1.19 to v0.1.22)
 
 **Landed on `main`:**
