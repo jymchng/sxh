@@ -1197,6 +1197,11 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 	if opts.ManagedFile == "" {
 		opts.ManagedFile = instructions.DefaultManagedFile
 	}
+	if snap := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
+		// claudeMd is managed-only (the merge drops it elsewhere).
+		opts.ManagedText, _ = snap.String("claudeMd")
+		opts.ExcludeFiles = snap.Strings("claudeMdExcludes")
+	}
 	if opts.MaxTotalBytes <= 0 {
 		opts.ContextWindow = s.instructionWindow(ctx, sess, provider, model)
 	}

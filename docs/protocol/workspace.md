@@ -751,8 +751,12 @@ sxh's own files take the slots Claude Code keeps for extra names:
 
 1. The managed file `/etc/sxh/instructions.md` (config
    `instructions.managed_file`), written by the administrator of the
-   machine, then the rules in `rules/` next to it (`/etc/sxh/rules`) that
-   have no `paths:` frontmatter. They cannot be excluded.
+   machine; then the managed settings' `claudeMd` text (settings key
+   honoured only from managed settings), listed with the pseudo-path
+   `<managed-settings>` and the source "organization-managed policy
+   instructions", as in Claude Code 2.1.337; then the rules in `rules/`
+   next to the managed file (`/etc/sxh/rules`) that have no `paths:`
+   frontmatter. They cannot be excluded.
 2. User files in `~/.sxh` (`$SXH_CONFIG_DIR` when that is set):
    `instructions.md`, `AGENTS.md`, then the rules in `rules/` that have no
    `paths:` frontmatter. When the daemon config sets
@@ -835,6 +839,15 @@ bytes for a 200,000-token window); files beyond it are skipped
 matched against the absolute path of every file, imports included. A
 matching file is not loaded and is reported as `excluded`. The managed file
 cannot be excluded.
+
+The settings key `claudeMdExcludes` (Claude Code's) does the same with
+Claude Code's syntax: picomatch globs with dotfiles matched, or absolute
+paths, matched against the whole absolute path (`*` stays in one segment,
+`**` spans segments, `{a,b}` alternates, a leading `!` negates; a bare
+`CLAUDE.md` matches nothing). An absolute pattern also matches through a
+symbolic link in its literal prefix. It applies to user, project, local,
+rule and nested files; an excluded file's imports are not loaded either.
+Managed files and the managed `claudeMd` text are never excluded.
 
 ### `instructions.list`
 
