@@ -187,3 +187,45 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 		t.Fatalf("%d sessions left, want the dispatched one: %v", n, f.sessions())
 	}
 }
+
+// HUB-35 (Claude Code 2.1.337, agents-hub-parity.md §10): a `!` job that
+// stopped at a prompt (an unfinished line, 2 s of quiet) moves to Needs
+// input with a steady ✻ and the prompt as activity; a reply is its input
+// and puts it back under Working.
+func TestHubJobWaitsForInputLikeClaudeCode(t *testing.T) {
+	f := newFixture(t)
+	term := f.open(normal, "agents")
+	term.WaitFor(hubPlaceholder)
+	term.WaitFor("nothing running")
+
+	term.Type("!read -p 'name? ' x; echo got $x; sleep 60")
+	term.Send(harness.KeyEnter)
+	term.WaitFor(harness.All("1 working", "read -p 'name?…"))
+	s := term.WaitFor(harness.All("1 awaiting input", "Needs input"))
+	if row := rowWith(s, "read -p 'name?…"); !strings.HasPrefix(row, "❯ ✻ ") || !strings.Contains(row, "  name? ") {
+		t.Fatalf("the waiting job row %q:\n%s", row, s.Framed())
+	}
+	if s.Contains("Working") || !s.Contains("enter to open · space to reply · ctrl+x to remove") {
+		t.Fatalf("the waiting job:\n%s", s.Framed())
+	}
+	term.Checkpoint("hub-job-needs-input")
+	// The peek is the prompt; the reply is the job's input.
+	term.Send(harness.KeySpace)
+	s = term.WaitFor("❯ reply")
+	if !s.Contains("│ name? ") {
+		t.Fatalf("the peek of a waiting job:\n%s", s.Framed())
+	}
+	term.Type("bob")
+	term.Send(harness.KeyEnter)
+	s = term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains("1 working") && strings.Contains(rowWith(s, "read -p 'name?…"), "got bob")
+	})
+	if s.Contains("Needs input") || s.Contains("awaiting input") {
+		t.Fatalf("after the reply:\n%s", s.Framed())
+	}
+	term.Send(harness.KeyEsc)
+	term.Send(harness.Ctrl('x')) // stop it
+	term.WaitFor("stopped · ctrl+x again to remove")
+	term.Send(harness.Ctrl('c'))
+	term.Send(harness.Ctrl('c'))
+}

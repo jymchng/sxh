@@ -161,6 +161,45 @@ func TestShellTerminalInterrupt(t *testing.T) {
 	}
 }
 
+// HUB-35: a running job that stopped at an unfinished line for 2 s (a
+// prompt) needs input, as Claude Code's blocked job; its input makes it
+// work again.
+func TestShellJobWaitingForInput(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	res, err := c.SessionShell(ctx, sid, `read -p 'name? ' x; echo "got $x"; sleep 30`, client.ShellOptions{Async: true, Job: true})
+	if err != nil || !res.Async {
+		t.Fatalf("async session.shell: %+v %v", res, err)
+	}
+	readShell(t, c, sid, "the prompt", func(o *client.ShellOutput, all string) bool { return strings.Contains(all, "name? ") })
+	waitFor(t, "the job to wait for input", func() bool {
+		e := overviewOf(t, c, sid)
+		return e.Status == "needs_input" && e.Shell != nil && e.Shell.Waiting && e.Shell.State == "running" && e.Activity == "name?"
+	})
+	if err := c.SessionShellInput(ctx, sid, res.ShellID, "bob\r", 0, 0); err != nil {
+		t.Fatalf("input: %v", err)
+	}
+	waitFor(t, "the job to work again", func() bool {
+		e := overviewOf(t, c, sid)
+		return e.Status == "running" && e.Shell != nil && !e.Shell.Waiting && e.Activity == "got bob"
+	})
+	// A job that prints whole lines and then sleeps never waits.
+	time.Sleep(2500 * time.Millisecond)
+	if e := overviewOf(t, c, sid); e.Status != "running" || e.Shell.Waiting {
+		t.Fatalf("a quiet job after a whole line: status %q shell %+v", e.Status, e.Shell)
+	}
+	if ok, err := c.SessionShellCancel(ctx, sid, res.ShellID, ""); err != nil || !ok {
+		t.Fatalf("shell_cancel: %v %v", ok, err)
+	}
+	waitFor(t, "the stopped row", func() bool { return overviewOf(t, c, sid).Status == "stopped" })
+	caps, err := c.Capabilities(ctx)
+	if err != nil || !slices.Contains(caps.Features, "overview_shell_waiting") {
+		t.Fatalf("overview_shell_waiting is not advertised: %v %v", caps, err)
+	}
+}
+
 // HUB-30: the feature is advertised.
 func TestShellTerminalCapability(t *testing.T) {
 	d, _ := startWS(t)

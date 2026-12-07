@@ -64,9 +64,13 @@
 #      background · … · ctrl+c twice exits and ends it`, and leaving ends
 #      the session that never got a prompt (HUB-33);
 #  19. `sxh session list` does not list the hub's holder session
-#      (HUB-34).
+#      (HUB-34);
+#  20. a job that stopped at a prompt (`read -p 'name? '`: an unfinished
+#      line, 2 s of quiet) moves to Needs input with a steady ✻ and the
+#      prompt as activity; a reply is its input and it works again
+#      (HUB-35).
 # With WITH_CLAUDE=1 the rename steps, the removal of step 9 and the shell
-# jobs of steps 12 and 14 to 17 also run in `claude agents` (an isolated
+# jobs of steps 12, 14 to 17 and 20 also run in `claude agents` (an isolated
 # CLAUDE_CONFIG_DIR in the work dir, `!` shell jobs, no model call): the
 # glyph and the activity text of every job row, the output views, the
 # peeks and the notices are compared with sxh's, and both screens are
@@ -582,6 +586,25 @@ job_view() {
 	sleep 0.5
 	tmux -S "$S" send-keys C-x
 	sleep 3.5
+	# 20. a job that stops at a prompt needs input
+	job "$S" "read -p 'name? ' z; echo got \$z; sleep 300"
+	wait_for "$S" "^❯ . read -p 'name\?… " 5 || bad "$who: no row for the prompting job"
+	for ((i = 0; i < 40; i++)); do [ "$(group "$S" "read -p 'name?…")" = 'Needs input' ] && break; sleep 0.25; done
+	V_WAIT="$(group "$S" "read -p 'name?…")/$(cells "$(jobrow "$S" "read -p 'name?…")")/$(screen "$S" | grep -o '[0-9]* awaiting input' | head -1)"
+	[ "$V_WAIT" = 'Needs input/✻|name?/1 awaiting input' ] && ok "$who: a job at a prompt needs input: $V_WAIT" || bad "$who: a job at a prompt: $V_WAIT"
+	V_WAIT_SCREEN=$(screen "$S")
+	tmux -S "$S" send-keys Space
+	wait_for "$S" '^│ ❯ reply' 5 || bad "$who: no peek on the waiting job"
+	V_WAIT_PEEK="$(box "$S")/$(screen "$S" | grep -E '^  enter to open' | head -1)"
+	tmux -S "$S" send-keys -l bob
+	tmux -S "$S" send-keys Enter
+	wait_for "$S" "read -p 'name\?… +got bob " 8 || bad "$who: the waiting job did not read the reply: $(jobrow "$S" "read -p 'name?…")"
+	V_WAIT_REPLY="$(group "$S" "read -p 'name?…")/$(cells "$(jobrow "$S" "read -p 'name?…")" | sed 's/^.|//')/$(screen "$S" | grep -o '[0-9]* working' | head -1)"
+	[ "$V_WAIT_REPLY" = 'Working/got bob/1 working' ] && ok "$who: the reply is its input and it works again: $V_WAIT_REPLY" || bad "$who: after the reply to a waiting job: $V_WAIT_REPLY"
+	tmux -S "$S" send-keys Escape
+	sleep 0.5
+	tmux -S "$S" send-keys C-x
+	sleep 3.5
 	# 17. too short
 	tmux -S "$S" send-keys -l abc
 	tmux -S "$S" send-keys Enter
@@ -601,8 +624,8 @@ SXH_END=$J_END
 
 say "sxh agents: a job's output view, replies to a job, too short"
 job_view "$SOCK" sxh
-SXH_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT")
-SXH_VRUN=$V_RUN_SCREEN SXH_VSTOP=$V_STOP_SCREEN SXH_VDONE=$V_DONE_SCREEN SXH_VREF=$V_REFUSED_SCREEN
+SXH_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT" "$V_WAIT" "$V_WAIT_PEEK" "$V_WAIT_REPLY")
+SXH_VRUN=$V_RUN_SCREEN SXH_VSTOP=$V_STOP_SCREEN SXH_VDONE=$V_DONE_SCREEN SXH_VREF=$V_REFUSED_SCREEN SXH_VWAIT=$V_WAIT_SCREEN
 
 say "sxh agents: leaving the hub deletes its holder session"
 BEFORE_N=$(sessions | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))')
@@ -707,8 +730,8 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	CC_LIVE=$J_LIVE CC_END=$J_END
 	say "claude agents: a job's output view, replies to a job, too short"
 	job_view "$CSOCK" claude
-	CC_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT")
-	VNAMES=("the running job's view" "the notice and the row after Ctrl+C" "Enter on a stopped job" "the peek of a stopped job" "a reply to a stopped job" "a finished job's view" "the footer and the row after Ctrl+Z" "the peek of a finished job" "a reply to a finished job" "a reply to a running job" "a 3 character task")
+	CC_V=("$V_RUN" "$V_STOP" "$V_GONE" "$V_PEEK_STOP" "$V_REPLY_GONE" "$V_DONE" "$V_BACK" "$V_PEEK_DONE" "$V_REFUSED" "$V_REPLY" "$V_SHORT" "$V_WAIT" "$V_WAIT_PEEK" "$V_WAIT_REPLY")
+	VNAMES=("the running job's view" "the notice and the row after Ctrl+C" "Enter on a stopped job" "the peek of a stopped job" "a reply to a stopped job" "a finished job's view" "the footer and the row after Ctrl+Z" "the peek of a finished job" "a reply to a finished job" "a reply to a running job" "a 3 character task" "a job that waits at a prompt" "the peek of a waiting job" "a reply to a waiting job")
 	for i in "${!VNAMES[@]}"; do
 		[ "${CC_V[$i]}" = "${SXH_V[$i]}" ] && ok "sxh and Claude Code agree on ${VNAMES[$i]}: ${SXH_V[$i]}" ||
 			bad "${VNAMES[$i]} differs: sxh '${SXH_V[$i]}', Claude Code '${CC_V[$i]}'"
@@ -717,6 +740,7 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	say "Claude Code: after Ctrl+C in the view"; printf '%s\n' "$V_STOP_SCREEN" | sed '/^$/d' | head -9; printf '%s\n' "$V_STOP_SCREEN" | tail -1
 	say "Claude Code: a finished job's output view"; printf '%s\n' "$V_DONE_SCREEN" | sed '/^$/d' | head -4
 	say "Claude Code: a refused reply"; printf '%s\n' "$V_REFUSED_SCREEN" | tail -7
+	say "Claude Code: a job at a prompt"; printf '%s\n' "$V_WAIT_SCREEN" | sed '/^$/d' | head -9
 	J_LIVE=$CC_LIVE J_END=$CC_END
 	say "Claude Code with live shell jobs"; printf '%s\n' "$J_LIVE" | sed '/^$/d' | head -14
 	say "Claude Code after the stops"; printf '%s\n' "$J_END" | sed '/^$/d' | head -14
@@ -736,6 +760,7 @@ say "sxh: a running job's output view"; printf '%s\n' "$SXH_VRUN" | sed '/^$/d' 
 say "sxh: after Ctrl+C in the view"; printf '%s\n' "$SXH_VSTOP" | sed '/^$/d' | head -9; printf '%s\n' "$SXH_VSTOP" | tail -1
 say "sxh: a finished job's output view"; printf '%s\n' "$SXH_VDONE" | sed '/^$/d' | head -4
 say "sxh: a refused reply"; printf '%s\n' "$SXH_VREF" | tail -7
+say "sxh: a job at a prompt"; printf '%s\n' "$SXH_VWAIT" | sed '/^$/d' | head -9
 say "sxh: the hub opened from a session"; printf '%s\n' "$SXH_FROM" | sed '/^$/d' | head -9
 say "sxh with live shell jobs"; printf '%s\n' "$SXH_LIVE" | sed '/^$/d' | head -16
 say "sxh after the stops"; printf '%s\n' "$SXH_END" | sed '/^$/d' | head -16

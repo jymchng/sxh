@@ -32,6 +32,7 @@ Conventions used below:
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
 | `shell_async` | `session.shell {async}`: the call returns once the command runs (a shell job); table `shell_jobs`; `session.overview` reports it (features `overview_shell`, `overview_stopped`, `agents.md` §3.5) |
 | `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
+| `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
@@ -534,7 +535,9 @@ The latest user command of a session (synchronous or async) is kept in the
 table `shell_jobs` (one row per session: `shell_id`, `command`, `state`
 `running|done|failed|stopped`, `exit_code`, `signal`, `last_line`,
 `started_at`, `output_at`, `ended_at`). While the command runs, the last
-non-empty output line is kept in memory and read from there. A command
+non-empty output line is kept in memory and read from there, with
+whether the output ends in an unfinished line (`shell.waiting` of
+`session.overview`, feature `overview_shell_waiting`). A command
 that was running when the daemon stopped is `stopped` after the restart.
 Archiving or terminating the session stops its running command.
 

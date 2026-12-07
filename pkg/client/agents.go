@@ -153,6 +153,10 @@ type OverviewShell struct {
 	StartedAt time.Time `json:"started_at"`
 	OutputAt  time.Time `json:"output_at,omitzero"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
+	// Waiting: the running command stopped at an unfinished line (a
+	// prompt); the entry's status is needs_input (feature
+	// overview_shell_waiting).
+	Waiting bool `json:"waiting,omitempty"`
 }
 
 // OverviewOptions filters SessionOverview.

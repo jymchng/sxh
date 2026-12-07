@@ -57,6 +57,11 @@ func init() {
 	// reads its prompt. session_auto_name: the daemon names the listed
 	// sessions with the model (name_source "auto"; agents.auto_name).
 	RegisterFeatures(FeatureOverviewIntent, FeatureSessionAutoName)
+	// overview_shell_waiting: a running shell job that stopped at an
+	// unfinished line for 2 s (a prompt) has shell.waiting and the
+	// session's status is needs_input (Claude Code: a blocked job, under
+	// Needs input).
+	RegisterFeatures(FeatureOverviewShellWaiting)
 }
 
 // Features of the agent hub's shell jobs (docs/protocol/workspace.md "Shell jobs", agents.md §3.5).
@@ -69,6 +74,8 @@ const (
 	FeatureShellTerminal   = "shell_terminal"
 	FeatureOverviewIntent  = "overview_intent"
 	FeatureSessionAutoName = "session_auto_name"
+	// FeatureOverviewShellWaiting: OverviewEntry.shell.waiting.
+	FeatureOverviewShellWaiting = "overview_shell_waiting"
 )
 
 // FeatureLocalCommands advertises session.record_local_command.

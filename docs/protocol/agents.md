@@ -14,7 +14,8 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent` (§3.5) and `session_auto_name` (§3.8).
+`hub_holder`, `overview_intent`, `overview_shell_waiting` (§3.5) and
+`session_auto_name` (§3.8).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -405,7 +406,8 @@ workspace; archived sessions are left out unless `include_archived`.
   "description": "…", "subagent_type": "…",
   "shell": { "shell_id": "shl_…", "command": "…", "state": "running|done|failed|stopped",
              "exit_code": 0, "signal": "", "last_line": "…",
-             "started_at": "…", "output_at": "…", "ended_at": "…" },
+             "started_at": "…", "output_at": "…", "ended_at": "…",
+             "waiting": false },
   "hub_holder": false, "shell_job": false,
   "usage": { … }, "subtree_usage": { … },
   "last_activity_at": "…", "created_at": "…", "updated_at": "…"
@@ -479,6 +481,16 @@ workspace; archived sessions are left out unless `include_archived`.
     `SIGKILL (137)` for a signal; `stopped`. A failed job also sets
     `error` to that text;
   - `last_activity_at` is at least `output_at` and `ended_at`.
+  - `shell.waiting` (feature `overview_shell_waiting`, HUB-35) is true for
+    a running command that stopped at an unfinished line: its output does
+    not end with a newline (escape sequences aside), it has a last line,
+    and nothing arrived for 2 s. That is how a prompt looks
+    (`read -p 'name? '`), and what Claude Code's agents view calls a
+    blocked job. The entry's `status` is then `needs_input` (with
+    `needs_input: false` and no pending approval or interaction: the
+    answer is the command's input, `session.shell_input`); `activity`
+    stays the last line (the prompt). The next output ends the wait.
+    Daemons without the feature report `running`.
 - `activity` of an `idle` session whose latest turn completed (feature
   `overview_result`) is that turn's final assistant text on one line, at
   most 400 bytes (Claude Code's agents view shows a finished session's

@@ -44,7 +44,18 @@ type ShellFacts struct {
 	// OutputAt is when the command last wrote output (zero: none yet).
 	OutputAt time.Time `json:"output_at,omitzero"`
 	EndedAt  time.Time `json:"ended_at,omitzero"`
+	// Waiting: the running command wrote an unfinished line (no newline
+	// after it) and nothing for ShellWaitAfter: it looks like a prompt
+	// (`read -p`). Claude Code's agents view calls such a job blocked
+	// and lists it under Needs input; the session's status is
+	// needs_input (feature overview_shell_waiting).
+	Waiting bool `json:"waiting,omitempty"`
 }
+
+// ShellWaitAfter is how long a running command is quiet at an unfinished
+// line before it counts as waiting for input (Claude Code samples a job
+// every 2 s).
+const ShellWaitAfter = 2 * time.Second
 
 // Activity is the row text of a shell job, in Claude Code's words: the
 // last output line while it runs and once done ("(no output)" without
@@ -239,6 +250,9 @@ func (f Facts) OverviewStatus() string {
 	case f.Shell != nil:
 		switch f.Shell.State {
 		case ShellRunning:
+			if f.Shell.Waiting {
+				return OverviewNeedsInput
+			}
 			return OverviewRunning
 		case ShellFailed:
 			return OverviewFailed

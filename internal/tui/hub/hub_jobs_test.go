@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // Claude Code 2.1.337 parity of the agents hub (docs/cc-parity/
@@ -628,5 +629,61 @@ func TestHubJobReplies(t *testing.T) {
 	typeIn(h, e, "thanks")
 	if m, ok := key(h, e, "enter").(ReplyIntent); !ok || m.Mode == "job" {
 		t.Errorf("reply to a model session: %#v", m)
+	}
+}
+
+// HUB-35: a running job that waits at a prompt (shell.waiting, status
+// needs_input) is listed under Needs input with a steady ✻ in the warning
+// colour and its prompt; a reply puts it back under Working at once.
+func TestHubJobWaitingForInput(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{Intent: true, Terminal: true, CanSubmit: true, CanShell: true, Root: true, Motion: anim.MotionFull})
+	job := jobEntry("ask", "read -p 'name? ' x; echo got $x", ShellRunning, "name?")
+	job.Shell.StartedAt, job.Shell.OutputAt = t0.Add(-10*time.Second), t0.Add(-9*time.Second)
+	job.CreatedAt = job.Shell.StartedAt
+	job.Status, job.Shell.Waiting = StatusNeedsInput, true
+	h.SetOverview([]Entry{job, jobEntry("done", "echo a1", ShellDone, "a1")}, "", t0, false)
+	selectRow(t, h, e, "ask")
+	lines := h.View(e, 100, 24)
+	out := plain(append([]string(nil), lines...))
+	if !strings.Contains(out, "1 awaiting input · 1 completed") || !strings.Contains(out, "  Needs input\n❯ ✻ read -p 'name?…") || strings.Contains(out, "Working") {
+		t.Fatalf("waiting job:\n%s", out)
+	}
+	row := rowOf(t, out, "read -p")
+	if !strings.Contains(row, "  name? ") || !strings.HasSuffix(strings.TrimRight(row, " "), " 10s") {
+		t.Errorf("row: %q", row)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "read -p") && !strings.Contains(l, e.Theme.Render(theme.Warning, "✻")) {
+			t.Errorf("the glyph is not a steady warning ✻: %q", l)
+		}
+	}
+	if h.Animating(t0) {
+		t.Error("a waiting job animates")
+	}
+	if !strings.HasSuffix(out, "\n  enter to open · space to reply · ctrl+x to remove · ? for shortcuts") {
+		t.Errorf("footer:\n%s", out)
+	}
+	// The peek is the prompt; the reply is the job's input.
+	key(h, e, "space")
+	if out = plain(h.View(e, 100, 24)); !strings.Contains(out, "│ name? ") || !strings.Contains(out, "│ ❯ reply ") {
+		t.Fatalf("peek:\n%s", out)
+	}
+	typeIn(h, e, "bob")
+	if m, ok := key(h, e, "enter").(ReplyIntent); !ok || m.Mode != "job" || m.Text != "bob" {
+		t.Fatalf("reply: %#v", m)
+	}
+	out = plain(h.View(e, 100, 24))
+	if !strings.Contains(out, "1 working · 1 completed") || !strings.Contains(out, "  Working\n") || strings.Contains(out, "Needs input") {
+		t.Fatalf("after the reply:\n%s", out)
+	}
+	if r := rowOf(t, out, "read -p"); !strings.Contains(r, "  bob ") {
+		t.Errorf("the row does not read the reply: %q", r)
+	}
+	// Ctrl+X stops a waiting job as a running one.
+	h2 := New(Options{Intent: true, Terminal: true, CanSubmit: true, CanShell: true, Root: true})
+	h2.SetOverview([]Entry{job}, "", t0, false)
+	if m, ok := key(h2, e, "ctrl+x").(StopIntent); !ok || m.SessionID != "ask" || m.ShellID != "shl_ask" {
+		t.Errorf("ctrl+x on a waiting job: %#v", m)
 	}
 }

@@ -2329,6 +2329,11 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 		delete(h.refused, e.SessionID)
 		// The row reads the reply until the job prints again.
 		e.Activity, e.Shell.LastLine, e.shellSeen = text, text, h.now
+		if e.Shell.Waiting && e.Status == StatusNeedsInput {
+			// A job that waited at a prompt works again at once
+			// (Claude Code: its output, the echo, ends the wait).
+			e.Shell.Waiting, e.Status = false, StatusRunning
+		}
 		return emit(ReplyIntent{SessionID: e.SessionID, ShellID: e.Shell.ShellID, Text: text, Mode: "job"})
 	}
 	if strings.HasPrefix(text, "/") {
