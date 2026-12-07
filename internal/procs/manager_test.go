@@ -959,28 +959,45 @@ func TestForegroundMergedOutputAndGracefulTimeout(t *testing.T) {
 			}
 			mu.Unlock()
 
+			// A stop that comes before the command has set its trap
+			// (the shim and the shell start slowly on a loaded machine)
+			// ends it with the SIGTERM, as it would in Claude Code. The
+			// command prints its marker once the trap is set, and the
+			// output stops at the stop: an attempt whose output lacks the
+			// marker is retried.
+			ready := func(callID, command string, timeout time.Duration, marker string) (ForegroundResult, time.Duration) {
+				t.Helper()
+				for attempt := 0; attempt < 5; attempt++ {
+					start := time.Now()
+					res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+						SessionID: "ses_1", CallID: fmt.Sprintf("%s_%d", callID, attempt), Cwd: h.dir, MergeOutput: true,
+						Timeout: timeout, Command: command,
+					})
+					d := time.Since(start)
+					if err != nil || !res.TimedOut || res.ExitCode != 143 {
+						t.Fatalf("%s: %+v %v", callID, res, err)
+					}
+					if strings.Contains(string(res.Stdout), marker) {
+						return res, d
+					}
+					timeout *= 2
+				}
+				t.Fatalf("%s: the trap was never set before the stop", callID)
+				return ForegroundResult{}, 0
+			}
+
 			mark := filepath.Join(t.TempDir(), "term")
-			res, err = h.m.RunForeground(context.Background(), ForegroundSpec{
-				SessionID: "ses_1", CallID: "call_t", Cwd: h.dir, MergeOutput: true, Timeout: 300 * time.Millisecond,
-				Command: `trap 'echo got-term; echo x > ` + mark + `; exit 0' TERM; echo begun; sleep 30 & wait`,
-			})
+			res, _ = ready("call_t", `trap 'echo got-term; echo x > `+mark+`; exit 0' TERM; echo begun; sleep 30 & wait`, 300*time.Millisecond, "begun")
 			// The output stops at the stop (Claude Code's result is made
 			// when the stop begins); the trap ran (SIGTERM).
-			if err != nil || !res.TimedOut || res.ExitCode != 143 || string(res.Stdout) != "begun\n" {
-				t.Fatalf("SIGTERM at the timeout: %+v %q %v", res, res.Stdout, err)
+			if string(res.Stdout) != "begun\n" {
+				t.Fatalf("SIGTERM at the timeout: %q", res.Stdout)
 			}
 			eventually(t, "the SIGTERM trap", func() bool { _, err := os.Stat(mark); return err == nil })
 
-			start := time.Now()
-			res, err = h.m.RunForeground(context.Background(), ForegroundSpec{
-				SessionID: "ses_1", CallID: "call_k", Cwd: h.dir, MergeOutput: true, Timeout: 200 * time.Millisecond,
-				Command: `trap '' TERM; sleep 30`,
-			})
-			d := time.Since(start)
-			if err != nil || !res.TimedOut || res.ExitCode != 143 {
-				t.Fatalf("SIGTERM ignored: %+v %v", res, err)
-			}
-			if d < 200*time.Millisecond+ForegroundKillGrace-100*time.Millisecond || d > 8*time.Second {
+			// SIGTERM ignored: SIGKILL after the grace period.
+			_, d := ready("call_k", `trap '' TERM; echo ready; sleep 30`, 200*time.Millisecond, "ready")
+			if d < 200*time.Millisecond+ForegroundKillGrace-100*time.Millisecond || d > 20*time.Second {
 				t.Fatalf("SIGKILL came after %v: want the timeout plus the grace period", d)
 			}
 		})

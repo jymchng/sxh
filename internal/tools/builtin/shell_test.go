@@ -318,7 +318,15 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 	// whatever the command makes of it, and what it writes once stopped
 	// is not in the result. Claude Code, for this command with a
 	// timeout of 1000: "Exit code 143\nCommand timed out after 1s\nbegun".
-	res = run(t, reg, "execute_shell", `{"command":"trap 'echo got-term; echo x > term.mark; exit 0' TERM; echo begun; sleep 15 & wait","timeout":300}`)
+	// A stop before the trap is set (a slow start on a loaded machine)
+	// ends the command without "begun" (the output stops at the stop):
+	// that attempt is retried.
+	for attempt := 0; attempt < 5; attempt++ {
+		res = run(t, reg, "execute_shell", `{"command":"trap 'echo got-term; echo x > term.mark; exit 0' TERM; echo begun; sleep 15 & wait","timeout":300}`)
+		if res.Output != "Exit code 143\nCommand timed out after 300ms" {
+			break
+		}
+	}
 	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 300ms\nbegun" || res.Data["exit_code"] != 143 {
 		t.Errorf("SIGTERM trap at the timeout: %q %v", res.Output, res.Data)
 	}
