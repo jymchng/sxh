@@ -11,13 +11,20 @@ file, in this order:
 
 1. the `-config` flag (`sxh-daemon -config`, `sxh --config`, `sxh daemon start --config`);
 2. `$SXH_CONFIG`;
-3. `$XDG_CONFIG_HOME/sxh/config.json` (normally `~/.config/sxh/config.json`), when it exists.
+3. `~/.sxh/config.json` (`$SXH_CONFIG_DIR/config.json` when that is set), when it exists.
 
 With none of them the built-in defaults and the environment apply. A file
 named by the flag or by `SXH_CONFIG` must exist. When `sxh` starts the
 daemon (autostart or `sxh daemon start`) it passes the resolved file and
 socket explicitly, so both sides agree. The daemon reads the file and the
 environment once, at start: run `sxh daemon stop` after changing them.
+
+Versions before the `~/.sxh` layout used `~/.config/sxh`,
+`~/.local/state/sxh` and `~/.local/share/sxh`. On their first start `sxh`
+and `sxh-daemon` move those directories into `~/.sxh` and leave a symbolic
+link in their place (`SXH_NO_MIGRATE=1` disables the move; it is also off
+when `SXH_CONFIG_DIR` is set). See
+[storage layout](cc-parity/claude-storage.md).
 
 This file configures the daemon itself. Session behaviour (permission
 rules per user, project and workspace, default mode and model,
@@ -98,7 +105,8 @@ the data directory. Nothing needs to be migrated:
 - to keep the old location, set `socket.path` (or `SXH_SOCKET_PATH`) to
   it.
 
-Scripts that hard-code `~/.local/share/sxh/sxh.sock` must read the path
+Scripts that hard-code the old socket path (`~/.local/share/sxh/sxh.sock`
+with the data directory of that time) must read the path
 from `runtime.capabilities` (`runtime.socket`), or set `SXH_SOCKET_PATH`
 for the daemon and themselves.
 
@@ -110,15 +118,16 @@ directory.
 
 **Daemon state is closed to tools.** The model's tools cannot write the
 runtime directories, the pid file or the daemon's own files in the data directory
-(the database and its lock, `http.token`, `sxh-daemon.log`, and the
-`shell`, `procs` and `run` folders), in any permission mode: see
+(the database and its lock, `http.token`, `daemon.log`, `.credentials.json`,
+`~/.sxh.json`, and the `shell`, `shell-snapshots`, `session-env`,
+`file-history`, `procs`, `sessions` and `run` folders), in any permission mode: see
 [permissions](permissions.md#daemon-state).
 
 ## Top level
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, memory, artifacts); created and kept at mode `0700` |
+| `data_dir` | `SXH_DATA_DIR` | `~/.sxh` (`$SXH_CONFIG_DIR` when that is set) | state directory (db, memory, artifacts); created and kept at mode `0700` |
 | `shutdown_timeout` | `SXH_SHUTDOWN_TIMEOUT` | `20s` | graceful drain budget |
 | `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL), mode `0600` |
 | `database.busy_timeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |
@@ -328,7 +337,7 @@ daemon)`.
 Claude Code users do in `~/.claude/settings.json` or a project's
 `.claude/settings.json`. At start the daemon applies, lowest first:
 `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), sxh's
-user file (`~/.config/sxh/settings.json`), Claude Code's managed file
+user file (`~/.sxh/settings.json`), Claude Code's managed file
 (`/etc/claude-code/managed-settings.json`, macOS
 `/Library/Application Support/ClaudeCode/managed-settings.json`), sxh's
 managed file. A file's value wins over the launch environment, as in
@@ -425,9 +434,10 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
-| `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | reads | Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory |
+| `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
+| `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |
 | `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command environments |
 
 Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
@@ -438,7 +448,10 @@ not raised to 5 minutes) stays distinct from `SXH_STREAM_IDLE_TIMEOUT_MS`
 (the alias of `CLAUDE_STREAM_IDLE_TIMEOUT_MS`) and wins over both.
 `SXH_PROVIDER_CUSTOM_HEADERS` (custom headers of the default provider,
 any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
-`SXH_CONFIG_DIR` is Claude Code's configuration directory, not sxh's
+`SXH_CONFIG_DIR` is sxh's own directory (`~/.sxh`), the counterpart of
+Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
+`CLAUDE_CONFIG_DIR` never moves sxh's files, and up to version 0.1.25
+`SXH_CONFIG_DIR` was an alias that named Claude Code's directory
 (`SXH_CONFIG` names sxh's configuration file). `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).

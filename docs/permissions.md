@@ -57,15 +57,22 @@ allow rule or grant lifts it. The decision's source is `protected`.
 |---|---|
 | the runtime directory in use and `<data_dir>/run` | they hold the daemon's socket |
 | the socket path, and the previous default `<data_dir>/sxh.sock` | whoever replaces the socket impersonates the daemon |
-| `<socket>.pid` (beside the socket), the legacy `<data_dir>/sxh.pid`, `<data_dir>/sxh-daemon.log` | `sxh daemon stop` signals the pid in `<socket>.pid` when that process is a live sxh-daemon; otherwise it asks the daemon on the socket (`runtime.shutdown`) |
+| `<socket>.pid` (beside the socket), the legacy `<data_dir>/sxh.pid`, `<data_dir>/daemon.log` | `sxh daemon stop` signals the pid in `<socket>.pid` when that process is a live sxh-daemon; otherwise it asks the daemon on the socket (`runtime.shutdown`) |
 | `database.path` and its `-wal`, `-shm`, `-journal` and `.lock` files | every conversation, grant and rule |
 | `<data_dir>/http.token` | the HTTP bearer token |
-| `<data_dir>/shell` except `shell/output` | the shell snapshot is sourced before every command |
+| `<data_dir>/shell-snapshots`, and `<data_dir>/shell` except `shell/output` | the shell snapshot is sourced before every command |
+| `<data_dir>/session-env` | what a `SessionStart` hook exported for the session's later commands |
+| `<data_dir>/file-history` | the file versions a rewind restores |
+| `<data_dir>/sessions` | the registry of session sockets |
+| `<data_dir>/.credentials.json` | sign-in tokens (stored, unwired: [storage](cc-parity/claude-storage.md)) |
+| `~/.sxh.json` and its `.lock` | the global state file (trust mirror, account keys) |
 | `<data_dir>/procs` | records of background processes the daemon restarts and stops |
 
-`<data_dir>/shell/output` stays writable: it holds command output saved
-for the model. The rest of the data directory (memory, plans, worktrees,
-artifacts) follows the ordinary rules.
+Command output saved for the model stays writable:
+`<data_dir>/projects/<slug>/<session>/tool-results`, and
+`<data_dir>/shell/output` where older versions saved it. The rest of the
+data directory (memory, plans, worktrees, artifacts) follows the ordinary
+rules.
 
 What counts as a write:
 

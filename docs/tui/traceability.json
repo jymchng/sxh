@@ -3097,5 +3097,89 @@
     "impl": "internal/tui/statusline/statusline.go (Footer, layoutLeft, cut: two-column margins, state segments whole, hints cut with `…`, clip at the edge; the right status stays while the state segments fit)",
     "tests": "go test ./internal/tui/statusline -run 'TestFooterNarrowAsClaudeCode|TestFooterRightStatusBesideMode|TestFooterModeOnlyFromDaemon'; go test ./internal/tui/app -run 'TestFooterNarrowWidthsAsClaudeCode|TestTUI5FooterShellsPillMidTurn|TestFooterParityGoldens|TestTUI3Goldens'",
     "notes": "docs/cc-parity/footer-parity.md: widths captured on Claude Code 2.1.337 from 120 down to 24 columns. sxh's minimum width is 40 columns."
+  },
+  "STORE-01": {
+    "status": "done",
+    "impl": "internal/sxhhome/home.go (Dir, Layout, ProjectSlug); resolvers: internal/config (Default data dir, DefaultPath), internal/settings/paths.go (UserConfigDir), internal/agents/discover.go, internal/extensions/module, internal/application/workspace.go, cmd/sxh (config.go, tui.go), pkg/client/token.go; envx.Counterparts (CLAUDE_CONFIG_DIR is not an alias); sandbox: internal/application/sandbox.go daemonStatePaths; write protection: internal/runtimedir/config.go ProtectedPaths",
+    "tests": "internal/sxhhome: TestDirAndGlobalFile, TestProjectSlugIsClaudeCodes; internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile; internal/settings: TestResolvePathsUnderTest; internal/envx: TestSourceNamesHaveAliases, TestDocumented; internal/application: TestDaemonStatePathsKeepUserConfigVisible; cmd/sxh: TestFirstRunDetection; tests/tui: TestFirstRunWithoutProvider",
+    "notes": "Owner 2026-12-07 (~/.claude -> ~/.sxh). SXH_CONFIG_DIR changed meaning (was an alias of CLAUDE_CONFIG_DIR)."
+  },
+  "STORE-02": {
+    "status": "done",
+    "impl": "internal/sxhhome/history.go (EncodeHistory, DecodeHistory, ConvertHistory, PasteHash); internal/tui/composer/history.go, composer.go (display and pastes at submit)",
+    "tests": "internal/sxhhome: TestHistoryCodec; internal/tui/composer: TestHistoryPersistAndBrowse, TestHistoryKeepsPastesLikeClaudeCode",
+    "notes": "A paste over 1024 bytes goes to paste-cache."
+  },
+  "STORE-03": {
+    "status": "done",
+    "impl": "internal/sxhhome/migrate.go (MigrateUser, MigrateData, AutoMigrateUser, AutoMigrateData); cmd/sxh/config.go migrateHome, cmd/sxh/dispatch.go; cmd/sxh-daemon/main.go migrateDataDir; internal/memory/store.go adopt",
+    "tests": "internal/sxhhome: TestMigrateUser, TestMigrateData, TestAutoMigrateGuards; internal/memory: TestLegacyMemoryIsAdopted",
+    "notes": "docs/cc-parity/claude-storage.md §7."
+  },
+  "STORE-04": {
+    "status": "done",
+    "impl": "internal/sxhhome/global.go (Global, Project, UpdateGlobal, RecordStartup, RecordReleaseNotesSeen); cmd/sxh/config.go recordStartup; internal/tui/app/cmd_release_notes.go",
+    "tests": "internal/sxhhome: TestGlobalFile",
+    "notes": "tipsHistory and the hint counters are kept when present; sxh shows no tips, so it never writes them."
+  },
+  "STORE-05": {
+    "status": "done",
+    "impl": "internal/homestore/transcript.go (rowFor, syncSession, writeSubagentMeta, writeCustomTitle), module.go (event listener, backfill); migration 0040 home_transcripts; features home_store, session_transcript_file; docs/protocol/storage.md",
+    "tests": "internal/homestore: TestTranscriptFileHasClaudeCodeRows, TestSubagentTranscriptAndMeta, TestTitleTodosAndJobState, TestBackfillAtStart",
+    "notes": "The database stays the source of truth; a removed file is written again."
+  },
+  "STORE-06": {
+    "status": "done",
+    "impl": "internal/homestore/sidefiles.go writeTodos (todo.updated)",
+    "tests": "internal/homestore: TestTitleTodosAndJobState",
+    "notes": ""
+  },
+  "STORE-07": {
+    "status": "done",
+    "impl": "internal/homestore/sidefiles.go linkFileHistory, backupName; migration 0040 home_file_versions",
+    "tests": "internal/homestore: TestFileHistoryFiles",
+    "notes": ""
+  },
+  "STORE-08": {
+    "status": "done",
+    "impl": "internal/homestore/sidefiles.go writeJobState",
+    "tests": "internal/homestore: TestTitleTodosAndJobState",
+    "notes": ""
+  },
+  "STORE-09": {
+    "status": "done",
+    "impl": "internal/homestore/sidefiles.go recordProject (usage_records, usage_line_changes, workspace_trust)",
+    "tests": "internal/homestore: TestGlobalFileProjectState",
+    "notes": ""
+  },
+  "STORE-10": {
+    "status": "done",
+    "impl": "internal/application/session_delete.go (RegisterSessionDeleteObserver); internal/homestore/sidefiles.go sessionDeleted, removeSessionFiles",
+    "tests": "internal/homestore: TestDeleteRemovesSessionFiles, TestRetentionSweep",
+    "notes": ""
+  },
+  "STORE-11": {
+    "status": "done",
+    "impl": "internal/homestore/cleanup.go (RetentionDays, Cleanup, sweepSessions, sweepFiles), routes.go (storage.status, storage.cleanup); internal/settings/keys.go (cleanupPeriodDays applied, at least 1); feature retention; docs/protocol/storage.md",
+    "tests": "internal/homestore: TestRetentionSweep",
+    "notes": "Owner decision pending: no default (unset keeps everything); Claude Code's default is 30 days (homestore.DefaultCleanupPeriodDays)."
+  },
+  "STORE-12": {
+    "status": "done",
+    "impl": "internal/hooks/hooks.go (Payload.TranscriptPath, Runner.TranscriptPath, Runner.EnvFile); internal/extensions/module/module.go; internal/homestore/sessionenv.go (HookEnvFile, shell env provider), routes.go TranscriptPath; envx alias SXH_ENV_FILE/CLAUDE_ENV_FILE",
+    "tests": "internal/homestore: TestHookTranscriptPathAndEnvFile; internal/envx: TestAliasTable",
+    "notes": ""
+  },
+  "STORE-13": {
+    "status": "done",
+    "impl": "internal/sxhhome/account.go (Secret, Credentials, AccountState, telemetry, statsig, RemoteSettings, PolicyLimits)",
+    "tests": "internal/sxhhome: TestSecretNeverPrints, TestCredentialsFile, TestAccountKeysOfGlobalFile, TestTelemetryStatsigAndServedSettings, TestAccountStorageIsUnwired",
+    "notes": "Stored, unwired: owner 2026-12-07. Nothing is sent anywhere."
+  },
+  "STORE-14": {
+    "status": "done",
+    "impl": "internal/memory/store.go (ProjectDir, AgentStore); internal/application/shell.go (snapshotDir, outputDir)",
+    "tests": "internal/memory: TestStoreLayoutAndScopes, TestLegacyMemoryIsAdopted; internal/agents: TestChildrenShareInstructionsAndAgentMemoryScope; internal/server: TestShellLargeOutputIsSavedForTheModel, TestShellStatusSnapshotAndCapabilities, TestMemoryMethodsEventsTraversalAndAuthorization",
+    "notes": ""
   }
 }

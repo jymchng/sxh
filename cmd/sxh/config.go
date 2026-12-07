@@ -4,16 +4,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/app"
+	"github.com/sxh-io/sxh/internal/version"
 )
 
-// tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json (D21). Every field is
+// tuiConfig is ~/.sxh/tui.json (D21). Every field is
 // optional; flags override it. The app reads three more keys from the
 // same file itself (app.Options.ConfigDir): "verbose", "footerStatus" and
 // "statusLine" {type, command, padding, refreshInterval}; /config, /theme
@@ -71,24 +76,28 @@ func (c tuiConfig) notify() app.NotifyOptions {
 	return app.NotifyOptions{Mode: mode, TitleBadge: c.ApprovalTitleBadge}
 }
 
-func configHome() string {
-	if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
-		return d
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config")
-}
+// sxhConfigDir is sxh's user directory: ~/.sxh, or $SXH_CONFIG_DIR. It
+// holds what the terminal client keeps (tui.json, keybindings.json,
+// themes/, history.jsonl, paste-cache/, tui/, debug/) beside the
+// daemon's files; see internal/sxhhome.
+func sxhConfigDir() string { return sxhhome.Dir() }
 
-func stateHome() string {
-	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
-		return d
+// migrateHome moves the directories earlier versions used
+// ($XDG_CONFIG_HOME/sxh, $XDG_STATE_HOME/sxh) into ~/.sxh, once, and
+// says so. The daemon's data directory moves when the daemon starts.
+func migrateHome(w io.Writer) {
+	rep, err := sxhhome.AutoMigrateUser()
+	if !rep.Empty() {
+		fmt.Fprintf(w, "sxh: moved the files of earlier versions into %s (%d moved, %d kept in place)\n",
+			sxhhome.Dir(), len(rep.Moved), len(rep.Kept))
+		for _, k := range rep.Kept {
+			fmt.Fprintf(w, "sxh: kept %s: %s has its own\n", k, sxhhome.Dir())
+		}
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "state")
+	if err != nil {
+		fmt.Fprintln(w, "sxh: warning: moving the files of earlier versions:", err)
+	}
 }
-
-// sxhConfigDir is $XDG_CONFIG_HOME/sxh.
-func sxhConfigDir() string { return filepath.Join(configHome(), "sxh") }
 
 // loadTUIConfig reads tui.json; a missing file is not an error. A broken
 // file is reported as a warning and ignored.
@@ -148,4 +157,18 @@ func expandHome(p string) string {
 		}
 	}
 	return p
+}
+
+// recordStartup counts this start of the terminal client in ~/.sxh.json
+// (numStartups, firstStartTime, lastVersion, hasCompletedOnboarding), as
+// Claude Code does in ~/.claude.json. Best effort: a file that cannot be
+// written never stops the client. Under "go test" only an explicit
+// SXH_CONFIG_DIR is written, never the developer's own file.
+func recordStartup(onboarded bool) {
+	if testing.Testing() && !sxhhome.Overridden() {
+		return
+	}
+	if l := sxhhome.Default(); l.Valid() {
+		_, _ = l.RecordStartup(version.String(), time.Now(), onboarded)
+	}
 }

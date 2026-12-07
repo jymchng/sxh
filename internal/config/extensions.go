@@ -15,8 +15,8 @@ import (
 // skills, plugins).
 type Extensions struct {
 	// UserDir is the user-scope extension directory holding commands/,
-	// skills/ and plugins/. Empty selects $XDG_CONFIG_HOME/sxh (normally
-	// ~/.config/sxh). Environment: SXH_EXTENSIONS_USER_DIR.
+	// skills/ and plugins/. Empty selects ~/.sxh ($SXH_CONFIG_DIR when
+	// that is set). Environment: SXH_EXTENSIONS_USER_DIR.
 	UserDir string `json:"user_dir"`
 	// Disabled turns every extension off daemon-wide (commands, skills,
 	// hooks, MCP, plugins), like a session started with extensions=off.

@@ -112,6 +112,8 @@ session resolved from the params with at least the listed role.
 | `session.compact/rewind/unrewind/side_query/side_query.cancel` | — | controller (`session_id`) |
 | `session.fork` | controller | controller (`session_id`, the source) |
 | `model.list`, `session.usage`, `runtime.usage` ([models](protocol/models.md)) | — | — (reads) |
+| `storage.status` ([storage](protocol/storage.md)) | — | — (read) |
+| `storage.cleanup` | admin | — |
 | `process.list/get/logs`, `monitor.list/get`, `schedule.list/get`, `session.goal.get` ([processes](protocol/processes.md), [schedules](protocol/schedules.md)) | — | — (reads) |
 | `process.start`, `tool.background`, `schedule.create`, `session.goal.set/clear` | — | controller (`session_id`) |
 | `process.stop` | — | controller (session of `process_id`) |
@@ -152,7 +154,8 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
 [the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
-[agents and hub](protocol/agents.md), [messaging](protocol/messaging.md).
+[agents and hub](protocol/agents.md), [messaging](protocol/messaging.md),
+[the home store](protocol/storage.md) (the `~/.sxh` files, retention).
 
 ### runtime
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)

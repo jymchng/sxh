@@ -20,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/shellenv"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
@@ -55,6 +56,11 @@ type shellModule struct {
 	snap  *shellenv.Snapshotter
 	dir   string // <data_dir>/shell
 	sb    *sandboxState
+	// home is the ~/.sxh layout of the data directory; outMu guards
+	// outDirs, the saved-output directory of each session seen.
+	home    sxhhome.Layout
+	outMu   sync.Mutex
+	outDirs map[string]string
 }
 
 func (m *shellModule) Name() string { return shellModuleName }
@@ -63,6 +69,8 @@ func (m *shellModule) Init(s *Services) error {
 	m.s = s
 	t := s.cfg.Tools
 	m.dir = filepath.Join(s.cfg.DataDir, "shell")
+	m.home = sxhhome.For(s.cfg.DataDir)
+	m.outDirs = map[string]string{}
 	m.shell = shellenv.Detect(t.Shell, os.Getenv("SHELL"))
 	// The snapshot runs the rc files of whoever runs the daemon. Under
 	// "go test" that would make every test daemon depend on the
@@ -72,9 +80,15 @@ func (m *shellModule) Init(s *Services) error {
 		disabled = !*t.ShellSnapshot
 	}
 	m.snap = shellenv.NewSnapshotter(shellenv.SnapshotOptions{
-		Shell: m.shell, Dir: m.dir, Timeout: t.SnapshotTimeout(), TTL: t.SnapshotTTL(), Disabled: disabled,
+		Shell: m.shell, Dir: m.snapshotDir(), Timeout: t.SnapshotTimeout(), TTL: t.SnapshotTTL(), Disabled: disabled,
 		Logf: func(format string, args ...any) { s.log.Info("shell: " + fmt.Sprintf(format, args...)) },
 	})
+	// Snapshots of versions that kept them in <data_dir>/shell.
+	if old, _ := filepath.Glob(filepath.Join(m.dir, "snapshot-*")); len(old) > 0 && m.snapshotDir() != m.dir {
+		for _, f := range old {
+			_ = os.Remove(f)
+		}
+	}
 	// Working-directory reports of commands a previous run did not see end.
 	_ = os.RemoveAll(m.tmpDir())
 	m.pruneOutput()
@@ -82,6 +96,10 @@ func (m *shellModule) Init(s *Services) error {
 	m.initSandbox()
 	s.OnEvent(event.SessionArchived, func(_ context.Context, env events.Envelope) {
 		_ = os.RemoveAll(m.outputDir(env.SessionID))
+		_ = os.RemoveAll(m.legacyOutputDir(env.SessionID))
+		m.outMu.Lock()
+		delete(m.outDirs, env.SessionID)
+		m.outMu.Unlock()
 		m.sb.removeSessionTmp(env.SessionID)
 	})
 	return nil
@@ -100,7 +118,41 @@ func (m *shellModule) Close(context.Context) error {
 
 func (m *shellModule) tmpDir() string { return filepath.Join(m.dir, "tmp") }
 
+// snapshotDir is where the shell snapshot is kept: shell-snapshots/, as
+// in Claude Code.
+func (m *shellModule) snapshotDir() string {
+	if m.home.Valid() {
+		return m.home.ShellSnapshots()
+	}
+	return m.dir
+}
+
+// outputDir is where the output of a session's commands that is too
+// long for the conversation is saved for the model:
+// projects/<slug>/<session>/tool-results/, as in Claude Code (the slug
+// is the session's workspace). A session that cannot be read uses the
+// place of earlier versions, <data_dir>/shell/output/<session>.
 func (m *shellModule) outputDir(sessionID string) string {
+	m.outMu.Lock()
+	defer m.outMu.Unlock()
+	if dir, ok := m.outDirs[sessionID]; ok {
+		return dir
+	}
+	dir := m.legacyOutputDir(sessionID)
+	if m.home.Valid() && sessionID != "" {
+		sess, err := m.s.repos.Sessions.GetTx(context.Background(), m.s.db.SQL(), sessionID)
+		if err != nil {
+			return dir // not cached: the session may not be committed yet
+		}
+		if sess.WorkspacePath != "" {
+			dir = m.home.ToolResults(sess.WorkspacePath, sessionID)
+		}
+	}
+	m.outDirs[sessionID] = dir
+	return dir
+}
+
+func (m *shellModule) legacyOutputDir(sessionID string) string {
 	return filepath.Join(m.dir, "output", sessionID)
 }
 
@@ -127,10 +179,12 @@ func (s *Services) sessionFile(ctx context.Context, sessionID, path string) bool
 
 // pruneOutput drops saved command output older than the retention.
 func (m *shellModule) pruneOutput() {
-	root := filepath.Join(m.dir, "output")
-	sessions, _ := os.ReadDir(root)
-	for _, d := range sessions {
-		dir := filepath.Join(root, d.Name())
+	dirs, _ := filepath.Glob(filepath.Join(m.dir, "output", "*"))
+	if m.home.Valid() {
+		more, _ := filepath.Glob(filepath.Join(m.home.Projects(), "*", "*", sxhhome.ToolResultsDir))
+		dirs = append(dirs, more...)
+	}
+	for _, dir := range dirs {
 		files, _ := os.ReadDir(dir)
 		kept := 0
 		for _, f := range files {

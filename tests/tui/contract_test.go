@@ -37,7 +37,7 @@ func continueArgs() []string { return []string{"-c"} }
 
 // tuiEnv is the hermetic environment of the TUI process. HermeticEnv
 // pins TERM and isolates HOME and XDG_*; writeTUIConfig puts the TUI's
-// settings into that private XDG_CONFIG_HOME.
+// settings into that private home (~/.sxh).
 func tuiEnv(d *harness.Daemon, home string) []string {
 	return harness.HermeticEnv(home,
 		"SXH_SOCKET_PATH="+d.Socket,
@@ -45,16 +45,16 @@ func tuiEnv(d *harness.Daemon, home string) []string {
 	)
 }
 
-// tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json for every scenario:
+// tuiConfig is ~/.sxh/tui.json for every scenario:
 // animation off (the spinner glyph is static and counters repaint only
 // with other changes, so screens settle) and the default dark theme.
 var tuiConfig = map[string]any{"motion": "off", "theme": "dark"}
 
 // writeTUIConfig writes tuiConfig under the private home directory the
-// TUI runs with (HermeticEnv sets XDG_CONFIG_HOME=<home>/.config).
+// TUI runs with: its user directory is <home>/.sxh.
 func writeTUIConfig(t *testing.T, home string) {
 	t.Helper()
-	dir := filepath.Join(home, ".config", "sxh")
+	dir := filepath.Join(home, ".sxh")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ themselves are in [settings.md](settings.md).
 
 - A **profile** is a JSON file with the keys of `settings.json` plus an
   optional `description`. User profiles:
-  `$XDG_CONFIG_HOME/sxh/profiles/<name>.json`. Project profiles:
+  `~/.sxh/profiles/<name>.json`. Project profiles:
   `<workspace>/.sxh/profiles/<name>.json`, used only in trusted
   workspaces; they shadow user profiles of the same name. Names match
   `^[a-z0-9][a-z0-9_-]{0,63}$`.
@@ -98,12 +98,12 @@ user profiles only). A read: no attachment needed.
   "trusted": true,
   "active": "review",
   "default": "base",
-  "user_dir": "/home/me/.config/sxh/profiles",
+  "user_dir": "/home/me/.sxh/profiles",
   "project_dir": "/work/proj/.sxh/profiles",
   "profiles": [
     {"name": "release", "scope": "project", "path": "/work/proj/.sxh/profiles/release.json",
      "description": "Release work", "valid": true},
-    {"name": "review", "scope": "user", "path": "/home/me/.config/sxh/profiles/review.json",
+    {"name": "review", "scope": "user", "path": "/home/me/.sxh/profiles/review.json",
      "description": "Review only", "valid": true},
     {"name": "old", "scope": "user", "path": "…/old.json", "valid": false,
      "error": "…/old.json:3:12: model: must be a string"}

@@ -212,10 +212,14 @@ func Select(list []Hook, event, subject string) []Hook {
 // follow Claude Code so existing hook scripts keep working; fields that
 // do not apply to an event are omitted.
 type Payload struct {
-	SessionID     string `json:"session_id"`
-	TurnID        string `json:"turn_id,omitempty"`
-	Cwd           string `json:"cwd"`
-	HookEventName string `json:"hook_event_name"`
+	SessionID string `json:"session_id"`
+	// TranscriptPath is the session's transcript file
+	// (~/.sxh/projects/<slug>/<session>.jsonl, in Claude Code's row
+	// shape); the runner fills it in.
+	TranscriptPath string `json:"transcript_path,omitempty"`
+	TurnID         string `json:"turn_id,omitempty"`
+	Cwd            string `json:"cwd"`
+	HookEventName  string `json:"hook_event_name"`
 	// PreToolUse / PostToolUse.
 	ToolName     string          `json:"tool_name,omitempty"`
 	ToolInput    json.RawMessage `json:"tool_input,omitempty"`
@@ -343,13 +347,35 @@ type Runner struct {
 	Shell string
 	// Env is appended to the daemon's environment for every hook.
 	Env []string
+	// TranscriptPath returns the transcript file of a session ("" when
+	// there is none). It fills transcript_path, and
+	// agent_transcript_path of SubagentStart and SubagentStop.
+	TranscriptPath func(ctx context.Context, sessionID string) string
+	// EnvFile returns the file the n-th hook (from 0) of an event may
+	// write export statements to, for the session's later shell
+	// commands ("" for an event that has none). The hook finds it in
+	// SXH_ENV_FILE and CLAUDE_ENV_FILE.
+	EnvFile func(sessionID, event string, n int) string
 }
 
 // Run executes one hook in dir with payload on stdin and waits for it,
 // its timeout or ctx. It never returns an error: failures are described
 // by the Outcome (a hook that cannot run does not block).
 func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) Outcome {
+	return r.run(ctx, h, dir, payload, 0)
+}
+
+// run is Run for the n-th selected hook of a dispatch.
+func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n int) Outcome {
 	out := Outcome{Hook: h, ExitCode: -1}
+	if r != nil && r.TranscriptPath != nil && payload.SessionID != "" {
+		if payload.TranscriptPath == "" {
+			payload.TranscriptPath = r.TranscriptPath(ctx, payload.SessionID)
+		}
+		if payload.AgentID != "" && payload.AgentTranscriptPath == "" {
+			payload.AgentTranscriptPath = r.TranscriptPath(ctx, payload.AgentID)
+		}
+	}
 	timeout := h.Timeout
 	if timeout <= 0 {
 		timeout = DefaultTimeout
@@ -376,6 +402,11 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 	)
 	if r != nil {
 		cmd.Env = append(cmd.Env, r.Env...)
+		if r.EnvFile != nil && payload.SessionID != "" {
+			if f := r.EnvFile(payload.SessionID, h.Event, n); f != "" {
+				cmd.Env = append(cmd.Env, "SXH_ENV_FILE="+f, "CLAUDE_ENV_FILE="+f)
+			}
+		}
 	}
 	cmd.Stdin = bytes.NewReader(input)
 	stdout := &capBuffer{max: maxOutput}
@@ -536,7 +567,7 @@ func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subje
 		if obs.Start != nil {
 			obs.Start(i+1, len(selected), h)
 		}
-		o := r.Run(ctx, h, dir, payload)
+		o := r.run(ctx, h, dir, payload, i)
 		res.Outcomes = append(res.Outcomes, o)
 		if obs.Done != nil {
 			obs.Done(o)

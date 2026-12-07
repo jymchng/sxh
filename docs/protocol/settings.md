@@ -33,7 +33,7 @@ is `-32602`.
     {"scope": "managed", "path": "/etc/sxh/managed-settings.json", "exists": false, "loaded": true, "writable": false, "errors": 0},
     {"scope": "local", "path": "/work/proj/.sxh/settings.local.json", "exists": true, "loaded": true, "writable": true, "errors": 0},
     {"scope": "project", "path": "/work/proj/.sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 1},
-    {"scope": "user", "path": "/home/u/.config/sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 0}
+    {"scope": "user", "path": "/home/u/.sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 0}
   ],
   "settings": [
     {"key": "permissions.allow", "type": "string_list", "status": "applied",
@@ -41,13 +41,13 @@ is `-32602`.
      "set": true, "value": ["Bash(make test *)", "Read"],
      "items": [
        {"value": "Bash(make test *)", "scope": "local", "file": "/work/proj/.sxh/settings.local.json"},
-       {"value": "Read", "scope": "user", "file": "/home/u/.config/sxh/settings.json"}
+       {"value": "Read", "scope": "user", "file": "/home/u/.sxh/settings.json"}
      ],
      "by_scope": {"local": ["Bash(make test *)"], "user": ["Read"]}},
     {"key": "permissions.defaultMode", "type": "enum",
      "enum": ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"],
      "status": "applied", "description": "…", "set": true, "value": "acceptEdits",
-     "scope": "user", "file": "/home/u/.config/sxh/settings.json",
+     "scope": "user", "file": "/home/u/.sxh/settings.json",
      "by_scope": {"user": "acceptEdits", "system": "default"}},
     {"key": "env", "type": "string_map", "status": "applied", "description": "…",
      "set": true, "value": {"EDITOR": "vim"},

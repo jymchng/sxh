@@ -933,12 +933,25 @@ func (m *Model) submit(queue bool) Result {
 		sub.Args = strings.TrimSpace(args)
 	}
 	hist := text
+	// The history file keeps the prompt as typed: collapsed pastes stay
+	// placeholders, with their texts beside them.
+	display, pastes := "", map[int]string(nil)
+	if spans := placeholderSpans(m.buf, m.pastes); len(spans) > 0 && removed == 0 {
+		display = strings.TrimRight(string(m.buf), "\n")
+		pastes = make(map[int]string, len(spans))
+		for _, sp := range spans {
+			pastes[sp.n] = m.pastes[sp.n]
+		}
+	}
 	if m.shell {
 		hist = "!" + text
+		if display != "" {
+			display = "!" + display
+		}
 	}
 	m.endBrowse()
 	m.clearedPending = false
-	_ = m.history.Append(HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: hist})
+	_ = m.history.Append(HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: hist, Display: display, Pastes: pastes})
 	m.buf, m.cur = nil, 0
 	m.shell = false
 	m.pastes = map[int]string{}

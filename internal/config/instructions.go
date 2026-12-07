@@ -14,7 +14,7 @@ type Instructions struct {
 	// ReadClaudeUser also reads <claude_user_dir>/CLAUDE.md.
 	ReadClaudeUser bool `json:"read_claude_user"`
 	// UserDir holds the user's AGENTS.md and output-styles/ ("" =
-	// $XDG_CONFIG_HOME/sxh, normally ~/.config/sxh).
+	// ~/.sxh, or $SXH_CONFIG_DIR when that is set).
 	UserDir string `json:"user_dir"`
 	// ClaudeUserDir holds the user's CLAUDE.md ("" = ~/.claude).
 	ClaudeUserDir string `json:"claude_user_dir"`

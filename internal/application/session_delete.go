@@ -82,6 +82,7 @@ func (s *Services) SessionDeleteTree(ctx context.Context, id, clientID string) (
 	if err := s.waitTreeIdle(ctx, ids); err != nil {
 		return nil, err
 	}
+	deleted := append([]*session.Session{sess}, kids...)
 	err = s.db.WithTx(ctx, func(tx *sqlTx) error {
 		for i := len(ids) - 1; i >= 0; i-- {
 			if err := s.deleteSessionRowsTx(ctx, tx, ids[i]); err != nil {
@@ -93,7 +94,36 @@ func (s *Services) SessionDeleteTree(ctx context.Context, id, clientID string) (
 	if err != nil {
 		return nil, err
 	}
+	s.notifySessionsDeleted(ctx, deleted)
 	return ids, nil
+}
+
+// SessionDeleteObserver is told about a session whose rows were just
+// deleted (session.delete), so the files kept for it outside the
+// database can go too. It runs after the transaction committed and
+// cannot refuse; sess is the session as it was.
+type SessionDeleteObserver func(ctx context.Context, sess *session.Session)
+
+// RegisterSessionDeleteObserver adds an observer of deleted sessions.
+// Call it from Module.Init.
+func (s *Services) RegisterSessionDeleteObserver(o SessionDeleteObserver) {
+	if o == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	s.ext.deleteObs = append(s.ext.deleteObs, o)
+	s.ext.mu.Unlock()
+}
+
+func (s *Services) notifySessionsDeleted(ctx context.Context, list []*session.Session) {
+	s.ext.mu.RLock()
+	obs := append([]SessionDeleteObserver(nil), s.ext.deleteObs...)
+	s.ext.mu.RUnlock()
+	for _, sess := range list {
+		for _, o := range obs {
+			o(ctx, sess)
+		}
+	}
 }
 
 // subagentDescendants lists the subagent sessions below id, breadth

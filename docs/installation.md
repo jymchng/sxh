@@ -53,9 +53,14 @@ so the client can find the daemon. The build does not require CGO.
 Run the installer again to upgrade. Stop an already running daemon with
 `sxh daemon stop` so that the next `sxh` starts the new version; sessions are
 kept. To uninstall, stop the daemon and remove `sxh` and `sxh-daemon` from
-your installation directory. Session data and logs normally remain in
-`~/.local/share/sxh`, with settings in `~/.config/sxh` and
-`~/.local/state/sxh`; remove those separately only if you want to erase them.
+your installation directory. Session data, logs and settings normally
+remain in `~/.sxh`, with the state file `~/.sxh.json`; remove those
+separately only if you want to erase them.
+
+Versions before the `~/.sxh` layout used `~/.config/sxh`,
+`~/.local/state/sxh` and `~/.local/share/sxh`. The first start of the new
+version moves them into `~/.sxh` and old paths keep working through
+symbolic links; see [storage layout](cc-parity/claude-storage.md).
 
 If the installer cannot find a release, specify an available `SXH_VERSION`;
 if a checksum is missing or does not match, it refuses the install. For

@@ -21,6 +21,7 @@ import (
 // subcommand (`sxh --config cfg.json daemon stop`) they apply to it
 // instead of starting the terminal UI with the subcommand as its prompt.
 func dispatch(args []string) int {
+	migrateHome(os.Stderr)
 	if env, rest, ok := leadingDaemonFlags(args); ok && isCommand(rest) {
 		for k, v := range env {
 			_ = os.Setenv(k, v)

@@ -442,11 +442,18 @@ func TestHistoryPersistAndBrowse(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("%d lines", len(lines))
 	}
-	var e HistoryEntry
+	// Claude Code's history.jsonl line shape (STORE-02).
+	var e struct {
+		Display        string         `json:"display"`
+		PastedContents map[string]any `json:"pastedContents"`
+		Timestamp      int64          `json:"timestamp"`
+		Project        string         `json:"project"`
+		SessionID      string         `json:"sessionId"`
+	}
 	if err := json.Unmarshal([]byte(lines[0]), &e); err != nil {
 		t.Fatal(err)
 	}
-	if e.Text != "first" || e.Workspace != "/ws" || e.SessionID != "s1" || e.TS.IsZero() {
+	if e.Display != "first" || e.Project != "/ws" || e.SessionID != "s1" || e.Timestamp == 0 || e.PastedContents == nil {
 		t.Fatalf("entry %+v", e)
 	}
 
@@ -542,7 +549,8 @@ func TestHistoryCorruptLinesSkipped(t *testing.T) {
 not json
 {"text":""}
 
-{"ts":"2026-01-01T00:00:00Z","workspace":"/ws","text":"good2"}
+{"display":"good2","pastedContents":{},"timestamp":1767225600000,"project":"/ws","sessionId":"s"}
+{"display":"","pastedContents":{},"timestamp":1767225600000,"project":"/ws"}
 `
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
@@ -1143,5 +1151,57 @@ func TestSetThemeAndSession(t *testing.T) {
 	lines, _, _ := m.View(10, 2)
 	if ansi.StringWidth(lines[0]) != 7 {
 		t.Fatalf("%q", lines[0])
+	}
+}
+
+// STORE-02: a prompt with a collapsed paste is kept as typed, the paste
+// beside it (a long one in paste-cache/), and Up brings the whole text
+// back in a new process.
+func TestHistoryKeepsPastesLikeClaudeCode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "history.jsonl")
+	m := newTest(t)
+	m.opts.HistoryPath = path
+	m.history = NewHistory(path)
+	long := strings.Repeat("lorem ipsum dolor\n", 200)
+	m.HandlePaste(long)
+	typeText(m, " explain")
+	r := m.Do(ActionSubmit)
+	if r.Submit == nil || !strings.Contains(r.Submit.Text, "lorem ipsum") {
+		t.Fatalf("submit %+v", r.Submit)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		Display        string `json:"display"`
+		PastedContents map[string]struct {
+			ID          int    `json:"id"`
+			Type        string `json:"type"`
+			Content     string `json:"content"`
+			ContentHash string `json:"contentHash"`
+		} `json:"pastedContents"`
+	}
+	if err := json.Unmarshal(data, &rec); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(rec.Display, "[Pasted text #1 +") || !strings.HasSuffix(rec.Display, " explain") {
+		t.Fatalf("display %q", rec.Display)
+	}
+	pc := rec.PastedContents["1"]
+	if pc.ID != 1 || pc.Type != "text" || pc.Content != "" || pc.ContentHash == "" {
+		t.Fatalf("pasted %+v", pc)
+	}
+	cached, err := os.ReadFile(filepath.Join(dir, "paste-cache", pc.ContentHash+".txt"))
+	if err != nil || !strings.HasPrefix(string(cached), "lorem ipsum dolor") {
+		t.Fatalf("paste cache: %v", err)
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, "paste-cache", pc.ContentHash+".txt")); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("paste mode %v", fi.Mode())
+	}
+	got := NewHistory(path).Browse("/ws")
+	if len(got) != 1 || got[0] != r.Submit.Text {
+		t.Fatalf("recalled %d entries; first %.40q", len(got), got)
 	}
 }

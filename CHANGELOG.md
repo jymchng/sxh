@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — one directory, `~/.sxh`, laid out as Claude Code's (STORE)
+
+### Changed
+- sxh keeps its files in `~/.sxh` (with `~/.sxh.json` beside it), in the
+  layout of Claude Code's `~/.claude`. The configuration, state and data
+  directories of earlier versions (`~/.config/sxh`, `~/.local/state/sxh`,
+  `~/.local/share/sxh`) move there at the first start; nothing is
+  overwritten, and the old directories stay as symbolic links so old
+  paths keep working. `SXH_NO_MIGRATE=1` turns the move off. Details:
+  `docs/cc-parity/claude-storage.md`.
+- `SXH_CONFIG_DIR` now names sxh's own directory. It was an alias of
+  `CLAUDE_CONFIG_DIR`, which alone names Claude Code's directory now.
+- The daemon log is `~/.sxh/daemon.log` (was `sxh-daemon.log`).
+- `cleanupPeriodDays` must be at least 1.
+
+### Added
+- A transcript file per session, `~/.sxh/projects/<slug>/<session>.jsonl`,
+  in Claude Code's row shape, with subagent transcripts, todo and task
+  files, file versions (`file-history/`), a state file per session
+  (`jobs/`) and per-project figures in `~/.sxh.json`. The database stays
+  the source of truth. Features `home_store`, `session_transcript_file`.
+- `history.jsonl` in Claude Code's line shape, long pastes in
+  `paste-cache/`.
+- Hooks receive `transcript_path`; a `SessionStart` hook gets
+  `CLAUDE_ENV_FILE` / `SXH_ENV_FILE`, and what it exports there reaches
+  the session's later shell commands.
+- Retention: with `cleanupPeriodDays` set, sessions without activity for
+  that many days are deleted with their files, once a day. Unset, nothing
+  is deleted. Methods `storage.status` and `storage.cleanup`, feature
+  `retention`.
+- Deleting a session removes every file kept for it.
+- Storage for an Anthropic sign-in, billing and telemetry in Claude
+  Code's shapes, unused: nothing reads it, writes it or sends it.
+
 ## Unreleased — background tasks (BG)
 
 ### Added

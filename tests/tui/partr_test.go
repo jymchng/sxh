@@ -72,7 +72,7 @@ func TestTitleStackSavedAndRestored(t *testing.T) {
 // finished turn rings the bell.
 func TestScreenReaderUserSettingAndTurnMarks(t *testing.T) {
 	f := newFixture(t)
-	dir := filepath.Join(f.home, ".config", "sxh")
+	dir := filepath.Join(f.home, ".sxh")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
