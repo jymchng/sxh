@@ -25,6 +25,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -39,7 +40,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(plugincli.Run(os.Args[2:], os.Stdout, os.Stderr))
 	}
-	cfgPath := flag.String("config", "", "configuration file (JSON); default: $SXH_CONFIG, then $XDG_CONFIG_HOME/sxh/config.json")
+	cfgPath := flag.String("config", "", "configuration file (JSON); default: $SXH_CONFIG, then ~/.sxh/config.json")
 	dbPath := flag.String("db", "", "override database path")
 	socketPath := flag.String("socket", "", "override unix socket path")
 	httpListen := flag.String("http", "", "override HTTP listen address")
@@ -65,6 +66,10 @@ func main() {
 		inh.Report("failed: " + fmt.Sprintf(format, args...))
 		fatal(format, args...)
 	}
+
+	// The files of versions before the ~/.sxh directory move into it
+	// before anything reads them (internal/sxhhome/migrate.go).
+	userMove, userMoveErr := sxhhome.AutoMigrateUser()
 
 	// Network variables in the settings files' "env" objects (Claude
 	// Code's ~/.claude/settings.json included) become the daemon's own
@@ -93,6 +98,21 @@ func main() {
 	if *logLevel != "" {
 		if logger, err = observability.NewLogger(*logLevel, cfg.Log.Format); err != nil {
 			failed("logger: %v", err)
+		}
+	}
+	for _, line := range userMove.Lines() {
+		logger.Info("sxh home: " + line)
+	}
+	if userMoveErr != nil {
+		logger.Warn("sxh home: moving the files of earlier versions: " + userMoveErr.Error())
+	}
+	// The data directory of earlier versions moves too, unless this
+	// daemon was given its own paths. A daemon of an earlier version
+	// that still runs on it is stopped first: its sessions are in the
+	// database and continue here.
+	if inh == nil && cfg.Database.Path == filepath.Join(cfg.DataDir, "sxh.db") {
+		if err := migrateDataDir(cfg, logger); err != nil {
+			failed("%v", err)
 		}
 	}
 	for _, a := range envApplied {
@@ -311,4 +331,41 @@ func removeOwnPID(path string) {
 func fatal(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "sxh-daemon: "+format+"\n", args...)
 	os.Exit(1)
+}
+
+// migrateDataDir moves the data directory of versions before ~/.sxh
+// (~/.local/share/sxh) into the data directory, when that is the
+// default one. A daemon of an earlier version still running on the old
+// directory is asked to stop (SIGTERM, a graceful shutdown) and waited
+// for; when it does not stop, starting fails and nothing is moved.
+func migrateDataDir(cfg *config.Config, logger interface {
+	Info(msg string, args ...any)
+	Warn(msg string, args ...any)
+}) error {
+	deadline := time.Now().Add(cfg.ShutdownTimeout.D() + 15*time.Second)
+	signalled := false
+	for {
+		rep, err := sxhhome.AutoMigrateData(cfg.DataDir)
+		for _, line := range rep.Lines() {
+			logger.Info("sxh home: " + line)
+		}
+		var running *sxhhome.ErrLegacyDaemon
+		if !errors.As(err, &running) {
+			if err != nil {
+				return fmt.Errorf("moving %s into %s: %w", sxhhome.DefaultLegacy().DataDir, cfg.DataDir, err)
+			}
+			return nil
+		}
+		if running.PID <= 0 || running.PID == os.Getpid() || time.Now().After(deadline) {
+			return fmt.Errorf("%w: stop it, then start sxh again (its data moves into %s)", err, cfg.DataDir)
+		}
+		if !signalled {
+			logger.Warn("stopping the sxh-daemon of an earlier version so its data can move", "pid", running.PID, "dir", running.Dir)
+			if p, perr := os.FindProcess(running.PID); perr == nil {
+				_ = p.Signal(syscall.SIGTERM)
+			}
+			signalled = true
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }

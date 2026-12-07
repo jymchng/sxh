@@ -109,7 +109,7 @@ func TestDaemonStopStopsTheConfiguredDaemonOnly(t *testing.T) {
 	}
 
 	a, b := start("a"), start("b")
-	if _, err := os.Stat(config.LegacyPIDPath(filepath.Join(home, ".local", "share", "sxh"))); err == nil {
+	if _, err := os.Stat(config.LegacyPIDPath(filepath.Join(home, ".sxh"))); err == nil {
 		t.Fatal("a daemon wrote the shared <data_dir>/sxh.pid")
 	}
 	// Flags before the subcommand.

@@ -59,7 +59,7 @@ func TestMemoryMethodsEventsTraversalAndAuthorization(t *testing.T) {
 		listed = append(listed, e.Scope+":"+e.Path)
 	}
 	if strings.Join(listed, ",") != "user:prefs.md,project:MEMORY.md,project:notes/build.md" ||
-		l.IndexFile != "MEMORY.md" || !strings.HasPrefix(l.Roots["project"], filepath.Join(d.Dir, "memory")) ||
+		l.IndexFile != "MEMORY.md" || !strings.HasPrefix(l.Roots["project"], filepath.Join(d.Dir, "projects")+"/") || filepath.Base(l.Roots["project"]) != "memory" ||
 		l.Roots["user"] != filepath.Join(d.Dir, "memory", "user") {
 		t.Fatalf("list: %v %+v", listed, l)
 	}

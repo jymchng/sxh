@@ -18,7 +18,7 @@ import (
 // Sources of an agent definition, by decreasing precedence.
 const (
 	SourceProject = "project" // <workspace>/.sxh/agents or .claude/agents (trusted workspaces only)
-	SourceUser    = "user"    // ~/.config/sxh/agents
+	SourceUser    = "user"    // ~/.sxh/agents
 	SourceBuiltin = "builtin"
 )
 

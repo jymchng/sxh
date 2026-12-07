@@ -107,7 +107,7 @@ start() { # CONFIG_NAME ARGS...: a fresh sxh in a fresh tmux server
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
 	sleep 0.3
 	tmux -S "$SOCK" new-session -d -x 120 -y 40 \
-		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/$name.json --workspace $W/ws $*"
+		"IS_SANDBOX=1 SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/$name.json --workspace $W/ws $*"
 	if wait_for 'trust this folder|Bypass Permissions mode|mode on|permissions on|edits on|for shortcuts' 30 && screen | grep -q 'trust this folder'; then
 		tmux -S "$SOCK" send-keys Up
 		sleep 0.5
@@ -287,10 +287,10 @@ fi
 
 say "7b. sxh auto-mode"
 if command -v python3 >/dev/null; then
-	counts=$(SXH_CONFIG="$W/main.json" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode defaults 2>/dev/null |
+	counts=$(SXH_CONFIG="$W/main.json" SXH_CONFIG_DIR="$W/xdg" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode defaults 2>/dev/null |
 		python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(len(d["allow"]), len(d["soft_deny"]), len(d["hard_deny"]), len(d["environment"]))' 2>/dev/null || true)
 	[ "$counts" = "16 72 1 21" ] && ok "defaults: 16 allow, 72 soft_deny, 1 hard_deny, 21 environment entries" || bad "defaults: '$counts'"
-	SXH_CONFIG="$W/main.json" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode config 2>/dev/null | grep -q 'Forbidden File' &&
+	SXH_CONFIG="$W/main.json" SXH_CONFIG_DIR="$W/xdg" XDG_CONFIG_HOME="$W/xdg" "$BIN/sxh" auto-mode config 2>/dev/null | grep -q 'Forbidden File' &&
 		ok "config: the rules in use, with this run's hard-deny rule" || bad "config lacks the configured rule"
 else
 	echo "  SKIP python3 not installed"
@@ -342,10 +342,10 @@ start bypass --dangerously-skip-permissions
 start bypass --allow-dangerously-skip-permissions
 expect_footer '⏵⏵ auto mode on \(shift\+tab to cycle\)' "--allow-dangerously-skip-permissions starts in auto"
 tmux -S "$SOCK" kill-server 2>/dev/null || true
-out=$(cd "$W/ws" && IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x timeout 30 "$BIN/sxh" --config "$W/main.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
+out=$(cd "$W/ws" && IS_SANDBOX=1 SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x timeout 30 "$BIN/sxh" --config "$W/main.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
 grep -qi 'bypassPermissions' <<<"$out" && ok "without permissions.allow_bypass the launch is refused" || bad "bypass without permissions.allow_bypass: $out"
 if [ "$(id -u)" = 0 ]; then
-	out=$(IS_SANDBOX= XDG_CONFIG_HOME=$W/xdg "$BIN/sxh" --config "$W/bypass.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
+	out=$(IS_SANDBOX= SXH_CONFIG_DIR=$W/xdg XDG_CONFIG_HOME=$W/xdg "$BIN/sxh" --config "$W/bypass.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
 	grep -q 'cannot be used with root/sudo privileges for security reasons' <<<"$out" && ok "root outside a sandbox is refused, in Claude Code's words" || bad "root was not refused: $out"
 fi
 

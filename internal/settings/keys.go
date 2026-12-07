@@ -237,15 +237,15 @@ var keys = []*Key{
 	{Name: KeyCoAuthoredBy, Type: TypeBool, Status: StatusStored,
 		Note:        "Gap: the git_commit tool does not add a co-author trailer yet.",
 		Description: "Add a Co-Authored-By trailer to commits the agent makes."},
-	{Name: KeyCleanupDays, Type: TypeInt, Status: StatusStored,
+	{Name: KeyCleanupDays, Type: TypeInt, Status: StatusApplied,
 		check: func(v any) error {
-			if v.(int64) < 0 || v.(int64) > 36500 {
-				return fmt.Errorf("must be between 0 and 36500")
+			if v.(int64) < 1 || v.(int64) > 36500 {
+				return fmt.Errorf("must be between 1 and 36500 (to keep sessions for a long time set a large number; unset keeps everything)")
 			}
 			return nil
 		},
-		Note:        "Gap: the daemon has no transcript retention job yet.",
-		Description: "Days to keep inactive session transcripts."},
+		Note:        "User and managed scopes only. Unset, nothing is deleted (Claude Code deletes after 30 days by default).",
+		Description: "Days to keep a session without activity: older sessions are deleted with their transcript and files (storage.cleanup, once a day)."},
 	{Name: KeyEnableAllMCP, Type: TypeBool, Status: StatusStored,
 		Note:        "Gap: project MCP servers are approved per server in the daemon database (mcp.approve); this key is not consulted.",
 		Description: "Approve every MCP server of the project's .mcp.json."},

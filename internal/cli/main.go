@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -298,7 +299,7 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	log := filepath.Join(cfg.DataDir, "sxh-daemon.log")
+	log := filepath.Join(cfg.DataDir, sxhhome.DaemonLogFile)
 	return 0, 0, fmt.Errorf("the daemon (pid %d) did not restart within %s; it keeps serving when the new process fails to start (see %s)", oldPID, drain+45*time.Second, log)
 }
 

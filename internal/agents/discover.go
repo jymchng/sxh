@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
 	"sort"
@@ -68,8 +69,8 @@ func (s Set) Names() []string {
 type Locations struct {
 	// WorkspaceRoot is the session workspace ("" skips project files).
 	WorkspaceRoot string
-	// UserDir is the user agents directory (normally
-	// $XDG_CONFIG_HOME/sxh/agents); "" skips it.
+	// UserDir is the user agents directory (normally ~/.sxh/agents); ""
+	// skips it.
 	UserDir string
 	// Trusted is the trust decision for WorkspaceRoot.
 	Trusted bool
@@ -80,16 +81,7 @@ type Locations struct {
 var ProjectDirs = []string{filepath.Join(".sxh", "agents"), filepath.Join(".claude", "agents")}
 
 // UserAgentsDir returns the default user agents directory.
-func UserAgentsDir() string {
-	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
-		return filepath.Join(x, "sxh", "agents")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".config", "sxh", "agents")
-}
+func UserAgentsDir() string { return sxhhome.Path(sxhhome.AgentsDir) }
 
 // Discover loads the agent definitions visible to a session: project
 // files (only when loc.Trusted), then user files, then the built-ins.

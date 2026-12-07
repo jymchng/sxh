@@ -33,8 +33,15 @@ func TestStoreLayoutAndScopes(t *testing.T) {
 	if a.Root(ScopeUser) != b.Root(ScopeUser) || a.Root(ScopeUser) != filepath.Join(dir, "memory", "user") {
 		t.Fatalf("user root: %q %q", a.Root(ScopeUser), b.Root(ScopeUser))
 	}
-	if a.Root(ScopeProject) == b.Root(ScopeProject) || filepath.Dir(a.Root(ScopeProject)) != filepath.Join(dir, "memory") {
+	// Claude Code's place: projects/<slug>/memory.
+	if a.Root(ScopeProject) != filepath.Join(dir, "projects", "-repos-a", "memory") || b.Root(ScopeProject) != filepath.Join(dir, "projects", "-repos-b", "memory") {
 		t.Fatalf("project roots: %q %q", a.Root(ScopeProject), b.Root(ScopeProject))
+	}
+	if got := m.AgentStore("/repos/a", "reviewer", AgentMemoryUser).Root(ScopeAgent); got != filepath.Join(dir, "agent-memory", "reviewer") {
+		t.Fatalf("user agent root: %q", got)
+	}
+	if got := m.AgentStore("/repos/a", "reviewer", AgentMemoryProject).Root(ScopeAgent); got != filepath.Join(dir, "projects", "-repos-a", "agent-memory", "reviewer") {
+		t.Fatalf("project agent root: %q", got)
 	}
 	if ProjectKey("/repos/a") != ProjectKey("/repos/a/") || len(ProjectKey("/x")) != 16 {
 		t.Fatal("project key must be stable and short")
@@ -233,7 +240,7 @@ func TestConfinement(t *testing.T) {
 		t.Fatalf("the valid file was damaged: %v %q", err, got)
 	}
 	entries, _ := os.ReadDir(dir)
-	if len(entries) != 2 { // "memory" and outside.txt
+	if len(entries) != 2 { // "projects" and outside.txt
 		t.Fatalf("unexpected files next to the store: %v", entries)
 	}
 }
@@ -523,5 +530,51 @@ func TestFileCountLimitAndConcurrency(t *testing.T) {
 	// Replacing an existing file is still allowed at the limit.
 	if _, _, err := s.Write(ScopeUser, "f000aaa.md", "y", WriteAny); err != nil {
 		t.Fatalf("replace at the limit: %v", err)
+	}
+}
+
+// STORE-03: memory kept in the layout before ~/.sxh (memory/<hash>,
+// memory/agents/<agent>/<hash|user>) moves to Claude Code's places the
+// first time its store is asked for; nothing is lost and nothing is
+// overwritten.
+func TestLegacyMemoryIsAdopted(t *testing.T) {
+	dir := t.TempDir()
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dir, "memory", ProjectKey("/repos/a"), "MEMORY.md"), "project note")
+	write(filepath.Join(dir, "memory", "agents", "reviewer", "user", "MEMORY.md"), "agent user note")
+	write(filepath.Join(dir, "memory", "agents", "reviewer", ProjectKey("/repos/a"), "MEMORY.md"), "agent project note")
+	// A project whose new directory already exists keeps both.
+	write(filepath.Join(dir, "memory", ProjectKey("/repos/b"), "MEMORY.md"), "old b")
+	write(filepath.Join(dir, "projects", "-repos-b", "memory", "MEMORY.md"), "new b")
+
+	m := NewManager(dir)
+	s := m.AgentStore("/repos/a", "reviewer", AgentMemoryProject)
+	if got, _, err := s.Read(ScopeProject, "MEMORY.md"); err != nil || got != "project note" {
+		t.Fatalf("project memory: %q %v", got, err)
+	}
+	if got, _, err := s.Read(ScopeAgent, "MEMORY.md"); err != nil || got != "agent project note" {
+		t.Fatalf("agent project memory: %q %v", got, err)
+	}
+	u := m.AgentStore("/repos/a", "reviewer", AgentMemoryUser)
+	if got, _, err := u.Read(ScopeAgent, "MEMORY.md"); err != nil || got != "agent user note" {
+		t.Fatalf("agent user memory: %q %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "memory", ProjectKey("/repos/a"))); !os.IsNotExist(err) {
+		t.Fatalf("legacy project directory still there: %v", err)
+	}
+	b := m.Store("/repos/b")
+	if got, _, err := b.Read(ScopeProject, "MEMORY.md"); err != nil || got != "new b" {
+		t.Fatalf("existing new memory replaced: %q %v", got, err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "memory", ProjectKey("/repos/b"), "MEMORY.md")); string(data) != "old b" {
+		t.Fatalf("legacy memory of b lost: %q", data)
 	}
 }

@@ -640,7 +640,7 @@ Sources, highest precedence first:
 
 1. `<workspace>/.sxh/agents/*.md` (project)
 2. `<workspace>/.claude/agents/*.md` (project)
-3. `$XDG_CONFIG_HOME/sxh/agents/*.md` (user; default `~/.config/sxh/agents`)
+3. `~/.sxh/agents/*.md` (user; `$SXH_CONFIG_DIR/agents` when that is set)
 4. built-in `general-purpose`
 
 **Project files are read only when the workspace is trusted.** Trust is asked
