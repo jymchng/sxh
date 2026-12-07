@@ -2,6 +2,7 @@ package dialogs
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -40,6 +41,23 @@ type RulesList struct {
 		Dirs  []string `json:"dirs"`
 		Files []string `json:"files"`
 	} `json:"protected"`
+	// AutoMode is the auto mode state (feature auto_mode; nil otherwise).
+	AutoMode *AutoModeInfo `json:"auto_mode"`
+}
+
+// AutoModeInfo is permission.rules.list's auto_mode object.
+type AutoModeInfo struct {
+	Available        bool   `json:"available"`
+	DisabledBy       string `json:"disabled_by"`
+	ClassifyAllShell bool   `json:"classify_all_shell"`
+	Custom           bool   `json:"custom"`
+	Model            string `json:"model"`
+	Rules            struct {
+		Allow       []string `json:"allow"`
+		SoftDeny    []string `json:"soft_deny"`
+		HardDeny    []string `json:"hard_deny"`
+		Environment []string `json:"environment"`
+	} `json:"rules"`
 }
 
 // BlockedEntry is one recently blocked call (permission.blocked.list,
@@ -89,6 +107,8 @@ type PermissionsOptions struct {
 	CanEdit   bool   // approver role: may add and remove rules
 	Role      string // shown when it may not
 	Workspace string // the session's workspace path
+	// AutoMode adds the Auto mode tab (sxh-daemon feature auto_mode).
+	AutoMode bool
 }
 
 // Permissions is the /permissions dialog (capture tui/27, PERM-13): tabs
@@ -120,13 +140,27 @@ const (
 	tabAllow
 	tabAsk
 	tabDeny
+	tabAuto // shown only with PermissionsOptions.AutoMode
 	tabWorkspace
 )
 
+// tab is the current tab's kind: without the Auto mode tab the fifth
+// label is Workspace.
+func (d *Permissions) tab() int {
+	if !d.o.AutoMode && d.tabs.Index == tabAuto {
+		return tabWorkspace
+	}
+	return d.tabs.Index
+}
+
 // NewPermissions opens on the Allow tab, loading.
 func NewPermissions(o PermissionsOptions) *Permissions {
-	return &Permissions{o: o, addScope: "session",
-		tabs: Tabs{Title: "Permissions", Labels: []string{"Recently blocked", "Allow", "Ask", "Deny", "Workspace"}, Index: tabAllow}}
+	labels := []string{"Recently blocked", "Allow", "Ask", "Deny", "Workspace"}
+	if o.AutoMode {
+		// Claude Code 2.1.337's tabs with auto mode.
+		labels = []string{"Recently blocked", "Allow", "Ask", "Deny", "Auto mode", "Workspace"}
+	}
+	return &Permissions{o: o, addScope: "session", tabs: Tabs{Title: "Permissions", Labels: labels, Index: tabAllow}}
 }
 
 // SetRules installs a loaded rule list (rev is the grant revision it was
@@ -158,7 +192,7 @@ func (d *Permissions) Contexts() []keymap.Context {
 }
 
 func (d *Permissions) effect() string {
-	switch d.tabs.Index {
+	switch d.tab() {
 	case tabAllow:
 		return "allow"
 	case tabAsk:
@@ -177,7 +211,7 @@ func (d *Permissions) rows() []Rule {
 	q := strings.ToLower(d.search)
 	var out []Rule
 	for _, r := range d.list.Rules {
-		switch d.tabs.Index {
+		switch d.tab() {
 		case tabWorkspace:
 			if r.Source != "workspace" {
 				continue
@@ -199,11 +233,11 @@ func (d *Permissions) rows() []Rule {
 
 // hasAdd reports whether the tab starts with "Add a new rule…".
 func (d *Permissions) hasAdd() bool {
-	return d.tabs.Index == tabAllow || d.tabs.Index == tabAsk || d.tabs.Index == tabDeny
+	return d.tab() == tabAllow || d.tab() == tabAsk || d.tab() == tabDeny
 }
 
 func (d *Permissions) count() int {
-	if d.tabs.Index == tabBlocked {
+	if d.tab() == tabBlocked {
 		return len(d.blocked)
 	}
 	n := len(d.rows())
@@ -286,7 +320,7 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 	case keymap.SelectCancel:
 		return true, Close(d.ID(), "")
 	case ActionRulesSearch:
-		if d.tabs.Index != tabBlocked {
+		if d.tab() != tabBlocked {
 			d.typing = true
 		}
 		return true, nil
@@ -314,7 +348,7 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 
 // activate handles Enter on the focused row.
 func (d *Permissions) activate(env Env) tea.Cmd {
-	if d.tabs.Index == tabBlocked {
+	if d.tab() == tabBlocked {
 		// Offer an allow rule for the blocked call (the retry is the
 		// model's next attempt once the rule exists).
 		if d.cursor >= len(d.blocked) || d.list == nil || d.sent {
@@ -464,16 +498,19 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		mode = env.Session.PermissionMode()
 	}
 	switch {
-	case d.tabs.Index == tabBlocked:
+	case d.tab() == tabBlocked:
 		if !env.HasGate(GatePermissionBlocked) {
 			body = append(body, "  "+th.Render(theme.Subtle, "Recently blocked calls need sxh-daemon "+GatePermissionBlocked+" support."))
 		} else if len(d.blocked) == 0 {
 			body = append(body, "  No recent blocks. Calls the rules or the mode deny will appear here.")
 		} else {
-			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk), newest first.", "")
+			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk, auto mode), newest first.", "")
 			for i, b := range d.blocked {
 				line := term.Sanitize(blockedRule(b), term.Inline)
 				why := b.Reason
+				if b.Source == "classifier" && why != "" {
+					why = "Auto mode: " + why // as Claude Code's list reads
+				}
 				if why == "" && b.Mode != "" {
 					why = b.Mode + " mode"
 				}
@@ -485,8 +522,10 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		}
 	case d.list == nil && d.err == "":
 		body = append(body, "  "+th.Render(theme.Subtle, "Loading rules…"))
+	case d.tab() == tabAuto:
+		body = append(body, d.autoModeRows(env, w)...)
 	default:
-		body = append(body, "  "+tabIntro[d.tabs.Index])
+		body = append(body, "  "+tabIntro[d.tab()])
 		if mode != "" {
 			m := "  " + th.Render(theme.Subtle, "Mode: "+mode)
 			if d.list != nil && d.list.ModeSource == "parent" {
@@ -494,7 +533,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			}
 			body = append(body, m)
 		}
-		if d.tabs.Index == tabWorkspace && d.o.Workspace != "" {
+		if d.tab() == tabWorkspace && d.o.Workspace != "" {
 			body = append(body, "  "+th.Render(theme.Subtle, "Workspace: "+term.Sanitize(d.o.Workspace, term.Inline)))
 		}
 		body = append(body, "")
@@ -521,7 +560,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		if len(rows) == 0 && d.search != "" {
 			list = append(list, "    "+th.Render(theme.Subtle, "No rules match"))
 		}
-		if d.tabs.Index == tabWorkspace && d.list != nil && len(d.list.Protected.Dirs)+len(d.list.Protected.Files) > 0 {
+		if d.tab() == tabWorkspace && d.list != nil && len(d.list.Protected.Dirs)+len(d.list.Protected.Files) > 0 {
 			prot := append(append([]string{}, d.list.Protected.Dirs...), d.list.Protected.Files...)
 			list = append(list, "")
 			list = append(list, term.WrapIndent(th.Render(theme.Subtle, "Protected paths always ask: "+strings.Join(prot, ", ")), w, "  ", "  ")...)
@@ -535,7 +574,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	}
 	hint := "↓ to navigate · ←/→ to switch · / to search · Esc to close"
 	switch {
-	case d.tabs.Index == tabBlocked:
+	case d.tab() == tabBlocked:
 		hint = "Enter to allow · ←/→ to switch · Esc to close"
 	case d.adding:
 		hint = "Enter to add · ←/→ to change scope · Esc to cancel"
@@ -586,4 +625,46 @@ func (d *Permissions) searchBox(env Env, w int) []string {
 		"  " + g.BoxV + " " + term.PadRight(term.Truncate(text, inner), inner) + " " + g.BoxV,
 		"  " + g.RoundBL + strings.Repeat(g.BoxH, inner+2) + g.RoundBR,
 	}
+}
+
+// autoModeRows is the Auto mode tab (PERM-28; Claude Code 2.1.337:
+// "Soft allow / Soft deny / Hard deny / Environment" with the built-in
+// rule counts). sxh shows the classifier's rule lists; they are set in
+// the settings files (autoMode) or the daemon configuration (auto_mode).
+func (d *Permissions) autoModeRows(env Env, w int) []string {
+	th, g := env.Theme, env.Glyphs
+	am := d.list.AutoMode
+	if am == nil {
+		return []string{"  " + th.Render(theme.Subtle, "Auto mode needs sxh-daemon auto_mode support.")}
+	}
+	out := term.WrapIndent("Rules of the auto mode classifier, as plain sentences. Set them with autoMode in your user settings or auto_mode in the sxh-daemon configuration.", w, "  ", "  ")
+	if !am.Available {
+		out = append(out, "  "+th.Render(theme.Warning, term.Truncate("Auto mode is turned off by "+term.Sanitize(am.DisabledBy, term.Inline), max1(w-2))))
+	}
+	out = append(out, "")
+	kind := "Built-in rules"
+	if am.Custom {
+		kind = "Configured rules"
+	}
+	row := func(label string, n int) string {
+		return "    " + label + strings.Repeat(" ", max(20-len(label), 1)) + th.Render(theme.Success, g.Check) + " " + kind + " " + g.Sep + " " + strconv.Itoa(n) + " " + g.Sep + " on"
+	}
+	out = append(out, row("Soft allow", len(am.Rules.Allow)), row("Soft deny", len(am.Rules.SoftDeny)), row("Hard deny", len(am.Rules.HardDeny)))
+	const shown = 5
+	pad := strings.Repeat(" ", 24)
+	for i, e := range am.Rules.Environment {
+		lead := pad
+		if i == 0 {
+			lead = "    Environment" + strings.Repeat(" ", 9)
+		}
+		if i == shown {
+			out = append(out, pad+th.Render(theme.Subtle, g.Ellipsis+" +"+strconv.Itoa(len(am.Rules.Environment)-shown)+" lines"))
+			break
+		}
+		out = append(out, lead+term.Truncate(term.Sanitize(strings.ReplaceAll(e, "**", ""), term.Inline), max1(w-len(pad))))
+	}
+	if am.ClassifyAllShell {
+		out = append(out, "", "  "+th.Render(theme.Subtle, "Every shell command that is not read-only is reviewed (classifyAllShell)."))
+	}
+	return out
 }

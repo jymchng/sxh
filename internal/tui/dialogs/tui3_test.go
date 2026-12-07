@@ -600,3 +600,62 @@ func TestApprovalsOverlay(t *testing.T) {
 	}
 	_ = ansi.Strip
 }
+
+// PERM-28: with a daemon that has auto mode, /permissions has Claude
+// Code 2.1.337's tabs (Auto mode before Workspace); the tab lists the
+// classifier's rule lists, and a call the classifier blocked reads
+// "Auto mode: <reason>" on Recently blocked.
+func TestPermissionsDialogAutoMode(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	e := env(s, "permission_rules", GatePermissionBlocked)
+	d := NewPermissions(PermissionsOptions{CanEdit: true, Workspace: "/home/dev/src/calc", AutoMode: true})
+	l := rulesList()
+	l.Mode = "auto"
+	am := &AutoModeInfo{Available: true}
+	am.Rules.Allow = []string{"a", "b"}
+	am.Rules.SoftDeny = []string{"c", "d", "e"}
+	am.Rules.HardDeny = []string{"f"}
+	am.Rules.Environment = []string{"**Trusted repo**: the working directory", "two", "three", "four", "five", "six", "seven"}
+	l.AutoMode = am
+	d.SetRules(l, 0)
+	got := plain(d.View(e, 100, 30))
+	if !strings.Contains(got, "Permissions   Recently blocked   Allow   Ask   Deny   Auto mode   Workspace") {
+		t.Fatalf("tabs:\n%s", got)
+	}
+	// Allow → Ask → Deny → Auto mode → Workspace.
+	for i := 0; i < 3; i++ {
+		act(t, e, d, key("right"))
+	}
+	got = plain(d.View(e, 100, 30))
+	for _, want := range []string{
+		"Soft allow          ✔ Built-in rules · 2 · on",
+		"Soft deny           ✔ Built-in rules · 3 · on",
+		"Hard deny           ✔ Built-in rules · 1 · on",
+		"Environment         Trusted repo: the working directory",
+		"… +2 lines",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Add a new rule") {
+		t.Fatalf("the Auto mode tab offers a rule form:\n%s", got)
+	}
+	act(t, e, d, key("right"))
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "Workspace: /home/dev/src/calc") {
+		t.Fatalf("workspace tab:\n%s", got)
+	}
+	// Recently blocked.
+	d.SetBlocked([]BlockedEntry{{Tool: "execute_shell", Resource: "git push --force origin main", Source: "classifier", Mode: "auto",
+		Reason: "[Git Destructive] force push"}})
+	act(t, e, d, key("right")) // Workspace wraps to Recently blocked
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "git push --force origin main") ||
+		!strings.Contains(got, " · Auto mode: [Git Destructive] force push") {
+		t.Fatalf("recently blocked:\n%s", got)
+	}
+	// Without the feature the tabs are unchanged.
+	if got := plain(NewPermissions(PermissionsOptions{}).View(e, 100, 30)); strings.Contains(got, "Auto mode") {
+		t.Fatalf("Auto mode tab without the feature:\n%s", got)
+	}
+}

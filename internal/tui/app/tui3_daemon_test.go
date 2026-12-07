@@ -171,6 +171,9 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	l.waitText("⏵⏵ accept edits on (shift+tab to cycle)")
 	l.key("shift+tab")
 	l.waitText("⏸ plan mode on (shift+tab to cycle)")
+	// The cycle is Claude Code's: auto follows plan (PERM-27).
+	l.key("shift+tab")
+	l.waitText("⏵⏵ auto mode on (shift+tab to cycle)")
 	l.key("shift+tab")
 	l.waitText("⏸ manual mode on · ? for shortcuts")
 

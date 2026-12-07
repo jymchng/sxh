@@ -25,6 +25,7 @@ func init() {
 			m := h.(host).m
 			d := dialogs.NewPermissions(dialogs.PermissionsOptions{
 				CanEdit: m.o.Role.CanApprove(), Role: string(m.o.Role), Workspace: m.s.Info().WorkspacePath,
+				AutoMode: m.gate(string(daemonlink.GateAutoMode)),
 			})
 			return tea.Batch(m.Push(d), m.loadRules(), m.loadBlocked())
 		},

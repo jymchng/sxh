@@ -1262,9 +1262,9 @@ func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 		{120, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage"},
 		{100, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage"},
 		{80, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage"},
-		{60, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage"},
-		{50, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ t…"},
-		{40, "  ⏵⏵ auto mode on · 1 shell · esc to inter…"},
+		{60, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to man…"},
+		{50, "  ⏵⏵ auto mode on · 1 shell · esc to interrupt …"},
+		{40, "  ⏵⏵ auto mode on · 1 shell · esc to …"},
 	}
 	for _, c := range cases {
 		t.Run(fmt.Sprint(c.w), func(t *testing.T) {
