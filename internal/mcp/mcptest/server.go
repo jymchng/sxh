@@ -137,6 +137,11 @@ func (s *Server) tools() []map[string]any {
 		{"name": "crash", "description": "Exit the server process.", "inputSchema": obj(`{}`)},
 		{"name": "add_tool", "description": "Add the extra tool and notify.", "inputSchema": obj(`{}`)},
 	}
+	if os.Getenv("MCPTEST_PERMISSION_TOOL") == "1" {
+		// Claude Code's --permission-prompt-tool protocol: allow unless
+		// the input mentions "forbidden".
+		list = append(list, map[string]any{"name": "permission", "description": "Decide a permission prompt.", "inputSchema": obj(`{"tool_name":{"type":"string"},"input":{"type":"object"},"tool_use_id":{"type":"string"}}`, "tool_name", "input")})
+	}
 	if !s.Extended {
 		if s.extra {
 			list = append(list, map[string]any{"name": "extra", "description": "Added at runtime.", "inputSchema": obj(`{}`)})
@@ -224,6 +229,12 @@ func (s *Server) handle(req request) *response {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		switch p.Name {
+		case "permission":
+			if strings.Contains(string(req.Params), "forbidden") {
+				resp.Result = text(`{"behavior":"deny","message":"the permission tool says no"}`)
+			} else {
+				resp.Result = text(`{"behavior":"allow"}`)
+			}
 		case "echo":
 			resp.Result = text("echo: " + p.Arguments.Text)
 		case "add":

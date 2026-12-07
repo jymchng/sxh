@@ -109,6 +109,9 @@ type launchFlags struct {
 	// and --plugin-dir-no-mcp, resolved to directories (session config
 	// plugin_dirs, plugin_dirs_no_mcp).
 	pluginDirs, pluginDirsNoMCP []string
+	// promptTool is --permission-prompt-tool (-p; session config
+	// permission_prompt_tool).
+	promptTool string
 
 	debug *debugLog
 }
@@ -118,20 +121,19 @@ type launchFlags struct {
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
 var notYet = map[string]string{
-	"ide":                    "sxh has no IDE integration",
-	"brief":                  "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
-	"from-pr":                "sxh does not link sessions to pull requests; resume by id or name with --resume",
-	"permission-prompt-tool": "sxh-daemon asks its attached clients for approvals, not an MCP tool; use --permission-prompts none, or decide from another client with `sxh permission approve|deny`",
-	"init":                   "sxh has no Setup hooks",
-	"init-only":              "sxh has no Setup hooks",
-	"maintenance":            "sxh has no Setup hooks",
-	"resume-session-at":      "sxh resumes a session at its end; go back in the session with /rewind",
-	"resume-drops-turn":      "sxh resumes a session at its end; go back in the session with /rewind",
-	"reply-on-resume":        "sxh-daemon keeps running turns itself; a resumed session needs no restart of its turn",
-	"rewind-files":           "restore files from inside the session with /rewind",
-	"advisor":                "sxh has no advisor tool",
-	"project-config-root":    "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
-	"instruction-dirs":       "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
+	"ide":                 "sxh has no IDE integration",
+	"brief":               "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
+	"from-pr":             "sxh does not link sessions to pull requests; resume by id or name with --resume",
+	"init":                "sxh has no Setup hooks",
+	"init-only":           "sxh has no Setup hooks",
+	"maintenance":         "sxh has no Setup hooks",
+	"resume-session-at":   "sxh resumes a session at its end; go back in the session with /rewind",
+	"resume-drops-turn":   "sxh resumes a session at its end; go back in the session with /rewind",
+	"reply-on-resume":     "sxh-daemon keeps running turns itself; a resumed session needs no restart of its turn",
+	"rewind-files":        "restore files from inside the session with /rewind",
+	"advisor":             "sxh has no advisor tool",
+	"project-config-root": "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
+	"instruction-dirs":    "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -217,6 +219,9 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.pluginDirs = append(f.pluginDirs, urls...)
 	if f.pluginDirsNoMCP, err = pluginDirs(p.Strings("plugin-dir-no-mcp")); err != nil {
 		return err
+	}
+	if print {
+		f.promptTool = strings.TrimSpace(p.String("permission-prompt-tool"))
 	}
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
 	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
@@ -564,6 +569,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.agents != "" {
 		c["agents"] = f.agents
 	}
+	if f.promptTool != "" {
+		c["permission_prompt_tool"] = f.promptTool
+	}
 	if len(f.pluginDirs) > 0 {
 		c["plugin_dirs"] = strings.Join(f.pluginDirs, "\n")
 	}
@@ -631,6 +639,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if len(f.pluginDirs) > 0 {
 		n["--plugin-dir"] = "session_plugins"
+	}
+	if f.promptTool != "" {
+		n["--permission-prompt-tool"] = "permission_prompt_tool"
 	}
 	if len(f.pluginDirsNoMCP) > 0 {
 		n["--plugin-dir-no-mcp"] = "session_plugins"
@@ -703,6 +714,7 @@ var configFlags = map[string]string{
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
 	"json_schema":                   "--json-schema",
 	"agents":                        "--agents",
+	"permission_prompt_tool":        "--permission-prompt-tool",
 	"plugin_dirs":                   "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
 }
 

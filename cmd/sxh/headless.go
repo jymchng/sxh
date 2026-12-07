@@ -69,7 +69,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts == "none",
-		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != ""}
+		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != ""}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -110,6 +110,9 @@ type headlessRun struct {
 	// schema: --json-schema was given; a successful run without
 	// structured output ends with error_max_structured_output_retries.
 	schema bool
+	// promptTool: an MCP tool answers the permission prompts
+	// (--permission-prompt-tool), so pending approvals are waited for.
+	promptTool bool
 }
 
 // forwardSubagent writes the messages of a subagent once it completed
@@ -285,6 +288,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					subject = linear.ToolTitle(name, args)
 				}
 				pending = append(pending, headlessApproval{ApprovalID: a.ID, Tool: a.Tool, Subject: subject})
+			}
+			if len(pending) > 0 && r.promptTool {
+				continue // the permission prompt tool answers them
 			}
 			if len(pending) > 0 && r.denyPrompts {
 				// Nobody answers: anything that would prompt is denied.

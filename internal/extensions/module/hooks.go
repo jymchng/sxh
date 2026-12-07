@@ -405,10 +405,14 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 		Summary string          `json:"summary"`
 		TurnID  string          `json:"turn_id"`
 		Input   json.RawMessage `json:"input"`
+		CallID  string          `json:"call_id"`
 	}
 	_ = json.Unmarshal(env.Payload, &p)
 	if m.answerPermission(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool, p.Input) {
 		return // a hook answered: no prompt is shown, so no notification
+	}
+	if m.answerByPromptTool(ctx, snap, env.SessionID, p.ID, p.Tool, p.CallID, p.Input) {
+		return // the permission prompt tool answered
 	}
 	if len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
 		return
