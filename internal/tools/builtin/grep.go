@@ -38,36 +38,9 @@ const grepTimedOut = "The search stopped before it finished, most likely at its 
 
 func (t *searchText) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "Grep",
-		Description: "A powerful search tool built on ripgrep's rules\n" +
-			"  Usage:\n" +
-			"  - ALWAYS use Grep for search tasks. NEVER invoke `grep` or `rg` as an Bash command. The Grep tool has been optimized for correct permissions and access.\n" +
-			"  - Supports full regex syntax (e.g., \"log.*Error\", \"function\\s+\\w+\")\n" +
-			"  - Filter files with glob parameter (e.g., \"*.js\", \"**/*.tsx\") or type parameter (e.g., \"js\", \"py\", \"rust\")\n" +
-			"  - Output modes: \"content\" shows matching lines, \"files_with_matches\" shows only file paths (default), \"count\" shows match counts\n" +
-			"  - Pattern syntax: Uses ripgrep (not grep) - literal braces need escaping (use `interface\\{\\}` to find `interface{}` in Go code)\n" +
-			"  - Multiline matching: By default patterns match within single lines only. For cross-line patterns like `struct \\{[\\s\\S]*?field`, use `multiline: true`\n" +
-			"  - path is relative to the workspace root or absolute; searching outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.\n",
-		InputSchema: schema(`{` +
-			`"pattern":{"type":"string","description":"The regular expression pattern to search for in file contents"},` +
-			`"path":{"type":"string","description":"File or directory to search in (rg PATH). Defaults to the workspace root. Relative to the workspace root, or absolute."},` +
-			`"glob":{"type":"string","description":"Glob pattern to filter files (e.g. \"*.js\", \"*.{ts,tsx}\") - maps to rg --glob"},` +
-			`"output_mode":{"type":"string","enum":["content","files_with_matches","count"],"description":"Output mode: \"content\" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), \"files_with_matches\" shows file paths (supports head_limit), \"count\" shows match counts (supports head_limit). Defaults to \"files_with_matches\"."},` +
-			`"-B":{"type":"number","description":"Number of lines to show before each match (rg -B). Requires output_mode: \"content\", ignored otherwise."},` +
-			`"-A":{"type":"number","description":"Number of lines to show after each match (rg -A). Requires output_mode: \"content\", ignored otherwise."},` +
-			`"-C":{"type":"number","description":"Alias for context."},` +
-			`"context":{"type":"number","description":"Number of lines to show before and after each match (rg -C). Requires output_mode: \"content\", ignored otherwise."},` +
-			`"-n":{"type":"boolean","description":"Show line numbers in output (rg -n). Requires output_mode: \"content\", ignored otherwise. Defaults to true."},` +
-			`"-i":{"type":"boolean","description":"Case insensitive search (rg -i)"},` +
-			`"-o":{"type":"boolean","description":"Print only the matched (non-empty) parts of each matching line, one match per output line (rg -o / --only-matching). Requires output_mode: \"content\", ignored otherwise. Defaults to false."},` +
-			`"type":{"type":"string","description":"File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than glob for standard file types."},` +
-			`"head_limit":{"type":"number","description":"Limit output to first N lines/entries, equivalent to \"| head -N\". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 250 when unspecified. Pass 0 for unlimited (use sparingly — large result sets waste context)."},` +
-			`"offset":{"type":"number","description":"Skip first N lines/entries before applying head_limit, equivalent to \"| tail -n +N | head -N\". Works across all output modes. Defaults to 0."},` +
-			`"multiline":{"type":"boolean","description":"Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false."},` +
-			`"query":{"type":"string","description":"Deprecated: use pattern. A literal string to search for (a regular expression with regex: true)."},` +
-			`"regex":{"type":"boolean","description":"Deprecated, with query only: query is a regular expression."},` +
-			`"max_hits":{"type":"number","description":"Deprecated: use head_limit."}` +
-			`}`),
+		Name:        "Grep",
+		Description: ClaudeCodeDescription("Grep"),
+		InputSchema: ClaudeCodeSchema("Grep"),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "pattern",
 	}

@@ -28,15 +28,9 @@ type searchFiles struct{ ws *workspace.Workspace }
 
 func (t *searchFiles) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "Glob",
-		Description: "- Fast file pattern matching tool that works with any codebase size\n" +
-			"- Supports glob patterns like \"**/*.js\" or \"src/**/*.ts\"\n" +
-			"- Returns matching file paths sorted by modification time\n" +
-			"- Use this tool when you need to find files by name patterns\n" +
-			"- When you are doing an open ended search that may require multiple rounds of globbing and grepping, use the task tool instead (if available)\n" +
-			"- Files under the workspace root are named relative to it, others by absolute path. Searching outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.",
-		InputSchema: schema(`{"pattern":{"type":"string","description":"The glob pattern to match files against"},` +
-			`"path":{"type":"string","description":"The directory to search in. If not specified, the workspace root will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter \"undefined\" or \"null\" - simply omit it for the default behavior. Must be a valid directory path if provided."}}`),
+		Name:        "Glob",
+		Description: ClaudeCodeDescription("Glob"),
+		InputSchema: ClaudeCodeSchema("Glob"),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "pattern",
 	}

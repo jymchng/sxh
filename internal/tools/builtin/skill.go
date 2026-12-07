@@ -49,17 +49,9 @@ type skillTool struct{ loader SkillLoader }
 
 func (t *skillTool) Definition() tools.Definition {
 	return tools.Definition{
-		Name: SkillToolName,
-		Description: "Load a skill: packaged instructions for a specific kind of task. " +
-			"Call it with the name of a skill from the Skills list in the system prompt before doing a task the skill covers. " +
-			"Returns the skill's instructions and the directory holding its scripts and reference files. " +
-			"A skill that runs in a subagent returns that subagent's result instead.",
-		// Claude Code's Skill input: skill, args. The older name and
-		// arguments are accepted.
-		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-			`"skill":{"type":"string","description":"The name of a skill from the available-skills list. Do not guess names."},` +
-			`"args":{"type":"string","description":"Optional arguments for the skill"}},` +
-			`"required":["skill"],"additionalProperties":false}`),
+		Name:        SkillToolName,
+		Description: ClaudeCodeDescription("Skill"),
+		InputSchema: ClaudeCodeSchema("Skill"),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "skill|name",
 	}
