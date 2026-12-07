@@ -553,6 +553,7 @@ log.
 |---|---|
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?}` |
+| `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
 | `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |

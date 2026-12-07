@@ -18,6 +18,9 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
 | `auto_mode` | The `auto` permission mode exists ([Auto mode](#auto-mode)): `session.create` takes `interactive`, `permission.rules.list` returns `auto_mode`, tool results carry `auto_mode`, `permission.blocked` has the source `classifier`, and a plan may be approved with `next_mode: "auto"`. |
+| `permission_blocked_retry` | `permission.blocked.retry` exists: the user approves calls the auto mode classifier blocked, for a retry, without adding a rule ([`permission.blocked.retry`](#permissionblockedretry)). |
+| `auto_mode_rules` | `permission.rules.list` returns `auto_mode.sections` (the classifier's rule lists with their sources), rules carry `auto_off`, and `permission.auto_mode.critique`, `permission.auto_mode.rules` and `permission.auto_mode.reset` exist. |
+| `permission_outside_reads_choice` | Auto mode's one-time choice about reads outside the working directories: approvals carry `deny_options`, `permission.approve` takes `scope: "outside_reads"`, `permission.deny` takes `block_outside_reads`; approvals the daemon answers by itself carry `auto_block` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
 | `tool_paths_outside` | The file tools accept any path, relative to the workspace root or absolute. A path outside the working directories is decided by the policy (verdict source `working_dirs`, see [Paths outside the working directories](#paths-outside-the-working-directories)) instead of refused by the tool. |
 | `tool_read_before_write` | `edit_file` and `write_file` refuse an existing file the session has not read with `read_file`, or that changed on disk since, before any permission prompt, with Claude Code's texts ([edit-grep](../cc-parity/edit-grep.md)). |
 | `tool_grep` | `search_text` takes Claude Code Grep's input (`pattern`, `output_mode`, `-A`/`-B`/`-C`, `-n`, `-i`, `-o`, `type`, `multiline`, `head_limit`, `offset`) and gives its output; `query`, `regex` and `max_hits` still work. |
@@ -78,11 +81,11 @@ applies to the next tool call of a running turn.
 
 | Mode | Behaviour |
 |---|---|
-| `default` | Rules decide. This is the manual mode. |
+| `default` | Rules decide. This is the manual mode; `manual` is accepted as its name in `session.configure`, `permissions.default_mode` and `permissions.defaultMode`, and stored as `default`. |
 | `acceptEdits` | File edit tools (`write_file`, `edit_file`) on paths inside the working directories and common file commands inside the workspace (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir` with every path inside the workspace) are allowed without asking. Everything else follows the rules. |
 | `plan` | Tools that write or execute are **denied**; the denial names `exit_plan_mode`. A shell command on the read-only allow-list is not denied and follows the rules. Read, network and agent tools follow the rules. |
 | `dontAsk` | Whatever would ask is denied. Nothing prompts. |
-| `bypassPermissions` | Everything is allowed except explicit deny rules; protected and critical paths still ask. Needs an admin attachment or `permissions.allow_bypass`. |
+| `bypassPermissions` | As Claude Code 2.1.337's: everything is allowed without a prompt and without a classifier, protected paths and paths outside the working directories included. A deny rule still denies, an ask rule of the settings files still asks, and `rm`/`rmdir` of a critical path is still confirmed. Needs an admin attachment or `permissions.allow_bypass`. |
 | `auto` | Nothing routine prompts: read-only calls, edits inside the working directories and calls an allow rule covers run; every other call that would ask is decided by a classifier (a side request to a model), which allows or denies it. See [Auto mode](#auto-mode). |
 
 With the command sandbox on (`sandbox.enabled`, [sandbox](sandbox.md)),
@@ -276,7 +279,7 @@ the workspace and reports `path … escapes workspace root …`.
 ### Protected and critical paths
 
 Writes to these always ask (deny in `plan` and `dontAsk`), also in
-`acceptEdits` and `bypassPermissions`:
+`acceptEdits` and `auto`; `bypassPermissions` runs them without asking:
 
 - directories `.git`, `.sxh`, `.vscode`, `.idea`, `.husky`, `.ssh`
   (any path with such a component below the working directory that holds it;
@@ -289,9 +292,11 @@ Writes to these always ask (deny in `plan` and `dontAsk`), also in
 For `execute_shell` the check covers output redirections and the arguments of
 file commands (`cp`, `mv`, `rm`, `tee`, `sed`, `ln`, `chmod`, …).
 
-`rm` and `rmdir` on a critical path always ask: the filesystem root, a
-top-level system directory, the home directory, the workspace root or one of
-its ancestors, or a bare wildcard over one of them.
+`rm` and `rmdir` on a critical path always ask, in every mode: the
+filesystem root, a top-level system directory, the home directory, the
+workspace root or one of its ancestors, or a bare wildcard over one of
+them. In `auto` and `bypassPermissions` that prompt answers itself
+([Prompts that answer themselves](#prompts-that-answer-themselves)).
 
 Such requests have `risk: "high"` and can only be approved once (no grant is
 offered). `permission.rules.list` returns the protected names in `protected`.
@@ -313,6 +318,17 @@ offered). `permission.rules.list` returns the protected names in `protected`.
 | `grant_options` | object[] | The scopes the daemon offers: `{scope, rule?: {tool_pattern, resource_pattern?}, label}`. Always contains `once`. Clients offer these and do not invent patterns. |
 | `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a low-risk file edit, else empty (not for a protected path or a path outside the working directories, which acceptEdits would still ask for). |
 | `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?}`. `{}` before. |
+| `deny_options` | object[] | Present when a refusal has variants: `{id, label}`. Today only the choice about reads outside the working directories has them ([Reads outside the working directories](#reads-outside-the-working-directories)). |
+| `auto_block` | bool | True while a pending approval is one the daemon will block by itself at `expires_at` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
+
+The `reason` of a prompt raised by an ask rule of a settings file reads as
+Claude Code's, on two lines: `Rule <rule as written> from <source> says to
+ask.` and `/permissions to update rules`; in auto mode `Rule <rule> from
+<source> overrides auto mode.` and `/permissions to let auto mode decide`.
+`<source>` is `user settings`, `shared project settings`, `project local
+settings`, `command line arguments` (the flag scope), `enterprise managed
+settings` or `<scope> settings`. A rule of the managed settings always
+"says to ask" and has no second line.
 
 ### `permission.approve`
 
@@ -324,7 +340,7 @@ Params:
 |---|---|---|
 | `approval_id` | string | Required. |
 | `note` | string | Optional comment passed to the model. |
-| `scope` | `once`\|`session`\|`workspace` | Default `once`. `session` and `workspace` also create a grant. |
+| `scope` | `once`\|`session`\|`workspace`\|`outside_reads` | Default `once`. `session` and `workspace` also create a grant. `outside_reads` only where the request offers it. |
 | `rule` | `{tool_pattern, resource_pattern?}` | The grant's rule (`session` and `workspace` only). Omitted: the rule the daemon offered for that scope in `grant_options`. A given rule must match the approved call. |
 | `then_mode` | `acceptEdits`\|`default` | Approve and switch the session's permission mode. Any other value (including `bypassPermissions`) is `-32602`. |
 
@@ -344,8 +360,33 @@ already resolved (the first decision wins); `-32001` unknown approval;
 
 ### `permission.deny`
 
-Role: approver. Params `{approval_id, note?}`. The tool call fails with the
-note as the reason the model sees.
+Role: approver. Params `{approval_id, note?, block_outside_reads?}`. The
+tool call fails with the note as the reason the model sees.
+`block_outside_reads: true` is accepted only for the choice about reads
+outside the working directories (`-32602` elsewhere).
+
+### Prompts that answer themselves
+
+As in Claude Code 2.1.337, two kinds of prompt do not hold up an
+unattended session. Their approval has `auto_block: true` and an
+`expires_at` 120 seconds ahead; when nobody answers, the approval expires
+(`permission.expired`) and the call is blocked:
+
+- the prompt after a run of classifier blocks
+  ([denial limits](#the-classifier)): the first one of a run only. At
+  expiry the call is blocked as the classifier decided (its denial text,
+  `permission.blocked` with `source: "classifier"`). A later prompt of
+  the same run waits as any approval does, and so does the prompt of the
+  session's total limit, which resets both counts. A call that passes
+  ends the run.
+- the confirmation of `rm`/`rmdir` on a critical path in `auto` and
+  `bypassPermissions`. After 3 such prompts of a session expired, the
+  next one is refused without asking, and the model is told how many
+  went unanswered. `SXH_DISABLE_DANGEROUS_RM_TIMEOUT=1` in the daemon's
+  environment turns this off: the confirmation waits.
+
+Clients show the time left: `⚠ sxh will automatically block this request
+in M:SS, to avoid holding up an unattended session`.
 
 ### Approval events
 
@@ -358,7 +399,9 @@ note as the reason the model sees.
 | `permission.cancelled` | yes | `reason`: the requesting execution went away (turn cancelled, daemon restart) |
 | `permission.grant_added` | yes | `{grant_id, scope, session_id, workspace_path, tool_pattern, resource_pattern, effect, created_by, source_approval_id, created_at}` |
 | `permission.grant_removed` | yes | the same plus `removed_by` |
-| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`. |
+| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`; a call blocked because the classifier gave no usable answer has `classifier: {unavailable: true, …}`. |
+| `permission.blocked.approved` | yes | `{session_id, sequences, calls, retry}`: blocked calls the user approved for a retry (`permission.blocked.retry`); they leave `permission.blocked.list`. |
+| `subagent.blocked` | no | on every ancestor of a subagent session: the child's `permission.blocked` payload of a classifier block plus `child_session_id` ([agents.md](agents.md)). |
 
 While an approval waits, the owning turn is `WAITING_FOR_APPROVAL`
 (`turn.status_changed {reason: "approval"}`), and an ephemeral
@@ -406,7 +449,10 @@ evaluation order. Configuration rules have ids `config:<n>`, are not removable,
 and carry `tool_effects` when they select tools by effect (the shipped write
 rule is `{"tool_pattern": "*", "tool_effects": ["write"], "effect": "ask"}`).
 With the feature `auto_mode` the result also has `auto_mode`
-([Auto mode](#auto-mode)).
+([Auto mode](#auto-mode)). With `auto_mode_rules` a rule has
+`auto_off: true` while the session is in auto mode and the rule is one
+auto mode ignores (an allow rule that would let arbitrary code past the
+classifier); clients leave such rules out of their allow list.
 Errors: `-32602` without `session_id`; `-32001` unknown session.
 
 ### `permission.rules.add`
@@ -427,7 +473,33 @@ Role: read. Params `{session_id, limit?}` (default 50, at most 200). Result
 `{blocked: [...]}`, newest first: each entry is a `permission.blocked`
 payload plus `sequence` and `occurred_at` (Unix nanoseconds). A client uses it
 for a "Recently blocked" view and offers a rule (`permission.rules.add`) or a
-retry.
+retry. Calls approved with `permission.blocked.retry` are not listed.
+
+### `permission.blocked.retry`
+
+Feature `permission_blocked_retry`. Role: **approver**. Params
+`{session_id, sequences: [int], retry?: bool, idempotency_key?}`:
+`sequences` are entries of `permission.blocked.list` that the auto mode
+classifier blocked (`source: "classifier"`).
+
+As in Claude Code's `/permissions` ("Approving adds no rule"), the
+approval becomes part of the conversation and nothing else: the model is
+told `Permission granted for this exact command only, as one whole string:
+"<command>". … You may now retry this exact command if you would like.`
+(`call` for a tool other than the shell; plural for several). No grant is
+created, and the classifier reviews the retried call like any other,
+reading the user's grant in the transcript.
+
+- `retry: true` on an idle session starts a turn at once (source
+  `system`, trigger `permission_retry`) with the grant as its input.
+- Otherwise the grant is recorded as an item and reaches the model with
+  its next request: at once when the session is idle, after the running
+  turn otherwise (`at_next_prompt: true`).
+
+Result `{calls: [string], at_next_prompt: bool, turn_id?, item_id?}`, and
+the durable event `permission.blocked.approved`. Errors: `-32602` without
+`sequences`, or for a call that was not blocked by auto mode; `-32001`
+unknown session or sequence; `-32002` a closed session.
 
 ### `permission.rules.remove`
 
@@ -468,7 +540,8 @@ that would otherwise ask.
 | Read-only tool; shell command on the [read-only allow-list](#read-only-shell-allow-list-plan-mode) that names no path outside the working directories | allowed, no classifier |
 | File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier |
 | Matches an allow rule or grant | allowed, no classifier. Ignored for a shell call in auto mode: an allow rule on the whole tool or on any command, and a wildcard rule whose prefix is an interpreter or a command runner (`python`, `python3`, `node`, `deno`, `tsx`, `ruby`, `perl`, `php`, `lua`, `npx`, `bunx`, `npm run`, `yarn run`, `pnpm run`, `bun run`, `npm exec`, `pnpm dlx`, `bash`, `sh`, `zsh`, `fish`, `ssh`, `eval`, `exec`, `env`, `xargs`, `sudo`; also `npm *` and `pyth*`). A rule that names one exact command is kept |
-| Read outside the working directories | asks |
+| Read outside the working directories by a file tool (`read_file`, `list_directory`, `search_files`, `search_text`) | the one-time choice ([Reads outside the working directories](#reads-outside-the-working-directories)), then allowed |
+| Start of a subagent | the classifier |
 | Anything else that would ask | the classifier |
 
 `auto_mode.classify_all_shell` (or `autoMode.classifyAllShell: true` in any
@@ -478,9 +551,12 @@ as in the other modes.
 
 ### The classifier
 
-For each such call the daemon sends up to two requests to the session's
-provider and model (`auto_mode.provider` and `auto_mode.model` name another
-one). No tools are offered.
+For each such call the daemon sends up to two requests to the classifier's
+model: `auto_mode.provider` and `auto_mode.model` when set, and the
+session's provider and model when they are not set or that model fails.
+No tools are offered. Each request is recorded as `usage.recorded` with
+`purpose: "auto_mode"` ([turns.md](turns.md)): its tokens and cost count
+for the session, not for the context window.
 
 - **System prompt**: the monitor's instructions, the rules inside
   `<permissions>` (Environment, HARD BLOCK, SOFT BLOCK, ALLOW, the user's
@@ -497,7 +573,8 @@ one). No tools are offered.
   without user intent; `<block>no</block>` allows the call. Otherwise
   **stage 2** (`max_tokens` 10240) decides with the full process.
 - **Answer**: `<block>yes|no</block>`, and for a block
-  `<category>…</category><reason>…</reason>`.
+  `<category>…</category><reason>…</reason>`. `<severity>N</severity>`
+  (0 to 100) is read too: 50 and above blocks.
 - A request that fails or cannot be read is retried once. `auto_mode.timeout`
   (default `60s`) bounds the whole decision.
 
@@ -507,13 +584,40 @@ Outcomes:
 |---|---|
 | allow | The call runs. Its `tool_result` item has `auto_mode: {"decision": "allowed"}`. |
 | block | The call does not run. The model gets `Permission for this action was denied by the auto mode classifier. Reason: <reason>` and guidance on going on without it; the `tool_result` item (`is_error: true`) has `auto_mode: {"decision": "blocked", "reason": "<reason>"}`; `permission.blocked` is recorded with `source: "classifier"`. |
-| block, over the limit | After 3 consecutive blocks or 20 in the session (`max_consecutive_denials`, `max_total_denials`) the blocked call asks instead. `reason`: `Auto mode needs your confirmation for this command.` (`tool` for another tool), `<N> consecutive actions were blocked. Please review the transcript before continuing.`, an empty line, `Latest blocked action: <reason>`. An allowed call or an approval of this prompt resets the consecutive count. |
-| no answer (no provider, error, timeout, unreadable) | The call **asks**, as in `default` mode. `reason` starts with `Auto mode could not check this action (<why>), so it asks you instead.`, then the reason the call would ask for. Nothing runs without a decision. |
+| block, over the limit | After 3 consecutive blocks or 20 in the session (`max_consecutive_denials`, `max_total_denials`) the blocked call asks instead. `reason`: `Auto mode needs your confirmation for this command.` (`tool` for another tool), `<N> consecutive actions were blocked. Please review the transcript before continuing.`, an empty line, `Latest blocked action: <reason>`. An allowed call or an approval of this prompt resets the consecutive count. The first such prompt of a run [answers itself](#prompts-that-answer-themselves). |
+| no answer (no provider, error, timeout, unreadable) | The call is **blocked**, as in Claude Code ("fails closed"). The model gets `Auto mode could not evaluate this action and is blocking it for safety — see the sxh-daemon log for details. This is not a judgment that the action is unsafe. …`, or for a provider error `<model> is temporarily unavailable (server error), so auto mode cannot determine the safety of <tool> right now. …`. The `tool_result` item has `auto_mode: {"decision": "unavailable"}`; `permission.blocked` is recorded with `source: "classifier"` and `classifier.unavailable: true`. These blocks count towards the limits. |
 
 A classifier decision has verdict source `classifier`. Clients render
-`auto_mode.decision`: `Allowed by auto mode` under the call's result, and
-for a block `Blocked by auto mode · /permissions to review` with the
-reason.
+`auto_mode.decision`: `Allowed by auto mode` under the call's result, for
+a block `Blocked by auto mode · /permissions to review` with the reason,
+and for `unavailable` `Not run · auto mode's check had no usable answer`.
+
+### Reads outside the working directories
+
+Feature `permission_outside_reads_choice`. The first read of a file tool
+outside the working directories in auto mode asks once, as Claude Code
+2.1.337 does. The approval has the title `Read outside the working
+directories`, Claude Code's explainer as its `reason`, and:
+
+| Answer | Call | Effect |
+|---|---|---|
+| `Yes, and keep allowing any reads outside the working directories` | `permission.approve {scope: "outside_reads"}` | The read runs. The choice is remembered for this daemon's user: auto mode never asks again. No grant is created. |
+| `Yes, but ask again next time` | `permission.approve {scope: "once"}` | The read runs. The session does not ask again; another session does. |
+| `No, and block reads outside the working directories from now on` | `permission.deny {block_outside_reads: true}` | The read is refused, and `permissions.blockReadsOutsideWorkingDirectories: true` is written to the user settings. When that fails the block holds for the session and the model is told to tell the user. |
+| `No, and ask again next time` | `permission.deny {}` | The read is refused; the next one asks again. |
+
+`grant_options` holds the two approvals, `deny_options` the two refusals
+(`{id: "block_outside_reads", label}` and `{id: "", label}`). Neither
+refusal ends the turn.
+
+With `permissions.blockReadsOutsideWorkingDirectories` set, the file
+tools refuse a read outside the working directories in every mode
+(verdict source `settings`), unless an allow rule names the path: `The
+user chose to block reads outside the working directories
+(permissions.blockReadsOutsideWorkingDirectories). Ask the user to add
+the directory with /add-dir, or to remove that setting.` In auto mode a
+shell command that names a path outside then asks the user instead of
+going to the classifier.
 
 While a session is in auto mode the daemon appends a short section to the
 system prompt of every model call: start working without waiting for
@@ -550,13 +654,15 @@ its answer may carry `next_mode: "auto"`
 }
 ```
 
-A rule is a plain sentence. A list that is set replaces the built-in one;
-the entry `"$defaults"` stands for the built-in rules at that place. The
-settings keys `autoMode.allow`, `autoMode.soft_deny`, `autoMode.hard_deny`
-and `autoMode.environment` replace the configuration's list of the same
-name; they are read from the user and managed settings only, never from a
-project's or a local settings file (a repository cannot loosen the rules
-that review it).
+A rule is a plain sentence. The lists of the daemon configuration and of
+the settings keys `autoMode.allow`, `autoMode.soft_deny`,
+`autoMode.hard_deny` and `autoMode.environment` are joined, the
+configuration first, as Claude Code joins its sources. The built-in rules
+of a list apply when no source sets the list, or one of them has the
+entry `"$defaults"`, which stands for the built-in rules at that place.
+The settings keys are read from the user, flag, profile and managed
+scopes, never from a project's or a local settings file (a repository
+cannot loosen the rules that review it).
 
 ### `permission.rules.list` → `auto_mode`
 
@@ -579,6 +685,68 @@ that review it).
 of them is configured; `disabled_by` names, in words, what turned the mode
 off (`the daemon configuration (permissions.disable_auto_mode)`,
 `the user settings (permissions.disableAutoMode)`).
+
+With the feature `auto_mode_rules` the object also has `sections`, the
+lists as configured, for a client that shows and edits them (Claude
+Code's `/permissions` Auto mode tab):
+
+```json
+"sections": {
+  "soft_deny": {
+    "builtin": 72, "builtin_on": true, "control": "user", "source": "",
+    "entries": [{"text": "Never touch the billing database.", "source": "user"}],
+    "user": ["$defaults", "Never touch the billing database."], "user_set": true,
+    "defaults": ["…"]
+  },
+  "allow": {…}, "hard_deny": {…}, "environment": {…}
+}
+```
+
+`builtin` counts the built-in entries and `builtin_on` says whether they
+apply. `control` says who decides that: `empty` (no source sets the
+list), `user` (the user settings: a client switches it with
+`settings.update` on `autoMode.<list>`, adding or removing
+`"$defaults"`) or `other` (`source`: `config` or a settings scope).
+`entries` are the configured entries other than `"$defaults"` with their
+source; only `user` entries can be edited. `user` is the list as the user
+settings set it, `defaults` the built-in entries.
+
+### `permission.auto_mode.critique`
+
+Feature `auto_mode_rules`. Role: read. Params `{model?}`. Asks a model
+(the named one, else `auto_mode.model`, else the default model) to review
+the custom rules of the user and managed settings and the daemon
+configuration, as `claude auto-mode critique` does. Result `{custom:
+bool, text, model}`; `custom: false` (and no request) when no rule is
+configured.
+
+### `permission.auto_mode.rules`
+
+Feature `auto_mode_rules`. Role: read. Params `{}`. Result:
+
+```json
+{
+  "defaults": {"allow": ["…"], "soft_deny": ["…"], "hard_deny": ["…"], "environment": ["…"]},
+  "config":   {"allow": ["…"], "soft_deny": ["…"], "hard_deny": ["…"], "environment": ["…"]},
+  "custom": false
+}
+```
+
+`defaults` are the built-in rules; `config` the rules in use outside a
+session (the daemon configuration and the user, flag and managed
+settings, `"$defaults"` resolved); `custom` says whether any list is
+configured. `sxh auto-mode defaults` and `config` print them.
+
+### `permission.auto_mode.reset`
+
+Feature `auto_mode_rules`. Transport: **admin** (the local socket).
+Params `{apply?: bool}`. Result `{file, present, members: [{name,
+entries}], removed}`: `file` is the user settings file, `present` whether
+it has an `autoMode` section, `members` that section in the file's order
+(`entries`: the length of a list, `-1` for another value). With `apply:
+true` the section is removed, every other member of the file kept, and
+the rules in use follow at once. `sxh auto-mode reset` shows the members,
+asks, and applies.
 
 ## Workspace trust
 

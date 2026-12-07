@@ -555,8 +555,9 @@ it reads.
 
 `sxh auto-mode defaults [--label PREFIX] | config | critique [--model M] |
 reset [-y]`, with Claude Code's help text and JSON shapes
-(`internal/cli/automode.go`); `critique` asks the daemon
-(`permission.auto_mode.critique`).
+(`internal/cli/automode.go`). The command asks sxh-daemon for all of it
+(`permission.auto_mode.rules`, `permission.auto_mode.critique`,
+`permission.auto_mode.reset`): a client links no daemon package.
 
 ## 5. Earlier owner decisions kept, and what has no counterpart
 
@@ -609,7 +610,8 @@ points remain, each for the reason given:
   `TestL3AutoModeClassifierDecides`, `TestL3AutoModeBlockedRetry`,
   `TestL3AutoModeBlocksWhenClassifierFails`, `TestL3AutoModeStartMode`,
   `TestL3ManualIsTheDefaultMode`, `TestL3AutoModeSections`,
-  `TestL3AutoModeCritique`, `TestL3AutoModeOutsideReadsChoice`,
+  `TestL3AutoModeCritique`, `TestL3AutoModeRulesAndReset`,
+  `TestAutoModeCommand` (`internal/cli`), `TestL3AutoModeOutsideReadsChoice`,
   `TestL3AutoModeClassifierUsageAndFallback`,
   `TestL3AutoModeSubagentBlockReachesParent`;
   `TestL3PlanApprovalIntoAutoMode` (`internal/interactions`).

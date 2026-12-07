@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"github.com/sxh-io/sxh/internal/tools"
 	"strings"
 	"testing"
 	"time"
@@ -162,5 +163,18 @@ func TestRetryNoticeAsClaudeCode(t *testing.T) {
 	two := strings.Join(RetryNotice(RetryGrant{Calls: []string{"a", "b"}, AtNextPrompt: true}, c), "\n")
 	if !strings.Contains(ansi.Strip(two), "∷ At your next prompt, sxh will be told it may retry a, b. Auto mode checks them again; this adds no rule.") {
 		t.Fatalf("two calls, next prompt:\n%s", two)
+	}
+}
+
+// The notice's words are those sxh-daemon records for the grant.
+func TestRetryNoticeWordsAsDaemon(t *testing.T) {
+	for _, n := range []int{1, 2} {
+		for _, next := range []bool{false, true} {
+			lead, tail := retryNoticeWords(n, next)
+			dl, dt := tools.RetryNotice(n, next)
+			if lead != dl || tail != dt {
+				t.Errorf("n=%d next=%v: %q / %q, daemon %q / %q", n, next, lead, tail, dl, dt)
+			}
+		}
 	}
 }

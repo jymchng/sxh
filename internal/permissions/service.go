@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -14,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -153,7 +153,7 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	}
 
 	if why := criticalFloor(q); why != "" && v.Floor != "" && v.AutoBlock == "" &&
-		(q.Mode == ModeAuto || q.Mode == ModeBypass) && os.Getenv(EnvDisableRemovalTimeout) == "" {
+		(q.Mode == ModeAuto || q.Mode == ModeBypass) && envx.Get(EnvDisableRemovalTimeout) == "" {
 		// In the modes that run without prompts (auto, bypassPermissions)
 		// the confirmation of a critical removal does not hold up an
 		// unattended session: it waits AutoBlockWindow, and after

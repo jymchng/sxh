@@ -238,6 +238,32 @@ func permissionRoutes(s *Server) []RouteSpec {
 			}
 			return map[string]any{"custom": res.Custom, "text": res.Text, "model": res.Model}, nil
 		}},
+		{Method: methods.PermissionAutoModeRules, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			info := app.AutoModeRulesInfo(ctx)
+			rules := func(r automode.Rules) dto.AutoModeRules {
+				list := func(in []string) []string {
+					if in == nil {
+						return []string{}
+					}
+					return in
+				}
+				return dto.AutoModeRules{Allow: list(r.Allow), SoftDeny: list(r.SoftDeny), HardDeny: list(r.HardDeny), Environment: list(r.Environment)}
+			}
+			return map[string]any{"defaults": rules(info.Defaults), "config": rules(info.Config), "custom": info.Custom}, nil
+		}},
+		{Method: methods.PermissionAutoModeReset, Transport: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Apply bool `json:"apply"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			res, err := app.AutoModeReset(ctx, p.Apply)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return res, nil
+		}},
 		{Method: methods.PermissionBlockedRetry, Role: apr, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID      string  `json:"session_id"`

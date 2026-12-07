@@ -11,9 +11,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
-	"github.com/sxh-io/sxh/internal/permissions/automode"
 	"github.com/sxh-io/sxh/internal/runtimedir"
-	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -54,36 +52,39 @@ type autoModeRulesJSON struct {
 	Environment []string `json:"environment"`
 }
 
-func rulesJSON(r automode.Rules) autoModeRulesJSON {
-	list := func(l []string) []string {
-		if l == nil {
-			return []string{}
-		}
-		return l
-	}
-	return autoModeRulesJSON{Allow: list(r.Allow), SoftDeny: list(r.SoftDeny), HardDeny: list(r.HardDeny), Environment: list(r.Environment)}
-}
-
-// autoModeCritiquer asks the daemon for the critique (replaced in tests).
-var autoModeCritiquer = func(ctx context.Context, model string) (custom bool, text string, err error) {
+// autoModeCall asks sxh-daemon (replaced in tests): the rules, the
+// user's settings and the model are the daemon's, and the client reaches
+// them over the protocol only (ARCH-01).
+var autoModeCall = func(ctx context.Context, method string, params, out any) error {
 	cfg, err := config.LoadRuntime("", nil)
 	if err != nil {
-		return false, "", fmt.Errorf("config: %w", err)
+		return fmt.Errorf("config: %w", err)
 	}
 	runtimedir.ForClient(cfg)
 	c, err := client.DialUnix(ctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
 	if err != nil {
-		return false, "", fmt.Errorf("connect: %w (is the daemon running? `sxh daemon start`)", err)
+		return fmt.Errorf("connect: %w (is the daemon running? `sxh daemon start`)", err)
 	}
 	defer c.Close()
-	var out struct {
-		Custom bool   `json:"custom"`
-		Text   string `json:"text"`
-	}
-	if err := c.Do(ctx, "permission.auto_mode.critique", map[string]any{"model": model}, &out); err != nil {
-		return false, "", err
-	}
-	return out.Custom, out.Text, nil
+	return c.Do(ctx, method, params, out)
+}
+
+// autoModeRules is the result of permission.auto_mode.rules.
+type autoModeRules struct {
+	Defaults autoModeRulesJSON `json:"defaults"`
+	Config   autoModeRulesJSON `json:"config"`
+	Custom   bool              `json:"custom"`
+}
+
+// autoModeResetView is the result of permission.auto_mode.reset.
+type autoModeResetView struct {
+	File    string `json:"file"`
+	Present bool   `json:"present"`
+	Members []struct {
+		Name    string `json:"name"`
+		Entries int    `json:"entries"`
+	} `json:"members"`
+	Removed bool `json:"removed"`
 }
 
 // autoModeCmd runs `sxh auto-mode …` and returns the exit status.
@@ -101,7 +102,12 @@ func autoModeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, st
 		if fs.Parse(args) != nil {
 			return 2
 		}
-		d := automode.Defaults()
+		var rules autoModeRules
+		if err := autoModeCall(ctx, "permission.auto_mode.rules", map[string]any{}, &rules); err != nil {
+			fmt.Fprintln(stderr, "sxh: auto-mode:", err)
+			return 1
+		}
+		d := rules.Defaults
 		if *label != "" {
 			keep := func(in []string) []string {
 				out := []string{}
@@ -112,37 +118,42 @@ func autoModeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, st
 				}
 				return out
 			}
-			d = automode.Rules{Allow: keep(d.Allow), SoftDeny: keep(d.SoftDeny), HardDeny: keep(d.HardDeny), Environment: keep(d.Environment)}
+			d = autoModeRulesJSON{Allow: keep(d.Allow), SoftDeny: keep(d.SoftDeny), HardDeny: keep(d.HardDeny), Environment: keep(d.Environment)}
 		}
-		return rulesOut(stdout, rulesJSON(d))
+		return rulesOut(stdout, d)
 	case "config":
 		if fs.Parse(args) != nil {
 			return 2
 		}
-		r, err := autoModeRulesInUse()
-		if err != nil {
+		var rules autoModeRules
+		if err := autoModeCall(ctx, "permission.auto_mode.rules", map[string]any{}, &rules); err != nil {
 			fmt.Fprintln(stderr, "sxh: auto-mode:", err)
 			return 1
 		}
-		return rulesOut(stdout, rulesJSON(r.Resolve()))
+		return rulesOut(stdout, rules.Config)
 	case "critique":
 		model := fs.String("model", "", "model to use")
 		if fs.Parse(args) != nil {
 			return 2
 		}
-		if r, err := autoModeRulesInUse(); err == nil && !r.Custom() {
+		var rules autoModeRules
+		if err := autoModeCall(ctx, "permission.auto_mode.rules", map[string]any{}, &rules); err == nil && !rules.Custom {
 			fmt.Fprint(stdout, autoModeNoCustom)
 			return 0
 		}
 		fmt.Fprint(stdout, "Analyzing your auto mode rules…\n\n")
-		custom, text, err := autoModeCritiquer(ctx, *model)
+		var out struct {
+			Custom bool   `json:"custom"`
+			Text   string `json:"text"`
+		}
+		err := autoModeCall(ctx, "permission.auto_mode.critique", map[string]any{"model": *model}, &out)
 		switch {
 		case err != nil:
 			fmt.Fprintf(stdout, "\nCouldn't analyze rules: %v\n", err)
-		case !custom:
+		case !out.Custom:
 			fmt.Fprint(stdout, autoModeNoCustom)
 		default:
-			fmt.Fprintln(stdout, strings.TrimSpace(text))
+			fmt.Fprintln(stdout, strings.TrimSpace(out.Text))
 		}
 		return 0
 	case "reset":
@@ -152,7 +163,7 @@ func autoModeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, st
 		if fs.Parse(args) != nil {
 			return 2
 		}
-		return autoModeReset(yes, stdin, stdout, stderr)
+		return autoModeReset(ctx, yes, stdin, stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "error: unknown command '%s'\n", verb)
 	return 1
@@ -172,70 +183,27 @@ func rulesOut(w io.Writer, v any) int {
 	return 0
 }
 
-// autoModeRulesInUse joins, list by list, the daemon configuration's
-// auto_mode entries and the autoMode settings of the user and managed
-// scopes, as sxh-daemon does for a session (the project and local scopes
-// may not set these lists).
-func autoModeRulesInUse() (automode.Rules, error) {
-	var r automode.Rules
-	if cfg, err := config.LoadRuntime("", nil); err == nil {
-		c := cfg.AutoMode
-		r = automode.Rules{Allow: c.Allow, SoftDeny: c.SoftDeny, HardDeny: c.HardDeny, Environment: c.Environment}
-	} else {
-		return r, fmt.Errorf("config: %w", err)
-	}
-	home, _ := os.UserHomeDir()
-	snap := settings.NewStore(settings.ResolvePaths(), nil, home).Snapshot("", false)
-	for key, dst := range map[string]*[]string{
-		settings.KeyAutoAllow: &r.Allow, settings.KeyAutoSoftDeny: &r.SoftDeny,
-		settings.KeyAutoHardDeny: &r.HardDeny, settings.KeyAutoEnvironment: &r.Environment,
-	} {
-		if list, set := snap.StringsFrom(key, settings.AutoModeScopes); set {
-			if *dst == nil {
-				*dst = []string{}
-			}
-			*dst = append(*dst, list...)
-		}
-	}
-	return r, nil
-}
-
-// autoModeReset removes the autoMode member of the user settings file.
-func autoModeReset(yes bool, stdin io.Reader, stdout, stderr io.Writer) int {
-	path := settings.ResolvePaths().User
-	if path == "" {
-		fmt.Fprintln(stderr, "sxh: auto-mode: no user settings file on this machine")
-		return 1
-	}
-	raw, ok, err := settings.Member(path, "autoMode")
-	if err != nil {
+// autoModeReset removes the autoMode member of the user settings file
+// (sxh-daemon reads and writes the file).
+func autoModeReset(ctx context.Context, yes bool, stdin io.Reader, stdout, stderr io.Writer) int {
+	var view autoModeResetView
+	if err := autoModeCall(ctx, "permission.auto_mode.reset", map[string]any{"apply": false}, &view); err != nil {
 		fmt.Fprintln(stderr, "sxh: auto-mode:", err)
 		return 1
 	}
-	if !ok {
-		fmt.Fprintf(stdout, "Auto mode configuration is already at defaults — %s has no autoMode section.\n", path)
+	if !view.Present {
+		fmt.Fprintf(stdout, "Auto mode configuration is already at defaults — %s has no autoMode section.\n", view.File)
 		return 0
 	}
-	fmt.Fprintf(stdout, "This resets auto mode to its defaults by removing the autoMode section from %s:\n", path)
-	// The members in the file's order.
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	if tok, err := dec.Token(); err == nil && tok == json.Delim('{') {
-		for dec.More() {
-			name, _ := dec.Token()
-			var v json.RawMessage
-			if dec.Decode(&v) != nil {
-				break
-			}
-			var list []json.RawMessage
-			if json.Unmarshal(v, &list) == nil {
-				noun := "entries"
-				if len(list) == 1 {
-					noun = "entry"
-				}
-				fmt.Fprintf(stdout, "  - %v (%d %s)\n", name, len(list), noun)
-			} else {
-				fmt.Fprintf(stdout, "  - %v\n", name)
-			}
+	fmt.Fprintf(stdout, "This resets auto mode to its defaults by removing the autoMode section from %s:\n", view.File)
+	for _, m := range view.Members {
+		switch {
+		case m.Entries < 0:
+			fmt.Fprintf(stdout, "  - %s\n", m.Name)
+		case m.Entries == 1:
+			fmt.Fprintf(stdout, "  - %s (1 entry)\n", m.Name)
+		default:
+			fmt.Fprintf(stdout, "  - %s (%d entries)\n", m.Name, m.Entries)
 		}
 	}
 	if !yes {
@@ -246,11 +214,11 @@ func autoModeReset(yes bool, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 0
 		}
 	}
-	if _, err := settings.RemoveMember(path, "autoMode"); err != nil {
+	if err := autoModeCall(ctx, "permission.auto_mode.reset", map[string]any{"apply": true}, &view); err != nil {
 		fmt.Fprintln(stderr, "sxh: auto-mode:", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Auto mode configuration reset to defaults — autoMode section removed from %s.\n", path)
+	fmt.Fprintf(stdout, "Auto mode configuration reset to defaults — autoMode section removed from %s.\n", view.File)
 	fmt.Fprintln(stdout, "Run `sxh auto-mode config` to see the effective rules.")
 	return 0
 }

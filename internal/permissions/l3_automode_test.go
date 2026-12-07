@@ -801,3 +801,58 @@ func TestL3AutoModeSubagentBlockReachesParent(t *testing.T) {
 		}
 	}
 }
+
+// PERM-31: `sxh auto-mode` reads the rules and resets the user's
+// autoMode section through sxh-daemon (permission.auto_mode.rules,
+// permission.auto_mode.reset).
+func TestL3AutoModeRulesAndReset(t *testing.T) {
+	dir := t.TempDir()
+	user := filepath.Join(dir, "settings.json")
+	t.Setenv(settings.EnvUserFile, user)
+	t.Setenv(settings.EnvManagedFile, filepath.Join(dir, "managed-settings.json"))
+	if err := os.WriteFile(user, []byte(`{"model": "m", "autoMode": {"soft_deny": ["$defaults", "Never touch /srv/prod"], "classifyAllShell": true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.AutoMode.Allow = []string{"Staging deploys are fine."} }})
+	ctx := context.Background()
+	c := d.Client(t)
+	var rules struct {
+		Defaults, Config map[string][]string
+		Custom           bool
+	}
+	if err := c.Do(ctx, "permission.auto_mode.rules", map[string]any{}, &rules); err != nil {
+		t.Fatal(err)
+	}
+	def := automode.Defaults()
+	if !rules.Custom || len(rules.Defaults["soft_deny"]) != len(def.SoftDeny) || len(rules.Defaults["allow"]) != len(def.Allow) ||
+		len(rules.Config["soft_deny"]) != len(def.SoftDeny)+1 || rules.Config["soft_deny"][len(def.SoftDeny)] != "Never touch /srv/prod" ||
+		!reflect.DeepEqual(rules.Config["allow"], []string{"Staging deploys are fine."}) || len(rules.Config["hard_deny"]) != len(def.HardDeny) {
+		t.Fatalf("rules: custom=%v, %d/%d soft_deny, allow %v", rules.Custom, len(rules.Defaults["soft_deny"]), len(rules.Config["soft_deny"]), rules.Config["allow"])
+	}
+	var reset struct {
+		File    string
+		Present bool
+		Removed bool
+		Members []struct {
+			Name    string
+			Entries int
+		}
+	}
+	if err := c.Do(ctx, "permission.auto_mode.reset", map[string]any{}, &reset); err != nil {
+		t.Fatal(err)
+	}
+	if reset.File != user || !reset.Present || reset.Removed || len(reset.Members) != 2 ||
+		reset.Members[0].Name != "soft_deny" || reset.Members[0].Entries != 2 || reset.Members[1].Name != "classifyAllShell" || reset.Members[1].Entries != -1 {
+		t.Fatalf("reset preview: %+v", reset)
+	}
+	if err := c.Do(ctx, "permission.auto_mode.reset", map[string]any{"apply": true}, &reset); err != nil || !reset.Removed {
+		t.Fatalf("reset: %v %+v", err, reset)
+	}
+	data, _ := os.ReadFile(user)
+	if s := string(data); strings.Contains(s, "autoMode") || !strings.Contains(s, `"model": "m"`) {
+		t.Fatalf("the file after reset:\n%s", s)
+	}
+	if err := c.Do(ctx, "permission.auto_mode.reset", map[string]any{"apply": true}, &reset); err != nil || reset.Present || reset.Removed {
+		t.Fatalf("second reset: %v %+v", err, reset)
+	}
+}

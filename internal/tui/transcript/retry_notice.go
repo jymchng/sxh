@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -22,6 +21,21 @@ const retryCallMax = 200
 type RetryGrant struct {
 	Calls        []string `json:"calls"`
 	AtNextPrompt bool     `json:"at_next_prompt"`
+}
+
+// retryNoticeWords are the two parts of the notice around the calls,
+// the words sxh-daemon records for the grant (tools.RetryNotice; a test
+// keeps the two alike: a client links no daemon package).
+func retryNoticeWords(n int, atNextPrompt bool) (lead, tail string) {
+	lead = "Told sxh it may retry"
+	if atNextPrompt {
+		lead = "At your next prompt, sxh will be told it may retry"
+	}
+	tail = "Auto mode checks them again; this adds no rule."
+	if n == 1 {
+		tail = "Auto mode checks it again; this adds no rule."
+	}
+	return lead, tail
 }
 
 // RetryNotice draws the grant as Claude Code does:
@@ -44,7 +58,7 @@ func RetryNotice(g RetryGrant, c RenderCtx) []string {
 	if len(calls) == 0 {
 		return nil
 	}
-	lead, tail := tools.RetryNotice(len(calls), g.AtNextPrompt)
+	lead, tail := retryNoticeWords(len(calls), g.AtNextPrompt)
 	italic, bold, dim := theme.Spec{Italic: true}, theme.Spec{Italic: true, Bold: true}, th.Spec(theme.Subtle)
 	dim.Italic = true
 	ls := wrapSpans([]span{

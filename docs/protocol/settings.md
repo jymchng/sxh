@@ -202,10 +202,16 @@ middle of a call.
   or `permissions.disableAutoMode`.
 - The auto mode reads `permissions.disableAutoMode`, `autoMode.allow`,
   `autoMode.soft_deny`, `autoMode.hard_deny`, `autoMode.environment`
-  (user and managed scopes only), `autoMode.classifyAllShell` and
-  `useAutoModeDuringPlan`
+  (never from the project and local scopes), `autoMode.classifyAllShell`
+  and `useAutoModeDuringPlan`
   ([permissions.md](permissions.md#auto-mode)); `permission.rules.list`
-  returns the result in `auto_mode`.
+  returns the result in `auto_mode`. A client edits the user's lists
+  with `settings.update` on `autoMode.<list>` (scope `user`).
+- `permissions.blockReadsOutsideWorkingDirectories: true` makes the file
+  tools refuse reads outside the working directories
+  ([permissions.md](permissions.md#reads-outside-the-working-directories));
+  `permission.deny {block_outside_reads: true}` writes it to the user
+  scope.
 - `session.configure {permission_mode: bypassPermissions}` is `-32004`
   when a settings scope disables that mode.
 - `hooks.list` reports hooks of the settings files with scope `user`,

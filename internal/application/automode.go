@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -711,6 +712,86 @@ type AutoModeCritiqueResult struct {
 const autoModeCritiqueSystem = `You review the custom rules a user wrote for the auto mode of a coding agent. In auto mode a classifier model reads these rules before each tool call and decides whether the call runs or is blocked. The rules are plain sentences in four lists: allow (actions that run without blocking), soft_deny (actions blocked unless an allow rule or the user's explicit direction applies), hard_deny (actions always blocked) and environment (facts about the machine and project).
 
 Judge each custom rule as the classifier would have to apply it: is it clear what it covers, could it be read two ways, does it sit in the right list, does it contradict or repeat a built-in rule or another custom rule, and is anything the user probably meant left uncovered. Be concrete and brief: one short bullet per finding, naming the rule, and a suggested rewording when that helps. If a rule is fine, say so in one line. Do not restate the rules and do not add a preamble.`
+
+// AutoModeRulesInfo is what `sxh auto-mode defaults` and `config` print.
+type AutoModeRulesInfo struct {
+	// Defaults are the built-in rules; Config the rules in use outside
+	// a session (the daemon configuration and the user, flag and managed
+	// settings), with "$defaults" resolved.
+	Defaults, Config automode.Rules
+	// Custom says whether any list is configured.
+	Custom bool
+}
+
+// AutoModeRulesInfo returns the built-in rules and the rules in use.
+func (s *Services) AutoModeRulesInfo(ctx context.Context) AutoModeRulesInfo {
+	r := s.AutoModeRules(ctx, nil)
+	return AutoModeRulesInfo{Defaults: automode.Defaults(), Config: r.Resolve(), Custom: r.Custom()}
+}
+
+// AutoModeSettingsMember is one member of the autoMode section of the
+// user settings: Entries is the length of a list, -1 for another value.
+type AutoModeSettingsMember struct {
+	Name    string `json:"name"`
+	Entries int    `json:"entries"`
+}
+
+// AutoModeResetResult is the outcome of AutoModeReset.
+type AutoModeResetResult struct {
+	// File is the user settings file.
+	File string `json:"file"`
+	// Present says whether it had an autoMode section; Members lists
+	// that section in the file's order.
+	Present bool                     `json:"present"`
+	Members []AutoModeSettingsMember `json:"members"`
+	// Removed says whether this call removed the section.
+	Removed bool `json:"removed"`
+}
+
+// AutoModeReset describes the autoMode section of the user settings and,
+// with apply, removes it (`sxh auto-mode reset`, Claude Code's `claude
+// auto-mode reset`): every other member of the file is kept.
+func (s *Services) AutoModeReset(ctx context.Context, apply bool) (AutoModeResetResult, error) {
+	res := AutoModeResetResult{Members: []AutoModeSettingsMember{}}
+	sm := s.settingsMod()
+	if sm == nil {
+		return res, ErrSettingsUnavailable
+	}
+	res.File = sm.store.Paths().User
+	if res.File == "" {
+		return res, invalidParams("no user settings file on this machine")
+	}
+	raw, ok, err := settings.Member(res.File, "autoMode")
+	if err != nil {
+		return res, err
+	}
+	if !ok {
+		return res, nil
+	}
+	res.Present = true
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err == nil && tok == json.Delim('{') {
+		for dec.More() {
+			name, _ := dec.Token()
+			var v json.RawMessage
+			if dec.Decode(&v) != nil {
+				break
+			}
+			m := AutoModeSettingsMember{Name: fmt.Sprint(name), Entries: -1}
+			var list []json.RawMessage
+			if json.Unmarshal(v, &list) == nil {
+				m.Entries = len(list)
+			}
+			res.Members = append(res.Members, m)
+		}
+	}
+	if !apply {
+		return res, nil
+	}
+	res.Removed, err = settings.RemoveMember(res.File, "autoMode")
+	sm.tick() // the rules in use follow at once
+	return res, err
+}
 
 // AutoModeCritique asks a model for feedback on the custom auto mode
 // rules of the daemon configuration and the user's settings. model ""
