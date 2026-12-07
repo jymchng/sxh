@@ -46,6 +46,12 @@ func init() {
 	// overview_result: the activity of a session whose latest turn
 	// completed is that turn's final assistant text.
 	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder, FeatureOverviewResult)
+	// shell_terminal: a shell job (session.shell {async}) runs on a
+	// pseudo terminal; session.shell_output reads its raw output and
+	// session.shell_input writes to it (Claude Code's output view of a
+	// `!` job, Enter in the agents view). A job that SIGINT or SIGQUIT
+	// ended is stopped.
+	RegisterFeatures(FeatureShellTerminal)
 }
 
 // Features of the agent hub's shell jobs (docs/protocol/workspace.md "Shell jobs", agents.md §3.5).
@@ -55,6 +61,7 @@ const (
 	FeatureOverviewStopped = "overview_stopped"
 	FeatureHubHolder       = "hub_holder"
 	FeatureOverviewResult  = "overview_result"
+	FeatureShellTerminal   = "shell_terminal"
 )
 
 // FeatureLocalCommands advertises session.record_local_command.
@@ -286,6 +293,47 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				return map[string]any{"moved": false}, nil
 			}
 			return map[string]any{"moved": true, "process": dto.FromProcess(rec, time.Now())}, nil
+		}},
+		// Concurrent: the call may wait for output (wait_ms).
+		{Method: methods.SessionShellOutput, Session: SessionParam, Concurrent: true, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				ShellID   string `json:"shell_id"`
+				Offset    int64  `json:"offset"`
+				WaitMS    int64  `json:"wait_ms"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			if p.WaitMS < 0 {
+				return nil, jsonrpc.InvalidParams("wait_ms must not be negative")
+			}
+			out, err := app.SessionShellOutput(ctx, application.ShellOutputOptions{
+				SessionID: p.SessionID, ShellID: p.ShellID, Offset: p.Offset, Wait: time.Duration(p.WaitMS) * time.Millisecond,
+			})
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return &dto.ShellOutput{ShellID: out.ShellID, State: out.State, ExitCode: out.ExitCode, Signal: out.Signal,
+				Data: out.Data, Offset: out.Offset, NextOffset: out.Next}, nil
+		}},
+		{Method: methods.SessionShellInput, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				ShellID   string `json:"shell_id"`
+				Input     string `json:"input"`
+				Cols      int    `json:"cols"`
+				Rows      int    `json:"rows"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			if err := app.SessionShellInput(ctx, application.ShellInputOptions{
+				SessionID: p.SessionID, ShellID: p.ShellID, Input: p.Input, Cols: p.Cols, Rows: p.Rows,
+			}); err != nil {
+				return nil, MapError(err)
+			}
+			return map[string]any{"ok": true}, nil
 		}},
 		{Method: methods.SessionRecordLocalCommand, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

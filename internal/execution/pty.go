@@ -54,6 +54,10 @@ func (p *PTY) close() {
 	}
 }
 
+// ErrNoPTY reports that no pseudo terminal could be opened: the command
+// did not start, and the caller may run it without one.
+var ErrNoPTY = errors.New("execution: no pseudo terminal")
+
 // PTYOptions configures RunPTY.
 type PTYOptions struct {
 	Dir        string
@@ -113,8 +117,17 @@ func RunPTY(ctx context.Context, name string, args []string, opts PTYOptions) (P
 	} else {
 		cmd.Env = append(os.Environ(), opts.Env...)
 	}
-	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(opts.Cols), Rows: uint16(opts.Rows)})
+	f, tty, err := pty.Open()
 	if err != nil {
+		return PTYResult{}, fmt.Errorf("%w: %v", ErrNoPTY, err)
+	}
+	_ = pty.Setsize(f, &pty.Winsize{Cols: uint16(opts.Cols), Rows: uint16(opts.Rows)})
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	err = cmd.Start()
+	_ = tty.Close()
+	if err != nil {
+		_ = f.Close()
 		return PTYResult{}, fmt.Errorf("execution: start %s on a terminal: %w", name, err)
 	}
 	term := &PTY{f: f}
