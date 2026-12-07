@@ -668,7 +668,7 @@ func TestPermissionAutoModeReasonLines(t *testing.T) {
 		{"Rule execute_shell(git status*) from user settings overrides auto mode.\n/permissions to let auto mode decide",
 			" Rule execute_shell(git status*) from user settings overrides auto mode.\n /permissions to let auto mode decide\n\n Do you want to proceed?"},
 		{"Auto mode needs your confirmation for this command.\n3 consecutive actions were blocked. Please review the transcript before continuing.\n\nLatest blocked action: [Git Destructive] force push",
-			" Auto mode needs your confirmation for this command.\n 3 consecutive actions were blocked. Please review the transcript before continuing.\n\n Latest blocked action: [Git Destructive] force push\n\n Do you want to proceed?"},
+			" │ Auto mode needs your confirmation for this command.\n │ 3 consecutive actions were blocked. Please review the transcript before continuing.\n │\n │ Latest blocked action: [Git Destructive] force push\n\n Do you want to proceed?"},
 	} {
 		s := richSession(t, "execute_shell", map[string]any{"command": "git status"}, state.Approval{
 			ApprovalPrompt: state.ApprovalPrompt{Reason: tc.reason}})

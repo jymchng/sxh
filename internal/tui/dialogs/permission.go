@@ -542,15 +542,26 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if lines := reasonLines(a.Reason); len(lines) > 1 && !sp.ownReason {
 		// An auto mode reason keeps its lines, as Claude Code's ("Rule …
 		// overrides auto mode." / "/permissions to let auto mode decide").
+		// The denial-limit notice stands behind a dim bar, in the error
+		// colour ("│ Auto mode needs your confirmation for this command.").
+		barred := strings.HasPrefix(lines[0], autoConfirmPrefix)
+		bar := " " + theme.Spec{Faint: true}.Render(g.Bar)
 		for i, l := range lines {
 			if i == len(lines)-1 && strings.Contains(reason, " · expires in ") {
 				l += reason[strings.LastIndex(reason, " · expires in "):]
 			}
-			if l == "" {
+			switch {
+			case barred && l == "":
+				extra = append(extra, bar)
+			case barred:
+				for _, wl := range term.Wrap(l, max1(w-3)) {
+					extra = append(extra, bar+" "+th.Render(theme.Error, wl))
+				}
+			case l == "":
 				extra = append(extra, "")
-				continue
+			default:
+				extra = append(extra, Indent(l, w, 1)...)
 			}
-			extra = append(extra, Indent(l, w, 1)...)
 		}
 		extra = append(extra, "")
 	} else if reason != "" {
@@ -832,6 +843,10 @@ func sortedKeys(m map[string]any) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// autoConfirmPrefix starts the reason of a prompt the auto mode raises
+// after too many blocks (permissions.AutoConfirmPrefix).
+const autoConfirmPrefix = "Auto mode needs your confirmation for this "
 
 // reasonLines splits an approval reason into its sanitised lines.
 func reasonLines(reason string) []string {
