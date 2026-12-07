@@ -35,6 +35,10 @@ const spinStep = 120 * time.Millisecond
 // freshFor is how long after its last activity a running row animates.
 const freshFor = 5 * time.Second
 
+// shellFreshFor is that time for a running shell job: the hub's poll
+// period while a job runs (PollEvery) and one second of margin.
+const shellFreshFor = 3 * time.Second
+
 // maxAnimating bounds the rows that spin at once (HUB-15).
 const maxAnimating = 12
 
@@ -1058,6 +1062,19 @@ func (h *Hub) Animating(now time.Time) bool {
 func spinning(e *Entry, now time.Time) bool {
 	if e.Status == StatusStarting {
 		return true
+	}
+	if shellRunning(e) {
+		// Claude Code samples a job's output every 2 s and turns the
+		// spinner for the period in which the output changed: a job that
+		// prints keeps spinning, a silent one holds a steady ✻.
+		at := e.Shell.OutputAt
+		if at.IsZero() {
+			at = e.Shell.StartedAt
+		}
+		if at.IsZero() {
+			at = e.LastActivityAt
+		}
+		return !at.IsZero() && now.Sub(at) < shellFreshFor
 	}
 	return e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor
 }
@@ -2947,7 +2964,9 @@ func (h *Hub) sharedWorkspaces() map[string]bool {
 func (h *Hub) liveByWorkspace() map[string]int {
 	n := map[string]int{}
 	for _, e := range h.entries {
-		if e.WorkspacePath != "" && e.Kind != "subagent" && h.groupOf(e) <= GroupRunning && e.Status != StatusFailed && e.Status != StatusInterrupted {
+		// A shell job is one command, not an agent that edits the
+		// workspace: it neither counts nor carries the warning.
+		if e.WorkspacePath != "" && e.Kind != "subagent" && e.Shell == nil && h.groupOf(e) <= GroupRunning && e.Status != StatusFailed && e.Status != StatusInterrupted {
 			n[filepath.Clean(e.WorkspacePath)]++
 		}
 	}
@@ -3159,7 +3178,7 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 			right = append(right, th.Render(theme.Warning, c))
 		}
 	}
-	if r.kind == rowSession && shared[filepath.Clean(e.WorkspacePath)] && grp <= GroupRunning {
+	if r.kind == rowSession && e.Shell == nil && shared[filepath.Clean(e.WorkspacePath)] && grp <= GroupRunning {
 		right = append(right, th.Render(theme.Warning, "shared"))
 	}
 	if e.Children > 0 && r.kind == rowSession {
