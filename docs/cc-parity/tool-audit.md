@@ -1,4 +1,69 @@
-# sxh model-facing tools against Claude Code 2.1.336
+# sxh model-facing tools against Claude Code 2.1.336 and 2.1.337
+
+## Update 2026-12-07: Claude Code's names and tool set (supersedes the rules below)
+
+Owner decision (2026-12-07): "I want the tools to be renamed to Claude Code
+names." Every model-facing tool now has Claude Code 2.1.337's name, input
+schema and description, and the tool set is Claude Code's default
+interactive set (TOOL-88 to TOOL-93; branch `worktree-agent-toolset`). The
+rules below that keep snake_case names, call aliases and sxh-only tools no
+longer hold; the sections after this one are the 2026-12-06 audit, kept as
+history.
+
+**Source.** The `tools` array of the first request of a live Claude Code
+2.1.337 interactive session with default settings, captured through a
+logging proxy (isolated `CLAUDE_CONFIG_DIR`, dummy key), with Glob and Grep
+from a session that opted into them. It is embedded as
+`internal/tools/ccdefs/tools.json`; each sxh tool reads its description and
+schema from it (`ccdefs.Description`, `ccdefs.Schema`) and applies a list of
+text edits kept next to the tool. A replacement whose old text is missing
+panics, so a new capture forces a review of every edit.
+
+**The set** (`TestToolsListIsClaudeCodes` checks names, parameters,
+required fields and the first line of every description):
+
+| Claude Code 2.1.337 | Loaded | sxh | Edits to Claude Code's text |
+|---|---|---|---|
+| Agent | yes | `Agent` | no SDK agents; model enum dropped (any configured model); `isolation` only `worktree`; foreground sentences with `agents.disable_background_tasks`. Agent types in a system message. `fork` implemented |
+| AskUserQuestion | yes | `AskUserQuestion` | none (the preview variant and the extended questions keep sxh's additions behind their settings) |
+| Bash | yes | `Bash` | `run_in_background` only with a process runner; `dangerouslyDisableSandbox` dropped when the sandbox forbids leaving it |
+| Edit / Read / Write | yes | same | none |
+| ListAgents | yes | `ListAgents` | the session kinds (one daemon: no cloud, Remote Control or teammates); no paging |
+| ScheduleWakeup | yes | `ScheduleWakeup` | none (`/loop` and Monitor names are Claude Code's) |
+| Skill | yes | `Skill` | none |
+| ToolSearch | yes | `ToolSearch` | none |
+| CronCreate / CronDelete / CronList | deferred | same | the expiry follows `schedules` configuration |
+| EnterPlanMode / ExitPlanMode | deferred | same | none |
+| EnterWorktree / ExitWorktree | deferred | same | `.sxh-worktrees/`, `worktree.base_ref`; no WorktreeCreate hooks, nested repositories, pinned agents or tmux |
+| Monitor | deferred | `Monitor` | none |
+| NotebookEdit | deferred | `NotebookEdit` | none |
+| SendMessage | deferred | `SendMessage` | sessions of one daemon (no teammates, cloud, Remote Control or Claude Desktop); `<agent_message from_session>` wrapper; idle notices need a message |
+| TaskStop | deferred | `TaskStop` | none |
+| WebFetch / WebSearch | deferred | same | WebFetch's cache time follows `web.fetch.cache_ttl` |
+| Glob / Grep | opt-in | same | none; `tools.opt_in` |
+| TodoWrite | opt-in | `TodoWrite` | none; `tools.opt_in` |
+| ReportFindings, Workflow | yes | **not offered** | owner decision pending |
+| DesignSync, Artifact*, PushNotification | product/flag-gated | not offered | claude.ai products |
+| TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | not offered | sxh keeps TodoWrite as the opt-in todo tool (owner decision pending) |
+
+**Removed sxh tools** (no Claude Code counterpart): `list_directory`,
+`process_output`, `git_status`, `git_diff`, `git_commit`, `create_worktree`,
+`remove_worktree`, `monitor_stop`, `mcp_task_stop` (TaskStop stops MCP tasks
+and monitors) and `memory` (Claude Code's file-based memory: Write/Edit in
+the memory directory, allowed without a prompt; TOOL-92).
+
+**Old names.** Stored history keeps the snake_case names;
+`internal/toolnames` maps them (and their input fields) to today's when a
+request is rebuilt and when a session is shown, exported or mirrored. There
+is no configuration migration (owner decision): rules and matchers that
+name an old tool match nothing, as Claude Code treats an unknown name.
+The table is in [tools.md](../tools.md#names-before-the-claude-code-names)
+and the CHANGELOG.
+
+**Behaviour that followed the texts.** Plan mode writes the plan file with
+Write/Edit and ExitPlanMode reads it (TOOL-91); ScheduleWakeup clamps to
+[60, 3600] s, takes `stop`/`noop` and replaces a pending wakeup; the agent
+types and the skills are listed in system messages, as Claude Code does.
 
 Owner request (2026-12-06): "Align sxh tools with Claude Code tools, 100%
 alignment." This note audits every model-facing sxh tool that the other

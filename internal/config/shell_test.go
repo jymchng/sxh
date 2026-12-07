@@ -63,3 +63,22 @@ func TestShellToolsFromFileAndEnv(t *testing.T) {
 		t.Fatalf("env overrides: %+v %v", c.Tools, err)
 	}
 }
+
+// TOOL-93: Glob, Grep and TodoWrite are off by default, as in Claude Code
+// 2.1.337; tools.opt_in (SXH_TOOLS_OPT_IN) names the ones to offer.
+func TestToolsOptIn(t *testing.T) {
+	var tl ShellTools
+	if tl.SearchToolsOn() || tl.TodoToolOn() {
+		t.Fatal("opt-in tools on by default")
+	}
+	tl.OptIn = []string{" grep "}
+	if !tl.SearchToolsOn() || tl.TodoToolOn() {
+		t.Fatalf("Grep turns on the search tools: %v %v", tl.SearchToolsOn(), tl.TodoToolOn())
+	}
+	t.Setenv("SXH_TOOLS_OPT_IN", "TodoWrite, Glob")
+	c := Default()
+	applyEnv(&c)
+	if !c.Tools.SearchToolsOn() || !c.Tools.TodoToolOn() {
+		t.Fatalf("SXH_TOOLS_OPT_IN: %v", c.Tools.OptIn)
+	}
+}
