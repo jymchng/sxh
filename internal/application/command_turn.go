@@ -17,7 +17,8 @@ import (
 //
 // As in Claude Code 2.1.337 (docs/cc-parity/skill-invocation.md) the
 // conversation keeps the command line, not the prompt: the turn's
-// user_message item is {text: "/name args", command: {name, args}} and
+// user_message item is {text: "/name args", slash_command: {name,
+// args}} and
 // the prompt follows as a context item {text, source: "command"}, which
 // clients do not show. The model gets one user message of two text
 // blocks, the command tags and the prompt (agent.CommandText,
@@ -85,7 +86,7 @@ func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, err error)
 	if strings.TrimSpace(text) == "" {
 		text = agent.CommandLine(name, args)
 	}
-	raw, _ := json.Marshal(map[string]any{"text": text, "command": agent.CommandRef{Name: name, Args: args}})
+	raw, _ := json.Marshal(map[string]any{"text": text, "slash_command": agent.CommandRef{Name: name, Args: args}})
 	if user, err = conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw); err != nil {
 		return nil, nil, err
 	}

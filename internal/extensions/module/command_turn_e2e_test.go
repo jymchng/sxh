@@ -109,7 +109,7 @@ func TestCommandTurnSkill(t *testing.T) {
 		Command struct {
 			Name string `json:"name"`
 			Args string `json:"args"`
-		} `json:"command"`
+		} `json:"slash_command"`
 	}
 	var cctx struct {
 		Text   string `json:"text"`

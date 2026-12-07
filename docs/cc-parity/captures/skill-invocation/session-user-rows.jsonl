@@ -1,0 +1,28 @@
+{"origin": {"kind": "human"}, "content": "<command-message>my-skill</command-message>\n<command-name>/my-skill</command-name>\n<command-args>Blackbeard the Great</command-args>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "Base directory for this skill: /tmp/proj/.claude/skills/my-skill\n\n# My Skill\n\nFollow these steps exactly:\n\n1. Reply with one short pirate greeting.\n2. Mention the target: Blackbeard the Great\n3. End the reply with the word SKILLMARK.\n\nDo not use any tools.\n"}]}
+{"origin": {"kind": "human"}, "content": "<command-message>my-skill</command-message>\n<command-name>/my-skill</command-name>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "Base directory for this skill: /tmp/proj/.claude/skills/my-skill\n\n# My Skill\n\nFollow these steps exactly:\n\n1. Reply with one short pirate greeting.\n2. Mention the target: \n3. End the reply with the word SKILLMARK.\n\nDo not use any tools.\n"}]}
+{"origin": {"kind": "human"}, "content": "<command-message>x</command-message>\n<command-name>/x</command-name>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "This is custom command x.\n\nReply with exactly one line: XMARK \n\nDo not use any tools.\n"}]}
+{"origin": {"kind": "human"}, "content": "<command-message>x</command-message>\n<command-name>/x</command-name>\n<command-args>banana split</command-args>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "This is custom command x.\n\nReply with exactly one line: XMARK banana split\n\nDo not use any tools.\n"}]}
+{"origin": {"kind": "human"}, "content": "<command-message>my-skill</command-message>\n<command-name>/my-skill</command-name>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "Base directory for this skill: /tmp/proj/.claude/skills/my-skill\n\n# My Skill\n\nFollow these steps exactly:\n\n1. Reply with one short pirate greeting.\n2. Mention the target: \n3. End the reply with the word SKILLMARK.\n\nDo not use any tools.\n"}]}
+{"origin": {"kind": "human"}, "content": "Write a 900-word essay about the sea. No tools."}
+{"type": "queue-operation", "operation": "enqueue", "content": "/my-skill Queued Quentin"}
+{"type": "queue-operation", "operation": "dequeue"}
+{"origin": {"kind": "human"}, "content": "<command-message>my-skill</command-message>\n<command-name>/my-skill</command-name>\n<command-args>Queued Quentin</command-args>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "Base directory for this skill: /tmp/proj/.claude/skills/my-skill\n\n# My Skill\n\nFollow these steps exactly:\n\n1. Reply with one short pirate greeting.\n2. Mention the target: Queued Quentin\n3. End the reply with the word SKILLMARK.\n\nDo not use any tools.\n"}]}
+{"origin": {"kind": "human"}, "content": "<command-message>xylo</command-message>\n<command-name>/xylo</command-name>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "Reply with exactly: XYLO \n"}]}
+{"isMeta": true, "rowSource": "harness", "content": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>"}
+{"rowSource": "local", "content": "<command-name>/export</command-name>\n            <command-message>export</command-message>\n            <command-args>/tmp/cap/export.txt</command-args>"}
+{"rowSource": "local", "content": "<local-command-stdout>Conversation exported to /tmp/cap/export.txt</local-command-stdout>"}
+{"origin": {"kind": "human"}, "content": "plain prompt: say OK"}
+{"origin": {"kind": "human"}, "content": "<command-message>noarg</command-message>\n<command-name>/noarg</command-name>\n<command-args>extra words</command-args>"}
+{"isMeta": true, "turnCompanion": true, "rowSource": "local", "content": [{"type": "text", "text": "Base directory for this skill: /tmp/proj/.claude/skills/noarg\n\nReply with exactly: NOARG and then repeat any arguments you were given.\n\n\nARGUMENTS: extra words"}]}
+{"isMeta": true, "rowSource": "harness", "content": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>"}
+{"origin": {"kind": "human"}, "content": "/forky zed"}
+{"type": "queue-operation", "operation": "enqueue", "content": "<task-notification>\n<task-id>a61d26eee4b9e917e</task-id>\n<output-file>/tmp/claude-0/-tmp-claude-0-s-246201887044-scratch"}
+{"type": "queue-operation", "operation": "dequeue"}
+{"rowSource": "recorded", "origin": {"kind": "task-notification", "producer": "session-task", "runId": "0mxcn4etn-682ea87a"}, "content": "<task-notification>\n<task-id>a61d26eee4b9e917e</task-id>\n<output-file>/tmp/claude-tasks/15a0742c-17b5-4475-91e8-102efce89edb/tasks/a61d26eee4b9e917e.output</output-file>\n<status>completed</status>\n<summary>Agent \"/forky zed\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>FORKMARK zed</result>\n<usage><subagent_tokens>6475</subagent_tokens><tool_uses>0</tool_uses><duration_ms>3302</duration_ms></usage>\n</task-notification>"}

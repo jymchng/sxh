@@ -14,7 +14,7 @@ import "strings"
 // and the expanded prompt (a skill's starts with "Base directory for
 // this skill: <dir>"). The transcript shows the command line only. sxh
 // stores the line as a user_message item {text: "/my-skill the
-// arguments", command: {name, args}} followed by a context item {text:
+// arguments", slash_command: {name, args}} followed by a context item {text:
 // <prompt>, source: "command"}; HistoryToMessagesWith maps the two onto
 // that message.
 

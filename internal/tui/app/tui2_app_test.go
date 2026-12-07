@@ -332,6 +332,7 @@ func TestCustomCommands(t *testing.T) {
 	if len(calls) != 1 || calls[0].Args[1] != "Deploy to staging now." {
 		t.Fatalf("turn.submit = %+v", calls)
 	}
+	f.m.pending = nil // that turn is over: a command typed while it ran would wait (midturn.go)
 	// A render error keeps the command line.
 	link.on("commands.render", func(map[string]any) (any, error) { return nil, errors.New("no such env") })
 	f.typeText("/deploy prod")

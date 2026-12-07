@@ -1,0 +1,30 @@
+  our knowledge, the limits of natural systems, and the limits of careless use.
+
+  To watch the sea is to witness motion that has continued long before us and will continue after us. Every wave is
+  temporary, yet the ocean endures through countless transformations. Its surface carries light; its depths hold
+  darkness; its currents link distant shores. The sea is a source of food and weather, a road between nations, a home
+  for extraordinary life, and a mirror for human hopes. Protecting it is not simply an act of preserving scenery. It is
+  a commitment to the living world and to the future of the people who depend on it.
+
+✻ Baked for 22s · done 3:14 AM
+
+❯ /my-skill Queued Quentin
+  ⎿  1 skill available
+
+● Ahoy, Queued Quentin! SKILLMARK
+
+✻ Crunched for 5s · done 3:14 AM
+
+❯ /xylo
+
+● XYLO
+
+✻ Cooked for 2s · done 3:15 AM
+
+❯ /export /tmp/cap/export.txt
+  ⎿  Conversation exported to /tmp/cap/export.txt
+                                                                                                      ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

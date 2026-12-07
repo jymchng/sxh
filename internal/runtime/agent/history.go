@@ -23,7 +23,7 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //     task notification taken mid-turn, which carries a "source" other
 //     than user, is not; a background task's <task-notification> from
 //     the daemon goes in Claude Code's system notification frame,
-//     TaskNotificationText; a command the user ran, "command": {name,
+//     TaskNotificationText; a command the user ran, "slash_command": {name,
 //     args}, goes as Claude Code's command tags, CommandText, and the
 //     context item after it adds the command's prompt as a second text
 //     block);
@@ -93,7 +93,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Delivered  string          `json:"delivered"`
 			Source     string          `json:"source"`
 			Parts      []tools.Part    `json:"parts"`
-			Command    *CommandRef     `json:"command"`
+			Command    *CommandRef     `json:"slash_command"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,

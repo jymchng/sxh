@@ -11,13 +11,22 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Custom commands and skills in the "/" menu (CMD custom commands,
 // gated on commands). commands.list gives the project, user and plugin
 // commands, skills and MCP prompts; they join the slash menu after the
 // built-ins (a built-in name wins). Submitting one calls commands.render
-// with the arguments and sends the rendered prompt as a turn.
+// with the arguments and starts a turn with the rendered prompt.
+//
+// As in Claude Code 2.1.337 (docs/cc-parity/skill-invocation.md) the
+// transcript keeps the line the user typed, "❯ /my-skill args", not the
+// prompt: with command_invocation the turn is submitted as a command
+// turn (turn.submit {command}), the daemon keeps the line as the user
+// message and the model gets the command tags followed by the prompt.
+// An older daemon gets the prompt as the user message, as before.
 
 type customCmds struct {
 	sid     string // session the list was fetched for
@@ -28,6 +37,10 @@ type customCmds struct {
 	// submitted (prompt → effort): the turn carries it (turn.submit
 	// effort).
 	efforts map[string]string
+	// invocations holds the rendered commands not yet submitted (the
+	// line "/name args" → the command): the turn carries it (turn.submit
+	// command).
+	invocations map[string]*daemonlink.SubmitCommand
 }
 
 type customCmdsMsg struct {
@@ -53,6 +66,7 @@ type renderedMsg struct {
 	shellRan   int    // commands the daemon ran
 	effort     string // the skill's effort
 	fork       bool   // context: fork skill: run it with skills.run
+	invocation bool   // rendered for a command turn (command_invocation)
 	err        error
 }
 
@@ -84,10 +98,20 @@ func init() {
 		if _, ok := st.kinds[sub.Command]; !ok {
 			return nil, false
 		}
+		// Typed while a turn runs it waits in the queue as its line and
+		// is rendered when the turn has ended, as in Claude Code
+		// (midturn.go): its shell expansions see the turn's results.
+		if m.queueWhileBusy(localInput{text: commandLine(sub.Command, sub.Args), kind: inputCommand}) {
+			return nil, true
+		}
 		return m.renderCustom(sub.Command, sub.Args), true
 	})
 	RegisterSubmitOptionsHook(func(m *Model, text string, o *daemonlink.SubmitOptions) {
 		st := feature[customCmds](m, "custom")
+		if c, ok := st.invocations[text]; ok {
+			delete(st.invocations, text)
+			o.Command = c
+		}
 		e, ok := st.efforts[text]
 		if !ok {
 			return
@@ -97,6 +121,8 @@ func init() {
 			o.Effort = e
 		}
 	})
+	transcript.RegisterItemOverride(state.ItemUser, renderCommandLine)
+	transcript.RegisterItemOverride(itemContext, hideCommandPrompt)
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case customCmdsMsg:
@@ -177,7 +203,20 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 const (
 	gateSkillShell = "skill_shell" // commands.render run_shell
 	gateSkillFork  = "skill_fork"  // skills.run
+	// gateCommandInvocation: turn.submit {command} and commands.render
+	// {invocation}.
+	gateCommandInvocation = "command_invocation"
 )
+
+// isCustom reports whether name is a custom command, a skill or an MCP
+// prompt of the session (not a built-in command).
+func (m *Model) isCustom(name string) bool {
+	if _, builtin := commands.Lookup(name); builtin {
+		return false
+	}
+	_, ok := feature[customCmds](m, "custom").kinds[name]
+	return ok
+}
 
 // renderCustom expands a custom command (commands.render) and sends it.
 // With skill_shell the daemon runs the template's !`cmd` expansions as
@@ -185,7 +224,7 @@ const (
 // shows the usual permission dialog while the render waits.
 func (m *Model) renderCustom(name, args string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	runShell := m.gate(gateSkillShell)
+	runShell, invocation := m.gate(gateSkillShell), m.gate(gateCommandInvocation)
 	return func() tea.Msg {
 		var res struct {
 			Prompt         string            `json:"prompt"`
@@ -198,9 +237,13 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 		if runShell {
 			params["run_shell"] = true
 		}
+		if invocation {
+			params["invocation"] = true
+		}
 		err := link.Call(ctx, "commands.render", params, &res)
 		return renderedMsg{name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
-			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork, err: err}
+			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
+			invocation: invocation, err: err}
 	}
 }
 
@@ -254,12 +297,58 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 	case r.shellRan > 1:
 		m.toasts.Show(fmt.Sprintf("/%s ran %d shell commands", r.name, r.shellRan), m.now, 4*time.Second)
 	}
+	// text is what the turn's input is: the line the user typed for a
+	// command turn, the prompt itself for an older daemon.
+	st, text := feature[customCmds](m, "custom"), r.prompt
+	if r.invocation {
+		text = commandLine(r.name, r.args)
+		if st.invocations == nil {
+			st.invocations = map[string]*daemonlink.SubmitCommand{}
+		}
+		st.invocations[text] = &daemonlink.SubmitCommand{Name: r.name, Args: strings.TrimSpace(r.args), Prompt: r.prompt}
+	}
 	if r.effort != "" {
-		st := feature[customCmds](m, "custom")
 		if st.efforts == nil {
 			st.efforts = map[string]string{}
 		}
-		st.efforts[r.prompt] = r.effort
+		st.efforts[text] = r.effort
 	}
-	return m.sendCommandPrompt(r.prompt)
+	return m.sendCommandPrompt(text)
+}
+
+// itemContext is the daemon's extra-context item ({text, source}).
+const itemContext = "context"
+
+// renderCommandLine draws the user message of a command turn (content
+// {text: "/name args", slash_command: {name, args}}) as Claude Code draws the
+// command the user ran: the line as typed on the prompt band, without
+// inline-code colouring.
+func renderCommandLine(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
+	var v struct {
+		Command *struct {
+			Name string `json:"name"`
+			Args string `json:"args"`
+		} `json:"slash_command"`
+	}
+	if json.Unmarshal(it.Content, &v) != nil || v.Command == nil || v.Command.Name == "" {
+		return nil, false
+	}
+	text := it.Text()
+	if strings.TrimSpace(text) == "" {
+		text = commandLine(v.Command.Name, v.Command.Args)
+	}
+	return transcript.UserPrompt(text, c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true}), true
+}
+
+// hideCommandPrompt keeps the prompt of a command turn (a context item
+// of source "command") out of the transcript, in the detailed view too:
+// Claude Code never shows the expanded prompt of a command or skill.
+func hideCommandPrompt(it *state.Item, _ transcript.RenderCtx) ([]string, bool) {
+	var v struct {
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(it.Content, &v) != nil || v.Source != "command" {
+		return nil, false
+	}
+	return nil, true
 }

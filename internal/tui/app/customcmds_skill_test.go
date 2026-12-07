@@ -59,6 +59,7 @@ func TestSkillCommandsShellEffortFork(t *testing.T) {
 	f.typeText("plain prompt")
 	f.key("enter")
 
+	f.m.pending = nil // those turns are over: a skill typed while one ran would wait (midturn.go)
 	f.m.comp.SetValue("")
 	f.typeText("/research tea")
 	f.key("enter")

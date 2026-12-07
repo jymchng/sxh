@@ -157,7 +157,11 @@ func (m *Model) runLocal(q localInput) tea.Cmd {
 		return m.runShell(q.text)
 	case inputCommand:
 		name, args, _ := strings.Cut(strings.TrimPrefix(q.text, "/"), " ")
-		return m.trackLocal(m.runCommand(strings.ToLower(name), strings.TrimSpace(args)))
+		if name = strings.ToLower(name); m.isCustom(name) {
+			// A custom command or skill: rendered now, sent as a turn.
+			return m.trackLocal(m.renderCustom(name, strings.TrimSpace(args)))
+		}
+		return m.trackLocal(m.runCommand(name, strings.TrimSpace(args)))
 	}
 	return m.doSubmit(q.text, false)
 }
