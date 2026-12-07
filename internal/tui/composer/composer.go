@@ -258,6 +258,9 @@ func (m *Model) AddInterceptor(fn Interceptor) { m.interceptors = append(m.inter
 type Mark struct {
 	Start, End int
 	Tok        theme.Token
+	// Spec, when set, styles the range instead of Tok (a colour of the
+	// user's, an underline).
+	Spec *theme.Spec
 }
 
 // Marker returns the marks for a draft (for example a keyword the app

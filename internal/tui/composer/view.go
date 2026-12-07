@@ -209,6 +209,7 @@ func (m *Model) argHint(room int) string {
 type mark struct {
 	start, end int
 	tok        theme.Token
+	spec       *theme.Spec
 }
 
 // marks lists the highlighted ranges: the AddMarker marks, paste
@@ -219,15 +220,15 @@ func (m *Model) marks() []mark {
 	for _, fn := range m.markers {
 		for _, mk := range fn(m.buf) {
 			if mk.Start >= 0 && mk.End <= len(m.buf) && mk.Start < mk.End {
-				out = append(out, mark{mk.Start, mk.End, mk.Tok})
+				out = append(out, mark{mk.Start, mk.End, mk.Tok, mk.Spec})
 			}
 		}
 	}
 	for _, sp := range placeholderSpans(m.buf, m.pastes) {
-		out = append(out, mark{sp.start, sp.end, theme.Suggestion})
+		out = append(out, mark{sp.start, sp.end, theme.Suggestion, nil})
 	}
 	if hl := m.searchHighlight(); hl.end > hl.start {
-		out = append(out, mark{hl.start, hl.end, theme.SearchCurrent})
+		out = append(out, mark{hl.start, hl.end, theme.SearchCurrent, nil})
 	}
 	if v := m.vim; v != nil && (v.mode == vimVisual || v.mode == vimVisualLine) {
 		from, to := min(v.anchor, m.cur), max(v.anchor, m.cur)
@@ -236,7 +237,7 @@ func (m *Model) marks() []mark {
 		} else if to < len(m.buf) {
 			to = nextBound(graphemeBounds(m.buf), to)
 		}
-		out = append(out, mark{from, to, theme.SelectionBg})
+		out = append(out, mark{from, to, theme.SelectionBg, nil})
 	}
 	return out
 }
@@ -252,11 +253,11 @@ func (m *Model) renderRange(from, to, avail int, marks []mark) string {
 	if len(marks) == 0 {
 		return text
 	}
-	toks := make([]int, to-from) // 0 = plain, else token+1
+	toks := make([]int, to-from) // 0 = plain, else mark index+1
 	any := false
-	for _, mk := range marks {
+	for mi, mk := range marks {
 		for i := max(mk.start, from); i < min(mk.end, to); i++ {
-			toks[i-from] = int(mk.tok) + 1
+			toks[i-from] = mi + 1
 			any = true
 		}
 	}
@@ -271,10 +272,13 @@ func (m *Model) renderRange(from, to, avail int, marks []mark) string {
 			j++
 		}
 		seg := string(m.buf[from+i : from+j])
-		if toks[i] == 0 {
+		switch {
+		case toks[i] == 0:
 			b.WriteString(seg)
-		} else {
-			b.WriteString(th.Render(theme.Token(toks[i]-1), seg))
+		case marks[toks[i]-1].spec != nil:
+			b.WriteString(marks[toks[i]-1].spec.Render(seg))
+		default:
+			b.WriteString(th.Render(marks[toks[i]-1].tok, seg))
 		}
 		i = j
 	}
