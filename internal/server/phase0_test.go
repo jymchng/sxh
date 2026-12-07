@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -493,5 +494,36 @@ func TestSessionCreateRequiresControllerTransport(t *testing.T) {
 	resp = srv.Handle(withConn(context.Background(), ci), ci, &jsonrpc.Request{JSONRPC: "2.0", ID: json.RawMessage(`2`), Method: methods.SessionCreate, Params: params})
 	if resp == nil || resp.Error != nil {
 		t.Fatalf("admin session.create: %+v", resp)
+	}
+}
+
+// A connection accepted while the transport stops is closed at once.
+// Stop closes the connections it finds and waits for every one to end:
+// one it did not find was served for as long as its client kept it open,
+// and Stop never returned (seen on macOS, where a client dialled again
+// while its daemon stopped: the test binary ran into its 10 minutes).
+func TestUnixConnAcceptedWhileStoppingIsClosed(t *testing.T) {
+	d := newTestDaemon(t)
+	ut := NewUnixTransport(d.Srv, filepath.Join(d.Dir, "late.sock"))
+	if err := ut.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ut.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// The accept loop's hand-over of a connection, after Stop's list.
+	srvSide, cliSide := net.Pipe()
+	defer cliSide.Close()
+	done := make(chan struct{})
+	ut.wg.Add(1)
+	go func() { ut.serveConn(srvSide); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a connection accepted after Stop is still served")
+	}
+	_ = cliSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := cliSide.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("the client's read: %v, want EOF", err)
 	}
 }

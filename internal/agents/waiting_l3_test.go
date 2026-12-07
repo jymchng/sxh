@@ -28,7 +28,7 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 			text("build started"),
 		}},
 		{Name: "exit", Match: "Background command", Steps: []fake.ScriptStep{text("build finished")}},
-		{Name: "notice", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "approver")
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
@@ -113,7 +113,7 @@ func TestChildShellsReportedToParent(t *testing.T) {
 			text("build started"),
 		}},
 		{Name: "exit", Match: "Background command", Steps: []fake.ScriptStep{text("build finished")}},
-		{Name: "notice", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "approver")
 	st, err := h.c.Subscribe(h.ctx, sid, 0, 4096)

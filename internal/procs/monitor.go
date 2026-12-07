@@ -40,6 +40,10 @@ type MonitorSpec struct {
 	// Persistent monitors have no deadline: they run until their stream
 	// ends or they are stopped (plugin monitors, BG-20).
 	Persistent bool
+	// CallID is the model's tool call that started the monitor ("" for
+	// one started over the protocol or by a plugin): the tool-use-id of
+	// its end notice.
+	CallID string
 }
 
 // monitorRT is the runtime of one active monitor.
@@ -64,6 +68,13 @@ type monitorRT struct {
 	deadline *time.Timer
 	inflight string // turn id of the last delivery, while it may still be queued
 	ended    bool
+	// What the end notice needs: the tool call that started the monitor,
+	// the process's log, the deadline it was given and whether the
+	// process wrote anything to stdout.
+	callID    string
+	logPath   string
+	after     time.Duration
+	sawStdout bool
 }
 
 // StartMonitor creates a monitor (durable monitor.started). Each batch
@@ -108,7 +119,7 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 	}
 
 	now := time.Now().UTC()
-	rt := &monitorRT{m: m, re: re, ready: make(chan struct{}), rec: Monitor{
+	rt := &monitorRT{m: m, re: re, ready: make(chan struct{}), callID: spec.CallID, after: spec.Deadline, rec: Monitor{
 		ID: domain.NewID(PrefixMonitor), SessionID: spec.SessionID, TurnID: spec.TurnID,
 		Command: spec.Command, Description: spec.Description, Pattern: spec.Pattern,
 		State: MonitorActive, CreatedAt: now,
@@ -182,6 +193,7 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		}
 	}
 	rt.rec.ProcessID = p.rec.ID
+	rt.logPath = p.rec.LogPath
 
 	m.mu.Lock()
 	if m.closing {
@@ -221,7 +233,7 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		rt.mu.Lock()
 		if !rt.ended {
 			rt.deadline = time.AfterFunc(spec.Deadline, func() {
-				rt.end(ReasonExpired, fmt.Sprintf("after %s", spec.Deadline), nil)
+				rt.end(ReasonExpired, "after "+DurationText(spec.Deadline), nil)
 			})
 		}
 		rt.mu.Unlock()
@@ -258,11 +270,15 @@ func (rt *monitorRT) snapshot() Monitor {
 // onLine receives one stdout line on the process's output goroutine.
 func (rt *monitorRT) onLine(line string) {
 	if rt.re != nil && !rt.re.MatchString(line) {
+		rt.mu.Lock()
+		rt.sawStdout = true
+		rt.mu.Unlock()
 		return // filtered: never buffered, never a turn
 	}
 	cfg := rt.m.cfg
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
+	rt.sawStdout = true
 	if rt.ended {
 		return
 	}
@@ -316,12 +332,24 @@ func (rt *monitorRT) flush() {
 	rec := rt.rec
 	rt.mu.Unlock()
 
-	rt.deliver(rec, lines, dropped, "")
+	rt.deliver(rec, lines, dropped, nil)
 }
 
-// deliver commits one monitor.event and injects the input. Callers hold
-// deliverMu.
-func (rt *monitorRT) deliver(rec Monitor, lines []string, dropped int, endNote string) {
+// eventText is the text of a batch of lines: the lines, then a note of
+// those beyond the per-event cap.
+func eventText(rec Monitor, lines []string, dropped int) string {
+	text := strings.Join(lines, "\n")
+	if dropped > 0 {
+		text += fmt.Sprintf("\n[+%d lines not shown; the full output is in the log: process_output {\"process_id\":%q}]", dropped, rec.ProcessID)
+	}
+	return text
+}
+
+// deliver commits one monitor.event for the lines and injects the input:
+// Claude Code's <task-notification> of a monitor event (notification.go),
+// or, with end, the notice of the monitor's end with the lines in its
+// <event>. Callers hold deliverMu.
+func (rt *monitorRT) deliver(rec Monitor, lines []string, dropped int, end *TaskNotification) {
 	m := rt.m
 	if m.isClosing() {
 		return
@@ -336,33 +364,21 @@ func (rt *monitorRT) deliver(rec Monitor, lines []string, dropped int, endNote s
 			m.log.Error("procs: record monitor event", "monitor", rec.ID, "err", err)
 		}
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "[monitor %s %q] ", rec.ID, rec.Description)
-	if len(lines) > 0 {
-		if len(lines) == 1 {
-			b.WriteString("1 new stdout line:\n")
-		} else {
-			fmt.Fprintf(&b, "%d new stdout lines:\n", len(lines))
-		}
-		b.WriteString(strings.Join(lines, "\n"))
-		if dropped > 0 {
-			fmt.Fprintf(&b, "\n[+%d lines not shown; the full output is in the log: process_output {\"process_id\":%q}]", dropped, rec.ProcessID)
-		}
-		if endNote != "" {
-			b.WriteString("\n")
-		}
-	}
 	kind := KindMonitorEvent
-	if endNote != "" {
-		b.WriteString(endNote)
-		kind = KindMonitorEnded
+	var n TaskNotification
+	if end != nil {
+		kind, n = KindMonitorEnded, *end
+		if len(lines) > 0 {
+			n.Body = eventElement(eventText(rec, lines, dropped)) + n.Body
+		}
+	} else {
+		n = MonitorEventNotification(rec.ID, rec.Description, eventText(rec, lines, dropped))
 	}
-	b.WriteString("\n(This is an automatic monitor event, not a message from the user.)")
-	turnID, err := m.enqueue(rec.SessionID, b.String(), SourceMonitor, map[string]string{
+	turnID, err := m.enqueue(rec.SessionID, n.XML(), SourceMonitor, map[string]string{
 		MetaKind: kind, MetaMonitorID: rec.ID, MetaProcessID: rec.ProcessID,
 	})
 	if err != nil {
-		if endNote == "" {
+		if end == nil {
 			// The session cannot take inputs any more (closed, paused):
 			// a monitor nobody hears is ended instead of piling up.
 			go rt.end(ReasonFailed, "delivery failed: "+err.Error(), nil)
@@ -443,34 +459,34 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 
 	// stopped: the user or the agent asked for silence, so no turn is
 	// spent on it (the event still records it).
-	var note string
 	switch reason {
-	case ReasonStreamEnded:
-		note = "Monitor ended: the stream ended (the command exited with code 0)."
-		if detail != "" {
-			note = "Monitor ended: the stream ended (" + detail + ")."
+	case ReasonStreamEnded, ReasonScriptFailed:
+		status := TaskCompleted
+		if reason == ReasonScriptFailed {
+			status = TaskFailed
 		}
-	case ReasonScriptFailed:
-		note = "Monitor ended: the script failed"
-		if exitCode != nil {
-			note += fmt.Sprintf(" (exit %d", *exitCode)
-			if detail != "" {
-				note += ", " + detail
-			}
-			note += ")"
+		rt.mu.Lock()
+		sawStdout := rt.sawStdout
+		rt.mu.Unlock()
+		n := TaskNotification{
+			TaskID: xmlEscape(rec.ID), ToolUseID: xmlEscape(rt.callID), OutputFile: rt.logPath, Status: status,
+			Summary: xmlEscape(cutSummary(monitorSummary(rec.Description, status, exitCode, sawStdout))),
 		}
-		note += fmt.Sprintf(". Its output, including stderr, is in the log: process_output {\"process_id\":%q}.", rec.ProcessID)
+		// What ended a source without a command (a WebSocket's close, a
+		// process gone before the monitor attached) is one more event
+		// line, as Claude Code's "[WebSocket closed: 1000]".
+		if detail != "" && !strings.HasPrefix(detail, "signal ") {
+			n.Body = eventElement("[" + detail + "]")
+		}
+		rt.deliver(rec, lines, dropped, &n)
 	case ReasonExpired:
-		note = fmt.Sprintf("Monitor expired %s with %d events delivered.", detail, rec.FiredCount)
-		if rt.ownsProc {
-			note += " Its command was stopped."
+		// Claude Code flushes the pending lines as an event of their
+		// own, then sends the expiry as the monitor's last event.
+		if len(lines) > 0 {
+			rt.deliver(rec, lines, dropped, nil)
 		}
-		note += " Re-arm it if you still need the watch."
-	case ReasonFailed:
-		note = "" // nobody to tell
-	}
-	if note != "" {
-		rt.deliver(rec, lines, dropped, note)
+		n := MonitorEventNotification(rec.ID, rec.Description, MonitorExpiredText(rt.after, rec.FiredCount, rt.stderrOnlyFile(rec)))
+		rt.deliver(rec, nil, 0, &n)
 	}
 	payload := endedPayload(rec)
 	if exitCode != nil {
@@ -488,6 +504,25 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 			_, _ = m.Stop(context.Background(), rec.ProcessID, "", "monitor "+reason)
 		}()
 	}
+}
+
+// stderrOnlyFile is the log of a monitor's own command that wrote to
+// stderr while no event was delivered ("" otherwise): the expiry notice
+// points at it, as Claude Code's does.
+func (rt *monitorRT) stderrOnlyFile(rec Monitor) string {
+	if !rt.ownsProc || rec.FiredCount > 0 {
+		return ""
+	}
+	p := rt.m.liveProc(rec.ProcessID)
+	if p == nil {
+		return ""
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stderrBytes == 0 {
+		return ""
+	}
+	return p.rec.LogPath
 }
 
 // shutdown silences the monitor for daemon shutdown. With record the
@@ -620,8 +655,13 @@ func (m *Manager) StopMonitorByUser(ctx context.Context, id string) (*Monitor, e
 		return nil, err
 	}
 	if before.State == MonitorActive {
-		m.AddNotice(ctx, rec.SessionID, NoticeStopped, fmt.Sprintf(
-			"[process manager] The user stopped monitor %s %q. It delivers nothing more.", rec.ID, rec.Description))
+		// Claude Code's notice of a task the user stopped (pno); held
+		// for the user's next message, it starts no turn.
+		logPath := ""
+		if p, perr := m.Get(ctx, rec.ProcessID); perr == nil {
+			logPath = p.LogPath
+		}
+		m.AddNotice(ctx, rec.SessionID, NoticeStopped, userStopNotification(rec.ID, "", logPath, rec.Description).XML())
 	}
 	return rec, nil
 }

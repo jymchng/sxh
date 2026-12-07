@@ -127,7 +127,9 @@ func TestShellStreamsLiveOutputThroughCallContext(t *testing.T) {
 		t.Fatalf("run: %+v %v", res, err)
 	}
 	// The buffered result is unchanged by streaming.
-	if !strings.Contains(res.Output, "one") || !strings.Contains(res.Output, "--- stderr ---\ntwo") {
+	// stdout and stderr share one pipe: the output in the order it was
+	// written, as Claude Code's Bash tool reads it (TOOL-87).
+	if res.Output != "one\ntwo\npartial" {
 		t.Fatalf("buffered output = %q", res.Output)
 	}
 	rec.mu.Lock()
@@ -145,7 +147,7 @@ func TestShellStreamsLiveOutputThroughCallContext(t *testing.T) {
 			stderr += ev["chunk"].(string)
 		}
 	}
-	if stdout != "one\npartial" || stderr != "two\n" {
+	if stdout != "one\ntwo\npartial" || stderr != "" {
 		t.Fatalf("streamed stdout=%q stderr=%q", stdout, stderr)
 	}
 }

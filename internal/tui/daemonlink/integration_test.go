@@ -3,6 +3,7 @@ package daemonlink_test
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -36,11 +37,20 @@ type daemon struct {
 func startDaemon(t *testing.T) *daemon {
 	t.Helper()
 	dir := t.TempDir()
+	// The socket has a folder of its own with a short path: a unix socket
+	// path holds 103 bytes on macOS (107 on Linux), which
+	// $TMPDIR/<test name><number>/001/tui.sock exceeds there (bind:
+	// invalid argument).
+	sockDir, err := os.MkdirTemp("", "sxl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
 	cfg := config.Default()
 	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "tui.db")
-	cfg.Socket.Path = filepath.Join(dir, "tui.sock")
+	cfg.Socket.Path = filepath.Join(sockDir, "tui.sock")
 	cfg.HTTP.Enabled = false
 	cfg.Artifacts.Dir = filepath.Join(dir, "artifacts")
 	cfg.Log.Level = "error"

@@ -40,7 +40,7 @@ func TestSubagentStopHookBlockContinues(t *testing.T) {
 				}},
 				{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{{Text: []string{"first draft 41"}}}},
 				{Name: "continued", Match: "SubagentStop hook feedback", Steps: []fake.ScriptStep{{Text: []string{"verified 42"}}}},
-				{Name: "notice", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
+				{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
 			}})
 			if tr := e.run(e.c, sid, "delegate"); tr.Status != "COMPLETED" {
 				t.Fatalf("turn = %+v", tr)

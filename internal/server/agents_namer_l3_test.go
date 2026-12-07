@@ -51,7 +51,10 @@ func TestOverviewIntentAndPrompt(t *testing.T) {
 		t.Fatalf("a fresh session: intent %q shell_job %v", e.Intent, e.ShellJob)
 	}
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{
-		{Match: "say pong", Steps: []fakeStep{{Text: []string{"pong"}, Hold: "first"}}},
+		// The rule matches the input as typed (spaces and a line break):
+		// "say pong" missed it, and the turn answered at once, so the
+		// running row was seen only when the poll was quick enough.
+		{Match: `say\s+pong`, Steps: []fakeStep{{Text: []string{"pong"}, Hold: "first"}}},
 		{Match: "and again", Steps: []fakeStep{{Text: []string{"pong 2"}}}},
 	}})
 	tr, err := c.TurnSubmitWith(ctx, sid, "say   pong\nand nothing else", client.SubmitOptions{})
