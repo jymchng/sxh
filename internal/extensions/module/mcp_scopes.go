@@ -64,6 +64,9 @@ type mcpSel struct {
 	// noProjectSettings: setting_sources leaves the project settings
 	// out; then nothing is approved without asking.
 	noProjectSettings bool
+	// plugins and pluginsNoMCP are the session's own plugin
+	// directories (ConfigPluginDirs, ConfigPluginDirsNoMCP).
+	plugins, pluginsNoMCP string
 }
 
 // variant names the selection ("" = the workspace's own server set).
@@ -71,7 +74,7 @@ func (s mcpSel) variant() string {
 	if s == (mcpSel{}) {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.bypass) + boolText(s.noProjectSettings)))
+	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -111,10 +114,12 @@ func selOf(cfg map[string]string) (mcpSel, bool) {
 		nonInteractive:    cfg[ConfigMCPNonInteractive] == "true",
 		bypass:            cfg[application.ConfigPermissionMode] == "bypassPermissions",
 		noProjectSettings: !projectSource(cfg[application.ConfigSettingSources]),
+		plugins:           cfg[ConfigPluginDirs],
+		pluginsNoMCP:      cfg[ConfigPluginDirsNoMCP],
 	}
 	_, a := cfg[ConfigMCPConfig]
 	_, b := cfg[ConfigStrictMCP]
-	return sel, a || b
+	return sel, a || b || sel.plugins != "" || sel.pluginsNoMCP != ""
 }
 
 type selAnswer struct {
@@ -149,6 +154,7 @@ func (m *Module) selection(ctx context.Context, sessionID string, cfg map[string
 			}
 			if psel, has := selOf(parent.Config); has {
 				out.dynamic, out.strict = psel.dynamic, psel.strict
+				out.plugins, out.pluginsNoMCP = psel.plugins, psel.pluginsNoMCP
 				break
 			}
 			id = parent.ParentSessionID

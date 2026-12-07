@@ -458,7 +458,7 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 // precedence over the files with the same name. A subagent sees the
 // agents of its nearest ancestor that has some.
 func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, workspaceRoot string) agents.Set {
-	set := m.Definitions(ctx, workspaceRoot)
+	set := m.s.withSessionAgents(ctx, sessionID, workspaceRoot, m.Definitions(ctx, workspaceRoot))
 	raw := m.sessionAgents(ctx, sessionID)
 	if raw == "" {
 		return set

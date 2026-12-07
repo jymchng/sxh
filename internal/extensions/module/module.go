@@ -232,6 +232,14 @@ func (m *Module) Init(s *application.Services) error {
 		}
 		return application.NewCodedError(-32602, "invalid params", `slash_commands must be "on" or "off"`)
 	})
+	for _, key := range []string{ConfigPluginDirs, ConfigPluginDirsNoMCP} {
+		s.RegisterConfigValidator(key, func(_ context.Context, c application.ConfigCheck) error {
+			if err := validatePluginDirs(c.Value); err != nil {
+				return application.NewCodedError(-32602, "invalid params", err.Error())
+			}
+			return nil
+		})
+	}
 	s.AddHooks(m.loopHooks())
 	s.AddHooks(&agent.Hooks{
 		ToolFilters: []agent.ToolFilter{m.filterTaskStop},
@@ -246,6 +254,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.RegisterAgentProvider(m.pluginAgents)
+	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
@@ -601,6 +610,9 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 			snap.plugins = append(snap.plugins, e)
 		}
 	}
+	// The session's own plugins (--plugin-dir): enabled for the session
+	// only, and over the installed plugins of the same name.
+	enabled = m.sessionPlugins(snap, sel, enabled, problem)
 
 	// --- commands and skills ---
 	var cmdRoots, skillRoots []extensions.Root

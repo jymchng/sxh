@@ -105,6 +105,10 @@ type launchFlags struct {
 	// agents is --agents (session config agents): a JSON object, or with
 	// --print a file holding one.
 	agents string
+	// pluginDirs and pluginDirsNoMCP are --plugin-dir (+ --plugin-url)
+	// and --plugin-dir-no-mcp, resolved to directories (session config
+	// plugin_dirs, plugin_dirs_no_mcp).
+	pluginDirs, pluginDirsNoMCP []string
 
 	debug *debugLog
 }
@@ -116,9 +120,6 @@ type launchFlags struct {
 var notYet = map[string]string{
 	"ide":                    "sxh has no IDE integration",
 	"brief":                  "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
-	"plugin-dir":             "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; put the plugin there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
-	"plugin-dir-no-mcp":      "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; put the plugin there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
-	"plugin-url":             "sxh-daemon loads plugins only from ~/.sxh/plugins and <workspace>/.sxh/plugins; unpack the archive there, check it with `sxh plugin validate <path>` and enable it with `sxh plugin enable <name>`",
 	"from-pr":                "sxh does not link sessions to pull requests; resume by id or name with --resume",
 	"permission-prompt-tool": "sxh-daemon asks its attached clients for approvals, not an MCP tool; use --permission-prompts none, or decide from another client with `sxh permission approve|deny`",
 	"init":                   "sxh has no Setup hooks",
@@ -205,6 +206,17 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 			return fmt.Errorf("Error: Invalid JSON provided to --agents: %v", err)
 		}
 		f.agents = a
+	}
+	if f.pluginDirs, err = pluginDirs(p.Strings("plugin-dir")); err != nil {
+		return err
+	}
+	urls, err := pluginURLs(p.Strings("plugin-url"))
+	if err != nil {
+		return err
+	}
+	f.pluginDirs = append(f.pluginDirs, urls...)
+	if f.pluginDirsNoMCP, err = pluginDirs(p.Strings("plugin-dir-no-mcp")); err != nil {
+		return err
 	}
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
 	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
@@ -552,6 +564,12 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.agents != "" {
 		c["agents"] = f.agents
 	}
+	if len(f.pluginDirs) > 0 {
+		c["plugin_dirs"] = strings.Join(f.pluginDirs, "\n")
+	}
+	if len(f.pluginDirsNoMCP) > 0 {
+		c["plugin_dirs_no_mcp"] = strings.Join(f.pluginDirsNoMCP, "\n")
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -610,6 +628,12 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.agents != "" {
 		n["--agents"] = "session_agents"
+	}
+	if len(f.pluginDirs) > 0 {
+		n["--plugin-dir"] = "session_plugins"
+	}
+	if len(f.pluginDirsNoMCP) > 0 {
+		n["--plugin-dir-no-mcp"] = "session_plugins"
 	}
 	return n
 }
@@ -679,6 +703,7 @@ var configFlags = map[string]string{
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
 	"json_schema":                   "--json-schema",
 	"agents":                        "--agents",
+	"plugin_dirs":                   "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
 }
 
 // flagNames lists the options of a configuration change, for errors.
