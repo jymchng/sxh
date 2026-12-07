@@ -708,8 +708,8 @@ func (p *Pool) Authenticate(ctx context.Context, workspace, name string) (*Flow,
 		challenge = *e.state.Challenge
 	}
 	e.mu.Unlock()
-	if !cfg.IsHTTP() {
-		return nil, fmt.Errorf("mcp: server %s is a local (stdio) server; only remote servers sign in", name)
+	if !cfg.IsHTTP() || cfg.IsWS() {
+		return nil, fmt.Errorf("mcp: server %s is not an HTTP or SSE server; only those sign in", name)
 	}
 	hc := p.httpClient(workspace)
 	if hc != nil && p.opts.HTTPClient == nil && hc.Timeout == 0 {
@@ -723,6 +723,12 @@ func (p *Pool) Authenticate(ctx context.Context, workspace, name string) (*Flow,
 		o.ClientID, o.CallbackPort = cfg.OAuth.ClientID, cfg.OAuth.CallbackPort
 		if cfg.OAuth.Scope != "" {
 			o.Scope = cfg.OAuth.Scope
+		}
+	}
+	o.AuthServerMetadataURL = cfg.AuthServerMetadataURL
+	if o.ClientID != "" {
+		if t, err := p.opts.Tokens.Load(ClientSecretKey(cfg)); err == nil && t != nil && t.ClientID == o.ClientID {
+			o.ClientSecret = t.ClientSecret
 		}
 	}
 	if o.CallbackPort == 0 {

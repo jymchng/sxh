@@ -187,6 +187,65 @@ func NewStore(project string) *Store {
 	return &Store{Home: sxhhome.Default(), Project: filepath.Clean(project), ManagedDir: ManagedDir()}
 }
 
+// Key is the entry of the project in the global file, as Claude Code
+// names it: the canonical root of the git repository that holds the
+// project (the main checkout for a linked worktree), else the project
+// directory itself.
+func (s *Store) Key() string { return ProjectKey(s.Project) }
+
+// ProjectKey is Claude Code's key of a directory in the "projects" of
+// the global file (see Store.Key).
+func ProjectKey(dir string) string {
+	dir = filepath.Clean(dir)
+	for d := dir; ; d = filepath.Dir(d) {
+		git := filepath.Join(d, ".git")
+		st, err := os.Stat(git)
+		if err == nil {
+			if st.IsDir() {
+				return d
+			}
+			if root := worktreeMain(git); root != "" {
+				return root
+			}
+			return d
+		}
+		if filepath.Dir(d) == d {
+			return dir
+		}
+	}
+}
+
+// worktreeMain resolves the ".git" file of a linked worktree
+// ("gitdir: <main>/.git/worktrees/<name>") to the main checkout.
+func worktreeMain(gitFile string) string {
+	data, err := os.ReadFile(gitFile)
+	if err != nil {
+		return ""
+	}
+	line, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if !ok {
+		return ""
+	}
+	gitdir := strings.TrimSpace(line)
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(filepath.Dir(gitFile), gitdir)
+	}
+	common := gitdir
+	if c, err := os.ReadFile(filepath.Join(gitdir, "commondir")); err == nil {
+		common = strings.TrimSpace(string(c))
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(gitdir, common)
+		}
+	} else {
+		return ""
+	}
+	common = filepath.Clean(common)
+	if filepath.Base(common) != ".git" {
+		return ""
+	}
+	return filepath.Dir(common)
+}
+
 // GlobalPath is the global state file ("" when the home is unknown).
 func (s *Store) GlobalPath() string {
 	if !s.Home.Valid() {
@@ -212,7 +271,7 @@ func (s *Store) DescribeFile(scope string) string {
 	case ScopeProject:
 		return ProjectFilePath(s.Project)
 	case ScopeLocal:
-		return fmt.Sprintf("%s [project: %s]", s.GlobalPath(), s.Project)
+		return fmt.Sprintf("%s [project: %s]", s.GlobalPath(), s.Key())
 	case ScopeDynamic:
 		return "Dynamically configured"
 	case ScopeEnterprise:
@@ -409,7 +468,7 @@ func (s *Store) Local() ([]Definition, []Diagnostic) {
 	if err != nil {
 		return nil, []Diagnostic{{Scope: ScopeLocal, File: s.GlobalPath(), Message: err.Error(), Fatal: true}}
 	}
-	return globalServers(g.Project(s.Project).Raw(sxhhome.KeyMCPServers), ScopeLocal, s.GlobalPath())
+	return globalServers(g.Project(s.Key()).Raw(sxhhome.KeyMCPServers), ScopeLocal, s.GlobalPath())
 }
 
 // ProjectFiles lists the .mcp.json files that apply to the project: the
@@ -523,7 +582,7 @@ func (s *Store) has(scope, name string) (bool, error) {
 		}
 		raw := g.Raw(sxhhome.KeyMCPServers)
 		if scope == ScopeLocal {
-			raw = g.Project(s.Project).Raw(sxhhome.KeyMCPServers)
+			raw = g.Project(s.Key()).Raw(sxhhome.KeyMCPServers)
 		}
 		servers, _ := ParseObject(raw)
 		return servers.Has(name), nil
@@ -550,7 +609,7 @@ func (s *Store) Names(scope string) []string {
 		}
 		raw := g.Raw(sxhhome.KeyMCPServers)
 		if scope == ScopeLocal {
-			raw = g.Project(s.Project).Raw(sxhhome.KeyMCPServers)
+			raw = g.Project(s.Key()).Raw(sxhhome.KeyMCPServers)
 		}
 		servers, _ := ParseObject(raw)
 		return servers.Keys()
@@ -575,7 +634,7 @@ func (s *Store) updateGlobalServers(scope string, fn func(Object) (Object, error
 			g.SetRaw(sxhhome.KeyMCPServers, raw)
 			return nil
 		}
-		p := g.ProjectState(s.Project)
+		p := g.ProjectState(s.Key())
 		servers, _ := ParseObject(p.Raw(sxhhome.KeyMCPServers))
 		next, err := fn(servers)
 		if err != nil {
@@ -682,7 +741,7 @@ func (s *Store) Choices() ProjectChoices {
 	if err != nil {
 		return c
 	}
-	if p := g.Project(s.Project); p != nil {
+	if p := g.Project(s.Key()); p != nil {
 		c.Enabled = p.Strings(sxhhome.KeyEnabledMcpjsonServers)
 		c.Disabled = p.Strings(sxhhome.KeyDisabledMcpjsonServers)
 		c.Off = p.Strings(sxhhome.KeyDisabledMcpServers)
@@ -707,12 +766,12 @@ func (s *Store) ResetProjectChoices() error {
 	if err != nil {
 		return err
 	}
-	p := g.Project(s.Project)
+	p := g.Project(s.Key())
 	if p == nil || (p.Raw(sxhhome.KeyEnabledMcpjsonServers) == nil && p.Raw(sxhhome.KeyDisabledMcpjsonServers) == nil && p.Raw(sxhhome.KeyEnableAllProjectMcp) == nil) {
 		return nil
 	}
 	return s.Home.UpdateGlobal(func(g *sxhhome.Global) error {
-		if p := g.Project(s.Project); p != nil {
+		if p := g.Project(s.Key()); p != nil {
 			p.SetRaw(sxhhome.KeyEnabledMcpjsonServers, nil)
 			p.SetRaw(sxhhome.KeyDisabledMcpjsonServers, nil)
 			p.SetRaw(sxhhome.KeyEnableAllProjectMcp, nil)
@@ -752,7 +811,7 @@ func (s *Store) SetProjectChoice(name string, approved, all, clearOnly bool) err
 		}
 	}
 	return s.Home.UpdateGlobal(func(g *sxhhome.Global) error {
-		p := g.ProjectState(s.Project)
+		p := g.ProjectState(s.Key())
 		addKey, dropKey := sxhhome.KeyEnabledMcpjsonServers, sxhhome.KeyDisabledMcpjsonServers
 		if !approved {
 			addKey, dropKey = dropKey, addKey
@@ -780,7 +839,7 @@ func (s *Store) SetServerOff(name string, off bool) error {
 		return errors.New("no home directory: cannot write " + sxhhome.GlobalName)
 	}
 	return s.Home.UpdateGlobal(func(g *sxhhome.Global) error {
-		p := g.ProjectState(s.Project)
+		p := g.ProjectState(s.Key())
 		cur := p.Strings(sxhhome.KeyDisabledMcpServers)
 		var next []string
 		found := false

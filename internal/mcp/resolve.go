@@ -273,6 +273,8 @@ func toConfig(d Definition, scope, source string) ServerConfig {
 		c.Unexpanded = d.Entry.Server
 		c.ExpandedFromEnv = HasEnvRef(d.Entry.Server)
 		c.TimeoutMS, c.HasTimeout = d.Entry.TimeoutMS, d.Entry.HasTimeout
+		c.HeadersHelper, c.AlwaysLoad = d.Entry.HeadersHelper, d.Entry.AlwaysLoad
+		c.AuthServerMetadataURL = d.Entry.AuthServerMetadataURL
 	}
 	return c
 }

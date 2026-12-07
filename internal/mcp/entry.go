@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
@@ -222,8 +224,10 @@ func entryStringMap(o Object, key string) (Object, map[string]string, bool, erro
 type Entry struct {
 	// Type is "stdio", "http", "sse" or "ws".
 	Type string
-	// Written is the entry as it is stored: the keys sxh knows, in
-	// Claude Code's order, unknown keys dropped.
+	// Written is the entry as Claude Code stores it: its schema's keys in
+	// the schema's order, "streamable-http" written "http", a stdio
+	// entry's "args" defaulted to [], keys the schema does not know
+	// dropped (as "cwd" and "disabled" are).
 	Written Object
 	// Server is the definition, before ${VAR} expansion.
 	Server config.MCPServer
@@ -231,9 +235,201 @@ type Entry struct {
 	TimeoutMS int64
 	// HasTimeout says that the entry sets "timeout".
 	HasTimeout bool
+	// HeadersHelper is a command whose output (a JSON object) gives
+	// headers of a remote server, over "headers".
+	HeadersHelper string
+	// AlwaysLoad keeps the server's tools loaded (never deferred to the
+	// tool search).
+	AlwaysLoad bool
+	// AuthServerMetadataURL is oauth.authServerMetadataUrl: the
+	// authorization server metadata, instead of discovery.
+	AuthServerMetadataURL string
 }
 
-// ParseEntry validates one server entry with Claude Code's rules and
+// maxURLLength is Claude Code's limit of a server URL.
+const maxURLLength = 65536
+
+// entryReader validates the keys of one entry in schema order.
+type entryReader struct {
+	in  Object
+	out Object
+	err error
+}
+
+func (r *entryReader) fail(err error) {
+	if r.err == nil {
+		r.err = err
+	}
+}
+
+func (r *entryReader) put(key string, v json.RawMessage) { r.out = r.out.Set(key, v) }
+
+func (r *entryReader) str(key string, required bool) (string, bool) {
+	if r.err != nil {
+		return "", false
+	}
+	s, has, err := entryString(r.in, key, required)
+	if err != nil {
+		r.fail(err)
+		return "", false
+	}
+	if has {
+		v, _ := json.Marshal(s)
+		r.put(key, v)
+	}
+	return s, has
+}
+
+func (r *entryReader) boolean(key string) bool {
+	raw, ok := r.in.Get(key)
+	if !ok || r.err != nil {
+		return false
+	}
+	var b bool
+	if jsonKind(raw) != "boolean" || json.Unmarshal(raw, &b) != nil {
+		r.fail(entryErr("%s: expected boolean, received %s", key, jsonKind(raw)))
+		return false
+	}
+	r.put(key, raw)
+	return b
+}
+
+// positiveInt reads a positive integer (zod's int().positive()).
+func positiveInt(raw json.RawMessage, path string) (int64, error) {
+	if jsonKind(raw) != "number" {
+		return 0, entryErr("%s: expected number, received %s", path, jsonKind(raw))
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return 0, entryErr("%s: expected number, received %s", path, jsonKind(raw))
+	}
+	if f != float64(int64(f)) {
+		return 0, entryErr("%s: Invalid input: expected int, received number", path)
+	}
+	if f <= 0 {
+		return 0, entryErr("%s: Too small: expected number to be >0", path)
+	}
+	return int64(f), nil
+}
+
+func (r *entryReader) stringMap(key string) map[string]string {
+	if r.err != nil {
+		return nil
+	}
+	obj, m, has, err := entryStringMap(r.in, key)
+	if err != nil {
+		r.fail(err)
+		return nil
+	}
+	if has {
+		v, _ := obj.MarshalJSON()
+		r.put(key, v)
+	}
+	return m
+}
+
+func (r *entryReader) url() string {
+	u, _ := r.str("url", true)
+	if r.err == nil && len(u) > maxURLLength {
+		r.fail(entryErr("url: url is too long"))
+	}
+	return u
+}
+
+func (r *entryReader) timeout(e *Entry) {
+	raw, ok := r.in.Get("timeout")
+	if !ok || r.err != nil {
+		return
+	}
+	n, err := positiveInt(raw, "timeout")
+	if err != nil {
+		r.fail(err)
+		return
+	}
+	e.TimeoutMS, e.HasTimeout = n, true
+	r.put("timeout", raw)
+}
+
+// oauth reads the "oauth" object of an HTTP or SSE entry.
+func (r *entryReader) oauth(e *Entry) {
+	raw, ok := r.in.Get("oauth")
+	if !ok || r.err != nil {
+		return
+	}
+	if jsonKind(raw) != "object" {
+		r.fail(entryErr("oauth: expected object, received %s", jsonKind(raw)))
+		return
+	}
+	in, err := ParseObject(raw)
+	if err != nil {
+		r.fail(entryErr("oauth: expected object, received %s", jsonKind(raw)))
+		return
+	}
+	sub := &entryReader{in: in}
+	oa := &config.MCPOAuth{}
+	if id, has := sub.str("clientId", false); has {
+		oa.ClientID = id
+	}
+	if raw, ok := in.Get("callbackPort"); ok && sub.err == nil {
+		n, err := positiveInt(raw, "callbackPort")
+		if err != nil {
+			sub.fail(err)
+		} else {
+			oa.CallbackPort = int(n)
+			sub.put("callbackPort", raw)
+		}
+	}
+	if u, has := sub.str("authServerMetadataUrl", false); has && sub.err == nil {
+		switch {
+		case len(u) > 4096:
+			sub.fail(entryErr("authServerMetadataUrl: authServerMetadataUrl is too long"))
+		case !validURL(u):
+			sub.fail(entryErr("authServerMetadataUrl: Invalid URL"))
+		case !strings.HasPrefix(u, "https://"):
+			sub.fail(entryErr("authServerMetadataUrl: authServerMetadataUrl must use https://"))
+		}
+		e.AuthServerMetadataURL = u
+	}
+	if s, has := sub.str("scopes", false); has && sub.err == nil {
+		if s == "" {
+			sub.fail(entryErr("scopes: Too small: expected string to have >=1 characters"))
+		}
+		oa.Scope = s
+	}
+	sub.boolean("xaa")
+	if sub.err != nil {
+		r.fail(entryErr("oauth.%s", EntryMessage(sub.err)))
+		return
+	}
+	v, _ := sub.out.MarshalJSON()
+	r.put("oauth", v)
+	e.Server.OAuth = oa
+}
+
+func validURL(s string) bool {
+	u, err := neturl.Parse(s)
+	return err == nil && u.Scheme != "" && (u.Host != "" || u.Opaque != "")
+}
+
+// copyRaw keeps a key whose value Claude Code's schema accepts without a
+// function in sxh (tools, toolPermissions, orgMaxPermission), after a
+// light check of its JSON kind.
+func (r *entryReader) copyRaw(key string, kinds ...string) {
+	raw, ok := r.in.Get(key)
+	if !ok || r.err != nil {
+		return
+	}
+	k := jsonKind(raw)
+	for _, want := range kinds {
+		if k == want {
+			r.put(key, raw)
+			return
+		}
+	}
+	r.fail(entryErr("%s: expected %s, received %s", key, kinds[0], k))
+}
+
+// ParseEntry validates one server entry with Claude Code's schema and
 // messages (the messages follow "Invalid configuration: ").
 func ParseEntry(raw json.RawMessage) (*Entry, error) {
 	if jsonKind(raw) != "object" {
@@ -261,126 +457,101 @@ func ParseEntry(raw json.RawMessage) (*Entry, error) {
 		typ = t
 	}
 	e := &Entry{}
-	written := Object{}
-	keep := func(key string) {
-		if v, ok := o.Get(key); ok {
-			written = written.Set(key, v)
-		}
-	}
-	timeout := func() error {
-		raw, ok := o.Get("timeout")
-		if !ok {
-			return nil
-		}
-		var n float64
-		if err := json.Unmarshal(raw, &n); err != nil || jsonKind(raw) != "number" {
-			return entryErr("timeout: expected number, received %s", jsonKind(raw))
-		}
-		e.TimeoutMS, e.HasTimeout = int64(n), true
-		keep("timeout")
-		return nil
-	}
-	disabled := func() error {
-		raw, ok := o.Get("disabled")
-		if !ok {
-			return nil
-		}
-		if err := json.Unmarshal(raw, &e.Server.Disabled); err != nil {
-			return entryErr("disabled: expected boolean, received %s", jsonKind(raw))
-		}
-		keep("disabled")
-		return nil
-	}
+	r := &entryReader{in: o}
 	switch typ {
 	case "stdio":
 		e.Type = "stdio"
 		if hasType {
-			keep("type")
+			r.put("type", json.RawMessage(`"stdio"`))
 		}
-		cmd, _, err := entryString(o, "command", true)
-		if err != nil {
-			return nil, err
+		cmd, _ := r.str("command", true)
+		if r.err == nil && cmd == "" {
+			r.fail(entryErr("command: Command cannot be empty"))
 		}
-		if cmd == "" {
-			return nil, entryErr("command: Command cannot be empty")
-		}
-		keep("command")
 		e.Server.Command = cmd
-		if raw, ok := o.Get("args"); ok {
+		if raw, ok := o.Get("args"); ok && r.err == nil {
 			if jsonKind(raw) != "array" {
-				return nil, entryErr("args: expected array, received %s", jsonKind(raw))
-			}
-			var items []json.RawMessage
-			_ = json.Unmarshal(raw, &items)
-			for i, it := range items {
-				var s string
-				if err := json.Unmarshal(it, &s); err != nil {
-					return nil, entryErr("args.%d: expected string, received %s", i, jsonKind(it))
+				r.fail(entryErr("args: expected array, received %s", jsonKind(raw)))
+			} else {
+				var items []json.RawMessage
+				_ = json.Unmarshal(raw, &items)
+				for i, it := range items {
+					var s string
+					if jsonKind(it) != "string" || json.Unmarshal(it, &s) != nil {
+						r.fail(entryErr("args.%d: expected string, received %s", i, jsonKind(it)))
+						break
+					}
+					e.Server.Args = append(e.Server.Args, s)
 				}
-				e.Server.Args = append(e.Server.Args, s)
+				r.put("args", raw)
 			}
-			keep("args")
-		} else {
-			written = written.Set("args", json.RawMessage("[]"))
+		} else if r.err == nil {
+			r.put("args", json.RawMessage("[]"))
 		}
-		_, env, has, err := entryStringMap(o, "env")
-		if err != nil {
-			return nil, err
-		}
-		if has {
-			keep("env")
-			e.Server.Env = env
-		}
-		if cwd, has, err := entryString(o, "cwd", false); err != nil {
-			return nil, err
-		} else if has {
-			keep("cwd")
-			e.Server.Cwd = cwd
-		}
-	case "http", "streamable-http", "sse", "ws":
+		e.Server.Env = r.stringMap("env")
+		r.timeout(e)
+		e.AlwaysLoad = r.boolean("alwaysLoad")
+		r.boolean("bareElicitationCapability")
+	case "http", "streamable-http", "sse":
 		e.Type = typ
 		if typ == "streamable-http" {
 			e.Type = "http"
 		}
-		keep("type")
-		u, _, err := entryString(o, "url", true)
-		if err != nil {
-			return nil, err
-		}
-		keep("url")
-		e.Server.URL, e.Server.Type = u, e.Type
-		_, headers, has, err := entryStringMap(o, "headers")
-		if err != nil {
-			return nil, err
-		}
-		if has {
-			keep("headers")
-			e.Server.Headers = headers
-		}
-		if raw, ok := o.Get("oauth"); ok && e.Type != "ws" {
-			if jsonKind(raw) != "object" {
-				return nil, entryErr("oauth: expected object, received %s", jsonKind(raw))
+		t, _ := json.Marshal(e.Type)
+		r.put("type", t)
+		e.Server.URL, e.Server.Type = r.url(), e.Type
+		e.Server.Headers = r.stringMap("headers")
+		e.HeadersHelper, _ = r.str("headersHelper", false)
+		r.oauth(e)
+		r.timeout(e)
+		if raw, ok := o.Get("request_timeout_ms"); ok && !e.HasTimeout && r.err == nil {
+			// Claude Code folds this wire hint into "timeout" (at most
+			// 300000) and ignores a value that is not a positive integer.
+			if n, err := positiveInt(raw, "request_timeout_ms"); err == nil {
+				if n > 300000 {
+					n = 300000
+				}
+				e.TimeoutMS, e.HasTimeout = n, true
+				r.put("timeout", json.RawMessage(strconv.FormatInt(n, 10)))
 			}
-			var oa config.MCPOAuth
-			if err := json.Unmarshal(raw, &oa); err != nil {
-				return nil, entryErr("oauth: %s", strings.TrimPrefix(err.Error(), "json: "))
-			}
-			if oa.CallbackPort < 0 || oa.CallbackPort > 65535 {
-				return nil, entryErr("oauth.callbackPort: Too big: expected number to be <=65535")
-			}
-			keep("oauth")
-			e.Server.OAuth = &oa
 		}
+		r.copyRaw("tools", "array")
+		e.AlwaysLoad = r.boolean("alwaysLoad")
+		if raw, ok := o.Get("displayName"); ok && jsonKind(raw) == "string" {
+			r.put("displayName", raw)
+		}
+		r.boolean("bareElicitationCapability")
+		r.boolean("discoveryCache")
+		r.copyRaw("toolPermissions", "object")
+		if raw, ok := o.Get("orgMaxPermission"); ok && r.err == nil {
+			var s string
+			switch {
+			case jsonKind(raw) == "null":
+				r.put("orgMaxPermission", raw)
+			case json.Unmarshal(raw, &s) == nil && s == "allow":
+				// dropped, as Claude Code does
+			case jsonKind(raw) == "string":
+				r.put("orgMaxPermission", raw)
+			default:
+				r.put("orgMaxPermission", json.RawMessage(`"malformed"`))
+			}
+		}
+	case "ws":
+		e.Type = "ws"
+		r.put("type", json.RawMessage(`"ws"`))
+		e.Server.URL, e.Server.Type = r.url(), "ws"
+		e.Server.Headers = r.stringMap("headers")
+		e.HeadersHelper, _ = r.str("headersHelper", false)
+		r.timeout(e)
+		e.AlwaysLoad = r.boolean("alwaysLoad")
+		r.boolean("bareElicitationCapability")
 	default:
 		return nil, entryErr(`unknown "type". Use "stdio", "sse", "http" (or "streamable-http") or "ws".`)
 	}
-	if err := timeout(); err != nil {
-		return nil, err
+	if r.err != nil {
+		return nil, r.err
 	}
-	if err := disabled(); err != nil {
-		return nil, err
-	}
-	e.Written = written
+	e.Written = r.out
 	return e, nil
 }
 

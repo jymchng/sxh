@@ -36,6 +36,11 @@ type ServerConfig struct {
 	// TimeoutMS is the entry's "timeout" (HasTimeout: it sets one).
 	TimeoutMS  int64
 	HasTimeout bool
+	// HeadersHelper, AlwaysLoad and AuthServerMetadataURL are the entry's
+	// "headersHelper", "alwaysLoad" and "oauth.authServerMetadataUrl".
+	HeadersHelper         string
+	AlwaysLoad            bool
+	AuthServerMetadataURL string
 }
 
 // Transport names the transport: "stdio", "http" or "sse".
@@ -163,12 +168,20 @@ func Dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 // dial is Dial with the server's OAuth grant (nil: none).
 func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, h Handlers) (*Client, error) {
 	var t transport
+	headers := cfg.Headers
+	if cfg.IsHTTP() {
+		h, err := withHelperHeaders(ctx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		headers = h
+	}
 	if cfg.IsWS() {
-		t = newWSTransport(cfg.URL, cfg.Headers, httpClient)
+		t = newWSTransport(cfg.URL, headers, httpClient)
 	} else if cfg.IsSSE() {
-		t = newSSETransport(cfg.URL, cfg.Headers, httpClient, auth)
+		t = newSSETransport(cfg.URL, headers, httpClient, auth)
 	} else if cfg.IsHTTP() {
-		t = newHTTPTransport(cfg.URL, cfg.Headers, httpClient, auth)
+		t = newHTTPTransport(cfg.URL, headers, httpClient, auth)
 	} else {
 		dir := cfg.Cwd
 		switch {
