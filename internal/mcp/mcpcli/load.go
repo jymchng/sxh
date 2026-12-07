@@ -17,7 +17,9 @@ type view struct {
 	servers  []mcp.Resolved
 	pending  map[string]bool
 	rejected map[string]bool
-	off      map[string]bool
+	// rejectedStatus is the status text of a rejected server.
+	rejectedStatus string
+	off            map[string]bool
 	// enterprise says that managed-mcp.json has exclusive control.
 	enterprise bool
 	// diagnostics are the problems of the files read.
@@ -48,7 +50,7 @@ func (v *view) usable() []string {
 func (e *Env) load() *view {
 	st := e.store()
 	choices := st.Choices()
-	v := &view{store: st, trusted: choices.Trusted, pending: map[string]bool{}, rejected: map[string]bool{}, off: map[string]bool{}}
+	v := &view{store: st, trusted: choices.Trusted, pending: map[string]bool{}, rejected: map[string]bool{}, off: map[string]bool{}, rejectedStatus: e.statusRejected()}
 	if e.Settings != nil {
 		v.settings = e.Settings(st.Project, v.trusted)
 	}
