@@ -100,6 +100,8 @@ type launchFlags struct {
 	// excludeDynamic is --exclude-dynamic-system-prompt-sections (session
 	// config exclude_dynamic_sections).
 	excludeDynamic bool
+	// jsonSchema is --json-schema (-p; session config json_schema).
+	jsonSchema string
 
 	debug *debugLog
 }
@@ -127,7 +129,6 @@ var notYet = map[string]string{
 	"advisor":                "sxh has no advisor tool",
 	"project-config-root":    "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
 	"instruction-dirs":       "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
-	"json-schema":            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -181,6 +182,13 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	if !print {
 		f.subagentAppend = ""
+	}
+	if js := strings.TrimSpace(p.String("json-schema")); js != "" && print {
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(js), &obj); err != nil {
+			return fmt.Errorf("Error: Invalid JSON schema provided to --json-schema: %v", err)
+		}
+		f.jsonSchema = js
 	}
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
 	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
@@ -522,6 +530,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.excludeDynamic {
 		c["exclude_dynamic_sections"] = "true"
 	}
+	if f.jsonSchema != "" {
+		c["json_schema"] = f.jsonSchema
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -574,6 +585,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.excludeDynamic {
 		n["--exclude-dynamic-system-prompt-sections"] = "exclude_dynamic_sections"
+	}
+	if f.jsonSchema != "" {
+		n["--json-schema"] = "structured_output"
 	}
 	return n
 }
@@ -641,6 +655,7 @@ var configFlags = map[string]string{
 	"plan_mode_required": "--plan-mode-required", "plan_mode_instructions": "--plan-mode-instructions",
 	"subagent_append_system_prompt": "--append-subagent-system-prompt",
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
+	"json_schema":                   "--json-schema",
 }
 
 // flagNames lists the options of a configuration change, for errors.

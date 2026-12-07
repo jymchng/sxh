@@ -342,6 +342,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		if len(uses) == 0 {
+			if more := hooks.beforeFinish(ctx, info); more != "" {
+				// A hook keeps the turn going (structured output not
+				// given yet): its text is the next user message.
+				item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+					"text": more, "source": ContextSourceReminder,
+				}))
+				if err == nil {
+					if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+						return "", fmt.Errorf("agent: persist reminder: %w", err)
+					}
+					messages = append(messages, providers.Message{Role: providers.RoleUser,
+						Blocks: []providers.ContentBlock{providers.TextBlock{Text: more}}})
+					continue
+				}
+			}
 			finalText = text
 			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageComplete), map[string]any{
 				"iteration": iteration,

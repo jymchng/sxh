@@ -1,0 +1,282 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"strings"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// Structured output (Claude Code's --json-schema): a session with the
+// config key json_schema offers the StructuredOutput tool, whose input
+// schema is that JSON Schema. The model must call it before the turn
+// ends: a response without any tool call while it was not called gets
+// Claude Code's reminder as the next user message, up to
+// maxStructuredRetries times. The validated input is the tool result's
+// data "structured_output" (clients print it as the result's
+// structured_output). Feature "structured_output".
+
+// ConfigJSONSchema is the JSON Schema of the session's structured output.
+const ConfigJSONSchema = "json_schema"
+
+// StructuredOutputTool is Claude Code's tool name.
+const StructuredOutputTool = "StructuredOutput"
+
+const (
+	structuredDescription = "Use this tool to return your final response in the requested structured format. You MUST call this tool exactly once at the end of your response to provide the structured output."
+	structuredReminder    = "You MUST call the StructuredOutput tool to complete this request. Call this tool now."
+	structuredDone        = "Structured output provided successfully"
+	maxStructuredRetries  = 5
+)
+
+// StructuredModuleName is the module's name.
+const StructuredModuleName = "structured_output"
+
+func init() {
+	RegisterModule(StructuredModuleName, func() Module { return &structuredModule{} })
+}
+
+type structuredModule struct {
+	s *Services
+
+	mu sync.Mutex
+	// turns tracks the turns of sessions with a schema: done once the
+	// tool succeeded, the number of reminders sent so far otherwise.
+	turns map[string]*structuredTurn
+}
+
+type structuredTurn struct {
+	done      bool
+	reminders int
+}
+
+func (*structuredModule) Name() string                  { return StructuredModuleName }
+func (*structuredModule) Recover(context.Context) error { return nil }
+func (*structuredModule) Close(context.Context) error   { return nil }
+
+func (m *structuredModule) Init(s *Services) error {
+	m.s = s
+	m.turns = map[string]*structuredTurn{}
+	s.RegisterConfigValidator(ConfigJSONSchema, func(_ context.Context, c ConfigCheck) error {
+		if c.Value == "" {
+			return nil
+		}
+		if len(c.Value) > maxSystemPrompt {
+			return fmt.Errorf("json_schema exceeds %d bytes", maxSystemPrompt)
+		}
+		var schema map[string]any
+		if err := json.Unmarshal([]byte(c.Value), &schema); err != nil {
+			return fmt.Errorf("json_schema is not a JSON object: %v", err)
+		}
+		return nil
+	})
+	s.RegisterToolProvider(m.provider)
+	s.AddHooks(&agent.Hooks{
+		BeforeFinish: []func(context.Context, agent.TurnInfo) string{m.beforeFinish},
+		OnTurnEnd: []func(context.Context, agent.TurnEnd){func(_ context.Context, end agent.TurnEnd) {
+			m.mu.Lock()
+			delete(m.turns, end.TurnID)
+			m.mu.Unlock()
+		}},
+	})
+	return nil
+}
+
+func (m *structuredModule) provider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+	raw := strings.TrimSpace(info.Config[ConfigJSONSchema])
+	if raw == "" || info.SessionID == "" {
+		return nil, nil
+	}
+	var schema map[string]any
+	if json.Unmarshal([]byte(raw), &schema) != nil {
+		return nil, nil
+	}
+	return []tools.Tool{&structuredTool{m: m, schema: schema, raw: json.RawMessage(raw), turnID: info.TurnID}}, nil
+}
+
+func (m *structuredModule) turn(id string) *structuredTurn {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.turns[id]
+	if t == nil {
+		t = &structuredTurn{}
+		m.turns[id] = t
+	}
+	return t
+}
+
+// beforeFinish keeps a turn of a session with a schema going until the
+// StructuredOutput tool succeeded.
+func (m *structuredModule) beforeFinish(ctx context.Context, info agent.TurnInfo) string {
+	sess, err := m.s.SessionGet(ctx, info.SessionID)
+	if err != nil || strings.TrimSpace(sess.Config[ConfigJSONSchema]) == "" {
+		return ""
+	}
+	t := m.turn(info.TurnID)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t.done || t.reminders >= maxStructuredRetries {
+		return ""
+	}
+	t.reminders++
+	return structuredReminder
+}
+
+type structuredTool struct {
+	m      *structuredModule
+	schema map[string]any
+	raw    json.RawMessage
+	turnID string
+}
+
+func (t *structuredTool) Definition() tools.Definition {
+	return tools.Definition{Name: StructuredOutputTool, Description: structuredDescription,
+		InputSchema: t.raw, Effects: []tools.Effect{tools.EffectRead}}
+}
+
+func (t *structuredTool) Execute(_ context.Context, input json.RawMessage) (tools.Result, error) {
+	var v any
+	if err := json.Unmarshal(input, &v); err != nil {
+		return tools.Result{Output: "Output does not match required schema: " + err.Error(), IsError: true}, nil
+	}
+	if errs := validateSchema(t.schema, v, "root"); len(errs) > 0 {
+		return tools.Result{Output: "Output does not match required schema: " + strings.Join(errs, ", "), IsError: true}, nil
+	}
+	t.m.mu.Lock()
+	if tr := t.m.turns[t.turnID]; tr != nil {
+		tr.done = true
+	} else {
+		t.m.turns[t.turnID] = &structuredTurn{done: true}
+	}
+	t.m.mu.Unlock()
+	return tools.Result{Output: structuredDone, Data: map[string]any{"structured_output": v}}, nil
+}
+
+// validateSchema checks v against the common JSON Schema keywords (type,
+// enum, const, required, properties, additionalProperties, items,
+// minItems, maxItems, minLength, maxLength, minimum, maximum) and
+// returns the errors as "<path>: <problem>".
+func validateSchema(schema map[string]any, v any, path string) []string {
+	var errs []string
+	if typ, ok := schema["type"]; ok && !typeMatches(typ, v) {
+		return []string{fmt.Sprintf("%s: must be %v", path, typ)}
+	}
+	if enum, ok := schema["enum"].([]any); ok {
+		found := false
+		for _, e := range enum {
+			if jsonEqual(e, v) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			errs = append(errs, fmt.Sprintf("%s: must be one of %v", path, enum))
+		}
+	}
+	if c, ok := schema["const"]; ok && !jsonEqual(c, v) {
+		errs = append(errs, fmt.Sprintf("%s: must be %v", path, c))
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		if req, ok := schema["required"].([]any); ok {
+			for _, r := range req {
+				if name, _ := r.(string); name != "" {
+					if _, ok := x[name]; !ok {
+						errs = append(errs, fmt.Sprintf("%s: must have required property '%s'", path, name))
+					}
+				}
+			}
+		}
+		props, _ := schema["properties"].(map[string]any)
+		for k, val := range x {
+			if ps, ok := props[k].(map[string]any); ok {
+				errs = append(errs, validateSchema(ps, val, path+"."+k)...)
+			} else if ap, ok := schema["additionalProperties"].(bool); ok && !ap {
+				errs = append(errs, fmt.Sprintf("%s: must NOT have additional property '%s'", path, k))
+			} else if aps, ok := schema["additionalProperties"].(map[string]any); ok {
+				errs = append(errs, validateSchema(aps, val, path+"."+k)...)
+			}
+		}
+	case []any:
+		if items, ok := schema["items"].(map[string]any); ok {
+			for i, it := range x {
+				errs = append(errs, validateSchema(items, it, fmt.Sprintf("%s[%d]", path, i))...)
+			}
+		}
+		if n, ok := schema["minItems"].(float64); ok && float64(len(x)) < n {
+			errs = append(errs, fmt.Sprintf("%s: must NOT have fewer than %v items", path, n))
+		}
+		if n, ok := schema["maxItems"].(float64); ok && float64(len(x)) > n {
+			errs = append(errs, fmt.Sprintf("%s: must NOT have more than %v items", path, n))
+		}
+	case string:
+		if n, ok := schema["minLength"].(float64); ok && float64(len([]rune(x))) < n {
+			errs = append(errs, fmt.Sprintf("%s: must NOT have fewer than %v characters", path, n))
+		}
+		if n, ok := schema["maxLength"].(float64); ok && float64(len([]rune(x))) > n {
+			errs = append(errs, fmt.Sprintf("%s: must NOT have more than %v characters", path, n))
+		}
+	case float64:
+		if n, ok := schema["minimum"].(float64); ok && x < n {
+			errs = append(errs, fmt.Sprintf("%s: must be >= %v", path, n))
+		}
+		if n, ok := schema["maximum"].(float64); ok && x > n {
+			errs = append(errs, fmt.Sprintf("%s: must be <= %v", path, n))
+		}
+	}
+	return errs
+}
+
+func typeMatches(typ any, v any) bool {
+	switch t := typ.(type) {
+	case string:
+		return typeIs(t, v)
+	case []any:
+		for _, x := range t {
+			if s, _ := x.(string); typeIs(s, v) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+func typeIs(t string, v any) bool {
+	switch t {
+	case "object":
+		_, ok := v.(map[string]any)
+		return ok
+	case "array":
+		_, ok := v.([]any)
+		return ok
+	case "string":
+		_, ok := v.(string)
+		return ok
+	case "number":
+		_, ok := v.(float64)
+		return ok
+	case "integer":
+		f, ok := v.(float64)
+		return ok && f == math.Trunc(f)
+	case "boolean":
+		_, ok := v.(bool)
+		return ok
+	case "null":
+		return v == nil
+	}
+	return true
+}
+
+func jsonEqual(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
+}

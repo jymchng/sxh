@@ -69,7 +69,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts == "none",
-		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub}
+		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != ""}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -107,6 +107,9 @@ type headlessRun struct {
 	// stream-json, each line with the parent_tool_use_id of the call that
 	// started the subagent (--forward-subagent-text).
 	forwardSub bool
+	// schema: --json-schema was given; a successful run without
+	// structured output ends with error_max_structured_output_retries.
+	schema bool
 }
 
 // forwardSubagent writes the messages of a subagent once it completed

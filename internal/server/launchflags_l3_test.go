@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -186,5 +187,65 @@ func TestExcludeDynamicSections(t *testing.T) {
 	}
 	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "exclude_dynamic_sections": "maybe"}, nil); err == nil {
 		t.Fatal("a bad value was accepted")
+	}
+}
+
+// CONF-145: --json-schema (session config json_schema) offers the
+// StructuredOutput tool with that schema; a turn that ends without it
+// gets Claude Code's reminder, an input that does not match the schema
+// is an error result, and the valid input is the result's data.
+func TestStructuredOutput(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	schema := `{"type":"object","properties":{"answer":{"type":"integer"}},"required":["answer"]}`
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "json_schema": schema}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "json_schema": "{nope"}, nil); err == nil {
+		t.Fatal("bad schema accepted")
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "^compute$", Steps: []fakeStep{
+		{Text: []string{"the answer is 42"}},
+	}}, {Match: "MUST call the StructuredOutput", Steps: []fakeStep{
+		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "StructuredOutput", Args: json.RawMessage(`{"answer":"42"}`)}}},
+		{ToolCalls: []fake.ToolCall{{ID: "s2", Name: "StructuredOutput", Args: json.RawMessage(`{"answer":42}`)}}},
+		{Text: []string{"done"}},
+	}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "compute", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	if len(reqs) != 4 {
+		for _, r := range reqs {
+			t.Logf("--- %d msgs, sys %.40q, last %.200q", len(r.Messages), r.System, r.Messages[len(r.Messages)-1].Text())
+		}
+		t.Fatalf("%d model calls", len(reqs))
+	}
+	var tool *providers.ToolDef
+	for i := range reqs[0].Tools {
+		if reqs[0].Tools[i].Name == "StructuredOutput" {
+			tool = &reqs[0].Tools[i]
+		}
+	}
+	if tool == nil || !strings.Contains(string(tool.InputSchema), `"required":["answer"]`) {
+		t.Fatalf("StructuredOutput tool: %+v", tool)
+	}
+	all := ""
+	for _, m := range reqs[3].Messages {
+		all += m.Text() + "\n"
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok {
+				all += r.Content + "\n"
+			}
+		}
+	}
+	for _, want := range []string{"You MUST call the StructuredOutput tool to complete this request.", "must be integer", "Structured output provided successfully"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("conversation lacks %q:\n%s", want, all)
+		}
 	}
 }

@@ -22,6 +22,10 @@ import "strings"
 // command's expanded prompt.
 const ContextSourceCommand = "command"
 
+// ContextSourceReminder is the source of the context item a
+// BeforeFinish hook adds to keep a turn going.
+const ContextSourceReminder = "reminder"
+
 // CommandRef names the command of a user_message item.
 type CommandRef struct {
 	Name string `json:"name"`
