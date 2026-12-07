@@ -82,6 +82,17 @@ func (t *trustModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return t, tea.Quit
 		}
 		link, path := t.o.Link, msg.Path
+		if t.d.Info().Home {
+			// The home folder: Yes lasts for this run only. Nothing is
+			// recorded; the sessions this run creates there say so
+			// (session.create untrusted "allow").
+			if a, ok := link.(interface{ AllowUntrusted(path string) }); ok {
+				a.AllowUntrusted(path)
+				a.AllowUntrusted(t.o.Path) // as the launcher spells it
+			}
+			t.trusted, t.done = true, true
+			return t, tea.Quit
+		}
 		return t, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -115,7 +126,9 @@ func (t *trustModel) View() tea.View {
 }
 
 // RunTrust shows the trust dialog. It returns true when the user trusted
-// the folder and the daemon recorded it; false for "No, exit".
+// the folder and the daemon recorded it (the home folder: nothing is
+// recorded, the link creates this run's sessions there as untrusted);
+// false for "No, exit".
 func RunTrust(ctx context.Context, o TrustOptions, info dialogs.TrustInfo, popts ...tea.ProgramOption) (bool, error) {
 	if o.Theme == nil {
 		o.Theme = theme.Default()

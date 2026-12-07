@@ -41,6 +41,7 @@ func init() {
 			}
 			return s
 		},
+		Body: questionCallBody,
 	})
 	transcript.RegisterTool("exit_plan_mode", transcript.ToolRenderer{Title: "Plan", Body: planCallBody})
 
@@ -128,6 +129,9 @@ func renderQuestionItem(it *state.Item, c transcript.RenderCtx) []string {
 		}
 		return append(out, gutterRow(c, "Declined", theme.Subtle)...)
 	}
+	if in.AFKTimeoutMs() > 0 {
+		return append(out, afkRows(in, c)...)
+	}
 	var ans struct {
 		Answers map[string]json.RawMessage `json:"answers"`
 	}
@@ -135,6 +139,57 @@ func renderQuestionItem(it *state.Item, c transcript.RenderCtx) []string {
 	for _, q := range qs {
 		line := g.Bullet + " " + q.Question + " " + g.Right + " " + answerValue(ans.Answers[q.Question])
 		out = append(out, gutterRow(c, term.Sanitize(line, term.Inline), theme.Text)...)
+	}
+	return out
+}
+
+// questionCallBody replaces the model-facing result of a question that
+// continued by itself (TOOL-81) with Claude Code's rows; any other
+// result keeps the default preview.
+func questionCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
+	callID, _, _ := call.ToolCall()
+	in := interactionOfCall(c.S, callID, state.ItemQuestion)
+	if in == nil || in.AFKTimeoutMs() == 0 {
+		return nil
+	}
+	return afkRows(in, c)
+}
+
+// afkRows are the rows of a question nobody answered in time, as Claude
+// Code shows them (2.1.337, live 2026-12-07): the answers selected so
+// far (`· Question → Answer`), or every question with its options
+// (`· Question (A / B)`), then `● No response after 15s · continued with
+// the answers selected so far` (or `… continued without an answer`).
+func afkRows(in *state.Interaction, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	var ans struct {
+		Answers map[string]json.RawMessage `json:"answers"`
+	}
+	_ = json.Unmarshal(in.Answer, &ans)
+	var rows []string
+	for _, q := range in.Questions() {
+		if v, ok := ans.Answers[q.Question]; ok {
+			rows = append(rows, g.Sep+" "+q.Question+" "+g.Right+" "+answerValue(v))
+		}
+	}
+	answered := len(rows) > 0
+	if !answered {
+		for _, q := range in.Questions() {
+			var labels []string
+			for _, o := range q.Options {
+				labels = append(labels, o.Label)
+			}
+			rows = append(rows, g.Sep+" "+q.Question+" ("+strings.Join(labels, " / ")+")")
+		}
+	}
+	rows = append(rows, g.Bullet+" "+dialogs.AFKNotice(in.AFKTimeoutMs(), answered, g))
+	var out []string
+	lead := "  " + th.Render(theme.Subtle, g.Gutter) + "  "
+	for _, r := range rows {
+		for _, l := range term.Wrap(term.Sanitize(r, term.Inline), max(c.W-5, 1)) {
+			out = append(out, lead+th.Render(theme.Subtle, l))
+			lead = "     "
+		}
 	}
 	return out
 }
@@ -218,12 +273,18 @@ func planCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
 
 // planOfCall is the plan interaction raised by an exit_plan_mode call.
 func planOfCall(s *state.Session, callID string) *state.Interaction {
+	return interactionOfCall(s, callID, state.ItemPlan)
+}
+
+// interactionOfCall is the interaction (item type typ) raised by a tool
+// call.
+func interactionOfCall(s *state.Session, callID, typ string) *state.Interaction {
 	if s == nil || callID == "" {
 		return nil
 	}
 	items := s.Items()
 	for i := len(items) - 1; i >= 0; i-- {
-		if it := items[i]; it.Type == state.ItemPlan {
+		if it := items[i]; it.Type == typ {
 			if in := state.InteractionOfItem(s, it); in != nil && in.CallID == callID {
 				return in
 			}

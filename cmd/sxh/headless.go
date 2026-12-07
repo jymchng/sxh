@@ -44,7 +44,8 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		return exitError
 	}
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
+		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
+		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
 	sid, code, err := selectSession(ctx, link, sel, nil, os.Stderr)
 	if untrusted(err) {
 		workspaceTrust(ctx, link, caps, workspace, term.Caps{}, false, true, os.Stderr)

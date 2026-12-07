@@ -82,7 +82,7 @@ The socket comes from the first of these that is set:
 If none is set, it is `sxh.sock` in the runtime directory (for example `$XDG_RUNTIME_DIR/sxh/<id>/`; see [configuration](../configuration.md#runtime-directory)). Client settings live in
 `$XDG_CONFIG_HOME/sxh/tui.json` (`theme`, `motion`, `clock`,
 `spinnerVerbs`, `screenReader`, `autostart`, `mouse`, `title`, `socket`, `verbose`,
-`footerStatus`, `statusLine`). `/config`, `/theme` and `/statusline` edit it in place
+`footerStatus`, `statusLine`, `askUserQuestionTimeout`). `/config`, `/theme` and `/statusline` edit it in place
 (atomic writes, unknown keys kept); `/doctor` reports invalid keys. Custom themes are
 `$XDG_CONFIG_HOME/sxh/themes/<name>.json`. `statusLine {type: "command", command, padding,
 refreshInterval}` runs a shell command with the session as JSON on stdin; its first output

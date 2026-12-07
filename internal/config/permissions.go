@@ -15,9 +15,15 @@ type Permissions struct {
 	// AllowBypass lets a controller select bypassPermissions. Without it
 	// only a client attached as admin may.
 	AllowBypass bool `json:"allow_bypass,omitempty"`
-	// InteractionTimeout bounds how long a question or plan approval
-	// waits for an answer. Zero (the default) waits until it is answered
-	// or cancelled. An expired interaction is never answered.
+	// InteractionTimeout is the daemon's deadline for a question, a plan
+	// approval or an elicitation: how long it may wait for an answer from
+	// any client. Zero (the default, as in Claude Code's terminal) waits
+	// until it is answered or cancelled. An expired interaction is never
+	// answered (state EXPIRED). It is the counterpart of Claude Code's
+	// dialogExpiry (dialogs parked for a remote client), useful when no
+	// client that could answer is attached. The idle countdown of a
+	// question in the terminal (Claude Code's askUserQuestionTimeout) is
+	// the TUI's setting, not this one: docs/protocol/interactions.md.
 	InteractionTimeout Duration `json:"interaction_timeout,omitempty"`
 }
 

@@ -255,7 +255,8 @@ func TestLiveWorkspaceTrust(t *testing.T) {
 	if v := m.View().Content; !strings.Contains(ansi.Strip(v), "AGENTS.md") {
 		t.Fatalf("loads not listed:\n%s", ansi.Strip(v))
 	}
-	_, cmd := m.Update(keyMsg("1"))
+	m.Update(keyMsg("down")) // "No, exit" has the focus
+	_, cmd := m.Update(keyMsg("enter"))
 	for cmd != nil {
 		msg := cmd()
 		if _, ok := msg.(tea.QuitMsg); ok {

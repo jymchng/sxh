@@ -268,6 +268,11 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 			return errResult("could not read the answer: %v", err), nil
 		}
 		data["answers"] = json.RawMessage(out.Answer)
+		if a.AFKTimeoutMs > 0 {
+			// The client's dialog continued by itself (Claude Code's
+			// afkTimeoutMs): not an error, the model goes on.
+			data["afk_timeout_ms"] = a.AFKTimeoutMs
+		}
 		return tools.Result{Output: QuestionResult(p, a), Data: data}, nil
 	case sqlite.InteractionExpired:
 		return tools.Result{Output: "Nobody answered the questions in time. Continue with your best judgment and state the assumptions you make.", Data: data, IsError: true}, nil

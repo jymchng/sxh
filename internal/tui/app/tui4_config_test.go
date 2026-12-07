@@ -92,7 +92,7 @@ func TestConfigSearchListAndKeys(t *testing.T) {
 	}
 	// The search box has focus on open; the Status and Usage tabs sit
 	// beside Config.
-	f.mustContain("Settings", "Status", "Config", "Usage", "Search settings…", "Theme", "Motion", "Footer status",
+	f.mustContain("Settings", "Status", "Config", "Usage", "Search settings…", "Theme", "Motion", "Terminal title",
 		"↓ to navigate · ←/→ to switch · Esc to close", "Saved to ~/.config/sxh/tui.json")
 
 	// Typing filters; Esc clears the query first.

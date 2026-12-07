@@ -24,6 +24,7 @@ func newServices(t *testing.T, trustProject bool) *application.Services {
 	}
 	dir := t.TempDir()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "app.db")
 	cfg.Socket.Path = filepath.Join(dir, "app.sock")

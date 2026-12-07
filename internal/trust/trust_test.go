@@ -191,3 +191,40 @@ func TestListing(t *testing.T) {
 		t.Fatalf("invalid path listing: %+v", got)
 	}
 }
+
+// TOOL-84: a Yes for the home folder, or a folder containing it, is never
+// recorded (it would cover every project below), as Claude Code keeps
+// that answer for one session; a No can be recorded, and folders below
+// the home folder are trusted as usual.
+func TestTrustHomeFolder(t *testing.T) {
+	ctx := context.Background()
+	s := New(testDB(t))
+	root, _ := Canonical(t.TempDir())
+	home := mkdir(t, root, "home", "dev")
+	proj := mkdir(t, home, "src", "calc")
+	s.SetHome(home)
+
+	for _, p := range []string{home, filepath.Dir(home), root} {
+		if _, err := s.Set(ctx, p, true, "alice"); !errors.Is(err, ErrHomeFolder) {
+			t.Fatalf("Set(%s, true) = %v, want ErrHomeFolder", p, err)
+		}
+		if st, err := s.Get(ctx, p); err != nil || !st.Home || st.Trusted || st.Decided {
+			t.Fatalf("Get(%s) = %+v %v", p, st, err)
+		}
+	}
+	st, err := s.Set(ctx, proj, true, "alice")
+	if err != nil || !st.Trusted || st.Home {
+		t.Fatalf("Set(project below home) = %+v %v", st, err)
+	}
+	if st, err := s.Get(ctx, home); err != nil || st.Trusted {
+		t.Fatalf("home after trusting a project: %+v %v", st, err)
+	}
+	if st, err := s.Set(ctx, home, false, "alice"); err != nil || st.Trusted || !st.Decided || !st.Home {
+		t.Fatalf("Set(home, false) = %+v %v", st, err)
+	}
+	// No home folder known: nothing is special.
+	s.SetHome("")
+	if st, err := s.Set(ctx, root, true, "alice"); err != nil || !st.Trusted || st.Home {
+		t.Fatalf("without a home folder: %+v %v", st, err)
+	}
+}

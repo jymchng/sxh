@@ -137,6 +137,11 @@ type CreateOptions struct {
 	Config map[string]string
 	// Metadata seeds free-form session metadata.
 	Metadata map[string]string
+	// AllowUntrusted is set for a client that cannot ask the user (a
+	// non-interactive run, Claude Code's -p): the workspace trust check
+	// accepts a workspace nobody has decided about. The workspace stays
+	// untrusted, so its project-scope configuration is not loaded.
+	AllowUntrusted bool
 }
 
 // SessionCreateWith creates a session with lineage and initial

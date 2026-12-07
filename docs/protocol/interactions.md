@@ -10,8 +10,11 @@ MCP servers, to the humans attached to a session. There are three kinds:
   one of its tools ran (EXT-10; see [Elicitation](#elicitation)).
 
 The tool call blocks until an authorised client answers through
-`interaction.answer`. Nothing else produces an answer: not a timeout, not a
-daemon restart, not a message from another agent. The first answer wins.
+`interaction.answer`. Nothing in the daemon produces an answer: not a
+timeout, not a daemon restart, not a message from another agent. The first
+answer wins. By default a question waits until it is answered, as in Claude
+Code; a client may be set to continue by itself when nobody touches it
+([Idle timeout](#idle-timeout-of-a-question)).
 
 Permission modes, including plan mode enforcement, are in
 [permissions.md](permissions.md).
@@ -25,6 +28,9 @@ Permission modes, including plan mode enforcement, are in
 | `enter_plan_mode` | The model can ask to enter plan mode with `enter_plan_mode` (an approval of tool `enter_plan_mode`). |
 | `plan_files` | `plan.get` and `plan.update` exist. |
 | `mcp_elicitation` | Interactions of kind `elicitation` exist (MCP servers can ask for input). |
+| `question_previews` | Options carry a `preview`; a question answer takes `annotations`. |
+| `extended_questions` | Question payloads may carry extended questions (`title`, `kind`), answers may leave a question unanswered, previews may be HTML. |
+| `question_afk_timeout` | A question answer may carry `afk_timeout_ms` (the client's dialog continued by itself) and then be partial or empty. |
 
 ## Lifecycle
 
@@ -48,6 +54,7 @@ Other endings:
 | `turn.cancel` | `CANCELLED`, reason `requesting execution cancelled` | `CANCELLED` |
 | Daemon restart | `CANCELLED`, reason `daemon restart` | `INTERRUPTED` |
 | `permissions.interaction_timeout` elapsed | `EXPIRED`, reason `timeout` | continues; the tool tells the model nobody answered |
+| A client's question dialog ran out of idle time | `ANSWERED`, the answer carries `afk_timeout_ms` | continues; the tool tells the model the user may be away |
 
 After a restart nothing waits any more: answering the cancelled interaction is
 a conflict, and the session accepts new turns. `session.delete` removes the
@@ -90,6 +97,8 @@ user's own text, `The user answered: "Q"="A", …. Read the answers carefully �
 `"Q"="A" selected preview:\n<preview>` and ` notes: <notes>`; notes make the
 result the second form. When the user declines, or the interaction
 expires, the result says so and is an error result; the turn continues.
+An answer marked `afk_timeout_ms` gives Claude Code's idle result, which is
+not an error ([Idle timeout](#idle-timeout-of-a-question)).
 Invalid input is an error result without an interaction.
 
 **Extended questions** (feature `extended_questions`; configuration
@@ -115,6 +124,74 @@ description asks for self-contained HTML fragments, and a preview is refused
 with Claude Code's texts when it is a full document, holds `<script>` or
 `<style>`, or has no tag. The payload carries `preview_format: "html"`; the
 TUI shows such a preview as the Markdown it converts to.
+
+#### Idle timeout of a question
+
+Claude Code's `askUserQuestionTimeout` (2.1.337; feature
+`question_afk_timeout`). There are two separate timers; both are off by
+default, so a question waits until somebody answers or declines it.
+
+1. **The client's idle timer.** A client that shows the question may
+   continue by itself when the user is away from the keyboard. It answers
+   with the answers selected so far (none, some or all questions) and adds
+   `afk_timeout_ms`, the idle time that ran out:
+
+   ```json
+   {"answers": {"Which database should the service use?": "Postgres"},
+    "afk_timeout_ms": 60000}
+   ```
+
+   `afk_timeout_ms` is an integer from 1 to 2147483647. With it, `answers`
+   may be empty or absent and any question may be left out; the answers
+   given are validated as usual. Without it a partial answer is refused
+   (`-32602`). The interaction ends `ANSWERED` (a client resolved it), the
+   stored answer keeps `afk_timeout_ms`, and the tool result is Claude
+   Code's, word for word, and not an error:
+
+   ```text
+   No response after 60s — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant.
+
+   Before going idle the user had selected: "Which database should the service use?"="Postgres".
+   ```
+
+   The seconds are `afk_timeout_ms` rounded; the second paragraph is present
+   only when at least one answer (or note) was selected, in the format of an
+   ordinary result (`"Q"="A"`, ` selected preview:\n…`, ` notes: …`). The
+   tool result data carries `afk_timeout_ms`.
+
+   The sxh TUI runs this timer when its setting `askUserQuestionTimeout`
+   (`tui.json`; `/config` row "Question auto-continue timeout") is `60s`,
+   `5m` or `10m`; unset or `never` means no timer. `CLAUDE_AFK_TIMEOUT_MS`
+   (`SXH_AFK_TIMEOUT_MS`), in milliseconds, wins over the setting, `never`
+   included. The setting is the client's, as in Claude Code, where it is a
+   user setting: the countdown belongs to the terminal that shows the
+   question, and any key in that terminal starts the idle time again.
+   During the last 20 s (`CLAUDE_AFK_COUNTDOWN_MS`, at most the timeout) the
+   pane shows, right-aligned under its key hints, `auto-continue in 12s ·
+   any key to stay`. As in Claude Code, the idle time does not run while the
+   terminal reports that it has the focus (it starts at the blur), and it
+   counts from the last key in a terminal that reports no focus. It does
+   not run for a role that cannot answer or while the TUI is disconnected.
+   The transcript then shows `· <question> → <answer>` for the answers
+   selected, or `· <question> (<option> / <option>)` for every question
+   when there were none, and `● No response after 1m · continued with the
+   answers selected so far` (or `… continued without an answer`).
+
+2. **The daemon's deadline**, `permissions.interaction_timeout` (default
+   `0s`: none). It bounds how long a question, a plan approval or an
+   elicitation may stay `PENDING` whatever the clients do, which matters
+   when no client that could answer is attached (a headless `sxh -p` run, a
+   remote controller that went away). It plays the part of Claude Code's
+   `dialogExpiry`, which only covers dialogs forwarded to a remote client
+   and resolves them to their no-action default. On expiry the interaction
+   becomes `EXPIRED`, nothing is answered, and the tool result is an error
+   result (`Nobody answered the questions in time. …`); a plan stays
+   unapproved.
+
+Differences from Claude Code: the TUI does not know whether another client
+could answer the same question (Claude Code switches the idle timer off
+when a remote client can); the first answer wins in the daemon either way.
+`sxh -p` and the linear mode show no dialog and have no idle timer.
 
 ### `exit_plan_mode`
 
@@ -214,9 +291,10 @@ Question answer:
 }}
 ```
 
-Keys are the question texts. Every question must be answered. A value is one
-option label, a list of labels (only for `multi_select`), or `{"other":
-"<free text>"}`.
+Keys are the question texts. Every question must be answered, unless the
+answer carries `afk_timeout_ms` ([Idle timeout](#idle-timeout-of-a-question)).
+A value is one option label, a list of labels (only for `multi_select`), or
+`{"other": "<free text>"}`.
 
 An answer may add Claude Code's `annotations` (feature `question_previews`),
 keyed by question text:

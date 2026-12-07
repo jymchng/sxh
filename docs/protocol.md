@@ -162,10 +162,14 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.restart {drain_ms?}` → `{restarting, pid, drain_ms}` — feature `daemon_restart`: the daemon restarts in place as on SIGHUP (`sxh daemon restart`): it lets running turns finish for up to `drain_ms` (default 30000) (a turn still running then is suspended and resumed by the successor, feature `turn_resume`), starts its successor with the control socket and every session socket as inherited descriptors, and exits once the successor is armed; socket paths, files and session tokens stay, and no connection attempt is refused. `-32005` when the daemon cannot restart in place (an embedded server) or a restart is already under way. A successor that fails to start aborts the restart and the daemon keeps serving ([transport](protocol/transport.md#session-sockets-across-restarts))
 
 ### session
-- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?}` → `Session`
+- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?}` → `Session`
   (area create checks may reject with a coded error). `profile` and
   `settings` are the session's flag scope
-  ([protocol/profiles.md](protocol/profiles.md)).
+  ([protocol/profiles.md](protocol/profiles.md)). `untrusted: "allow"`
+  (feature `session_create_untrusted`, admin connections) is for a client
+  that cannot ask its user: a workspace nobody decided about is accepted
+  instead of refused with `-32006`, and stays untrusted
+  ([protocol/permissions.md](protocol/permissions.md#enforcement)).
 - `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
 - `session.get {session_id}` → `Session`
 - `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`; with feature `session_name_source` a `name` set here records metadata `name_source: "user"` (unless the call's `metadata` names `name_source`), and a metadata update that leaves `name_source` out keeps it: clients tell a name the user chose from the one given at creation, and prefill a rename only with the former (`session.overview` entries carry `name_source`, [agents](protocol/agents.md#35-sessionoverview))

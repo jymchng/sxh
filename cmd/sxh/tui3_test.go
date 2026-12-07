@@ -120,3 +120,63 @@ func TestWorkspaceTrustGate(t *testing.T) {
 		t.Fatal("untrusted() does not match -32006")
 	}
 }
+
+// TOOL-82: the linear interface (a screen reader) has no dialogs, so it
+// asks the trust question on a line; only "yes" trusts, and the home
+// folder's Yes is not recorded (TOOL-84).
+func TestLinearTrustQuestion(t *testing.T) {
+	ctx := context.Background()
+	lin := term.Caps{Linear: true, Home: "/home/dev"}
+	prev := trustLine
+	t.Cleanup(func() { trustLine = prev })
+	ask := func(answer string, home bool) (*daemonlink.FakeLink, bool, int, string) {
+		t.Helper()
+		f := daemonlink.NewFake()
+		f.Caps = daemonlink.CapabilitiesFrom("1", nil, []string{"workspace_trust"})
+		f.CallFn = func(method string, params, result any) error {
+			if method != "workspace.trust.get" {
+				return nil
+			}
+			b, _ := json.Marshal(dialogs.TrustInfo{Path: "/w/calc", Required: true, Home: home,
+				Loads: []dialogs.TrustLoad{{Kind: "hooks", Path: "/w/calc/.sxh/hooks.json"}}})
+			return json.Unmarshal(b, result)
+		}
+		trustLine = func() io.Reader { return strings.NewReader(answer) }
+		var out bytes.Buffer
+		ok, code := workspaceTrust(ctx, f, f.Caps, "/w/calc", lin, false, false, &out)
+		return f, ok, code, out.String()
+	}
+	f, ok, code, out := ask("yes\nnext line", false)
+	if !ok || code != exitOK || len(f.CallsTo("workspace.trust.set")) != 1 {
+		t.Fatalf("yes: ok=%v code=%d calls=%v", ok, code, f.Calls())
+	}
+	for _, want := range []string{"Accessing workspace:", "/w/calc", "Quick safety check: Is this a project you created or one you trust?",
+		"sxh will be able to read, edit, and execute files here.", "configures hooks that can run commands without asking",
+		"Trusting this folder loads .sxh/hooks.json.", "Type yes to trust it, or press Enter to exit: "} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("question lacks %q:\n%s", want, out)
+		}
+	}
+	for _, no := range []string{"\n", "no\n", "", "yes please\n"} {
+		if f, ok, code, _ := ask(no, false); ok || code != exitOK || len(f.CallsTo("workspace.trust.set")) != 0 {
+			t.Fatalf("answer %q: ok=%v code=%d calls=%v", no, ok, code, f.Calls())
+		}
+	}
+	f, ok, _, out = ask("y\n", true)
+	if !ok || len(f.CallsTo("workspace.trust.set")) != 0 || len(f.CallsTo("allow_untrusted")) == 0 ||
+		!strings.Contains(out, "This is your home folder, so Yes lasts for this session only.") {
+		t.Fatalf("home folder: ok=%v calls=%v\n%s", ok, f.Calls(), out)
+	}
+	// Nobody at the keyboard: the old refusal.
+	trustLine = func() io.Reader { return nil }
+	var errw bytes.Buffer
+	f = daemonlink.NewFake()
+	f.Caps = daemonlink.CapabilitiesFrom("1", nil, []string{"workspace_trust"})
+	f.CallFn = func(method string, params, result any) error {
+		b, _ := json.Marshal(dialogs.TrustInfo{Path: "/w/calc", Required: true})
+		return json.Unmarshal(b, result)
+	}
+	if ok, code := workspaceTrust(ctx, f, f.Caps, "/w/calc", lin, false, false, &errw); ok || code != exitError || !strings.Contains(errw.String(), "is not trusted yet") {
+		t.Fatalf("no terminal: ok=%v code=%d %q", ok, code, errw.String())
+	}
+}

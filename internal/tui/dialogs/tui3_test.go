@@ -382,7 +382,7 @@ func TestTrustDialog(t *testing.T) {
 		"⚠ This folder configures hooks that can run commands without asking",
 		"⚠ This folder declares MCP servers in .mcp.json (github)",
 		"Trusting this folder loads .sxh/settings.json, .mcp.json.",
-		"  1. Yes, I trust this folder", "❯ 2. No, exit", "Enter to confirm · Esc to cancel",
+		"❯ No, exit", "   Yes, I trust this folder", "Enter to confirm · Esc to cancel",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -391,9 +391,23 @@ func TestTrustDialog(t *testing.T) {
 	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || m.Trusted {
 		t.Fatalf("enter = %#v", m)
 	}
+	// No numbers are shown, so a digit decides nothing.
 	d = NewTrust(info, "/home/dev")
-	if m, ok := act(t, e, d, key("1")).(TrustDecisionMsg); !ok || !m.Trusted || m.Path != "/home/dev/src/calc" {
-		t.Fatalf("1 = %#v", m)
+	if handled, cmd := d.HandleAction(e, "", "2"); !handled || cmd != nil {
+		t.Fatalf("digit: handled=%v cmd=%v", handled, cmd != nil)
+	}
+	act(t, e, d, key("down"))
+	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || !m.Trusted || m.Path != "/home/dev/src/calc" {
+		t.Fatalf("down, enter = %#v", m)
+	}
+	if strings.Contains(got, "home folder") {
+		t.Fatalf("home sentence outside the home folder:\n%s", got)
+	}
+	// The home folder (Claude Code 2.1.337): Yes lasts for this run only.
+	homeInfo := TrustInfo{Path: "/home/dev", Required: true, Home: true}
+	if got := plain(NewTrust(homeInfo, "/home/dev").View(e, 120, 40)); !strings.Contains(got,
+		"sxh will be able to read, edit, and execute files here. This is your home folder, so Yes lasts for this session only.") {
+		t.Fatalf("home folder sentence missing:\n%s", got)
 	}
 	d = NewTrust(info, "/home/dev")
 	if m, ok := act(t, e, d, key("esc")).(TrustDecisionMsg); !ok || m.Trusted {
@@ -401,7 +415,7 @@ func TestTrustDialog(t *testing.T) {
 	}
 	lines := d.View(e, 40, 12)
 	checkWidth(t, lines, 40)
-	if got := plain(lines); !strings.Contains(got, "2. No, exit") || len(lines) > 12 {
+	if got := plain(lines); !strings.Contains(got, "❯ No, exit") || !strings.Contains(got, "Yes, I trust this folder") || len(lines) > 12 {
 		t.Fatalf("short trust dialog:\n%s", got)
 	}
 }

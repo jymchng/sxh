@@ -200,6 +200,9 @@ func (f *FakeLink) CreateSession(ctx context.Context, name, workspace, idemKey s
 	return s, nil
 }
 
+// AllowUntrusted records the call, as Client.AllowUntrusted.
+func (f *FakeLink) AllowUntrusted(workspace string) { _ = f.record("allow_untrusted", workspace) }
+
 func (f *FakeLink) Attach(ctx context.Context, sessionID string, role Role) (state.Snapshot, error) {
 	if err := f.record("session.attach", sessionID, role); err != nil {
 		return state.Snapshot{}, err

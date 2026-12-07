@@ -423,6 +423,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | web_search calls a session may make (default 200) |
 | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads web_fetch pages on an anthropic provider |
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
+| `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json |
+| `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | reads | Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
@@ -611,6 +613,23 @@ First matching rule wins; unmatched tools take the default effect.
 Suggested production baseline: allow read-only tools, `ask` for
 `write_file`, `edit_file`, `execute_shell`, `git_commit`, worktrees;
 `deny` for anything unlisted.
+
+## workspace
+
+| Key | Env | Default |
+|---|---|---|
+| `workspace.require_trust` | `SXH_REQUIRE_TRUST` | `true` |
+
+With `require_trust` (the default, as Claude Code always behaves),
+`session.create` refuses a workspace nobody has trusted, and `sxh` asks its
+"Is this a project you created or one you trust?" question first. `false`
+creates sessions anywhere; project-scope configuration (hooks, MCP servers,
+project commands, skills, permission rules) still loads only in a trusted
+workspace. A non-interactive run (`sxh -p`, or stdout not a terminal) shows
+no dialog, as in Claude Code: it works in the folder while the folder stays
+untrusted. The home folder cannot be trusted permanently: its Yes lasts for
+one run of `sxh`. See
+[workspace trust](protocol/permissions.md#workspace-trust).
 
 ## auth
 

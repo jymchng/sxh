@@ -16,9 +16,29 @@ import (
 // (docs/protocol/permissions.md).
 const FeatureWorkspaceTrust = "workspace_trust"
 
+// FeatureSessionCreateUntrusted: session.create takes untrusted: "allow"
+// from a client that cannot ask its user (TOOL-83).
+const FeatureSessionCreateUntrusted = "session_create_untrusted"
+
 func init() {
 	RegisterRoutes("trust", trustRoutes)
-	RegisterFeatures(FeatureWorkspaceTrust)
+	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted)
+}
+
+// allowUntrusted reads the untrusted parameter of session.create and
+// session.create_worktree. "allow" waives the trust question for a
+// workspace nobody decided about; it counts only on an admin connection,
+// the role that may trust the folder (workspace.trust.set), so it gives no
+// client more than it already has. Elsewhere it is ignored and the create
+// fails with -32006 as usual.
+func allowUntrusted(ctx context.Context, v string) (bool, *jsonrpc.Error) {
+	switch v {
+	case "":
+		return false, nil
+	case "allow":
+		return transportRole(connFrom(ctx)).CanAdmin(), nil
+	}
+	return false, jsonrpc.InvalidParams(`untrusted must be "allow" when given`)
 }
 
 func trustModule(s *Server) (*trust.Module, *jsonrpc.Error) {
@@ -30,7 +50,7 @@ func trustModule(s *Server) (*trust.Module, *jsonrpc.Error) {
 }
 
 func trustErr(err error) *jsonrpc.Error {
-	if errors.Is(err, trust.ErrBadPath) {
+	if errors.Is(err, trust.ErrBadPath) || errors.Is(err, trust.ErrHomeFolder) {
 		return jsonrpc.InvalidParams(err.Error())
 	}
 	return appErr(err)
@@ -39,7 +59,7 @@ func trustErr(err error) *jsonrpc.Error {
 func trustDTO(st trust.Status, required bool) *dto.Trust {
 	out := &dto.Trust{
 		Path: st.Path, Trusted: st.Trusted, Decided: st.Decided, DecidedPath: st.DecidedPath,
-		DecidedBy: st.DecidedBy, Inherited: st.Inherited(), Required: required, Loads: []dto.TrustEntry{},
+		DecidedBy: st.DecidedBy, Inherited: st.Inherited(), Required: required, Home: st.Home, Loads: []dto.TrustEntry{},
 	}
 	if st.Decided && !st.DecidedAt.IsZero() {
 		t := st.DecidedAt

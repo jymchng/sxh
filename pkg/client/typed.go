@@ -43,6 +43,11 @@ type CreateOptions struct {
 	// role on the connection (docs/protocol/profiles.md).
 	Profile  string `json:"profile,omitempty"`
 	Settings any    `json:"settings,omitempty"`
+	// Untrusted "allow" is for a client that cannot ask its user (a
+	// non-interactive run): a workspace nobody has decided about is
+	// accepted instead of refused with -32006, and stays untrusted
+	// (feature session_create_untrusted).
+	Untrusted string `json:"untrusted,omitempty"`
 }
 
 // SessionCreateWith creates a session and returns it typed.

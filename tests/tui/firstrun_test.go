@@ -80,6 +80,13 @@ func TestFirstRunWithoutProvider(t *testing.T) {
 		Command: harness.Command{Path: harness.TUIBinary(t), Env: env, Dir: t.TempDir()},
 		Cols:    normal.cols, Rows: normal.rows,
 	})
+	// The shipped configuration asks before it works in a folder nobody
+	// trusted (TOOL-82): "No, exit" has the focus, Yes is below it.
+	trust := term.WaitFor(harness.All("Accessing workspace:", "Yes, I trust this folder", "Enter to confirm"))
+	if !trust.Contains("❯ No, exit") {
+		t.Errorf("trust dialog: \"No, exit\" is not the focused first option:\n%s", trust)
+	}
+	term.Send(harness.KeyDown, harness.KeyEnter)
 	term.WaitFor(harness.All(promptGlyph, "No model provider is configured"))
 	scr := term.Checkpoint("first-run")
 	for _, want := range []string{

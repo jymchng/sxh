@@ -388,7 +388,10 @@ func sessionCmd(ctx context.Context, cfg *config.Config, args []string) {
 		c := dial(ctx, cfg)
 		defer c.Close()
 		var out map[string]any
-		must(c.Do(ctx, "session.create", map[string]any{"name": *name, "workspace_path": *ws}, &out))
+		// A command cannot show the trust dialog (as Claude Code's -p):
+		// a workspace nobody decided about is accepted and stays
+		// untrusted; one somebody distrusted is still refused.
+		must(c.Do(ctx, "session.create", map[string]any{"name": *name, "workspace_path": *ws, "untrusted": "allow"}, &out))
 		printJSON(out)
 	case "list":
 		_ = fs.Parse(args[1:])

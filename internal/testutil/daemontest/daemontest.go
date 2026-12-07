@@ -109,6 +109,10 @@ func (d *Daemon) start(t testing.TB) {
 	// (TOOL-55) is off unless a test turns it on.
 	noDefer := false
 	cfg.Tools.DeferBuiltins = &noDefer
+	// Tests create sessions in temporary directories nobody trusted:
+	// the trust gate (on by default, TOOL-82) is off unless a test turns
+	// it on.
+	cfg.Workspace.RequireTrust = false
 	if d.opts.Configure != nil {
 		d.opts.Configure(&cfg)
 	}

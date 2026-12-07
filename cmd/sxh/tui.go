@@ -273,6 +273,9 @@ func run(args []string) int {
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
 	interactive := !tcaps.Linear && stdoutTTY
+	// Claude Code skips the trust dialog when stdout is not a terminal
+	// (piped or redirected output), as with -p.
+	sel.untrustedOK = !stdoutTTY
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
 			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
@@ -282,8 +285,21 @@ func run(args []string) int {
 			}, tea.WithContext(ctx))
 		}
 	}
-	if !sel.cont && !sel.resume {
-		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
+	// The trust question comes first, as in Claude Code, also when a
+	// session of this workspace is continued (-c, the -r picker, the
+	// hub): what the session creates later (/clear) needs the answer.
+	// Only -r <id> skips it, because that session may live elsewhere. It
+	// is asked once per launch: the home folder's Yes is not recorded.
+	asked := false
+	askTrust := func() (bool, int) {
+		if asked || sel.untrustedOK {
+			return true, exitOK
+		}
+		asked = true
+		return workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr)
+	}
+	if !(sel.resume && sel.id != "") {
+		if ok, code := askTrust(); !ok {
 			return code
 		}
 	}
@@ -291,7 +307,7 @@ func run(args []string) int {
 	if hubStart && err != nil && code == exitNotFound && !o.cont {
 		// Nothing to continue: a new session sits behind the hub.
 		sel.cont = false
-		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
+		if ok, code := askTrust(); !ok {
 			return code
 		}
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)

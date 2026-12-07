@@ -62,7 +62,7 @@ fi
 mkdir -p "$W/ws" "$W/state"
 cat >"$W/config.json" <<EOF
 {"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},
- "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},"workspace":{"require_trust":false},
  "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
  "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
 EOF

@@ -89,6 +89,20 @@ func (in *Interaction) QuestionTitle() string {
 	return p.Title
 }
 
+// AFKTimeoutMs is the afk_timeout_ms of an answered question: set when a
+// client's question pane continued by itself after that long without
+// input (0: a human answered).
+func (in *Interaction) AFKTimeoutMs() int64 {
+	if in == nil || in.Kind != KindQuestion || in.State != InteractionAnswered {
+		return 0
+	}
+	var a struct {
+		AFKTimeoutMs int64 `json:"afk_timeout_ms"`
+	}
+	_ = json.Unmarshal(in.Answer, &a)
+	return a.AFKTimeoutMs
+}
+
 // QuestionOption is one offered answer. Preview is shown beside the
 // options of a single-select question while the option is focused.
 type QuestionOption struct {

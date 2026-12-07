@@ -219,6 +219,9 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		"workers":     map[string]any{"approval_wait_timeout": "5m"},
 		"providers":   map[string]any{"default": prov.name, "registry": prov.registry},
 		"permissions": map[string]any{"default_effect": effect, "rules": rules},
+		// Scenarios open temporary workspaces nobody trusted: the trust
+		// gate (on by default) is off unless a scenario turns it on.
+		"workspace": map[string]any{"require_trust": false},
 	}
 	mergeMaps(cfg, o.Config)
 	raw, err := json.MarshalIndent(cfg, "", "  ")

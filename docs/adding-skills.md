@@ -32,13 +32,16 @@ with `/review-change error handling`; `$ARGUMENTS` becomes `error handling`.
 You can also ask the model to review a change and let it choose the skill.
 The daemon also rescans for changes within a few seconds.
 
-If the trust prompt does not appear, `workspace.require_trust` defaults to
-`false`. To prompt before creating a session, add `"workspace":
-{"require_trust": true}` to the daemon's existing JSON configuration,
-validate it with `sxh config validate`, and restart the daemon with
-`sxh daemon stop`. Run `sxh` interactively in the workspace and choose
-**Yes, I trust this folder**. Trusting a directory also covers descendants
-unless a nearer decision overrides it. Trust is recorded by the daemon;
+The daemon asks for this by default (`workspace.require_trust` is `true`
+unless its configuration says `false`): run `sxh` interactively in the
+workspace and choose **Yes, I trust this folder**. If the prompt does not
+appear and the workspace is not trusted, the configuration has
+`"workspace": {"require_trust": false}`; remove that line, validate with
+`sxh config validate`, and restart the daemon with `sxh daemon stop`.
+Trusting a directory also covers descendants unless a nearer decision
+overrides it; the home folder cannot be trusted permanently. `sxh -p` shows
+no prompt and never trusts a folder, so project skills of an untrusted
+workspace are not available there. Trust is recorded by the daemon;
 programmatic clients can use `workspace.trust.set` with an admin connection.
 See [workspace trust](protocol/permissions.md#workspace-trust).
 

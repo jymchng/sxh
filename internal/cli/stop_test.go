@@ -39,6 +39,7 @@ func TestDaemonStopNothingRunning(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Socket.Path = filepath.Join(dir, "none.sock")
 	_, err := stopDaemon(context.Background(), &cfg)
@@ -55,6 +56,7 @@ func TestDaemonStopThroughSocket(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "d.db")
 	cfg.Socket.Path = filepath.Join(dir, "d.sock")

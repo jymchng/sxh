@@ -89,6 +89,7 @@ func TestCrashRecoveryInterruptsSafelyAndFlushesOutbox(t *testing.T) {
 	seedCrashedState(t, dir)
 
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "crash.db")
 	cfg.Socket.Path = filepath.Join(dir, "r.sock")
@@ -206,6 +207,7 @@ func waitFor(t *testing.T, timeout time.Duration, what string, fn func() bool) {
 func startDaemon(t *testing.T, dir string) *application.Services {
 	t.Helper()
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "daemon.db")
 	cfg.Socket.Path = filepath.Join(dir, "d.sock")
@@ -230,6 +232,7 @@ func TestRestartCancelsOrphanedApprovals(t *testing.T) {
 	ctx := context.Background()
 
 	cfg := config.Default()
+	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "daemon.db")
 	cfg.Socket.Path = filepath.Join(dir, "d2.sock")

@@ -593,10 +593,25 @@ func TestTrustModel(t *testing.T) {
 			_, cmd = m.Update(msg)
 		}
 	}
-	_, cmd := m.Update(keyMsg("1"))
+	_, cmd := m.Update(keyMsg("down"))
+	run(cmd)
+	_, cmd = m.Update(keyMsg("enter"))
 	run(cmd)
 	if !m.trusted || len(link.CallsTo("workspace.trust.set")) != 1 {
 		t.Fatalf("trusted=%v calls=%v", m.trusted, link.Calls())
+	}
+	// The home folder: Yes records nothing; the link creates this run's
+	// sessions there as untrusted (TOOL-84).
+	link = daemonlink.NewFake()
+	link.CallFn = func(method string, params, result any) error { return nil }
+	m = &trustModel{o: TrustOptions{Link: link, Path: "/home/dev", Term: m.o.Term, Theme: m.o.Theme, Keys: m.o.Keys},
+		d: dialogs.NewTrust(dialogs.TrustInfo{Path: "/home/dev", Required: true, Home: true}, "/home/dev")}
+	_, cmd = m.Update(keyMsg("down"))
+	run(cmd)
+	_, cmd = m.Update(keyMsg("enter"))
+	run(cmd)
+	if !m.trusted || len(link.CallsTo("workspace.trust.set")) != 0 || len(link.CallsTo("allow_untrusted")) == 0 {
+		t.Fatalf("home folder: trusted=%v calls=%v", m.trusted, link.Calls())
 	}
 	m = &trustModel{o: m.o, d: dialogs.NewTrust(dialogs.TrustInfo{Path: "/w/calc"}, "")}
 	_, cmd = m.Update(keyMsg("enter"))

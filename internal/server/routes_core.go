@@ -68,12 +68,21 @@ func coreRoutes(s *Server) []RouteSpec {
 				// (approver transport role; docs/protocol/profiles.md).
 				Profile  string          `json:"profile"`
 				Settings json.RawMessage `json:"settings"`
+				// Untrusted "allow": the client cannot ask the user (a
+				// non-interactive run), so a workspace nobody decided
+				// about is accepted and stays untrusted
+				// (docs/protocol/permissions.md, Enforcement).
+				Untrusted string `json:"untrusted"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
 			if p.Name == "" || p.WorkspacePath == "" {
 				return nil, jsonrpc.InvalidParams("name and workspace_path are required")
+			}
+			allow, rerr := allowUntrusted(ctx, p.Untrusted)
+			if rerr != nil {
+				return nil, rerr
 			}
 			envCfg, err := app.LaunchEnvConfig(ctx, p.Env)
 			if err != nil {
@@ -91,6 +100,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			sess, err := app.SessionCreateWith(ctx, application.CreateOptions{
 				Name: p.Name, WorkspacePath: p.WorkspacePath, IdempotencyKey: p.IdempotencyKey, Config: envCfg,
+				AllowUntrusted: allow,
 			})
 			if err != nil {
 				return nil, appErr(err)

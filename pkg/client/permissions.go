@@ -255,6 +255,7 @@ type Trust struct {
 	DecidedAt   *time.Time   `json:"decided_at,omitempty"`
 	Inherited   bool         `json:"inherited"`
 	Required    bool         `json:"required"`
+	Home        bool         `json:"home,omitempty"` // the home folder: a Yes is never recorded
 	Loads       []TrustEntry `json:"loads"`
 }
 

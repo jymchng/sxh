@@ -8,16 +8,16 @@
   ╭────────────────────────────────────────────────────────────────────────────╮
   │ ⌕ Search settings…                                                         │
   ╰────────────────────────────────────────────────────────────────────────────╯
-    Theme                   dark
-  ❯ Motion                  full
-    Verbose output          off
-    Time format             12h
-    Spinner verbs           whimsical
-    Show turn duration      on
-    Mouse                   off
-    Terminal title          off
-    Footer status           on
-    Skip the /copy picker   off
+
+    Theme                            dark
+  ❯ Motion                           full
+    Verbose output                   off
+    Time format                      12h
+    Spinner verbs                    whimsical
+    Show turn duration               on
+    Mouse                            off
+    Terminal title                   off
+    ↓ 3 more
 
   tui.json "motion" · spinner and shimmer animation
 

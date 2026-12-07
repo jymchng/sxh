@@ -678,3 +678,61 @@ func TestL3ExtendedQuestions(t *testing.T) {
 		t.Fatalf("extended input without the setting: %+v", res)
 	}
 }
+
+// TOOL-80: a client whose question dialog continued by itself answers
+// with afk_timeout_ms and what was selected so far; the model reads
+// Claude Code's "No response after Ns" text and the turn goes on. The
+// interaction is ANSWERED (a client resolved it), not EXPIRED.
+func TestL3QuestionAFKTimeoutAnswer(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	const two = `{"questions":[{"question":"Which database?","header":"DB","options":[{"label":"SQLite"},{"label":"Postgres"}]},{"question":"Which cache?","header":"Cache","options":[{"label":"Redis"},{"label":"None"}]}]}`
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(two)},
+		fake.ToolCallStep{CallID: "c2", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "controller")
+	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	// Without the marker a partial answer is refused.
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": "Postgres"}}, ""); rpcCode(err) != -32602 {
+		t.Fatalf("partial answer without afk_timeout_ms: %v", err)
+	}
+	got, err := c.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": "Postgres"}, AFKTimeoutMs: 60000}, "")
+	if err != nil || got.State != client.InteractionAnswered {
+		t.Fatalf("afk answer: %v %+v", err, got)
+	}
+	if !strings.Contains(string(got.Answer), `"afk_timeout_ms":60000`) {
+		t.Fatalf("stored answer = %s", got.Answer)
+	}
+	var second *client.Interaction
+	waitFor(t, "the second question", func() bool {
+		list, err := c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid, State: client.InteractionPending})
+		if err != nil || len(list) == 0 {
+			return false
+		}
+		second = &list[0]
+		return true
+	})
+	if _, err := c.InteractionAnswer(ctx, second.ID, client.QuestionAnswer{AFKTimeoutMs: 300000}, ""); err != nil {
+		t.Fatalf("empty afk answer: %v", err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	const tail = " — the user may be away from keyboard. Proceed using your best judgment based on the context so far; you can re-ask this question later if it's still relevant."
+	res := toolResult(t, d.Fake(), "c1")
+	if want := "No response after 60s" + tail + "\n\n" + `Before going idle the user had selected: "Which database?"="Postgres".`; res.IsError || res.Content != want {
+		t.Fatalf("partial result = %+v\nwant %q", res, want)
+	}
+	if res := toolResult(t, d.Fake(), "c2"); res.IsError || res.Content != "No response after 300s"+tail {
+		t.Fatalf("empty result = %+v", res)
+	}
+	evs := replay(t, c, sid, "interaction.answered")
+	if len(evs) != 2 {
+		t.Fatalf("interaction.answered events = %d", len(evs))
+	}
+}

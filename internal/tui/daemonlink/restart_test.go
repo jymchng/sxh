@@ -82,7 +82,7 @@ func TestLinkResumesAcrossDaemonRestartAndCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(dir, "cfg.json")
-	body := fmt.Sprintf(`{"data_dir":%q,"socket":{"path":%q},"http":{"enabled":false},"log":{"level":"info"},
+	body := fmt.Sprintf(`{"data_dir":%q,"socket":{"path":%q},"http":{"enabled":false},"log":{"level":"info"},"workspace":{"require_trust":false},
 		"providers":{"default":"f","registry":{"f":{"type":"fake","model":"fake-1"}}}}`, data, sock)
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
