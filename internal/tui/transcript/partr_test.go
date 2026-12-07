@@ -363,6 +363,37 @@ func TestShellResultNotes(t *testing.T) {
 	}
 }
 
+// TOOL-87: Claude Code's notes at the end of a command's text ("Shell
+// cwd was reset to …", the <sandbox_violations> block) render as the
+// rows of the result data, once.
+func TestShellResultClaudeCodeNotes(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "cd / && curl -s example.com"})
+	f.toolStarted("T1", "c1", "execute_shell")
+	out := "hi\nShell cwd was reset to /home/dev/src/calc\n<sandbox_violations>\ndeny network-outbound example.com:80 (host is not on the allow list)\n</sandbox_violations>"
+	f.resultWith("T1", "c1", out, false, map[string]any{"exit_code": 0, "cwd": "/home/dev/src/calc", "cwd_reset": true,
+		"sandboxed": true, "sandbox_blocked_hosts": []string{"example.com:80"}})
+	f.toolEnded("T1", "c1", "execute_shell", false)
+	o := opts()
+	o.Detailed = true
+	scr := screenText(m, f.s, 100, 30, o)
+	for _, want := range []string{
+		"  ⎿  hi\n",
+		"  ⎿  Network access to example.com:80 blocked by the sandbox\n",
+		"  ⎿  Shell cwd was reset to /home/dev/src/calc",
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q:\n%s", want, scr)
+		}
+	}
+	if strings.Count(scr, "Shell cwd was reset") != 1 || strings.Contains(scr, "sandbox_violations") || strings.Contains(scr, "deny network-outbound") {
+		t.Fatalf("notes shown twice:\n%s", scr)
+	}
+}
+
 // Without the shell data (an older daemon) the output is shown as is.
 func TestShellNotesNeedData(t *testing.T) {
 	m := New()
