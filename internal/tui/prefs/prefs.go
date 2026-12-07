@@ -119,6 +119,11 @@ var (
 	SkipDangerous   = U(settings.KeySkipDangerous)
 	// AvailableModels is read only: the models /model offers.
 	AvailableModels = U(settings.KeyAvailable)
+	// DeniedModels, AvailableModelsMatch and EnforceAvailableModels are
+	// read only: the rest of the model policy.
+	DeniedModels           = U(settings.KeyDeniedModels)
+	AvailableModelsMatch   = U(settings.KeyAvailMatch)
+	EnforceAvailableModels = U(settings.KeyEnforceAvail)
 
 	OutputStyle = L(settings.KeyOutputStyle)
 	DefaultView = L(settings.KeyDefaultView)

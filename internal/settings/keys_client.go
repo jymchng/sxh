@@ -201,6 +201,12 @@ func init() {
 				taken = true
 			}
 		}
+		// So does Claude Code's schema table ("modelSettings.<model>.…").
+		for _, row := range schemaTable {
+			if strings.HasPrefix(row.Name, k.Name+".") {
+				taken = true
+			}
+		}
 		if taken {
 			continue
 		}

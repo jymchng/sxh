@@ -112,7 +112,7 @@ func TestEveryProblemHasAFix(t *testing.T) {
 
 	want := map[string]Status{
 		"Connection": Fail, "Health": Fail, "Versions": Warn, "Colours": Info, "Unicode": Info, "Keyboard": Info,
-		"Clipboard": Info, "Mouse": Info, "Settings": Warn, "keybindings.json": Fail, "Theme": Warn, "Status line": Warn,
+		"Clipboard": Info, "Mouse": Info, "Settings": OK, "Invalid settings": Warn, "keybindings.json": Fail, "Theme": Warn, "Status line": Warn,
 	}
 	for name, st := range want {
 		c := find(t, r, name)
@@ -147,7 +147,7 @@ func TestEveryProblemHasAFix(t *testing.T) {
 				t.Fatalf("width %d lacks %q:\n%s", w, s, plain)
 			}
 		}
-		if w >= 80 && !strings.Contains(plain, "Invalid settings\n") {
+		if w >= 80 && !strings.Contains(plain, "⚠ Invalid settings") {
 			t.Fatalf("width %d: problems not one per line:\n%s", w, plain)
 		}
 	}
@@ -207,15 +207,19 @@ func TestSettingsAndOldFilesInTheReport(t *testing.T) {
 	f.InvalidSettings = []string{"~/.sxh/settings.json › cleanupPeriodDays: Expected number, but received string", "/w/.sxh/settings.json: Invalid or malformed JSON"}
 	f.Former = []string{"~/.sxh/tui.json is not read any more"}
 	r := Build(f)
-	c := find(t, r, "Settings")
-	if c.Status != Warn || !strings.HasPrefix(c.Detail, "Invalid settings\n~/.sxh/settings.json › cleanupPeriodDays:") || c.Fix != "sxh-daemon ignores each invalid setting until it is fixed, and a file that is not valid JSON entirely." {
+	// The problems are the schema's "Invalid settings" check; the
+	// Settings line points to it.
+	if c := find(t, r, "Settings"); c.Status != OK || c.Detail != "2 settings files · problems below" {
+		t.Fatalf("settings: %+v", c)
+	}
+	if c := find(t, r, "Invalid settings"); c.Status != Warn || !strings.HasPrefix(c.Detail, "~/.sxh/settings.json › cleanupPeriodDays:") {
 		t.Fatalf("invalid settings: %+v", c)
 	}
 	if o := find(t, r, "Old files"); o.Status != Warn || o.Fix == "" {
 		t.Fatalf("old files: %+v", o)
 	}
 	text := Text(r)
-	for _, want := range []string{"- Settings (warning): Invalid settings", "  /w/.sxh/settings.json: Invalid or malformed JSON", "  Suggested fix: sxh-daemon ignores each invalid setting", "- Old files (warning): ~/.sxh/tui.json is not read any more"} {
+	for _, want := range []string{"- Invalid settings (warning): ~/.sxh/settings.json › cleanupPeriodDays", "  /w/.sxh/settings.json: Invalid or malformed JSON", "  Suggested fix: The values listed were skipped", "- Old files (warning): ~/.sxh/tui.json is not read any more"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("text lacks %q:\n%s", want, text)
 		}

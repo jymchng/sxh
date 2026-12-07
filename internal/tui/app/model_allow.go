@@ -17,40 +17,59 @@ import (
 // (sxh: every model of a provider), a family alias (opus, sonnet, haiku,
 // fable: every id of that family) or a version prefix (ids that extend
 // it: claude-opus-5 allows claude-opus-5-5). The daemon's default model
-// stays allowed.
+// stays allowed unless enforceAvailableModels is true. deniedModels
+// hides and refuses what it names whatever availableModels says, and
+// availableModelsMatch "exact" stops a version prefix from allowing
+// longer ids (the daemon refuses the same models in session.configure).
 type modelAllow struct {
 	set     bool
 	entries []string
+	denied  []string
+	exact   bool
+	enforce bool
 }
 
 func (m *Model) availableModels() modelAllow {
-	raw, ok := m.prefs.Raw(prefs.AvailableModels)
-	if !ok {
-		return modelAllow{}
+	var a modelAllow
+	list := func(p prefs.Pref) ([]string, bool) {
+		raw, ok := m.prefs.Raw(p)
+		if !ok {
+			return nil, false
+		}
+		var l []string
+		if json.Unmarshal(raw, &l) != nil {
+			return nil, false
+		}
+		return l, true
 	}
-	var list []string
-	if json.Unmarshal(raw, &list) != nil {
-		return modelAllow{}
-	}
-	return modelAllow{set: true, entries: list}
+	a.entries, a.set = list(prefs.AvailableModels)
+	a.denied, _ = list(prefs.DeniedModels)
+	a.exact = m.prefs.String(prefs.AvailableModelsMatch) == "exact"
+	a.enforce = m.prefs.Bool(prefs.EnforceAvailableModels, false)
+	return a
 }
 
 // families are Claude Code's family aliases.
 var families = []string{"opus", "sonnet", "haiku", "fable"}
 
 func (a modelAllow) allows(mi state.ModelInfo) bool {
-	if !a.set || mi.Default {
+	for _, e := range a.denied {
+		if allowEntry(strings.TrimSpace(e), mi, false) {
+			return false
+		}
+	}
+	if !a.set || (mi.Default && !a.enforce) {
 		return true
 	}
 	for _, e := range a.entries {
-		if allowEntry(strings.TrimSpace(e), mi) {
+		if allowEntry(strings.TrimSpace(e), mi, a.exact) {
 			return true
 		}
 	}
 	return false
 }
 
-func allowEntry(e string, mi state.ModelInfo) bool {
+func allowEntry(e string, mi state.ModelInfo, exact bool) bool {
 	if e == "" {
 		return false
 	}
@@ -63,7 +82,7 @@ func allowEntry(e string, mi state.ModelInfo) bool {
 	if ok, _ := path.Match(e, mi.Model); ok {
 		return true
 	}
-	if strings.EqualFold(e, mi.Model) || strings.HasPrefix(mi.Model, e+"-") {
+	if strings.EqualFold(e, mi.Model) || (!exact && strings.HasPrefix(mi.Model, e+"-")) {
 		return true
 	}
 	for _, al := range mi.Aliases {
@@ -82,11 +101,16 @@ func allowEntry(e string, mi state.ModelInfo) bool {
 // allowsName says whether a /model name is allowed: the model it names
 // in the list, or, for a name no list has, the name itself.
 func (a modelAllow) allowsName(name string, l modelList) bool {
-	if !a.set {
-		return true
-	}
 	if mi, ok := findModelRef(l, name); ok {
 		return a.allows(mi)
+	}
+	for _, e := range a.denied {
+		if strings.EqualFold(strings.TrimSpace(e), name) {
+			return false
+		}
+	}
+	if !a.set {
+		return true
 	}
 	for _, e := range a.entries {
 		if strings.EqualFold(strings.TrimSpace(e), name) {

@@ -424,3 +424,18 @@ func TestModelAvailableModels(t *testing.T) {
 		t.Fatal("a refused model was configured")
 	}
 }
+
+// CONF-131: deniedModels hides and refuses what it names, the default
+// model included.
+func TestModelDeniedModels(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"settings.json": `{"deniedModels": ["anthropic/*", "gpt-6-luna"]}`}, scriptModels, "model_switch", "turn_effort")
+	f.command("/model")
+	if scr := f.screen(); strings.Contains(scr, "claude-opus-5-5") || strings.Contains(scr, "2. gpt-6-luna") || !strings.Contains(scr, "fake") {
+		t.Fatalf("deniedModels not applied:\n%s", scr)
+	}
+	f.key("esc")
+	f.command("/model claude-opus-5-5")
+	if !strings.Contains(f.toastText(), "is not available") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
