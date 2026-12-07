@@ -1530,6 +1530,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		}
 		h.findPrev = h.Selected()
 		h.mode = "find"
+		h.unsay() // Claude Code: the find field takes a hint away (`Cleared · …`)
 		// A task typed so far becomes the filter, as in Claude Code
 		// (`enter to create · esc×2 to clear · ctrl+f to find`).
 		q := strings.Join(strings.Fields(h.in.Value()), " ")
@@ -3906,8 +3907,10 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		}
 		parts = withModel(enter)
 		if w >= 55 {
-			if h.o.Intent && (r.e.PendingApprovals > 0 || r.e.PendingInteractions > 0 || r.e.ChildrenNeedingInput > 0) {
-				// Claude Code: a row that waits for a decision.
+			if h.o.Intent && (r.e.PendingApprovals > 0 || r.e.ChildrenNeedingInput > 0) {
+				// Claude Code: a row that waits for an approval (its
+				// own or a subagent's: `approve Bash: …`). A question
+				// or a prompt reads `space to reply`.
 				parts = append(parts, "space to see more")
 			} else {
 				parts = append(parts, "space to reply")

@@ -815,3 +815,49 @@ func TestHubCtrlCClearsAndClosesPeek(t *testing.T) {
 		t.Errorf("the notice did not leave: %q", r)
 	}
 }
+
+// HUB-33: `space to see more` on a row that waits for an approval (its
+// own or a subagent's); a question, a waiting job and every other row
+// read `space to reply` (Claude Code 2.1.337).
+func TestHubFooterSeeMore(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{Intent: true, Terminal: true, CanSubmit: true, Root: true})
+	row := func(id string, f func(*Entry)) Entry {
+		r := Entry{SessionID: id, Name: id, NameSource: "user", Intent: "a b c", Status: StatusNeedsInput, TurnID: "t", Activity: "x", CreatedAt: t0.Add(-time.Minute)}
+		f(&r)
+		return r
+	}
+	h.SetOverview([]Entry{
+		row("approval", func(r *Entry) { r.PendingApprovals = 1 }),
+		row("child", func(r *Entry) { r.ChildrenNeedingInput = 1; r.Status = StatusRunning }),
+		row("question", func(r *Entry) { r.PendingInteractions = 1 }),
+		row("idle", func(r *Entry) { r.Status = StatusIdle }),
+	}, "", t0, false)
+	for id, want := range map[string]string{"approval": "space to see more", "child": "space to see more", "question": "space to reply", "idle": "space to reply"} {
+		selectRow(t, h, e, id)
+		if r := lastRow(h, e); !strings.Contains(r, " · "+want+" · ") {
+			t.Errorf("%s: %q, want %q", id, r, want)
+		}
+	}
+}
+
+// HUB-36: Ctrl+F takes a hint away (Claude Code: `Cleared · ctrl+y to
+// restore` leaves when the find field opens).
+func TestHubFindClearsNotice(t *testing.T) {
+	e := env(term.Unicode)
+	h := jobHub()
+	typeIn(h, e, "abcd")
+	key(h, e, "esc")
+	key(h, e, "esc")
+	if r := lastRow(h, e); r != "  Cleared · ctrl+y to restore" {
+		t.Fatalf("after Esc twice: %q", r)
+	}
+	key(h, e, "ctrl+f")
+	if r := lastRow(h, e); !strings.Contains(r, "enter to open · esc to clear") {
+		t.Errorf("find footer: %q", r)
+	}
+	key(h, e, "esc")
+	if r := lastRow(h, e); !strings.Contains(r, "for shortcuts") {
+		t.Errorf("after the find: %q", r)
+	}
+}

@@ -634,11 +634,11 @@ job_view() {
 	sleep 0.4
 	tmux -S "$S" send-keys C-c
 	wait_for "$S" '^  Cleared · ctrl\+y to restore$' 4 && ok "$who: Ctrl+C clears a typed task: $(screen "$S" | tail -1 | sed 's/^ *//')" || bad "$who: after Ctrl+C on a typed task: $(screen "$S" | tail -1)"
-	V_CTRLC="$(screen "$S" | tail -1)/$(screen "$S" | grep -cE '^❯ abc and more$')"
+	V_CTRLC="$(screen "$S" | tail -1)/$(screen "$S" | grep -cE '^❯ abc and more$' || true)"
 	sleep 1.2
 	tmux -S "$S" send-keys C-y
 	wait_for "$S" '^❯ abc and more$' 4 && ok "$who: Ctrl+Y brings it back after Ctrl+C too" || bad "$who: Ctrl+Y after Ctrl+C: $(screen "$S" | grep -E '^❯ ' | tail -1)"
-	V_YANK=$(screen "$S" | grep -cE '^❯ abc and more$')
+	V_YANK=$(screen "$S" | grep -cE '^❯ abc and more$' || true)
 	tmux -S "$S" send-keys Escape
 	sleep 0.3
 	tmux -S "$S" send-keys Escape
@@ -650,7 +650,7 @@ job_view() {
 	sleep 0.4
 	tmux -S "$S" send-keys C-c
 	for ((i = 0; i < 20; i++)); do screen "$S" | grep -q '^│' || break; sleep 0.1; done
-	V_PEEKC="peek rows $(screen "$S" | grep -c '^│')"
+	V_PEEKC="peek rows $(screen "$S" | grep -c '^│' || true)"
 	sleep 1.5
 	tmux -S "$S" send-keys Space
 	wait_for "$S" '^│ ❯ zz' 5 && ok "$who: Ctrl+C closed the peek and the reply stayed the row's ($V_PEEKC)" || bad "$who: after Ctrl+C in the peek ($V_PEEKC): $(box "$S")"
