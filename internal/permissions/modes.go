@@ -23,8 +23,10 @@ const (
 	ModePlan Mode = "plan"
 	// ModeDontAsk turns every "ask" into a denial: nothing prompts.
 	ModeDontAsk Mode = "dontAsk"
-	// ModeBypass allows everything except explicit deny rules and
-	// protected or critical paths (those still ask).
+	// ModeBypass allows everything, as Claude Code's bypassPermissions:
+	// deny rules still deny, ask rules of the settings files still ask,
+	// and the removal of a critical path is still confirmed. Writes to
+	// protected paths (.git, .claude, …) run without a prompt.
 	ModeBypass Mode = "bypassPermissions"
 	// ModeAuto replaces the permission prompt with a model classifier
 	// (Claude Code's auto mode, automode.go): what acceptEdits allows and

@@ -225,7 +225,9 @@ func TestModeEnforcementMatrix(t *testing.T) {
 		{"undeclared", "mystery", nil, "", Ask, Ask, Deny, Deny, Allow},
 		{"question", "ask_user_question", agentFx, "", Allow, Allow, Allow, Allow, Allow},
 		{"exit plan", "exit_plan_mode", agentFx, "", Allow, Allow, Allow, Allow, Allow},
-		{"protected edit", "edit_file", writeFx, ".git/config", Ask, Ask, Deny, Deny, Ask},
+		// Claude Code 2.1.337: bypassPermissions writes protected paths
+		// without a prompt; only a dangerous removal is still confirmed.
+		{"protected edit", "edit_file", writeFx, ".git/config", Ask, Ask, Deny, Deny, Allow},
 		{"critical rm", "execute_shell", shellFx, "rm -rf .", Ask, Ask, Deny, Deny, Ask},
 	}
 	for _, r := range rows {
@@ -371,10 +373,14 @@ func TestProtectedFloor(t *testing.T) {
 		t.Fatalf("wildcard grant must not lift the floor: %+v", v)
 	}
 	rs.Session = []PolicyRule{{ID: "s", Source: SourceSession, ToolPattern: "edit_file", ResourcePattern: ".git/hooks/pre-commit", Effect: Allow}}
-	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModeBypass, ModeDontAsk} {
+	for _, m := range []Mode{ModeDefault, ModeAcceptEdits, ModeDontAsk} {
 		if v := Evaluate(q(m, "edit_file", writeFx, ".git/hooks/pre-commit"), rs); v.Effect != Allow || v.RuleID != "s" {
 			t.Fatalf("%s: exact grant must lift the floor: %+v", m, v)
 		}
+	}
+	// bypassPermissions has no floor on protected paths at all.
+	if v := Evaluate(q(ModeBypass, "edit_file", writeFx, ".git/hooks/pre-commit"), RuleSet{Default: Ask}); v.Effect != Allow || v.Floor != "" {
+		t.Fatalf("bypassPermissions on a protected path: %+v", v)
 	}
 	// Shell: redirect into a protected file and file commands on one.
 	for _, cmd := range []string{"echo x >> .bashrc", "cp evil .git/hooks/pre-commit", "sed -i s/a/b/ .sxh/config.json"} {

@@ -165,7 +165,7 @@
     "impl": "internal/domain/attachment (role matrix observer < controller < approver < admin) checked by each daemon method; internal/server/auth.go (token roles); the TUI hides or dims actions by role (Role.CanSubmit/CanApprove in internal/tui/app, dialogs, hub) but the daemon decides",
     "notes": "Approve/deny, mode change (bypass needs admin), plan accept, question answer, process stop, agent cancel, memory write, trust grant and message send are refused by the daemon for a role that lacks them.",
     "status": "done",
-    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole, TestL3BypassNeedsAdminAndProtectedPathsAsk; internal/usage: TestConfigureValidation (observer cannot configure or submit); internal/interactions: TestL3QuestionRoundTrip (observer answer denied); internal/agents: TestChildPlanNeedsApproverOnParent, TestAgentAndMessagingAuthorization; internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestMemoryMethodsEventsTraversalAndAuthorization; internal/trust: TestL3TrustOptionalByDefaultAndSetNeedsAdmin; internal/history: TestL3ObserverDenied; internal/tui/dialogs: TestPermissionObserverIsInert; internal/tui/hub: TestHubObserverCannotAct"
+    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole, TestL3BypassNeedsAdminAndCriticalRemovalAsks; internal/usage: TestConfigureValidation (observer cannot configure or submit); internal/interactions: TestL3QuestionRoundTrip (observer answer denied); internal/agents: TestChildPlanNeedsApproverOnParent, TestAgentAndMessagingAuthorization; internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestMemoryMethodsEventsTraversalAndAuthorization; internal/trust: TestL3TrustOptionalByDefaultAndSetNeedsAdmin; internal/history: TestL3ObserverDenied; internal/tui/dialogs: TestPermissionObserverIsInert; internal/tui/hub: TestHubObserverCannotAct"
   },
   "ARCH-04": {
     "impl": "usage.recorded {priced, cost_micro_usd?, session_totals}; session.usage/runtime.usage (internal/usage); usage_records (migration 0008)",
@@ -1849,13 +1849,13 @@
     "impl": "modes default|acceptEdits|plan|dontAsk|bypassPermissions as session config permission_mode, enforced in permissions.Service.Check; session.config_changed on every change; bypass needs admin or permissions.allow_bypass",
     "notes": "",
     "status": "done",
-    "tests": "internal/permissions/policy_test.go:TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits, TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3DontAskAndExplicitDeny, TestL3DefaultModeFromConfig"
+    "tests": "internal/permissions/policy_test.go:TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits, TestL3BypassNeedsAdminAndCriticalRemovalAsks, TestL3DontAskAndExplicitDeny, TestL3DefaultModeFromConfig"
   },
   "PERM-08": {
     "impl": "runtime.capabilities.permission_modes; permission.rules.list {mode, modes, bypass_allowed} | internal/tui (TUI-3)",
     "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced | TUIALIGN (2026-12-05): footer labels checked against Claude Code 2.1.336's mode table (`<symbol> <indicator> on`): bypassPermissions stays `⏵⏵ bypass permissions on` (Claude Code has no `auto on`; `auto mode on` is auto mode); dontAsk now `don't ask on`. | Owner decision 2026-12-05 (overrides Claude Code): bypassPermissions reads `⏵⏵ auto on` (internal/tui/statusline/segments.go, linear mode announcement); recorded in docs/cc-parity/composer-parity.md. | 2026-12-07 (COMP-38): the default mode shows `⏸ manual mode on` and bypass carries `(shift+tab to cycle)`, as Claude Code 2.1.337; dontAsk uses the `⏵⏵` glyph in the error colour. | 2026-12-07 (owner: match Claude Code word for word; PERM-27): the cycle is Claude Code's (default → acceptEdits → plan → [bypass after a launch flag] → [auto] → default), bypassPermissions reads `⏵⏵ bypass permissions on` again and auto mode reads `⏵⏵ auto mode on`; decision D5 and the `auto on` label are reversed (docs/cc-parity/permission-modes.md).",
     "status": "done",
-    "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, internal/tui/app: TestTUI5FooterShellsPillMidTurn; internal/tui/statusline: TestFooterBypassAsClaudeCode; internal/tui/linear: TestModeAnnouncementAsFooter; internal/tui/app: TestNextModeAsClaudeCode, TestModeCycleAuto"
+    "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndCriticalRemovalAsks, internal/tui/app: TestTUI5FooterShellsPillMidTurn; internal/tui/statusline: TestFooterBypassAsClaudeCode; internal/tui/linear: TestModeAnnouncementAsFooter; internal/tui/app: TestNextModeAsClaudeCode, TestModeCycleAuto"
   },
   "PERM-09": {
     "impl": "permission.approve {then_mode: acceptEdits} applied atomically; then_modes offered on edit/create prompts | internal/tui (TUI-3)",
@@ -1891,7 +1891,7 @@
     "impl": "protected dirs/files and critical rm paths always ask (deny in plan/dontAsk), risk high, once only | internal/tui (TUI-3)",
     "notes": "TUI: focus No on high risk, two-step confirm. Protected paths enforced by the daemon (BE-A).",
     "status": "partial",
-    "tests": "TestPermissionHighRiskTwoStep | internal/permissions/policy_test.go:TestProtectedFloor, TestCriticalRemoval, TestRisk; internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk"
+    "tests": "TestPermissionHighRiskTwoStep | internal/permissions/policy_test.go:TestProtectedFloor, TestCriticalRemoval, TestRisk; internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndCriticalRemovalAsks"
   },
   "PERM-16": {
     "impl": "Workspace.SetExtraRoots, WorkingDirs and Locate (internal/workspace/roots.go); one line in internal/application/execution.go; settings permissions.additionalDirectories and --add-dir/session.add_dir feed the same roots; the shell working directory is confined to the same roots (internal/shellenv/cwd.go, internal/application/shell.go)",
@@ -2352,7 +2352,7 @@
     "impl": "no auto mode: session.configure rejects it (-32602); then_mode accepts acceptEdits|default only | internal/tui (TUI-3)",
     "notes": "modes are daemon state; bypass requires launch flag and daemon permission",
     "status": "done",
-    "tests": "TestModeCycleBypassAndRefusal | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3ApprovalAuthorizationByRole"
+    "tests": "TestModeCycleBypassAndRefusal | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndCriticalRemovalAsks, TestL3ApprovalAuthorizationByRole"
   },
   "STANCE-13": {
     "impl": "session.checkpoints excludes compaction turns, queued turns and turns without a prompt or changes",

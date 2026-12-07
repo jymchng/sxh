@@ -386,9 +386,11 @@ func TestL3PlanModeShellAllowList(t *testing.T) {
 	}
 }
 
-// bypassPermissions needs an admin attachment (or allow_bypass); even
-// then a protected path asks, once only, with high risk.
-func TestL3BypassNeedsAdminAndProtectedPathsAsk(t *testing.T) {
+// bypassPermissions needs an admin attachment (or allow_bypass). As in
+// Claude Code 2.1.337 a protected path is written without a prompt and
+// only the removal of a critical path still asks, once only, with high
+// risk.
+func TestL3BypassNeedsAdminAndCriticalRemovalAsks(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	ws := filepath.Join(d.Dir, "ws")
@@ -412,21 +414,23 @@ func TestL3BypassNeedsAdminAndProtectedPathsAsk(t *testing.T) {
 		t.Fatalf("admin bypass: %v", err)
 	}
 
-	d.Fake().SetSteps(writeStep("c1", "plain.txt"), writeStep("c2", ".git/hooks/pre-commit"), text("done"))
+	d.Fake().SetSteps(writeStep("c1", "plain.txt"), writeStep("c2", ".git/hooks/pre-commit"), shellStep("c3", "rm -rf ."), text("done"))
 	tr := submit(t, adm, sid, "write")
 	a := pendingApproval(t, adm, sid)
-	if a.CallID != "c2" || a.Risk != "high" || len(a.GrantOptions) != 1 || len(a.ThenModes) != 0 {
-		t.Fatalf("protected approval = %+v", a)
+	if a.CallID != "c3" || a.Risk != "high" || len(a.ThenModes) != 0 {
+		t.Fatalf("critical removal approval = %+v", a)
 	}
 	if _, err := adm.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeSession}); rpcCode(err) != -32602 {
-		t.Fatalf("scoped approval of a protected path: %v", err)
+		t.Fatalf("scoped approval of a critical removal: %v", err)
 	}
-	if _, err := adm.PermissionDeny(ctx, a.ID, "not hooks"); err != nil {
+	if _, err := adm.PermissionDeny(ctx, a.ID, "not the workspace"); err != nil {
 		t.Fatal(err)
 	}
 	waitTurn(t, d, sid, tr, "COMPLETED")
-	if _, err := os.Stat(filepath.Join(ws, "plain.txt")); err != nil {
-		t.Fatalf("bypass did not write: %v", err)
+	for _, f := range []string{"plain.txt", ".git/hooks/pre-commit"} {
+		if _, err := os.Stat(filepath.Join(ws, f)); err != nil {
+			t.Fatalf("bypass did not write %s: %v", f, err)
+		}
 	}
 
 	// With permissions.allow_bypass a controller may select it.
