@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 )
@@ -35,9 +36,25 @@ func TestL3PromptCacheConversation(t *testing.T) {
 	if !strings.HasPrefix(a.System, "You are sxh, an autonomous coding agent.\n") {
 		t.Fatalf("system does not open with the identity line: %.80q", a.System)
 	}
-	if len(a.SystemBlocks) != 2 || a.SystemBlocks[0].Text != "You are sxh, an autonomous coding agent." ||
-		!a.SystemBlocks[0].Cache || !a.SystemBlocks[1].Cache || providers.JoinSystem(a.SystemBlocks) != a.System {
+	// The identity line, the static part (the same in every session and
+	// project: no workspace path), the session's part.
+	if len(a.SystemBlocks) != 3 || a.SystemBlocks[0].Text != "You are sxh, an autonomous coding agent." ||
+		a.SystemBlocks[1].Kind != providers.SystemStatic || strings.Contains(a.SystemBlocks[1].Text, e.ws) ||
+		!strings.HasPrefix(a.SystemBlocks[1].Text, "\n"+agent.StaticGuidance) ||
+		providers.JoinSystem(a.SystemBlocks) != a.System || strings.Contains(a.System, e.ws) {
 		t.Fatalf("system blocks = %+v", a.SystemBlocks)
+	}
+	// The environment, the model and the date: one system message after
+	// the first prompt, not repeated on the next turn.
+	if n := len(a.Messages); n != 2 || a.Messages[1].Role != providers.RoleSystem ||
+		!strings.HasPrefix(a.Messages[1].Text(), "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: "+e.ws+"\n") ||
+		!strings.Contains(a.Messages[1].Text(), "\n\nToday's date is ") {
+		t.Fatalf("turn 1 messages = %+v", a.Messages)
+	}
+	for _, m := range b.Messages[len(a.Messages):] {
+		if m.Role == providers.RoleSystem {
+			t.Fatalf("turn 2 announced again: %q", m.Text())
+		}
 	}
 	if want := (providers.PromptCache{On: true, TTL: providers.CacheTTL5m}); a.Cache != want || b.Cache != want {
 		t.Fatalf("cache = %+v / %+v, want %+v", a.Cache, b.Cache, want)

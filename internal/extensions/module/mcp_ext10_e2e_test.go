@@ -169,8 +169,8 @@ func TestMCPToolSearch(t *testing.T) {
 	if contains(names0, "mcp__test__echo") || !contains(names0, "ToolSearch") || contains(names0, "mcp_task_stop") {
 		t.Fatalf("first request tools = %v", names0)
 	}
-	if !strings.Contains(reqs[0].System, "The following deferred tools are now available via ToolSearch.") || !strings.Contains(reqs[0].System, "\nmcp__test__echo\n") {
-		t.Fatalf("deferred names not announced: %q", reqs[0].System)
+	if !strings.Contains(modelContext(reqs[0]), "The following deferred tools are now available via ToolSearch.") || !strings.Contains(modelContext(reqs[0]), "\nmcp__test__echo\n") {
+		t.Fatalf("deferred names not announced: %q", modelContext(reqs[0]))
 	}
 	res := lastToolResult(reqs[1])
 	if !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "mcp__test__echo", "parameters": {`) || !strings.Contains(res, "Not found: mcp__test__nope") {
@@ -182,8 +182,8 @@ func TestMCPToolSearch(t *testing.T) {
 	if !strings.Contains(lastToolResult(reqs[2]), "echo: found") {
 		t.Fatalf("echo result = %q", lastToolResult(reqs[2]))
 	}
-	if !strings.Contains(reqs[2].System, "\nmcp__test__echo\n") {
-		t.Fatalf("a loaded tool left the deferred list (Claude Code lists every deferred tool)")
+	if strings.Contains(reqText(reqs[2]), "no longer available") || strings.Count(modelContext(reqs[2]), "\nmcp__test__echo\n") != 1 {
+		t.Fatalf("a loaded tool left the deferred list (Claude Code lists every deferred tool, announced once)")
 	}
 
 	// tool_search auto (the default) with small definitions defers no MCP
@@ -194,7 +194,7 @@ func TestMCPToolSearch(t *testing.T) {
 	e2.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e2.run(e2.c, sid2, "hello")
 	r := e2.d.Fake().Requests()[0]
-	if names := toolNames(r); !contains(names, "mcp__test__echo") || strings.Contains(r.System, "\nmcp__test__echo\n") {
+	if names := toolNames(r); !contains(names, "mcp__test__echo") || strings.Contains(modelContext(r), "\nmcp__test__echo\n") {
 		t.Fatalf("auto mode: tools = %v", names)
 	}
 	// Without deferred built-ins nothing is deferred and ToolSearch goes.
@@ -204,7 +204,7 @@ func TestMCPToolSearch(t *testing.T) {
 	e3.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e3.run(e3.c, sid3, "hello")
 	r = e3.d.Fake().Requests()[0]
-	if names := toolNames(r); !contains(names, "mcp__test__echo") || contains(names, "ToolSearch") || strings.Contains(r.System, "deferred tools") {
+	if names := toolNames(r); !contains(names, "mcp__test__echo") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
 		t.Fatalf("auto mode: tools = %v", names)
 	}
 }

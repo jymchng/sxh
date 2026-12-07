@@ -44,10 +44,10 @@ func TestBuiltinDeferral(t *testing.T) {
 	if !contains(first, "ToolSearch") || !contains(first, "read_file") || !contains(first, "ask_user_question") || !contains(first, "process_output") {
 		t.Fatalf("first request tools = %v", first)
 	}
-	if !strings.Contains(reqs[0].System, "The following deferred tools are now available via ToolSearch.") ||
-		!strings.Contains(reqs[0].System, "\nprocess_stop\n") || !strings.Contains(reqs[0].System, "\ncron_create\n") ||
-		strings.Contains(reqs[0].System, "\nexit_plan_mode\n") {
-		t.Fatalf("deferred names not announced (exit_plan_mode is hidden outside plan mode): %q", reqs[0].System)
+	if !strings.Contains(modelContext(reqs[0]), "The following deferred tools are now available via ToolSearch.") ||
+		!strings.Contains(modelContext(reqs[0]), "\nprocess_stop\n") || !strings.Contains(modelContext(reqs[0]), "\ncron_create\n") ||
+		strings.Contains(modelContext(reqs[0]), "\nexit_plan_mode\n") {
+		t.Fatalf("deferred names not announced (exit_plan_mode is hidden outside plan mode): %q", modelContext(reqs[0]))
 	}
 	notLoaded := lastToolResult(reqs[1])
 	if !strings.Contains(notLoaded, "This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history.") ||
@@ -79,7 +79,7 @@ func TestBuiltinDeferral(t *testing.T) {
 	e2.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e2.run(e2.c, sid2, "hello")
 	r := e2.d.Fake().Requests()[0]
-	if names := toolNames(r); !contains(names, "process_stop") || !contains(names, "cron_create") || contains(names, "ToolSearch") || strings.Contains(r.System, "deferred tools") {
+	if names := toolNames(r); !contains(names, "process_stop") || !contains(names, "cron_create") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
 		t.Fatalf("defer_builtins off: tools = %v", names)
 	}
 }
