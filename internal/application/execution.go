@@ -103,7 +103,8 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: sess.Config[ConfigSystemPrompt], Effort: cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)), // settings files: "effortLevel"
+		System: sess.Config[ConfigSystemPrompt], SystemReplace: sess.Config[ConfigSystemPromptReplace] == "true",
+		SystemAppend: sess.Config[ConfigAppendSystemPrompt], Effort: cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)), // settings files: "effortLevel"
 	}, nil
 }
 

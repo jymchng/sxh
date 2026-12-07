@@ -1,0 +1,441 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/cli/cmdline"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// Claude Code's background-session commands on sxh's sessions (agents
+// --json, logs, stop|kill, rm, respawn; attach is in cmd/sxh). In
+// Claude Code a background session is a process its daemon keeps; in sxh
+// every session lives in sxh-daemon, so these commands work on any
+// session: the id is the short id `sxh --bg` prints (the first 8 hex
+// digits of the session id), a full id, or part of the session's name.
+
+// AgentSession is one entry of `sxh agents --json`, Claude Code's
+// shape: `id` is the short id, `sessionId` the full one, `kind`
+// "interactive" while a client is attached and "background" otherwise,
+// `state` "working" or "stopped", `status` the hub status.
+type AgentSession struct {
+	PID       int    `json:"pid"`
+	ID        string `json:"id"`
+	Cwd       string `json:"cwd"`
+	Kind      string `json:"kind"`
+	StartedAt int64  `json:"startedAt"`
+	SessionID string `json:"sessionId"`
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	State     string `json:"state"`
+}
+
+// active reports a session the list shows without --all: one that runs,
+// waits for input or has a client attached.
+func activeEntry(e client.OverviewEntry) bool {
+	switch e.Status {
+	case "running", "queued", "needs_input":
+		return true
+	}
+	return e.AttachedClients > 0
+}
+
+func entryName(e client.OverviewEntry) string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return e.Intent
+}
+
+// listed are the overview entries the background commands work on:
+// primary sessions and forks, without the holders of agent hubs.
+func listed(ctx context.Context, c *client.Client, archived bool) ([]client.OverviewEntry, error) {
+	ov, err := c.SessionOverview(ctx, client.OverviewOptions{IncludeArchived: archived})
+	if err != nil {
+		return nil, err
+	}
+	var out []client.OverviewEntry
+	for _, e := range ov.Sessions {
+		if e.Kind == "subagent" || e.HubHolder {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// AgentsJSON prints `sxh agents --json`: the active sessions as a JSON
+// array (every session that is not archived with all), optionally only
+// those started under cwd. Without a daemon the list is empty.
+func AgentsJSON(w io.Writer, all bool, cwd string) int {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out := []AgentSession{}
+	c, err := connect(ctx)
+	if err == nil {
+		defer c.Close()
+		out, err = agentSessions(ctx, c, all, cwd)
+		if err != nil {
+			return report(os.Stderr, err)
+		}
+	}
+	b, _ := json.MarshalIndent(out, "", "  ")
+	fmt.Fprintln(w, string(b))
+	return 0
+}
+
+func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) ([]AgentSession, error) {
+	entries, err := listed(ctx, c, false)
+	if err != nil {
+		return nil, err
+	}
+	pid := daemonProcess()
+	if cwd != "" {
+		if abs, err := filepath.Abs(cwd); err == nil {
+			cwd = abs
+		}
+	}
+	out := []AgentSession{}
+	for _, e := range entries {
+		if !all && !activeEntry(e) {
+			continue
+		}
+		if cwd != "" && e.WorkspacePath != cwd && !strings.HasPrefix(e.WorkspacePath, strings.TrimSuffix(cwd, "/")+"/") {
+			continue
+		}
+		s := AgentSession{
+			PID: pid, ID: runtimedir.SessionShort(e.SessionID), Cwd: e.WorkspacePath, Kind: "background",
+			StartedAt: e.CreatedAt.UnixMilli(), SessionID: e.SessionID, Name: entryName(e), Status: e.Status, State: "working",
+		}
+		if e.AttachedClients > 0 {
+			s.Kind = "interactive"
+		}
+		if e.Status == "stopped" || e.SessionStatus == "COMPLETED" {
+			s.State = "stopped"
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// daemonProcess is the pid of the daemon that runs the sessions (0 when
+// unknown).
+func daemonProcess() int {
+	cfg, err := config.LoadRuntime("", nil)
+	if err != nil {
+		return 0
+	}
+	runtimedir.ForClient(cfg)
+	pid, _ := daemonPID(config.PIDPath(cfg.Socket.Path))
+	return pid
+}
+
+// noMatch is Claude Code's message for an id that names no session.
+func noMatch(arg string, hint bool) error {
+	if hint {
+		return plainf("No session matching '%s'. Run 'sxh agents' to list running sessions.", arg)
+	}
+	return plainf("No session matching '%s'", arg)
+}
+
+// MatchSession resolves the <id|name> argument of attach, logs, stop, rm
+// and respawn: the short id, the full id or a prefix of it, the name,
+// or part of the name. hint adds Claude Code's "Run 'sxh agents'"
+// sentence to the error.
+func MatchSession(ctx context.Context, c *client.Client, arg string, hint bool) (*client.OverviewEntry, error) {
+	entries, err := listed(ctx, c, false)
+	if err != nil {
+		return nil, err
+	}
+	arg = strings.TrimSpace(arg)
+	if arg == "" {
+		return nil, noMatch(arg, hint)
+	}
+	lower := strings.ToLower(arg)
+	tests := []func(e client.OverviewEntry) bool{
+		func(e client.OverviewEntry) bool { return e.SessionID == arg || runtimedir.SessionShort(e.SessionID) == arg },
+		func(e client.OverviewEntry) bool { return strings.HasPrefix(e.SessionID, arg) },
+		func(e client.OverviewEntry) bool { return strings.EqualFold(entryName(e), arg) },
+		func(e client.OverviewEntry) bool { return strings.Contains(strings.ToLower(entryName(e)), lower) },
+	}
+	for _, test := range tests {
+		var hits []client.OverviewEntry
+		for _, e := range entries {
+			if test(e) {
+				hits = append(hits, e)
+			}
+		}
+		switch len(hits) {
+		case 0:
+			continue
+		case 1:
+			return &hits[0], nil
+		}
+		ids := make([]string, len(hits))
+		for i, h := range hits {
+			ids[i] = runtimedir.SessionShort(h.SessionID)
+		}
+		return nil, plainf("'%s' matches %d sessions (%s). Use the id.", arg, len(hits), strings.Join(ids, ", "))
+	}
+	return nil, noMatch(arg, hint)
+}
+
+// offlineNoMatch answers a background command when no daemon runs:
+// then no session does either.
+func offlineNoMatch(hint bool) func(p *cmdline.Parsed) error {
+	return func(p *cmdline.Parsed) error {
+		if len(p.Args) == 0 {
+			return plain(strings.SplitN(p.Command.Text, "\n", 2)[0])
+		}
+		return noMatch(p.Args[0], hint)
+	}
+}
+
+// handUsage is the usage line a hand-written command prints, with exit
+// status 1, when its argument is missing (as Claude Code does).
+func handUsage(c *cmdline.Command) error {
+	return plain(strings.SplitN(c.Text, "\n", 2)[0])
+}
+
+func logsCommand() *cmdline.Command {
+	return &cmdline.Command{
+		Name: "logs", Args: []cmdline.Arg{{Name: "<id|name>"}}, AnyArgs: true,
+		Summary: "Print a background session's recent terminal output",
+		Text:    "Usage: sxh logs <id|name>\n\n  Print the background session's recent terminal output. Part of the session name works in place of the id. Put a name with spaces in quotes.\n",
+		Run:     viaDaemon(logsCmd, offlineNoMatch(true)),
+	}
+}
+
+// logsLines is how much of a session `sxh logs` prints: about what a
+// terminal's scrollback of the session would show.
+const logsLines = 200
+
+func logsCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Parsed) error {
+	if len(p.Args) != 1 {
+		return handUsage(p.Command)
+	}
+	e, err := MatchSession(ctx, c, p.Args[0], true)
+	if err != nil {
+		return err
+	}
+	text, err := c.SessionExport(ctx, e.SessionID, client.ExportOptions{Format: "text"})
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if len(lines) > logsLines {
+		lines = lines[len(lines)-logsLines:]
+	}
+	if e.Shell != nil && e.Shell.LastLine != "" && e.ShellJob {
+		lines = append(lines, e.Shell.LastLine)
+	}
+	fmt.Fprintln(w, strings.Join(lines, "\n"))
+	return nil
+}
+
+func stopCommand() *cmdline.Command {
+	return &cmdline.Command{
+		Name: "stop", Aliases: []string{"kill"}, Args: []cmdline.Arg{{Name: "<id>"}}, AnyArgs: true,
+		Summary: "Stop a background session. Its conversation is kept: `sxh attach <id>` opens it again, `sxh --resume` works once it is stopped",
+		Text:    "Usage: sxh stop <id>\n\n  Stop a background session. Its conversation is kept; resume it later with `sxh attach <id>`.\n",
+		Run:     viaDaemon(stopCmd, offlineNoMatch(true)),
+	}
+}
+
+// stopCmd stops what a session is running: its active and queued turns
+// and its shell job. The session and its conversation stay.
+func stopCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Parsed) error {
+	if len(p.Args) != 1 {
+		return handUsage(p.Command)
+	}
+	e, err := MatchSession(ctx, c, p.Args[0], true)
+	if err != nil {
+		return err
+	}
+	if _, err := c.SessionAttach(ctx, e.SessionID, "controller"); err != nil {
+		return err
+	}
+	if e.TurnID != "" && (e.Status == "running" || e.Status == "needs_input" || e.Status == "queued") {
+		if _, err := c.TurnCancel(ctx, e.SessionID, e.TurnID); err != nil {
+			return err
+		}
+	}
+	// Turns still queued behind the one cancelled.
+	var snap struct {
+		QueuedTurns []struct {
+			ID string `json:"id"`
+		} `json:"queued_turns"`
+	}
+	if err := c.Do(ctx, "session.snapshot", map[string]any{"session_id": e.SessionID}, &snap); err == nil {
+		for _, t := range snap.QueuedTurns {
+			_, _ = c.TurnCancel(ctx, e.SessionID, t.ID)
+		}
+	}
+	if e.Shell != nil && e.Shell.State == "running" {
+		if _, err := c.SessionShellCancel(ctx, e.SessionID, e.Shell.ShellID, ""); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(w, "stopped %s\n", runtimedir.SessionShort(e.SessionID))
+	return nil
+}
+
+func rmCommand() *cmdline.Command {
+	return &cmdline.Command{
+		Name: "rm", Args: []cmdline.Arg{{Name: "<id>"}}, AnyArgs: true,
+		Options: []*cmdline.Option{
+			{Flags: "--discard-unpushed <commit>@<worktree-id>", Hidden: true},
+			{Flags: "--force-remove-worktree <worktree-id>", Hidden: true},
+		},
+		Summary: "If it's safe, remove a background session from the list and delete its worktree. Its conversation is kept: `sxh --resume` lists it. Works on sessions that have already exited",
+		Text: "Usage: sxh rm <id> [--discard-unpushed <commit>@<worktree-id>] [--force-remove-worktree <worktree-id>]\n\n" +
+			"  If it's safe, remove a background session from the list and delete its worktree. Its conversation is kept: `sxh --resume <id>` opens it. Unlike `stop`, works on already-exited sessions.\n" +
+			"  --discard-unpushed <commit>@<worktree-id>  also discard the worktree's unpushed commits (and any uncommitted changes) while it is still the same worktree at that commit — pass the value a previous 'sxh rm <id>' reported\n" +
+			"  --force-remove-worktree <worktree-id>      delete the worktree directory even though git couldn't remove it (its repository must list it as a worktree; no uncommitted changes to tracked files; the branch is kept) — pass the value a previous 'sxh rm <id>' reported\n",
+		Run: viaDaemon(rmCmd, offlineNoMatch(false)),
+	}
+}
+
+// rmCmd archives the session (it leaves every list; its conversation
+// stays and `sxh --resume <id>` opens it) and removes its git worktree
+// when nothing in it would be lost.
+func rmCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Parsed) error {
+	if len(p.Args) != 1 {
+		return handUsage(p.Command)
+	}
+	e, err := MatchSession(ctx, c, p.Args[0], false)
+	if err != nil {
+		return err
+	}
+	short := runtimedir.SessionShort(e.SessionID)
+	switch e.Status {
+	case "running", "queued", "needs_input":
+		return plainf("%s is still running. Stop it first: sxh stop %s", short, short)
+	}
+	var sess struct {
+		Metadata map[string]string `json:"metadata"`
+	}
+	if err := c.Do(ctx, "session.get", map[string]any{"session_id": e.SessionID}, &sess); err != nil {
+		return err
+	}
+	if path := sess.Metadata["worktree_path"]; path != "" {
+		if err := removeWorktree(sess.Metadata["worktree_repo"], path, short, p.String("discard-unpushed"), p.String("force-remove-worktree")); err != nil {
+			return err
+		}
+	}
+	if _, err := c.SessionAttach(ctx, e.SessionID, "admin"); err != nil {
+		return err
+	}
+	if _, err := c.SessionArchive(ctx, e.SessionID, ""); err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "removed %s\n", short)
+	return nil
+}
+
+// removeWorktree deletes a session's git worktree when that loses
+// nothing: no uncommitted change and no commit that is on no remote.
+// Otherwise it reports the value to pass to --discard-unpushed (or
+// --force-remove-worktree when git itself refuses), as Claude Code does.
+func removeWorktree(repo, path, short, discard, force string) error {
+	if _, err := os.Stat(path); err != nil {
+		return nil // already gone
+	}
+	git := func(dir string, args ...string) (string, error) {
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	head, err := git(path, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		return nil // not a git worktree any more: nothing to remove
+	}
+	dirty, _ := git(path, "status", "--porcelain")
+	unpushed, _ := git(path, "rev-list", "--count", "HEAD", "--not", "--remotes")
+	token := head + "@" + short
+	if (dirty != "" || (unpushed != "" && unpushed != "0")) && discard != token {
+		what := "uncommitted changes"
+		if unpushed != "" && unpushed != "0" {
+			what = unpushed + " unpushed commit(s)"
+			if dirty != "" {
+				what += " and uncommitted changes"
+			}
+		}
+		return plainf("%s: its worktree %s has %s. To discard them: sxh rm %s --discard-unpushed %s", short, path, what, short, token)
+	}
+	if repo == "" {
+		repo = path
+	}
+	args := []string{"worktree", "remove"}
+	if discard == token || force == short {
+		args = append(args, "--force")
+	}
+	if out, err := git(repo, append(args, path)...); err != nil {
+		if force == short {
+			if rerr := os.RemoveAll(path); rerr != nil {
+				return rerr
+			}
+			_, _ = git(repo, "worktree", "prune")
+			return nil
+		}
+		return plainf("%s: git could not remove the worktree %s: %s\nTo delete the directory anyway: sxh rm %s --force-remove-worktree %s", short, path, firstLine(out), short, short)
+	}
+	return nil
+}
+
+func respawnCommand() *cmdline.Command {
+	return &cmdline.Command{
+		Name: "respawn", Args: []cmdline.Arg{{Name: "[id]"}}, AnyArgs: true,
+		Options: []*cmdline.Option{{Flags: "--all", Hidden: true}},
+		Summary: "Restart a background session, or all of them with --all, so it runs the current sxh version",
+		Text:    "Usage: sxh respawn <id>|--all\n\n  Restart a background session (or all of them) so it picks up the current sxh-daemon binary. Sessions run inside sxh-daemon, so either form restarts the daemon in place: running turns are suspended and resumed, sockets stay open.\n",
+		Run:     respawnRun,
+	}
+}
+
+// respawnRun restarts sxh-daemon in place (runtime.restart): that is how
+// sxh's sessions pick up a new binary. With an id the session must
+// exist.
+func respawnRun(p *cmdline.Parsed) int {
+	if (len(p.Args) != 1) == !p.Has("all") {
+		fmt.Fprintln(os.Stderr, "usage: sxh respawn <id>|--all")
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cfg, err := config.LoadRuntime("", nil)
+	if err != nil {
+		return report(os.Stderr, fmt.Errorf("config: %w", err))
+	}
+	runtimedir.ForClient(cfg)
+	if !p.Has("all") {
+		c, err := connect(ctx)
+		if err != nil {
+			return report(os.Stderr, noMatch(p.Args[0], false))
+		}
+		_, err = MatchSession(ctx, c, p.Args[0], false)
+		_ = c.Close()
+		if err != nil {
+			return report(os.Stderr, err)
+		}
+	}
+	oldPID, newPID, err := restartDaemon(ctx, cfg, 30*time.Second)
+	if err != nil {
+		return report(os.Stderr, err)
+	}
+	what := "all sessions"
+	if !p.Has("all") {
+		what = p.Args[0]
+	}
+	fmt.Printf("respawned %s (sxh-daemon pid %d -> %d)\n", what, oldPID, newPID)
+	return 0
+}

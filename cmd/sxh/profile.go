@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -40,22 +39,15 @@ type settingsFlags struct {
 	sourcesSet bool
 }
 
-// registerSettingsFlags adds the settings flags to the launcher's set.
-func registerSettingsFlags(fs *flag.FlagSet, f *settingsFlags) {
-	fs.Func("profile", "settings profile for the session (also "+EnvProfile+" for new sessions; \"\" = none)", func(s string) error {
-		f.profile, f.profileSet = strings.TrimSpace(s), true
-		return nil
-	})
-	fs.StringVar(&f.settings, "settings", "", "extra settings for this session: a JSON object or the path of a settings JSON file")
-	fs.Func("setting-sources", "comma-separated settings sources to load: user, project, local", func(s string) error {
-		f.sources, f.sourcesSet = s, true
-		return nil
-	})
-}
-
 // given reports whether any settings flag (or SXH_PROFILE for a new
 // session) asks for something.
 func (f *settingsFlags) changes(newSession bool, getenv func(string) string) (map[string]any, error) {
+	return f.changesWith(nil, newSession, getenv)
+}
+
+// changesWith is changes with the launch flags that become flag
+// settings (launchflags.go) merged into the --settings object.
+func (f *settingsFlags) changesWith(lf *launchFlags, newSession bool, getenv func(string) string) (map[string]any, error) {
 	changes := map[string]any{}
 	switch {
 	case f.profileSet:
@@ -65,12 +57,26 @@ func (f *settingsFlags) changes(newSession bool, getenv func(string) string) (ma
 			changes["profile"] = p
 		}
 	}
+	var obj json.RawMessage
 	if f.settings != "" {
-		obj, err := resolveSettings(f.settings)
+		var err error
+		if obj, err = resolveSettings(f.settings); err != nil {
+			return nil, err
+		}
+	}
+	if lf != nil {
+		merged, err := lf.flagSettings(obj)
 		if err != nil {
 			return nil, err
 		}
+		obj = merged
+	}
+	if len(obj) > 0 {
 		changes["settings"] = obj
+	}
+	if lf != nil && (lf.restricted) && !f.sourcesSet {
+		// --restricted ignores the user, project and local settings files.
+		changes["setting_sources"] = "none"
 	}
 	if f.sourcesSet {
 		src, err := normalizeSources(f.sources)
@@ -82,33 +88,44 @@ func (f *settingsFlags) changes(newSession bool, getenv func(string) string) (ma
 	return changes, nil
 }
 
-// resolveSettings turns a --settings value into a JSON object: the value
-// itself when it is JSON (it starts with "{"), else the content of the
-// file it names.
+// resolveSettings turns a --settings value into a JSON object, as
+// Claude Code does (study 2.1, finding 9): the value is JSON when, after
+// trimming, it starts with "{" and ends with "}", and malformed JSON is
+// then an error; anything else is a path (relative to the current
+// directory), which must exist. A file whose content is not a JSON
+// object is ignored without a message (nil), as Claude Code ignores a
+// settings file that does not parse.
 func resolveSettings(value string) (json.RawMessage, error) {
 	text := strings.TrimSpace(value)
-	from := "--settings"
-	if !strings.HasPrefix(text, "{") {
-		data, err := os.ReadFile(value)
-		if err != nil {
-			return nil, fmt.Errorf("--settings: %w", err)
+	if strings.HasPrefix(text, "{") && strings.HasSuffix(text, "}") {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(text), &obj); err != nil || obj == nil {
+			return nil, usagef("Error: Invalid JSON provided to --settings")
 		}
-		text, from = string(bytes.TrimSpace(data)), "--settings "+value
+		return json.RawMessage(text), nil
+	}
+	path := value
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, usagef("Error: Settings file not found: %s", path)
+		}
+		return nil, usagef("Error: Failed to read settings file: %v", err)
 	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(text), &obj); err != nil || obj == nil {
-		if err == nil {
-			err = errors.New("not a JSON object")
-		}
-		return nil, fmt.Errorf("%s: not a settings object: %v", from, err)
+	if err := json.Unmarshal(bytes.TrimSpace(data), &obj); err != nil || obj == nil {
+		return nil, nil
 	}
-	return json.RawMessage(text), nil
+	return json.RawMessage(bytes.TrimSpace(data)), nil
 }
 
 // normalizeSources validates a --setting-sources value and returns what
 // session.configure takes: "" when user, project and local all load (the
 // default), "none" for an empty list, else the names in the order user,
-// project, local.
+// project, local. The error is Claude Code's.
 func normalizeSources(value string) (string, error) {
 	seen := map[string]bool{}
 	for _, part := range strings.Split(value, ",") {
@@ -118,7 +135,7 @@ func normalizeSources(value string) (string, error) {
 		case "user", "project", "local":
 			seen[part] = true
 		default:
-			return "", fmt.Errorf("--setting-sources: unknown source %q (user, project, local)", part)
+			return "", usagef("Error processing --setting-sources: Invalid setting source: %s. Valid options are: user, project, local", part)
 		}
 	}
 	var out []string
@@ -149,9 +166,9 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		}
 		return exitError
 	}
-	changes, err := o.settingsFlags.changes(newSession, os.Getenv)
+	changes, err := o.settingsFlags.changesWith(&o.launchFlags, newSession, os.Getenv)
 	if err != nil {
-		fmt.Fprintln(stderr, "sxh:", err)
+		fmt.Fprintln(stderr, err)
 		return fail()
 	}
 	if len(changes) == 0 {
@@ -171,6 +188,7 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 			names = append(names, "--"+strings.ReplaceAll(k, "_", "-"))
 		}
 	}
+	o.debug.logf("settings", "session.configure %s: %s", sid, strings.Join(names, ", "))
 	what := strings.Join(names, ", ")
 	if !caps.Gate(daemonlink.GateProfiles) {
 		fmt.Fprintf(stderr, "sxh: %s: needs daemon support for profiles (sxh-daemon is too old)\n", what)
@@ -178,6 +196,17 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 	}
 	if _, err = link.Attach(ctx, sid, daemonlink.RoleApprover); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
+		if err != nil && o.settings != "" && invalidSettings(err) {
+			// A --settings object that fails validation is ignored whole,
+			// without a message, as Claude Code ignores it; the settings
+			// that stand for other options still apply.
+			o.debug.logf("settings", "--settings ignored: %v", err)
+			own := o.settingsFlags
+			own.settings = ""
+			if changes, err = own.changesWith(&o.launchFlags, newSession, os.Getenv); err == nil && len(changes) > 0 {
+				_, err = link.Configure(ctx, sid, changes)
+			}
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "sxh: %s: %v\n", what, err)
@@ -190,6 +219,12 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		return fail()
 	}
 	return 0
+}
+
+// invalidSettings reports sxh-daemon's refusal of session settings that
+// do not validate (application.checkInline).
+func invalidSettings(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "settings: ") || strings.Contains(err.Error(), "settings must be a JSON object"))
 }
 
 // discardSession removes the empty session the launcher just created

@@ -26,6 +26,9 @@ func init() {
 	// session.update with a name records metadata name_source "user";
 	// session.overview entries carry it (HUB-22).
 	RegisterFeatures("session_name_source")
+	// session.configure keys for Claude Code's --system-prompt,
+	// --append-system-prompt and --tools (docs/protocol/turns.md).
+	RegisterFeatures("system_prompt_flags", "session_tools")
 }
 
 // coreRoutes declares the Phase-0 protocol surface. New areas add their
