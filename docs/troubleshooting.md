@@ -18,7 +18,7 @@ be gone after an upgrade, move them by hand
   both on `PATH`.
 - Run `sxh daemon status` and check the daemon log for startup errors. If you
   use a custom config or socket, use the same settings for the client and
-  daemon. See [runtime directory and socket configuration](configuration.md#runtime-directory).
+  daemon. See [runtime directory and socket configuration](daemon-settings.md#runtime-directory).
 
 If the log reports a refused runtime directory, it includes the path and
 reason. sxh tries other candidates; if all fail, check their ownership,
@@ -27,12 +27,12 @@ permissions and path lengths as described in the runtime directory reference.
 
 ## The agent cannot answer a prompt
 
-If no provider is configured, sxh starts but cannot answer. Set a provider in
-the daemon configuration or export `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`
+If no provider is configured, sxh starts but cannot answer. Describe a provider in
+`~/.sxh/settings.json` ([guide](configuration.md#providers)) or export `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`
 in the shell that starts the daemon. A configured provider takes precedence
-over those automatic choices. Run `sxh config validate` to check the daemon
-configuration, then `sxh daemon stop` and start `sxh` again after changing
-the configuration or daemon environment. Sessions are kept.
+over those automatic choices. Run `sxh doctor` to check the settings
+files, then `sxh daemon restart` after changing
+the providers or the daemon's environment. Sessions are kept.
 
 The key is read from the **daemon's** environment, not the client's:
 `CMD_API_KEY=... sxh daemon start` works, but `CMD_API_KEY=... sxh` against a

@@ -245,11 +245,11 @@ func parseAs(scope, as Scope, path string, data []byte) *File {
 	sort.Slice(names, func(i, j int) bool { return at(names[i]) < at(names[j]) })
 	for _, name := range names {
 		raw := top[name]
-		if name == "permissions" {
+		if name == "permissions" || name == "autoMode" {
 			var sub map[string]json.RawMessage
 			if err := json.Unmarshal(raw, &sub); err != nil || sub == nil {
 				for _, k := range keys {
-					if strings.HasPrefix(k.Name, "permissions.") {
+					if strings.HasPrefix(k.Name, name+".") {
 						f.Invalid[k.Name] = true
 					}
 				}

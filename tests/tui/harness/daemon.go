@@ -233,6 +233,12 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 		},
 		"model":     prov.name + "/",
 		"providers": prov.registry,
+		// The scenarios predate the auto mode and script every model
+		// call: sessions start in the manual mode, as with a configured
+		// default, so no classifier request takes a scripted step. A
+		// scenario about the auto mode clears permissions.defaultMode
+		// (Config).
+		"permissions": map[string]any{"defaultMode": "default"},
 	}
 	mergeMaps(cfg, o.Config)
 	raw, err := json.MarshalIndent(cfg, "", "  ")

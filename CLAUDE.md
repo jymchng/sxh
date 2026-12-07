@@ -86,6 +86,7 @@ These rules apply to every human or AI contributor, including subagents.
 ### Project map
 
 - Plan, decisions and ownership: `docs/tui/plan.md`.
+- Deliberate differences from Claude Code (owner decisions): `docs/differences-from-cc.md`.
 - Research inputs: `docs/tui/research/` (requirements, backend audit, TUI
   design, test plan) and `docs/cc-parity/` (the Claude Code study, copied
   from a Rust-era project: its "sxh today" columns do not describe this Go

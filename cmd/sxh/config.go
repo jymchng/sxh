@@ -52,6 +52,9 @@ type tuiConfig struct {
 	SyntaxHighlighting *bool  // not syntaxHighlightingDisabled (default on)
 	FocusView          bool   // /focus, persisted
 	HighContrast       bool   // stronger dim text and rules
+	// SkipDangerousModePermissionPrompt: the bypassPermissions warning
+	// was accepted (Claude Code's user settings key of the same name).
+	SkipDangerousModePermissionPrompt bool
 }
 
 // configFrom builds the start-up configuration from a preference
@@ -69,6 +72,8 @@ func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 		TurnNotify:         string(app.NotifyChannelOf(v.String(prefs.NotifChannel))),
 		FocusView:          v.Bool(prefs.FocusView, false),
 		HighContrast:       v.Bool(prefs.HighContrast, false),
+
+		SkipDangerousModePermissionPrompt: v.Bool(prefs.SkipDangerous, false),
 	}
 	if c.Motion == "" && v.Bool(prefs.ReducedMotion, false) {
 		c.Motion = "reduced"

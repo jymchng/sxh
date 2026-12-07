@@ -116,6 +116,7 @@ var (
 	Model           = U(settings.KeyModel)
 	ModelSettings   = U(settings.KeyModelSettings)
 	StatusLine      = U(settings.KeyStatusLine)
+	SkipDangerous   = U(settings.KeySkipDangerous)
 
 	OutputStyle = L(settings.KeyOutputStyle)
 	DefaultView = L(settings.KeyDefaultView)

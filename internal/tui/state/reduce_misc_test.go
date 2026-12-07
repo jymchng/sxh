@@ -37,6 +37,30 @@ func TestUsageAccumulates(t *testing.T) {
 	}
 }
 
+// PERM-34: an auto mode classifier call counts in the session's totals
+// and leaves the session's model, the context size and the turn's own
+// count alone.
+func TestUsageOfAutoModeClassifier(t *testing.T) {
+	s := loaded(t, 10)
+	s.Apply(durable(11, "turn.started", obj{"turn_id": "t1"}))
+	s.Apply(durable(12, "usage.recorded", obj{"turn_id": "t1", "provider": "anthropic", "model": "m-2", "input_tokens": 1000, "output_tokens": 50}))
+	ch := s.Apply(durable(13, "usage.recorded", obj{"turn_id": "t1", "provider": "other", "model": "classifier", "input_tokens": 400,
+		"output_tokens": 5, "purpose": "auto_mode"}))
+	if !ch.Usage || ch.Turns {
+		t.Errorf("change = %+v", ch)
+	}
+	u := s.Usage()
+	if u.Input != 1400 || u.Output != 55 || u.Calls != 2 || u.LastInput != 1000 || u.LastModel != "m-2" || u.LastProvide != "anthropic" {
+		t.Errorf("session usage = %+v", u)
+	}
+	if tu := s.Turn("t1").Usage; tu.Output != 50 || tu.Calls != 1 {
+		t.Errorf("turn usage = %+v", tu)
+	}
+	if s.Model() != "m-2" || s.Provider() != "anthropic" {
+		t.Errorf("model/provider = %q/%q", s.Model(), s.Provider())
+	}
+}
+
 func TestUsageUnknownWithoutRecords(t *testing.T) {
 	s := loaded(t, 10)
 	applyAll(t, s,

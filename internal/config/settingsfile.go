@@ -268,11 +268,12 @@ func RuntimeSources(flag string) ([]Source, error) {
 // daemonOnlyTop are the top-level keys a settings document may hold for
 // the daemon, besides the per-session keys of internal/settings.
 const (
-	KeyDaemon    = "daemon"
-	KeyProviders = "providers"
-	KeyModel     = "model"
-	KeySandbox   = "sandbox"
-	KeyMCP       = "mcpServers"
+	KeyDaemon       = "daemon"
+	KeyProviders    = "providers"
+	KeyModel        = "model"
+	KeySandbox      = "sandbox"
+	KeyMCP          = "mcpServers"
+	KeyAPIKeyHelper = "apiKeyHelper"
 )
 
 // movedOut names the sections of Config that are not written under
@@ -397,6 +398,11 @@ func applyDocument(cfg *Config, doc json.RawMessage, probe bool) error {
 	if raw, ok := top[KeyProviders]; ok {
 		if order, err = applyProviderSettings(cfg, raw, probe); err != nil {
 			return err
+		}
+	}
+	if raw, ok := top[KeyAPIKeyHelper]; ok && !isNull(raw) {
+		if json.Unmarshal(raw, &cfg.APIKeyHelper) != nil {
+			return fmt.Errorf("apiKeyHelper: must be a string")
 		}
 	}
 	model := ""

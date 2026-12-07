@@ -58,6 +58,7 @@ const (
 	KeyTimestamps       = "showMessageTimestamps"
 	KeyModelSettings    = "modelSettings"
 	KeyDefaultView      = "defaultView"
+	KeySkipDangerous    = "skipDangerousModePermissionPrompt"
 )
 
 // NotifChannels are the values of preferredNotifChannel, in the order
@@ -184,6 +185,7 @@ var clientKeys = []*Key{
 	{Name: KeyModelSettings, Type: TypeObject, Status: StatusStored, Note: clientNote, check: checkModelSettings,
 		Description: "Per-model settings by canonical model id: {effortLevel, maxEffortLevel, autoCompactWindow}."},
 	enumKey(KeyDefaultView, []string{"chat", "transcript"}, "Default transcript view."),
+	boolKey(KeySkipDangerous, "The bypassPermissions mode warning was accepted: a launch in that mode does not ask again."),
 	{Name: KeyTUI, Type: TypeObject, Status: StatusStored, Note: clientNote, check: checkTUI,
 		Description: "Preferences of the sxh terminal client that Claude Code has no key for: " + tuiKeyNames() + "."},
 }

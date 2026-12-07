@@ -48,6 +48,10 @@ type Ctx struct {
 	// Value returns a named local value published by an app feature
 	// ("" when unknown).
 	Value func(name string) string
+	// ToastLead is the leading part of the notice that carries a colour
+	// of its own, ToastTone (Toasts.Lead); "" draws the whole notice dim.
+	ToastLead string
+	ToastTone theme.Token
 }
 
 func (c Ctx) key(action, fallback string) string {
@@ -528,7 +532,22 @@ type Toasts struct {
 	text   string
 	until  time.Time // zero = until the next key
 	footer bool
+	// lead is the prefix of text drawn in tone (ShowLead).
+	lead string
+	tone theme.Token
 }
+
+// ShowLead is Show for a notice whose first words carry a colour of
+// their own, as Claude Code's `bash blocked by auto mode` (error) before
+// the dim ` · /permissions · Auto mode: …`.
+func (t *Toasts) ShowLead(lead string, tone theme.Token, rest string, now time.Time, d time.Duration) {
+	t.show(lead+rest, now, d, false)
+	t.lead, t.tone = lead, tone
+}
+
+// Lead returns the coloured prefix of the current toast and its tone
+// ("" when the toast has none).
+func (t *Toasts) Lead() (string, theme.Token) { return t.lead, t.tone }
 
 // Show replaces the current toast; d <= 0 means "until the next key".
 func (t *Toasts) Show(text string, now time.Time, d time.Duration) {
@@ -545,7 +564,7 @@ func (t *Toasts) ShowFooter(text string, now time.Time, d time.Duration) {
 func (t *Toasts) InFooter() bool { return t.footer }
 
 func (t *Toasts) show(text string, now time.Time, d time.Duration, footer bool) {
-	t.text, t.footer = text, footer
+	t.text, t.footer, t.lead = text, footer, ""
 	if d > 0 {
 		t.until = now.Add(d)
 	} else {

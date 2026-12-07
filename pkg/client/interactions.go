@@ -60,6 +60,8 @@ type Question struct {
 type PlanPayload struct {
 	Plan     string `json:"plan"`
 	PlanPath string `json:"plan_path,omitempty"`
+	// AutoMode: the plan may be approved with NextMode "auto".
+	AutoMode bool `json:"auto_mode,omitempty"`
 }
 
 // Questions decodes the payload of a question interaction.
@@ -185,8 +187,8 @@ type OtherAnswer struct {
 // PlanDecision answers a plan interaction.
 type PlanDecision struct {
 	Approved bool `json:"approved"`
-	// NextMode is acceptEdits or default (the default when empty); only
-	// valid with Approved.
+	// NextMode is acceptEdits, default (the default when empty) or, where
+	// the plan payload says auto_mode, auto; only valid with Approved.
 	NextMode string `json:"next_mode,omitempty"`
 	Feedback string `json:"feedback,omitempty"`
 }

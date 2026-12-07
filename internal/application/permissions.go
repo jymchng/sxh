@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
@@ -100,9 +102,11 @@ func (s *Services) PermissionMode(ctx context.Context, sessionID string) (permis
 // so it cannot race other session updates. Setting the current value is
 // a no-op without an event.
 func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessionID, mode, by string) error {
-	if _, err := permissions.ParseMode(mode); err != nil {
+	parsed, err := permissions.ParseMode(mode)
+	if err != nil {
 		return err
 	}
+	mode = string(parsed) // "manual" is stored as "default"
 	sess, err := s.repos.Sessions.GetTx(ctx, tx, sessionID)
 	if err != nil {
 		return err
@@ -145,6 +149,11 @@ type ApprovalDecision struct {
 	// ThenMode switches the session's permission mode (acceptEdits or
 	// default) atomically with the approval.
 	ThenMode string
+	// BlockOutsideReads (a refusal of the choice about reads outside the
+	// working directories): write
+	// permissions.blockReadsOutsideWorkingDirectories to the user
+	// settings.
+	BlockOutsideReads bool
 }
 
 // ApprovalDecideWith applies an authorised decision: the approval, its
@@ -162,6 +171,21 @@ func (s *Services) ApprovalDecideWith(ctx context.Context, id, by string, d Appr
 		return nil, nil, ErrNotFound
 	}
 	opts := permissions.DecideOptions{Approved: d.Approved, Note: d.Note, Scope: d.Scope, Rule: d.Rule, ThenMode: d.ThenMode}
+	if d.BlockOutsideReads {
+		if d.Approved || cur.State != permission.Pending || !s.perms.OffersOutsideReads(ctx, id) {
+			return nil, nil, fmt.Errorf("%w: block_outside_reads answers the choice about reads outside the working directories", ErrInvalidConfig)
+		}
+		// As Claude Code: the read is refused either way; when the user
+		// settings cannot be written the file tools are fenced for this
+		// session only, and the model is told to say so.
+		opts.BlockOutsideReads = true
+		_, _, werr := s.SettingsUpdate(ctx, SettingsUpdateRequest{SessionID: cur.SessionID, Scope: string(settings.ScopeUser),
+			Key: settings.KeyBlockOutsideReads, Op: string(settings.OpSet), Value: json.RawMessage("true"), By: by})
+		if werr != nil {
+			s.perms.BlockOutsideReadsFor(cur.SessionID)
+			opts.BlockNote = fmt.Sprintf(" Tell the user: the setting could not be saved to user settings (%v); the file tools are fenced for this session only.", werr)
+		}
+	}
 	if d.ThenMode != "" {
 		mode := d.ThenMode
 		opts.InTx = func(ctx context.Context, tx *sqlite.Tx, p *permission.Request) error {
@@ -216,6 +240,8 @@ type PermissionRulesView struct {
 	// configuration rules. Grants maps a grant rule id to its record.
 	Rules  []permissions.PolicyRule
 	Grants map[string]*sqlite.Grant
+	// AutoMode is the auto mode state (nil without the auto mode module).
+	AutoMode *AutoModeView
 }
 
 // PermissionRules lists the mode and every rule that applies to a
@@ -246,6 +272,10 @@ func (s *Services) PermissionRules(ctx context.Context, sessionID, clientID stri
 		}
 	}
 	v.BypassAllowed = s.BypassAllowed(role)
+	if s.autoMode() != nil {
+		am := s.AutoModeState(ctx, sess)
+		v.AutoMode = &am
+	}
 	return v, nil
 }
 

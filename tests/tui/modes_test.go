@@ -119,6 +119,15 @@ func TestShiftTabModeCycle(t *testing.T) {
 		f.expectDaemonMode(id, "plan")
 		term.Checkpoint("plan")
 
+		// Claude Code's cycle: auto follows plan where the daemon has it
+		// (PERM-27).
+		if f.hasFeature("auto_mode") {
+			term.Send(harness.KeyShiftTab)
+			term.WaitFor(modeAuto)
+			f.expectDaemonMode(id, "auto")
+			term.Checkpoint("auto")
+		}
+
 		term.Send(harness.KeyShiftTab)
 		term.WaitFor(harness.Not(anyModeOn))
 		f.expectDaemonMode(id, "default")
@@ -169,7 +178,7 @@ func TestPlanModeFlow(t *testing.T) {
 			t.Fatalf("the write was not blocked in plan mode:\n%s", s.Framed())
 		}
 
-		// Option 1: "Yes, and auto-accept edits".
+		// Option 1: "Yes, auto-accept edits".
 		term.Send(harness.KeyEnter)
 		term.WaitFlat("Plan-executed-marker.")
 		waitIdle(term)

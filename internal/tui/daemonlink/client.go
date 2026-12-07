@@ -61,6 +61,8 @@ type Client struct {
 	// only (the home folder's trust dialog): CreateSession passes
 	// untrusted "allow" for them.
 	untrusted map[string]bool
+	// interactive: a person sits at this client (SetInteractive).
+	interactive bool
 }
 
 // sessionConn is the connection to one session's socket.
@@ -239,10 +241,23 @@ func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey str
 	if l.untrusted[workspace] {
 		params["untrusted"] = "allow"
 	}
+	if l.interactive {
+		params["interactive"] = true
+	}
 	l.mu.Unlock()
 	var s state.SessionInfo
 	err := l.do(ctx, "session.create", params, &s)
 	return s, err
+}
+
+// SetInteractive marks the client as one a person sits at: sessions it
+// creates start in the auto permission mode when nothing chose a mode
+// (session.create {interactive}, feature auto_mode), as Claude Code's
+// interactive sessions do. A print or piped run leaves it off.
+func (l *Client) SetInteractive(v bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.interactive = v
 }
 
 // AllowUntrusted makes CreateSession create sessions in workspace with
@@ -495,6 +510,9 @@ func (l *Client) Decide(ctx context.Context, approvalID string, d Decision) (sta
 	}
 	if d.Scope != "" && d.Scope != "once" {
 		params["scope"] = d.Scope
+	}
+	if !d.Approve && d.Deny != "" {
+		params[d.Deny] = true
 	}
 	var a state.Approval
 	err := l.do(ctx, method, params, &a)

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -25,6 +26,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -118,9 +120,9 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs daemon workspace_roots)")
 	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
 	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
-	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs daemon support)")
+	str(&o.permMode, "", "permission-mode", `permission mode to use for the session (choices: "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"; "default" is "manual")`)
 	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxh-daemon must allow it)")
-	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxh-daemon must allow it)")
+	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "put bypassPermissions in the shift+tab cycle without starting in it (sxh-daemon must allow it)")
 	fs.BoolVar(&o.noShellEnv, "no-shell-env", false, "do not pass this shell's PATH, virtualenv and similar variables to the session's commands")
 	str(&o.socket, "", "socket", "sxh-daemon socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
@@ -185,6 +187,11 @@ func run(args []string) int {
 	if o.version {
 		fmt.Println("sxh " + version.String())
 		return exitOK
+	}
+	if wantsBypass(o) && rootOutsideSandbox() {
+		// Claude Code 2.1.337 refuses the same way (its message).
+		fmt.Fprintln(os.Stderr, "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons")
+		return exitError
 	}
 	cfgDir := sxhConfigDir()
 	// Preferences come from the settings files, through the daemon
@@ -273,6 +280,10 @@ func run(args []string) int {
 	if o.print {
 		return headless(ctx, link, caps, o, workspace)
 	}
+	// A person sits at this client: the sessions it creates start in
+	// auto mode unless a mode is chosen (as Claude Code's do). Piped
+	// output is treated as a print run.
+	link.SetInteractive(stdoutTTY)
 
 	// `sxh agents` opens the agent hub first (HUB-01). Plain, a holder
 	// session sits behind it (below); with -c or a prompt the latest
@@ -320,6 +331,22 @@ func run(args []string) int {
 	if !(sel.resume && sel.id != "") {
 		if ok, code := askTrust(); !ok {
 			return code
+		}
+	}
+	// A launch in bypassPermissions mode is confirmed once (PERM-30).
+	if startsInBypass(o) && interactive && !tc.SkipDangerousModePermissionPrompt {
+		ans, err := app.RunBypassWarning(ctx, app.TrustOptions{Term: tcaps})
+		switch {
+		case err != nil:
+			fmt.Fprintln(os.Stderr, "sxh: bypass permissions warning:", err)
+			return exitError
+		case ans == app.BypassDeclined:
+			return exitError
+		case ans == app.BypassCancelled:
+			return exitOK
+		}
+		if _, err := store.Set(ctx, prefs.SkipDangerous, true); err != nil {
+			fmt.Fprintln(os.Stderr, "sxh: warning: the answer was not saved:", err)
 		}
 	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
@@ -456,8 +483,9 @@ func run(args []string) int {
 		ReloadTheme: loadTheme, Warnings: warnings,
 		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
-		Prompt: strings.Join(o.args, " "),
-		Notify: tc.notify(),
+		Prompt:        strings.Join(o.args, " "),
+		Notify:        tc.notify(),
+		BypassInCycle: o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions",
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)
@@ -574,4 +602,25 @@ func firstLine(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// startsInBypass reports a launch that starts in bypassPermissions mode.
+func startsInBypass(o *options) bool {
+	if o.permMode != "" {
+		return o.permMode == "bypassPermissions" // --permission-mode wins over the flag
+	}
+	return o.skipPerms
+}
+
+// wantsBypass reports a launch that asks for bypassPermissions, at the
+// start or in the shift+tab cycle.
+func wantsBypass(o *options) bool {
+	return o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions"
+}
+
+// rootOutsideSandbox reports the superuser outside a deliberate sandbox.
+// Claude Code 2.1.337 refuses bypassPermissions there; IS_SANDBOX=1 says
+// the machine is a sandbox, as it does for Claude Code.
+func rootOutsideSandbox() bool {
+	return runtime.GOOS != "windows" && os.Geteuid() == 0 && os.Getenv("IS_SANDBOX") != "1"
 }
