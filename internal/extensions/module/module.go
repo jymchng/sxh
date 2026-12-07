@@ -44,6 +44,12 @@ const ModuleName = "extensions"
 // ("off") for one session (safe/bare mode). "on" or "" is the default.
 const ConfigKey = "extensions"
 
+// ConfigSlashCommands "off" is Claude Code's --disable-slash-commands:
+// the session sees no skill and no custom command (user, project or
+// plugin); hooks, MCP servers and the rest stay. Feature
+// "disable_slash_commands".
+const ConfigSlashCommands = "slash_commands"
+
 // snapshotTTL bounds how stale a workspace snapshot may be; edits to
 // extension files are picked up within this time without a reload.
 const snapshotTTL = 3 * time.Second
@@ -218,6 +224,13 @@ func (m *Module) Init(s *application.Services) error {
 			return nil
 		}
 		return application.NewCodedError(-32602, "invalid params", `extensions must be "on" or "off"`)
+	})
+	s.RegisterConfigValidator(ConfigSlashCommands, func(_ context.Context, c application.ConfigCheck) error {
+		switch c.Value {
+		case "", "on", "off":
+			return nil
+		}
+		return application.NewCodedError(-32602, "invalid params", `slash_commands must be "on" or "off"`)
 	})
 	s.AddHooks(m.loopHooks())
 	s.AddHooks(&agent.Hooks{
@@ -407,6 +420,12 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	snap := m.snapshotFor(ctx, workspace, sel, force)
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)
+	}
+	if sessionConfig[ConfigSlashCommands] == "off" {
+		// A copy: the snapshot is shared by the workspace's sessions.
+		c := *snap
+		c.skills, c.commands = nil, nil
+		return &c
 	}
 	return snap
 }

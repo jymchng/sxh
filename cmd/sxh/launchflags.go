@@ -84,6 +84,9 @@ type launchFlags struct {
 	// session reads the folder as one nobody trusted (session config
 	// ignore_persisted_trust).
 	ignoreTrust bool
+	// noSlash is --disable-slash-commands (session config
+	// slash_commands "off").
+	noSlash bool
 
 	debug *debugLog
 }
@@ -118,7 +121,6 @@ var notYet = map[string]string{
 	"append-subagent-system-prompt-file":     "sxh-daemon builds a subagent's system prompt from its agent definition only",
 	"forward-subagent-text":                  "a subagent is a session of its own in sxh-daemon; read its messages with `sxh events subscribe -session <child id>`",
 	"json-schema":                            "sxh-daemon has no structured output; ask for JSON in the prompt and use --output-format json",
-	"disable-slash-commands":                 "sxh cannot turn off skills and commands alone; --safe-mode turns off every customization",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -137,6 +139,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.betas = splitToolList(p.Strings("betas"))
 	f.thinkingDisplay = p.String("thinking-display")
 	f.prefill = p.String("prefill")
+	f.noSlash = p.Has("disable-slash-commands")
 	f.ignoreTrust = p.Has("ignore-persisted-trust") || truthy(os.Getenv("SXH_IGNORE_PERSISTED_TRUST"))
 	if p.Has("prefill-b64") {
 		v := strings.TrimRight(p.String("prefill-b64"), "=")
@@ -486,6 +489,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.ignoreTrust {
 		c["ignore_persisted_trust"] = "true"
 	}
+	if f.noSlash {
+		c["slash_commands"] = "off"
+	}
 	if f.autocompact != "" {
 		c["auto_compact"] = "true"
 		tokens, _ := autocompactTokens(f.autocompact)
@@ -523,6 +529,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.ignoreTrust {
 		n["--ignore-persisted-trust"] = "ignore_persisted_trust"
+	}
+	if f.noSlash {
+		n["--disable-slash-commands"] = "disable_slash_commands"
 	}
 	return n
 }
@@ -586,7 +595,7 @@ var configFlags = map[string]string{
 	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
 	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
-	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust",
+	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
 }
 
 // flagNames lists the options of a configuration change, for errors.

@@ -25,6 +25,9 @@ var Features = []string{
 	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
 	// local-scope servers (projects[<path>].mcpServers of ~/.sxh.json).
 	"mcp_oauth", "mcp_sse", "mcp_local",
+	// disable_slash_commands: session config slash_commands "off"
+	// (--disable-slash-commands).
+	"disable_slash_commands",
 	// CONF-100..119, Claude Code's MCP configuration. mcp_scopes: the
 	// scopes local, user, project, enterprise (managed-mcp.json), managed
 	// (managedMcpServers), dynamic and plugin, with user and local
