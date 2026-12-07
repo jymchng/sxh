@@ -1,0 +1,30 @@
+[38;5;174m▎[39m [38;5;246mAuto[39m [38;5;246mmode[39m [38;5;246mlets[39m [38;5;246mClaude[39m [38;5;246mhandle[39m [38;5;246mpermission[39m [38;5;246mprompts[39m [38;5;246mautomatically.[39m [38;5;246mClaude[39m [38;5;246mchecks[39m [38;5;246meach[39m [38;5;246mtool[39m [38;5;246mcall[39m [38;5;246mfor[39m [38;5;246mrisky[39m [38;5;246mactions[39m [38;5;246mand[39m
+[38;5;174m▎[39m [38;5;246mprompt[39m [38;5;246minjection[39m [38;5;246mbefore[39m [38;5;246mexecuting,[39m [38;5;246mruns[39m [38;5;246mthe[39m [38;5;246mones[39m [38;5;246mit[39m [38;5;246massesses[39m [38;5;246mas[39m [38;5;246mlower-risk,[39m [38;5;246mand[39m [38;5;246mblocks[39m [38;5;246mthe[39m [38;5;246mrest.[39m
+[38;5;174m▎[39m [38;5;246m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;246m[48;5;237m❯ [38;5;231mUse the Agent tool to launch one general-purpose subagent in the background (run_in_background true) with description[39m
+  [38;5;231m'Sleep then report' whose task is: run the Bash command 'sleep 40; echo sub-done' in the foreground and report the [39m
+  [38;5;231moutput. Then tell me you launched it and end your turn.[39m
+
+[38;5;114m[49m●[39m [1mAgent[0m(Sleep then report)
+[38;5;246m  ⎿  [39mBackgrounded agent[38;5;246m (↓ to manage · ctrl+o to expand)[39m
+
+[38;5;231m●[39m Launched the background agent.
+
+[38;5;246m✻[39m [38;5;246mWaiting for [1m1[0m[38;5;246m background agent to finish[39m
+
+[38;5;246m›[39m [38;5;246mMessage from @general-purpose (ctrl+o to expand)[39m
+
+  [38;5;246mThought for [1m6s[0m[38;5;246m (ctrl+o to expand)[39m
+
+[38;5;231m●[39m The agent completed, but its Bash command was blocked before execution, so it did not print [38;5;153msub-done[39m.
+
+[38;5;174m·[39m [38;5;216mDrizzling…[38;5;174m [38;5;246m(running Stop hook · 6s · ↓[39m [38;5;246m62 tokens)[39m
+
+[38;5;244m───[39m [2mHistory 1/1[0m [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [39mUse the Agent tool to launch one general-purpose subagent in the background (run_in_background true) with
+  description 'Sleep then report' whose task is: run the Bash command 'sleep 40; echo sub-done' in the foreground and
+  report the output. Then tell me you launched it and end your turn.[7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵[39m [38;5;220mauto[39m [38;5;220mmode[39m [38;5;220mon[38;5;246m (shift+tab[39m [38;5;246mto[39m [38;5;246mcycle)[39m [38;5;246m·[39m [38;5;246m/tasks[39m [38;5;246mto[39m [38;5;246msee[39m [38;5;246msubagents[39m
+

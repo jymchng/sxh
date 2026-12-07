@@ -1,0 +1,30 @@
+
+● Agent(Two: wait 150 and a much longer description to test
+       truncation of the row)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Agent(Three: wait 200)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Launched the shell command and all three background
+  subagents.
+
+✻ Waiting for 3 background agents to finish
+
+› Message from @general-purpose (ctrl+o to expand)
+
+  Thought for 6s
+
+● The “One” agent finished and reported one. The “Two” and
+  “Three” agents and the shell command are still pending.
+
+● Agent "One: wait 45" finished · 1m 5s
+
+───────────────────────────────────────────────────────────────
+❯ wait for the remaining results
+───────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 3 background tasks · ↓ to manage
+
+  ● main
+  ◯ general-purpose  Two: wait 150 a… 1m 49s · ↓ 12.2k tokens
+  ◯ general-purpose  Three: wait 200  1m 40s · ↓ 12.2k tokens

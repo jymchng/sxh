@@ -1,0 +1,30 @@
+
+
+› Message from @general-purpose (ctrl+o to expand)
+
+  Thought for 6s
+
+● “Two” finished and reported two. “One” also reported one; “Three” and the shell command are still pending.
+
+✻ Cogitated for 6s · done 7:25 AM
+
+● Agent "Two: wait 150 and a much longer description to test truncation of the row" finished · 2m 49s
+
+● Background command "Run the shell-labeled wait script" completed (exit code 0)
+
+  Thought for 11s
+
+● The shell command completed successfully (exit code 0). “Two” reported two; “Three” is still pending.
+
+✻ Crunched for 12s · done 7:26 AM
+
+› Message from @general-purpose (ctrl+o to expand)
+
+● All four runs completed successfully. The agents reported one, two, and three; the shell command exited with code 0.
+
+● Agent "Three: wait 200" finished · 3m 53s
+                                                                                                         draft stashed
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ wait for the remaining outputs
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

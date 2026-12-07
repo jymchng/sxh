@@ -1,0 +1,30 @@
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mLaunch two background subagents with the Agent tool (run_in_background true) in one message: (1) subagent_type [39m
+  [38;5;231mgeneral-purpose, description 'Alpha slow script', task: run the Bash command './slow.sh 150 alpha' in the foreground [39m
+  [38;5;231m(timeout 300000) and report its output; (2) subagent_type Explore, description 'Beta slow script', task: run the Bash[39m
+  [38;5;231mcommand './slow.sh 100 beta' in the foreground (timeout 300000) and report its output. Then say launched and end [39m
+  [38;5;231myour turn.[39m
+
+[38;5;114m[49m●[39m [1mAgent[0m(Alpha slow script)
+[38;5;246m  ⎿  [39mBackgrounded agent[38;5;246m (↓ to manage · ctrl+o to expand)[39m
+
+[38;5;114m●[39m [1mExplore[0m(Beta slow script)
+[38;5;246m  ⎿  [39mBackgrounded agent[38;5;246m (↓ to manage · ctrl+o to expand)[39m
+
+[38;5;231m●[39m Launched both background subagents.
+
+[38;5;246m✻[39m [38;5;246mWaiting for [1m2[0m[38;5;246m background agents to finish[39m
+
+[38;5;246m›[39m [38;5;246mMessage from @Explore (ctrl+o to expand)[39m
+
+[38;5;174m·[39m [38;5;174mRazzle-dazz[38;5;216mlin[38;5;174mg… [39m
+[38;5;246m  ⎿  Tip: Use /memory to view and manage Claude memory[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246menter to view · x to stop[39m
+
+  [1m● main[0m
+[38;5;153m❯[39m [38;5;153m◯ general-purpose[39m  [38;5;153mAlpha slow script[39m                                                            31s · ↓ 12.2k tokens
