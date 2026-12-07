@@ -28,7 +28,7 @@ func init() {
 	RegisterFeatures("session_name_source")
 	// session.configure keys for Claude Code's --system-prompt,
 	// --append-system-prompt and --tools (docs/protocol/turns.md).
-	RegisterFeatures("system_prompt_flags", "session_tools", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "structured_output", "session_agents")
+	RegisterFeatures("system_prompt_flags", "session_tools", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "structured_output", "session_agents", "system_prompt_snapshot")
 }
 
 // coreRoutes declares the Phase-0 protocol surface. New areas add their

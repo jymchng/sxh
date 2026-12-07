@@ -120,6 +120,9 @@ type launchFlags struct {
 	// --reply-on-resume (resumeat.go).
 	resumeAt, resumeDrops, rewindFiles string
 	replyOnResume                      bool
+	// promptSnapshot is --system-prompt-snapshot (session config
+	// system_prompt_snapshot).
+	promptSnapshot string
 
 	debug *debugLog
 }
@@ -226,6 +229,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	f.resumeAt, f.resumeDrops = strings.TrimSpace(p.String("resume-session-at")), strings.TrimSpace(p.String("resume-drops-turn"))
 	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
+	f.promptSnapshot = p.String("system-prompt-snapshot")
 	f.init, f.initOnly, f.maintenance = p.Has("init"), p.Has("init-only"), p.Has("maintenance")
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
 	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
@@ -312,9 +316,6 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	if f.restricted && (p.Has("dangerously-skip-permissions") || p.String("permission-mode") == "bypassPermissions") {
 		return usagef("Error: --restricted cannot be combined with bypassPermissions.")
-	}
-	if p.Has("system-prompt-snapshot") && p.String("system-prompt-snapshot") == "on" {
-		return usagef("sxh: --system-prompt-snapshot: sxh-daemon renders the system prompt for every request and cannot record it; only `off` is accepted")
 	}
 	if p.Has("setting-sources") {
 		if _, err := normalizeSources(p.String("setting-sources")); err != nil {
@@ -576,6 +577,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.promptTool != "" {
 		c["permission_prompt_tool"] = f.promptTool
 	}
+	if f.promptSnapshot != "" {
+		c["system_prompt_snapshot"] = f.promptSnapshot
+	}
 	if len(f.pluginDirs) > 0 {
 		c["plugin_dirs"] = strings.Join(f.pluginDirs, "\n")
 	}
@@ -646,6 +650,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.promptTool != "" {
 		n["--permission-prompt-tool"] = "permission_prompt_tool"
+	}
+	if f.promptSnapshot != "" {
+		n["--system-prompt-snapshot"] = "system_prompt_snapshot"
 	}
 	if len(f.pluginDirsNoMCP) > 0 {
 		n["--plugin-dir-no-mcp"] = "session_plugins"
@@ -718,6 +725,7 @@ var configFlags = map[string]string{
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
 	"json_schema":                   "--json-schema",
 	"agents":                        "--agents",
+	"system_prompt_snapshot":        "--system-prompt-snapshot",
 	"permission_prompt_tool":        "--permission-prompt-tool",
 	"plugin_dirs":                   "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
 }

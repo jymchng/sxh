@@ -249,3 +249,39 @@ func TestStructuredOutput(t *testing.T) {
 		}
 	}
 }
+
+// CONF-151: --system-prompt-snapshot on (session config
+// system_prompt_snapshot) records the first request's system prompt and
+// sends it as is afterwards, though the prompt would change.
+func TestSystemPromptSnapshot(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	set := func(kv map[string]any) {
+		kv["session_id"] = sid
+		if err := c.Do(ctx, "session.configure", kv, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(map[string]any{"system_prompt_snapshot": "on", "append_system_prompt": "FIRST-APPEND"})
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: ".", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	for i, in := range []string{"one", "two"} {
+		if i == 1 {
+			set(map[string]any{"append_system_prompt": "SECOND-APPEND"})
+		}
+		tr, err := c.TurnSubmitWith(ctx, sid, in, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	}
+	reqs := d.Fake().Requests()
+	last := reqs[len(reqs)-1].System
+	if !strings.Contains(last, "FIRST-APPEND") || strings.Contains(last, "SECOND-APPEND") || last != reqs[0].System {
+		t.Fatalf("the recorded prompt was not reused:\n%s", last)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt_snapshot": "yes"}, nil); err == nil {
+		t.Fatal("a bad value was accepted")
+	}
+}

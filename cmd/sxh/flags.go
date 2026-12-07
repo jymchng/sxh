@@ -175,7 +175,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--settings <file-or-json>", "Settings file or JSON string to load more settings from"),
 		opt("--strict-mcp-config", "Only use MCP servers from --mcp-config, ignoring all other MCP configurations"),
 		opt("--system-prompt <prompt>", "System prompt to use for the session"),
-		choice("--system-prompt-snapshot <on|off>", "Record the system prompt once per conversation and reuse it verbatim on every request and resume. on: the prompt is rendered on the conversation's first request, sent, and recorded; every later request and resume sends the record as-is until the conversation is compacted. off (sxh's behaviour today): never record; the prompt is rendered fresh every request.", "on", "off"),
+		choice("--system-prompt-snapshot <on|off>", "Record the system prompt once per conversation and reuse it verbatim on every request and resume. on: the prompt is rendered on the conversation's first request, sent, and recorded; every later request and resume sends the record as-is until the conversation is compacted. off (the default): never record; the prompt is rendered fresh every request.", "on", "off"),
 		opt("--teleport [session]", "Not available in sxh (there are no cloud sessions; resume with --resume)"),
 		{Flags: "--tmux", Desc: "Create a tmux session for the worktree (requires --worktree); a new window when sxh runs inside tmux. --tmux=classic is accepted and does the same (sxh has no iTerm2 panes).", EqOnly: true},
 		opt("--tools <tools...>", `Built-in tools to make available: "" for none, "default" for the default set, or tool names (e.g. "Bash,Edit,Read")`),
