@@ -282,7 +282,7 @@ func TestEvaluateSettingsOrder(t *testing.T) {
 		{shellQuery("git push origin main"), Ask, SourceSettings},     // ask beats the broader allow
 		{shellQuery("git push --force origin"), Deny, SourceSettings}, // deny beats ask and allow
 		{shellQuery("npm run test"), Allow, SourceSettings},
-		{shellQuery("make"), Ask, SourceConfig},                      // falls through to the daemon config rule
+		{shellQuery("make"), Ask, SourceConfig},                 // falls through to the daemon config rule
 		{fileQuery("Read", "sub/.env"), Deny, SourceSettings},   // deny on a read tool
 		{fileQuery("Edit", "docs/a.md"), Allow, SourceSettings}, // allow lifts the config "write asks" rule
 		{fileQuery("Edit", "src/a.go"), Ask, SourceConfig},

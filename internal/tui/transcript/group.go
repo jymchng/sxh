@@ -106,10 +106,10 @@ func mcpServer(name string) string {
 // output the user rarely needs to see). Bash is classified per
 // command (toolGroupKind).
 var groupTools = map[string]groupKind{
-	"Read":      gkRead,
+	"Read":           gkRead,
 	"list_directory": gkList,
-	"Glob":   gkSearch,
-	"Grep":    gkSearch,
+	"Glob":           gkSearch,
+	"Grep":           gkSearch,
 }
 
 // backgroundShell reports a shell call that runs as a managed background
