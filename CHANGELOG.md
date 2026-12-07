@@ -53,6 +53,12 @@
   once a day; paused while a settings file has errors. Methods
   `storage.status` and `storage.cleanup`, feature `retention`.
 - Deleting a session removes every file kept for it.
+- The other files Claude Code keeps, written from the database in its
+  shapes: `jobs/<short>/timeline.jsonl`, `scheduled_tasks.json`,
+  `stats-cache.json`, `usage-data/session-meta/`,
+  `teams/session-<id8>/config.json`, `image-cache/<session>/`,
+  `mcp-needs-auth-cache.json`, Claude Code's keys in
+  `sessions/<short>.json`, `cache/changelog.md`.
 - Storage for an Anthropic sign-in, billing and telemetry in Claude
   Code's shapes, unused: nothing reads it, writes it or sends it.
 

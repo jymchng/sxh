@@ -3181,5 +3181,11 @@
     "impl": "internal/memory/store.go (ProjectDir, AgentStore); internal/application/shell.go (snapshotDir, outputDir)",
     "tests": "internal/memory: TestStoreLayoutAndScopes; internal/agents: TestChildrenShareInstructionsAndAgentMemoryScope; internal/server: TestShellLargeOutputIsSavedForTheModel, TestShellStatusSnapshotAndCapabilities, TestMemoryMethodsEventsTraversalAndAuthorization",
     "notes": ""
+  },
+  "STORE-15": {
+    "status": "done",
+    "impl": "internal/homestore/mirror.go (ensureStatic, appendTimeline, writeScheduledTasks, writeStatsCache, writeSessionMeta, writeTeam, linkImages, writeMCPNeedsAuth), sidefiles.go (writeJobState), cleanup.go (sweepFiles); internal/server/sessionsock.go (writeRegistry); internal/extensions/module/mcp.go (MCPAuthStates); docs/protocol/storage.md",
+    "tests": "internal/homestore: TestClaudeCodeShapedFiles, TestSubagentTranscriptAndMeta, TestMergeNeedsAuth; internal/server: TestSessionSocketOpensWithFilesAndCapability",
+    "notes": "ide/, cache/model-catalog/ and usage-data/facets/ stay empty: sxh has no editor extension, no published catalog and no /insights."
   }
 }

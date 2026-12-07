@@ -149,7 +149,11 @@ Claude Code's names:
   plans/<session>.md
   file-history/<session>/<hash16>@v<n>
   shell-snapshots/  session-env/<session>/<event>-hook-<n>.sh
-  sessions/  jobs/<short>/state.json
+  sessions/<short>.json  jobs/<short>/state.json  timeline.jsonl
+  scheduled_tasks.json  stats-cache.json  mcp-needs-auth-cache.json
+  usage-data/session-meta/<session>.json  usage-data/facets/
+  teams/session-<id8>/config.json  image-cache/<session>/<n>.<ext>
+  ide/  cache/changelog.md  cache/model-catalog/
   backups/.sxh.json.backup.<ms>
   debug/  feedback-bundles/  tui/  .last-cleanup  daemon.log
   sxh.db  artifacts/  procs/  shell/  worktrees/  http.token  mcp-oauth.json   (sxh only)
@@ -157,7 +161,9 @@ Claude Code's names:
 ```
 
 The database stays the source of truth for sessions. The files under
-`projects/`, `todos/`, `tasks/`, `file-history/` and `jobs/` are written
+`projects/`, `todos/`, `tasks/`, `file-history/`, `jobs/`, `teams/`,
+`image-cache/` and `usage-data/`, with `scheduled_tasks.json`,
+`stats-cache.json` and `mcp-needs-auth-cache.json`, are written
 from it after the fact, by the daemon module `internal/homestore`; a
 file that is removed or falls behind is written again from the
 database. Editing such a file changes nothing in sxh.
@@ -185,7 +191,7 @@ whole layout, the global file included, is inside that directory.
 | `projects/<slug>/memory/` | Same | File (was `memory/<hash>/`). STORE-14 |
 | `agent-memory/<agent>/`; `<project>/.claude/agent-memory[-local]/<agent>/` | `~/.sxh/agent-memory/<agent>/`; `~/.sxh/projects/<slug>/agent-memory/<agent>/` | File. Project agent memory stays outside the repository: the daemon never writes into a workspace on its own. STORE-14 |
 | `history.jsonl`, `paste-cache/` | Same | File, Claude Code's line shape. STORE-02 |
-| `image-cache/` | Attachments are artifacts of the session (`artifacts/`, database) | Database |
+| `image-cache/<session>/` | `image-cache/<session>/<n>.<ext>`: a hard link to each image artifact of the session | Database + file. STORE-15 |
 | `plans/<words>.md` | `plans/<session>.md` | File (named by session; removed with it). STORE-10 |
 | `todos/<session>-agent-<agent>.json` | Same | Database + file. STORE-06 |
 | `tasks/<list>/<n>.json` | `tasks/<session>/<n>.json` | Database + file: one file per todo. STORE-06 |
@@ -193,9 +199,9 @@ whole layout, the global file included, is inside that directory.
 | `file-history-snapshot` rows | `file_snapshots` table | Database |
 | `shell-snapshots/` | Same | File (was `shell/`). STORE-14 |
 | `session-env/<session>/<event>-hook-<n>.sh` | Same | File; `SXH_ENV_FILE` and `CLAUDE_ENV_FILE`. STORE-12 |
-| `sessions/<pid>.json` | `sessions/` (one entry per open session of the daemon) and the runtime directory | File |
+| `sessions/<pid>.json` | `sessions/<short>.json`, with Claude Code's keys beside sxh's (one file per session socket: every session runs in the daemon's process, so a pid cannot name it) | File. STORE-15 |
 | `jobs/<id8>/state.json` | `jobs/<short>/state.json` | Database + file: every sxh session lives in the daemon, as a background session does. STORE-08 |
-| `jobs/<id8>/timeline.jsonl` | `events` table (`events.replay`) | Database |
+| `jobs/<id8>/timeline.jsonl` | `jobs/<short>/timeline.jsonl`: `{at, state, detail, text}` per change of state (the full record stays the `events` table) | Database + file. STORE-15 |
 | `jobs/pins.json` | `tui/hub.json` (pins and order of the agent hub) | File |
 | `daemon/`, `daemon.lock`, `daemon.status.json` | `sxh.db.lock`, the pid file and socket of the runtime directory, `runtime.status` | sxh's own |
 | `daemon.log` | `daemon.log` | File (was `sxh-daemon.log`) |
@@ -203,12 +209,12 @@ whole layout, the global file included, is inside that directory.
 | `backups/.claude.json.backup.<ms>` | `backups/.sxh.json.backup.<ms>` | File, five kept. STORE-04 |
 | `settings.json`, `keybindings.json`, `themes/`, `agents/`, `commands/`, `skills/`, `output-styles/`, `rules/`, `plugins/` | Same names under `~/.sxh` | File. STORE-01 |
 | `CLAUDE.md` (user) | `AGENTS.md` | File |
-| `teams/` | `subagent_runs`, messaging tables | Database |
-| `ide/` | None: sxh has no editor extension that connects by lock file | — |
-| `cache/` | None: sxh downloads no changelog (it is built in) and no catalog; model discovery is kept in memory | — |
-| `stats-cache.json`, `usage-data/` | `usage_records`, `usage_line_changes` (`session.usage`, `runtime.usage`) | Database: no cache is needed |
-| `scheduled_tasks.json` | `schedules` table | Database |
-| `mcp-needs-auth-cache.json` | MCP server state (`mcp.list`), `mcp-oauth.json` | Database + file |
+| `teams/` | `teams/session-<id8>/config.json`: the session and its subagents, from `subagent_runs` | Database + file. STORE-15 |
+| `ide/` | `ide/`, empty: editor extensions write the lock files Claude Code reads there, and sxh has none | Directory. STORE-15 |
+| `cache/` | `cache/changelog.md` is sxh's built-in changelog; `cache/model-catalog/` is empty (sxh asks each provider for its models at need and keeps the answer in memory) | File. STORE-15 |
+| `stats-cache.json`, `usage-data/` | `stats-cache.json` (version 5, whole days) and `usage-data/session-meta/<session>.json`, from `conversation_items`, `usage_records`, `usage_line_changes`; `usage-data/facets/` is empty (it holds what `/insights` asks a model, and sxh has no `/insights`) | Database + file. STORE-15 |
+| `scheduled_tasks.json` | `scheduled_tasks.json`: every live schedule of the `schedules` table | Database + file. STORE-15 |
+| `mcp-needs-auth-cache.json` | `mcp-needs-auth-cache.json`: the servers in state `needs_auth` (`mcp.list`); tokens stay in `mcp-oauth.json` | File. STORE-15 |
 | `.last-cleanup`, `cleanupPeriodDays` | Same | File + setting. STORE-11 |
 | Hook input `transcript_path`, `agent_transcript_path` | Same | STORE-12 |
 | `numStartups`, `firstStartTime`, `firstStartVersion`, `hasCompletedOnboarding`, `lastOnboardingVersion`, `lastReleaseNotesSeen` | Same keys in `~/.sxh.json` | File. STORE-04 |
@@ -244,6 +250,7 @@ the unwired account storage) and daemon module
 | STORE-12 | Hook input `transcript_path` and `agent_transcript_path`; `SessionStart` hooks get `SXH_ENV_FILE`/`CLAUDE_ENV_FILE`, and what the file exports reaches the session's shell commands | `internal/hooks/hooks.go`, `internal/homestore/sessionenv.go` |
 | STORE-13 | Account, billing, telemetry and feature-flag storage, unwired (§6) | `internal/sxhhome/account.go` |
 | STORE-14 | Memory under `projects/<slug>/memory` and `agent-memory/`; `shell-snapshots/`; `tool-results/` | `internal/memory/store.go`, `internal/application/shell.go` |
+| STORE-15 | The files Claude Code keeps for what sxh has in its database: `jobs/<short>/timeline.jsonl`, `scheduled_tasks.json`, `stats-cache.json`, `usage-data/session-meta/`, `teams/session-<id8>/config.json`, `image-cache/<session>/`, `mcp-needs-auth-cache.json`, Claude Code's keys in `sessions/<short>.json`, `ide/`, `cache/` | `internal/homestore/mirror.go`; `internal/server/sessionsock.go`; `internal/extensions/module/mcp.go` (`MCPAuthStates`) |
 
 Transcript rows. One row per conversation item, in order; `uuid` is the
 item's id and `parentUuid` the item before it that is still part of the

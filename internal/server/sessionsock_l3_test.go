@@ -122,6 +122,16 @@ func TestSessionSocketOpensWithFilesAndCapability(t *testing.T) {
 	if rec["session_id"] != sid || rec["socket_path"] != ss.Path || rec["status"] != "idle" {
 		t.Fatalf("registry: %s", rb)
 	}
+	// STORE-15: the same facts under the keys of Claude Code's file.
+	for _, k := range []string{"sessionId", "startedAt", "updatedAt", "statusUpdatedAt", "messagingSocketPath", "entrypoint", "nameSource"} {
+		if _, ok := rec[k]; !ok {
+			t.Errorf("registry lacks Claude Code's %s: %s", k, rb)
+		}
+	}
+	if rec["sessionId"] != sid || rec["messagingSocketPath"] != ss.Path || rec["startedAt"] != rec["started_at"] ||
+		rec["nameSource"] != "derived" || rec["entrypoint"] != "daemon" {
+		t.Fatalf("registry, Claude Code's keys: %s", rb)
+	}
 	keys, _ := filepath.Glob(filepath.Join(d.Dir, "sessions", short+".*.key"))
 	if len(keys) != 1 {
 		t.Fatalf("key files: %v", keys)

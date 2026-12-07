@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
 | P1 | 223 | 32 | 2 | 5 | 1 | 263 |
-| P2 | 98 | 25 | 7 | 9 | 3 | 142 |
+| P2 | 99 | 25 | 7 | 9 | 3 | 143 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 412 | 77 | 26 | 28 | 25 | 568 |
+| all | 413 | 77 | 26 | 28 | 25 | 569 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -674,6 +674,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | STORE-12 | P1 | daemon | Hook input carries `transcript_path` (and `agent_transcript_path` for subagent events); a `SessionStart` hook… | done | internal/hooks/hooks.go (Payload.TranscriptPath, Runner.TranscriptPath, Runner.EnvFile); internal/extensions/module/module.go; internal/homestore/sessionenv.go (HookEnvFile, shell env provider), routes.go TranscriptPath; envx alias SXH_ENV_FILE/CLAUDE_ENV_FILE | internal/homestore: TestHookTranscriptPathAndEnvFile; internal/envx: TestAliasTable |  |
 | STORE-13 | P2 | daemon | Account, sign-in, billing, feature-flag and telemetry items have their place and type in Claude Code's shape … | done | internal/sxhhome/account.go (Secret, Credentials, AccountState, telemetry, statsig, RemoteSettings, PolicyLimits) | internal/sxhhome: TestSecretNeverPrints, TestCredentialsFile, TestAccountKeysOfGlobalFile, TestTelemetryStatsigAndServedSettings, TestAccountStorageIsUnwired | Stored, unwired: owner 2026-12-07. Nothing is sent anywhere. |
 | STORE-14 | P2 | daemon | Memory, shell snapshot and saved tool output are in Claude Code's places: `projects/<slug>/memory/`, `agent-m… | done | internal/memory/store.go (ProjectDir, AgentStore); internal/application/shell.go (snapshotDir, outputDir) | internal/memory: TestStoreLayoutAndScopes; internal/agents: TestChildrenShareInstructionsAndAgentMemoryScope; internal/server: TestShellLargeOutputIsSavedForTheModel, TestShellStatusSnapshotAndCapabilities, TestMemoryMethodsEventsTraversalAndAuthorization |  |
+| STORE-15 | P2 | daemon | What sxh keeps in its database is also written as the files Claude Code keeps for it, in its places and shape… | done | internal/homestore/mirror.go (ensureStatic, appendTimeline, writeScheduledTasks, writeStatsCache, writeSessionMeta, writeTeam, linkImages, writeMCPNeedsAuth), sidefiles.go (writeJobState), cleanup.go (sweepFiles); internal/server/sessionsock.go (writeRegistry); internal/extensions/module/mcp.go (MCPAuthStates); docs/protocol/storage.md | internal/homestore: TestClaudeCodeShapedFiles, TestSubagentTranscriptAndMeta, TestMergeNeedsAuth; internal/server: TestSessionSocketOpensWithFilesAndCapability | ide/, cache/model-catalog/ and usage-data/facets/ stay empty: sxh has no editor extension, no published catalog and no /insights. |
 
 ## STANCE
 
