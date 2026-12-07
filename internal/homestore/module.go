@@ -29,6 +29,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -174,7 +176,7 @@ func (m *Module) backfill(ctx context.Context) {
 		if rows.Scan(&id, &path, &have, &want) != nil || want == 0 {
 			continue
 		}
-		if have >= want {
+		if have >= want && strings.HasPrefix(path, m.layout.Projects()+string(filepath.Separator)) {
 			if _, err := os.Stat(path); err == nil {
 				continue
 			}

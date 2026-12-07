@@ -350,7 +350,7 @@ func TestMigrateData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"sxh.db": "db", "sxh.db-wal": "wal", "daemon.log": "log", "http.token": "tok",
+	for name, want := range map[string]string{"sxh.db": "db", "sxh.db-wal": "wal", "debug/sxh-daemon.log": "log", "http.token": "tok",
 		"artifacts/ab/abcd": "blob", "plans/ses-1.md": "plan", "worktrees/r/w/.git": "gitdir: x"} {
 		if read(t, filepath.Join(home, name)) != want {
 			t.Fatalf("%s not moved", name)

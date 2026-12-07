@@ -143,7 +143,9 @@ func stateTarget(name string) string {
 func dataTarget(name string) string {
 	switch {
 	case name == "sxh-daemon.log":
-		return DaemonLogFile
+		// Not daemon.log: whoever starts the new daemon has opened that
+		// file already, and the old log must not be lost to a conflict.
+		return filepath.Join(DebugDir, name)
 	case name == "sxh.db.lock", name == "sxh.sock", name == "sxh.pid", name == "run":
 		return "" // of the stopped daemon; recreated
 	}

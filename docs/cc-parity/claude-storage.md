@@ -342,7 +342,8 @@ into `~/.sxh`. Nobody has to run anything.
   and the report says so. Directories are merged entry by entry.
 - `history.jsonl` is rewritten into Claude Code's line shape; crash logs
   go to `debug/`, feedback files to `feedback-bundles/`,
-  `sxh-daemon.log` becomes `daemon.log`.
+  the old daemon log (`sxh-daemon.log`) to `debug/`; the new one is
+  `daemon.log`.
 - An old directory that ends up empty is replaced by a symbolic link to
   `~/.sxh`. Old absolute paths therefore keep working: paths stored in
   the database, git worktrees under `worktrees/`, a token path in a

@@ -249,6 +249,11 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 	if err != nil {
 		return err
 	}
+	if st.known && !strings.HasPrefix(st.path, m.layout.Projects()+string(filepath.Separator)) {
+		// Recorded under another directory (the data directory moved):
+		// the file belongs under this one.
+		st = transcriptState{}
+	}
 	if !st.known {
 		st.path, st.project = m.place(ctx, sess)
 	}
