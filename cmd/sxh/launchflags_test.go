@@ -273,3 +273,24 @@ func TestImplementedFlagsConfig(t *testing.T) {
 		t.Error("a bad --agents was accepted")
 	}
 }
+
+// CONF-158: the organization's version policy refuses the start and
+// every command except update, install and doctor.
+func TestVersionPolicyRefusal(t *testing.T) {
+	old := versionPolicy
+	versionPolicy = func() string { return "sxh 1.0.0 is older than the minimum version required by your organization (2.0.0)." }
+	t.Cleanup(func() { versionPolicy = old })
+	for cmd, refused := range map[string]bool{"": true, "mcp": true, "update": false, "install": false, "doctor": false} {
+		if got := refuseVersion(cmd); got != refused {
+			t.Errorf("%q: refused=%v", cmd, got)
+		}
+	}
+	root := rootCommand()
+	p, err := root.Parse([]string{"mcp", "list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := topCommand(p); got != "mcp" {
+		t.Errorf("topCommand = %q", got)
+	}
+}

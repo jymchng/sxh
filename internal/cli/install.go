@@ -27,17 +27,40 @@ import (
 // native-build installer and updater, on sxh's GitHub releases (the same
 // archives, checksums and layout as install.sh). Both binaries, sxh and
 // sxh-daemon, are replaced side by side in the directory of the running
-// sxh. $SXH_DOWNLOAD_BASE moves the release site (install.sh's variable).
+// sxh. $SXH_DOWNLOAD_BASE moves the release site (install.sh's variable);
+// the managed downloadsMirrorUrl setting moves it for an organization
+// (updater.go, with the other updater settings).
 
 const releaseRepo = "jymchng/sxh"
 
 // releaseBase is the release site: .../releases, with /latest and
 // /download/<tag>/<file> below it.
 func releaseBase() string {
+	if mirror != "" {
+		return mirror
+	}
 	if b := strings.TrimRight(os.Getenv("SXH_DOWNLOAD_BASE"), "/"); b != "" {
 		return b
 	}
 	return "https://github.com/" + releaseRepo + "/releases"
+}
+
+// mirror is the checked downloadsMirrorUrl of the running command.
+var mirror string
+
+// loadUpdater reads the updater settings (nil when they cannot be read)
+// and applies downloadsMirrorUrl.
+func loadUpdater(ctx context.Context, saveChannel string) (*UpdaterSettings, error) {
+	u, err := ReadUpdaterSettings(ctx, saveChannel)
+	if err != nil {
+		u = nil
+	}
+	m, err := mirrorBase(u)
+	if err != nil {
+		return nil, err
+	}
+	mirror = m
+	return u, nil
 }
 
 var httpClient = &http.Client{Timeout: 5 * time.Minute}
@@ -67,7 +90,8 @@ func latestTag(ctx context.Context) (string, error) {
 }
 
 // targetTag resolves install's [target]: stable, latest (both the
-// latest release: sxh has one channel) or a version.
+// latest release: sxh publishes one release line, so both channels
+// point at it) or a version.
 func targetTag(ctx context.Context, target string) (string, error) {
 	switch target {
 	case "", "stable", "latest":
@@ -250,9 +274,16 @@ func installRun(w io.Writer, p *cmdline.Parsed) error {
 	if len(p.Args) > 0 {
 		target = p.Args[0]
 	}
+	if _, err := loadUpdater(ctx, ""); err != nil {
+		return err
+	}
 	tag, err := targetTag(ctx, target)
 	if err != nil {
 		return err
+	}
+	// Claude Code's install remembers the channel it was given.
+	if target == "stable" || target == "latest" {
+		_, _ = ReadUpdaterSettings(ctx, target)
 	}
 	dir, err := installDir()
 	if err != nil {
@@ -284,8 +315,16 @@ func updateRun(w io.Writer, _ *cmdline.Parsed) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	cur := version.String()
+	u, err := loadUpdater(ctx, "")
+	if err != nil {
+		return err
+	}
+	channel := "latest"
+	if u != nil && u.AutoUpdatesChannel == "stable" {
+		channel = "stable"
+	}
 	fmt.Fprintf(w, "Current version: %s\n", cur)
-	fmt.Fprintf(w, "Checking for updates to latest version…\n")
+	fmt.Fprintf(w, "Checking for updates to %s version…\n", channel)
 	if _, ok := parseVersion(cur); !ok {
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, "Warning: Development builds can't be updated")
@@ -296,8 +335,16 @@ func updateRun(w io.Writer, _ *cmdline.Parsed) error {
 		return plainf("Couldn't check for updates: %v", err)
 	}
 	latest := strings.TrimPrefix(tag, "v")
+	if channel == "stable" && newer(cur, latest) {
+		fmt.Fprintf(w, "You're running %s, which is newer than the stable channel's %s. Skipping update. To switch back to the channel version, run sxh install %s.\n", cur, latest, latest)
+		return nil
+	}
 	if !newer(latest, cur) {
 		fmt.Fprintln(w, "sxh is up to date!")
+		return nil
+	}
+	if why := updateBlocked(latest, u); why != "" {
+		fmt.Fprintf(w, "Skipping update to %s: %s\n", latest, why)
 		return nil
 	}
 	fmt.Fprintf(w, "New version available: %s (current: %s)\nInstalling update…\n", latest, cur)
