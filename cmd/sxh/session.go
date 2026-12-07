@@ -303,7 +303,7 @@ func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionI
 			name = "(unnamed)"
 		}
 		fmt.Fprintf(out, "  %2d. %-24s %s · %s · %s\n", i+1, term.Truncate(name, 24), s.ID,
-			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt.Local(), false))
+			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt, anim.TimeFormat{}))
 	}
 	if len(list) > n {
 		fmt.Fprintf(out, "  … %d older sessions (use sxh --resume <id>)\n", len(list)-n)

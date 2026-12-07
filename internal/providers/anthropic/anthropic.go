@@ -303,6 +303,15 @@ var thinkingBudgets = map[string]int{
 	providers.EffortMax:    60000,
 }
 
+// thinkingDisplay is thinking.display: "summarized" unless the request
+// asks for the reasoning without its summary (showThinkingSummaries).
+func thinkingDisplay(req providers.Request) string {
+	if req.ThinkingDisplay != "" {
+		return req.ThinkingDisplay
+	}
+	return "summarized"
+}
+
 // applyEffort maps Request.Effort onto the Messages API.
 //
 // Adaptive mode (the default; every current model): thinking is
@@ -324,17 +333,13 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 	}
 	if req.Effort == "" && !budgetMode {
 		if req.ThinkingAlways && req.Thinking != providers.ThinkingBudget {
-			body.Thinking = &thinkingParam{Type: "adaptive", Display: "summarized"}
+			body.Thinking = &thinkingParam{Type: "adaptive", Display: thinkingDisplay(req)}
 			body.Temperature = 0
 		}
 		return
 	}
 	if !budgetMode {
-		display := "summarized"
-		if req.ThinkingDisplay != "" {
-			display = req.ThinkingDisplay
-		}
-		body.Thinking = &thinkingParam{Type: "adaptive", Display: display}
+		body.Thinking = &thinkingParam{Type: "adaptive", Display: thinkingDisplay(req)}
 		body.OutputConfig = &outputConfig{Effort: req.Effort}
 		body.Temperature = 0
 		return

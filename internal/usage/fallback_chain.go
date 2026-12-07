@@ -29,6 +29,9 @@ type thinking int
 const (
 	thinkingDefault thinking = iota // absent or true: think on models that support it
 	thinkingOff                     // false: no reasoning
+	// thinkingNoSummary: showThinkingSummaries false, reasoning without
+	// its summary (Claude Code's display "omitted").
+	thinkingNoSummary
 )
 
 func thinkingPref(snap *settings.Snapshot) thinking {
@@ -37,6 +40,9 @@ func thinkingPref(snap *settings.Snapshot) thinking {
 	}
 	if v, set := snap.Bool(settings.KeyThinking); set && !v {
 		return thinkingOff
+	}
+	if v, set := snap.Bool(settings.KeyThinkingSummaries); set && !v {
+		return thinkingNoSummary
 	}
 	return thinkingDefault
 }

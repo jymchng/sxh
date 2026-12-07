@@ -134,6 +134,9 @@ func newDaemonFixture(t *testing.T, configure func(*config.Config), setup func(w
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Prompt suggestions and recaps would take the fake provider's
+	// scripted replies (suggest_test.go covers them).
+	delete(caps.Features, gateSidePurpose)
 	info, err := link.CreateSession(ctx, "tui4-daemon", ws, newIdemKey())
 	if err != nil {
 		t.Fatal(err)

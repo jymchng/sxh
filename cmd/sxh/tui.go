@@ -326,6 +326,14 @@ func launch(o *options) int {
 		}
 	}
 
+	if why := app.AgentViewOff(pv, os.Getenv); why != "" && (o.background || o.hub) {
+		what := "--bg"
+		if o.hub {
+			what = "`sxh agents`"
+		}
+		fmt.Fprintln(os.Stderr, "sxh: "+what+" "+why)
+		return exitError
+	}
 	if o.background {
 		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
 	}
@@ -553,7 +561,7 @@ func launch(o *options) int {
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile),
 		Workspace: workspace, Version: version.String(), Socket: socket,
-		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock24,
+		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv,

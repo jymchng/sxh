@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -95,6 +96,8 @@ func (m *Model) openInteractions() {
 			m.dlg.Push(dialogs.NewPlan(m.env(), in, dialogs.PlanOptions{
 				ClientID: m.o.Link.ClientID(), CanAnswer: can, Role: string(m.o.Role),
 				Home: m.o.Term.Home, Editor: editorName(),
+				ClearContext: m.prefs.Bool(prefs.ShowClearContextPlan, false),
+				UsedPercent:  m.contextUsedPercent(),
 			}))
 		} else {
 			timeout, countdown := m.questionTimeout()
@@ -364,6 +367,9 @@ func init() {
 		case dialogs.PlanAnswerIntent:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				d := msg.(dialogs.PlanAnswerIntent)
+				if d.ClearContext {
+					return m.planClearContext(d)
+				}
 				ans := map[string]any{"approved": d.Approved}
 				if d.Approved && d.NextMode != "" {
 					ans["next_mode"] = d.NextMode
@@ -456,4 +462,67 @@ func answerValue(v json.RawMessage) string {
 		return o.Other
 	}
 	return ""
+}
+
+// contextUsedPercent is the share of the context window the last request
+// used (-1 = unknown).
+func (m *Model) contextUsedPercent() int {
+	u := m.s.Usage()
+	win := state.ContextWindow(m.s)
+	if !u.Known || win <= 0 || u.LastInput <= 0 {
+		return -1
+	}
+	return int(u.LastInput * 100 / int64(win))
+}
+
+// planClearContext implements a plan in a new conversation, as Claude
+// Code 2.1.337 does for "Yes, clear context and …"
+// (showClearContextOnPlanAccept): the plan is declined in the current
+// session and its turn stopped, a new session starts in the chosen mode
+// and gets "Implement the following plan: …" with the transcript path
+// of the old one and the feedback typed.
+func (m *Model) planClearContext(d dialogs.PlanAnswerIntent) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.sid()
+	tid := ""
+	if t := m.s.ActiveTurn(); t != nil {
+		tid = t.ID
+	}
+	checkStorage := m.o.Caps.Methods["storage.status"]
+	return func() tea.Msg {
+		_ = link.Call(ctx, "interaction.cancel", map[string]any{"interaction_id": d.InteractionID,
+			"reason": "The user approved the plan and started a new conversation to implement it"}, nil)
+		if tid != "" {
+			_ = link.Cancel(ctx, sid, tid)
+		}
+		path := ""
+		if checkStorage {
+			var st struct {
+				Session struct {
+					TranscriptPath string `json:"transcript_path"`
+				} `json:"session"`
+			}
+			if link.Call(ctx, "storage.status", map[string]any{"session_id": sid}, &st) == nil {
+				path = st.Session.TranscriptPath
+			}
+		}
+		return later(func(m *Model) tea.Cmd {
+			return m.newSessionWith(d.NextMode, planPrompt(d.Plan, path, d.Feedback))
+		})
+	}
+}
+
+// planPrompt is the first prompt of the new conversation.
+func planPrompt(plan, transcript, feedback string) string {
+	var b strings.Builder
+	b.WriteString("Implement the following plan:\n\n")
+	b.WriteString(plan)
+	if transcript != "" {
+		b.WriteString("\n\nIf you need specific details from before exiting plan mode (like exact code snippets, error messages, or content you generated), read the full transcript at: ")
+		b.WriteString(transcript)
+	}
+	if feedback != "" {
+		b.WriteString("\n\nUser feedback on this plan: ")
+		b.WriteString(feedback)
+	}
+	return b.String()
 }

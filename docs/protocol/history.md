@@ -18,6 +18,7 @@ Capability strings (`runtime.capabilities.features`):
 | `session_changes` | `session.changes` (per-turn change sources for `/diff`) |
 | `session_export` | `session.export` |
 | `side_query` | `session.side_query`, `session.side_query.cancel` |
+| `side_query_purpose` | `session.side_query` accepts `purpose` (`prompt_suggestion`, `away_summary`) |
 | `session_snapshot` | `session.snapshot` |
 
 Error conventions: conflicts use -32002 with a stable snake_case
@@ -387,6 +388,18 @@ answer streams as ephemeral `side_query.delta {session_id, query_id, client_id, 
 (other clients can ignore deltas of other `client_id`s). It works while
 a turn runs (unfinished tool calls are left out of the context). The
 method runs concurrently on its connection (see turns.md §4).
+
+`purpose` (feature `side_query_purpose`) runs one of the client helpers of
+Claude Code 2.1.337 on the same fork of the context, with the daemon's own
+prompt and no `question`:
+
+| `purpose` | Prompt | `answer` |
+|---|---|---|
+| `side_question` (default) | the `question` (`/btw`) | the answer |
+| `prompt_suggestion` | predict the user's next prompt (`promptSuggestionEnabled`) | 2–12 words, or `""` when Claude Code's filters drop it (Claude-voice, evaluative, several sentences, …) |
+| `away_summary` | recap for a user coming back (`awaySummaryEnabled`) | at most 400 characters |
+
+An unknown `purpose` is -32602.
 
 Cancel with `session.side_query.cancel {session_id, query_id}` →
 `{cancelled}` (controller; pass your own `query_id` to be able to

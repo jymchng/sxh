@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/settings/prefstest"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
-	"github.com/sxh-io/sxh/internal/tui/prefs/prefstest"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 

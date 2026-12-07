@@ -11,8 +11,8 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
-	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -29,6 +29,7 @@ type tuiConfig struct {
 	Theme        string
 	Motion       string // full | reduced | off
 	Clock24      bool
+	Clock        anim.TimeFormat
 	SpinnerVerbs string // whimsical | plain
 	ScreenReader bool
 	Mouse        *bool
@@ -63,6 +64,7 @@ func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 		Theme:              strings.TrimSpace(v.String(prefs.Theme)),
 		Motion:             v.String(prefs.Motion),
 		Clock24:            app.Clock24(v.String(prefs.TimeFormat), getenv),
+		Clock:              app.ClockOf(v.String(prefs.TimeFormat), v.String(prefs.TimeZone), getenv),
 		SpinnerVerbs:       v.String(prefs.SpinnerVerbs),
 		ScreenReader:       v.Bool(prefs.ScreenReader, false),
 		EditorMode:         v.String(prefs.EditorMode),
@@ -73,6 +75,15 @@ func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 		HighContrast:       v.Bool(prefs.HighContrast, false),
 
 		SkipDangerousModePermissionPrompt: v.Bool(prefs.SkipDangerous, false),
+	}
+	// Claude Code's axScreenReader selects the linear layout, from the
+	// managed, flag, user and daemon (system) settings only: a project
+	// cannot turn it on.
+	for _, scope := range []string{"managed", "flag", "user", "system"} {
+		if raw, ok := v.In(prefs.AXScreenReader, scope); ok {
+			c.ScreenReader = c.ScreenReader || string(raw) == "true"
+			break
+		}
 	}
 	if c.Motion == "" && v.Bool(prefs.ReducedMotion, false) {
 		c.Motion = "reduced"
@@ -212,7 +223,7 @@ func daemonPaths(cfgPath, socketFlag string) (socket, dataDir string, err error)
 }
 
 // settingsKeyTUI is the object of sxh-only client preferences.
-const settingsKeyTUI = settings.KeyTUI
+const settingsKeyTUI = "sxhTui"
 
 func expandHome(p string) string {
 	if strings.HasPrefix(p, "~/") {

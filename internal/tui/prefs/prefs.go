@@ -11,7 +11,7 @@
 //     the client writes itself (sxhhome.UpdateGlobal).
 //
 // Preferences Claude Code has no key for are members of one object of
-// the user settings, settings.KeyTUI.
+// the user settings, "sxhTui".
 //
 // Values is an immutable snapshot the client reads from; Store does the
 // I/O. A setting of a settings file is read as merged by the daemon, so
@@ -28,7 +28,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -74,7 +73,7 @@ func L(path ...string) Pref { return Pref{Place: Local, Path: path} }
 func G(path ...string) Pref { return Pref{Place: Global, Path: path} }
 
 // TUI is a member of the sxh-only object of the user settings.
-func TUI(name string) Pref { return U(settings.KeyTUI, name) }
+func TUI(name string) Pref { return U("sxhTui", name) }
 
 // Name is the key as written in the file ("permissions.defaultMode").
 func (p Pref) Name() string { return strings.Join(p.Path, ".") }
@@ -83,54 +82,84 @@ func (p Pref) id() string { return string(rune('0'+p.Place)) + strings.Join(p.Pa
 
 // The preferences of the client, by Claude Code's key where it has one.
 var (
-	Theme           = U(settings.KeyTheme)
-	EditorMode      = U(settings.KeyEditorMode)
-	VimRemaps       = U(settings.KeyVimRemaps)
-	Verbose         = U(settings.KeyVerbose)
-	NotifChannel    = U(settings.KeyNotifChannel)
-	AutoCompact     = U(settings.KeyAutoCompact)
-	AutoCompactWin  = U(settings.KeyAutoCompactWin)
-	IdleCompaction  = U(settings.KeyIdleCompaction)
-	SpinnerTips     = U(settings.KeySpinnerTips)
-	ReducedMotion   = U(settings.KeyReducedMotion)
-	AlwaysThinking  = U(settings.KeyAlwaysThinking)
-	PromptSuggest   = U(settings.KeyPromptSuggestion)
-	AwaySummary     = U(settings.KeyAwaySummary)
-	Checkpointing   = U(settings.KeyCheckpointing)
-	EnableWorkflows = U(settings.KeyEnableWorkflows)
-	DisableWorkflow = U(settings.KeyDisableWorkflows)
-	WorkflowKeyword = U(settings.KeyWorkflowKeyword)
-	ProgressBar     = U(settings.KeyProgressBar)
-	TurnDuration    = U(settings.KeyTurnDuration)
-	TimeFormat      = U(settings.KeyTimeFormat)
-	DefaultMode     = U("permissions", "defaultMode")
-	WorktreeBaseRef = U(settings.KeyWorktree, "baseRef")
-	AutoModeInPlan  = U(settings.KeyAutoModeInPlan)
-	AutoScroll      = U(settings.KeyAutoScroll)
-	Language        = U(settings.KeyLanguage)
-	QuestionTimeout = U(settings.KeyQuestionTimeout)
-	DialogExpiry    = U(settings.KeyDialogExpiry)
-	CrossSession    = U(settings.KeyCrossSession)
-	RemoteReceipts  = U("remoteMessageReceipts")
+	Theme           = U("theme")
+	EditorMode      = U("editorMode")
+	VimRemaps       = U("vimInsertModeRemaps")
+	Verbose         = U("verbose")
+	NotifChannel    = U("preferredNotifChannel")
+	AutoCompact     = U("autoCompactEnabled")
+	AutoCompactWin  = U("autoCompactWindow")
+	IdleCompaction  = U("idleCompaction")
+	SpinnerTips     = U("spinnerTipsEnabled")
+	ReducedMotion   = U("prefersReducedMotion")
+	AlwaysThinking  = U("alwaysThinkingEnabled")
+	PromptSuggest   = U("promptSuggestionEnabled")
+	AwaySummary     = U("awaySummaryEnabled")
+	Checkpointing   = U("fileCheckpointingEnabled")
+	EnableWorkflows = U("enableWorkflows")
+	DisableWorkflow = U("disableWorkflows")
+	WorkflowKeyword = U("workflowKeywordTriggerEnabled")
+	ProgressBar     = U("terminalProgressBarEnabled")
+	TurnDuration    = U("showTurnDuration")
+	TimeFormat      = U("timeFormat")
+	TimeZone        = U("timeZone")
+	// Client keys of Claude Code the TUI reads (CONF-160..179).
+	RespondToBash        = U("respondToBashCommands")
+	ShowClearContextPlan = U("showClearContextOnPlanAccept")
+	TitleFromRename      = U("terminalTitleFromRename")
+	EmojiCompletion      = U("emojiCompletionEnabled")
+	Announcements        = U("companyAnnouncements")
+	NumStartups          = G("numStartups")
+	MaxProseWidth        = U("maxProseWidth")
+	AXScreenReader       = U("axScreenReader")
+	ViewMode             = U("viewMode")
+	CCTui                = U("tui")
+	SkipAutoPrompt       = U("skipAutoPermissionPrompt")
+	SeenAutoEntryWarning = G("hasSeenAutoModeEntryWarning")
+	DisableAgentView     = U("disableAgentView")
+	TeammateMode         = U("teammateMode")
+	WheelAcceleration    = U("wheelScrollAccelerationEnabled")
+	PRURLTemplate        = U("prUrlTemplate")
+	FooterLinksRegexes   = U("footerLinksRegexes")
+	FileSuggestion       = U("fileSuggestion")
+	SubagentStatusLine   = U("subagentStatusLine")
+	BreakReminder        = U("breakReminder")
+	QuietHours           = U("quietHours")
+	Spellcheck           = U("spellcheck")
+	ThinkingSummaries    = U("showThinkingSummaries")
+	ClawdFileProgress    = U("clawdFileProgressEnabled")
+	KeybindingFlavor     = U("keybindingFlavor")
+	DefaultMode          = U("permissions", "defaultMode")
+	WorktreeBaseRef      = U("worktree", "baseRef")
+	AutoModeInPlan       = U("useAutoModeDuringPlan")
+	AutoScroll           = U("autoScrollEnabled")
+	Language             = U("language")
+	QuestionTimeout      = U("askUserQuestionTimeout")
+	DialogExpiry         = U("dialogExpiry")
+	CrossSession         = U("crossSessionInbound")
+	RemoteReceipts       = U("remoteMessageReceipts")
 	// AutoUpdatesChannel and MinimumVersion are followed by sxh update.
 	AutoUpdatesChannel = U("autoUpdatesChannel")
 	MinimumVersion     = U("minimumVersion")
-	SyntaxOff          = U(settings.KeySyntaxOff)
-	Timestamps         = U(settings.KeyTimestamps)
-	Model              = U(settings.KeyModel)
-	ModelSettings      = U(settings.KeyModelSettings)
-	StatusLine         = U(settings.KeyStatusLine)
-	SkipDangerous      = U(settings.KeySkipDangerous)
+	SyntaxOff          = U("syntaxHighlightingDisabled")
+	Timestamps         = U("showMessageTimestamps")
+	Model              = U("model")
+	ModelSettings      = U("modelSettings")
+	StatusLine         = U("statusLine")
+	// DisableAllHooks and AllowManagedHooksOnly gate the status line.
+	DisableAllHooks       = U("disableAllHooks")
+	AllowManagedHooksOnly = U("allowManagedHooksOnly")
+	SkipDangerous         = U("skipDangerousModePermissionPrompt")
 	// AvailableModels is read only: the models /model offers.
-	AvailableModels = U(settings.KeyAvailable)
+	AvailableModels = U("availableModels")
 	// DeniedModels, AvailableModelsMatch and EnforceAvailableModels are
 	// read only: the rest of the model policy.
-	DeniedModels           = U(settings.KeyDeniedModels)
-	AvailableModelsMatch   = U(settings.KeyAvailMatch)
-	EnforceAvailableModels = U(settings.KeyEnforceAvail)
+	DeniedModels           = U("deniedModels")
+	AvailableModelsMatch   = U("availableModelsMatch")
+	EnforceAvailableModels = U("enforceAvailableModels")
 
-	OutputStyle = L(settings.KeyOutputStyle)
-	DefaultView = L(settings.KeyDefaultView)
+	OutputStyle = L("outputStyle")
+	DefaultView = L("defaultView")
 
 	RespectGitignore  = G("respectGitignore")
 	CopyFullResponse  = G("copyFullResponse")
@@ -143,11 +172,14 @@ var (
 	WorkflowSize      = G("workflowSizeGuideline")
 	DiffTool          = G("diffTool")
 
-	Motion             = TUI("motion")
-	Mouse              = TUI("mouse")
-	Title              = TUI("title")
-	FooterStatus       = TUI("footerStatus")
-	SpinnerVerbs       = TUI("spinnerVerbs")
+	Motion       = TUI("motion")
+	Mouse        = TUI("mouse")
+	Title        = TUI("title")
+	FooterStatus = TUI("footerStatus")
+	SpinnerVerbs = TUI("spinnerVerbs")
+	// CCSpinnerVerbs is Claude Code's spinnerVerbs object; it wins over
+	// the sxhTui alias.
+	CCSpinnerVerbs     = U("spinnerVerbs")
 	ScreenReader       = TUI("screenReader")
 	Autostart          = TUI("autostart")
 	ApprovalNotify     = TUI("approvalNotify")
@@ -159,7 +191,7 @@ var (
 )
 
 // ModelEffort is modelSettings.<model id>.effortLevel.
-func ModelEffort(modelID string) Pref { return U(settings.KeyModelSettings, modelID, "effortLevel") }
+func ModelEffort(modelID string) Pref { return U("modelSettings", modelID, "effortLevel") }
 
 // Diagnostic is one problem of a settings file, as settings.get reports
 // it.

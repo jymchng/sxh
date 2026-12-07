@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -37,7 +38,7 @@ func TestOtherToolLines(t *testing.T) {
 	run("c6", "enter_plan_mode", map[string]any{}, "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach.")
 	run("c4", "mcp__github__create_issue", map[string]any{"title": "Crash", "labels": []string{"bug"}}, "created #12")
 	o := opts()
-	o.Clock24 = true
+	o.Clock = anim.Clock24()
 	scr := screenText(m, f.s, 100, 40, o)
 	for _, want := range []string{
 		"● Skill(review)\n  ⎿  Loaded skill",

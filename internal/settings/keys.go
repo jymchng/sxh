@@ -244,7 +244,9 @@ const (
 	KeyAPIKeyHelper    = "apiKeyHelper"
 	KeyLanguage        = "language"
 	KeyThinking        = "alwaysThinkingEnabled"
-	KeyDefaultProf     = "defaultProfile"
+	// KeyThinkingSummaries false asks for reasoning without its summary.
+	KeyThinkingSummaries = "showThinkingSummaries"
+	KeyDefaultProf       = "defaultProfile"
 	// sxh's daemon-level keys (docs/daemon-settings.md).
 	KeyProviders = "providers"
 	KeyDaemon    = "daemon"

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/sxh-io/sxh/internal/tui/prefs/prefstest"
+	"github.com/sxh-io/sxh/internal/settings/prefstest"
 	"os"
 	"path/filepath"
 	"strings"

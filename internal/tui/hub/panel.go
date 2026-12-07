@@ -272,6 +272,12 @@ func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainL
 // the selected row has `❯` in column 0 and the suggestion colour. nil
 // when there is nothing to list.
 func PanelViewRows(env dialogs.Env, rows []*state.Subagent, w, maxRows int, viewing, mainLabel string, sel int) []string {
+	return PanelViewRowsDecorated(env, rows, w, maxRows, viewing, mainLabel, sel, nil)
+}
+
+// PanelViewRowsDecorated is PanelViewRows with rows whose text a
+// subagentStatusLine command replaced (child id → content, SGR kept).
+func PanelViewRowsDecorated(env dialogs.Env, rows []*state.Subagent, w, maxRows int, viewing, mainLabel string, sel int, deco map[string]string) []string {
 	if len(rows) == 0 && viewing == "" {
 		return nil
 	}
@@ -372,6 +378,11 @@ func PanelViewRows(env dialogs.Env, rows []*state.Subagent, w, maxRows int, view
 			glyphTok = theme.Success
 		default:
 			glyphTok = theme.Error
+		}
+		if c := deco[a.ChildID]; c != "" {
+			line := prefix(selected) + style(glyphTok, viewed, padTo(glyphOf(viewed), glyphW)+" ") + c
+			out = append(out, term.Truncate(line, w-rightPad))
+			continue
 		}
 		suffix := ""
 		if a.Descendants > 0 {

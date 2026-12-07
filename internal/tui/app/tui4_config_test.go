@@ -12,13 +12,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	sxh "github.com/sxh-io/sxh"
+	"github.com/sxh-io/sxh/internal/settings/prefstest"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
-	"github.com/sxh-io/sxh/internal/tui/prefs/prefstest"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 )
@@ -258,8 +258,8 @@ func TestConfigSubmenusAndText(t *testing.T) {
 	f.key("down")
 	f.key("down")
 	f.key("enter")
-	if settingsJSON(t, f)["timeFormat"] != "24-hour" || !f.m.o.Clock24 {
-		t.Fatalf("timeFormat: %v clock24 %v", settingsJSON(t, f), f.m.o.Clock24)
+	if settingsJSON(t, f)["timeFormat"] != "24-hour" || !f.m.o.TimeFormat.H24 {
+		t.Fatalf("timeFormat: %v clock24 %v", settingsJSON(t, f), f.m.o.TimeFormat)
 	}
 	f.mustContain("Time format  24-hour ›")
 	f.key("/")
@@ -1104,5 +1104,40 @@ func TestConfigAutoUpdateChannel(t *testing.T) {
 	f.key("enter") // Use the stable version, even if older
 	if got = settingsJSON(t, f); got["autoUpdatesChannel"] != "stable" || got["minimumVersion"] != nil {
 		t.Fatalf("downgrade: %v", got)
+	}
+}
+
+// CONF-161: the status line under the hook policy, as Claude Code: with
+// disableAllHooks in the managed settings no command runs; with
+// disableAllHooks elsewhere, or allowManagedHooksOnly in the managed
+// settings, only the managed statusLine runs. A value that reaches the
+// client after start-up (settings.changed, the session's flag or
+// profile settings) is read again.
+func TestStatuslineUnderTheHookPolicy(t *testing.T) {
+	cmd := func(s string) string {
+		return `"statusLine": {"type": "command", "command": "echo ` + s + `"}`
+	}
+	for _, c := range []struct {
+		name, user, managed, want string
+	}{
+		{"no policy", cmd("user"), `{}`, "echo user"},
+		{"managed disableAllHooks", cmd("user"), `{"disableAllHooks": true, ` + cmd("managed") + `}`, ""},
+		{"user disableAllHooks", `"disableAllHooks": true, ` + cmd("user"), `{` + cmd("managed") + `}`, "echo managed"},
+		{"user disableAllHooks, no managed line", `"disableAllHooks": true, ` + cmd("user"), `{}`, ""},
+		{"allowManagedHooksOnly", cmd("user"), `{"allowManagedHooksOnly": true}`, ""},
+		{"allowManagedHooksOnly, managed line", cmd("user"), `{"allowManagedHooksOnly": true, ` + cmd("managed") + `}`, "echo managed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := cfgFixture(t, map[string]string{"settings.json": `{"theme": "dark"}`}, nil)
+			f.prefs.SetManaged(t, c.managed)
+			if err := os.WriteFile(f.prefs.UserFile(), []byte(`{`+c.user+`}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// The file changed after start-up: settings.changed.
+			f.emit(f.ev("settings.changed", map[string]any{"scope": "user"}))
+			if got := f.m.cfg.sl.cfg.Command; got != c.want {
+				t.Fatalf("status line command %q, want %q", got, c.want)
+			}
+		})
 	}
 }

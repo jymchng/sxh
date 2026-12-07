@@ -157,9 +157,13 @@ type Request struct {
 	Betas []string
 	// ThinkingDisplay is how thinking content comes back: "" (adapter
 	// default, summarized), "summarized" or "omitted" (Claude Code's
-	// --thinking-display). Only the Anthropic adapter sends it.
+	// --thinking-display; ThinkingOmitted also for showThinkingSummaries
+	// false). Only the Anthropic adapter sends it.
 	ThinkingDisplay string
 }
+
+// ThinkingOmitted asks for reasoning without its summary text.
+const ThinkingOmitted = "omitted"
 
 // Usage reports token consumption for one response. Cache figures are
 // zero when the provider does not report them.

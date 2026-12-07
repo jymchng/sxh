@@ -78,9 +78,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		if msg.Button == tea.MouseWheelUp {
-			m.tr.ScrollBy(-3)
+			m.tr.ScrollBy(-m.wheelStep(-1))
 		} else if msg.Button == tea.MouseWheelDown {
-			m.tr.ScrollBy(3)
+			m.tr.ScrollBy(m.wheelStep(1))
 		}
 	default:
 		if h := lookupMsgHandler(msg); h != nil {

@@ -3889,6 +3889,106 @@
     "status": "done",
     "tests": "internal/tui/app: TestConfigAutoUpdateChannel, TestGoldenConfig"
   },
+  "CONF-160": {
+    "impl": "internal/tui/anim/clock.go (TimeFormat, ParseClock, Strftime); internal/tui/app/prefs.go (ClockOf); cmd_config.go pref hook; transcript, dialogs and hub use it",
+    "status": "done",
+    "tests": "internal/tui/anim: TestTimeFormatPresetsPatternsAndZones; internal/tui/app: TestConfigWritesWhereClaudeCodeWrites"
+  },
+  "CONF-161": {
+    "impl": "internal/tui/app/cmd_statusline.go (statuslineSetting, reload on preference reload); internal/tui/app/prefs.go (reloadPrefs)",
+    "status": "done",
+    "tests": "internal/tui/app: TestStatuslineUnderTheHookPolicy"
+  },
+  "CONF-162": {
+    "impl": "internal/tui/app/shell.go (runShell)",
+    "status": "done",
+    "tests": "internal/tui/app: TestShellRespondFollowsRespondToBashCommands"
+  },
+  "CONF-163": {
+    "impl": "internal/tui/anim/anim.go (VerbSet, SpinnerVerb); internal/tui/app/tips.go; internal/tui/app/cmd_config.go pref hook",
+    "status": "done",
+    "tests": "internal/tui/anim: TestSpinnerVerbSet; internal/tui/app: TestSpinnerTips, TestTipChoiceAndSources, TestGoldenScreens"
+  },
+  "CONF-164": {
+    "impl": "internal/tui/transcript/model.go (SetAutoScroll, Sync); internal/tui/app/cmd_config.go pref hook; keys.go submit",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestAutoScrollOffKeepsTheView"
+  },
+  "CONF-165": {
+    "impl": "internal/tui/app/filesuggest.go; mentions.go (fetchFiles); cmd_statusline.go (hookCommandSetting)",
+    "status": "done",
+    "tests": "internal/tui/app: TestFileSuggestionCommand, TestStatuslineUnderTheHookPolicy"
+  },
+  "CONF-166": {
+    "impl": "internal/workspace/files.go (IncludeIgnored); internal/server/routes_workspace.go; internal/tui/app/mentions.go; docs/protocol/workspace.md",
+    "status": "done",
+    "tests": "internal/workspace: TestListFilesIncludeIgnored; internal/server: TestWorkspaceCapabilitiesAdvertised; internal/tui/app: TestRespectGitignoreReachesWorkspaceFiles"
+  },
+  "CONF-167": {
+    "impl": "internal/tui/app/suggest.go; internal/history/sidepurpose.go, sidequery.go; internal/server/routes_history.go; docs/protocol/history.md",
+    "status": "done",
+    "tests": "internal/tui/app: TestPromptSuggestion; internal/history: TestL3SideQueryPurposes, TestCleanSuggestion"
+  },
+  "CONF-168": {
+    "impl": "internal/tui/app/suggest.go; internal/tui/transcript/items.go (recapLine); internal/history/sidepurpose.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestAwayRecap; internal/history: TestL3SideQueryPurposes"
+  },
+  "CONF-169": {
+    "impl": "internal/tui/composer/composer.go, menu.go (SetEmojiCompletion); internal/tui/app/cmd_config.go pref hook",
+    "status": "done",
+    "tests": "internal/tui/composer: TestEmojiCompletionOff"
+  },
+  "CONF-170": {
+    "impl": "internal/tui/app/terminal.go (windowTitle)",
+    "status": "done",
+    "tests": "internal/tui/app: TestTerminalTitleFromRename"
+  },
+  "CONF-171": {
+    "impl": "internal/tui/transcript/items.go, transcript.go (Options.Timestamps); internal/tui/app/view.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestShowMessageTimestamps"
+  },
+  "CONF-172": {
+    "impl": "internal/tui/app/cmd_config.go (start-up pref hook)",
+    "status": "done",
+    "tests": "internal/tui/app: TestViewModeAtStartup"
+  },
+  "CONF-173": {
+    "impl": "internal/tui/app/cmd_config.go (pickAnnouncement); internal/tui/transcript/items.go (Header.Announcement)",
+    "status": "done",
+    "tests": "internal/tui/app: TestCompanyAnnouncements"
+  },
+  "CONF-174": {
+    "impl": "internal/tui/transcript/markdown.go (proseWidth); internal/tui/app/view.go (maxProseWidth)",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestMaxProseWidth"
+  },
+  "CONF-175": {
+    "impl": "internal/tui/dialogs/plan.go (ClearContext); internal/tui/app/interactions.go (planClearContext); host.go (newSessionWith)",
+    "status": "done",
+    "tests": "internal/tui/app: TestPlanClearContext, TestPlanInteractionFlow"
+  },
+  "CONF-176": {
+    "impl": "internal/tui/app/wheel.go; update.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestWheelAcceleration"
+  },
+  "CONF-177": {
+    "impl": "cmd/sxh/config.go (configFrom)",
+    "status": "done",
+    "tests": "cmd/sxh: TestAXScreenReaderSetting, TestConfigFromSettings"
+  },
+  "CONF-178": {
+    "impl": "internal/tui/app/agentview.go, cmd_hub.go, cmd_footer.go; cmd/sxh/tui.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestDisableAgentView"
+  },
+  "CONF-179": {
+    "impl": "internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

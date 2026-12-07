@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
 // "@" mentions (COMP-17/18). The composer finds the "@query" token; this
@@ -137,10 +138,21 @@ func (m *Model) mentionTick(t mentionTickMsg) tea.Cmd {
 // fetchFiles calls workspace.files for one page.
 func (m *Model) fetchFiles(seq int, q, cursor string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	// respectGitignore (default true) reaches a daemon that takes it.
+	respectGitignore := !m.gate("workspace_files_ignored") || m.prefs.Bool(prefs.RespectGitignore, true)
+	if cmd := m.fileSuggestionCommand(); cmd != "" {
+		if cursor != "" {
+			return nil // the command answers in one page
+		}
+		return m.runFileSuggestion(seq, cmd, q)
+	}
 	return func() tea.Msg {
 		params := map[string]any{"session_id": sid, "query": q, "limit": mentionPage, "include_dirs": true}
 		if cursor != "" {
 			params["cursor"] = cursor
+		}
+		if !respectGitignore {
+			params["respect_gitignore"] = false
 		}
 		var res struct {
 			Files []struct {

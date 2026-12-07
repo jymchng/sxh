@@ -28,6 +28,10 @@ import (
 type statuslineRun struct {
 	cfg    statusline.CommandConfig
 	cfgErr string // why the statusLine setting is not usable
+	// raw is the statusLine value last read (a reload with the same
+	// value changes nothing).
+	raw    string
+	loaded bool
 	// gen numbers the scheduled runs: a tick older than gen is dropped
 	// (debounce).
 	gen     int
@@ -67,7 +71,10 @@ func init() {
 			return m.setStatusline(args, args)
 		},
 	})
-	RegisterAttachHook(func(m *Model) tea.Cmd { return m.statuslineReload() })
+	RegisterAttachHook(func(m *Model) tea.Cmd {
+		m.cfg.sl.loaded = false // a new attach runs the command again
+		return m.statuslineReload()
+	})
 	RegisterChangeHook(func(m *Model, ch state.Change) tea.Cmd {
 		// Streaming deltas alone do not re-run the command.
 		if ch.Session || ch.Turns || ch.Usage || ch.Approvals || ch.NewItems > 0 {
@@ -91,7 +98,11 @@ func init() {
 // statuslineReload reads the statusLine setting's and runs the command once.
 func (m *Model) statuslineReload() tea.Cmd {
 	sl := &m.cfg.sl
-	raw, _ := m.prefs.Raw(prefs.StatusLine)
+	raw := m.statuslineSetting()
+	if sl.loaded && string(raw) == sl.raw {
+		return nil
+	}
+	sl.loaded, sl.raw = true, string(raw)
 	cfg, err := statusline.ParseCommandConfig(raw)
 	if cfg != sl.cfg {
 		sl.last = nil
@@ -111,6 +122,31 @@ func (m *Model) statuslineReload() tea.Cmd {
 	}
 	m.s.SetExt(statusline.ExtCommand, sl.last)
 	return m.statuslineExec()
+}
+
+// statuslineSetting is the statusLine value that may run, under the hook
+// policy as Claude Code applies it: disableAllHooks in the managed
+// settings turns every status line off; disableAllHooks from another
+// file, or allowManagedHooksOnly in the managed settings, leaves only a
+// statusLine of the managed settings.
+func (m *Model) statuslineSetting() json.RawMessage { return m.hookCommandSetting(prefs.StatusLine) }
+
+// hookCommandSetting is a command setting (statusLine,
+// subagentStatusLine, fileSuggestion) under that hook policy.
+func (m *Model) hookCommandSetting(p prefs.Pref) json.RawMessage {
+	if b, ok := m.prefs.In(prefs.DisableAllHooks, "managed"); ok && string(b) == "true" {
+		return nil
+	}
+	managedOnly := m.prefs.Bool(prefs.DisableAllHooks, false)
+	if b, ok := m.prefs.In(prefs.AllowManagedHooksOnly, "managed"); ok && string(b) == "true" {
+		managedOnly = true
+	}
+	if managedOnly {
+		raw, _ := m.prefs.In(p, "managed")
+		return raw
+	}
+	raw, _ := m.prefs.Raw(p)
+	return raw
 }
 
 // statuslineKick schedules a run after the debounce period.

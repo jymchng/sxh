@@ -138,3 +138,14 @@ func ReadJSON(t testing.TB, path string) map[string]any {
 	}
 	return out
 }
+
+// SetManaged gives the daemon a managed policy file with body (in the
+// home directory, for tests).
+func (d *Daemon) SetManaged(t testing.TB, body string) {
+	t.Helper()
+	p := filepath.Join(d.Home, "managed-settings.json")
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d.Store = settings.NewStore(settings.Paths{User: d.UserFile(), Managed: p}, nil, filepath.Dir(d.Home))
+}

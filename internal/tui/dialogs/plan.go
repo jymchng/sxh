@@ -2,6 +2,7 @@ package dialogs
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,6 +20,10 @@ type PlanAnswerIntent struct {
 	Approved      bool
 	NextMode      string // acceptEdits | default | auto (approved only)
 	Feedback      string
+	// ClearContext (showClearContextOnPlanAccept): implement the plan in
+	// a new conversation started in NextMode; Plan is the plan text.
+	ClearContext bool
+	Plan         string
 }
 
 // InteractionCancelIntent declines a question or plan (interaction.cancel):
@@ -55,6 +60,11 @@ type PlanOptions struct {
 	Role      string // shown when the role cannot answer
 	Home      string // home directory, for the ~ form of the plan path
 	Editor    string // editor name for "ctrl+g to edit in <editor>"
+	// ClearContext (showClearContextOnPlanAccept) adds "Yes, clear
+	// context (N% used) and …" first; UsedPercent < 0 leaves out the
+	// percentage.
+	ClearContext bool
+	UsedPercent  int
 }
 
 // Plan is the plan approval pane (design §2.4.2, capture tui/47, PLAN-03,
@@ -92,14 +102,41 @@ func NewPlan(env Env, in *state.Interaction, o PlanOptions) *Plan {
 		// option resumes auto mode instead of accepting edits.
 		first = Option{Label: "Yes, and use auto mode", Value: "auto"}
 	}
-	p.sel = NewSelect([]Option{
+	opts := []Option{
 		first,
 		{Label: "Yes, manually approve edits", Value: "default"},
 		{Label: "Tell sxh what to change", Value: "feedback"},
-	})
+	}
+	if o.ClearContext {
+		used := ""
+		if o.UsedPercent >= 0 {
+			used = fmt.Sprintf(" (%d%% used)", o.UsedPercent)
+		}
+		clear := Option{Label: "Yes, clear context" + used + " and auto-accept edits", Value: clearPrefix + "acceptEdits"}
+		if in.PlanOffersAuto() {
+			clear = Option{Label: "Yes, clear context" + used + " and use auto mode", Value: clearPrefix + "auto"}
+		}
+		opts = append([]Option{clear}, opts...)
+	}
+	p.sel = NewSelect(opts)
 	p.sel.Inert = !o.CanAnswer
 	return p
 }
+
+// clearPrefix marks the clear-context option's value.
+const clearPrefix = "clear:"
+
+// answer is the intent for an approving option.
+func (p *Plan) answer(value string) PlanAnswerIntent {
+	a := PlanAnswerIntent{InteractionID: p.iid, Approved: true, NextMode: value, Feedback: p.feedback()}
+	if mode, ok := strings.CutPrefix(value, clearPrefix); ok {
+		a.NextMode, a.ClearContext, a.Plan = mode, true, p.text
+	}
+	return a
+}
+
+// feedbackIndex is the cursor of the feedback option.
+func (p *Plan) feedbackIndex() int { return len(p.sel.Options) - 1 }
 
 // SetContent replaces the plan shown (after plan.get).
 func (p *Plan) SetContent(text, path string) {
@@ -131,7 +168,7 @@ func (p *Plan) feedback() string { return strings.TrimSpace(p.fb) }
 // typing reports whether a key is text for the feedback field: with the
 // field focused, digits and letters type (only arrows move).
 func (p *Plan) typing(a keymap.Action, key string) bool {
-	if p.sel.Cursor != 2 {
+	if p.sel.Cursor != p.feedbackIndex() {
 		return false
 	}
 	switch a {
@@ -159,11 +196,16 @@ func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 			return true, nil
 		}
 		p.sent = true
-		return true, intent(PlanAnswerIntent{InteractionID: p.iid, Approved: true, NextMode: p.sel.Options[0].Value, Feedback: p.feedback()})
+		// The keep-context row: shift+tab never clears the context.
+		first := p.sel.Options[0].Value
+		if strings.HasPrefix(first, clearPrefix) {
+			first = p.sel.Options[1].Value
+		}
+		return true, intent(p.answer(first))
 	case keymap.ConfirmAmend:
 		return true, nil
 	case keymap.SelectCancel:
-		if p.sel.Cursor == 2 && p.fb != "" {
+		if p.sel.Cursor == p.feedbackIndex() && p.fb != "" {
 			p.fb = ""
 			return true, nil
 		}
@@ -182,8 +224,8 @@ func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 	if p.typing(a, key) {
 		return false, nil // HandleKey types it
 	}
-	if a == keymap.SelectChoose && key == "3" {
-		p.sel.Cursor = 2 // 3 focuses the feedback field
+	if a == keymap.SelectChoose && key == strconv.Itoa(p.feedbackIndex()+1) {
+		p.sel.Cursor = p.feedbackIndex() // its number focuses the feedback field
 		return true, nil
 	}
 	switch p.sel.Action(a, key) {
@@ -204,14 +246,14 @@ func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 			return true, intent(PlanAnswerIntent{InteractionID: p.iid, Feedback: fb})
 		}
 		p.sent = true
-		return true, intent(PlanAnswerIntent{InteractionID: p.iid, Approved: true, NextMode: o.Value, Feedback: p.feedback()})
+		return true, intent(p.answer(o.Value))
 	}
 	return false, nil
 }
 
 // HandleKey implements Dialog: typing on option 3 writes the feedback.
 func (p *Plan) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if p.disabled(env) || p.sel.Cursor != 2 {
+	if p.disabled(env) || p.sel.Cursor != p.feedbackIndex() {
 		return false, nil
 	}
 	switch msg.String() {
@@ -234,7 +276,7 @@ func (p *Plan) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 
 // Paste adds pasted text to the feedback field.
 func (p *Plan) Paste(text string) bool {
-	if p.sel.Inert || p.sel.Cursor != 2 {
+	if p.sel.Inert || p.sel.Cursor != p.feedbackIndex() {
 		return false
 	}
 	p.fb += term.Sanitize(text, term.Inline)
@@ -315,12 +357,12 @@ func (p *Plan) View(env Env, w, h int) []string {
 	if p.fb != "" {
 		label = p.fb
 	}
-	if p.sel.Cursor == 2 && !p.sel.Inert {
+	if p.sel.Cursor == p.feedbackIndex() && !p.sel.Inert {
 		label += "▏"
 	}
 	sel := *p.sel
 	sel.Options = append([]Option(nil), p.sel.Options...)
-	sel.Options[2].Label = label
+	sel.Options[p.feedbackIndex()].Label = label
 	opts := sel.View(th, g, w)
 	ask = append(ask, opts...)
 	ask = append(ask, "      "+th.Render(theme.Subtle, term.Truncate("shift+tab to approve with this feedback", max1(w-6))))

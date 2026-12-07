@@ -22,6 +22,7 @@ func init() {
 		"auto_compact_window", "precomputed_compaction", "idle_compaction", "total_tokens_reminder",
 		"session_fork", "session_rewind", "rewind_to_item", "file_snapshots", "session_changes", "session_export",
 		"side_query",
+		"side_query_purpose",
 	)
 }
 
@@ -189,12 +190,14 @@ func historyRoutes(s *Server) []RouteSpec {
 				SessionID string `json:"session_id"`
 				Question  string `json:"question"`
 				QueryID   string `json:"query_id"`
+				Purpose   string `json:"purpose"`
 			}
 			if e := DecodeParams(params, &p); e != nil {
 				return nil, e
 			}
 			res, err := m.SideQuery(ctx, history.SideQueryOptions{
 				SessionID: p.SessionID, Question: p.Question, QueryID: p.QueryID, ClientID: ClientIDFrom(ctx),
+				Purpose: p.Purpose,
 			})
 			if err != nil {
 				return nil, historyErr(err)

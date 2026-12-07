@@ -254,3 +254,14 @@ func TestHeadlessTurnFailed(t *testing.T) {
 		t.Fatalf("code %d stderr %q", code, errw)
 	}
 }
+
+// CONF-177: axScreenReader from the user settings selects the linear
+// layout.
+func TestAXScreenReaderSetting(t *testing.T) {
+	if c := configFrom(prefsOf(t, `{"axScreenReader":true}`), noEnv); !c.ScreenReader {
+		t.Fatalf("axScreenReader ignored: %+v", c)
+	}
+	if c := configFrom(prefsOf(t, `{}`), noEnv); c.ScreenReader {
+		t.Fatal("screen reader on by default")
+	}
+}

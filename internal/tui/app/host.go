@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -168,12 +169,19 @@ func nonEmpty(s, d string) string {
 type newSessionMsg struct {
 	snap state.Snapshot
 	err  error
+	// prompt is sent once the new session is attached (a plan
+	// approved with "clear context").
+	prompt string
 }
 
 // newSession creates a session in the same workspace, attaches with the
 // same role and swaps the mirror (/clear). The old session keeps running
 // in sxh-daemon and stays resumable.
-func (m *Model) newSession() tea.Cmd {
+func (m *Model) newSession() tea.Cmd { return m.newSessionWith("", "") }
+
+// newSessionWith is newSession in permission mode mode ("" = the
+// current one), sending prompt once attached ("" = none).
+func (m *Model) newSessionWith(mode, prompt string) tea.Cmd {
 	link, ctx, role := m.o.Link, m.ctx, m.o.Role
 	ws := m.s.Info().WorkspacePath
 	old := m.s.ID()
@@ -181,7 +189,9 @@ func (m *Model) newSession() tea.Cmd {
 	// Claude Code's /clear keeps the permission mode (it is process
 	// state): the new session starts in the mode the old one was in, so
 	// --dangerously-skip-permissions or a shift+tab choice survives it.
-	mode := m.s.PermissionMode()
+	if mode == "" {
+		mode = m.s.PermissionMode()
+	}
 	return func() tea.Msg {
 		info, err := link.CreateSession(ctx, "", ws, newIdemKey())
 		if err != nil {
@@ -202,7 +212,7 @@ func (m *Model) newSession() tea.Cmd {
 			}
 		}
 		_ = link.Detach(ctx, old)
-		return newSessionMsg{snap: snap}
+		return newSessionMsg{snap: snap, prompt: prompt}
 	}
 }
 
@@ -217,7 +227,11 @@ func init() {
 				m.toasts.Show("new session failed: "+r.err.Error(), m.now, 6*time.Second)
 				return nil
 			}
-			return m.swapSession(r.snap)
+			cmd := m.swapSession(r.snap)
+			if r.prompt != "" {
+				cmd = tea.Batch(cmd, m.sendPrompt(r.prompt, false))
+			}
+			return cmd
 		}
 	})
 }
@@ -235,6 +249,7 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 	}
 	m.comp.SetSession(m.s.ID())
 	m.tr = newTranscript()
+	m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
 	m.autoRows = newAutoRows()
 	m.tr.Sync(m.s, ch)
 	m.toasts.Show("New session · the previous one stays in sxh-daemon", m.now, 4*time.Second)

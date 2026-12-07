@@ -24,6 +24,7 @@ Conventions used below:
 |---|---|
 | `session_background` | session config key `background` and the `worktree.bgIsolation` guard |
 | `workspace_files` | `workspace.files` |
+| `workspace_files_ignored` | `workspace.files` accepts `respect_gitignore` |
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `add_dir_check` | `session.add_dir {check: true}` |
@@ -86,6 +87,7 @@ Params:
 | `limit` | int | page size, default 200, at most 1000 |
 | `include_dirs` | bool | also return the directories that contain listed files |
 | `cursor` | string | `next_cursor` of the previous page |
+| `respect_gitignore` | bool | default true; false also lists the untracked files `.gitignore` excludes (Claude Code's `respectGitignore`; feature `workspace_files_ignored`) |
 
 Result:
 

@@ -1,8 +1,11 @@
 package app
 
 import (
+	"encoding/json"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -199,8 +202,11 @@ func configRows() []configRow {
 		{id: "turnDuration", label: "Show turn duration", kind: cfgdlg.Bool, pref: prefs.TurnDuration, def: cfgdlg.On,
 			apply: func(m *Model, v string) tea.Cmd { display(m).hideTurnDuration = v != cfgdlg.On; return nil }},
 		{id: "timeFormat", label: "Time format", kind: cfgdlg.Menu, pref: prefs.TimeFormat, def: "auto",
-			opts:  sameOpts("auto", "12-hour", "24-hour", "24-hour-utc"),
-			apply: func(m *Model, v string) tea.Cmd { m.o.Clock24 = Clock24(v, os.Getenv); return nil }},
+			opts: sameOpts("auto", "12-hour", "24-hour", "24-hour-utc"),
+			apply: func(m *Model, v string) tea.Cmd {
+				m.o.TimeFormat = ClockOf(v, m.prefs.String(prefs.TimeZone), os.Getenv)
+				return nil
+			}},
 		{id: "permissionMode", label: "Default permission mode", kind: cfgdlg.Enum, pref: prefs.DefaultMode, def: "auto",
 			unset: "Auto (default)", opts: permissionModeLabels},
 		{id: "worktreeBaseRef", label: "Worktree base ref", kind: cfgdlg.Enum, pref: prefs.WorktreeBaseRef, def: "fresh",
@@ -492,6 +498,31 @@ func init() {
 			if m.prefs.Bool(prefs.Verbose, false) {
 				m.verbose = true
 			}
+			m.o.Header.Announcement = pickAnnouncement(m.prefs, rand.IntN)
+			// Claude Code's viewMode (default, verbose, focus) is the
+			// view at start-up; it wins over sxhTui.focusView.
+			switch m.prefs.String(prefs.ViewMode) {
+			case "verbose":
+				m.verbose, m.ti.focusView = true, false
+			case "focus":
+				m.ti.focusView = true
+			case "default":
+				m.ti.focusView = false
+			}
+		}
+		m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
+		m.comp.SetEmojiCompletion(m.prefs.Bool(prefs.EmojiCompletion, true))
+		// Claude Code's spinnerVerbs {mode, verbs} wins over the sxhTui
+		// alias ("whimsical" or "plain").
+		var vs anim.VerbSet
+		if raw, ok := m.prefs.Raw(prefs.CCSpinnerVerbs); ok && json.Unmarshal(raw, &vs) == nil && vs.Set() {
+			m.o.SpinnerVerbs, m.o.PlainVerbs = vs, false
+		} else {
+			m.o.SpinnerVerbs = anim.VerbSet{}
+		}
+		// timeFormat and timeZone apply at once (a settings file edit too).
+		if m.prefs.IsSet(prefs.TimeFormat) || m.prefs.IsSet(prefs.TimeZone) {
+			m.o.TimeFormat = ClockOf(m.prefs.String(prefs.TimeFormat), m.prefs.String(prefs.TimeZone), os.Getenv)
 		}
 		m.cfg.hideRight = !m.prefs.Bool(prefs.FooterStatus, true)
 		m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
@@ -827,4 +858,54 @@ func (m *Model) rowValueOf(id string) string {
 		return v
 	}
 	return r.def
+}
+
+// Caps of companyAnnouncements (Claude Code 2.1.337).
+const (
+	announcementMax  = 10
+	announcementRune = 500
+)
+
+var announcementCtl = regexp.MustCompile(`[\x00-\x1f\x7f-\x9f\x{00ad}\x{061c}\x{200b}-\x{200f}\x{2028}-\x{202e}\x{2060}-\x{2064}\x{feff}]`)
+
+// pickAnnouncement chooses the start-up line of companyAnnouncements: the
+// first one on the first start, a random one afterwards. Tabs and line
+// breaks become spaces; empty entries are dropped.
+func pickAnnouncement(v *prefs.Values, intn func(int) int) string {
+	raw, ok := v.Raw(prefs.Announcements)
+	if !ok {
+		return ""
+	}
+	var list []any
+	if json.Unmarshal(raw, &list) != nil {
+		return ""
+	}
+	var keep []string
+	for _, e := range list {
+		s, ok := e.(string)
+		if !ok {
+			continue
+		}
+		s = announcementCtl.ReplaceAllString(regexp.MustCompile(`[\t\n\r]+`).ReplaceAllString(s, " "), "")
+		if r := []rune(s); len(r) > announcementRune {
+			s = string(r[:announcementRune])
+		}
+		if strings.TrimSpace(s) != "" {
+			keep = append(keep, s)
+		}
+		if len(keep) == announcementMax {
+			break
+		}
+	}
+	if len(keep) == 0 {
+		return ""
+	}
+	var n int
+	if r, ok := v.Raw(prefs.NumStartups); ok {
+		_ = json.Unmarshal(r, &n)
+	}
+	if n <= 1 {
+		return keep[0]
+	}
+	return keep[intn(len(keep))]
 }

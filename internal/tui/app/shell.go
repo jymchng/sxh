@@ -13,6 +13,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -148,7 +149,9 @@ func (m *Model) runShell(command string) tea.Cmd {
 	st.runs = append(st.runs, run)
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	params := map[string]any{"session_id": sid, "command": command, "idempotency_key": run.key}
-	if m.gate(string(GateShellRespond)) {
+	// respondToBashCommands false (Claude Code): the output joins the
+	// context and no turn answers it.
+	if m.gate(string(GateShellRespond)) && m.prefs.Bool(prefs.RespondToBash, true) {
 		params["respond"] = true
 	}
 	return func() tea.Msg {
