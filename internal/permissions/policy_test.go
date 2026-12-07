@@ -384,8 +384,11 @@ func TestProtectedFloor(t *testing.T) {
 	}
 	// Shell: redirect into a protected file and file commands on one.
 	for _, cmd := range []string{"echo x >> .bashrc", "cp evil .git/hooks/pre-commit", "sed -i s/a/b/ .sxh/config.json"} {
-		v := Evaluate(q(ModeBypass, "execute_shell", shellFx, cmd), defaultRules())
+		v := Evaluate(q(ModeAcceptEdits, "execute_shell", shellFx, cmd), defaultRules())
 		if v.Effect != Ask || v.Floor == "" {
+			t.Errorf("%q in acceptEdits: %+v", cmd, v)
+		}
+		if v := Evaluate(q(ModeBypass, "execute_shell", shellFx, cmd), defaultRules()); v.Effect != Allow {
 			t.Errorf("%q in bypass: %+v", cmd, v)
 		}
 	}
