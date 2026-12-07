@@ -4,6 +4,15 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07: owner requests in flight (hub, question timeout, trust default, skills)
+
+**In flight (Fable implementers):**
+- `worktree-agent-hubalign`: Ctrl+R rename re-verified on Claude Code 2.1.337 (already HUB-22); the cursor after a session is removed or archived, as `claude agents`; full hub UI comparison and alignment on 2.1.337.
+- `worktree-agent-askafk`: Claude Code's `askUserQuestionTimeout` (default: no timeout; 60s/5m/10m with an idle countdown `auto-continue in Ns · any key to stay` and the "No response after Ns" text to the model); `workspace.require_trust` defaults to true.
+- `worktree-agent-skillinvoke`: `/my-skill` shows the command, not the SKILL.md body, and sends the model Claude Code's structure.
+
+**Findings so far (bundle of 2.1.337):** `askUserQuestionTimeout` is unset by default, so Claude Code's terminal waits for an answer forever; sxh's default (`permissions.interaction_timeout` 0) already waits.
+
 ## 2026-12-06 22:05 CET: past session's Claude Code gaps closed (v0.1.18)
 
 **Landed on `main`:** `worktree-agent-ccgaps` (fast-forward): `/add-dir <path>` asks "Yes, for this session / Yes, and remember this directory / No" after `session.add_dir {check}`, remember saves to local settings (TOOL-75); Tab completion in the /add-dir dialog (TOOL-76); `/cd` moves the whole session with `session.move` and Claude Code's trust prompt (TOOL-77); `ask_user_question` extended questions (text, number, title, skip) behind `tools.ask_user_question.extended` (TOOL-78) and HTML previews behind `tools.ask_user_question.preview_format` (TOOL-79). New features: `add_dir_check`, `session_move`, `extended_questions`.
