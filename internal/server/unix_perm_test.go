@@ -58,7 +58,9 @@ func TestUnixSocketIsPrivate(t *testing.T) {
 		// The private staging directory is gone.
 		entries, _ := os.ReadDir(d.Dir)
 		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), ".s") {
+			// os.MkdirTemp(dir, ".s") names it ".s" and digits only;
+			// other dot files (the home store's temporary files) are not it.
+			if e.IsDir() && strings.HasPrefix(e.Name(), ".s") && strings.Trim(e.Name()[2:], "0123456789") == "" {
 				t.Fatalf("staging directory left behind: %s", e.Name())
 			}
 		}

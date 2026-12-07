@@ -196,7 +196,27 @@ func (m *ProcsModule) deliverNotices(ctx context.Context, t TurnStart) (TurnStar
 	if len(texts) == 0 {
 		return TurnStartDecision{}, nil
 	}
-	return TurnStartDecision{AdditionalContext: "[sxh notices held since your last turn]\n" + strings.Join(texts, "\n\n")}, nil
+	return TurnStartDecision{AdditionalContext: heldNoticesText(texts)}, nil
+}
+
+// heldNoticesText is the context the held notices add to the user's
+// turn. A held <task-notification> (a task the user stopped) is Claude
+// Code's queued notification delivered with the user's message, in its
+// in-human-turn frame (BG-35); sxh's own notices (idle reaping, daemon
+// shutdown, crash recovery) follow under their header.
+func heldNoticesText(texts []string) string {
+	var tasks, own []string
+	for _, t := range texts {
+		if agent.IsTaskNotification(t) {
+			tasks = append(tasks, agent.TaskNotificationInHumanTurnText(t))
+		} else {
+			own = append(own, t)
+		}
+	}
+	if len(own) > 0 {
+		tasks = append(tasks, "[sxh notices held since your last turn]\n"+strings.Join(own, "\n\n"))
+	}
+	return strings.Join(tasks, "\n")
 }
 
 // ---- shared helpers of the BE-E1 modules ----
@@ -474,6 +494,9 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 		Name: req.Description, Argv: req.Argv,
 		Cwd: req.Dir, Env: req.Env, Timeout: req.Timeout, MaxOutputBytes: req.MaxOutputBytes,
 		OnOutput: req.OnOutput, AutoBackgroundAfter: r.autoBackgroundAfter(req.Timeout),
+		// One pipe: the model reads the output in the order it was
+		// written, as Claude Code's Bash tool does (TOOL-87).
+		MergeOutput: true,
 	})
 	out := execution.Result{ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr, Duration: res.Duration, TimedOut: res.TimedOut}
 	if err != nil {
@@ -484,7 +507,8 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 		if res.Auto {
 			after = r.autoBackgroundAfter(req.Timeout)
 		}
-		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout}, nil
+		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout,
+			ForMessage: res.Via == procs.ViaSendNow}, nil
 	}
 	return out, nil, nil
 }
@@ -493,7 +517,7 @@ func (r procShellRunner) StartBackground(ctx context.Context, req builtin.ShellR
 	rec, err := r.mgr.Start(ctx, procs.StartSpec{
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
 		Name: req.Description, Argv: req.Argv,
-		Cwd: req.Dir, Env: req.Env, StartedBy: procs.StartedByAgent, NotifyOnExit: true,
+		Cwd: req.Dir, Env: req.Env, StartedBy: procs.StartedByAgent, NotifyOnExit: true, MergeOutput: true,
 	})
 	if err != nil {
 		return nil, err

@@ -21,7 +21,7 @@ func TestTaskRunsInTheBackgroundByDefault(t *testing.T) {
 			calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("launched"),
 		}},
 		{Name: "child", Match: "^DEFAULTCHILD", Steps: []fake.ScriptStep{{Text: []string{"child report"}, Hold: "default-child"}}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "launch")

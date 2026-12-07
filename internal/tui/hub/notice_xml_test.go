@@ -1,0 +1,69 @@
+package hub
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+func testRenderCtx() transcript.RenderCtx {
+	return transcript.RenderCtx{W: 80, O: transcript.Options{Theme: theme.Default(), Glyphs: term.Unicode}}
+}
+
+// A monitor's notices are Claude Code's <task-notification> (BG-33):
+// the summary is the head and the <event> lines the body.
+func TestNoticeBodyReadsMonitorTaskNotifications(t *testing.T) {
+	head, body := noticeBody("<task-notification>\n<task-id>mon_1</task-id>\n<summary>Monitor event: \"ticker &amp; co\"</summary>\n<event>tick 1\ntick &lt;2&gt;</event>\n</task-notification>")
+	if head != `Monitor event: "ticker & co"` || !reflect.DeepEqual(body, []string{"tick 1", "tick <2>"}) {
+		t.Fatalf("event: %q %q", head, body)
+	}
+	if m := monitorSummaryRe.FindStringSubmatch(head); m == nil || m[1] != "ticker & co" {
+		t.Fatalf("event description: %q", m)
+	}
+	head, body = noticeBody("<task-notification>\n<task-id>mon_1</task-id>\n<tool-use-id>c1</tool-use-id>\n<output-file>/tmp/p.log</output-file>\n<status>failed</status>\n<summary>Monitor \"build\" script failed (exit 3)</summary>\n<event>boom</event>\n</task-notification>")
+	if head != `Monitor "build" script failed (exit 3)` || !reflect.DeepEqual(body, []string{"boom"}) {
+		t.Fatalf("end: %q %q", head, body)
+	}
+	if m := monitorSummaryRe.FindStringSubmatch(head); m == nil || m[2] != "build" {
+		t.Fatalf("end description: %q", m)
+	}
+}
+
+// A held task notification (Claude Code's in-human-turn frame) shows no
+// row; sxh's own held notices after it keep theirs.
+func TestHeldTaskNotificationsAreHidden(t *testing.T) {
+	framed := "<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user. It is delivered in the same turn as a genuine message from the user.\n\n<task-notification>\n<task-id>prc_1</task-id>\n</task-notification>\n</system-reminder>"
+	mk := func(text string) *state.Item {
+		raw, _ := json.Marshal(map[string]any{"text": text, "source": "turn_start_hook"})
+		return &state.Item{ID: "it", Type: ItemContext, Content: raw}
+	}
+	c := testRenderCtx()
+	if rows, ok := renderHeldNotices(mk(framed), c); !ok || len(rows) != 0 {
+		t.Fatalf("framed only: %v %q", ok, rows)
+	}
+	rows, ok := renderHeldNotices(mk(framed+"\n"+heldPrefix+"\n[process manager] one\n\n[process manager] two"), c)
+	if !ok || len(rows) != 1 || !strings.Contains(rows[0], "about 2 events") {
+		t.Fatalf("framed and held: %v %q", ok, rows)
+	}
+}
+
+// A background agent's Claude Code <task-notification> renders as
+// `● Agent "<description>" finished` (BG-34).
+func TestAgentTaskNotificationRow(t *testing.T) {
+	c := testRenderCtx()
+	c.S = state.New()
+	rows := taskNotificationRows("<task-notification>\n<task-id>ses_c</task-id>\n<tool-use-id>call_1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"Calculate 19 plus 23\" finished</summary>\n<note>…</note>\n<result>42</result>\n</task-notification>", c)
+	if len(rows) != 1 || !strings.Contains(rows[0], `Agent "Calculate 19 plus 23" finished`) {
+		t.Fatalf("rows: %q", rows)
+	}
+	rows = taskNotificationRows("<task-notification>\n<task-id>ses_c</task-id>\n<status>failed</status>\n<summary>Agent \"x\" failed: boom</summary>\n</task-notification>", c)
+	if len(rows) != 1 || !strings.Contains(rows[0], `Agent "x" failed`) {
+		t.Fatalf("failed rows: %q", rows)
+	}
+}

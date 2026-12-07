@@ -2,6 +2,9 @@ package execution
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -147,5 +150,102 @@ func TestRunOnOutputStreamsWhileRunning(t *testing.T) {
 	}
 	if string(res.Stdout) != "one" {
 		t.Fatalf("buffered stdout must stay capped: %q", res.Stdout)
+	}
+}
+
+// A command stopped at its timeout gets SIGTERM first, as Claude Code's
+// Bash tool sends it: a trap runs, and the shell ends with 143. What it
+// writes once stopped is not part of the result (Claude Code's result is
+// made when the stop begins).
+func TestRunTimeoutSendsSIGTERMFirst(t *testing.T) {
+	mark := filepath.Join(t.TempDir(), "term")
+	res, _ := runTrapped(t, `trap 'echo got-term; echo x > `+mark+`; exit 143' TERM; echo begun; sleep 30 & wait`,
+		300*time.Millisecond, 0, "begun")
+	if out := string(res.Stdout); out != "begun\n" {
+		t.Fatalf("output %q: want what was written before the stop", out)
+	}
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("the trap did not run (no SIGTERM): %v", err)
+	}
+	if res.ExitCode != 143 {
+		t.Fatalf("exit = %d, want 143", res.ExitCode)
+	}
+}
+
+// A process that ignores SIGTERM is killed after the grace period.
+func TestRunTimeoutEscalatesToSIGKILL(t *testing.T) {
+	_, d := runTrapped(t, `trap '' TERM; echo ready; sleep 30`, 200*time.Millisecond, 300*time.Millisecond, "ready")
+	if d < 450*time.Millisecond || d > 10*time.Second {
+		t.Fatalf("ended after %v: want the timeout plus the grace period", d)
+	}
+}
+
+// runTrapped runs a bash command that sets a SIGTERM trap and then
+// prints marker, until it is stopped at its timeout with the trap set:
+// a stop that comes first (bash starts slowly on a loaded machine) ends
+// it with the SIGTERM, and the output, which stops at the stop, lacks the
+// marker; that attempt is retried with a longer timeout.
+func runTrapped(t *testing.T, command string, timeout, grace time.Duration, marker string) (Result, time.Duration) {
+	t.Helper()
+	for attempt := 0; attempt < 5; attempt++ {
+		start := time.Now()
+		res, err := Run(context.Background(), "/bin/bash", []string{"-c", command}, Options{Timeout: timeout, Grace: grace})
+		d := time.Since(start)
+		if err != nil || !res.TimedOut {
+			t.Fatalf("%+v %v", res, err)
+		}
+		if strings.Contains(string(res.Stdout), marker) {
+			return res, d
+		}
+		timeout *= 2
+	}
+	t.Fatal("the trap was never set before the stop")
+	return Result{}, 0
+}
+
+// MergeOutput keeps the order the command wrote stdout and stderr in.
+func TestRunMergeOutputKeepsOrder(t *testing.T) {
+	var want strings.Builder
+	for i := 1; i <= 50; i++ {
+		want.WriteString("o" + strconv.Itoa(i) + "\ne" + strconv.Itoa(i) + "\n")
+	}
+	var mu sync.Mutex
+	var streams []string
+	res, err := RunShell(context.Background(), `i=1; while [ $i -le 50 ]; do echo o$i; echo e$i >&2; i=$((i+1)); done`, Options{
+		Timeout: 10 * time.Second, MergeOutput: true,
+		OnOutput: func(stream string, _ []byte) { mu.Lock(); streams = append(streams, stream); mu.Unlock() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(res.Stdout) != want.String() || len(res.Stderr) != 0 {
+		t.Fatalf("merged output out of order:\n%q\nstderr %q", res.Stdout, res.Stderr)
+	}
+	for _, s := range streams {
+		if s != "stdout" {
+			t.Fatalf("stream %q: merged output is one stream", s)
+		}
+	}
+}
+
+// Output written before the stop is kept even when the reader is behind
+// (it was still in the pipe at the stop): the stop drains the pipe
+// before the cut.
+func TestRunStopKeepsOutputStillInThePipe(t *testing.T) {
+	for _, merge := range []bool{true, false} {
+		// The first delivery holds the reader past the stop: the rest of
+		// the output is in the pipe then.
+		var first sync.Once
+		res, err := Run(context.Background(), "/bin/bash", []string{"-c", `for i in $(seq 1 3000); do echo line$i; done; echo err-end >&2; sleep 30`},
+			Options{Timeout: 1500 * time.Millisecond, MergeOutput: merge, OnOutput: func(string, []byte) {
+				first.Do(func() { time.Sleep(2500 * time.Millisecond) })
+			}})
+		if err != nil || !res.TimedOut {
+			t.Fatalf("merge=%v: %+v %v", merge, res, err)
+		}
+		all := string(res.Stdout) + string(res.Stderr)
+		if !strings.Contains(all, "line3000\n") || !strings.Contains(all, "err-end") {
+			t.Fatalf("merge=%v: output written before the stop lost (%d bytes)", merge, len(all))
+		}
 	}
 }

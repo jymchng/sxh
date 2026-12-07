@@ -302,7 +302,7 @@ func TestLiveTUI5Subagents(t *testing.T) {
 			{ToolCalls: []fake.ToolCall{shellCall("k1", map[string]any{"command": "sleep 0.5; echo 400"})}},
 			{Text: []string{"long.txt has 400 lines."}, Usage: &fake.UsageSpec{Input: 30, Output: 12}},
 		}},
-		{Name: "notified", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"The agent reported 400 lines."}}}},
+		{Name: "notified", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"The agent reported 400 lines."}}}},
 	}})
 	l.typeText("spawn an agent")
 	l.key("enter")

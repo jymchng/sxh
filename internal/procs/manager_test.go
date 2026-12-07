@@ -925,3 +925,109 @@ func TestExitWhileClosingIsHeld(t *testing.T) {
 	h.m.closing = false
 	h.m.mu.Unlock()
 }
+
+// TOOL-87: a foreground run with MergeOutput reads stdout and stderr in
+// the order they were written; at its timeout the group gets SIGTERM
+// (a trap runs), SIGKILL after the grace period for what ignores it,
+// and the result reports 143 as Claude Code 2.1.337 does. Direct and
+// under the shim.
+func TestForegroundMergedOutputAndGracefulTimeout(t *testing.T) {
+	for _, shim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shim=%v", shim), func(t *testing.T) {
+			var mut func(*Config)
+			if shim {
+				mut = shimOn
+			}
+			h := newHarness(t, mut)
+			var want strings.Builder
+			for i := 1; i <= 30; i++ {
+				fmt.Fprintf(&want, "o%d\ne%d\n", i, i)
+			}
+			var mu sync.Mutex
+			streams := map[string]bool{}
+			res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+				SessionID: "ses_1", CallID: "call_m", Cwd: h.dir, MergeOutput: true,
+				Command:  `i=1; while [ $i -le 30 ]; do echo o$i; echo e$i >&2; i=$((i+1)); done`,
+				OnOutput: func(stream string, _ []byte) { mu.Lock(); streams[stream] = true; mu.Unlock() },
+			})
+			if err != nil || string(res.Stdout) != want.String() || len(res.Stderr) != 0 {
+				t.Fatalf("merged output: %q %q %v", res.Stdout, res.Stderr, err)
+			}
+			mu.Lock()
+			if streams["stderr"] {
+				t.Errorf("merged output reported a stderr chunk")
+			}
+			mu.Unlock()
+
+			// A stop that comes before the command has set its trap
+			// (the shim and the shell start slowly on a loaded machine)
+			// ends it with the SIGTERM, as it would in Claude Code. The
+			// command prints its marker once the trap is set, and the
+			// output stops at the stop: an attempt whose output lacks the
+			// marker is retried.
+			ready := func(callID, command string, timeout time.Duration, marker string) (ForegroundResult, time.Duration) {
+				t.Helper()
+				for attempt := 0; attempt < 5; attempt++ {
+					start := time.Now()
+					res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+						SessionID: "ses_1", CallID: fmt.Sprintf("%s_%d", callID, attempt), Cwd: h.dir, MergeOutput: true,
+						Timeout: timeout, Command: command,
+					})
+					d := time.Since(start)
+					if err != nil || !res.TimedOut || res.ExitCode != 143 {
+						t.Fatalf("%s: %+v %v", callID, res, err)
+					}
+					if strings.Contains(string(res.Stdout), marker) {
+						return res, d
+					}
+					timeout *= 2
+				}
+				t.Fatalf("%s: the trap was never set before the stop", callID)
+				return ForegroundResult{}, 0
+			}
+
+			mark := filepath.Join(t.TempDir(), "term")
+			res, _ = ready("call_t", `trap 'echo got-term; echo x > `+mark+`; exit 0' TERM; echo begun; sleep 30 & wait`, 300*time.Millisecond, "begun")
+			// The output stops at the stop (Claude Code's result is made
+			// when the stop begins); the trap ran (SIGTERM).
+			if string(res.Stdout) != "begun\n" {
+				t.Fatalf("SIGTERM at the timeout: %q", res.Stdout)
+			}
+			eventually(t, "the SIGTERM trap", func() bool { _, err := os.Stat(mark); return err == nil })
+
+			// SIGTERM ignored: SIGKILL after the grace period.
+			_, d := ready("call_k", `trap '' TERM; echo ready; sleep 30`, 200*time.Millisecond, "ready")
+			if d < 200*time.Millisecond+ForegroundKillGrace-100*time.Millisecond || d > 20*time.Second {
+				t.Fatalf("SIGKILL came after %v: want the timeout plus the grace period", d)
+			}
+		})
+	}
+}
+
+// TOOL-87: the stop cuts the output at its instant without losing what
+// the command wrote before it, even when that is still in a pipe (or,
+// under the shim, in its frames) because the reader is behind.
+func TestForegroundStopKeepsOutputStillInThePipe(t *testing.T) {
+	for _, shim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shim=%v", shim), func(t *testing.T) {
+			var mut func(*Config)
+			if shim {
+				mut = shimOn
+			}
+			h := newHarness(t, mut)
+			var first sync.Once
+			res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+				SessionID: "ses_1", CallID: "call_p", Cwd: h.dir, MergeOutput: true, Timeout: 1500 * time.Millisecond,
+				Command: `i=1; while [ $i -le 3000 ]; do echo line$i; i=$((i+1)); done; echo err-end >&2; sleep 30`,
+				// The first delivery holds the reader past the stop.
+				OnOutput: func(string, []byte) { first.Do(func() { time.Sleep(2500 * time.Millisecond) }) },
+			})
+			if err != nil || !res.TimedOut {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if out := string(res.Stdout); !strings.Contains(out, "line3000\n") || !strings.HasSuffix(out, "err-end\n") {
+				t.Fatalf("output written before the stop lost: %d bytes", len(out))
+			}
+		})
+	}
+}

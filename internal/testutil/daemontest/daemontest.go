@@ -135,19 +135,11 @@ func (d *Daemon) start(t testing.TB) {
 	if d.opts.StallTimeout > 0 {
 		srv.SetStallTimeout(d.opts.StallTimeout)
 	}
-	ut := server.NewUnixTransport(srv, d.Socket)
-	if d.inheritCtl != nil {
-		err = ut.StartListener(d.inheritCtl)
-	} else {
-		err = ut.Start()
-	}
-	d.inheritCtl = nil
-	if err != nil {
-		_ = app.Close(context.Background())
-		t.Fatalf("daemontest: unix transport: %v", err)
-	}
-	d.Config, d.App, d.Server, d.unix, d.http = &cfg, app, srv, ut, nil
-	d.socks = nil
+	// Session sockets come first, as in sxh-daemon: a client attaching as
+	// soon as the control socket answers (one whose connection waited in
+	// an inherited listener, for instance) is offered its session socket,
+	// and no request reads the server while they are being enabled.
+	var socks *server.SessionSockets
 	defer func() { server.CloseInherited(d.inheritSess); d.inheritSess = nil }()
 	if d.opts.SessionSockets {
 		o := d.opts.SessionSocketOptions
@@ -161,14 +153,32 @@ func (d *Daemon) start(t testing.TB) {
 			o.Resolve.DataDir = d.Dir
 		}
 		o.Inherited, d.inheritSess = d.inheritSess, nil // served (or closed) by EnableSessionSockets
-		ss, err := srv.EnableSessionSockets(o)
+		socks, err = srv.EnableSessionSockets(o)
 		if err != nil {
-			_ = ut.Stop(context.Background())
+			if d.inheritCtl != nil {
+				_ = d.inheritCtl.Close()
+				d.inheritCtl = nil
+			}
 			_ = app.Close(context.Background())
 			t.Fatalf("daemontest: session sockets: %v", err)
 		}
-		d.socks = ss
 	}
+	ut := server.NewUnixTransport(srv, d.Socket)
+	if d.inheritCtl != nil {
+		err = ut.StartListener(d.inheritCtl)
+	} else {
+		err = ut.Start()
+	}
+	d.inheritCtl = nil
+	if err != nil {
+		if socks != nil {
+			socks.Stop()
+		}
+		_ = app.Close(context.Background())
+		t.Fatalf("daemontest: unix transport: %v", err)
+	}
+	d.Config, d.App, d.Server, d.unix, d.http = &cfg, app, srv, ut, nil
+	d.socks = socks
 	if d.opts.HTTP {
 		ht, err := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
 		if err == nil {

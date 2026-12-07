@@ -47,7 +47,11 @@ func TestUserMessageBand(t *testing.T) {
 				t.Errorf("TERM=%s: user row has a background on %d of %d cells: %q", termName, got, classic.cols, line)
 			}
 			want := "48;5;235" // darker band (owner, 2026-12-03: softer than Claude Code, then darker)
-			if termName == "xterm" {
+			// Inside tmux the program writes 256 colours whatever TERM
+			// says (the colour profile is the best of TERM and tmux,
+			// which takes 256 colours and maps them to its client's
+			// terminal), so the 16-colour band is seen without tmux only.
+			if termName == "xterm" && term.Backend() != harness.BackendTmux {
 				want = "100" // bright black
 			}
 			if !hasSGR(line, want) {

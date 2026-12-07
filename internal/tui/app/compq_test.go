@@ -495,10 +495,13 @@ func TestFooterRowD6NothingToFocus(t *testing.T) {
 
 // ---- inputs the daemon queued itself are not the user's queued prompts ----
 
-const subagentNotice = `<task_notification child_session="ses_child1" status="completed" subagent_type="Explore" description="Survey the parser">
-This is an automated notice from sxh: the background agent finished.
-Result: 3 files inspected.
-</task_notification>`
+const subagentNotice = `<task-notification>
+<task-id>ses_child1</task-id>
+<tool-use-id>call_1</tool-use-id>
+<status>completed</status>
+<summary>Agent "Survey the parser" finished</summary>
+<result>3 files inspected.</result>
+</task-notification>`
 
 // queuedNotice emits a queued turn the daemon enqueued for a finished
 // background subagent (EnqueueInput, source "subagent").
@@ -522,7 +525,7 @@ func TestQueuedNoticeIsNotAQueuedPrompt(t *testing.T) {
 		f.turnStarted("t1", "work")
 		queuedNotice(f, "n1", 1)
 		scr := f.screen()
-		for _, bad := range []string{"task_notification", "automated notice", "Queued", "to send now", "Press up"} {
+		for _, bad := range []string{"task-notification", "automated notice", "Queued", "to send now", "Press up"} {
 			if strings.Contains(scr, bad) {
 				t.Fatalf("select=%v: a system notice shows as a queued prompt (%q):\n%s", selectFlow, bad, scr)
 			}
@@ -563,7 +566,7 @@ func TestQueuedNoticeBesideUserPrompt(t *testing.T) {
 	f.emit(q)
 	queuedNotice(f, "n2", 3)
 	scr := f.screen()
-	if !strings.Contains(scr, f.m.g.Prompt+" fix a") || strings.Contains(scr, "task_notification") || strings.Count(scr, "Queued") != 1 {
+	if !strings.Contains(scr, f.m.g.Prompt+" fix a") || strings.Contains(scr, "task-notification") || strings.Count(scr, "Queued") != 1 {
 		t.Fatalf("queued view:\n%s", scr)
 	}
 	if f.m.queuedCount() != 1 || f.m.comp.Placeholder() != "Press up to edit queued messages" {
@@ -622,7 +625,7 @@ func TestDeliveredNoticeIsNotAUserPrompt(t *testing.T) {
 		f.emit(st, user)
 	}
 	scr := f.screen()
-	for _, bad := range []string{f.m.g.Prompt + " <task_notification", f.m.g.Prompt + " [sxh automated", "<task_notification"} {
+	for _, bad := range []string{f.m.g.Prompt + " <task-notification", f.m.g.Prompt + " [sxh automated", "<task-notification"} {
 		if strings.Contains(scr, bad) {
 			t.Fatalf("a delivered notice renders as a user prompt (%q):\n%s", bad, scr)
 		}
@@ -631,7 +634,7 @@ func TestDeliveredNoticeIsNotAUserPrompt(t *testing.T) {
 		t.Fatalf("notice rows missing:\n%s", scr)
 	}
 	for _, e := range f.m.sessionPrompts() {
-		if strings.Contains(e.Text, "task_notification") || strings.Contains(e.Text, "automated notice") {
+		if strings.Contains(e.Text, "task-notification") || strings.Contains(e.Text, "automated notice") {
 			t.Fatalf("a notice entered the prompt history: %q", e.Text)
 		}
 	}

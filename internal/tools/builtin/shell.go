@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -151,12 +155,31 @@ type ShellRun struct {
 	// Sandboxed reports that Argv runs inside the command sandbox;
 	// SandboxNote says why it does not although the sandbox is enabled
 	// ("" otherwise). Blocked, when set, lists the hosts the sandbox's
-	// network proxy refused since the command was prepared. Cleanup, when
-	// set, is called once the command has ended.
+	// network proxy refused since the command was prepared; Violations
+	// the same refusals as the lines of Claude Code's
+	// <sandbox_violations> block. Cleanup, when set, is called once the
+	// command has ended.
 	Sandboxed   bool
 	SandboxNote string
 	Blocked     func() []string
+	Violations  func() []string
 	Cleanup     func()
+}
+
+// ShellRefused is a ShellEnv's refusal to run a command; Text is the
+// whole model-facing result.
+type ShellRefused struct{ Text string }
+
+func (e *ShellRefused) Error() string { return e.Text }
+
+// prepareFailed is the result of a command whose shell could not be
+// prepared.
+func prepareFailed(err error) tools.Result {
+	var refused *ShellRefused
+	if errors.As(err, &refused) {
+		return tools.Result{Output: refused.Text, IsError: true}
+	}
+	return tools.Result{Output: "could not prepare the shell: " + err.Error(), IsError: true}
 }
 
 // ShellCwd is the working directory after a command.
@@ -276,8 +299,10 @@ func (t *executeShell) Definition() tools.Definition {
 		`"description":{"type":"string","description":"Short active-voice summary of what the command does, shown to the user."}`,
 		t.maxTimeout().Milliseconds(), t.defaultTimeout().Milliseconds())
 	if t.cfg.Runner != nil {
-		desc += " Set run_in_background to start a long-running command (server, watcher, long build) as a background process: the call returns at once with a process id, output goes to the process log (process_output), and you are notified when it exits."
-		props += `,"run_in_background":{"type":"boolean","description":"Start the command as a managed background process and return immediately."}`
+		// Claude Code 2.1.337's run_in_background bullet, word for
+		// word, with the sxh tool name (background-wakeup.md §3.1).
+		desc += " `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use monitor with an until-loop to wait on a condition."
+		props += `,"run_in_background":{"type":"boolean","description":"Set to true to run this command in the background."}`
 	}
 	if sb := t.cfg.Sandbox; sb.Enabled {
 		desc += " Commands run inside a sandbox: they can read files anywhere but write only below the session's workspace roots and $TMPDIR (write temporary files there, not to /tmp), and they have " + sb.Network + "."
@@ -295,6 +320,62 @@ func (t *executeShell) Definition() tools.Definition {
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
+}
+
+// sleepBlockSeconds is the shortest leading `sleep` a foreground command
+// is refused for (Claude Code 2.1.337: 25).
+const sleepBlockSeconds = 25
+
+var (
+	leadingSleep    = regexp.MustCompile(`^sleep\s+(\d+(?:\.\d*)?)\s*$`)
+	shellSeparators = regexp.MustCompile(`\|\||&&|[;|&\n]`)
+)
+
+// blockedSleep is Claude Code's check of a foreground command that
+// starts by sleeping (the bundle's l8i and u8i): the first simple
+// command is `sleep N` with N of at least 25 seconds. It returns what
+// is blocked ("standalone sleep 30", "sleep 30 followed by: make
+// test"), "" when the command may run.
+func blockedSleep(command string) string {
+	var parts []string
+	for _, p := range shellSeparators.Split(command, -1) {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	m := leadingSleep.FindStringSubmatch(parts[0])
+	if m == nil {
+		return ""
+	}
+	secs, err := strconv.ParseFloat(m[1], 64)
+	if err != nil || secs < sleepBlockSeconds {
+		return ""
+	}
+	n := strconv.FormatFloat(secs, 'f', -1, 64)
+	if rest := strings.Join(parts[1:], " "); rest != "" {
+		return "sleep " + n + " followed by: " + rest
+	}
+	return "standalone sleep " + n
+}
+
+// Validate implements tools.Validator: a foreground command that starts
+// with a long sleep is refused with Claude Code's text, so the model
+// waits with a background command or a monitor (which wake it) instead
+// of holding the turn. Without a process manager there is no background
+// to send it to, and the command runs.
+func (t *executeShell) Validate(_ context.Context, input json.RawMessage) string {
+	var a shellArgs
+	if json.Unmarshal(input, &a) != nil || a.RunInBackground || t.cfg.Runner == nil {
+		return ""
+	}
+	what := blockedSleep(a.Command)
+	if what == "" {
+		return ""
+	}
+	return "Blocked: " + what + ". To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
 }
 
 // CallTimeout implements tools.CallTimeouter: the executor waits for the
@@ -354,7 +435,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 	timeout, clamped := t.timeoutFor(a.Timeout)
 	run, err := t.prepare(ctx, cc, a, true)
 	if err != nil {
-		return tools.Result{Output: "could not prepare the shell: " + err.Error(), IsError: true}, nil
+		return prepareFailed(err), nil
 	}
 	if run.Cleanup != nil {
 		defer run.Cleanup()
@@ -382,6 +463,9 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		Env:            run.Env, // appended to the daemon env (B8)
 		Timeout:        timeout,
 		MaxOutputBytes: t.cfg.MaxOutputBytes,
+		// One pipe for stdout and stderr: the model reads the output in
+		// the order it was written, as Claude Code's Bash tool does.
+		MergeOutput: true,
 		OnOutput: func(stream string, p []byte) {
 			live.write(stream, p)
 			spool.write(p)
@@ -403,6 +487,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			}
 			run.Cleanup = nil // the command still runs
 			out := backgroundedResult(res, bg)
+			out.Output += backgroundCwdHint(a.Command, run.Dir)
 			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
 			return out, nil
 		}
@@ -422,7 +507,28 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
 
-	data := map[string]any{"exit_code": res.ExitCode, "timed_out": res.TimedOut, "timeout_ms": timeout.Milliseconds()}
+	// A command ended by a signal reports 128+signal, as a shell does
+	// (the process manager already does). A command stopped at its
+	// timeout reports 143 whatever it did with the SIGTERM, as Claude
+	// Code 2.1.337 reports it.
+	code := res.ExitCode
+	if code < 0 && res.Signal > 0 {
+		code = 128 + res.Signal
+	}
+	if res.TimedOut {
+		code = execution.TimeoutExitCode
+	}
+	// Claude Code's reading of the exit code: exit code 1 of grep, diff,
+	// test and a few others is no failure.
+	exitNote, benign := "", false
+	if !res.TimedOut {
+		exitNote, benign = procs.ExitSemantics(a.Command, code)
+	}
+	failed := res.TimedOut || (code != 0 && !benign)
+	data := map[string]any{"exit_code": code, "timed_out": res.TimedOut, "timeout_ms": timeout.Milliseconds()}
+	if benign && exitNote != "" {
+		data["return_code_interpretation"] = exitNote
+	}
 	if a.Description != "" {
 		data["description"] = a.Description
 	}
@@ -440,51 +546,49 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		}
 	} else {
 		spool.discard()
-		out = strings.TrimSpace(string(res.Stdout))
-		if errOut := strings.TrimSpace(string(res.Stderr)); errOut != "" {
-			if out != "" {
-				out += "\n--- stderr ---\n" + errOut
-			} else {
-				out = errOut
-			}
+		// stdout and stderr came down one pipe (MergeOutput): the
+		// output in the order the command wrote it.
+		out = string(res.Stdout)
+		if len(res.Stderr) > 0 {
+			out = strings.TrimRight(out, "\n") + "\n" + string(res.Stderr)
 		}
 	}
-	var notes []string
+	// The model-facing text is Claude Code 2.1.337's Bash result
+	// (tools.CommandText): a failure starts with "Exit code 143" and
+	// "Command timed out after 1m 30s"; the notes are Claude Code's
+	// ("Shell cwd was reset to …", the <sandbox_violations> block).
+	outcome := tools.CommandOutcome{Failed: failed, Code: code, TimedOut: res.TimedOut, TimeoutMs: timeout.Milliseconds(), Output: out}
 	if run.Sandboxed {
 		data["sandboxed"] = true
 		if run.Blocked != nil {
 			if hosts := run.Blocked(); len(hosts) > 0 {
 				data["sandbox_blocked_hosts"] = hosts
-				notes = append(notes, fmt.Sprintf("[sandbox: network access to %s was blocked; the allowed hosts are set in sandbox.network.allowed_domains]", strings.Join(hosts, ", ")))
 			}
 		}
+		if run.Violations != nil {
+			outcome.Violations = run.Violations()
+		}
 	} else if run.SandboxNote != "" {
+		// For clients only: Claude Code tells the model nothing when a
+		// command runs outside the sandbox, and the tool description
+		// says nothing of a sandbox that is not available.
 		data["sandbox_note"] = run.SandboxNote
-		notes = append(notes, "[not sandboxed: "+run.SandboxNote+"]")
-	}
-	if res.TimedOut {
-		notes = append(notes, "[command timed out]")
 	}
 	if clamped {
+		// For clients only: Claude Code reduces the timeout silently.
 		data["timeout_clamped"] = true
-		notes = append(notes, fmt.Sprintf("[the requested timeout was reduced to the maximum of %s]", timeout))
 	}
 	switch {
 	case cwd.Reset:
 		data["cwd_reset"] = true
-		notes = append(notes, fmt.Sprintf("[cwd reset to %s: the command ended outside the session's workspace roots]", cwd.Dir))
+		outcome.CwdResetTo = cwd.Dir
 	case run.StartReset:
 		data["cwd_reset"] = true
-		notes = append(notes, fmt.Sprintf("[cwd reset to %s: the previous working directory is gone or outside the session's workspace roots]", run.Root))
+		outcome.CwdResetTo = run.Root
 	}
-	if len(notes) > 0 {
-		out += "\n" + strings.Join(notes, "\n")
-		if !res.TimedOut {
-			out = strings.TrimLeft(out, "\n")
-		}
-	}
-	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": res.ExitCode})
-	return tools.Result{Output: out, Data: data, IsError: res.TimedOut || res.ExitCode != 0}, nil
+	out = tools.CommandText(outcome)
+	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": code})
+	return tools.Result{Output: out, Data: data, IsError: failed}, nil
 }
 
 // outputSpool keeps the head and the tail of a command's output (stdout

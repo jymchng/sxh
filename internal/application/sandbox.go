@@ -112,6 +112,13 @@ func (sb *sandboxState) backendFor() *sandbox.Backend {
 	return sb.backend
 }
 
+// The sandbox notes of a command that runs outside the sandbox (for
+// clients: the result data's sandbox_note).
+const (
+	sandboxUnavailablePrefix = "the sandbox is not available on this machine: "
+	sandboxExcludedNote      = "the command matches sandbox.excluded_commands"
+)
+
 // classify decides how a command runs. unsandboxed is the call's
 // dangerously_disable_sandbox.
 func (sb *sandboxState) classify(command string, unsandboxed bool) (sandboxMode, string) {
@@ -120,10 +127,10 @@ func (sb *sandboxState) classify(command string, unsandboxed bool) (sandboxMode,
 	}
 	if !sb.backendFor().Available() {
 		st := sb.backend.Status()
-		return sbUnavailable, "the sandbox is not available on this machine: " + strings.Join(st.Errors, "; ")
+		return sbUnavailable, sandboxUnavailablePrefix + strings.Join(st.Errors, "; ")
 	}
 	if permissions.CommandExcluded(sb.cfg.ExcludedCommands, command) {
-		return sbExcluded, "the command matches sandbox.excluded_commands"
+		return sbExcluded, sandboxExcludedNote
 	}
 	if unsandboxed && sb.cfg.AllowsUnsandboxed() {
 		return sbEscape, "run outside the sandbox on request (dangerously_disable_sandbox)"

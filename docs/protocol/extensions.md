@@ -288,7 +288,7 @@ The subagent is named after the skill (the child session's `name`, so
 
 `subagent.started` / `subagent.completed` and `skill.loaded {context:
 "fork", child_session_id}` are emitted on the session; the result reaches
-the conversation as the subagent's `<task_notification>` turn. A skill
+the conversation as the subagent's `<task-notification>` turn. A skill
 without `context: fork` is `invalid params`; refused subagents (depth or
 parallel limit) and failed shell expansions are `conflict`.
 

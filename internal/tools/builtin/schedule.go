@@ -53,12 +53,21 @@ type scheduleWakeup struct {
 // enforces its configured maximum (schedules.max_wakeup).
 const maxWakeupSeconds = 24 * 60 * 60
 
+// fallbackWakeupSeconds is Claude Code's "long fallback (1200s+)": while
+// background subagents run, only a wake-up at least this far out is
+// scheduled (a shorter one would only poll them).
+const fallbackWakeupSeconds = 1200
+
 func (t *scheduleWakeup) Definition() tools.Definition {
 	return tools.Definition{
 		Name: "schedule_wakeup",
 		Description: "Schedule your own next turn: after delay_seconds the prompt comes back to you as an automatic turn in this session. " +
-			"Use it to pace a loop yourself (check again later) instead of waiting or polling. One call schedules one wake-up. " +
-			"Do not use it to wait for subagents you started: their completion notifications start your next turn by themselves.",
+			"Use it to pace a loop yourself (check again later) instead of waiting or polling. One call schedules one wake-up.\n" +
+			// Claude Code 2.1.337's ScheduleWakeup paragraph on background
+			// work (docs/cc-parity/background-wakeup.md §6).
+			"Do NOT schedule a short-interval wakeup to poll for background work you started \u2014 when harness-tracked work finishes, you are re-invoked automatically, so polling is wasted. " +
+			"Instead schedule a long fallback (1200s+) so the loop survives if the work hangs or never notifies. " +
+			"The exception is external work the harness cannot track (a CI run, a deploy, a remote queue) \u2014 there, pick a delay matched to how fast that state actually changes.",
 		InputSchema: schema(fmt.Sprintf(`{"delay_seconds":{"type":"integer","minimum":1,"maximum":%d},"prompt":{"type":"string","description":"What to do when you wake up."}}`, maxWakeupSeconds)),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "prompt",
@@ -85,10 +94,11 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	case strings.TrimSpace(a.Prompt) == "":
 		return tools.Result{Output: "prompt is required", IsError: true}, nil
 	}
-	if t.agents != nil {
+	if t.agents != nil && a.DelaySeconds < fallbackWakeupSeconds {
 		if n := t.agents(ctx, sid); n > 0 {
 			return tools.Result{Output: fmt.Sprintf("Not scheduled: %d background subagent(s) you started are still running. "+
 				"You will be notified automatically when each one finishes, and that notification starts your next turn. "+
+				"A short-interval wakeup would only poll them; schedule a long fallback (1200s+) if the loop must survive work that hangs. "+
 				"Do not poll them; end your turn now (or continue other work).", n), IsError: true,
 				Data: map[string]any{"reason": "background_agents_running", "running": n}}, nil
 		}
