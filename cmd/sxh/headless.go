@@ -67,6 +67,9 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
+	if o.initOnly {
+		return exitOK // --init-only: the Setup and SessionStart hooks ran
+	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts == "none",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != ""}

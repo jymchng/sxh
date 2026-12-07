@@ -428,6 +428,9 @@ func launch(o *options) int {
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
+	if o.initOnly {
+		return exitOK // --init-only: the Setup and SessionStart hooks ran
+	}
 	if o.tmux {
 		return tmuxLaunch(ctx, link, sid, os.Stderr)
 	}

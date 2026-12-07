@@ -67,11 +67,14 @@ func init() {
 
 // Module is the extensions application module.
 type Module struct {
-	app     *application.Services
-	cfg     *config.Config
-	userDir string
-	runner  *hooks.Runner
-	pool    *mcp.Pool
+	// setupContext holds the Setup hooks' context of a session until
+	// its next turn (setup_hooks.go).
+	setupContext map[string]string
+	app          *application.Services
+	cfg          *config.Config
+	userDir      string
+	runner       *hooks.Runner
+	pool         *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests

@@ -112,6 +112,9 @@ type launchFlags struct {
 	// promptTool is --permission-prompt-tool (-p; session config
 	// permission_prompt_tool).
 	promptTool string
+	// init, initOnly and maintenance run the Setup hooks (--init,
+	// --init-only, --maintenance).
+	init, initOnly, maintenance bool
 
 	debug *debugLog
 }
@@ -124,9 +127,6 @@ var notYet = map[string]string{
 	"ide":                 "sxh has no IDE integration",
 	"brief":               "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
 	"from-pr":             "sxh does not link sessions to pull requests; resume by id or name with --resume",
-	"init":                "sxh has no Setup hooks",
-	"init-only":           "sxh has no Setup hooks",
-	"maintenance":         "sxh has no Setup hooks",
 	"resume-session-at":   "sxh resumes a session at its end; go back in the session with /rewind",
 	"resume-drops-turn":   "sxh resumes a session at its end; go back in the session with /rewind",
 	"reply-on-resume":     "sxh-daemon keeps running turns itself; a resumed session needs no restart of its turn",
@@ -223,6 +223,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	if print {
 		f.promptTool = strings.TrimSpace(p.String("permission-prompt-tool"))
 	}
+	f.init, f.initOnly, f.maintenance = p.Has("init"), p.Has("init-only"), p.Has("maintenance")
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
 	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
 

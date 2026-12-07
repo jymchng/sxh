@@ -359,6 +359,9 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 			extra = append(extra, d.AdditionalContext)
 		}
 	}
+	if setup := m.takeSetupContext(t.SessionID); setup != "" {
+		extra = append([]string{setup}, extra...)
+	}
 	dec.AdditionalContext = strings.Join(extra, "\n\n")
 	return dec, nil
 }

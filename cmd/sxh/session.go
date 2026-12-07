@@ -412,6 +412,9 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 	}
 	applyAddDirs(ctx, link, caps, sid, o)
 	applyLaunchEnv(ctx, link, caps, sid, o, os.Environ(), os.Stderr)
+	if code := runSetupHooks(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+		return code
+	}
 	if o.name != "" && (o.cont || o.resume.set) {
 		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "name": o.name}, nil); err != nil {
 			fmt.Fprintln(os.Stderr, "sxh: warning: rename:", err)
@@ -470,4 +473,45 @@ func restrictedModel(err error) (string, bool) {
 		return "", false
 	}
 	return line, true
+}
+
+// runSetupHooks runs the session's Setup hooks for --init, --init-only
+// (trigger init) and --maintenance (trigger maintenance). A hook that
+// blocks stops the launch.
+func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options, errw io.Writer) int {
+	trigger := ""
+	switch {
+	case o.initOnly || o.init:
+		trigger = "init"
+	case o.maintenance:
+		trigger = "maintenance"
+	default:
+		return 0
+	}
+	if !caps.HasMethod("hooks.run_setup") {
+		fmt.Fprintln(errw, "sxh: --init and --maintenance need daemon support (feature setup_hooks)")
+		return exitError
+	}
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+		fmt.Fprintln(errw, "sxh: attach:", err)
+		return exitError
+	}
+	var res struct {
+		Ran      int      `json:"ran"`
+		Blocked  bool     `json:"blocked"`
+		Reason   string   `json:"reason"`
+		Messages []string `json:"messages"`
+	}
+	if err := link.Call(ctx, "hooks.run_setup", map[string]any{"session_id": sid, "trigger": trigger, "session_start": o.initOnly}, &res); err != nil {
+		fmt.Fprintln(errw, "sxh: Setup hooks:", err)
+		return exitError
+	}
+	for _, m := range res.Messages {
+		fmt.Fprintln(errw, term.Sanitize(m, term.Prose))
+	}
+	if res.Blocked {
+		fmt.Fprintln(errw, "Setup hook blocked:", term.Sanitize(res.Reason, term.Prose))
+		return exitError
+	}
+	return 0
 }
