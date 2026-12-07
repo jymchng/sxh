@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 09:30 CET: hub shell jobs, stopped sessions, start state (v0.1.24)
+
+**Landed on `main`:** `worktree-agent-hubshell` (Fable, resumed after an API 529): `!cmd` jobs dispatch asynchronously (`session.shell {async}`), live under Working with the last output line, end with `∙` and Claude Code's texts (`exit 3 — bad`, `SIGKILL (137)`), Ctrl+X stops them (`session.shell_cancel`); stopped sessions read `stopped`; plain `sxh agents` sits on a hidden `hub_holder` session and starts on `nothing running`; finished model sessions show a steady `✻` with their final text (HUB-25..28; features `shell_async`, `overview_shell`, `overview_stopped`, `overview_result`, `hub_holder`; migration 0034).
+
+**Tests:** gofmt, vet, build and the full `go test ./...` green.
+
+**In flight:** `worktree-agent-automode`, `worktree-agent-agentpanel` (relaunched on Opus 5.5 after repeated Fable 529s), `worktree-agent-hubjobs` (job names, Enter opens the output view, replies to finished jobs refused, the rest of §9.7). Owner rule: agents must close every difference; no leftover lists.
+
 ## 2026-12-07 08:30 CET: /goal status rows as Claude Code (v0.1.23)
 
 **Landed on `main`:** `worktree-agent-goalrow`: `◯ Goal not yet met… continuing` (dim), `✔ Goal achieved (1m · 3 turns · 953 tokens)` with the largest duration unit, Ctrl+O adds `Goal:` and `Reason:` lines, rows above the turn summary, the `Continuing toward the goal` row removed (BG-31). The `◎ /goal active (48m)` indicator already matched.
