@@ -33,9 +33,12 @@ func TestScenarioScriptIsValidJSON(t *testing.T) {
 	if err := json.Unmarshal(b, &script); err != nil {
 		t.Fatalf("%s: %v", scenarioScript, err)
 	}
+	// Rules that answer the daemon's own requests (not a scenario's
+	// prompt) match the daemon's fixed text instead of "^e2e ".
+	daemonRules := map[string]bool{"namer": true}
 	seen := map[string]bool{}
 	for _, r := range script.Rules {
-		if r.Name == "" || seen[r.Name] || !strings.HasPrefix(r.Match, "^e2e ") || len(r.Steps) == 0 {
+		if r.Name == "" || seen[r.Name] || (!strings.HasPrefix(r.Match, "^e2e ") && !daemonRules[r.Name]) || len(r.Steps) == 0 {
 			t.Errorf("rule %q: want a unique name, a match anchored on \"^e2e \" and at least one step (match %q, %d steps)", r.Name, r.Match, len(r.Steps))
 		}
 		seen[r.Name] = true
