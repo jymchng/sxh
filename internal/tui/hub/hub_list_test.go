@@ -366,8 +366,8 @@ func TestHubNameColumnWidth(t *testing.T) {
 		t.Fatalf("160 columns: name width %d, want 53", h.nameW)
 	}
 	// Narrow: the name leaves room for the activity (a shell job's last
-	// line), from 77 columns down.
-	for w, want := range map[int]int{80: 40, 77: 40, 60: 30, 40: 18} {
+	// line), below 80 columns.
+	for w, want := range map[int]int{80: 40, 60: 28, 40: 16} {
 		h.View(e, w, 30)
 		if h.nameW != want {
 			t.Fatalf("%d columns: name width %d, want %d", w, h.nameW, want)

@@ -1,7 +1,7 @@
 2 working · 5 completed · refreshing ev…
 
   Working
-❯ · ! for i in $(seq …               14s
+❯ · ! for i in $(se…  w1 14          14s
   ✻ ! sleep 300                      10s
 
   Completed
