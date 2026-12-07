@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -134,6 +135,9 @@ type launchFlags struct {
 	advisor string
 	// fromPR is --from-pr [value] (frompr.go).
 	fromPR optValue
+	// deepLink is the notice of a session opened by a deep link
+	// (deeplink.go).
+	deepLink string
 	// channels is --channels plus --dangerously-load-development-channels
 	// (session config mcp_channels).
 	channels []string
@@ -434,6 +438,18 @@ func (f *launchFlags) before(o *options) (code int, done bool) {
 			return exitError, true
 		}
 	}
+	cwd, err := deepLinkCwd(o.parsed)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return exitError, true
+	}
+	if cwd != "" && o.workspace == "" {
+		o.workspace = cwd
+	}
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	f.deepLink = deepLinkNotice(o.parsed, cwd, len(f.prefill), time.Now())
 	if o.permMode == "auto" {
 		// The daemon decides: it refuses a mode it does not have.
 		f.debug.logf("cli", "--permission-mode auto: sxh-daemon decides whether the mode exists")

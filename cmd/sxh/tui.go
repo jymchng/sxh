@@ -557,7 +557,7 @@ func launch(o *options) int {
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
-		ReloadTheme: loadTheme, Warnings: append(warnings, formerNotes...), FormerFiles: formerNotes,
+		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), deepLinkWarning(o)...), FormerFiles: formerNotes,
 		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:        strings.Join(o.args, " "),

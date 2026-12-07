@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -294,5 +296,31 @@ func TestVersionPolicyRefusal(t *testing.T) {
 	}
 	if got := topCommand(p); got != "mcp" {
 		t.Errorf("topCommand = %q", got)
+	}
+}
+
+// CONF-159: the deep-link launch options: --deep-link-cwd-b64 is the
+// workspace, --deep-link-origin shows Claude Code's notice.
+func TestDeepLinkOptions(t *testing.T) {
+	dir := t.TempDir()
+	o, err := parseFlags([]string{"--deep-link-origin", "--deep-link-cwd-b64", base64.RawURLEncoding.EncodeToString([]byte(dir)),
+		"--deep-link-repo", "acme/app", "--deep-link-last-fetch", "1000", "--prefill", "fix it"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, done := o.launchFlags.before(o); done {
+		t.Fatalf("before: %d", code)
+	}
+	if o.workspace != dir {
+		t.Errorf("workspace = %q", o.workspace)
+	}
+	want := "This session was opened by an external deep link in " + tildePath(dir) +
+		"\nResolved acme/app from local clones · last fetched "
+	if n := o.launchFlags.deepLink; !strings.HasPrefix(n, want) || !strings.Contains(n, " — AGENTS.md and CLAUDE.md may be stale\nThe prompt below was supplied by the link — review carefully before pressing Enter.") {
+		t.Errorf("notice:\n%s", n)
+	}
+	p, _ := rootCommand().Parse([]string{"--deep-link-origin"})
+	if n := deepLinkNotice(p, dir, 1500, time.Now()); !strings.Contains(n, "The prompt below (1,500 chars) was supplied by the link — scroll to review") {
+		t.Errorf("long prompt notice:\n%s", n)
 	}
 }
