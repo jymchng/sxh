@@ -1,0 +1,427 @@
+package hub
+
+import (
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// The agent panel under the footer, as Claude Code 2.1.337 draws it
+// (docs/cc-parity/agent-panel.md; AGENT-06, AGENT-07, AGENT-08):
+//
+//	  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ↓ to manage
+//
+//	  ● main
+//	  ◯ general-purpose  Smoke-testing the build       5m 57s · ↓ 109.4k tokens
+//	  ◯ Explore          Reading the parser               12s · ↓ 5.5k tokens
+//
+// A `main` row, then one row per agent of the session: the glyph, the
+// agent type in a column as wide as the widest type, the activity (the
+// description until the agent reports one) cut with `…`, and the status
+// (`<elapsed> · ↓ <tokens> tokens`) right-aligned in a column as wide as
+// the widest status, two columns from the right edge.
+
+// PanelRows returns the agents listed in the panel: the children of s
+// that still run, in start order. keep is a child that stays listed
+// after it finished (the one being viewed, AGENT-08); "" keeps none.
+func PanelRows(s *state.Session, keep string) []*state.Subagent {
+	return PanelRowsAt(s, keep, time.Time{})
+}
+
+// Linger times of finished rows in the panel (Claude Code 2.1.337): a
+// child that completed leaves at once (DoneLinger is zero); a failed or
+// stopped one stays FailedLinger (Claude Code's evictAfter, 30 s) with
+// `failed` or `stopped` before its elapsed time, unless the user clears
+// it with x. Both count from the server's end time (session.tree
+// ended_at, subagent.completed).
+const (
+	DoneLinger   = 0 * time.Second
+	FailedLinger = 30 * time.Second
+)
+
+// lingerUntil is when a finished child leaves the panel (zero: live, or
+// end unknown).
+func lingerUntil(a *state.Subagent) time.Time {
+	if a.Live() || a.EndedAt.IsZero() {
+		return time.Time{}
+	}
+	if a.Status == state.AgentCompleted {
+		return a.EndedAt.Add(DoneLinger)
+	}
+	return a.EndedAt.Add(FailedLinger)
+}
+
+// NextLinger is the next time a finished row leaves the panel at now
+// (zero when none lingers), for the repaint deadline.
+func NextLinger(s *state.Session, now time.Time) time.Time {
+	var next time.Time
+	for _, a := range s.Agents().All() {
+		if u := lingerUntil(a); !u.IsZero() && now.Before(u) && (next.IsZero() || u.Before(next)) {
+			next = u
+		}
+	}
+	return next
+}
+
+// PanelRowsAt is PanelRows at now: finished children also stay their
+// linger time (a zero now keeps live children only). The rows keep the
+// session's order (start time) and never reorder.
+func PanelRowsAt(s *state.Session, keep string, now time.Time) []*state.Subagent {
+	var out []*state.Subagent
+	for _, a := range s.Agents().All() {
+		lingers := !now.IsZero() && now.Before(lingerUntil(a))
+		if !a.Live() && !lingers && (keep == "" || a.ChildID != keep) {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// SubagentsHintFor is how long `/tasks to see subagents` shows after a
+// subagent left the panel (Claude Code: 30 s).
+const SubagentsHintFor = 30 * time.Second
+
+// subagentsHinted reports a child whose end raises the hint: a
+// background agent that completed (Claude Code: a failed or stopped one
+// keeps its row instead).
+func subagentsHinted(a *state.Subagent) bool {
+	return a.Background && a.Status == state.AgentCompleted && !a.EndedAt.IsZero()
+}
+
+// SubagentsHintAt reports that a background child of s completed within
+// SubagentsHintFor of now and is not listed in the panel (rows): the
+// footer then points at /tasks, where finished agents stay.
+func SubagentsHintAt(s *state.Session, rows []*state.Subagent, now time.Time) bool {
+	listed := map[string]bool{}
+	for _, a := range rows {
+		listed[a.ChildID] = true
+	}
+	for _, a := range s.Agents().All() {
+		if !subagentsHinted(a) || listed[a.ChildID] {
+			continue
+		}
+		if !now.Before(a.EndedAt) && now.Sub(a.EndedAt) < SubagentsHintFor {
+			return true
+		}
+	}
+	return false
+}
+
+// NextSubagentsHint is when `/tasks to see subagents` leaves at now
+// (zero when it does not show).
+func NextSubagentsHint(s *state.Session, rows []*state.Subagent, now time.Time) time.Time {
+	listed := map[string]bool{}
+	for _, a := range rows {
+		listed[a.ChildID] = true
+	}
+	var next time.Time
+	for _, a := range s.Agents().All() {
+		if !subagentsHinted(a) || listed[a.ChildID] {
+			continue
+		}
+		if u := a.EndedAt.Add(SubagentsHintFor); now.Before(u) && !now.Before(a.EndedAt) && u.After(next) {
+			next = u
+		}
+	}
+	return next
+}
+
+// Panel hints (AGENT-07): the footer row while the panel has the focus
+// (Claude Code replaces the mode and the key hints with them).
+const (
+	HintChild     = "enter to view · x to stop"
+	HintChildDone = "enter to view · x to clear"
+	HintMain      = "↑/↓ to select · enter to view"
+	HintViewed    = "↑/↓ to select"
+	HintMainShown = "↑/↓ to select"
+	// HintStopAll follows the hint of an agent row while more than one
+	// agent runs and the terminal is at least StopAllMinWidth wide.
+	HintStopAll = "ctrl+x ctrl+k to stop all agents"
+)
+
+// StopAllMinWidth is the narrowest terminal that shows HintStopAll
+// (Claude Code: 90 columns).
+const StopAllMinWidth = 90
+
+// PanelMaxRows is how many agent rows the panel shows at once (Claude
+// Code's window of 5); the rest is announced by `↑ N more` on the main
+// row and `↓ N more` under the last row.
+const PanelMaxRows = 5
+
+// PanelHint is the hint for the selected panel row: sel 0 is `main`, sel
+// i the agent rows[i-1]; viewing is the child shown in the conversation
+// ("" = main). stopAll is the bound stop-all chord ("" = unbound). ""
+// when sel selects nothing.
+func PanelHint(rows []*state.Subagent, sel int, viewing, stopAll string, w int) string {
+	if sel < 0 || sel > len(rows) {
+		return ""
+	}
+	if sel == 0 {
+		if viewing == "" {
+			return HintMainShown
+		}
+		return HintMain
+	}
+	a := rows[sel-1]
+	hint := HintChild
+	switch {
+	case a.ChildID == viewing:
+		hint = HintViewed
+	case !a.Live():
+		hint = HintChildDone
+	}
+	running := 0
+	for _, r := range rows {
+		if r.Live() {
+			running++
+		}
+	}
+	if running > 1 && stopAll != "" && w >= StopAllMinWidth {
+		hint += " · " + stopAll + " to stop all agents"
+	}
+	return hint
+}
+
+// panelStatus is the right column of an agent row: `<elapsed> · ↓
+// <tokens> tokens`, with `failed` or `stopped` first for a row that
+// lingers, and nothing for a child blocked on its own background work
+// (its activity says since when).
+func panelStatus(a *state.Subagent, now time.Time) string {
+	if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
+		return ""
+	}
+	st := statsLine(a, now)
+	word := ""
+	switch {
+	case a.Live() || a.Status == state.AgentCompleted:
+	case a.Status == state.AgentFailed:
+		word = "failed"
+	default:
+		word = "stopped"
+	}
+	switch {
+	case word == "":
+		return st
+	case st == "":
+		return word
+	}
+	return word + " · " + st
+}
+
+// panelActivity is the middle text of an agent row and its colour: the
+// live activity once the agent works, its description before that
+// (Claude Code: progress.summary, else the description); a request that
+// waits for the user in the warning colour (sxh: children are sessions
+// with their own approvals); `<activity> · since 4:23 PM` for a child
+// blocked on its own background work.
+func panelActivity(env dialogs.Env, a *state.Subagent) (string, theme.Token) {
+	g := env.Glyphs
+	act, tok := a.Activity, theme.Subtle
+	if a.Live() && len(a.Attention) > 0 {
+		at := a.Attention[0]
+		switch {
+		case at.Kind != "interaction" && at.Tool != "" && !at.At.IsZero():
+			act = "▲ approval: " + at.Tool + " " + g.Sep + " waiting " + ElapsedSince(at.At, env.Now)
+		default:
+			act = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[at.Kind == "interaction"]
+			if at.Tool != "" {
+				act += ": " + at.Tool
+			}
+		}
+		tok = theme.Warning
+	}
+	act = nonEmpty(act, a.Label())
+	if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
+		act += " " + g.Sep + " since " + a.WaitingSince.Local().Format("3:04 PM")
+	}
+	return act, tok
+}
+
+// panelWindow is the slice of n rows shown when at most size fit and
+// row at (0-based, -1 = none) must stay visible (Claude Code's h4i): the
+// window ends on that row once it is past the first size rows.
+func panelWindow(at, n, size int) (start, end int) {
+	if size < 1 {
+		size = 1
+	}
+	if n <= size {
+		return 0, n
+	}
+	start = min(max(at-size+1, 0), n-size)
+	return start, start + size
+}
+
+// PanelView renders the agent panel for the children of s (rows from
+// PanelRowsAt); see PanelViewRows.
+func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainLabel string, sel int) []string {
+	return PanelViewRows(env, PanelRowsAt(s, viewing, env.Now), w, maxRows, viewing, mainLabel, sel)
+}
+
+// PanelViewRows renders the agent panel under the footer (AGENT-06/07/08):
+// `main` then one row per agent, at most maxRows of them, the rest
+// announced by `↑ N more` at the end of the main row and `↓ N more`
+// under the last row (a panel with more agents than maxRows always ends
+// with that row, blank when nothing is below). viewing is the child shown in the conversation
+// ("" = main): its row is `●` and bold, the others `◯` and dim. sel is
+// the focused row: 0 = main, i = rows[i-1], -1 = the panel has no focus;
+// the selected row has `❯` in column 0 and the suggestion colour. nil
+// when there is nothing to list.
+func PanelViewRows(env dialogs.Env, rows []*state.Subagent, w, maxRows int, viewing, mainLabel string, sel int) []string {
+	if len(rows) == 0 && viewing == "" {
+		return nil
+	}
+	th, g := env.Theme, env.Glyphs
+	const rightPad = 2
+	// style renders one piece of a row: the suggestion colour on the
+	// selected row, bold on the viewed one, dim on the others.
+	style := func(tok theme.Token, viewed bool, s string) string {
+		if s == "" {
+			return ""
+		}
+		sp := th.Spec(tok)
+		if viewed {
+			sp.Bold = true
+		}
+		return sp.Render(s)
+	}
+	role := func(selected, viewed bool) theme.Token {
+		switch {
+		case selected:
+			return theme.Suggestion
+		case viewed:
+			return theme.Text
+		}
+		return theme.Subtle
+	}
+	prefix := func(selected bool) string {
+		if selected {
+			return th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		return "  "
+	}
+	glyphOf := func(viewed bool) string {
+		if viewed {
+			return g.Bullet
+		}
+		return g.RadioOff
+	}
+	glyphW := max(term.Width(g.Bullet), term.Width(g.RadioOff))
+	padTo := func(s string, n int) string {
+		if d := n - term.Width(s); d > 0 {
+			return s + strings.Repeat(" ", d)
+		}
+		return s
+	}
+	// The window follows the selected row, or the viewed one while
+	// nothing is selected.
+	at := sel - 1
+	if sel < 1 {
+		at = -1
+		for i, a := range rows {
+			if a.ChildID == viewing && viewing != "" {
+				at = i
+			}
+		}
+	}
+	start, end := panelWindow(at, len(rows), maxRows)
+
+	// The main row, with `↑ N more` at its right end when rows scrolled
+	// off above.
+	var out []string
+	mainSel, mainViewed := sel == 0, viewing == ""
+	main := prefix(mainSel) + style(role(mainSel, mainViewed), mainViewed, glyphOf(mainViewed)+" "+term.Sanitize(nonEmpty(mainLabel, "main"), term.Inline))
+	if start > 0 {
+		more := th.Render(theme.Subtle, g.Up+" "+itoa(start)+" more")
+		if pad := w - rightPad - 1 - term.Width(main) - term.Width(more); pad >= 1 {
+			main += strings.Repeat(" ", pad) + more
+		}
+	}
+	out = append(out, term.Truncate(main, w))
+
+	// Column widths over every listed row, so the columns do not move
+	// while the window scrolls.
+	names := make([]string, len(rows))
+	stats := make([]string, len(rows))
+	nameW, statW := 4, 0
+	for i, a := range rows {
+		names[i] = term.Sanitize(a.TypeName(), term.Inline)
+		suffix := ""
+		if a.Descendants > 0 {
+			suffix = " (+" + itoa(a.Descendants) + ")"
+		}
+		nameW = max(nameW, term.Width(names[i])+term.Width(suffix))
+		stats[i] = panelStatus(a, env.Now)
+		statW = max(statW, term.Width(stats[i]))
+	}
+	nameW = min(nameW, 28)
+	lead := 2 + glyphW + 1 // the marker column, the glyph, a space
+	for i := start; i < end; i++ {
+		a := rows[i]
+		selected, viewed := i == sel-1, a.ChildID == viewing
+		tok := role(selected, viewed)
+		// The glyph takes the outcome's colour on a finished row.
+		glyphTok := tok
+		switch {
+		case a.Live():
+		case a.Status == state.AgentCompleted:
+			glyphTok = theme.Success
+		default:
+			glyphTok = theme.Error
+		}
+		suffix := ""
+		if a.Descendants > 0 {
+			suffix = " (+" + itoa(a.Descendants) + ")"
+		}
+		name := term.TruncateWith(names[i], max(nameW-term.Width(suffix), 1), g.Ellipsis)
+		label := style(tok, viewed, name) + th.Render(theme.Subtle, suffix)
+		line := prefix(selected) + style(glyphTok, viewed, padTo(glyphOf(viewed), glyphW)+" ") + label +
+			strings.Repeat(" ", max(nameW-term.Width(name)-term.Width(suffix), 0))
+		act, actTok := panelActivity(env, a)
+		if actTok != theme.Warning || selected {
+			actTok = tok
+		}
+		// The status never takes the selection colour.
+		statTok := theme.Subtle
+		if selected || viewed {
+			statTok = theme.Text
+		}
+		stat := stats[i]
+		col := statW // the status column; none for a row without status
+		if stat == "" {
+			col = 0
+		}
+		gap := 0
+		if col > 0 {
+			gap = 1
+		}
+		mid := w - rightPad - lead - nameW - 2 - gap - col
+		switch {
+		case mid >= 1:
+			m := term.TruncateWith(term.Sanitize(act, term.Inline), mid, g.Ellipsis)
+			line += "  " + style(actTok, viewed, m) + strings.Repeat(" ", mid-term.Width(m))
+			if col > 0 {
+				line += " " + strings.Repeat(" ", col-term.Width(stat)) + style(statTok, viewed, stat)
+			}
+		case col > 0:
+			// No room for the activity: the status follows the type
+			// after one space and is cut at the edge.
+			line += " " + style(statTok, viewed, term.TruncateWith(stat, max(w-lead-nameW-1, 1), g.Ellipsis))
+		}
+		out = append(out, term.Truncate(line, w))
+	}
+	if len(rows) > max(maxRows, 1) {
+		// A panel that scrolls keeps one row for `↓ N more`, blank while
+		// the window is at the end, so the panel's height does not move.
+		below := ""
+		if more := len(rows) - end; more > 0 {
+			below = "  " + th.Render(theme.Subtle, g.Down+" "+itoa(more)+" more")
+		}
+		out = append(out, below)
+	}
+	return out
+}
