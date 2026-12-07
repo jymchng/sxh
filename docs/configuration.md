@@ -52,6 +52,15 @@ Highest first:
 So a project can add permission rules and hooks to yours, and you can
 override the project's `model` in `settings.local.json`.
 
+The managed file is followed by the drop-ins
+`managed-settings.d/*.json`, merged in name order (later files win);
+each is checked on its own, so a broken drop-in does not hide the
+others. A few keys follow their own rule, as in Claude Code:
+`fallbackModel` and `modelPicker` are replaced whole, not merged;
+`maxEffortLevel` takes the lowest value; the managed values of
+`availableModels`, `enforceAvailableModels`, `modelPicker` and
+`deniedModels` cannot be widened by any other file.
+
 What you pass on the command line or pick in the interface for one
 session (`--model`, `--permission-mode`, `/model` with `s`) is above all
 files except the managed restrictions.
@@ -82,9 +91,25 @@ sxh doctor
 ```
 
 lists every settings file that was read and every problem, with the
-file, the key and what is wrong. A file with a value of the wrong type
-is skipped whole, as in Claude Code, so fix what `sxh doctor` reports.
-Keys sxh does not know are left alone.
+file, the key and what is wrong, as Claude Code's `Invalid settings`
+lines (`- <file> › <key>: <message>`, then a suggested fix where there
+is one). `/doctor` in a session shows the same list.
+
+The rules are Claude Code's:
+
+- A file that is not valid JSON, or that has a value of the wrong type
+  or outside its choices, is **skipped whole**. If it loaded before in
+  this daemon, its last good version stays in effect until you fix it.
+- A malformed permission rule drops only that rule.
+- A key sxh does not know is ignored without a message.
+- A key that a file may not set is ignored with a note: `autoMode` in a
+  project file, the managed-only keys outside the managed files,
+  `providers` and `daemon` in a project file.
+
+An interactive `sxh` that starts with such a problem opens Claude
+Code's **Settings Error** dialog (a file was skipped: fix it with sxh,
+exit and fix it by hand, or continue without it) or **Settings
+Warning** (only rules were dropped). `sxh -p` says nothing and runs.
 
 ## A first user file
 
@@ -179,7 +204,9 @@ over the files (listed in the reference).
 for the session's own network requests (proxy, CA bundle, timeouts,
 the key variables your providers name). As in Claude Code, a value here
 overrides the variable sxh was started with, and a project's value
-overrides yours. A project may not set the variables that would move
+overrides yours. Each variable is merged on its own, so a project adds
+to your `env` and does not replace it. The `env` of `~/.sxh.json` is the
+lowest of all, as Claude Code reads the one of `~/.claude.json`. A project may not set the variables that would move
 sxh's own files or credentials (the list is in
 [config.md](config.md)).
 
@@ -250,9 +277,19 @@ sxh mcp remove files
 
 | Scope | Stored in | Visible |
 |---|---|---|
-| `local` (default) | `~/.sxh.json`, under `projects["<project path>"].mcpServers` | to you, in this project |
+| `local` (default) | `~/.sxh.json`, under `projects["<project root>"].mcpServers` | to you, in this project |
 | `user` | `~/.sxh.json`, top-level `mcpServers` | to you, in every project |
 | `project` | `<project>/.mcp.json` | to everyone on the project, after each person approves it |
+| `managed` | the `managedMcpServers` settings key | set by the administrator; read-only |
+| `enterprise` | `managed-mcp.json` beside the managed settings (`/etc/sxh/managed-mcp.json`) | when present, the only servers; read-only |
+| `dynamic` | `--mcp-config` | that session only |
+
+When two scopes define the same name, the higher one wins: user <
+approved project < local < managed < `--mcp-config` (plugin servers are
+the lowest). `allowedMcpServers` and `deniedMcpServers` in the settings
+restrict which servers may run at all. `sxh mcp get <name>` shows where
+a server comes from; `sxh mcp reset-project-choices` forgets your
+approvals of `.mcp.json` servers.
 
 An entry looks the same in all three:
 
@@ -496,6 +533,10 @@ key.
 | `base_url`, `api_key_env`, `header_env`, `custom_headers_env`, `discover_models`, `discovery_timeout`, `fallback_model`, `effort_map` (in a provider) | `baseUrl`, `apiKeyEnv`, `headerEnv`, `customHeadersEnv`, `discoverModels`, `discoveryTimeout`, `fallbackModel`, `effortMap` |
 | `models[].context_window`, `max_output`, `supports_effort`, `supports_thinking`, `thinking_mode`, `pricing.input_per_mtok` ... | `contextWindow`, `maxOutput`, `supportsEffort`, `supportsThinking`, `thinkingMode`, `pricing.inputPerMtok` ... |
 | `mcp.servers.<name>` | `mcpServers.<name>` in `~/.sxh.json` (`sxh mcp add --scope user ...`) |
+| `mcp-local.json` `projects["<path>"].mcpServers` | `~/.sxh.json` `projects["<project root>"].mcpServers` (`sxh mcp add ...`, the default scope) |
+| `auto_mode.allow`, `soft_deny`, `hard_deny`, `environment` | top-level `autoMode.allow`, `soft_deny`, `hard_deny`, `environment` (Claude Code's key, user or managed file) |
+| `auto_mode.provider`, `model`, `timeout` | `daemon.autoMode.provider`, `model`, `timeout` |
+| `permissions.disable_auto_mode` | `permissions.disableAutoMode: "disable"` |
 | `mcp.startup_timeout`, `mcp.call_timeout`, other `mcp.*` | `daemon.mcp.startupTimeout`, `daemon.mcp.callTimeout`, `daemon.mcp.*` |
 | `hooks` | `hooks` (top level, same content) |
 | `sandbox.*` | `sandbox.*` with Claude Code's names (`auto_allow` → `autoAllowBashIfSandboxed`, `fail_if_unavailable` → `failIfUnavailable`, `allow_unsandboxed_commands` → `allowUnsandboxedCommands`, `excluded_commands` → `excludedCommands`) |
