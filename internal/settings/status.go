@@ -85,7 +85,7 @@ var statusTable = map[string]keyStatus{
 	"permissions.workingDirectoriesAsGiven":                   stored(whyHostOnly),
 	"permissions.workingDirectoriesExclude":                   stored(whyHostOnly),
 	"permissions.disableAutoMode":                             applied("\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."),
-	"permissions.denyInsteadOfPrompting":                      applied("A call that would prompt is denied at once with Claude Code's text after rules, mode, classifier and PermissionRequest hooks; 20 refusals in a row cancel the turn; ask_user_question and the plan mode tools are not offered; MCP elicitations are cancelled; subagents inherit it."),
+	"permissions.denyInsteadOfPrompting":                      applied("A call that would prompt is denied at once with Claude Code's text after rules, mode, classifier and PermissionRequest hooks; 20 refusals in a row cancel the turn; AskUserQuestion and the plan mode tools are not offered; MCP elicitations are cancelled; subagents inherit it."),
 	"additionalDirectoryConfigRoots":                          stored(whyHostOnly),
 
 	// Models.
@@ -137,7 +137,7 @@ var statusTable = map[string]keyStatus{
 	"allowedHttpHookUrls":             stored("sxh runs command hooks only."),
 	"httpHookAllowedEnvVars":          stored("sxh runs command hooks only."),
 	"allowManagedPermissionRulesOnly": applied("Only managed settings add allow rules: allow rules of the other settings files, --allowedTools, grants and the daemon config are listed with not_in_effect; prompts offer only once."),
-	"worktree":                        applied("baseRef picks the branch point, sparsePaths runs a cone-mode sparse checkout (Claude Code's error and cleanup on failure), symlinkDirectories links folders from the main checkout: for -w, enter_worktree and agent isolation; bgIsolation blocks writes to the shared checkout in background sessions."),
+	"worktree":                        applied("baseRef picks the branch point, sparsePaths runs a cone-mode sparse checkout (Claude Code's error and cleanup on failure), symlinkDirectories links folders from the main checkout: for -w, EnterWorktree and agent isolation; bgIsolation blocks writes to the shared checkout in background sessions."),
 	"worktree.location":               stored("Read only by Claude Code Desktop for SSH-session worktrees; the CLI, like sxh, does not read it."),
 	"disableReplyCheck":               stored("sxh has no reply check."),
 	"disableAgentView":                stored(whyClient),
@@ -156,7 +156,7 @@ var statusTable = map[string]keyStatus{
 	"bashOutputMaxChars":              applied("The output a successful shell command sends inline, for the model's Bash tool and the user's ! commands (clamped to 4000-128000; default 30000, or the daemon's tools.shell_output_limit); above it the output is saved and the model gets a preview."),
 	"taskOutputMaxChars":              stored("Deprecated in Claude Code 2.1.337, which ignores it too (its TaskOutput tool was removed)."),
 	"respondToBashCommands":           stored(whyClient),
-	"skipWebFetchPreflight":           applied("true skips the domain safety check before web_fetch, as the daemon's web.fetch.skip_preflight does."),
+	"skipWebFetchPreflight":           applied("true skips the domain safety check before WebFetch, as the daemon's web.fetch.skip_preflight does."),
 	"strictPluginOnlyCustomization":   applied("Locks MCP to plugin, managed and enterprise servers when the managed settings set true or a list with \"mcp\"; the skills, agents and hooks surfaces are not locked."),
 
 	// Status line and display.
@@ -185,7 +185,7 @@ var statusTable = map[string]keyStatus{
 	"askUserQuestionTimeout":           applied(byTUI),
 	"dialogExpiry":                     stored(whyRemote),
 	"agent":                            applied("The named agent runs the main thread: its prompt replaces the system prompt, and its model (unless the session set one), effort, memory, tools and disallowedTools apply."),
-	"modelProposedGoals":               applied("set_goal, get_goal and pause_goal are offered in interactive main sessions: auto sets the goal directly, alwaysAsk asks the user first (forced when project or local settings set the key), disabled withholds the tools."),
+	"modelProposedGoals":               applied("SetGoal, GetGoal and PauseGoal are offered in interactive main sessions: auto sets the goal directly, alwaysAsk asks the user first (forced when project or local settings set the key), disabled withholds the tools."),
 	"companyAnnouncements":             stored(whyClient),
 	"tui":                              stored(whyClient),
 	"prefersReducedMotion":             applied(byTUI),
@@ -250,7 +250,7 @@ var statusTable = map[string]keyStatus{
 	"switchModelsOnFlag":          stored(whyAccount),
 	"autoContinueAtUsageLimit":    stored(whyAccount),
 	"fileCheckpointingEnabled":    applied("false: no file pre-images, so rewind cannot restore files; a non-interactive session honours only the managed value."),
-	"todoFeatureEnabled":          applied("false: todo_write (TodoWrite) is not offered to the model."),
+	"todoFeatureEnabled":          applied("false: TodoWrite is not offered to the model."),
 	"autoMemoryEnabled":           applied("false at any scope withholds the memory tools and the memory system-prompt section."),
 	"autoMemoryDirectory":         applied("The auto-memory directory (~ expanded); ignored in project settings; relative and UNC paths are rejected."),
 	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),
