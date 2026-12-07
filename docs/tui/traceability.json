@@ -3869,6 +3869,11 @@
     "status": "done",
     "tests": "internal/tui/app: TestDisableAgentView"
   },
+  "CONF-179": {
+    "impl": "internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",

@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 75 | 15 | 0 | 0 | 0 | 90 |
 | P1 | 341 | 32 | 2 | 5 | 1 | 381 |
-| P2 | 127 | 25 | 7 | 9 | 3 | 171 |
+| P2 | 128 | 25 | 7 | 9 | 3 | 172 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 567 | 77 | 26 | 28 | 25 | 723 |
+| all | 568 | 77 | 26 | 28 | 25 | 724 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -830,6 +830,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-176 | P2 | client | `wheelScrollAccelerationEnabled` (default on): fast mouse-wheel events ramp the scroll step from 3 lines (Cla… | done | internal/tui/app/wheel.go; update.go | internal/tui/app: TestWheelAcceleration |  |
 | CONF-177 | P2 | client | `axScreenReader` from managed, flag or user settings selects the linear (screen-reader) layout; project setti… | done | cmd/sxh/config.go (configFrom) | cmd/sxh: TestAXScreenReaderSetting, TestConfigFromSettings |  |
 | CONF-178 | P2 | client | `disableAgentView` (any scope, or SXH_DISABLE_AGENT_VIEW): the hub stays closed (/hub, double ← does nothing)… | done | internal/tui/app/agentview.go, cmd_hub.go, cmd_footer.go; cmd/sxh/tui.go | internal/tui/app: TestDisableAgentView |  |
+| CONF-179 | P2 | client | The remaining client keys as Claude Code 2.1.337: skipAutoPermissionPrompt leaves out the one-time auto-mode … | done | internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go | internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable |  |
 
 ## STANCE
 
