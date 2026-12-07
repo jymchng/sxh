@@ -196,3 +196,33 @@ func TestSettingsPlansDirectory(t *testing.T) {
 		t.Fatalf("plan at %s", plan.Path)
 	}
 }
+
+// fileCheckpointingEnabled: the user's false applies to an interactive
+// session only; the administrator's false applies to every session.
+func TestSettingsFileCheckpointingEnabled(t *testing.T) {
+	h := startKeys(t, "")
+	ctx := context.Background()
+	interactive := func(flag map[string]any) string {
+		params := map[string]any{"name": "s", "workspace_path": h.ws, "interactive": true, "settings": flag}
+		var created struct {
+			ID string `json:"id"`
+		}
+		if err := h.c.Do(ctx, "session.create", params, &created); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	}
+	if !h.d.App.FileCheckpointingEnabled(ctx, h.session(nil)) {
+		t.Fatal("off by default")
+	}
+	if h.d.App.FileCheckpointingEnabled(ctx, interactive(map[string]any{"fileCheckpointingEnabled": false})) {
+		t.Fatal("interactive session: false ignored")
+	}
+	if !h.d.App.FileCheckpointingEnabled(ctx, h.session(map[string]any{"fileCheckpointingEnabled": false})) {
+		t.Fatal("program session: only the administrator's false applies")
+	}
+	m := startKeys(t, `{"fileCheckpointingEnabled": false}`)
+	if m.d.App.FileCheckpointingEnabled(ctx, m.session(nil)) {
+		t.Fatal("managed false ignored")
+	}
+}
