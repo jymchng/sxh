@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -25,38 +26,17 @@ const (
 	ToolExitPlanMode    = "ExitPlanMode"
 )
 
-// askUserQuestionSchema is Claude Code's AskUserQuestion input (2.1.336):
-// 1-4 questions, 2-4 options each (label, description, preview),
-// multiSelect. AskUserQuestion also
-// accepts the older multi_select spelling.
-const askUserQuestionSchema = `{"type":"object","properties":{` +
-	`"questions":{"type":"array","minItems":1,"maxItems":4,"description":"Questions to ask the user (1-4 questions)","items":{"type":"object","properties":{` +
-	`"question":{"type":"string","description":"The complete question to ask the user. Should be clear, specific, and end with a question mark. Example: \"Which library should we use for date formatting?\" If multiSelect is true, phrase it accordingly, e.g. \"Which features do you want to enable?\""},` +
-	`"header":{"type":"string","description":"Very short label displayed as a chip/tag (max 12 chars). Examples: \"Auth method\", \"Library\", \"Approach\"."},` +
-	`"options":{"type":"array","minItems":2,"maxItems":4,"description":"The available choices for this question. Must have 2-4 options. Each option should be a distinct, mutually exclusive choice (unless multiSelect is enabled). There should be no 'Other' option, that will be provided automatically.","items":{"type":"object","properties":{` +
-	`"label":{"type":"string","description":"The display text for this option that the user will see and select. Should be concise (1-5 words) and clearly describe the choice."},` +
-	`"description":{"type":"string","description":"Explanation of what this option means or what will happen if chosen. Useful for providing context about trade-offs or implications."},` +
-	`"preview":{"type":"string","description":"Optional preview content rendered when this option is focused. Use for mockups, code snippets, or visual comparisons that help users compare options. See the tool description for the expected content format."}},` +
-	`"required":["label"],"additionalProperties":false}},` +
-	`"multiSelect":{"type":"boolean","default":false,"description":"Set to true to allow the user to select multiple options instead of just one. Use when choices are not mutually exclusive."}},` +
-	`"required":["question","header","options"],"additionalProperties":false}}},` +
-	`"required":["questions"],"additionalProperties":false}`
-
-// askUserQuestionDescription is Claude Code's AskUserQuestion prompt with
-// sxh tool names.
-const askUserQuestionDescription = `Use this tool when you need to ask the user questions during execution. This allows you to:
-1. Gather user preferences or requirements
-2. Clarify ambiguous instructions
-3. Get decisions on implementation choices as you work
-4. Offer choices to the user about what direction to take.
-
-Usage notes:
-- Users will always be able to select "Other" to provide custom text input
-- Use multiSelect: true to allow multiple answers to be selected for a question
-- If you recommend a specific option, make that the first option in the list and add "(Recommended)" at the end of the label
-
-Plan mode note: In plan mode, use this tool to clarify requirements or choose between approaches BEFORE finalizing your plan. Do NOT use this tool to ask "Is my plan ready?" or "Should I proceed?" - use ExitPlanMode for plan approval.
-`
+// askCC splits Claude Code 2.1.337's AskUserQuestion description into
+// the text before its preview section and the section itself (the
+// Markdown variant).
+func askCC() (head, preview string) {
+	d := ClaudeCodeDescription(ToolAskUserQuestion)
+	i := strings.Index(d, "\nPreview feature:")
+	if i < 0 {
+		panic("builtin: Claude Code's AskUserQuestion text has no preview section")
+	}
+	return d[:i], d[i:]
+}
 
 // askExtendedNote is Claude Code's text for a host that renders extended
 // questions.
@@ -117,41 +97,43 @@ type AskOptions struct {
 
 // askDescriptionFor is the description of the variant o.
 func askDescriptionFor(o AskOptions) string {
-	d := askUserQuestionDescription
+	d, preview := askCC()
 	if o.Extended {
 		d += askExtendedNote
 	}
 	if o.PreviewFormat == "html" {
 		return d + askPreviewFeatureHTML
 	}
-	return d + askPreviewFeature
+	return d + preview
 }
 
-// askPreviewFeature is Claude Code's preview text for a host that renders
-// previews as Markdown (previewFormat "markdown").
-const askPreviewFeature = `
-Preview feature:
-Use the optional ` + "`preview`" + ` field on options when presenting concrete artifacts that users need to visually compare:
-- ASCII mockups of UI layouts or components
-- Code snippets showing different implementations
-- Diagram variations
-- Configuration examples
-
-Preview content is rendered as markdown in a monospace box. Multi-line text with newlines is supported. When any option has a preview, the UI switches to a side-by-side layout with a vertical option list on the left and preview on the right. Do not use previews for simple preference questions where labels and descriptions suffice. Note: previews are only supported for single-select questions (not multiSelect).
-`
-
 // NormalizeAskInput rewrites Claude Code's multiSelect into the
-// multi_select of the question payload.
+// multi_select of the question payload and drops answers, annotations
+// and metadata (in Claude Code its permission component fills them in;
+// a model's values are ignored).
 func NormalizeAskInput(input json.RawMessage) json.RawMessage {
 	var in map[string]json.RawMessage
 	if json.Unmarshal(input, &in) != nil {
 		return input
 	}
+	changed := false
+	for _, k := range []string{"answers", "annotations", "metadata"} {
+		if _, ok := in[k]; ok {
+			delete(in, k)
+			changed = true
+		}
+	}
 	var qs []map[string]json.RawMessage
 	if json.Unmarshal(in["questions"], &qs) != nil {
-		return input
+		if !changed {
+			return input
+		}
+		out, err := json.Marshal(in)
+		if err != nil {
+			return input
+		}
+		return out
 	}
-	changed := false
 	for _, q := range qs {
 		if v, ok := q["multiSelect"]; ok {
 			if _, both := q["multi_select"]; !both {
@@ -206,14 +188,14 @@ func NewAskUserQuestion(h InteractionHandler) tools.Tool {
 
 // NewAskUserQuestionWith returns the AskUserQuestion variant o.
 func NewAskUserQuestionWith(h InteractionHandler, o AskOptions) tools.Tool {
-	schema := askUserQuestionSchema
+	schema := ClaudeCodeSchema(ToolAskUserQuestion)
 	if o.Extended {
-		schema = askExtendedSchema
+		schema = json.RawMessage(askExtendedSchema)
 	}
 	return &interactionTool{handle: h, def: tools.Definition{
 		Name:        ToolAskUserQuestion,
 		Description: askDescriptionFor(o),
-		InputSchema: json.RawMessage(schema),
+		InputSchema: schema,
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: noResource,
 	}}
