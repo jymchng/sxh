@@ -1,6 +1,7 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"strings"
 	"testing"
 
@@ -439,5 +440,35 @@ func TestModelDeniedModels(t *testing.T) {
 	f.command("/model claude-opus-5-5")
 	if !strings.Contains(f.toastText(), "is not available") {
 		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+// CONF-130: a session model its provider's list does not name gets
+// Claude Code's "isn't recognized" warning, once; the picker shows it as
+// a Custom model row.
+func TestUnknownModelWarning(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models": []map[string]any{
+				{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "default": true},
+			},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-9-nova", "configured": "gpt-9-nova"},
+		})
+	}, "model_switch")
+	want := `Model "gpt-9-nova" isn't recognized · context window unknown · /model lists the models`
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.mustContain(want)
+	f.command("/model")
+	f.mustContain("gpt-9-nova ✔", "Custom model")
+	n := 0
+	for _, w := range f.m.o.Warnings {
+		if w == want {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("warnings %v", f.m.o.Warnings)
 	}
 }

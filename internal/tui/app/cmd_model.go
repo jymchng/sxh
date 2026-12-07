@@ -220,6 +220,7 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 			p, mod = l.Session.Provider, l.Session.Model
 		}
 		state.SetModelCatalog(m.s, l.Models, p, mod)
+		m.warnUnknownModel(l, p, mod)
 		if then != nil {
 			return then(m, l)
 		}
@@ -621,3 +622,43 @@ func (m *Model) ultrathinkApplies() bool {
 // codeSpan is name as inline code in a record, as Claude Code writes
 // model names.
 func codeSpan(name string) string { return "`" + name + "`" }
+
+// warnUnknownModel adds Claude Code's banner warning for a session model
+// its provider's list does not name (study §8.4, §8.7) to the start-up
+// warning row, once: the model is used as given, without a known context
+// window. A list still being fetched or that failed says nothing.
+func (m *Model) warnUnknownModel(l modelList, provider, model string) {
+	if model == "" {
+		return
+	}
+	listed := false
+	for _, mi := range l.Models {
+		if mi.Provider != provider && provider != "" {
+			continue
+		}
+		listed = true
+		if mi.Model == model {
+			return
+		}
+		for _, a := range mi.Aliases {
+			if strings.EqualFold(a, model) {
+				return
+			}
+		}
+	}
+	for _, pr := range l.Providers {
+		if pr.Name == provider && pr.Discovery != nil && pr.Discovery.State != "" && pr.Discovery.State != "ready" {
+			return
+		}
+	}
+	if !listed {
+		return
+	}
+	w := `Model "` + model + `" isn't recognized · context window unknown · /model lists the models`
+	for _, x := range m.o.Warnings {
+		if x == w {
+			return
+		}
+	}
+	m.o.Warnings = append(m.o.Warnings, w)
+}
