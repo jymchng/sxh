@@ -1,0 +1,3 @@
+Usage: sxh respawn <id>|--all
+
+  Restart a background session (or all of them) so it picks up the current sxh-daemon binary. Sessions run inside sxh-daemon, so either form restarts the daemon in place: running turns are suspended and resumed, sockets stay open.

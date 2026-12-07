@@ -16,8 +16,8 @@ import (
 // page to open and the browser's redirect to the daemon's loopback
 // finishes the sign-in (the server connects, auth "authenticated");
 // mcp.clear_auth forgets the grant; mcp.complete_auth accepts a pasted
-// redirect URL. Local-scope servers (mcp-local.json in the user
-// directory, keyed by workspace) load without approval, over stdio and
+// redirect URL. Local-scope servers (~/.sxh.json,
+// projects["<workspace>"].mcpServers) load without approval, over stdio and
 // the legacy SSE transport, and shadow user servers of the same name.
 func TestMCPOAuthSignInAndLocalScope(t *testing.T) {
 	t.Parallel()
@@ -36,7 +36,7 @@ func TestMCPOAuthSignInAndLocalScope(t *testing.T) {
 			"mine":   {URL: "https://shadowed.example/mcp"},
 		}
 	}})
-	e.write("~/mcp-local.json", mustJSON(map[string]any{"projects": map[string]any{
+	e.write("~/.sxh.json", mustJSON(map[string]any{"projects": map[string]any{
 		e.ws:         map[string]any{"mcpServers": map[string]any{"mine": mcpServerJSON(), "old": map[string]any{"type": "sse", "url": sse.URL + "/sse"}}},
 		"/elsewhere": map[string]any{"mcpServers": map[string]any{"other": mcpServerJSON()}},
 	}}))
@@ -63,7 +63,7 @@ func TestMCPOAuthSignInAndLocalScope(t *testing.T) {
 	if len(l.Servers) != 3 {
 		t.Fatalf("servers = %+v (problems %+v)", l.Servers, l.Problems)
 	}
-	if s := find("mine"); s.Scope != "local" || s.Approval != "not_required" || s.Transport != "stdio" || s.Source != e.path("~/mcp-local.json") {
+	if s := find("mine"); s.Scope != "local" || s.Approval != "not_required" || s.Transport != "stdio" || s.Source != e.path("~/.sxh.json")+" [project: "+e.ws+"]" {
 		t.Fatalf("local server = %+v", s)
 	}
 	if st, err := e.c.MCPRestart(ctx, sid, "old"); err != nil || st.Status != "connected" || st.Transport != "sse" || st.Scope != "local" {

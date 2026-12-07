@@ -1,0 +1,123 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/config"
+
+	"github.com/sxh-io/sxh/internal/hooks"
+)
+
+// Shapes the table (schema_table.go) names, and sxh's own keys.
+
+const uuidRE = `^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$`
+
+// priceRow is one entry of modelPricing.overrides.
+func priceRow() *node {
+	rate := func() *node { return number().gte(0).lte(10000) }
+	return obj(
+		req("input", rate()), req("output", rate()), req("cacheRead", rate()),
+		opt("cacheWrite5m", rate()), opt("cacheWrite1h", rate()), opt("cacheWrite", rate()),
+		opt("longPrompt", obj(req("abovePromptTokens", integer().gt(0)),
+			req("input", rate()), req("output", rate()), req("cacheRead", rate()),
+			req("cacheWrite5m", rate()), req("cacheWrite1h", rate()))),
+	)
+}
+
+// mcpServerMatch is one entry of allowedMcpServers and deniedMcpServers.
+func mcpServerMatch() *node {
+	return obj(
+		opt("serverName", str().pattern(`^[a-zA-Z0-9_-]+$`, "")),
+		opt("serverCommand", arr(str())),
+		opt("serverUrl", str()),
+	).checked(func(v any) string {
+		m, _ := v.(map[string]any)
+		n := 0
+		for _, name := range []string{"serverName", "serverCommand", "serverUrl"} {
+			if _, ok := m[name]; ok {
+				n++
+			}
+		}
+		if n != 1 {
+			return `Entry must have exactly one of "serverName", "serverCommand", or "serverUrl"`
+		}
+		if cmd, ok := m["serverCommand"].([]any); ok && len(cmd) == 0 {
+			return `Entry must have exactly one of "serverName", "serverCommand", or "serverUrl"`
+		}
+		return ""
+	})
+}
+
+// hooksNode is the hooks key: sxh's hook parser decides (it takes Claude
+// Code's {matcher, hooks: [{type: "command", command}]} entries and sxh's
+// flat {matcher, command, timeout} ones).
+func hooksNode() *node {
+	return obj().pass().checked(func(v any) string {
+		if _, err := hooks.ParseHooksJSON(encodeJSON(v), ""); err != nil {
+			return strings.TrimPrefix(err.Error(), "hooks: ")
+		}
+		return ""
+	})
+}
+
+// pluginOption is one value of a plugin's configuration.
+func pluginOption() *node {
+	return union(str(), number(), boolean(), arr(str()))
+}
+
+// sxhKeys are the keys Claude Code does not have.
+var sxhKeys = []*Key{
+	{Name: KeyDefaultProf, Origin: "sxh", Sources: SourceUser | SourceManaged,
+		SourceNote: "Honoured in the user and managed settings only.",
+		schema: str().checked(func(v any) string {
+			if s, _ := v.(string); !ValidProfileName(s) {
+				return "not a profile name (lowercase letters, digits, - and _, at most 64 characters)"
+			}
+			return ""
+		}),
+		Description: "Profile of sessions that select none."},
+	{Name: KeyProviders, Origin: "sxh", Sources: SourceTrusted, schema: obj().pass().checked(daemonKeyCheck(KeyProviders)),
+		SourceNote:  "Daemon-level: read from the user, flag and managed settings only.",
+		Description: "The model providers of the daemon, by name (docs/daemon-settings.md)."},
+	{Name: KeyDaemon, Origin: "sxh", Sources: SourceTrusted, schema: obj().pass().checked(daemonKeyCheck(KeyDaemon)),
+		SourceNote:  "Daemon-level: read from the user, flag and managed settings only.",
+		Description: "The daemon's own configuration: data directory, socket, limits (docs/daemon-settings.md)."},
+}
+
+// daemonKeyCheck validates sxh's daemon-level keys ("providers",
+// "daemon") with the daemon's own loader (internal/config), so a file
+// sxh-daemon would refuse is reported, with the loader's words, wherever
+// the settings are checked (settings.get, sxh doctor, the Settings Error
+// dialog).
+func daemonKeyCheck(key string) func(v any) string {
+	return func(v any) string {
+		dir, err := os.MkdirTemp("", "sxh-settings-check-")
+		if err != nil {
+			return ""
+		}
+		defer os.RemoveAll(dir)
+		path := filepath.Join(dir, "settings.json")
+		doc := encodeJSON(map[string]any{key: v})
+		if os.WriteFile(path, doc, 0o600) != nil {
+			return ""
+		}
+		_, err = config.Load(path, nil)
+		if err == nil {
+			return ""
+		}
+		msg := err.Error()
+		for {
+			trimmed := strings.TrimPrefix(msg, "config: ")
+			trimmed = strings.TrimPrefix(trimmed, path+": ")
+			if trimmed == msg {
+				break
+			}
+			msg = trimmed
+		}
+		msg = strings.TrimPrefix(msg, key+".")
+		msg = strings.TrimPrefix(msg, key+": ")
+		return strings.ReplaceAll(msg, path, "the settings file")
+	}
+}

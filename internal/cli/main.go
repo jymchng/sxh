@@ -25,7 +25,7 @@ import (
 
 // Commands are the subcommand names, in usage order. cmd/sxh runs the
 // CLI when its first argument is one of them.
-var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "message", "peers", "memory", "instructions", "config", "plugin", "version"}
+var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "message", "peers", "memory", "instructions", "plugin", "mcp", "version"}
 
 // IsCommand reports whether name is a subcommand.
 func IsCommand(name string) bool {
@@ -50,11 +50,10 @@ func Run(args []string) int {
 	case "version":
 		fmt.Println(version.Full())
 		return 0
-	case "config":
-		configCmd(args)
-		return 0
 	case "plugin":
 		return pluginCmd(args)
+	case "mcp":
+		return MCPCmd(args)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -616,8 +615,8 @@ const Usage = `Commands:
   sxh peers [--session <session>] [--all]
   sxh memory list|show|search|save|edit|forget|export|import
   sxh instructions show
-  sxh config validate [--settings FILE-OR-JSON]
   sxh plugin validate [--json] <path>
+  sxh mcp add|add-json|get|list|remove|...   MCP servers (sxh mcp help)
   sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
   sxh auto-mode defaults|config|critique|reset   the auto mode rules (sxh auto-mode help)
   sxh version

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
@@ -14,8 +15,12 @@ import (
 type Paths struct {
 	// User is the user scope file ("" disables the scope).
 	User string
-	// Managed is the managed policy file ("" disables the scope).
+	// Managed is the managed policy file ("" disables the scope); its
+	// drop-ins are managed-settings.d/*.json beside it.
 	Managed string
+	// Global is the global state file (~/.sxh.json) whose "env" is the
+	// lowest source of env ("" = none).
+	Global string
 }
 
 // Environment variables that override the scope files.
@@ -51,6 +56,9 @@ func ResolvePaths() Paths {
 		if d := UserConfigDir(); d != "" {
 			p.User = filepath.Join(d, "settings.json")
 		}
+	}
+	if !testing.Testing() || sxhhome.Overridden() {
+		p.Global = sxhhome.GlobalFile()
 	}
 	if testing.Testing() {
 		if f := os.Getenv(EnvManagedFile); f != "" && filepath.IsAbs(f) {
@@ -206,3 +214,10 @@ func (s *Snapshot) EnvLayers() []netx.EnvLayer {
 	add(netx.EnvLayer{Label: string(ScopeManaged), Values: vals(ScopeManaged)})
 	return out
 }
+
+// ManagedDropIns lists the drop-in files of a managed file
+// (managed-settings.d/*.json beside it: regular files or links whose name
+// ends in .json and does not start with "."), in name order; each is
+// merged over the previous one, the base file first, as in Claude Code.
+// The daemon's own loader reads the same list (internal/config).
+func ManagedDropIns(managed string) []string { return config.ManagedDropIns(managed) }

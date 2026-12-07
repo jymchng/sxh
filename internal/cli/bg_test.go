@@ -1,0 +1,154 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/cli/cmdline"
+	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+func bgParsed(t *testing.T, c *cmdline.Command, args ...string) *cmdline.Parsed {
+	t.Helper()
+	p, err := c.Parse(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// CONF-51: the sessions `sxh --bg` marks are listed by `sxh agents
+// --json` until `sxh rm`; stop marks them stopped (listed with --all);
+// logs, stop and rm find a session by short id or name, with Claude
+// Code's messages.
+func TestBackgroundSessionCommands(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.SessionCreate(ctx, "bg", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := s["id"].(string)
+	if _, err := c.SessionCreate(ctx, "plain", ws, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SessionAttach(ctx, sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.update", map[string]any{"session_id": sid, "name": "fix the tests", "metadata": map[string]string{MetaBackground: BackgroundRunning}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	short := runtimedir.SessionShort(sid)
+	// The listing's own client, as `sxh agents --json` is: the setup
+	// client was attached, which made the session interactive.
+	_ = c.Close()
+	c = d.Client(t)
+	waitDetached(t, ctx, c, sid)
+	list, err := agentSessions(ctx, c, false, "")
+	if err != nil || len(list) != 1 || list[0].SessionID != sid || list[0].ID != short || list[0].Kind != "background" || list[0].Name != "fix the tests" {
+		t.Fatalf("agents --json: %+v %v", list, err)
+	}
+	if l, _ := agentSessions(ctx, c, false, filepath.Join(d.Dir, "elsewhere")); len(l) != 0 {
+		t.Fatalf("--cwd elsewhere: %+v", l)
+	}
+	e, err := MatchSession(ctx, c, "the tests", true)
+	if err != nil || e.SessionID != sid {
+		t.Fatalf("match by name part: %v %v", e, err)
+	}
+	if _, err := MatchSession(ctx, c, "nope", true); err == nil || err.Error() != "No session matching 'nope'. Run 'sxh agents' to list running sessions." {
+		t.Fatalf("no match: %v", err)
+	}
+	var out bytes.Buffer
+	if err := logsCmd(ctx, c, &out, bgParsed(t, logsCommand(), short)); err != nil {
+		t.Fatalf("logs: %v", err)
+	}
+	out.Reset()
+	// stop runs in its own process: its client leaves when it is done.
+	sc := d.Client(t)
+	if err := stopCmd(ctx, sc, &out, bgParsed(t, stopCommand(), short)); err != nil || out.String() != "stopped "+short+"\n" {
+		t.Fatalf("stop: %q %v", out.String(), err)
+	}
+	_ = sc.Close()
+	waitDetached(t, ctx, c, sid)
+	if l, _ := agentSessions(ctx, c, false, ""); len(l) != 0 {
+		t.Fatalf("a stopped session is listed without --all: %+v", l)
+	}
+	if l, _ := agentSessions(ctx, c, true, ""); len(l) != 1 || l[0].State != "stopped" {
+		t.Fatalf("--all: %+v", l)
+	}
+	out.Reset()
+	rm := &cmdline.Command{Name: "rm", Args: []cmdline.Arg{{Name: "<id>"}}, AnyArgs: true, Options: rmOptions, Text: rmCommand().Text}
+	if err := rmCmd(ctx, c, &out, bgParsed(t, rm, short)); err != nil || out.String() != "removed "+short+"\n" {
+		t.Fatalf("rm: %q %v", out.String(), err)
+	}
+	if l, _ := agentSessions(ctx, c, true, ""); len(l) != 0 {
+		t.Fatalf("listed after rm: %+v", l)
+	}
+	if err := rmCmd(ctx, c, &out, bgParsed(t, rm)); err == nil || !strings.HasPrefix(err.Error(), "Usage: sxh rm <id>") {
+		t.Fatalf("rm without id: %v", err)
+	}
+}
+
+func waitDetached(t *testing.T, ctx context.Context, c *client.Client, sid string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if l, err := listed(ctx, c, false); err == nil {
+			for _, e := range l {
+				if e.SessionID == sid && e.AttachedClients == 0 {
+					return
+				}
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the setup client is still attached")
+}
+
+// CONF-55: doctor lists the invalid settings the daemon's validation
+// finds, as Claude Code's "Invalid settings" list, and exits 0 with
+// warnings only.
+func TestDoctorListsInvalidSettings(t *testing.T) {
+	isolate(t)
+	t.Setenv("SXH_SOCKET_PATH", filepath.Join(t.TempDir(), "none.sock"))
+	old := doctorSettingsView
+	t.Cleanup(func() { doctorSettingsView = old })
+	doctorSettingsView = func(context.Context, string) (*doctorView, error) {
+		v := &doctorView{Diagnostics: []doctorDiagnostic{
+			{Scope: "project", File: "/w/.sxh/settings.json", Key: "permissions.defaultMode", Severity: "error", Message: `Invalid value "x"`},
+			{Scope: "user", File: "/h/settings.json", Severity: "error", Message: "Invalid JSON"},
+			{Scope: "user", File: "/h/settings.json", Key: "foo", Severity: "warning", Message: "unknown key"},
+		}}
+		v.Scopes = append(v.Scopes, struct {
+			Scope   string `json:"scope"`
+			Path    string `json:"path"`
+			Exists  bool   `json:"exists"`
+			Loaded  bool   `json:"loaded"`
+			Skipped string `json:"skipped"`
+		}{Scope: "project", Path: "/w/.sxh/settings.json", Exists: true, Loaded: true})
+		return v, nil
+	}
+	var out bytes.Buffer
+	doctor(context.Background(), &out)
+	for _, want := range []string{"sxh doctor\n", "Daemon: not running", "- project: /w/.sxh/settings.json · loaded",
+		"Invalid settings\n- /w/.sxh/settings.json › permissions.defaultMode: Invalid value \"x\"\n- /h/settings.json: Invalid JSON\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("doctor output lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "unknown key") {
+		t.Errorf("a warning is listed as invalid:\n%s", out.String())
+	}
+}

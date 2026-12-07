@@ -3379,5 +3379,222 @@
     "impl": "internal/config/keyhelper.go (HelperKey), providers.go; internal/providers/keyfunc.go (KeyFunc, SendWithKey); internal/providers/openai, anthropic (Options.Key); internal/application/netenv.go (providerKey), daemon.go; internal/usage/catalog.go (discovery with the helper's key), routes.go (authSource)",
     "status": "done",
     "tests": "internal/config: TestHelperKey; internal/providers: TestSendWithKeyRetriesOnceAfter401; internal/usage: TestAPIKeyHelperSuppliesTheKey"
+  },
+  "CONF-60": {
+    "impl": "internal/settings/schema.go, schema_table.go, keys.go (RegisterKey), status.go; docs/config.md (generated key table)",
+    "status": "done",
+    "tests": "internal/settings: TestEveryClaudeCodeKeyIsKnown, TestConfigDocKeyTable"
+  },
+  "CONF-61": {
+    "impl": "internal/settings/schema.go, file.go (Parse), store.go (keepLastValid)",
+    "status": "done",
+    "tests": "internal/settings: TestValidationAsClaudeCode, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues"
+  },
+  "CONF-62": {
+    "impl": "internal/settings/file.go (sourceRestriction), schema_table.go (Sources)",
+    "status": "done",
+    "tests": "internal/settings: TestKeysOnlySomeSourcesMaySet"
+  },
+  "CONF-63": {
+    "impl": "internal/settings/merge.go",
+    "status": "done",
+    "tests": "internal/settings: TestMergeExceptions, TestArraysMergeAcrossScopes"
+  },
+  "CONF-64": {
+    "impl": "internal/settings/store.go (SnapshotFor, Refresh), paths.go (ManagedDropIns)",
+    "status": "done",
+    "tests": "internal/settings: TestManagedDropIns"
+  },
+  "CONF-65": {
+    "impl": "internal/settings/store.go (buildGlobal), env.go, paths.go (Global)",
+    "status": "done",
+    "tests": "internal/settings: TestEnvSourcesAndRefusals"
+  },
+  "CONF-66": {
+    "impl": "internal/settings/store.go (Request.Sources)",
+    "status": "done",
+    "tests": "internal/settings: TestSettingSourcesAsClaudeCode, TestSettingSources"
+  },
+  "CONF-67": {
+    "impl": "internal/settings/policy.go; internal/application/settings_policy.go, execution.go, shell.go, automode.go",
+    "status": "done",
+    "tests": "internal/settings: TestModelPolicy"
+  },
+  "CONF-68": {
+    "impl": "internal/settings/schema_sxh.go (daemonKeyCheck)",
+    "status": "done",
+    "tests": "internal/settings: TestDaemonKeysValidated"
+  },
+  "CONF-69": {
+    "impl": "internal/settings/validation.go (Report, Check, DoctorLines, Dialog); internal/protocol/dto/settings.go; internal/server/routes_settings.go; docs/protocol/settings.md",
+    "status": "done",
+    "tests": "internal/settings: TestValidationReport"
+  },
+  "CONF-80": {
+    "impl": "internal/tui/app/settings_errors.go (dialog, /doctor Invalid settings), cmd_doctor.go; internal/tui/dialogs/doctor/doctor.go (Facts.InvalidSettings)",
+    "status": "done",
+    "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorInvalidSettings"
+  },
+  "CONF-40": {
+    "impl": "cmd/sxh/flags.go (rootOptions), root.go (rootCommand)",
+    "status": "done",
+    "tests": "cmd/sxh: TestHelpListsCommandsAndFlags, TestLaunchValidationErrors"
+  },
+  "CONF-41": {
+    "impl": "internal/cli/cmdline (commander layout); cmd/sxh/testdata/help",
+    "status": "done",
+    "tests": "cmd/sxh: TestCommandHelpMatchesClaudeCode"
+  },
+  "CONF-42": {
+    "impl": "cmd/sxh/launchflags.go, profile.go (--settings, --setting-sources)",
+    "status": "done",
+    "tests": "cmd/sxh: TestSettingsFlagValues, TestSettingsFlagsParseAndEnv, TestApplySettingsFlags, TestLaunchValidationErrors"
+  },
+  "CONF-43": {
+    "impl": "internal/cli/cmdline/cmdline.go (`--` routing, WithParent); cmd/sxh/root.go (dispatch, daemonEnv)",
+    "status": "done",
+    "tests": "internal/cli/cmdline: TestDoubleDashSelectsCommandAndWithParent; cmd/sxh: TestDispatchRouting, TestLeadingDaemonFlagsBeforeASubcommand"
+  },
+  "CONF-44": {
+    "impl": "internal/cli/tree.go (Tree, ownSummaries), cccmds.go; cmd/sxh/root.go (agents, attach)",
+    "status": "done",
+    "tests": "internal/cli: TestTreeHasClaudeCodeCommands"
+  },
+  "CONF-45": {
+    "impl": "cmd/sxh/flags.go (noService), launchflags.go (notYet); internal/cli/cccmds.go (gateway, import, setup-token, ultrareview, accept-program), doctor.go (auth login/logout); docs/cli.md lists each with its reason",
+    "status": "done",
+    "tests": "internal/cli: TestUnavailableCommands, TestAcceptProgram"
+  },
+  "CONF-46": {
+    "impl": "internal/cli/purge.go",
+    "status": "done",
+    "tests": "internal/cli: TestPurgeProject"
+  },
+  "CONF-47": {
+    "impl": "internal/cli/install.go",
+    "status": "done",
+    "tests": "internal/cli: TestInstallAndUpdate"
+  },
+  "CONF-48": {
+    "impl": "cmd/sxh/launchflags.go (mergeMCPConfigs, sessionConfig)",
+    "status": "done",
+    "tests": "cmd/sxh: TestMCPConfigFlags"
+  },
+  "CONF-49": {
+    "impl": "cmd/sxh/launchflags.go (read), background.go (bgPrintConflict)",
+    "status": "done",
+    "tests": "cmd/sxh: TestLaunchValidationErrors"
+  },
+  "CONF-50": {
+    "impl": "cmd/sxh/root.go (removedWords, removedWord); internal/cli/main.go (config removed)",
+    "status": "done",
+    "tests": "cmd/sxh: TestRemovedWords; internal/cli: TestTreeHasClaudeCodeCommands; tests/tui: TestContinueAfterExit"
+  },
+  "CONF-51": {
+    "impl": "cmd/sxh/background.go; internal/cli/bg.go (agents --json, logs, stop, rm, respawn, ResolveSession)",
+    "status": "done",
+    "tests": "cmd/sxh: TestBackgroundedText; internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
+  },
+  "CONF-52": {
+    "impl": "cmd/sxh/headless.go (limitHit, runStream, denyPrompts, noPersist), headless_output.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestPrintLimits, TestStreamJSONUserText"
+  },
+  "CONF-53": {
+    "impl": "internal/application/configure.go (system_prompt_replace, append_system_prompt, feature system_prompt_flags); internal/runtime/agent (systemPrompt)",
+    "status": "done",
+    "tests": "internal/server: TestLaunchFlagSessionConfig"
+  },
+  "CONF-54": {
+    "impl": "internal/application/configure.go, agents.go (tools, disallowed_tools, feature session_tools)",
+    "status": "done",
+    "tests": "internal/server: TestLaunchFlagSessionConfig"
+  },
+  "CONF-55": {
+    "impl": "internal/cli/doctor.go; cmd/sxh-daemon/doctor.go (doctor-settings)",
+    "status": "done",
+    "tests": "internal/cli: TestDoctorListsInvalidSettings"
+  },
+  "CONF-56": {
+    "impl": "cmd/sxh/tmux.go",
+    "status": "done",
+    "tests": "cmd/sxh: TestBackgroundedText (tmuxArgs), TestLaunchValidationErrors"
+  },
+  "CONF-100": {
+    "impl": "internal/mcp/scopes.go (Store, ProjectKey); internal/extensions/module/mcp_scopes.go (loadServers)",
+    "status": "done",
+    "tests": "internal/mcp: TestStoreScopes, TestProjectKeyGitRoot; internal/extensions/module: TestMCPScopesFromGlobalFile, TestMCPOAuthSignInAndLocalScope"
+  },
+  "CONF-101": {
+    "impl": "internal/mcp/entry.go (ParseEntry), config.go",
+    "status": "done",
+    "tests": "internal/mcp: TestEntrySchemaAsClaudeCode, TestParseServersAndFingerprint"
+  },
+  "CONF-102": {
+    "impl": "internal/mcp/resolve.go (Resolve, CheckDynamic)",
+    "status": "done",
+    "tests": "internal/mcp: TestResolvePrecedence; internal/extensions/module: TestMCPScopesFromGlobalFile"
+  },
+  "CONF-103": {
+    "impl": "internal/mcp/resolve.go (Policy); internal/mcp/mcpsettings; internal/mcp/mcpcli/add.go",
+    "status": "done",
+    "tests": "internal/mcp: TestPolicy; internal/mcp/mcpcli: TestAddPolicyAndEnterprise"
+  },
+  "CONF-104": {
+    "impl": "internal/mcp/entry.go (ExpandString, MaskString)",
+    "status": "done",
+    "tests": "internal/mcp: TestExpandAsClaudeCode"
+  },
+  "CONF-105": {
+    "impl": "internal/mcp/mcpcli (parse.go, add.go); cmd/sxh-daemon `mcp`; internal/cli/mcp.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestAddOutputsAndErrors"
+  },
+  "CONF-106": {
+    "impl": "internal/mcp/mcpcli/add.go (cmdAddJSON)",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestAddJSON"
+  },
+  "CONF-107": {
+    "impl": "internal/mcp/mcpcli (load.go, show.go)",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestListAndGet"
+  },
+  "CONF-108": {
+    "impl": "internal/mcp/mcpcli/remove.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestRemove"
+  },
+  "CONF-109": {
+    "impl": "internal/mcp/mcpcli/remove.go (cmdReset); internal/extensions/module/mcp_scopes.go (ResetProjectChoices); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestResetProjectChoices; internal/extensions/module: TestMCPResetProjectChoices"
+  },
+  "CONF-110": {
+    "impl": "internal/mcp/mcpcli/auth.go; internal/mcp/oauth.go",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestLoginLogout"
+  },
+  "CONF-111": {
+    "impl": "internal/mcp/mcpcli (cli.go, parse.go, desktop.go)",
+    "notes": "No --web/--xaa (claude.ai connectors, cross-app access); add-from-claude-desktop asks with a numbered text prompt; no colours.",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestHelpAndParser"
+  },
+  "CONF-112": {
+    "impl": "internal/mcp/mcpcli/serve.go",
+    "notes": "Offers sxh's built-in tools under sxh's names.",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestServe"
+  },
+  "CONF-113": {
+    "impl": "internal/mcp/headershelper.go; internal/extensions/module/mcp_scopes.go",
+    "status": "done",
+    "tests": "internal/mcp: TestHeadersHelper; internal/extensions/module: TestMCPHeadersHelperNeedsTrust"
+  },
+  "CONF-114": {
+    "impl": "internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPScopesFromGlobalFile"
   }
 }

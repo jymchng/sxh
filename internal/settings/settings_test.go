@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -102,13 +103,14 @@ func TestArraysMergeAcrossScopes(t *testing.T) {
 	if errs := errorsOf(snap.Diagnostics); len(errs) > 0 {
 		t.Fatalf("diagnostics: %v", errs)
 	}
-	if got, want := snap.Strings(KeyAllow), []string{"Bash(make:*)", "Read", "Bash(git status)"}; !reflect.DeepEqual(got, want) {
+	// Claude Code's order: lower sources first, duplicates dropped.
+	if got, want := snap.Strings(KeyAllow), []string{"Bash(git status)", "Read", "Bash(make:*)"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("allow = %v, want %v", got, want)
 	}
-	if got, want := snap.Strings(KeyDeny), []string{"WebFetch", "Bash(curl:*)", "Read(.env)"}; !reflect.DeepEqual(got, want) {
+	if got, want := snap.Strings(KeyDeny), []string{"Read(.env)", "Bash(curl:*)", "WebFetch"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("deny = %v, want %v", got, want)
 	}
-	if got, want := snap.Strings(KeyAdditionalDir), []string{"/data", "~/notes"}; !reflect.DeepEqual(got, want) {
+	if got, want := snap.Strings(KeyAdditionalDir), []string{"~/notes", "/data"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("dirs = %v, want %v", got, want)
 	}
 	origin := map[string]Scope{}
@@ -174,8 +176,9 @@ func TestTrustGating(t *testing.T) {
 	}
 }
 
-// Diagnostics carry file, line and column; an invalid key or list entry
-// does not take the rest of the file down.
+// Diagnostics carry file, line and column. As in Claude Code, a schema
+// error skips the whole file, a malformed permission rule drops only
+// that rule, and unknown keys are not reported.
 func TestDiagnosticsWithLocation(t *testing.T) {
 	f := newFixture(t)
 	write(t, f.user, `{
@@ -186,7 +189,7 @@ func TestDiagnosticsWithLocation(t *testing.T) {
     "futureKey": true
   },
   "env": {"1BAD": "x"},
-  "notASxhKey": "dark",
+  "theme": "dark",
   "cleanupPeriodDays": 30
 }`)
 	snap := f.store.Snapshot("", false)
@@ -195,40 +198,46 @@ func TestDiagnosticsWithLocation(t *testing.T) {
 		if d.File != f.user || d.Scope != ScopeUser {
 			t.Fatalf("diagnostic without file/scope: %+v", d)
 		}
-		got[d.Key] = d
+		got[d.Key+"@"+strconv.Itoa(d.Column)] = d
 	}
 	want := map[string]struct {
 		line, col int
 		severity  string
+		msg       string
 	}{
-		"model":                   {2, 3, SeverityError},
-		"permissions.allow[1]":    {4, 27, SeverityError},
-		"permissions.allow[2]":    {4, 36, SeverityError},
-		"permissions.defaultMode": {5, 5, SeverityError},
-		"permissions.futureKey":   {6, 5, SeverityWarning},
-		"env":                     {8, 3, SeverityError},
-		"notASxhKey":              {9, 3, SeverityWarning},
+		"model@3":                   {2, 3, SeverityError, "Expected string, but received number"},
+		"permissions.allow@27":      {4, 27, SeverityWarning, `Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule.`},
+		"permissions.allow@36":      {4, 36, SeverityWarning, "Non-string value in permissions.allow array was removed"},
+		"permissions.defaultMode@5": {5, 5, SeverityError, `Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"`},
 	}
 	for key, w := range want {
 		d, ok := got[key]
 		if !ok {
 			t.Fatalf("no diagnostic for %s in %v", key, snap.Diagnostics)
 		}
-		if d.Line != w.line || d.Column != w.col || d.Severity != w.severity {
-			t.Errorf("%s: %d:%d %s (%s), want %d:%d %s", key, d.Line, d.Column, d.Severity, d.Message, w.line, w.col, w.severity)
+		if d.Line != w.line || d.Column != w.col || d.Severity != w.severity || !strings.HasPrefix(d.Message, w.msg) {
+			t.Errorf("%s: %d:%d %s (%s), want %d:%d %s %q", key, d.Line, d.Column, d.Severity, d.Message, w.line, w.col, w.severity, w.msg)
 		}
 	}
 	if len(got) != len(want) {
 		t.Fatalf("unexpected diagnostics: %v", snap.Diagnostics)
 	}
+	if e := snap.Entry(KeyCleanupDays); e.Set {
+		t.Fatalf("a file with a schema error must be skipped whole: %+v", e)
+	}
+
+	// Only malformed rules and an unknown key: the rest of the file loads.
+	write(t, f.user, `{"permissions": {"allow": ["Bash(ok)", "Bash("], "futureKey": true}, "totallyUnknownKey": 1, "cleanupPeriodDays": 30}`)
+	f.store.Refresh()
+	snap = f.store.Snapshot("", false)
 	if got := snap.Strings(KeyAllow); !reflect.DeepEqual(got, []string{"Bash(ok)"}) {
 		t.Fatalf("valid entries must survive: %v", got)
 	}
 	if e := snap.Entry(KeyCleanupDays); !e.Set || e.Value != int64(30) {
-		t.Fatalf("valid key after invalid ones lost: %+v", e)
+		t.Fatalf("valid key lost: %+v", e)
 	}
-	if snap.Entry(KeyModel).Set || snap.Entry(KeyEnv).Set {
-		t.Fatal("invalid keys must not be set")
+	if len(snap.Diagnostics) != 1 || snap.Diagnostics[0].Severity != SeverityWarning {
+		t.Fatalf("diagnostics: %v", snap.Diagnostics)
 	}
 
 	// A syntax error has a position too.
@@ -236,13 +245,14 @@ func TestDiagnosticsWithLocation(t *testing.T) {
 	f.store.Refresh()
 	snap = f.store.Snapshot("", false)
 	errs := errorsOf(snap.Diagnostics)
-	if len(errs) != 1 || errs[0].Line != 3 || errs[0].Column != 3 || !strings.Contains(errs[0].Message, "invalid JSON") {
+	if len(errs) != 1 || errs[0].Line != 3 || errs[0].Column != 3 || errs[0].Message != "Invalid or malformed JSON" {
 		t.Fatalf("syntax diagnostic: %+v", errs)
 	}
 }
 
-// Hot reload: an invalid file keeps the last valid values, key by key;
-// fixing it applies the new ones.
+// Hot reload: a file that becomes invalid while the daemon runs is
+// skipped whole, and its last valid version stays in effect until it is
+// fixed; fixing it applies the new values.
 func TestInvalidFileKeepsLastGoodValues(t *testing.T) {
 	f := newFixture(t)
 	write(t, f.user, `{"model": "good", "permissions": {"deny": ["Bash(rm:*)"], "defaultMode": "plan"}}`)
@@ -267,21 +277,21 @@ func TestInvalidFileKeepsLastGoodValues(t *testing.T) {
 	if len(snap.Rules) != 1 || !snap.HasErrors() {
 		t.Fatalf("broken file dropped the deny rule (%d rules) or its diagnostic", len(snap.Rules))
 	}
-	if !strings.Contains(errorsOf(snap.Diagnostics)[0].Message, "last valid version") {
+	if d := errorsOf(snap.Diagnostics)[0]; !d.KeptLastValid || d.Message != "Invalid or malformed JSON" {
 		t.Fatalf("diagnostic does not say what stays in effect: %v", snap.Diagnostics)
 	}
 	if got := f.store.Refresh(); len(got) != 0 {
 		t.Fatalf("an unchanged broken file is reported again: %+v", got)
 	}
 
-	// One invalid key: that key keeps its value, the others update.
+	// A schema error: the whole new version is skipped.
 	write(t, f.user, `{"model": "newer", "permissions": {"deny": ["Bash(rm:*)"], "defaultMode": "nope"}}`)
 	changes = f.store.Refresh()
-	if len(changes) != 1 || !reflect.DeepEqual(changes[0].Keys, []string{KeyModel}) {
+	if len(changes) != 1 || len(changes[0].Keys) != 0 || changes[0].Errors != 1 {
 		t.Fatalf("changes: %+v", changes)
 	}
 	snap = f.store.Snapshot("", false)
-	if v, _ := snap.String(KeyModel); v != "newer" {
+	if v, _ := snap.String(KeyModel); v != "good" {
 		t.Fatalf("model = %q", v)
 	}
 	if v, _ := snap.String(KeyDefaultMode); v != "plan" {
@@ -291,7 +301,7 @@ func TestInvalidFileKeepsLastGoodValues(t *testing.T) {
 	// Fixed.
 	write(t, f.user, `{"model": "newer", "permissions": {"defaultMode": "acceptEdits"}}`)
 	changes = f.store.Refresh()
-	if len(changes) != 1 || !reflect.DeepEqual(changes[0].Keys, []string{KeyDefaultMode, KeyDeny}) || changes[0].Errors != 0 {
+	if len(changes) != 1 || !reflect.DeepEqual(changes[0].Keys, []string{KeyModel, "permissions", KeyDefaultMode, KeyDeny}) || changes[0].Errors != 0 {
 		t.Fatalf("changes: %+v", changes)
 	}
 	snap = f.store.Snapshot("", false)

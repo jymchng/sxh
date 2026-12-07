@@ -116,8 +116,8 @@ func (m *AutoModeModule) settings(ctx context.Context, sess *session.Session) pe
 	planSetting, defMode := c.AutoMode.PlanUsesAuto(), c.Permissions.DefaultMode
 	if sm := m.s.settingsMod(); sm != nil {
 		snap := sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
-		if d, scope := snap.String(settings.KeyDisableAuto); d == "disable" && !as.Disabled {
-			as.Disabled, as.Source = true, fmt.Sprintf("the %s settings (permissions.disableAutoMode)", scope)
+		if off, scope, key := snap.AutoModeDisabled(); off && !as.Disabled {
+			as.Disabled, as.Source = true, fmt.Sprintf("the %s settings (%s)", scope, key)
 		}
 		// Both switches only tighten: any scope turns the stricter
 		// behaviour on (Claude Code marks classifyAllShell restrictive
@@ -184,7 +184,7 @@ func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Sessi
 		if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 			return ""
 		}
-		if d, _ := snap.String(settings.KeyDisableAuto); d == "disable" {
+		if off, _, _ := snap.AutoModeDisabled(); off {
 			return ""
 		}
 	}

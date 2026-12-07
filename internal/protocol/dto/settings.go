@@ -87,6 +87,11 @@ type SettingsView struct {
 	Scopes      []SettingsScope       `json:"scopes"`
 	Settings    []SettingsEntry       `json:"settings"`
 	Diagnostics []settings.Diagnostic `json:"diagnostics"`
+	// ValidationErrors is Claude Code's settings error list (the data of
+	// its Settings Error dialog and of the "Invalid settings" section of
+	// its doctor), in its order: severity "fatal" (the file is skipped
+	// entirely) or "warning" (a permission rule was dropped).
+	ValidationErrors []settings.ValidationError `json:"validation_errors"`
 	// ToolAliases maps the Claude Code tool names accepted in permission
 	// rules to the sxh tools they stand for.
 	ToolAliases map[string][]string `json:"tool_aliases"`
@@ -121,7 +126,7 @@ func FromSettings(snap *settings.Snapshot, sessionID string, redactEnv bool) *Se
 	out := &SettingsView{
 		SessionID: sessionID, WorkspacePath: snap.Workspace, Trusted: snap.Trusted,
 		Profile:     snap.Profile,
-		Precedence:  []string{"managed", "flag", "profile", "local", "project", "user", "system"},
+		Precedence:  []string{"managed", "flag", "profile", "local", "project", "user", "system", "global"},
 		Scopes:      []SettingsScope{},
 		Settings:    make([]SettingsEntry, 0, len(snap.Entries)),
 		Diagnostics: snap.Diagnostics, ToolAliases: permissions.ToolAliases(),
@@ -129,6 +134,7 @@ func FromSettings(snap *settings.Snapshot, sessionID string, redactEnv bool) *Se
 	if out.Diagnostics == nil {
 		out.Diagnostics = []settings.Diagnostic{}
 	}
+	out.ValidationErrors = snap.Report().Errors
 	switch snap.Sources {
 	case "":
 		out.Sources = []string{"user", "project", "local"}
@@ -138,6 +144,9 @@ func FromSettings(snap *settings.Snapshot, sessionID string, redactEnv bool) *Se
 		out.Sources = strings.Split(snap.Sources, ",")
 	}
 	for _, f := range snap.Files {
+		if f.Scope == settings.ScopeGlobal && !f.Exists {
+			continue
+		}
 		sc := SettingsScope{Scope: string(f.Scope), Path: f.Path, Exists: f.Exists, Loaded: f.Loaded, Skipped: f.Skipped,
 			Profile: f.Profile, ProfileScope: string(f.ProfileScope)}
 		switch f.Scope {

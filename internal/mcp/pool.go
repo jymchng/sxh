@@ -92,7 +92,7 @@ func (p *Pool) httpClient(workspace string) *http.Client {
 	if p.opts.HTTPClient != nil || p.opts.ClientFor == nil {
 		return p.opts.HTTPClient
 	}
-	return p.opts.ClientFor(workspace)
+	return p.opts.ClientFor(WorkspaceDir(workspace))
 }
 
 func (o *PoolOptions) defaults() {
@@ -117,6 +117,26 @@ func (o *PoolOptions) defaults() {
 }
 
 type poolKey struct{ workspace, name string }
+
+// A pool is keyed by workspace. Sessions whose server set differs from
+// their workspace's (servers of --mcp-config, --strict-mcp-config) use
+// a key of their own, made with WorkspaceKey: the same directory, other
+// connections.
+
+// WorkspaceKey is the pool key of a variant of a workspace's server set
+// ("" = the workspace's own set).
+func WorkspaceKey(workspace, variant string) string {
+	if variant == "" {
+		return workspace
+	}
+	return workspace + "\x00" + variant
+}
+
+// WorkspaceDir is the directory of a pool key.
+func WorkspaceDir(key string) string {
+	dir, _, _ := strings.Cut(key, "\x00")
+	return dir
+}
 
 type entry struct {
 	key poolKey
@@ -392,7 +412,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 			return p.opts.OnRequest(ctx, workspace, name, method, params)
 		}
 	}
-	client, err := dial(startCtx, cfg, workspace, p.opts.Self, p.httpClient(workspace), auth, handlers)
+	client, err := dial(startCtx, cfg, WorkspaceDir(workspace), p.opts.Self, p.httpClient(workspace), auth, handlers)
 	var tools []Tool
 	var prompts []Prompt
 	var resources []Resource
@@ -595,7 +615,17 @@ func (p *Pool) StartupTimeout() time.Duration { return p.opts.StartupTimeout }
 // CallTool calls a tool of a server (connecting it when needed) within
 // the pool's call timeout.
 func (p *Pool) CallTool(ctx context.Context, workspace, server, tool string, arguments json.RawMessage) (CallResult, error) {
-	return p.CallToolWithin(ctx, workspace, server, tool, arguments, p.opts.CallTimeout)
+	timeout := p.opts.CallTimeout
+	if e := p.entry(workspace, server); e != nil {
+		e.mu.Lock()
+		// An entry's "timeout" (milliseconds, at least one second, as in
+		// Claude Code) bounds the calls of that server.
+		if ms := e.cfg.TimeoutMS; e.cfg.HasTimeout && ms >= 1000 {
+			timeout = time.Duration(ms) * time.Millisecond
+		}
+		e.mu.Unlock()
+	}
+	return p.CallToolWithin(ctx, workspace, server, tool, arguments, timeout)
 }
 
 // CallToolWithin is CallTool bounded by timeout instead of the pool's
@@ -678,8 +708,8 @@ func (p *Pool) Authenticate(ctx context.Context, workspace, name string) (*Flow,
 		challenge = *e.state.Challenge
 	}
 	e.mu.Unlock()
-	if !cfg.IsHTTP() {
-		return nil, fmt.Errorf("mcp: server %s is a local (stdio) server; only remote servers sign in", name)
+	if !cfg.IsHTTP() || cfg.IsWS() {
+		return nil, fmt.Errorf("mcp: server %s is not an HTTP or SSE server; only those sign in", name)
 	}
 	hc := p.httpClient(workspace)
 	if hc != nil && p.opts.HTTPClient == nil && hc.Timeout == 0 {
@@ -693,6 +723,12 @@ func (p *Pool) Authenticate(ctx context.Context, workspace, name string) (*Flow,
 		o.ClientID, o.CallbackPort = cfg.OAuth.ClientID, cfg.OAuth.CallbackPort
 		if cfg.OAuth.Scope != "" {
 			o.Scope = cfg.OAuth.Scope
+		}
+	}
+	o.AuthServerMetadataURL = cfg.AuthServerMetadataURL
+	if o.ClientID != "" {
+		if t, err := p.opts.Tokens.Load(ClientSecretKey(cfg)); err == nil && t != nil && t.ClientID == o.ClientID {
+			o.ClientSecret = t.ClientSecret
 		}
 	}
 	if o.CallbackPort == 0 {

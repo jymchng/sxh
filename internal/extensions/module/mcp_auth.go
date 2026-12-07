@@ -82,7 +82,7 @@ func (m *Module) remoteServer(ctx context.Context, sessionID, name string) (*sna
 	if m.tokenStore() == nil {
 		return nil, serverEntry{}, conflict("OAuth needs a daemon data directory to keep the grant")
 	}
-	m.pool.Register(snap.workspace, e.cfg)
+	m.pool.Register(snap.key, e.cfg)
 	return snap, e, nil
 }
 
@@ -95,7 +95,7 @@ func (m *Module) MCPAuthenticate(ctx context.Context, sessionID, name string) (d
 	if err != nil {
 		return dto.MCPAuthResult{}, err
 	}
-	ws, k := snap.workspace, authKey(snap.workspace, name)
+	ws, k := snap.key, authKey(snap.key, name)
 	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	flow, err := m.pool.Authenticate(sctx, ws, name)
 	cancel()
@@ -157,7 +157,7 @@ func (m *Module) MCPCompleteAuth(ctx context.Context, sessionID, name, callbackU
 		return dto.MCPServerInfo{}, err
 	}
 	m.auth.mu.Lock()
-	si := m.auth.pending[authKey(snap.workspace, name)]
+	si := m.auth.pending[authKey(snap.key, name)]
 	m.auth.mu.Unlock()
 	if si == nil {
 		return dto.MCPServerInfo{}, conflict("no sign-in to %s is in progress; start one with mcp.authenticate", name)
@@ -173,7 +173,7 @@ func (m *Module) MCPCompleteAuth(ctx context.Context, sessionID, name, callbackU
 	if si.err != nil {
 		return dto.MCPServerInfo{}, conflict("sign-in to %s failed: %v", name, si.err)
 	}
-	return m.serverInfo(snap.workspace, e), nil
+	return m.serverInfo(snap.key, e), nil
 }
 
 // MCPClearAuth implements mcp.clear_auth.
@@ -182,7 +182,7 @@ func (m *Module) MCPClearAuth(ctx context.Context, sessionID, name string) (dto.
 	if err != nil {
 		return dto.MCPServerInfo{}, err
 	}
-	k := authKey(snap.workspace, name)
+	k := authKey(snap.key, name)
 	m.auth.mu.Lock()
 	if si := m.auth.pending[k]; si != nil {
 		si.cancel()
@@ -190,8 +190,8 @@ func (m *Module) MCPClearAuth(ctx context.Context, sessionID, name string) (dto.
 	}
 	delete(m.auth.failed, k)
 	m.auth.mu.Unlock()
-	if _, err := m.pool.ClearAuth(snap.workspace, name); err != nil {
+	if _, err := m.pool.ClearAuth(snap.key, name); err != nil {
 		return dto.MCPServerInfo{}, err
 	}
-	return m.serverInfo(snap.workspace, e), nil
+	return m.serverInfo(snap.key, e), nil
 }

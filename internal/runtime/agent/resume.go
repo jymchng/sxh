@@ -104,7 +104,7 @@ func (l *Loop) resumeTurn(ctx context.Context, hooks *Hooks, tr TurnRequest, set
 		SessionID: tr.SessionID, TurnID: tr.TurnID, WorkspacePath: tr.WorkspacePath,
 		ProviderName: settings.ProviderName, Model: settings.Model,
 	}
-	asm, err := l.assemble(ctx, info, settings.System)
+	asm, err := l.assemble(ctx, info, settings)
 	if err != nil {
 		return "", false, err
 	}

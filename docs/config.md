@@ -1,101 +1,574 @@
 # Settings reference
 
-sxh has two kinds of configuration:
+sxh reads Claude Code's `settings.json` files, with sxh's names (`.sxh`
+for `.claude`, `~/.sxh.json` for `~/.claude.json`,
+`/etc/sxh/managed-settings.json` for `/etc/claude-code/...`). Every key
+of Claude Code 2.1.337's schema is known to sxh, validated with Claude
+Code's rules and merged with Claude Code's rules; sxh adds its own keys
+(`providers`, `daemon`, `defaultProfile` and the client keys) to the same
+files. This page is the reference of the files, their precedence, the
+merge and validation rules, the `env` block and every key. The practical
+guide is [configuration.md](configuration.md); the daemon's own keys are
+in [daemon-settings.md](daemon-settings.md).
 
-| What | Where | Holds |
-|---|---|---|
-| **Daemon configuration** | one JSON file for the machine ([configuration.md](configuration.md)) | infrastructure: data directory, socket, HTTP and auth, providers, limits |
-| **Settings** (this page) | layered `settings.json` files | session behaviour: permission rules and default mode, environment, default model, hooks, output style |
-| **Client preferences** | `~/.sxh/tui.json`, `keybindings.json` | theme, keybindings, editor mode, motion, mouse; `skipDangerousModePermissionPrompt` (the bypass-permissions warning was accepted once, as in Claude Code) |
+The daemon is the reader: it merges and validates the files, applies
+them, watches them for changes and serves them over the protocol
+([protocol/settings.md](protocol/settings.md)). Clients change them with
+`settings.update`; you may also edit the files by hand.
 
-Settings follow Claude Code's `settings.json` model with sxh names. The
-daemon is the only writer and the only reader of the settings files: it
-merges and validates them, applies them, watches them for changes and
-serves them over the protocol ([protocol/settings.md](protocol/settings.md)).
-Clients change them with `settings.update`; you may also edit the files
-by hand.
+## Files and precedence
 
-## Scopes and precedence
-
-| Scope | File | Who sets it | Loads |
+| Source | File | Who sets it | Loads |
 |---|---|---|---|
-| `managed` | `/etc/sxh/managed-settings.json` (macOS: `/Library/Application Support/sxh/managed-settings.json`) | the machine's administrator; read-only for the daemon | always |
+| `managed` | `/etc/sxh/managed-settings.json` (macOS: `/Library/Application Support/sxh/managed-settings.json`), then `managed-settings.d/*.json` beside it | the machine's administrator; never written by sxh | always |
+| `flag` | the settings a client gave the session (`sxh --settings <file-or-json>`), and the session's profile ([Profiles](#profiles)) | you, for one session | always |
 | `local` | `<workspace>/.sxh/settings.local.json` | you, for one workspace; git-ignored | trusted workspaces only |
 | `project` | `<workspace>/.sxh/settings.json` | the team; checked in | trusted workspaces only |
-| `user` | `~/.sxh/settings.json` (`$SXH_CONFIG_DIR/settings.json` when that is set) | you, for every workspace | always |
-| `system` | the daemon configuration file (`permissions` section) | the machine's owner | always |
-
-A session can add two more layers of its own, together called the
-**flag scope** (see [Profiles](#profiles)):
-
-| Scope | Source | Who sets it | Loads |
-|---|---|---|---|
-| `flag` | a settings object the client gave the session (`--settings`) | you, for one session | always |
-| `profile` | the session's active profile, a named settings file | you (user profiles) or the team (project profiles) | project profiles: trusted workspaces only |
+| `user` | `~/.sxh/settings.json` (`$SXH_CONFIG_DIR/settings.json`) | you, for every workspace | always |
+| `system` | `sxh-daemon --settings` (the daemon's own flag settings) | the machine's owner | always |
+| `global` | the `env` of `~/.sxh.json` | you | always (only `env` is read) |
 
 Precedence, highest first:
-**managed > flag > profile > local > project > user > system**.
+**managed > flag (session settings > profile) > local > project > user > system > global**,
+as Claude Code's `user < project < local < flag < policy`.
 
-- A **scalar** key (`model`, `permissions.defaultMode`, …) takes the value
-  of the highest scope that sets it.
-- A **list** key (`permissions.allow`, `ask`, `deny`,
-  `additionalDirectories`, the MCP lists) is the union of every scope.
-- A **map** key (`env`) merges per entry; for the same entry the highest
-  scope wins.
-- **Hooks** of every scope run.
+- **Managed drop-ins.** The files of `managed-settings.d/` whose name
+  ends in `.json` and does not start with `.` merge over the managed file
+  in name order, each with the rules below; a drop-in with an error is
+  skipped alone. sxh-daemon reads the same list for its own keys.
+- **`--setting-sources user,project,local`** limits which of the user,
+  project and local files load (`""` loads none of them); the managed
+  files and the flag scope always load, as in Claude Code.
+- A session's own configuration (`session.configure`, `--model`,
+  `--permission-mode`, `--effort`) is not a file: it wins over the
+  `model`, `effortLevel`, `outputStyle` and `permissions.defaultMode`
+  settings, which are defaults for sessions that set nothing.
+  `permissions.deny`, `disableBypassPermissionsMode`, `disableAutoMode`,
+  `availableModels`, `deniedModels` and `maxEffortLevel` bind the
+  session's own choices too.
+- Project and local files load only for a trusted workspace
+  (`workspace.trust.set`); `settings.get` lists them as skipped until
+  then. A session whose client cannot ask (a non-interactive run) in a
+  folder nobody has trusted loads them anyway, as Claude Code's `-p`,
+  but ignores their `permissions.allow` entries with Claude Code's
+  message ("Ignoring 2 permissions.allow entries from
+  .sxh/settings.json: this workspace has not been trusted. …").
+- `SXH_SETTINGS_USER_FILE` (an absolute path) replaces the user file.
 
-A session's own configuration (`session.configure`, launch flags such as
-`--model` or `--permission-mode`) is not a file scope: it applies to one
-session and wins over the `model`, `outputStyle` and
-`permissions.defaultMode` settings, which are defaults for sessions that
-set nothing. `permissions.deny` and
-`permissions.disableBypassPermissionsMode` cannot be overridden by a
-session.
+## Merging
 
-Project and local files are read only when the workspace is trusted
-(`workspace.trust.set`); until then `settings.get` lists them as skipped.
-`SXH_SETTINGS_USER_FILE` (an absolute path) replaces the user file.
+Claude Code merges the sources lowest first, and so does sxh:
 
-Differences from Claude Code: profiles exist (Claude Code has only
-`--settings`; in sxh both form the flag scope), and the `system` layer
-exists so that the daemon configuration keeps working.
+| Value | Rule |
+|---|---|
+| scalar (string, number, boolean) | the highest source that sets it wins |
+| object | merged member by member, with the same rules at every depth |
+| list | concatenated lower source first, duplicates dropped (`permissions.allow`, `deny`, `ask`, `hooks.<Event>`, `companyAnnouncements`, …) |
+| `env` | per variable: the highest source that sets a variable wins |
+
+Exceptions, as Claude Code's:
+
+| Key | Rule |
+|---|---|
+| `fallbackModel`, `modelPicker` | the highest source that sets the key replaces it whole |
+| `extraKnownMarketplaces`, `managedMcpServers` | merged one level deep: a higher source's entry replaces the same entry whole |
+| `availableModels`, `enforceAvailableModels`, `deniedModels`, `modelPicker` | when the managed files set the key, their value (the managed files merged among themselves) replaces the merged one: a user list cannot widen a managed one |
+| `maxEffortLevel`, `remoteControl.shareHostProfile` | the lowest value of any source wins |
+| `disableClaudeAiConnectors`, `disableArtifact`, `permissions.denyInsteadOfPrompting` | `true` in any source wins |
+| `enableArtifact` | `false` in any source wins |
+
+Some keys are read with their own rule rather than the merged value:
+`permissions.blockReadsOutsideWorkingDirectories` and
+`autoMode.classifyAllShell` are on when any source turns them on,
+`useAutoModeDuringPlan` is off when any source turns it off, and
+`disableAutoMode` or `permissions.disableAutoMode` set to `"disable"` by
+any source turns the auto mode off.
+
+## Validation
+
+As in Claude Code:
+
+- A file that is not JSON, or whose top level is not an object, is
+  **skipped whole** ("Invalid or malformed JSON").
+- A value that does not match the schema **skips the whole file**, not
+  just the key ("Expected number, but received string", "Invalid value.
+  Expected one of: …"). Other sources still load.
+- **Unknown keys are tolerated** without a word: they stay in the file
+  and are not reported.
+- A **malformed permission rule** drops only that rule ("Invalid
+  permission rule "Bash(ls" was skipped: Malformed Tool(content) rule.
+  …"); the rest of the file loads.
+- The **lenient keys** (marked in the table below, for example
+  `effortLevel`, `maxEffortLevel`, `modelSettings`, `spinnerVerbs`) are
+  treated as unset when their value is invalid; the file loads.
+- A key a source may not set (the "Only from" column: `autoMode` from a
+  project file, a managed-only key from the user file, sxh's daemon keys
+  from a project file) is ignored with a note; the file loads.
+
+The messages are Claude Code's, with its "Suggested fix" and "Learn
+more" link where it has them (`permissions.defaultMode`,
+`cleanupPeriodDays`, `env` values, rule lists, `additionalDirectories`,
+`apiKeyHelper`, `includeCoAuthoredBy`).
+
+Where the problems are shown:
+
+| Where | What |
+|---|---|
+| interactive start of `sxh` | the **Settings Error** dialog (a file is skipped) or **Settings Warning** (only rules were dropped): the files and their problems, the suggestions, and `Fix with sxh` (sends a prompt asking the model to fix them), `Exit and fix manually`, `Continue without these settings`. Esc exits after an error and continues after a warning. |
+| `/doctor` | the "Invalid settings" check of the Configuration section: `- <file> › <key>: <message>`, with `  Suggested fix: …` |
+| `sxh -p` | nothing, as Claude Code (the files are skipped silently) |
+| `settings.get` | `validation_errors` (Claude Code's list) and `diagnostics` (with line and column, and sxh's notes) |
+
+sxh's own keys are validated the same way: `providers` and `daemon` with
+the daemon's own loader, so a file sxh-daemon would refuse is reported
+wherever the settings are checked.
+
+**Hot reload.** The daemon checks the files about once a second; a
+change applies from the next tool call (rules, modes), model call
+(`model`, effort) or turn (`env`, directories), and is announced with
+`settings.changed`. A file that becomes invalid while the daemon runs is
+skipped whole like any invalid file, but its **last valid version stays
+in effect** until it is fixed (`kept_last_valid` in the diagnostics): a
+typo made while sessions run does not drop the file's deny rules. A
+Claude Code process reads the files once at start, where sxh-daemon
+outlives an edit; after a daemon restart an invalid file contributes
+nothing.
+
+## The `env` block
+
+`env` is an object of strings; numbers and booleans are turned into
+strings. Sources, lowest first: the `env` of `~/.sxh.json`, then the
+user, project, local, flag and managed files; a higher source wins per
+variable. The result **replaces the inherited value** of the same
+variable in every command the session runs (shell commands, hooks,
+status line, MCP servers started for it), from the next turn. The
+network and provider variables of the session's `env` (proxy and
+`NO_PROXY`, CA and client certificate, `API_TIMEOUT_MS`, retries, the
+provider's key and custom headers) also govern the daemon's own requests
+for that session ([configuration.md](configuration.md#the-env-block)).
+
+An entry is ignored with Claude Code's message (`Env key X from user
+settings is ignored: it isn't a valid environment variable name.`) when
+its name is not a variable name or its value contains a NUL character.
+
+**Variables refused from project and local files.** A repository cannot
+set the variables Claude Code refuses from `projectSettings` and
+`localSettings` (section 7.2 of the study: `HOME`, `PATH`-like system
+variables, `XDG_*`, `TMPDIR`, the `OTEL_*` exporters, `CLAUDE_CONFIG_DIR`
+and the other `CLAUDE_CODE_*` internals; the list is
+`internal/settings/env_names.go`), nor sxh's own
+(`SXH_CONFIG_DIR`, `SXH_DATA_DIR`, `SXH_RUNTIME_DIR`, `SXH_SOCKET_PATH`,
+`SXH_DAEMON_SETTINGS`, `SXH_SETTINGS_USER_FILE`,
+`SXH_SETTINGS_MANAGED_FILE`, `SXH_DB_PATH`, `SXH_ARTIFACTS_DIR`,
+`SXH_EXTENSIONS_USER_DIR`, `SXH_REQUIRE_TRUST`, `SXH_AUTH_TOKEN`). The
+`SXH_` spelling of a refused `CLAUDE_` name is refused too. Messages, as
+Claude Code's:
+
+- `HOME in .sxh/settings.json is ignored — project-scoped settings can't
+  set this key. Set it in ~/.sxh/settings.json or managed settings
+  instead.`
+- variables that only turn something off (`DISABLE_TELEMETRY`,
+  `DO_NOT_TRACK`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, …) are
+  accepted with a true value;
+- `CLAUDE_CODE_ENABLE_CFC` only with `"0"`,
+  `CLAUDE_CHROME_PERMISSION_MODE` only with `"ask"`,
+  `CLAUDE_CODE_MODEL_CATALOG` only with `"off"`,
+  `BUN_ENABLE_CRASH_REPORTING` only with a false value, each with
+  Claude Code's message.
+
+Claude Code reduces a project's `env` to an allowlist (its section 7.3)
+only in a session that ignores the persisted trust
+(`--ignore-persisted-trust`, `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`) or a
+remote session; sxh has neither, so that case does not arise: a session
+that cannot ask in a folder nobody trusted applies the project's `env`
+as Claude Code's `-p` does.
 
 ## Keys
 
-Keys the daemon applies:
+What sxh does with a key:
 
-| Key | Type | Merge | Effect |
-|---|---|---|---|
-| `permissions.allow` | list of rules | union | Matching tool calls run without asking. |
-| `permissions.ask` | list of rules | union | Matching tool calls always ask, in every mode; no grant or allow rule silences them. |
-| `permissions.deny` | list of rules | union | Matching tool calls are refused. A deny rule of any scope beats every allow rule. |
-| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`, `auto` | highest scope | Permission mode of sessions that have none set. Without it (and without `permissions.default_mode` in the daemon configuration) an interactive session starts in `auto`, as in Claude Code. `bypassPermissions` is honoured only in the user and managed scopes, in user profiles and in session settings; never from a project or local file or a project profile. |
-| `permissions.additionalDirectories` | list of directories | union | Extra roots for the file tools, besides the workspace root. `~/` is the home directory; a relative path is relative to the workspace root. Applies from the next turn. |
-| `permissions.disableBypassPermissionsMode` | `"disable"` | highest scope | No session of the workspace runs in `bypassPermissions`: selecting it is refused and a session already in it falls back to `default`. |
-| `permissions.disableAutoMode` | `"disable"` | highest scope | No session of the workspace runs in `auto`: it is not the start mode, selecting it is refused, it leaves the Shift+Tab cycle, and a session already in it falls back to `default`. |
-| `autoMode.allow`, `autoMode.soft_deny`, `autoMode.hard_deny`, `autoMode.environment` | lists of sentences | every scope but project and local; the lists are joined | Rules of the auto mode classifier ([protocol/permissions.md](protocol/permissions.md#auto-mode)). The built-in rules of a list apply when no source sets it, or one has the entry `"$defaults"`, which keeps them at that place. Ignored in project and local files: a repository cannot loosen the rules that review it. `/permissions` (Auto mode tab) and `sxh auto-mode` show and edit the user's lists. |
-| `permissions.blockReadsOutsideWorkingDirectories` | boolean | highest scope | `true`: the file tools refuse reads outside the working directories in every mode, unless an allow rule names the path. Written to the user settings by the answer `No, and block reads outside the working directories from now on` of auto mode's one-time choice. |
-| `autoMode.classifyAllShell` | boolean | any scope turns it on | In auto mode every shell command that is not read-only goes to the classifier, whatever the allow rules say. |
-| `useAutoModeDuringPlan` | boolean | any scope turns it off | `false`: plan mode does not use the auto mode's checks. |
-| `env` | object of strings | per variable | Variables added to the environment of commands the shell tool runs. Applies from the next turn. The session's whole effective `env` (every scope, plus the network variables of Claude Code's `~/.claude/settings.json`, `.claude/settings.json` and `.claude/settings.local.json`) also governs the daemon's own requests for that session: proxy and `NO_PROXY`, CA and client certificate, `API_TIMEOUT_MS`, retries, the provider's key and custom headers, read per turn without changing the daemon's environment. Claude Code names are accepted under their `SXH_` names too. See [configuration.md, network](configuration.md#network). |
-| `model` | string | highest scope | Model of sessions that have none set. Applies from the next model call. |
-| `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | highest scope | Reasoning effort of sessions that have none set. Applies from the next model call. |
-| `outputStyle` | string | highest scope | Output style of sessions that have none set. |
-| `defaultProfile` | profile name | highest scope | Profile of new sessions whose client names none. Honoured in the user and managed scopes only. |
-| `hooks` | object: event → list of `{matcher?, command, timeout?}` | all scopes run | Hook commands ([extensions.md](extensions.md)). |
+- **applied**: the daemon (or, for client keys, the client) acts on the
+  value; the note says how.
+- **stored**: the value is validated, merged, served by `settings.get`
+  and written by `settings.update`, but sxh has no such feature; the note
+  says why.
 
-Keys the daemon validates, merges, serves and writes but does not act on
-(`settings.get` reports them with `status: "stored"` and a note):
+The most used keys:
 
-| Key | Type | Status |
-|---|---|---|
-| `statusLine` | `{type: "command", command, padding?, refreshInterval?}` | For clients: the TUI reads it through `settings.get` (CFG-07). |
-| `includeCoAuthoredBy` | boolean | Gap: `git_commit` adds no co-author trailer yet. |
-| `cleanupPeriodDays` | whole number, at least 1 | Applied by the daemon (user and managed settings): sessions without activity for that many days are deleted with their files. Default 30, as in Claude Code ([retention](protocol/storage.md#retention)). |
-| `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `disabledMcpjsonServers` | boolean, lists | Gap: project MCP servers are approved per server with `mcp.approve` (stored in the daemon database); these keys are not consulted. |
+| Key | Effect in sxh |
+|---|---|
+| `permissions.allow`, `ask`, `deny` | the permission rules ([Permission rules](#permission-rules)) |
+| `permissions.defaultMode` | the start mode of sessions that set none; `"manual"` is `"default"`; `bypassPermissions` only from the user and managed files, user profiles and session settings |
+| `permissions.additionalDirectories` | extra roots for the file tools |
+| `permissions.disableBypassPermissionsMode`, `disableAutoMode` | forbid those modes |
+| `autoMode.*`, `useAutoModeDuringPlan` | the auto mode classifier's rules ([protocol/permissions.md](protocol/permissions.md#auto-mode)); `autoMode` only from the user, flag and managed files |
+| `env` | [The env block](#the-env-block) |
+| `model` | the model of sessions that set none: an alias, a model id or `provider/model` |
+| `availableModels`, `deniedModels`, `enforceAvailableModels`, `availableModelsMatch` | the models a session may select: `session.configure` refuses the others and a settings `model` outside them is ignored |
+| `effortLevel`, `modelSettings.<model>.effortLevel`, `maxEffortLevel`, `modelSettings.<model>.maxEffortLevel` | the effort of every model call: the session's own, else the model's, else `effortLevel`, clamped to the lowest ceiling |
+| `language` | Claude Code's "# Language" section of the system prompt |
+| `outputStyle` | the output style of sessions that set none |
+| `hooks` | hook commands; the hooks of every source run ([extensions.md](extensions.md)) |
+| `cleanupPeriodDays` | sessions idle for that many days are deleted (default 30) |
+| `statusLine` | the TUI's status line command |
+| `apiKeyHelper`, `sandbox` | read by sxh-daemon ([daemon-settings.md](daemon-settings.md)) |
+| `providers`, `daemon` | sxh's extension: the model providers and the daemon's own settings ([daemon-settings.md](daemon-settings.md)); only from the user, flag and managed files |
+| `defaultProfile` | the profile of sessions that name none; user and managed files only |
 
-Any other key is kept in the file untouched and reported as a warning
-(`unknown key`). `$schema` is ignored.
+Every key follows. "Only from" lists the sources that may set the key
+(empty: all); "Merge" the key's own merge rule (empty: the default).
+
+<!-- keys:begin (generated by internal/settings/docgen_test.go) -->
+
+### Claude Code's keys
+
+| Key | Type | Description | Only from | Merge | sxh |
+|---|---|---|---|---|---|
+| `$schema` | string | JSON Schema reference for Claude Code settings |  |  | stored: Editor support only; no program reads it. |
+| `apiKeyHelper` | string | Path to a script that outputs authentication values |  |  | applied: Daemon-level: the key helper of the default provider when that provider names none (user, flag and managed settings; docs/daemon-settings.md). |
+| `proxyAuthHelper` | string | Shell command that outputs a Proxy-Authorization header value (EAP) |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
+| `awsCredentialExport` | string | Path to a script that exports AWS credentials |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
+| `awsAuthRefresh` | string | Path to a script that refreshes AWS authentication |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
+| `gcpAuthRefresh` | string | Command to refresh GCP authentication (e.g., gcloud auth application-default login) |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
+| `processWrapper` | string | Corporate launcher argv prefix for the background-agent supervisor, the sessions and workers it hosts, and the other covered background processes listed in the Claude Code corporate-launcher documenta… | user, flag, managed |  | stored: sxh starts no background supervisor through a corporate launcher. |
+| `policyHelper` | object | Executable that computes managed settings at startup. | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. Lenient: an invalid value is treated as unset. |
+| `policyHelpers` | object of any | Per-OS variant of policyHelper, keyed by platform: macos, linux, windows, wsl, plus an optional "default" entry that is a STATIC settings payload (a JSON object of managed settings, not a helper). | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. Lenient: an invalid value is treated as unset. |
+| `xaaIdp` | object | XAA (SEP-990) IdP connection. |  |  | stored: sxh's MCP client has no cross-app access (XAA) sign-in. |
+| `xaaIdp.issuer` | string (URL) | IdP issuer URL for OIDC discovery |  |  | stored: sxh's MCP client has no cross-app access (XAA) sign-in. |
+| `xaaIdp.clientId` | string | Claude Code's client_id registered at the IdP |  |  | stored: sxh's MCP client has no cross-app access (XAA) sign-in. |
+| `xaaIdp.callbackPort` | integer > 0 | Fixed loopback callback port for the IdP OIDC login. |  |  | stored: sxh's MCP client has no cross-app access (XAA) sign-in. |
+| `fileSuggestion` | object | Custom file suggestion configuration for @ mentions |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `fileSuggestion.type` | `command` | Member of `fileSuggestion`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `fileSuggestion.command` | string | Member of `fileSuggestion`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `respectGitignore` | boolean | Whether file picker should respect .gitignore files (default: true). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `breakReminder` | object | Opt-in break reminder. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `breakReminder.enabled` | boolean | Show a friendly nudge after sustained continuous use (default false). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `breakReminder.intervalMinutes` | integer > 0 | Minutes of continuous use before the reminder fires (default 30). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `breakReminder.breakThresholdMinutes` | integer > 0 | Minutes of inactivity that count as a break and reset the timer (default 10) |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `breakReminder.message` | string | Custom reminder text. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `quietHours` | object | Opt-in quiet hours. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `quietHours.enabled` | boolean | Show a one-time nudge when you start or keep using the CLI inside your quiet-hours window (default false). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `quietHours.start` | string matching `^([01]?\d\|2[0-3]):[0-5]\d$` | Start of the quiet-hours window, 24-hour local time "HH:MM". |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `quietHours.end` | string matching `^([01]?\d\|2[0-3]):[0-5]\d$` | End of the quiet-hours window, 24-hour local time "HH:MM". |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `cleanupPeriodDays` | integer > 0 | Number of days to retain chat transcripts before automatic cleanup (default: 30). |  |  | applied: Sessions without activity for that many days are deleted with their files (default 30). The sweep is daemon-wide: the user and managed settings count. |
+| `desktopSessionCleanupPeriodDays` | integer >= 0 | Retention ceiling in days for session transcripts created or last written by a desktop-host surface (Claude Desktop, Cowork), which are otherwise exempt from the cleanupPeriodDays sweep. |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `syncClaudeAiSkills` | boolean | Set to false to turn off syncing of the skills you have enabled on claude.ai. | user, local, flag, managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `syncClaudeAiPlugins` | boolean | Set to false to turn off syncing of the plugins you have enabled on claude.ai. | user, local, flag, managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `skillListingMaxDescChars` | integer > 0 | Per-skill description character cap in the skill listing sent to Claude (default: 1536). |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `skillListingBudgetFraction` | number > 0 <= 1 | Fraction of the context window (in characters) reserved for the skill listing sent to Claude (default: 0.01 = 1%). |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `wslInheritsWindowsSettings` | boolean | When set to true in either admin-only Windows source — the HKLM SOFTWARE/Policies/ClaudeCode registry key or C:/Program Files/ClaudeCode/managed-settings.json — WSL reads managed settings from the ful… | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. |
+| `env` | object of string | Environment variables to set for Claude Code sessions |  |  | applied: Variables of the commands the session runs; they replace inherited values of the same name. Network and provider variables also govern the daemon's requests for the session. |
+| `attribution` | boolean or object | Customize attribution text for commits and PRs. |  |  | stored: sxh adds no attribution text to commits or pull requests, so there is nothing to change. |
+| `attributionProject` | string | The claude.ai Project this session names for your organization's usage reports: the Project's ID, starting with "claude_proj_" or "chan_", or the UUID of a "claude_proj_" Project. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `attributionProjectPolicy` | object | Your organization's default for attributionProject. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `attributionProjectPolicy.default` | string | The Project used when neither CLAUDE_CODE_ATTRIBUTION_PROJECT nor attributionProject names one: its ID, starting with "claude_proj_" or "chan_", or the UUID of a "claude_proj_" Project. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `includeCoAuthoredBy` | boolean | Deprecated: Use attribution instead. |  |  | stored: sxh adds no co-author trailer to commits, so there is nothing to switch off. |
+| `includeGitInstructions` | boolean | Include built-in commit and PR workflow instructions in Claude's system prompt (default: true) |  |  | stored: sxh's system prompt has no separate commit and pull request section. |
+| `permissions` | object | Tool usage permissions configuration |  |  | applied: See the permissions.* keys. |
+| `permissions.allow` | list of permission rule | List of permission rules for allowed operations |  |  | applied: Matching tool calls run without asking. |
+| `permissions.deny` | list of permission rule | List of permission rules for denied operations |  |  | applied: Matching tool calls are refused. A deny rule of any source beats every allow rule. |
+| `permissions.ask` | list of permission rule | List of permission rules that should always prompt for confirmation |  |  | applied: Matching tool calls always ask. |
+| `permissions.defaultMode` | `acceptEdits`, `auto`, `bypassPermissions`, `default`, `dontAsk`, `plan` | Default permission mode when Claude Code needs access ('manual' is accepted as an alias for 'default') |  |  | applied: Permission mode of sessions that have none set; "manual" is read as "default". bypassPermissions is honoured from the user and managed settings, user profiles and session settings only. |
+| `permissions.disableBypassPermissionsMode` | `disable` | Disable the ability to bypass permission prompts |  |  | applied: "disable" forbids the bypassPermissions mode. |
+| `permissions.blockReadsOutsideWorkingDirectories` | boolean | Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. |  |  | applied: The file tools refuse reads outside the working directories in every mode; a shell command naming such a path asks. True in any source wins. |
+| `permissions.blockFileToolReadsOutsideWorkingDirectories` | boolean | For the program that starts Claude Code: read only from --settings at the launch; ignored in settings sent to a running session and in user, project, local and managed settings. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. |
+| `permissions.blockWritesOutsideWorkingDirectories` | boolean | Refuse file-tool writes (Write, Edit, NotebookEdit) outside the working directories in every permission mode; true in any settings source wins. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `permissions.blockReadsExemptPaths` | list of string | For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. Lenient: an invalid value is treated as unset. |
+| `permissions.workingDirectoriesAsGiven` | list of string | For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. Lenient: an invalid value is treated as unset. |
+| `permissions.workingDirectoriesExclude` | list of string | For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. Lenient: an invalid value is treated as unset. |
+| `permissions.disableAutoMode` | `disable` | Disable auto mode |  |  | applied: "disable" turns the auto mode off: sessions cannot select it and do not start in it. |
+| `permissions.denyInsteadOfPrompting` | boolean | Never wait for a person to answer a tool permission prompt: a call that would prompt is denied at once, the model is told, and the turn carries on. | user, flag, managed | true wins | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `permissions.additionalDirectories` | list of string | Additional directories to include in the permission scope |  |  | applied: Directories the file tools may use besides the workspace root. |
+| `additionalDirectoryConfigRoots` | object of string | For the program that starts Claude Code only: read from --settings and from settings that program sends while the session runs; ignored in settings files. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. Lenient: an invalid value is treated as unset. |
+| `model` | string | Override the default model used by Claude Code |  |  | applied: Model of sessions that have none set: an alias, a model id or provider/model. Below --model and the ANTHROPIC_MODEL (SXH_MODEL) environment variable. |
+| `fallbackModel` | list of string | Fallback model(s) tried in order when the primary model is overloaded or unavailable. |  | replaced whole | stored: sxh's agent loop retries an overloaded call on the same model and has no model fallback; the merged list is served (Snapshot.FallbackModels) for when it does. |
+| `availableModels` | list of string | Allowlist of models that users can select. |  | managed re-asserted | applied: The models a session may select: session.configure refuses the others and a settings "model" outside the list is ignored. The default model stays available unless enforceAvailableModels is true. A managed value replaces every other source's. |
+| `enforceAvailableModels` | boolean | When true and availableModels is a non-empty array, the Default model selection is also constrained: if the default model for the user tier is not in availableModels, Default resolves to the first all… |  | managed re-asserted | applied: With true the default model must be in availableModels too. A managed value replaces every other source's. |
+| `availableModelsMatch` | `prefix`, `exact` | How availableModels entries match model IDs. | managed |  | applied: "exact" makes availableModels entries match one model id instead of a family or a prefix (managed settings). |
+| `deniedModels` | list of string | Models users cannot select, even when availableModels allows them. | managed | managed re-asserted | applied: Models no session may select, whatever availableModels says: session.configure refuses them and a settings "model" naming one is ignored (managed settings). |
+| `modelOverrides` | object of string | Override mapping from Anthropic model ID (e.g. |  |  | stored: sxh maps model names per provider in the daemon's `providers` key (aliases, allowedModels). |
+| `modelPicker` | object | Curate the /model picker: an ordered list of models with your own labels, independent of the built-in lineup and of Claude Code releases. | user, flag, managed | replaced whole | stored: sxh's model picker lists the models of the configured providers (model.list, the providers extension); the key is merged as Claude Code does (replaced whole, managed re-asserted) and served. |
+| `modelPicker.options` | list of object | Rows to show in the /model picker, in order. | user, flag, managed |  | stored: sxh's model picker lists the models of the configured providers (model.list, the providers extension); the key is merged as Claude Code does (replaced whole, managed re-asserted) and served. |
+| `modelPicker.replaceBuiltInOptions` | boolean | When true, the picker shows only the Default row and these options — the built-in lineup, gateway-discovered models and ANTHROPIC_CUSTOM_MODEL_OPTION are hidden. | user, flag, managed |  | stored: sxh's model picker lists the models of the configured providers (model.list, the providers extension); the key is merged as Claude Code does (replaced whole, managed re-asserted) and served. |
+| `modelPricing` | object | Price usage at your organization's contracted rates instead of list price. | managed |  | stored: sxh takes prices from the daemon's `providers` key. |
+| `modelPricing.multiplier` | number > 0 <= 10 | Member of `modelPricing`. | managed |  | stored: sxh takes prices from the daemon's `providers` key. |
+| `modelPricing.overrides` | object of object | Member of `modelPricing`. | managed |  | stored: sxh takes prices from the daemon's `providers` key. |
+| `modelCatalogUrl` | string | URL of the published model-catalog document Claude Code reads for sessions the model-selector service does not serve per user: first-party sessions with no claude.ai login (an API key or Console key, … | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `modelCatalogPublicKey` | string | PEM-encoded RSA public key (SubjectPublicKeyInfo, "-----BEGIN PUBLIC KEY-----", at least 2048 bits) that a self-hosted model-catalog document named by modelCatalogUrl must be signed with: the ".raw-si… | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `enableAllProjectMcpServers` | boolean | Whether to automatically approve all MCP servers in the project |  |  | stored: Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted. |
+| `enabledMcpjsonServers` | list of string | List of approved MCP servers from .mcp.json |  |  | stored: Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted. |
+| `disabledMcpjsonServers` | list of string | List of rejected MCP servers from .mcp.json |  |  | stored: Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted. |
+| `disableClaudeAiConnectors` | boolean | When true in any settings source, claude.ai MCP cloud connectors are not auto-fetched or connected, and a claudeai-proxy server passed explicitly (e.g. |  | true wins | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `skillOverrides` | object of `on`, `name-only`, `user-invocable-only`, `off` | Per-skill listing overrides keyed by skill name. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `disableBundledSkills` | boolean | Disable the skills and workflows that ship with Claude Code: bundled skills and workflows are removed entirely; built-in slash commands stay typable but are hidden from the model. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `disableDirectMcpSkills` | boolean | When true in managed settings, Claude Code lists and loads no skill of an MCP server that it connects to directly, reads no listed file of a loaded one, and lists no directory of the server. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `managedMcpServers` | object of object | MCP servers the organization provides to every user, keyed by server name, each with the .mcp.json entry shape; only "http" and "sse" servers are accepted (nothing that names a program to run, no ${VA… | managed | one level deep | stored: sxh has no managed list of MCP servers: servers come from the MCP files and project servers are approved with mcp.approve. |
+| `allowedMcpServers` | list of object | Enterprise allowlist of the MCP servers users may use. |  |  | stored: sxh has no managed list of MCP servers: servers come from the MCP files and project servers are approved with mcp.approve. |
+| `deniedMcpServers` | list of object | Enterprise denylist of MCP servers that are explicitly blocked. |  |  | stored: sxh has no managed list of MCP servers: servers come from the MCP files and project servers are approved with mcp.approve. |
+| `hooks` | object | Custom commands to run before/after tool executions |  |  | applied: Hook commands by event; the hooks of every source run. |
+| `worktree` | object | Git worktree configuration: the CLI --worktree flag, EnterWorktree and agent isolation, plus the location Claude Code Desktop uses for SSH-session worktrees on this machine. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `worktree.symlinkDirectories` | list of string | Directories to symlink from main repository to worktrees to avoid disk bloat. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `worktree.sparsePaths` | list of string | Directories to include when creating worktrees, via git sparse-checkout (cone mode). |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `worktree.baseRef` | `fresh`, `head` | Which ref new worktrees branch from. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `worktree.bgIsolation` | `worktree`, `none` | Isolation mode for background sessions in this repo. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. Lenient: an invalid value is treated as unset. |
+| `worktree.location` | string | Directory under which Claude Code Desktop creates the worktrees of SSH sessions that run on this machine (an absolute path or one starting with ~/), instead of <project>/.claude/worktrees. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. Lenient: an invalid value is treated as unset. |
+| `disableAllHooks` | boolean | Disable all hooks and statusLine execution: the hooks defined in settings files and by installed plugins. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `disableReplyCheck` | boolean | Disable the reply check in Claude Tag sessions on a self-hosted runner. | managed |  | stored: sxh has no reply check. |
+| `disableAgentView` | boolean | Disable agent view (`claude agents`, `--bg`, /background, the on-demand daemon). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `disableRemoteControl` | boolean | Disable Remote Control (claude.ai/code, `claude remote-control`, `--remote-control`/`--rc`, auto-start, and the in-session toggle). |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `disableWorkflows` | boolean | Disable the Workflows feature. |  |  | stored: sxh has no dynamic workflows. |
+| `disableArtifact` | boolean | Deprecated: use enableArtifact: false. |  | true wins | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `enableArtifact` | boolean | Turn Artifacts on or off. |  | false wins | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `enableWorkflows` | boolean | Enable or disable the Workflows feature for this user. |  |  | stored: sxh has no dynamic workflows. |
+| `workflowSizeGuideline` | `unrestricted`, `small`, `medium`, `large` | Advisory size guideline for the dynamic workflows Claude writes: "small" aims for fewer than 5 agents, "medium" fewer than 10, "large" fewer than 50, and "unrestricted" sends no guideline. |  |  | stored: sxh has no dynamic workflows. |
+| `workflowKeywordTriggerEnabled` | boolean | Enable the "ultracode" keyword trigger: including the keyword in a prompt opts that turn into the Workflow tool. |  |  | stored: sxh has no dynamic workflows. |
+| `disableSkillShellExecution` | boolean | Disable inline shell execution in skills and custom slash commands from user, project, or plugin sources. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `disableWindowsBashCommandSplit` | boolean | Windows only. | managed |  | stored: sxh does not run on Windows. |
+| `defaultShell` | `bash`, `powershell` | Default shell for input-box ! commands. |  |  | stored: sxh's shell tool runs bash; it has no PowerShell tool. |
+| `bashEditDiffEnabled` | boolean | Whether the Bash tool shows a diff of the files a Bash command changed (PostToolUse Bash hooks get the changed-file list in tool_response). |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `bashOutputMaxChars` | integer > 0 | How many characters of a successful Bash or PowerShell command's output Claude receives inline (default 30000; values clamp to 4000-128000). |  |  | stored: sxh limits command output in the daemon settings (docs/daemon-settings.md). Lenient: an invalid value is treated as unset. |
+| `taskOutputMaxChars` | integer > 0 | Deprecated: no longer has any effect (the TaskOutput tool was removed). |  |  | stored: sxh limits command output in the daemon settings (docs/daemon-settings.md). Lenient: an invalid value is treated as unset. |
+| `respondToBashCommands` | boolean | Whether Claude responds after an input-box ! bash command runs. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `allowManagedHooksOnly` | boolean | When true (and set in managed settings), only hooks from managed settings and from plugins that managed settings enable run. | managed |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `allowedHttpHookUrls` | list of string | Allowlist of URL patterns that HTTP hooks may target. |  |  | stored: sxh runs command hooks only. |
+| `httpHookAllowedEnvVars` | list of string | Allowlist of environment variable names HTTP hooks may interpolate into headers. |  |  | stored: sxh runs command hooks only. |
+| `allowManagedPermissionRulesOnly` | boolean | When true (and set in managed settings), permission rules from user, project, local, and --settings files and allow rules from --allowedTools are ignored; only managed settings can add allow rules thr… | managed |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `allowManagedMcpServersOnly` | boolean | When true (and set in managed settings), allowedMcpServers is only read from managed settings. | managed |  | stored: sxh has no managed list of MCP servers: servers come from the MCP files and project servers are approved with mcp.approve. |
+| `disableLocalMcpServers` | boolean | When true in an administrator's managed settings (not HKCU or --managed-settings), a stdio MCP server, other than a managed-mcp.json entry with no variable in its command or arguments, loads only if t… |  |  | stored: sxh has no managed list of MCP servers: servers come from the MCP files and project servers are approved with mcp.approve. |
+| `desktopMcpServersListScope` | string | Claude desktop app only. | managed |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. Lenient: an invalid value is treated as unset. |
+| `allowAllClaudeAiMcps` | boolean | When true (and set in managed settings), claude.ai cloud MCP connectors load alongside managed-mcp.json instead of being suppressed by its exclusive-control lockdown. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `allowClaudeInChromeWithManagedMcp` | boolean | When true (and set in device managed settings: MDM, the managed-settings.json file, or a policy helper those configure), the built-in Claude in Chrome MCP server can run alongside managed-mcp.json ins… |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `strictPluginOnlyCustomization` | boolean or list of `skills`, `agents`, `hooks`, `mcp` | When set in managed settings, blocks non-plugin customization sources for the listed surfaces. | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). Lenient: an invalid value is treated as unset. |
+| `statusLine` | object | Custom status line display configuration |  |  | stored: For clients: the TUI runs the command and shows its output. |
+| `statusLine.type` | `command` | Member of `statusLine`. |  |  | stored: For clients: the TUI runs the command and shows its output. |
+| `statusLine.command` | string | Member of `statusLine`. |  |  | stored: For clients: the TUI runs the command and shows its output. |
+| `statusLine.padding` | number | Member of `statusLine`. |  |  | stored: For clients: the TUI runs the command and shows its output. |
+| `statusLine.refreshInterval` | number >= 1 | Re-run the status line command every N seconds in addition to event-driven updates |  |  | stored: For clients: the TUI runs the command and shows its output. Lenient: an invalid value is treated as unset. |
+| `statusLine.hideVimModeIndicator` | boolean | Hide the built-in `-- INSERT --` / `-- VISUAL --` indicator below the prompt. |  |  | stored: For clients: the TUI runs the command and shows its output. |
+| `prUrlTemplate` | string | URL template for PR links in the footer link badges and inline messages. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `footerLinksRegexes` | list of any | Extra clickable footer badges that appear when a regex matches turn output (tool results and assistant responses). | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `subagentStatusLine` | object | Deprecated: still works, and will stop working in a future release. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `subagentStatusLine.type` | `command` | Member of `subagentStatusLine`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `subagentStatusLine.command` | string | Member of `subagentStatusLine`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `enabledPlugins` | object of list of string or boolean | Enabled plugins using plugin-id@marketplace-id format. |  |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `prependPlugins` | list of string | Managed plugins (plugin@marketplace ids that managed enabledPlugins sets true) whose hooks run first, outermost, in the listed order: the first id listed sees every event before any other plugin and e… | user, managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). Lenient: an invalid value is treated as unset. |
+| `appendPlugins` | list of string | Managed plugins (plugin@marketplace ids that managed enabledPlugins sets true) whose hooks run last among plugins, innermost, in the listed order: the last id listed sits just above the built-in plugi… | user, managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). Lenient: an invalid value is treated as unset. |
+| `extraKnownMarketplaces` | object of object | Additional marketplaces to make available for this repository. |  | one level deep | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `additionalMarketplaces` | object of object | Alias for extraKnownMarketplaces: this key is read exactly as if it were spelled extraKnownMarketplaces. |  |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `strictKnownMarketplaces` | list of object | Enterprise strict list of allowed marketplace sources. | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `allowedMarketplaces` | list of object | Alias for strictKnownMarketplaces (managed settings only): this key is read exactly as if it were spelled strictKnownMarketplaces. | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `blockedMarketplaces` | list of object | Enterprise blocklist of marketplace sources. | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `disableCommandPluginSources` | boolean | Controls the `command` plugin source, whose plugin directory is produced by running a marketplace-declared command on this machine. | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `disableSideloadFlags` | boolean | When true (and set in managed settings), rejects the --plugin-dir, --plugin-url, --agents, and non-sdk --mcp-config CLI flags at startup. | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `pluginSuggestionMarketplaces` | list of string | Marketplace names whose plugins may surface as contextual install suggestions (relevance-based tips). | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `forceLoginMethod` | `claudeai`, `console`, `gateway` | Force a specific login method: "claudeai" for a Claude subscription (individual, Team, or Enterprise plans), "console" for Console billing, "gateway" for the Cloud gateway OIDC device flow |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. Lenient: an invalid value is treated as unset. |
+| `forceLoginGatewayUrl` | non-empty string | Cloud gateway URL to pre-fill during login, alongside forceLoginMethod: "gateway". | user, managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. Lenient: an invalid value is treated as unset. |
+| `gatewayInternalNetworks` | list of string | IPv4 CIDR blocks (at most 4, each /8 to /32, not overlapping) your Cloud gateway sits in: the public block your organization numbers its internal network from, which lets /login reach a gateway there. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. Lenient: an invalid value is treated as unset. |
+| `parentSettingsBehavior` | `first-wins`, `merge` | Controls whether the SDK parent tier (Options.managedSettings / --managed-settings) layers under this admin tier. | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. |
+| `managedSourcesBehavior` | `first-wins`, `merge` | Controls how the managed settings sources compose. | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. |
+| `forceLoginOrgUUID` | string matching `^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$` or list of string matching `^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$` | Organization UUID to require for OAuth login. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `allowNestedModelAccessUnderForceLogin` | boolean | Self-hosted runner hosts only. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `allowedProviders` | list of `anthropic`, `customEndpoint`, `bedrock`, `vertex`, `foundry`, `anthropicAws`, `mantle`, `gateway` | Managed settings only (managed-settings.json, MDM, or server-managed). | managed |  | stored: Names Anthropic's provider kinds; sxh's providers are the entries of the daemon's `providers` key. Lenient: an invalid value is treated as unset. |
+| `allowedAdminConsoleOrgUUIDs` | string or list of string | Organization UUID, or an array of UUIDs, whose admin console settings this computer takes when a person signs in to that organization. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `forceRemoteSettingsRefresh` | boolean | When set in managed settings, the CLI blocks startup until remote managed settings are freshly fetched, and exits if the fetch fails |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `otelHeadersHelper` | string | Path to a script that outputs OpenTelemetry headers |  |  | stored: sxh exports no OpenTelemetry data. |
+| `outputStyle` | string | Controls the output style for assistant responses |  |  | applied: Output style of sessions that have none set. |
+| `viewMode` | `default`, `verbose`, `focus` | Default transcript view mode on startup |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `language` | string | Preferred language for Claude responses and voice dictation (e.g., "japanese", "spanish") |  |  | applied: The language of the replies: Claude Code's "# Language" section is added to the system prompt. |
+| `skipWebFetchPreflight` | boolean | Skip the WebFetch blocklist check for enterprise environments with restrictive security policies |  |  | stored: sxh's web_fetch makes no preflight request to Anthropic. |
+| `sandbox` | object | Sandbox configuration (no top-level describe text in the bundle) |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.enabled` | boolean | Run Bash commands inside the sandbox. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.failIfUnavailable` | boolean | Exit with an error at startup if sandbox.enabled is true but the sandbox cannot start (missing dependencies or unsupported platform). |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.autoAllowBashIfSandboxed` | boolean | macOS and Linux/WSL only: approve a Bash command that will run inside the sandbox without a permission prompt, unless a deny rule, a command-specific ask rule or a safety check stops it. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.allowUnsandboxedCommands` | boolean | Allow commands to run outside the sandbox via the dangerouslyDisableSandbox parameter. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network` | object | Member of `sandbox`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.allowedDomains` | list of string | Domains sandboxed commands may reach without a prompt (wildcards such as *.example.com supported). |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.deniedDomains` | list of string | Domains that are always blocked, even if matched by allowedDomains. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.strictAllowlist` | boolean | When true, the sandbox runtime deterministically denies hosts not in allowedDomains instead of prompting. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.allowManagedDomainsOnly` | boolean | When true (and set in managed settings), only allowedDomains and WebFetch(domain:...) allow rules from managed settings are respected. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.allowUnixSockets` | list of string | macOS only: Unix socket paths to allow. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.allowAllUnixSockets` | boolean | If true, allow all Unix sockets (disables blocking on both platforms). |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.allowLocalBinding` | boolean | macOS only: If true, sandboxed commands can bind to localhost ports. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.allowMachLookup` | list of string | macOS only: Additional XPC/Mach service names to allow looking up. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.httpProxyPort` | number | Local TCP port of your own HTTP proxy for sandboxed traffic, used instead of the proxy Claude Code runs. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.socksProxyPort` | number | Local TCP port of your own SOCKS5 proxy for sandboxed traffic, used instead of the proxy Claude Code runs. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.tlsTerminate` | object | [EXPERIMENTAL] Enable in-process TLS termination so the per-request filter can see HTTPS request bodies. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.tlsTerminate.caCertPath` | non-empty string | Member of `sandbox.network.tlsTerminate`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.network.tlsTerminate.caKeyPath` | non-empty string | Member of `sandbox.network.tlsTerminate`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.filesystem` | object | Member of `sandbox`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.filesystem.allowWrite` | list of string | Additional paths to allow writing within the sandbox. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.filesystem.denyWrite` | list of string | Additional paths to deny writing within the sandbox. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.filesystem.denyRead` | list of string | Additional paths to deny reading within the sandbox. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.filesystem.allowRead` | list of string | Paths to re-allow reading within denyRead regions. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.filesystem.allowManagedReadPathsOnly` | boolean | When true (set in managed settings), only allowRead paths from policySettings are used. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.filesystem.disabled` | boolean | macOS and Linux/WSL only: skip filesystem isolation entirely while keeping network and seccomp isolation. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.credentials` | object | Member of `sandbox`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.credentials.files` | list of object | Credential files or directories to protect. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.credentials.envVars` | list of object | Environment variables to protect. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.credentials.allowPlaintextInject` | boolean | Allow sentinel→real substitution on the plain-HTTP proxy path. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.credentials.awsPairs` | list of object | Explicit groupings of masked env vars into AWS credential pairs for SigV4 re-signing, for non-standard variable names. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.credentials.sigv4` | object | Policies for AWS SigV4 request shapes the proxy cannot re-sign (streaming, presigned, sigv4a) when they reference a masked credential pair: `deny` (default) or `passthrough`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.windows` | object | Settings of the sandbox on native Windows. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.windows.backend` | `sandboxuser`, `mxc` | Windows only: how sandboxed commands are confined. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.ignoreViolations` | object of list of string | Sandbox violations to leave unreported: a map of command patterns ("*" for every command) to the filesystem paths whose violations are ignored. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.enableWeakerNestedSandbox` | boolean | Linux only: Run without the fresh /proc mount, for hosts such as unprivileged Docker containers that cannot create one. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.allowNestedUserNamespaces` | boolean | Linux/WSL only: Let sandboxed commands create user namespaces of their own, which the sandbox refuses by default. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.enableWeakerNetworkIsolation` | boolean | macOS only: Allow access to com.apple.trustd.agent in the sandbox. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.allowAppleEvents` | boolean | macOS only: Allow sandboxed commands to send Apple Events (and look up the appleeventsd Mach service). |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.excludedCommands` | list of string | Command patterns (Bash permission-rule syntax) for commands to run outside the sandbox. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.allowManagedExcludedCommandsOnly` | boolean | When true (and set in managed settings), only excludedCommands entries from managed settings count. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.ripgrep` | object | Custom ripgrep configuration for bundled ripgrep support. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.ripgrep.command` | string | Member of `sandbox.ripgrep`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.ripgrep.args` | list of string | Member of `sandbox.ripgrep`. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. |
+| `sandbox.bwrapPath` | string | Linux/WSL only: Absolute path to the bwrap (bubblewrap) binary. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. Lenient: an invalid value is treated as unset. |
+| `sandbox.socatPath` | string | Linux/WSL only: Absolute path to the socat binary used for the sandbox network proxy. |  |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored. Lenient: an invalid value is treated as unset. |
+| `feedbackSurveyRate` | number >= 0 <= 1 | Probability (0–1) that the session quality survey appears when eligible. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `feedbackDrafts` | `notify`, `quiet`, `off` | Model-drafted feedback (the SendFeedback tool). |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `spinnerTipsEnabled` | boolean | Whether to show tips in the spinner |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `clawdFileProgressEnabled` | boolean | Whether to show Clawd, Claude Code's mascot, carrying the file on the progress line when a file goes to or from a connector |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `spinnerVerbs` | object | Customize spinner verbs. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `spinnerVerbs.mode` | `append`, `replace` | Member of `spinnerVerbs`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `spinnerVerbs.verbs` | list of string | Member of `spinnerVerbs`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `spinnerTipsOverride` | object | Add your organization's own tips to the spinner tip rotation. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spinnerTipsOverride.excludeDefault` | boolean | Member of `spinnerTipsOverride`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spinnerTipsOverride.tips` | list of string or object | Member of `spinnerTipsOverride`. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `spinnerTipsOverride.tipsFile` | string | Absolute or ~/ local path to a JSON file holding an array of tips (same shapes as `tips`); honored from user, --settings and on-disk managed settings only. | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spinnerTipsOverride.label` | string | Prefix shown before your tips in the spinner (default "Tip") |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `syntaxHighlightingDisabled` | boolean | Whether to disable syntax highlighting in diffs |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `maxProseWidth` | integer >= 40 | Maximum width, in terminal columns, of the prose in Claude's responses (paragraphs, headings, lists, blockquotes). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spellcheck` | object | Underline misspelled words in the prompt input as you type, using an installed ${J8t.slice(0,-1).join(", ")} or ${J8t.at(-1)} (off unless "enabled" is true; does nothing if none is installed). | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spellcheck.enabled` | boolean | Turn on spell checking of the prompt input (default: false) | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spellcheck.checker` | string | Which spell checker to run: ${J8t.map((l)=>${l}).join(", ")}, or "auto" (default) for the first of those found on PATH | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spellcheck.language` | string | Dictionary to use, passed to the checker as-is (aspell --lang, hunspell -d, ispell -d), e.g. | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `spellcheck.color` | string | Color of misspelled words (they are also underlined): a terminal color name such as "red" or "magenta", "#rrggbb", "rgb(r,g,b)", "ansi256(n)" or "ansi:<name>". | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `terminalTitleFromRename` | boolean | Whether /rename updates the terminal tab title (defaults to true). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `promptCacheTtl` | `5m`, `1h` | Prompt cache TTL for the main conversation (interactive, -p and SDK turns, plus the helpers that run inline with it): "5m" or "1h". |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. Lenient: an invalid value is treated as unset. |
+| `subagentPromptCacheTtl` | `5m`, `1h` | Prompt cache TTL for everything outside the main conversation — subagents, workflows, background and helper requests: "5m" or "1h". |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. Lenient: an invalid value is treated as unset. |
+| `alwaysThinkingEnabled` | boolean | When false, thinking is disabled. |  |  | stored: sxh's agent loop sends the model's reasoning settings from the provider catalog and the effort; it has no per-call thinking switch to turn off. |
+| `effortLevel` | `low`, `medium`, `high`, `xhigh` | Persisted effort level for supported models. |  |  | applied: Reasoning effort of sessions that have none set; modelSettings.<model>.effortLevel beats it for that model. Lenient: an invalid value is treated as unset. |
+| `maxEffortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | Maximum effort level. |  | lowest wins | applied: Ceiling of the reasoning effort of every model call, the session's own choice included; the lowest value of any source wins; modelSettings.<model>.maxEffortLevel replaces it for that model. Lenient: an invalid value is treated as unset. |
+| `modelSettings` | object of object | Per-model settings keyed by canonical model name. |  |  | applied: Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored. Lenient: an invalid value is treated as unset. |
+| `modelSettings.<model>.effortLevel` | `low`, `medium`, `high`, `xhigh` | Persisted effort level for this model. |  |  | applied: Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored. Lenient: an invalid value is treated as unset. |
+| `modelSettings.<model>.maxEffortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | Maximum effort level for this model. |  |  | applied: Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored. Lenient: an invalid value is treated as unset. |
+| `modelSettings.<model>.autoCompactWindow` | `auto` or integer >= 100000 | Auto-compact window for this model, in tokens (at least 100000), or "auto" for the window tuned for the model. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. Lenient: an invalid value is treated as unset. |
+| `ultracode` | boolean | Enable ultracode for the session: standing dynamic-workflow orchestration at any effort level. |  |  | stored: sxh has no dynamic workflows. Lenient: an invalid value is treated as unset. |
+| `autoCompactWindow` | integer >= 100000 | Auto-compact window size |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. Lenient: an invalid value is treated as unset. |
+| `advisorModel` | string | Advisor model for the server-side advisor tool. |  |  | stored: sxh has no advisor tool. |
+| `fastMode` | boolean | When true, fast mode is enabled. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `fastModePerSessionOptIn` | boolean | When true, fast mode does not persist across sessions. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `promptSuggestionEnabled` | boolean | When false, prompt suggestions are disabled. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `emojiCompletionEnabled` | boolean | When false, the :emoji: shortcode typeahead (the suggestion popup and the :name: inline replacement) is disabled. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `awaySummaryEnabled` | boolean | When false, the session recap (shown when you return after being away for 5+ minutes) is disabled. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `responseComparisonEnabled` | boolean | Set to false to stop Claude Code from showing two answers to one message and asking which is better. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `showClearContextOnPlanAccept` | boolean | When true, the plan-approval dialog offers a "clear context" option. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `askUserQuestionTimeout` | `60s`, `5m`, `10m`, `never` | Idle time before Claude's questions in the terminal auto-continue with any answers selected so far. | user, flag, managed |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `dialogExpiry` | `60s`, `5m`, `10m`, `never` | Max time a permission/user dialog forwarded to a remote client stays parked awaiting an answer, and how long a HELD cross-session message awaits approval, before either resolves to its safe no-action … | user, flag, managed |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. Lenient: an invalid value is treated as unset. |
+| `agent` | string | Name of an agent (built-in or custom) to use for the main thread. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `modelProposedGoals` | `auto`, `alwaysAsk`, `disabled` | Controls the session goal tools (model-proposed goals). | user, flag, managed |  | stored: Not acted on: sxh's own implementation of this area does not read the key. Lenient: an invalid value is treated as unset. |
+| `companyAnnouncements` | list of string | Company announcements to display at startup (one will be randomly selected if multiple are provided) |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `pluginConfigs` | object of object | Per-plugin configuration including MCP server user configs, keyed by plugin ID (plugin@marketplace format) |  |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `pluginConfigs.<id>.mcpServers` | object of object of string or number or boolean or list of string | User configuration values for MCP servers keyed by server name |  |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `pluginConfigs.<id>.options` | object of string or number or boolean or list of string | Non-sensitive option values from plugin manifest userConfig, keyed by option name. |  |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `remote` | object | Cloud session configuration |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `remote.defaultEnvironmentId` | string | Default environment ID to use for cloud sessions |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `autoUpdatesChannel` | `latest`, `stable`, `rc` | Release channel for auto-updates (latest or stable) |  |  | stored: sxh has no self-updater and no version policy. |
+| `minimumVersion` | string | Minimum version to stay on - prevents downgrades when switching to stable channel |  |  | stored: sxh has no self-updater and no version policy. |
+| `requiredMinimumVersion` | string | Minimum Claude Code version required to start. | managed |  | stored: sxh has no self-updater and no version policy. |
+| `requiredMaximumVersion` | string | Maximum Claude Code version allowed to start. | managed |  | stored: sxh has no self-updater and no version policy. |
+| `downloadsMirrorUrl` | string | Anthropic-run mirror from which native installs download Claude Code releases (claude install, claude update, and auto-updates), instead of https://downloads.claude.ai. | managed |  | stored: sxh has no self-updater and no version policy. |
+| `plansDirectory` | string | Custom directory for plan files, relative to project root. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `tui` | `default`, `fullscreen` | Terminal UI renderer. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `voice` | object | Voice mode settings (hold-to-talk / tap-to-toggle dictation) |  |  | stored: sxh has no voice input. |
+| `voice.enabled` | boolean | Member of `voice`. |  |  | stored: sxh has no voice input. |
+| `voice.mode` | `hold`, `tap` | 'hold' (default): hold to talk. |  |  | stored: sxh has no voice input. |
+| `voice.autoSubmit` | boolean | Submit the prompt when hold-to-talk is released (hold mode only) |  |  | stored: sxh has no voice input. |
+| `channelsEnabled` | boolean | Managed-org opt-in for channel notifications (MCP servers with the claude/channel capability pushing inbound messages). |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `allowedChannelPlugins` | list of object | Managed-org allowlist of channel plugins. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `prefersReducedMotion` | boolean | Reduce or disable animations for accessibility (spinner shimmer, flash effects, etc.) |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `timeFormat` | `auto`, `12-hour`, `24-hour`, `24-hour-utc`, or another string | Clock format for times shown in the UI: "auto" (default, follows the locale), "12-hour", "24-hour", "24-hour-utc" ("18:05Z"), or a strftime pattern such as "%H:%M" (any value containing "%"; other val… |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `timeZone` | string | IANA time zone for times shown in the UI, e.g. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `doneMeansMerged` | boolean | When true, Claude keeps working until the PR is ready for you to merge, a cron/Monitor is armed to resume later, or it hands you a self-contained next step. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `totalTokensReminder` | `off`, `infinite`, `fixed`, `countdown`, `padded-countdown` | Emit a <total_tokens>N tokens left</total_tokens> block in the system prompt, after each tool result, and (when totalTokensReminderAfterUserTurn is on) after each regular user prompt. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `totalTokensReminderBudget` | integer > 0 | Starting budget (tokens) for totalTokensReminder 'padded-countdown' mode. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `totalTokensReminderAfterUserTurn` | boolean | When true, emit the totalTokensReminder block after each regular user prompt and (for 'padded-countdown') re-anchor the task budget to the full configured value at the start of each user turn. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `autoMemoryEnabled` | boolean | Enable auto-memory for this project. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `autoMemoryDirectory` | string | Custom directory path for auto-memory storage. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `autoDreamEnabled` | boolean | Enable background memory consolidation (auto-dream). |  |  | stored: sxh has no background memory consolidation. |
+| `showThinkingSummaries` | boolean | Request API-side thinking summaries and show them in the conversation and in the transcript view (ctrl+o). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `skipDangerousModePermissionPrompt` | boolean | Whether the user has accepted the bypass permissions mode dialog |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `skipWorkflowUsageWarning` | boolean | Whether the user has accepted the multi-agent workflow usage warning. |  |  | stored: sxh has no dynamic workflows. |
+| `disableAutoMode` | `disable` | Disable auto mode |  |  | applied: Same as permissions.disableAutoMode, which Claude Code reads as well. |
+| `remoteTools` | object | How this computer serves tool calls to cloud sessions |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `remoteTools.allowUnattendedServing` | boolean | When false in managed or user settings, a cloud session in auto mode may not run commands on this computer without a person approving each one, whatever consent the computer has given; a project, loca… | user, managed |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `sshConfigs` | list of object | SSH connection configurations for remote environments. |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `sshConfigs[].id` | string | Unique identifier for this SSH config. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `sshConfigs[].name` | string | Display name for the SSH connection |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `sshConfigs[].sshHost` | string | SSH host in format "user@hostname" or "hostname", or a host alias from ~/.ssh/config |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `sshConfigs[].sshPort` | integer | SSH port (default: 22) |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `sshConfigs[].sshIdentityFile` | string | Path to SSH identity file (private key) |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `sshConfigs[].startDirectory` | string | Default working directory on the remote host. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `sshHostCommands` | any | SSH connections in Claude Desktop whose host comes from a command. |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `claudeMd` | string | CLAUDE.md-style instructions injected as organization-managed memory. | managed |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `claudeMdExcludes` | list of string | Glob patterns or absolute paths of CLAUDE.md files to exclude from loading. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `pluginTrustMessage` | string | Custom message to append to the plugin trust warning shown before installation. | managed |  | stored: sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md). |
+| `theme` | `auto`, `dark`, `light`, `light-daltonized`, `dark-daltonized`, `light-ansi`, `dark-ansi`, or another string | Color theme for the UI |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `editorMode` | `normal`, `vim` | Key binding mode for the prompt input |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `keybindingFlavor` | `classic`, `readline` | Deprecated: no longer has any effect. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `vimInsertModeRemaps` | object of any | Vim INSERT-mode key-sequence remaps, e.g. |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `verbose` | boolean | Show full tool output instead of truncated summaries |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `preferredNotifChannel` | `auto`, `iterm2`, `terminal_bell`, `iterm2_with_bell`, `kitty`, `ghostty`, `notifications_disabled` | Preferred OS notification channel |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `autoCompactEnabled` | boolean | Automatically compact conversation when context fills |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `precomputeCompactionEnabled` | boolean | Precompute the compaction summary in the background before it is needed. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `precomputeArmTokens` | integer > 0 | Read from the flag settings only, for a host that sends /compact below the automatic threshold: the main conversation starts its background compaction summary at this many tokens, when that is sooner … | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. Lenient: an invalid value is treated as unset. |
+| `autoCompactRaisedForLoad` | boolean | Read from the flag settings only, in Claude Desktop's Code tab: true lets a conversation compact at twice what is still in each request after a summary (system prompt, tools, instruction files), where… | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. Lenient: an invalid value is treated as unset. |
+| `autoCompactOfferAnswer` | object | Read from the flag settings only, in Claude Desktop's Code tab: the person's answer to the app's offer of a lower auto-compact window, which Claude Code records on this computer. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. Lenient: an invalid value is treated as unset. |
+| `autoCompactOfferAnswer.model` | non-empty string | Member of `autoCompactOfferAnswer`. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. |
+| `autoCompactOfferAnswer.choice` | `accept`, `keep`, `undo` | Member of `autoCompactOfferAnswer`. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. |
+| `autoCompactOfferAnswer.tokens` | integer > 0 | Member of `autoCompactOfferAnswer`. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. |
+| `autoCompactOfferAnswer.at` | integer > 0 | Member of `autoCompactOfferAnswer`. | flag |  | stored: Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host. |
+| `idleCompaction` | boolean | Set to false to stop Claude Code from compacting a long conversation while the session is idle, or before your first message when you resume one whose prompt cache has expired. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `switchModelsOnFlag` | boolean | When safeguards flag a message, automatically switch to a different model to keep chatting. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `autoContinueAtUsageLimit` | boolean | When a claude.ai usage limit stops your session, wait for the limit to reset and continue the task automatically. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `autoScrollEnabled` | boolean | Auto-scroll the conversation view to bottom (fullscreen mode only) |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `wheelScrollAccelerationEnabled` | boolean | Ramp mouse-wheel scroll speed during fast scrolls (fullscreen mode only) |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `fileCheckpointingEnabled` | boolean | Snapshot files before edits so /rewind can restore them. |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `showTurnDuration` | boolean | Show "Cooked for Nm Ns" after each assistant turn |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `showMessageTimestamps` | boolean | Stamp each message with its arrival time |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `terminalProgressBarEnabled` | boolean | Emit OSC 9;4 progress sequences during long operations |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `todoFeatureEnabled` | boolean | Enable the todo / task tracking panel |  |  | stored: Not acted on: sxh's own implementation of this area does not read the key. |
+| `teammateMode` | `auto`, `tmux`, `iterm2`, `in-process` | How spawned teammates execute (tmux, iterm2, in-process, auto) |  |  | stored: For clients: served by settings.get; the daemon does not act on it. Lenient: an invalid value is treated as unset. |
+| `remoteControlAtStartup` | boolean | Start Remote Control bridge automatically each session |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `remoteControl` | object | Remote Control (`claude remote-control`) options |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `remoteControl.shareHostProfile` | `off`, `basic`, `full` | What a Remote Control environment reports about this machine when it registers: 'off' reports nothing, 'basic' the OS, architecture and detected developer tools, 'full' also the names of MCP servers c… |  | lowest wins | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. Lenient: an invalid value is treated as unset. |
+| `isolatePeerMachines` | boolean | Require explicit approval before SendMessage can reach a peer session on another machine via Remote Control |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
+| `daemonColdStart` | `transient`, `ask` | When no background service is running: 'transient' spawns one for this login session; 'ask' offers to install it persistently |  |  | stored: Names Claude Code's own background daemon; sxh-daemon is started by its service or by the client. |
+| `crossSessionInbound` | `accept`, `hold`, `refuse` | Inbound cross-session peer messages (SendMessage from your other sessions): 'accept' delivers them, 'hold' parks them for your review without letting Claude act, 'refuse' opts this session out. |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. Lenient: an invalid value is treated as unset. |
+| `remoteMessageReceipts` | `on`, `always`, `off` | Delivery notices for messages between this session and cloud or Remote Control sessions. | user, managed |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. Lenient: an invalid value is treated as unset. |
+| `autoUploadSessions` | boolean | Mirror local sessions to claude.ai as view-only (no remote control) |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `inputNeededNotifEnabled` | boolean | Push to mobile when a permission prompt or question is waiting |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `agentPushNotifEnabled` | boolean | Allow Claude to push proactive mobile notifications |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `skipAutoPermissionPrompt` | boolean | Whether the user has accepted the auto mode opt-in dialog |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `useAutoModeDuringPlan` | boolean | Whether plan mode uses auto mode semantics when auto mode is available (default: true) |  |  | applied: false in any source stops plan mode from sending what it would ask about to the auto mode classifier. |
+| `autoMode` | object | Auto mode classifier prompt customization | user, flag, managed |  | applied: The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; "$defaults" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only. |
+| `autoMode.allow` | list of string | Rules for the auto mode classifier allow section. | user, flag, managed |  | applied: The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; "$defaults" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only. |
+| `autoMode.soft_deny` | list of string | Rules for the auto mode classifier SOFT BLOCK section — destructive/irreversible actions that user intent can clear. | user, flag, managed |  | applied: The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; "$defaults" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only. |
+| `autoMode.hard_deny` | list of string | Rules for the auto mode classifier HARD BLOCK section — security boundaries that user intent does NOT clear. | user, flag, managed |  | applied: The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; "$defaults" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only. |
+| `autoMode.environment` | list of string | Entries for the auto mode classifier environment section. | user, flag, managed |  | applied: The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; "$defaults" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only. |
+| `autoMode.classifyAllShell` | boolean | When true, every Bash/PowerShell allow rule is suspended while auto mode is active so all shell commands are routed through the classifier (higher safety, more classifier calls). | user, flag, managed |  | applied: The auto mode classifier's rules (allow, soft_deny, hard_deny, environment; "$defaults" keeps the built-in entries) and classifyAllShell. Read from the user, flag and managed settings only. |
+| `disableDeepLinkRegistration` | `disable` | Prevent claude-cli:// protocol handler registration with the OS |  |  | stored: sxh registers no URL protocol handler. |
+| `voiceEnabled` | boolean | Enable voice mode (hold-to-talk dictation) |  |  | stored: sxh has no voice input. |
+| `defaultView` | `chat`, `transcript` | Default transcript view: chat (SendUserMessage checkpoints only) or transcript (full) |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+| `axScreenReader` | boolean | Render screen-reader friendly output (flat text, no decorative borders or animations). |  |  | stored: For clients: served by settings.get; the daemon does not act on it. |
+
+### sxh's keys
+
+| Key | Type | Description | Only from | Merge | sxh |
+|---|---|---|---|---|---|
+| `defaultProfile` | string | Profile of sessions that select none. | user, managed |  | applied: Profile of new sessions whose client names none (user and managed settings). |
+| `providers` | object | The model providers of the daemon, by name (docs/daemon-settings.md). | user, flag, managed |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. |
+| `daemon` | object | The daemon's own configuration: data directory, socket, limits (docs/daemon-settings.md). | user, flag, managed |  | applied: Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file. |
+
+<!-- keys:end -->
 
 ## Permission rules
 
@@ -240,27 +713,6 @@ reports the problem. Profiles are managed with `profiles.list`,
 ([protocol/profiles.md](protocol/profiles.md)); the files may also be
 edited by hand and are hot-reloaded like the other settings files.
 
-## Hot reload and invalid files
-
-The daemon checks the files about once a second. A change applies from
-the next tool call (rules, modes), model call (`model`) or turn (`env`,
-directories), never in the middle of a call, and is announced with the
-`settings.changed` event. Hooks are re-read with the other extension
-files (within a few seconds, or at once with `extensions.reload`).
-
-An invalid file never stops the daemon:
-
-- a file that is not a JSON object keeps the values of its last valid
-  version;
-- a key with an invalid value keeps its last valid value; the other keys
-  of the file apply;
-- an invalid entry of a list (a malformed rule) is dropped; the other
-  entries apply.
-
-Each problem is reported by `settings.get` with file, line, column, key
-and message. After a daemon restart there is no "last valid version": an
-invalid key contributes nothing until it is fixed.
-
 ## Writing
 
 `settings.update` (and the clients built on it) writes one key of one
@@ -313,24 +765,3 @@ tracked file changing. New user and local files are created with mode
 With both files and a trusted workspace: `make test` runs silently,
 `git push origin main` asks even after "don't ask again", and reading
 `config/.env` is refused.
-
-## Migrating from the daemon configuration
-
-Nothing has to change: the `permissions` section of the daemon
-configuration keeps working as the **system** layer, below every settings
-file.
-
-| Daemon configuration | Becomes | Notes |
-|---|---|---|
-| `permissions.default_mode` | `permissions.defaultMode` in a settings file | The settings value wins when both are set. |
-| `permissions.rules[]` `{tools, resources, effect}` | `permissions.allow` / `ask` / `deny` entries | `{"tools": ["execute_shell"], "resources": ["npm test *"], "effect": "allow"}` becomes `"Bash(npm test *)"` in `allow`. Settings rules are consulted before configuration rules, so they can relax a configuration `ask`; a configuration `deny` still denies. |
-| `permissions.rules[]` selected by `effects` (`write`, `network`, …) | stays in the daemon configuration | Settings rules select tools by name only. The shipped defaults (shell, writes and network ask) are such rules. |
-| `permissions.default_effect` | stays in the daemon configuration | |
-| `permissions.allow_bypass` | stays in the daemon configuration | A settings file can only restrict (`disableBypassPermissionsMode`). |
-| `permissions.disable_auto_mode` | `permissions.disableAutoMode: "disable"` in a settings file | Either one turns the auto mode off. |
-| `auto_mode.allow`, `.soft_deny`, `.hard_deny`, `.environment` | `autoMode.*` in the user, flag, profile or managed settings | The lists are joined, the configuration's entries first. |
-| `auto_mode.classify_all_shell`, `auto_mode.use_during_plan` | `autoMode.classifyAllShell`, `useAutoModeDuringPlan` | The stricter value wins. |
-| `auto_mode.provider`, `auto_mode.model`, `auto_mode.timeout` | stay in the daemon configuration | The classifier's model (default: the session's, which also answers when the configured one fails) and the time one decision may take (default `60s`). |
-| `hooks` | `hooks` in a settings file | Same shape. Both sources run. |
-| `<workspace>/.sxh/settings.json` with `hooks` only | unchanged | The file is now the project scope and takes the other keys too. |
-| "Don't ask again in this workspace" grants | unchanged | They stay in the daemon database (`permission.rules.*`), separate from the settings files. |

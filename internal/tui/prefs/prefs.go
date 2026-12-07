@@ -118,7 +118,7 @@ var (
 	StatusLine      = U(settings.KeyStatusLine)
 	SkipDangerous   = U(settings.KeySkipDangerous)
 	// AvailableModels is read only: the models /model offers.
-	AvailableModels = U(settings.KeyAvailableModels)
+	AvailableModels = U(settings.KeyAvailable)
 
 	OutputStyle = L(settings.KeyOutputStyle)
 	DefaultView = L(settings.KeyDefaultView)

@@ -229,7 +229,7 @@ func TestL3ProfileSwitchHotReloadAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Profile != "strict" || strings.Join(view.Precedence, ">") != "managed>flag>profile>local>project>user>system" {
+	if view.Profile != "strict" || strings.Join(view.Precedence, ">") != "managed>flag>profile>local>project>user>system>global" {
 		t.Fatalf("settings.get: profile %q precedence %v", view.Profile, view.Precedence)
 	}
 	var layer *client.SettingsScopeFile
@@ -376,7 +376,9 @@ func TestL3InlineSettingsDefaultProfileAndProjectProfiles(t *testing.T) {
 
 	// Inline settings above the profile, the managed policy above both.
 	inline := map[string]any{"model": "flag-model", "env": map[string]string{"A": "flag"}, "permissions": map[string]any{"allow": []string{"Bash(printenv:*)"}}}
-	for _, bad := range []any{"a string", []int{1}, map[string]any{"model": 5}, map[string]any{"permissions": map[string]any{"deny": []string{"Bash("}}}} {
+	// A malformed rule is dropped with a warning, as in Claude Code's
+	// --settings; a schema error refuses the settings.
+	for _, bad := range []any{"a string", []int{1}, map[string]any{"model": 5}, map[string]any{"permissions": map[string]any{"defaultMode": "yolo"}}} {
 		if _, err := c.SessionCreateWith(ctx, client.CreateOptions{Name: "s", WorkspacePath: e.ws, Settings: bad}); rpcCode(err) != -32602 {
 			t.Errorf("create with settings %v: %v", bad, err)
 		}

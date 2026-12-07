@@ -84,7 +84,7 @@ func TestFlagScopePrecedence(t *testing.T) {
 	if got := snap.Map(KeyEnv); !reflect.DeepEqual(got, map[string]string{"A": "flag", "F": "flag", "P": "profile", "L": "local", "U": "user"}) {
 		t.Errorf("env = %v", got)
 	}
-	if got := snap.Strings(KeyAllow); !reflect.DeepEqual(got, []string{"Bash(p:*)", "Bash(u:*)"}) {
+	if got := snap.Strings(KeyAllow); !reflect.DeepEqual(got, []string{"Bash(u:*)", "Bash(p:*)"}) {
 		t.Errorf("allow = %v", got)
 	}
 	effects := map[string]string{}

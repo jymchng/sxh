@@ -241,7 +241,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 
 		// Offered tools (registry narrowed by the tool filters) and the
 		// system prompt.
-		asm, err := l.assemble(ctx, info, settings.System)
+		asm, err := l.assemble(ctx, info, settings)
 		if err != nil {
 			return fail(err)
 		}
@@ -574,7 +574,7 @@ type assembly struct {
 	parts   []SystemPart
 }
 
-func (l *Loop) assemble(ctx context.Context, info TurnInfo, userSystem string) (*assembly, error) {
+func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettings) (*assembly, error) {
 	hooks := l.cfg.Hooks
 	var defs []tools.Definition
 	if l.registry != nil {
@@ -591,7 +591,10 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, userSystem string) (
 	if err != nil {
 		return nil, fmt.Errorf("agent: context builder: %w", err)
 	}
-	asm.system, asm.parts = systemPrompt(userSystem, info.WorkspacePath, names, sections)
+	if settings.SystemAppend != "" {
+		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: settings.SystemAppend})
+	}
+	asm.system, asm.parts = systemPrompt(settings.System, settings.SystemReplace && settings.System != "", info.WorkspacePath, names, sections)
 	return asm, nil
 }
 
@@ -624,7 +627,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 		SessionID: tr.SessionID, TurnID: tr.TurnID, WorkspacePath: tr.WorkspacePath,
 		ProviderName: settings.ProviderName, Model: settings.Model,
 	}
-	asm, err := l.assemble(ctx, info, settings.System)
+	asm, err := l.assemble(ctx, info, settings)
 	if err != nil {
 		return nil, err
 	}
@@ -847,17 +850,24 @@ const CodingIdentity = "You are sxh, an autonomous coding agent."
 // loop's base instructions (with the offered tool names) and the context
 // sections. It also returns the prompt split into attributed parts whose
 // texts concatenate to the prompt.
-func systemPrompt(user, workspacePath string, toolNames []string, sections []SystemPart) (string, []SystemPart) {
+//
+// With replace the user text stands in place of the base instructions
+// (Claude Code's --system-prompt): only the context sections follow it.
+func systemPrompt(user string, replace bool, workspacePath string, toolNames []string, sections []SystemPart) (string, []SystemPart) {
 	var b strings.Builder
-	if user != "" {
-		b.WriteString(user)
-		b.WriteString("\n\n")
+	if replace {
+		b.WriteString(strings.TrimRight(user, "\n") + "\n")
+	} else {
+		if user != "" {
+			b.WriteString(user)
+			b.WriteString("\n\n")
+		}
+		fmt.Fprintf(&b, "%s\nWorkspace root: %s\n", CodingIdentity, workspacePath)
+		if len(toolNames) > 0 {
+			fmt.Fprintf(&b, "Available tools: %s\n", strings.Join(toolNames, ", "))
+		}
+		b.WriteString("Stay inside the workspace. Ask for approval before destructive operations.\n")
 	}
-	fmt.Fprintf(&b, "%s\nWorkspace root: %s\n", CodingIdentity, workspacePath)
-	if len(toolNames) > 0 {
-		fmt.Fprintf(&b, "Available tools: %s\n", strings.Join(toolNames, ", "))
-	}
-	b.WriteString("Stay inside the workspace. Ask for approval before destructive operations.\n")
 	parts := []SystemPart{{Kind: "system", Text: b.String()}}
 	for _, s := range sections {
 		text := "\n" + s.Text

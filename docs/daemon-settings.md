@@ -17,8 +17,8 @@ The daemon reads these keys from three places only:
 Precedence: **defaults < user < flag < managed < `SXH_*` environment <
 command-line flags**. A project's `.sxh/settings.json` cannot set them:
 one daemon serves every project, and a checked-in file must not move the
-daemon's socket or name its providers. Validate with
-`sxh config validate [--settings <file-or-json>]`.
+daemon's socket or name its providers. Check them with `sxh doctor`
+(`sxh --daemon-settings <file-or-json> doctor` for a flag file).
 
 Keys are camelCase, as Claude Code writes its settings (`baseUrl`,
 `leaseTtl`); the snake_case spelling of the same key is accepted too. A

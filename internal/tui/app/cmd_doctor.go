@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/doctor"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -93,7 +94,6 @@ func (m *Model) doctorFacts() doctor.Facts {
 			f.SettingsFiles++
 		}
 	}
-	f.InvalidSettings = invalidSettings(m.prefs.Diagnostics, home)
 	f.Former = m.o.FormerFiles
 	if raw, ok := m.prefs.Raw(prefs.StatusLine); ok {
 		if cfg, err := statusline.ParseCommandConfig(raw); err != nil {
@@ -133,34 +133,19 @@ func (m *Model) doctorFacts() doctor.Facts {
 	return f
 }
 
-// invalidSettings words settings.get's diagnostics as Claude Code's
-// "Invalid settings" lines: "<file> › <key>: <message>", or "<file>:
-// <message>" for a file that does not parse.
-func invalidSettings(diags []prefs.Diagnostic, home string) []string {
-	var out []string
-	for _, d := range diags {
-		if d.Severity == "info" {
-			continue
-		}
-		file := term.HomeRel(d.File, home)
-		if file == "" {
-			file = d.Scope + " settings"
-		}
-		msg := term.Sanitize(d.Message, term.Inline)
-		if d.Key != "" {
-			out = append(out, file+" › "+d.Key+": "+msg)
-		} else {
-			out = append(out, file+": "+msg)
-		}
-	}
-	return out
-}
-
 // runDoctor reads the settings and the daemon's health again, then
 // starts the checkup turn with the report (or shows the report).
 func (m *Model) runDoctor(args string) tea.Cmd {
 	link, ctx, store, sid := m.o.Link, m.ctx, m.o.Prefs, m.sid()
+	settingsOK := m.gate(string(daemonlink.GateSettings))
 	return func() tea.Msg {
+		// The settings problems are the daemon's validation_errors
+		// (settings_errors.go), in Claude Code's words.
+		var invalid []string
+		var fatal bool
+		if settingsOK && sid != "" {
+			invalid, fatal = invalidSettings(ctx, link, sid)
+		}
 		var pv *prefs.Values
 		if store != nil {
 			store.SetSession(sid)
@@ -176,6 +161,7 @@ func (m *Model) runDoctor(args string) tea.Cmd {
 				m.prefs = pv.Carry(m.prefs, prefSt(m).pending)
 			}
 			facts := m.doctorFacts()
+			facts.InvalidSettings, facts.FatalSettings = invalid, fatal
 			if herr != nil {
 				facts.HealthErr = herr.Error()
 			} else {

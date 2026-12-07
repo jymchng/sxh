@@ -1,7 +1,6 @@
 package application
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -47,7 +46,13 @@ func (s *Services) ModelSelection(sess *session.Session) (provider, model string
 	if model == "" {
 		if ref := s.settingsDefault(sess, ConfigModel); ref != "" {
 			p, m := s.resolveModelRef(context.Background(), provider, ref)
+			if !s.settingsModelAllowed(sess, m, false) {
+				// availableModels or deniedModels refuse it: the
+				// provider's default model applies.
+				p, m = "", ""
+			}
 			switch {
+			case p == "" && m == "":
 			case provider == "":
 				provider, model = p, m
 			case p == provider:
@@ -103,7 +108,8 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: sess.Config[ConfigSystemPrompt], Effort: cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)), // settings files: "effortLevel"
+		System: s.systemWithLanguage(sess, sess.Config[ConfigSystemPrompt]), SystemReplace: sess.Config[ConfigSystemPromptReplace] == "true",
+		SystemAppend: sess.Config[ConfigAppendSystemPrompt], Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 	}, nil
 }
 

@@ -114,11 +114,9 @@ type Facts struct {
 	// ConfigDir is the sxh config directory ("" = unknown).
 	ConfigDir string
 	// SettingsRead says the settings files were read (settings.get);
-	// SettingsFiles counts them and InvalidSettings lists their
-	// problems in Claude Code's words.
-	SettingsRead    bool
-	SettingsFiles   int
-	InvalidSettings []string
+	// SettingsFiles counts them.
+	SettingsRead  bool
+	SettingsFiles int
 	// Former are notes about files of older sxh versions still in place
 	// (tui.json, config.json), which are not read.
 	Former []string
@@ -131,6 +129,12 @@ type Facts struct {
 	// config or last run error.
 	StatusLine    string
 	StatusLineErr string
+	// InvalidSettings are the lines of Claude Code's "Invalid settings"
+	// section: "- <file> › <key>: <message>" with "  Suggested fix: …"
+	// lines (settings.get validation_errors); FatalSettings marks a file
+	// skipped because of them.
+	InvalidSettings []string
+	FatalSettings   bool
 }
 
 // TermFacts describes the terminal.
@@ -251,8 +255,8 @@ func Build(f Facts) Report {
 	set := Check{Name: "Settings"}
 	switch {
 	case len(f.InvalidSettings) > 0:
-		set.Status, set.Detail = Warn, "Invalid settings\n"+strings.Join(f.InvalidSettings, "\n")
-		set.Fix = "sxh-daemon ignores each invalid setting until it is fixed, and a file that is not valid JSON entirely."
+		// The problems are listed under "Invalid settings" below.
+		set.Detail = fmt.Sprintf("%d settings files · problems below", f.SettingsFiles)
 	case !f.SettingsRead:
 		set.Status, set.Detail = Info, "not read (sxh-daemon has no settings files support, or is not connected)"
 	default:
@@ -280,6 +284,13 @@ func Build(f Facts) Report {
 			sl.Fix = "Run /statusline to see the setup; /statusline off removes the command."
 		}
 		c.Checks = append(c.Checks, sl)
+	}
+	if len(f.InvalidSettings) > 0 {
+		st, fix := Warn, "The values listed were skipped; the rest of each file is in effect."
+		if f.FatalSettings {
+			st, fix = Fail, "Files with errors are skipped entirely, not just the invalid settings."
+		}
+		c.Checks = append(c.Checks, Check{Name: "Invalid settings", Status: st, Detail: strings.Join(f.InvalidSettings, "\n"), Fix: fix})
 	}
 	r.Sections = append(r.Sections, c)
 	return r

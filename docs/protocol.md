@@ -196,6 +196,17 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   means "not given", other JSON values are stored as compact JSON text.
   An unknown key fails with -32602 listing the accepted keys; any
   rejected value rejects the whole call. Emits `session.config_changed`.
+  With feature `system_prompt_flags` (Claude Code's `--system-prompt` and
+  `--append-system-prompt`, CONF-53): `system_prompt_replace` (`"true"`
+  or `"false"`) makes `system_prompt` replace the daemon's base
+  instructions instead of preceding them (the context sections still
+  follow), and `append_system_prompt` is added at the very end of the
+  system prompt. With feature `session_tools` (Claude Code's `--tools`
+  and `--disallowedTools`, CONF-54): `tools` is a comma-separated
+  allow-list of built-in tools (sxh's names or Claude Code's, `Bash`,
+  `Edit`), `default` (or `""`) every tool and `none` no built-in tool; MCP
+  tools (`mcp__…`) are not built-in and stay. `disallowed_tools` removes
+  the tools it names. Both are at most 8 KiB, on one line.
 - `session.archive {session_id, reason?}` → `Session` — `reason` (feature
   `session_archive_reason`, EXT-01) is Claude Code's SessionEnd reason:
   `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (default);
@@ -337,7 +348,7 @@ specific rule wins (see [protocol/permissions.md](protocol/permissions.md#evalua
 
 ### settings
 Area page: [protocol/settings.md](protocol/settings.md); file format and
-keys: [config.md](config.md). Capability: `settings`.
+keys: [config.md](config.md). Capabilities: `settings`, `settings.validation` (`validation_errors`).
 
 - `settings.get {session_id? | workspace_path?}` → the effective value of
   every settings key with the scope and file it comes from, the scope

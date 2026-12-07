@@ -1,15 +1,11 @@
 package settings
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
-	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/permissions"
 )
 
@@ -28,9 +24,13 @@ const (
 	ScopeLocal   Scope = "local"
 	ScopeProject Scope = "project"
 	ScopeUser    Scope = "user"
-	// ScopeSystem is the daemon configuration file: the lowest layer,
-	// not a settings file (settings.update cannot write it).
+	// ScopeSystem is the daemon's own flag settings (sxh-daemon
+	// --settings): the lowest layer, not a settings file of a session
+	// (settings.update cannot write it).
 	ScopeSystem Scope = "system"
+	// ScopeGlobal is the "env" of the global state file (~/.sxh.json,
+	// Claude Code's ~/.claude.json): the lowest source of env, read-only.
+	ScopeGlobal Scope = "global"
 )
 
 // Precedence lists the file scopes, highest first.
@@ -52,10 +52,17 @@ const (
 	TypeString     Type = "string"
 	TypeBool       Type = "bool"
 	TypeInt        Type = "int"
+	TypeNumber     Type = "number"
 	TypeEnum       Type = "enum"
 	TypeStringList Type = "string_list"
 	TypeStringMap  Type = "string_map"
-	TypeObject     Type = "object"
+	// TypeList is a list whose elements are not plain strings.
+	TypeList   Type = "list"
+	TypeObject Type = "object"
+	// TypeUnion takes one of several shapes (attribution: a boolean or
+	// an object); TypeAny takes any JSON value.
+	TypeUnion Type = "union"
+	TypeAny   Type = "any"
 )
 
 // Key statuses: what the daemon does with a key.
@@ -63,30 +70,134 @@ const (
 	// StatusApplied: the daemon enforces or uses the value.
 	StatusApplied = "applied"
 	// StatusStored: the value is validated, merged, served and written,
-	// but nothing in the daemon reads it yet (a recorded gap) or it is
-	// meant for clients.
+	// but nothing in the daemon acts on it; Note says why.
 	StatusStored = "stored"
+)
+
+// Source is a class of settings source, as Claude Code names them.
+type Source uint8
+
+const (
+	SourceUser Source = 1 << iota
+	SourceProject
+	SourceLocal
+	SourceFlag
+	SourceManaged
+
+	// SourceAll: every source may set the key (the zero value of
+	// Key.Sources means the same).
+	SourceAll = SourceUser | SourceProject | SourceLocal | SourceFlag | SourceManaged
+	// SourceTrusted: the sources a checked-out repository does not
+	// control.
+	SourceTrusted = SourceUser | SourceFlag | SourceManaged
+)
+
+// Names lists the sources of a set, lowest first.
+func (s Source) Names() []string {
+	var out []string
+	for _, p := range []struct {
+		s Source
+		n string
+	}{{SourceUser, "user"}, {SourceProject, "project"}, {SourceLocal, "local"}, {SourceFlag, "flag"}, {SourceManaged, "managed"}} {
+		if s&p.s != 0 {
+			out = append(out, p.n)
+		}
+	}
+	return out
+}
+
+// sourceOf maps a scope onto Claude Code's source classes. A profile is
+// part of the flag scope; a project profile is held to the project's
+// restrictions by its caller (parseAs).
+func sourceOf(scope Scope) Source {
+	switch scope {
+	case ScopeManaged:
+		return SourceManaged
+	case ScopeFlag, ScopeProfile:
+		return SourceFlag
+	case ScopeLocal:
+		return SourceLocal
+	case ScopeProject:
+		return SourceProject
+	}
+	// The user file and the daemon's own settings.
+	return SourceUser
+}
+
+// Merge rules of a key across sources (docs/config.md, "Merging").
+const (
+	// MergeDefault: scalars take the highest source, objects merge
+	// member by member, lists are concatenated lowest source first and
+	// de-duplicated.
+	MergeDefault = ""
+	// MergeReplace: the highest source that sets the key replaces the
+	// whole value (fallbackModel, modelPicker).
+	MergeReplace = "replace"
+	// MergeShallow: an object merged one level deep; an entry of a
+	// higher source replaces the same entry of a lower one whole
+	// (extraKnownMarketplaces, managedMcpServers).
+	MergeShallow = "shallow"
+	// MergePolicy: merged as usual, then the managed value replaces the
+	// result when the managed scope sets the key (availableModels,
+	// enforceAvailableModels, deniedModels, modelPicker).
+	MergePolicy = "policy"
+	// MergeLowest: the lowest value of any source wins (maxEffortLevel,
+	// remoteControl.shareHostProfile); the order is the key's enum.
+	MergeLowest = "lowest"
+	// MergeAnyTrue: true in any source wins (disableClaudeAiConnectors).
+	MergeAnyTrue = "any-true"
+	// MergeAnyFalse: false in any source wins (enableArtifact).
+	MergeAnyFalse = "any-false"
 )
 
 // Key describes one settings key.
 type Key struct {
-	// Name is the dotted path in the file ("permissions.allow").
+	// Name is the dotted path in the file ("permissions.allow"). A
+	// segment in angle brackets stands for any entry name
+	// ("modelSettings.<model>.effortLevel"), "[]" for the elements of a
+	// list ("sshConfigs[].id").
 	Name string
 	Type Type
 	// Enum lists the accepted values of a TypeEnum key.
 	Enum []string
 	// Status is StatusApplied or StatusStored; Note explains a stored
-	// key.
+	// key (or limits an applied one).
 	Status      string
 	Note        string
 	Description string
+	// Sources limits the sources that may set the key (0 = all);
+	// SourceNote quotes the rule. A value from another source is ignored
+	// with a warning.
+	Sources    Source
+	SourceNote string
+	// Lenient: a value of the wrong shape is treated as unset instead of
+	// making the file invalid.
+	Lenient bool
+	// Merge is the key's merge rule (Merge* constants).
+	Merge string
+	// Origin is "claude-code" for a key of Claude Code's schema and
+	// "sxh" for sxh's own keys.
+	Origin string
+	// Required marks a member its parent object cannot do without.
+	Required bool
+
 	// check validates a decoded value (string, bool, int64, []string,
-	// map[string]string or json.RawMessage for objects).
-	check func(v any) error
-	// checkItem validates one element of a list; an invalid element is
-	// dropped with a diagnostic, the others stay.
+	// map[string]string or json.RawMessage for objects) of a key that
+	// has no schema of its own; checkItem one element of a list.
+	check     func(v any) error
 	checkItem func(item string) error
+	// schema is the shape of the value; segs the name as path segments.
+	schema *node
+	segs   []string
 }
+
+// Wildcard reports whether the key stands for a family of paths (an
+// entry of a map or the elements of a list): it has no entry of its own
+// in a snapshot, its value is part of its parent's.
+func (k *Key) Wildcard() bool { return strings.ContainsAny(k.Name, "<[") }
+
+// TypeText describes the accepted value as the reference table shows it.
+func (k *Key) TypeText() string { return k.node().describe() }
 
 // Key names.
 const (
@@ -96,12 +207,13 @@ const (
 	KeyDefaultMode   = "permissions.defaultMode"
 	KeyAdditionalDir = "permissions.additionalDirectories"
 	KeyDisableBypass = "permissions.disableBypassPermissionsMode"
-	// KeyBlockOutsideReads (Claude Code's key): the file tools refuse
-	// reads outside the working directories.
+	// KeyBlockOutsideReads: the file tools refuse reads outside the
+	// working directories.
 	KeyBlockOutsideReads = "permissions.blockReadsOutsideWorkingDirectories"
-	// Auto mode (Claude Code's key names). The rule lists are not read
-	// from the project and local scopes: AutoModeScopes.
+	// Auto mode. The rule lists are not read from the project and local
+	// scopes: AutoModeScopes.
 	KeyDisableAuto     = "permissions.disableAutoMode"
+	KeyDisableAutoTop  = "disableAutoMode"
 	KeyAutoAllow       = "autoMode.allow"
 	KeyAutoSoftDeny    = "autoMode.soft_deny"
 	KeyAutoHardDeny    = "autoMode.hard_deny"
@@ -114,156 +226,287 @@ const (
 	KeyHooks           = "hooks"
 	KeyStatusLine      = "statusLine"
 	KeyCoAuthoredBy    = "includeCoAuthoredBy"
+	KeyAttribution     = "attribution"
 	KeyCleanupDays     = "cleanupPeriodDays"
 	KeyEnableAllMCP    = "enableAllProjectMcpServers"
 	KeyEnabledMCP      = "enabledMcpjsonServers"
 	KeyDisabledMCP     = "disabledMcpjsonServers"
 	KeyEffort          = "effortLevel"
+	KeyMaxEffort       = "maxEffortLevel"
+	KeyModelSettings   = "modelSettings"
+	KeyFallbackModel   = "fallbackModel"
+	KeyAvailable       = "availableModels"
+	KeyEnforceAvail    = "enforceAvailableModels"
+	KeyAvailMatch      = "availableModelsMatch"
+	KeyDeniedModels    = "deniedModels"
+	KeyAPIKeyHelper    = "apiKeyHelper"
+	KeyLanguage        = "language"
+	KeyThinking        = "alwaysThinkingEnabled"
 	KeyDefaultProf     = "defaultProfile"
+	// sxh's daemon-level keys (docs/daemon-settings.md).
+	KeyProviders = "providers"
+	KeyDaemon    = "daemon"
+	KeySandbox   = "sandbox"
 )
 
-var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+// keys and keyIndex hold the registered keys. Other files of the package
+// add theirs with RegisterKey (or, from an init function, by appending
+// to keys and setting keyIndex); the registry is completed and indexed at
+// its first use, so the order of registration does not matter.
+var (
+	keys     []*Key
+	keyIndex = map[string]*Key{}
 
-func ruleCheck(effect permissions.Effect) func(string) error {
-	return func(item string) error {
-		_, err := permissions.ParseRule(item, effect, permissions.RuleContext{WorkspaceRoot: "/", Home: "/"})
-		if err != nil {
-			return fmt.Errorf("%s", strings.TrimPrefix(err.Error(), permissions.ErrBadRule.Error()+": "))
+	regOnce sync.Once
+	// root is the schema of a whole settings file.
+	root *node
+	// entryKeys are the keys with an entry of their own in a snapshot
+	// (every key that is not a wildcard), in display order.
+	entryKeys []*Key
+)
+
+// RegisterKey adds a key to the registry, or replaces the definition of
+// the same name. It must be called before the registry is first used: in
+// a package-level variable declaration or an init function.
+func RegisterKey(k *Key) *Key {
+	if k == nil || k.Name == "" {
+		panic("settings: RegisterKey needs a named key")
+	}
+	if old, ok := keyIndex[k.Name]; ok {
+		for i := range keys {
+			if keys[i] == old {
+				keys[i] = k
+			}
 		}
+	} else {
+		keys = append(keys, k)
+	}
+	keyIndex[k.Name] = k
+	return k
+}
+
+// node returns the schema of a key, deriving one from Type and Enum for
+// a key registered without it.
+func (k *Key) node() *node {
+	if k.schema != nil {
+		return k.schema
+	}
+	var n *node
+	switch k.Type {
+	case TypeBool:
+		n = boolean()
+	case TypeInt:
+		n = integer()
+	case TypeNumber:
+		n = number()
+	case TypeEnum:
+		n = enum(k.Enum...)
+	case TypeStringList:
+		n = arr(str())
+	case TypeStringMap:
+		n = rec(str().coerced())
+	case TypeList:
+		n = arr(anyv())
+	case TypeObject:
+		n = obj().pass()
+	case TypeUnion, TypeAny:
+		n = anyv()
+	default:
+		n = str()
+	}
+	if k.Lenient {
+		n.lenient = true
+	}
+	if k.check != nil || k.checkItem != nil {
+		t := n.typeOf()
+		n.check = func(v any) string {
+			tv := typedValue(t, v)
+			if k.checkItem != nil {
+				if list, ok := tv.([]string); ok {
+					for _, it := range list {
+						if err := k.checkItem(it); err != nil {
+							return err.Error()
+						}
+					}
+				}
+			}
+			if k.check != nil {
+				if err := k.check(tv); err != nil {
+					return err.Error()
+				}
+			}
+			return ""
+		}
+	}
+	k.schema = n
+	return n
+}
+
+// compile completes the registry: the keys of Claude Code's schema that
+// no file registered are added from the table, every key gets its place
+// in the schema tree, and the indexes are built.
+func compile() {
+	regOnce.Do(func() {
+		// Keys appended to the slice by hand are indexed too; the last
+		// definition of a name wins.
+		seen := map[string]int{}
+		var list []*Key
+		for _, k := range keys {
+			if k == nil || k.Name == "" {
+				continue
+			}
+			if i, dup := seen[k.Name]; dup {
+				list[i] = k
+				continue
+			}
+			seen[k.Name] = len(list)
+			list = append(list, k)
+		}
+		for name, k := range keyIndex {
+			if _, ok := seen[name]; !ok && k != nil {
+				seen[name] = len(list)
+				list = append(list, k)
+			}
+		}
+		// Claude Code's schema, in its own order, then sxh's keys.
+		var ordered []*Key
+		placed := map[string]bool{}
+		for _, row := range append(append([]*Key(nil), schemaTable...), sxhKeys...) {
+			k := row
+			if i, ok := seen[row.Name]; ok && list[i] != row {
+				// Another file registered the name: its definition
+				// stands, completed from the table.
+				k = list[i]
+				if k.schema == nil && k.check == nil && k.checkItem == nil {
+					k.schema = row.schema
+				}
+				if k.Description == "" {
+					k.Description = row.Description
+				}
+				if k.Sources == 0 {
+					k.Sources, k.SourceNote = row.Sources, row.SourceNote
+				}
+				if k.Merge == "" {
+					k.Merge = row.Merge
+				}
+				if k.Origin == "" {
+					k.Origin = row.Origin
+				}
+				k.Lenient = k.Lenient || row.Lenient
+				k.Required = k.Required || row.Required
+			}
+			ordered = append(ordered, k)
+			placed[k.Name] = true
+		}
+		for _, k := range list {
+			if !placed[k.Name] {
+				ordered = append(ordered, k)
+			}
+		}
+		keys = ordered
+		keyIndex = make(map[string]*Key, len(keys))
+		for _, k := range keys {
+			keyIndex[k.Name] = k
+			if k.Origin == "" {
+				k.Origin = "sxh"
+			}
+			if k.Description == "" {
+				// Claude Code describes some members only through their
+				// parent.
+				if i := strings.LastIndexByte(k.Name, '.'); i > 0 {
+					k.Description = "Member of `" + k.Name[:i] + "`."
+				}
+			}
+			applyStatus(k)
+		}
+
+		// The schema tree: every key hangs below its parent.
+		root = obj().pass()
+		byDepth := append([]*Key(nil), keys...)
+		sort.SliceStable(byDepth, func(i, j int) bool {
+			return strings.Count(byDepth[i].Name, ".") < strings.Count(byDepth[j].Name, ".")
+		})
+		for _, k := range byDepth {
+			n := k.node()
+			if k.Lenient {
+				n.lenient = true
+			}
+			segs := strings.Split(k.Name, ".")
+			parent := root
+			for _, seg := range segs[:len(segs)-1] {
+				parent = childContainer(parent, seg)
+				if parent == nil {
+					break
+				}
+			}
+			if parent == nil || parent.kind != kindObject {
+				panic("settings: key " + k.Name + " has no object to belong to")
+			}
+			last := segs[len(segs)-1]
+			parent.props[last] = n
+			if k.Required {
+				parent.required[last] = true
+			}
+		}
+		for _, k := range keys {
+			n := k.node()
+			k.Type = n.typeOf()
+			if n.kind == kindEnum && len(k.Enum) == 0 {
+				k.Enum = n.enum
+			}
+			k.Lenient = n.lenient
+			k.segs = strings.Split(k.Name, ".")
+			if !k.Wildcard() {
+				entryKeys = append(entryKeys, k)
+				unsetEntries[k.Name] = &Entry{Key: k, ByScope: map[Scope]any{}}
+			}
+		}
+	})
+}
+
+// childContainer descends from an object node into the member named by
+// one segment of a key name and returns the object the next segment
+// belongs to: the member itself, the values of a map ("<name>") or the
+// elements of a list ("name[]").
+func childContainer(parent *node, seg string) *node {
+	if parent == nil {
 		return nil
 	}
-}
-
-func nonEmptyItem(what string) func(string) error {
-	return func(item string) error {
-		if strings.TrimSpace(item) == "" || strings.ContainsRune(item, 0) {
-			return fmt.Errorf("empty %s", what)
+	if strings.HasPrefix(seg, "<") {
+		// The entries of the map the previous segment named.
+		if parent.kind != kindRecord {
+			return nil
 		}
+		if parent.values.kind != kindObject {
+			return nil
+		}
+		return parent.values
+	}
+	list := strings.HasSuffix(seg, "[]")
+	seg = strings.TrimSuffix(seg, "[]")
+	if parent.kind != kindObject {
 		return nil
 	}
-}
-
-var keys = []*Key{
-	{Name: KeyAllow, Type: TypeStringList, Status: StatusApplied, checkItem: ruleCheck(permissions.Allow),
-		Description: "Rules for tool calls that run without asking."},
-	{Name: KeyAsk, Type: TypeStringList, Status: StatusApplied, checkItem: ruleCheck(permissions.Ask),
-		Description: "Rules for tool calls that always ask."},
-	{Name: KeyDeny, Type: TypeStringList, Status: StatusApplied, checkItem: ruleCheck(permissions.Deny),
-		Description: "Rules for tool calls that are refused. A deny rule of any scope beats every allow rule."},
-	{Name: KeyDefaultMode, Type: TypeEnum, Status: StatusApplied,
-		Enum:        []string{"default", "acceptEdits", "plan", "dontAsk", "bypassPermissions", "auto"},
-		Description: "Permission mode of sessions that have none set."},
-	{Name: KeyAdditionalDir, Type: TypeStringList, Status: StatusApplied,
-		checkItem: func(item string) error {
-			if err := nonEmptyItem("directory")(item); err != nil {
-				return err
-			}
-			if !filepath.IsAbs(item) && !strings.HasPrefix(item, "~/") && item != "~" {
-				// Relative directories resolve against the workspace root.
-				if strings.HasPrefix(filepath.Clean(item), "..") {
-					return fmt.Errorf("a relative directory must stay inside the workspace (use an absolute path or ~/)")
-				}
-			}
-			return nil
-		},
-		Description: "Directories the file tools may use besides the workspace root."},
-	{Name: KeyDisableBypass, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
-		Description: "\"disable\" forbids the bypassPermissions mode."},
-	{Name: KeyBlockOutsideReads, Type: TypeBool, Status: StatusApplied,
-		Description: "The file tools refuse reads outside the working directories, in every mode, unless an allow rule names the path; a shell command that names such a path asks. True in any scope turns it on."},
-	{Name: KeyDisableAuto, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
-		Description: "\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."},
-	{Name: KeyAutoAllow, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
-		Description: "Auto mode: exceptions the classifier allows, as plain sentences. \"$defaults\" keeps the built-in entries at that position. Not read from the project and local scopes."},
-	{Name: KeyAutoSoftDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
-		Description: "Auto mode: destructive or irreversible actions the classifier blocks unless the user asked for them. \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
-	{Name: KeyAutoHardDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
-		Description: "Auto mode: security boundaries the classifier always blocks. \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
-	{Name: KeyAutoEnvironment, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("entry"),
-		Description: "Auto mode: what the classifier is told about the setup (trusted repositories, domains, services). \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
-	{Name: KeyAutoClassifyAll, Type: TypeBool, Status: StatusApplied,
-		Description: "Auto mode: no allow rule answers for a shell command; every command that is not read-only goes to the classifier. True in any scope turns it on."},
-	{Name: KeyAutoDuringPlan, Type: TypeBool, Status: StatusApplied,
-		Description: "Plan mode sends what it would ask about to the auto mode classifier when the session's default mode is auto or plan (default true). False in any scope turns it off."},
-	{Name: KeyEnv, Type: TypeStringMap, Status: StatusApplied,
-		check: func(v any) error {
-			for k, val := range v.(map[string]string) {
-				if !envNameRE.MatchString(k) {
-					return fmt.Errorf("%q is not a valid environment variable name", k)
-				}
-				if strings.ContainsRune(val, 0) {
-					return fmt.Errorf("the value of %s contains a NUL byte", k)
-				}
-			}
-			return nil
-		},
-		Description: "Environment variables added to the commands the shell tool runs; network variables (proxy, CA, client certificate, API timeouts, netx.SettingsEnvKeys) of the user and managed files also apply to the daemon itself."},
-	{Name: KeyModel, Type: TypeString, Status: StatusApplied,
-		check: func(v any) error {
-			s := v.(string)
-			if strings.TrimSpace(s) == "" || len(s) > 256 || strings.ContainsAny(s, "\n\r\t") {
-				return fmt.Errorf("invalid model name")
-			}
-			return nil
-		},
-		Description: "Model of sessions that have none set."},
-	{Name: KeyEffort, Type: TypeEnum, Enum: []string{"low", "medium", "high", "xhigh", "max"}, Status: StatusApplied,
-		Description: "Reasoning effort of sessions that have none set."},
-	{Name: KeyDefaultProf, Type: TypeString, Status: StatusApplied,
-		check: func(v any) error {
-			if !ValidProfileName(v.(string)) {
-				return fmt.Errorf("not a profile name (lowercase letters, digits, - and _, at most 64 characters)")
-			}
-			return nil
-		},
-		Description: "Profile of sessions that select none (user and managed scopes only)."},
-	{Name: KeyOutputStyle, Type: TypeString, Status: StatusApplied,
-		check: func(v any) error {
-			if s := v.(string); strings.TrimSpace(s) == "" || len(s) > 128 || strings.ContainsAny(s, "\n\r\t/") {
-				return fmt.Errorf("invalid output style name")
-			}
-			return nil
-		},
-		Description: "Output style of sessions that have none set."},
-	{Name: KeyHooks, Type: TypeObject, Status: StatusApplied,
-		check: func(v any) error {
-			_, err := hooks.ParseHooksJSON(v.(json.RawMessage), "")
-			return err
-		},
-		Description: "Hook commands by event. Hooks of every scope run."},
-	{Name: KeyStatusLine, Type: TypeObject, Status: StatusStored, check: checkStatusLine,
-		Note:        "Read by clients (the TUI status line, CFG-07); the daemon only stores and serves it.",
-		Description: "Custom status line: {type: \"command\", command, padding, refreshInterval}."},
-	{Name: KeyCoAuthoredBy, Type: TypeBool, Status: StatusStored,
-		Note:        "Gap: the git_commit tool does not add a co-author trailer yet.",
-		Description: "Add a Co-Authored-By trailer to commits the agent makes."},
-	{Name: KeyCleanupDays, Type: TypeInt, Status: StatusApplied,
-		check: func(v any) error {
-			if v.(int64) < 1 || v.(int64) > 36500 {
-				return fmt.Errorf("must be between 1 and 36500 (to keep sessions for a long time set a large number; unset keeps everything)")
-			}
-			return nil
-		},
-		Note:        "User and managed scopes only. Unset, nothing is deleted (Claude Code deletes after 30 days by default).",
-		Description: "Days to keep a session without activity: older sessions are deleted with their transcript and files (storage.cleanup, once a day)."},
-	{Name: KeyEnableAllMCP, Type: TypeBool, Status: StatusStored,
-		Note:        "Gap: project MCP servers are approved per server in the daemon database (mcp.approve); this key is not consulted.",
-		Description: "Approve every MCP server of the project's .mcp.json."},
-	{Name: KeyEnabledMCP, Type: TypeStringList, Status: StatusStored, checkItem: nonEmptyItem("server name"),
-		Note:        "Gap: see enableAllProjectMcpServers.",
-		Description: "Approved servers of the project's .mcp.json."},
-	{Name: KeyDisabledMCP, Type: TypeStringList, Status: StatusStored, checkItem: nonEmptyItem("server name"),
-		Note:        "Gap: see enableAllProjectMcpServers.",
-		Description: "Rejected servers of the project's .mcp.json."},
-}
-
-var keyIndex = func() map[string]*Key {
-	m := make(map[string]*Key, len(keys))
-	for _, k := range keys {
-		m[k.Name] = k
+	n := parent.props[seg]
+	if n == nil {
+		return nil
 	}
-	return m
-}()
+	if n.kind == kindUnion {
+		for _, a := range n.alts {
+			if a.kind == kindObject {
+				n = a
+				break
+			}
+		}
+	}
+	if list {
+		if n.kind != kindArray {
+			return nil
+		}
+		return n.items
+	}
+	return n
+}
 
 // AutoModeScopes reports whether a scope may configure the auto mode
 // classifier's rules (autoMode.allow, soft_deny, hard_deny, environment).
@@ -273,16 +516,28 @@ var keyIndex = func() map[string]*Key {
 func AutoModeScopes(sc Scope) bool { return sc != ScopeProject && sc != ScopeLocal }
 
 // Keys lists every known key in display order.
-func Keys() []*Key { return append([]*Key(nil), keys...) }
+func Keys() []*Key {
+	compile()
+	return append([]*Key(nil), keys...)
+}
 
-// LookupKey returns the definition of a key name.
+// LookupKey returns the definition of a key name. A name below a map
+// ("modelSettings.gpt-6-luna.effortLevel") finds the family's key
+// ("modelSettings.<model>.effortLevel").
 func LookupKey(name string) (*Key, bool) {
-	k, ok := keyIndex[name]
-	return k, ok
+	compile()
+	if k, ok := keyIndex[name]; ok {
+		return k, true
+	}
+	if k, _, _, err := resolveAddr(name); err == nil && k != nil {
+		return k, true
+	}
+	return nil, false
 }
 
 // KeyNames lists the known key names, sorted.
 func KeyNames() []string {
+	compile()
 	out := make([]string, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, k.Name)
@@ -291,147 +546,50 @@ func KeyNames() []string {
 	return out
 }
 
-func checkStatusLine(v any) error {
-	var sl struct {
-		Type            string   `json:"type"`
-		Command         string   `json:"command"`
-		Padding         *int     `json:"padding"`
-		RefreshInterval *float64 `json:"refreshInterval"`
+// TopLevelKeys lists the names of the top-level keys, sorted.
+func TopLevelKeys() []string {
+	compile()
+	var out []string
+	for _, k := range keys {
+		if !strings.Contains(k.Name, ".") && !k.Wildcard() {
+			out = append(out, k.Name)
+		}
 	}
-	dec := json.NewDecoder(bytes.NewReader(v.(json.RawMessage)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&sl); err != nil {
-		return fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "json: "))
-	}
-	if sl.Type != "command" {
-		return fmt.Errorf("type must be \"command\"")
-	}
-	if strings.TrimSpace(sl.Command) == "" {
-		return fmt.Errorf("command is required")
-	}
-	if sl.Padding != nil && (*sl.Padding < 0 || *sl.Padding > 100) {
-		return fmt.Errorf("padding must be between 0 and 100")
-	}
-	if sl.RefreshInterval != nil && *sl.RefreshInterval < 0 {
-		return fmt.Errorf("refreshInterval must not be negative")
-	}
-	return nil
+	sort.Strings(out)
+	return out
 }
 
-// decodeValue decodes and validates the JSON value of a key. For list
-// keys, invalid elements are returned in bad (index -> message) and left
-// out of the value; any other problem is an error.
-func decodeValue(k *Key, raw json.RawMessage) (value any, bad map[int]string, err error) {
-	typeErr := func(want string) error { return fmt.Errorf("must be %s", want) }
-	switch k.Type {
-	case TypeString, TypeEnum:
-		var s string
-		if json.Unmarshal(raw, &s) != nil {
-			return nil, nil, typeErr("a string")
-		}
-		if k.Type == TypeEnum {
-			ok := false
-			for _, e := range k.Enum {
-				ok = ok || e == s
-			}
-			if !ok {
-				return nil, nil, fmt.Errorf("must be one of: %s", strings.Join(k.Enum, ", "))
-			}
-		}
-		value = s
-	case TypeBool:
-		var b bool
-		if json.Unmarshal(raw, &b) != nil {
-			return nil, nil, typeErr("true or false")
-		}
-		value = b
-	case TypeInt:
-		var n json.Number
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.UseNumber()
-		if dec.Decode(&n) != nil {
-			return nil, nil, typeErr("a whole number")
-		}
-		i, cerr := n.Int64()
-		if cerr != nil {
-			return nil, nil, typeErr("a whole number")
-		}
-		value = i
-	case TypeStringList:
-		var items []json.RawMessage
-		if json.Unmarshal(raw, &items) != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-			return nil, nil, typeErr("a list of strings")
-		}
-		list := make([]string, 0, len(items))
-		seen := map[string]bool{}
-		for i, it := range items {
-			var s string
-			if json.Unmarshal(it, &s) != nil {
-				bad = addBad(bad, i, "must be a string")
-				continue
-			}
-			if k.checkItem != nil {
-				if cerr := k.checkItem(s); cerr != nil {
-					bad = addBad(bad, i, cerr.Error())
-					continue
-				}
-			}
-			if !seen[s] {
-				seen[s] = true
-				list = append(list, s)
-			}
-		}
-		value = list
-	case TypeStringMap:
-		var m map[string]json.RawMessage
-		if json.Unmarshal(raw, &m) != nil || m == nil {
-			return nil, nil, typeErr("an object of strings")
-		}
-		out := make(map[string]string, len(m))
-		for name, rv := range m {
-			var s string
-			if json.Unmarshal(rv, &s) != nil {
-				// Numbers and booleans are accepted as their text, as
-				// environment values usually are.
-				var n json.Number
-				var b bool
-				switch {
-				case json.Unmarshal(rv, &b) == nil:
-					s = fmt.Sprint(b)
-				case json.Unmarshal(rv, &n) == nil:
-					s = n.String()
-				default:
-					return nil, nil, fmt.Errorf("the value of %q must be a string", name)
-				}
-			}
-			out[name] = s
-		}
-		value = out
-	case TypeObject:
-		var m map[string]json.RawMessage
-		if json.Unmarshal(raw, &m) != nil || m == nil {
-			return nil, nil, typeErr("an object")
-		}
-		var buf bytes.Buffer
-		if json.Compact(&buf, raw) != nil {
-			return nil, nil, typeErr("an object")
-		}
-		value = json.RawMessage(buf.Bytes())
-	default:
-		return nil, nil, fmt.Errorf("unsupported key type %s", k.Type)
+// ruleProblem says why a permission rule cannot be used ("" when it
+// can), with Claude Code's wording for the malformed forms.
+func ruleProblem(text, effect string) string {
+	if strings.TrimSpace(text) == "" {
+		return "Permission rule cannot be empty"
 	}
-	if k.check != nil {
-		if cerr := k.check(value); cerr != nil {
-			return nil, nil, cerr
+	if open := strings.IndexByte(text, '('); open >= 0 {
+		if !strings.HasSuffix(text, ")") {
+			return `Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal`
 		}
+		if text[open+1:len(text)-1] == "" {
+			if open == 0 {
+				return "Empty parentheses with no tool name. Specify a tool name before the parentheses"
+			}
+			return `Empty parentheses. Either specify a pattern or use just "` + text[:open] + `" without parentheses`
+		}
+	} else if strings.ContainsRune(text, ')') {
+		return `Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal`
 	}
-	return value, bad, nil
-}
-
-func addBad(m map[int]string, i int, msg string) map[int]string {
-	if m == nil {
-		m = map[int]string{}
+	eff := permissions.Allow
+	switch effect {
+	case "ask":
+		eff = permissions.Ask
+	case "deny":
+		eff = permissions.Deny
 	}
-	m[i] = msg
-	return m
+	if _, err := permissions.ParseRule(text, eff, permissions.RuleContext{WorkspaceRoot: "/", Home: "/"}); err != nil {
+		msg := strings.TrimPrefix(err.Error(), permissions.ErrBadRule.Error()+": ")
+		msg = strings.TrimPrefix(msg, fmt.Sprintf("%q: ", text))
+		msg = strings.TrimPrefix(msg, fmt.Sprintf("%q ", text))
+		return msg
+	}
+	return ""
 }

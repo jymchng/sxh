@@ -22,6 +22,13 @@ const (
 	ConfigModel          = "model"
 	ConfigEffort         = "effort"
 	ConfigSystemPrompt   = "system_prompt"
+	// ConfigSystemPromptReplace ("true") makes system_prompt replace the
+	// daemon's base instructions instead of preceding them (Claude
+	// Code's --system-prompt); ConfigAppendSystemPrompt is added at the
+	// end of the system prompt (--append-system-prompt). Feature
+	// "system_prompt_flags".
+	ConfigSystemPromptReplace = "system_prompt_replace"
+	ConfigAppendSystemPrompt  = "append_system_prompt"
 )
 
 // PermissionModeDefault is the only permission mode accepted without a
@@ -195,6 +202,19 @@ func (s *Services) registerCoreValidators() {
 			return fmt.Errorf("system_prompt exceeds %d bytes", maxSystemPrompt)
 		}
 		return nil
+	})
+	s.RegisterConfigValidator(ConfigAppendSystemPrompt, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > maxSystemPrompt {
+			return fmt.Errorf("append_system_prompt exceeds %d bytes", maxSystemPrompt)
+		}
+		return nil
+	})
+	s.RegisterConfigValidator(ConfigSystemPromptReplace, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`system_prompt_replace must be "true" or "false"`)
 	})
 }
 

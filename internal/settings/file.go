@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"sort"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -17,6 +17,18 @@ const (
 	SeverityWarning = "warning"
 )
 
+// Diagnostic kinds.
+const (
+	// KindValidation: a problem Claude Code reports too, in its Settings
+	// Error dialog and in the "Invalid settings" list of its doctor: a
+	// schema error (the file is skipped entirely), invalid JSON, or a
+	// permission rule that was skipped.
+	KindValidation = "validation"
+	// KindNote: sxh's own remark: a key ignored in this source, a
+	// lenient key that was unset, an env variable a project may not set.
+	KindNote = "note"
+)
+
 // Diagnostic is one problem found in a settings file.
 type Diagnostic struct {
 	Scope Scope  `json:"scope"`
@@ -25,11 +37,26 @@ type Diagnostic struct {
 	// (an unreadable file).
 	Line   int `json:"line,omitempty"`
 	Column int `json:"column,omitempty"`
-	// Key is the dotted key the problem is about ("permissions.allow[2]"),
-	// empty for a syntax error.
+	// Key is the dotted path the problem is about, as Claude Code writes
+	// it ("permissions.allow", "hooks.PreToolUse.0"); empty for a syntax
+	// error.
 	Key      string `json:"key,omitempty"`
 	Severity string `json:"severity"`
 	Message  string `json:"message"`
+	// Kind is KindValidation or KindNote.
+	Kind string `json:"kind"`
+	// Suggestion is Claude Code's "Suggested fix" for the problem and
+	// DocLink the page it points to; Expected and InvalidValue what the
+	// schema wanted and what it found.
+	Suggestion   string `json:"suggestion,omitempty"`
+	DocLink      string `json:"doc_link,omitempty"`
+	Expected     string `json:"expected,omitempty"`
+	InvalidValue any    `json:"invalid_value,omitempty"`
+	// KeptLastValid: the file changed while the daemon ran and the new
+	// version is skipped; the last valid version stays in effect until
+	// the file is fixed (sxh's daemon outlives one edit; a Claude Code
+	// process reads the file again at its next start).
+	KeptLastValid bool `json:"kept_last_valid,omitempty"`
 }
 
 func (d Diagnostic) String() string {
@@ -43,20 +70,50 @@ func (d Diagnostic) String() string {
 	return fmt.Sprintf("%s: %s", loc, d.Message)
 }
 
+// ValidationError is one entry of Claude Code's settings error list, the
+// data of its "Settings Error" dialog and of the "Invalid settings"
+// section of its doctor (docs/protocol/settings.md).
+type ValidationError struct {
+	// File is the settings file; Path the dotted path of the value
+	// ("" for a file that is not JSON).
+	File string `json:"file"`
+	Path string `json:"path"`
+	// Message is Claude Code's text ("Expected number, but received
+	// string").
+	Message string `json:"message"`
+	// Severity is "fatal" (the file is skipped entirely) or "warning"
+	// (only the named value was dropped).
+	Severity     string `json:"severity"`
+	Suggestion   string `json:"suggestion,omitempty"`
+	DocLink      string `json:"doc_link,omitempty"`
+	Expected     string `json:"expected,omitempty"`
+	InvalidValue any    `json:"invalid_value,omitempty"`
+	Line         int    `json:"line,omitempty"`
+	Column       int    `json:"column,omitempty"`
+	Scope        Scope  `json:"scope"`
+}
+
 // File is one settings file as loaded.
 type File struct {
 	Scope Scope
 	Path  string
 	// Exists is false for a missing file (which is not a problem).
 	Exists bool
-	// Values holds the valid keys: string, bool, int64, []string,
-	// map[string]string or json.RawMessage (objects) by key name.
+	// Values holds the value of every key the file sets: string, bool,
+	// int64, float64, []string, map[string]string or json.RawMessage by
+	// key name ("permissions.allow", "statusLine", "statusLine.command").
+	// Empty for a rejected file.
 	Values map[string]any
-	// Invalid lists the keys whose value was rejected; Stale those among
-	// them (or every key, after a syntax error) that still carry the
-	// value of the last valid version of the file.
-	Invalid map[string]bool
-	Stale   map[string]bool
+	// Tree is the file's content as merged: validated, without the keys
+	// the file's source may not set. Nil for a rejected file.
+	Tree map[string]any
+	// Rejected: the file has a validation error or is not JSON, so it is
+	// skipped entirely, as in Claude Code. Invalid names the keys with
+	// errors. Stale lists the keys that still carry the values of the
+	// last valid version of the file (hot reload).
+	Rejected bool
+	Invalid  map[string]bool
+	Stale    map[string]bool
 	// SyntaxError reports that the file is not a JSON object.
 	SyntaxError bool
 	Diagnostics []Diagnostic
@@ -158,151 +215,284 @@ func locate(data []byte) map[string]int64 {
 }
 
 // Parse reads the bytes of one settings file. It never fails: problems
-// are diagnostics, and a key with an invalid value is left out of Values.
+// are diagnostics. A file with a validation error is rejected as a
+// whole (Rejected, no Values), as Claude Code skips it.
 func Parse(scope Scope, path string, data []byte) *File {
 	return parseAs(scope, scope, path, data)
+}
+
+// suggestionFor returns Claude Code's suggested fix and documentation
+// page for a validation issue.
+func suggestionFor(i issue) (string, string) {
+	const docs = "https://code.claude.com/docs/en"
+	typeErr := strings.HasPrefix(i.message, "Expected ")
+	switch {
+	case i.path == KeyDefaultMode:
+		return `Valid modes: "acceptEdits" (auto-accept file edits), "plan" (analysis only), "bypassPermissions" (auto-accept all), or "default" (standard behavior)`, docs + "/iam#permission-modes"
+	case i.path == KeyAPIKeyHelper && typeErr:
+		return `Provide a shell command that outputs your API key to stdout. The script should output only the API key. Example: "/bin/generate_temp_api_key.sh"`, ""
+	case i.path == KeyCleanupDays && strings.HasPrefix(i.message, "Number must be"):
+		return `cleanupPeriodDays must be at least 1. To keep transcripts for a long time, set a large number (e.g. 3650 for ~10 years). To disable transcript writes entirely, remove this setting and use the --no-session-persistence CLI flag or the SDK persistSession:false option instead. (0 is rejected because it previously silently disabled all transcript writes, which users setting it to mean "never clean up" did not expect.)`, ""
+	case strings.HasPrefix(i.path, KeyEnv+".") && typeErr:
+		return `Environment variables must be strings. Wrap numbers and booleans in quotes. Example: "DEBUG": "true", "PORT": "3000"`, docs + "/settings#environment-variables"
+	case (i.path == KeyAllow || i.path == KeyDeny || i.path == KeyAsk) && typeErr:
+		return `Permission rules must be in an array. Format: ["Tool(specifier)"]. Examples: ["Bash(npm run build)", "Edit(docs/**)", "Read(~/.zshrc)"]. Use * for wildcards.`, docs + "/iam#configuring-permissions"
+	case i.path == KeyAdditionalDir && typeErr:
+		return `Must be an array of directory paths. Example: ["~/projects", "/tmp/workspace"]. You can also use --add-dir flag or /add-dir command`, docs + "/iam#working-directories"
+	case i.path == KeyCoAuthoredBy && typeErr:
+		return `Use true or false without quotes. Example: "includeCoAuthoredBy": true`, ""
+	}
+	return "", ""
 }
 
 // parseAs parses a file of the given scope whose values are honoured as
 // those of scope "as" (a project profile is restricted like the project
 // scope, a user profile like the user scope).
 func parseAs(scope, as Scope, path string, data []byte) *File {
+	compile()
 	f := &File{Scope: scope, Path: path, Exists: true, Values: map[string]any{}, Invalid: map[string]bool{}, Stale: map[string]bool{}, data: data}
-	diag := func(off int64, key, severity, msg string) {
-		d := Diagnostic{Scope: scope, File: path, Key: key, Severity: severity, Message: msg}
-		if off >= 0 {
-			d.Line, d.Column = position(data, off)
-		}
-		f.Diagnostics = append(f.Diagnostics, d)
-	}
 	if len(bytes.TrimSpace(data)) == 0 {
+		f.Tree = map[string]any{}
 		return f // an empty file is an empty object
 	}
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(data, &top); err != nil {
-		f.SyntaxError = true
-		off := int64(-1)
-		msg := err.Error()
+	var offsets map[string]int64
+	diag := func(d Diagnostic, loc string, off int64) {
+		d.Scope, d.File = scope, path
+		if off < 0 {
+			if o, ok := offsets[loc]; ok {
+				off = o
+			} else {
+				off = 0
+			}
+		}
+		d.Line, d.Column = position(data, off)
+		f.Diagnostics = append(f.Diagnostics, d)
+	}
+	doc, err := decodeJSON(data)
+	if err != nil {
+		f.SyntaxError, f.Rejected = true, true
+		off := int64(0)
 		var se *json.SyntaxError
-		var te *json.UnmarshalTypeError
 		switch {
 		case errors.As(err, &se):
-			off, msg = se.Offset-1, "invalid JSON: "+se.Error()
-		case errors.As(err, &te):
-			off, msg = te.Offset-1, "the file must contain a JSON object"
-		case errors.Is(err, io.ErrUnexpectedEOF):
-			off, msg = int64(len(data)), "invalid JSON: unexpected end of file"
+			off = se.Offset - 1
+		case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+			off = int64(len(data))
 		}
 		if off < 0 {
 			off = 0
 		}
-		diag(off, "", SeverityError, msg)
+		diag(Diagnostic{Severity: SeverityError, Kind: KindValidation, Message: "Invalid or malformed JSON"}, "", off)
 		return f
 	}
-	if top == nil {
-		f.SyntaxError = true
-		diag(0, "", SeverityError, "the file must contain a JSON object")
+	top, ok := doc.(map[string]any)
+	if !ok {
+		f.SyntaxError, f.Rejected = true, true
+		msg := "Invalid or malformed JSON"
+		if doc != nil {
+			msg = "Expected object, but received " + jsType(doc)
+		}
+		diag(Diagnostic{Severity: SeverityError, Kind: KindValidation, Message: msg, Expected: "object", InvalidValue: jsType(doc)}, "", 0)
 		return f
 	}
-	offsets := locate(data)
-	at := func(key string) int64 {
-		if off, ok := offsets[key]; ok {
-			return off
+	offsets = locate(data)
+	if scope == ScopeProfile {
+		if d, has := top["description"]; has {
+			if s, isStr := d.(string); isStr && len(s) <= 512 {
+				f.Description = s
+			} else {
+				diag(Diagnostic{Key: "description", Severity: SeverityError, Kind: KindValidation,
+					Message: "must be a string of at most 512 characters"}, "description", -1)
+				f.Rejected = true
+				f.Invalid["description"] = true
+			}
+			delete(top, "description")
 		}
-		return 0
 	}
-	apply := func(name string, raw json.RawMessage) {
-		k := keyIndex[name]
-		v, bad, err := decodeValue(k, raw)
-		if err != nil {
-			f.Invalid[name] = true
-			diag(at(name), name, SeverityError, err.Error())
-			return
-		}
-		idx := make([]int, 0, len(bad))
-		for i := range bad {
-			idx = append(idx, i)
-		}
-		sort.Ints(idx)
-		for _, i := range idx {
-			item := name + "[" + strconv.Itoa(i) + "]"
-			diag(at(item), item, SeverityError, bad[i]+" (this entry is ignored)")
-		}
-		msg := scopeRestriction(as, name, v)
-		if msg == "" && scope != as {
-			msg = scopeRestriction(scope, name, v)
-		}
-		if msg != "" {
-			diag(at(name), name, SeverityWarning, msg)
-			return
-		}
-		f.Values[name] = v
+	// "manual" is Claude Code's other name of the default mode.
+	if perms, isObj := top["permissions"].(map[string]any); isObj && perms["defaultMode"] == "manual" {
+		perms["defaultMode"] = "default"
 	}
-	names := make([]string, 0, len(top))
-	for name := range top {
-		names = append(names, name)
+	c := &vctx{}
+	clean, _ := root.validate(top, "", "", c)
+	tree, _ := clean.(map[string]any)
+	for _, i := range c.issues {
+		d := Diagnostic{Key: i.path, Message: i.message, Expected: i.expected, InvalidValue: i.invalid}
+		switch {
+		case i.note:
+			d.Severity, d.Kind = SeverityWarning, KindNote
+		case i.warning:
+			d.Severity, d.Kind = SeverityWarning, KindValidation
+		default:
+			d.Severity, d.Kind = SeverityError, KindValidation
+			d.Suggestion, d.DocLink = suggestionFor(i)
+			f.Rejected = true
+			f.Invalid[invalidKeyOf(i.path)] = true
+		}
+		diag(d, i.loc, -1)
 	}
-	sort.Slice(names, func(i, j int) bool { return at(names[i]) < at(names[j]) })
-	for _, name := range names {
-		raw := top[name]
-		if name == "permissions" || name == "autoMode" {
-			var sub map[string]json.RawMessage
-			if err := json.Unmarshal(raw, &sub); err != nil || sub == nil {
-				for _, k := range keys {
-					if strings.HasPrefix(k.Name, name+".") {
-						f.Invalid[k.Name] = true
-					}
-				}
-				diag(at(name), name, SeverityError, "must be an object")
+	if f.Rejected || tree == nil {
+		f.Rejected = true
+		return f
+	}
+	note := func(key, msg string) {
+		diag(Diagnostic{Key: key, Severity: SeverityWarning, Kind: KindNote, Message: msg}, key, -1)
+	}
+	// Keys this source may not set are ignored, with a warning.
+	for _, k := range entryKeys {
+		v, has := lookupPath(tree, k.path())
+		if !has {
+			continue
+		}
+		if msg := sourceRestriction(k, scope, as, v); msg != "" {
+			note(k.Name, msg)
+			deletePath(tree, k.path())
+		}
+	}
+	// env: invalid names, and the variables a project may not set.
+	if env, isObj := tree[KeyEnv].(map[string]any); isObj {
+		for _, name := range sortedKeys(env) {
+			val, _ := env[name].(string)
+			if why := envKeyProblem(name, val); why != "" {
+				note(KeyEnv+"."+name, "Env key "+name+" from "+sourceLabel(scope)+" is ignored: "+why+".")
+				delete(env, name)
 				continue
 			}
-			subNames := make([]string, 0, len(sub))
-			for sn := range sub {
-				subNames = append(subNames, sn)
-			}
-			sort.Slice(subNames, func(i, j int) bool { return at(name+"."+subNames[i]) < at(name+"."+subNames[j]) })
-			for _, sn := range subNames {
-				full := name + "." + sn
-				if _, ok := keyIndex[full]; !ok {
-					diag(at(full), full, SeverityWarning, "unknown key (kept in the file, not used by sxh)")
-					continue
+			if as == ScopeProject || as == ScopeLocal {
+				if msg, refused := EnvRefused(name, val, projectFileLabel(scope, as, path)); refused {
+					note(KeyEnv+"."+name, msg)
+					delete(env, name)
 				}
-				apply(full, sub[sn])
 			}
-			continue
 		}
-		if name == "$schema" {
-			continue
-		}
-		if name == "description" && scope == ScopeProfile {
-			if json.Unmarshal(raw, &f.Description) != nil || len(f.Description) > 512 {
-				f.Description = ""
-				diag(at(name), name, SeverityError, "must be a string of at most 512 characters")
-			}
-			continue
-		}
-		if _, ok := keyIndex[name]; !ok {
-			diag(at(name), name, SeverityWarning, "unknown key (kept in the file, not used by sxh)")
-			continue
-		}
-		apply(name, raw)
 	}
+	f.Tree = tree
+	f.Values = valuesOf(tree)
 	return f
 }
 
-// scopeRestriction returns why a valid value is not honoured in a scope
-// ("" when it is).
-func scopeRestriction(scope Scope, key string, v any) string {
-	if key == KeyDefaultMode && v == "bypassPermissions" && (scope == ScopeProject || scope == ScopeLocal) {
+// invalidKeyOf names the registered key a validation path belongs to:
+// the longest registered prefix, else the top-level member.
+func invalidKeyOf(path string) string {
+	for p := path; p != ""; {
+		if _, ok := keyIndex[p]; ok {
+			return p
+		}
+		i := strings.LastIndexByte(p, '.')
+		if i < 0 {
+			break
+		}
+		p = p[:i]
+	}
+	head, _, _ := strings.Cut(path, ".")
+	return head
+}
+
+// valuesOf lists the value of every key a tree sets.
+func valuesOf(tree map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, k := range entryKeys {
+		if v, has := lookupPath(tree, k.path()); has {
+			out[k.Name] = typedValue(k.Type, v)
+		}
+	}
+	return out
+}
+
+// path is the key's name as path segments.
+func (k *Key) path() []string {
+	if k.segs == nil {
+		return strings.Split(k.Name, ".")
+	}
+	return k.segs
+}
+
+// sourceLabel names a scope in messages.
+func sourceLabel(scope Scope) string {
+	switch scope {
+	case ScopeFlag:
+		return "session settings (--settings)"
+	case ScopeProfile:
+		return "profile settings"
+	case ScopeSystem:
+		return "daemon settings"
+	case ScopeGlobal:
+		return "global config"
+	}
+	return string(scope) + " settings"
+}
+
+// projectFileLabel names a project or local file as Claude Code's
+// messages do, relative to the workspace.
+func projectFileLabel(scope, as Scope, path string) string {
+	switch {
+	case scope == ScopeProfile:
+		return ProjectDir + "/profiles/" + filepath.Base(path)
+	case as == ScopeLocal:
+		return ProjectDir + "/" + LocalFileName
+	}
+	return ProjectDir + "/" + ProjectFile
+}
+
+// daemonLevel reports whether a key belongs to the daemon rather than to
+// a session: sxh-daemon reads it from the user file, its own --settings
+// and the managed file (docs/daemon-settings.md).
+func daemonLevel(name string) bool {
+	head, _, _ := strings.Cut(name, ".")
+	switch head {
+	case KeyProviders, KeyDaemon, KeySandbox, KeyAPIKeyHelper:
+		return true
+	}
+	return false
+}
+
+// sourceRestriction returns why a valid value is not honoured in a file
+// of the given scope ("" when it is). as is the scope whose rules bind
+// the file (parseAs).
+func sourceRestriction(k *Key, scope, as Scope, v any) string {
+	key := k.Name
+	projectLike := as == ScopeProject || as == ScopeLocal
+	if daemonLevel(key) {
+		if scope == ScopeUser || scope == ScopeManaged || scope == ScopeSystem {
+			return ""
+		}
+		if strings.Contains(key, ".") {
+			return "" // reported once, for the top-level key
+		}
+		return `"` + key + `" is a daemon-level key: sxh-daemon reads it from the user settings, its own --settings and the managed settings only (docs/daemon-settings.md); it was ignored here.`
+	}
+	if key == KeyDefaultMode && v == "bypassPermissions" && projectLike {
 		return "bypassPermissions as the default mode is only honoured in the user and managed scopes, user profiles and session settings (ignored here)"
 	}
 	if key == KeyHooks && (scope == ScopeProfile || scope == ScopeFlag) {
 		return "hooks of a profile or of session settings are not run yet (ignored here)"
 	}
-	if key == KeyDefaultProf && scope != ScopeUser && scope != ScopeManaged {
-		return "defaultProfile is only honoured in the user and managed scopes (ignored here)"
+	if key == "enableArtifact" && v == true && projectLike {
+		return `"enableArtifact": true is ignored in project and local settings: they can only turn Artifacts off.`
 	}
-	return ""
+	if key == "remoteMessageReceipts" && scope == ScopeFlag && v != "off" {
+		return `"remoteMessageReceipts" is read from managed and user settings; session settings count only with "off" (ignored here).`
+	}
+	if key == KeyDefaultProf && scope == ScopeProfile {
+		return `"defaultProfile" is read from the user and managed settings only; a profile cannot name one (ignored here).`
+	}
+	if k.Sources == 0 {
+		return ""
+	}
+	have := sourceOf(as)
+	if !projectLike {
+		have |= sourceOf(scope)
+	}
+	if k.Sources&have != 0 {
+		return ""
+	}
+	switch {
+	case key == "autoMode":
+		return "settings autoMode in " + sourceLabel(scope) + " ignored — only user/flag/managed settings may set classifier rules"
+	case k.Sources == SourceManaged:
+		return `"` + key + `" is only honored from managed settings and was ignored here.`
+	}
+	return `"` + key + `" is not read from ` + sourceLabel(scope) + ` and was ignored here (honored from ` + strings.Join(k.Sources.Names(), ", ") + ` settings).`
 }
 
 // Data returns the file's bytes as read (nil when missing or unreadable).
@@ -310,14 +500,14 @@ func (f *File) Data() []byte { return f.data }
 
 // missingFile is the File of a path that does not exist.
 func missingFile(scope Scope, path string) *File {
-	return &File{Scope: scope, Path: path, Values: map[string]any{}, Invalid: map[string]bool{}, Stale: map[string]bool{}}
+	return &File{Scope: scope, Path: path, Values: map[string]any{}, Tree: map[string]any{}, Invalid: map[string]bool{}, Stale: map[string]bool{}}
 }
 
 // unreadableFile is the File of a path that exists but cannot be read.
 func unreadableFile(scope Scope, path string, err error) *File {
 	f := missingFile(scope, path)
-	f.Exists, f.SyntaxError = true, true
-	f.Diagnostics = []Diagnostic{{Scope: scope, File: path, Severity: SeverityError, Message: unreadableMessage(err)}}
+	f.Exists, f.SyntaxError, f.Rejected = true, true, true
+	f.Diagnostics = []Diagnostic{{Scope: scope, File: path, Severity: SeverityError, Kind: KindValidation, Message: unreadableMessage(err)}}
 	return f
 }
 

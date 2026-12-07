@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -98,6 +99,10 @@ func newEnv(t *testing.T, o envOpts) *env {
 		Modules: func() []application.Module {
 			ext := extmodule.New()
 			ext.PolicyFile = o.policyFile
+			// ~/.sxh.json and managed-mcp.json of the test, never the
+			// developer's own.
+			ext.Home = sxhhome.At(e.user)
+			ext.ManagedMCPDir = filepath.Join(e.user, "managed")
 			mods := []application.Module{ext}
 			if o.interactions {
 				mods = append(mods, &interactions.Module{})
