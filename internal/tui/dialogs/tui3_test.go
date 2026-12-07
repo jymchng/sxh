@@ -194,7 +194,7 @@ func TestPlanPane(t *testing.T) {
 		" Ready to code?", " Here is sxh's plan:", " Plan: Add mod() to calc.py", " Approach",
 		" Add mod(a, b) under div() with the same zero check.", " - extend tests",
 		"sxh has written up a plan and is ready to execute. Would you like to proceed?",
-		"❯ 1. Yes, and auto-accept edits", "2. Yes, manually approve edits", "3. Tell sxh what to change",
+		"❯ 1. Yes, auto-accept edits", "2. Yes, manually approve edits", "3. Tell sxh what to change",
 		"shift+tab to approve with this feedback", "ctrl+g to edit in vim · ~/.local/state/sxh/plans/ses-1.md",
 	} {
 		if !strings.Contains(got, want) {

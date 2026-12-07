@@ -86,7 +86,7 @@ func NewPlan(env Env, in *state.Interaction, o PlanOptions) *Plan {
 			p.path = pf.Path
 		}
 	}
-	first := Option{Label: "Yes, and auto-accept edits", Value: "acceptEdits"}
+	first := Option{Label: "Yes, auto-accept edits", Value: "acceptEdits"}
 	if in.PlanOffersAuto() {
 		// Claude Code 2.1.337 with auto mode available: the first
 		// option resumes auto mode instead of accepting edits.

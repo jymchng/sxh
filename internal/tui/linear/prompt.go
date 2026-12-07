@@ -38,14 +38,16 @@ const (
 
 // interaction is a question or plan item's content.
 type interaction struct {
-	ID        string          `json:"interaction_id"`
-	Kind      string          `json:"kind"`
-	State     string          `json:"state"`
-	Questions []question      `json:"questions"`
-	Plan      string          `json:"plan"`
-	PlanPath  string          `json:"plan_path"`
-	Answer    json.RawMessage `json:"answer"`
-	Note      string          `json:"note"`
+	ID        string     `json:"interaction_id"`
+	Kind      string     `json:"kind"`
+	State     string     `json:"state"`
+	Questions []question `json:"questions"`
+	Plan      string     `json:"plan"`
+	PlanPath  string     `json:"plan_path"`
+	// AutoMode: the plan may be approved into the auto mode.
+	AutoMode bool            `json:"auto_mode"`
+	Answer   json.RawMessage `json:"answer"`
+	Note     string          `json:"note"`
 }
 
 type question struct {
@@ -162,7 +164,13 @@ func (p *Printer) printPrompt(s *state.Session) {
 		for _, l := range strings.Split(strings.TrimRight(term.Sanitize(ask.in.Plan, term.Prose), "\n"), "\n") {
 			p.line("", "  "+l)
 		}
-		p.menu([]string{"Yes, and auto-accept edits", "Yes, and manually approve edits", "No, keep planning"})
+		// Claude Code 2.1.337's options: with auto mode available the
+		// first resumes it.
+		first := "Yes, auto-accept edits"
+		if ask.in.AutoMode {
+			first = "Yes, and use auto mode"
+		}
+		p.menu([]string{first, "Yes, manually approve edits", "No, keep planning"})
 		p.line("", "Type 1-3 and Enter. After 3 you can say what to change.")
 	default:
 		p.printQuestion()
@@ -282,7 +290,11 @@ func (p *Printer) inputPlan(line string) *Reply {
 	}
 	switch line {
 	case "1":
-		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "acceptEdits"}}
+		next := "acceptEdits"
+		if ask.in.AutoMode {
+			next = "auto"
+		}
+		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": next}}
 	case "2":
 		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "default"}}
 	case "3":

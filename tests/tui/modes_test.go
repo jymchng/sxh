@@ -178,7 +178,7 @@ func TestPlanModeFlow(t *testing.T) {
 			t.Fatalf("the write was not blocked in plan mode:\n%s", s.Framed())
 		}
 
-		// Option 1: "Yes, and auto-accept edits".
+		// Option 1: "Yes, auto-accept edits".
 		term.Send(harness.KeyEnter)
 		term.WaitFlat("Plan-executed-marker.")
 		waitIdle(term)

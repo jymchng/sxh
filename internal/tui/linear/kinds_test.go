@@ -243,8 +243,8 @@ func TestLinearPlanApproval(t *testing.T) {
 		"  # Plan",
 		"  1. Add tests",
 		"  2. Fix bug",
-		"  1. Yes, and auto-accept edits",
-		"  2. Yes, and manually approve edits",
+		"  1. Yes, auto-accept edits",
+		"  2. Yes, manually approve edits",
 		"  3. No, keep planning",
 		"Type 1-3 and Enter. After 3 you can say what to change.",
 	)

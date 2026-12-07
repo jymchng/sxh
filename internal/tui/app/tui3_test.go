@@ -192,7 +192,7 @@ func TestPlanInteractionFlow(t *testing.T) {
 	f.link.CallFn = func(method string, params, result any) error { return nil }
 	planRequested(f, "int-1")
 	s := f.screen()
-	if !strings.Contains(s, "Ready to code?") || !strings.Contains(s, "❯ 1. Yes, and auto-accept edits") {
+	if !strings.Contains(s, "Ready to code?") || !strings.Contains(s, "❯ 1. Yes, auto-accept edits") {
 		t.Fatalf("plan pane:\n%s", s)
 	}
 	f.key("1")
