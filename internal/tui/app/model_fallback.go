@@ -1,0 +1,70 @@
+package app
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// model.fallback (feature model_fallback): the turn's model stayed
+// overloaded or is not available, and the rest of the turn runs on the
+// fallback model. Claude Code 2.1.337 puts its notice in the conversation
+// as a warning system line at that point of the turn ("Switched to X due
+// to high demand for Y", "Switched to X because Y is not available"); the
+// daemon sends that text as `notice`. An older daemon without it gets the
+// same words built from from/to and the reason.
+func init() {
+	state.Register("model.fallback", func(s *state.Session, e state.Event) state.Change {
+		var p struct {
+			TurnID string `json:"turn_id"`
+			From   struct {
+				Model string `json:"model"`
+			} `json:"from"`
+			To struct {
+				Model string `json:"model"`
+			} `json:"to"`
+			Reason         string `json:"reason"`
+			FallbackReason string `json:"fallback_reason"`
+			ErrorKind      string `json:"error_kind"`
+			Notice         string `json:"notice"`
+		}
+		if e.Decode(&p) != nil {
+			return state.Change{}
+		}
+		text := strings.TrimSpace(p.Notice)
+		if text == "" {
+			text = fallbackNotice(firstNonEmpty(p.FallbackReason, p.ErrorKind, p.Reason), p.From.Model, p.To.Model)
+		}
+		if text == "" {
+			return state.Change{}
+		}
+		content, _ := json.Marshal(map[string]string{"text": text, "level": "warning", "subtype": "model_fallback"})
+		it := state.Item{ID: "model-fallback-" + e.ID, SessionID: s.Info().ID, TurnID: p.TurnID,
+			Type: state.ItemSystem, Content: content, Seq: e.Sequence, CreatedAt: e.OccurredAt}
+		return s.PutLocalItem(&it)
+	})
+}
+
+// fallbackNotice is Claude Code's notice for a reason (its Av()).
+func fallbackNotice(reason, from, to string) string {
+	if from == "" || to == "" {
+		return ""
+	}
+	switch reason {
+	case "model_not_found", "permission_denied", "model_blocked", "unavailable", "not_found":
+		return "Switched to " + to + " because " + from + " is not available"
+	case "last_resort":
+		return "Switched to " + to + " because " + from + " returned an error that could not be retried"
+	}
+	return "Switched to " + to + " due to high demand for " + from
+}
+
+func firstNonEmpty(xs ...string) string {
+	for _, x := range xs {
+		if x != "" {
+			return x
+		}
+	}
+	return ""
+}

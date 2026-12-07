@@ -320,7 +320,39 @@ func reasoningDuration(it *state.Item) (time.Duration, bool) {
 
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
+	var lv struct {
+		Level string `json:"level"`
+	}
+	_ = json.Unmarshal(it.Content, &lv)
+	if lv.Level == "warning" {
+		return warningLine(it.Text(), c)
+	}
 	return dimIndented(it.Text(), c)
+}
+
+// warningLine is a warning system line, as Claude Code shows one: "⚠" and
+// the text in the warning colour, wrapped under its first column.
+func warningLine(txt string, c RenderCtx) []string {
+	txt = strings.TrimSpace(term.Sanitize(txt, term.Inline))
+	if txt == "" {
+		return nil
+	}
+	sp := c.O.Theme.Spec(theme.Warning)
+	mark := "⚠ "
+	if c.O.Glyphs.ASCII {
+		mark = "! "
+	}
+	ls := wrapSpans([]span{{text: mark + txt, sp: sp}}, c.W-2, c.W-4)
+	for i, l := range ls {
+		pad := "  "
+		if i > 0 {
+			pad = "    "
+		}
+		if len(l) > 0 {
+			ls[i] = l.prefixed(plainSpan(pad))
+		}
+	}
+	return fitLines(ls, c.W)
 }
 
 // renderUnknown renders an item type this client does not know as a

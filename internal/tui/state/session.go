@@ -518,3 +518,12 @@ func (s *Session) endTurn(t *Turn, at time.Time) {
 		s.info.CurrentTurnID = ""
 	}
 }
+
+// PutLocalItem adds an item the client builds from an event (a notice
+// line at its place in the conversation); it is idempotent by id.
+func (s *Session) PutLocalItem(it *Item) Change {
+	if !s.upsertItem(it) {
+		return Change{}
+	}
+	return Change{Items: []string{it.ID}}
+}

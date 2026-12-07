@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 304 | 32 | 2 | 5 | 1 | 344 |
+| P1 | 305 | 32 | 2 | 5 | 1 | 345 |
 | P2 | 107 | 25 | 7 | 9 | 3 | 151 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 507 | 77 | 26 | 28 | 25 | 663 |
+| all | 508 | 77 | 26 | 28 | 25 | 664 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -763,12 +763,13 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-128 | P1 | client | `/config key=value` takes Claude Code's row ids and answers with its messages. | done | internal/tui/app/cmd_config.go (setSettings: /config key=value with Claude Code's messages; refusals alone are a system line) | internal/tui/app: TestConfigKeyValueAsClaudeCode, TestConfigRecords |  |
 | CONF-129 | P1 | client | The Theme and Model rows open their pickers; the choice joins the /config summary. | done | internal/tui/app/cmd_theme.go, cmd_model.go (Theme and Model rows open their pickers; the choice is part of the /config summary) | internal/tui/app: TestThemePickerPreviewSaveAndCancel, TestThemeRecords |  |
 | CONF-130 | P1 | client | `/model` is Claude Code's picker: Default row, ✔ on the model in use, Custom model row, Enter saves the `mode… | done | internal/tui/dialogs/modelpick/modelpick.go (Default row, provider groups, Custom model row, s for this session, r to refresh); internal/tui/app/cmd_model.go (model setting, modelSettings.<id>.effortLevel, Default removes the key) | internal/tui/app: TestModelPickerSavesAsClaudeCode, TestModelPickerSwitchesModelAndEffort, TestModelRecords, TestGoldenModelPicker, TestUnknownModelWarning, TestModelPickerRowsFromSettings |  |
-| CONF-131 | P1 | client | `availableModels` (with `deniedModels`, `availableModelsMatch`, `enforceAvailableModels`) hides picker rows a… | done | internal/tui/app/model_allow.go (availableModels, deniedModels, availableModelsMatch, enforceAvailableModels; Claude Code's refusal text) | internal/tui/app: TestModelAvailableModels, TestModelDeniedModels; internal/tui/prefs: TestModelSettingsMember |  |
+| CONF-131 | P1 | client | `availableModels` (with `deniedModels`, `availableModelsMatch`, `enforceAvailableModels`) hides picker rows a… | done | internal/tui/app/model_allow.go (availableModels, deniedModels, availableModelsMatch, enforceAvailableModels; Claude Code's refusal text) | internal/tui/app: TestModelAvailableModels, TestModelDeniedModels, TestModelPolicyRefusalFromTheDaemon; internal/tui/prefs: TestModelSettingsMember |  |
 | CONF-132 | P1 | client | `/model [provider/]model [effort]` switches and saves as the default for new sessions. | done | internal/tui/app/cmd_model.go (/model [provider/]model [effort] saves as the default; provider/model through model_ref) | internal/tui/app: TestModelCommandWithArgs, TestModelRecords |  |
 | CONF-133 | P1 | client | The model lists of the providers can be refreshed from the picker (`r`). | done | internal/tui/app/cmd_model.go (refreshModels: model.list {refresh: true}, gate model_refresh); internal/tui/daemonlink/gates_tui4.go | internal/tui/app: TestModelPickerSavesAsClaudeCode |  |
 | CONF-134 | P1 | client | The effort row of the picker uses Claude Code's glyphs and words. | done | internal/tui/dialogs/modelpick/modelpick.go (EffortGlyph ○ ◐ ● ◉ ◈, effort row) | internal/tui/app: TestModelPickerSwitchesModelAndEffort |  |
 | CONF-135 | P1 | client | `/doctor` reports the settings files' problems as Claude Code's "Invalid settings" lines and names files of o… | done | internal/tui/dialogs/doctor/doctor.go (Settings line, Old files checks, Text); internal/tui/app/cmd_doctor.go; cmd/sxh/config.go (formerFileNotes) | internal/tui/dialogs/doctor: TestSettingsAndOldFilesInTheReport, TestEveryProblemHasAFix; internal/tui/app: TestDoctorReportsProblemsWithFixes, TestGoldenDoctor, TestGoldenDoctorProblems |  |
 | CONF-136 | P1 | client | `/doctor` is Claude Code's checkup: a notice line, then a model turn given the local report; without a turn t… | done | internal/tui/app/cmd_doctor.go (/doctor [focus]: notice line, then a checkup turn with the local report; the pane when no turn can run) | internal/tui/app: TestDoctorIsACheckupTurn, TestDoctorVersionMismatch |  |
+| CONF-137 | P1 | client | A turn that switches to a fallback model (`model.fallback`) shows Claude Code's warning line at that point of… | done | internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line) | internal/tui/app: TestModelFallbackNotice |  |
 
 ## STANCE
 

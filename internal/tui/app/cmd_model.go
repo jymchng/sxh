@@ -407,8 +407,8 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
 		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
-		text := configureRefusal(err) + " · model not changed"
-		return m.record("model", args, text, recUser, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
+		text := modelNotChanged(err)
+		return m.record("model", args, text, recUser, toastFallback(text, 6*time.Second))
 	})
 }
 
@@ -446,6 +446,17 @@ func effortChange(modelID, effort string) prefs.Change {
 
 // configureRefusal is the daemon's reason for refusing a switch.
 func configureRefusal(err error) string { return errText(err) }
+
+// modelNotChanged is the line of a refused switch: "<reason> · model not
+// changed", or Claude Code's policy refusal alone ("Model 'x' is not
+// available. Your organization restricts model selection.").
+func modelNotChanged(err error) string {
+	t := configureRefusal(err)
+	if strings.HasSuffix(t, "Your organization restricts model selection.") {
+		return t
+	}
+	return t + " · model not changed"
+}
 
 // modelRef is how a pick is saved in the model setting: the id, with
 // its provider when that is not the default provider.
@@ -515,12 +526,12 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 		}
 		return tea.Batch(saved, m.record("model", "", rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
-		text := configureRefusal(err) + " · model not changed"
+		text := modelNotChanged(err)
 		if from != pickFromCommand {
 			m.toast(text, 6*time.Second)
 			return nil
 		}
-		return m.record("model", "", text, recUser, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
+		return m.record("model", "", text, recUser, toastFallback(text, 6*time.Second))
 	})
 }
 

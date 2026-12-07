@@ -489,3 +489,30 @@ func TestModelPickerRowsFromSettings(t *testing.T) {
 	f.command("/model")
 	f.mustContain("3. Luna Mini", "Local gateway model")
 }
+
+// CONF-137: model.fallback puts Claude Code's warning line in the
+// conversation: the daemon's notice, or the same words from the reason.
+func TestModelFallbackNotice(t *testing.T) {
+	f := modelFixture(t)
+	f.turnStarted("turn-1", "go")
+	f.emit(f.ev("model.fallback", map[string]any{"turn_id": "turn-1", "iteration": 1,
+		"from": map[string]any{"provider": "gateway", "model": "gpt-6-luna"}, "to": map[string]any{"provider": "gateway", "model": "gpt-6-mini"},
+		"reason": "overloaded", "fallback_reason": "overloaded", "notice": "Switched to gpt-6-mini due to high demand for gpt-6-luna"}))
+	f.mustContain("⚠ Switched to gpt-6-mini due to high demand for gpt-6-luna")
+	// An older daemon: no notice, the words come from the reason.
+	f.emit(f.ev("model.fallback", map[string]any{"turn_id": "turn-1", "iteration": 2,
+		"from": map[string]any{"model": "gpt-6-mini"}, "to": map[string]any{"model": "fake"}, "error_kind": "model_not_found"}))
+	f.mustContain("⚠ Switched to fake because gpt-6-mini is not available")
+}
+
+// CONF-131: the daemon's policy refusal (-32602, Claude Code's text) is
+// shown as is.
+func TestModelPolicyRefusalFromTheDaemon(t *testing.T) {
+	f := modelFixture(t)
+	msg := "Model 'claude-opus-5-5' is not available. Your organization restricts model selection."
+	f.link.ConfigureErr = &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: msg}
+	f.command("/model claude-opus-5-5")
+	if f.toastText() != msg {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}

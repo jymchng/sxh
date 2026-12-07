@@ -3655,7 +3655,7 @@
   "CONF-131": {
     "impl": "internal/tui/app/model_allow.go (availableModels, deniedModels, availableModelsMatch, enforceAvailableModels; Claude Code's refusal text)",
     "status": "done",
-    "tests": "internal/tui/app: TestModelAvailableModels, TestModelDeniedModels; internal/tui/prefs: TestModelSettingsMember"
+    "tests": "internal/tui/app: TestModelAvailableModels, TestModelDeniedModels, TestModelPolicyRefusalFromTheDaemon; internal/tui/prefs: TestModelSettingsMember"
   },
   "CONF-132": {
     "impl": "internal/tui/app/cmd_model.go (/model [provider/]model [effort] saves as the default; provider/model through model_ref)",
@@ -3681,5 +3681,10 @@
     "impl": "internal/tui/app/cmd_doctor.go (/doctor [focus]: notice line, then a checkup turn with the local report; the pane when no turn can run)",
     "status": "done",
     "tests": "internal/tui/app: TestDoctorIsACheckupTurn, TestDoctorVersionMismatch"
+  },
+  "CONF-137": {
+    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line)",
+    "status": "done",
+    "tests": "internal/tui/app: TestModelFallbackNotice"
   }
 }
