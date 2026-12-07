@@ -744,7 +744,7 @@ reply is sent (`337c-sxh-16`).
 | Ctrl+C once | Always arms the exit: `Press Ctrl-C again to exit`, and ` · 1 agent will keep running` when rows are working or awaiting input, for 800 ms. It also clears a typed task (`337c-cc-23`) or closes the peek, whose typed reply stays the row's. | The same (HUB-36). |
 | A cleared task | After Ctrl+C or Esc twice: `Cleared · ctrl+y to restore` for 5 s; Ctrl+Y brings the text back; typing or Ctrl+F takes the line away (`337c-cc-24`). | The same. |
 | `space to see more` | In the footer of a row that waits for an approval (`approve Bash: …`), its own or a subagent's; every other row reads `space to reply`. | The same. |
-| A command that does not exist | `exit 127 — /bin/bash: line 1: nosuchcommand_zz: command not found`. | The same: sxh-daemon's shell prologue and the command are one script line (`internal/shellenv`), so the shell counts the command's lines from 1, for the Bash tool too. It read `line 13` before. |
+| A command that does not exist | `exit 127 — /bin/bash: line 1: nosuchcommand_zz: command not found`. | The same: sxh-daemon's shell prologue and the command are one script line (`internal/shellenv`), so the shell counts the command's lines from 1, for the Bash tool too. It read `line 13` before. The shell snapshot leaves out the hook for a missing command (`command_not_found_handle`, defined by an interactive shell's rc file on Ubuntu), which printed `nosuchcommand_zz: command not found` without the shell's prefix (`337c-sxh-17`). |
 
 ### 10.7 The session a view was opened from
 

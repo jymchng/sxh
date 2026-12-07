@@ -212,6 +212,7 @@ alias greet='echo hello-from-alias'
 myfn() { echo "fn:$1"; }
 _completion_helper() { :; }
 __kept_helper() { echo kept; }
+command_not_found_handle() { echo "hook: $1"; return 127; }
 export MY_TOOL_HOME="/opt/my tool"
 export PATH="$HOME/bin:$PATH"
 shopt -s globstar
@@ -239,6 +240,13 @@ shopt -s globstar
 	want := "hello-from-alias\nfn:x\nkept\n/opt/my tool\npath-ok\nglobstar\nno-helper\n"
 	if code != 0 || out != want {
 		t.Fatalf("out=%q code=%d\nwant %q", out, code, want)
+	}
+
+	// The hook for a missing command is not captured: the shell reports
+	// it itself, as in Claude Code.
+	out, code = run(t, s.opts.Shell.Argv(WrapOptions{Command: "nosuchcommand_zz 2>&1", Snapshot: path}), home, testEnv(home))
+	if code != 127 || strings.Contains(out, "hook:") || !strings.Contains(out, "line 1: nosuchcommand_zz: command not found") {
+		t.Fatalf("a missing command: out=%q code=%d", out, code)
 	}
 
 	// A second snapshotter over the same directory adopts the file.
