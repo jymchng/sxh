@@ -518,10 +518,34 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 		_, err = link.Configure(ctx, sid, changes)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "sxh: %s: %v\n", strings.Join(keysOf(changes), ", "), err)
+		fmt.Fprintf(stderr, "sxh: %s: %v\n", flagNames(changes), err)
 		return exitError
 	}
 	return 0
+}
+
+// configFlags names the options behind session.configure keys.
+var configFlags = map[string]string{
+	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
+	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
+	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
+}
+
+// flagNames lists the options of a configuration change, for errors.
+func flagNames(changes map[string]any) string {
+	seen := map[string]bool{}
+	var out []string
+	for _, k := range keysOf(changes) {
+		n := configFlags[k]
+		if n == "" {
+			n = k
+		}
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // settingsSetMode reports whether the session's settings name a default

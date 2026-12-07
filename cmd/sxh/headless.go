@@ -131,7 +131,11 @@ func (r headlessRun) limitHit(e state.Event, turnID string, calls *int, cost *fl
 }
 
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
-	snap, err := r.link.Attach(ctx, r.sid, daemonlink.RoleController)
+	role := daemonlink.RoleController
+	if r.denyPrompts {
+		role = daemonlink.RoleApprover // it answers the prompts itself
+	}
+	snap, err := r.link.Attach(ctx, r.sid, role)
 	if err != nil {
 		fmt.Fprintln(r.errw, "sxh: attach:", err)
 		return exitError
