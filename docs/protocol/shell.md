@@ -41,7 +41,8 @@ Result data (in the tool result's `data`, and `exit_code` on the durable
 
 | Field | Meaning |
 |---|---|
-| `exit_code`, `timed_out` | as before |
+| `exit_code`, `timed_out` | as before; a command ended by a signal reports 128+signal (143 for SIGTERM) |
+| `return_code_interpretation` | what an exit code that is no failure means (`No matches found`); see "Result text" |
 | `timeout_ms` | the timeout that applied |
 | `timeout_clamped` | `true` when the requested timeout was above the maximum |
 | `description` | the call's description, when given |
@@ -49,6 +50,37 @@ Result data (in the tool result's `data`, and `exit_code` on the durable
 | `cwd_reset` | `true` when the directory was reset to the primary root |
 | `truncated`, `output_bytes`, `output_file` | set when the output was longer than the limit |
 | `sandboxed`, `sandbox_blocked_hosts`, `sandbox_note` | the command sandbox ([sandbox](sandbox.md)) |
+
+### Result text
+
+The model-facing text of a result is Claude Code 2.1.337's Bash result.
+
+- A command that succeeds: its output (stdout, then `--- stderr ---` and
+  stderr when both wrote).
+- A command that fails (`is_error`): `Exit code <N>` on the first line,
+  `Command timed out after <timeout>` on the next when it was stopped at its
+  timeout (`300ms`, `45s`, `1m 30s`, `2m 0s`), then the output. A command
+  that failed without output is `Exit code <N>` alone: an error result is
+  never empty. A command that kills its own shell (`pkill -f` with words of
+  its own command line) ends with exit code 143 and no output; it is not a
+  timeout.
+- Exit code 1 of `grep`, `rg`, `egrep`, `fgrep`, `find`, `diff`, `test`, `[`,
+  `git grep` and `git diff` is no failure, when that command is the last of
+  the line (after `;`, `|`, `||`, `&&`, `&` or a newline outside quotes): the
+  result is not an error, its text is the output, and
+  `return_code_interpretation` says what the code means (`No matches found`,
+  `Some directories were inaccessible`, `Files differ`, `Condition is
+  false`).
+- The bracketed notes (`[cwd reset to …]`, `[sandbox: …]`, `[not sandboxed:
+  …]`, `[the requested timeout was reduced …]`) follow on the last lines.
+
+A result without any text is not sent to a model as it is, whatever the tool:
+the agent loop gives a failed call the text `Command failed with no output`,
+and the provider adapters send that text for an empty error result of a
+stored history and `(<tool> completed with no output)` for an empty success
+(Claude Code's texts). The Anthropic API rejects an empty `tool_result` with
+`is_error`. The text of a stored command result without one is rebuilt from
+its `exit_code`, `timed_out` and `timeout_ms`.
 
 ### Shell
 
@@ -232,8 +264,9 @@ The model can pass `timeout` in milliseconds, up to `tools.shell_max_timeout`
 (default 10 minutes). A larger value is reduced to the maximum and the result
 says so.
 
-At the timeout the process group is killed and the result ends with
-`[command timed out]`. When `processes.auto_background_after` is at or above
+At the timeout the process group is killed (SIGKILL: exit code 137) and the
+result says so under the exit code, in Claude Code's words:
+`Exit code 137`, `Command timed out after 1m 30s`, then the output. When `processes.auto_background_after` is at or above
 `tools.shell_timeout`, the command is moved to the background at its timeout
 instead (see [processes](processes.md)); this follows the call's own timeout.
 
@@ -325,15 +358,17 @@ From the tool result `data` (`tool.execution.completed`, the result item):
 
 | Field | Render |
 |---|---|
-| `exit_code`, `timed_out` | as now; `timed_out` as `timed out after <timeout_ms>` |
+| `exit_code`, `timed_out` | a failed command's text starts with `Exit code <N>` (then `Command timed out after …`); a client shows the text and adds neither. For results of older daemons, whose text has no such lines: `Exit code <N>` from `exit_code` and `Timed out after <timeout_ms>` from `timed_out` |
+| `return_code_interpretation` | shown in place of `(No output)` for a command without output |
 | `timeout_clamped` | a note: the requested timeout was reduced to the maximum |
 | `cwd`, `cwd_reset` | with `cwd_reset`, a line `Shell cwd was reset to <cwd>` (Claude Code's wording) under the result |
 | `truncated`, `output_bytes`, `output_file` | `… <N> bytes, full output in <output_file>` |
 | `sandboxed`, `sandbox_blocked_hosts`, `sandbox_note` | blocked hosts as a note (`network access to <hosts> blocked by the sandbox`); `sandbox_note` as `not sandboxed: <note>` |
 
 The model-visible output already ends with bracketed notes
-(`[cwd reset to …]`, `[command timed out]`, `[sandbox: …]`); a client that
-renders the fields above may hide those trailing lines.
+(`[cwd reset to …]`, `[sandbox: …]`; `[command timed out]` from older
+daemons); a client that renders the fields above may hide those trailing
+lines.
 
 ## Methods
 
