@@ -24,6 +24,9 @@ type view struct {
 	enterprise bool
 	// diagnostics are the problems of the files read.
 	diagnostics []mcp.Diagnostic
+	// defs are the definitions of each file scope (user, project,
+	// local, enterprise), before the scopes are merged.
+	defs map[string][]mcp.Definition
 }
 
 func (v *view) find(name string) (mcp.Resolved, bool) {
@@ -69,6 +72,7 @@ func (e *Env) load() *view {
 	v.diagnostics = append(v.diagnostics, d...)
 	v.diagnostics = append(v.diagnostics, v.settings.Diagnostics...)
 	v.enterprise = in.EnterprisePresent
+	v.defs = map[string][]mcp.Definition{mcp.ScopeUser: in.User, mcp.ScopeLocal: in.Local, mcp.ScopeProject: in.Project, mcp.ScopeEnterprise: in.Enterprise, mcp.ScopeManaged: v.settings.Managed}
 	if e.Plugins != nil {
 		in.Plugin = e.Plugins(st.Project, v.trusted)
 	}

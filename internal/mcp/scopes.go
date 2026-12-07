@@ -297,14 +297,25 @@ type Diagnostic struct {
 	Message string
 	// Fatal is true when the file contributed nothing.
 	Fatal bool
+	// Line and Column place a JSON syntax error (0: none).
+	Line, Column int
+}
+
+// Text is the message with the place of a syntax error, as Claude Code
+// shows it: "MCP config is not a valid JSON (line 1, column 15)".
+func (d Diagnostic) Text() string {
+	if d.Line == 0 {
+		return d.Message
+	}
+	return fmt.Sprintf("%s (line %d, column %d)", d.Message, d.Line, d.Column)
 }
 
 // Error implements error.
 func (d Diagnostic) Error() string {
 	if d.Path != "" {
-		return d.File + ": " + d.Path + ": " + d.Message
+		return d.File + ": " + d.Path + ": " + d.Text()
 	}
-	return d.File + ": " + d.Message
+	return d.File + ": " + d.Text()
 }
 
 // Definition is one server of a scope, before the scopes are merged.
@@ -369,7 +380,12 @@ func ParseConfigDocument(data []byte, scope, file string) ([]Definition, []Diagn
 	}
 	doc, err := ParseObject(data)
 	if err != nil {
-		return fatal("MCP config is not a valid JSON")
+		defs, diags := fatal("MCP config is not a valid JSON")
+		var se *SyntaxError
+		if errors.As(err, &se) {
+			diags[0].Line, diags[0].Column = Position(data, se.Index)
+		}
+		return defs, diags
 	}
 	raw, ok := doc.Get("mcpServers")
 	if !ok {

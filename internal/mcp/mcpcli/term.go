@@ -172,7 +172,12 @@ func (e *Env) ink(w io.Writer, text string) {
 func wrapText(text string, columns int) string {
 	var out []string
 	for _, line := range strings.Split(text, "\n") {
-		for _, row := range wrapLine(line, columns) {
+		for i, row := range wrapLine(line, columns) {
+			if i > 0 {
+				// A row that starts at the space of the break shows
+				// without it, as in Claude Code.
+				row = strings.TrimPrefix(row, " ")
+			}
 			out = append(out, strings.TrimRight(row, " "))
 		}
 	}

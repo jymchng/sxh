@@ -183,6 +183,7 @@ func cmdList(ctx context.Context, e *Env) error {
 	}
 	if len(shown) == 0 {
 		e.ink(e.Stdout, "No MCP servers configured. Use `sxh mcp add` to add a server.")
+		e.printDiagnostics(v)
 		return nil
 	}
 	// In a terminal Claude Code's Ink frame shows the line while the
@@ -217,6 +218,7 @@ func cmdList(ctx context.Context, e *Env) error {
 		lines[i] = lineOf(s, results[i])
 	}
 	e.ink(e.Stdout, strings.Join(lines, "\n"))
+	e.printDiagnostics(v)
 	return nil
 }
 
