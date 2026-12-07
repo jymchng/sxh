@@ -182,3 +182,17 @@ func TestStreamJSONUserText(t *testing.T) {
 		t.Fatalf("bad line: %d", code)
 	}
 }
+
+// CONF-58: --prefill and --prefill-b64 (base64url).
+func TestPrefillFlags(t *testing.T) {
+	o, err := parseFlags([]string{"--prefill-b64", "Zml4IHRoZSBwYXJzZXI_"}, io.Discard)
+	if err != nil || o.prefill != "fix the parser?" {
+		t.Fatalf("--prefill-b64: %q %v", o.prefill, err)
+	}
+	if o, _ := parseFlags([]string{"--prefill", "hi there"}, io.Discard); o.prefill != "hi there" {
+		t.Fatalf("--prefill: %q", o.prefill)
+	}
+	if _, err := parseFlags([]string{"--prefill-b64", "!!"}, io.Discard); err == nil {
+		t.Fatal("bad base64 accepted")
+	}
+}

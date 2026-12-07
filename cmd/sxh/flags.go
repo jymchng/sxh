@@ -318,7 +318,6 @@ var noService = map[string]string{
 	"deep-link-last-fetch":                  "sxh registers no deep links",
 	"deep-link-origin":                      "sxh registers no deep links",
 	"deep-link-repo":                        "sxh registers no deep links",
-	"prefill-b64":                           "sxh registers no deep links; use --prefill",
 	"workload":                              "sxh sends no billing attribution header",
 	"sdk-url":                               "sxh has no SDK host stream; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md)",
 	"await-claim":                           "sxh has no SDK host process protocol; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md)",

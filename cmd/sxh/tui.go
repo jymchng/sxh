@@ -509,6 +509,7 @@ func launch(o *options) int {
 		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:        strings.Join(o.args, " "),
+		Prefill:       o.prefill,
 		Notify:        tc.notify(),
 		BypassInCycle: o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions",
 	}, tea.WithContext(context.Background()))

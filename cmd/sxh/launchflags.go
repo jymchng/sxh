@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -76,6 +77,9 @@ type launchFlags struct {
 	betas []string
 	// thinkingDisplay is --thinking-display (session config).
 	thinkingDisplay string
+	// prefill is --prefill (or --prefill-b64 decoded): text put in the
+	// prompt box of the terminal UI without being submitted.
+	prefill string
 
 	debug *debugLog
 }
@@ -94,7 +98,6 @@ var notYet = map[string]string{
 	"agents":                                 "sxh-daemon reads agent definitions from files only; write each one as .sxh/agents/<name>.md (or ~/.sxh/agents/<name>.md)",
 	"exclude-dynamic-system-prompt-sections": "sxh-daemon always sends the per-machine sections in the system prompt",
 	"permission-prompt-tool":                 "sxh-daemon asks its attached clients for approvals, not an MCP tool; use --permission-prompts none, or decide from another client with `sxh permission approve|deny`",
-	"prefill":                                "the sxh prompt box cannot be filled from the command line; pass the text as the prompt argument",
 	"init":                                   "sxh has no Setup hooks",
 	"init-only":                              "sxh has no Setup hooks",
 	"maintenance":                            "sxh has no Setup hooks",
@@ -131,6 +134,17 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.nonInteractive = print
 	f.betas = splitToolList(p.Strings("betas"))
 	f.thinkingDisplay = p.String("thinking-display")
+	f.prefill = p.String("prefill")
+	if p.Has("prefill-b64") {
+		v := strings.TrimRight(p.String("prefill-b64"), "=")
+		b, err := base64.RawURLEncoding.DecodeString(v)
+		if err != nil {
+			if b, err = base64.RawStdEncoding.DecodeString(v); err != nil {
+				return usagef("Error: --prefill-b64 is not base64url: %v", err)
+			}
+		}
+		f.prefill = string(b)
+	}
 	f.allowedTools = splitToolList(p.Strings("allowed-tools"))
 	f.disallowedTools = splitToolList(p.Strings("disallowed-tools"))
 	if p.Has("tools") {
