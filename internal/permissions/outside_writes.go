@@ -76,18 +76,38 @@ func (s *Service) sessionPathsFor(ctx context.Context, sess *session.Session) Se
 	return s.sessionPaths(ctx, sess)
 }
 
-// writesBlocked latches the write block of a session: it reports whether
-// the block applies, given whether the settings turn it on now.
-func (s *Service) writesBlocked(sessionID string, now bool) bool {
+// WritesBlocked reports whether the write block applies to a session,
+// given whether its settings turn it on now. The block latches: once on
+// for a session, it stays on for it, and for the subagents it starts,
+// until the daemon stops.
+func (s *Service) WritesBlocked(ctx context.Context, sessionID string, now bool) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if now {
 		if s.writeBlocked == nil {
 			s.writeBlocked = map[string]bool{}
 		}
 		s.writeBlocked[sessionID] = true
 	}
-	return s.writeBlocked[sessionID]
+	on, some := s.writeBlocked[sessionID], len(s.writeBlocked) > 0
+	s.mu.Unlock()
+	if on || !some || s.repos == nil {
+		return on
+	}
+	id := sessionID
+	for depth := 0; depth < maxLineageDepth; depth++ {
+		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), id)
+		if err != nil || sess.ParentSessionID == "" {
+			return false
+		}
+		id = sess.ParentSessionID
+		s.mu.Lock()
+		on = s.writeBlocked[id]
+		s.mu.Unlock()
+		if on {
+			return true
+		}
+	}
+	return false
 }
 
 // fileWrite reports whether the call is a file tool's write.

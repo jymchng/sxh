@@ -430,15 +430,39 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 // made by "hook:PermissionRequest". It reports whether the request was
 // answered.
 func (m *Module) answerPermission(ctx context.Context, snap *snapshot, sessionID, approvalID, turnID, tool string, input json.RawMessage) bool {
-	if approvalID == "" || len(hooks.Select(snap.hooks, hooks.PermissionRequest, tool)) == 0 {
+	if approvalID == "" {
 		return false
+	}
+	decided, approved, note := m.permissionHooks(ctx, snap, sessionID, turnID, tool, input)
+	if !decided {
+		return false
+	}
+	_, err := m.app.ApprovalDecide(context.WithoutCancel(ctx), approvalID, "hook:PermissionRequest", approved, note)
+	return err == nil
+}
+
+// RunPermissionRequest runs the PermissionRequest hooks for a call that
+// would prompt where no prompt is raised (permissions.denyInsteadOfPrompting):
+// it implements application.PermissionRequestHooks.
+func (m *Module) RunPermissionRequest(ctx context.Context, sessionID, turnID, tool string, input json.RawMessage) (decided, approved bool, reason string) {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return false, false, ""
+	}
+	return m.permissionHooks(ctx, snap, sessionID, turnID, tool, input)
+}
+
+// permissionHooks runs the PermissionRequest hooks of a call and returns
+// their answer (decided false: no hook answered).
+func (m *Module) permissionHooks(ctx context.Context, snap *snapshot, sessionID, turnID, tool string, input json.RawMessage) (decided, approved bool, note string) {
+	if len(hooks.Select(snap.hooks, hooks.PermissionRequest, tool)) == 0 {
+		return false, false, ""
 	}
 	if len(input) == 0 || !json.Valid(input) {
 		input = json.RawMessage(`{}`)
 	}
 	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, tool: tool}, hooks.PermissionRequest, tool, snap.workspace,
 		hooks.Payload{SessionID: sessionID, TurnID: turnID, ToolName: tool, ToolInput: input})
-	approved, decided, note := false, false, ""
 	if res.Blocked {
 		decided, note = true, res.Reason
 	} else {
@@ -450,13 +474,12 @@ func (m *Module) answerPermission(ctx context.Context, snap *snapshot, sessionID
 		}
 	}
 	if !decided {
-		return false
+		return false, false, ""
 	}
 	if note == "" {
 		note = "approved by a PermissionRequest hook"
 	}
-	_, err := m.app.ApprovalDecide(context.WithoutCancel(ctx), approvalID, "hook:PermissionRequest", approved, note)
-	return err == nil
+	return decided, approved, note
 }
 
 // RunPreCompact runs PreCompact hooks before a compaction of the

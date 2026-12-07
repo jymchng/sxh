@@ -360,12 +360,13 @@ func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
 		if g, ok := v.Grants[r.ID]; ok {
 			d := grantRuleDTO(g)
 			d.AutoOff = autoOff
+			d.NotInEffect = r.NotInEffect
 			out.Rules = append(out.Rules, d)
 			continue
 		}
 		out.Rules = append(out.Rules, dto.Rule{
-			AutoOff: autoOff,
-			ID:      r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
+			AutoOff: autoOff, NotInEffect: r.NotInEffect,
+			ID: r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
 			Effect: string(r.Effect), ToolEffects: r.ToolEffects,
 			Rule: r.Text, Scope: r.Scope, File: r.File, Match: r.Match,
 		})

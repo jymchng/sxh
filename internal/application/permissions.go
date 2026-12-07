@@ -45,6 +45,7 @@ func (permissionsModule) Init(s *Services) error {
 	}
 	s.RegisterConfigValidator(ConfigPermissionMode, s.validatePermissionMode)
 	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{s.planModeContext}})
+	s.wirePermissionSettings()
 	return nil
 }
 

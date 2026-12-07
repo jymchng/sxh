@@ -187,7 +187,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			view := s.settingsFor(ctx, sess.ID, sess.WorkspacePath)
 			q.ManagedRulesOnly = view.ManagedRulesOnly
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
-			q.BlockOutsideWrites = s.writesBlocked(sess.ID, view.BlockOutsideWrites)
+			q.BlockOutsideWrites = s.WritesBlocked(ctx, sess.ID, view.BlockOutsideWrites)
 			if q.BlockOutsideWrites && fileWrite(q) {
 				q.Session = s.sessionPathsFor(ctx, sess)
 			}
