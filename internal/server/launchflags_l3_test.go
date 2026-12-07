@@ -326,3 +326,58 @@ func TestProjectConfigFlags(t *testing.T) {
 		t.Fatalf("system prompt:\n%s", sys)
 	}
 }
+
+// CONF-153: --brief (session config brief) offers SendUserMessage and
+// says so in the system prompt; --advisor (advisor_model) offers
+// Advisor, which asks that model about the transcript.
+func TestBriefAndAdvisor(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "brief": "true", "advisor_model": "sxh-fake-1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{
+		{Match: "^work$", Steps: []fakeStep{
+			{ToolCalls: []fake.ToolCall{{ID: "a1", Name: "Advisor", Args: json.RawMessage(`{"question":"is this right?"}`)}}},
+			{ToolCalls: []fake.ToolCall{{ID: "m1", Name: "SendUserMessage", Args: json.RawMessage(`{"message":"All done."}`)}}},
+			{Text: []string{"ok"}},
+		}},
+		{MatchSystem: "advisor of an autonomous coding agent", Steps: []fakeStep{{Text: []string{"ADVICE: test first"}}}},
+	}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "work", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	reqs := d.Fake().Requests()
+	first := reqs[0]
+	names := map[string]bool{}
+	for _, tl := range first.Tools {
+		names[tl.Name] = true
+	}
+	if !names["SendUserMessage"] || !names["Advisor"] || !strings.Contains(first.System, "Brief mode is on") {
+		t.Fatalf("tools %v", names)
+	}
+	var advisor, after string
+	for _, r := range reqs {
+		if strings.Contains(r.System, "advisor of an autonomous") {
+			advisor = r.Messages[0].Text()
+		}
+	}
+	last := reqs[len(reqs)-1]
+	for _, m := range last.Messages {
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok {
+				after += r.Content + "\n"
+			}
+		}
+	}
+	if !strings.Contains(advisor, "work") || !strings.Contains(advisor, "is this right?") {
+		t.Fatalf("advisor input: %q", advisor)
+	}
+	if !strings.Contains(after, "ADVICE: test first") || !strings.Contains(after, "Message delivered to the user.") {
+		t.Fatalf("tool results: %q", after)
+	}
+}

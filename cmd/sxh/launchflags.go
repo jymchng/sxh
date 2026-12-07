@@ -128,6 +128,10 @@ type launchFlags struct {
 	// project_config_root, instruction_dirs as a JSON array).
 	configRoot      string
 	instructionDirs []string
+	// brief and advisor are --brief and --advisor <model> (session
+	// config brief, advisor_model).
+	brief   bool
+	advisor string
 
 	debug *debugLog
 }
@@ -138,9 +142,7 @@ type launchFlags struct {
 // offers instead. The text follows "sxh: --flag: ".
 var notYet = map[string]string{
 	"ide":     "sxh has no IDE integration",
-	"brief":   "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
 	"from-pr": "sxh does not link sessions to pull requests; resume by id or name with --resume",
-	"advisor": "sxh has no advisor tool",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -233,6 +235,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.resumeAt, f.resumeDrops = strings.TrimSpace(p.String("resume-session-at")), strings.TrimSpace(p.String("resume-drops-turn"))
 	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
 	f.promptSnapshot = p.String("system-prompt-snapshot")
+	f.brief, f.advisor = p.Has("brief"), strings.TrimSpace(p.String("advisor"))
 	if v := strings.TrimSpace(p.String("project-config-root")); v != "" {
 		if f.configRoot, err = filepath.Abs(v); err != nil {
 			return err
@@ -607,6 +610,12 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.configRoot != "" {
 		c["project_config_root"] = f.configRoot
 	}
+	if f.brief {
+		c["brief"] = "true"
+	}
+	if f.advisor != "" {
+		c["advisor_model"] = f.advisor
+	}
 	if len(f.instructionDirs) > 0 {
 		b, _ := json.Marshal(f.instructionDirs)
 		c["instruction_dirs"] = string(b)
@@ -688,6 +697,12 @@ func (f *launchFlags) needs() map[string]string {
 	if f.configRoot != "" {
 		n["--project-config-root"] = "project_config_flags"
 	}
+	if f.brief {
+		n["--brief"] = "brief_mode"
+	}
+	if f.advisor != "" {
+		n["--advisor"] = "advisor"
+	}
 	if len(f.instructionDirs) > 0 {
 		n["--instruction-dirs"] = "project_config_flags"
 	}
@@ -762,7 +777,8 @@ var configFlags = map[string]string{
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
 	"json_schema":                   "--json-schema",
 	"agents":                        "--agents",
-	"project_config_root":           "--project-config-root", "instruction_dirs": "--instruction-dirs",
+	"brief":                         "--brief", "advisor_model": "--advisor",
+	"project_config_root": "--project-config-root", "instruction_dirs": "--instruction-dirs",
 	"system_prompt_snapshot": "--system-prompt-snapshot",
 	"permission_prompt_tool": "--permission-prompt-tool",
 	"plugin_dirs":            "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
