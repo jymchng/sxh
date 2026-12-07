@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -137,5 +140,27 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	f.finish("T2", "COMPLETED", "")
 	if scr := screenText(m, f.s, 120, 40, opts()); strings.Count(scr, "Did not run") != 2 {
 		t.Fatalf("an ordinary failure reads as blocked:\n%s", scr)
+	}
+}
+
+// PERM-29: the grant of a blocked call approved in /permissions reads as
+// Claude Code 2.1.337's permission_retry notice, on the user item of the
+// turn a retry started.
+func TestRetryNoticeAsClaudeCode(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.item("", state.ItemUser, map[string]any{
+		"text": "Permission granted for this exact command only…", "source": "system", "trigger": "permission_retry",
+		"retry": map[string]any{"calls": []string{"git push --force origin master"}},
+	})
+	scr := screenText(m, f.s, 120, 10, opts())
+	if !strings.Contains(scr, "∷ Told sxh it may retry git push --force origin master. Auto mode checks it again; this adds no rule.") ||
+		strings.Contains(scr, "Permission granted") || strings.Contains(scr, "❯") {
+		t.Fatalf("retry notice:\n%s", scr)
+	}
+	c := RenderCtx{W: 120, O: opts().withDefaults()}
+	two := strings.Join(RetryNotice(RetryGrant{Calls: []string{"a", "b"}, AtNextPrompt: true}, c), "\n")
+	if !strings.Contains(ansi.Strip(two), "∷ At your next prompt, sxh will be told it may retry a, b. Auto mode checks them again; this adds no rule.") {
+		t.Fatalf("two calls, next prompt:\n%s", two)
 	}
 }

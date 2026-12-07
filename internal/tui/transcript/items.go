@@ -53,6 +53,9 @@ func renderMissing(c RenderCtx) []string {
 // continuation lines indented two columns, every row on the
 // UserMessageBg band at the full width.
 func renderUser(it *state.Item, c RenderCtx) []string {
+	if g, ok := retryOfUser(it); ok {
+		return RetryNotice(g, c)
+	}
 	return UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})
 }
 
