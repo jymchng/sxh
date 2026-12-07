@@ -90,6 +90,11 @@ TUI shows `lost` as *interrupted*.
 - `process.list` without `session_id` lists every session. `status`
   filters (`running`, `exited`, `killed`, `lost`); `limit` defaults to 200.
 - `process.logs` reads the combined stdout+stderr log in arrival order.
+  A process the model started with `execute_shell` (`run_in_background`,
+  or a foreground command moved to the background) writes stdout and
+  stderr down one pipe (feature `shell_one_stream`): its log keeps the
+  order they were written in, and its `process.output` chunks all have
+  `stream: "stdout"`.
   Offsets are **byte offsets of the process's whole output** and stay
   valid after a restart. `offset` (default 0) reads forward;
   `tail_lines` (> 0) returns the last N lines instead. `max_bytes`

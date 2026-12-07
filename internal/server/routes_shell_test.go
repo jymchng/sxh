@@ -623,7 +623,7 @@ func TestShellStatusSnapshotAndCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description", "shell_launch_env", "shell_output_file"} {
+	for _, f := range []string{"shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description", "shell_launch_env", "shell_output_file", "shell_one_stream"} {
 		if !caps.Has(f) {
 			t.Fatalf("feature %s is not advertised", f)
 		}
