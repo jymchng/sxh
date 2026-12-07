@@ -179,14 +179,10 @@ func editBody(call, result *state.Item, c RenderCtx) []string {
 }
 
 // editDenied renders a rejected edit (tui/44): "  ⎿  Rejected update to
-// <path>" (with the reviewer's comment, an sxh addition) and the diff
-// that was refused.
-func editDenied(call, result *state.Item, note string, c RenderCtx) []string {
+// <path>" and the diff that was refused.
+func editDenied(call, result *state.Item, c RenderCtx) []string {
 	_, _, args := toolCall(call)
 	txt := "Rejected update to " + term.Sanitize(argString(args, "path"), term.Inline)
-	if note != "" {
-		txt += " " + c.O.Glyphs.Sep + " " + note
-	}
 	sub := c.O.Theme.Spec(theme.Subtle)
 	out := fitLines(resultBlock(wrapSpans([]span{{text: txt, sp: sub}}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
 	groups, _, _ := editDiff(editHunksFor(call, result, c))

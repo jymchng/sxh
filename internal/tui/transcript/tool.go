@@ -288,9 +288,10 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 		// A tool with its own rejected rows (`Rejected write to <file>`
 		// and the refused content) keeps them when the denial stopped
 		// the turn; Claude Code adds no interrupted row there.
+		// The comment of the denial went to the model and is not drawn
+		// (Claude Code: `Rejected write to notes.txt`, nothing after).
 		if r, ok := toolRenderer(v.name); ok && r.Denied != nil {
-			note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline))
-			if body := r.Denied(it, v.result, note, c); body != nil {
+			if body := r.Denied(it, v.result, c); body != nil {
 				return append(out, fitStrings(body, c.W)...)
 			}
 		}

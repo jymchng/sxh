@@ -160,8 +160,9 @@ func TestRejectedEditKeepsDiff(t *testing.T) {
 	}
 }
 
-// The reviewer's comment follows the rejection (an sxh addition), and a
-// rejected write keeps its content.
+// The reviewer's comment went to the model and is not drawn (Claude Code
+// 2.1.337: `Rejected write to notes2.txt`, nothing after; BG-32, W10),
+// and a rejected write keeps its content.
 func TestRejectedEditNoteAndRejectedWrite(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
@@ -177,7 +178,7 @@ func TestRejectedEditNoteAndRejectedWrite(t *testing.T) {
 	f.result("T1", "c2", "denied by permission policy: user", true)
 	got := bottomText(m, f, 80, 24)
 	for _, want := range []string{
-		"  ⎿  Rejected update to a.go · use z instead\n      1 -x\n      1 +y\n",
+		"  ⎿  Rejected update to a.go\n      1 -x\n      1 +y\n",
 		"● Write(n.txt)\n  ⎿  Rejected write to n.txt\n      1 one\n      2 two\n",
 	} {
 		if !strings.Contains(got+"\n", want) {
@@ -186,6 +187,9 @@ func TestRejectedEditNoteAndRejectedWrite(t *testing.T) {
 	}
 	if strings.Contains(got, "Wrote 2 lines") {
 		t.Errorf("a rejected write must not read as written:\n%s", got)
+	}
+	if strings.Contains(got, "use z instead") {
+		t.Errorf("the comment is drawn:\n%s", got)
 	}
 }
 
