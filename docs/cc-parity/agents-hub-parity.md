@@ -814,7 +814,9 @@ a prompt stays under `Working`.
   TestSessionAutoName, TestSessionAutoNameRefusesNonLabels,
   TestSessionAutoNameOff); `internal/application`: TestCleanName,
   TestNamerPrompt, TestShellJobWaiting; `internal/agents`:
-  TestOverviewShellJob; `internal/shellenv`: TestCommandLinesCountFromOne;
+  TestOverviewShellJob; `internal/shellenv`: TestCommandLinesCountFromOne,
+  TestSnapshotCapturesAliasesFunctionsAndEnv (the hook for a missing
+  command is left out);
   `internal/cli`: TestListedSessionsHideHubHolders.
 - Hub: `internal/tui/hub/hub_jobs_test.go` (TestIntentLabel,
   TestHubRowLabels, TestHubRetypeAnimation,
@@ -822,7 +824,7 @@ a prompt stays under `Working`.
   TestHubTooShort, TestHubCurrentSession, TestHubJobOutputView,
   TestHubJobOutputEnds, TestHubJobReplies, TestHubJobWaitingForInput,
   TestHubCtrlCClearsAndClosesPeek, TestHubFooterSeeMore,
-  TestHubFindClearsNotice).
+  TestHubFindClearsNotice, TestHubDispatchedJobIsAJobAtOnce).
 - App: the hub golden screens of `internal/tui/app` were regenerated
   (labels, `current session`, the notice in the footer's row).
 - End to end (real daemon, pty and tmux backends): `tests/tui`
