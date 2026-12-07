@@ -59,9 +59,10 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 	if got := toolResultText(scribeReqs[1].Messages[len(scribeReqs[1].Messages)-1]); strings.Contains(strings.ToLower(got), "error") {
 		t.Fatalf("memory write in the agent scope: %q", got)
 	}
-	files, _ := filepath.Glob(filepath.Join(h.d.Dir, "memory", "agents", "scribe", "*", "notes.md"))
+	// Claude Code's place: projects/<slug>/agent-memory/<agent>/ (STORE-14).
+	files, _ := filepath.Glob(filepath.Join(h.d.Dir, "projects", "*", "agent-memory", "scribe", "notes.md"))
 	if len(files) != 1 {
-		t.Fatalf("agent memory file not under <data_dir>/memory/agents/scribe/<project>/: %v", files)
+		t.Fatalf("agent memory file not under <data_dir>/projects/<slug>/agent-memory/scribe/: %v", files)
 	}
 
 	// A later run of the same agent type sees what an earlier run saved.

@@ -235,7 +235,7 @@ func Build(f Facts) Report {
 	c := Section{Title: "Configuration"}
 	if f.ConfigDir == "" {
 		c.Checks = append(c.Checks, Check{Name: "Config directory", Status: Warn, Detail: "unknown",
-			Fix: "Set HOME or XDG_CONFIG_HOME so settings can be saved."})
+			Fix: "Set HOME or SXH_CONFIG_DIR so settings can be saved."})
 	}
 	c.Checks = append(c.Checks, fileCheck("tui.json", f.TUIFile,
 		"Fix the JSON in "+f.TUIFile.Path+", or delete the file to use the defaults.",

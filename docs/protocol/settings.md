@@ -33,7 +33,7 @@ is `-32602`.
     {"scope": "managed", "path": "/etc/sxh/managed-settings.json", "exists": false, "loaded": true, "writable": false, "errors": 0},
     {"scope": "local", "path": "/work/proj/.sxh/settings.local.json", "exists": true, "loaded": true, "writable": true, "errors": 0},
     {"scope": "project", "path": "/work/proj/.sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 1},
-    {"scope": "user", "path": "/home/u/.config/sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 0}
+    {"scope": "user", "path": "/home/u/.sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 0}
   ],
   "settings": [
     {"key": "permissions.allow", "type": "string_list", "status": "applied",
@@ -41,13 +41,13 @@ is `-32602`.
      "set": true, "value": ["Bash(make test *)", "Read"],
      "items": [
        {"value": "Bash(make test *)", "scope": "local", "file": "/work/proj/.sxh/settings.local.json"},
-       {"value": "Read", "scope": "user", "file": "/home/u/.config/sxh/settings.json"}
+       {"value": "Read", "scope": "user", "file": "/home/u/.sxh/settings.json"}
      ],
      "by_scope": {"local": ["Bash(make test *)"], "user": ["Read"]}},
     {"key": "permissions.defaultMode", "type": "enum",
      "enum": ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"],
      "status": "applied", "description": "…", "set": true, "value": "acceptEdits",
-     "scope": "user", "file": "/home/u/.config/sxh/settings.json",
+     "scope": "user", "file": "/home/u/.sxh/settings.json",
      "by_scope": {"user": "acceptEdits", "system": "default"}},
     {"key": "env", "type": "string_map", "status": "applied", "description": "…",
      "set": true, "value": {"EDITOR": "vim"},
@@ -198,7 +198,20 @@ middle of a call.
   `file`, and `match` (`""`, `path` or `domain`). They are not removable
   through `permission.rules.remove`; use `settings.update`. `mode_source`
   is `settings` when the mode comes from `permissions.defaultMode` or was
-  forced back to `default` by `permissions.disableBypassPermissionsMode`.
+  forced back to `default` by `permissions.disableBypassPermissionsMode`
+  or `permissions.disableAutoMode`.
+- The auto mode reads `permissions.disableAutoMode`, `autoMode.allow`,
+  `autoMode.soft_deny`, `autoMode.hard_deny`, `autoMode.environment`
+  (never from the project and local scopes), `autoMode.classifyAllShell`
+  and `useAutoModeDuringPlan`
+  ([permissions.md](permissions.md#auto-mode)); `permission.rules.list`
+  returns the result in `auto_mode`. A client edits the user's lists
+  with `settings.update` on `autoMode.<list>` (scope `user`).
+- `permissions.blockReadsOutsideWorkingDirectories: true` makes the file
+  tools refuse reads outside the working directories
+  ([permissions.md](permissions.md#reads-outside-the-working-directories));
+  `permission.deny {block_outside_reads: true}` writes it to the user
+  scope.
 - `session.configure {permission_mode: bypassPermissions}` is `-32004`
   when a settings scope disables that mode.
 - `hooks.list` reports hooks of the settings files with scope `user`,

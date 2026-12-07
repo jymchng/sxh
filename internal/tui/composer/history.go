@@ -2,26 +2,35 @@ package composer
 
 import (
 	"bufio"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
-// HistoryEntry is one submitted prompt in the local history file
-// ($XDG_STATE_HOME/sxh/history.jsonl, plan D10).
+// HistoryEntry is one submitted prompt of the local history file
+// (~/.sxh/history.jsonl, plan D10). Text is the whole prompt, pastes
+// expanded. Display and Pastes, when set, are the prompt as it was
+// typed, with its large pastes collapsed, and the pasted texts: the
+// file keeps that form, as Claude Code's history.jsonl does.
 type HistoryEntry struct {
-	TS        time.Time `json:"ts"`
-	Workspace string    `json:"workspace"`
-	SessionID string    `json:"session_id"`
-	Text      string    `json:"text"`
+	TS        time.Time
+	Workspace string
+	SessionID string
+	Text      string
+	Display   string
+	Pastes    map[int]string
 }
 
 // History is the prompt history: an append-only JSONL file plus an
-// in-memory list (oldest first). A missing or partly corrupt file is
-// tolerated: bad lines are skipped.
+// in-memory list (oldest first). The file has Claude Code's line shape
+// ({display, pastedContents, timestamp, project, sessionId}); the lines
+// older sxh versions wrote ({ts, workspace, session_id, text}) are read
+// too. A missing or partly corrupt file is tolerated: bad lines are
+// skipped.
 type History struct {
 	path    string
 	entries []HistoryEntry
@@ -33,6 +42,15 @@ const historyLimit = 5000
 
 // NewHistory opens (lazily) the history at path; "" keeps it in memory.
 func NewHistory(path string) *History { return &History{path: path} }
+
+// pasteDir is where the long pasted texts of the history are kept:
+// paste-cache/ beside the file.
+func (h *History) pasteDir() string {
+	if h.path == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(h.path), sxhhome.PasteCacheDir)
+}
 
 func (h *History) load() {
 	if h.loaded {
@@ -49,16 +67,17 @@ func (h *History) load() {
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 4<<20)
+	dir := h.pasteDir()
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
 			continue
 		}
-		var e HistoryEntry
-		if json.Unmarshal([]byte(line), &e) != nil || e.Text == "" {
+		p, ok := sxhhome.DecodeHistory(dir, []byte(line))
+		if !ok {
 			continue
 		}
-		h.entries = append(h.entries, e)
+		h.entries = append(h.entries, HistoryEntry{TS: p.Time, Workspace: p.Project, SessionID: p.SessionID, Text: p.Text})
 	}
 	if len(h.entries) > historyLimit {
 		h.entries = h.entries[len(h.entries)-historyLimit:]
@@ -69,6 +88,8 @@ func (h *History) load() {
 // a write failure never blocks submitting).
 func (h *History) Append(e HistoryEntry) error {
 	h.load()
+	display, pastes := e.Display, e.Pastes
+	e.Display, e.Pastes = "", nil
 	h.entries = append(h.entries, e)
 	if h.path == "" {
 		return nil
@@ -76,15 +97,16 @@ func (h *History) Append(e HistoryEntry) error {
 	if err := os.MkdirAll(filepath.Dir(h.path), 0o700); err != nil {
 		return err
 	}
+	b, err := sxhhome.EncodeHistory(h.pasteDir(),
+		sxhhome.HistoryPrompt{Time: e.TS, Project: e.Workspace, SessionID: e.SessionID, Text: e.Text}, display, pastes)
+	if err != nil {
+		return err
+	}
 	f, err := os.OpenFile(h.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	b, err := json.Marshal(e)
-	if err != nil {
-		return err
-	}
 	_, err = f.Write(append(b, '\n'))
 	return err
 }

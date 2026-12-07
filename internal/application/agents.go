@@ -536,7 +536,8 @@ var modeRank = map[string]int{
 	string(permissions.ModeDontAsk):     1,
 	string(permissions.ModeDefault):     2,
 	string(permissions.ModeAcceptEdits): 3,
-	string(permissions.ModeBypass):      4,
+	string(permissions.ModeAuto):        4,
+	string(permissions.ModeBypass):      5,
 }
 
 // narrowMode returns the permission mode of a child: a definition may

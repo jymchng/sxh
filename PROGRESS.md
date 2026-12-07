@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 16:30 CET: ~/.sxh storage and auto mode (v0.1.29)
+
+**Landed on `main`:** `worktree-agent-ccstore`: sxh's files live in `~/.sxh`, `~/.sxh.json` and `<project>/.sxh`, laid out as Claude Code's `~/.claude` (STORE-01..15; `storage.status`, `storage.cleanup`); no migration in code (owner decision: not at 1.0, new places enforced; the move by hand is in `docs/cc-parity/claude-storage.md` §7); sessions idle for more than 30 days are removed by default (`cleanupPeriodDays`); Claude-Code-shaped files written from the database; e2e scripts run in a temporary HOME. `worktree-agent-automode`: sessions start in auto mode (`⏵⏵ auto mode on (shift+tab to cycle)`), classifier-gated in the daemon, blocked-action notices, `/permissions` Recently blocked and Auto mode tabs, bypass with Claude Code's rules (PERM-07/10/15/23..36, LAUNCH-09; `subagent.blocked`, `permission.auto_mode.*`).
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed only `TestLiveTUI5CtrlBPromotes` (known load flake, passes alone).
+
+**Upgrade warnings:** a first start of 0.1.29 sees no files of 0.1.27 until they are moved by hand, and removes sessions idle for more than 30 days unless `cleanupPeriodDays` is set.
+
+**In flight:** `worktree-agent-config`, `worktree-agent-emptyerr`, `worktree-agent-bgwake`, `worktree-agent-promptcache`, `worktree-agent-ci`.
+
 ## 2026-12-07 15:00 CET: agents hub jobs, names, replies (v0.1.28)
 
 **Landed on `main`:** `worktree-agent-hubjobs`: rows without a name show the first three words plus `…`, then a daemon-generated 2-4 word title typed over it; Enter on a shell job opens its raw output full screen on a pty (keys go to the job, Ctrl+C interrupts, Ctrl+Z returns); a reply to a running job is its input, a finished job refuses (`That session isn't running — restart it first`); `starting…` until the first output; a job waiting at a prompt is under `Needs input`; a finished `✻` retires to `∙` after an hour; Esc in a root hub exits; Ctrl+C arms the exit, `Cleared · ctrl+y to restore`; exit 127 text as Claude Code (HUB-29..36; features `shell_terminal`, `overview_intent`, `session_auto_name`, `overview_shell_waiting`). Integration fix: the scenario-script test allows the daemon's `namer` rule.

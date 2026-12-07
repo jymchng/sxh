@@ -37,7 +37,7 @@ func continueArgs() []string { return []string{"-c"} }
 
 // tuiEnv is the hermetic environment of the TUI process. HermeticEnv
 // pins TERM and isolates HOME and XDG_*; writeTUIConfig puts the TUI's
-// settings into that private XDG_CONFIG_HOME.
+// settings into that private home (~/.sxh).
 func tuiEnv(d *harness.Daemon, home string) []string {
 	return harness.HermeticEnv(home,
 		"SXH_SOCKET_PATH="+d.Socket,
@@ -45,16 +45,16 @@ func tuiEnv(d *harness.Daemon, home string) []string {
 	)
 }
 
-// tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json for every scenario:
+// tuiConfig is ~/.sxh/tui.json for every scenario:
 // animation off (the spinner glyph is static and counters repaint only
 // with other changes, so screens settle) and the default dark theme.
 var tuiConfig = map[string]any{"motion": "off", "theme": "dark"}
 
 // writeTUIConfig writes tuiConfig under the private home directory the
-// TUI runs with (HermeticEnv sets XDG_CONFIG_HOME=<home>/.config).
+// TUI runs with: its user directory is <home>/.sxh.
 func writeTUIConfig(t *testing.T, home string) {
 	t.Helper()
-	dir := filepath.Join(home, ".config", "sxh")
+	dir := filepath.Join(home, ".sxh")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,12 @@ func tuiHasFlag(t *testing.T, name string) bool {
 	t.Helper()
 	bin := harness.TUIBinary(t)
 	usageOnce.Do(func() {
-		out, _ := exec.Command(bin, "-h").CombinedOutput()
+		// Never with the environment of the test process: the binary
+		// must not see the developer's HOME (on 2026-12-07 this call
+		// made an earlier sxh move the developer's real directories).
+		cmd := exec.Command(bin, "-h")
+		cmd.Env = harness.HermeticEnv(t.TempDir())
+		out, _ := cmd.CombinedOutput()
 		usageText = string(out)
 	})
 	return regexp.MustCompile(`(?m)^\s+-{1,2}` + regexp.QuoteMeta(name) + `\b`).MatchString(usageText)
@@ -134,13 +139,14 @@ const (
 
 	modeAcceptEdits = "accept edits on"
 	modePlan        = "plan mode on"
+	modeAuto        = "auto mode on"
 
 	permissionQuestion = "Do you want to proceed?" // permission pane (§2.4.1)
 )
 
 var (
 	// The default mode shows "manual mode on" or no mode segment at all.
-	anyModeOn = regexp.MustCompile(`(accept edits|plan|bypass permissions|don't ask) (mode )?on`)
+	anyModeOn = regexp.MustCompile(`(accept edits|plan|auto|bypass permissions|don't ask) (mode )?on`)
 
 	// Numbered permission options: "1. Yes" first, a "No" option later.
 	optionYes = regexp.MustCompile(`1\. Yes`)

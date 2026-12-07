@@ -21,13 +21,13 @@ writes:
 
 | Scope | Directory | Shared by |
 |---|---|---|
-| `project` | `<data_dir>/memory/<workspace-hash>/` | every session of one repository, including its linked git worktrees. Outside a repository: every session of the same workspace directory |
+| `project` | `<data_dir>/projects/<slug>/memory/` | every session of one repository, including its linked git worktrees. Outside a repository: every session of the same workspace directory |
 | `user` | `<data_dir>/memory/user/` | every project |
 
 A subagent whose agent definition has `memory: user|project|local`
 (`agents.md` §6) has a third scope, `agent`, shared by every run of that
-agent type: `<data_dir>/memory/agents/<agent>/user/` (`memory: user`) or
-`<data_dir>/memory/agents/<agent>/<workspace-hash>/` (`project`, `local`;
+agent type: `<data_dir>/agent-memory/<agent>/` (`memory: user`) or
+`<data_dir>/projects/<slug>/agent-memory/<agent>/` (`project`, `local`;
 daemon-managed files are never committed, so the two are the same here). Its
 memory section adds a short "Persistent agent memory" guidance and the
 `/memories/agent/` index; `memory.list` and the tool accept the scope for
@@ -35,8 +35,14 @@ that session. Every session, subagents included, gets the same instruction
 bundle and user/project memory index as its workspace's main session (there
 is no `omitClaudeMd`-style skip).
 
-`<workspace-hash>` is a hash of the canonical repository location. Files are
-created with mode `0600` in directories with mode `0700`.
+`<slug>` is the canonical repository location with every character that is
+not a letter or a digit replaced by `-` (`/home/u/my_app` gives
+`-home-u-my-app`). Files are created with mode `0600` in directories with
+mode `0700`. Older versions kept the project scope in
+`<data_dir>/memory/<hash>/` and the agent scope in
+`<data_dir>/memory/agents/<agent>/`; such a directory moves to its new
+place the first time it is used (see
+[storage layout](../cc-parity/claude-storage.md)).
 
 A path is relative to its scope root and slash-separated, for example
 `topics/build.md`. The daemon rejects, before touching the filesystem: an
@@ -105,7 +111,7 @@ Role: observer. Params: `{session_id}`.
     {"scope": "user", "path": "MEMORY.md", "bytes": 120, "modified_at": "2026-12-02T10:00:00Z"},
     {"scope": "project", "path": "topics/build.md", "bytes": 2048, "modified_at": "2026-12-01T09:30:00Z"}
   ],
-  "roots": {"project": "/var/lib/sxh/memory/3f1c9a2b7d4e5f60", "user": "/var/lib/sxh/memory/user"},
+  "roots": {"project": "/var/lib/sxh/projects/-home-u-my-app/memory", "user": "/var/lib/sxh/memory/user"},
   "index_file": "MEMORY.md"
 }
 ```

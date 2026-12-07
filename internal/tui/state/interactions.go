@@ -130,6 +130,16 @@ func (in *Interaction) Plan() (plan, path string) {
 	return p.Plan, p.PlanPath
 }
 
+// PlanOffersAuto reports whether the plan may be approved into the auto
+// mode (payload auto_mode).
+func (in *Interaction) PlanOffersAuto() bool {
+	var p struct {
+		AutoMode bool `json:"auto_mode"`
+	}
+	_ = json.Unmarshal(in.Payload, &p)
+	return p.AutoMode
+}
+
 type interactionSet struct {
 	byID  map[string]*Interaction
 	order []string

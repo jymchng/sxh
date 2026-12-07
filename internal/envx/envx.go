@@ -74,14 +74,15 @@ var Aliases = []Alias{
 	{"SXH_MAX_WEB_SEARCHES_PER_SESSION", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION", Read, "web_search calls a session may make (default 200)"},
 	{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", Read, "small, fast model that reads web_fetch pages on an anthropic provider"},
 	{"SXH_ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", Read, "older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset)"},
+	// Permissions (sxh-daemon).
+	{"SXH_DISABLE_DANGEROUS_RM_TIMEOUT", "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT", Read, "the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes"},
 	// Terminal client (sxh).
 	{"SXH_AFK_TIMEOUT_MS", "CLAUDE_AFK_TIMEOUT_MS", Read, "idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json"},
 	{"SXH_AFK_COUNTDOWN_MS", "CLAUDE_AFK_COUNTDOWN_MS", Read, "how long before that the countdown line shows, milliseconds (default 20000, at most the timeout)"},
-	// Files.
-	{"SXH_CONFIG_DIR", "CLAUDE_CONFIG_DIR", Read, "Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory"},
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
+	{"SXH_ENV_FILE", "CLAUDE_ENV_FILE", Set, "file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports"},
 	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command environments"},
 }
 
@@ -92,6 +93,24 @@ var index = func() map[string]Alias {
 	}
 	return m
 }()
+
+// Counterparts are Claude Code variables that have a counterpart in sxh
+// instead of an alias: the two names mean two different things, and each
+// program reads its own. The key is the Claude Code name.
+//
+// CLAUDE_CONFIG_DIR is Claude Code's directory (~/.claude); sxh keeps
+// its own data in the same layout under SXH_CONFIG_DIR (~/.sxh), and
+// reads CLAUDE_CONFIG_DIR only to find Claude Code's settings.json env.
+var Counterparts = map[string]Counterpart{
+	"CLAUDE_CONFIG_DIR": {SXH: "SXH_CONFIG_DIR", Note: "sxh's own directory (default ~/.sxh, with ~/.sxh.json beside it), laid out as Claude Code's ~/.claude; CLAUDE_CONFIG_DIR stays Claude Code's directory, read only for its settings.json env"},
+}
+
+// Counterpart is the sxh variable that plays the role of a Claude Code
+// variable without being its alias.
+type Counterpart struct {
+	SXH  string
+	Note string
+}
 
 // Find returns the pair a name belongs to.
 func Find(name string) (Alias, bool) {

@@ -21,8 +21,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 )
 
-// cfgFixture is a fixture with a config directory ($HOME/.config/sxh) and
-// a state directory under a temporary home. files are written into the
+// cfgFixture is a fixture with the user directory ($HOME/.sxh) under a
+// temporary home. files are written into the
 // config directory before the attach hooks run.
 func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.FakeLink), features ...string) *fixture {
 	t.Helper()
@@ -32,7 +32,7 @@ func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.F
 	t.Cleanup(func() { statuslineDelay = old })
 
 	home := shortTempDir(t) // tests read tui.json's path off the screen
-	dir := filepath.Join(home, ".config", "sxh")
+	dir := filepath.Join(home, ".sxh")
 	for name, body := range files {
 		p := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -45,7 +45,7 @@ func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.F
 	f := newTUI4Fixture(t, prep, features...)
 	f.m.o.ConfigDir = dir
 	f.m.o.Term.Home = home
-	f.m.o.HistoryPath = filepath.Join(home, ".local", "state", "sxh", "history.jsonl")
+	f.m.o.HistoryPath = filepath.Join(dir, "history.jsonl")
 	f.m.cfg = tuiSettings{}
 	f.run(f.m.runAttachHooks(), 0)
 	return f
@@ -93,7 +93,7 @@ func TestConfigSearchListAndKeys(t *testing.T) {
 	// The search box has focus on open; the Status and Usage tabs sit
 	// beside Config.
 	f.mustContain("Settings", "Status", "Config", "Usage", "Search settings…", "Theme", "Motion", "Terminal title",
-		"↓ to navigate · ←/→ to switch · Esc to close", "Saved to ~/.config/sxh/tui.json")
+		"↓ to navigate · ←/→ to switch · Esc to close", "Saved to ~/.sxh/tui.json")
 
 	// Typing filters; Esc clears the query first.
 	f.typeText("verb")
@@ -383,7 +383,7 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 	if f.m.th.Name != "solar" || tuiJSON(t, f)["theme"] != "solar" {
 		t.Fatalf("theme %s, tui.json %v", f.m.th.Name, tuiJSON(t, f)["theme"])
 	}
-	if !strings.Contains(f.toastText(), "Theme set to solar · saved to ~/.config/sxh/tui.json") {
+	if !strings.Contains(f.toastText(), "Theme set to solar · saved to ~/.sxh/tui.json") {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	// The picker reopens with the saved theme marked.
@@ -430,7 +430,7 @@ func TestThemeNewCustom(t *testing.T) {
 	if !strings.Contains(string(raw), `"base": "dark"`) {
 		t.Fatalf("template: %s", raw)
 	}
-	f.mustContain("Created ~/.config/sxh/themes/custom.json", "/theme custom")
+	f.mustContain("Created ~/.sxh/themes/custom.json", "/theme custom")
 	if f.m.th.Name != "dark" {
 		t.Fatalf("theme changed to %s", f.m.th.Name)
 	}
@@ -626,11 +626,11 @@ func TestStatuslineOutputIsSanitised(t *testing.T) {
 func TestStatuslineSetShowAndRemove(t *testing.T) {
 	f := cfgFixture(t, map[string]string{"tui.json": `{"theme": "dark"}`}, nil)
 	f.command("/statusline")
-	f.mustContain("Status line", "Command:", "none (the footer shows the model and context)", `~/.config/sxh/tui.json "statusLine"`, "/statusline <command>", `"session_id": "ses-1"`)
+	f.mustContain("Status line", "Command:", "none (the footer shows the model and context)", `~/.sxh/tui.json "statusLine"`, "/statusline <command>", `"session_id": "ses-1"`)
 	f.key("esc")
 
 	f.command("/statusline echo from-cmd")
-	if !strings.Contains(f.toastText(), "Status line command saved to ~/.config/sxh/tui.json") {
+	if !strings.Contains(f.toastText(), "Status line command saved to ~/.sxh/tui.json") {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	sl, _ := tuiJSON(t, f)["statusLine"].(map[string]any)
@@ -824,12 +824,12 @@ func TestFeedbackWritesALocalBundle(t *testing.T) {
 	}
 	f.mustContain("Feedback", "sxh has no feedback service", issuesURL, "No prompts", "❯ 1. Write a diagnostics bundle", "2. Close")
 	f.key("enter")
-	path := filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-20261202-120000.json")
+	path := filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-bundles", "feedback-20261202-120000.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.mustContain("Wrote ~/.local/state/sxh/feedback-20261202-120000.json", "Attach it to an issue at "+issuesURL)
+	f.mustContain("Wrote ~/.sxh/feedback-bundles/feedback-20261202-120000.json", "Attach it to an issue at "+issuesURL)
 	var b feedbackBundle
 	if err := json.Unmarshal(raw, &b); err != nil {
 		t.Fatal(err)
@@ -865,7 +865,7 @@ func TestFeedbackCloseAndReplayError(t *testing.T) {
 	// events.
 	f.command("/feedback")
 	f.key("1")
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-20261202-120000.json"))
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-bundles", "feedback-20261202-120000.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

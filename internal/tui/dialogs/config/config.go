@@ -257,7 +257,7 @@ type Settings struct {
 	search kit.SearchBox
 	rows   []Setting
 	// Source is where the settings are stored, as shown to the user
-	// (~/.config/sxh/tui.json).
+	// (~/.sxh/tui.json).
 	Source string
 	// Problem is shown instead of the storage line (an unreadable file).
 	Problem string

@@ -220,7 +220,11 @@ func modeAnnouncement(mode, prev string) string {
 	case "acceptEdits":
 		return "[accept edits on]"
 	case "bypassPermissions":
-		return "[auto on]" // the footer's indicator (owner decision 2026-12-05)
+		return "[bypass permissions on]" // the footer's indicators, Claude Code's words
+	case "auto":
+		return "[auto mode on]"
+	case "dontAsk":
+		return "[don't ask on]"
 	case "", "default":
 		if prev == "plan" {
 			return "[plan mode off]"

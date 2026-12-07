@@ -11,7 +11,7 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
-  Settings   Status   Config   Usage
+  Settings  Status   Config   Usage
 
   ╭────────────────────────────────────────────────────────────────────────────╮
   │ ⌕ mo▏                                                                      │
@@ -19,6 +19,6 @@
     Motion                           full
     Mouse                            off
 
-  Saved to ~/.config/sxh/tui.json
+  Saved to ~/.sxh/tui.json
 
   ↓ to navigate · ←/→ to switch · Esc to clear

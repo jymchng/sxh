@@ -547,6 +547,22 @@ func (ss *SessionSockets) writeRegistry(so *sessionSock, sess *session.Session) 
 	if waiting != "" {
 		rec["waiting_for"] = waiting
 	}
+	// The same facts under the keys of Claude Code's sessions/<pid>.json
+	// (status and kind already have its values), for a reader that
+	// knows that file. Claude Code has one process per session and names
+	// the file by its pid; every sxh session runs in the daemon's
+	// process, so the file is named by the session.
+	nameSource := "derived"
+	if sess.Metadata[session.MetaNameSource] == "user" {
+		nameSource = "user"
+	}
+	for k, v := range map[string]any{
+		"sessionId": sess.ID, "startedAt": so.startedAt.UnixMilli(), "updatedAt": rec["updated_at"],
+		"statusUpdatedAt": rec["updated_at"], "messagingSocketPath": so.path, "entrypoint": "daemon",
+		"nameSource": nameSource,
+	} {
+		rec[k] = v
+	}
 	raw, _ := json.Marshal(rec)
 	if err := os.MkdirAll(ss.opts.RegistryDir, 0o700); err == nil {
 		_ = writePrivate(ss.registryPath(so), raw)

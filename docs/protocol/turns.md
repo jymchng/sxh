@@ -289,6 +289,19 @@ calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
 `shell_description` / `edit_hunks` era of the item and need no feature of
 their own: a client reads them when present.
 
+With the feature `auto_mode`, the result of a call the auto mode
+classifier decided carries `auto_mode`: `{"decision": "allowed"}`, or
+`{"decision": "blocked", "reason": "…"}` on the error result of a call
+it blocked, or `{"decision": "unavailable"}` on the error result of a
+call that did not run because the classifier gave no usable answer
+([permissions.md](permissions.md#auto-mode)). A call a rule, a mode's
+fast path or a person decided has no `auto_mode`.
+
+A `usage.recorded` event with `purpose: "auto_mode"` (and `iteration: 0`)
+is a request of the auto mode classifier, not of the turn's model: its
+tokens and cost are part of the session's totals, and it says nothing
+about the size of the context window.
+
 #### Media and read summaries
 
 Feature `tool_result_media`. A tool result whose content for the model is

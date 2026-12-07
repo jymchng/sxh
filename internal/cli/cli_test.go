@@ -17,7 +17,7 @@ func isolate(t *testing.T) (xdg string) {
 	home := t.TempDir()
 	xdg = filepath.Join(home, ".config")
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("SXH_CONFIG_DIR", filepath.Join(xdg, "sxh"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, ".run"))
 	for _, k := range []string{
 		"SXH_CONFIG", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_RUNTIME_DIR", "SXH_DB_PATH", "SXH_HTTP_ENABLED",
@@ -59,7 +59,7 @@ func TestDaemonStartForwardsConfigAndSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts.ConfigPath != "" || opts.Socket != runtimedir.ClientSocket(filepath.Join(os.Getenv("HOME"), ".local", "share", "sxh")) || !strings.HasPrefix(opts.Socket, os.Getenv("XDG_RUNTIME_DIR")) {
+	if opts.ConfigPath != "" || opts.Socket != runtimedir.ClientSocket(filepath.Join(xdg, "sxh")) || !strings.HasPrefix(opts.Socket, os.Getenv("XDG_RUNTIME_DIR")) {
 		t.Fatalf("bare: config %q socket %q", opts.ConfigPath, opts.Socket)
 	}
 

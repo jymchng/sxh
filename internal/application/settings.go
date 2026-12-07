@@ -66,6 +66,8 @@ type settingsModule struct {
 	// trust change is reported as a settings change.
 	trust      map[string]bool
 	trustCache map[string]trustAnswer
+	// trustGen counts the trust decisions seen (WorkspaceTrustChanged).
+	trustGen uint64
 	// sel caches the flag scope selection of sessions (profiles.go).
 	sel map[string]selAnswer
 }
@@ -138,15 +140,38 @@ func (m *settingsModule) trusted(ctx context.Context, workspace string) bool {
 	if ok && time.Since(c.at) < trustCacheTTL {
 		return c.trusted
 	}
+	m.mu.Lock()
+	gen := m.trustGen
+	m.mu.Unlock()
 	yes, err := t.Trusted(ctx, workspace)
 	trusted := err == nil && yes
 	m.mu.Lock()
 	if len(m.trustCache) > 1024 {
 		m.trustCache = map[string]trustAnswer{}
 	}
-	m.trustCache[workspace] = trustAnswer{trusted: trusted, at: time.Now()}
+	// An answer read before a trust decision is not kept after it.
+	if gen == m.trustGen {
+		m.trustCache[workspace] = trustAnswer{trusted: trusted, at: time.Now()}
+	}
 	m.mu.Unlock()
 	return trusted
+}
+
+// WorkspaceTrustChanged forgets the remembered trust answers. The trust
+// routes call it after a decision is recorded, so the settings of the
+// workspace (and of the folders below it, which inherit the decision)
+// follow at once: without it a session that evaluated its settings just
+// before the decision kept the old answer for trustCacheTTL, and a write
+// to the project scope right after trusting the workspace was refused.
+func (s *Services) WorkspaceTrustChanged() {
+	m := s.settingsMod()
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.trustGen++
+	m.trustCache = map[string]trustAnswer{}
+	m.mu.Unlock()
 }
 
 // trustCacheTTL bounds how long a trust answer is reused: a trust change

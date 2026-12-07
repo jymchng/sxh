@@ -148,7 +148,7 @@ Rules the scenarios follow:
   a mode changed or a turn was cancelled it asks the daemon through the SDK.
 - **After Esc, wait for its effect** before the next key, or the terminal reads
   the two as Alt+key.
-- **No animation.** Every scenario writes `$XDG_CONFIG_HOME/sxh/tui.json`
+- **No animation.** Every scenario writes `~/.sxh/tui.json`
   with `"motion": "off"` (a static spinner glyph; counters repaint only with
   other changes) into a private `HOME` and `XDG_*`. The TUI gets none of your
   `SXH_*`, `ANTHROPIC*` or `OPENAI*` variables.

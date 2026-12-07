@@ -84,7 +84,7 @@ func ProjectCommandRoots(workspace string) []Root {
 }
 
 // UserCommandRoots lists the command directories of the user config
-// directory (for example ~/.config/sxh).
+// directory (for example ~/.sxh).
 func UserCommandRoots(userDir string) []Root {
 	if userDir == "" {
 		return nil

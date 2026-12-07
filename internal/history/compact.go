@@ -455,7 +455,7 @@ func (m *Module) lastRealInput(ctx context.Context, sessionID string) (tokens in
 	}
 	for _, r := range rows {
 		p := decodeMap(r.Payload)
-		if p == nil || p["purpose"] == "compaction" {
+		if p == nil || p["purpose"] == "compaction" || p["purpose"] == application.UsagePurposeAutoMode {
 			continue
 		}
 		n := num(p["input_tokens"]) + num(p["cache_read_tokens"]) + num(p["cache_write_tokens"])
