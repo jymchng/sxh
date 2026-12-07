@@ -207,35 +207,50 @@ func TestCheckAutoModeClassifier(t *testing.T) {
 	}
 }
 
-// PERM-25: without a verdict the user is asked; nothing runs unreviewed.
-func TestCheckAutoModeFallsBackToAsking(t *testing.T) {
-	for name, install := range map[string]func(*Service){
-		"no classifier": func(*Service) {},
-		"classifier error": func(s *Service) {
+// PERM-25: a classifier that gives no usable answer blocks the call, as
+// Claude Code does ("fails closed"); the model gets Claude Code's text.
+// Such blocks count towards the denial limits, so the third in a row
+// becomes the confirmation prompt: a person decides, nothing runs before.
+func TestCheckAutoModeNoAnswerBlocks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		install func(*Service)
+		want    string
+	}{
+		"no classifier": {func(*Service) {}, tools.AutoUnavailablePrefix},
+		"unreadable answer": {func(s *Service) {
 			s.SetClassifier(func(context.Context, ClassifyRequest) (ClassifyResult, error) {
-				return ClassifyResult{}, errors.New("provider\n down")
+				return ClassifyResult{Model: "m1"}, errors.New("stage 2 gave no verdict")
 			})
-		},
+		}, "stop and tell the user that auto mode got no usable answer from m1."},
+		"call failed": {func(s *Service) {
+			s.SetClassifier(func(context.Context, ClassifyRequest) (ClassifyResult, error) {
+				return ClassifyResult{Model: "m1", CallFailed: true}, errors.New("provider\n down")
+			})
+		}, "m1 is temporarily unavailable (server error), so auto mode cannot determine the safety of Bash command right now."},
 	} {
 		svc, _, sk, req := autoService(t)
-		install(svc)
+		tc.install(svc)
+		ctx := context.Background()
+		for i := 1; i < MaxConsecutiveDenials; i++ {
+			ok, reason, err := svc.Check(ctx, req)
+			if err != nil || ok || !strings.Contains(reason, tc.want) {
+				t.Fatalf("%s: check %d = %v %q %v", name, i, ok, reason, err)
+			}
+		}
+		if n := sk.durableTypes()[event.PermissionBlocked]; n != MaxConsecutiveDenials-1 {
+			t.Fatalf("%s: %d permission.blocked events", name, n)
+		}
+		// Over the limit: a prompt.
 		id, done := askFor(t, svc, req)
-		d, err := svc.Detail(context.Background(), id)
-		if err != nil || !strings.HasPrefix(d.Reason, AutoUnavailablePrefix) {
+		d, err := svc.Detail(ctx, id)
+		if err != nil || !strings.HasPrefix(d.Reason, AutoConfirmPrefix) || !strings.Contains(d.Reason, "Latest blocked action: "+AutoUnavailableLatest) {
 			t.Fatalf("%s: prompt reason %q, %v", name, d.Reason, err)
 		}
-		if name == "classifier error" && !strings.Contains(d.Reason, "(provider down)") {
-			t.Fatalf("%s: reason %q", name, d.Reason)
-		}
-		if _, err := svc.Decide(context.Background(), id, "alice", false, ""); err != nil {
+		if _, err := svc.Decide(ctx, id, "alice", false, ""); err != nil {
 			t.Fatal(err)
 		}
 		if ok := <-done; ok {
 			t.Fatalf("%s: a denied call ran", name)
-		}
-		if sk.durableTypes()[event.PermissionRequested] != 0 {
-			// requested events go through the store, not the sink
-			t.Fatalf("%s: unexpected sink event", name)
 		}
 	}
 }

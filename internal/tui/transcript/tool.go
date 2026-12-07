@@ -80,7 +80,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phaseDenied
 	case v.appr != nil && v.appr.State == state.ApprovalExpired && v.result == nil:
 		v.phase = phaseExpired
-	case v.result != nil && v.isErr && v.auto.Decision == autoBlocked:
+	case v.result != nil && v.isErr && (v.auto.Decision == autoBlocked || v.auto.Decision == autoUnavailable):
 		v.phase = phaseAutoBlocked
 	case v.result != nil && v.isErr && (interrupted || (ended && turnStopped(t) && cancelText(v.output))):
 		// The turn was cancelled while the call ran: "Interrupted", never
@@ -280,6 +280,9 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 const (
 	autoAllowed = "allowed"
 	autoBlocked = "blocked"
+	// autoUnavailable: blocked because the classifier gave no usable
+	// answer.
+	autoUnavailable = "unavailable"
 )
 
 // autoReasonMax is the length Claude Code cuts a block reason to.
@@ -326,6 +329,10 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 	}
 	w := max(c.W-ResultIndent, 1)
 	out = append(out, resultBlock([]sline{truncSpans(sline{{text: what, sp: sub}}, w, g.Ellipsis)}, c)...)
+	if v.auto.Decision == autoUnavailable {
+		// Claude Code: "Not run · auto mode's check had no usable answer".
+		return append(out, resultBlock([]sline{{{text: "Not run " + g.Sep + " auto mode's check had no usable answer", sp: sub}}}, c)...)
+	}
 	out = append(out, resultBlock([]sline{{{text: "Blocked by auto mode " + g.Sep + " /permissions to review", sp: sub}}}, c)...)
 	reason := strings.TrimSpace(term.Sanitize(v.auto.Reason, term.Inline))
 	if reason == "" {

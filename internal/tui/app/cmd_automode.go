@@ -28,12 +28,15 @@ func init() {
 			return nil
 		}
 		var p struct {
-			Tool   string `json:"tool"`
-			Reason string `json:"reason"`
-			Source string `json:"source"`
+			Tool       string `json:"tool"`
+			Reason     string `json:"reason"`
+			Source     string `json:"source"`
+			Classifier struct {
+				Unavailable bool `json:"unavailable"`
+			} `json:"classifier"`
 		}
-		if ev.Decode(&p) != nil || p.Source != "classifier" {
-			return nil
+		if ev.Decode(&p) != nil || p.Source != "classifier" || p.Classifier.Unavailable {
+			return nil // a call blocked without a verdict has its row only
 		}
 		// One row, cut at the width, as Claude Code's.
 		m.toast(term.Truncate(autoBlockedToast(p.Tool, p.Reason, m.g), max(m.w-2, 20)), 8*time.Second)

@@ -54,7 +54,7 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	f.startTurn("T1", "x")
 	reason := "[Git Destructive] Block `git push --force origin master`: force-pushing the shared `master` branch may destroy others' work; run this step outside auto mode so you can review the permission prompt directly and decide"
 	f.call("T1", "c1", "execute_shell", map[string]any{"command": "git push --force origin master"})
-	f.resultWith("T1", "c1", "Permission for this action was denied by the auto mode classifier. Reason: "+reason+"\n\nIf you have other tasks…", true,
+	f.resultWith("T1", "c1", "Permission for this action was denied by the sxh auto mode classifier. Reason: "+reason+". If you have other tasks…", true,
 		map[string]any{"auto_mode": map[string]any{"decision": "blocked", "reason": reason}})
 	f.finish("T1", "COMPLETED", "")
 	scr := screenText(m, f.s, 120, 40, opts())
@@ -69,11 +69,21 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	if strings.Contains(scr, "Permission for this action") || strings.Contains(scr, "● Bash") {
 		t.Fatalf("the denial text or the call header shows:\n%s", scr)
 	}
+	// No usable answer from the classifier: Claude Code's row, no reason.
+	f.startTurn("T3", "z")
+	f.call("T3", "c3", "execute_shell", map[string]any{"command": "python3 -c \"print(1)\""})
+	f.resultWith("T3", "c3", "Auto mode could not evaluate this action and is blocking it for safety…", true,
+		map[string]any{"auto_mode": map[string]any{"decision": "unavailable"}})
+	f.finish("T3", "COMPLETED", "")
+	if scr := screenText(m, f.s, 120, 40, opts()); !strings.Contains(scr,
+		"  Did not run 1 call\n  ⎿  $ python3 -c \"print(1)\"\n  ⎿  Not run · auto mode's check had no usable answer\n") {
+		t.Fatalf("no-answer rows:\n%s", scr)
+	}
 	// Another failed command is unchanged.
 	f.startTurn("T2", "y")
 	f.runTool("T2", "c2", "execute_shell", map[string]any{"command": "false"}, "boom", true)
 	f.finish("T2", "COMPLETED", "")
-	if scr := screenText(m, f.s, 120, 40, opts()); strings.Count(scr, "Did not run") != 1 {
+	if scr := screenText(m, f.s, 120, 40, opts()); strings.Count(scr, "Did not run") != 2 {
 		t.Fatalf("an ordinary failure reads as blocked:\n%s", scr)
 	}
 }

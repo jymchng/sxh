@@ -37,11 +37,14 @@ type ClassifyRequest struct {
 
 // ClassifyResult is the classifier's verdict.
 type ClassifyResult struct {
-	Block    bool
-	Reason   string
-	Category string
-	Stage    int
-	Model    string
+	// CallFailed, with an error: the model call failed (a provider
+	// error or a timeout) rather than giving an unreadable answer.
+	CallFailed bool
+	Block      bool
+	Reason     string
+	Category   string
+	Stage      int
+	Model      string
 }
 
 // ClassifyFunc reviews one call. An error means no verdict.
@@ -140,30 +143,52 @@ const (
 	// AutoConfirmPrefix starts the reason of a prompt raised in place of
 	// a classifier block.
 	AutoConfirmPrefix = "Auto mode needs your confirmation for this "
-	// AutoUnavailablePrefix starts the reason of a prompt raised because
-	// the classifier gave no verdict.
-	AutoUnavailablePrefix = "Auto mode could not check this action"
+	// AutoUnavailableLatest is the reason recorded for a call blocked
+	// because the classifier gave no usable answer, and the "Latest
+	// blocked action" of the confirmation prompt that follows repeated
+	// ones (Claude Code's words, with sxh's pointer to the log).
+	AutoUnavailableLatest = tools.AutoUnavailablePrefix + " — see the sxh-daemon log for details"
 )
 
 // autoCheck runs the classifier for a call Evaluate marked. done reports
 // that the call is decided (allowed or blocked); otherwise v holds the
 // reason of the prompt that follows.
 func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query, v *Verdict) (done, approved bool, reason string, err error) {
-	unavailable := func(why string) {
-		v.Reason = AutoUnavailablePrefix + " (" + why + "), so it asks you instead.\n" + v.Reason
-		v.Source = SourceClassifier
+	// blocked counts a call that does not run and decides between the
+	// denial and, over the limit, the confirmation prompt.
+	blocked := func(why, toModel string, extra map[string]any) (bool, bool, string, error) {
+		if c := s.denials.blocked(req.SessionID); c.overLimit() {
+			v.Reason = AutoConfirmPrefix + autoSubject(q) + ".\n" + c.limitText() + "\n\nLatest blocked action: " + why
+			v.Source = SourceClassifier
+			return false, false, "", nil
+		}
+		bv := *v
+		bv.Effect, bv.Source, bv.RuleID, bv.Reason = Deny, SourceClassifier, "", why
+		s.recordBlockedWith(ctx, req, q, bv, extra)
+		return true, false, toModel, nil
+	}
+	// noAnswer: the classifier gave no usable verdict. As Claude Code,
+	// the call is blocked ("fails closed"); such blocks count towards
+	// the denial limits, so a classifier that stays down ends in the
+	// confirmation prompt.
+	noAnswer := func(model string, callFailed bool, cause string) (bool, bool, string, error) {
+		toModel := tools.AutoUnavailableMessage(model)
+		if callFailed {
+			toModel = tools.AutoTemporaryMessage(model, TitleFor(q))
+		}
+		return blocked(AutoUnavailableLatest, toModel, map[string]any{
+			"classifier": map[string]any{"unavailable": true, "model": model, "error": cause},
+		})
 	}
 	if s.classify == nil {
-		unavailable("no classifier is configured")
-		return false, false, "", nil
+		return noAnswer("", false, "no classifier is configured")
 	}
 	res, cerr := s.classify(ctx, ClassifyRequest{Check: req, Query: q, AskReason: v.Reason})
 	if ctx.Err() != nil {
 		return true, false, "approval cancelled", ctx.Err()
 	}
 	if cerr != nil {
-		unavailable(AutoUnavailableWhy(cerr))
-		return false, false, "", nil
+		return noAnswer(res.Model, res.CallFailed, AutoUnavailableWhy(cerr))
 	}
 	if !res.Block {
 		s.denials.passed(req.SessionID)
@@ -173,17 +198,9 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	if why == "" {
 		why = "No reason provided"
 	}
-	if c := s.denials.blocked(req.SessionID); c.overLimit() {
-		v.Reason = AutoConfirmPrefix + autoSubject(q) + ".\n" + c.limitText() + "\n\nLatest blocked action: " + why
-		v.Source = SourceClassifier
-		return false, false, "", nil
-	}
-	bv := *v
-	bv.Effect, bv.Source, bv.RuleID, bv.Reason = Deny, SourceClassifier, "", why
-	s.recordBlockedWith(ctx, req, q, bv, map[string]any{
+	return blocked(why, AutoDenialMessage(TitleFor(q), why), map[string]any{
 		"classifier": map[string]any{"category": res.Category, "stage": res.Stage, "model": res.Model},
 	})
-	return true, false, AutoDenialMessage(TitleFor(q), why), nil
 }
 
 // AutoUnavailableWhy shortens a classifier error for a prompt.

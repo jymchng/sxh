@@ -183,11 +183,11 @@ func TestL3AutoModeClassifierDecides(t *testing.T) {
 	}
 }
 
-// PERM-25: when the classifier gives no verdict the user is asked, and
-// the call runs only if approved.
-func TestL3AutoModeAsksWhenClassifierFails(t *testing.T) {
+// PERM-25: against a daemon, a classifier whose model call fails blocks
+// the call with Claude Code's text and nothing runs; the tool result
+// says auto_mode unavailable.
+func TestL3AutoModeBlocksWhenClassifierFails(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
-	ctx := context.Background()
 	c := d.Client(t)
 	ws := filepath.Join(d.Dir, "ws")
 	sid, _ := interactiveSession(t, c, ws, "approver")
@@ -198,19 +198,19 @@ func TestL3AutoModeAsksWhenClassifierFails(t *testing.T) {
 		text("done"),
 	)
 	tr := submit(t, c, sid, "go")
-	a := pendingApproval(t, c, sid)
-	if a.CallID != "c1" || !strings.HasPrefix(a.Reason, "Auto mode could not check this action") {
-		t.Fatalf("approval = %+v", a)
-	}
-	if _, err := os.Stat(filepath.Join(ws, "made.txt")); err == nil {
-		t.Fatal("the command ran before the user answered")
-	}
-	if _, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
-		t.Fatal(err)
-	}
 	waitTurn(t, d, sid, tr, "COMPLETED")
-	if _, err := os.Stat(filepath.Join(ws, "made.txt")); err != nil {
-		t.Fatalf("the approved command did not run: %v", err)
+	if _, err := os.Stat(filepath.Join(ws, "made.txt")); err == nil {
+		t.Fatal("the command ran without a verdict")
+	}
+	res := toolResult(t, d.Fake(), "c1")
+	if !res.IsError || !strings.Contains(res.Content, tools.AutoTemporaryMarker) {
+		t.Fatalf("tool result = %+v", res)
+	}
+	if list, _ := c.PermissionList(context.Background(), client.ApprovalListOptions{SessionID: sid}); len(list) != 0 {
+		t.Fatalf("a failed classifier asked: %+v", list)
+	}
+	if got := autoDecisionOf(t, c, sid, "c1"); got != tools.AutoModeUnavailable {
+		t.Fatalf("auto_mode decision = %q", got)
 	}
 }
 
@@ -286,4 +286,29 @@ func TestL3AutoModeStartMode(t *testing.T) {
 			t.Fatalf("auto_mode: %+v", rules.AutoMode)
 		}
 	})
+}
+
+// autoDecisionOf reads the auto_mode decision of a call's tool_result.
+func autoDecisionOf(t *testing.T, c *client.Client, sid, callID string) string {
+	t.Helper()
+	var conv struct {
+		Items []struct {
+			Type    string `json:"type"`
+			Content struct {
+				CallID   string `json:"call_id"`
+				AutoMode struct {
+					Decision string `json:"decision"`
+				} `json:"auto_mode"`
+			} `json:"content"`
+		} `json:"items"`
+	}
+	if err := c.Do(context.Background(), "conversation.list", map[string]any{"session_id": sid, "limit": 200}, &conv); err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range conv.Items {
+		if it.Type == "tool_result" && it.Content.CallID == callID {
+			return it.Content.AutoMode.Decision
+		}
+	}
+	return ""
 }

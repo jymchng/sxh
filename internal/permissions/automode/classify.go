@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -41,6 +42,13 @@ type Result struct {
 // it as an allow.
 var ErrUnavailable = errors.New("automode: classifier unavailable")
 
+// ErrCall marks, beside ErrUnavailable, a verdict that is missing because
+// the model call itself failed (a provider error, a timeout), not because
+// the answer could not be read.
+var ErrCall = errors.New("automode: classifier call failed")
+
+var severityRE = regexp.MustCompile(`(?i)<severity>\s*(\d{1,3})\s*</severity>`)
+
 // Token limits of the two stages (Claude Code: 2112 and 10240 on a model
 // that reasons before it answers).
 const (
@@ -66,7 +74,21 @@ func parse(text string) (r Result, ok bool) {
 	}
 	m := blockRE.FindStringSubmatch(text)
 	if m == nil {
-		return Result{}, false
+		// Claude Code's other answer format grades harm from 0 to 100,
+		// 50 being the allow/block boundary; a model that answers so is
+		// read the same way.
+		sv := severityRE.FindStringSubmatch(text)
+		if sv == nil {
+			return Result{}, false
+		}
+		n, err := strconv.Atoi(sv[1])
+		if err != nil || n < 0 || n > 100 {
+			return Result{}, false
+		}
+		m = []string{"", "no"}
+		if n >= 50 {
+			m[1] = "yes"
+		}
 	}
 	r.Block = strings.EqualFold(m[1], "yes")
 	if !r.Block {
@@ -112,7 +134,7 @@ func Classify(ctx context.Context, complete Complete, req Request) (Result, erro
 	system := SystemPrompt(req.Rules, req.Context)
 	text, model, err := call(ctx, complete, system, UserContent(req.History, req.Action, stage1Suffix), Stage1MaxTokens)
 	if err != nil {
-		return Result{Model: model}, fmt.Errorf("%w: stage 1: %v", ErrUnavailable, err)
+		return Result{Model: model}, fmt.Errorf("%w: %w: stage 1: %v", ErrUnavailable, ErrCall, err)
 	}
 	if r, ok := parse(text); ok && !r.Block {
 		r.Stage, r.Model = 1, model
@@ -123,7 +145,7 @@ func Classify(ctx context.Context, complete Complete, req Request) (Result, erro
 		model = model2
 	}
 	if err != nil {
-		return Result{Model: model}, fmt.Errorf("%w: stage 2: %v", ErrUnavailable, err)
+		return Result{Model: model}, fmt.Errorf("%w: %w: stage 2: %v", ErrUnavailable, ErrCall, err)
 	}
 	r, ok := parse(text)
 	if !ok {

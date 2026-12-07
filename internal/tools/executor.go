@@ -194,6 +194,12 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 					data = map[string]any{}
 				}
 				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeBlocked, autoModeReason: AutoDenialReason(reason)}
+			} else if strings.HasPrefix(reason, AutoUnavailablePrefix) || strings.Contains(reason, AutoTemporaryMarker) {
+				out = reason // no verdict: Claude Code's text, as it is
+				if data == nil {
+					data = map[string]any{}
+				}
+				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeUnavailable}
 			}
 			return Result{Output: out, IsError: true, Data: data}, nil
 		}

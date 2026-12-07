@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os/user"
@@ -245,7 +246,7 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 	}, creq)
 	if err != nil {
 		slog.Warn("auto mode: no verdict", "session_id", sess.ID, "tool", req.Check.Tool, "model", res.Model, "error", err)
-		return permissions.ClassifyResult{Model: res.Model}, err
+		return permissions.ClassifyResult{Model: res.Model, CallFailed: errors.Is(err, automode.ErrCall)}, err
 	}
 	slog.Debug("auto mode: verdict", "session_id", sess.ID, "tool", req.Check.Tool, "block", res.Block,
 		"category", res.Category, "stage", res.Stage, "model", res.Model, "elapsed", time.Since(start))
