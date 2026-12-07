@@ -420,6 +420,35 @@ ended before the third check-in was due, so the check-in after an
 interrupted user turn is covered by
 `TestGoalCheckinsSurviveAnInterrupt` only).
 
+Live for the denied prompt (W10; `captures/wakeup-interrupt/sxh-after/`
+`d*`, default permission mode, same gateway): the prompt (`d1-dialog.txt`);
+Esc and `No` give `Did not run 1 call` / `⎿  $ touch …` /
+`⎿  Interrupted · …` (`d2-esc.txt`, `d3-no.txt`; detailed
+`d4-detailed.txt`); `No` with a comment gives `⎿  Not run · rejected`
+and the model goes on (`d5-amend-typed.txt`, `d7-rejected-done.txt`,
+detailed `d8-rejected-detailed.txt`); Esc on a running command gives
+`No result recorded for 1 call` (`d9-esc-running.txt`); a denied write
+keeps `Rejected write to notes.txt` with and without a comment
+(`d10-write-esc.txt`, `d12-write-rejected-feedback.txt`); a read, then a
+denied command gives `Read 1 file, did not run 1 other call`
+(`d11-esc-after-read.txt`); a call rejected with a comment, then Esc on
+the next call's prompt gives `Did not run 2 calls` / hint / interrupted
+/ `⎿  1 action not run · rejected` (`d15-esc-second-dialog.txt`).
+
+Two states that last only while the turn still runs keep sxh's own
+shape, because they come from how sxh draws a prompt that is open and a
+group whose calls have all ended, not from the denial. While a prompt is
+open Claude Code keeps the waiting call in a live group titled with the
+command's description (`● Creating the requested empty file` /
+`⎿  $ touch …`, `p1-dialog.txt`; with an earlier rejected call
+`⎿  1 action not run · rejected` above the hint, `p8-after-feedback.txt`);
+sxh draws `● Bash(…)` / `⎿  Waiting for approval…` (REND-06,
+`d14-second-dialog.txt`). Between a rejection with a comment and the
+model's next output Claude Code still draws that live group
+(`t1-just-rejected.txt`); sxh already draws the finished form
+(`d6-just-rejected.txt`). Once the model answers or the turn stops the
+rows are the same.
+
 Naming and tool shape, as before this study: sxh's rows say `Agent` and
 `the agent` where Claude Code says `Claude`; `schedule_wakeup` keeps its
 own fields (`delay_seconds` 1 to 86400, `prompt`; no `reason`, `noop` or
