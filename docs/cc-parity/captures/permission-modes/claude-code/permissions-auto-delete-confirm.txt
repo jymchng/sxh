@@ -1,0 +1,20 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/ccpm/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Delete auto mode rule?
+
+    Never touch files under /srv/prod
+    Soft deny rule for auto mode · From user settings
+
+  Auto mode stops applying this rule on your next request. This is your last soft deny rule — without it, only the
+  built-in rules apply for this section.
+
+    Yes, delete
+  ❯ No, cancel
+
+  Enter to confirm · Esc to cancel

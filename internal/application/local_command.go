@@ -65,6 +65,20 @@ type LocalCommandOptions struct {
 	// Display is "user" (the default) or "system".
 	Display        string
 	IdempotencyKey string
+	// Retry makes the record a retry grant of /permissions (internal:
+	// no protocol method sets it; PermissionBlockedRetry does).
+	Retry *RetryGrant
+}
+
+// RetryGrant is the grant a /permissions record carries when the user
+// approved blocked calls for a retry (Claude Code 2.1.337: a
+// permission_retry system message for the transcript and a meta message
+// for the model). The model reads Text in place of the command and its
+// output; the auto mode classifier reads it as the user's word.
+type RetryGrant struct {
+	Calls        []string `json:"calls"`
+	Text         string   `json:"text"`
+	AtNextPrompt bool     `json:"at_next_prompt,omitempty"`
 }
 
 // LocalCommandResult is the outcome of SessionRecordLocalCommand.
@@ -82,6 +96,8 @@ type localCommandContent struct {
 	Stderr  *string `json:"stderr,omitempty"`
 	// Display "system": sent to the model without the caveat.
 	Display string `json:"display,omitempty"`
+	// Retry: a retry grant (RetryGrant); the model reads its text only.
+	Retry *RetryGrant `json:"retry,omitempty"`
 }
 
 // LocalCommandDisplaySystem is the display of a record Claude Code keeps
@@ -146,6 +162,7 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	if opts.Display == LocalCommandDisplaySystem {
 		content.Display = LocalCommandDisplaySystem
 	}
+	content.Retry = opts.Retry
 	v := strings.ToValidUTF8(*out, "�")
 	if opts.Stdout != nil {
 		content.Stdout = &v
@@ -216,6 +233,9 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 	var c localCommandContent
 	if err := it.Decode(&c); err != nil || c.Command == "" {
 		return nil, false
+	}
+	if c.Retry != nil && c.Retry.Text != "" {
+		return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: c.Retry.Text}}}}, true
 	}
 	texts := LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr)
 	if c.Display == LocalCommandDisplaySystem {

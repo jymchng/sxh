@@ -736,3 +736,52 @@ func TestL3QuestionAFKTimeoutAnswer(t *testing.T) {
 		t.Fatalf("interaction.answered events = %d", len(evs))
 	}
 }
+
+// PERM-27: a plan may be approved into the auto mode where it is
+// available (payload auto_mode, next_mode "auto"); where auto mode is
+// turned off the payload does not offer it and the answer is refused.
+func TestL3PlanApprovalIntoAutoMode(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+			c.Permissions.DisableAutoMode = off
+		}})
+		ctx := context.Background()
+		d.Fake().SetSteps(
+			fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+			fake.TextStep{Chunks: []string{"implementing"}},
+		)
+		c := d.Client(t)
+		sid := session(t, d, c, "approver")
+		if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+			t.Fatal(err)
+		}
+		tr, err := c.TurnSubmitWith(ctx, sid, "plan", client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := pending(t, c, sid)
+		pp, err := in.Plan()
+		if err != nil || pp.AutoMode == off {
+			t.Fatalf("disabled=%v: plan payload = %+v %v", off, pp, err)
+		}
+		_, err = c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: true, NextMode: client.ModeAuto}, "")
+		if off {
+			if rpcCode(err) != -32602 {
+				t.Fatalf("auto mode off: next_mode auto answered: %v", err)
+			}
+			if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: true}, ""); err != nil {
+				t.Fatal(err)
+			}
+		} else if err != nil {
+			t.Fatalf("approve into auto: %v", err)
+		}
+		want := client.ModeAuto
+		if off {
+			want = client.ModeDefault
+		}
+		if sess, err := c.SessionGet(ctx, sid); err != nil || sess.Config["permission_mode"] != want {
+			t.Fatalf("disabled=%v: mode after approval: %v %+v", off, err, sess)
+		}
+		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	}
+}

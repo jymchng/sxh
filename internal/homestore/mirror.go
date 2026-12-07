@@ -327,7 +327,9 @@ var imageExt = map[string]string{
 // linkImages gives every image stored for the session a file
 // image-cache/<session>/<n>.<ext> (n counts the session's images from
 // 1, as Claude Code numbers pasted images): a hard link to the
-// artifact's blob, or a copy where linking is not possible.
+// artifact's blob, or a copy where linking is not possible. sxh has no
+// image paste yet: no session has an image artifact until something
+// stores one, and the directory stays empty.
 func (m *Module) linkImages(ctx context.Context, sessionID string) {
 	if m.artifactsDir == "" {
 		return

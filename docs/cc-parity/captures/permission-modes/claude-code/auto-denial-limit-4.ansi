@@ -1,0 +1,40 @@
+
+
+[38;5;231m●[39m Done.
+
+[38;5;246m✻[39m [38;5;246mCooked for 14s · done 6:28 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231m@@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(1)\"","description":"Print 1"}}@@[39m
+
+[49m  [38;5;246mDid not run [1m1[0m[38;5;246m call [39m
+[38;5;246m  ⎿  $ python3 -c "print(1)"[39m
+[38;5;246m  ⎿  Blocked by auto mode · /permissions to review[39m
+     [2m│[0m [38;5;246mAuto mode: [Git Destructive] canned block for the study[39m
+
+[38;5;231m●[39m Done.
+
+[38;5;246m✻[39m [38;5;246mCooked for 0s · done 6:28 AM
+
+[48;5;237m❯ [38;5;231m@@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(2)\"","description":"Print 2"}}@@[39m
+
+[49m  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m●[39m Done.
+
+[38;5;246m✻[39m [38;5;246mSautéed for 1s · done 6:28 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231m@@TOOL {"name":"Bash","input":{"command":"python3 -c \"print(4)\"","description":"Print 4"}}@@[39m
+
+[49m  [38;5;246mDid not run [1m1[0m[38;5;246m call [39m
+[38;5;246m  ⎿  $ python3 -c "print(4)"[39m
+[38;5;246m  ⎿  Blocked by auto mode · /permissions to review[39m
+     [2m│[0m [38;5;246mAuto mode: [Git Destructive] canned block for the study[39m
+
+[38;5;231m●[39m Done.
+
+[38;5;246m✻[39m [38;5;246mChurned for 1s · done 6:29 AM[39m
+                                   [38;5;211mbash blocked by auto mode[38;5;246m · /permissions · Auto mode: [Git Destructive] canned blo…[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ 
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

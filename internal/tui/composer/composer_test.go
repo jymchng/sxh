@@ -555,11 +555,13 @@ not json
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The first line has the shape versions up to 0.1.27 wrote: it is
+	// not read any more (the files are moved and converted by hand).
 	h := NewHistory(path)
-	if n := len(h.Entries()); n != 2 {
+	if n := len(h.Entries()); n != 1 {
 		t.Fatalf("%d entries", n)
 	}
-	if got := h.Browse("/ws"); len(got) != 2 || got[0] != "good2" {
+	if got := h.Browse("/ws"); len(got) != 1 || got[0] != "good2" {
 		t.Fatalf("browse %v", got)
 	}
 	if got := NewHistory(filepath.Join(t.TempDir(), "missing")).Browse("/ws"); len(got) != 0 {

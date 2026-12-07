@@ -27,6 +27,11 @@ func reduceUsage(s *Session, e Event) Change {
 		return Change{}
 	}
 	s.usage.Add(r)
+	if r.Purpose == UsagePurposeAutoMode {
+		// The classifier's tokens count in the session's totals only:
+		// the session's model and the turn's own count stay.
+		return Change{Usage: true}
+	}
 	if r.Model != "" {
 		s.model = r.Model
 	}

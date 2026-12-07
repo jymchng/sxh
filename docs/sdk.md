@@ -9,7 +9,7 @@ methods, follows event streams and, when asked to, reconnects.
 Start the daemon with `sxh daemon start`. It prints the socket path; use that
 path for the following program. If a daemon is already running, use its
 configured socket path. Do not assume the path is always under the data
-directory: see [runtime directory](configuration.md#runtime-directory).
+directory: see [runtime directory](daemon-settings.md#runtime-directory).
 
 In a Go module that depends on `github.com/sxh-io/sxh`, save this as
 `main.go`:

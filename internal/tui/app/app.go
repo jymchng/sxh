@@ -93,6 +93,11 @@ type Options struct {
 	// two-key INSERT sequences to keys (for example "jj": "esc").
 	EditorMode string
 	VimRemaps  map[string]string
+	// BypassInCycle puts bypassPermissions in the Shift+Tab cycle: the
+	// launch asked for it (--dangerously-skip-permissions,
+	// --allow-dangerously-skip-permissions or --permission-mode
+	// bypassPermissions), as in Claude Code.
+	BypassInCycle bool
 	// Prompt is submitted once the session is connected (`sxh
 	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
 	// first connection drains.
@@ -125,11 +130,16 @@ type Model struct {
 	now    time.Time
 	ticker anim.Ticker
 
-	tr      *transcript.Model
-	comp    *composer.Model
-	dlg     dialogs.Stack
-	toasts  statusline.Toasts
-	verbose bool // ctrl+o detailed transcript
+	tr *transcript.Model
+	// autoRows: which "Allowed by auto mode" rows show (never nil after New).
+	autoRows *transcript.AutoRows
+	// autoToasts counts the auto mode notifications that fold
+	// (cmd_automode.go).
+	autoToasts *autoToasts
+	comp       *composer.Model
+	dlg        dialogs.Stack
+	toasts     statusline.Toasts
+	verbose    bool // ctrl+o detailed transcript
 
 	// double-press windows (800 ms)
 	ctrlCAt, ctrlDAt, escAt time.Time
@@ -192,7 +202,7 @@ func New(o Options) *Model {
 	}
 	m := &Model{
 		o: o, ctx: o.Ctx, s: state.New(), keys: o.Keys, th: o.Theme, g: o.Term.Glyphs,
-		clock: o.Clock, tr: newTranscript(), w: 80, h: 24,
+		clock: o.Clock, tr: newTranscript(), autoRows: transcript.NewAutoRows(), w: 80, h: 24,
 	}
 	m.now = m.clock.Now()
 	ch := m.s.Load(o.Snapshot)
@@ -336,6 +346,8 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 }
 
 func newTranscript() *transcript.Model { return transcript.New() }
+
+func newAutoRows() *transcript.AutoRows { return transcript.NewAutoRows() }
 
 // titleOut is where the program paints (bubbletea's default output).
 var titleOut io.Writer = os.Stdout

@@ -115,8 +115,8 @@ from `runtime.capabilities` (`runtime.socket`), or set `SXH_SOCKET_PATH`
 for the daemon and themselves.
 
 **The pid file sits beside the socket**: `<socket>.pid`. `sxh daemon stop`
-with the `-config`/`-socket` the daemon was started with (before or after
-`daemon stop`: `sxh --config cfg.json daemon stop`) signals that daemon,
+with the `--settings`/`--socket` the daemon was started with (before or after
+`daemon stop`: `sxh --daemon-settings s.json daemon stop`) signals that daemon,
 or asks it over the socket, and never another daemon that shares the data
 directory.
 
@@ -256,11 +256,30 @@ it.
 
 `apiKeyHelper` is Claude Code's setting of that name, per provider: a
 command run with `/bin/sh -c` that prints the key on its standard
-output (one line). sxh runs it when the provider is first used, keeps
-the key in memory for `apiKeyHelperTtl`, and runs it again when the
-endpoint answers 401. The command has 30 seconds; when it fails the
-request fails with the first line of its standard error. The key is
-never written to disk or to the log.
+output (only the key). It behaves as Claude Code's:
+
+- It runs when the provider is first used. The key is kept in memory
+  for `apiKeyHelperTtl`; without that key, for the milliseconds of
+  `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` (`SXH_API_KEY_HELPER_TTL_MS`);
+  without either, 5 minutes.
+- After that time the kept key is still used while the command runs
+  once in the background to replace it; when that run fails the kept
+  key stays for another period.
+- When the endpoint answers 401 the command runs at once and the
+  request is sent again with the new key.
+- A run may take 10 minutes. A failure fails the request with
+  `apiKeyHelper failed: ` and `exited <code>: <standard error>`,
+  `timed out`, `did not return a value` or `returned output that cannot
+  be used as an API key: ...`.
+- A key in the provider's `apiKeyEnv` variable wins over the helper, as
+  `ANTHROPIC_API_KEY` wins over `apiKeyHelper` in Claude Code.
+- The key is never written to disk or to the log.
+
+The top-level `apiKeyHelper` key of a settings file (where Claude Code
+has it) is the helper of the default provider when that provider names
+none; with no provider configured and no key in the environment it
+selects the Anthropic API. The daemon reads it from the user, daemon
+flag and managed settings.
 
 ```json
 "vault": { "type": "openai", "baseUrl": "https://llm.example.com/v1",
@@ -493,6 +512,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | web_search calls a session may make (default 200) |
 | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads web_fetch pages on an anthropic provider |
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
+| `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
@@ -512,8 +532,7 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 `SXH_CONFIG_DIR` is sxh's own directory (`~/.sxh`), the counterpart of
 Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 `CLAUDE_CONFIG_DIR` never moves sxh's files, and up to version 0.1.27
-`SXH_CONFIG_DIR` was an alias that named Claude Code's directory
-(`SXH_CONFIG` names sxh's configuration file). `SXH_EXTRA_CA_CERTS` and
+`SXH_CONFIG_DIR` was an alias that named Claude Code's directory. `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
 
@@ -648,7 +667,7 @@ added for background-task parity:
 ```json
 { "sandbox": {
     "enabled": true,
-    "autoAllow": true,
+    "autoAllowBashIfSandboxed": true,
     "excludedCommands": ["docker *"],
     "network": { "allowedDomains": ["github.com", "*.npmjs.org"], "deniedDomains": [] },
     "filesystem": { "allowWrite": ["~/.cache/go-build"] }
@@ -659,6 +678,20 @@ Confines the model's `execute_shell` commands at the operating-system level
 (bubblewrap on Linux; `sandbox-exec` on macOS, untested). Off by default.
 Semantics, backends and the `sandbox.status` method:
 [protocol/sandbox.md](protocol/sandbox.md).
+
+The key names are Claude Code's. The keys of Claude Code's sandbox
+schema that sxh's sandbox has no function for yet are accepted and not
+applied, so a file written for Claude Code starts the daemon:
+`credentials`, `windows`, `ignoreViolations`,
+`enableWeakerNestedSandbox`, `allowNestedUserNamespaces`,
+`enableWeakerNetworkIsolation`, `allowAppleEvents`,
+`allowManagedExcludedCommandsOnly`, `ripgrep`, `socatPath`,
+`network.{strictAllowlist, allowManagedDomainsOnly, allowUnixSockets,
+allowAllUnixSockets, allowLocalBinding, allowMachLookup, httpProxyPort,
+socksProxyPort, tlsTerminate}`, `filesystem.{denyWrite, denyRead,
+allowRead, allowManagedReadPathsOnly, disabled}`. The sandbox is the
+daemon's: it is read from the user, daemon flag and managed settings,
+not from a project's files.
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|

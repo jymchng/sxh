@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/permissions/automode"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
@@ -21,6 +22,24 @@ const (
 	FeaturePermissionGrants  = "permission_grants"
 	FeaturePermissionRules   = "permission_rules"
 	FeaturePermissionBlocked = "permission_blocked"
+	// FeaturePermissionBlockedRetry: permission.blocked.retry (approve
+	// calls auto mode blocked for a retry, as Claude Code's /permissions).
+	FeaturePermissionBlockedRetry = "permission_blocked_retry"
+	// FeatureAutoMode: the "auto" permission mode (a classifier answers
+	// in place of the permission prompt), session.create {interactive},
+	// permission.rules.list {auto_mode} and permission.blocked source
+	// "classifier" (docs/protocol/permissions.md, Auto mode).
+	FeatureAutoMode = "auto_mode"
+	// FeatureAutoModeRules: permission.rules.list {auto_mode.sections}
+	// (the classifier's lists as configured, for the Auto mode tab of
+	// /permissions) and permission.auto_mode.critique.
+	FeatureAutoModeRules = "auto_mode_rules"
+	// FeatureOutsideReadsChoice: auto mode's one-time choice about reads
+	// outside the working directories (grant scope "outside_reads",
+	// deny_options, permission.deny {block_outside_reads}), the
+	// permissions.blockReadsOutsideWorkingDirectories setting, and
+	// auto_block on approvals the daemon blocks at their deadline.
+	FeatureOutsideReadsChoice = "permission_outside_reads_choice"
 	// FeatureToolPathsOutside: the file tools take any path; one outside
 	// the working directories is decided by the permission policy
 	// (verdict source "working_dirs") instead of refused.
@@ -43,7 +62,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureOutsideReadsChoice, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -115,11 +134,15 @@ func permissionRoutes(s *Server) []RouteSpec {
 			var p struct {
 				ApprovalID string `json:"approval_id"`
 				Note       string `json:"note"`
+				// BlockOutsideReads answers the choice about reads
+				// outside the working directories with "block from now
+				// on" (deny_options).
+				BlockOutsideReads bool `json:"block_outside_reads"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
 			}
-			a, detail, err := app.ApprovalDecideWith(ctx, p.ApprovalID, clientOf(ctx), application.ApprovalDecision{Note: p.Note})
+			a, detail, err := app.ApprovalDecideWith(ctx, p.ApprovalID, clientOf(ctx), application.ApprovalDecision{Note: p.Note, BlockOutsideReads: p.BlockOutsideReads})
 			if err != nil {
 				return nil, appErr(err)
 			}
@@ -202,6 +225,64 @@ func permissionRoutes(s *Server) []RouteSpec {
 			}
 			return map[string]any{"blocked": out}, nil
 		}},
+		{Method: methods.PermissionAutoModeCritique, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Model string `json:"model"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			res, err := app.AutoModeCritique(ctx, p.Model)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"custom": res.Custom, "text": res.Text, "model": res.Model}, nil
+		}},
+		{Method: methods.PermissionAutoModeRules, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			info := app.AutoModeRulesInfo(ctx)
+			rules := func(r automode.Rules) dto.AutoModeRules {
+				list := func(in []string) []string {
+					if in == nil {
+						return []string{}
+					}
+					return in
+				}
+				return dto.AutoModeRules{Allow: list(r.Allow), SoftDeny: list(r.SoftDeny), HardDeny: list(r.HardDeny), Environment: list(r.Environment)}
+			}
+			return map[string]any{"defaults": rules(info.Defaults), "config": rules(info.Config), "custom": info.Custom}, nil
+		}},
+		{Method: methods.PermissionAutoModeReset, Transport: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Apply bool `json:"apply"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			res, err := app.AutoModeReset(ctx, p.Apply)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return res, nil
+		}},
+		{Method: methods.PermissionBlockedRetry, Role: apr, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID      string  `json:"session_id"`
+				Sequences      []int64 `json:"sequences"`
+				Retry          bool    `json:"retry"`
+				IdempotencyKey string  `json:"idempotency_key"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.SessionID == "" {
+				return nil, jsonrpc.InvalidParams("session_id is required")
+			}
+			res, err := app.PermissionBlockedRetry(ctx, p.SessionID, p.Sequences, p.Retry, p.IdempotencyKey)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return res, nil
+		}},
 	}
 }
 
@@ -224,6 +305,10 @@ func approvalView(p *permission.Request, d *sqlite.ApprovalDetail) *dto.Approval
 		v.Applied = d.Applied
 	}
 	v.ThenModes = permissions.ThenModes(p.Tool, d)
+	v.AutoBlock = p.State == permission.Pending && d.AutoBlock
+	for _, o := range permissions.DenyOptions(d) {
+		v.DenyOptions = append(v.DenyOptions, dto.DenyOption{ID: o.ID, Label: o.Label})
+	}
 	return v
 }
 
@@ -243,13 +328,44 @@ func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
 		BypassAllowed: v.BypassAllowed, DefaultEffect: string(v.DefaultEffect),
 		Rules: make([]dto.Rule, 0, len(v.Rules)), Protected: dto.ProtectedPaths{Dirs: dirs, Files: files},
 	}
+	if am := v.AutoMode; am != nil {
+		list := func(in []string) []string {
+			if in == nil {
+				return []string{}
+			}
+			return in
+		}
+		out.AutoMode = &dto.AutoMode{
+			Available: am.Available, DisabledBy: am.DisabledBy,
+			ClassifyAllShell: am.ClassifyAllShell, PlanUsesAuto: am.PlanUsesAuto,
+			Rules: dto.AutoModeRules{Allow: list(am.Rules.Allow), SoftDeny: list(am.Rules.SoftDeny),
+				HardDeny: list(am.Rules.HardDeny), Environment: list(am.Rules.Environment)},
+			Custom: am.Custom, Provider: am.Provider, Model: am.Model,
+			MaxConsecutiveDenials: permissions.MaxConsecutiveDenials, MaxTotalDenials: permissions.MaxTotalDenials,
+			Sections: map[string]dto.AutoModeSection{},
+		}
+		defaults := automode.Defaults()
+		for name, sec := range am.Sections {
+			d := dto.AutoModeSection{Builtin: sec.Builtin, BuiltinOn: sec.BuiltinOn, Control: sec.Control, Source: sec.Source,
+				Entries: make([]dto.AutoModeEntry, 0, len(sec.Entries)), User: list(sec.User), UserSet: sec.UserSet,
+				Defaults: list(defaults.Section(name))}
+			for _, e := range sec.Entries {
+				d.Entries = append(d.Entries, dto.AutoModeEntry{Text: e.Text, Source: e.Source})
+			}
+			out.AutoMode.Sections[name] = d
+		}
+	}
 	for _, r := range v.Rules {
+		autoOff := v.Mode == permissions.ModeAuto && permissions.OffInAutoMode(r, v.AutoMode != nil && v.AutoMode.ClassifyAllShell)
 		if g, ok := v.Grants[r.ID]; ok {
-			out.Rules = append(out.Rules, grantRuleDTO(g))
+			d := grantRuleDTO(g)
+			d.AutoOff = autoOff
+			out.Rules = append(out.Rules, d)
 			continue
 		}
 		out.Rules = append(out.Rules, dto.Rule{
-			ID: r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
+			AutoOff: autoOff,
+			ID:      r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
 			Effect: string(r.Effect), ToolEffects: r.ToolEffects,
 			Rule: r.Text, Scope: r.Scope, File: r.File, Match: r.Match,
 		})

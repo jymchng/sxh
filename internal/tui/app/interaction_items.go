@@ -212,8 +212,11 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 	switch {
 	case in.State == state.InteractionAnswered && ans.Approved:
 		status = "Plan approved"
-		if ans.NextMode == ModeAcceptEdits {
+		switch ans.NextMode {
+		case ModeAcceptEdits:
 			status += " " + g.Sep + " accept edits on"
+		case ModeAuto:
+			status += " " + g.Sep + " auto mode on"
 		}
 		tok = theme.Success
 	case in.State == state.InteractionAnswered:

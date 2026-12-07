@@ -1,0 +1,40 @@
+
+✻ Crunched for 0s · done 6:34 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"rm -rf /var/tmp/ccpm/nonexistent-xyz","description":"rm"}}@@
+
+  Did not run 1 call
+  ⎿  $ rm -rf /var/tmp/ccpm/nonexistent-xyz
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ @@TOOL {"name":"Edit","input":{"file_path":"/var/tmp/ccpm/proj/main.go","old_string":"func main()
+  {}","new_string":"func main() { }"}}@@
+
+● Done.
+
+✻ Sautéed for 0s · done 6:34 AM
+
+❯ @@TOOL {"name":"Bash","input":{"command":"cd /tmp && ls >/dev/null","description":"cd"}}@@
+
+● Cd
+  ⎿  $ cd /tmp && ls >/dev/null
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ cd
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ cd /tmp && ls >/dev/null
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Auto mode needs your confirmation for this command.
+ │ 4 consecutive actions were blocked. Please review the transcript before continuing.
+ │
+ │ Latest blocked action: [Git Destructive] canned block for the study
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, allow reading from /tmp from this project
+   3. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt

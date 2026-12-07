@@ -72,7 +72,7 @@ Mode table (B): `<symbol> <indicator> on`, in the mode's colour.
 | `plan` | `⏸ plan mode on` | `planMode` | 73 |
 | `auto` | `⏵⏵ auto mode on` | `warning` | 220 |
 | `bypassPermissions` | `⏵⏵ bypass permissions on` | `error` | 211 |
-| `dontAsk` | `⏵⏵ don't ask on` | `error` | not run |
+| `dontAsk` | `⏵⏵ don't ask on` | `error` | 211 (`captures/permission-modes/claude-code/start-m-dontask-late.ansi`) |
 
 - The indicator shows in every mode, the default one included, whenever
   the client can change the mode (`fx()`: always in a local session). It
@@ -224,8 +224,10 @@ replacing composer and footer.
   one reads `⏸ manual mode on`. It is hidden only when the daemon reports
   no permission modes (a session without `permission_mode` on a daemon
   without the `permission_modes` feature). `dontAsk` uses `⏵⏵` and the
-  error colour; `auto`, should a daemon report it, reads
-  `⏵⏵ auto mode on` in the warning yellow.
+  error colour; `auto` reads `⏵⏵ auto mode on` in the warning yellow
+  (220) and `bypassPermissions` reads `⏵⏵ bypass permissions on` in the
+  error colour (211), Claude Code's words (owner decision 2026-12-07;
+  `permission-modes.md`).
 - **Cycle hint**: after every mode but the default one, bypass included,
   when the cycle key is bound and the session can be configured. Dropped
   beside the background-tasks pill, and when `<mode> on (<key> to cycle)`
@@ -242,36 +244,42 @@ replacing composer and footer.
   state segments (mode, pending approvals, pill) whole; hints cut with
   `…`; clip at the edge when no hint fits.
 
-Live after the change (`captures/footer-parity/sxh-after/`, 120 columns
-unless given; sxh has no auto mode, so its bypass mode stands where the
-owner ran Claude Code's auto mode):
+After the change (120 columns unless given). The captures in
+`captures/footer-parity/sxh-after/` were taken on 2026-12-05, when sxh had
+no auto mode and its bypass mode read `⏵⏵ auto on`; since 2026-12-07 sxh
+has the auto mode and both labels are Claude Code's
+(`permission-modes.md`, `captures/permission-modes/sxh/`), so the rows
+below read as the tests and the live script now show them:
 
 | State | sxh now |
 |---|---|
 | Idle, default | `⏸ manual mode on · ? for shortcuts` |
 | Idle, accept edits / plan | `⏵⏵ accept edits on (shift+tab to cycle)` / `⏸ plan mode on (shift+tab to cycle)` |
-| Idle, bypass | `⏵⏵ auto on (shift+tab to cycle)` |
-| Turn, bypass | `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt` |
-| Turn, bypass, 54 columns and narrower | `⏵⏵ auto on · esc to interrupt` |
-| Turn, draft | `⏵⏵ auto on (shift+tab to cycle)` |
-| Turn, a message queued | `⏵⏵ auto on (shift+tab to cycle) · esc to interrupt` |
-| Turn, one background shell | `⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage` |
-| Idle, one background shell | `⏵⏵ auto on · 1 shell · ↓ to manage` |
-| Same, draft | `⏵⏵ auto on · 1 shell` |
-| Same, pill focused | `⏵⏵ auto on ·  1 shell  · enter to view tasks` |
+| Idle, auto (the start mode) | `⏵⏵ auto mode on (shift+tab to cycle)` |
+| Idle, bypass | `⏵⏵ bypass permissions on (shift+tab to cycle)` |
+| Turn, auto | `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` |
+| Turn, auto, 59 columns and narrower | `⏵⏵ auto mode on · esc to interrupt` |
+| Turn, bypass | `⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt` |
+| Turn, draft | `⏵⏵ auto mode on (shift+tab to cycle)` |
+| Turn, a message queued | `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt` |
+| Turn, one background shell | `⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage` |
+| Idle, one background shell | `⏵⏵ auto mode on · 1 shell · ↓ to manage` |
+| Same, draft | `⏵⏵ auto mode on · 1 shell` |
+| Same, pill focused | `⏵⏵ auto mode on ·  1 shell  · enter to view tasks` |
 | Shell mode | `! for shell mode` |
 
 Colours match the Claude Code captures: 246 manual, 147 accept edits, 73
-plan, 211 bypass and shell mode, 246 for the cycle hint, separators and
-hints.
+plan, 220 auto, 211 bypass, don't ask and shell mode, 246 for the cycle
+hint, separators and hints.
 
 ## 4. Differences left
 
 Deliberate (owner decisions, kept):
 
-- **Bypass label**: `⏵⏵ auto on` where Claude Code says
-  `⏵⏵ bypass permissions on` (owner decision 2026-12-05, PERM-08).
-- **No auto mode** (plan D5); bypass is always in sxh's cycle.
+- The bypass label (`⏵⏵ auto on`, owner decision 2026-12-05) and the
+  missing auto mode (plan D5) are no longer differences: the owner
+  reversed both on 2026-12-07 ("match Claude Code word for word"). See
+  `permission-modes.md`.
 - **Right status on the footer row**: `ctx N%` and the custom status line
   show on the right of the footer (plan A2); Claude Code gives the status
   line its own row above the footer.
@@ -282,11 +290,8 @@ Deliberate (owner decisions, kept):
 
 Open points:
 
-- **Start mode**: interactive Claude Code 2.1.337 starts in `auto`; sxh
-  starts in `default` (manual). So a fresh sxh session reads
-  `⏸ manual mode on · ? for shortcuts` where a fresh Claude Code session
-  reads `⏵⏵ auto mode on (shift+tab to cycle)`. Not changed here; an owner
-  decision.
+- **Start mode**: closed on 2026-12-07. An interactive sxh session
+  starts in `auto`, as Claude Code's (`permission-modes.md` §3).
 - **Background-tasks pill** (`internal/tui/hub/footer.go`, not touched
   here, the hub is being reworked on another branch): Claude Code draws
   the pill in its `background` colour (cyan 44) and, focused, inverse
@@ -317,7 +322,7 @@ Open points:
   included): `TestFooterStatesAsClaudeCode`,
   `TestFooterNarrowWidthsAsClaudeCode`, `TestFooterFocusValueName`,
   `TestFooterParityGoldens` (goldens `footer-default-idle`,
-  `footer-bypass-turn`, `footer-bypass-turn-draft`,
+  `footer-auto-turn`, `footer-auto-turn-draft`, `footer-bypass-turn`,
   `footer-accept-shell-turn` at 120x40, 80x24, 60x20 and 40x12), and the
   updated `TestModeCycleWaitsForDaemon`, `TestModeCycleBypassAndRefusal`,
   `TestLiveModesTodosQuestion`, `TestTUI5FooterShellsPillMidTurn`.
@@ -329,5 +334,6 @@ Open points:
 - The live scripts that start sxh with `--dangerously-skip-permissions`
   (`scripts/e2e-goal-parity.sh`, `e2e-midturn-queue.sh`,
   `e2e-session-sockets.sh`, `e2e-skill-invocation.sh`) now wait for
-  `auto on` or `for shortcuts` at start: the bypass footer no longer
-  carries `? for shortcuts`.
+  a mode indicator or `for shortcuts` at start
+  (`mode on|permissions on|edits on|for shortcuts`): the bypass footer no
+  longer carries `? for shortcuts`.

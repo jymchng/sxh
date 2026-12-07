@@ -51,7 +51,7 @@ func NoticeRows(c Ctx, toast string, w int) []string {
 		return append(rows, right(goal, w))
 	}
 	if term.Width(t) <= room {
-		return []string{right(c.Theme.Render(theme.Subtle, t)+withGoal(c, goal), w)}
+		return []string{right(toned(c, t)+withGoal(c, goal), w)}
 	}
 	rows := toastRows(c, t, room)
 	rows[len(rows)-1] = right(rows[len(rows)-1]+withGoal(c, goal), w)
@@ -70,9 +70,22 @@ func toastRows(c Ctx, t string, room int) []string {
 		rows = append(rows[:maxToastRows-1], term.TruncateWith(last, max(room, 1), "…"))
 	}
 	for i, r := range rows {
+		if i == 0 {
+			rows[i] = toned(c, r)
+			continue
+		}
 		rows[i] = c.Theme.Render(theme.Subtle, r)
 	}
 	return rows
+}
+
+// toned styles a notice row: dim, with the notice's leading words in
+// their own colour (Ctx.ToastLead) when the row starts with them.
+func toned(c Ctx, row string) string {
+	if lead := c.ToastLead; lead != "" && strings.HasPrefix(row, lead) {
+		return c.Theme.Render(c.ToastTone, lead) + c.Theme.Render(theme.Subtle, row[len(lead):])
+	}
+	return c.Theme.Render(theme.Subtle, row)
 }
 
 func withGoal(c Ctx, goal string) string {

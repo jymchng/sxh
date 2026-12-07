@@ -142,6 +142,11 @@ type CreateOptions struct {
 	// accepts a workspace nobody has decided about. The workspace stays
 	// untrusted, so its project-scope configuration is not loaded.
 	AllowUntrusted bool
+	// Interactive is set by a client a person sits at (the terminal UI).
+	// A session it creates without choosing a permission mode starts in
+	// "auto", as Claude Code's does, unless a default mode is configured
+	// or auto mode is turned off (interactiveStartMode).
+	Interactive bool
 }
 
 // SessionCreateWith creates a session with lineage and initial
@@ -174,6 +179,12 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 	}
 	for k, v := range opts.Metadata {
 		sess.Metadata[k] = v
+	}
+	if opts.Interactive {
+		sess.Metadata[MetaInteractive] = "true"
+		if mode := s.interactiveStartMode(ctx, sess); mode != "" {
+			sess.Config[ConfigPermissionMode] = mode
+		}
 	}
 	if err := sess.Validate(); err != nil {
 		return nil, err

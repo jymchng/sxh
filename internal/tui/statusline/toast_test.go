@@ -40,7 +40,7 @@ func TestToastOutranksHintsWhenNarrow(t *testing.T) {
 	}
 	// The bypass indicator is never hidden by a long toast at 80.
 	b := ctx(sessionWith(map[string]string{"permission_mode": "bypassPermissions"}))
-	if got := plain(Footer(b, "sxh-daemon does not allow bypass permissions for this client", 80)); !strings.Contains(got, "⏵⏵ auto on") || !strings.Contains(got, "sxh-daemon does not allow") {
+	if got := plain(Footer(b, "sxh-daemon does not allow bypass permissions for this client", 80)); !strings.Contains(got, "⏵⏵ bypass permissions on") || !strings.Contains(got, "sxh-daemon does not allow") {
 		t.Fatalf("bypass footer %q", got)
 	}
 }

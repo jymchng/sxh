@@ -28,6 +28,10 @@ func TestPermissionModeFlags(t *testing.T) {
 		{[]string{"--dangerously-skip-permissions"}, "bypassPermissions"},
 		{[]string{"--dangerously-skip-permissions", "--permission-mode", "acceptEdits"}, "acceptEdits"},
 		{[]string{"--allow-dangerously-skip-permissions"}, ""},
+		// PERM-27: auto is a mode; "manual" is Claude Code's name of
+		// the default one.
+		{[]string{"--permission-mode", "auto"}, "auto"},
+		{[]string{"--permission-mode", "manual"}, "default"},
 	}
 	for _, c := range cases {
 		o, err := parseFlags(c.args, io.Discard)
@@ -69,6 +73,32 @@ func TestRefusedPermissionModeExits(t *testing.T) {
 	f.Caps = daemonlink.CapabilitiesFrom("1", nil, nil) // no session.configure
 	if code := applySessionFlags(context.Background(), f, f.Caps, "ses-1", o); code != exitError {
 		t.Fatalf("exit %d, want %d", code, exitError)
+	}
+}
+
+// PERM-27: --permission-mode auto where auto mode is turned off starts
+// in the default mode without an error, as Claude Code does; the other
+// launch changes still apply.
+func TestRefusedAutoModeFallsBackSilently(t *testing.T) {
+	o, err := parseFlags([]string{"--permission-mode", "auto", "--model", "m1"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := daemonlink.NewFake()
+	f.Caps = daemonlink.CapabilitiesFrom("1", []string{"session.configure"}, nil)
+	f.SetError(&daemonlink.RPCError{Method: "session.configure", Code: daemonlink.CodeDenied, Message: "denied"})
+	// The fake refuses every call: the launch still goes on (exit 0),
+	// and what is retried no longer asks for a mode.
+	if code := applySessionFlags(context.Background(), f, f.Caps, "ses-1", o); code != 0 {
+		t.Fatalf("exit %d, want 0: a refused auto mode must not stop the launch", code)
+	}
+	calls := f.CallsTo("session.configure")
+	if len(calls) == 0 {
+		t.Fatal("the other launch changes were not retried")
+	}
+	last := calls[len(calls)-1].Args[1].(map[string]any)
+	if _, has := last["permission_mode"]; has || last["model"] != "m1" {
+		t.Fatalf("the retry = %+v, want the model without a mode", last)
 	}
 }
 
@@ -178,5 +208,44 @@ func TestLinearTrustQuestion(t *testing.T) {
 	}
 	if ok, code := workspaceTrust(ctx, f, f.Caps, "/w/calc", lin, false, false, &errw); ok || code != exitError || !strings.Contains(errw.String(), "is not trusted yet") {
 		t.Fatalf("no terminal: ok=%v code=%d %q", ok, code, errw.String())
+	}
+}
+
+// PERM-30: bypassPermissions at launch as Claude Code 2.1.337: refused
+// for the superuser outside a sandbox (IS_SANDBOX=1 says it is one), and
+// the warning shows only for a launch that starts in the mode.
+func TestBypassLaunchRules(t *testing.T) {
+	parse := func(args ...string) *options {
+		o, err := parseFlags(args, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	for _, c := range []struct {
+		args          []string
+		wants, starts bool
+	}{
+		{nil, false, false},
+		{[]string{"--dangerously-skip-permissions"}, true, true},
+		{[]string{"--permission-mode", "bypassPermissions"}, true, true},
+		{[]string{"--allow-dangerously-skip-permissions"}, true, false},
+		{[]string{"--dangerously-skip-permissions", "--permission-mode", "acceptEdits"}, true, false},
+		{[]string{"--permission-mode", "auto"}, false, false},
+	} {
+		o := parse(c.args...)
+		if wantsBypass(o) != c.wants || startsInBypass(o) != c.starts {
+			t.Errorf("%v: wants %v starts %v", c.args, wantsBypass(o), startsInBypass(o))
+		}
+	}
+	if os.Geteuid() == 0 {
+		t.Setenv("IS_SANDBOX", "")
+		if !rootOutsideSandbox() {
+			t.Error("root without IS_SANDBOX is not refused")
+		}
+	}
+	t.Setenv("IS_SANDBOX", "1")
+	if rootOutsideSandbox() {
+		t.Error("IS_SANDBOX=1 is refused")
 	}
 }

@@ -102,9 +102,16 @@ type Config struct {
 	// lowest layer of every session's settings (internal/settings,
 	// ScopeSystem). Not part of the file format.
 	SystemSettings json.RawMessage `json:"-"`
+	// APIKeyHelper is the top-level "apiKeyHelper" of the settings
+	// (Claude Code's key): the helper of the default provider when that
+	// provider names none of its own.
+	APIKeyHelper string `json:"-"`
 	// Sources lists the settings documents the configuration was built
 	// from, lowest precedence first (LoadRuntime).
 	Sources []SourceInfo `json:"-"`
+	// AutoMode configures the classifier of the auto permission mode
+	// (config/automode.go).
+	AutoMode AutoMode `json:"auto_mode"`
 }
 
 // SourceInfo names one settings document of a loaded configuration.
