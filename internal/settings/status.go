@@ -80,12 +80,12 @@ var statusTable = map[string]keyStatus{
 	"permissions.additionalDirectories":                       applied("Directories the file tools may use besides the workspace root."),
 	"permissions.blockReadsOutsideWorkingDirectories":         applied("The file tools refuse reads outside the working directories in every mode; a shell command naming such a path asks. True in any source wins."),
 	"permissions.blockFileToolReadsOutsideWorkingDirectories": stored(whyHostOnly),
-	"permissions.blockWritesOutsideWorkingDirectories":        stored(whyNotRead),
+	"permissions.blockWritesOutsideWorkingDirectories":        applied("The file tools refuse writes outside the working directories (and to settings files inside them) in every mode, with Claude Code's text; no allow rule lifts it; the session's plan file, job folder and project memory are let through. true in any source wins and latches for the session."),
 	"permissions.blockReadsExemptPaths":                       stored(whyHostOnly),
 	"permissions.workingDirectoriesAsGiven":                   stored(whyHostOnly),
 	"permissions.workingDirectoriesExclude":                   stored(whyHostOnly),
 	"permissions.disableAutoMode":                             applied("\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."),
-	"permissions.denyInsteadOfPrompting":                      stored(whyNotRead),
+	"permissions.denyInsteadOfPrompting":                      applied("A call that would prompt is denied at once with Claude Code's text after rules, mode, classifier and PermissionRequest hooks; 20 refusals in a row cancel the turn; ask_user_question and the plan mode tools are not offered; MCP elicitations are cancelled; subagents inherit it."),
 	"additionalDirectoryConfigRoots":                          stored(whyHostOnly),
 
 	// Models.
@@ -136,7 +136,7 @@ var statusTable = map[string]keyStatus{
 	"allowManagedHooksOnly":           applied("In the managed settings: only the managed settings' hooks run; user, project, local, daemon-config and plugin hooks are ignored."),
 	"allowedHttpHookUrls":             stored("sxh runs command hooks only."),
 	"httpHookAllowedEnvVars":          stored("sxh runs command hooks only."),
-	"allowManagedPermissionRulesOnly": stored(whyNotRead),
+	"allowManagedPermissionRulesOnly": applied("Only managed settings add allow rules: allow rules of the other settings files, --allowedTools, grants and the daemon config are listed with not_in_effect; prompts offer only once."),
 	"worktree":                        stored(whyNotRead),
 	"disableReplyCheck":               stored("sxh has no reply check."),
 	"disableAgentView":                stored(whyClient),
