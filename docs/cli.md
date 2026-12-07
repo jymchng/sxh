@@ -85,7 +85,7 @@ former `sxh config validate`).
 | `--prompt-suggestions [value]` | prompt suggestions |
 | `--settings <file-or-json>` | a JSON object (trimmed value starting with `{` and ending with `}`) or a file; `Error: Settings file not found: <path>`, `Error: Invalid JSON provided to --settings` |
 | `--setting-sources <sources>` | `user,project,local`; `Error processing --setting-sources: Invalid setting source: x. Valid options are: user, project, local` |
-| `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or names (Claude Code's `Bash`, `Edit`, `Read` stand for sxh's tools) |
+| `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or tool names (`Bash,Read`; the former snake_case names are accepted too) |
 | `--tmux`, `--tmux=classic` | with `--worktree`: a tmux session (a new window when inside tmux) running the session; `classic` does the same, sxh has no iTerm2 panes |
 | `-w`, `--worktree [name]` | a git worktree for the session |
 | `--enable-auto-mode` | accepted; auto mode is always available |
