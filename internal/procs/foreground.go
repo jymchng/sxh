@@ -56,7 +56,19 @@ type ForegroundResult struct {
 	Backgrounded *Process
 	// Auto is true when the promotion came from AutoBackgroundAfter.
 	Auto bool
+	// Via is what promoted the run: ViaToolBackground (the user's
+	// Ctrl+B), ViaSendNow (a message sent now) or ViaAutoBackground.
+	Via string
 }
+
+// What promotes a foreground run (process.started "via").
+const (
+	ViaToolBackground = "tool.background"
+	ViaAutoBackground = "auto_background"
+	// ViaSendNow: the run was moved so that a message the user sent
+	// while it ran reaches the model (turn.send_now, COMP-30).
+	ViaSendNow = "send_now"
+)
 
 // fgState is the capture state of a foreground run. It is guarded by the
 // owning proc's mutex.
@@ -77,6 +89,7 @@ type fgState struct {
 	reported bool
 	code     int
 	signal   string
+	via      string // what promoted the run (promote)
 }
 
 func (f *fgState) capture(stream string, b []byte) {
@@ -185,7 +198,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		}
 		fg.detached = true
 		rec := p.rec
-		res.Backgrounded, res.Auto = &rec, isAuto
+		res.Backgrounded, res.Auto, res.Via = &rec, isAuto, fg.via
 		return res
 	}
 	// kill ends the group unless the run was promoted meanwhile.
@@ -218,13 +231,13 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 			return backgrounded(isAuto), nil
 		case <-auto:
 			auto = nil
-			if _, err := m.promote(p, "auto_background"); err == nil {
+			if _, err := m.promote(p, ViaAutoBackground); err == nil {
 				isAuto = true
 			}
 		case <-timeout.C:
 			if promotable && spec.AutoBackgroundAfter >= spec.Timeout {
 				// Background instead of killing at the timeout.
-				if _, err := m.promote(p, "auto_background"); err == nil {
+				if _, err := m.promote(p, ViaAutoBackground); err == nil {
 					isAuto = true
 					continue // fg.promoted is closed: returns backgrounded
 				}
@@ -240,7 +253,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 			// same timeout seen from outside: background instead of
 			// killing when configured to. A cancellation still kills.
 			if promotable && spec.AutoBackgroundAfter >= spec.Timeout && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				if _, err := m.promote(p, "auto_background"); err == nil {
+				if _, err := m.promote(p, ViaAutoBackground); err == nil {
 					return backgrounded(true), nil
 				}
 			}
@@ -257,6 +270,12 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 // promoted=true). The tool call returns early; output keeps flowing into
 // the process log, which starts at the beginning of the command's output.
 func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Process, error) {
+	return m.BackgroundVia(ctx, sessionID, callID, ViaToolBackground)
+}
+
+// BackgroundVia is Background with the reason recorded in
+// process.started and reported to the tool call (ForegroundResult.Via).
+func (m *Manager) BackgroundVia(ctx context.Context, sessionID, callID, via string) (*Process, error) {
 	if sessionID == "" || callID == "" {
 		return nil, fmt.Errorf("%w: session_id and call_id are required", ErrInvalid)
 	}
@@ -270,7 +289,7 @@ func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Pr
 		return nil, err
 	}
 	_ = ctx
-	return m.promote(p, "tool.background")
+	return m.promote(p, via)
 }
 
 // ForegroundCalls lists the call ids of the session's running foreground
@@ -310,6 +329,9 @@ func (m *Manager) promote(p *proc, via string) (*Process, error) {
 		return nil, fmt.Errorf("procs: record process: %w", err)
 	}
 	p.managed = true
+	if p.fg != nil {
+		p.fg.via = via
+	}
 	if p.ctl != nil {
 		// The shim keeps the command when the daemon goes away (shim.go).
 		_, _ = p.ctl.Write([]byte{'P'})

@@ -484,7 +484,8 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 		if res.Auto {
 			after = r.autoBackgroundAfter(req.Timeout)
 		}
-		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout}, nil
+		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout,
+			ForMessage: res.Via == procs.ViaSendNow}, nil
 	}
 	return out, nil, nil
 }

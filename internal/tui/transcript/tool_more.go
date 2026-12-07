@@ -96,6 +96,9 @@ var (
 	monitorRe = regexp.MustCompile(`^Monitor (\S+) started on process \S+?(?:, deadline (\S+?))?[,.]`)
 	// monitorCCRe is the Claude Code form of the result (TOOL-33).
 	monitorCCRe = regexp.MustCompile(`^Monitor started \(task (\S+?), (?:timeout (\d+)ms|no timeout)\)`)
+	// monitorCC337Re is Claude Code 2.1.337's form (BG-36): "expires in
+	// 5m unless the source ends first; …" or "persistent — …".
+	monitorCC337Re = regexp.MustCompile(`^Monitor started \(task (\S+?), (?:expires in ((?:\d+[dhms] ?)+) unless|persistent\b)`)
 )
 
 // MonitorBody renders a started monitor as Claude Code does:
@@ -106,6 +109,11 @@ func MonitorBody(_, result *state.Item, c RenderCtx) []string {
 	if m == nil {
 		if m = monitorCCRe.FindStringSubmatch(out); m != nil && m[2] != "" {
 			m[2] += "ms"
+		}
+	}
+	if m == nil {
+		if m = monitorCC337Re.FindStringSubmatch(out); m != nil {
+			m[2] = strings.ReplaceAll(m[2], " ", "")
 		}
 	}
 	if m == nil || strings.Contains(out, "It already ended") {

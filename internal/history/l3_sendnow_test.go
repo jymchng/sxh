@@ -23,7 +23,7 @@ func TestL3SendNowMovesShellToBackground(t *testing.T) {
 	}})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "execute_shell", Args: json.RawMessage(`{"command":"sleep 60; echo sendnow-bg-done","timeout":120000}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "execute_shell", Args: json.RawMessage(`{"command":": ; sleep 60; echo sendnow-bg-done","timeout":120000}`)},
 		fake.TextStep{Chunks: []string{"read it"}},
 	)
 	turnID := e.submit(t, "run the long build")
@@ -73,8 +73,16 @@ func TestL3SendNowMovesShellToBackground(t *testing.T) {
 	if !strings.Contains(text, "The user sent a new message while you were working:\nspawn 7 reviewers later\n") {
 		t.Fatalf("queued prompt not in the second request:\n%s", text)
 	}
-	if !strings.Contains(strings.ToLower(text), "background") {
-		t.Fatalf("the shell result does not say it moved to the background:\n%s", text)
+	// Claude Code 2.1.337's result for a command moved by send now
+	// (BG-33): the model is told that it was not interrupted and that
+	// it will be notified.
+	for _, want := range []string{
+		") so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: ",
+		" You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop. To check interim output, use read_file on that file path.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("the shell result lacks %q:\n%s", want, text)
+		}
 	}
 	// The shell keeps running, now as a managed process.
 	procsList, err := e.c.ProcessList(ctx(t), client.ProcessListOptions{SessionID: e.sid})

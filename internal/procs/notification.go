@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -199,4 +200,58 @@ func exitSemantics(command string, code int) (string, bool) {
 	}
 	note, ok := exitNotes[name]
 	return note, ok
+}
+
+// DurationText is Claude Code's duration text with hideTrailingZeros
+// (the bundle's Mn): whole seconds below a minute ("20s"), then days,
+// hours, minutes and rounded seconds without trailing zero units ("5m",
+// "1m 30s", "1h", "1h 5m", "1h 0m 5s", "2d 3h").
+func DurationText(d time.Duration) string {
+	ms := d.Milliseconds()
+	if ms < 0 {
+		ms = 0
+	}
+	if ms < 60000 {
+		if ms == 0 {
+			return "0s"
+		}
+		return fmt.Sprintf("%ds", ms/1000)
+	}
+	days := ms / 86400000
+	hours := ms % 86400000 / 3600000
+	mins := ms % 3600000 / 60000
+	secs := (ms%60000 + 500) / 1000
+	if secs == 60 {
+		secs, mins = 0, mins+1
+	}
+	if mins == 60 {
+		mins, hours = 0, hours+1
+	}
+	if hours == 24 {
+		hours, days = 0, days+1
+	}
+	switch {
+	case days > 0:
+		if hours == 0 && mins == 0 {
+			return fmt.Sprintf("%dd", days)
+		}
+		if mins == 0 {
+			return fmt.Sprintf("%dd %dh", days, hours)
+		}
+		return fmt.Sprintf("%dd %dh %dm", days, hours, mins)
+	case hours > 0:
+		if mins == 0 && secs == 0 {
+			return fmt.Sprintf("%dh", hours)
+		}
+		if secs == 0 {
+			return fmt.Sprintf("%dh %dm", hours, mins)
+		}
+		return fmt.Sprintf("%dh %dm %ds", hours, mins, secs)
+	case mins > 0:
+		if secs == 0 {
+			return fmt.Sprintf("%dm", mins)
+		}
+		return fmt.Sprintf("%dm %ds", mins, secs)
+	}
+	return fmt.Sprintf("%ds", secs)
 }

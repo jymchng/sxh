@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +57,9 @@ type BackgroundProcess struct {
 	// After is how long an auto-backgrounded command had run; Timeout
 	// is the call's timeout (both zero for run_in_background).
 	After, Timeout time.Duration
+	// ForMessage is true when the command was moved so that a message
+	// the user sent while it ran reaches the model (send now).
+	ForMessage bool
 }
 
 func (t *executeShell) request(cc tools.CallContext, command string, opts execution.Options) ShellRequest {
@@ -92,16 +96,41 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	if a.Description != "" {
 		data["description"] = a.Description
 	}
-	return tools.Result{Output: backgroundStartText(bg), Data: data}, nil
+	return tools.Result{Output: backgroundStartText(bg) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
 }
 
-// backgroundStartText is Claude Code's run_in_background result, with
-// sxh tool names.
+// backgroundCwdHint is Claude Code's note under the result of a
+// backgrounded command that contains a directory-change builtin (cd,
+// pushd, popd, chdir): the session's working directory did not move.
+// "" for any other command.
+func backgroundCwdHint(command, dir string) string {
+	changes := false
+	for _, p := range shellSeparators.Split(command, -1) {
+		if w := strings.Fields(p); len(w) > 0 {
+			switch w[0] {
+			case "cd", "pushd", "popd", "chdir":
+				changes = true
+			}
+		}
+	}
+	if !changes {
+		return ""
+	}
+	if dir == "" {
+		return "\nSession cwd is as it was; directory changes made by the backgrounded command do not apply to subsequent commands."
+	}
+	return "\nSession cwd remains " + dir + "; directory changes made by the backgrounded command do not apply to subsequent commands."
+}
+
+// backgroundStartText is Claude Code 2.1.337's run_in_background result
+// in an interactive session (docs/cc-parity/background-wakeup.md §2.1),
+// with sxh tool names: the model is told that it will be notified and
+// that it must not poll the output file or sleep while it waits.
 func backgroundStartText(bg *BackgroundProcess) string {
 	if bg.LogPath == "" {
-		return fmt.Sprintf("Command running in background with ID: %s. You will be notified when it completes. To check interim output, use process_output with that ID.", bg.ID)
+		return fmt.Sprintf("Command running in background with ID: %s. You will be notified when it completes \u2014 do not poll it or sleep while waiting. Use process_output with that ID only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.", bg.ID)
 	}
-	return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. You will be notified when it completes. To check interim output, use read_file on that file path.", bg.ID, bg.LogPath)
+	return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. You will be notified when it completes \u2014 do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.", bg.ID, bg.LogPath)
 }
 
 // roundSeconds is Claude Code's Math.max(1, Math.round(ms/1000)).
@@ -124,22 +153,37 @@ func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Resul
 	}
 	return tools.Result{
 		Output: backgroundedText(bg, out),
-		Data:   map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "auto": bg.Auto, "output_file": bg.LogPath},
+		Data:   backgroundedData(bg),
 	}
 }
 
-// backgroundedText is Claude Code's text for a foreground command moved
-// to the background (by the user, or at the auto-background limit), with
-// sxh tool names, after the output read so far.
+func backgroundedData(bg *BackgroundProcess) map[string]any {
+	data := map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "auto": bg.Auto, "output_file": bg.LogPath}
+	if bg.ForMessage {
+		data["for_message"] = true
+	}
+	return data
+}
+
+// backgroundedText is Claude Code 2.1.337's text for a foreground command
+// moved to the background (by the user, for a message the user sent, or
+// at the auto-background limit), with sxh tool names, after the output
+// read so far (docs/cc-parity/background-wakeup.md §2.2).
 func backgroundedText(bg *BackgroundProcess, soFar string) string {
 	where := ""
 	if bg.LogPath != "" {
 		where = " Output is being written to: " + bg.LogPath + "."
 	}
 	var msg string
+	// told: the model is told what follows (not for the user's Ctrl+B,
+	// which Claude Code reports with the one sentence).
+	told := true
 	switch {
+	case bg.ForMessage:
+		msg = "Command was moved to the background (ID: " + bg.ID + ") so that a message that arrived while it was running can reach you; it was not interrupted." + where
 	case !bg.Auto:
 		msg = "Command was manually backgrounded by user with ID: " + bg.ID + "." + where
+		told = false
 	case bg.After > 0 && bg.Timeout > 0 && bg.After < bg.Timeout:
 		msg = fmt.Sprintf("Command was moved to the background (ID: %s) after running for %ds.%s", bg.ID, roundSeconds(bg.After), where)
 	default:
@@ -149,9 +193,9 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		}
 		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
 	}
-	if bg.Auto {
+	if told {
 		msg += " You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop."
-		if strings.TrimSpace(soFar) == "" {
+		if bg.Auto && strings.TrimSpace(soFar) == "" {
 			msg += " No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes."
 		}
 		if bg.LogPath != "" {
@@ -412,15 +456,19 @@ func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result,
 
 type monitorTool struct{ procTool }
 
+// monitorDescription is Claude Code 2.1.337's Monitor description with
+// sxh tool names and the sxh facts where the mechanics differ (batching,
+// no automatic stop for a noisy source), then the sxh extras
+// (docs/cc-parity/background-wakeup.md §3.3).
+//
+//go:embed monitor_description.txt
+var monitorDescription string
+
 func (t *monitorTool) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "monitor",
-		Description: "Watch a command's stdout and get new lines back as automatic turns. Give either command (started now as a background process owned by the monitor) or process_id (an already running background process of this session; only new output is watched). " +
-			"Lines that arrive together are batched into one event (at most 200 lines are quoted, the rest are counted and stay in the log). Only stdout is delivered; stderr goes to the process log. " +
-			"pattern is an optional regular expression: non-matching lines are logged but never start a turn, so a quiet watch costs nothing. " +
-			"The monitor ends when the stream ends, when the command fails, or when it expires after timeout_ms (default 5 minutes, at most 30 minutes): it is stopped and you get one notice with the event count; re-arm it if you still need the watch. Use process_stop with its id to cancel early. Running a command requires the same approval as execute_shell. " +
-			"ws source: instead of a command, give ws {url, protocols?} to open a WebSocket and get each incoming text frame as an event (no shell, no polling; binary frames are reported as [binary frame, N bytes]; the socket closing ends the watch with its close code). Addresses in private, loopback, link-local or cloud-metadata ranges are refused.",
-		InputSchema: schema(`{"description":{"type":"string","description":"What is watched, shown to the user."},"command":{"type":"string"},"process_id":{"type":"string"},"ws":{"type":"object","description":"WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.","properties":{"url":{"type":"string","description":"ws:// or wss:// URL"},"protocols":{"type":"array","items":{"type":"string"}}},"required":["url"]},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},` +
+		Name:        "monitor",
+		Description: strings.TrimRight(monitorDescription, "\n"),
+		InputSchema: schema(`{"description":{"type":"string","description":"Short human-readable description of what you are monitoring (shown in notifications)."},"command":{"type":"string","description":"Shell command or script. Each stdout line is an event; exit ends the watch."},"process_id":{"type":"string","description":"An already running background process of this session to watch instead of a command."},"ws":{"type":"object","description":"WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.","properties":{"url":{"type":"string","description":"ws:// or wss:// URL"},"protocols":{"type":"array","items":{"type":"string"}}},"required":["url"]},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},` +
 			`"timeout_ms":{"type":"number","minimum":1000,"maximum":3600000,"default":300000,"description":"Kill the monitor after this deadline. Default 300000ms. Deadlines above 1800000ms are capped to 1800000ms. You are notified at expiry and can re-arm."},` +
 			`"deadline_seconds":{"type":"integer","minimum":1,"description":"Deprecated: use timeout_ms instead."}}`),
 		Effects:     []tools.Effect{tools.EffectShell},
@@ -501,21 +549,36 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	}
 	return tools.Result{
 		Output: monitorStartedText(mon, a.ProcessID != ""),
-		Data:   map[string]any{"monitor_id": mon.ID, "process_id": mon.ProcessID, "state": string(mon.State)},
+		Data:   monitorStartedData(mon),
 	}, nil
 }
 
-// monitorStartedText is Claude Code's Monitor result ("Monitor started
-// (task <id>, timeout <ms>ms). You will be notified on each event. …"),
-// with the sxh extras (an existing process, a pattern) after it.
+// monitorStartedData is the structured result of a started monitor;
+// timeout_ms is what clients show ("timeout 5m").
+func monitorStartedData(mon *procs.Monitor) map[string]any {
+	data := map[string]any{"monitor_id": mon.ID, "process_id": mon.ProcessID, "state": string(mon.State)}
+	if mon.DeadlineAt != nil {
+		data["timeout_ms"] = mon.DeadlineAt.Sub(mon.CreatedAt).Round(time.Second).Milliseconds()
+	}
+	return data
+}
+
+// monitorStartedText is Claude Code 2.1.337's Monitor result
+// (docs/cc-parity/background-wakeup.md §2.4): "Monitor started (task
+// <id>, expires in <t> unless the source ends first; you get one notice
+// at expiry — re-arm if you still need the watch). You will be notified
+// on each event. …", with the sxh extras (an existing process, a
+// pattern) after it.
 func monitorStartedText(mon *procs.Monitor, existing bool) string {
 	var b strings.Builder
-	timeout := "no timeout"
+	// Claude Code's text for a monitor without a deadline (`persistent`).
+	timeout := "persistent \u2014 runs until process_stop or session end"
 	if mon.DeadlineAt != nil {
-		timeout = fmt.Sprintf("timeout %dms", mon.DeadlineAt.Sub(mon.CreatedAt).Round(time.Second).Milliseconds())
+		timeout = "expires in " + ccDuration(mon.DeadlineAt.Sub(mon.CreatedAt).Round(time.Second)) +
+			" unless the source ends first; you get one notice at expiry \u2014 re-arm if you still need the watch"
 	}
 	if mon.State != procs.MonitorActive {
-		fmt.Fprintf(&b, "Monitor %s (%s) already ended (%s): %s", mon.ID, timeout, mon.EndReason, mon.EndDetail)
+		fmt.Fprintf(&b, "Monitor %s already ended (%s): %s", mon.ID, mon.EndReason, mon.EndDetail)
 		return b.String()
 	}
 	fmt.Fprintf(&b, "Monitor started (task %s, %s). You will be notified on each event. Keep working \u2014 do not poll or sleep. Events may arrive while you are waiting for the user \u2014 an event is not their reply.", mon.ID, timeout)
@@ -527,6 +590,11 @@ func monitorStartedText(mon *procs.Monitor, existing bool) string {
 	}
 	return b.String()
 }
+
+// ccDuration is Claude Code's duration text with hideTrailingZeros (the
+// bundle's Mn): "20s", "5m", "1m 30s", "1h", "1h 5m", "1h 0m 5s",
+// "2d 3h".
+func ccDuration(d time.Duration) string { return procs.DurationText(d) }
 
 // ---- monitor_stop ----
 
