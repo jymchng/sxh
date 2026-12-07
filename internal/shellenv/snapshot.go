@@ -375,12 +375,17 @@ func (s *Snapshotter) beginLocked() {
 // shell into $SXH_SNAPSHOT_OUT and its environment into
 // $SXH_SNAPSHOT_ENV. Functions whose name starts with one underscore are
 // completion helpers and are left out; names starting with two
-// underscores stay (conda's helpers).
+// underscores stay (conda's helpers). The hook for a missing command
+// (command_not_found_handle, zsh's command_not_found_handler) is left
+// out too: an interactive shell's rc file defines it (Ubuntu's
+// /etc/bash.bashrc), and a missing command must read as the shell
+// reports it, "/bin/bash: line 1: x: command not found", as in Claude
+// Code.
 var captureScripts = map[Kind]string{
 	Bash: `{
 echo '#@functions'
 declare -F | while read -r _ _ f; do
-  case "$f" in __*) declare -f -- "$f" ;; _*|-*) ;; *) declare -f -- "$f" ;; esac
+  case "$f" in command_not_found_handle) ;; __*) declare -f -- "$f" ;; _*|-*) ;; *) declare -f -- "$f" ;; esac
 done
 echo '#@options'
 shopt -p
@@ -393,7 +398,7 @@ exit 0
 	Zsh: `{
 echo '#@functions'
 for f in ${(ok)functions}; do
-  case $f in __*) typeset -f -- $f ;; _*|-*) ;; *) typeset -f -- $f ;; esac
+  case $f in command_not_found_handler) ;; __*) typeset -f -- $f ;; _*|-*) ;; *) typeset -f -- $f ;; esac
 done
 echo '#@options'
 setopt | while read -r o; do

@@ -1,6 +1,17 @@
 {
   "rules": [
     {
+      "name": "namer",
+      "match": "^2-4 word lowercase label for this job",
+      "steps": [
+        {
+          "text": ["Greeting Check"],
+          "usage": {"input": 80, "output": 4}
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
       "name": "hello",
       "match": "^e2e hello",
       "steps": [

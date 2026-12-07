@@ -10,8 +10,8 @@ import (
 // session; in sxh that is missing"). Ctrl+R in the hub turns the
 // selected row's name cell into an editor holding the name, as Claude
 // Code 2.1.336 does; the footer says "enter to save · esc to cancel"; Esc
-// cancels; Enter saves it in sxh-daemon (session.update) and the row and
-// the "left <name>" banner show the new name at once.
+// cancels; Enter saves it in sxh-daemon (session.update) and the row
+// shows the new name at once (`current session` until then, HUB-33).
 func TestHubRenameCtrlR(t *testing.T) {
 	f := newFixture(t)
 	term := f.start(classic)
@@ -20,7 +20,7 @@ func TestHubRenameCtrlR(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
-	term.WaitFor("❯ ∙") // the overview has selected the session the hub came from
+	term.WaitFor("❯ ✻ current session") // the overview has selected the session the hub came from
 
 	// Esc cancels.
 	term.Send(harness.KeyCtrlR)
@@ -41,8 +41,7 @@ func TestHubRenameCtrlR(t *testing.T) {
 	term.Type("renamed-by-ctrl-r")
 	term.WaitFor("d-by-ctrl-r") // the field is the name column wide: it scrolls, "…d-by-ctrl-r"
 	term.Send(harness.KeyEnter)
-	term.WaitFor("❯ ∙ renamed-by-ctrl-r")
-	term.WaitFor("left renamed-by-ctrl-r")
+	term.WaitFor("❯ ✻ renamed-by-ctrl-r") // it never got a prompt: still under Needs input
 	term.WaitFor("? for shortcuts")
 	if s := term.Screen(); s.Contains("renamed ·") || s.Contains("renaming…") {
 		t.Fatalf("a rename notice shows (Claude Code shows none):\n%s", s.Framed())

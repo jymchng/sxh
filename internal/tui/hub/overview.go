@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // Overview statuses (session.overview "status").
@@ -59,6 +60,9 @@ type Shell struct {
 	StartedAt time.Time `json:"started_at"`
 	OutputAt  time.Time `json:"output_at"`
 	EndedAt   time.Time `json:"ended_at"`
+	// Waiting: the running job stopped at an unfinished line (a prompt);
+	// the entry's status is needs_input (feature overview_shell_waiting).
+	Waiting bool `json:"waiting,omitempty"`
 }
 
 // Entry is one session.overview entry.
@@ -66,9 +70,14 @@ type Entry struct {
 	SessionID string `json:"session_id"`
 	Name      string `json:"name"`
 	// NameSource is "user" when a rename set the name (session.overview
-	// name_source, feature session_name_source); "" for the name given
+	// name_source, feature session_name_source), "auto" when sxh-daemon
+	// generated it (feature session_auto_name); "" for the name given
 	// at creation (the prompt or the workspace and time).
-	NameSource           string            `json:"name_source,omitempty"`
+	NameSource string `json:"name_source,omitempty"`
+	// Intent is the session's first prompt on one line (session.overview
+	// intent, feature overview_intent): Claude Code's job intent, whose
+	// first three words label a row without a real name.
+	Intent               string            `json:"intent,omitempty"`
 	WorkspacePath        string            `json:"workspace_path"`
 	Kind                 string            `json:"kind"`
 	ParentSessionID      string            `json:"parent_session_id"`
@@ -111,6 +120,14 @@ type Entry struct {
 	// HubHolder: the session only holds an agent hub (session.overview
 	// hub_holder): the hub does not list it.
 	HubHolder bool `json:"hub_holder,omitempty"`
+	// ShellJob: the session was created for one shell job
+	// (session.overview shell_job, feature shell_terminal): Enter opens
+	// the job's output and a reply is the job's input.
+	ShellJob bool `json:"shell_job,omitempty"`
+	// fresh marks a session that never got a prompt (set by SetOverview
+	// on a daemon with overview_intent): Claude Code lists it under
+	// Needs input as `send a prompt to start`.
+	fresh bool
 	// WaitSince is when the session started waiting (needs-you age); the
 	// app fills it from the oldest pending approval when known.
 	WaitSince time.Time `json:"-"`
@@ -177,7 +194,7 @@ func (g Group) key() string {
 // the daemon reports stalled needs input (an sxh signal).
 func groupOf(e *Entry) Group {
 	switch {
-	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0:
+	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0 || e.fresh:
 		return GroupNeedsYou
 	case e.Stalled && e.Status == StatusRunning:
 		return GroupNeedsYou
@@ -185,6 +202,53 @@ func groupOf(e *Entry) Group {
 		return GroupRunning
 	}
 	return GroupIdle
+}
+
+// named reports a row with a real name: the user's (a rename) or a
+// generated one. The name given at creation is a placeholder.
+func named(e *Entry) bool {
+	return strings.TrimSpace(e.Name) != "" && (e.NameSource == "user" || e.NameSource == "auto")
+}
+
+// neverPrompted reports a session nothing ever ran in: no turn, no shell
+// command, nothing queued, no prompt.
+func neverPrompted(e *Entry) bool {
+	return e.Kind != "subagent" && e.Kind != "fork" && e.ForkedFrom == "" && e.TurnID == "" && e.Shell == nil &&
+		e.QueuedTurns == 0 && e.Intent == "" && e.Status == StatusIdle
+}
+
+// intentOf is the text a row is labelled after, Claude Code's job
+// intent: the first prompt, or the command of a shell job.
+func intentOf(e *Entry) string {
+	if e.Intent != "" {
+		return e.Intent
+	}
+	if e.Shell != nil {
+		return e.Shell.Command
+	}
+	return ""
+}
+
+// labelMax is the width of a label made from an intent (Claude Code: 25).
+const labelMax = 25
+
+// intentLabel is Claude Code's label of an unnamed job (agents view
+// 2.1.337, bundle `tn`): the first three words of its intent, with … when
+// there are more, cut to labelMax columns (the last one …). "" for an
+// intent without words.
+func intentLabel(intent string) string {
+	words := strings.Fields(term.Sanitize(intent, term.Inline))
+	if len(words) == 0 {
+		return ""
+	}
+	label := strings.Join(words, " ")
+	if len(words) > 3 {
+		label = strings.Join(words[:3], " ") + "…"
+	}
+	if term.Width(label) <= labelMax {
+		return label
+	}
+	return term.Truncate(label, labelMax)
 }
 
 // shellRunning reports a row whose shell job runs.

@@ -68,6 +68,12 @@ type msgUpdateSession struct {
 	Metadata map[string]string
 	SetName  bool
 	Name     string
+	// AutoName: Name is a generated name (agents_namer.go): it is set
+	// with name_source "auto", and only while the session has no real
+	// name (the user may have renamed it meanwhile).
+	AutoName bool
+	// Merge sets single metadata keys and keeps the others.
+	Merge map[string]string
 }
 
 func (msgUpdateSession) Type() string { return "session/update" }
@@ -552,12 +558,22 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 	if err != nil {
 		return err
 	}
+	if m.AutoName {
+		if session.Named(sess.Metadata) {
+			return nil
+		}
+		m.SetName, m.Merge = true, map[string]string{session.MetaNameSource: session.NameSourceAuto}
+	}
 	if m.SetName {
 		sess.Name = m.Name
 	}
 	if m.Metadata != nil {
-		prev, holder := sess.Metadata[session.MetaNameSource], sess.Metadata[session.MetaHubHolder]
+		prev, holder, job := sess.Metadata[session.MetaNameSource], sess.Metadata[session.MetaHubHolder], sess.Metadata[session.MetaShellJob]
 		sess.Metadata = m.Metadata
+		if _, ok := m.Metadata[session.MetaShellJob]; !ok && job != "" {
+			// A shell job session stays one.
+			sess.Metadata[session.MetaShellJob] = job
+		}
 		if _, ok := m.Metadata[session.MetaNameSource]; !ok && prev != "" {
 			// name_source is kept by the daemon: a metadata update that
 			// does not mention it (a client's stale copy) keeps it.
@@ -568,6 +584,14 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 			sess.Metadata[session.MetaHubHolder] = holder
 		}
 	}
+	if len(m.Merge) > 0 {
+		if sess.Metadata == nil {
+			sess.Metadata = map[string]string{}
+		}
+		for k, v := range m.Merge {
+			sess.Metadata[k] = v
+		}
+	}
 	if m.SetName {
 		// A name set by session.update is the user's (a rename), unlike
 		// the one given at creation: clients prefill their rename field
@@ -575,7 +599,7 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 		if sess.Metadata == nil {
 			sess.Metadata = map[string]string{}
 		}
-		if _, ok := m.Metadata[session.MetaNameSource]; !ok {
+		if _, ok := m.Metadata[session.MetaNameSource]; !ok && !m.AutoName {
 			sess.Metadata[session.MetaNameSource] = session.NameSourceUser
 		}
 	}

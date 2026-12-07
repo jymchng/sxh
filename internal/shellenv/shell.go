@@ -93,25 +93,39 @@ type WrapOptions struct {
 // command is passed through eval, so a syntax error in it cannot disturb
 // the prologue or the exit trap, aliases of the snapshot apply, and the
 // command's exit status is the shell's.
+//
+// The prologue and the eval are one script line, so the shell counts the
+// command's lines from 1 in its messages, as when the command is run
+// alone (`bash: line 1: nosuch: command not found`, what Claude Code
+// shows for a `!` job and for the Bash tool).
 func (s Shell) Argv(o WrapOptions) []string {
 	var b strings.Builder
+	// quote keeps a value's line breaks out of the script line where the
+	// shell has $'...' (bash, zsh).
+	quote := func(v string) string {
+		q := Quote(v)
+		if s.Kind != Posix {
+			q = strings.ReplaceAll(q, "\n", `'$'\n''`)
+		}
+		return q
+	}
 	if o.Snapshot != "" && s.Kind != Posix {
-		q := Quote(o.Snapshot)
-		b.WriteString("if [ -r " + q + " ]; then . " + q + " >/dev/null 2>&1; fi\n")
+		q := quote(o.Snapshot)
+		b.WriteString("if [ -r " + q + " ]; then . " + q + " >/dev/null 2>&1; fi; ")
 	}
 	for _, kv := range o.Export {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok || !ValidName(k) {
 			continue
 		}
-		b.WriteString("export " + k + "=" + Quote(v) + "\n")
+		b.WriteString("export " + k + "=" + quote(v) + "; ")
 	}
 	if o.CwdFile != "" {
 		redirect := ">|" // not stopped by noclobber
 		if s.Kind == Posix {
 			redirect = ">"
 		}
-		b.WriteString("trap " + Quote("pwd -P "+redirect+" "+Quote(o.CwdFile)+" 2>/dev/null") + " EXIT\n")
+		b.WriteString("trap " + quote("pwd -P "+redirect+" "+Quote(o.CwdFile)+" 2>/dev/null") + " EXIT; ")
 	}
 	b.WriteString("eval " + Quote(o.Command) + "\n")
 	return []string{s.Path, "-c", b.String()}

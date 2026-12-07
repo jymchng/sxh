@@ -230,7 +230,7 @@ func TestDispatchPaste(t *testing.T) {
 func TestCursorRowMultiline(t *testing.T) {
 	e := env(term.Unicode)
 	for _, n := range []int{1, 3, 12} {
-		for _, hint := range []string{"", "a task needs at least 3 characters"} {
+		for _, hint := range []string{"", tooShort} {
 			h := New(Options{CanSubmit: true})
 			h.SetOverview(entries(), "", t0, false)
 			for i := 0; i < n; i++ {
@@ -249,8 +249,9 @@ func TestCursorRowMultiline(t *testing.T) {
 			if hint != "" && !strings.Contains(plain(append([]string{}, lines...)), hint) {
 				t.Fatalf("hint row missing")
 			}
-			if !strings.Contains(lines[len(lines)-1], "enter to dispatch") && !strings.Contains(lines[len(lines)-1], "enter to") {
-				t.Fatalf("footer not on the last row: %q", lines[len(lines)-1])
+			// Claude Code: a notice stands in the footer's row.
+			if want := map[bool]string{true: hint, false: "enter to"}[hint != ""]; !strings.Contains(lines[len(lines)-1], want) {
+				t.Fatalf("last row lacks %q: %q", want, lines[len(lines)-1])
 			}
 			if n == 12 { // capped at max(3, 24/3) rows, scrolled to the caret
 				rows := 0

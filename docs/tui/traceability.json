@@ -1383,6 +1383,54 @@
     "status": "done",
     "tests": "internal/tui/hub: TestRowGlyphLikeClaudeCode, TestHubShellJobRows, TestHubStoppedSessionActivity; internal/tui/app: TestTUI5GoldenHubShellJobs; tests/tui: TestHubRowGlyphsLikeClaudeCode, TestHubCtrlXDeletesLikeClaudeCode; scripts/e2e-hub-parity.sh (step 1)"
   },
+  "HUB-29": {
+    "impl": "internal/tui/hub/overview.go (intentLabel: first three words and …, at most 25 columns; named, intentOf, neverPrompted), internal/tui/hub/hub.go (sessionLabel, label, nameWidth, Dispatched with the intent, activityOf, rename prefill from a real name only), internal/tui/app/cmd_hub.go (Options.Intent behind gates overview and overview_intent); daemon: internal/application/agents_hub.go (intent of every listed session, the running turn's prompt), internal/agents/overview.go (OverviewEntry.Intent, Facts.Prompt as the activity of a running turn without one), feature overview_intent",
+    "notes": "Owner request 2026-12-07. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. On a daemon without overview_intent rows keep the session title. Protocol: docs/protocol/agents.md §3.5.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestIntentLabel, TestHubRowLabels, TestHubCurrentSession; internal/server: TestOverviewIntentAndPrompt; internal/tui/app: the hub golden screens (tui5_hub*), TestTUI5HubShellJobAsync; tests/tui: TestHubCurrentSessionAndGeneratedTitle, TestHubJobOutputViewLikeClaudeCode, TestHubShellJobsLikeClaudeCode; scripts/e2e-hub-parity.sh (steps 1, 9, 12; WITH_CLAUDE=1 compares the job rows)"
+  },
+  "HUB-30": {
+    "impl": "internal/execution/pty.go (RunPTY, PTY), internal/application/shell_term.go (jobTerm: a ring of 256 KiB kept 5 min, SessionShellOutput, SessionShellInput, ErrShellOutputGone), internal/application/workspace.go (an async command runs on a pseudo terminal; a job ended by SIGINT or SIGQUIT is stopped; session.shell {job} marks the session shell_job), internal/server/routes_workspace.go (session.shell_output, session.shell_input, feature shell_terminal), pkg/client (SessionShellOutput, SessionShellInput); TUI: internal/tui/hub/output.go (the output view: a terminal emulator at the screen's size, RawKey, keyBytes, the input queue, the end line, OutputGone, OutputStopped), internal/tui/hub/hub.go (jobRow, DispatchedJob: a job from its dispatch, the job peek, sendReply for a job, ReplyRefused, per-row drafts and refusal lines, the row the user came back from), internal/tui/app/cmd_hub_job.go (openJob, readJob, jobInput with one call in flight, closeJob), internal/tui/app/cmd_hub.go (reply mode job; briefAttach: one short attachment to a session at a time), internal/tui/app/keys.go (RawKey before the keymap, paste), internal/tui/daemonlink/gates_agents.go (GateShellTerminal)",
+    "notes": "Owner request 2026-12-07. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. No scrollback in the view, as in Claude Code (PgUp goes to the job). On a daemon without shell_terminal Enter attaches to the job's session and a reply is a prompt. Protocol: docs/protocol/workspace.md \"The terminal of a shell job\".",
+    "status": "done",
+    "tests": "internal/execution: TestRunPTYOutputAndExit, TestRunPTYInputAndInterrupt, TestRunPTYCancelAndTimeout, TestRunPTYResize; internal/server: TestShellTerminalOutputAndInput, TestShellTerminalInterrupt, TestShellTerminalCapability; internal/tui/hub: TestHubJobOutputView, TestHubJobOutputEnds, TestHubJobReplies, TestHubDispatchedJobIsAJobAtOnce; tests/tui: TestHubJobOutputViewLikeClaudeCode (pty and tmux backends); scripts/e2e-hub-parity.sh (steps 15 and 16; WITH_CLAUDE=1 compares the views, the peeks, the notices and the refusal lines)"
+  },
+  "HUB-31": {
+    "impl": "internal/application/agents_namer.go (the namer: Claude Code's request, cleanName and its refusals, three tries, taken names, one run per session, name_source auto), internal/application/agents_hub.go (the overview asks for names of listed model sessions), internal/config/areas.go (agents.auto_name), internal/domain/session (NameSourceAuto), feature session_auto_name; TUI: internal/tui/hub/retype.go (retypeStep, retypeFrame, retypeOf, retypeNext), internal/tui/hub/hub.go (SetOverview starts the animation on a row's first real name; the name column holds the frame; NextFrame)",
+    "notes": "Owner request 2026-12-07. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. Names of sessions whose run is over may repeat, as in Claude Code (its taken names are those of jobs that are not over). tests/tui runs with agents.auto_name off except where the title is tested. Protocol: docs/protocol/agents.md §3.8.",
+    "status": "done",
+    "tests": "internal/application: TestCleanName, TestNamerPrompt, TestJSONStringField; internal/server: TestSessionAutoName, TestSessionAutoNameRefusesNonLabels, TestSessionAutoNameOff; internal/tui/hub: TestHubRetypeAnimation; tests/tui: TestHubCurrentSessionAndGeneratedTitle; scripts/e2e-hub-parity.sh (step 1: the generated title, name_source auto, Ctrl+R starts from it)"
+  },
+  "HUB-32": {
+    "impl": "internal/tui/hub/hub.go (jobStarting and jobSample: starting… for 2 s; retired and retireAfter: ∙ after an hour; `Too short. Describe the task`; noticeTakesFooter: a notice stands in the footer's row; the dim peek border)",
+    "notes": "Owner request 2026-12-07. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. HUB-21 keeps the notice texts and times; the progress notice (`dispatching…`) keeps the footer under it.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubJobStartingUntilFirstSample, TestHubFinishedSessionRetires, TestHubTooShort; internal/tui/app: the hub golden screens, tui5_hub_test.go (`Too short. Describe the task`); tests/tui: TestHubJobOutputViewLikeClaudeCode (the notice in the footer's row); scripts/e2e-hub-parity.sh (steps 14 and 17)"
+  },
+  "HUB-33": {
+    "impl": "internal/tui/hub/hub.go (Options.Moved and CameFrom, the moved notice and its endings, wrapped at words; `current session` and `new session`; never-prompted rows under Needs input; the bold name; LeaveIntent{End}), internal/tui/hub/overview.go (groupOf, neverPrompted), internal/tui/app/cmd_hub.go (openHub: Moved for the session this client started in; LeaveIntent ends a never-prompted session nobody else is attached to), internal/tui/app/app.go (Exit: no resume line for the ended session)",
+    "notes": "Owner request 2026-12-07. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. Kept by HUB-24: no `ctrl+x to remove` on the session this client is attached to. Esc in a root hub leaves sxh, as in Claude Code.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubCurrentSession, TestHubRowLabels; internal/tui/app: the golden screens of a hub opened from a session; tests/tui: TestHubCurrentSessionAndGeneratedTitle, hub_rename_test.go, hub_notice_test.go, hub_glyphs_test.go (`current session`); scripts/e2e-hub-parity.sh (step 18)"
+  },
+  "HUB-34": {
+    "impl": "internal/cli/main.go (sxh session list hides sessions with metadata hub_holder; --all lists them)",
+    "notes": "Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10.",
+    "status": "done",
+    "tests": "internal/cli: TestListedSessionsHideHubHolders; scripts/e2e-hub-parity.sh (step 19)"
+  },
+  "HUB-35": {
+    "impl": "internal/application/shell_jobs.go (lineTail.partial, shellJob.waiting, shellJobs fills ShellFacts.Waiting), internal/agents/overview.go (ShellFacts.Waiting, ShellWaitAfter, OverviewStatus needs_input), internal/server/routes_workspace.go (feature overview_shell_waiting), pkg/client (OverviewShell.Waiting); TUI: internal/tui/hub/overview.go (Shell.Waiting), internal/tui/hub/hub.go (a reply puts a waiting job back under Working at once)",
+    "notes": "Found in the same study (capture 337c-cc-22; bundle: the exec tracker's `blocked`). Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10. On a daemon without the feature the job stays under Working. Protocol: docs/protocol/agents.md §3.5.",
+    "status": "done",
+    "tests": "internal/application: TestShellJobWaiting; internal/agents: TestOverviewShellJob; internal/server: TestShellJobWaitingForInput; internal/tui/hub: TestHubJobWaitingForInput; tests/tui: TestHubJobWaitsForInputLikeClaudeCode; scripts/e2e-hub-parity.sh (step 20; WITH_CLAUDE=1 compares the row, the peek and the reply)"
+  },
+  "HUB-36": {
+    "impl": "internal/tui/hub/hub.go (Interrupt and exitText: the first Ctrl+C arms the exit with Claude Code's line, clears a typed task or closes the peek with the reply stashed; noteCleared `Cleared · ctrl+y to restore` after Ctrl+C and after Esc twice; peekHid and hiddenByPeek: the peek's key hints over an earlier notice; a selection move and Ctrl+F take a notice away; `space to see more` only on a row that waits for an approval)",
+    "notes": "Found in the same study. Claude Code 2.1.337 captures docs/cc-parity/captures/agents-hub-parity/337c-cc-*, sxh 337c-sxh-*; study docs/cc-parity/agents-hub-parity.md §10.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubCtrlCClearsAndClosesPeek, TestHubFindClearsNotice (Ctrl+F and a selection move take a notice away), TestHubFooterSeeMore; scripts/e2e-hub-parity.sh (steps 16, 21 and 22; WITH_CLAUDE=1 compares the cleared line, Ctrl+Y, the peek after Ctrl+C and the footer's row under a refused reply)"
+  },
   "KEY-01": {
     "impl": "internal/tui/keymap/defaults.go (defaultBindings, defaultHints): enter submit; ctrl+j/alt+enter/shift+enter newline; fixed composer editing keys; ctrl+p/ctrl+n and up/down history; esc and ctrl+c interrupt; ctrl+c/ctrl+d twice quit; shift+tab app:cycleMode; ctrl+o app:toggleTranscript; ctrl+t app:toggleTodos; ctrl+s composer:stash; ctrl+r history:search; ? app:shortcuts; ! shell mode hint; esc esc clear hint | internal/tui/app/keys.go (handleKey, tryAction, ctrlC, ctrlD, escape: Esc stack and Esc Esc clear); internal/tui/app/cmd_footer.go (footerIntercept: Down on an empty composer focuses the footer pill)",
     "notes": "Every UX §7 default listed in the row is bound; the behaviour of each key is tracked in its own COMP/PERM/SESS/KEY row. The footer focus action (footer:focus) has no default key of its own: Down reaches it through the composer interceptor, as in CC.",
