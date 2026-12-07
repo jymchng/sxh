@@ -15,6 +15,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 |---|---|
 | `permission_modes` | `permission_mode` is enforced for every tool call; `runtime.capabilities.permission_modes` lists the accepted modes. |
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
+| `approval_updated_input` | `permission.approve` accepts `updated_input` (a JSON object): the approved call runs with that input instead of the model's (Claude Code's `updatedInput`), in the spelling of the tool the model called; the tool's own validation runs on it again. `applied.updated_input` records it. Any other value is -32602. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
 | `auto_mode` | The `auto` permission mode exists ([Auto mode](#auto-mode)): `session.create` takes `interactive`, `permission.rules.list` returns `auto_mode`, tool results carry `auto_mode`, `permission.blocked` has the source `classifier`, and a plan may be approved with `next_mode: "auto"`. |

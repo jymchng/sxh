@@ -190,6 +190,9 @@ type ApprovalDecision struct {
 	// permissions.blockReadsOutsideWorkingDirectories to the user
 	// settings.
 	BlockOutsideReads bool
+	// UpdatedInput (an approval only, a JSON object) is the input the
+	// tool runs with instead of the model's: Claude Code's updatedInput.
+	UpdatedInput json.RawMessage
 }
 
 // ApprovalDecideWith applies an authorised decision: the approval, its
@@ -206,7 +209,7 @@ func (s *Services) ApprovalDecideWith(ctx context.Context, id, by string, d Appr
 	if err != nil {
 		return nil, nil, ErrNotFound
 	}
-	opts := permissions.DecideOptions{Approved: d.Approved, Note: d.Note, Scope: d.Scope, Rule: d.Rule, ThenMode: d.ThenMode}
+	opts := permissions.DecideOptions{Approved: d.Approved, Note: d.Note, Scope: d.Scope, Rule: d.Rule, ThenMode: d.ThenMode, UpdatedInput: d.UpdatedInput}
 	if d.BlockOutsideReads {
 		if d.Approved || cur.State != permission.Pending || !s.perms.OffersOutsideReads(ctx, id) {
 			return nil, nil, fmt.Errorf("%w: block_outside_reads answers the choice about reads outside the working directories", ErrInvalidConfig)

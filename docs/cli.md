@@ -103,7 +103,7 @@ former `sxh config validate`).
 | `--init`, `--init-only`, `--maintenance` | run the `Setup` hooks (trigger `init` or `maintenance`, method `hooks.run_setup`); `--init-only` exits after them |
 | `--json-schema <schema>` | `-p`: session config `json_schema`; the model returns its answer with the `StructuredOutput` tool, printed as the result's `structured_output` (subtype `error_max_structured_output_retries` after 5 reminders) |
 | `--managed-settings <json>` | session config `managed_settings`: a policy layer over the session's settings |
-| `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`; the MCP tool answers each permission request (`{"behavior":"allow"\|"deny"}`) |
+| `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`; the MCP tool answers each permission request (`{"behavior":"allow"\|"deny"}`; an `updatedInput` replaces the call's input) |
 | `--plan-mode-required`, `--plan-mode-instructions <text>` | session config `plan_mode_required` (start in plan mode; leaving it needs an approved plan) and `plan_mode_instructions` (the workflow of the plan-mode section) |
 | `--plugin-dir <path>`, `--plugin-dir-no-mcp <path>`, `--plugin-url <url>` | session config `plugin_dirs`, `plugin_dirs_no_mcp`: plugins for this session only (directories, `.zip` files, or `.zip` URLs unpacked into the cache) |
 | `--prefill <text>`, `--prefill-b64 <b64>` | text put in the prompt box without being sent |

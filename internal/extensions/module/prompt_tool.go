@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // Permission prompt tool (Claude Code's --permission-prompt-tool): a
@@ -43,8 +44,9 @@ func (m *Module) answerByPromptTool(ctx context.Context, snap *snapshot, session
 	if name == "" {
 		return false
 	}
-	approved, note := m.askPromptTool(ctx, snap, name, tool, callID, input)
-	_, err = m.app.ApprovalDecide(context.WithoutCancel(ctx), approvalID, "tool:"+name, approved, note)
+	approved, note, updated := m.askPromptTool(ctx, snap, name, tool, callID, input)
+	_, _, err = m.app.ApprovalDecideWith(context.WithoutCancel(ctx), approvalID, "tool:"+name,
+		application.ApprovalDecision{Approved: approved, Note: note, UpdatedInput: updated})
 	return err == nil
 }
 
@@ -73,7 +75,9 @@ func (m *Module) promptToolOf(ctx context.Context, id string, cfg map[string]str
 }
 
 // askPromptTool calls the tool and reads its decision.
-func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, callID string, input json.RawMessage) (bool, string) {
+// updated is the answer's updatedInput when it is a JSON object (the
+// tool then runs with it, as in Claude Code).
+func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, callID string, input json.RawMessage) (approved bool, note string, updated json.RawMessage) {
 	m.connectAll(ctx, snap)
 	server, mcpTool := "", ""
 	for _, st := range m.pool.States(snap.key) {
@@ -87,7 +91,7 @@ func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, 
 		}
 	}
 	if server == "" {
-		return false, fmt.Sprintf("denied: the permission prompt tool %s is not available", name)
+		return false, fmt.Sprintf("denied: the permission prompt tool %s is not available", name), nil
 	}
 	if len(input) == 0 || !json.Valid(input) {
 		input = json.RawMessage(`{}`)
@@ -97,7 +101,7 @@ func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, 
 	defer cancel()
 	res, err := m.pool.CallTool(cctx, snap.key, server, mcpTool, args)
 	if err != nil {
-		return false, fmt.Sprintf("denied: the permission prompt tool %s failed: %v", name, err)
+		return false, fmt.Sprintf("denied: the permission prompt tool %s failed: %v", name, err), nil
 	}
 	var text []string
 	for _, c := range res.Content {
@@ -107,7 +111,7 @@ func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, 
 	}
 	var ans promptToolAnswer
 	if err := json.Unmarshal([]byte(strings.TrimSpace(strings.Join(text, ""))), &ans); err != nil || res.IsError {
-		return false, fmt.Sprintf("denied: the permission prompt tool %s did not answer with a decision", name)
+		return false, fmt.Sprintf("denied: the permission prompt tool %s did not answer with a decision", name), nil
 	}
 	switch ans.Behavior {
 	case "allow":
@@ -115,14 +119,17 @@ func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, 
 		if ans.Message != "" {
 			note = ans.Message
 		}
-		return true, note
+		if tools.IsJSONObject(ans.UpdatedInput) {
+			updated = ans.UpdatedInput
+		}
+		return true, note, updated
 	case "deny":
 		if ans.Message == "" {
 			ans.Message = "denied by " + name
 		}
-		return false, ans.Message
+		return false, ans.Message, nil
 	}
-	return false, fmt.Sprintf("denied: the permission prompt tool %s answered %q (want allow or deny)", name, ans.Behavior)
+	return false, fmt.Sprintf("denied: the permission prompt tool %s answered %q (want allow or deny)", name, ans.Behavior), nil
 }
 
 // validatePromptTool vets a permission_prompt_tool value.
