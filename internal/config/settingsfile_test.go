@@ -312,3 +312,35 @@ func TestMergeJSON(t *testing.T) {
 		}
 	}
 }
+
+// TestSandboxSettingsTakeClaudeCodeKeys (CONF-03): every key of Claude
+// Code's sandbox schema is accepted; the ones sxh has a function for
+// are applied, a misspelt one is still an error.
+func TestSandboxSettingsTakeClaudeCodeKeys(t *testing.T) {
+	cfg := Default()
+	doc := `{"sandbox": {
+	  "enabled": true, "failIfUnavailable": true, "autoAllowBashIfSandboxed": false,
+	  "allowUnsandboxedCommands": false, "excludedCommands": ["docker"],
+	  "enableWeakerNestedSandbox": true, "ripgrep": {"command": "rg"}, "socatPath": "/usr/bin/socat",
+	  "credentials": {"envVars": []}, "ignoreViolations": {"*": ["/tmp"]},
+	  "network": {"allowedDomains": ["example.com"], "deniedDomains": ["bad.example.com"],
+	              "allowLocalBinding": true, "httpProxyPort": 8080, "tlsTerminate": {"caCertPath": "/x"}},
+	  "filesystem": {"allowWrite": ["/tmp/out"], "denyRead": ["~/.ssh"], "disabled": false}
+	}}`
+	if err := applyDocument(&cfg, []byte(doc), false); err != nil {
+		t.Fatal(err)
+	}
+	sb := cfg.Sandbox
+	if !sb.Enabled || !sb.FailIfUnavailable || sb.AutoAllow || sb.AllowUnsandboxedCommands == nil || *sb.AllowUnsandboxedCommands ||
+		len(sb.ExcludedCommands) != 1 || len(sb.Network.AllowedDomains) != 1 || len(sb.Network.DeniedDomains) != 1 ||
+		len(sb.Filesystem.AllowWrite) != 1 {
+		t.Fatalf("sandbox = %+v", sb)
+	}
+	err := applyDocument(&cfg, []byte(`{"sandbox": {"network": {"alowedDomains": []}}}`), false)
+	if err == nil || !strings.Contains(err.Error(), "sandbox.network.alowedDomains") || !strings.Contains(err.Error(), "allowedDomains") {
+		t.Fatalf("misspelt key: %v", err)
+	}
+	if len(SandboxStoredKeys()) < 20 {
+		t.Fatalf("stored keys = %v", SandboxStoredKeys())
+	}
+}
