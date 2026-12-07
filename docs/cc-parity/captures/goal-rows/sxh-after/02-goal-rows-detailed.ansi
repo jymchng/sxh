@@ -1,0 +1,40 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.22 · sxh-daemon v0.1.22[m                                                                       
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246msxh-fake-1 · fake[m                                                                                      
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m/tmp/TestGoalStatusRows120x40687031422/001[m                                                             
+                                                                                                                        
+                                                                                                                        
+[38;5;252;48;5;235m❯ /goal the e2e marker file exists[39m                                                                                      [m
+  [38;5;246m⎿[m  [38;5;246mGoal set: the e2e marker file exists[m                                                                               
+                                                                                                                        
+                                                                                               [38;5;246m 07:36:37 AM · sxh-fake-1[m
+[38;5;231m●[m Goal-work-first-marker.                                                                                               
+                                                                                                                        
+[38;5;246m◯ Goal not yet met… continuing[m                                                                                          
+  [38;5;246mGoal: the e2e marker file exists[m                                                                                      
+  [38;5;246mReason: goal-judge-not-yet[m                                                                                            
+                                                                                                                        
+                                                                                               [38;5;246m 07:36:38 AM · sxh-fake-1[m
+[38;5;231m●[m Goal-work-second-marker.                                                                                              
+                                                                                                                        
+[38;5;114m✔ [mGoal achieved[38;5;246m (1s · 2 turns · 2k tokens)[m                                                                              
+  [38;5;246mGoal: the e2e marker file exists[m                                                                                      
+  [38;5;246mReason: goal-judge-met[m                                                                                                
+                                                                                                                        
+[38;5;246m✻ Bushwhacked for 1s · done 7:36 AM[m                                                                                     
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+[38;5;246m  Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all · v to open in vi · ? for shortcuts[m               

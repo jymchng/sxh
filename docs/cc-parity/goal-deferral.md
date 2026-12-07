@@ -132,3 +132,152 @@ Constants: `Q = 30` (minutes, overridable by
   goal on a failed turn (`Goal paused · the last turn could not finish`).
 - Work ids are sxh ids (child session ids, `proc_…`, `mon_…`) rather
   than Claude Code's short task ids.
+
+# Status rows and indicator (Claude Code 2.1.337)
+
+Owner report (2026-12-07): when a goal is not met Claude Code shows
+`◯ Goal not yet met… continuing`; sxh showed `◯ Goal not met yet:
+<reason>`. This part records the rows of the `goal_status` attachment
+(requirement BG-31) and a check of the `◎ /goal active` indicator
+(BG-26) against 2.1.337.
+
+Sources: the 2.1.337 bundle (the `goal_status` case of the attachment
+renderer; the Stop-hook pass that yields the attachment; the prompt-hook
+verdict schema `{ok, reason, impossible?}`) and a live run on 2026-12-07
+in tmux at 120×40 (isolated `CLAUDE_CONFIG_DIR`, gateway model
+`gpt-6-luna`): `/goal the file counter.txt contains the number 3 (rule
+for the agent: raise the number by exactly 1 per turn, then end the turn
+at once)`, a second goal interrupted and cleared, and `/goal prove that
+the integer 7 is an even number …` for the failed state. Captures (text
+and ANSI): `captures/goal-rows/claude-code/`; sxh after the change:
+`captures/goal-rows/sxh-after/`.
+
+## The rows
+
+Bundle, one attachment `{type: "goal_status", met, failed?, sentinel?,
+condition, reason, iterations?, durationMs?, tokens?}` per evaluation:
+
+| State | Row | Colours (dark theme, 256 colours) |
+|---|---|---|
+| not met, the goal goes on | `◯ Goal not yet met… continuing` | all dim (246) |
+| met | `✔ Goal achieved (1m · 3 turns · 953 tokens)` | `✔ ` success (114), text default, statistics dim |
+| failed (the evaluator answered `impossible`) | `✘ Goal couldn't be achieved (19s · 1 turn · 174 tokens)` | mark and text error (211), statistics dim |
+| `sentinel` (a bookkeeping entry read when a session resumes) | nothing | |
+
+- Statistics only when met or failed, each part when defined:
+  duration with the largest unit only (`19s`, `1m`; 65 s reads `1m`),
+  `N turn(s)` (the goal's iterations), `N tokens` (`953`, `1.3k`).
+- Hint: outside the detailed transcript the row ends with a dim
+  ` (ctrl+o to expand)`: `◯ Goal not yet met… continuing (ctrl+o to
+  expand)`, `✔ Goal achieved (1m · 3 turns · 953 tokens) (ctrl+o to
+  expand)` (captures `classic.txt`, `failed-classic.txt`, with
+  `/tui default`). The fullscreen renderer (the default on this build,
+  and what the owner quoted) hides every `(ctrl+o to expand)` hint, on
+  these rows as on `Thought for 6s` (`achieved.txt`, `failed.txt`).
+- Failed only: the evaluator's reason follows, dim, indented two
+  columns and wrapped, also outside the detailed transcript.
+- Detailed transcript (Ctrl+O; `verbose.txt`, `classic-verbose.txt`,
+  `failed-verbose.txt`): no hint; dim lines indented two columns and
+  wrapped at the terminal width: `Goal: <condition>`, then (not failed)
+  `Reason: <reason>`. Failed: the reason, then `Goal: <condition>`.
+- The row has a blank row before it (`addMargin`) and the next block
+  starts after a blank row.
+- Not shown: the condition and the reason outside the detailed
+  transcript (except the failed reason); the continuation prompt (a
+  hidden meta row); a row for a paused goal's evaluation.
+- One query runs the whole goal: `✻ Crunched for 1m 5s · done 7:08 AM`
+  comes once, after `✔ Goal achieved …`, timed from the `/goal` prompt.
+
+```
+● Incremented counter.txt from 1 to 2.
+
+◯ Goal not yet met… continuing
+
+● I’ll increment the counter once, reaching 3, then stop.
+…
+● Incremented counter.txt from 2 to 3.
+
+✔ Goal achieved (1m · 3 turns · 953 tokens)
+
+✻ Crunched for 1m 5s · done 7:08 AM
+```
+
+Ctrl+O:
+
+```
+◯ Goal not yet met… continuing
+  Goal: the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn, then end
+  the turn at once)
+  Reason: The transcript says, “Incremented `counter.txt` from 1 to 2,” so it does not show the file containing 3.
+```
+
+## sxh (BG-31)
+
+- `internal/tui/hub/goalrows.go`: the two rows word for word, with the
+  same colours (246, 114 in the e2e capture), the statistics with the
+  duration's largest unit, the `Goal:` and `Reason:` lines in the
+  detailed transcript. Before: `◯ Goal not met yet: <reason>` and
+  `✔ Goal achieved (1m 1s · 1 turn · 1.2k tokens)` with the condition
+  under it, both under the summary row.
+- The hint ` (ctrl+o to expand)` is shown, as on sxh's other expandable
+  rows (`Thought for 7s (ctrl+o to expand)`): sxh follows Claude Code's
+  classic renderer for these hints.
+- `internal/tui/transcript/goalrun.go`: the rows stand above the summary
+  row; a goal run has one summary row, after its last evaluation, timed
+  from the run's first turn; the `● Continuing toward the goal: …` row
+  of a continuation turn is gone (hidden prompt).
+- A session opened after an evaluation has no mark of it (marks come
+  from live events): the continuation prompt, which names the condition
+  and the evaluator's reason, then draws the not-met row, and the turn
+  before a continuation still has no summary row. The achieved row of a
+  goal that ended before the session was opened is not drawn.
+- `internal/tui/state/bg.go`: a blocked verdict (the goal pauses) adds
+  no not-met row; the `Goal paused · …` row says it. A not-met verdict
+  the iteration limit follows shows `Goal cleared (max iterations): …`
+  only.
+
+Differences left:
+
+- **Failed state**: the sxh evaluator has no `impossible` verdict, so
+  sxh never shows `✘ Goal couldn't be achieved`; an impossible goal runs
+  until the iteration limit clears it.
+- sxh keeps its own rows for states Claude Code does not have or shows
+  elsewhere: `Goal paused · …`, `Goal cleared (max iterations): …`.
+- The `/goal` status dialog still formats the elapsed time as `1m 1s`.
+- A wrapped row breaks at hyphens too (sxh's wrapper); Claude Code
+  breaks at spaces only.
+
+## The indicator `◎ /goal active (48m)` in 2.1.337
+
+Bundle: the component (`Ite`, was `ORe` in 2.1.336) and its place are
+unchanged: U+25CE, `/goal active` plus ` (<elapsed>)` once the goal is
+one second old (largest unit only: `4s`, `1m`, `48m`, `2h`), elapsed
+since the goal was set, re-read every second under a minute and every
+minute after; `/goal paused` (static) while the goal is paused; the
+`permission` colour (153 with 256 colours), breathing 18 % towards black
+over 20 frames in 4 s with true colour; `flexShrink: 0`. It sits last on
+the notifications row (the row above the composer's top rule), after
+the notices column, `draft stashed` and a dim ` · ` when something
+precedes it.
+
+Live (`captures/goal-rows/claude-code/ind-*`):
+
+- Shown from `/goal` until the goal is achieved, failed or cleared, also
+  while the session is idle after Esc (`ind-idle-120.txt`); right-aligned
+  with a two-column margin, under the spinner line and its tip.
+- Beside a notice: `esc again to clear · ◎ /goal active (1m)`,
+  `ctrl+y to paste deleted text · ◎ /goal active (1m)`. A notice too
+  long for the row is cut with `…` (`tmux focus-events off · … reattach
+  for focus t… · ◎ /goal active (1s)`); the indicator is never cut for
+  it.
+- Widths: whole down to 24 columns (`  ◎ /goal active (46s)`). Under 24
+  columns the text wraps inside its box and only its last line shows
+  (`     (48s)` at 23 and 22 columns, `  active (23s)` at 16).
+
+sxh (`internal/tui/statusline/goal.go`, `notice.go`; BG-26) matches the
+glyph, text, elapsed format, colour (153 in the e2e capture), row,
+margin, separator and the paused text. Left as before: a notice too long
+for the row wraps onto a row above instead of being cut
+(`composer-parity.md`, item 3), and under 24 columns sxh shows the
+indicator whole while it fits and cuts it with `…` after (sxh's minimum
+width is 40 columns).

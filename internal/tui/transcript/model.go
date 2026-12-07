@@ -349,6 +349,13 @@ func (m *Model) render(b *block) []string {
 	case blockSummary:
 		if t := m.s.Turn(b.turnID); t != nil {
 			ls = append(renderSummary(t, m.s, c), summaryExtraRows(t, m.s, c)...)
+			// Goal evaluation rows come first, a blank row apart (BG-31).
+			if lead := leadsFor(t, c); len(lead) > 0 {
+				if len(ls) > 0 {
+					lead = append(lead, "")
+				}
+				ls = append(lead, ls...)
+			}
 		}
 	case blockStream:
 		// fitLines built every row (one line, at most m.w cells) and the
@@ -410,6 +417,9 @@ func (m *Model) key(b *block) cacheKey {
 			// yields to "Waiting for N background agents" (REND-13).
 			if isLastTurn(m.s, t) {
 				k.extra = stillRunning(m.s, t) + "/" + itoa(m.s.Agents().RunningBackground())
+				if goalContinues(m.s, t) {
+					k.extra += "/goal" // the summary row is hidden (BG-31)
+				}
 			}
 		}
 	case blockStream:

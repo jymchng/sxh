@@ -389,13 +389,16 @@ func TestRowsScheduleAndGoal(t *testing.T) {
 	f.ev("goal.evaluated", map[string]any{"turn_id": "t2", "met": false, "reason": "2 tests fail"}, nil, nil)
 	f.turn("t2", map[string]string{"source": "system", "trigger": "goal_continue"}, state.TurnCompleted)
 	out := f.render(100, false)
-	for _, want := range []string{"check CI", "Continuing toward the goal: tests pass", "2 tests fail"} {
+	for _, want := range []string{"check CI", "◯ Goal not yet met… continuing"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "Evaluator:") {
-		t.Errorf("raw goal text shown:\n%s", out)
+	// The continuation prompt is a hidden row (BG-31).
+	for _, not := range []string{"Evaluator:", "Continuing toward the goal", "Continue toward the goal"} {
+		if strings.Contains(out, not) {
+			t.Errorf("continuation text %q shown:\n%s", not, out)
+		}
 	}
 }
 
