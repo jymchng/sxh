@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/settings/prefstest"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
 func newStore(t *testing.T) (*prefs.Store, *prefstest.Daemon) {
