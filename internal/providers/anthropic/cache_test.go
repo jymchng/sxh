@@ -28,13 +28,19 @@ func skeleton(body map[string]any, beta string) string {
 		if !ok {
 			return "-"
 		}
+		out := "ephemeral"
 		if ttl, ok := c["ttl"].(string); ok {
-			return "ephemeral " + ttl
+			out += " " + ttl
 		}
-		return "ephemeral"
+		if scope, ok := c["scope"].(string); ok {
+			out += " scope " + scope
+		}
+		return out
 	}
-	if strings.Contains(beta, providers.BetaExtendedCacheTTL) {
-		fmt.Fprintf(&b, "beta %s\n", providers.BetaExtendedCacheTTL)
+	for _, name := range []string{providers.BetaExtendedCacheTTL, betaPromptCachingScope, betaCacheDiagnosis} {
+		if strings.Contains(beta, name) {
+			fmt.Fprintf(&b, "beta %s\n", name)
+		}
 	}
 	sys, _ := body["system"].([]any)
 	for _, s := range sys {
@@ -53,6 +59,10 @@ func skeleton(body map[string]any, beta string) string {
 	}
 	for i, m := range body["messages"].([]any) {
 		msg := m.(map[string]any)
+		if text, ok := msg["content"].(string); ok {
+			fmt.Fprintf(&b, "msg %d %s string %q\n", i, msg["role"], firstLine(text))
+			continue
+		}
 		for _, c := range msg["content"].([]any) {
 			blk := c.(map[string]any)
 			label := ""
@@ -97,7 +107,20 @@ func capture(t *testing.T, req providers.Request) string {
 	return skeleton(body, beta)
 }
 
-const mainSystem = "You are sxh, an autonomous coding agent.\nWorkspace root: /w\nStay inside the workspace.\n"
+// The main conversation's system prompt as the agent loop builds it:
+// the identity line, the static part, the session's part.
+const (
+	mainIdentity = "You are sxh, an autonomous coding agent."
+	mainStatic   = "Stay inside the workspace. Ask for approval before destructive operations.\n"
+	mainDynamic  = "Available tools: execute_shell, read_file\n"
+	mainSystem   = mainIdentity + "\n" + mainStatic + mainDynamic
+	environment  = "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /w"
+)
+
+// system is a mid-conversation system message.
+func system(text string) providers.Message {
+	return providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}
+}
 
 func user(texts ...string) providers.Message {
 	m := providers.Message{Role: providers.RoleUser}
@@ -125,7 +148,7 @@ func toolResult(id string) providers.Message {
 // builds it.
 func conversation(cache providers.PromptCache, msgs ...providers.Message) providers.Request {
 	return providers.Request{
-		System: mainSystem, SystemBlocks: providers.IdentityBlocks(mainSystem), Messages: msgs,
+		System: mainSystem, SystemBlocks: providers.ConversationBlocks(mainIdentity, mainStatic, mainDynamic), Messages: msgs,
 		Tools: []providers.ToolDef{{Name: "execute_shell"}, {Name: "read_file"}}, Cache: cache,
 	}
 }
@@ -137,19 +160,20 @@ func TestPromptCacheGoldens(t *testing.T) {
 	skip.SkipWrite = true
 	cases := []struct {
 		name string
+		env  map[string]string
 		req  providers.Request
 		want string
 	}{{
 		// Captured: c1/req-002 (claude -p, first request). The system
-		// identity line and the rest each end a breakpoint; the last
-		// message ends one (Claude Code's is its environment system
-		// message, which sxh keeps in the system prompt).
+		// identity line and the rest each end a breakpoint; the
+		// environment system message after the prompt ends the last.
 		name: "main turn",
-		req:  conversation(on5m, user("Say hi in three words.")),
+		req:  conversation(on5m, user("Say hi in three words."), system(environment)),
 		want: `system "You are sxh, an autonomous" ephemeral
-system "Workspace root: /w" ephemeral
+system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
-msg 0 user text "Say hi in three words." ephemeral
+msg 0 user string "Say hi in three words."
+msg 1 system text "# Environment" ephemeral
 `,
 	}, {
 		// Captured: c3/req-002 (--continue): the previous answer and the
@@ -158,9 +182,9 @@ msg 0 user text "Say hi in three words." ephemeral
 		req: conversation(on5m, user("first"), toolUse("c1"), toolResult("c1"), toolUse("c2"), toolResult("c2"),
 			assistantText("done"), user("Now say bye in two words.")),
 		want: `system "You are sxh, an autonomous" ephemeral
-system "Workspace root: /w" ephemeral
+system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
-msg 0 user text "first" -
+msg 0 user string "first"
 msg 1 assistant tool_use execute_shell -
 msg 2 user tool_result -
 msg 3 assistant tool_use execute_shell -
@@ -169,15 +193,124 @@ msg 5 assistant text "done" ephemeral
 msg 6 user text "Now say bye in two words." ephemeral
 `,
 	}, {
-		// Captured: c2/req-003 and req-004: the tool call and its result.
+		// Captured: c2/req-003 and req-004, c8/req-006: the tool call
+		// and its result; the environment message before them is a
+		// string.
 		name: "tool loop",
-		req:  conversation(on5m, user("run it"), toolUse("c1"), toolResult("c1")),
+		req:  conversation(on5m, user("run it"), system(environment), toolUse("c1"), toolResult("c1")),
 		want: `system "You are sxh, an autonomous" ephemeral
-system "Workspace root: /w" ephemeral
+system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
-msg 0 user text "run it" -
-msg 1 assistant tool_use execute_shell ephemeral
-msg 2 user tool_result ephemeral
+msg 0 user string "run it"
+msg 1 system string "# Environment"
+msg 2 assistant tool_use execute_shell ephemeral
+msg 3 user tool_result ephemeral
+`,
+	}, {
+		// Captured: c8/req-007: the next prompt after the answer.
+		name: "next prompt",
+		req: conversation(on5m, user("Create notes.txt"), system(environment), toolUse("c1"), toolResult("c1"),
+			assistantText("done"), user("Now say bye.")),
+		want: `system "You are sxh, an autonomous" ephemeral
+system "Stay inside the workspace." ephemeral
+tools 2, 0 with cache_control
+msg 0 user string "Create notes.txt"
+msg 1 system string "# Environment"
+msg 2 assistant tool_use execute_shell -
+msg 3 user tool_result -
+msg 4 assistant text "done" ephemeral
+msg 5 user text "Now say bye." ephemeral
+`,
+	}, {
+		// Captured: c8/req-010: after a compaction the deferred tools are
+		// announced again, in a system message after the prompt that
+		// takes the last breakpoint; the prompt takes none.
+		name: "notice after compaction",
+		req: conversation(on5m, user("This session is being continued"), assistantText("bye"), user("Say again."),
+			system("The following deferred tools are now available via ToolSearch.")),
+		want: `system "You are sxh, an autonomous" ephemeral
+system "Stay inside the workspace." ephemeral
+tools 2, 0 with cache_control
+msg 0 user string "This session is being cont"
+msg 1 assistant text "bye" ephemeral
+msg 2 user string "Say again."
+msg 3 system text "The following deferred too" ephemeral
+`,
+	}, {
+		// Captured: c7/req-002 (first-party base URL): the identity line
+		// without a breakpoint, the static part with a global-scope one,
+		// the session's part; the scope and diagnosis betas.
+		name: "first party",
+		env:  map[string]string{"_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL": "1"},
+		req:  conversation(on5m, user("Run it."), system(environment)),
+		want: `beta prompt-caching-scope-2026-01-05
+beta cache-diagnosis-2026-04-07
+system "You are sxh, an autonomous" -
+system "Stay inside the workspace." ephemeral scope global
+system "Available tools: execute_s" ephemeral
+tools 2, 0 with cache_control
+msg 0 user string "Run it."
+msg 1 system text "# Environment" ephemeral
+`,
+	}, {
+		// Captured: c7/req-003: the tool loop on a first-party base URL.
+		name: "first party tool loop",
+		env:  map[string]string{"_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL": "1"},
+		req:  conversation(on5m, user("Run it."), system(environment), toolUse("c1"), toolResult("c1")),
+		want: `beta prompt-caching-scope-2026-01-05
+beta cache-diagnosis-2026-04-07
+system "You are sxh, an autonomous" -
+system "Stay inside the workspace." ephemeral scope global
+system "Available tools: execute_s" ephemeral
+tools 2, 0 with cache_control
+msg 0 user string "Run it."
+msg 1 system string "# Environment"
+msg 2 assistant tool_use execute_shell ephemeral
+msg 3 user tool_result ephemeral
+`,
+	}, {
+		// First party with caching off (bundle BRa, KUi): the same
+		// blocks and betas, no breakpoint.
+		name: "first party caching disabled",
+		env:  map[string]string{"_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL": "1"},
+		req:  conversation(providers.PromptCache{}, user("Run it."), system(environment)),
+		want: `beta prompt-caching-scope-2026-01-05
+beta cache-diagnosis-2026-04-07
+system "You are sxh, an autonomous" -
+system "Stay inside the workspace." -
+system "Available tools: execute_s" -
+tools 2, 0 with cache_control
+msg 0 user string "Run it."
+msg 1 system string "# Environment"
+`,
+	}, {
+		// First party under CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS
+		// (bundle lb): no global scope, no betas (c9's layout).
+		name: "first party experimental betas disabled",
+		env: map[string]string{"_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL": "1",
+			"CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1"},
+		req: conversation(providers.PromptCache{On: true, TTL: providers.CacheTTL5m, NoBetas: true},
+			user("Run it."), system(environment)),
+		want: `system "You are sxh, an autonomous" ephemeral
+system "Stay inside the workspace." ephemeral
+tools 2, 0 with cache_control
+msg 0 user text "Run it." ephemeral
+msg 1 system string "# Environment"
+`,
+	}, {
+		// A model before claude-opus-4-8 (bundle Rv) gets the system
+		// message as a system reminder in the prompt.
+		name: "older model",
+		req: func() providers.Request {
+			r := conversation(on5m, user("Run it."), system(environment))
+			r.Model = "claude-sonnet-4-5-20250929"
+			return r
+		}(),
+		want: `system "You are sxh, an autonomous" ephemeral
+system "Stay inside the workspace." ephemeral
+tools 2, 0 with cache_control
+msg 0 user text "Run it." -
+msg 0 user text "<system-reminder>" ephemeral
 `,
 	}, {
 		// Captured: c6/req-006: an assistant message that ends with its
@@ -187,9 +320,9 @@ msg 2 user tool_result ephemeral
 			providers.TextBlock{Text: "The agent is still running."},
 		}}, user("<system-reminder>notification</system-reminder>")),
 		want: `system "You are sxh, an autonomous" ephemeral
-system "Workspace root: /w" ephemeral
+system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
-msg 0 user text "go" -
+msg 0 user string "go"
 msg 1 assistant text "The agent is still running" ephemeral
 msg 2 user text "<system-reminder>notificat" ephemeral
 `,
@@ -204,7 +337,7 @@ msg 2 user text "<system-reminder>notificat" ephemeral
 		},
 		want: `system "You are sxh, an autonomous" ephemeral
 system "You are a subagent." ephemeral
-msg 0 user text "Run echo sub." -
+msg 0 user string "Run echo sub."
 msg 1 assistant tool_use execute_shell ephemeral
 msg 2 user tool_result ephemeral
 `,
@@ -214,20 +347,20 @@ msg 2 user tool_result ephemeral
 		name: "compaction",
 		req:  conversation(skip, user("first"), assistantText("bye"), user("CRITICAL: Respond with TEXT ONLY.")),
 		want: `system "You are sxh, an autonomous" ephemeral
-system "Workspace root: /w" ephemeral
+system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
-msg 0 user text "first" -
+msg 0 user string "first"
 msg 1 assistant text "bye" ephemeral
-msg 2 user text "CRITICAL: Respond with TEX" -
+msg 2 user string "CRITICAL: Respond with TEX"
 `,
 	}, {
 		// Captured: c8/req-008 (/btw): as compaction.
 		name: "side question",
 		req:  conversation(skip, user("first"), assistantText("bye"), user("<system-reminder>side</system-reminder>", "what file?")),
 		want: `system "You are sxh, an autonomous" ephemeral
-system "Workspace root: /w" ephemeral
+system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
-msg 0 user text "first" -
+msg 0 user string "first"
 msg 1 assistant text "bye" ephemeral
 msg 2 user text "<system-reminder>side</sys" -
 msg 2 user text "what file?" -
@@ -238,7 +371,7 @@ msg 2 user text "what file?" -
 		name: "title helper",
 		req:  providers.Request{System: "You name coding sessions.", Messages: []providers.Message{user("<session>fix</session>")}},
 		want: `system "You name coding sessions." -
-msg 0 user text "<session>fix</session>" -
+msg 0 user string "<session>fix</session>"
 `,
 	}, {
 		// Captured: permission-modes classifier-stage1-block.json: the
@@ -278,9 +411,9 @@ msg 0 user text "Err on the side of blockin" -
 		req:  conversation(providers.PromptCache{On: true, TTL: providers.CacheTTL1h}, user("run it"), toolUse("c1"), toolResult("c1")),
 		want: `beta extended-cache-ttl-2025-04-11
 system "You are sxh, an autonomous" ephemeral 1h
-system "Workspace root: /w" ephemeral 1h
+system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
-msg 0 user text "run it" -
+msg 0 user string "run it"
 msg 1 assistant tool_use execute_shell ephemeral 1h
 msg 2 user tool_result ephemeral 1h
 `,
@@ -290,22 +423,35 @@ msg 2 user tool_result ephemeral 1h
 		// beta header, one message breakpoint.
 		name: "experimental betas disabled",
 		req: conversation(providers.PromptCache{On: true, TTL: providers.CacheTTL1h, NoBetas: true},
-			user("run it"), toolUse("c1"), toolResult("c1")),
+			user("run it"), system(environment), toolUse("c1"), toolResult("c1")),
 		want: `system "You are sxh, an autonomous" ephemeral 1h
-system "Workspace root: /w" ephemeral 1h
+system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
-msg 0 user text "run it" -
-msg 1 assistant tool_use execute_shell -
-msg 2 user tool_result ephemeral 1h
+msg 0 user string "run it"
+msg 1 system string "# Environment"
+msg 2 assistant tool_use execute_shell -
+msg 3 user tool_result ephemeral 1h
+`,
+	}, {
+		// Captured: c9/req-002: with experimental betas disabled the
+		// trailing system message takes no breakpoint; the prompt does.
+		name: "experimental betas disabled first request",
+		req: conversation(providers.PromptCache{On: true, TTL: providers.CacheTTL1h, NoBetas: true},
+			user("run it"), system(environment)),
+		want: `system "You are sxh, an autonomous" ephemeral 1h
+system "Stay inside the workspace." ephemeral 1h
+tools 2, 0 with cache_control
+msg 0 user text "run it" ephemeral 1h
+msg 1 system string "# Environment"
 `,
 	}, {
 		// Captured: c5 (DISABLE_PROMPT_CACHING=1): no breakpoint at all.
 		name: "caching disabled",
 		req:  conversation(providers.PromptCache{}, user("run it"), toolUse("c1"), toolResult("c1")),
 		want: `system "You are sxh, an autonomous" -
-system "Workspace root: /w" -
+system "Stay inside the workspace." -
 tools 2, 0 with cache_control
-msg 0 user text "run it" -
+msg 0 user string "run it"
 msg 1 assistant tool_use execute_shell -
 msg 2 user tool_result -
 `,
@@ -317,15 +463,18 @@ msg 2 user tool_result -
 			user("run it"), toolUse("c1"), toolResult("c1")),
 		want: `beta extended-cache-ttl-2025-04-11
 system "You are sxh, an autonomous" ephemeral 1h
-system "Workspace root: /w" ephemeral 1h
+system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
-msg 0 user text "run it" -
+msg 0 user string "run it"
 msg 1 assistant tool_use execute_shell ephemeral
 msg 2 user tool_result ephemeral
 `,
 	}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			for k, v := range c.env {
+				t.Setenv(k, v)
+			}
 			if got := capture(t, c.req); got != c.want {
 				t.Fatalf("skeleton:\n%s\nwant (Claude Code 2.1.337):\n%s", got, c.want)
 			}
@@ -379,5 +528,37 @@ data: {"type":"message_stop"}
 	d := runStream(t, srv, providers.Request{Messages: []providers.Message{user("hi")}})
 	if d.usage == nil || d.usage.CacheReadTokens != 100 || d.usage.CacheWriteTokens != 700 || d.usage.CacheWrite1hTokens != 500 {
 		t.Fatalf("usage = %+v", d.usage)
+	}
+}
+
+// CACHE-11: the first-party test (bundle Que, lb, Zi).
+func TestGlobalScope(t *testing.T) {
+	env := func(kv ...string) func(string) (string, bool) {
+		return func(k string) (string, bool) {
+			for i := 0; i+1 < len(kv); i += 2 {
+				if kv[i] == k {
+					return kv[i+1], true
+				}
+			}
+			return "", false
+		}
+	}
+	cases := []struct {
+		base string
+		env  func(string) (string, bool)
+		want bool
+	}{
+		{"https://api.anthropic.com", nil, true},
+		{"https://API.anthropic.com/", env(), true},
+		{"http://127.0.0.1:4000", nil, false},
+		{"https://gateway.example.com", nil, false},
+		{"http://127.0.0.1:4000", env("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1"), true},
+		{"https://api.anthropic.com", env("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", "true"), false},
+		{"https://api.anthropic.com", env("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", "0"), true},
+	}
+	for _, c := range cases {
+		if got := globalScope(c.base, c.env); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.base, got, c.want)
+		}
 	}
 }

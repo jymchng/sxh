@@ -157,11 +157,12 @@ type anthropicMessage struct {
 	Content []block `json:"content"`
 }
 
-// MarshalJSON writes a mid-conversation system message without a
-// breakpoint with string content, as Claude Code does; every other
-// message has an array of blocks.
+// MarshalJSON writes a user or mid-conversation system message that is
+// one text without a breakpoint with string content, as Claude Code
+// sends a prompt (captures c8/req-008, c9); every other message has an
+// array of blocks.
 func (m anthropicMessage) MarshalJSON() ([]byte, error) {
-	if m.Role == "system" && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
+	if (m.Role == "system" || m.Role == "user") && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
 		return json.Marshal(struct {
 			Role    string `json:"role"`
 			Content string `json:"content"`
@@ -169,6 +170,24 @@ func (m anthropicMessage) MarshalJSON() ([]byte, error) {
 	}
 	type plain anthropicMessage
 	return json.Marshal(plain(m))
+}
+
+// UnmarshalJSON reads both forms MarshalJSON writes.
+func (m *anthropicMessage) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Role    string          `json:"role"`
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	m.Role, m.Content = raw.Role, nil
+	var text string
+	if json.Unmarshal(raw.Content, &text) == nil {
+		m.Content = []block{{Type: "text", Text: text}}
+		return nil
+	}
+	return json.Unmarshal(raw.Content, &m.Content)
 }
 
 type thinkingParam struct {

@@ -75,7 +75,7 @@ func systemBlocks(req providers.Request, scope bool) []systemBlock {
 	}
 	if static && !scope {
 		// No shared prefix: the identity line, then the rest.
-		parts = providers.IdentityBlocks(req.System)
+		parts, static = providers.IdentityBlocks(req.System), false
 	}
 	out := make([]systemBlock, 0, len(parts))
 	for _, p := range parts {
