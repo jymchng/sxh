@@ -180,6 +180,7 @@ func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Sessi
 		snap := sm.store.SnapshotFor(settings.Request{
 			Workspace: sess.WorkspacePath, Trusted: sm.trusted(ctx, sess.WorkspacePath),
 			Profile: sess.Config[ConfigProfile], Inline: sess.Config[ConfigSettings], Sources: sess.Config[ConfigSettingSources],
+			Managed: sess.Config[ConfigManagedSettings],
 		})
 		if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 			return ""
