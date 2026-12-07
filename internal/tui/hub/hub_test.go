@@ -356,7 +356,7 @@ func TestRowsTaskToolAndInbound(t *testing.T) {
 	f := newFx(t)
 	f.turn("t1", nil, state.TurnRunning)
 	f.item("u", "t1", state.ItemUser, map[string]any{"text": "count lines"})
-	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "task", "arguments": map[string]any{"description": "Count lines", "subagent_type": "Explore"}})
+	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "Agent", "arguments": map[string]any{"description": "Count lines", "subagent_type": "Explore"}})
 	f.ev("subagent.started", map[string]any{"child_session_id": "ch", "call_id": "k1", "turn_id": "t1", "description": "Count lines", "subagent_type": "Explore"}, nil, nil)
 	f.ev("subagent.progress", map[string]any{"child_session_id": "ch", "activity": "Reading long.txt", "tokens": 2500}, nil, nil)
 	out := f.render(80, false)
