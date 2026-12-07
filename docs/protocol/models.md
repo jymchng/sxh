@@ -22,7 +22,8 @@ free. Line counts exist only for edits whose delta is derivable.
 | `effort` | `session.configure {effort}` and `turn.submit {effort}` |
 | `usage` | `session.usage`, `runtime.usage`, `usage.recorded.session_totals` |
 | `cost` | prices from configuration; `cost_micro_usd` / `priced` fields |
-| `model_fallback` | `fallback_model` configuration and the `model.fallback` event |
+| `model_fallback` | `fallback_model` configuration, the `fallbackModel` setting (and `--fallback-model`) and the `model.fallback` event with `notice` and `fallback_reason` |
+| `model_picker` | `model.list` with `session_id` applies the session's `availableModels`, `deniedModels` and `modelPicker` settings and returns `picker` |
 | `provider_base_url` | `model.list` `providers[].base_url` |
 | `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
 | `model_refresh` | `model.list {refresh, provider}` fetches the endpoint listings again; `providers[].discovery`, `allowed_models`, `auth` |
@@ -116,6 +117,37 @@ free. Line counts exist only for edits whose delta is derivable.
   when it was an alias), `effort` the configured session effort, and
   `effort_applies: false` means the model takes no effort (it is then
   not sent). It does not include a pending per-turn override.
+
+#### `picker` and the model settings
+
+With `session_id`, `model.list` follows the session's settings as Claude
+Code's `/model` picker does (feature `model_picker`): models that
+`availableModels` / `deniedModels` do not allow are left out (the default
+model stays unless `enforceAvailableModels`), and the `modelPicker`
+setting (honoured from the managed, flag and user settings; the highest
+source that sets it wins whole) adds its rows:
+
+```json
+"picker": {
+  "replace_built_in": false,
+  "options": [
+    {"model": "fast", "provider": "work", "resolved": "gpt-6-luna",
+     "label": "Fast", "description": "Everyday work", "behaves_as": "sonnet"}
+  ]
+}
+```
+
+- `options` are the rows in order: `model` as written in the setting,
+  `provider` and `resolved` the model it names (aliases and
+  `provider/model` resolved), `label`, `description` and `behaves_as` as
+  given. Rows whose model the settings do not allow are left out.
+- `models` already reflects the rows: each is listed after the provider
+  models (a provider model a row names is listed once, as the row) with
+  `display` set to the label, `description`, `behaves_as` and
+  `source: "picker"`. With `replace_built_in: true`
+  (`replaceBuiltInOptions`) only the default model and the rows are
+  listed.
+- `picker` is absent when the setting is not set.
 
 ### `session.configure` keys
 
@@ -284,18 +316,30 @@ included).
 | Type | Kind | Payload |
 |---|---|---|
 | `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` plus `priced`, `cost_micro_usd` (priced calls only) and `session_totals` (`UsageTotals` of the session including this call; children excluded) |
-| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind}` |
+| `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.
   The usage row is written in the same transaction as the event, so
   `session.usage` and `session_totals` always agree with the event log.
   `provider` and `model` name the model that actually answered (the
   fallback model after a switch) and `model` is the canonical id.
-- `model.fallback` is emitted once per turn, when the primary model has
-  answered overloaded or unavailable (HTTP 503/529, Anthropic
-  `overloaded_error`) on two consecutive attempts of a call. The rest of
-  the turn uses the fallback; the next turn tries the primary again.
-  `error_kind` is the provider error kind (`overloaded`).
+- `model.fallback` is emitted at each switch of a turn to the next model
+  of its fallback chain: the `fallbackModel` setting (the flag scope,
+  `--fallback-model`, ahead of every file; entries are `provider/model`,
+  aliases, ids or `"default"`; models outside `availableModels` or in
+  `deniedModels`, duplicates and the current model are skipped), else the
+  provider's `fallback_model`. A model switches when it answers
+  overloaded or with a server error (HTTP 503/529, other 5xx) on two
+  consecutive attempts of a call, or at once when it is not available
+  (HTTP 404, or an error naming the model as unknown or not allowed). A
+  call that fails before streaming anything continues on the fallback in
+  the same attempt. The rest of the turn uses the fallback; the next turn
+  tries the primary again. `error_kind` is the provider error kind,
+  `fallback_reason` Claude Code's (`overloaded`, `server_error`,
+  `model_not_found`, `permission_denied`) and `notice` Claude Code's
+  text for clients to show: `Switched to <to> due to high demand for
+  <from>`, or `Switched to <to> because <from> is not available` (with
+  ` (<error>)` for an unknown model).
 
 ## Configuration
 
