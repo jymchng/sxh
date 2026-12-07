@@ -62,6 +62,7 @@ type sessionSel struct {
 	managed     string
 	ignoreTrust bool
 	configRoot  string
+	cliRules    string
 }
 
 type selAnswer struct {
@@ -104,7 +105,10 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 		if sel.configRoot == "" {
 			sel.configRoot = sess.Config[ConfigProjectConfigRoot]
 		}
-		if sel.profile != "" && sel.inline != "" && sel.sources != "" && sel.managed != "" && sel.configRoot != "" {
+		if sel.cliRules == "" {
+			sel.cliRules = sess.Config[ConfigCLIPermissionRules]
+		}
+		if sel.profile != "" && sel.inline != "" && sel.sources != "" && sel.managed != "" && sel.configRoot != "" && sel.cliRules != "" {
 			break
 		}
 		id = sess.ParentSessionID

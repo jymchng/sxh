@@ -27,6 +27,7 @@ unless noted. Values are strings; `""` clears a key.
 | `instruction_dirs` | `project_config_flags` | `--instruction-dirs` | a JSON array of directories whose instruction files are read as well |
 | `brief` | `brief_mode` | `--brief` | `"true"`: the `SendUserMessage` tool (`{message, status?}`; the result's data `message`) and the brief-mode section of the system prompt |
 | `advisor_model` | `advisor` | `--advisor` | a model reference: the `Advisor` tool (`{question?}`) sends the transcript to that model; its usage is `usage.recorded` with `purpose: "advisor"` |
+| `cli_permission_rules` | `cli_permission_rules` | `--allowedTools`, `--disallowedTools`, `--restricted` | `{"allow": [rules], "deny": [rules]}` in Claude Code's rule syntax: Claude Code's command-line rule source, listed with scope `cli` (`permission.rules.list`). Under `allowManagedPermissionRulesOnly` its deny rules stay in effect and its allow rules do not, while every rule of `--settings` (scope `flag`) is ignored like any settings file's. Approver role. A daemon without the feature gets the rules in the flag settings |
 | `managed_settings` | `settings` area | `--managed-settings` | a JSON object: a policy layer over the session's settings |
 | `mcp_non_interactive` | MCP area | `-p` | `"true"`: MCP servers that would ask are not started interactively |
 

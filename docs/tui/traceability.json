@@ -3688,9 +3688,9 @@
     "tests": "internal/extensions/module: TestSessionChannels"
   },
   "CONF-157": {
-    "impl": "cmd/sxh/launchflags.go",
+    "impl": "cmd/sxh/launchflags.go, profile.go; internal/application/cli_rules.go; internal/permissions/managedonly.go",
     "status": "done",
-    "tests": "cmd/sxh: TestImplementedFlagsConfig"
+    "tests": "cmd/sxh: TestImplementedFlagsConfig, TestCLIPermissionRules; internal/application: TestPermissionSettingsKeys; internal/permissions: TestManagedRulesOnly"
   },
   "CONF-158": {
     "impl": "internal/cli/updater.go, install.go; cmd/sxh-daemon/updater.go; cmd/sxh/root.go",

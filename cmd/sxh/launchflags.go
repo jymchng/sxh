@@ -31,8 +31,13 @@ type launchFlags struct {
 
 	allowedTools    []string
 	disallowedTools []string
-	tools           []string // --tools, resolved names
-	toolsSet        bool
+	// cliRules sends --allowedTools and --disallowedTools (and
+	// --restricted's denials) as session config cli_permission_rules,
+	// Claude Code's command-line rule source, instead of flag settings
+	// (feature cli_permission_rules; set by applySettingsFlags).
+	cliRules bool
+	tools    []string // --tools, resolved names
+	toolsSet bool
 
 	systemPrompt       string
 	systemPromptSet    bool
@@ -487,18 +492,8 @@ func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessag
 		_ = json.Unmarshal(obj[key], &m)
 		return m
 	}
-	deny := append([]string(nil), f.disallowedTools...)
 	perms := sub("permissions")
 	if f.restricted {
-		named := map[string]bool{}
-		for _, t := range f.tools {
-			named[t] = true
-		}
-		for _, t := range restrictedTools {
-			if !named[t] {
-				deny = append(deny, t)
-			}
-		}
 		perms["disableBypassPermissionsMode"] = json.RawMessage(`"disable"`)
 	}
 	addRules := func(key string, rules []string) {
@@ -510,8 +505,10 @@ func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessag
 		b, _ := json.Marshal(append(have, rules...))
 		perms[key] = b
 	}
-	addRules("allow", f.allowedTools)
-	addRules("deny", deny)
+	if !f.cliRules {
+		addRules("allow", f.allowedTools)
+		addRules("deny", f.cliDeny())
+	}
 	if len(perms) > 0 {
 		set("permissions", perms)
 	}
@@ -561,7 +558,46 @@ func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessag
 // settings.
 func (f *launchFlags) derived() bool {
 	b, _ := f.flagSettings(nil)
-	return len(b) > 0
+	return len(b) > 0 || f.cliRuleSet() != nil
+}
+
+// cliDeny are the command line's deny rules: --disallowedTools and the
+// tools --restricted removes.
+func (f *launchFlags) cliDeny() []string {
+	deny := append([]string(nil), f.disallowedTools...)
+	if f.restricted {
+		named := map[string]bool{}
+		for _, t := range f.tools {
+			named[t] = true
+		}
+		for _, t := range restrictedTools {
+			if !named[t] {
+				deny = append(deny, t)
+			}
+		}
+	}
+	return deny
+}
+
+// cliRuleSet is session config cli_permission_rules: {"allow": […],
+// "deny": […]} (nil without rules or without cliRules).
+func (f *launchFlags) cliRuleSet() json.RawMessage {
+	if !f.cliRules {
+		return nil
+	}
+	allow, deny := f.allowedTools, f.cliDeny()
+	if len(allow) == 0 && len(deny) == 0 {
+		return nil
+	}
+	m := map[string][]string{}
+	if len(allow) > 0 {
+		m["allow"] = allow
+	}
+	if len(deny) > 0 {
+		m["deny"] = deny
+	}
+	b, _ := json.Marshal(m)
+	return b
 }
 
 // sessionConfig are the session.configure keys the launch flags set.

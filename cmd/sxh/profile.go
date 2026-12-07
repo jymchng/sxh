@@ -78,6 +78,11 @@ func (f *settingsFlags) changesWith(lf *launchFlags, newSession bool, getenv fun
 	if len(obj) > 0 {
 		changes["settings"] = obj
 	}
+	if lf != nil {
+		if r := lf.cliRuleSet(); r != nil {
+			changes["cli_permission_rules"] = r
+		}
+	}
 	if lf != nil && (lf.restricted) && !f.sourcesSet {
 		// --restricted ignores the user, project and local settings files.
 		changes["setting_sources"] = "none"
@@ -177,6 +182,7 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		}
 		return exitError
 	}
+	o.launchFlags.cliRules = caps.Features["cli_permission_rules"]
 	changes, err := o.settingsFlags.changesWith(&o.launchFlags, newSession, os.Getenv)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -198,6 +204,9 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		if _, ok := changes[k]; ok {
 			names = append(names, "--"+strings.ReplaceAll(k, "_", "-"))
 		}
+	}
+	if _, ok := changes["cli_permission_rules"]; ok {
+		names = append(names, "--allowedTools/--disallowedTools")
 	}
 	o.debug.logf("settings", "session.configure %s: %s", sid, strings.Join(names, ", "))
 	what := strings.Join(names, ", ")

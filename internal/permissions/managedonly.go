@@ -4,12 +4,13 @@ package permissions
 // 2.1.337: only the managed settings add allow rules.
 //
 //   - The permission rules of every other settings file (user, project,
-//     local, a profile, the daemon's --settings) are ignored, deny and ask
-//     rules included. The flag scope (the client's --settings and the
-//     launch flags) keeps its deny and ask rules: sxh's launcher writes
-//     --disallowedTools there, and Claude Code keeps --disallowedTools
-//     and the command line's deny and ask rules. Its allow rules
-//     (--allowedTools among them) are ignored.
+//     local, a profile, the client's and the daemon's --settings) are
+//     ignored, deny and ask rules included. The command line's rules
+//     (scope "cli": --allowedTools, --disallowedTools) keep their deny
+//     rules and lose their allow rules, as Claude Code keeps
+//     --disallowedTools and ignores --allowedTools ("Ignoring
+//     --allowedTools X: permission rules are restricted to managed
+//     settings").
 //   - Grants (session and workspace, "don't ask again" answers and
 //     permission.rules.add) and the daemon configuration's rules keep
 //     their deny and ask effects; their allow rules are ignored, as
@@ -23,8 +24,10 @@ package permissions
 // managedScope is the settings scope whose rules stay in effect.
 const managedScope = "managed"
 
-// flagScope is the client's --settings (and the launch flags).
-const flagScope = "flag"
+// CLIScope is the scope of the command line's rules (--allowedTools,
+// --disallowedTools), Claude Code's cliArg source: session config
+// cli_permission_rules.
+const CLIScope = "cli"
 
 // managedRulesOnly marks the rules that allowManagedPermissionRulesOnly
 // ignores. The slices are copied: the settings view may be shared.
@@ -50,7 +53,7 @@ func managedRulesOnly(rs RuleSet) RuleSet {
 		switch r.Scope {
 		case managedScope:
 			return false
-		case flagScope:
+		case CLIScope:
 			return r.Effect == Allow
 		}
 		return true

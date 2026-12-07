@@ -324,3 +324,30 @@ func TestDeepLinkOptions(t *testing.T) {
 		t.Errorf("long prompt notice:\n%s", n)
 	}
 }
+
+// CONF-157: with feature cli_permission_rules, --allowedTools and
+// --disallowedTools (and --restricted's denials) are session config
+// cli_permission_rules, Claude Code's command-line rule source, not
+// flag settings; an older daemon gets them as flag settings.
+func TestCLIPermissionRules(t *testing.T) {
+	o, err := parseFlags([]string{"--allowedTools", "Read", "--disallowedTools", "Bash(git push *)", "--settings", `{"model":"m"}`}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.launchFlags.cliRules = true
+	c, err := o.settingsFlags.changesWith(&o.launchFlags, true, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(c["cli_permission_rules"].(json.RawMessage)); got != `{"allow":["Read"],"deny":["Bash(git push *)"]}` {
+		t.Errorf("cli_permission_rules = %s", got)
+	}
+	if s := string(c["settings"].(json.RawMessage)); strings.Contains(s, "permissions") {
+		t.Errorf("rules left in the flag settings: %s", s)
+	}
+	o.launchFlags.cliRules = false
+	c, _ = o.settingsFlags.changesWith(&o.launchFlags, true, func(string) string { return "" })
+	if _, has := c["cli_permission_rules"]; has || !strings.Contains(string(c["settings"].(json.RawMessage)), `"deny":["Bash(git push *)"]`) {
+		t.Errorf("older daemon: %v", c)
+	}
+}

@@ -62,7 +62,7 @@ former `sxh config validate`).
 | `--add-dir <directories...>` | more directories for the session |
 | `--agent <agent>` | agent of the session (overrides the `agent` setting) |
 | `--allow-dangerously-skip-permissions`, `--dangerously-skip-permissions` | make `bypassPermissions` available, or start in it |
-| `--allowedTools`, `--disallowedTools <tools...>` | session permission rules, Claude Code's rule syntax (`Bash(git *)`) |
+| `--allowedTools`, `--disallowedTools <tools...>` | session config `cli_permission_rules`, Claude Code's command-line rule source (scope `cli`, rule syntax `Bash(git *)`): under `allowManagedPermissionRulesOnly` the deny rules stay and the allow rules are ignored, while `--settings` rules are ignored whole |
 | `--append-system-prompt[-file]`, `--system-prompt[-file]` | session config `append_system_prompt`, `system_prompt` + `system_prompt_replace` (one of each pair; both of a pair is Claude Code's error) |
 | `--autocompact <auto\|tokens>` | auto-compact window |
 | `--ax-screen-reader` | flat, append-only output (sxh's `--linear`) |
