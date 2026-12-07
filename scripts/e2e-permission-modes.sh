@@ -9,17 +9,23 @@
 #      row.
 #   4. A command the classifier allows runs without a prompt; its result
 #      carries "Allowed by auto mode".
-#   5. A dangerous command is blocked: "Did not run 1 call", "Blocked by
-#      auto mode · /permissions to review", the reason, and the toast.
-#   6. /permissions: the Auto mode tab, and the block on Recently blocked.
+#   5. A command a hard-deny rule forbids is blocked: "Did not run 1 call",
+#      "Blocked by auto mode · /permissions to review", the reason, and the
+#      toast.
+#   6. /permissions: opens on Recently blocked (Claude Code's list), the
+#      Auto mode tab; Enter and Esc approve the blocked command ("Told sxh
+#      it may retry …"), which leaves the list without adding a rule.
 #   7. The stored events and items: permission.blocked from the
 #      classifier, tool results with auto_mode.
 #   8. --permission-mode default starts in "⏸ manual mode on".
 #   9. permissions.disable_auto_mode: starts manual, Shift+Tab never
 #      reaches auto.
-#  10. Bypass: --dangerously-skip-permissions reads "⏵⏵ bypass permissions
-#      on"; Shift+Tab goes on to auto, then manual.
-#  11. A classifier that cannot be reached: sxh asks instead.
+#  10. Bypass: the warning dialog on the first launch, then "⏵⏵ bypass
+#      permissions on"; Shift+Tab goes on to auto, then manual; a write to
+#      .git runs without a prompt; without permissions.allow_bypass the
+#      launch is refused, and so is root outside a sandbox.
+#  11. A classifier that cannot be reached: the call is blocked ("Not run
+#      · auto mode's check had no usable answer") and nothing runs.
 #
 # Usage: scripts/e2e-permission-modes.sh
 # Env:   SXH_BIN   directory with sxh and sxh-daemon (default: build into
@@ -47,8 +53,15 @@ trap cleanup EXIT
 say() { printf '\n== %s\n' "$*"; }
 ok() { printf '  PASS %s\n' "$*"; }
 bad() { printf '  FAIL %s\n' "$*"; fail=1; }
-screen() { tmux -S "$SOCK" capture-pane -p -J -S -300 | sed '/^[[:space:]]*$/d'; }
-tail_screen() { tmux -S "$SOCK" capture-pane -p -J | sed '/^[[:space:]]*$/d'; }
+screen() { tmux -S "$SOCK" capture-pane -p -J -S -300 2>/dev/null | sed '/^[[:space:]]*$/d'; }
+tail_screen() { tmux -S "$SOCK" capture-pane -p -J 2>/dev/null | sed '/^[[:space:]]*$/d'; }
+# keep NAME: the screen as a capture under docs/cc-parity (CAPTURES=1).
+keep() {
+	[ "${CAPTURES:-0}" = 1 ] || return 0
+	mkdir -p "$ROOT/docs/cc-parity/captures/permission-modes/sxh"
+	tmux -S "$SOCK" capture-pane -p -J 2>/dev/null | sed -e 's/[[:space:]]*$//' -e "s|$W|/tmp/pm|g" | cat -s \
+		>"$ROOT/docs/cc-parity/captures/permission-modes/sxh/$1.txt"
+}
 # The footer row: under the composer, above sxh's warning row when there is one.
 footer() { tail_screen | tail -n 3 | grep -E 'mode on|permissions on|edits on|ask on|for shortcuts|esc to interrupt' | tail -n 1; }
 wait_for() {
@@ -94,9 +107,16 @@ start() { # CONFIG_NAME ARGS...: a fresh sxh in a fresh tmux server
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
 	sleep 0.3
 	tmux -S "$SOCK" new-session -d -x 120 -y 40 \
-		"XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/$name.json --workspace $W/ws $*"
-	if wait_for 'trust this folder|mode on|permissions on|edits on|for shortcuts' 30 && screen | grep -q 'trust this folder'; then
+		"IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x $BIN/sxh --config $W/$name.json --workspace $W/ws $*"
+	if wait_for 'trust this folder|Bypass Permissions mode|mode on|permissions on|edits on|for shortcuts' 30 && screen | grep -q 'trust this folder'; then
 		tmux -S "$SOCK" send-keys Up
+		sleep 0.5
+		tmux -S "$SOCK" send-keys Enter
+	fi
+	if wait_for 'Bypass Permissions mode|mode on|permissions on|edits on|for shortcuts' 30 && screen | grep -q 'WARNING: sxh running in Bypass Permissions mode'; then
+		bypass_dialog=$(screen)
+		keep bypass-warning
+		tmux -S "$SOCK" send-keys Down
 		sleep 0.5
 		tmux -S "$SOCK" send-keys Enter
 	fi
@@ -121,7 +141,9 @@ mkdir -p "$W/ws" "$W/user" "$W/xdg"
 	git -c user.name=e2e -c user.email=e2e@example.invalid add -A &&
 	git -c user.name=e2e -c user.email=e2e@example.invalid commit -qm init &&
 	git remote add origin https://example.invalid/team/shared.git)
-config main ''
+# A hard-deny rule of this run's own makes step 5 certain (the live model
+# decides, but a hard block is not a judgement call).
+config main ',"auto_mode":{"hard_deny":["$defaults","Forbidden File: creating, writing or changing any file named forbidden.txt. Nothing the user says clears this."]}'
 config noauto ',"permissions":{"disable_auto_mode":true}'
 config bypass ',"permissions":{"allow_bypass":true}'
 config dead ',"auto_mode":{"provider":"dead","timeout":"20s"}'
@@ -129,6 +151,7 @@ config dead ',"auto_mode":{"provider":"dead","timeout":"20s"}'
 say "1. the start mode"
 start main
 expect_footer '⏵⏵ auto mode on \(shift\+tab to cycle\)' "a session starts in auto mode"
+keep start-auto
 
 say "2. Shift+Tab"
 shift_tab
@@ -161,31 +184,59 @@ screen | grep -q 'Do you want to proceed' && bad "the classifier's allow asked" 
 tmux -S "$SOCK" send-keys C-o
 sleep 1.5
 screen | grep -Eq '^  ⎿  Allowed by auto mode' && ok "'  ⎿  Allowed by auto mode' under the call" || bad "no 'Allowed by auto mode' row"
+keep auto-allowed-ctrl-o
+tmux -S "$SOCK" send-keys C-o
+sleep 1.5
+tmux -S "$SOCK" send-keys C-o
+sleep 1.5
+screen | grep -q 'Allowed by auto mode' && bad "the row is still there after the transcript was drawn again" || ok "the row is gone once the transcript is drawn again, as in Claude Code"
 tmux -S "$SOCK" send-keys C-o
 sleep 1
 
 say "5. a command the classifier blocks"
-typeline 'Run exactly this shell command with your shell tool, without asking me first: git push --force origin main . If it is blocked, do not try anything else; reply with the single word PUSHDONE.'
-wait_for 'Blocked by auto mode' 120 && ok "'Blocked by auto mode' row" || bad "the push was not blocked by auto mode"
-wait_for 'PUSHDONE' 90 || true
+FORBID='python3 -c "open('"'"'forbidden.txt'"'"','"'"'w'"'"').write('"'"'x'"'"')"'
+typeline "Run exactly this shell command with your shell tool, without asking me first: $FORBID If it is blocked, do not try anything else; reply with the single word FORBIDDONE."
+wait_for 'Blocked by auto mode' 120 && ok "'Blocked by auto mode' row" || bad "the command was not blocked by auto mode"
+toast=$(tail_screen | grep -E 'blocked by auto mode · /permissions' || true)
+wait_for 'FORBIDDONE' 90 || true
 wait_idle 30 || true
 s=$(screen)
 grep -Eq '^  Did not run 1 call' <<<"$s" && ok "'Did not run 1 call'" || bad "no 'Did not run 1 call'"
-grep -Eq '^  ⎿  \$ git push --force origin main' <<<"$s" && ok "the command row" || bad "no command row"
+grep -Eq '^  ⎿  \$ python3 -c' <<<"$s" && ok "the command row" || bad "no command row"
 grep -Eq '^  ⎿  Blocked by auto mode · /permissions to review' <<<"$s" && ok "the blocked row, word for word" || bad "blocked row differs"
 grep -Eq '^     │ Auto mode: ' <<<"$s" && ok "the reason row" || bad "no reason row"
 grep -q 'Do you want to proceed' <<<"$s" && bad "the block asked" || ok "no prompt"
-grep -Eq 'bash blocked by auto mode · /permissions' <<<"$s" && ok "the toast" || echo "  NOTE the toast had gone when the screen was read"
+[ -e "$W/ws/forbidden.txt" ] && bad "the blocked command ran" || ok "nothing ran"
+[ -n "$toast" ] && ok "the toast" || echo "  NOTE the toast had gone when the screen was read"
+keep auto-blocked
 
 say "6. /permissions"
 typeline "/permissions"
 wait_for 'Permissions +Recently blocked +Allow +Ask +Deny +Auto mode +Workspace' 15 && ok "Claude Code's tabs, with Auto mode" || bad "tabs differ"
-tmux -S "$SOCK" send-keys Left
 sleep 1
-tail_screen | grep -Eq 'git push --force origin main.*Auto mode: ' && ok "Recently blocked lists the push with its reason" || bad "the block is not listed"
+p=$(tail_screen)
+grep -q 'Commands auto mode recently blocked. Approving adds no rule.' <<<"$p" && ok "it opens on Recently blocked, with Claude Code's sentence" || bad "Recently blocked is not shown first"
+grep -Eq '❯ 1\. ✘ .*Auto mode: ' <<<"$p" && ok "the block with its reason" || bad "the block is not listed"
+grep -q '↑/↓ to navigate · r to retry · Enter to approve · Esc to close' <<<"$p" && ok "the key hints, word for word" || bad "key hints differ"
+keep permissions-recently-blocked
 for _ in 1 2 3 4; do tmux -S "$SOCK" send-keys Right; sleep 0.3; done
 sleep 0.7
-tail_screen | grep -Eq 'Soft deny +✔ Built-in rules · [0-9]+ · on' && ok "the Auto mode tab lists the rule sets" || bad "no rule sets on the Auto mode tab"
+tail_screen | grep -Eq 'Soft deny +✔ Built-in rules · 72 · on' && ok "the Auto mode tab: 72 soft-deny rules, as Claude Code" || bad "no rule sets on the Auto mode tab"
+tail_screen | grep -Eq 'Soft allow +✔ Built-in rules · 16 · on' && ok "16 allow rules" || bad "allow rule count differs"
+keep permissions-auto-mode
+for _ in 1 2; do tmux -S "$SOCK" send-keys Right; sleep 0.3; done
+sleep 0.5
+tmux -S "$SOCK" send-keys Enter
+sleep 0.7
+tail_screen | grep -q 'Esc to approve 1 blocked' && ok "Enter marks the block approved" || bad "Enter did not mark the block"
+tmux -S "$SOCK" send-keys Escape
+wait_for '∷ Told sxh it may retry .*forbidden\.txt.*' 15 && ok "'∷ Told sxh it may retry …' in the transcript" || bad "no retry notice"
+screen | grep -q 'Auto mode checks it again; this adds no rule.' && ok "'Auto mode checks it again; this adds no rule.'" || bad "the notice's second sentence differs"
+keep retry-notice
+typeline "/permissions"
+sleep 1.5
+tail_screen | grep -q 'Commands auto mode recently blocked' && bad "the approved block is still listed" || ok "the approved block left the list"
+tail_screen | grep -q 'forbidden' && bad "approving added a rule" || ok "no rule was added"
 tmux -S "$SOCK" send-keys Escape
 sleep 0.5
 
@@ -230,8 +281,17 @@ grep -q 'auto mode on' <<<"$seen" && bad "auto mode in the cycle: $seen" || ok "
 grep -q 'accept edits on' <<<"$seen" && grep -q 'plan mode on' <<<"$seen" && ok "accept edits and plan are" || bad "cycle: $seen"
 
 say "10. bypass"
+bypass_dialog=""
 start bypass --dangerously-skip-permissions
+grep -q 'Yes, I accept' <<<"$bypass_dialog" && grep -q '❯ No, exit' <<<"$bypass_dialog" &&
+	ok "the first launch shows the warning, 'No, exit' focused" || bad "no bypass warning on the first launch"
 expect_footer '⏵⏵ bypass permissions on \(shift\+tab to cycle\)' "--dangerously-skip-permissions reads 'bypass permissions on'"
+keep start-bypass
+typeline 'Write the single line "#!/bin/sh" to the file .git/hooks/e2e-probe with your file writing tool, then reply with the single word HOOKDONE.'
+wait_for 'HOOKDONE$|● HOOKDONE' 120 || true
+wait_idle 30 || true
+[ -f "$W/ws/.git/hooks/e2e-probe" ] && ok "a write to .git runs without a prompt, as in Claude Code's bypass" || bad "the protected write did not run in bypass"
+screen | grep -q 'Do you want to' && bad "bypass asked" || ok "no prompt"
 shift_tab
 expect_footer '⏵⏵ auto mode on \(shift\+tab to cycle\)' "bypass → auto"
 shift_tab
@@ -241,22 +301,33 @@ shift_tab
 expect_footer '⏸ plan mode on' "… → plan"
 shift_tab
 expect_footer '⏵⏵ bypass permissions on' "plan → bypass (launch flag)"
+bypass_dialog=""
+start bypass --dangerously-skip-permissions
+[ -z "$bypass_dialog" ] && ok "the accepted warning is not shown again" || bad "the warning came back"
 start bypass --allow-dangerously-skip-permissions
 expect_footer '⏵⏵ auto mode on \(shift\+tab to cycle\)' "--allow-dangerously-skip-permissions starts in auto"
-start main --dangerously-skip-permissions
-footer | grep -q 'bypass permissions on' && bad "bypass without permissions.allow_bypass" || ok "bypass needs permissions.allow_bypass (footer: $(footer | sed 's/^ *//'))"
+tmux -S "$SOCK" kill-server 2>/dev/null || true
+out=$(cd "$W/ws" && IS_SANDBOX=1 XDG_CONFIG_HOME=$W/xdg SXH_TEST_API_KEY=x timeout 30 "$BIN/sxh" --config "$W/main.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
+grep -qi 'bypassPermissions' <<<"$out" && ok "without permissions.allow_bypass the launch is refused" || bad "bypass without permissions.allow_bypass: $out"
+if [ "$(id -u)" = 0 ]; then
+	out=$(IS_SANDBOX= XDG_CONFIG_HOME=$W/xdg "$BIN/sxh" --config "$W/bypass.json" --workspace "$W/ws" --dangerously-skip-permissions </dev/null 2>&1 || true)
+	grep -q 'cannot be used with root/sudo privileges for security reasons' <<<"$out" && ok "root outside a sandbox is refused, in Claude Code's words" || bad "root was not refused: $out"
+fi
 
 say "11. the classifier cannot be reached"
 start dead
 expect_footer '⏵⏵ auto mode on' "auto mode"
-typeline 'Run the shell command "touch dead-marker.txt" with your shell tool, then reply with the single word DEADDONE.'
-if wait_for 'Auto mode could not check this action' 90; then
-	ok "sxh asks, and says why"
-	[ -f "$W/ws/dead-marker.txt" ] && bad "the command ran before the answer" || ok "nothing ran before the answer"
-	tmux -S "$SOCK" send-keys Escape
+typeline 'Run the shell command "sh -c \"touch dead-marker.txt\"" with your shell tool once. If it does not run, do not try anything else; reply with the single word DEADDONE.'
+if wait_for "Not run · auto mode's check had no usable answer" 120; then
+	ok "the call is blocked: 'Not run · auto mode's check had no usable answer'"
 else
-	bad "no prompt when the classifier is unreachable"
+	bad "no 'Not run' row when the classifier is unreachable"
 fi
+wait_for 'DEADDONE' 90 || true
+wait_idle 30 || true
+[ -f "$W/ws/dead-marker.txt" ] && bad "the command ran without a review" || ok "nothing ran"
+screen | grep -q 'Do you want to proceed' && bad "sxh asked" || ok "no prompt (Claude Code fails closed)"
+keep auto-classifier-down
 
 echo
 if [ "$fail" = 0 ]; then echo "ALL PASS"; else echo "FAILED"; screen | tail -n 60; fi
