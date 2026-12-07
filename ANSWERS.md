@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-07 06:55 CET (footer word for word, worktrees, hub gaps, public repo)
+
+**Owner:** 1. Match Claude Code word for word (bypass label and start mode). 2. Do not remove the remaining worktrees. 3. Fix the hub gaps so it matches Claude Code's UI/UX, studying with tool hooks and tmux on localhost:4000 and gpt-6-luna. Make the GitHub repository public so the release runs can run.
+
+- **1:** `worktree-agent-automode` (Fable) studies Claude Code's `auto` mode with hooks, tmux and the gateway, then adds an `auto` mode, makes it the start mode, labels bypass `⏵⏵ bypass permissions on` and aligns the cycle and every mode text word for word.
+- **2:** the 12 remaining worktrees stay.
+- **3:** `worktree-agent-hubshell` (Fable): asynchronous `!` shell jobs live under Working with their last output line, no false dispatch failure, `stopped` for a stopped session, and the hub's start state as `claude agents` (same study method).
+- **Public repository:** before the change, all git history was scanned for keys and tokens (Anthropic, OpenAI, GitHub, AWS, Slack, private keys); none were found. `jymchng/sxh` is now public, and the release runs for v0.1.19 to v0.1.22 were re-run.
+
 ## 2026-12-07 05:30 CET (hub Ctrl+R and cursor, question timeout, trust default, skills, footer)
 
 **Owner:** Verify Ctrl+R renames in Claude Code's agents hub and implement it; replicate the cursor behaviour after archiving; is there a timeout for AskUserQuestion; `require_trust` should default to true; `/my-skill` + Enter must not send the whole SKILL.md; align the hub UI; align the footer (`⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt`); clean up stale worktrees.
