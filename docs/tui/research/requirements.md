@@ -771,6 +771,8 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | CACHE-08 | Cache reads and writes are counted and priced as Claude Code prices them: read 0.1, five-minute write 1.25, one-hour write 2 times the input price on anthropic providers; OpenAI-compatible cached_tokens are cache reads. | docs/cc-parity/prompt-caching.md (bundle cost table) | observed | applicable | P1* | both |
 | CACHE-09 | The request prefix (tools, system prompt, earlier messages) is byte-stable from one turn to the next. | docs/cc-parity/prompt-caching.md (c3) | observed | applicable | P1* | daemon |
 | CACHE-10 | A subagent's requests use the same layout, with the subagent lifetime. | docs/cc-parity/prompt-caching.md (c6) | observed | applicable | P2* | daemon |
+| CACHE-11 | On a first-party base URL the system prompt is cut into the identity line (no breakpoint), a static part identical in every session and project (`{"type":"ephemeral","scope":"global"}`) and the session's part, with the prompt-caching-scope and cache-diagnosis betas; elsewhere, or under CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS, the two-block layout. | docs/cc-parity/prompt-caching.md (c7) | observed | applicable | P1 | daemon |
+| CACHE-12 | The environment, model, deferred tools, skills and date are announced as Claude Code's mid-conversation system messages (stored, re-announced on change and after compaction); a trailing one takes the last breakpoint; older Claude models and OpenAI-compatible providers get them as system reminders; clients and exports hide them. | docs/cc-parity/prompt-caching.md (c7, c8, c9) | observed | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

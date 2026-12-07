@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 74 | 15 | 0 | 0 | 0 | 89 |
-| P1 | 242 | 32 | 2 | 5 | 1 | 282 |
+| P1 | 244 | 32 | 2 | 5 | 1 | 284 |
 | P2 | 107 | 25 | 7 | 9 | 3 | 151 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 447 | 77 | 26 | 28 | 25 | 603 |
+| all | 449 | 77 | 26 | 28 | 25 | 605 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -714,6 +714,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CACHE-08 | P1 | both | Cache reads and writes are counted and priced as Claude Code prices them: read 0.1, five-minute write 1.25, o… | done | internal/providers/anthropic (cache_creation split), internal/providers (Pricing.CacheWrite1hPerMTok, CostMicroUSD1h), internal/usage/catalog.go (anthropic factors), usage.recorded cache_write_1h_tokens; openai cached_tokens | internal/providers: TestCostMicroUSD1h; internal/providers/anthropic: TestCacheCreationOneHourUsage; internal/usage: TestCachePriceDefaults; internal/providers/openai: TestOpenAICachedTokensAreSplitOutOfInput, TestOpenAIDeepSeekCacheHitTokens | Owner 2026-12-07. docs/cc-parity/prompt-caching.md. Feature prompt_cache in runtime.capabilities. |
 | CACHE-09 | P1 | daemon | The request prefix (tools, system prompt, earlier messages) is byte-stable from one turn to the next. | done | internal/runtime/agent/loop.go (identity first, SystemBlocks after hooks) | internal/history: TestL3PromptCacheConversation | Owner 2026-12-07. docs/cc-parity/prompt-caching.md. |
 | CACHE-10 | P2 | daemon | A subagent's requests use the same layout, with the subagent lifetime. | done | internal/application/promptcache.go (subagent lifetime, mainModel), agents.go (ConfigAgentCacheTTL) | internal/agents: TestSubagentPromptCache; internal/providers/anthropic: TestPromptCacheGoldens/subagent | Owner 2026-12-07. docs/cc-parity/prompt-caching.md. |
+| CACHE-11 | P1 | daemon | On a first-party base URL the system prompt is cut into the identity line (no breakpoint), a static part iden… | done | internal/runtime/agent/loop.go (systemPrompt: StaticGuidance, Hooks.Static, dynamic part), internal/providers/cache.go (ConversationBlocks, SystemStatic), internal/providers/anthropic/cache.go (systemBlocks scope, globalScope, cacheBetas), internal/application/agents.go (static messaging paragraph), envx SXH_ASSUME_FIRST_PARTY_BASE_URL | internal/providers/anthropic: TestPromptCacheGoldens/first_party, TestPromptCacheGoldens/first_party_tool_loop, TestPromptCacheGoldens/first_party_caching_disabled, TestPromptCacheGoldens/first_party_experimental_betas_disabled, TestGlobalScope; internal/history: TestL3PromptCacheConversation | Owner 2026-12-07 (follow Claude Code strictly). Bundle BRa, KUi, wwe, Que, lb, Zi, u1o, wY, tUs. docs/cc-parity/prompt-caching.md. |
+| CACHE-12 | P1 | daemon | The environment, model, deferred tools, skills and date are announced as Claude Code's mid-conversation syste… | done | internal/runtime/agent (Hooks.Notices, announce, api_system mapping), internal/domain/conversation (APISystem), internal/application/notices.go (environment, model, date), internal/extensions/module (deferred_tools delta, skills), internal/providers/midsystem.go (AcceptsMidConversationSystem, SystemAsReminders), anthropic wire and markers, openai reminders, TUI and export hiding, feature api_system_items | internal/runtime/agent: TestNoticesAsMidConversationSystemMessages; internal/application: TestNoticeTexts; internal/providers: TestAcceptsMidConversationSystem, TestSystemAsReminders; internal/providers/openai: TestMidConversationSystemAsReminder; internal/providers/anthropic: TestPromptCacheGoldens/main_turn, tool_loop, next_prompt, notice_after_compaction, older_model, experimental_betas_disabled_first_request; internal/history: TestL3PromptCacheConversation; internal/extensions/module: TestBuiltinDeferral, TestMCPToolSearch | Owner 2026-12-07. Bundle oxe, tUo, X_/Rv. docs/cc-parity/prompt-caching.md. |
 
 ## STANCE
 
