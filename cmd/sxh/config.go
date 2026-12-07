@@ -7,13 +7,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/app"
+	"github.com/sxh-io/sxh/internal/version"
 )
 
-// tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json (D21). Every field is
+// tuiConfig is ~/.sxh/tui.json (D21). Every field is
 // optional; flags override it. The app reads three more keys from the
 // same file itself (app.Options.ConfigDir): "verbose", "footerStatus" and
 // "statusLine" {type, command, padding, refreshInterval}; /config, /theme
@@ -48,6 +52,9 @@ type tuiConfig struct {
 	SyntaxHighlighting *bool  `json:"syntaxHighlighting"` // code highlighting (default on)
 	FocusView          bool   `json:"focusView"`          // /focus, persisted
 	HighContrast       bool   `json:"highContrast"`       // stronger dim text and rules
+	// SkipDangerousModePermissionPrompt: the bypassPermissions warning
+	// was accepted (Claude Code's settings key of the same name).
+	SkipDangerousModePermissionPrompt bool `json:"skipDangerousModePermissionPrompt"`
 }
 
 // editorMode is the configured composer editing mode ("vim" or "").
@@ -71,24 +78,11 @@ func (c tuiConfig) notify() app.NotifyOptions {
 	return app.NotifyOptions{Mode: mode, TitleBadge: c.ApprovalTitleBadge}
 }
 
-func configHome() string {
-	if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
-		return d
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config")
-}
-
-func stateHome() string {
-	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
-		return d
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "state")
-}
-
-// sxhConfigDir is $XDG_CONFIG_HOME/sxh.
-func sxhConfigDir() string { return filepath.Join(configHome(), "sxh") }
+// sxhConfigDir is sxh's user directory: ~/.sxh, or $SXH_CONFIG_DIR. It
+// holds what the terminal client keeps (tui.json, keybindings.json,
+// themes/, history.jsonl, paste-cache/, tui/, debug/) beside the
+// daemon's files; see internal/sxhhome.
+func sxhConfigDir() string { return sxhhome.Dir() }
 
 // loadTUIConfig reads tui.json; a missing file is not an error. A broken
 // file is reported as a warning and ignored.
@@ -148,4 +142,18 @@ func expandHome(p string) string {
 		}
 	}
 	return p
+}
+
+// recordStartup counts this start of the terminal client in ~/.sxh.json
+// (numStartups, firstStartTime, lastVersion, hasCompletedOnboarding), as
+// Claude Code does in ~/.claude.json. Best effort: a file that cannot be
+// written never stops the client. Under "go test" only an explicit
+// SXH_CONFIG_DIR is written, never the developer's own file.
+func recordStartup(onboarded bool) {
+	if testing.Testing() && !sxhhome.Overridden() {
+		return
+	}
+	if l := sxhhome.Default(); l.Valid() {
+		_, _ = l.RecordStartup(version.String(), time.Now(), onboarded)
+	}
 }

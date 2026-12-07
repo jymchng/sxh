@@ -1,12 +1,12 @@
 package settings
 
 import (
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 
-	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/netx"
 )
 
@@ -36,18 +36,9 @@ func ManagedPath() string {
 	return "/etc/sxh/managed-settings.json"
 }
 
-// UserConfigDir is $XDG_CONFIG_HOME/sxh, else ~/.config/sxh ("" when the
-// home directory is unknown).
-func UserConfigDir() string {
-	if d := os.Getenv("XDG_CONFIG_HOME"); d != "" && filepath.IsAbs(d) {
-		return filepath.Join(d, "sxh")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".config", "sxh")
-}
+// UserConfigDir is sxh's user directory: ~/.sxh, or $SXH_CONFIG_DIR
+// ("" when the home directory is unknown).
+func UserConfigDir() string { return sxhhome.Dir() }
 
 // ResolvePaths picks the user and managed files. Under "go test" neither
 // scope exists unless its environment variable names a file, so tests
@@ -98,10 +89,11 @@ func ClaudeManagedPath() string {
 }
 
 // ClaudeUserDir is Claude Code's configuration directory:
-// $CLAUDE_CONFIG_DIR (or SXH_CONFIG_DIR) when absolute, else ~/.claude
-// ("" when the home directory is unknown).
+// $CLAUDE_CONFIG_DIR when absolute, else ~/.claude ("" when the home
+// directory is unknown). SXH_CONFIG_DIR is sxh's own directory
+// (sxhhome.Dir), not an alias of it.
 func ClaudeUserDir() string {
-	dir := envx.Get("CLAUDE_CONFIG_DIR")
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	if dir != "" && filepath.IsAbs(dir) {
 		return dir
 	}

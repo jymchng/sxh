@@ -15,7 +15,7 @@ import (
 // Profiles: named settings files a session selects (docs/config.md,
 // "Profiles"). A profile has the schema of settings.json plus an optional
 // "description". It lives in the user profile directory (next to the user
-// settings file: $XDG_CONFIG_HOME/sxh/profiles/<name>.json) or in the
+// settings file: ~/.sxh/profiles/<name>.json) or in the
 // project (<workspace>/.sxh/profiles/<name>.json, trusted workspaces
 // only); a project profile shadows a user profile of the same name. The
 // active profile of a session is the ScopeProfile layer of its snapshot.

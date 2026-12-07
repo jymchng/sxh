@@ -235,6 +235,7 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 	}
 	m.comp.SetSession(m.s.ID())
 	m.tr = newTranscript()
+	m.autoRows = newAutoRows()
 	m.tr.Sync(m.s, ch)
 	m.toasts.Show("New session · the previous one stays in sxh-daemon", m.now, 4*time.Second)
 	if m.restream != nil {

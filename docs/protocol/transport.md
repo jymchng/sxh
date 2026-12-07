@@ -328,7 +328,7 @@ client can set it.
 ### The token file
 
 The generated token is stored in `<data_dir>/http.token` (default
-`~/.local/share/sxh/http.token`): one line, the token, file mode `0600`.
+`~/.sxh/http.token`): one line, the token, file mode `0600`.
 
 - The file is written atomically (temporary file in the same directory,
   then rename) and **reused across restarts**, so a client configured
@@ -345,12 +345,15 @@ The generated token is stored in `<data_dir>/http.token` (default
 
 ### How a client finds the token
 
-- By hand: `curl -H "Authorization: Bearer $(cat ~/.local/share/sxh/http.token)" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"runtime.health","params":{}}' http://127.0.0.1:7600/rpc`
+- By hand: `curl -H "Authorization: Bearer $(cat ~/.sxh/http.token)" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"runtime.health","params":{}}' http://127.0.0.1:7600/rpc`
 - Go SDK (`pkg/client`), `DialHTTP` and `DialWS`, in this order:
   1. `Options.Token`;
   2. `Options.TokenFile` (an error if it cannot be read);
   3. for a **loopback URL only**, `client.DefaultTokenFile()`:
-     `$SXH_DATA_DIR/http.token`, or `~/.local/share/sxh/http.token`.
+     `$SXH_DATA_DIR/http.token`, else `$SXH_CONFIG_DIR/http.token`, else
+     `~/.sxh/http.token` (the `~/.local/share/sxh/http.token` of an older
+     daemon is used when the new file does not exist; see
+     [storage layout](../cc-parity/claude-storage.md)).
      The local token is never sent to a non-loopback host on its own.
 
   So `client.DialWS(ctx, "ws://127.0.0.1:7600/ws", client.Options{})`

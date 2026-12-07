@@ -1,10 +1,12 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -77,6 +79,7 @@ type workspaceModule struct {
 	inflight map[string]chan struct{} // idempotent shell calls in progress
 	running  map[string]*shellRun     // shell id -> running user command (shell_reply.go)
 	jobs     map[string]*shellJob     // session id -> its running shell job (shell_jobs.go)
+	terms    map[string]*jobTerm      // session id -> the terminal of its latest shell job (shell_term.go)
 }
 
 func (m *workspaceModule) Name() string { return workspaceModuleName }
@@ -506,6 +509,10 @@ type ShellOptions struct {
 	// and its outcome is recorded when it ends. session.overview reports
 	// it meanwhile; session.shell_cancel stops it.
 	Async bool
+	// Job (with Async, feature shell_terminal) marks the session as a
+	// shell job session (metadata shell_job): it was created for this
+	// command, as Claude Code's `!` job of the agents view.
+	Job bool
 }
 
 // ShellResult is the outcome of a user shell command.
@@ -580,7 +587,15 @@ type shellContent struct {
 // recorded either way.
 func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellResult, error) {
 	if !opts.Async {
+		if opts.Job {
+			return nil, invalidParams("job needs async")
+		}
 		return s.sessionShell(ctx, opts, nil)
+	}
+	if opts.Job {
+		if _, err := s.askActor(ctx, opts.SessionID, msgUpdateSession{Merge: map[string]string{session.MetaShellJob: "1"}}); err != nil {
+			return nil, err
+		}
 	}
 	if m, err := s.wsModule(); err == nil && m != nil && opts.IdempotencyKey != "" {
 		// A retried call of a command that still runs: the same answer.
@@ -675,6 +690,14 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	s.events.Ephemeral(ctx, sess.ID, event.ProcessOutput, map[string]any{
 		"shell_id": shellID, "command": opts.Command, "started": true,
 	})
+	// A shell job runs on a pseudo terminal (shell_term.go): its output
+	// is one raw stream that session.shell_output serves, and
+	// session.shell_input writes to it. The terminal is there before the
+	// call answers: a client may read it at once.
+	var jt *jobTerm
+	if opts.Async {
+		jt = m.termStart(sess.ID, shellID)
+	}
 	if started != nil {
 		started <- shellID
 	}
@@ -714,7 +737,29 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	if opts.Async {
 		autoBg = 0 // a shell job is not moved to the background: it is one
 	}
-	if mgr := ProcsOf(s); mgr != nil {
+	ranOnPTY := false
+	if opts.Async {
+		pres, err := execution.RunPTY(runCtx, uc.argv[0], uc.argv[1:], execution.PTYOptions{
+			Dir: uc.dir, Env: uc.env, Timeout: timeout, MaxOutputBytes: limit,
+			OnOutput: func(p []byte) {
+				jt.write(p)
+				onOutput("stdout", p)
+			},
+			OnStart: jt.setTerm,
+		})
+		if errors.Is(err, execution.ErrNoPTY) {
+			s.log.Warn("workspace: no pseudo terminal for the shell job, running it on pipes", "session", sess.ID, "error", err.Error())
+		} else {
+			ranOnPTY = true
+			// A terminal ends lines with CR LF; the recorded output has
+			// plain newlines.
+			pres.Stdout = bytes.ReplaceAll(pres.Stdout, []byte("\r\n"), []byte("\n"))
+			res, runErr, signal = pres.Result, err, pres.Signal
+		}
+	}
+	if ranOnPTY {
+		// ran above
+	} else if mgr := ProcsOf(s); mgr != nil {
 		// Through the process manager, as the model's commands run: the
 		// command can be moved to the background (session.shell_background,
 		// Ctrl+B), and one still running at its timeout is moved there
@@ -737,10 +782,15 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	} else {
 		uc.finish()
 	}
-	if m.untrackShell(shellID) && bg == nil {
+	// A shell job that SIGINT or SIGQUIT ended was interrupted from its
+	// terminal (Ctrl+C in the output view): stopped, as Claude Code
+	// lists it.
+	interrupted := ranOnPTY && (signal == "INT" || signal == "QUIT")
+	if (m.untrackShell(shellID) || interrupted) && bg == nil {
 		// Interrupted by the user (Esc): like Claude Code, nothing of
 		// the command enters the conversation and no turn follows.
 		spill.discard()
+		m.termEnd(sess.ID, jt, ShellJobStopped, res.ExitCode, signal)
 		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobStopped, res.ExitCode, "", "")
 		s.events.Ephemeral(baseCtx, sess.ID, event.ProcessOutput, map[string]any{
 			"shell_id": shellID, "ended": true, "interrupted": true,
@@ -750,6 +800,7 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	}
 	if runErr != nil && baseCtx.Err() != nil {
 		spill.discard()
+		m.termEnd(sess.ID, jt, ShellJobStopped, res.ExitCode, signal)
 		m.jobEnd(context.Background(), sess.ID, shellID, ShellJobStopped, res.ExitCode, "", "")
 		return nil, NewCodedError(codeUnavailable, "unavailable", "the daemon is shutting down; the command was stopped")
 	}
@@ -794,14 +845,18 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	// its exit code or signal.
 	switch {
 	case runErr != nil:
+		m.termEnd(sess.ID, jt, ShellJobFailed, -1, "")
 		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobFailed, -1, "", cleanLine([]byte(runErr.Error())))
 	case bg != nil:
 		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobDone, 0, "", "moved to the background")
 	case res.TimedOut:
+		m.termEnd(sess.ID, jt, ShellJobFailed, -1, "")
 		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobFailed, -1, "", "timed out")
 	case res.ExitCode == 0:
+		m.termEnd(sess.ID, jt, ShellJobDone, 0, "")
 		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobDone, 0, "", "")
 	default:
+		m.termEnd(sess.ID, jt, ShellJobFailed, res.ExitCode, signal)
 		m.jobEnd(baseCtx, sess.ID, shellID, ShellJobFailed, res.ExitCode, signal, "")
 	}
 	raw, _ := json.Marshal(content)
@@ -1102,10 +1157,7 @@ func (s *Services) userConfigDir() string {
 	if d := s.cfg.Instructions.UserDir; d != "" {
 		return d
 	}
-	if d, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(d, "sxh")
-	}
-	return ""
+	return sxhhome.Dir()
 }
 
 // contextWindower is implemented by the history module (looked up by

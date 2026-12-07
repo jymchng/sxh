@@ -33,11 +33,15 @@ func TestStoreLayoutAndScopes(t *testing.T) {
 	if a.Root(ScopeUser) != b.Root(ScopeUser) || a.Root(ScopeUser) != filepath.Join(dir, "memory", "user") {
 		t.Fatalf("user root: %q %q", a.Root(ScopeUser), b.Root(ScopeUser))
 	}
-	if a.Root(ScopeProject) == b.Root(ScopeProject) || filepath.Dir(a.Root(ScopeProject)) != filepath.Join(dir, "memory") {
+	// Claude Code's place: projects/<slug>/memory.
+	if a.Root(ScopeProject) != filepath.Join(dir, "projects", "-repos-a", "memory") || b.Root(ScopeProject) != filepath.Join(dir, "projects", "-repos-b", "memory") {
 		t.Fatalf("project roots: %q %q", a.Root(ScopeProject), b.Root(ScopeProject))
 	}
-	if ProjectKey("/repos/a") != ProjectKey("/repos/a/") || len(ProjectKey("/x")) != 16 {
-		t.Fatal("project key must be stable and short")
+	if got := m.AgentStore("/repos/a", "reviewer", AgentMemoryUser).Root(ScopeAgent); got != filepath.Join(dir, "agent-memory", "reviewer") {
+		t.Fatalf("user agent root: %q", got)
+	}
+	if got := m.AgentStore("/repos/a", "reviewer", AgentMemoryProject).Root(ScopeAgent); got != filepath.Join(dir, "projects", "-repos-a", "agent-memory", "reviewer") {
+		t.Fatalf("project agent root: %q", got)
 	}
 	if a.Root("other") != "" {
 		t.Fatal("unknown scope has no root")
@@ -233,7 +237,7 @@ func TestConfinement(t *testing.T) {
 		t.Fatalf("the valid file was damaged: %v %q", err, got)
 	}
 	entries, _ := os.ReadDir(dir)
-	if len(entries) != 2 { // "memory" and outside.txt
+	if len(entries) != 2 { // "projects" and outside.txt
 		t.Fatalf("unexpected files next to the store: %v", entries)
 	}
 }

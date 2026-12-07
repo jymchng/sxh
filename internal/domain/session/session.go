@@ -104,7 +104,22 @@ const (
 	// hub_holder and hubs do not list it, as Claude Code's agents view
 	// has no session of its own.
 	MetaHubHolder = "hub_holder"
+	// NameSourceAuto: the daemon generated the name with the model
+	// (feature session_auto_name), as Claude Code names a job of its
+	// agents view.
+	NameSourceAuto = "auto"
+	// MetaShellJob marks ("1") a session created for one shell job
+	// (session.shell {async, job}; Claude Code's `!` job of the agents
+	// view): session.overview reports it as shell_job.
+	MetaShellJob = "shell_job"
 )
+
+// Named reports whether the session's name is a real one: set by the
+// user or generated for it. The name given at creation is a placeholder.
+func Named(metadata map[string]string) bool {
+	src := metadata[MetaNameSource]
+	return src == NameSourceUser || src == NameSourceAuto
+}
 
 // Session is the durable session aggregate. Mutation happens only through
 // Transition, which enforces the state machine and bumps the optimistic

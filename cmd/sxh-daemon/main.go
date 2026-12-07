@@ -39,7 +39,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(plugincli.Run(os.Args[2:], os.Stdout, os.Stderr))
 	}
-	cfgPath := flag.String("config", "", "configuration file (JSON); default: $SXH_CONFIG, then $XDG_CONFIG_HOME/sxh/config.json")
+	cfgPath := flag.String("config", "", "configuration file (JSON); default: $SXH_CONFIG, then ~/.sxh/config.json")
 	dbPath := flag.String("db", "", "override database path")
 	socketPath := flag.String("socket", "", "override unix socket path")
 	httpListen := flag.String("http", "", "override HTTP listen address")

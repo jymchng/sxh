@@ -86,15 +86,17 @@ session resolved from the params with at least the listed role.
 | `turn.cancel`, `turn.queue.remove` | — | controller (session of `turn_id`) |
 | `worker.cancel` | — | controller (session of `execution_id`) |
 | `permission.approve/deny` | — | approver (session of `approval_id`) |
-| `permission.rules.add/remove` | — | approver (`session_id`) |
-| `permission.rules.list`, `permission.blocked.list`, `interaction.list/get`, `plan.get`, `workspace.trust.get` | — | — (reads) |
+| `permission.rules.add/remove`, `permission.blocked.retry` | — | approver (`session_id`) |
+| `permission.rules.list`, `permission.blocked.list`, `permission.auto_mode.rules`, `permission.auto_mode.critique`, `interaction.list/get`, `plan.get`, `workspace.trust.get` | — | — (reads) |
+| `permission.auto_mode.reset` | admin | — |
 | `interaction.answer/cancel` | — | controller for a question, approver for a plan (session of `interaction_id`) |
 | `plan.update` | — | controller (`session_id`) |
 | `workspace.trust.set` | admin | — |
 | `session.archive/delete`, `session.terminate` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
-| `session.add_dir/remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_background`, `session.record_local_command`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `session.add_dir/remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_input`, `session.shell_background`, `session.record_local_command`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `session.shell_output` ([workspace](protocol/workspace.md#the-terminal-of-a-shell-job-sessionshell_output-sessionshell_input)) | — | — (read) |
 | `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
 | `shell.snapshot.refresh` | controller | — |
 | `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
@@ -112,6 +114,8 @@ session resolved from the params with at least the listed role.
 | `session.compact/rewind/unrewind/side_query/side_query.cancel` | — | controller (`session_id`) |
 | `session.fork` | controller | controller (`session_id`, the source) |
 | `model.list`, `session.usage`, `runtime.usage` ([models](protocol/models.md)) | — | — (reads) |
+| `storage.status` ([storage](protocol/storage.md)) | — | — (read) |
+| `storage.cleanup` | admin | — |
 | `process.list/get/logs`, `monitor.list/get`, `schedule.list/get`, `session.goal.get` ([processes](protocol/processes.md), [schedules](protocol/schedules.md)) | — | — (reads) |
 | `process.start`, `tool.background`, `schedule.create`, `session.goal.set/clear` | — | controller (`session_id`) |
 | `process.stop` | — | controller (session of `process_id`) |
@@ -152,7 +156,8 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
 [the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
-[agents and hub](protocol/agents.md), [messaging](protocol/messaging.md).
+[agents and hub](protocol/agents.md), [messaging](protocol/messaging.md),
+[the home store](protocol/storage.md) (the `~/.sxh` files, retention).
 
 ### runtime
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
@@ -163,8 +168,11 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.restart {drain_ms?}` → `{restarting, pid, drain_ms}` — feature `daemon_restart`: the daemon restarts in place as on SIGHUP (`sxh daemon restart`): it lets running turns finish for up to `drain_ms` (default 30000) (a turn still running then is suspended and resumed by the successor, feature `turn_resume`), starts its successor with the control socket and every session socket as inherited descriptors, and exits once the successor is armed; socket paths, files and session tokens stay, and no connection attempt is refused. `-32005` when the daemon cannot restart in place (an embedded server) or a restart is already under way. A successor that fails to start aborts the restart and the daemon keeps serving ([transport](protocol/transport.md#session-sockets-across-restarts))
 
 ### session
-- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?}` → `Session`
-  (area create checks may reject with a coded error). `profile` and
+- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?}` → `Session`
+  (area create checks may reject with a coded error). `interactive: true`
+  (feature `auto_mode`) marks a session a person's terminal created: with
+  no configured default mode it starts in the `auto` permission mode
+  ([protocol/permissions.md](protocol/permissions.md#auto-mode)). `profile` and
   `settings` are the session's flag scope
   ([protocol/profiles.md](protocol/profiles.md)). `untrusted: "allow"`
   (feature `session_create_untrusted`, admin connections) is for a client
@@ -311,12 +319,13 @@ approval, plan files).
 - `permission.list {session_id?, state?}` → `{approvals: [Approval]}`
 - `permission.get {approval_id}` → `Approval`
 - `permission.approve {approval_id, note?, scope?, rule?, then_mode?}` → `Approval`
-- `permission.deny {approval_id, note?}` → `Approval`
-- `permission.rules.list/add/remove`, `permission.blocked.list`,
+- `permission.deny {approval_id, note?, block_outside_reads?}` → `Approval`
+- `permission.rules.list/add/remove`, `permission.blocked.list/retry`,
+  `permission.auto_mode.rules/critique/reset`,
   `workspace.trust.get/set`, `interaction.list/get/answer/cancel`,
   `plan.get/update`: see the area pages.
 
-`Approval = {id, session_id, turn_id, call_id, tool, operation, resource, input, summary, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at, title, risk, reason, effects, grant_options, then_modes, applied}`
+`Approval = {id, session_id, turn_id, call_id, tool, operation, resource, input, summary, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at, title, risk, reason, effects, grant_options, then_modes, applied, deny_options?, auto_block?}`
 States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions
 fail with -32002. Pending approvals are cancelled when their turn is
 cancelled or the daemon restarts (`permission.cancelled`, reason
@@ -402,7 +411,7 @@ Durable:
 | `turn.status_changed` | `{turn_id, session_id, from, to, reason?}` — approval window enter/leave |
 | `session.created` | `{session_id, status, name, workspace_path, kind, parent_session_id, parent_turn_id, parent_call_id, forked_from_turn_id}` |
 | `session.config_changed` | `{session_id, changed: {key: value}, by}` (`""` = cleared) |
-| `usage.recorded` | `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` + area fields (e.g. `cost_micro_usd`, `priced`, `session_totals`). `input_tokens` excludes cache reads/writes. |
+| `usage.recorded` | `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` + area fields (e.g. `cost_micro_usd`, `priced`, `session_totals`). `input_tokens` excludes cache reads/writes. `purpose: "auto_mode"` marks a request of the auto mode classifier ([turns](protocol/turns.md)). |
 | `permission.requested` | adds `call_id, input, summary, effects` |
 | `permission.cancelled` | the approval resolution payload (approval fields, `resolved_by`, `note`, `resolved_at`) plus `reason`: `"requesting execution cancelled"` or `"daemon restart"` |
 | `checkpoint.taken` | carries `checkpoint_id` |

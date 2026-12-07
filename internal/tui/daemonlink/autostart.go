@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 // AutostartOptions configure EnsureDaemon.
 type AutostartOptions struct {
 	Socket     string
-	DataDir    string // sxh-daemon.log goes here
+	DataDir    string // daemon.log goes here
 	ConfigPath string // forwarded as sxh-daemon -config
 	ClientID   string
 	// ExtraArgs are appended to the daemon's arguments (`sxh daemon start`).
@@ -74,7 +75,7 @@ func FindDaemon() (string, error) {
 }
 
 // EnsureDaemon makes sure sxh-daemon answers on the socket, spawning it
-// detached (setsid, output to <data_dir>/sxh-daemon.log) when the socket is
+// detached (setsid, output to <data_dir>/daemon.log) when the socket is
 // missing or refuses connections, then polling runtime.health.
 func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	h, err := pingHealth(ctx, o.Socket, o.ClientID)
@@ -87,7 +88,7 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	if errors.Is(err, ErrDaemonBusy) {
 		hint := "The machine may be overloaded; try again."
 		if o.DataDir != "" {
-			hint += " Daemon log: " + filepath.Join(o.DataDir, "sxh-daemon.log")
+			hint += " Daemon log: " + filepath.Join(o.DataDir, sxhhome.DaemonLogFile)
 		}
 		return &StartError{Err: fmt.Errorf("sxh-daemon at %s is not answering: %w", o.Socket, err), Hint: hint}
 	}
@@ -109,7 +110,7 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	logPath := ""
 	if o.DataDir != "" {
 		_ = os.MkdirAll(o.DataDir, 0o700)
-		logPath = filepath.Join(o.DataDir, "sxh-daemon.log")
+		logPath = filepath.Join(o.DataDir, sxhhome.DaemonLogFile)
 	}
 	exited, err := spawn(bin, o, logPath)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // /permissions (CMD-09, PERM-13; capture tui/27): the rules the daemon
@@ -25,6 +26,10 @@ func init() {
 			m := h.(host).m
 			d := dialogs.NewPermissions(dialogs.PermissionsOptions{
 				CanEdit: m.o.Role.CanApprove(), Role: string(m.o.Role), Workspace: m.s.Info().WorkspacePath,
+				AutoMode:     m.gate(string(daemonlink.GateAutoMode)),
+				BlockedRetry: m.gate(string(daemonlink.GatePermissionBlockedRetry)),
+				MidTurn:      func() bool { return m.s.ActiveTurn() != nil },
+				Editor:       autoEditorName(),
 			})
 			return tea.Batch(m.Push(d), m.loadRules(), m.loadBlocked())
 		},
@@ -65,6 +70,24 @@ func init() {
 				m.toasts.Show(r.done, m.now, 3*time.Second)
 				return m.loadRules()
 			}
+		case dialogs.BlockedRetryIntent:
+			return func(m *Model, msg tea.Msg) tea.Cmd { return m.blockedRetry(msg.(dialogs.BlockedRetryIntent)) }
+		case blockedRetryMsg:
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				r := msg.(blockedRetryMsg)
+				if r.err != nil {
+					m.toast("Could not approve the blocked call: "+errText(r.err), 6*time.Second)
+					return nil
+				}
+				if r.itemID != "" && m.s.Item(r.itemID) == nil {
+					// Recorded behind the running turn: shown until it lands.
+					st := feature[localRecords](m, "local_command")
+					st.recs = append(st.recs, &localRecord{itemID: r.itemID, cmd: localCommand{
+						Command: "permissions", Retry: &transcript.RetryGrant{Calls: r.calls, AtNextPrompt: r.atNextPrompt},
+					}})
+				}
+				return nil
+			}
 		case dialogs.RulesRefreshIntent:
 			return func(m *Model, _ tea.Msg) tea.Cmd { return tea.Batch(m.loadRules(), m.loadBlocked()) }
 		case dialogs.RuleAddIntent:
@@ -95,6 +118,37 @@ type rulesMsg struct {
 type blockedMsg struct {
 	list []dialogs.BlockedEntry
 	err  error
+}
+
+type blockedRetryMsg struct {
+	calls        []string
+	atNextPrompt bool
+	itemID       string
+	err          error
+}
+
+// blockedRetry sends the marks of the Recently blocked tab
+// (permission.blocked.retry): the model is told it may retry the exact
+// calls, at once for a retry on an idle session.
+func (m *Model) blockedRetry(in dialogs.BlockedRetryIntent) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	call := func(seqs []int64, retry bool) tea.Cmd {
+		if len(seqs) == 0 {
+			return nil
+		}
+		key := newIdemKey()
+		return func() tea.Msg {
+			var out struct {
+				Calls        []string `json:"calls"`
+				AtNextPrompt bool     `json:"at_next_prompt"`
+				ItemID       string   `json:"item_id"`
+			}
+			err := link.Call(ctx, "permission.blocked.retry", map[string]any{
+				"session_id": sid, "sequences": seqs, "retry": retry, "idempotency_key": key}, &out)
+			return blockedRetryMsg{calls: out.Calls, atNextPrompt: out.AtNextPrompt, itemID: out.ItemID, err: err}
+		}
+	}
+	return tea.Batch(call(in.Approve, false), call(in.Retry, true))
 }
 
 type ruleEditMsg struct {

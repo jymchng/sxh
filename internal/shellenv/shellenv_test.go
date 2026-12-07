@@ -173,6 +173,33 @@ func TestExportWinsOverSnapshot(t *testing.T) {
 	}
 }
 
+// The shell counts the command's lines from 1 in its messages, whatever
+// the prologue holds (Claude Code: `bash: line 1: … command not found`).
+func TestCommandLinesCountFromOne(t *testing.T) {
+	sh := bashOrSkip(t)
+	root := t.TempDir()
+	snap := filepath.Join(root, "snap.sh")
+	_ = os.WriteFile(snap, []byte("export BAR=bar\n"), 0o600)
+	export := []string{"FOO=one\ntwo\nthree", "BAZ=it's"}
+	cwd := filepath.Join(root, "cwd")
+	for _, tc := range []struct{ cmd, want string }{
+		{"nosuchcommand_zz 2>&1", "line 1: nosuchcommand_zz: command not found\n"},
+		{"echo a\nnosuchcommand_zz 2>&1", "a\n"},
+		{`printf '%s|%s|%s\n' "$FOO" "$BAR" "$BAZ"`, "one\ntwo\nthree|bar|it's\n"},
+	} {
+		out, _ := run(t, sh.Argv(WrapOptions{Command: tc.cmd, Snapshot: snap, Export: export, CwdFile: cwd}), root, testEnv(root))
+		if !strings.HasSuffix(out, tc.want) && !strings.HasPrefix(out, tc.want) {
+			t.Errorf("%q: out=%q, want %q", tc.cmd, out, tc.want)
+		}
+		if strings.Contains(tc.cmd, "\n") && !strings.Contains(out, "line 2: nosuchcommand_zz") {
+			t.Errorf("%q: the second line is not line 2: %q", tc.cmd, out)
+		}
+	}
+	if b, err := os.ReadFile(cwd); err != nil || strings.TrimSpace(string(b)) == "" {
+		t.Errorf("the exit trap did not write the directory: %q %v", b, err)
+	}
+}
+
 func newSnap(t *testing.T, home string, timeout time.Duration) *Snapshotter {
 	t.Helper()
 	return NewSnapshotter(SnapshotOptions{Shell: bashOrSkip(t), Dir: filepath.Join(t.TempDir(), "snap"), Timeout: timeout, Env: testEnv(home), Home: home})
@@ -185,6 +212,7 @@ alias greet='echo hello-from-alias'
 myfn() { echo "fn:$1"; }
 _completion_helper() { :; }
 __kept_helper() { echo kept; }
+command_not_found_handle() { echo "hook: $1"; return 127; }
 export MY_TOOL_HOME="/opt/my tool"
 export PATH="$HOME/bin:$PATH"
 shopt -s globstar
@@ -212,6 +240,13 @@ shopt -s globstar
 	want := "hello-from-alias\nfn:x\nkept\n/opt/my tool\npath-ok\nglobstar\nno-helper\n"
 	if code != 0 || out != want {
 		t.Fatalf("out=%q code=%d\nwant %q", out, code, want)
+	}
+
+	// The hook for a missing command is not captured: the shell reports
+	// it itself, as in Claude Code.
+	out, code = run(t, s.opts.Shell.Argv(WrapOptions{Command: "nosuchcommand_zz 2>&1", Snapshot: path}), home, testEnv(home))
+	if code != 127 || strings.Contains(out, "hook:") || !strings.Contains(out, "line 1: nosuchcommand_zz: command not found") {
+		t.Fatalf("a missing command: out=%q code=%d", out, code)
 	}
 
 	// A second snapshotter over the same directory adopts the file.

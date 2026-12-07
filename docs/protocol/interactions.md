@@ -204,7 +204,10 @@ then (otherwise an error result with Claude Code's text: `You are not in plan
 mode. To enter plan mode, call the enter_plan_mode tool first. …`). In a session whose plan mode is inherited
 from its parent session it is an error result too (the child reports its plan
 to the parent). The daemon writes the plan to the session's plan file, then
-raises a `plan` interaction. On approval the session leaves plan mode (the
+raises a `plan` interaction (payload `{plan, plan_path?, auto_mode?}`;
+`auto_mode: true` says the session may leave plan mode for the
+[auto mode](permissions.md#auto-mode), and clients then offer `Yes, and use
+auto mode` first). On approval the session leaves plan mode (the
 answer's `next_mode`) and the tool result contains the plan **as it stands in
 the plan file at that moment** (the user may have edited it), saying whether it
 was edited. On rejection the session stays in plan mode and the (error) result
@@ -327,8 +330,10 @@ Elicitation answer:
 `decline`. Cancelling (Esc) is `interaction.cancel`; see
 [Elicitation](#elicitation).
 
-`next_mode` is `acceptEdits` or `default` (the default) and only valid with
-`approved: true`. Approving switches the session's `permission_mode` in the
+`next_mode` is `acceptEdits`, `default` (the default) or, when the plan's
+payload has `auto_mode: true`, `auto` (feature `auto_mode`; `-32602` where
+auto mode is turned off). It is only valid with `approved: true`. Approving
+switches the session's `permission_mode` in the
 same transaction as the answer and emits `session.config_changed`. With
 `approved: false` the session stays in plan mode and `feedback` goes to the
 model.

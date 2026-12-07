@@ -31,8 +31,8 @@
   · Mouse             off (tui.json "mouse" or SXH_TUI_DISABLE_MOUSE)
 
   Configuration
-  ✔ tui.json          not present (defaults) · ~/.config/sxh/tui.json
-  ✔ keybindings.json  not present (defaults) · ~/.config/sxh/keybindings.json
+  ✔ tui.json          not present (defaults) · ~/.sxh/tui.json
+  ✔ keybindings.json  not present (defaults) · ~/.sxh/keybindings.json
   ✔ Theme             dark
 
   No problems found

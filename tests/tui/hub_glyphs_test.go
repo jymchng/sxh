@@ -22,7 +22,7 @@ func TestHubRowGlyphsLikeClaudeCode(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
-	term.WaitFor("❯ ∙") // the finished session the hub came from
+	term.WaitFor("❯ ✻ current session") // the session the hub came from, before its first prompt
 
 	term.Type("glyph-task")
 	term.WaitFor("glyph-task")
@@ -33,7 +33,7 @@ func TestHubRowGlyphsLikeClaudeCode(t *testing.T) {
 		if strings.ContainsAny(s.String(), "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▲◐◇○") {
 			t.Fatalf("a glyph Claude Code does not use:\n%s", s.Framed())
 		}
-		if s.Contains("2 completed") { // the session the hub came from, and the task
+		if s.Contains("1 completed") { // the task (the session the hub came from awaits its first prompt)
 			if !s.Contains("✻ glyph-task") {
 				t.Fatalf("the finished row is not a steady ✻:\n%s", s.Framed())
 			}
@@ -59,13 +59,13 @@ func TestHubCtrlXDeletesLikeClaudeCode(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
-	term.WaitFor("❯ ∙")
+	term.WaitFor("❯ ✻ current session")
 	term.Type("delete-me")
 	term.WaitFor("delete-me")
 	term.Send(harness.KeyEnter)
 	term.WaitFor("❯ ✻ delete-me") // selected
 	s := term.WaitFor("  Completed")
-	if !s.Contains("2 completed") || s.Contains("Needs you") || s.Contains(" idle ·") {
+	if !s.Contains("1 awaiting input · 1 completed") || s.Contains("Needs you") || s.Contains(" idle ·") {
 		t.Fatalf("not Claude Code's words:\n%s", s.Framed())
 	}
 	var created string
@@ -90,7 +90,7 @@ func TestHubCtrlXDeletesLikeClaudeCode(t *testing.T) {
 		}
 		return true
 	})
-	if s := term.Screen(); !s.Contains("1 completed") {
+	if s := term.Screen(); !s.Contains("1 awaiting input") || s.Contains("completed") {
 		t.Fatalf("counts after the delete:\n%s", s.Framed())
 	}
 }

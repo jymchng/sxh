@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -57,6 +58,9 @@ func Run(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if cmd == "auto-mode" {
+		return autoModeCmd(ctx, args, os.Stdin, os.Stdout, os.Stderr)
+	}
 	if fn, ok := clientCmds[cmd]; ok {
 		cfg, cfgErr := config.LoadRuntime("", nil)
 		if cfgErr != nil {
@@ -295,7 +299,7 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	log := filepath.Join(cfg.DataDir, "sxh-daemon.log")
+	log := filepath.Join(cfg.DataDir, sxhhome.DaemonLogFile)
 	return 0, 0, fmt.Errorf("the daemon (pid %d) did not restart within %s; it keeps serving when the new process fails to start (see %s)", oldPID, drain+45*time.Second, log)
 }
 
@@ -394,6 +398,7 @@ func sessionCmd(ctx context.Context, cfg *config.Config, args []string) {
 		must(c.Do(ctx, "session.create", map[string]any{"name": *name, "workspace_path": *ws, "untrusted": "allow"}, &out))
 		printJSON(out)
 	case "list":
+		all := fs.Bool("all", false, "include the sessions that only hold an agent hub (sxh agents)")
 		_ = fs.Parse(args[1:])
 		c := dial(ctx, cfg)
 		defer c.Close()
@@ -401,7 +406,7 @@ func sessionCmd(ctx context.Context, cfg *config.Config, args []string) {
 			Sessions []map[string]any `json:"sessions"`
 		}
 		must(c.Do(ctx, "session.list", map[string]any{}, &out))
-		printJSON(out.Sessions)
+		printJSON(listedSessions(out.Sessions, *all))
 	case "get":
 		id := fs.String("id", "", "session id")
 		_ = fs.Parse(args[1:])
@@ -611,6 +616,7 @@ const Usage = `Commands:
   sxh config validate [--config FILE]
   sxh plugin validate [--json] <path>
   sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
+  sxh auto-mode defaults|config|critique|reset   the auto mode rules (sxh auto-mode help)
   sxh version
 `
 
@@ -634,4 +640,24 @@ func pluginCmd(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// listedSessions are the sessions `sxh session list` prints: without all,
+// not the ones that only hold an agent hub (metadata hub_holder, HUB-27).
+// Claude Code's agents view has no session of its own, so `sxh agents`
+// leaves none in a listing either.
+func listedSessions(sessions []map[string]any, all bool) []map[string]any {
+	if all {
+		return sessions
+	}
+	out := make([]map[string]any, 0, len(sessions))
+	for _, s := range sessions {
+		if md, ok := s["metadata"].(map[string]any); ok {
+			if v, _ := md["hub_holder"].(string); v != "" {
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out
 }

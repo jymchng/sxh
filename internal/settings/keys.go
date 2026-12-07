@@ -96,18 +96,30 @@ const (
 	KeyDefaultMode   = "permissions.defaultMode"
 	KeyAdditionalDir = "permissions.additionalDirectories"
 	KeyDisableBypass = "permissions.disableBypassPermissionsMode"
-	KeyEnv           = "env"
-	KeyModel         = "model"
-	KeyOutputStyle   = "outputStyle"
-	KeyHooks         = "hooks"
-	KeyStatusLine    = "statusLine"
-	KeyCoAuthoredBy  = "includeCoAuthoredBy"
-	KeyCleanupDays   = "cleanupPeriodDays"
-	KeyEnableAllMCP  = "enableAllProjectMcpServers"
-	KeyEnabledMCP    = "enabledMcpjsonServers"
-	KeyDisabledMCP   = "disabledMcpjsonServers"
-	KeyEffort        = "effortLevel"
-	KeyDefaultProf   = "defaultProfile"
+	// KeyBlockOutsideReads (Claude Code's key): the file tools refuse
+	// reads outside the working directories.
+	KeyBlockOutsideReads = "permissions.blockReadsOutsideWorkingDirectories"
+	// Auto mode (Claude Code's key names). The rule lists are not read
+	// from the project and local scopes: AutoModeScopes.
+	KeyDisableAuto     = "permissions.disableAutoMode"
+	KeyAutoAllow       = "autoMode.allow"
+	KeyAutoSoftDeny    = "autoMode.soft_deny"
+	KeyAutoHardDeny    = "autoMode.hard_deny"
+	KeyAutoEnvironment = "autoMode.environment"
+	KeyAutoClassifyAll = "autoMode.classifyAllShell"
+	KeyAutoDuringPlan  = "useAutoModeDuringPlan"
+	KeyEnv             = "env"
+	KeyModel           = "model"
+	KeyOutputStyle     = "outputStyle"
+	KeyHooks           = "hooks"
+	KeyStatusLine      = "statusLine"
+	KeyCoAuthoredBy    = "includeCoAuthoredBy"
+	KeyCleanupDays     = "cleanupPeriodDays"
+	KeyEnableAllMCP    = "enableAllProjectMcpServers"
+	KeyEnabledMCP      = "enabledMcpjsonServers"
+	KeyDisabledMCP     = "disabledMcpjsonServers"
+	KeyEffort          = "effortLevel"
+	KeyDefaultProf     = "defaultProfile"
 )
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -139,7 +151,7 @@ var keys = []*Key{
 	{Name: KeyDeny, Type: TypeStringList, Status: StatusApplied, checkItem: ruleCheck(permissions.Deny),
 		Description: "Rules for tool calls that are refused. A deny rule of any scope beats every allow rule."},
 	{Name: KeyDefaultMode, Type: TypeEnum, Status: StatusApplied,
-		Enum:        []string{"default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"},
+		Enum:        []string{"default", "acceptEdits", "plan", "dontAsk", "bypassPermissions", "auto"},
 		Description: "Permission mode of sessions that have none set."},
 	{Name: KeyAdditionalDir, Type: TypeStringList, Status: StatusApplied,
 		checkItem: func(item string) error {
@@ -157,6 +169,22 @@ var keys = []*Key{
 		Description: "Directories the file tools may use besides the workspace root."},
 	{Name: KeyDisableBypass, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
 		Description: "\"disable\" forbids the bypassPermissions mode."},
+	{Name: KeyBlockOutsideReads, Type: TypeBool, Status: StatusApplied,
+		Description: "The file tools refuse reads outside the working directories, in every mode, unless an allow rule names the path; a shell command that names such a path asks. True in any scope turns it on."},
+	{Name: KeyDisableAuto, Type: TypeEnum, Enum: []string{"disable"}, Status: StatusApplied,
+		Description: "\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."},
+	{Name: KeyAutoAllow, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
+		Description: "Auto mode: exceptions the classifier allows, as plain sentences. \"$defaults\" keeps the built-in entries at that position. Not read from the project and local scopes."},
+	{Name: KeyAutoSoftDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
+		Description: "Auto mode: destructive or irreversible actions the classifier blocks unless the user asked for them. \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
+	{Name: KeyAutoHardDeny, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("rule"),
+		Description: "Auto mode: security boundaries the classifier always blocks. \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
+	{Name: KeyAutoEnvironment, Type: TypeStringList, Status: StatusApplied, checkItem: nonEmptyItem("entry"),
+		Description: "Auto mode: what the classifier is told about the setup (trusted repositories, domains, services). \"$defaults\" keeps the built-in entries. Not read from the project and local scopes."},
+	{Name: KeyAutoClassifyAll, Type: TypeBool, Status: StatusApplied,
+		Description: "Auto mode: no allow rule answers for a shell command; every command that is not read-only goes to the classifier. True in any scope turns it on."},
+	{Name: KeyAutoDuringPlan, Type: TypeBool, Status: StatusApplied,
+		Description: "Plan mode sends what it would ask about to the auto mode classifier when the session's default mode is auto or plan (default true). False in any scope turns it off."},
 	{Name: KeyEnv, Type: TypeStringMap, Status: StatusApplied,
 		check: func(v any) error {
 			for k, val := range v.(map[string]string) {
@@ -209,15 +237,15 @@ var keys = []*Key{
 	{Name: KeyCoAuthoredBy, Type: TypeBool, Status: StatusStored,
 		Note:        "Gap: the git_commit tool does not add a co-author trailer yet.",
 		Description: "Add a Co-Authored-By trailer to commits the agent makes."},
-	{Name: KeyCleanupDays, Type: TypeInt, Status: StatusStored,
+	{Name: KeyCleanupDays, Type: TypeInt, Status: StatusApplied,
 		check: func(v any) error {
-			if v.(int64) < 0 || v.(int64) > 36500 {
-				return fmt.Errorf("must be between 0 and 36500")
+			if v.(int64) < 1 || v.(int64) > 36500 {
+				return fmt.Errorf("must be between 1 and 36500 (to keep sessions for a long time set a large number; unset keeps everything)")
 			}
 			return nil
 		},
-		Note:        "Gap: the daemon has no transcript retention job yet.",
-		Description: "Days to keep inactive session transcripts."},
+		Note:        "User and managed scopes only. Unset, nothing is deleted (Claude Code deletes after 30 days by default).",
+		Description: "Days to keep a session without activity: older sessions are deleted with their transcript and files (storage.cleanup, once a day)."},
 	{Name: KeyEnableAllMCP, Type: TypeBool, Status: StatusStored,
 		Note:        "Gap: project MCP servers are approved per server in the daemon database (mcp.approve); this key is not consulted.",
 		Description: "Approve every MCP server of the project's .mcp.json."},
@@ -236,6 +264,13 @@ var keyIndex = func() map[string]*Key {
 	}
 	return m
 }()
+
+// AutoModeScopes reports whether a scope may configure the auto mode
+// classifier's rules (autoMode.allow, soft_deny, hard_deny, environment).
+// The project and local scopes may not: a settings file inside the
+// repository could otherwise allow its own actions. Claude Code 2.1.337
+// reads these lists from the user, flag and policy settings only.
+func AutoModeScopes(sc Scope) bool { return sc != ScopeProject && sc != ScopeLocal }
 
 // Keys lists every known key in display order.
 func Keys() []*Key { return append([]*Key(nil), keys...) }

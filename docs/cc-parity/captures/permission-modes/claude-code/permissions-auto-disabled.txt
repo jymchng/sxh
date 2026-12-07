@@ -1,0 +1,28 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/ccpm/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+
+  Extra rules for auto mode. Rules are plain sentences; new rules are saved to your user settings.
+
+  ⌕ type to search
+
+    Add a new rule…
+    Soft allow          ✔ Built-in rules · 16 · on
+  ❯ Soft deny           ◯ Built-in rules · 72 · off
+    Soft deny           Never touch files under /srv/prod
+    Hard deny           ✔ Built-in rules · 1 · on
+    Environment         Built-in default document · enter to edit
+                        Organization: None configured
+                        Primary use of Claude Code: software development
+                        Cloud provider(s): None configured
+                        Repository visibility: assume private unless the remote host and repo name indicate othe…
+                        Internal sharing / snippet hosting: None configured — treat public paste/gist services a…
+                        … +16 lines
+
+  ↑/↓ to navigate · ←/→ to switch · / to search · Enter to select · Esc to close

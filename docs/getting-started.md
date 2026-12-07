@@ -62,8 +62,8 @@ lists client flags and commands.
 
 ## Configure a compatible endpoint
 
-To use an OpenAI-compatible server, create `~/.config/sxh/config.json`
-(or `$XDG_CONFIG_HOME/sxh/config.json` when set):
+To use an OpenAI-compatible server, create `~/.sxh/config.json`
+(or `$SXH_CONFIG_DIR/config.json` when that variable is set):
 
 ```json
 {
@@ -89,6 +89,6 @@ before starting `sxh` again. See [Configuration](configuration.md) and
 If `sxh` cannot be found, check your `PATH` as described in the installation
 guide. If prompts are refused because no provider is configured, check the
 key or configuration and restart the daemon. The daemon log is normally
-`~/.local/share/sxh/sxh-daemon.log`. To extend the agent with reusable
+`~/.sxh/daemon.log`. To extend the agent with reusable
 instructions, see [Adding skills](adding-skills.md).
 For more diagnostic steps, see [Troubleshooting](troubleshooting.md).

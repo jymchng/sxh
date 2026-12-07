@@ -31,6 +31,8 @@ Conventions used below:
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
 | `shell_async` | `session.shell {async}`: the call returns once the command runs (a shell job); table `shell_jobs`; `session.overview` reports it (features `overview_shell`, `overview_stopped`, `agents.md` §3.5) |
+| `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
+| `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
@@ -44,7 +46,8 @@ Conventions used below:
 |---|---|---|
 | `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
 | `session.todos`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
-| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.record_local_command` | — | controller (`session_id`) |
+| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_input`, `session.record_local_command` | — | controller (`session_id`) |
+| `session.shell_output` | — | — (read) |
 | `session.create_worktree` | controller | — (like `session.create`) |
 | `session.configure` key `output_style` | — | controller (core rule) |
 
@@ -366,6 +369,7 @@ user-initiated, the permission rules apply to tool calls of the model only.
 | `idempotency_key` | string | a repeated call with the same key returns the first result and does not run the command again |
 | `respond` | bool | feature `shell_respond`: once the command is recorded, start the model turn that answers it (below) |
 | `async` | bool | feature `shell_async`: return as soon as the command runs (below, "Shell jobs") |
+| `job` | bool | feature `shell_terminal`, with `async` only: the session was created for this command (a hub's `!` job). It sets the session metadata key `shell_job`, which `session.update` keeps; `session.overview` reports `shell_job: true` |
 
 The command inherits the daemon's environment. The call returns when the
 command has ended, or has been moved to the background (feature
@@ -531,9 +535,82 @@ The latest user command of a session (synchronous or async) is kept in the
 table `shell_jobs` (one row per session: `shell_id`, `command`, `state`
 `running|done|failed|stopped`, `exit_code`, `signal`, `last_line`,
 `started_at`, `output_at`, `ended_at`). While the command runs, the last
-non-empty output line is kept in memory and read from there. A command
+non-empty output line is kept in memory and read from there, with
+whether the output ends in an unfinished line (`shell.waiting` of
+`session.overview`, feature `overview_shell_waiting`). A command
 that was running when the daemon stopped is `stopped` after the restart.
 Archiving or terminating the session stops its running command.
+
+### The terminal of a shell job: `session.shell_output`, `session.shell_input`
+
+Feature `shell_terminal` (HUB-30). Claude Code's agents view runs a `!`
+job on a pseudo terminal: Enter on its row opens the raw output, what is
+typed there goes to the job, Ctrl+C interrupts it, and a reply from the
+peek is written to it. With the feature an async command runs the same
+way:
+
+- The command runs on a pseudo terminal in its own session (process
+  group): a program sees a terminal (`test -t 1`), stdout and stderr are
+  one stream, the size is 200x50 until a client sets it. If no pseudo
+  terminal can be opened the command runs on pipes as before and has no
+  terminal (`session.shell_input` then answers a conflict).
+- The recorded `user_shell` item, `process.output` and the overview's
+  `last_line` carry plain lines (`\r\n` is `\n`).
+- A command ended by SIGINT or SIGQUIT from its terminal (Ctrl+C,
+  Ctrl+\ typed into it) is `stopped`, as one stopped by
+  `session.shell_cancel`: no `user_shell` item, `process.output {ended,
+  interrupted}`.
+- The raw output is kept in memory: the last 256 KiB while the command
+  runs and for five minutes after it ended (Claude Code's ring and its
+  retention). The output of a stopped job is dropped at once. It does not
+  survive a daemon restart.
+
+`session.shell_output {session_id, shell_id?, offset?, wait_ms?}` reads
+the raw terminal output (escape sequences included) of the session's
+latest async command from byte `offset` (default 0). `shell_id`, when
+given, must be that command's.
+
+```json
+{ "shell_id": "shl_…", "state": "running|done|failed|stopped",
+  "exit_code": 0, "signal": "",
+  "data": "<base64>", "offset": 0, "next_offset": 1234 }
+```
+
+- `data` is everything from `offset` on; `next_offset` is the offset to
+  ask for next. When `offset` is older than the kept output, `offset` in
+  the answer is the first kept byte: the reader starts its screen again
+  from `data`.
+- `wait_ms` (at most 10,000): when nothing follows `offset` and the
+  command runs, the call waits that long for output or for the end, then
+  answers (possibly with empty `data`). Without it the call answers at
+  once. A client follows a job by calling again with `next_offset`.
+- `state` other than `running` means no more output will come;
+  `exit_code` and `signal` are then set.
+- Errors: not found (`-32001`) when the session has no kept output (it
+  never ran an async command, the job was stopped, it ended more than
+  five minutes ago, or the daemon restarted): Claude Code's "Output no
+  longer available — this shell command has exited".
+- No attachment is needed (a read, as `session.overview`).
+
+`session.shell_input {session_id, shell_id?, input?, cols?, rows?}`
+(controller) writes `input` to the terminal of the session's running job
+as typed: a reply ends with `"\r"`, `"\u0003"` interrupts the job as
+Ctrl+C does. `cols` and `rows` (1 to 1000, both), when given, size the
+terminal first (the job gets SIGWINCH). At least one of `input` and
+`cols`/`rows` is required; `input` is at most 64 KiB. Returns `{ok:
+true}`.
+
+- Conflict (`-32002`): the session has no job running on a terminal (it
+  ended and its output is still kept, or the session never ran one).
+  Claude Code answers such a reply "That session isn't running — restart
+  it first".
+- Not found (`-32001`): a shell job session (`job`) whose output is no
+  longer kept (stopped, or ended more than five minutes ago): Claude
+  Code's "Output no longer available — this shell command has exited".
+
+SDK: `Client.SessionShellOutput`, `Client.SessionShellInput`,
+`ShellOptions.Job`. Tests: `internal/server/shell_terminal_l3_test.go`,
+`internal/execution/pty_test.go`.
 
 ### `session.shell_background`
 
@@ -676,7 +753,7 @@ sxh's own files take the slots Claude Code keeps for extra names:
    `instructions.managed_file`), written by the administrator of the
    machine, then the rules in `rules/` next to it (`/etc/sxh/rules`) that
    have no `paths:` frontmatter. They cannot be excluded.
-2. User files in `$XDG_CONFIG_HOME/sxh` (default `~/.config/sxh`):
+2. User files in `~/.sxh` (`$SXH_CONFIG_DIR` when that is set):
    `instructions.md`, `AGENTS.md`, then the rules in `rules/` that have no
    `paths:` frontmatter. When the daemon config sets
    `instructions.read_claude_user`: `~/.claude/CLAUDE.md`, then the rules in
@@ -766,7 +843,7 @@ Role: observer. Params: `{session_id}`.
 ```json
 {
   "files": [
-    {"path": "/home/u/.config/sxh/AGENTS.md", "scope": "user", "bytes": 412, "loaded": true},
+    {"path": "/home/u/.sxh/AGENTS.md", "scope": "user", "bytes": 412, "loaded": true},
     {"path": "/home/u/project/AGENTS.md", "scope": "project", "bytes": 2210, "loaded": true},
     {"path": "/home/u/project/docs/style.md", "scope": "project", "bytes": 800, "loaded": true,
      "imported_by": "/home/u/project/AGENTS.md"},
@@ -864,7 +941,7 @@ that changes how the assistant communicates. Built-ins, as in Claude Code:
 `Learning`. Custom styles are markdown files with a frontmatter (`name`,
 `description`, `keep-coding-instructions`) and the prompt as body, in
 `<workspace root>/.sxh/output-styles/*.md` (source `project`) and
-`$XDG_CONFIG_HOME/sxh/output-styles/*.md` (source `user`). Without a `name`
+`~/.sxh/output-styles/*.md` (source `user`). Without a `name`
 the file name is the name. Names compare case-insensitively with spaces as
 dashes. A project style wins over a user style, and both over a built-in of
 the same name; `default` cannot be replaced. A prompt is limited to 32 KiB.
@@ -908,9 +985,9 @@ Role: observer. Params: `{session_id}`.
     {"name": "Explanatory", "description": "…", "source": "builtin", "keep_coding_instructions": true},
     {"name": "Learning", "description": "…", "source": "builtin", "keep_coding_instructions": true},
     {"name": "Terse", "description": "Short answers", "source": "user", "keep_coding_instructions": false,
-     "path": "/home/u/.config/sxh/output-styles/terse.md"},
+     "path": "/home/u/.sxh/output-styles/terse.md"},
     {"name": "poet:Haiku", "description": "…", "source": "plugin", "plugin": "poet",
-     "keep_coding_instructions": false, "path": "/home/u/.config/sxh/plugins/poet/output-styles/haiku.md"}
+     "keep_coding_instructions": false, "path": "/home/u/.sxh/plugins/poet/output-styles/haiku.md"}
   ],
   "current": "default",
   "problems": [{"path": "/home/u/project/.sxh/output-styles/bad.md", "message": "…"}]
@@ -925,7 +1002,7 @@ Role: observer. Params: `{session_id}`.
 |---|---|---|
 | `instructions.disabled` | `false` | load no instruction files |
 | `instructions.read_claude_user` | `false` | also read `~/.claude/CLAUDE.md` |
-| `instructions.user_dir` | `$XDG_CONFIG_HOME/sxh` | directory of the user's `AGENTS.md` and `output-styles/` |
+| `instructions.user_dir` | `~/.sxh` (`$SXH_CONFIG_DIR` when that is set) | directory of the user's `AGENTS.md` and `output-styles/`. Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)) |
 | `instructions.claude_user_dir` | `~/.claude` | directory of the user's `CLAUDE.md` |
 | `instructions.max_file_bytes` | `65536` | per-file cap |
 | `instructions.max_total_bytes` | `0` | bundle cap; `0` = 20% of the model's context window |

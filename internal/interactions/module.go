@@ -172,6 +172,15 @@ func (m *Module) Answer(ctx context.Context, id, by string, raw json.RawMessage,
 				return TxExtra{}, nil
 			}
 			sessionID, next := cur.SessionID, plan.NextMode
+			if next == NextModeAuto {
+				sess, err := m.app.SessionGet(ctx, sessionID)
+				if err != nil {
+					return TxExtra{}, err
+				}
+				if ok, source := m.app.AutoModeAvailable(ctx, sess); !ok {
+					return TxExtra{}, fmt.Errorf("%w: next_mode auto: auto mode is disabled by %s", ErrInvalid, source)
+				}
+			}
 			return TxExtra{InTx: func(ctx context.Context, tx *sqlite.Tx) error {
 				return m.app.SetPermissionModeTx(ctx, tx, sessionID, next, by)
 			}}, nil
@@ -306,6 +315,9 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 		return errResult("invalid exit_plan_mode input: the plan must be non-empty Markdown of at most %d bytes", MaxPlanBytes), nil
 	}
 	payload := PlanPayload{Plan: in.Plan}
+	if sess, err := m.app.SessionGet(ctx, call.SessionID); err == nil {
+		payload.AutoMode, _ = m.app.AutoModeAvailable(ctx, sess)
+	}
 	plans := m.svc.Plans()
 	if plans != nil {
 		written, err := plans.Write(call.SessionID, in.Plan)

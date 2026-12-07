@@ -18,7 +18,7 @@ func TestHubNoticeLeaves(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
-	term.WaitFor("❯ ∙") // the overview has selected the session the hub came from
+	term.WaitFor("❯ ✻ current session") // the overview has selected the session the hub came from
 	const refusal = "cannot remove the session you are attached to"
 	term.Send(harness.KeyCtrlX) // the selection starts on the session the hub came from
 	term.WaitFor(refusal)

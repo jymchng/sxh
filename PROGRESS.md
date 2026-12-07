@@ -4,6 +4,32 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-07 16:30 CET: ~/.sxh storage and auto mode (v0.1.29)
+
+**Landed on `main`:** `worktree-agent-ccstore`: sxh's files live in `~/.sxh`, `~/.sxh.json` and `<project>/.sxh`, laid out as Claude Code's `~/.claude` (STORE-01..15; `storage.status`, `storage.cleanup`); no migration in code (owner decision: not at 1.0, new places enforced; the move by hand is in `docs/cc-parity/claude-storage.md` §7); sessions idle for more than 30 days are removed by default (`cleanupPeriodDays`); Claude-Code-shaped files written from the database; e2e scripts run in a temporary HOME. `worktree-agent-automode`: sessions start in auto mode (`⏵⏵ auto mode on (shift+tab to cycle)`), classifier-gated in the daemon, blocked-action notices, `/permissions` Recently blocked and Auto mode tabs, bypass with Claude Code's rules (PERM-07/10/15/23..36, LAUNCH-09; `subagent.blocked`, `permission.auto_mode.*`).
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed only `TestLiveTUI5CtrlBPromotes` (known load flake, passes alone).
+
+**Upgrade warnings:** a first start of 0.1.29 sees no files of 0.1.27 until they are moved by hand, and removes sessions idle for more than 30 days unless `cleanupPeriodDays` is set.
+
+**In flight:** `worktree-agent-config`, `worktree-agent-emptyerr`, `worktree-agent-bgwake`, `worktree-agent-promptcache`, `worktree-agent-ci`.
+
+## 2026-12-07 15:00 CET: agents hub jobs, names, replies (v0.1.28)
+
+**Landed on `main`:** `worktree-agent-hubjobs`: rows without a name show the first three words plus `…`, then a daemon-generated 2-4 word title typed over it; Enter on a shell job opens its raw output full screen on a pty (keys go to the job, Ctrl+C interrupts, Ctrl+Z returns); a reply to a running job is its input, a finished job refuses (`That session isn't running — restart it first`); `starting…` until the first output; a job waiting at a prompt is under `Needs input`; a finished `✻` retires to `∙` after an hour; Esc in a root hub exits; Ctrl+C arms the exit, `Cleared · ctrl+y to restore`; exit 127 text as Claude Code (HUB-29..36; features `shell_terminal`, `overview_intent`, `session_auto_name`, `overview_shell_waiting`). Integration fix: the scenario-script test allows the daemon's `namer` rule.
+
+**Tests:** gofmt, vet, build clean; `go test ./...` failed `TestShellTerminalInterrupt` under load (passes alone 3/3) and `TestScenarioScriptIsValidJSON` (fixed on merge).
+
+**Held back:** the `~/.sxh` storage branch (failing tests, and the owner dropped automatic migration: new paths only, migration as docs); `worktree-agent-automode` (done, waits for storage because it contains its earlier commits).
+
+**In flight:** `worktree-agent-ccstore` (no migration code, retention default 30 days, Claude-Code-shaped files, hermetic e2e scripts), `worktree-agent-config` (settings and CLI as Claude Code, many providers and models), `worktree-agent-emptyerr` (empty error tool_result rejected by Anthropic), `worktree-agent-bgwake` (background work wakes the model as Claude Code).
+
+## 2026-12-07 13:00 CET: denied and interrupted calls (v0.1.27)
+
+**Landed on `main`:** `worktree-agent-wakeint` follow-up: denied and interrupted call rows as Claude Code 2.1.337 (BG-32).
+
+**Tests:** full `go test ./...` green apart from load flakes that pass alone.
+
 ## 2026-12-07 12:30 CET: wake-ups and the interrupt (v0.1.26)
 
 **Landed on `main`:** `worktree-agent-wakeint`: root cause of the owner's "Interrupted" wake-up rows: a wake-up due during a turn was queued and started as soon as Esc stopped the turn, and the other pending wake-ups stayed armed. Now, as Claude Code 2.1.337: a due wake-up waits for an idle session; Esc/Ctrl+C stopping a turn (and Esc/Ctrl+C on an idle session with an empty composer) cancel pending wake-ups with `Pending wakeup cancelled`; a draft or a repeat within 1 s keeps them; goal check-ins and recurring schedules are kept; the wake-up turn reads `∷ Agent resuming /loop wakeup (<time>)`; interrupted rows dim (BG-32; `schedule.wakeups.cancel`, `schedule.wakeups_cancelled`, feature `wakeup_interrupt`).

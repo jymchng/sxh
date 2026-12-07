@@ -41,8 +41,8 @@ Until 0.1 the UI was a separate `sxh-tui` binary and the daemon was
 
 `sxh` finds `sxh-daemon` next to its own executable, then on `PATH`, and
 starts it detached with the resolved configuration file (`--config`, else
-`$SXH_CONFIG`, else `~/.config/sxh/config.json`) and socket. The daemon's
-log is `<data_dir>/sxh-daemon.log`.
+`$SXH_CONFIG`, else `~/.sxh/config.json`) and socket. The daemon's
+log is `<data_dir>/daemon.log`.
 
 The daemon chooses the provider (docs/configuration.md): the configured
 one, else `ANTHROPIC_API_KEY`, else `OPENAI_API_KEY` from its
@@ -57,7 +57,7 @@ Set an API key, then restart the daemon:
   export ANTHROPIC_API_KEY=...    (or OPENAI_API_KEY=...)
   sxh daemon stop && sxh
 
-Or describe a provider in ~/.config/sxh/config.json, for example an
+Or describe a provider in ~/.sxh/config.json, for example an
 OpenAI-compatible endpoint:
   {"providers": {"default": "main", "registry": {"main": {
     "type": "openai", "model": "your-model",
@@ -80,14 +80,15 @@ The socket comes from the first of these that is set:
 3. the daemon config (`SXH_SOCKET_PATH`, `socket.path`).
 
 If none is set, it is `sxh.sock` in the runtime directory (for example `$XDG_RUNTIME_DIR/sxh/<id>/`; see [configuration](../configuration.md#runtime-directory)). Client settings live in
-`$XDG_CONFIG_HOME/sxh/tui.json` (`theme`, `motion`, `clock`,
+`~/.sxh/tui.json` (`theme`, `motion`, `clock`,
 `spinnerVerbs`, `screenReader`, `autostart`, `mouse`, `title`, `socket`, `verbose`,
 `footerStatus`, `statusLine`, `askUserQuestionTimeout`). `/config`, `/theme` and `/statusline` edit it in place
 (atomic writes, unknown keys kept); `/doctor` reports invalid keys. Custom themes are
-`$XDG_CONFIG_HOME/sxh/themes/<name>.json`. `statusLine {type: "command", command, padding,
+`~/.sxh/themes/<name>.json`. `statusLine {type: "command", command, padding,
 refreshInterval}` runs a shell command with the session as JSON on stdin; its first output
 line replaces the right side of the footer. Key overrides go in
-`$XDG_CONFIG_HOME/sxh/keybindings.json`.
+`~/.sxh/keybindings.json`. `SXH_CONFIG_DIR` replaces `~/.sxh` for all of these. Older versions used the
+XDG directories; they are moved into `~/.sxh` automatically ([details](../cc-parity/claude-storage.md)).
 
 ## Packages
 

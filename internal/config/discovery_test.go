@@ -9,13 +9,14 @@ import (
 )
 
 // cleanEnv isolates a test from the developer's environment: a private
-// home and XDG config dir, and none of the variables discovery reads.
+// home whose sxh directory is <xdg>/sxh (SXH_CONFIG_DIR), and none of
+// the variables discovery reads.
 func cleanEnv(t *testing.T) (xdg string) {
 	t.Helper()
 	home := t.TempDir()
 	xdg = filepath.Join(home, ".config")
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("SXH_CONFIG_DIR", filepath.Join(xdg, "sxh"))
 	for _, k := range []string{
 		"SXH_CONFIG", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_DB_PATH",
 		"SXH_PROVIDER_DEFAULT", "SXH_PROVIDER_TYPE", "SXH_PROVIDER_MODEL",
@@ -66,10 +67,14 @@ func TestResolvePathOrder(t *testing.T) {
 	if got := ResolvePath("/flag.json"); got != "/flag.json" {
 		t.Fatalf("flag: ResolvePath = %q", got)
 	}
-	// Without XDG_CONFIG_HOME the default is ~/.config/sxh/config.json.
-	t.Setenv("XDG_CONFIG_HOME", "")
-	if got, want := DefaultPath(), filepath.Join(os.Getenv("HOME"), ".config", "sxh", "config.json"); got != want {
-		t.Fatalf("DefaultPath without XDG = %q, want %q", got, want)
+	// Without SXH_CONFIG_DIR the default is ~/.sxh/config.json, and
+	// the data directory is ~/.sxh (STORE-01).
+	t.Setenv("SXH_CONFIG_DIR", "")
+	if got, want := DefaultPath(), filepath.Join(os.Getenv("HOME"), ".sxh", "config.json"); got != want {
+		t.Fatalf("DefaultPath = %q, want %q", got, want)
+	}
+	if d := Default(); d.DataDir != filepath.Join(os.Getenv("HOME"), ".sxh") || d.Database.Path != filepath.Join(os.Getenv("HOME"), ".sxh", "sxh.db") {
+		t.Fatalf("default data dir = %q, db = %q", d.DataDir, d.Database.Path)
 	}
 }
 

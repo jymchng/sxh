@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,7 +112,7 @@ func (m *Model) writeFeedbackBundle(args string) tea.Cmd {
 		const text = "No state directory: the bundle cannot be written"
 		return m.record("feedback", args, text, recStderr, toastFallback(text, 5*time.Second))
 	}
-	dir := filepath.Dir(m.o.HistoryPath)
+	dir := filepath.Join(filepath.Dir(m.o.HistoryPath), sxhhome.FeedbackDir)
 	path := filepath.Join(dir, "feedback-"+m.now.Format("20060102-150405")+".json")
 	t := m.o.Term
 	glyphs := ""

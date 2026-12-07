@@ -135,6 +135,9 @@ func TestSourceNamesHaveAliases(t *testing.T) {
 			}
 			for _, lit := range stringLiterals(src) {
 				for _, n := range claudeName.FindAllString(lit, -1) {
+					if _, ok := Counterparts[n]; ok {
+						continue // not an alias: sxh has its own variable
+					}
 					if _, ok := Find(n); !ok {
 						rel, _ := filepath.Rel(root, path)
 						missing[n] = append(missing[n], rel)
@@ -206,6 +209,18 @@ func TestDocumented(t *testing.T) {
 		row := "| `" + a.SXH + "` | `" + a.Claude + "` |"
 		if !strings.Contains(string(doc), row) {
 			t.Errorf("docs/configuration.md has no row %q", row)
+		}
+	}
+	for claude, c := range Counterparts {
+		row := "| `" + c.SXH + "` | `" + claude + "` | counterpart |"
+		if !strings.Contains(string(doc), row) {
+			t.Errorf("docs/configuration.md has no row %q", row)
+		}
+		if _, ok := Find(claude); ok {
+			t.Errorf("%s is both an alias and a counterpart", claude)
+		}
+		if _, ok := Find(c.SXH); ok {
+			t.Errorf("%s is both an alias and a counterpart", c.SXH)
 		}
 	}
 }

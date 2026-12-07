@@ -120,6 +120,9 @@ func init() {
 		s.SetExt(extBlockedRev, s.nextRev())
 		return Change{Session: true}
 	})
+	// A child's call the auto mode classifier blocked: the app shows a
+	// notification; the record is the child's permission.blocked.
+	Register("subagent.blocked", reduceNoop)
 	Register("subagent.attention", reduceAttention)
 	Register("subagent.started", reduceChildStarted)
 	Register("mcp.server_approval_required", reduceMCPApproval)

@@ -636,8 +636,23 @@ func TestResolvePathsUnderTest(t *testing.T) {
 	if p := ResolvePaths(); p.User != "/x/settings.json" || p.Managed != "/y/managed.json" {
 		t.Fatalf("overrides: %+v", p)
 	}
-	t.Setenv("XDG_CONFIG_HOME", "/xdg")
-	if d := UserConfigDir(); d != "/xdg/sxh" {
+	// The user directory is ~/.sxh, or $SXH_CONFIG_DIR (STORE-01);
+	// CLAUDE_CONFIG_DIR is Claude Code's and no alias of it.
+	t.Setenv("HOME", "/home/u")
+	t.Setenv("SXH_CONFIG_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if d := UserConfigDir(); d != "/home/u/.sxh" {
 		t.Fatalf("user config dir: %s", d)
+	}
+	t.Setenv("SXH_CONFIG_DIR", "/x/sxh")
+	if d := UserConfigDir(); d != "/x/sxh" {
+		t.Fatalf("user config dir: %s", d)
+	}
+	if d := ClaudeUserDir(); d != "/home/u/.claude" {
+		t.Fatalf("claude dir: %s", d)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "/x/claude")
+	if d := ClaudeUserDir(); d != "/x/claude" {
+		t.Fatalf("claude dir: %s", d)
 	}
 }

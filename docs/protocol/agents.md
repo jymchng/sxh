@@ -13,8 +13,9 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `subagent_effort`, `subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
-(§3.2a), `overview_shell`, `overview_stopped`, `overview_result` and
-`hub_holder` (§3.5), `subagent_shells` (`subagent.shells`, §4).
+(§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
+`hub_holder`, `overview_intent`, `overview_shell_waiting` (§3.5),
+`session_auto_name` (§3.8) and `subagent_shells` (`subagent.shells`, §4).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -388,7 +389,8 @@ workspace; archived sessions are left out unless `include_archived`.
 
 ```json
 {
-  "session_id": "ses_…", "name": "…", "name_source": "user", "workspace_path": "/…",
+  "session_id": "ses_…", "name": "…", "name_source": "user|auto", "intent": "…",
+  "workspace_path": "/…",
   "kind": "primary", "parent_session_id": "", "root_session_id": "ses_…", "depth": 0,
   "session_status": "ACTIVE",
   "status": "needs_input|running|queued|failed|interrupted|stopped|idle|archived",
@@ -404,8 +406,9 @@ workspace; archived sessions are left out unless `include_archived`.
   "description": "…", "subagent_type": "…",
   "shell": { "shell_id": "shl_…", "command": "…", "state": "running|done|failed|stopped",
              "exit_code": 0, "signal": "", "last_line": "…",
-             "started_at": "…", "output_at": "…", "ended_at": "…" },
-  "hub_holder": false,
+             "started_at": "…", "output_at": "…", "ended_at": "…",
+             "waiting": false },
+  "hub_holder": false, "shell_job": false,
   "usage": { … }, "subtree_usage": { … },
   "last_activity_at": "…", "created_at": "…", "updated_at": "…"
 }
@@ -416,6 +419,27 @@ workspace; archived sessions are left out unless `include_archived`.
   given at `session.create`. The hub's Ctrl+R rename starts from the name
   only when it is the user's, else from an empty field (Claude Code 2.1.336
   prefills `state.name`, unset for a session labelled from its prompt).
+  `"auto"` (feature `session_auto_name`, §3.8) marks a name the daemon
+  generated; a rename starts from it too, as Claude Code's does.
+- `intent` (feature `overview_intent`, HUB-29) is what the session was
+  started for, Claude Code's job intent: the input of its first turn
+  that the user typed (source `user` or none), or the command of its
+  shell job when it has no such turn; one line, at most 400 bytes; absent
+  for a session that never got a prompt. A hub labels a session without
+  a real name (`name_source` neither `user` nor `auto`) with the first
+  three words of `intent` and `…`, at most 25 columns, and a session
+  without `intent` `current session` (the one the hub was opened from) or
+  `new session`; it lists a primary session with no `intent`, no turn and
+  no shell command under `Needs input` with `send a prompt to start`.
+- With `overview_intent` the `activity` of a `running` session whose turn
+  has not reported an activity yet is the turn's input on one line (at
+  most 400 bytes) instead of `running`: Claude Code shows the prompt
+  until the first tool call.
+- `shell_job` (feature `shell_terminal`, HUB-30) is true for a session
+  with the metadata key `shell_job`: it was created for a `!` command
+  (`session.shell {async, job}`, `workspace.md`). A hub opens its raw
+  output with Enter (`session.shell_output`), writes a reply to its
+  terminal (`session.shell_input`) and never names it with the model.
 - `attached_clients` counts the distinct clients attached to the session
   and connected right now (any role, the caller included), so a hub can
   show who else is looking at a session. An attachment kept for a client
@@ -457,6 +481,16 @@ workspace; archived sessions are left out unless `include_archived`.
     `SIGKILL (137)` for a signal; `stopped`. A failed job also sets
     `error` to that text;
   - `last_activity_at` is at least `output_at` and `ended_at`.
+  - `shell.waiting` (feature `overview_shell_waiting`, HUB-35) is true for
+    a running command that stopped at an unfinished line: its output does
+    not end with a newline (escape sequences aside), it has a last line,
+    and nothing arrived for 2 s. That is how a prompt looks
+    (`read -p 'name? '`), and what Claude Code's agents view calls a
+    blocked job. The entry's `status` is then `needs_input` (with
+    `needs_input: false` and no pending approval or interaction: the
+    answer is the command's input, `session.shell_input`); `activity`
+    stays the last line (the prompt). The next output ends the wait.
+    Daemons without the feature report `running`.
 - `activity` of an `idle` session whose latest turn completed (feature
   `overview_result`) is that turn's final assistant text on one line, at
   most 400 bytes (Claude Code's agents view shows a finished session's
@@ -544,6 +578,42 @@ The agents module contributes to `session.snapshot` (see
   parent_call_id, description, subagent_type, background, status, run,
   stopped_by}`; absent for other sessions.
 
+### 3.8 Generated session names
+
+Feature `session_auto_name` (HUB-31). Claude Code names a job of its
+agents view with a model call (`agent_namer`): the row reads the first
+three words of the prompt, then the generated title is typed over it.
+sxh-daemon does the same for the sessions a hub lists:
+
+- **Which sessions.** A primary session that `session.overview` has
+  listed, that has an `intent`, whose name is not a real one
+  (`name_source` neither `user` nor `auto`), that is not archived, not a
+  hub holder and not a shell job session.
+- **When.** At a `session.overview` call and at the end of a turn of a
+  listed session, once the session's latest turn has said or done
+  something (an assistant text or a tool call) or is over. One pass per
+  session at a time.
+- **How.** One model call on the session's provider and model, without
+  system prompt and tools, at most 32 output tokens, with Claude Code's
+  request: `2-4 word lowercase label for this job.`, the intent and the
+  agent's first words (its first text, else `[calling Tool×N, …]`) as
+  quoted data of at most 300 characters each, its instructions, and the
+  names already taken by other sessions. The answer is lower-cased, its
+  white space collapsed, surrounding quotes removed and it is cut at 40
+  characters; an empty answer, a placeholder (`untitled`, `unknown
+  task`), an answer to the quoted text (`i cannot …`, `sorry …`), markup
+  (a tag), more than five words or a taken name is asked again, three
+  calls per pass at most. A session gets at most
+  three failed passes per daemon run.
+- **Result.** The name is stored with metadata `name_source: "auto"`
+  (`session.updated` is emitted as for a rename); a name the user set
+  meanwhile wins. A later `session.update {name}` records `user`.
+- **Switch.** `agents.auto_name` (default `true`); `false` makes no
+  naming call: rows keep the three-word label.
+
+Tests: `internal/server/agents_namer_l3_test.go`,
+`internal/application/agents_namer_test.go`.
+
 ## 4. Events
 
 Durable unless marked ephemeral. All are written to the **parent** session's
@@ -553,6 +623,7 @@ log.
 |---|---|
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?}` |
+| `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
 | `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
@@ -639,7 +710,7 @@ Sources, highest precedence first:
 
 1. `<workspace>/.sxh/agents/*.md` (project)
 2. `<workspace>/.claude/agents/*.md` (project)
-3. `$XDG_CONFIG_HOME/sxh/agents/*.md` (user; default `~/.config/sxh/agents`)
+3. `~/.sxh/agents/*.md` (user; `$SXH_CONFIG_DIR/agents` when that is set)
 4. built-in `general-purpose`
 
 **Project files are read only when the workspace is trusted.** Trust is asked
@@ -686,6 +757,7 @@ daemon does not spawn the child itself: the model writes the child's
 |---|---|---|
 | `agents.max_depth` | `1` | how deep `task` may nest. 1: a primary session may spawn children, children may not spawn |
 | `agents.max_parallel` | `8` | running children per session tree |
+| `agents.auto_name` | `true` | generate a title for the sessions a hub lists with one model call each (§3.8); `false`: no naming calls |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |

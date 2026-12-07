@@ -76,6 +76,23 @@ func (m *Module) syncPool(ws string, snap *snapshot) {
 	}
 }
 
+// MCPAuthStates names the MCP servers of a workspace that wait for a
+// sign-in (they answered 401) and the other servers known there. The
+// home store keeps Claude Code's mcp-needs-auth-cache.json from it.
+func (m *Module) MCPAuthStates(workspace string) (needsAuth, others []string) {
+	if m.pool == nil {
+		return nil, nil
+	}
+	for _, st := range m.pool.States(workspace) {
+		if st.Status == mcp.StatusNeedsAuth {
+			needsAuth = append(needsAuth, st.Name)
+		} else {
+			others = append(others, st.Name)
+		}
+	}
+	return needsAuth, others
+}
+
 // onMCPChange forwards pool state changes to the sessions of the
 // workspace.
 func (m *Module) onMCPChange(st mcp.State) {

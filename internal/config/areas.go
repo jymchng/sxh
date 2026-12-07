@@ -31,7 +31,7 @@ type Agents struct {
 	// is loaded. Default false: project files are not read.
 	TrustProjectDefinitions bool `json:"trust_project_definitions"`
 	// UserDir overrides the user agents directory
-	// ($XDG_CONFIG_HOME/sxh/agents).
+	// (~/.sxh/agents).
 	UserDir string `json:"user_dir"`
 	// MessageQueueCap bounds the undelivered inter-session messages of
 	// one recipient (0 = default 50).
@@ -59,6 +59,10 @@ type Agents struct {
 	// progress) before session.overview marks it stalled and
 	// session.stalled is recorded (0 = default 120; negative = off).
 	StallAfterSeconds int `json:"stall_after_seconds,omitempty"`
+	// AutoName lets the daemon name the sessions a hub lists with one
+	// short model call each (Claude Code's generated job names; feature
+	// session_auto_name). Default true; false keeps the names as given.
+	AutoName *bool `json:"auto_name,omitempty"`
 }
 
 // Workspace configures workspace trust and file listing.

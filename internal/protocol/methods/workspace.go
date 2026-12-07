@@ -26,6 +26,11 @@ const (
 	// SessionShellBackground moves a running user "!" command to the
 	// background (Ctrl+B).
 	SessionShellBackground = "session.shell_background"
+	// SessionShellOutput reads the terminal output of the session's
+	// shell job; SessionShellInput writes input to its terminal and
+	// sizes it (feature shell_terminal).
+	SessionShellOutput = "session.shell_output"
+	SessionShellInput  = "session.shell_input"
 	// SessionRecordLocalCommand records a slash command that ran in the
 	// client, and its output, in the conversation (feature
 	// local_commands).

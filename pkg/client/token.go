@@ -18,17 +18,34 @@ import (
 const tokenFileName = "http.token"
 
 // DefaultTokenFile returns the default location of the daemon's
-// generated HTTP token: $SXH_DATA_DIR/http.token, or
-// ~/.local/share/sxh/http.token when SXH_DATA_DIR is unset.
+// generated HTTP token: $SXH_DATA_DIR/http.token, else
+// $SXH_CONFIG_DIR/http.token, else ~/.sxh/http.token. A daemon of a
+// version before the ~/.sxh directory kept it in
+// ~/.local/share/sxh/http.token: that file is used when the new one does
+// not exist.
 func DefaultTokenFile() string {
 	if dir := os.Getenv("SXH_DATA_DIR"); dir != "" {
+		return filepath.Join(dir, tokenFileName)
+	}
+	if dir := os.Getenv("SXH_CONFIG_DIR"); dir != "" && filepath.IsAbs(dir) {
 		return filepath.Join(dir, tokenFileName)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "share", "sxh", tokenFileName)
+	path := filepath.Join(home, ".sxh", tokenFileName)
+	if _, err := os.Stat(path); err != nil {
+		if old := filepath.Join(home, ".local", "share", "sxh", tokenFileName); fileExists(old) {
+			return old
+		}
+	}
+	return path
+}
+
+func fileExists(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && !fi.IsDir()
 }
 
 // ReadTokenFile reads a bearer token from a token file.
