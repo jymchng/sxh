@@ -691,3 +691,19 @@ func TestModeCycleAuto(t *testing.T) {
 		t.Fatalf("auto still in the cycle after a refusal: %q", got)
 	}
 }
+
+// PERM-28: a call the auto mode classifier blocked raises Claude Code's
+// notification; a deny rule's block does not.
+func TestAutoModeBlockedToast(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, append([]string{"auto_mode"}, tui3Features...)...)
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "policy", "reason": "deny rule"}))
+	if s := f.screen(); strings.Contains(s, "blocked by auto mode") {
+		t.Fatalf("a rule's block raised the auto mode toast:\n%s", s)
+	}
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "classifier",
+		"reason": "[Git Destructive] force push to the default branch"}))
+	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] force…") {
+		t.Fatalf("toast:\n%s", s)
+	}
+}

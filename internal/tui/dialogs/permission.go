@@ -539,7 +539,21 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 	}
 	var extra []string // dropped first when the pane does not fit
-	if reason != "" {
+	if lines := reasonLines(a.Reason); len(lines) > 1 && !sp.ownReason {
+		// An auto mode reason keeps its lines, as Claude Code's ("Rule …
+		// overrides auto mode." / "/permissions to let auto mode decide").
+		for i, l := range lines {
+			if i == len(lines)-1 && strings.Contains(reason, " · expires in ") {
+				l += reason[strings.LastIndex(reason, " · expires in "):]
+			}
+			if l == "" {
+				extra = append(extra, "")
+				continue
+			}
+			extra = append(extra, Indent(l, w, 1)...)
+		}
+		extra = append(extra, "")
+	} else if reason != "" {
 		extra = append(extra, Indent(reason, w, 1)...)
 		extra = append(extra, "")
 	}
@@ -817,4 +831,16 @@ func sortedKeys(m map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// reasonLines splits an approval reason into its sanitised lines.
+func reasonLines(reason string) []string {
+	if !strings.Contains(reason, "\n") {
+		return nil
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(reason), "\n") {
+		out = append(out, strings.TrimSpace(term.Sanitize(l, term.Inline)))
+	}
+	return out
 }

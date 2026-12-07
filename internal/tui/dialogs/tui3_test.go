@@ -659,3 +659,27 @@ func TestPermissionsDialogAutoMode(t *testing.T) {
 		t.Fatalf("Auto mode tab without the feature:\n%s", got)
 	}
 }
+
+// PERM-25: an auto mode prompt shows its reason on Claude Code's lines
+// (captures/permission-modes/claude-code/probe-ask-git-status-prompt,
+// auto-denial-limit-*).
+func TestPermissionAutoModeReasonLines(t *testing.T) {
+	for _, tc := range []struct{ reason, want string }{
+		{"Rule execute_shell(git status*) from user settings overrides auto mode.\n/permissions to let auto mode decide",
+			" Rule execute_shell(git status*) from user settings overrides auto mode.\n /permissions to let auto mode decide\n\n Do you want to proceed?"},
+		{"Auto mode needs your confirmation for this command.\n3 consecutive actions were blocked. Please review the transcript before continuing.\n\nLatest blocked action: [Git Destructive] force push",
+			" Auto mode needs your confirmation for this command.\n 3 consecutive actions were blocked. Please review the transcript before continuing.\n\n Latest blocked action: [Git Destructive] force push\n\n Do you want to proceed?"},
+	} {
+		s := richSession(t, "execute_shell", map[string]any{"command": "git status"}, state.Approval{
+			ApprovalPrompt: state.ApprovalPrompt{Reason: tc.reason}})
+		e := env(s)
+		p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+		var rows []string
+		for _, l := range strings.Split(plain(p.View(e, 120, 40)), "\n") {
+			rows = append(rows, strings.TrimRight(l, " "))
+		}
+		if got := strings.Join(rows, "\n"); !strings.Contains(got, tc.want) {
+			t.Fatalf("reason lines:\n%s\nwant:\n%s", got, tc.want)
+		}
+	}
+}
