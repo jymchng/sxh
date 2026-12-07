@@ -285,3 +285,44 @@ func TestSystemPromptSnapshot(t *testing.T) {
 		t.Fatal("a bad value was accepted")
 	}
 }
+
+// CONF-152: --project-config-root reads the project instruction files
+// (and the other project configuration) from another directory, and
+// --instruction-dirs adds the instruction files of more directories.
+func TestProjectConfigFlags(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	root, extra := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, body := range map[string]string{
+		filepath.Join(ws, "AGENTS.md"):    "WORKSPACE-INSTRUCTIONS\n",
+		filepath.Join(root, "AGENTS.md"):  "CONFIG-ROOT-INSTRUCTIONS\n",
+		filepath.Join(extra, "CLAUDE.md"): "EXTRA-DIR-INSTRUCTIONS\n",
+	} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sid := newSession(t, c, ws, "controller")
+	dirs, _ := json.Marshal([]string{extra})
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "project_config_root": root, "instruction_dirs": string(dirs)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "instruction_dirs": "not json"}, nil); err == nil {
+		t.Fatal("bad instruction_dirs accepted")
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: ".", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	tr, err := c.TurnSubmitWith(ctx, sid, "hi", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	sys := d.Fake().Requests()[0].System
+	if !strings.Contains(sys, "CONFIG-ROOT-INSTRUCTIONS") || !strings.Contains(sys, "EXTRA-DIR-INSTRUCTIONS") || strings.Contains(sys, "WORKSPACE-INSTRUCTIONS") {
+		t.Fatalf("system prompt:\n%s", sys)
+	}
+}

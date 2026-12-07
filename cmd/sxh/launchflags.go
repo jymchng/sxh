@@ -123,6 +123,11 @@ type launchFlags struct {
 	// promptSnapshot is --system-prompt-snapshot (session config
 	// system_prompt_snapshot).
 	promptSnapshot string
+	// configRoot and instructionDirs are --project-config-root and
+	// --instruction-dirs (absolute paths; session config
+	// project_config_root, instruction_dirs as a JSON array).
+	configRoot      string
+	instructionDirs []string
 
 	debug *debugLog
 }
@@ -132,12 +137,10 @@ type launchFlags struct {
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
 var notYet = map[string]string{
-	"ide":                 "sxh has no IDE integration",
-	"brief":               "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
-	"from-pr":             "sxh does not link sessions to pull requests; resume by id or name with --resume",
-	"advisor":             "sxh has no advisor tool",
-	"project-config-root": "sxh-daemon reads project settings from the session's workspace; start the session there with --workspace",
-	"instruction-dirs":    "sxh-daemon loads instruction files from the workspace and its added directories (--add-dir)",
+	"ide":     "sxh has no IDE integration",
+	"brief":   "sxh has no SendUserMessage tool; the model's replies and its questions (ask_user_question) reach you in the session",
+	"from-pr": "sxh does not link sessions to pull requests; resume by id or name with --resume",
+	"advisor": "sxh has no advisor tool",
 }
 
 // read fills the launch flags from the parsed command line and applies
@@ -230,6 +233,27 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.resumeAt, f.resumeDrops = strings.TrimSpace(p.String("resume-session-at")), strings.TrimSpace(p.String("resume-drops-turn"))
 	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
 	f.promptSnapshot = p.String("system-prompt-snapshot")
+	if v := strings.TrimSpace(p.String("project-config-root")); v != "" {
+		if f.configRoot, err = filepath.Abs(v); err != nil {
+			return err
+		}
+		if st, err := os.Stat(f.configRoot); err != nil || !st.IsDir() {
+			return fmt.Errorf("Error: --project-config-root %s is not a directory", v)
+		}
+	}
+	if v := strings.TrimSpace(p.String("instruction-dirs")); v != "" {
+		var dirs []string
+		if err := json.Unmarshal([]byte(v), &dirs); err != nil {
+			return fmt.Errorf("Error: --instruction-dirs must be a JSON array of directories: %v", err)
+		}
+		for _, d := range dirs {
+			abs, err := filepath.Abs(d)
+			if err != nil {
+				return err
+			}
+			f.instructionDirs = append(f.instructionDirs, abs)
+		}
+	}
 	f.init, f.initOnly, f.maintenance = p.Has("init"), p.Has("init-only"), p.Has("maintenance")
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
 	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
@@ -580,6 +604,13 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.promptSnapshot != "" {
 		c["system_prompt_snapshot"] = f.promptSnapshot
 	}
+	if f.configRoot != "" {
+		c["project_config_root"] = f.configRoot
+	}
+	if len(f.instructionDirs) > 0 {
+		b, _ := json.Marshal(f.instructionDirs)
+		c["instruction_dirs"] = string(b)
+	}
 	if len(f.pluginDirs) > 0 {
 		c["plugin_dirs"] = strings.Join(f.pluginDirs, "\n")
 	}
@@ -654,6 +685,12 @@ func (f *launchFlags) needs() map[string]string {
 	if f.promptSnapshot != "" {
 		n["--system-prompt-snapshot"] = "system_prompt_snapshot"
 	}
+	if f.configRoot != "" {
+		n["--project-config-root"] = "project_config_flags"
+	}
+	if len(f.instructionDirs) > 0 {
+		n["--instruction-dirs"] = "project_config_flags"
+	}
 	if len(f.pluginDirsNoMCP) > 0 {
 		n["--plugin-dir-no-mcp"] = "session_plugins"
 	}
@@ -725,9 +762,10 @@ var configFlags = map[string]string{
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
 	"json_schema":                   "--json-schema",
 	"agents":                        "--agents",
-	"system_prompt_snapshot":        "--system-prompt-snapshot",
-	"permission_prompt_tool":        "--permission-prompt-tool",
-	"plugin_dirs":                   "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
+	"project_config_root":           "--project-config-root", "instruction_dirs": "--instruction-dirs",
+	"system_prompt_snapshot": "--system-prompt-snapshot",
+	"permission_prompt_tool": "--permission-prompt-tool",
+	"plugin_dirs":            "--plugin-dir", "plugin_dirs_no_mcp": "--plugin-dir-no-mcp",
 }
 
 // flagNames lists the options of a configuration change, for errors.

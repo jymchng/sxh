@@ -61,6 +61,7 @@ type sessionSel struct {
 	sources     string
 	managed     string
 	ignoreTrust bool
+	configRoot  string
 }
 
 type selAnswer struct {
@@ -100,7 +101,10 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 		if sel.managed == "" {
 			sel.managed = sess.Config[ConfigManagedSettings]
 		}
-		if sel.profile != "" && sel.inline != "" && sel.sources != "" && sel.managed != "" {
+		if sel.configRoot == "" {
+			sel.configRoot = sess.Config[ConfigProjectConfigRoot]
+		}
+		if sel.profile != "" && sel.inline != "" && sel.sources != "" && sel.managed != "" && sel.configRoot != "" {
 			break
 		}
 		id = sess.ParentSessionID
@@ -129,6 +133,12 @@ func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspa
 	sel := m.selection(ctx, sessionID)
 	if sel == (sessionSel{}) {
 		return m.snapshot(ctx, workspace)
+	}
+	if sel.configRoot != "" {
+		workspace = sel.configRoot
+		if sel == (sessionSel{configRoot: sel.configRoot}) {
+			return m.snapshot(ctx, workspace)
+		}
 	}
 	trusted := m.trusted(ctx, workspace)
 	m.snapshot(ctx, workspace) // records the workspace's trust for the poll

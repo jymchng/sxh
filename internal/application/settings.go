@@ -111,6 +111,7 @@ func (m *settingsModule) Init(s *Services) error {
 	s.RegisterConfigValidator(ConfigSettingSources, m.validateSources)
 	s.RegisterConfigValidator(ConfigManagedSettings, m.validateManaged)
 	s.RegisterConfigValidator(ConfigModel, m.validateModel)
+	s.registerConfigRoot(m.forget)
 	s.RegisterConfigValidator(ConfigIgnoreTrust, func(_ context.Context, c ConfigCheck) error {
 		m.forget()
 		switch c.Value {

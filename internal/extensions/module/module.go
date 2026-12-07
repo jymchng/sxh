@@ -414,6 +414,9 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	if m.extensionsOff(sessionConfig) {
 		return &snapshot{workspace: workspace, key: workspace, off: true}
 	}
+	// --project-config-root: the project extensions come from that
+	// directory.
+	workspace = m.app.ConfigRoot(ctx, sessionID, workspace)
 	sel := m.selection(ctx, sessionID, sessionConfig)
 	key := mcp.WorkspaceKey(workspace, sel.variant())
 	if sessionID != "" {
