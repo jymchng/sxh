@@ -9,7 +9,7 @@ left calc-mod · enter returns · esc returns
   · docs sweep       Editing docs/protocol.md               ↳2 (1 running)    5m
 
   Completed
-❯ ∙ calc-mod         idle                                                    58m
+  ∙ calc-mod         idle                                                    58m
   ∙ flaky test hunt  provider error: rate limited                             1h
 
 
@@ -21,4 +21,4 @@ left calc-mod · enter returns · esc returns
   - run it 50 times with -count
   - keep the fix minimal
 ────────────────────────────────────────────────────────────────────────────────
-  enter to create · ctrl+enter to open it · esc to clear · ctrl+f to find
+  enter to create · esc×2 to clear · ctrl+f to find

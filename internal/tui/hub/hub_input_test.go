@@ -166,12 +166,24 @@ func TestDispatchUpDownCaretVersusList(t *testing.T) {
 	if !strings.HasSuffix(h.Input(), "\n<three") || h.Selected() != sel {
 		t.Fatalf("home: %q, selection %q", h.Input(), h.Selected())
 	}
-	// One row: Up and Down move the list again.
+	// One row of text: Claude Code marks no row while a task is typed
+	// and the arrows do not move the list; an empty input gives the
+	// keys back to it.
 	key(h, e, "esc")
+	key(h, e, "esc") // esc×2 clears a typed task, as Claude Code
 	typeIn(h, e, "short")
 	key(h, e, "up")
+	if h.Selected() != sel {
+		t.Fatal("up moved the selection while a task is typed")
+	}
+	if out := plain(h.View(e, 80, 24)); strings.Contains(out, "\n❯ ∙") || strings.Contains(out, "\n❯ ✻") {
+		t.Fatalf("a row is marked while a task is typed:\n%s", out)
+	}
+	key(h, e, "esc")
+	key(h, e, "esc")
+	key(h, e, "up")
 	if h.Selected() == sel {
-		t.Fatal("up on a one-row input did not move the selection")
+		t.Fatal("up on an empty input did not move the selection")
 	}
 }
 
@@ -201,6 +213,7 @@ func TestDispatchPaste(t *testing.T) {
 	if h.Input() != "fix the parser\nthen run the tests" {
 		t.Fatalf("paste: %q", h.Input())
 	}
+	key(h, e, "esc")
 	key(h, e, "esc")
 	long := strings.Repeat("line\n", 9) + "end"
 	h.Paste(long)
@@ -330,6 +343,7 @@ func TestDispatchFailedRestores(t *testing.T) {
 	if h.Input() != "one\ntwo" {
 		t.Fatalf("input %q", h.Input())
 	}
+	key(h, e, "esc")
 	key(h, e, "esc")
 	typeIn(h, e, "new")
 	h.DispatchFailed("lost", "boom")

@@ -193,8 +193,10 @@ func TestTUI5HubPeekDecide(t *testing.T) {
 	f.typeText("looks fine")
 	f.key("enter")
 	f.has("a reply never decides an approval")
-	f.key("esc")
-	f.key("esc")
+	f.key("esc") // Claude Code: Esc closes the peek, a typed reply or not
+	if f.hub() == nil {
+		t.Fatal("esc left the hub")
+	}
 	if f.hub().PeekOpen() != "" {
 		t.Fatal("esc did not close the peek")
 	}

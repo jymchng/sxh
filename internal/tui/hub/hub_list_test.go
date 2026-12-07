@@ -116,7 +116,8 @@ func TestHubHeaderCollapseAndAltDigit(t *testing.T) {
 		t.Fatalf("enter on the header: %#v", p)
 	}
 	out := plain(h.View(e, 100, 30))
-	if !strings.Contains(out, "▸ Working · 2 sessions hidden") || strings.Contains(out, "busy") {
+	// Claude Code: a folded group reads its name and its row count.
+	if !strings.Contains(out, "❯ Working 2\n") || strings.Contains(out, "busy") {
 		t.Fatalf("collapsed Working:\n%s", out)
 	}
 	if !strings.Contains(out, "enter to expand") {
@@ -177,7 +178,7 @@ func TestHubPinAndReorder(t *testing.T) {
 		t.Fatalf("ctrl+t: %#v", p)
 	}
 	out := plain(h.View(e, 100, 30))
-	if i, j := strings.Index(out, "Pinned (1)"), strings.Index(out, "Needs input"); i < 0 || i > j {
+	if i, j := strings.Index(out, "  Pinned\n"), strings.Index(out, "Needs input"); i < 0 || i > j {
 		t.Fatalf("Pinned is not first:\n%s", out)
 	}
 	if strings.Count(out, "∙ broke") != 1 {
@@ -196,7 +197,7 @@ func TestHubPinAndReorder(t *testing.T) {
 	// The stored prefs come back: a new hub shows the same order and pin.
 	h2 := New(Options{Prefs: p.Prefs})
 	h2.SetOverview(entries(), "", t0, false)
-	if out2 := plain(h2.View(e, 100, 30)); !strings.Contains(out2, "Pinned (1)") || strings.Index(out2, "queued") > strings.Index(out2, "busy") {
+	if out2 := plain(h2.View(e, 100, 30)); !strings.Contains(out2, "  Pinned\n") || strings.Index(out2, "queued") > strings.Index(out2, "busy") {
 		t.Fatalf("prefs not restored:\n%s", out2)
 	}
 }
@@ -378,22 +379,30 @@ func TestHubFind(t *testing.T) {
 	es[0].WorkspacePath, es[2].WorkspacePath = "/src/web", "/src/api"
 	es[0].Metadata = map[string]string{"team": "frontend"}
 	h.SetOverview(es, "", t0, false)
+	h.sel = "d"
+	// Claude Code (capture 337-cc-find): Ctrl+F turns the input into the
+	// name filter `⌕ n:`, the first row is selected, the footer reads
+	// `enter to open · esc to clear`.
 	kx(h, e, "ctrl+f")
-	typeIn(h, e, "state:running")
 	out := plain(h.View(e, 100, 30))
-	if !strings.Contains(out, "busy") || !strings.Contains(out, "queued") || strings.Contains(out, "idle one") || !strings.Contains(out, "2 of 5") {
+	if !strings.Contains(out, "\n⌕ n:\n") || !strings.Contains(out, "\n  enter to open · esc to clear") || strings.Contains(out, "start a task") {
+		t.Fatalf("ctrl+f:\n%s", out)
+	}
+	if h.Selected() != "b" {
+		t.Fatalf("the first session is not selected while finding: %q", h.Selected())
+	}
+	typeIn(h, e, "state:running")
+	out = plain(h.View(e, 100, 30))
+	if !strings.Contains(out, "busy") || !strings.Contains(out, "queued") || strings.Contains(out, "idle one") || !strings.Contains(out, "\n⌕ n:state:running\n") {
 		t.Fatalf("state:running:\n%s", out)
 	}
-	if _, y, ok := h.Cursor(e, 100, 30); !ok || !strings.Contains(strings.Split(out, "\n")[y], "filter") {
-		t.Fatalf("cursor not on the filter (%d):\n%s", y, out)
-	}
-	kx(h, e, "enter") // keep the filter, back to the list
-	if !strings.Contains(plain(h.View(e, 100, 30)), "ctrl+f to edit") {
-		t.Fatal("kept filter line missing")
+	lines := strings.Split(out, "\n")
+	if x, y, ok := h.Cursor(e, 100, 30); !ok || !strings.HasPrefix(lines[y], "⌕ n:") || x != len("⌕ n:state:running")-len("⌕")+1 {
+		t.Fatalf("cursor not after the query (%d,%d):\n%s", x, y, out)
 	}
 	for q, want := range map[string]string{"ws:web": "idle one", "name:broke": "broke", "tag:front": "idle one", "approval": "wants approval"} {
 		h.setFilter(q)
-		if out := plain(h.View(e, 100, 30)); !strings.Contains(out, want) || !strings.Contains(out, "1 of 5") {
+		if out := plain(h.View(e, 100, 30)); !strings.Contains(out, want) || strings.Count(out, "\n  ∙ ")+strings.Count(out, "\n❯ ")+strings.Count(out, "\n  ✻ ") != 1 {
 			t.Errorf("%s:\n%s", q, out)
 		}
 	}
@@ -401,13 +410,31 @@ func TestHubFind(t *testing.T) {
 	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "no session matches the filter") {
 		t.Fatalf("no match:\n%s", out)
 	}
+	// Esc clears the filter and brings the selection back.
 	kx(h, e, "esc")
-	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "filter") || !strings.Contains(out, "idle one") {
+	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "⌕") || !strings.Contains(out, "idle one") || !strings.Contains(out, "start a task") {
 		t.Fatalf("esc did not clear:\n%s", out)
+	}
+	if h.Selected() != "d" {
+		t.Fatalf("esc did not bring the selection back: %q", h.Selected())
+	}
+	// Enter opens the selected match.
+	kx(h, e, "ctrl+f")
+	typeIn(h, e, "busy")
+	if m, ok := find[AttachIntent](kx(h, e, "enter")); !ok || m.SessionID != "c" {
+		t.Fatalf("enter while finding: %#v", m)
+	}
+	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "⌕") {
+		t.Fatalf("the filter stayed after the open:\n%s", out)
+	}
+	// A task typed so far becomes the filter (`ctrl+f to find`).
+	typeIn(h, e, "broke")
+	kx(h, e, "ctrl+f")
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "\n⌕ n:broke\n") || h.Input() != "" || h.Selected() != "d" {
+		t.Fatalf("typed text did not become the filter (input %q, selected %q):\n%s", h.Input(), h.Selected(), out)
 	}
 }
 
-// HUB-11: Alt+g switches to one group per workspace.
 func TestHubGroupByWorkspace(t *testing.T) {
 	h, e := newHub(Options{Workspace: "/src/web"})
 	es := entries()
@@ -421,7 +448,7 @@ func TestHubGroupByWorkspace(t *testing.T) {
 		t.Fatalf("alt+g: %#v", p)
 	}
 	out := plain(h.View(e, 100, 30))
-	if i, j := strings.Index(out, "/src/web (1)"), strings.Index(out, "/src/api (4)"); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(out, "/src/web\n"), strings.Index(out, "/src/api\n"); i < 0 || j < 0 || i > j {
 		t.Fatalf("workspace groups (the hub's first):\n%s", out)
 	}
 	if strings.Contains(out, "Needs you") {
@@ -470,10 +497,12 @@ func TestHubTabChildren(t *testing.T) {
 // /resume opens the sessions browser, Alt+a, Ctrl+l and Ctrl+q.
 func TestHubHelpAndOverlays(t *testing.T) {
 	h, e := newHub(Options{Root: true})
+	h.sel = "a" // a finished row
 	kx(h, e, "?")
 	out := plain(h.View(e, 120, 40))
-	for _, want := range []string{"ctrl+r to rename", "ctrl+s to switch views", "ctrl+t to pin to top", "esc to quit",
-		"ctrl+f to find", "ctrl+j for newline", "? to close", "alt+↑/↓ to jump groups", "@ to mention", "ctrl+x to remove"} {
+	for _, want := range []string{"shift+↑/↓ to reorder", "ctrl+r to rename", "ctrl+s to switch views", "ctrl+t to pin to top", "esc to quit",
+		"ctrl+f to find", "ctrl+j for newline", "? to close", "alt+↑/↓ to jump groups", "@ to mention", "ctrl+x to remove",
+		"alt+1-5 to open", "ctrl+enter to start and open"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("shortcuts lack %q:\n%s", want, out)
 		}
@@ -482,6 +511,29 @@ func TestHubHelpAndOverlays(t *testing.T) {
 		t.Errorf("the footer shows under the grid:\n%s", out)
 	}
 	kx(h, e, "?")
+	// Claude Code (337-cc-help-working, -header, pinned-help): the grid
+	// follows the row: `ctrl+x to stop` while it works, `ctrl+t to
+	// unpin` once pinned, and no rename, pin or Ctrl+X on a header.
+	h.sel = "c"
+	kx(h, e, "?")
+	if out := plain(h.View(e, 120, 40)); !strings.Contains(out, "ctrl+x to stop") || strings.Contains(out, "ctrl+x to remove") {
+		t.Errorf("grid on a working row:\n%s", out)
+	}
+	kx(h, e, "?")
+	kx(h, e, "ctrl+t")
+	kx(h, e, "?")
+	if out := plain(h.View(e, 120, 40)); !strings.Contains(out, "ctrl+t to unpin") || strings.Contains(out, "to pin to top") {
+		t.Errorf("grid on a pinned row:\n%s", out)
+	}
+	kx(h, e, "?")
+	kx(h, e, "ctrl+t")
+	kx(h, e, "ctrl+up")
+	kx(h, e, "?")
+	if out := plain(h.View(e, 120, 40)); strings.Contains(out, "to rename") || strings.Contains(out, "to pin") || strings.Contains(out, "ctrl+x") || strings.Contains(out, "to reorder") || !strings.Contains(out, "ctrl+f to find") {
+		t.Errorf("grid on a header:\n%s", out)
+	}
+	kx(h, e, "?")
+	h.sel = "a"
 	if strings.Contains(plain(h.View(e, 120, 40)), "to rename") {
 		t.Fatal("? did not close the grid")
 	}

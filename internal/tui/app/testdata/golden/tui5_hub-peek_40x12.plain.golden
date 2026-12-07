@@ -1,12 +1,12 @@
 1 awaiting input · 1 working · 2 comple…
 
-  Needs input
-  ✻ refactor parser    approval ×1   20m
-
-❯ Working
-  · docs sweep    … ↳2 (1 running)    5m
-
-────────────────────────────────────────
-❯ start a task · @ for agent or workspa…
-────────────────────────────────────────
-  enter to collapse · ctrl+x to remove …
+╭──────────────────────────────────────╮
+│ refactor parser · approve            │
+│   go test ./parser/...               │
+│ waiting 41s · expires in 9m 0s       │
+│ a approve · s approve for this       │
+│ session · r reject · c comment       │
+│                                      │
+│ ❯ reply                              │
+╰──────────────────────────────────────╯
+  a to approve · r to reject · c to com…

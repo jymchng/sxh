@@ -892,6 +892,16 @@ func (h *Hub) Selected() string {
 	return h.sel
 }
 
+// composing reports a task being typed in the dispatch input. Claude
+// Code then marks no row (Enter creates a session, it opens none) and
+// the arrow keys stay with the text.
+func (h *Hub) composing() bool {
+	return !h.peekOpen && h.mode == "" && h.in.Value() != ""
+}
+
+// marked reports whether the row key shows the selection marker.
+func (h *Hub) marked(key string) bool { return key == h.sel && !h.composing() }
+
 // selectKey selects a row because the user chose it (a key, a dispatch,
 // the session they came from): the selection follows that row again, and
 // a Ctrl+X arm on another row ends (Claude Code disarms when the focus
@@ -1163,7 +1173,7 @@ func (h *Hub) vertical(dir int) bool {
 	}
 	row, rows := c.CaretRow(w)
 	if rows <= 1 && !h.peekOpen {
-		return false
+		return h.composing() // no row is marked while a task is typed
 	}
 	if (dir < 0 && row > 0) || (dir > 0 && row < rows-1) {
 		key := "down"
@@ -1340,10 +1350,8 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		h.disarm()
 		if h.prefs.GroupBy == GroupByWorkspace {
 			h.prefs.GroupBy = ""
-			h.say("grouped by state")
 		} else {
 			h.prefs.GroupBy = GroupByWorkspace
-			h.say("grouped by workspace")
 		}
 		h.prefsDirty = true
 		return true, h.savePrefs()
@@ -1861,6 +1869,13 @@ func (h *Hub) savePrefs() tea.Cmd {
 	return emit(PrefsIntent{Prefs: h.prefs.clone()})
 }
 
+// uncollapse unfolds a section.
+func (h *Hub) uncollapse(sec string) {
+	if h.collapsed(sec) {
+		h.toggleCollapse(sec)
+	}
+}
+
 func (h *Hub) toggleCollapse(sec string) {
 	h.prefsDirty = true
 	for i, c := range h.prefs.Collapsed {
@@ -1909,12 +1924,11 @@ func (h *Hub) togglePin() tea.Cmd {
 	for i, p := range h.prefs.Pinned {
 		if p == e.SessionID {
 			h.prefs.Pinned = append(h.prefs.Pinned[:i:i], h.prefs.Pinned[i+1:]...)
-			h.say("unpinned " + term.Sanitize(e.Title(), term.Inline))
-			return h.savePrefs()
+			return h.savePrefs() // no notice, as Claude Code: the row moves
 		}
 	}
 	h.prefs.Pinned = append(h.prefs.Pinned, e.SessionID)
-	h.say("pinned " + term.Sanitize(e.Title(), term.Inline))
+	h.uncollapse(pinnedSec) // Claude Code unfolds Pinned for the new pin
 	return h.savePrefs()
 }
 
@@ -2879,7 +2893,7 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 func (h *Hub) headerRow(env dialogs.Env, r listRow, w int) string {
 	th, g := env.Theme, env.Glyphs
 	marker := "  "
-	if r.key == h.sel {
+	if h.marked(r.key) {
 		marker = th.Render(theme.Suggestion, g.Prompt) + " "
 	}
 	label := term.Sanitize(r.label, term.Inline)
@@ -2889,7 +2903,7 @@ func (h *Hub) headerRow(env dialogs.Env, r listRow, w int) string {
 	// Claude Code: the name in bold (the selection colour when
 	// selected), and the number of rows after a folded group (`Working 1`).
 	sp := th.Spec(theme.TextStrong)
-	if r.key == h.sel {
+	if h.marked(r.key) {
 		sp = th.Spec(theme.Suggestion)
 	}
 	sp.Bold = true
@@ -3088,14 +3102,14 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	e := r.e
 	grp := h.groupOf(e)
 	marker := "  "
-	if r.key == h.sel {
+	if h.marked(r.key) {
 		marker = th.Render(theme.Suggestion, g.Prompt) + " "
 	}
 	indent := ""
 	if r.kind == rowChild {
 		indent = strings.Repeat("  ", r.depth)
 	}
-	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate, r.key == h.sel)
+	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate, h.marked(r.key))
 	titleW := max(nonZero(h.nameW, nameMin)-len(indent), 6)
 	title := h.label(env, r)
 	if n := h.others(e); n > 0 {
@@ -3107,7 +3121,7 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	// Claude Code: the selected row's name in the selection colour, the
 	// others dim; the session you came from bold and not dimmed.
 	switch {
-	case r.key == h.sel:
+	case h.marked(r.key):
 		title = th.Render(theme.Suggestion, title)
 	case e.SessionID == h.o.CameFrom:
 		title = th.RenderMerged(title, theme.TextStrong)
@@ -3456,8 +3470,8 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		if w >= 55 {
 			parts = append(parts, "space to reply")
 		}
-		if w >= 80 && r.e.Status != StatusStarting {
-			parts = append(parts, remove)
+		if w >= 80 && r.e.Status != StatusStarting && !h.mine(r.e.SessionID) {
+			parts = append(parts, remove) // never promised on the attached session
 		}
 		if r.e.Children > 0 {
 			parts = append(parts, "tab for subagents")
@@ -3504,7 +3518,13 @@ func (h *Hub) removable(sec string) []string {
 func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 	g := env.Glyphs
 	open := ""
-	switch n := len(h.visible); {
+	n := 0
+	for _, r := range h.listRows() {
+		if r.kind != rowHeader {
+			n++
+		}
+	}
+	switch {
 	case n == 1:
 		open = "alt+1"
 	case n > 1:

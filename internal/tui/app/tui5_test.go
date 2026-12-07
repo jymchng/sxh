@@ -256,8 +256,7 @@ func TestTUI5GoldenHubPeek(t *testing.T) {
 		}
 		f.m.openHub(false)
 		f.advance(0)
-		f.key("home")
-		f.key("down") // refactor parser, waiting for an approval
+		f.key("home") // refactor parser, waiting for an approval
 		f.key("space")
 	})
 }
