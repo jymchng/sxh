@@ -402,9 +402,10 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 		return append(transcript.UserPrompt("/goal "+cond, c.W, c.O, transcript.UserPromptStyle{Glyph: true}),
 			elbowRows(c, "Goal set: "+cond)...), true
 	case src == "system" && kind == "goal_continue":
-		// Hidden, as Claude Code's continuation (a meta row): the row
-		// `◯ Goal not yet met… continuing` before it says it (BG-31).
-		return nil, true
+		// Hidden, as Claude Code's continuation (a meta row), when the
+		// row `◯ Goal not yet met… continuing` before it says it; else
+		// that row itself (BG-31, goalrows.go).
+		return goalContinueRows(t, text, c), true
 	case src == "system" && kind == "goal_checkin":
 		// Claude Code 2.1.336: the idle check-in is a task notification
 		// shown as `● Goal check-in: background work still running`; the

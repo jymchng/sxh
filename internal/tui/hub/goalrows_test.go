@@ -207,3 +207,39 @@ func TestGoalStatusRowsWhenNothingContinues(t *testing.T) {
 		t.Errorf("goal ended by the iteration limit:\n%s", out)
 	}
 }
+
+// BG-31: a session opened after the evaluations has no marks of them;
+// the continuation prompt then stands for the not-met row, and the turn
+// before it still has no summary row.
+func TestGoalStatusRowsWithoutMarks(t *testing.T) {
+	f := newFx(t)
+	f.timedTurn("t1", "goal_start", state.TurnRunning, t0.Add(-65*time.Second), time.Time{})
+	f.item("u1", "t1", state.ItemUser, map[string]any{"text": "Work toward this goal and stop when it is met: tests pass"})
+	f.item("a1", "t1", state.ItemAssistant, map[string]any{"text": "Fixed one test."})
+	f.timedTurn("t1", "goal_start", state.TurnCompleted, t0.Add(-65*time.Second), t0.Add(-40*time.Second))
+	f.timedTurn("t2", "goal_continue", state.TurnRunning, t0.Add(-30*time.Second), time.Time{})
+	f.item("u2", "t2", state.ItemUser, map[string]any{"text": "Continue toward the goal: tests pass. Evaluator: 2 tests fail. See b_test.go\n(Automatic continuation 1 of at most 20, sent because the goal set with /goal is not met yet. It is not a message from the user.)"})
+	f.item("a2", "t2", state.ItemAssistant, map[string]any{"text": "Fixed the other two."})
+	f.timedTurn("t2", "goal_continue", state.TurnCompleted, t0.Add(-30*time.Second), t0)
+	out := f.render(100, false)
+	ls := screenLines(out)
+	row := lineIndex(ls, "◯ Goal not yet met… continuing (ctrl+o to expand)")
+	if row < 0 || ls[row-1] != "" || ls[row-2] != "● Fixed one test." || ls[row+1] != "" || ls[row+2] != "● Fixed the other two." {
+		t.Fatalf("row from the continuation prompt:\n%s", out)
+	}
+	if n := strings.Count(out, "✻"); n != 1 || !strings.Contains(out, " for 1m 5s") {
+		t.Errorf("%d summary rows, want one for the run (1m 5s):\n%s", n, out)
+	}
+	if strings.Contains(out, "Continue toward") || strings.Contains(out, "Automatic continuation") {
+		t.Errorf("raw continuation prompt shown:\n%s", out)
+	}
+	ls = screenLines(f.render(100, true))
+	row = lineIndex(ls, "◯ Goal not yet met… continuing")
+	if row < 0 || ls[row+1] != "  Goal: tests pass" || ls[row+2] != "  Reason: 2 tests fail. See b_test.go" {
+		t.Errorf("detailed row from the continuation prompt: %q", ls)
+	}
+
+	if cond, reason := goalContinuation("Continue toward the goal: tests pass"); cond != "tests pass" || reason != "" {
+		t.Errorf("prompt without a reason = %q, %q", cond, reason)
+	}
+}

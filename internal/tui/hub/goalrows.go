@@ -67,6 +67,51 @@ func goalStatusRows(t *state.Turn, c transcript.RenderCtx) []string {
 	return out
 }
 
+// goalContinueRows renders the prompt of a goal continuation turn t:
+// nothing when the evaluation before it already drew its row (the usual
+// case), else the same `◯ Goal not yet met… continuing` row built from
+// the prompt, which names the condition and the evaluator's reason. A
+// session opened after the evaluation has no mark of it (marks come from
+// live events), only this prompt.
+func goalContinueRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
+	if c.S != nil && t != nil {
+		ts := c.S.Turns()
+		i := len(ts) - 1
+		for i >= 0 && ts[i].ID != t.ID {
+			i--
+		}
+		b := c.S.Background()
+		for j := i - 1; j >= 0; j-- {
+			for _, m := range b.MarksFor(ts[j].ID) {
+				if m.Kind == state.MarkGoalNotMet {
+					return nil
+				}
+			}
+			if k := ts[j].Metadata["trigger"]; k == "goal_start" || k == "goal_continue" {
+				break // the goal's previous turn: no evaluation was seen
+			}
+		}
+	}
+	cond, reason := goalContinuation(text)
+	return goalStatusRow(c, state.Mark{Kind: state.MarkGoalNotMet, Condition: cond, Reason: reason}, false)
+}
+
+// goalContinuation splits the daemon's continuation prompt (`Continue
+// toward the goal: <condition>. Evaluator: <reason>` and a note in
+// parentheses on the next line) into the condition and the reason.
+func goalContinuation(text string) (cond, reason string) {
+	body := strings.TrimSpace(text)
+	if i := strings.LastIndex(body, "\n(Automatic continuation"); i >= 0 {
+		body = body[:i]
+	}
+	body = strings.TrimPrefix(body, "Continue toward the goal:")
+	const mark = ". Evaluator:"
+	if i := strings.Index(body, mark); i >= 0 {
+		return strings.TrimSpace(body[:i]), strings.TrimSpace(body[i+len(mark):])
+	}
+	return strings.TrimSpace(body), ""
+}
+
 // goalEndedAfter reports whether the daemon cleared the goal right after
 // a not-met evaluation (the iteration limit): the next goal mark of the
 // turn is a clear with a cause.

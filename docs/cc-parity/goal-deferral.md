@@ -226,6 +226,11 @@ Ctrl+O:
   row; a goal run has one summary row, after its last evaluation, timed
   from the run's first turn; the `● Continuing toward the goal: …` row
   of a continuation turn is gone (hidden prompt).
+- A session opened after an evaluation has no mark of it (marks come
+  from live events): the continuation prompt, which names the condition
+  and the evaluator's reason, then draws the not-met row, and the turn
+  before a continuation still has no summary row. The achieved row of a
+  goal that ended before the session was opened is not drawn.
 - `internal/tui/state/bg.go`: a blocked verdict (the goal pauses) adds
   no not-met row; the `Goal paused · …` row says it. A not-met verdict
   the iteration limit follows shows `Goal cleared (max iterations): …`

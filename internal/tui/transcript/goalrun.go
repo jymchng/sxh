@@ -15,12 +15,26 @@ import (
 // run's first turn.
 
 // goalContinues reports whether turn t ended on a goal evaluation that
-// was not met and the goal went on (its next turn follows, or is about to
-// start). A goal that was achieved, cleared or paused at this turn ends
-// the run.
+// was not met and the goal went on: the next turn is the goal's
+// continuation, or the evaluation's mark is the turn's last goal mark and
+// the next turn follows (or is about to start). A goal that was achieved,
+// cleared or paused at this turn ends the run. The continuation rule
+// needs no mark, so it also holds for a session opened later (marks come
+// from live events only).
 func goalContinues(s *state.Session, t *state.Turn) bool {
 	if s == nil || t == nil {
 		return false
+	}
+	ts := s.Turns()
+	i := len(ts) - 1
+	for i >= 0 && ts[i].ID != t.ID {
+		i--
+	}
+	if i < 0 {
+		return false
+	}
+	if i+1 < len(ts) && ts[i+1].Metadata["trigger"] == "goal_continue" {
+		return true
 	}
 	b := s.Background()
 	last := ""
@@ -33,7 +47,7 @@ func goalContinues(s *state.Session, t *state.Turn) bool {
 	if last != state.MarkGoalNotMet {
 		return false
 	}
-	if !isLastTurn(s, t) {
+	if i+1 < len(ts) {
 		return true
 	}
 	g := b.Goal()
