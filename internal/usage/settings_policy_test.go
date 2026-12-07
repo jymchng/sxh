@@ -106,6 +106,14 @@ func TestAlwaysThinkingEnabled(t *testing.T) {
 	if r := reqs[len(reqs)-1]; r.Thinking != providers.ThinkingDisabled || r.ThinkingAlways {
 		t.Fatalf("off: thinking %q always %v", r.Thinking, r.ThinkingAlways)
 	}
+	// CONF-179: showThinkingSummaries false keeps reasoning, without
+	// its summary.
+	e.sessionSettings(t, map[string]any{"alwaysThinkingEnabled": true, "showThinkingSummaries": false})
+	e.runTurn(t, "three", client.SubmitOptions{})
+	reqs = f.Requests()
+	if r := reqs[len(reqs)-1]; !r.ThinkingAlways || r.ThinkingDisplay != providers.ThinkingOmitted {
+		t.Fatalf("no summaries: always %v display %q", r.ThinkingAlways, r.ThinkingDisplay)
+	}
 }
 
 func TestModelPickerShapesModelList(t *testing.T) {

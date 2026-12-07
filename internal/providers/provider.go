@@ -151,7 +151,14 @@ type Request struct {
 	// ThinkingBudget overrides the reasoning token budget derived from
 	// Effort in ThinkingBudget mode (0 = derive).
 	ThinkingBudget int
+	// ThinkingDisplay is how reasoning comes back: "" (the summary) or
+	// ThinkingOmitted (showThinkingSummaries false; Anthropic's
+	// thinking.display "omitted").
+	ThinkingDisplay string
 }
+
+// ThinkingOmitted asks for reasoning without its summary text.
+const ThinkingOmitted = "omitted"
 
 // Usage reports token consumption for one response. Cache figures are
 // zero when the provider does not report them.

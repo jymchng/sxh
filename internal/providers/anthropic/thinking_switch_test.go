@@ -24,6 +24,16 @@ func TestAnthropicThinkingSwitch(t *testing.T) {
 	if _, has := body["output_config"]; has {
 		t.Fatalf("no effort, no output_config: %v", body)
 	}
+	if th, _ := body["thinking"].(map[string]any); th["display"] != "summarized" {
+		t.Fatalf("display: %v", th)
+	}
+	// showThinkingSummaries false (CONF-179): display "omitted".
+	req.ThinkingDisplay = providers.ThinkingOmitted
+	body = nil
+	runStream(t, serveSSE(t, stopFixture("end_turn"), &body), req)
+	if th, _ := body["thinking"].(map[string]any); th["display"] != "omitted" {
+		t.Fatalf("omitted: %v", th)
+	}
 	body = nil
 	runStream(t, serveSSE(t, stopFixture("end_turn"), &body), effortReq("", providers.ThinkingAdaptive))
 	if _, has := body["thinking"]; has {
