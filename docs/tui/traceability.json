@@ -3212,6 +3212,18 @@
     "tests": "go test ./internal/trust -run 'TestTrustHomeFolder|TestL3TrustHomeFolder'; go test ./internal/tui/dialogs -run TestTrustDialog; go test ./internal/tui/app -run 'TestTrustModel|TestTrustGoldens|TestLiveWorkspaceTrust'",
     "notes": "A Yes recorded for the home folder by an earlier daemon keeps applying. -w in the home folder is not covered by the run-only Yes."
   },
+  "TOOL-85": {
+    "status": "done",
+    "impl": "internal/providers/toolresult.go (ToolResultBlock.ModelText, EmptyErrorResultText, EmptyResultText, ToolNames); internal/providers/anthropic/anthropic.go and internal/providers/openai/openai.go (every tool result goes through ModelText; no text block without text in a media result); internal/runtime/agent/loop.go (runTool: a failed call without text reads `Command failed with no output`)",
+    "tests": "go test ./internal/providers -run 'TestToolResultModelText|TestToolNames'; go test ./internal/providers/anthropic -run 'TestEmptyToolResult'; go test ./internal/providers/openai -run TestEmptyToolResultIsNeverSentEmpty; go test ./internal/runtime/agent -run 'TestStoredEmptyErrorResultsReplayAnthropic|TestStoredEmptyErrorResultsReplayOpenAI|TestFailedCallWithoutTextGetsOne'",
+    "notes": "The replay tests run the agent loop on a stored history with empty error results against a server that rejects them as the Anthropic API does. The stored items and the TUI are unchanged for an empty success (`(No output)`)."
+  },
+  "TOOL-86": {
+    "status": "done",
+    "impl": "internal/tools/commandtext.go (FailedCommandText, ExitCodeText, TimedOutText, Claude Code's duration format); internal/tools/builtin/shell.go (128+signal, exit code reading, `return_code_interpretation`); internal/execution/process.go (Result.Signal); internal/procs/notification.go (ExitSemantics, lastCommand: quotes, redirections and comments); internal/runtime/agent/history.go (text of a stored result rebuilt from exit_code, timed_out, timeout_ms), loop.go (shellResultKeys); internal/tui/transcript/tool.go and decode.go (exit note row, no second timeout row); docs/protocol/shell.md (Result text)",
+    "tests": "go test ./internal/tools -run 'TestFailedCommandText|TestCCDuration'; go test ./internal/tools/builtin -run 'TestShellFailedResultStartsWithExitCode|TestShellExitCodeThatIsNoFailure|TestShellTimeoutPerCall'; go test ./internal/procs -run TestExitSemantics; go test ./internal/runtime/agent -run 'TestShellKilledWithoutOutputKeepsTheSessionWorking|TestHistoryEmptyErrorResultWithExitCode'; go test ./internal/server -run 'TestShellKilledWithoutOutputHasAText|TestShellTimeoutKillsWithoutAutoBackground'; go test ./internal/tui/transcript -run 'TestShellResultExitCodeLines|TestShellResultNotes'",
+    "notes": "The owner's stuck sessions: commands that killed their own shell (pkill -f or pgrep -f | xargs kill matching their own command line) after a fraction of a second to 13 s, exit code 143, no output, timed_out false; the timeout path was not involved and records timed_out."
+  },
   "COMP-38": {
     "status": "done",
     "impl": "internal/tui/statusline/segments.go (modeSegment: every mode shows, `⏸ manual mode on` for the default one; cycle hint after every other mode, bypass included; dontAsk and auto glyph and colour), statusline.go (parts: no cycle hint beside the tasks pill; layoutLeft: the cycle hint fits rule)",

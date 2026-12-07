@@ -26,13 +26,6 @@ func permOf(t *testing.T, path string) fs.FileMode {
 	return fi.Mode().Perm()
 }
 
-// isStagingDir reports whether e is a staging directory of the unix
-// transport: os.MkdirTemp(dir, ".s") names it ".s" and digits.
-func isStagingDir(e fs.DirEntry) bool {
-	rest, ok := strings.CutPrefix(e.Name(), ".s")
-	return ok && e.IsDir() && rest != "" && strings.Trim(rest, "0123456789") == ""
-}
-
 // The socket is the local trust boundary: only the daemon's user may
 // connect, whatever the umask (0002 used to leave it group-writable).
 func TestUnixSocketIsPrivate(t *testing.T) {
@@ -62,13 +55,12 @@ func TestUnixSocketIsPrivate(t *testing.T) {
 			t.Fatalf("health: %v", err)
 		}
 		c.Close()
-		// The private staging directory (os.MkdirTemp(dir, ".s"): ".s"
-		// and digits) is gone. The directory is also the daemon's home,
-		// whose own files (.stats-cache.json, .scheduled_tasks.json and
-		// their temporary copies) start with ".s" too.
+		// The private staging directory is gone.
 		entries, _ := os.ReadDir(d.Dir)
 		for _, e := range entries {
-			if isStagingDir(e) {
+			// os.MkdirTemp(dir, ".s") names it ".s" and digits only;
+			// other dot files (the home store's temporary files) are not it.
+			if e.IsDir() && strings.HasPrefix(e.Name(), ".s") && strings.Trim(e.Name()[2:], "0123456789") == "" {
 				t.Fatalf("staging directory left behind: %s", e.Name())
 			}
 		}

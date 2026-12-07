@@ -139,7 +139,8 @@ func resultBlocks(parts []providers.ResultPart) []block {
 		case "image", "document":
 			out = append(out, block{Type: p.Type, Source: &mediaSource{Type: "base64", MediaType: p.MediaType, Data: p.Data}})
 		default:
-			if p.Text != "" {
+			// The API rejects a text block without text.
+			if strings.TrimSpace(p.Text) != "" {
 				out = append(out, block{Type: "text", Text: p.Text})
 			}
 		}
@@ -195,6 +196,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		Temperature: req.Temperature, Stream: true,
 	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0)
+	toolNames := providers.ToolNames(req.Messages)
 	for _, m := range req.Messages {
 		am := anthropicMessage{Role: string(m.Role)}
 		if budgetMode && m.Role == providers.RoleAssistant {
@@ -221,7 +223,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: input})
 			case providers.ToolResultBlock:
 				am.Role = "user" // tool results travel in user turns for Anthropic
-				rb := block{Type: "tool_result", ToolUseID: tb.CallID, Content: tb.Content, IsError: tb.IsError}
+				// Never an empty result: the API rejects an empty error
+				// result, and the stored history would repeat it in
+				// every later request (providers.ToolResultBlock.ModelText).
+				rb := block{Type: "tool_result", ToolUseID: tb.CallID, Content: tb.ModelText(toolNames[tb.CallID]), IsError: tb.IsError}
 				if tb.HasMedia() {
 					rb.Blocks = resultBlocks(tb.Parts)
 				}

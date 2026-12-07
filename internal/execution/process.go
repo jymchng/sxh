@@ -19,6 +19,10 @@ type Result struct {
 	Duration time.Duration
 	TimedOut bool
 	Killed   bool // terminated by the supervisor (grace period elapsed)
+	// Signal is the number of the signal that ended the process (0 when
+	// it exited on its own). ExitCode is then -1; a caller that reports
+	// the shell convention uses 128+Signal.
+	Signal int
 }
 
 // Options configures one process run.
@@ -109,6 +113,9 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	}
 	if exitErr, ok := waitErr.(*exec.ExitError); ok {
 		res.ExitCode = exitErr.ExitCode()
+		if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			res.Signal = int(ws.Signal())
+		}
 		waitErr = nil // a nonzero exit is a result, not a transport error
 	} else if waitErr != nil {
 		res.ExitCode = -1
