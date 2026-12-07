@@ -1,0 +1,45 @@
+[38;5;252m[48;5;235m❯ Use the write tool to create the file notes2.txt in the workspace with the content: hello[39m
+
+[38;5;211m[49m●[39m [1mWrite[0m(notes2.txt)
+  [38;5;246m⎿[39m  [38;5;246mRejected write to notes2.txt[39m
+      [38;5;246m1[39m hello
+
+[38;5;231m●[39m OK
+
+[38;5;246m✻ Wove for 34s · done 12:12 PM
+
+[38;5;252m[48;5;235m❯ Run this exact shell command and nothing else: touch /tmp/study-denied-3.txt[39m
+
+[49m  [38;5;246mDid not run [1m1[0m[38;5;246m call (ctrl+o to expand)[39m
+  [38;5;246m⎿[39m  [38;5;246m$ touch /tmp/study-denied-3.txt[39m
+  [38;5;246m⎿[39m  [38;5;246mNot run · rejected[39m
+
+[38;5;231m●[39m I can’t run that exact command because it was denied by the permission policy.
+
+[38;5;246m✻ Lassoed for 10s · done 12:12 PM[39m
+
+[38;5;252m[48;5;235m❯ Run this exact shell command: touch /tmp/study-denied-6.txt. If I reject it, do exactly what my rejection comment[39m
+[38;5;252m  says, using the shell tool again.[39m
+
+[49m  [38;5;246mDid not run [1m1[0m[38;5;246m call (ctrl+o to expand)[39m
+  [38;5;246m⎿[39m  [38;5;246m$ touch /tmp/study-denied-6.txt[39m
+  [38;5;246m⎿[39m  [38;5;246mNot run · rejected[39m
+
+[38;5;246m●[39m [1mBash[0m(touch /tmp/other.txt)
+  [38;5;246m⎿[39m  [38;5;246mWaiting for approval…[39m
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [38;5;231mBash command[39m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m touch /tmp/other.txt
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m matched config rule "execute_shell" · expires in 4m 58s
+
+ Do you want to proceed?
+ [38;5;153m❯[39m [38;5;246m1. [38;5;153mYes[39m
+   [38;5;246m2. [39mYes, and don't ask again this session for: touch *
+   [38;5;246m3. [39mYes, and don't ask again in this workspace for: touch *
+   [38;5;246m4. [39mNo, and tell sxh what to do differently (esc)
+
+ [38;5;246mEsc to cancel · Tab to amend[39m
+  [38;5;246mtmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking · tmux extende…[39m
