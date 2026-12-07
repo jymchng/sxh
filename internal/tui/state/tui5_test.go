@@ -128,7 +128,7 @@ func TestBackgroundSchedulesAndGoal(t *testing.T) {
 		t.Fatal("goal not ended as achieved")
 	}
 	marks := s.Background().MarksFor("t1")
-	if len(marks) != 2 || marks[0].Kind != MarkGoalNotMet || marks[1].Kind != MarkGoalAchieved || marks[1].Detail != "1m 5s · 2 turns" {
+	if len(marks) != 2 || marks[0].Kind != MarkGoalNotMet || marks[1].Kind != MarkGoalAchieved || marks[1].DurationMs != 65000 || marks[1].Turns != 2 || marks[0].Condition != "tests pass" || marks[0].Reason != "2 tests fail" {
 		t.Fatalf("marks = %+v", marks)
 	}
 	// Replays of the same events add nothing.

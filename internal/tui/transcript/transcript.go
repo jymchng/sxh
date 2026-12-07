@@ -143,6 +143,30 @@ func RegisterSummaryExtra(fn SummaryExtra) {
 	summaryExtras = append(summaryExtras, fn)
 }
 
+// summaryLeads are rows drawn above a finished turn's summary row, with a
+// blank row between (Claude Code draws the goal evaluation row before
+// the `✻ Worked for …` row).
+var summaryLeads []SummaryExtra
+
+// RegisterSummaryLead adds a producer of rows shown above a finished
+// turn's summary row. The Touch rule of SummaryExtra applies.
+func RegisterSummaryLead(fn SummaryExtra) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	summaryLeads = append(summaryLeads, fn)
+}
+
+func leadsFor(t *state.Turn, c RenderCtx) []string {
+	regMu.RLock()
+	fns := summaryLeads
+	regMu.RUnlock()
+	var out []string
+	for _, fn := range fns {
+		out = append(out, fn(t, c)...)
+	}
+	return out
+}
+
 func extrasFor(t *state.Turn, c RenderCtx) []string {
 	regMu.RLock()
 	fns := summaryExtras

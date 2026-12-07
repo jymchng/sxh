@@ -6,8 +6,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // LAUNCH-02 (-r picker), LAUNCH-04 (--fork-session), SESS-03.
@@ -206,5 +209,29 @@ func TestEffortAndAddDirFlags(t *testing.T) {
 	o2, _ := parseFlags([]string{"--add-dir", "/srv/shared"}, &bytes.Buffer{})
 	if code := applySessionFlags(context.Background(), g, g.Caps, "ses-1", o2); code != 0 || len(g.CallsTo("session.add_dir")) != 0 {
 		t.Fatalf("closed gate: exit %d calls %v", code, g.Calls())
+	}
+}
+
+// HUB-27: the holder session of an agent hub is not a session to continue
+// or to pick: `sxh -c` and the `-r` picker skip it, also when it is the
+// workspace's newest session.
+func TestSelectSessionSkipsHubHolders(t *testing.T) {
+	ctx := context.Background()
+	f := fakeWithSessions()
+	at := time.Date(2026, 12, 2, 13, 0, 0, 0, time.UTC)
+	f.List = append(f.List, state.SessionInfo{ID: "ses-hold", Name: "calc-1202-1300", WorkspacePath: "/w/calc", Status: "CREATED",
+		UpdatedAt: at, Metadata: map[string]string{app.MetaHubHolder: "1"}})
+	got, _, err := selectSession(ctx, f, selection{cont: true, workspace: "/w/calc"}, nil, &bytes.Buffer{})
+	if err != nil || got != "ses-aaa2" {
+		t.Fatalf("-c continued %q (%v), want the newest real session ses-aaa2", got, err)
+	}
+	list, err := workspaceSessions(ctx, f, "/w/calc")
+	if err != nil || len(list) != 2 {
+		t.Fatalf("workspaceSessions: %d sessions (%v), want 2", len(list), err)
+	}
+	for _, s := range list {
+		if s.ID == "ses-hold" {
+			t.Fatal("the holder is listed")
+		}
 	}
 }

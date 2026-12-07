@@ -257,7 +257,10 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	if p := f.lastCall("session.shell"); p["command"] != "make test" || p["idempotency_key"] == "" {
 		t.Fatalf("session.shell %+v", p)
 	}
-	f.has("! make test exited 0")
+	// HUB-25: the row is live at once; no result notice, no failure.
+	f.has("! make test", "starting…")
+	f.lacks("exited")
+	f.lacks("not dispatched")
 	// Unknown and invalid commands keep the text.
 	f.typeText("/effort huge")
 	f.key("enter")
@@ -510,7 +513,7 @@ func TestTUI5HubPeekQueuedFromAndShell(t *testing.T) {
 	if p["session_id"] != "ses-1" || p["command"] != "make test" {
 		t.Fatalf("session.shell %+v", p)
 	}
-	f.has("! make test exited 2")
+	f.has("! make test started") // HUB-25: the row shows the job from here
 	if len(f.link.CallsTo("turn.submit")) != 0 {
 		t.Fatal("a ! reply became a prompt")
 	}

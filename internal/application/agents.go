@@ -106,6 +106,9 @@ type AgentsModule struct {
 	stalled    map[string]stallMark
 	// turnTokens sums the usage of running turns (subagent.progress).
 	turnTokens map[string]int64
+	// results caches the final assistant text of completed turns, by
+	// turn id, for session.overview (agents_hub.go turnResult).
+	results map[string]string
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
 	// waitNoticed maps a child waiting on its background work to the
@@ -164,6 +167,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.toolAllow = map[string]toolFilter{}
 	m.activity = map[string]liveActivity{}
 	m.turnTokens = map[string]int64{}
+	m.results = map[string]string{}
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.waitNoticed = map[string]string{}
 	m.continuing = map[string]string{}

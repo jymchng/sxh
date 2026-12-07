@@ -446,11 +446,16 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	sub := th.Spec(theme.Subtle)
 	var out []sline
 	elapsed := ""
-	if t.StartedAt != nil && t.CompletedAt != nil && !t.CompletedAt.Before(*t.StartedAt) {
-		elapsed = anim.FormatElapsed(t.CompletedAt.Sub(*t.StartedAt))
+	if started := goalRunStart(s, t); started != nil && t.CompletedAt != nil && !t.CompletedAt.Before(*started) {
+		elapsed = anim.FormatElapsed(t.CompletedAt.Sub(*started))
 	}
 	switch t.Status {
 	case state.TurnCompleted:
+		if goalContinues(s, t) {
+			// `◯ Goal not yet met… continuing` stands for the row: the
+			// goal's next turn belongs to the same run (BG-31).
+			return nil
+		}
 		last := isLastTurn(s, t)
 		if last && s != nil && s.Agents().RunningBackground() > 0 {
 			// The app's live area reads "Waiting for N background agents

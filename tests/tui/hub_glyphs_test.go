@@ -12,7 +12,9 @@ import (
 // docs/cc-parity/agents-hub-parity.md): a task dispatched from the hub
 // shows Claude Code's row glyphs. While it starts or works the row spins
 // with Claude Code's spinner (· ✢ * ✶ ✻ ✽, never the old braille) or
-// holds a steady ✻ when quiet; once its turn ends the row shows ∙.
+// holds a steady ✻ when quiet; once its turn ends the row holds a steady
+// ✻ (Claude Code 2.1.337: a finished session whose process is live; ∙ is
+// for ended jobs) and reads the turn's result.
 func TestHubRowGlyphsLikeClaudeCode(t *testing.T) {
 	f := newFixture(t)
 	term := f.start(classic)
@@ -31,11 +33,14 @@ func TestHubRowGlyphsLikeClaudeCode(t *testing.T) {
 		if strings.ContainsAny(s.String(), "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▲◐◇○") {
 			t.Fatalf("a glyph Claude Code does not use:\n%s", s.Framed())
 		}
-		if s.Contains("∙ glyph-task") {
+		if s.Contains("2 completed") { // the session the hub came from, and the task
+			if !s.Contains("✻ glyph-task") {
+				t.Fatalf("the finished row is not a steady ✻:\n%s", s.Framed())
+			}
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the dispatched row did not finish with ∙:\n%s", s.Framed())
+			t.Fatalf("the dispatched row did not finish:\n%s", s.Framed())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -58,7 +63,7 @@ func TestHubCtrlXDeletesLikeClaudeCode(t *testing.T) {
 	term.Type("delete-me")
 	term.WaitFor("delete-me")
 	term.Send(harness.KeyEnter)
-	term.WaitFor("❯ ∙ delete-me") // finished and selected
+	term.WaitFor("❯ ✻ delete-me") // selected
 	s := term.WaitFor("  Completed")
 	if !s.Contains("2 completed") || s.Contains("Needs you") || s.Contains(" idle ·") {
 		t.Fatalf("not Claude Code's words:\n%s", s.Framed())

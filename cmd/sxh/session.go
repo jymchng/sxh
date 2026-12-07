@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -241,6 +242,9 @@ func workspaceSessions(ctx context.Context, link daemonlink.Link, ws string) ([]
 	for _, s := range all {
 		if strings.EqualFold(s.Status, "ARCHIVED") || filepath.Clean(s.WorkspacePath) != clean {
 			continue
+		}
+		if s.Metadata[app.MetaHubHolder] != "" {
+			continue // the holder of an agent hub is not a session to continue (HUB-27)
 		}
 		out = append(out, s)
 	}

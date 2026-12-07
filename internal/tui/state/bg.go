@@ -3,7 +3,6 @@ package state
 import (
 	"encoding/json"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -230,6 +229,13 @@ type Mark struct {
 	// when TokensKnown.
 	Tokens      int64
 	TokensKnown bool
+	// Goal evaluation marks (MarkGoalNotMet, MarkGoalAchieved): the
+	// goal's condition and the evaluator's reason (the `Goal:` and
+	// `Reason:` lines of the detailed transcript), and for an achieved
+	// goal its duration and turn count (zero when the daemon gave none).
+	Condition, Reason string
+	DurationMs        int64
+	Turns             int
 }
 
 // NoteUserStop records that this client asked to stop a process, monitor
@@ -793,6 +799,7 @@ func reduceGoal(s *Session, e Event) Change {
 		Reason        string `json:"reason"`
 		Cause         string `json:"cause"`
 		Met           bool   `json:"met"`
+		Blocked       bool   `json:"blocked"`
 		Turns         int    `json:"turns"`
 		DurationMs    int64  `json:"duration_ms"`
 		Usage         *struct {
@@ -865,26 +872,21 @@ func reduceGoal(s *Session, e Event) Change {
 		switch {
 		case e.Type == "goal.paused":
 			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalPaused, Text: p.Reason, Detail: p.Cause, Key: e.ID, At: e.At()}))
-		case e.Type == "goal.evaluated" && !p.Met && p.Error == "":
-			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalNotMet, Text: p.Reason, Key: e.ID, At: e.At()}))
+		case e.Type == "goal.evaluated" && !p.Met && p.Error == "" && !p.Blocked:
+			// A blocked verdict pauses the goal (goal.paused follows):
+			// nothing continues, so there is no "not yet met… continuing"
+			// row, as in Claude Code for a paused goal.
+			cond := p.Condition
+			if cond == "" && b.goal != nil {
+				cond = b.goal.Condition
+			}
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalNotMet, Text: p.Reason, Key: e.ID, At: e.At(),
+				Condition: cond, Reason: p.Reason}))
 		case e.Type == "goal.achieved":
-			detail := ""
-			if p.DurationMs > 0 {
-				detail = formatDur(time.Duration(p.DurationMs) * time.Millisecond)
-			}
-			if p.Turns > 0 {
-				t := "1 turn"
-				if p.Turns > 1 {
-					t = itoaState(p.Turns) + " turns"
-				}
-				if detail != "" {
-					detail += " · "
-				}
-				detail += t
-			}
 			ended := b.lastGoal
-			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalAchieved, Text: p.Condition, Detail: detail, Key: e.ID, At: e.At(),
-				Tokens: ended.Tokens, TokensKnown: ended.TokensKnown}))
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalAchieved, Text: p.Condition, Key: e.ID, At: e.At(),
+				Tokens: ended.Tokens, TokensKnown: ended.TokensKnown,
+				Condition: ended.Condition, Reason: p.Reason, DurationMs: p.DurationMs, Turns: p.Turns}))
 		case e.Type == "goal.cleared" && p.Reason != "" && p.Reason != "user":
 			ch = ch.Merge(s.addMark("", Mark{Kind: MarkGoalCleared, Text: p.Condition, Detail: strings.ReplaceAll(p.Reason, "_", " "), Key: e.ID, At: e.At()}))
 		case e.Type == "goal.cleared":
@@ -917,22 +919,3 @@ func reduceGoalUsage(s *Session, e Event) Change {
 	g.Tokens += r.InputTokens + r.OutputTokens
 	return bgChange()
 }
-
-// formatDur is a compact duration (12s, 3m 4s, 1h 2m).
-func formatDur(d time.Duration) string {
-	d = d.Truncate(time.Second)
-	switch {
-	case d < time.Minute:
-		return itoaState(int(d/time.Second)) + "s"
-	case d < time.Hour:
-		m, sec := int(d/time.Minute), int(d%time.Minute/time.Second)
-		if sec == 0 {
-			return itoaState(m) + "m"
-		}
-		return itoaState(m) + "m " + itoaState(sec) + "s"
-	}
-	h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
-	return itoaState(h) + "h " + itoaState(m) + "m"
-}
-
-func itoaState(n int) string { return strconv.Itoa(n) }

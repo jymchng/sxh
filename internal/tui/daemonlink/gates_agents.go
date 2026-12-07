@@ -30,6 +30,9 @@ const (
 	// once a rename set the name), so the hub's Ctrl+R prefills only a
 	// name the user chose (HUB-22).
 	GateNameSource Gate = "session_name_source" // feature session_name_source
+	// GateShellAsync: session.shell {async} returns once the command has
+	// started and session.overview reports the job (HUB-25).
+	GateShellAsync Gate = "shell_async" // feature shell_async
 )
 
 func init() {
@@ -54,4 +57,5 @@ func init() {
 	RegisterGate(GateDelete, []string{"session.delete"})
 	RegisterGate(GateTerminate, []string{"session.terminate"}, "session_terminate")
 	RegisterGate(GateNameSource, nil)
+	RegisterGate(GateShellAsync, nil)
 }

@@ -13,7 +13,8 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `subagent_effort`, `subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
-(§3.2a), `subagent_shells` (`subagent.shells`, §4).
+(§3.2a), `overview_shell`, `overview_stopped`, `overview_result` and
+`hub_holder` (§3.5), `subagent_shells` (`subagent.shells`, §4).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -390,7 +391,7 @@ workspace; archived sessions are left out unless `include_archived`.
   "session_id": "ses_…", "name": "…", "name_source": "user", "workspace_path": "/…",
   "kind": "primary", "parent_session_id": "", "root_session_id": "ses_…", "depth": 0,
   "session_status": "ACTIVE",
-  "status": "needs_input|running|queued|failed|interrupted|idle|archived",
+  "status": "needs_input|running|queued|failed|interrupted|stopped|idle|archived",
   "turn_id": "trn_…", "turn_status": "WAITING_FOR_APPROVAL",
   "activity": "waiting for approval: execute_shell",
   "error": "…", "error_code": "rate_limit", "retryable": true,
@@ -401,6 +402,10 @@ workspace; archived sessions are left out unless `include_archived`.
   "children": 2, "children_running": 1, "children_needing_input": 1,
   "attached_clients": 1,
   "description": "…", "subagent_type": "…",
+  "shell": { "shell_id": "shl_…", "command": "…", "state": "running|done|failed|stopped",
+             "exit_code": 0, "signal": "", "last_line": "…",
+             "started_at": "…", "output_at": "…", "ended_at": "…" },
+  "hub_holder": false,
   "usage": { … }, "subtree_usage": { … },
   "last_activity_at": "…", "created_at": "…", "updated_at": "…"
 }
@@ -426,9 +431,44 @@ workspace; archived sessions are left out unless `include_archived`.
   root).
 - `pending_interactions` counts the session's pending interactions
   (questions and plan approvals, see `interactions.md`).
-- `status` is the hub status, by priority: `needs_input`, `running`,
-  `queued` (queued turns or a turn in `QUEUED`), `failed` (last turn failed),
-  `interrupted`, `archived`, else `idle`.
+- `status` is the hub status, by priority: `archived`, `needs_input`,
+  `running`, `queued` (queued turns or a turn in `QUEUED`), the state of
+  the session's shell job when it is the session's latest run (below),
+  `failed` (last turn failed), `interrupted` (the turn was cut by a daemon
+  restart), `stopped` (the last turn was cancelled; feature
+  `overview_stopped`), else `idle`.
+- `stopped` (feature `overview_stopped`, HUB-26): the user stopped the
+  session's latest run, a cancelled turn or a stopped shell job. Its
+  `activity` is `stopped`. Daemons without the feature report `idle` for a
+  cancelled turn; `turn_status: "CANCELLED"` tells it there.
+- `shell` (feature `overview_shell`, HUB-25) is the session's latest user
+  shell command (`session.shell`, `workspace.md`), present when it is the
+  session's latest run: it started after the latest turn was created and
+  no turn is active. `state` is `running`, `done` (exit 0), `failed`
+  (another exit code, a signal, a timeout: `exit_code`, `signal`) or
+  `stopped` (`session.shell_cancel`, the session archived, or the daemon
+  stopped while it ran). `last_line` is the last non-empty output line,
+  without escape sequences, tabs as spaces, at most 400 bytes; `output_at`
+  is when output last arrived. With a `shell`:
+  - `status` is `running`, `idle` (done), `failed` or `stopped`;
+  - `activity` is what Claude Code's agents view shows for a shell job:
+    the last line while it runs (empty before the first), then the last
+    line or `(no output)`; `exit N — <last line>` or `exit N`;
+    `SIGKILL (137)` for a signal; `stopped`. A failed job also sets
+    `error` to that text;
+  - `last_activity_at` is at least `output_at` and `ended_at`.
+- `activity` of an `idle` session whose latest turn completed (feature
+  `overview_result`) is that turn's final assistant text on one line, at
+  most 400 bytes (Claude Code's agents view shows a finished session's
+  result). It is empty when the turn wrote no text.
+- `hub_holder` (feature `hub_holder`, HUB-27) is true for a session with
+  the metadata key `hub_holder`: the session a root agent hub (`sxh
+  agents`) is attached to while it has no session of the user's to show.
+  Hubs and session pickers do not list it. The client that created it
+  deletes it when it leaves, unless the session was used meanwhile (a
+  turn, a shell command, a queued turn, a child), in which case it clears
+  the mark. `session.update` keeps the key unless the update's `metadata`
+  names it (an empty value removes it).
 - `usage` / `subtree_usage` follow the same absent-when-unknown rule as the
   tree.
 - `last_activity_at` is the time of the session's newest durable event.

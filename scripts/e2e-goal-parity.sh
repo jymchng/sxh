@@ -156,7 +156,7 @@ if [ "${DEFER:-1}" = 1 ]; then
 	fi
 	if wait_for "$DSOCK" 'Goal achieved' 150; then ok "goal evaluated after the work reported back"; else bad "goal not achieved"; fi
 	SXH_SCREEN_DEFER=$(screen "$DSOCK")
-	if grep -q 'Continuing toward the goal' <<<"$SXH_SCREEN_DEFER"; then bad "a continuation was sent while background work ran"; else ok "no continuation while background work ran"; fi
+	if grep -Eq 'Goal not yet met|Continuing toward the goal' <<<"$SXH_SCREEN_DEFER"; then bad "a continuation was sent while background work ran"; else ok "no continuation while background work ran"; fi
 	tmux -S "$DSOCK" kill-server 2>/dev/null || true
 	say "sxh screen of the deferral"; printf '%s\n' "$SXH_SCREEN_DEFER" | tail -n 30
 fi

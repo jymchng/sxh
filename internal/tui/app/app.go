@@ -76,6 +76,10 @@ type Options struct {
 	LaunchEnviron []string
 	// Hub opens the agent hub as the first screen (sxh agents).
 	Hub bool
+	// HubHolder is the session created only to hold that hub (plain `sxh
+	// agents`, HUB-27): hubs never list it, as Claude Code's agents view
+	// has no session of its own; RemoveHubHolder deletes it at exit.
+	HubHolder string
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
 

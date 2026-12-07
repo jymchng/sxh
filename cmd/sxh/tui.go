@@ -263,14 +263,22 @@ func run(args []string) int {
 		return headless(ctx, link, caps, o, workspace)
 	}
 
-	// `sxh agents` opens the agent hub first (HUB-01); the latest
-	// session of the workspace (or a new one) sits behind it. With -w the
-	// session behind the hub is a new worktree session instead.
+	// `sxh agents` opens the agent hub first (HUB-01). Plain, a holder
+	// session sits behind it (below); with -c or a prompt the latest
+	// session of the workspace (or a new one), with -w a new worktree
+	// session.
 	hubStart := len(o.args) > 0 && o.args[0] == "agents"
 	if hubStart {
 		o.args = o.args[1:]
 	}
-	sel := selection{cont: o.cont || (hubStart && !o.worktree.set), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+	// Plain `sxh agents` has no session of its own, as Claude Code's
+	// agents view (HUB-27): a new session holds the hub, marked so that
+	// no hub lists it, and it is deleted at exit when nothing ran in it.
+	// With -c, -r, -w, a name or a prompt the session behind the hub is
+	// a real one and is listed.
+	hubHolder := hubStart && !o.cont && !o.resume.set && !o.worktree.set && !o.forkSession && o.name == "" && len(o.args) == 0 &&
+		caps.Gate(daemonlink.GateOverview)
+	sel := selection{cont: o.cont || (hubStart && !o.worktree.set && !hubHolder), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
@@ -341,6 +349,19 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "sxh: attach:", err)
 		return exitError
 	}
+	holder := ""
+	if hubHolder {
+		// Marked once attached (session.update needs the attachment).
+		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "metadata": map[string]string{app.MetaHubHolder: "1"}}, nil); err == nil {
+			holder = sid
+			// Holders of hubs whose terminal went away.
+			go func() {
+				sctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				app.SweepHubHolders(sctx, link, sid, time.Now())
+			}()
+		}
+	}
 
 	themeName := o.theme
 	if themeName == "" {
@@ -410,7 +431,7 @@ func run(args []string) int {
 		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
-		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart,
+		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
 		ReloadTheme: loadTheme, Warnings: warnings,
@@ -425,6 +446,14 @@ func run(args []string) int {
 	}
 	if err != nil && !errors.Is(err, tea.ErrInterrupted) && !errors.Is(err, tea.ErrProgramKilled) && !hungUp {
 		fmt.Fprintln(os.Stderr, "sxh:", err)
+	}
+	if holder != "" && !hungUp {
+		// The hub's holder goes with the hub; nothing to resume there.
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if app.RemoveHubHolder(cctx, link, holder) && info.SessionID == holder {
+			info.SessionID = ""
+		}
+		cancel()
 	}
 	printExitLine(os.Stdout, info)
 	if hungUp {

@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.22 · sxh-daemon v0.1.22
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · fake
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /tmp/TestGoalStatusRows120x40687031422/001
+
+
+❯ /goal the e2e marker file exists
+  ⎿  Goal set: the e2e marker file exists
+
+● Goal-work-first-marker.
+
+◯ Goal not yet met… continuing (ctrl+o to expand)
+
+● Goal-work-second-marker.
+
+✔ Goal achieved (1s · 2 turns · 2k tokens) (ctrl+o to expand)
+
+✻ Bushwhacked for 1s · done 7:36 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────── 001-1207-0736 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
