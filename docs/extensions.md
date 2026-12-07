@@ -390,14 +390,25 @@ extension file now, and `/mcp reconnect <server>` reconnects one server.
 `/mcp disable <server>` and `/mcp enable <server>` switch a server off
 and on for the project without editing the file.
 
+In a terminal, `sxh mcp` writes as `claude mcp` does: ✔ ✘ ⚠ before its
+messages (words instead in screen reader mode, `SXH_TUI_SCREEN_READER`),
+errors in red, Claude Code's colours at chalk's level (`NO_COLOR`,
+`FORCE_COLOR`, `TERM`, `COLORTERM`, tmux), lines wrapped at the
+terminal's width, and the "Checking MCP server health…" line replaced by
+the result. `sxh mcp list` ends with Claude Code's "MCP config
+diagnostics" block when a file has errors or warnings or a server is
+defined in several scopes with different endpoints.
+`sxh mcp add-from-claude-desktop` opens Claude Code's multi-select
+dialog (↑/↓, Space, Enter, Esc).
+
 #### Differences from Claude Code
 
 - `sxh mcp add --web` and `--xaa` (claude.ai connectors, cross-app
   access) do not exist; neither do claude.ai connectors in `sxh mcp list`.
 - `sxh mcp serve` offers sxh's built-in tools, under sxh's names.
-- `sxh mcp add-from-claude-desktop` asks which servers to import with a
-  numbered text prompt instead of Claude Code's picker.
-- `sxh mcp` output has no colours.
+- When standard input is not a terminal, `sxh mcp add-from-claude-desktop`
+  imports the servers whose names are free (Claude Code waits for keys
+  that cannot come).
 
 ### Behaviour
 

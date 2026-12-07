@@ -3596,5 +3596,15 @@
     "impl": "internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md",
     "status": "done",
     "tests": "internal/extensions/module: TestMCPScopesFromGlobalFile"
+  },
+  "CONF-115": {
+    "impl": "internal/extensions/module/mcp_scopes.go (mcpSel.autoApprove, projectSource); internal/mcp/mcpsettings/mcpsettings.go (SkipDangerous); docs/protocol/mcp.md",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPNonInteractiveSession, TestMCPSelectionAutoApproval"
+  },
+  "CONF-116": {
+    "impl": "internal/mcp/mcpcli/term.go, picker.go, diag.go, desktop.go, show.go, remove.go, add.go, env.go; internal/mcp/entry.go (SyntaxError, Position); docs/extensions.md",
+    "status": "done",
+    "tests": "internal/mcp/mcpcli: TestColorLevel, TestWrapText, TestTerminalOutput, TestListDiagnostics, TestDesktopPicker"
   }
 }

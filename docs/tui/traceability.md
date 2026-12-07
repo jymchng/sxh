@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 72 | 15 | 0 | 0 | 0 | 87 |
-| P1 | 287 | 32 | 2 | 5 | 1 | 327 |
+| P1 | 289 | 32 | 2 | 5 | 1 | 329 |
 | P2 | 107 | 25 | 7 | 9 | 3 | 151 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 490 | 77 | 26 | 28 | 25 | 646 |
+| all | 492 | 77 | 26 | 28 | 25 | 648 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -752,6 +752,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-112 | P1 | client | `sxh mcp serve` runs sxh's tools as an MCP server over stdio. | done | internal/mcp/mcpcli/serve.go | internal/mcp/mcpcli: TestServe | Offers sxh's built-in tools under sxh's names. |
 | CONF-113 | P1 | daemon | A remote server's `headersHelper` runs through the shell with the server's name and URL; for a local or proje… | done | internal/mcp/headershelper.go; internal/extensions/module/mcp_scopes.go | internal/mcp: TestHeadersHelper; internal/extensions/module: TestMCPHeadersHelperNeedsTrust |  |
 | CONF-114 | P1 | daemon | The session keys `mcp_config`, `strict_mcp_config` and `mcp_non_interactive` carry `--mcp-config`, `--strict-… | done | internal/extensions/module/mcp_scopes.go (selOf, feature mcp_dynamic_config); docs/protocol/mcp.md | internal/extensions/module: TestMCPScopesFromGlobalFile |  |
+| CONF-115 | P1 | daemon | A non-interactive session (`mcp_non_interactive`, `sxh -p`) treats project MCP servers as Claude Code's print… | done | internal/extensions/module/mcp_scopes.go (mcpSel.autoApprove, projectSource); internal/mcp/mcpsettings/mcpsettings.go (SkipDangerous); docs/protocol/mcp.md | internal/extensions/module: TestMCPNonInteractiveSession, TestMCPSelectionAutoApproval |  |
+| CONF-116 | P1 | client | `sxh mcp` terminal output as Claude Code's: symbols, red errors, theme colours at chalk's colour level (`NO_C… | done | internal/mcp/mcpcli/term.go, picker.go, diag.go, desktop.go, show.go, remove.go, add.go, env.go; internal/mcp/entry.go (SyntaxError, Position); docs/extensions.md | internal/mcp/mcpcli: TestColorLevel, TestWrapText, TestTerminalOutput, TestListDiagnostics, TestDesktopPicker |  |
 
 ## STANCE
 
