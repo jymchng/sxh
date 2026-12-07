@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 75 | 15 | 0 | 0 | 0 | 90 |
 | P1 | 341 | 32 | 2 | 5 | 1 | 381 |
-| P2 | 123 | 25 | 7 | 9 | 3 | 167 |
+| P2 | 124 | 25 | 7 | 9 | 3 | 168 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 563 | 77 | 26 | 28 | 25 | 719 |
+| all | 564 | 77 | 26 | 28 | 25 | 720 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -826,6 +826,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-172 | P2 | client | `viewMode` (default, verbose, focus) is the view at start-up and wins over sxhTui.focusView. | done | internal/tui/app/cmd_config.go (start-up pref hook) | internal/tui/app: TestViewModeAtStartup |  |
 | CONF-173 | P2 | client | `companyAnnouncements`: the first entry on the first start (numStartups 1), a random one afterwards, shown un… | done | internal/tui/app/cmd_config.go (pickAnnouncement); internal/tui/transcript/items.go (Header.Announcement) | internal/tui/app: TestCompanyAnnouncements |  |
 | CONF-174 | P2 | client | `maxProseWidth` (an integer of at least 40): paragraphs and headings of responses, also in lists and blockquo… | done | internal/tui/transcript/markdown.go (proseWidth); internal/tui/app/view.go (maxProseWidth) | internal/tui/transcript: TestMaxProseWidth |  |
+| CONF-175 | P2 | client | `showClearContextOnPlanAccept`: the plan pane offers "Yes, clear context (N% used) and auto-accept edits" (or… | done | internal/tui/dialogs/plan.go (ClearContext); internal/tui/app/interactions.go (planClearContext); host.go (newSessionWith) | internal/tui/app: TestPlanClearContext, TestPlanInteractionFlow |  |
 
 ## STANCE
 

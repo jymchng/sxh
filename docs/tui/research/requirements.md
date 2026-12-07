@@ -881,6 +881,7 @@ Study: [docs/cc-parity/networking.md](../../cc-parity/networking.md).
 | CONF-172 | `viewMode` (default, verbose, focus) is the view at start-up and wins over sxhTui.focusView. | claude 2.1.337 bundle (settings schema; title, message row, start-up view) | observed | applicable | P2 | client |
 | CONF-173 | `companyAnnouncements`: the first entry on the first start (numStartups 1), a random one afterwards, shown under the welcome header; tabs and line breaks become spaces, control and invisible characters are dropped, at most 10 entries of 500 characters. | claude 2.1.337 bundle (settings schema; announcements, prose width) | observed | applicable | P2 | client |
 | CONF-174 | `maxProseWidth` (an integer of at least 40): paragraphs and headings of responses, also in lists and blockquotes, wrap at that width; tables and code blocks keep the full width. | claude 2.1.337 bundle (settings schema; announcements, prose width) | observed | applicable | P2 | client |
+| CONF-175 | `showClearContextOnPlanAccept`: the plan pane offers "Yes, clear context (N% used) and auto-accept edits" (or "and use auto mode") first; it declines the plan, stops the turn and starts a new session in that mode with "Implement the following plan: …", the old transcript path (storage.status) and the feedback typed; shift+tab keeps the context. | claude 2.1.337 bundle (settings schema; plan approval) | observed | applicable | P2 | client |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

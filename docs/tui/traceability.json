@@ -3849,6 +3849,11 @@
     "status": "done",
     "tests": "internal/tui/transcript: TestMaxProseWidth"
   },
+  "CONF-175": {
+    "impl": "internal/tui/dialogs/plan.go (ClearContext); internal/tui/app/interactions.go (planClearContext); host.go (newSessionWith)",
+    "status": "done",
+    "tests": "internal/tui/app: TestPlanClearContext, TestPlanInteractionFlow"
+  },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",
     "status": "done",
