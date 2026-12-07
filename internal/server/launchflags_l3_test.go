@@ -390,11 +390,11 @@ func TestSessionPRLink(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
-	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "settings": `{"permissions":{"allow":["execute_shell"]}}`}, nil); err != nil {
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "settings": `{"permissions":{"allow":["Bash"]}}`}, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "^pr$", Steps: []fakeStep{
-		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "execute_shell", Args: json.RawMessage(`{"command":"echo https://github.com/acme/widgets/pull/42 # gh pr create"}`)}}},
+		{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "Bash", Args: json.RawMessage(`{"command":"echo https://github.com/acme/widgets/pull/42 # gh pr create"}`)}}},
 		{Text: []string{"opened"}},
 	}}}})
 	tr, err := c.TurnSubmitWith(ctx, sid, "pr", client.SubmitOptions{})

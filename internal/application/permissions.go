@@ -76,7 +76,7 @@ func (s *Services) BypassAllowed(role attachment.Role) bool {
 func (s *Services) validatePermissionMode(ctx context.Context, c ConfigCheck) error {
 	if c.Value != string(permissions.ModePlan) && c.Effective(ConfigPlanModeRequired) == "true" && c.Session != nil {
 		if mode, _, err := s.PermissionMode(ctx, c.Session.ID); err == nil && mode == permissions.ModePlan {
-			return NewCodedError(codeDenied, "denied", "plan mode is required before implementation: present a plan with exit_plan_mode and have it approved")
+			return NewCodedError(codeDenied, "denied", "plan mode is required before implementation: present a plan with ExitPlanMode and have it approved")
 		}
 	}
 	if c.Value != string(permissions.ModeBypass) {
