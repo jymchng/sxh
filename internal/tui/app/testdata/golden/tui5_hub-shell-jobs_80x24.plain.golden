@@ -1,0 +1,24 @@
+2 working · 5 completed · refreshing every 2s
+new: default model · default effort · /home/dev/src/calc · shared workspace
+
+  Working
+❯ · ! for i in $(seq 1 600); do echo w1 $i;…  w1 14                          14s
+  ✻ ! sleep 300                                                              10s
+
+  Completed
+  ∙ ! sleep 500                               stopped                         2m
+  ✻ pong response                             pong                            6s
+  ∙ refactor parser                           stopped                         2m
+  ∙ ! echo bad; exit 3                        exit 3 — bad                    1s
+  ∙ ! echo a1                                 a1                              0s
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+❯ start a task · @ for agent or workspace
+────────────────────────────────────────────────────────────────────────────────
+  enter to open · space to reply · ctrl+x to remove · ? for shortcuts

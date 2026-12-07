@@ -303,7 +303,7 @@ func shellJobRuns(entries []hub.Entry) bool {
 // shellJobGrace is how long a dispatch waits for a shell job's call on a
 // daemon without shell_async: a refusal arrives within it, a running
 // command does not answer before it ends.
-const shellJobGrace = 1500 * time.Millisecond
+var shellJobGrace = 1500 * time.Millisecond
 
 // startShellJob starts command in session sid as a shell job (HUB-25):
 // it returns as soon as the job runs, as Claude Code's `!` jobs do. On a
