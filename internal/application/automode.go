@@ -159,26 +159,184 @@ func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Sessi
 	return string(permissions.ModeAuto)
 }
 
-// AutoModeRules returns the classifier rules of a session: the
-// daemon configuration (auto_mode), replaced list by list by the
-// autoMode.* settings of the scopes that may set them.
+// AutoModeRules returns the classifier rules of a session: for each
+// list, the daemon configuration's entries (auto_mode) followed by the
+// autoMode.* settings of the scopes that may set them, as Claude Code
+// joins the sources of a list. A list no source sets is nil (the
+// built-in one); "$defaults" keeps the built-in entries.
 func (s *Services) AutoModeRules(ctx context.Context, sess *session.Session) automode.Rules {
-	c := s.cfg.AutoMode
-	r := automode.Rules{Allow: c.Allow, SoftDeny: c.SoftDeny, HardDeny: c.HardDeny, Environment: c.Environment}
-	sm := s.settingsMod()
-	if sm == nil || sess == nil {
-		return r
-	}
-	snap := sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
-	for key, dst := range map[string]*[]string{
-		settings.KeyAutoAllow: &r.Allow, settings.KeyAutoSoftDeny: &r.SoftDeny,
-		settings.KeyAutoHardDeny: &r.HardDeny, settings.KeyAutoEnvironment: &r.Environment,
-	} {
-		if list, set := snap.StringsFrom(key, settings.AutoModeScopes); set {
-			*dst = list
+	var r automode.Rules
+	for name, list := range s.autoModeSources(ctx, sess) {
+		var joined []string
+		for _, e := range list {
+			joined = append(joined, e.Text)
+		}
+		if list != nil && joined == nil {
+			joined = []string{}
+		}
+		switch name {
+		case automode.SectionAllow:
+			r.Allow = joined
+		case automode.SectionSoftDeny:
+			r.SoftDeny = joined
+		case automode.SectionHardDeny:
+			r.HardDeny = joined
+		case automode.SectionEnvironment:
+			r.Environment = joined
 		}
 	}
 	return r
+}
+
+// AutoModeSourceConfig names the daemon configuration as the source of
+// an auto mode rule (the other sources are settings scopes).
+const AutoModeSourceConfig = "config"
+
+// autoModeEntry is one configured entry of an auto mode list with the
+// source that sets it (AutoModeSourceConfig or a settings scope).
+type autoModeEntry struct {
+	Text   string
+	Source string
+}
+
+// autoModeSources returns the configured entries of each list, "$defaults"
+// included, in the order they apply. A list no source sets is nil; a
+// list set to nothing is empty.
+func (s *Services) autoModeSources(ctx context.Context, sess *session.Session) map[string][]autoModeEntry {
+	c := s.cfg.AutoMode
+	out := map[string][]autoModeEntry{}
+	for name, list := range map[string][]string{
+		automode.SectionAllow: c.Allow, automode.SectionSoftDeny: c.SoftDeny,
+		automode.SectionHardDeny: c.HardDeny, automode.SectionEnvironment: c.Environment,
+	} {
+		if list == nil {
+			out[name] = nil
+			continue
+		}
+		entries := []autoModeEntry{}
+		for _, e := range list {
+			entries = append(entries, autoModeEntry{Text: e, Source: AutoModeSourceConfig})
+		}
+		out[name] = entries
+	}
+	sm := s.settingsMod()
+	if sm == nil || sess == nil {
+		return out
+	}
+	snap := sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	for name, key := range map[string]string{
+		automode.SectionAllow: settings.KeyAutoAllow, automode.SectionSoftDeny: settings.KeyAutoSoftDeny,
+		automode.SectionHardDeny: settings.KeyAutoHardDeny, automode.SectionEnvironment: settings.KeyAutoEnvironment,
+	} {
+		e := snap.Entry(key)
+		if e == nil || !e.Set {
+			continue
+		}
+		set := false
+		for sc := range e.ByScope {
+			set = set || settings.AutoModeScopes(sc)
+		}
+		if !set {
+			continue
+		}
+		if out[name] == nil {
+			out[name] = []autoModeEntry{}
+		}
+		for _, it := range e.Items {
+			if settings.AutoModeScopes(it.Scope) {
+				out[name] = append(out[name], autoModeEntry{Text: it.Value, Source: string(it.Scope)})
+			}
+		}
+	}
+	return out
+}
+
+// AutoModeSection is one rule list of the auto mode classifier as
+// clients show and edit it (Claude Code's /permissions Auto mode tab).
+type AutoModeSection struct {
+	// Builtin is the number of built-in entries; BuiltinOn says whether
+	// they apply (no source sets the list, or one names "$defaults").
+	Builtin   int
+	BuiltinOn bool
+	// Control says who decides BuiltinOn: "empty" (nothing is
+	// configured), "user" (the user settings) or "other" (Source: the
+	// daemon configuration or another settings scope).
+	Control string
+	Source  string
+	// Entries are the configured entries other than "$defaults".
+	Entries []AutoModeEntry
+	// User is the list the user settings set, "$defaults" included;
+	// UserSet is false when they do not set it.
+	User    []string
+	UserSet bool
+}
+
+// AutoModeEntry is one configured entry of an auto mode rule list.
+type AutoModeEntry struct {
+	Text string
+	// Source is AutoModeSourceConfig or the settings scope the entry
+	// comes from; only user entries can be changed by clients.
+	Source string
+}
+
+// AutoModeSections returns the four rule lists of a session's classifier
+// with their sources.
+func (s *Services) AutoModeSections(ctx context.Context, sess *session.Session) map[string]AutoModeSection {
+	d := automode.Defaults()
+	out := map[string]AutoModeSection{}
+	for name, list := range s.autoModeSources(ctx, sess) {
+		sec := AutoModeSection{Builtin: len(d.Section(name)), BuiltinOn: true, Control: "empty", Entries: []AutoModeEntry{}, User: []string{}}
+		if list != nil {
+			userDefaults, otherDefaults, otherSet := false, "", ""
+			for _, e := range list {
+				text := strings.TrimSpace(e.Text)
+				user := e.Source == string(settings.ScopeUser)
+				if user {
+					sec.User = append(sec.User, text)
+				} else if otherSet == "" {
+					otherSet = e.Source
+				}
+				switch {
+				case text == "":
+				case text == automode.DefaultsToken && user:
+					userDefaults = true
+				case text == automode.DefaultsToken:
+					if otherDefaults == "" {
+						otherDefaults = e.Source
+					}
+				default:
+					sec.Entries = append(sec.Entries, AutoModeEntry{Text: text, Source: e.Source})
+				}
+			}
+			sec.UserSet = len(sec.User) > 0 || s.userSetsAutoList(ctx, sess, name)
+			sec.BuiltinOn = userDefaults || otherDefaults != ""
+			switch {
+			case otherDefaults != "": // another source keeps the built-in entries
+				sec.Control, sec.Source = "other", otherDefaults
+			case sec.UserSet:
+				sec.Control = "user"
+			default: // only other sources set the list, without the built-in entries
+				sec.Control, sec.Source = "other", otherSet
+			}
+		}
+		out[name] = sec
+	}
+	return out
+}
+
+// userSetsAutoList reports whether the user settings set a list, even
+// to nothing.
+func (s *Services) userSetsAutoList(ctx context.Context, sess *session.Session, name string) bool {
+	sm := s.settingsMod()
+	if sm == nil || sess == nil {
+		return false
+	}
+	e := sm.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).Entry("autoMode." + name)
+	if e == nil {
+		return false
+	}
+	_, ok := e.ByScope[settings.ScopeUser]
+	return ok
 }
 
 // AutoModeView is the auto mode state permission.rules.list reports.
@@ -199,6 +357,8 @@ type AutoModeView struct {
 	// session's).
 	Provider string
 	Model    string
+	// Sections are the four lists as configured, by section name.
+	Sections map[string]AutoModeSection
 }
 
 // AutoModeState returns the auto mode state of a session.
@@ -210,6 +370,7 @@ func (s *Services) AutoModeState(ctx context.Context, sess *session.Session) Aut
 		ClassifyAllShell: as.ClassifyAllShell, PlanUsesAuto: as.PlanAuto,
 		Rules: rules.Resolve(), Custom: rules.Custom(),
 		Provider: s.cfg.AutoMode.Provider, Model: s.cfg.AutoMode.Model,
+		Sections: s.AutoModeSections(ctx, sess),
 	}
 }
 

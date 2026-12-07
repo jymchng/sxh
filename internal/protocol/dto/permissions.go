@@ -165,6 +165,39 @@ type AutoMode struct {
 	// in a row, or in the session, the next blocked call asks the user.
 	MaxConsecutiveDenials int `json:"max_consecutive_denials"`
 	MaxTotalDenials       int `json:"max_total_denials"`
+	// Sections are the four lists as configured, by name (allow,
+	// soft_deny, hard_deny, environment): what a client shows and edits
+	// on the Auto mode tab of /permissions.
+	Sections map[string]AutoModeSection `json:"sections,omitempty"`
+}
+
+// AutoModeSection is one configured rule list of the classifier.
+type AutoModeSection struct {
+	// Builtin is the number of built-in entries; BuiltinOn says whether
+	// they apply (no source sets the list, or one names "$defaults").
+	Builtin   int  `json:"builtin"`
+	BuiltinOn bool `json:"builtin_on"`
+	// Control says who decides builtin_on: "empty" (nothing is
+	// configured), "user" (the user settings: a client may switch it
+	// with settings.update) or "other" (Source: "config", the daemon
+	// configuration, or a settings scope).
+	Control string `json:"control"`
+	Source  string `json:"source,omitempty"`
+	// Entries are the configured entries other than "$defaults".
+	Entries []AutoModeEntry `json:"entries"`
+	// User is the list the user settings set ("$defaults" included);
+	// UserSet is false when they do not set it.
+	User    []string `json:"user"`
+	UserSet bool     `json:"user_set"`
+	// Defaults are the built-in entries of the list.
+	Defaults []string `json:"defaults"`
+}
+
+// AutoModeEntry is one configured entry: Source is "config" or the
+// settings scope it comes from (only "user" entries can be edited).
+type AutoModeEntry struct {
+	Text   string `json:"text"`
+	Source string `json:"source"`
 }
 
 // AutoModeRules are the four rule lists of the auto mode classifier.

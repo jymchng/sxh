@@ -1,0 +1,9 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.22 · sxh-daemon v0.1.22
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · local
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /tmp/pm/ws
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1207-1013 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking · tmux extende…

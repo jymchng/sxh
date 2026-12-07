@@ -36,7 +36,9 @@ func Defaults() Rules {
 
 // Resolve returns the rules in use: a nil section is the built-in one, a
 // configured section replaces it, and DefaultsToken inside a configured
-// section inserts the built-in entries there. Blank entries are dropped.
+// section inserts the built-in entries there (once: a second
+// DefaultsToken, from another source of the same list, adds nothing).
+// Blank entries are dropped.
 func (r Rules) Resolve() Rules {
 	d := Defaults()
 	return Rules{
@@ -52,17 +54,64 @@ func resolve(configured, builtin []string) []string {
 		return builtin
 	}
 	out := make([]string, 0, len(configured))
+	defaults := false
 	for _, e := range configured {
 		e = strings.TrimSpace(e)
 		switch {
 		case e == "":
 		case e == DefaultsToken:
-			out = append(out, builtin...)
+			if !defaults {
+				out = append(out, builtin...)
+			}
+			defaults = true
 		default:
 			out = append(out, e)
 		}
 	}
 	return out
+}
+
+// Section names, as the configuration keys spell them (auto_mode.<name>
+// in the daemon configuration, autoMode.<name> in the settings files).
+const (
+	SectionAllow       = "allow"
+	SectionSoftDeny    = "soft_deny"
+	SectionHardDeny    = "hard_deny"
+	SectionEnvironment = "environment"
+)
+
+// Sections lists the section names in the order clients show them.
+func Sections() []string {
+	return []string{SectionAllow, SectionSoftDeny, SectionHardDeny, SectionEnvironment}
+}
+
+// Section returns one list of r by name (nil for an unknown name).
+func (r Rules) Section(name string) []string {
+	switch name {
+	case SectionAllow:
+		return r.Allow
+	case SectionSoftDeny:
+		return r.SoftDeny
+	case SectionHardDeny:
+		return r.HardDeny
+	case SectionEnvironment:
+		return r.Environment
+	}
+	return nil
+}
+
+// HasDefaults reports whether a configured list keeps the built-in
+// entries: it is not configured at all, or it names DefaultsToken.
+func HasDefaults(configured []string) bool {
+	if configured == nil {
+		return true
+	}
+	for _, e := range configured {
+		if strings.TrimSpace(e) == DefaultsToken {
+			return true
+		}
+	}
+	return false
 }
 
 // Custom reports whether any section is configured.

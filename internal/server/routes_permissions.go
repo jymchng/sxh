@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/permissions/automode"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
@@ -284,6 +285,17 @@ func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
 				HardDeny: list(am.Rules.HardDeny), Environment: list(am.Rules.Environment)},
 			Custom: am.Custom, Provider: am.Provider, Model: am.Model,
 			MaxConsecutiveDenials: permissions.MaxConsecutiveDenials, MaxTotalDenials: permissions.MaxTotalDenials,
+			Sections: map[string]dto.AutoModeSection{},
+		}
+		defaults := automode.Defaults()
+		for name, sec := range am.Sections {
+			d := dto.AutoModeSection{Builtin: sec.Builtin, BuiltinOn: sec.BuiltinOn, Control: sec.Control, Source: sec.Source,
+				Entries: make([]dto.AutoModeEntry, 0, len(sec.Entries)), User: list(sec.User), UserSet: sec.UserSet,
+				Defaults: list(defaults.Section(name))}
+			for _, e := range sec.Entries {
+				d.Entries = append(d.Entries, dto.AutoModeEntry{Text: e.Text, Source: e.Source})
+			}
+			out.AutoMode.Sections[name] = d
 		}
 	}
 	for _, r := range v.Rules {

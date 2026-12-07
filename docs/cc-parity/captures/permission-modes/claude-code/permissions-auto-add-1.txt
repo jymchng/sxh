@@ -1,0 +1,17 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/ccpm/proj
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Add auto mode rule
+
+  What kind of rule is this?
+  ❯ 1. Soft allow   Actions auto mode lets run without blocking
+    2. Soft deny    Actions auto mode blocks, unless a soft allow rule or your explicit direction applies
+    3. Hard deny    Actions auto mode always blocks — soft allow rules cannot override
+    4. Environment  Facts about this machine or project auto mode should take into account
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel
