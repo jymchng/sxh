@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // Steering (D23, plan D9 "send now"): turn.steer stores input for a
@@ -316,7 +317,12 @@ var errAlreadyConsumed = errors.New("steer: input already consumed")
 // the mid-turn delivery of queued prompts (midturn.go), then every
 // module's hooks.
 func (s *Services) loopHooks() *agent.Hooks {
-	core := &agent.Hooks{AtToolRoundBoundary: []agent.RoundBoundaryHook{s.steerBoundary, s.midTurnBoundary}}
+	core := &agent.Hooks{
+		AtToolRoundBoundary: []agent.RoundBoundaryHook{s.steerBoundary, s.midTurnBoundary},
+		// The Bash edit diff is recorded before any module's hooks run,
+		// so PostToolUse hooks (extensions module) receive it.
+		AfterToolCall: []func(context.Context, *agent.ToolCallInfo, *tools.Result){s.editDiffAfter},
+	}
 	head, tail := s.sendNowHooks()
 	return head.Merge(core).Merge(s.hooks()).Merge(tail)
 }

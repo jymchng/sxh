@@ -245,11 +245,17 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	if result.Data != nil && result.Data["blocked_by"] == "hook" {
 		return
 	}
+	response := map[string]any{"output": clipText(result.Output, 64<<10), "is_error": result.IsError}
+	// bashEditDiffEnabled: the files a Bash command changed (Claude Code
+	// passes them in tool_response).
+	if d, ok := result.Data["bashEditDiff"]; ok && d != nil {
+		response["bashEditDiff"] = d
+	}
 	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
 		hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
 			SessionID: call.SessionID, TurnID: call.TurnID,
 			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
-			ToolResponse: map[string]any{"output": clipText(result.Output, 64<<10), "is_error": result.IsError},
+			ToolResponse: response,
 		})
 	var extra []string
 	if res.Blocked {

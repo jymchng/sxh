@@ -255,7 +255,7 @@ func TestL3SettingsGet(t *testing.T) {
 	if env := got.Entry("env"); env.Redacted || len(env.Items) != 1 || env.Items[0].Value != "secret" {
 		t.Fatalf("env on an admin connection: %+v", env)
 	}
-	if e := got.Entry("statusLine"); e == nil || e.Status != "stored" || e.Note == "" || e.Set {
+	if e := got.Entry("statusLine"); e == nil || e.Status != "applied" || e.Note == "" || e.Set {
 		t.Fatalf("statusLine: %+v", e)
 	}
 	// Unknown keys ("bogus") are tolerated without a word, as in Claude

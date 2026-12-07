@@ -29,7 +29,7 @@ const (
 	whyVoice     = "sxh has no voice input."
 	whyPolicy    = "sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry."
 	whyHostOnly  = "Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host."
-	whyNotRead   = "Not acted on: sxh's own implementation of this area does not read the key."
+	whyUnlisted  = "Stored: validated, merged and served by settings.get."
 	whyDaemon    = "Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file."
 )
 
@@ -110,8 +110,8 @@ var statusTable = map[string]keyStatus{
 	"fastMode":                stored(whyAccount),
 	"fastModePerSessionOptIn": stored(whyAccount),
 	"alwaysThinkingEnabled":   applied("false: model calls request no reasoning (Anthropic: no thinking; OpenAI-compatible: no reasoning_effort). Absent or true: models that support thinking think by default, as Claude Code (Anthropic adaptive thinking even without an effort). --thinking sets it in the flag scope."),
-	"promptCacheTtl":          stored(whyNotRead),
-	"subagentPromptCacheTtl":  stored(whyNotRead),
+	"promptCacheTtl":          stored("Applied by the promptcache branch (application/promptcache.go, providers.Request.Cache); not read on this branch until that merge."),
+	"subagentPromptCacheTtl":  stored("Applied by the promptcache branch (application/promptcache.go, providers.Request.Cache); not read on this branch until that merge."),
 
 	// MCP.
 	"enableAllProjectMcpServers":        stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
@@ -137,7 +137,8 @@ var statusTable = map[string]keyStatus{
 	"allowedHttpHookUrls":             stored("sxh runs command hooks only."),
 	"httpHookAllowedEnvVars":          stored("sxh runs command hooks only."),
 	"allowManagedPermissionRulesOnly": applied("Only managed settings add allow rules: allow rules of the other settings files, --allowedTools, grants and the daemon config are listed with not_in_effect; prompts offer only once."),
-	"worktree":                        stored(whyNotRead),
+	"worktree":                        applied("baseRef picks the branch point, sparsePaths runs a cone-mode sparse checkout (Claude Code's error and cleanup on failure), symlinkDirectories links folders from the main checkout: for -w, enter_worktree and agent isolation; bgIsolation blocks writes to the shared checkout in background sessions."),
+	"worktree.location":               stored("Read only by Claude Code Desktop for SSH-session worktrees; the CLI, like sxh, does not read it."),
 	"disableReplyCheck":               stored("sxh has no reply check."),
 	"disableAgentView":                stored(whyClient),
 	"disableRemoteControl":            stored(whyRemote),
@@ -151,7 +152,7 @@ var statusTable = map[string]keyStatus{
 	"disableSkillShellExecution":      applied("Shell expansions of skills and custom commands are not run; each becomes [shell command execution disabled by policy]."),
 	"disableWindowsBashCommandSplit":  stored("sxh does not run on Windows."),
 	"defaultShell":                    stored("sxh's shell tool runs bash; it has no PowerShell tool."),
-	"bashEditDiffEnabled":             stored(whyNotRead),
+	"bashEditDiffEnabled":             applied("After a Bash call the files it changed are diffed and attached as bashEditDiff (also in the PostToolUse tool_response); default on only in auto and bypassPermissions modes; only user, flag or managed settings turn it on elsewhere; CLAUDE_CODE_BASH_EDIT_DIFF wins."),
 	"bashOutputMaxChars":              applied("The output a successful shell command sends inline, for the model's Bash tool and the user's ! commands (clamped to 4000-128000; default 30000, or the daemon's tools.shell_output_limit); above it the output is saved and the model gets a preview."),
 	"taskOutputMaxChars":              stored("Deprecated in Claude Code 2.1.337, which ignores it too (its TaskOutput tool was removed)."),
 	"respondToBashCommands":           stored(whyClient),
@@ -183,14 +184,14 @@ var statusTable = map[string]keyStatus{
 	"showClearContextOnPlanAccept":     stored(whyClient),
 	"askUserQuestionTimeout":           applied(byTUI),
 	"dialogExpiry":                     stored(whyRemote),
-	"agent":                            stored(whyNotRead),
-	"modelProposedGoals":               stored(whyNotRead),
+	"agent":                            applied("The named agent runs the main thread: its prompt replaces the system prompt, and its model (unless the session set one), effort, memory, tools and disallowedTools apply."),
+	"modelProposedGoals":               applied("set_goal, get_goal and pause_goal are offered in interactive main sessions: auto sets the goal directly, alwaysAsk asks the user first (forced when project or local settings set the key), disabled withholds the tools."),
 	"companyAnnouncements":             stored(whyClient),
 	"tui":                              stored(whyClient),
 	"prefersReducedMotion":             applied(byTUI),
 	"timeFormat":                       applied(byTUI),
 	"timeZone":                         stored(whyClient),
-	"doneMeansMerged":                  stored(whyNotRead),
+	"doneMeansMerged":                  applied("true adds a system-prompt section: a task is done only once its change is merged, a resume is armed, or a self-contained next step is handed over."),
 	"totalTokensReminder":              applied("Adds <total_tokens>N tokens left</total_tokens> to the system prompt and after tool results and user prompts (off, infinite, fixed, countdown, padded-countdown); default padded-countdown for Claude models, off for others."),
 	"totalTokensReminderBudget":        applied("The padded countdown's budget (default 15000000); CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET wins."),
 	"totalTokensReminderAfterUserTurn": applied("The reminder also follows each regular user prompt and restarts the padded countdown (default true)."),
@@ -248,14 +249,14 @@ var statusTable = map[string]keyStatus{
 	"idleCompaction":              applied("An idle interactive session of at least 200000 tokens is compacted at 90% of a 1-hour prompt cache's lifetime; false turns it off. Claude Code's resume-from-summary path needs a claude.ai subscription and never fires with an API key."),
 	"switchModelsOnFlag":          stored(whyAccount),
 	"autoContinueAtUsageLimit":    stored(whyAccount),
-	"fileCheckpointingEnabled":    stored(whyNotRead),
-	"todoFeatureEnabled":          stored(whyNotRead),
-	"autoMemoryEnabled":           stored(whyNotRead),
-	"autoMemoryDirectory":         stored(whyNotRead),
+	"fileCheckpointingEnabled":    applied("false: no file pre-images, so rewind cannot restore files; a non-interactive session honours only the managed value."),
+	"todoFeatureEnabled":          applied("false: todo_write (TodoWrite) is not offered to the model."),
+	"autoMemoryEnabled":           applied("false at any scope withholds the memory tools and the memory system-prompt section."),
+	"autoMemoryDirectory":         applied("The auto-memory directory (~ expanded); ignored in project settings; relative and UNC paths are rejected."),
 	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),
-	"plansDirectory":              stored(whyNotRead),
-	"claudeMd":                    stored(whyNotRead),
-	"claudeMdExcludes":            stored(whyNotRead),
+	"plansDirectory":              applied("Plan files go to this folder of the workspace; a value outside it (also through symlinks), with a backslash or naming a reserved folder logs Claude Code's error and keeps the default."),
+	"claudeMd":                    applied("The managed text loads as organization-managed instructions, after the managed instruction file and before the managed rules."),
+	"claudeMdExcludes":            applied("picomatch globs (dot, ! negation) on the absolute and resolved path skip user, project and local instruction files; managed files are never excluded."),
 
 	// Remote, updates, voice, auto mode.
 	"remote":                            stored(whyRemote),
@@ -314,6 +315,6 @@ func applyStatus(k *Key) {
 	}
 	k.Status = StatusStored
 	if k.Note == "" {
-		k.Note = whyNotRead
+		k.Note = whyUnlisted
 	}
 }

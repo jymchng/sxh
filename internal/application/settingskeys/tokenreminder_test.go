@@ -1,4 +1,4 @@
-package application_test
+package settingskeys_test
 
 import (
 	"context"

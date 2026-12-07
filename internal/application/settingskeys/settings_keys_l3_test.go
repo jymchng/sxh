@@ -392,7 +392,15 @@ func TestSettingsBashEditDiff(t *testing.T) {
 		return nil
 	}
 	allow := map[string]any{"allow": []any{"Bash"}}
-	c := run(map[string]any{"permissions": allow, "bashEditDiffEnabled": true}, "printf 'one\\ntwo\\n' > a.txt && echo new > b.txt")
+	// A PostToolUse hook receives the changed files in tool_response.
+	hookOut := filepath.Join(t.TempDir(), "post.json")
+	hook := map[string]any{"PostToolUse": []any{map[string]any{"matcher": "*",
+		"hooks": []any{map[string]any{"type": "command", "command": "cat > " + hookOut}}}}}
+	c := run(map[string]any{"permissions": allow, "bashEditDiffEnabled": true, "hooks": hook}, "printf 'one\\ntwo\\n' > a.txt && echo new > b.txt")
+	raw, err := os.ReadFile(hookOut)
+	if err != nil || !strings.Contains(string(raw), `"bashEditDiff"`) || !strings.Contains(string(raw), "b.txt") {
+		t.Fatalf("PostToolUse input has no bashEditDiff (%v): %.300s", err, raw)
+	}
 	d, ok := c["bashEditDiff"].(map[string]any)
 	if !ok {
 		t.Fatalf("no bashEditDiff: %v", c)

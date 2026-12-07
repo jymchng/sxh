@@ -128,11 +128,16 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 	policy := hookPolicy(s)
 	overrides := skillOverrides(s)
 	noShell, _ := s.Bool(keyDisableSkillShellExecution)
-	if policy == hooksAll && len(overrides) == 0 && !noShell {
+	flagHooks := flagScopeHooks(s)
+	if policy == hooksAll && len(overrides) == 0 && !noShell && len(flagHooks) == 0 {
 		return snap
 	}
 	cp := *snap
-	cp.hooks = filterHooks(snap.hooks, policy)
+	all := snap.hooks
+	if len(flagHooks) > 0 {
+		all = append(append([]hooks.Hook(nil), snap.hooks...), flagHooks...)
+	}
+	cp.hooks = filterHooks(all, policy)
 	cp.noShell = noShell
 	if len(overrides) > 0 {
 		cp.skills = make([]extensions.Skill, len(snap.skills))
@@ -210,4 +215,35 @@ func settingNumber(s *settings.Snapshot, key string) (float64, bool) {
 		return f, err == nil
 	}
 	return 0, false
+}
+
+// flagScopeHooks are the hooks of the session's profile and flag
+// settings (--settings, session.configure settings): Claude Code runs
+// the hooks of its flagSettings source like those of the other files.
+func flagScopeHooks(s *settings.Snapshot) []hooks.Hook {
+	e := s.Entry(settings.KeyHooks)
+	if e == nil {
+		return nil
+	}
+	var out []hooks.Hook
+	// The profile, then the session's own settings.
+	for _, sc := range []struct {
+		scope  settings.Scope
+		source string
+	}{{settings.ScopeProfile, "profile"}, {settings.ScopeFlag, "--settings"}} {
+		v, ok := e.ByScope[sc.scope]
+		if !ok || v == nil {
+			continue
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			continue
+		}
+		byEvent, err := hooks.ParseHooksJSON(b, "")
+		if err != nil {
+			continue
+		}
+		out = append(out, hooks.FromConfig(byEvent, string(sc.scope), sc.source)...)
+	}
+	return out
 }

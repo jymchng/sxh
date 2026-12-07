@@ -65,6 +65,11 @@ func (m *Module) beforeTool(ctx context.Context, c *agent.ToolCallInfo) (*tools.
 	if rel == "" {
 		return nil, nil
 	}
+	// fileCheckpointingEnabled false: no pre-image, so rewind cannot
+	// restore the file (Claude Code 2.1.337).
+	if m.svc != nil && !m.svc.FileCheckpointingEnabled(ctx, c.SessionID) {
+		return nil, nil
+	}
 	pre, err := m.snap.Capture(ctx, c.SessionID, c.WorkspacePath, rel)
 	if err != nil {
 		m.svc.Logger().Warn("snapshot: capture", "session", c.SessionID, "path", rel, "err", err)
