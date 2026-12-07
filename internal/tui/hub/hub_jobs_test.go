@@ -871,3 +871,25 @@ func TestHubFindClearsNotice(t *testing.T) {
 		t.Errorf("after ↑: %q", r)
 	}
 }
+
+// HUB-30: a `!` job is a job from its dispatch, before sxh-daemon lists
+// it: Enter opens its output (not the session) and a reply is its input.
+func TestHubDispatchedJobIsAJobAtOnce(t *testing.T) {
+	e := env(term.Unicode)
+	h := jobHub()
+	h.Dispatched("new", "read x", t0, "read x")
+	h.DispatchedJob("new")
+	if m, ok := key(h, e, "enter").(OpenJobIntent); !ok || m.SessionID != "new" || m.ShellID != "" {
+		t.Fatalf("enter on a job just dispatched: %#v", m)
+	}
+	key(h, e, "space")
+	typeIn(h, e, "hello")
+	if m, ok := key(h, e, "enter").(ReplyIntent); !ok || m.SessionID != "new" || m.Mode != "job" || m.Text != "hello" {
+		t.Fatalf("a reply to a job just dispatched: %#v", m)
+	}
+	// A dispatched task stays a session.
+	h.Dispatched("task", "a b c d", t0, "a b c d")
+	if m, ok := key(h, e, "enter").(AttachIntent); !ok || m.SessionID != "task" {
+		t.Fatalf("enter on a task just dispatched: %#v", m)
+	}
+}

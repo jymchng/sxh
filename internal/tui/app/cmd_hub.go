@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -589,6 +590,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				}
 				if h != nil {
 					h.Dispatched(info.ID, name, m.now, r.Text)
+					if r.Shell && shellJob {
+						h.DispatchedJob(info.ID)
+					}
 				}
 				if r.Attach {
 					return m.attachFromHub(info.ID)
@@ -829,11 +833,28 @@ func asAttached(ctx context.Context, link daemonlink.Link, own, sid string, role
 	if sid == own {
 		return fn()
 	}
+	// One short attachment to a session at a time: the peek's attach and
+	// detach must not end this one before fn ran ("unauthorized").
+	defer briefAttach(sid)()
 	if _, err := link.Attach(ctx, sid, role); err != nil {
 		return err
 	}
 	defer func() { _ = link.Detach(ctx, sid) }()
 	return fn()
+}
+
+// briefAttachMu serialises the hub's short attachments per session: a
+// connection has one attachment to a session, so the peek's observer
+// attach and detach would take a reply's controller attachment away
+// while its call is on the way.
+var briefAttachMu sync.Map // session id -> *sync.Mutex
+
+// briefAttach locks the session's short attachment and returns the
+// unlock.
+func briefAttach(sid string) func() {
+	mu, _ := briefAttachMu.LoadOrStore(sid, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	return mu.(*sync.Mutex).Unlock
 }
 
 // deleteSession deletes a session for good, as Claude Code's Ctrl+X
@@ -983,6 +1004,7 @@ func (m *Model) peek(id string) tea.Cmd {
 	tree := m.gate(string(daemonlink.GateSessionTree))
 	changes := m.gate(string(daemonlink.GateChanges))
 	return async(func() func(*Model) tea.Cmd {
+		unlock := briefAttach(id)
 		snap, err := link.Attach(ctx, id, daemonlink.RoleObserver)
 		var qs []state.InteractionDTO
 		var files []string
@@ -1019,6 +1041,7 @@ func (m *Model) peek(id string) tea.Cmd {
 			}
 			_ = link.Detach(ctx, id)
 		}
+		unlock()
 		var child []state.Approval
 		var titles map[string]string
 		var root *state.TreeNode

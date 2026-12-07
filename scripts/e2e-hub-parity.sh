@@ -624,11 +624,13 @@ job_view() {
 	V_SHORT=$(screen "$S" | tail -1)
 	# 21. a cleared task: Esc twice, then Ctrl+C
 	# (The second Esc counts for 800 ms: tried again on a loaded machine.)
+	# Only while the text is there: Esc on an empty task leaves a root hub.
 	for ((i = 0; i < 4; i++)); do
+		screen "$S" | grep -q '^❯ abc$' || break
 		tmux -S "$S" send-keys Escape
 		sleep 0.2
 		tmux -S "$S" send-keys Escape
-		wait_for "$S" '^  Cleared · ctrl\+y to restore$' 2 && break
+		wait_for "$S" '^  Cleared · ctrl\+y to restore$' 3 && break
 	done
 	wait_for "$S" '^  Cleared · ctrl\+y to restore$' 1 && ok "$who: Esc twice clears the task: $(screen "$S" | tail -1 | sed 's/^ *//')" || bad "$who: after Esc twice: $(screen "$S" | tail -1)"
 	V_ESC=$(screen "$S" | tail -1)
@@ -643,9 +645,13 @@ job_view() {
 	tmux -S "$S" send-keys C-y
 	wait_for "$S" '^❯ abc and more$' 4 && ok "$who: Ctrl+Y brings it back after Ctrl+C too" || bad "$who: Ctrl+Y after Ctrl+C: $(screen "$S" | grep -E '^❯ ' | tail -1)"
 	V_YANK=$(screen "$S" | grep -cE '^❯ abc and more$' || true)
-	tmux -S "$S" send-keys Escape
-	sleep 0.3
-	tmux -S "$S" send-keys Escape
+	for ((i = 0; i < 4; i++)); do
+		screen "$S" | grep -q '^❯ abc and more$' || break
+		tmux -S "$S" send-keys Escape
+		sleep 0.2
+		tmux -S "$S" send-keys Escape
+		wait_for "$S" '^  Cleared · ctrl\+y to restore$' 3 && break
+	done
 	sleep 5.8
 	# 22. Ctrl+C in the peek closes it; the typed reply stays the row's
 	tmux -S "$S" send-keys Space

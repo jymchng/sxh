@@ -47,7 +47,11 @@ func (m *Model) openJob(sid, shellID string) tea.Cmd {
 		attached := false
 		if err == nil && out.State == hub.ShellRunning && control {
 			if sid != own {
+				// After a peek's short attachment ended: its detach
+				// would take this one away.
+				unlock := briefAttach(sid)
 				_, aerr := link.Attach(ctx, sid, daemonlink.RoleController)
+				unlock()
 				attached = aerr == nil
 			}
 			if attached || sid == own {

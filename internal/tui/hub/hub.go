@@ -781,6 +781,15 @@ func (h *Hub) Dispatched(id, title string, at time.Time, intent ...string) {
 	h.notes.Remove(noteProgress, h.now)
 }
 
+// DispatchedJob marks a dispatched row as a `!` job before sxh-daemon
+// lists it: Enter opens its output and a reply is its input from the
+// first moment, as in Claude Code (HUB-30).
+func (h *Hub) DispatchedJob(id string) {
+	if e := h.entries[id]; e != nil && e.Status == StatusStarting {
+		e.ShellJob = true
+	}
+}
+
 // DispatchFailed puts the text back with the error (HUB-10).
 func (h *Hub) DispatchFailed(text, err string, shell ...bool) {
 	if h.in.Empty() {
@@ -2011,9 +2020,14 @@ func (h *Hub) attach() tea.Cmd {
 		return emit(AttachChildIntent{RootID: r.root, ChildID: r.e.SessionID})
 	}
 	h.markSeen(r.e.SessionID)
-	if h.jobRow(r.e) && r.e.Shell != nil {
-		// Claude Code: Enter on a `!` job opens its output.
-		return tea.Batch(h.savePrefs(), emit(OpenJobIntent{SessionID: r.e.SessionID, ShellID: r.e.Shell.ShellID}))
+	if h.jobRow(r.e) {
+		// Claude Code: Enter on a `!` job opens its output (a job just
+		// dispatched, not listed yet: the session's latest job).
+		id := ""
+		if r.e.Shell != nil {
+			id = r.e.Shell.ShellID
+		}
+		return tea.Batch(h.savePrefs(), emit(OpenJobIntent{SessionID: r.e.SessionID, ShellID: id}))
 	}
 	return tea.Batch(h.savePrefs(), emit(AttachIntent{SessionID: r.e.SessionID}))
 }
@@ -2361,6 +2375,20 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 	if h.jobRow(e) && !h.comment {
 		// Claude Code: a reply to a `!` job is its input; an ended job
 		// refuses it and the text stays.
+		if e.Shell == nil && e.Status == StatusStarting {
+			// Just dispatched, not listed yet: the reply goes to the
+			// session's running job.
+			if !h.o.CanSubmit {
+				h.result = "replying needs a controller role"
+				return nil
+			}
+			if t, ok := take(h.rep); ok {
+				text = strings.TrimSpace(t)
+			}
+			delete(h.drafts, e.SessionID)
+			delete(h.refused, e.SessionID)
+			return emit(ReplyIntent{SessionID: e.SessionID, Text: text, Mode: "job"})
+		}
 		if !shellRunning(e) {
 			// sxh-daemon knows whether the output is still kept; the
 			// text stays in the reply either way.
