@@ -101,6 +101,8 @@ type Blocked struct {
 	Reason string    `json:"reason"`
 	At     time.Time `json:"at"`
 	Count  int       `json:"count"`
+	// denied: a denied entry matched (else no allowed entry did).
+	denied bool
 }
 
 // Rules supplies the current allow and deny lists.
@@ -279,29 +281,54 @@ func (p *Proxy) BlockedSince(t time.Time) []string {
 	return out
 }
 
+// ViolationsSince lists the connections refused at or after t as Claude
+// Code 2.1.337's sandbox reports them to the model, in its
+// <sandbox_violations> block: "deny network-outbound example.com:443
+// (host is not on the allow list)".
+func (p *Proxy) ViolationsSince(t time.Time) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for _, b := range p.blocked {
+		if b.At.Before(t) {
+			continue
+		}
+		why := "host is not on the allow list"
+		if b.denied {
+			why = "host is on the deny list"
+		}
+		out = append(out, "deny network-outbound "+net.JoinHostPort(b.Host, strconv.Itoa(b.Port))+" ("+why+")")
+	}
+	return out
+}
+
 func (p *Proxy) note(host string, port int, reason string) {
+	denied := strings.HasPrefix(reason, reasonDenied)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for i, b := range p.blocked {
 		if b.Host == host && b.Port == port {
 			b.Count++
-			b.At, b.Reason = time.Now().UTC(), reason
+			b.At, b.Reason, b.denied = time.Now().UTC(), reason, denied
 			p.blocked = append(append(p.blocked[:i:i], p.blocked[i+1:]...), b)
 			return
 		}
 	}
-	p.blocked = append(p.blocked, Blocked{Host: host, Port: port, Reason: reason, At: time.Now().UTC(), Count: 1})
+	p.blocked = append(p.blocked, Blocked{Host: host, Port: port, Reason: reason, At: time.Now().UTC(), Count: 1, denied: denied})
 	if len(p.blocked) > maxBlocked {
 		p.blocked = p.blocked[len(p.blocked)-maxBlocked:]
 	}
 }
+
+// reasonDenied starts the reason of a host a denied entry matches.
+const reasonDenied = "request blocked by policy: "
 
 // check decides one destination. literal is set when the matching allow
 // entry names the host exactly (no wildcard).
 func (p *Proxy) check(host string, port int) (ok, literal bool, reason string) {
 	allowed, denied := p.rules()
 	if e := matchAny(denied, host, port); e != "" {
-		return false, false, "request blocked by policy: " + net.JoinHostPort(host, strconv.Itoa(port)) + " matches the denied entry " + e
+		return false, false, reasonDenied + net.JoinHostPort(host, strconv.Itoa(port)) + " matches the denied entry " + e
 	}
 	e := matchAny(allowed, host, port)
 	if e == "" {

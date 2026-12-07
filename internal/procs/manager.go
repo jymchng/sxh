@@ -234,8 +234,13 @@ type proc struct {
 	ctl        *os.File
 	frames     *os.File
 	framesDone chan struct{}
-	adopted    bool
-	left       bool
+	// stopCut is closed when the shim answered a stop request: every
+	// chunk written before the cut was forwarded.
+	stopCut chan struct{}
+	// out reads a direct child's output (no shim).
+	out     *execution.OutputReader
+	adopted bool
+	left    bool
 }
 
 func (p *proc) goneChan() <-chan struct{} {
@@ -262,6 +267,10 @@ type StartSpec struct {
 	Argv         []string
 	StartedBy    string
 	NotifyOnExit bool
+	// MergeOutput gives the command one pipe for stdout and stderr, so
+	// its output keeps the order it was written in (Claude Code's Bash
+	// tool writes both to one file): every chunk is "stdout".
+	MergeOutput bool
 }
 
 func (s *StartSpec) validate() error {
@@ -401,7 +410,7 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 			removeShimFiles(logPath)
 			return nil, fmt.Errorf("procs: shim pipes: %w", err)
 		}
-		sargv := m.shimArgv(logPath, record && spec.StartedBy != StartedByMonitor, argv)
+		sargv := m.shimArgv(logPath, record && spec.StartedBy != StartedByMonitor, spec.MergeOutput, argv)
 		cmd = exec.Command(sargv[0], sargv[1:]...)
 		// Its own session (and so process group): the shim leads the
 		// group the manager signals; no terminal reaches it.
@@ -413,7 +422,6 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 		}
 		cmd = exec.Command(argv[0], argv[1:]...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.WaitDelay = m.cfg.WaitDelay
 	}
 	cmd.Dir = spec.Cwd
 	cmd.Env = append(append(os.Environ(), shellEnv...), spec.Env...)
@@ -428,9 +436,27 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	}
 	if shim {
 		p.shim, p.ctl, p.frames, p.framesDone = true, ctlW, frR, make(chan struct{})
+		p.stopCut = make(chan struct{})
 	} else {
-		cmd.Stdout = procWriter{p: p, stream: "stdout"}
-		cmd.Stderr = procWriter{p: p, stream: "stderr"}
+		// Read under one lock (execution.OutputReader), so a stop cuts
+		// the output at that instant without losing what is still in
+		// the pipe.
+		p.out = &execution.OutputReader{}
+		sink := func(stream string) func([]byte) {
+			w := procWriter{p: p, stream: stream}
+			return func(b []byte) { _, _ = w.Write(b) }
+		}
+		ow, perr := p.out.Pipe(sink("stdout"))
+		ew := ow // MergeOutput: one pipe for both
+		if perr == nil && !spec.MergeOutput {
+			ew, perr = p.out.Pipe(sink("stderr"))
+		}
+		if perr != nil {
+			p.out.Abort()
+			rl.remove()
+			return nil, fmt.Errorf("procs: output pipes: %w", perr)
+		}
+		cmd.Stdout, cmd.Stderr = ow, ew
 	}
 	if pre != nil {
 		pre(p)
@@ -452,9 +478,15 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	if err := cmd.Start(); err != nil {
 		m.mu.Unlock()
 		closePipes()
+		if p.out != nil {
+			p.out.Abort()
+		}
 		rl.remove()
 		removeShimFiles(logPath)
 		return nil, fmt.Errorf("%w: start: %v", ErrInvalid, err)
+	}
+	if p.out != nil {
+		p.out.Start()
 	}
 	if shim {
 		_ = ctlR.Close() // the shim's ends
@@ -514,6 +546,15 @@ func (p *proc) readFrames() {
 		stream, off, b, err := readFrame(r)
 		if err != nil {
 			return
+		}
+		if stream == "stopped" {
+			p.mu.Lock()
+			if p.stopCut != nil {
+				close(p.stopCut)
+				p.stopCut = nil
+			}
+			p.mu.Unlock()
+			continue
 		}
 		p.mu.Lock()
 		p.log.advance(off + int64(len(b)))
@@ -613,6 +654,21 @@ func (m *Manager) wait(p *proc) {
 	defer m.wg.Done()
 	waitErr := p.cmd.Wait()
 	code, sig := exitInfo(p.cmd, waitErr)
+	if p.out != nil {
+		// The output to its end; descendants that keep the pipes open
+		// do not hold the record past WaitDelay (what is in the pipes
+		// then is read first).
+		done := make(chan struct{})
+		go func() { p.out.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(m.cfg.WaitDelay):
+			p.out.Drain()
+			p.out.Close()
+			<-done
+		}
+		p.out.Close()
+	}
 	if p.shim {
 		<-p.framesDone // every forwarded chunk delivered
 		_ = p.frames.Close()

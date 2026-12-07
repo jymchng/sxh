@@ -41,27 +41,42 @@ Result data (in the tool result's `data`, and `exit_code` on the durable
 
 | Field | Meaning |
 |---|---|
-| `exit_code`, `timed_out` | as before; a command ended by a signal reports 128+signal (143 for SIGTERM) |
+| `exit_code`, `timed_out` | as before; a command ended by a signal reports 128+signal (143 for SIGTERM); a command stopped at its timeout reports 143 |
 | `return_code_interpretation` | what an exit code that is no failure means (`No matches found`); see "Result text" |
 | `timeout_ms` | the timeout that applied |
-| `timeout_clamped` | `true` when the requested timeout was above the maximum |
+| `timeout_clamped` | `true` when the requested timeout was above the maximum (for clients: the model is not told, as in Claude Code) |
 | `description` | the call's description, when given |
 | `cwd` | the working directory after the command (where the next one starts) |
 | `cwd_reset` | `true` when the directory was reset to the primary root |
 | `truncated`, `output_bytes`, `output_file` | set when the output was longer than the limit |
-| `sandboxed`, `sandbox_blocked_hosts`, `sandbox_note` | the command sandbox ([sandbox](sandbox.md)) |
+| `sandboxed`, `sandbox_blocked_hosts`, `sandbox_note` | the command sandbox ([sandbox](sandbox.md)); `sandbox_note` (why a command ran outside the sandbox) is for clients only |
 
 ### Result text
 
-The model-facing text of a result is Claude Code 2.1.337's Bash result.
+The model-facing text of a result is Claude Code 2.1.337's Bash result
+(`tools.CommandText`).
 
-- A command that succeeds: its output (stdout, then `--- stderr ---` and
-  stderr when both wrote).
+- The output is one stream: stdout and stderr share one pipe, so they read
+  in the order the command wrote them (Claude Code's Bash tool writes both
+  to one file). There is no `--- stderr ---` marker. Feature
+  `shell_one_stream`.
+- A command that succeeds: its output without its leading blank lines and
+  trailing white space (the indentation of the first line is kept), then
+  `Shell cwd was reset to <dir>` when the working directory was reset (see
+  "Working directory"), then the sandbox's refusals as Claude Code's block:
+  ```
+  <sandbox_violations>
+  deny network-outbound example.com:443 (host is not on the allow list)
+  </sandbox_violations>
+  ```
+  (`host is on the deny list` for a host a denied entry matches).
 - A command that fails (`is_error`): `Exit code <N>` on the first line,
   `Command timed out after <timeout>` on the next when it was stopped at its
-  timeout (`300ms`, `45s`, `1m 30s`, `2m 0s`), then the output. A command
-  that failed without output is `Exit code <N>` alone: an error result is
-  never empty. A command that kills its own shell (`pkill -f` with words of
+  timeout (`300ms`, `45s`, `1m 30s`, `2m 0s`), then the output as written
+  and the `<sandbox_violations>` block, without trailing white space. A
+  failure has no `Shell cwd was reset` line (Claude Code leaves it out). A
+  command that failed without output is `Exit code <N>` alone: an error
+  result is never empty. A command that kills its own shell (`pkill -f` with words of
   its own command line) ends with exit code 143 and no output; it is not a
   timeout.
 - Exit code 1 of `grep`, `rg`, `egrep`, `fgrep`, `find`, `diff`, `test`, `[`,
@@ -71,8 +86,20 @@ The model-facing text of a result is Claude Code 2.1.337's Bash result.
   `return_code_interpretation` says what the code means (`No matches found`,
   `Some directories were inaccessible`, `Files differ`, `Condition is
   false`).
-- The bracketed notes (`[cwd reset to …]`, `[sandbox: …]`, `[not sandboxed:
-  …]`, `[the requested timeout was reduced …]`) follow on the last lines.
+- Nothing else is added, as in Claude Code: a command that ran outside the
+  sandbox (excluded, `dangerously_disable_sandbox`, sandbox not available)
+  and a timeout reduced to the maximum are told to clients only
+  (`sandbox_note`, `timeout_clamped`). Daemons before TOOL-87 ended the text
+  with bracketed notes (`[cwd reset to …]`, `[sandbox: …]`, `[not sandboxed:
+  …]`, `[the requested timeout was reduced …]`).
+- With `sandbox.fail_if_unavailable` and no sandbox, a command is refused
+  with Claude Code's text: `Sandbox is required
+  (sandbox.fail_if_unavailable) and stopped being available in this session:
+  <reason>. The command was refused, and so is a request to run it outside
+  the sandbox (dangerously_disable_sandbox): do not retry it that way. Only
+  commands the user runs themselves with the ``!`` prefix, and commands their
+  settings exclude from the sandbox, still run.` Commands that
+  `sandbox.excluded_commands` matches still run.
 
 A result without any text is not sent to a model as it is, whatever the tool:
 the agent loop gives a failed call the text `Command failed with no output`,
@@ -141,11 +168,12 @@ primary workspace root.
   roots added with `session.add_dir`, and configured additional directories).
   Symbolic links are resolved first, so a link cannot lead out of the roots.
 - When the command ends outside the roots, the directory is reset to the
-  primary root and the tool result ends with
-  `[cwd reset to <root>: the command ended outside the session's workspace roots]`.
+  primary root and the result of a successful command ends with
+  `Shell cwd was reset to <root>` (Claude Code's text; a failed command's
+  result does not say it, as in Claude Code). `cwd_reset` is set either way.
 - When the stored directory no longer exists, or is outside the roots since a
   root was removed, the next command starts in the primary root and its
-  result says so.
+  result says so the same way.
 - Environment variables, shell options and functions defined by a command do
   **not** carry over.
 - A command that is killed (timeout, cancellation), that replaces the shell
@@ -264,12 +292,19 @@ CLI subcommand sends none.
 
 `tools.shell_timeout` (default 2 minutes) is the default for one command.
 The model can pass `timeout` in milliseconds, up to `tools.shell_max_timeout`
-(default 10 minutes). A larger value is reduced to the maximum and the result
-says so.
+(default 10 minutes). A larger value is reduced to the maximum without a
+word to the model, as in Claude Code (`timeout_clamped` tells clients).
 
-At the timeout the process group is killed (SIGKILL: exit code 137) and the
-result says so under the exit code, in Claude Code's words:
-`Exit code 137`, `Command timed out after 1m 30s`, then the output. When `processes.auto_background_after` is at or above
+At the timeout the command is stopped as Claude Code 2.1.337 stops it: its
+process group gets SIGTERM, then SIGKILL after 1.5 seconds for what is left
+of it. The result reports exit code 143 whatever the command did with the
+SIGTERM, and says so under the exit code, in Claude Code's words:
+`Exit code 143`, `Command timed out after 1m 30s`, then the output written
+before the stop (what the command writes once it got SIGTERM, a trap's
+output say, is not part of the result: Claude Code makes the result when
+the stop begins). Output the command wrote before the stop is kept even when
+sxh had not read it from the pipe yet: the stop drains the pipes, then cuts. A cancelled command (the turn interrupted) is stopped the
+same way. When `processes.auto_background_after` is at or above
 `tools.shell_timeout`, the command is moved to the background at its timeout
 instead (see [processes](processes.md)); this follows the call's own timeout.
 
@@ -290,7 +325,7 @@ It appears:
 `tools.shell_output_limit` (default 30000) is the number of bytes of output
 the model sees. Past it:
 
-- all output (stdout and stderr in arrival order) is written to
+- all output (stdout and stderr, one stream) is written to
   `<data_dir>/projects/<slug>/<session_id>/tool-results/<call_id>.log`
   (mode 0600; `<slug>` is the workspace path with every character that is
   not a letter or a digit replaced by `-`);
@@ -320,6 +355,11 @@ Every `tool.output` event of an `execute_shell` call also carries:
 | `timeout_ms` | the timeout that applies |
 | `description` | the call's description, when given |
 | `sandboxed` | `true` when the command runs inside the sandbox |
+
+`stream` is always `"stdout"` for the model's commands (feature
+`shell_one_stream`): stdout and stderr share one pipe and arrive in the order
+written. Daemons without the feature send stderr chunks with
+`stream: "stderr"`.
 
 Two events have an empty `chunk`:
 
@@ -364,14 +404,15 @@ From the tool result `data` (`tool.execution.completed`, the result item):
 | `exit_code`, `timed_out` | a failed command's text starts with `Exit code <N>` (then `Command timed out after …`); a client shows the text and adds neither. For results of older daemons, whose text has no such lines: `Exit code <N>` from `exit_code` and `Timed out after <timeout_ms>` from `timed_out` |
 | `return_code_interpretation` | shown in place of `(No output)` for a command without output |
 | `timeout_clamped` | a note: the requested timeout was reduced to the maximum |
-| `cwd`, `cwd_reset` | with `cwd_reset`, a line `Shell cwd was reset to <cwd>` (Claude Code's wording) under the result |
+| `cwd`, `cwd_reset` | with `cwd_reset`, a line `Shell cwd was reset to <cwd>` (Claude Code's wording) under the result; the same last line of a successful command's text is hidden |
 | `truncated`, `output_bytes`, `output_file` | `… <N> bytes, full output in <output_file>` |
 | `sandboxed`, `sandbox_blocked_hosts`, `sandbox_note` | blocked hosts as a note (`network access to <hosts> blocked by the sandbox`); `sandbox_note` as `not sandboxed: <note>` |
 
-The model-visible output already ends with bracketed notes
-(`[cwd reset to …]`, `[sandbox: …]`; `[command timed out]` from older
-daemons); a client that renders the fields above may hide those trailing
-lines.
+The model-visible text of a successful command ends with Claude Code's notes
+(`Shell cwd was reset to …`, the `<sandbox_violations>` block); older
+daemons ended it with bracketed notes (`[cwd reset to …]`, `[sandbox: …]`,
+`[command timed out]`). A client that renders the fields above may hide
+those trailing lines; the TUI does.
 
 ## Methods
 

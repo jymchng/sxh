@@ -37,7 +37,14 @@ type Options struct {
 	// MaxOutputBytes caps the buffered Result per stream; excess output is
 	// truncated (OnOutput still sees everything).
 	MaxOutputBytes int64
-	Grace          time.Duration
+	// Grace is the time between SIGTERM and SIGKILL when the timeout or
+	// the caller's context ends the run (default DefaultGrace).
+	Grace time.Duration
+	// MergeOutput sends the child's stdout and stderr down one pipe, so
+	// the output keeps the order the child wrote it in (Claude Code's
+	// Bash tool writes both to one file). Result.Stdout then holds all
+	// of it, Result.Stderr nothing, and OnOutput sees only "stdout".
+	MergeOutput bool
 	// OnOutput, when set, receives output chunks as the child writes them
 	// ("stdout" or "stderr"), in addition to the buffered Result. It is
 	// called from the process's copy goroutines and must not block for
@@ -45,14 +52,24 @@ type Options struct {
 	OnOutput func(stream string, p []byte)
 }
 
-// Run executes name with args under opts. It never returns a Result with
-// a running process: on timeout or overflow the process group is killed.
+// DefaultGrace is the time between SIGTERM and SIGKILL when a run is
+// stopped: Claude Code 2.1.337's 1.5 seconds for a Bash command.
+const DefaultGrace = 1500 * time.Millisecond
+
+// TimeoutExitCode is the exit code of a run stopped at its timeout, as
+// Claude Code 2.1.337 reports it whatever the command did with the
+// SIGTERM: 143.
+const TimeoutExitCode = 143
+
+// Run executes name with args under opts. When the timeout or the
+// caller's context ends the run, the process group gets SIGTERM and,
+// after the grace period, SIGKILL.
 func Run(ctx context.Context, name string, args []string, opts Options) (Result, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 60 * time.Second
 	}
 	if opts.Grace <= 0 {
-		opts.Grace = 2 * time.Second
+		opts.Grace = DefaultGrace
 	}
 	if opts.MaxOutputBytes <= 0 {
 		opts.MaxOutputBytes = 1 << 20
@@ -63,7 +80,9 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	cctx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(cctx, name, args...)
+	// No exec.CommandContext: its cancellation would SIGKILL the leader
+	// at once, with no SIGTERM first.
+	cmd := exec.Command(name, args...)
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
 	}
@@ -80,30 +99,55 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	var stdout, stderr limitedBuffer
 	stdout.limit = opts.MaxOutputBytes
 	stderr.limit = opts.MaxOutputBytes
-	if opts.OnOutput != nil {
-		cmd.Stdout = io.MultiWriter(&stdout, streamWriter{name: "stdout", fn: opts.OnOutput})
-		cmd.Stderr = io.MultiWriter(&stderr, streamWriter{name: "stderr", fn: opts.OnOutput})
-	} else {
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
+	// The output is taken up to the moment the run is stopped: what the
+	// command wrote before is kept even when it was still in the pipe,
+	// what it writes once it got SIGTERM is not part of the result (nor
+	// of OnOutput), as in Claude Code 2.1.337, whose result is made when
+	// the stop begins (OutputReader).
+	sink := func(buf *limitedBuffer, stream string) func([]byte) {
+		return func(p []byte) {
+			_, _ = buf.Write(p)
+			if opts.OnOutput != nil {
+				opts.OnOutput(stream, p)
+			}
+		}
 	}
+	var out OutputReader
+	ow, err := out.Pipe(sink(&stdout, "stdout"))
+	if err != nil {
+		return Result{}, fmt.Errorf("execution: output pipe: %w", err)
+	}
+	ew := ow // MergeOutput: one pipe for both
+	if !opts.MergeOutput {
+		if ew, err = out.Pipe(sink(&stderr, "stderr")); err != nil {
+			out.Abort()
+			return Result{}, fmt.Errorf("execution: output pipe: %w", err)
+		}
+	}
+	cmd.Stdout, cmd.Stderr = ow, ew
 	if err := cmd.Start(); err != nil {
+		out.Abort()
 		return Result{}, fmt.Errorf("execution: start %s: %w", name, err)
 	}
+	out.Start()
+	defer out.Close()
 
 	// kill releases the watcher; when the deadline fires the watcher
 	// terminates the whole process group explicitly (never relying on the
-	// context to propagate to grandchildren).
+	// context to propagate to grandchildren): SIGTERM, then SIGKILL to
+	// what is left of the group after the grace period.
 	kill := make(chan struct{})
 	go func() {
 		select {
 		case <-cctx.Done():
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			out.Stop()
+			TerminateGroup(cmd.Process.Pid, opts.Grace)
 		case <-kill:
 		}
 	}()
 
 	waitErr := cmd.Wait()
+	out.Wait() // the output to its end (descendants holding the pipe included)
 	close(kill)
 
 	res := Result{
@@ -158,16 +202,5 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func (l *limitedBuffer) data() []byte { return l.buf.Bytes() }
-
-// streamWriter forwards child output to Options.OnOutput.
-type streamWriter struct {
-	name string
-	fn   func(stream string, p []byte)
-}
-
-func (w streamWriter) Write(p []byte) (int, error) {
-	w.fn(w.name, p)
-	return len(p), nil
-}
 
 var _ io.Writer = (*limitedBuffer)(nil)

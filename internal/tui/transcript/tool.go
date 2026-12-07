@@ -664,9 +664,10 @@ func sameDir(a, b string) bool {
 	return b != "" && strings.TrimRight(a, "/") == strings.TrimRight(b, "/")
 }
 
-// shellBracketNotes are the notes the daemon appends to a command's
+// shellBracketNotes are the notes older daemons appended to a command's
 // model-visible output; a result that carries the shell data renders them
-// as rows instead (shellNotes).
+// as rows instead (shellNotes), as it does Claude Code's notes of newer
+// ones ("Shell cwd was reset to …", the <sandbox_violations> block).
 var shellBracketNotes = []string{"[cwd reset to ", "[command timed out]", "[sandbox: ", "[not sandboxed: ", "[the requested timeout was reduced"}
 
 // shellNotes renders an execute_shell result's data as dim rows under the
@@ -686,7 +687,23 @@ func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 	for len(lines) > 0 {
 		last := strings.TrimSpace(lines[len(lines)-1])
-		note := false
+		if last == "</sandbox_violations>" && len(sd.BlockedHosts) > 0 {
+			// Claude Code's block of the sandbox's refusals: the
+			// blocked hosts row below says it.
+			i := len(lines) - 1
+			for i >= 0 && strings.TrimSpace(lines[i]) != "<sandbox_violations>" {
+				i--
+			}
+			if i < 0 {
+				break
+			}
+			lines = lines[:i]
+			for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+				lines = lines[:len(lines)-1]
+			}
+			continue
+		}
+		note := sd.CwdReset && sd.Cwd != "" && last == "Shell cwd was reset to "+sd.Cwd
 		for _, p := range shellBracketNotes {
 			if strings.HasPrefix(last, p) && strings.HasSuffix(last, "]") {
 				note = true

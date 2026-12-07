@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — shell results as Claude Code's (TOOL-87)
+
+### Changed
+- A command stopped at its timeout gets SIGTERM, then SIGKILL after 1.5 s
+  for what is left of its process group, as Claude Code stops a Bash
+  command (was SIGKILL at once). Its result reads `Exit code 143`,
+  `Command timed out after 1m 30s`, then the output written before the
+  stop (was `Exit code 137`).
+- The model's shell commands write stdout and stderr down one pipe: their
+  result reads the output in the order it was written, without the
+  `--- stderr ---` marker, and their `tool.output` chunks are all
+  `stdout` (feature `shell_one_stream`).
+- The notes of a shell result are Claude Code's: `Shell cwd was reset to
+  <dir>` after a successful command (was `[cwd reset to …]`), the sandbox's
+  refusals as a `<sandbox_violations>` block (was `[sandbox: …]`). A command
+  that ran outside the sandbox and a timeout reduced to the maximum are no
+  longer told to the model (clients keep `sandbox_note` and
+  `timeout_clamped`). With `sandbox.fail_if_unavailable` a command is
+  refused with Claude Code's text, and excluded commands still run.
+- The transcript file (`projects/<slug>/<session>.jsonl`) holds the text
+  the model reads for a result without output (`(<tool> completed with no
+  output)`, `Exit code N`), and `Error: <text>` as the `toolUseResult` of
+  an error, as Claude Code's does.
+
 ## Unreleased — tool results are never empty (TOOL-85, TOOL-86)
 
 ### Fixed

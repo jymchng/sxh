@@ -169,7 +169,7 @@ func TestShellCwdPersistsInsideRootsAndSurvivesRestart(t *testing.T) {
 	// Leaving the roots resets to the primary root, and says so.
 	outside := t.TempDir()
 	out = e.run("cd " + outside + " && echo left")
-	if out != "\nleft\n[cwd reset to "+root+": the command ended outside the session's workspace roots]" {
+	if out != "\nleft\nShell cwd was reset to "+root {
 		t.Fatalf("leaving the roots: %q", out)
 	}
 	if out := e.run("pwd"); out != "\n"+root {
@@ -195,7 +195,7 @@ func TestShellCwdPersistsInsideRootsAndSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = e.run("pwd")
-	if !strings.HasPrefix(out, "\n"+root+"\n[cwd reset to "+root+": the previous working directory is gone") {
+	if out != "\n"+root+"\nShell cwd was reset to "+root {
 		t.Fatalf("a vanished directory: %q", out)
 	}
 }
@@ -272,9 +272,9 @@ func TestShellCallTimeoutIsClampedAndAutoBackgrounds(t *testing.T) {
 	if _, err := e.c.ProcessStop(ctx, list[0].ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	// Above the maximum: clamped, and the model is told.
+	// Above the maximum: clamped silently, as Claude Code does (TOOL-87).
 	out = e.shell(map[string]any{"command": "echo quick", "timeout": 86_400_000})
-	if out != "\nquick\n[the requested timeout was reduced to the maximum of 21s]" {
+	if out != "\nquick" {
 		t.Fatalf("clamped: %q", out)
 	}
 }
@@ -282,16 +282,32 @@ func TestShellCallTimeoutIsClampedAndAutoBackgrounds(t *testing.T) {
 func TestShellTimeoutKillsWithoutAutoBackground(t *testing.T) {
 	e := startE1(t, nil)
 	out := e.shell(map[string]any{"command": "echo begun; sleep 30", "timeout": 300})
-	if out != "\nExit code 137\nCommand timed out after 300ms\nbegun" {
+	if out != "\nExit code 143\nCommand timed out after 300ms\nbegun" {
 		t.Fatalf("timed out: %q", out)
 	}
 	// TOOL-86: without output the result is not empty either (the
 	// Anthropic API rejects an empty error result).
-	if out = e.shell(map[string]any{"command": "sleep 30", "timeout": 300}); out != "\nExit code 137\nCommand timed out after 300ms" {
+	if out = e.shell(map[string]any{"command": "sleep 30", "timeout": 300}); out != "\nExit code 143\nCommand timed out after 300ms" {
 		t.Fatalf("timed out without output: %q", out)
 	}
-	if res := e.lastShellResult(); res["timed_out"] != true || res["exit_code"] != float64(137) || res["is_error"] != true || res["timeout_ms"] != float64(300) {
+	if res := e.lastShellResult(); res["timed_out"] != true || res["exit_code"] != float64(143) || res["is_error"] != true || res["timeout_ms"] != float64(300) {
 		t.Fatalf("stored timeout result: %v", res)
+	}
+	// TOOL-87: SIGTERM first (a trap runs), exit code 143 whatever the
+	// command makes of it, and stdout and stderr in the order written.
+	// A stop before the trap is set (a slow start on a loaded machine)
+	// ends the command without "begun": that attempt is retried.
+	for attempt := 0; attempt < 5; attempt++ {
+		out = e.shell(map[string]any{"command": "trap 'echo got-term >&2; exit 0' TERM; echo begun; sleep 30 & wait", "timeout": 300})
+		if out != "\nExit code 143\nCommand timed out after 300ms" {
+			break
+		}
+	}
+	if out != "\nExit code 143\nCommand timed out after 300ms\nbegun" {
+		t.Fatalf("SIGTERM at the timeout: %q", out)
+	}
+	if out = e.shell(map[string]any{"command": "echo e1 >&2; echo o1; echo e2 >&2; echo o2"}); out != "\ne1\no1\ne2\no2" {
+		t.Fatalf("interleaved output: %q", out)
 	}
 	if list, _ := e.c.ProcessList(context.Background(), client.ProcessListOptions{SessionID: e.sid}); len(list) != 0 {
 		t.Fatalf("a killed command left processes: %+v", list)
@@ -614,7 +630,7 @@ func TestShellStatusSnapshotAndCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description", "shell_launch_env", "shell_output_file"} {
+	for _, f := range []string{"shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description", "shell_launch_env", "shell_output_file", "shell_one_stream"} {
 		if !caps.Has(f) {
 			t.Fatalf("feature %s is not advertised", f)
 		}
