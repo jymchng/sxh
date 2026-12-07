@@ -196,7 +196,27 @@ func (m *ProcsModule) deliverNotices(ctx context.Context, t TurnStart) (TurnStar
 	if len(texts) == 0 {
 		return TurnStartDecision{}, nil
 	}
-	return TurnStartDecision{AdditionalContext: "[sxh notices held since your last turn]\n" + strings.Join(texts, "\n\n")}, nil
+	return TurnStartDecision{AdditionalContext: heldNoticesText(texts)}, nil
+}
+
+// heldNoticesText is the context the held notices add to the user's
+// turn. A held <task-notification> (a task the user stopped) is Claude
+// Code's queued notification delivered with the user's message, in its
+// in-human-turn frame (BG-35); sxh's own notices (idle reaping, daemon
+// shutdown, crash recovery) follow under their header.
+func heldNoticesText(texts []string) string {
+	var tasks, own []string
+	for _, t := range texts {
+		if agent.IsTaskNotification(t) {
+			tasks = append(tasks, agent.TaskNotificationInHumanTurnText(t))
+		} else {
+			own = append(own, t)
+		}
+	}
+	if len(own) > 0 {
+		tasks = append(tasks, "[sxh notices held since your last turn]\n"+strings.Join(own, "\n\n"))
+	}
+	return strings.Join(tasks, "\n")
 }
 
 // ---- shared helpers of the BE-E1 modules ----

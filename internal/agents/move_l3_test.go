@@ -23,7 +23,7 @@ func TestAgentBackgroundAndForeground(t *testing.T) {
 			text("parent went on"),
 		}},
 		{Name: "child", Match: "^SLOW", Steps: []fake.ScriptStep{{Text: []string{"slow result"}, Hold: "slow"}}},
-		{Name: "notice", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "fg")
@@ -53,7 +53,7 @@ func TestAgentBackgroundAndForeground(t *testing.T) {
 	}
 	h.waitTurn(sid, tid, "COMPLETED") // the parent did not wait for the held child
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "moved this subagent") {
+	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.HasPrefix(got, "Async agent launched successfully.") {
 		t.Fatalf("task result after agent.background: %q", got)
 	}
 	if again, err := h.c.AgentBackground(h.ctx, child); err != nil || again.Moved {

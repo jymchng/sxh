@@ -697,6 +697,9 @@ var (
 	tnSummary = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
 	tnStatus  = regexp.MustCompile(`<status>([^<]*)</status>`)
 	tnEvent   = regexp.MustCompile(`(?s)<event>(.*?)</event>`)
+	tnTaskID  = regexp.MustCompile(`<task-id>([^<]*)</task-id>`)
+	// The summary of a background agent's notice.
+	agentSummaryRe = regexp.MustCompile(`^Agent "(.*)" (?:finished|failed|was stopped|stopped at|is waiting)`)
 	// The summary of a monitor's <task-notification>: an event, or the
 	// end of its command (Claude Code's Uhn).
 	monitorSummaryRe = regexp.MustCompile(`^Monitor (?:event: "(.*)"$|"(.*)" (?:stream ended|script failed|ended without producing output|stopped))`)
@@ -747,13 +750,30 @@ func wakeupTime(t time.Time) string { return t.Local().Format("Jan 2 3:04pm") }
 // taskNotificationRows: `● Agent "<description>" finished · <elapsed>`
 // for a background agent's completion notice.
 func taskNotificationRows(text string, c transcript.RenderCtx) []string {
-	m := taskNotif.FindStringSubmatch(text)
-	if m == nil {
-		return nil
-	}
 	attrs := map[string]string{}
-	for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
-		attrs[a[1]] = a[2]
+	if m := taskNotif.FindStringSubmatch(text); m != nil {
+		for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
+			attrs[a[1]] = a[2]
+		}
+	} else if summary, status, ok := taskNotificationSummary(text); ok {
+		// Claude Code's <task-notification> of a background agent: the
+		// task-id is the child session, the summary `Agent "<desc>" …`.
+		id := tnTaskID.FindStringSubmatch(text)
+		am := agentSummaryRe.FindStringSubmatch(summary)
+		if id == nil || am == nil {
+			return nil
+		}
+		attrs["child_session"], attrs["description"] = id[1], am[1]
+		switch status {
+		case "failed":
+			attrs["status"] = state.AgentFailed
+		case "killed":
+			attrs["status"] = state.AgentCancelled
+		default:
+			attrs["status"] = state.AgentCompleted
+		}
+	} else {
+		return nil
 	}
 	th, g := c.O.Theme, c.O.Glyphs
 	child := c.S.Agents().Get(attrs["child_session"])
@@ -913,6 +933,12 @@ const ItemContext = "context"
 // daemon shut down or restarted, or automatic turns were dequeued.
 const heldPrefix = "[sxh notices held since your last turn]"
 
+// A held <task-notification>'s frame (agent.TaskNotificationInHumanTurnText).
+const (
+	heldFrameOpen  = "<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]"
+	heldFrameClose = "\n</system-reminder>"
+)
+
 // renderHeldNotices renders the turn_start_hook context item as one
 // dim line (all notices with ctrl+o). Other context items render as the
 // transcript renders them.
@@ -921,7 +947,25 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 		Text   string `json:"text"`
 		Source string `json:"source"`
 	}
-	if json.Unmarshal(it.Content, &v) != nil || v.Source != "turn_start_hook" || !strings.HasPrefix(strings.TrimSpace(v.Text), heldPrefix) {
+	if json.Unmarshal(it.Content, &v) != nil || v.Source != "turn_start_hook" {
+		return nil, false
+	}
+	// Held task notifications (a task the user stopped) come first, each
+	// in Claude Code's in-human-turn frame. Claude Code shows nothing for
+	// them here: the stop already has its row.
+	text, framed := strings.TrimSpace(v.Text), false
+	for strings.HasPrefix(text, heldFrameOpen) {
+		end := strings.Index(text, heldFrameClose)
+		if end < 0 {
+			break
+		}
+		text, framed = strings.TrimSpace(text[end+len(heldFrameClose):]), true
+	}
+	if framed && text == "" {
+		return nil, true
+	}
+	v.Text = text
+	if !strings.HasPrefix(v.Text, heldPrefix) {
 		return nil, false
 	}
 	th, g := c.O.Theme, c.O.Glyphs

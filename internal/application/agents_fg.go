@@ -122,11 +122,9 @@ func (m *AgentsModule) isForeground(childID string) bool {
 }
 
 // backgroundedResult is the task result of a foreground call whose
-// child a user moved to the background.
+// child a user moved to the background: Claude Code's async_launched
+// result, as for a child started in the background.
 func backgroundedResult(childID string, data map[string]any) tools.Result {
 	data["background"], data["status"], data["moved_to_background"] = true, agents.StatusRunning, true
-	return tools.Result{Output: fmt.Sprintf("The user moved this subagent (session %s) to the background; it is still running. "+
-		"You will be notified automatically when it completes; the notification starts your next turn. "+
-		"You know nothing about its results until then: do not report, assume, or predict them, and do not poll it. "+
-		"Continue other work or end your turn.", childID), Data: data}
+	return tools.Result{Output: AsyncLaunchText(childID), Data: data}
 }

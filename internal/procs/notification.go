@@ -351,3 +351,87 @@ func DurationText(d time.Duration) string {
 	}
 	return fmt.Sprintf("%ds", secs)
 }
+
+// AgentNoteText is Claude Code's <note> of a background subagent's
+// notice: the same task-id notifies again when the agent is resumed.
+const AgentNoteText = "A task-notification fires each time this agent stops with no live background children of its own. " +
+	"The user can send it another message and resume it, so the same task-id may notify more than once."
+
+// AgentNotice is what the notice of a background subagent's stop says.
+type AgentNotice struct {
+	TaskID      string // the child session
+	ToolUseID   string // the call that started (or last resumed) it
+	Description string
+	Status      string // TaskCompleted, TaskFailed or TaskKilled
+	Error       string // why it failed
+	// StoppedBy is who stopped a killed agent: "user", "parent" (the
+	// parent's turn was stopped) or "" (unknown).
+	StoppedBy      string
+	Result         string // the agent's final text
+	Usage          *AgentUsage
+	WorktreePath   string
+	WorktreeBranch string
+}
+
+// AgentUsage is the <usage> of a subagent's notice.
+type AgentUsage struct {
+	TotalTokens, ToolUses, DurationMs int64
+}
+
+// AgentNotification is Claude Code 2.1.337's notice of a background
+// subagent that stopped (the bundle's enqueueAgentNotification; live:
+// the queue-operation rows of a session with a background Agent;
+// docs/cc-parity/background-wakeup.md §4):
+//
+//	<task-notification>
+//	<task-id>a07d36bf8e0ceaa93</task-id>
+//	<tool-use-id>call_…</tool-use-id>
+//	<status>completed</status>
+//	<summary>Agent "Calculate 19 plus 23" finished</summary>
+//	<note>A task-notification fires each time …</note>
+//	<result>42</result>
+//	<usage><subagent_tokens>12511</subagent_tokens><tool_uses>0</tool_uses><duration_ms>5709</duration_ms></usage>
+//	</task-notification>
+//
+// Claude Code's <output-file> (the subagent's JSONL transcript) is left
+// out: an sxh subagent is a session, read with its tools.
+func AgentNotification(a AgentNotice) TaskNotification {
+	var ending string
+	switch a.Status {
+	case TaskCompleted:
+		ending = "finished"
+	case TaskFailed:
+		e := a.Error
+		if e == "" {
+			e = "Unknown error"
+		}
+		ending = "failed: " + e
+	default:
+		switch a.StoppedBy {
+		case "parent":
+			ending = "was stopped by Claude"
+		case "user":
+			ending = "was stopped by user"
+		default:
+			ending = "was stopped"
+		}
+	}
+	body := "\n<note>" + xmlEscape(AgentNoteText) + "</note>"
+	if a.Result != "" {
+		body += "\n<result>" + xmlEscape(a.Result) + "</result>"
+	}
+	if u := a.Usage; u != nil {
+		body += fmt.Sprintf("\n<usage><subagent_tokens>%d</subagent_tokens><tool_uses>%d</tool_uses><duration_ms>%d</duration_ms></usage>", u.TotalTokens, u.ToolUses, u.DurationMs)
+	}
+	if a.WorktreePath != "" {
+		body += "\n<worktree><worktreePath>" + a.WorktreePath + "</worktreePath>"
+		if a.WorktreeBranch != "" {
+			body += "<worktreeBranch>" + xmlEscape(a.WorktreeBranch) + "</worktreeBranch>"
+		}
+		body += "</worktree>"
+	}
+	return TaskNotification{
+		TaskID: xmlEscape(a.TaskID), ToolUseID: xmlEscape(a.ToolUseID), Status: a.Status,
+		Summary: xmlEscape("Agent " + quoteDesc(a.Description) + " " + ending), Body: body,
+	}
+}

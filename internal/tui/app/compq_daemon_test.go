@@ -25,7 +25,7 @@ func TestLiveQueuedSubagentNoticeIsHidden(t *testing.T) {
 		// notice that arrived before the parent's next tool round would
 		// be taken by that round (BG-29) instead of queueing.
 		{Name: "child", Match: "^BGCHILD", Steps: []fake.ScriptStep{{Text: []string{"long.txt has 400 lines."}, Hold: "child"}}},
-		{Name: "notified", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"The agent reported 400 lines."}}}},
+		{Name: "notified", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"The agent reported 400 lines."}}}},
 	}})
 	t.Cleanup(l.d.Fake().ReleaseAll)
 	l.typeText("spawn an agent")
@@ -37,7 +37,7 @@ func TestLiveQueuedSubagentNoticeIsHidden(t *testing.T) {
 		return len(q) == 1 && q[0].Source() == "subagent"
 	})
 	s := l.screen()
-	for _, bad := range []string{"task_notification", "Queued", "Press up", "to send now"} {
+	for _, bad := range []string{"task-notification", "Queued", "Press up", "to send now"} {
 		if strings.Contains(s, bad) {
 			t.Fatalf("the queued notice shows as a queued prompt (%q):\n%s", bad, s)
 		}
@@ -46,7 +46,7 @@ func TestLiveQueuedSubagentNoticeIsHidden(t *testing.T) {
 		t.Fatalf("count %d placeholder %q", l.m.queuedCount(), l.m.comp.Placeholder())
 	}
 	l.key("up")
-	if v := l.m.comp.Value(); strings.Contains(v, "task_notification") {
+	if v := l.m.comp.Value(); strings.Contains(v, "task-notification") {
 		t.Fatalf("Up pulled the notice into the composer: %q", v)
 	}
 	if len(l.m.s.QueuedTurns()) != 1 {
@@ -56,7 +56,7 @@ func TestLiveQueuedSubagentNoticeIsHidden(t *testing.T) {
 	l.d.Fake().Release("parent")
 	l.waitText("Parent-done-marker.")
 	s = l.waitText("The agent reported 400 lines.")
-	if strings.Contains(s, "task_notification") {
+	if strings.Contains(s, "task-notification") {
 		t.Fatalf("the delivered notice renders as a prompt:\n%s", s)
 	}
 }

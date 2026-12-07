@@ -136,7 +136,7 @@ func TestForegroundChildrenDoNotDeadlockWorkers(t *testing.T) {
 }
 
 // A background task returns at once; when the child finishes, the
-// parent gets a <task_notification> turn input (source subagent) that
+// parent gets a <task-notification> turn input (source subagent) that
 // starts a new parent turn.
 func TestBackgroundSubagentNotifiesParent(t *testing.T) {
 	h := start(t)
@@ -146,13 +146,13 @@ func TestBackgroundSubagentNotifiesParent(t *testing.T) {
 			text("started it"),
 		}},
 		{Name: "child", Match: "^BGCHILD", Steps: []fake.ScriptStep{{Text: []string{"bg result"}, Hold: "bg-child"}}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "bg")
 	h.waitTurn(sid, tid, "COMPLETED") // returns while the child is held
 	reqs := h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "in the background") {
+	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.HasPrefix(got, "Async agent launched successfully.") || !strings.Contains(got, "You will be notified automatically when it completes.") {
 		t.Fatalf("background tool result %q", got)
 	}
 	h.d.Fake().Release("bg-child")
@@ -168,8 +168,10 @@ func TestBackgroundSubagentNotifiesParent(t *testing.T) {
 	})
 	last := notice.Messages[len(notice.Messages)-1].Text()
 	child := h.children(sid)[0]
-	if !strings.Contains(last, `<task_notification child_session="`+child+`" status="completed"`) || !strings.Contains(last, "bg result") ||
-		!strings.Contains(last, "not a message from the user") {
+	// Claude Code's <task-notification> of a background agent, in its
+	// system notification frame (BG-34).
+	if !strings.Contains(last, "<task-notification>\n<task-id>"+child+"</task-id>\n<tool-use-id>c1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"background job\" finished</summary>\n<note>A task-notification fires each time") ||
+		!strings.Contains(last, "<result>bg result</result>") || !strings.Contains(last, "[SYSTEM NOTIFICATION - NOT USER INPUT]") {
 		t.Fatalf("notice %q", last)
 	}
 	turns, err := h.d.App.TurnList(h.ctx, sid, 10)
@@ -244,7 +246,7 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 		{Name: "parent", Match: "^bg$", Steps: []fake.ScriptStep{calls(taskCall("c1", "worker", "WORK", true)), text("ok")}},
 		{Name: "child", Match: "^WORK$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "cancel-hold"}}},
 		{Name: "resumed", Match: "agent_message", Steps: []fake.ScriptStep{text("resumed and answered")}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "bg")
@@ -477,7 +479,7 @@ func TestParallelLimitRefusesSpawn(t *testing.T) {
 			text("done"),
 		}},
 		{Name: "child", Match: "^HOLDCHILD$", Steps: []fake.ScriptStep{{Text: []string{"x"}, Hold: "par-hold"}}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}, Then: "repeat_last"},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}, Then: "repeat_last"},
 	}})
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "two")
