@@ -66,9 +66,6 @@ func TestFileToolsOutsideThroughGate(t *testing.T) {
 	if res := call("Write", map[string]any{"path": filepath.Join(outside, "new", "b.txt"), "content": "x"}); res.IsError {
 		t.Fatalf("write outside: %+v", res)
 	}
-	if res := call("list_directory", map[string]any{"path": outside}); res.IsError || !strings.Contains(res.Output, "notes.txt\tfile") {
-		t.Fatalf("list outside: %+v", res)
-	}
 	if res := call("Glob", map[string]any{"pattern": "*.txt", "path": outside}); res.IsError || !strings.Contains(res.Output, filepath.Join(outside, "new", "b.txt")) {
 		t.Fatalf("Glob outside: %+v", res)
 	}

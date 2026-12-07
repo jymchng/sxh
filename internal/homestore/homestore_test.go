@@ -725,7 +725,7 @@ func TestSubagentTranscriptAndMeta(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"description": "look around", "prompt": "STORECHILD look"})
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "t1", Name: "task", Args: args}}},
+			{ToolCalls: []fake.ToolCall{{ID: "t1", Name: "Agent", Args: args}}},
 			{Text: []string{"delegated"}},
 		}},
 		{Name: "child", Match: "^STORECHILD", Steps: []fake.ScriptStep{{Text: []string{"child report"}}}},

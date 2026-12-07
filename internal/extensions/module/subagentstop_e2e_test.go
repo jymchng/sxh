@@ -35,7 +35,7 @@ func TestSubagentStopHookBlockContinues(t *testing.T) {
 			args, _ := json.Marshal(map[string]any{"description": "count", "prompt": "CHILD count", "run_in_background": background})
 			e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 				{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
-					{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: args}}},
+					{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: args}}},
 					{Text: []string{"parent done"}},
 				}},
 				{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{{Text: []string{"first draft 41"}}}},

@@ -158,7 +158,7 @@ func (m *ProcsModule) Close(ctx context.Context) error {
 // permission = monitor permission). Watching an existing process needs
 // no shell decision.
 func (m *ProcsModule) monitorGate(ctx context.Context, call *agent.ToolCallInfo) (*tools.Result, error) {
-	if call.Name != "monitor" {
+	if call.Name != "Monitor" {
 		return nil, nil
 	}
 	var a struct {

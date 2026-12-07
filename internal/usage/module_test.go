@@ -378,7 +378,7 @@ func TestConfigureAppliesFromNextModelCall(t *testing.T) {
 	ctx := context.Background()
 	f := e.d.Fake()
 	f.SetScript(&fake.Script{Rules: []fake.Rule{{Match: "switch", Steps: []fake.ScriptStep{
-		{Hold: "g", ToolCalls: []fake.ToolCall{{Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}}},
+		{Hold: "g", ToolCalls: []fake.ToolCall{{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}}},
 		{Text: []string{"done on {{model}}"}},
 	}}}})
 	tr, err := e.c.TurnSubmitWith(ctx, e.sid, "switch", client.SubmitOptions{})
@@ -510,7 +510,7 @@ func TestFallbackModelOnOverload(t *testing.T) {
 	f.SetScript(&fake.Script{Rules: []fake.Rule{
 		{MatchModel: "^sxh-fake-1$", Steps: []fake.ScriptStep{{Error: &fake.ErrorSpec{Kind: "overloaded", Retryable: true}}}, Then: "repeat_last"},
 		{MatchModel: "^fake-backup$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}}, Usage: &fake.UsageSpec{Input: 10, Output: 1}},
+			{ToolCalls: []fake.ToolCall{{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}}, Usage: &fake.UsageSpec{Input: 10, Output: 1}},
 			{Text: []string{"served by {{model}}"}, Usage: &fake.UsageSpec{Input: 20, Output: 2}},
 		}},
 	}})

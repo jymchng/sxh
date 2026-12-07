@@ -226,7 +226,7 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	gitRepo(t, h.ws)
 	root := realPath(t, h.ws)
 	iso := func(id, prompt string) fake.ToolCall {
-		return toolCall(id, "task", map[string]any{"description": prompt, "prompt": prompt, "isolation": "worktree", "run_in_background": false})
+		return toolCall(id, "Agent", map[string]any{"description": prompt, "prompt": prompt, "isolation": "worktree", "run_in_background": false})
 	}
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{

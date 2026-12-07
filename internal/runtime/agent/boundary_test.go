@@ -31,7 +31,7 @@ func TestAtToolRoundBoundaryOrderAndPlacement(t *testing.T) {
 	f := fake.New("fake-1",
 		fake.MultiToolCallStep{Calls: []fake.ToolCall{
 			{ID: "a", Name: "Write", Args: json.RawMessage(`{"path":"a.txt","content":"A"}`)},
-			{ID: "b", Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
+			{ID: "b", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 		}},
 		fake.TextStep{Chunks: []string{"second"}},
 	)
@@ -100,7 +100,7 @@ func TestAtToolRoundBoundaryOrderAndPlacement(t *testing.T) {
 func TestReloadHistoryAppliesViews(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "c1", Tool: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	hide := false

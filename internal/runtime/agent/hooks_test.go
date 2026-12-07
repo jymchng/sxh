@@ -151,7 +151,7 @@ func TestLoopGroupsParallelToolCallsPerResponse(t *testing.T) {
 		{Name: "two", Match: "two tools", Steps: []fake.ScriptStep{
 			{Text: []string{"doing two"}, ToolCalls: []fake.ToolCall{
 				{ID: "a", Name: "Write", Args: json.RawMessage(`{"content":"A","path":"a.txt"}`)},
-				{ID: "b", Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
+				{ID: "b", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 			}},
 			{Text: []string{"done two"}},
 		}},
@@ -321,7 +321,7 @@ func TestBeforeModelCallErrorAbortsTurn(t *testing.T) {
 func TestResolverAppliesFromNextModelCall(t *testing.T) {
 	env := newP0Env(t)
 	f1 := fake.NewNamed("fake1", "m1",
-		fake.ToolCallStep{CallID: "c1", Tool: "list_directory", Args: json.RawMessage(`{}`),
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`),
 			Usage: providers.Usage{InputTokens: 1, OutputTokens: 1}},
 	)
 	f2 := fake.NewNamed("fake2", "m2", fake.TextStep{Chunks: []string{"from f2"}})
@@ -386,7 +386,7 @@ func TestEffortWithoutResolver(t *testing.T) {
 func TestUsageRecordedOnlyWithUsage(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "c1", Tool: "list_directory", Args: json.RawMessage(`{}`),
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`),
 			Usage: providers.Usage{InputTokens: 10, OutputTokens: 5, CacheReadTokens: 3, CacheWriteTokens: 2}},
 		fake.TextStep{Chunks: []string{"no usage here"}},
 	)
@@ -519,8 +519,8 @@ func TestCancelledTurnKeepsHistoryWellFormed(t *testing.T) {
 	env := newP0Env(t)
 	env.store.honorCtx = true
 	f := fake.New("fake-1", fake.MultiToolCallStep{Calls: []fake.ToolCall{
-		{ID: "c1", Name: "list_directory", Args: json.RawMessage(`{}`)},
-		{ID: "c2", Name: "list_directory", Args: json.RawMessage(`{}`)},
+		{ID: "c1", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
+		{ID: "c2", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

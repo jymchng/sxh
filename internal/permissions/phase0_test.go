@@ -267,10 +267,10 @@ func TestEngineMostSpecificWins(t *testing.T) {
 		{"exact beats later glob", mk(r("allow", "Read"), r("deny", "*")), "Read", Allow, "Read"},
 		{"longer glob beats shorter", mk(r("deny", "g*"), r("allow", "git_*")), "git_status", Allow, "git_*"},
 		{"longer glob beats shorter reversed", mk(r("allow", "git_*"), r("deny", "g*")), "git_status", Allow, "git_*"},
-		{"tie deny beats allow", mk(r("allow", "*_file"), r("deny", "read_*")), "Read", Deny, "read_*"},
+		{"tie deny beats allow", mk(r("allow", "*ad"), r("deny", "Re*")), "Read", Deny, "Re*"},
 		{"tie deny beats ask", mk(r("ask", "Bash"), r("deny", "Bash")), "Bash", Deny, "Bash"},
 		{"tie ask beats allow", mk(r("allow", "*"), r("ask", "*")), "anything", Ask, "*"},
-		{"class is not literal", mk(r("deny", "[rw]*"), r("allow", "r*")), "Read", Allow, "r*"},
+		{"class is not literal", mk(r("deny", "[RW]*"), r("allow", "R*")), "Read", Allow, "R*"},
 		{"no match uses default", mk(r("deny", "git_*")), "Read", Allow, ""},
 	}
 	for _, c := range cases {
@@ -293,7 +293,7 @@ func TestSpecificity(t *testing.T) {
 		exact bool
 		lit   int
 	}{
-		{"Read", true, 9},
+		{"Read", true, 4},
 		{"*", false, 0},
 		{"git_*", false, 4},
 		{"g?t", false, 2},

@@ -38,28 +38,30 @@ func anyMatch(rules []PolicyRule, q Query) bool {
 	return false
 }
 
-// PERM-11: Claude Code tool names are aliases of the sxh tools.
+// PERM-11: a rule names a tool; Read covers the search tools and the
+// legacy Claude Code names (Task, KillShell, ListPeers) name their tools.
 func TestParseRuleAliases(t *testing.T) {
 	cases := []struct {
 		text  string
 		tools []string
 	}{
 		{"Bash", []string{"Bash"}},
-		{"Bash", []string{"Bash"}},
-		{"Read", []string{"Read", "list_directory", "Glob", "Grep"}},
-		{"Read(src/**)", []string{"Read", "list_directory", "Glob", "Grep"}},
+		{"Read", []string{"Read", "Glob", "Grep"}},
+		{"Read(src/**)", []string{"Read", "Glob", "Grep"}},
 		{"Write(/out/*.txt)", []string{"Write"}},
 		{"Edit", FileEditTools()},
 		{"Edit(docs/**)", FileEditTools()},
 		{"NotebookEdit", FileEditTools()},
-		{"Agent(Explore)", []string{"task"}},
+		{"Agent(Explore)", []string{"Agent"}},
+		{"Task(Explore)", []string{"Agent"}},
 		{"WebFetch(domain:example.com)", []string{"WebFetch"}},
 		{"mcp__github", []string{"mcp__github__*"}},
 		{"mcp__github__create_issue", []string{"mcp__github__create_issue"}},
 		{"git_*", []string{"git_*"}},
 		// tool-audit.md §4 (TOOL-40, TOOL-41).
-		{"TaskStop", []string{"TaskStop", "monitor_stop", "mcp_task_stop"}},
-		{"TaskOutput", []string{"process_output"}},
+		{"TaskStop", []string{"TaskStop"}},
+		{"KillShell", []string{"TaskStop"}},
+		{"ListPeers", []string{"ListAgents"}},
 		{"CronCreate", []string{"CronCreate"}},
 		{"ScheduleWakeup", []string{"ScheduleWakeup"}},
 		{"ListAgents", []string{"ListAgents"}},
@@ -237,8 +239,8 @@ func TestMCPAndNamedRules(t *testing.T) {
 		t.Fatal("mcp__github matched another server")
 	}
 	agent := mustParse(t, "Agent(Explore)", Deny)
-	if !anyMatch(agent, Query{Tool: "task", Resource: "Explore", Effects: []string{EffectClassAgent}}) ||
-		anyMatch(agent, Query{Tool: "task", Resource: "Plan", Effects: []string{EffectClassAgent}}) {
+	if !anyMatch(agent, Query{Tool: "Agent", Resource: "Explore", Effects: []string{EffectClassAgent}}) ||
+		anyMatch(agent, Query{Tool: "Agent", Resource: "Plan", Effects: []string{EffectClassAgent}}) {
 		t.Fatal("Agent(Explore) must match only that agent type")
 	}
 }

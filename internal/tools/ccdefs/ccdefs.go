@@ -89,3 +89,54 @@ func Replace(name, s string, r []string) string {
 	}
 	return s
 }
+
+// WithoutProperties removes properties (and their "required" entries)
+// from a compact schema, keeping the order of everything else. A missing
+// property panics, as a missing replacement does.
+func WithoutProperties(name string, schema json.RawMessage, props ...string) json.RawMessage {
+	s := string(schema)
+	for _, p := range props {
+		key := `"` + p + `":{`
+		i := strings.Index(s, key)
+		if i < 0 {
+			panic("ccdefs: Claude Code schema of " + name + " has no property " + p)
+		}
+		depth, j, inStr := 0, i+len(key)-1, false
+		for ; j < len(s); j++ {
+			c := s[j]
+			switch {
+			case inStr && c == '\\':
+				j++
+			case c == '"':
+				inStr = !inStr
+			case !inStr && c == '{':
+				depth++
+			case !inStr && c == '}':
+				depth--
+			}
+			if depth == 0 {
+				break
+			}
+		}
+		end := j + 1
+		switch {
+		case end < len(s) && s[end] == ',':
+			end++
+		case i > 0 && s[i-1] == ',':
+			i--
+		}
+		s = s[:i] + s[end:]
+		for _, q := range []string{`"` + p + `",`, `,"` + p + `"`, `"` + p + `"`} {
+			if k := strings.Index(s, `"required":[`); k >= 0 {
+				if e := strings.Index(s[k:], "]"); e >= 0 && strings.Contains(s[k:k+e], q) {
+					s = s[:k] + strings.Replace(s[k:k+e], q, "", 1) + s[k+e:]
+					break
+				}
+			}
+		}
+	}
+	if !json.Valid([]byte(s)) {
+		panic("ccdefs: Claude Code schema of " + name + " is not valid JSON after removing properties")
+	}
+	return json.RawMessage(s)
+}

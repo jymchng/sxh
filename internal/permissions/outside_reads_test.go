@@ -28,7 +28,7 @@ func TestEvaluateOutsideReads(t *testing.T) {
 		query.Path = outsideInfo("/etc/hosts")
 		return query
 	}
-	for _, tool := range []string{"Read", "list_directory", "Glob", "Grep"} {
+	for _, tool := range []string{"Read", "Glob", "Grep"} {
 		v := Evaluate(read(ModeAuto, tool), rs)
 		if v.Effect != Ask || !v.OutsideReads || v.Classify || v.Reason != OutsideReadsExplainer {
 			t.Errorf("%s, first read: %+v", tool, v)

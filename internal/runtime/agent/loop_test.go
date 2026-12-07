@@ -244,7 +244,7 @@ func TestLoopNonRetryableFails(t *testing.T) {
 func TestLoopMaxIterations(t *testing.T) {
 	steps := make([]fake.Step, 0, 30)
 	for i := 0; i < 30; i++ {
-		steps = append(steps, fake.ToolCallStep{CallID: fmt.Sprintf("c%d", i), Tool: "list_directory", Args: json.RawMessage(`{}`)})
+		steps = append(steps, fake.ToolCallStep{CallID: fmt.Sprintf("c%d", i), Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`)})
 	}
 	loop, _, _, ws := newLoopEnv(t, steps...)
 	loop.cfg.MaxIterations = 3
@@ -259,7 +259,7 @@ func TestLoopMaxIterations(t *testing.T) {
 func TestLoopNoIterationLimitByDefault(t *testing.T) {
 	steps := make([]fake.Step, 0, 41)
 	for i := 0; i < 40; i++ {
-		steps = append(steps, fake.ToolCallStep{CallID: fmt.Sprintf("c%d", i), Tool: "list_directory", Args: json.RawMessage(`{}`)})
+		steps = append(steps, fake.ToolCallStep{CallID: fmt.Sprintf("c%d", i), Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`)})
 	}
 	steps = append(steps, fake.TextStep{Chunks: []string{"done"}})
 	loop, _, _, ws := newLoopEnv(t, steps...)

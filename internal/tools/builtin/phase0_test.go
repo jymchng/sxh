@@ -15,10 +15,8 @@ import (
 
 func TestEveryBuiltinDeclaresEffects(t *testing.T) {
 	want := map[string]tools.Effect{
-		"Read": tools.EffectRead, "list_directory": tools.EffectRead, "Glob": tools.EffectRead,
-		"Grep": tools.EffectRead, "git_status": tools.EffectRead, "git_diff": tools.EffectRead,
-		"Write": tools.EffectWrite, "Edit": tools.EffectWrite, "git_commit": tools.EffectWrite,
-		"create_worktree": tools.EffectWrite, "remove_worktree": tools.EffectWrite,
+		"Read": tools.EffectRead, "Glob": tools.EffectRead, "Grep": tools.EffectRead,
+		"Write": tools.EffectWrite, "Edit": tools.EffectWrite,
 		"Bash": tools.EffectShell, "NotebookEdit": tools.EffectWrite,
 	}
 	_, reg := testWorkspace(t)

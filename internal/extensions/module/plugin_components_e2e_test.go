@@ -53,7 +53,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	taskArgs, _ := json.Marshal(map[string]any{"description": "scout it", "prompt": "CHILD scout the repo", "subagent_type": "kit:scout", "run_in_background": false})
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "agent", Match: "^use the scout$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: taskArgs}}},
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: taskArgs}}},
 			{Text: []string{"agent done"}},
 		}},
 		{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{{Text: []string{"SCOUT-REPORT"}}}},
@@ -98,7 +98,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	}
 	reqs := e.d.Fake().RequestsFor("cmd")
 	if sys := modelContext(reqs[0]); !strings.Contains(sys, "- kit:deploy: Deploy it") || strings.Contains(sys, "kit:secret") {
-		t.Fatalf("skill list:\n%s", sys[strings.Index(sys, "# Skills"):])
+		t.Fatalf("skill list:\n%s", sys[strings.Index(sys, "The following skills are available for use with the Skill tool:"):])
 	}
 	last := reqText(reqs[len(reqs)-1])
 	if !strings.Contains(last, "DEPLOY-TEMPLATE to prod") || strings.Contains(last, "SECRET-TEMPLATE") || !strings.Contains(last, `unknown skill \"kit:secret\"`) {

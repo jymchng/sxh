@@ -24,7 +24,7 @@ func TestEngineEvaluation(t *testing.T) {
 	e, err := NewEngine(config.Permissions{
 		DefaultEffect: "deny",
 		Rules: []config.RuleConfig{
-			{Tools: []string{"Read", "list_directory"}, Effect: "allow"},
+			{Tools: []string{"Read", "Glob"}, Effect: "allow"},
 			{Tools: []string{"Bash"}, Effect: "ask"},
 		},
 	})

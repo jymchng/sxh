@@ -94,11 +94,6 @@ func TestWorktreeToolsInput(t *testing.T) {
 		len(m.exit) != 1 || m.exit[0] != (WorktreeExit{Action: "remove", DiscardChanges: true}) {
 		t.Fatalf("mover calls: %+v %+v", m.enter, m.exit)
 	}
-	for alias, target := range map[string]string{"EnterWorktree": ToolEnterWorktree, "ExitWorktree": ToolExitWorktree} {
-		if a, ok := claudeCodeAliases[alias]; !ok || a.Target != target {
-			t.Errorf("alias %s -> %+v", alias, a)
-		}
-	}
 	var schema map[string]any
 	if err := json.Unmarshal(NewWorktreeTools(ws, m)[1].Definition().InputSchema, &schema); err != nil || schema["required"].([]any)[0] != "action" {
 		t.Fatalf("exit schema: %v %v", schema, err)

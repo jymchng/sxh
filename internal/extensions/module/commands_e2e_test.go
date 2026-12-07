@@ -114,8 +114,8 @@ func TestSkillTool(t *testing.T) {
 	sid := e.session(e.c, "controller")
 
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "s1", Tool: "skill", Args: json.RawMessage(`{"name":"greeter"}`)},
-		fake.ToolCallStep{CallID: "s2", Tool: "skill", Args: json.RawMessage(`{"name":"hidden"}`)},
+		fake.ToolCallStep{CallID: "s1", Tool: "Skill", Args: json.RawMessage(`{"name":"greeter"}`)},
+		fake.ToolCallStep{CallID: "s2", Tool: "Skill", Args: json.RawMessage(`{"name":"hidden"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	if tr := e.run(e.c, sid, "greet bob"); tr.Status != "COMPLETED" {
@@ -126,11 +126,11 @@ func TestSkillTool(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	sys := modelContext(reqs[0])
-	if !strings.Contains(sys, "# Skills") || !strings.Contains(sys, "- greeter: Greets people warmly.") ||
+	if !strings.Contains(sys, "The following skills are available for use with the Skill tool:") || !strings.Contains(sys, "- greeter: Greets people warmly.") ||
 		!strings.Contains(sys, "- internal: Model only.") || strings.Contains(sys, "hidden") {
 		t.Fatalf("skill index = %s", sys)
 	}
-	if !contains(toolNames(reqs[0]), "skill") {
+	if !contains(toolNames(reqs[0]), "Skill") {
 		t.Fatal("skill tool not offered")
 	}
 	if txt := reqText(reqs[1]); !strings.Contains(txt, "GREETER-BODY") || !strings.Contains(txt, "Base directory for this skill") {
@@ -357,11 +357,11 @@ func TestExtensionsOff(t *testing.T) {
 	}
 	req := e.d.Fake().Requests()[0]
 	for _, n := range toolNames(req) {
-		if n == "skill" || strings.HasPrefix(n, "mcp__") {
+		if n == "Skill" || strings.HasPrefix(n, "mcp__") {
 			t.Fatalf("extension tool %s offered with extensions off", n)
 		}
 	}
-	if strings.Contains(modelContext(req), "# Skills") {
+	if strings.Contains(modelContext(req), "The following skills are available for use with the Skill tool:") {
 		t.Fatal("skill index injected with extensions off")
 	}
 

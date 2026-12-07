@@ -443,7 +443,7 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	res := toolResult(t, d.Fake(), "p1")
-	if res.IsError || !strings.Contains(res.Content, "2. Review notes.txt") || !strings.Contains(res.Content, "edited the plan") {
+	if res.IsError || !strings.Contains(res.Content, "2. Review notes.txt") || !strings.Contains(res.Content, "## Approved Plan (edited by user):") {
 		t.Fatalf("plan result = %+v", res)
 	}
 	changes := replay(t, ctl, sid, "session.config_changed")
@@ -478,11 +478,62 @@ func TestL3PlanRejectionKeepsPlanMode(t *testing.T) {
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	res := toolResult(t, d.Fake(), "p1")
-	if !res.IsError || !strings.Contains(res.Content, "add tests") || !strings.Contains(res.Content, "Plan mode is still on") {
+	if !res.IsError || !strings.HasPrefix(res.Content, "The user doesn't want to proceed with this tool use.") || !strings.HasSuffix(res.Content, "the user said:\nadd tests") {
 		t.Fatalf("rejection result = %+v", res)
 	}
 	if sess, _ := c.SessionGet(ctx, sid); sess.Config["permission_mode"] != client.ModePlan {
 		t.Fatalf("mode after rejection = %q", sess.Config["permission_mode"])
+	}
+}
+
+// TestL3PlanFileWrittenInPlanMode: as in Claude Code 2.1.337, the model
+// writes its plan to the session's plan file with Write (the one write
+// plan mode allows, without asking) and calls ExitPlanMode with no plan;
+// the approval card carries the file's content.
+func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := session(t, d, c, "approver")
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	planPath := filepath.Join(d.Dir, "plans", sid+".md")
+	write, _ := json.Marshal(map[string]string{"file_path": planPath, "content": "# Plan\n1. Do it"})
+	other, _ := json.Marshal(map[string]string{"file_path": filepath.Join(d.Dir, "other.md"), "content": "x"})
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: write},
+		fake.ToolCallStep{CallID: "w2", Tool: "Write", Args: other},
+		fake.ToolCallStep{CallID: "p1", Tool: "ExitPlanMode", Args: json.RawMessage(`{}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	tr, err := c.TurnSubmitWith(ctx, sid, "plan", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	pp, err := in.Plan()
+	if err != nil || pp.Plan != "# Plan\n1. Do it" || pp.PlanPath != planPath {
+		t.Fatalf("plan payload = %+v %v", pp, err)
+	}
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: true, NextMode: client.ModeDefault}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "w1"); res.IsError {
+		t.Fatalf("plan file write = %+v", res)
+	}
+	if res := toolResult(t, d.Fake(), "w2"); !res.IsError {
+		t.Fatalf("other write in plan mode = %+v", res)
+	}
+	want := "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\nYour plan has been saved to: " + planPath +
+		"\nYou can refer back to it if needed during implementation.\n## Approved Plan:\n# Plan\n1. Do it"
+	if res := toolResult(t, d.Fake(), "p1"); res.IsError || res.Content != want {
+		t.Fatalf("plan result = %+v", res)
+	}
+	sys := d.Fake().Requests()[0].System
+	if !strings.Contains(sys, "No plan file exists yet. You should create your plan at "+planPath+" using the Write tool.") {
+		t.Fatalf("plan-mode section lacks the plan file: %q", sys)
 	}
 }
 

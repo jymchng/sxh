@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
@@ -297,7 +298,6 @@ func (t *executeShell) Definition() tools.Definition {
 	if t.cfg.Runner == nil {
 		// No process manager: nothing runs in the background.
 		desc = ccReplace("Bash", desc, []string{"\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition.", ""})
-		schemaRepl = append(schemaRepl, `"run_in_background":{"type":"boolean","description":"Set to true to run this command in the background."},`, "")
 	}
 	if sb := t.cfg.Sandbox; sb.Enabled {
 		desc += "\n\n# Sandbox\n- Commands run inside a sandbox: they can read files anywhere but write only below the session's workspace roots and $TMPDIR (write temporary files there, not to /tmp), and they have " + sb.Network + "."
@@ -307,10 +307,19 @@ func (t *executeShell) Definition() tools.Definition {
 			desc += "\n- Commands cannot leave the sandbox in this configuration: if a sandbox restriction makes a command the task needs fail, tell the user which restriction it hit."
 		}
 	}
+	schema := ClaudeCodeSchema("Bash", schemaRepl...)
+	if t.cfg.Runner == nil {
+		schema = ccdefs.WithoutProperties("Bash", schema, "run_in_background")
+	}
+	if !t.cfg.Sandbox.Enabled || !t.cfg.Sandbox.AllowEscape {
+		// No sandbox to leave: Claude Code offers dangerouslyDisableSandbox
+		// only with a sandbox.
+		schema = ccdefs.WithoutProperties("Bash", schema, "dangerouslyDisableSandbox")
+	}
 	return tools.Definition{
 		Name:        "Bash",
 		Description: desc,
-		InputSchema: ClaudeCodeSchema("Bash", schemaRepl...),
+		InputSchema: schema,
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
@@ -369,7 +378,7 @@ func (t *executeShell) Validate(_ context.Context, input json.RawMessage) string
 	if what == "" {
 		return ""
 	}
-	return "Blocked: " + what + ". To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
+	return "Blocked: " + what + ". To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
 }
 
 // CallTimeout implements tools.CallTimeouter: the executor waits for the

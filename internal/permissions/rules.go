@@ -208,6 +208,9 @@ type Query struct {
 	// PlanAuto: plan mode sends what it would ask about to the auto mode
 	// classifier (Claude Code's useAutoModeDuringPlan).
 	PlanAuto bool
+	// PlanFile is the session's plan file in plan mode ("" otherwise):
+	// Read, Write and Edit of it are allowed (planfile.go).
+	PlanFile string
 	// BlockOutsideReads: the file tools refuse reads outside the working
 	// directories (permissions.blockReadsOutsideWorkingDirectories in a
 	// settings file; BlockSource names its scope). OutsideReadsAnswered
@@ -547,6 +550,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		if r := bestMatch(layer, q, isDeny); r != nil {
 			return set(Deny, r.Source, r.ID, "denied by "+ruleLabel(r))
 		}
+	}
+
+	// Plan mode: the plan file is the one file the model writes.
+	if planFileCall(q) {
+		return set(Allow, SourceMode, "", "plan file")
 	}
 
 	// The interaction tools are the question itself.

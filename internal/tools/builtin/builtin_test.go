@@ -66,10 +66,6 @@ func TestFileToolsLifecycle(t *testing.T) {
 	if !res.IsError {
 		t.Fatal("missing old_string must be an error result")
 	}
-	res = run(t, reg, "list_directory", `{"path":"."}`)
-	if res.IsError || !strings.Contains(res.Output, "src") {
-		t.Fatalf("list: %+v", res)
-	}
 	res = run(t, reg, "Glob", `{"pattern":"*.go"}`)
 	if res.IsError || !strings.Contains(res.Output, "src/app.go") && !strings.Contains(res.Output, "main.go") {
 		t.Fatalf("search files: %+v", res)
@@ -135,57 +131,10 @@ func TestShellToolTimeout(t *testing.T) {
 	}
 }
 
-func TestGitTools(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
-	ws, reg := testWorkspace(t)
-	root := ws.Root()
-
-	runCmd(t, root, "git", "init", "-q", "-b", "main")
-	runCmd(t, root, "git", "config", "user.email", "test@sxh.local")
-	runCmd(t, root, "git", "config", "user.name", "sxh test")
-
-	run(t, reg, "Write", `{"path":"a.txt","content":"hello"}`)
-	res := run(t, reg, "git_status", `{}`)
-	if res.IsError || !strings.Contains(res.Output, "a.txt") {
-		t.Fatalf("status: %+v", res)
-	}
-	res = run(t, reg, "git_diff", `{}`)
-	if res.IsError {
-		t.Fatalf("diff: %+v", res)
-	}
-	res = run(t, reg, "git_commit", `{"message":"initial"}`)
-	if res.IsError {
-		t.Fatalf("commit: %+v", res)
-	}
-	res = run(t, reg, "git_status", `{}`)
-	if res.IsError || strings.TrimSpace(res.Output) != "clean" {
-		t.Fatalf("status after commit: %+v", res)
-	}
-
-	res = run(t, reg, "create_worktree", `{"name":"feature-1"}`)
-	if res.IsError || !strings.Contains(res.Output, "feature-1") {
-		t.Fatalf("worktree add: %+v", res)
-	}
-	wts, err := workspace.NewGit(root).WorktreeList(context.Background())
-	if err != nil || len(wts) < 2 {
-		t.Fatalf("worktree list: %v %+v", err, wts)
-	}
-	res = run(t, reg, "remove_worktree", `{"name":"feature-1"}`)
-	if res.IsError {
-		t.Fatalf("worktree remove: %+v", res)
-	}
-	res = run(t, reg, "create_worktree", `{"name":"../escape"}`)
-	if !res.IsError {
-		t.Fatal("bad worktree name must be rejected")
-	}
-}
-
 func TestRegistryOperations(t *testing.T) {
 	_, reg := testWorkspace(t)
 	defs := reg.List()
-	if len(defs) != 13 {
+	if len(defs) != 7 {
 		t.Fatalf("builtin count = %d", len(defs))
 	}
 	if reg.Unregister("Read") != true {

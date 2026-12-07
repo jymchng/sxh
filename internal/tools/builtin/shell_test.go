@@ -92,8 +92,8 @@ func TestShellTimeoutPerCall(t *testing.T) {
 	}
 	// The schema tells the model about the parameter and its bounds.
 	def := sh.Definition()
-	if !strings.Contains(string(def.InputSchema), `"timeout":{"type":"integer","minimum":1,"maximum":20700`) ||
-		!strings.Contains(string(def.InputSchema), `"description":{"type":"string"`) {
+	if !strings.Contains(string(def.InputSchema), `"timeout":{"description":"Optional timeout in milliseconds (max 20700 for a foreground command)","type":"number"}`) ||
+		!strings.Contains(string(def.InputSchema), `"description":{"description":"Clear, concise description`) {
 		t.Fatalf("schema = %s", def.InputSchema)
 	}
 }

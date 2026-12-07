@@ -222,7 +222,8 @@ func SkillIndex(skills []Skill, maxBytes int) string {
 	if n == 0 && omitted == 0 {
 		return ""
 	}
-	head := "# Skills\n\nSkills are packaged instructions for specific kinds of task. When a task matches a skill below, call the `skill` tool with its name BEFORE doing the task; the tool returns the skill's instructions and its directory. Do not guess a skill's content.\n\n"
+	// Claude Code 2.1.337's heading of the list.
+	head := "The following skills are available for use with the Skill tool:\n\n"
 	tail := ""
 	if omitted > 0 {
 		tail = fmt.Sprintf("(%d more skills omitted from this list for size)\n", omitted)

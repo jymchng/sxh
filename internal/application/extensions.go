@@ -22,6 +22,7 @@ type extensions struct {
 	modules       []Module
 	toolProviders []builtin.ToolProvider
 	taskStoppers  []builtin.TaskStopper
+	planFiles     PlanFileFunc
 	validators    map[string][]ConfigValidator
 	permModes     map[string]bool
 	efforts       []string
@@ -242,6 +243,32 @@ func (s *Services) RegisterTaskStopper(f builtin.TaskStopper) {
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.taskStoppers = append(s.ext.taskStoppers, f)
+}
+
+// PlanFileFunc returns the plan file of a session and whether it exists
+// ("" when plan files are unavailable).
+type PlanFileFunc func(sessionID string) (path string, exists bool)
+
+// SetPlanFiles installs the plan file lookup: the plan-mode instructions
+// name the file, and the permission gate lets the model write it in plan
+// mode.
+func (s *Services) SetPlanFiles(f PlanFileFunc) {
+	s.ext.mu.Lock()
+	s.ext.planFiles = f
+	s.ext.mu.Unlock()
+	if s.perms != nil && f != nil {
+		s.perms.SetPlanFiles(func(id string) string { p, _ := f(id); return p })
+	}
+}
+
+func (s *Services) planFileOf(sessionID string) (string, bool) {
+	s.ext.mu.RLock()
+	f := s.ext.planFiles
+	s.ext.mu.RUnlock()
+	if f == nil {
+		return "", false
+	}
+	return f(sessionID)
 }
 
 func (s *Services) taskStopperList() []builtin.TaskStopper {

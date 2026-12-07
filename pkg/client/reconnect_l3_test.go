@@ -209,7 +209,7 @@ func TestTypedDecodingOfRealTraffic(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Match: "go", Steps: []fake.ScriptStep{
-		{Reasoning: []string{"thinking"}, ToolCalls: []fake.ToolCall{{Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}},
+		{Reasoning: []string{"thinking"}, ToolCalls: []fake.ToolCall{{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}},
 			Usage: &fake.UsageSpec{Input: 10, Output: 2}},
 		{Text: []string{"done"}, Usage: &fake.UsageSpec{Input: 12, Output: 3}},
 	}}}})
@@ -261,7 +261,7 @@ func TestTypedDecodingOfRealTraffic(t *testing.T) {
 				t.Fatalf("%s = %+v", env.Type, p)
 			}
 		case *client.ToolExecutionEvent:
-			if p.Tool != "list_directory" || p.CallID == "" {
+			if p.Tool != "Read" || p.CallID == "" {
 				t.Fatalf("%s = %+v", env.Type, p)
 			}
 		case *client.MessageCreatedEvent:

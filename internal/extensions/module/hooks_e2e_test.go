@@ -26,7 +26,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 		configure: func(c *config.Config) {
 			c.Hooks.PreToolUse = hookList(
 				config.HookSpec{Matcher: "Read", Command: `echo "reading is not allowed here" >&2; exit 2`},
-				config.HookSpec{Matcher: "list_directory", Command: "sleep 30", Timeout: config.Duration(time.Second)},
+				config.HookSpec{Matcher: "Read", Command: "sleep 30", Timeout: config.Duration(time.Second)},
 			)
 			c.Hooks.PostToolUse = hookList(
 				config.HookSpec{Matcher: "list_*", Command: `echo '{"additionalContext":"POST-HOOK-NOTE"}'`},
@@ -78,7 +78,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 
 	// 2. Timed-out hook: killed after 1s, the call continues.
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c2", Tool: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
+		fake.ToolCallStep{CallID: "c2", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	start := time.Now()

@@ -55,11 +55,9 @@ func TestOutsideReadAsksInsideAllowed(t *testing.T) {
 	if v.Reason != want {
 		t.Fatalf("reason %q\nwant   %q", v.Reason, want)
 	}
-	for _, tool := range []string{"list_directory", "Glob", "Grep"} {
+	for _, tool := range []string{"Glob", "Grep"} {
 		q := pathQ(tool, "/etc", "/etc", "", false, true, ModeDefault)
-		if tool != "list_directory" {
-			q.Resource = "*.conf"
-		}
+		q.Resource = "*.conf"
 		if v := Evaluate(q, shipped()); v.Effect != Ask {
 			t.Fatalf("%s outside = %+v", tool, v)
 		}

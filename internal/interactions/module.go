@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -59,6 +60,16 @@ func (m *Module) Init(s *application.Services) error {
 			builtin.NewEnterPlanMode(m.enterPlanMode, m.validateEnterPlanMode),
 		}, nil
 	})
+	if plans != nil {
+		s.SetPlanFiles(func(sessionID string) (string, bool) {
+			path, err := plans.Path(sessionID)
+			if err != nil {
+				return "", false
+			}
+			_, serr := os.Stat(path)
+			return path, serr == nil
+		})
+	}
 	s.AddHooks(&agent.Hooks{
 		ToolFilters:      []agent.ToolFilter{m.filterTools},
 		UnavailableTexts: map[string]string{builtin.ToolExitPlanMode: notInPlanMode},
@@ -303,28 +314,39 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 		return errResult("%s", notInPlanMode), nil
 	}
 	if source == permissions.ModeSourceParent {
-		return errResult("plan mode is inherited from the parent session and cannot be left here. Report your plan in your final answer instead."), nil
+		return errResult("Only the main conversation can ask for plan approval in this session. Give your plan in your final message."), nil
 	}
+	// Claude Code's input: allowedPrompts (deprecated, ignored). The plan
+	// is the session's plan file, which the model wrote with Write and
+	// Edit. sxh 0.1.33 passed it as plan; a call from an older
+	// conversation still may, and it is saved to the plan file.
 	var in struct {
 		Plan string `json:"plan"`
 	}
-	if err := decodeStrict(input, &in); err != nil {
-		return errResult("invalid ExitPlanMode input: %v", err), nil
+	_ = json.Unmarshal(input, &in)
+	plans := m.svc.Plans()
+	if in.Plan == "" && plans != nil {
+		if cur, err := plans.Read(call.SessionID); err == nil && cur.Exists {
+			in.Plan = cur.Content
+		} else if err != nil {
+			return errResult("could not read the plan file: %v", err), nil
+		}
 	}
-	if len(in.Plan) == 0 || len(in.Plan) > MaxPlanBytes || strings.TrimSpace(in.Plan) == "" {
-		return errResult("invalid ExitPlanMode input: the plan must be non-empty Markdown of at most %d bytes", MaxPlanBytes), nil
+	if len(in.Plan) > MaxPlanBytes {
+		return errResult("The plan is %d bytes, over the %d that the user's approval card can carry. Shorten the plan and call this tool again.", len(in.Plan), MaxPlanBytes), nil
 	}
 	payload := PlanPayload{Plan: in.Plan}
 	if sess, err := m.app.SessionGet(ctx, call.SessionID); err == nil {
 		payload.AutoMode, _ = m.app.AutoModeAvailable(ctx, sess)
 	}
-	plans := m.svc.Plans()
 	if plans != nil {
-		written, err := plans.Write(call.SessionID, in.Plan)
-		if err != nil {
-			return errResult("could not save the plan: %v", err), nil
+		if strings.TrimSpace(in.Plan) != "" {
+			written, err := plans.Write(call.SessionID, in.Plan)
+			if err != nil {
+				return errResult("could not save the plan: %v", err), nil
+			}
+			payload.PlanPath = written.Path
 		}
-		payload.PlanPath = written.Path
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -351,11 +373,11 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 			}
 		}
 		data["approved"], data["next_mode"], data["edited"] = a.Approved, a.NextMode, edited
-		return tools.Result{Output: PlanResult(a, content, edited), Data: data, IsError: !a.Approved}, nil
+		return tools.Result{Output: PlanResult(a, content, payload.PlanPath, edited), Data: data, IsError: !a.Approved}, nil
 	case sqlite.InteractionExpired:
-		return tools.Result{Output: "Nobody reviewed the plan in time. Plan mode is still on: do not make changes; wait for the user's instructions.", Data: data, IsError: true}, nil
+		return tools.Result{Output: PlanRejected, Data: data, IsError: true}, nil
 	}
-	return tools.Result{Output: "The user closed the plan review without approving it. Plan mode is still on: do not make changes; wait for the user's instructions.", Data: data, IsError: true}, nil
+	return tools.Result{Output: PlanRejected, Data: data, IsError: true}, nil
 }
 
 // ElicitRequest is an MCP server's elicitation/create, routed to the

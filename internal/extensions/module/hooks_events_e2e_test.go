@@ -122,7 +122,7 @@ func TestLifecycleHooks(t *testing.T) {
 	taskArgs, _ := json.Marshal(map[string]any{"description": "look around", "prompt": "CHILD look around", "run_in_background": false})
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: taskArgs}}},
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: taskArgs}}},
 			{Text: []string{"parent done"}},
 		}},
 		{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{{Text: []string{"child found 42"}}}},

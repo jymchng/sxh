@@ -160,6 +160,9 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			q.WorkspaceRoot = sess.WorkspacePath
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
 			as := s.AutoSettingsFor(ctx, sess)
+			if q.Mode == ModePlan {
+				q.PlanFile = s.planFileOf(sess.ID)
+			}
 			if q.Mode == ModeAuto || q.Mode == ModePlan {
 				q.ClassifyAllShell = as.ClassifyAllShell
 				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil

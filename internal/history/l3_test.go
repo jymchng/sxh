@@ -810,7 +810,7 @@ func TestL3LongHistoryResume(t *testing.T) {
 	f := e.d.Fake()
 	calls := make([]fake.ToolCall, 60)
 	for i := range calls {
-		calls[i] = fake.ToolCall{Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}
+		calls[i] = fake.ToolCall{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}
 	}
 	var latest int64
 	start := time.Now()

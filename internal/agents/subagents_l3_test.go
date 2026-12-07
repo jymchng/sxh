@@ -79,10 +79,10 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 	// The child never saw the parent conversation; its tools exclude task
 	// at the default depth limit, and include SendMessage.
 	creq := h.d.Fake().RequestsFor("child")[0]
-	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || hasTool(creq, "task") {
+	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || hasTool(creq, "Agent") {
 		t.Fatalf("child request: %d messages, tools %v", len(creq.Messages), toolNames(creq))
 	}
-	if !hasTool(reqs[0], "task") {
+	if !hasTool(reqs[0], "Agent") {
 		t.Fatalf("parent tools %v", toolNames(reqs[0]))
 	}
 	// The tree shows the finished child.
@@ -212,7 +212,7 @@ func TestCancelCascadesToForegroundDescendants(t *testing.T) {
 	}
 	// The middle child is at depth 1 and may spawn (max_depth 2); the leaf
 	// may not.
-	if !hasTool(h.d.Fake().RequestsFor("middle")[0], "task") || hasTool(h.d.Fake().RequestsFor("leaf")[0], "task") {
+	if !hasTool(h.d.Fake().RequestsFor("middle")[0], "Agent") || hasTool(h.d.Fake().RequestsFor("leaf")[0], "Agent") {
 		t.Fatal("depth limit not applied to the tool set")
 	}
 	middle := h.children(sid)[0]
@@ -438,7 +438,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 
 			args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEW", "subagent_type": "reviewer", "run_in_background": false})
 			h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-				{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
+				{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("done")}},
 				{Name: "child", Match: "^REVIEW$", Steps: []fake.ScriptStep{text("reviewed")}},
 			}})
 			tid := h.submit(sid, "spawn")
@@ -449,7 +449,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				if !strings.Contains(result, "reviewer") || !strings.Contains(result, "helper") || len(h.d.Fake().RequestsFor("child")) != 0 {
 					t.Fatalf("untrusted spawn result %q", result)
 				}
-				if !strings.Contains(preq[0].Tools[toolIndex(preq[0], "task")].Description, "helper") {
+				if !strings.Contains(preq[0].Tools[toolIndex(preq[0], "Agent")].Description, "helper") {
 					t.Fatal("task tool description does not list the user definition")
 				}
 				return
@@ -612,7 +612,7 @@ func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	}
 	args, _ := json.Marshal(map[string]any{"description": "safe job", "prompt": "SAFEJOB", "subagent_type": "safe", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("done")}},
 		{Name: "child", Match: "^SAFEJOB$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
@@ -690,7 +690,7 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEWJOB @agent-reviewer", "subagent_type": "reviewer", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "mention", Match: "^@agent-reviewer check", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("delegated"),
+			calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("delegated"),
 		}},
 		{Name: "child", Match: "^REVIEWJOB", Steps: []fake.ScriptStep{text("reviewed")}},
 		{Name: "unknown", Match: "^@agent-nobody", Steps: []fake.ScriptStep{text("plain")}},

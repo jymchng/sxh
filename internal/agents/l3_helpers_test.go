@@ -136,7 +136,7 @@ func (h *harness) children(sessionID string) []string {
 
 func taskCall(id, description, prompt string, background bool) fake.ToolCall {
 	args, _ := json.Marshal(map[string]any{"description": description, "prompt": prompt, "run_in_background": background})
-	return fake.ToolCall{ID: id, Name: "task", Args: args}
+	return fake.ToolCall{ID: id, Name: "Agent", Args: args}
 }
 
 func sendCall(id, to, text string, wake *bool) fake.ToolCall {

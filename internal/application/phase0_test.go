@@ -313,7 +313,7 @@ func TestSessionConfigureAppliesFromNextModelCall(t *testing.T) {
 	// Mid-turn: the first call runs with m-one; while it is held we switch
 	// to m-two, and the next model call of the same turn uses m-two.
 	f.SetSteps(
-		fake.ScriptStep{Text: []string{"looking"}, ToolCalls: []fake.ToolCall{{ID: "c1", Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}}, Hold: "mid"},
+		fake.ScriptStep{Text: []string{"looking"}, ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}}, Hold: "mid"},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	tr, err := app.TurnSubmit(ctx, sess.ID, "go", "")

@@ -32,9 +32,9 @@ func TestBGMonitorWebSocketSource(t *testing.T) {
 	defer srv.Close()
 	e := startE1(t, func(c *config.Config) {
 		c.Monitors.WSAllowPrivate = true
-		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"monitor"}, Effect: "allow"})
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"Monitor"}, Effect: "allow"})
 	})
-	e.d.Fake().SetScript(toolScript("ws", "^watch the socket", toolCall("call_ws", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("ws", "^watch the socket", toolCall("call_ws", "Monitor", map[string]any{
 		"description": "deploy events", "ws": map[string]any{"url": "ws" + strings.TrimPrefix(srv.URL, "http")},
 	})))
 	e.submit("watch the socket")
@@ -55,9 +55,9 @@ func TestBGMonitorWebSocketSource(t *testing.T) {
 // BG-19: a WebSocket to a private address is refused by default.
 func TestBGMonitorWebSocketPrivateDenied(t *testing.T) {
 	e := startE1(t, func(c *config.Config) {
-		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"monitor"}, Effect: "allow"})
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"Monitor"}, Effect: "allow"})
 	})
-	e.d.Fake().SetScript(toolScript("ws", "^watch local", toolCall("call_ws", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("ws", "^watch local", toolCall("call_ws", "Monitor", map[string]any{
 		"description": "local", "ws": map[string]any{"url": "ws://127.0.0.1:9/events"},
 	})))
 	e.submit("watch local")

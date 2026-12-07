@@ -45,7 +45,7 @@ func TestUsageEstimatedWhileStreaming(t *testing.T) {
 func TestUsageEstimatedCountsToolInput(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "a", Tool: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
+		fake.ToolCallStep{CallID: "a", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	loop := env.loop(f, DefaultConfig())

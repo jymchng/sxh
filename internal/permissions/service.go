@@ -57,6 +57,9 @@ type Service struct {
 	// daemon lists the daemon's own paths, which tools never write
 	// (daemonstate.go).
 	daemon *DaemonState
+	// planFile names a session's plan file (planfile.go; nil: none).
+	planFile PlanFileFunc
+	planMu   sync.RWMutex
 	// settings is the settings-file layer (nil without the settings
 	// module).
 	settings SettingsSource

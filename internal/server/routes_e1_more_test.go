@@ -48,7 +48,7 @@ func (e *e1) waitMonitor(state string) client.Monitor {
 
 func TestE1MonitorBatchesMatchingLinesIntoTurns(t *testing.T) {
 	e := startE1(t, nil)
-	e.d.Fake().SetScript(toolScript("mon", "^watch it", toolCall("call_m1", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon", "^watch it", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "hits",
 		"command":     "for i in 1 2 3; do echo hit$i; echo miss$i; done; sleep 0.3",
 		"pattern":     "^hit",
@@ -89,7 +89,7 @@ func TestE1MonitorBatchesMatchingLinesIntoTurns(t *testing.T) {
 
 func TestE1MonitorFilterAndDeadline(t *testing.T) {
 	e := startE1(t, nil)
-	e.d.Fake().SetScript(toolScript("mon", "^watch quietly", toolCall("call_m1", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon", "^watch quietly", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "never", "command": "while true; do echo tick; sleep 0.05; done",
 		"pattern": "NEVER", "deadline_seconds": 1,
 	})))
@@ -124,7 +124,7 @@ func TestE1MonitorFilterAndDeadline(t *testing.T) {
 func TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn(t *testing.T) {
 	e := startE1(t, nil)
 	ctx := context.Background()
-	e.d.Fake().SetScript(toolScript("mon", "^watch long", toolCall("call_m1", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon", "^watch long", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "long", "command": "sleep 30",
 	})))
 	e.submit("watch long")
@@ -157,7 +157,7 @@ func TestE1CommandMonitorFollowsShellPermission(t *testing.T) {
 	})
 	ctx := context.Background()
 	// A command monitor is a shell command: denied with Bash.
-	e.d.Fake().SetScript(toolScript("mon", "^watch cmd", toolCall("call_m1", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon", "^watch cmd", toolCall("call_m1", "Monitor", map[string]any{
 		"description": "cmd", "command": "sleep 30",
 	})))
 	e.submit("watch cmd")
@@ -172,7 +172,7 @@ func TestE1CommandMonitorFollowsShellPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.d.Fake().SetScript(toolScript("mon2", "^watch proc", toolCall("call_m2", "monitor", map[string]any{
+	e.d.Fake().SetScript(toolScript("mon2", "^watch proc", toolCall("call_m2", "Monitor", map[string]any{
 		"description": "proc", "process_id": p.ID,
 	})))
 	e.submit("watch proc")
@@ -612,7 +612,7 @@ func TestE1GoalDeferredWhileBackgroundAgentRuns(t *testing.T) {
 	}, {
 		Name: "goal", Match: "^Work toward this goal",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_a1", "task", map[string]any{
+			{ToolCalls: []fake.ToolCall{toolCall("call_a1", "Agent", map[string]any{
 				"description": "Survey", "prompt": "Survey the repo", "run_in_background": true,
 			})}},
 			{Text: []string{"launched the survey agent"}},

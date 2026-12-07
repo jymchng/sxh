@@ -387,7 +387,7 @@ func TestPlanApprovalAndEditedPlan(t *testing.T) {
 		t.Fatalf("outcome: %+v", r)
 	}
 	a, _, _ := ParsePlanAnswer(r.out.Answer)
-	if text := PlanResult(a, "1. do it better", true); !strings.Contains(text, "acceptEdits") || !strings.Contains(text, "1. do it better") || !strings.Contains(text, "edited") || !strings.Contains(text, "go") {
+	if text := PlanResult(a, "1. do it better", "/p.md", true); text != "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\nYour plan has been saved to: /p.md\nYou can refer back to it if needed during implementation.\nThe user added:\ngo\n## Approved Plan (edited by user):\n1. do it better" {
 		t.Fatalf("result: %s", text)
 	}
 	it := f.item(got.ItemID)
@@ -406,13 +406,16 @@ func TestPlanApprovalAndEditedPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := PlanResult(rej, "", false); !strings.Contains(text, "did not approve") || !strings.Contains(text, "smaller steps") || !strings.Contains(text, "ExitPlanMode") {
+	if text := PlanResult(rej, "", "", false); text != PlanRejectedSaid+"smaller steps" {
 		t.Fatalf("rejection: %s", text)
 	}
-	if text := PlanResult(PlanAnswer{}, "", false); !strings.Contains(text, "Plan mode is still on") {
+	if text := PlanResult(PlanAnswer{}, "", "", false); text != PlanRejected {
 		t.Fatalf("bare rejection: %s", text)
 	}
-	if text := PlanResult(PlanAnswer{Approved: true, NextMode: "default"}, "p", false); !strings.Contains(text, "Approved plan:") {
+	if text := PlanResult(PlanAnswer{Approved: true, NextMode: "default"}, "p", "", false); text != "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\n## Approved Plan:\np" {
+		t.Fatalf("approval: %s", text)
+	}
+	if text := PlanResult(PlanAnswer{Approved: true}, " ", "", false); text != "User has approved exiting plan mode. You can now proceed." {
 		t.Fatalf("approval: %s", text)
 	}
 }
