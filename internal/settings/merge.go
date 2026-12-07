@@ -480,6 +480,26 @@ func (s *Snapshot) Bool(key string) (value, set bool) {
 	return false, false
 }
 
+// Int returns the effective value of a number key, truncated to an
+// integer, and whether any scope sets it.
+func (s *Snapshot) Int(key string) (value int, set bool) {
+	if e := s.Entry(key); e != nil && e.Set {
+		switch v := e.Value.(type) {
+		case float64:
+			return int(v), true
+		case int:
+			return v, true
+		case int64:
+			return int(v), true
+		case json.Number:
+			if f, err := v.Float64(); err == nil {
+				return int(f), true
+			}
+		}
+	}
+	return 0, false
+}
+
 // Strings returns the merged value of a list key.
 func (s *Snapshot) Strings(key string) []string {
 	if e := s.Entry(key); e != nil && e.Set {

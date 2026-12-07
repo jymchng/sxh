@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // The output of a user "!" command as Claude Code 2.1.336 hands it to
@@ -198,6 +201,8 @@ func backgroundText(reason, processID, logPath string, timeout time.Duration, so
 // outputSpill saves a command's whole output to a file once it may be
 // too large to send inline, and counts it as Claude Code does.
 type outputSpill struct {
+	// max is the session's bashOutputMaxChars (0: the default).
+	max  int
 	path string
 
 	mu         sync.Mutex
@@ -211,7 +216,37 @@ type outputSpill struct {
 	pending    []byte // an incomplete UTF-8 sequence at a chunk end
 }
 
-func newOutputSpill(path string) *outputSpill { return &outputSpill{path: path} }
+func newOutputSpill(path string, maxChars int) *outputSpill {
+	return &outputSpill{path: path, max: maxChars}
+}
+
+// Claude Code clamps bashOutputMaxChars to 4000-128000.
+const (
+	bashOutputMinSetting = 4000
+	bashOutputMaxSetting = 128000
+)
+
+// bashOutputLimit is the session's bashOutputMaxChars setting, clamped
+// as Claude Code clamps it; 0 when no settings source sets it.
+func (s *Services) bashOutputLimit(sessionID string) int {
+	snap, err := s.SettingsForSession(context.Background(), sessionID)
+	if err != nil {
+		return 0
+	}
+	n, ok := snap.Int(settings.KeyBashOutputMax)
+	if !ok || n <= 0 {
+		return 0
+	}
+	return min(max(n, bashOutputMinSetting), bashOutputMaxSetting)
+}
+
+// outputChars is a bashOutputMaxChars value, or the default when 0.
+func outputChars(n int) int {
+	if n > 0 {
+		return n
+	}
+	return bashOutputMaxChars
+}
 
 func (o *outputSpill) write(p []byte) {
 	if o == nil {
@@ -233,7 +268,7 @@ func (o *outputSpill) write(p []byte) {
 		o.head = append(o.head, p...)
 		// A string of more than bashOutputMaxChars UTF-16 units has more
 		// bytes than that too: below it the output stays inline.
-		if len(o.head) <= bashOutputMaxChars {
+		if len(o.head) <= outputChars(o.max) {
 			return
 		}
 		if err := os.MkdirAll(filepath.Dir(o.path), 0o700); err != nil {
@@ -336,7 +371,7 @@ func (s *Services) persistShellOutput(c *shellContent, spill *outputSpill) {
 	if spill != nil {
 		size = max(size, spill.size())
 	}
-	if size <= bashOutputMaxChars {
+	if size <= int64(outputChars(c.MaxChars)) {
 		spill.discard()
 		return
 	}

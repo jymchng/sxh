@@ -259,7 +259,12 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		return nil, nil, err
 	}
 	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
-	builtin.SetSessionFiles(reg, s.sessionFile)   // read_file of background logs and saved output
+	if n := s.bashOutputLimit(sess.ID); n > 0 {
+		// bashOutputMaxChars of the session's settings wins over the
+		// daemon's tools.shell_output_limit.
+		builtin.ConfigureShell(reg, func(c *builtin.ShellConfig) { c.OutputLimit = n })
+	}
+	builtin.SetSessionFiles(reg, s.sessionFile) // read_file of background logs and saved output
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
 	executor.Emit = func(sessionID, eventType string, payload map[string]any) {

@@ -578,6 +578,9 @@ type shellContent struct {
 	OutputSize  int64  `json:"output_size,omitempty"`
 	OutputCut   int64  `json:"output_cut,omitempty"`
 	PreviewMore bool   `json:"preview_more,omitempty"`
+	// MaxChars is the session's bashOutputMaxChars when a settings
+	// source sets it (0: Claude Code's default, 30000).
+	MaxChars int `json:"max_chars,omitempty"`
 }
 
 // SessionShell runs a user-initiated shell command in the session's
@@ -710,8 +713,9 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 	// The output of a successful command too large to send inline is
 	// saved here (Claude Code: tool-results/<id>.txt of the session).
 	var spill *outputSpill
+	maxChars := s.bashOutputLimit(sess.ID)
 	if sm := s.shellMod(); sm != nil {
-		spill = newOutputSpill(filepath.Join(sm.outputDir(sess.ID), shellID+".txt"))
+		spill = newOutputSpill(filepath.Join(sm.outputDir(sess.ID), shellID+".txt"), maxChars)
 	}
 	onOutput := func(stream string, p []byte) {
 		outMu.Lock()
@@ -810,6 +814,7 @@ func (s *Services) sessionShell(ctx context.Context, opts ShellOptions, started 
 		ExitCode: res.ExitCode, TimedOut: res.TimedOut, DurationMS: res.Duration.Milliseconds(),
 		Truncated: written["stdout"] > limit || written["stderr"] > limit,
 		NoReply:   !opts.Respond,
+		MaxChars:  maxChars,
 	}
 	switch {
 	case runErr != nil:
@@ -1079,7 +1084,7 @@ func UserShellText(c shellContent) string {
 	case c.OutputFile != "":
 		stdout = persistedOutputText(c)
 	default:
-		stdout, stderr = userShellStreams(c.Stdout, c.Stderr, c.ExitCode)
+		stdout, stderr = userShellStreams(c.Stdout, c.Stderr, c.ExitCode, c.MaxChars)
 	}
 	return "<bash-stdout>" + stdout + "</bash-stdout><bash-stderr>" + stderr + "</bash-stderr>"
 }
