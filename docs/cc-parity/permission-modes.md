@@ -369,7 +369,9 @@ bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] canned
 
 ### 3.3 `/permissions` (L: `permissions-auto-1..6`)
 
-Tabs: `Recently blocked   Allow   Ask   Deny   Auto mode   Workspace`.
+Tabs: `  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode
+Workspace`: every tab is ` label `, one cell follows the title and one
+separates two tabs (the same header as `/help`, `/config`, `/status`).
 
 - **Recently blocked**: "Commands auto mode recently blocked. Approving
   adds no rule." Each entry: `✘ <description>  Auto mode: <reason>`, the
@@ -382,7 +384,9 @@ Tabs: `Recently blocked   Allow   Ask   Deny   Auto mode   Workspace`.
   `Environment` (the document's first lines, `… +16 lines`). It is an
   editor (`permissions-auto-add-1`, `-add-3`, `-rule-1`, `-edit`,
   `-delete-confirm`, `-disable-confirm`, `-disabled`, `-env-replace`,
-  `-builtins-frame`, `-search`): `Add a new rule…` asks for the kind
+  `-builtins-frame`, `-search`). The text column is `columns - 4 - 4 -
+  (digits of the row count + 2) - 20` cells wide (B; 89 at 120 columns),
+  and a longer line ends in `…`. `Add a new rule…` asks for the kind
   (Soft allow, Soft deny, Hard deny, Environment) and a sentence, saved
   to the user settings; a rule of the user settings can be edited or
   deleted; the built-in rules of a section can be turned off and on
@@ -549,7 +553,9 @@ it reads.
   The `Allow` tab leaves out the rules that are off in auto mode. The
   `Auto mode` tab is the editor of §3.3
   (`internal/tui/dialogs/permissions_automode.go`), writing the user
-  settings through `settings.update`.
+  settings through `settings.update`. The tab header and the text
+  column have Claude Code's widths (the header is the shared one of
+  every tabbed dialog).
 
 ### 4.6 `sxh auto-mode` (PERM-31)
 
