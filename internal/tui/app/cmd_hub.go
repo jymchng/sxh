@@ -45,6 +45,13 @@ type hubState struct {
 	// jobAttached is the shell job session this client attached to as
 	// controller for its open output view ("" when none).
 	jobAttached string
+	// jobIn is the input typed in the output view that is not sent yet,
+	// jobCols and jobRows a size not sent yet; jobSending: a
+	// session.shell_input call is on its way (one at a time, so the
+	// job reads the keys in the order they were typed).
+	jobIn            string
+	jobCols, jobRows int
+	jobSending       bool
 }
 
 type parkedSession struct {

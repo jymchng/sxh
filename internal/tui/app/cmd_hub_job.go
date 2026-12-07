@@ -82,6 +82,7 @@ func (m *Model) openJob(sid, shellID string) tea.Cmd {
 			if attached {
 				st.jobAttached = sid
 			}
+			st.jobIn, st.jobCols, st.jobRows = "", 0, 0
 			h.OpenOutput(sid, out.ShellID, out.Data, out.State, m.now)
 			h.OutputSized(cols, rows)
 			if out.State == hub.ShellRunning {
@@ -139,24 +140,46 @@ func (m *Model) jobOutput(r jobOutputMsg) tea.Cmd {
 	return tea.Batch(m.readJob(r.sessionID, r.shellID, r.out.NextOffset), m.flushJobInput())
 }
 
-// jobInput writes input to the job's terminal (and sizes it).
+// jobInput writes input to the job's terminal (and sizes it). The calls
+// go out one at a time and what is typed meanwhile goes with the next
+// one: the job reads the keys in the order they were typed.
 func (m *Model) jobInput(sid, shellID, data string, cols, rows int) tea.Cmd {
+	st := hubUI(m)
+	st.jobIn += data
+	if cols > 0 {
+		st.jobCols, st.jobRows = cols, rows
+	}
+	if st.jobSending || (st.jobIn == "" && st.jobCols == 0) {
+		return nil
+	}
 	link, ctx := m.o.Link, m.ctx
 	params := map[string]any{"session_id": sid, "shell_id": shellID}
-	if data != "" {
-		params["input"] = data
+	if st.jobIn != "" {
+		params["input"] = st.jobIn
 	}
-	if cols > 0 {
-		params["cols"], params["rows"] = cols, rows
+	if st.jobCols > 0 {
+		params["cols"], params["rows"] = st.jobCols, st.jobRows
 	}
+	st.jobIn, st.jobCols, st.jobRows, st.jobSending = "", 0, 0, true
 	return async(func() func(*Model) tea.Cmd {
 		err := link.Call(ctx, "session.shell_input", params, nil)
 		return func(m *Model) tea.Cmd {
-			// A job that ended meanwhile takes no input: the view says so.
-			if err != nil && !daemonlink.IsCode(err, daemonlink.CodeConflict) && ctx.Err() == nil {
-				m.toasts.Show("could not write to the job: "+rpcErrText(err), m.now, 5*time.Second)
+			st := hubUI(m)
+			st.jobSending = false
+			if err != nil {
+				// A job that ended meanwhile takes no input: the view
+				// says so.
+				st.jobIn, st.jobCols, st.jobRows = "", 0, 0
+				if !daemonlink.IsCode(err, daemonlink.CodeConflict) && ctx.Err() == nil {
+					m.toasts.Show("could not write to the job: "+rpcErrText(err), m.now, 5*time.Second)
+				}
+				return nil
 			}
-			return nil
+			if h := m.hub(); h == nil || !h.OutputRunning() {
+				st.jobIn, st.jobCols, st.jobRows = "", 0, 0
+				return nil
+			}
+			return m.jobInput(sid, shellID, "", 0, 0)
 		}
 	})
 }

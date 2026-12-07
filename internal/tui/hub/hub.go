@@ -1003,6 +1003,15 @@ func (h *Hub) unsay() {
 	h.notes.Filter(func(n statusline.Notice) bool { return n.Key == noteProgress }, h.now)
 }
 
+// noticeTakesFooter reports a notice on screen that stands in the
+// footer's row, as Claude Code's hint and error lines do. A progress
+// notice (`dispatching…`, sxh's own, it lasts until its result) keeps
+// the footer under it.
+func (h *Hub) noticeTakesFooter(now time.Time) bool {
+	n, ok := h.notes.At(now)
+	return ok && n.Text != "" && n.Key != noteProgress
+}
+
 // Notice is the notice shown under the input at now ("" when none).
 func (h *Hub) Notice(now time.Time) string {
 	n, _ := h.notes.At(now)
@@ -2824,9 +2833,14 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		bottom = append(bottom, "  "+th.Render(tok, term.Truncate(arrows(g, term.Sanitize(h.Notice(now), term.Inline)), w-2)))
 	}
 	if len(menu) == 0 {
-		if h.shortcuts && h.confirm == nil && !h.helpOpen {
+		switch {
+		case h.shortcuts && h.confirm == nil && !h.helpOpen:
 			bottom = append(bottom, h.shortcutsView(env, w)...)
-		} else {
+		case h.confirm == nil && h.noticeTakesFooter(now):
+			// Claude Code 2.1.337: a notice takes the footer's row
+			// (`Too short. Describe the task`, `That session was
+			// stopped`), the hints come back when it leaves.
+		default:
 			bottom = append(bottom, h.footer(env, w))
 		}
 	}

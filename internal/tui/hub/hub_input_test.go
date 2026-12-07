@@ -249,8 +249,9 @@ func TestCursorRowMultiline(t *testing.T) {
 			if hint != "" && !strings.Contains(plain(append([]string{}, lines...)), hint) {
 				t.Fatalf("hint row missing")
 			}
-			if !strings.Contains(lines[len(lines)-1], "enter to dispatch") && !strings.Contains(lines[len(lines)-1], "enter to") {
-				t.Fatalf("footer not on the last row: %q", lines[len(lines)-1])
+			// Claude Code: a notice stands in the footer's row.
+			if want := map[bool]string{true: hint, false: "enter to"}[hint != ""]; !strings.Contains(lines[len(lines)-1], want) {
+				t.Fatalf("last row lacks %q: %q", want, lines[len(lines)-1])
 			}
 			if n == 12 { // capped at max(3, 24/3) rows, scrolled to the caret
 				rows := 0
