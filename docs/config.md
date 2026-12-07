@@ -115,7 +115,7 @@ Where the problems are shown:
 | Where | What |
 |---|---|
 | interactive start of `sxh` | the **Settings Error** dialog (a file is skipped) or **Settings Warning** (only rules were dropped): the files and their problems, the suggestions, and `Fix with sxh` (sends a prompt asking the model to fix them), `Exit and fix manually`, `Continue without these settings`. Esc exits after an error and continues after a warning. |
-| `sxh doctor`, `/doctor` | the "Invalid settings" section: `- <file> › <key>: <message>`, with `  Suggested fix: …` |
+| `/doctor` | the "Invalid settings" check of the Configuration section: `- <file> › <key>: <message>`, with `  Suggested fix: …` |
 | `sxh -p` | nothing, as Claude Code (the files are skipped silently) |
 | `settings.get` | `validation_errors` (Claude Code's list) and `diagnostics` (with line and column, and sxh's notes) |
 
@@ -155,7 +155,8 @@ its name is not a variable name or its value contains a NUL character.
 set the variables Claude Code refuses from `projectSettings` and
 `localSettings` (section 7.2 of the study: `HOME`, `PATH`-like system
 variables, `XDG_*`, `TMPDIR`, the `OTEL_*` exporters, `CLAUDE_CONFIG_DIR`
-and the other `CLAUDE_CODE_*` internals, 230 names), nor sxh's own
+and the other `CLAUDE_CODE_*` internals; the list is
+`internal/settings/env_names.go`), nor sxh's own
 (`SXH_CONFIG_DIR`, `SXH_DATA_DIR`, `SXH_RUNTIME_DIR`, `SXH_SOCKET_PATH`,
 `SXH_DAEMON_SETTINGS`, `SXH_SETTINGS_USER_FILE`,
 `SXH_SETTINGS_MANAGED_FILE`, `SXH_DB_PATH`, `SXH_ARTIFACTS_DIR`,

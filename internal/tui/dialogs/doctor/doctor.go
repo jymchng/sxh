@@ -120,6 +120,12 @@ type Facts struct {
 	// config or last run error.
 	StatusLine    string
 	StatusLineErr string
+	// InvalidSettings are the lines of Claude Code's "Invalid settings"
+	// section: "- <file> › <key>: <message>" with "  Suggested fix: …"
+	// lines (settings.get validation_errors); FatalSettings marks a file
+	// skipped because of them.
+	InvalidSettings []string
+	FatalSettings   bool
 }
 
 // TermFacts describes the terminal.
@@ -257,6 +263,13 @@ func Build(f Facts) Report {
 			sl.Fix = "Run /statusline to see the setup; /statusline off removes the command."
 		}
 		c.Checks = append(c.Checks, sl)
+	}
+	if len(f.InvalidSettings) > 0 {
+		st, fix := Warn, "The values listed were skipped; the rest of each file is in effect."
+		if f.FatalSettings {
+			st, fix = Fail, "Files with errors are skipped entirely, not just the invalid settings."
+		}
+		c.Checks = append(c.Checks, Check{Name: "Invalid settings", Status: st, Detail: strings.Join(f.InvalidSettings, "\n"), Fix: fix})
 	}
 	r.Sections = append(r.Sections, c)
 	return r

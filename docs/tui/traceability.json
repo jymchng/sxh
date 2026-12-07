@@ -3431,8 +3431,8 @@
     "tests": "internal/settings: TestValidationReport"
   },
   "CONF-80": {
-    "impl": "internal/tui/app/settings_errors.go",
+    "impl": "internal/tui/app/settings_errors.go (dialog, /doctor Invalid settings), cmd_doctor.go; internal/tui/dialogs/doctor/doctor.go (Facts.InvalidSettings)",
     "status": "done",
-    "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown"
+    "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorInvalidSettings"
   }
 }

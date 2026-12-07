@@ -106,3 +106,20 @@ func TestSettingsErrorDialogNotShown(t *testing.T) {
 		}
 	}
 }
+
+// /doctor lists the settings problems as Claude Code's "Invalid settings"
+// section (CONF-80).
+func TestDoctorInvalidSettings(t *testing.T) {
+	f := newTUI4Fixture(t, scriptSettingsErrors(fatalSettingsErrors), "settings")
+	f.key("3") // continue past the start dialog
+	f.send(tea.WindowSizeMsg{Width: 200, Height: 80})
+	f.command("/doctor")
+	if f.topID() != "doctor" {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.mustContain("✘ Invalid settings",
+		"- /home/dev/.sxh/settings.json › cleanupPeriodDays: Expected number, but received string",
+		`  Suggested fix: Valid modes: "acceptEdits"`,
+		"- /home/dev/src/calc/.sxh/settings.json: Invalid or malformed JSON",
+		"Files with errors are skipped entirely, not just the invalid settings.")
+}

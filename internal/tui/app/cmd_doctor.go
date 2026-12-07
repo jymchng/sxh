@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/doctor"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -120,7 +121,11 @@ func (m *Model) doctorFacts() doctor.Facts {
 func (m *Model) runDoctor() tea.Cmd {
 	facts := m.doctorFacts()
 	link, ctx := m.o.Link, m.ctx
+	sid, settingsOK := m.sid(), m.gate(string(daemonlink.GateSettings))
 	return func() tea.Msg {
+		if settingsOK && sid != "" {
+			facts.InvalidSettings, facts.FatalSettings = invalidSettings(ctx, link, sid)
+		}
 		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		h, err := link.Health(hctx)

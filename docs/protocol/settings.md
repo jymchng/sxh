@@ -122,7 +122,7 @@ is `-32602`.
   dropped), and when known `suggestion`, `doc_link`, `expected`,
   `invalid_value`, `line`, `column`, `scope`. Clients show it as Claude
   Code does: the TUI's Settings Error / Settings Warning dialog at an
-  interactive start, `sxh doctor` and `/doctor` as `- <file> › <path>:
+  interactive start, `/doctor` as `- <file> › <path>:
   <message>` lines. Always present (an empty list when nothing is wrong).
 - The `global` scope is the `env` of `~/.sxh.json`, the lowest source of
   `env` (Claude Code reads `env` from `~/.claude.json`). It is listed in
