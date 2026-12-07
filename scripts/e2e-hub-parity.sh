@@ -355,8 +355,13 @@ if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	(cd "$W/cc" && git init -q && git -c user.email=a@b -c user.name=x commit -q --allow-empty -m init)
 	tmux -S "$CSOCK" new-session -d -x 120 -y 30 "$(declare -f cc_env); W=$W CC_GATEWAY=$CC_GATEWAY MODEL=$MODEL cc_env claude agents --model $MODEL"
 	if wait_for "$CSOCK" 'trust this folder' 20; then
-		tmux -S "$CSOCK" send-keys Down
-		sleep 0.3
+		# Enter on the default answer ("No, exit") quits: move first and
+		# check, the dialog may not take keys yet.
+		for ((i = 0; i < 20; i++)); do
+			screen "$CSOCK" | grep -q '❯ Yes, I trust' && break
+			tmux -S "$CSOCK" send-keys Down
+			sleep 0.3
+		done
 		tmux -S "$CSOCK" send-keys Enter
 	fi
 	wait_for "$CSOCK" 'for shortcuts' 30 || { screen "$CSOCK"; echo "claude agents did not start" >&2; exit 1; }
