@@ -1,0 +1,571 @@
+package homestore_test
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/homestore"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+type env struct {
+	d   *daemontest.Daemon
+	c   *client.Client
+	m   *homestore.Module
+	ws  string
+	sid string
+}
+
+func ctx(t *testing.T) context.Context {
+	c, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	t.Cleanup(cancel)
+	return c
+}
+
+func setup(t *testing.T, configure func(*config.Config)) *env {
+	t.Helper()
+	// Writes run without approval here (the shipped default asks).
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+		if configure != nil {
+			configure(c)
+		}
+	}})
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e := &env{d: d, ws: ws, c: d.Client(t), m: homestore.FromServices(d.App)}
+	if e.m == nil {
+		t.Fatal("homestore module not loaded")
+	}
+	created, err := e.c.SessionCreate(ctx(t), "store", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.sid = created["id"].(string)
+	if _, err := e.c.SessionAttach(ctx(t), e.sid, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// turn submits a prompt and waits for the turn to end.
+func (e *env) turn(t *testing.T, input string) {
+	t.Helper()
+	tr, err := e.c.TurnSubmitWith(ctx(t), e.sid, input, client.SubmitOptions{})
+	if err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		got, err := e.d.App.TurnGet(context.Background(), e.sid, tr.ID)
+		if err == nil && got.Status.Terminal() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("turn %s did not finish", tr.ID)
+}
+
+// status asks storage.status for the session (which brings its files
+// up to date).
+func (e *env) status(t *testing.T) homestore.Status {
+	t.Helper()
+	var st homestore.Status
+	if err := e.c.Do(ctx(t), "storage.status", map[string]any{"session_id": e.sid}, &st); err != nil {
+		t.Fatalf("storage.status: %v", err)
+	}
+	return st
+}
+
+func readRows(t *testing.T, path string) []map[string]any {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("transcript: %v", err)
+	}
+	defer f.Close()
+	var rows []map[string]any
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<26)
+	for sc.Scan() {
+		var r map[string]any
+		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+			t.Fatalf("transcript line %q: %v", sc.Text(), err)
+		}
+		rows = append(rows, r)
+	}
+	return rows
+}
+
+// eventually polls cond (the files are written by an event listener,
+// after the fact).
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("never: %s", what)
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// STORE-05: a session's conversation is written to
+// projects/<slug>/<session>.jsonl in Claude Code's row shape, and the
+// features are advertised.
+func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
+	e := setup(t, nil)
+	var caps struct {
+		Features []string `json:"features"`
+	}
+	if err := e.c.Do(ctx(t), "runtime.capabilities", nil, &caps); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range homestore.Features {
+		found := false
+		for _, g := range caps.Features {
+			found = found || g == f
+		}
+		if !found {
+			t.Errorf("feature %s not advertised", f)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(e.ws, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "rd1", Tool: "read_file", Args: json.RawMessage(`{"path":"a.txt"}`)},
+		fake.TextStep{Chunks: []string{"it says one"}},
+	)
+	e.turn(t, "what does a.txt say?")
+
+	st := e.status(t)
+	want := filepath.Join(e.d.Dir, "projects", sxhhome.ProjectSlug(e.ws), e.sid+".jsonl")
+	if st.Session == nil || st.Session.TranscriptPath != want {
+		t.Fatalf("transcript_path = %+v, want %s", st.Session, want)
+	}
+	if st.Dir != e.d.Dir || !st.Session.Exists["transcript_path"] {
+		t.Fatalf("status = %+v", st)
+	}
+	if fi, err := os.Stat(want); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("transcript mode: %v %v", fi, err)
+	}
+	rows := readRows(t, want)
+	var types []string
+	var prev string
+	for _, r := range rows {
+		typ, _ := r["type"].(string)
+		types = append(types, typ)
+		uuid, _ := r["uuid"].(string)
+		if uuid == "" {
+			continue // a session fact
+		}
+		for _, k := range []string{"timestamp", "sessionId", "cwd", "version", "userType", "entrypoint", "sxh"} {
+			if _, ok := r[k]; !ok {
+				t.Errorf("row %s lacks %s", uuid, k)
+			}
+		}
+		if r["sessionId"] != e.sid || r["cwd"] != e.ws || r["isSidechain"] != false {
+			t.Errorf("row %s: %v", uuid, r)
+		}
+		if prev == "" {
+			if r["parentUuid"] != nil {
+				t.Errorf("first row has parent %v", r["parentUuid"])
+			}
+		} else if r["parentUuid"] != prev {
+			t.Errorf("row %s parent = %v, want %s", uuid, r["parentUuid"], prev)
+		}
+		prev = uuid
+	}
+	joined := strings.Join(types, ",")
+	for _, w := range []string{"user", "assistant", "last-prompt"} {
+		if !strings.Contains(joined, w) {
+			t.Errorf("row types %s lack %s", joined, w)
+		}
+	}
+	// The prompt, the tool call, its result and the answer, in Claude
+	// Code's message shapes.
+	var sawPrompt, sawUse, sawResult, sawText, sawLast bool
+	for _, r := range rows {
+		msg, _ := r["message"].(map[string]any)
+		switch r["type"] {
+		case "user":
+			if s, ok := msg["content"].(string); ok && s == "what does a.txt say?" {
+				sawPrompt = msg["role"] == "user"
+			}
+			if blocks, ok := msg["content"].([]any); ok {
+				b := blocks[0].(map[string]any)
+				if b["type"] == "tool_result" && b["tool_use_id"] == "rd1" {
+					sawResult = strings.Contains(b["content"].(string), "one")
+				}
+			}
+		case "assistant":
+			b := msg["content"].([]any)[0].(map[string]any)
+			if b["type"] == "tool_use" && b["id"] == "rd1" && b["name"] == "read_file" {
+				in, _ := b["input"].(map[string]any)
+				sawUse = in["path"] == "a.txt"
+			}
+			if b["type"] == "text" && b["text"] == "it says one" {
+				sawText = true
+			}
+		case "last-prompt":
+			sawLast = r["lastPrompt"] == "what does a.txt say?" && r["sessionId"] == e.sid
+		}
+	}
+	if !sawPrompt || !sawUse || !sawResult || !sawText || !sawLast {
+		t.Fatalf("prompt=%v use=%v result=%v text=%v last=%v in %s", sawPrompt, sawUse, sawResult, sawText, sawLast, joined)
+	}
+
+	// A second turn appends; nothing is written twice.
+	n := len(rows)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"again"}})
+	e.turn(t, "and again")
+	e.status(t)
+	rows = readRows(t, want)
+	if len(rows) <= n {
+		t.Fatalf("rows %d -> %d", n, len(rows))
+	}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if u, _ := r["uuid"].(string); u != "" {
+			if seen[u] {
+				t.Fatalf("row %s written twice", u)
+			}
+			seen[u] = true
+		}
+	}
+
+	// A removed file is written again from the start (the database is
+	// the source of truth).
+	if err := os.Remove(want); err != nil {
+		t.Fatal(err)
+	}
+	e.status(t)
+	again := readRows(t, want)
+	if len(again) < len(seen) {
+		t.Fatalf("rewritten transcript has %d rows, want at least %d", len(again), len(seen))
+	}
+}
+
+// STORE-05: a rename is a custom-title row and custom-title.json;
+// STORE-06: the todo list is todos/<session>-agent-<session>.json and
+// tasks/<session>/<n>.json; STORE-08: jobs/<short>/state.json.
+func TestTitleTodosAndJobState(t *testing.T) {
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "td1", Tool: "todo_write", Args: json.RawMessage(
+			`{"todos":[{"content":"Run the tests","active_form":"Running the tests","status":"in_progress"},{"content":"Ship","status":"pending"}]}`)},
+		fake.TextStep{Chunks: []string{"planned"}},
+	)
+	e.turn(t, "plan it")
+	l := e.m.Layout()
+	todos := l.Todos(e.sid)
+	eventually(t, "todo file", func() bool { return exists(todos) })
+	b, _ := os.ReadFile(todos)
+	var list []map[string]any
+	if err := json.Unmarshal(b, &list); err != nil || len(list) != 2 {
+		t.Fatalf("todos = %s (%v)", b, err)
+	}
+	if list[0]["content"] != "Run the tests" || list[0]["activeForm"] != "Running the tests" || list[0]["status"] != "in_progress" {
+		t.Fatalf("todo[0] = %v", list[0])
+	}
+	if filepath.Base(todos) != e.sid+"-agent-"+e.sid+".json" {
+		t.Fatalf("todo file name %s", todos)
+	}
+	task := filepath.Join(l.Tasks(e.sid), "2.json")
+	eventually(t, "task file", func() bool { return exists(task) })
+	b, _ = os.ReadFile(task)
+	var tk map[string]any
+	if err := json.Unmarshal(b, &tk); err != nil || tk["id"] != "2" || tk["subject"] != "Ship" || tk["status"] != "pending" {
+		t.Fatalf("task = %s (%v)", b, err)
+	}
+
+	if _, err := e.d.App.SessionUpdate(ctx(t), e.sid, "Release work", nil); err != nil {
+		t.Fatal(err)
+	}
+	st := e.status(t)
+	title := filepath.Join(st.Session.SessionDir, "custom-title.json")
+	b, err := os.ReadFile(title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ct map[string]string
+	if json.Unmarshal(b, &ct) != nil || ct["customTitle"] != "Release work" || ct["by"] != "user" || ct["at"] == "" {
+		t.Fatalf("custom-title.json = %s", b)
+	}
+	found := false
+	for _, r := range readRows(t, st.Session.TranscriptPath) {
+		if r["type"] == "custom-title" && r["customTitle"] == "Release work" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no custom-title row")
+	}
+
+	job := filepath.Join(l.Job(runtimedir.SessionShort(e.sid)), "state.json")
+	eventually(t, "job state with the new name", func() bool {
+		b, err := os.ReadFile(job)
+		return err == nil && bytes.Contains(b, []byte(`"Release work"`))
+	})
+	b, _ = os.ReadFile(job)
+	var js map[string]any
+	if err := json.Unmarshal(b, &js); err != nil {
+		t.Fatal(err)
+	}
+	if js["sessionId"] != e.sid || js["cwd"] != e.ws || js["nameSource"] != "user" || js["intent"] != "plan it" || js["state"] == "" {
+		t.Fatalf("job state = %s", b)
+	}
+}
+
+// STORE-07: every version of a file kept for rewind has a file under
+// file-history/<session>/<hash>@v<n>.
+func TestFileHistoryFiles(t *testing.T) {
+	e := setup(t, nil)
+	if err := os.WriteFile(filepath.Join(e.ws, "f.txt"), []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"f.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
+		fake.TextStep{Chunks: []string{"written"}},
+	)
+	e.turn(t, "rewrite f.txt")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "w2", Tool: "write_file", Args: json.RawMessage(`{"path":"f.txt","content":"v3\n"}`)},
+		fake.TextStep{Chunks: []string{"written"}},
+	)
+	e.turn(t, "rewrite it again")
+	if b, _ := os.ReadFile(filepath.Join(e.ws, "f.txt")); string(b) != "v3\n" {
+		t.Fatalf("f.txt = %q", b)
+	}
+	st := e.status(t)
+	dir := st.Session.FileHistory
+	ents, err := os.ReadDir(dir)
+	if err != nil || len(ents) != 2 {
+		t.Fatalf("file-history: %v %v", ents, err)
+	}
+	got := map[string]string{}
+	var stem string
+	for _, en := range ents {
+		name := en.Name()
+		at := strings.Index(name, "@v")
+		if at != 16 {
+			t.Fatalf("backup name %s", name)
+		}
+		if stem != "" && stem != name[:at] {
+			t.Fatalf("two stems for one path: %s %s", stem, name)
+		}
+		stem = name[:at]
+		b, _ := os.ReadFile(filepath.Join(dir, name))
+		got[name[at+1:]] = string(b)
+	}
+	if got["v1"] != "v1\n" || got["v2"] != "v2\n" {
+		t.Fatalf("versions = %v", got)
+	}
+}
+
+// STORE-09: the project's entry of the global file carries the last
+// session's figures with Claude Code's keys.
+func TestGlobalFileProjectState(t *testing.T) {
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hello"}})
+	e.turn(t, "first prompt of the session")
+	l := e.m.Layout()
+	eventually(t, "project state", func() bool {
+		g, err := l.ReadGlobal()
+		if err != nil {
+			return false
+		}
+		p, ok := g.Projects[e.ws]
+		return ok && p.LastSessionID == e.sid
+	})
+	g, err := l.ReadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := g.Projects[e.ws]
+	if p.LastSessionFirstPrompt != "first prompt of the session" || p.LastStartTime == 0 || p.LastGracefulShutdown == nil || !*p.LastGracefulShutdown {
+		t.Fatalf("project state = %+v", p)
+	}
+	if fi, err := os.Stat(l.GlobalFile()); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("global file mode: %v %v", fi, err)
+	}
+	b, _ := os.ReadFile(l.GlobalFile())
+	for _, k := range []string{`"lastSessionId"`, `"lastCost"`, `"lastModelUsage"`, `"lastTotalInputTokens"`, `"lastLinesAdded"`} {
+		if !bytes.Contains(b, []byte(k)) {
+			t.Errorf("global file lacks %s", k)
+		}
+	}
+}
+
+// STORE-10: deleting a session removes every file kept for it.
+func TestDeleteRemovesSessionFiles(t *testing.T) {
+	e := setup(t, nil)
+	if err := os.WriteFile(filepath.Join(e.ws, "f.txt"), []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "td1", Tool: "todo_write", Args: json.RawMessage(`{"todos":[{"content":"One","status":"pending"}]}`)},
+		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"f.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: json.RawMessage(`{"path":"f.txt","content":"v2\n"}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	e.turn(t, "do it")
+	st := e.status(t)
+	f := st.Session
+	l := e.m.Layout()
+	job := l.Job(runtimedir.SessionShort(e.sid))
+	eventually(t, "files of the session", func() bool {
+		return exists(f.TranscriptPath) && exists(f.Todos) && exists(f.Tasks) && exists(f.FileHistory) && exists(job)
+	})
+	if _, err := e.c.SessionArchive(ctx(t), e.sid, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Let the listener finish with the archive before the delete.
+	eventually(t, "job state after archive", func() bool {
+		b, err := os.ReadFile(filepath.Join(job, "state.json"))
+		return err == nil && bytes.Contains(b, []byte(`"stopped"`))
+	})
+	if _, err := e.c.SessionDelete(ctx(t), e.sid); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "files removed", func() bool {
+		for _, p := range []string{f.TranscriptPath, f.SessionDir, f.Todos, f.Tasks, f.FileHistory, job} {
+			if exists(p) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// STORE-11: cleanupPeriodDays. Without the setting nothing is deleted;
+// with it, sessions idle for longer go with their files, .last-cleanup
+// is written, and sessions with recent activity stay.
+func TestRetentionSweep(t *testing.T) {
+	t.Setenv("SXH_SETTINGS_USER_FILE", filepath.Join(t.TempDir(), "settings.json"))
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"old answer"}})
+	e.turn(t, "old prompt")
+	old := e.status(t).Session
+
+	// Not configured: a sweep removes nothing but is recorded.
+	var res homestore.CleanupResult
+	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.PeriodDays != 0 || res.Sessions != 0 || !exists(old.TranscriptPath) {
+		t.Fatalf("unconfigured sweep = %+v", res)
+	}
+	if e.m.LastCleanup().IsZero() || !exists(e.m.Layout().LastCleanup()) {
+		t.Fatal(".last-cleanup not written")
+	}
+
+	// Age the session by 40 days, then keep 30.
+	past := time.Now().Add(-40 * 24 * time.Hour)
+	db := e.d.App.DB().SQL()
+	age := func() {
+		for _, q := range []string{
+			`UPDATE sessions SET updated_at=? WHERE id=?`,
+			`UPDATE conversation_items SET created_at=? WHERE session_id=?`,
+			`UPDATE turns SET created_at=? WHERE session_id=?`,
+		} {
+			if _, err := db.Exec(q, past.UnixNano(), e.sid); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+	}
+	stale := filepath.Join(e.m.Layout().PasteCache(), "0123456789abcdef.txt")
+	fresh := filepath.Join(e.m.Layout().PasteCache(), "fedcba9876543210.txt")
+	for _, p := range []string{stale, fresh} {
+		if err := sxhhome.WriteFileAtomic(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chtimes(stale, past, past); err != nil {
+		t.Fatal(err)
+	}
+	// A second, recent session stays.
+	created, err := e.c.SessionCreate(ctx(t), "recent", e.ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recent := created["id"].(string)
+
+	if _, err := e.c.SettingsUpdate(ctx(t), e.sid, "user", "cleanupPeriodDays", "set", 30); err != nil {
+		t.Fatalf("settings.update: %v", err)
+	}
+	// An attached session is never swept.
+	age()
+	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.PeriodDays != 30 || res.Sessions != 0 {
+		t.Fatalf("sweep with a client attached = %+v", res)
+	}
+	if err := e.c.Detach(ctx(t), e.sid); err != nil {
+		t.Fatal(err)
+	}
+	age()
+	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.PeriodDays != 30 || res.Sessions != 1 {
+		t.Fatalf("sweep = %+v", res)
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), e.sid); err == nil {
+		t.Fatal("old session still there")
+	}
+	if _, err := e.d.App.SessionGet(ctx(t), recent); err != nil {
+		t.Fatalf("recent session gone: %v", err)
+	}
+	if exists(old.TranscriptPath) || exists(stale) || !exists(fresh) {
+		t.Fatalf("transcript=%v stale=%v fresh=%v", exists(old.TranscriptPath), exists(stale), exists(fresh))
+	}
+	var st homestore.Status
+	if err := e.c.Do(ctx(t), "storage.status", nil, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Retention.PeriodDays != 30 || !st.Retention.Configured || st.Retention.LastCleanup == "" {
+		t.Fatalf("retention = %+v", st.Retention)
+	}
+}
+
+// STORE-05: after a restart the transcripts of sessions that fell
+// behind are completed.
+func TestBackfillAtStart(t *testing.T) {
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"answer"}})
+	e.turn(t, "question")
+	path := e.status(t).Session.TranscriptPath
+	e.d.Stop()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Restart(t)
+	eventually(t, "transcript rewritten at start", func() bool {
+		b, err := os.ReadFile(path)
+		return err == nil && bytes.Contains(b, []byte(`"question"`)) && bytes.Contains(b, []byte(`"answer"`))
+	})
+}

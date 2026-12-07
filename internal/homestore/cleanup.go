@@ -20,7 +20,9 @@ import (
 // The setting has no default in sxh: without it nothing is ever deleted
 // (Claude Code's default is 30 days). Deleting conversations is not
 // something an upgrade should start doing on its own; a user opts in by
-// setting it. 0 also means "keep everything".
+// setting it. As in Claude Code the value must be at least 1, and the
+// sweep is paused while the settings files have problems (the value
+// cannot be read reliably then).
 
 // DefaultCleanupPeriodDays is the retention used when cleanupPeriodDays
 // is not set: 0, keep everything. Claude Code's default is 30.
@@ -45,7 +47,7 @@ type CleanupResult struct {
 // is set.
 func (m *Module) RetentionDays(ctx context.Context) (days int, set bool) {
 	snap, err := m.app.Settings(ctx, "")
-	if err != nil || snap == nil {
+	if err != nil || snap == nil || snap.HasErrors() {
 		return DefaultCleanupPeriodDays, false
 	}
 	e := snap.Entry(settings.KeyCleanupDays)

@@ -293,16 +293,26 @@ func (m *Module) linkFileHistory(ctx context.Context, sess *session.Session) {
 		if len(s.sha) < 3 {
 			continue
 		}
+		// The newest version of the path; a snapshot with the same
+		// content is that version again (Claude Code makes a new backup
+		// only when the file changed).
 		var n int
-		_ = m.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version),0) FROM home_file_versions WHERE session_id=? AND path=?`, sess.ID, s.path).Scan(&n)
-		name := backupName(s.path, n+1)
-		blob := filepath.Join(m.artifactsDir, s.sha[:2], s.sha)
-		if err := linkOrCopy(blob, filepath.Join(dir, name)); err != nil {
-			m.log.Warn("homestore: file history", "session", sess.ID, "path", s.path, "err", err)
-			continue
+		var lastSHA string
+		_ = m.db.QueryRowContext(ctx, `SELECT h.version, f.sha256 FROM home_file_versions h JOIN file_snapshots f ON f.id=h.snapshot_id
+			WHERE h.session_id=? AND h.path=? ORDER BY h.version DESC LIMIT 1`, sess.ID, s.path).Scan(&n, &lastSHA)
+		if n == 0 || lastSHA != s.sha {
+			n++
+		}
+		name := backupName(s.path, n)
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			blob := filepath.Join(m.artifactsDir, s.sha[:2], s.sha)
+			if err := linkOrCopy(blob, filepath.Join(dir, name)); err != nil {
+				m.log.Warn("homestore: file history", "session", sess.ID, "path", s.path, "err", err)
+				continue
+			}
 		}
 		_, _ = m.db.ExecContext(ctx, `INSERT OR IGNORE INTO home_file_versions (snapshot_id, session_id, path, version, backup, created_at)
-			VALUES (?,?,?,?,?,?)`, s.id, sess.ID, s.path, n+1, name, s.at)
+			VALUES (?,?,?,?,?,?)`, s.id, sess.ID, s.path, n, name, s.at)
 	}
 }
 
@@ -365,6 +375,12 @@ func (m *Module) removeSessionFiles(sessionID, project, transcript string) {
 		for _, p := range matches {
 			_ = os.Remove(p)
 			_ = os.RemoveAll(strings.TrimSuffix(p, ".jsonl"))
+		}
+	}
+	// A subagent's file in the folder of the session it worked for.
+	if matches, _ := filepath.Glob(filepath.Join(m.layout.Projects(), "*", "*", sxhhome.SubagentsDir, "agent-"+sessionID+".*")); len(matches) > 0 {
+		for _, p := range matches {
+			_ = os.Remove(p)
 		}
 	}
 	_ = os.Remove(m.layout.Todos(sessionID))

@@ -27,6 +27,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -145,9 +146,9 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 // their conversation.
 func (m *Module) backfill(ctx context.Context) {
 	rows, err := m.db.QueryContext(ctx, `
-		SELECT s.id FROM sessions s
-		LEFT JOIN home_transcripts h ON h.session_id = s.id
-		WHERE COALESCE(h.item_seq, 0) < COALESCE((SELECT MAX(seq) FROM conversation_items c WHERE c.session_id = s.id), 0)
+		SELECT s.id, COALESCE(h.path, ''), COALESCE(h.item_seq, 0),
+			COALESCE((SELECT MAX(seq) FROM conversation_items c WHERE c.session_id = s.id), 0)
+		FROM sessions s LEFT JOIN home_transcripts h ON h.session_id = s.id
 		ORDER BY s.created_at`)
 	if err != nil {
 		m.log.Warn("homestore: backfill", "err", err)
@@ -155,10 +156,17 @@ func (m *Module) backfill(ctx context.Context) {
 	}
 	var ids []string
 	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			ids = append(ids, id)
+		var id, path string
+		var have, want int64
+		if rows.Scan(&id, &path, &have, &want) != nil || want == 0 {
+			continue
 		}
+		if have >= want {
+			if _, err := os.Stat(path); err == nil {
+				continue
+			}
+		}
+		ids = append(ids, id)
 	}
 	_ = rows.Close()
 	for _, id := range ids {

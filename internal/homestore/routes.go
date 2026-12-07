@@ -168,7 +168,7 @@ func routes(s *server.Server) []server.RouteSpec {
 			}
 			return st, nil
 		}},
-		{Method: methods.StorageCleanup, Role: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		{Method: methods.StorageCleanup, Transport: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct{}
 			if e := server.DecodeParams(params, &p); e != nil {
 				return nil, e

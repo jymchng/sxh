@@ -425,7 +425,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
-| `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | reads | Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory |
+| `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command environments |
@@ -438,7 +438,10 @@ not raised to 5 minutes) stays distinct from `SXH_STREAM_IDLE_TIMEOUT_MS`
 (the alias of `CLAUDE_STREAM_IDLE_TIMEOUT_MS`) and wins over both.
 `SXH_PROVIDER_CUSTOM_HEADERS` (custom headers of the default provider,
 any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
-`SXH_CONFIG_DIR` is Claude Code's configuration directory, not sxh's
+`SXH_CONFIG_DIR` is sxh's own directory (`~/.sxh`), the counterpart of
+Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
+`CLAUDE_CONFIG_DIR` never moves sxh's files, and before version 0.1.26
+`SXH_CONFIG_DIR` was an alias that named Claude Code's directory
 (`SXH_CONFIG` names sxh's configuration file). `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).

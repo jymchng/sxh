@@ -166,7 +166,27 @@ func (p Project) MarshalJSON() ([]byte, error) {
 	if p.AllowedTools == nil {
 		p.AllowedTools = []string{}
 	}
-	return mergeKnown(projectAlias(p), p.Extra)
+	extra := p.Extra
+	if p.LastSessionID != "" {
+		// A project that had a session carries every figure of it, zero
+		// included, as Claude Code writes them.
+		extra = make(map[string]json.RawMessage, len(p.Extra)+len(lastFigures)+1)
+		for k, v := range p.Extra {
+			extra[k] = v
+		}
+		for _, k := range lastFigures {
+			extra[k] = json.RawMessage("0")
+		}
+		extra["lastModelUsage"] = json.RawMessage("{}")
+	}
+	return mergeKnown(projectAlias(p), extra)
+}
+
+// lastFigures are the numeric keys of a project's last session.
+var lastFigures = []string{
+	"lastCost", "lastAPIDuration", "lastToolDuration", "lastDuration", "lastLinesAdded", "lastLinesRemoved",
+	"lastTotalInputTokens", "lastTotalOutputTokens", "lastTotalCacheCreationInputTokens",
+	"lastTotalCacheReadInputTokens", "lastTotalWebSearchRequests",
 }
 
 // UnmarshalJSON reads the known keys and keeps the others in Extra.
