@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 01:05 CET (fill the caching gaps)
+
+**Owner:** Yes please fill those 2 gaps thoroughly.
+
+- An Opus agent is working on it on branch `worktree-agent-cachegaps`.
+- **Gap 1, cache markers:** a per-provider setting sends `cache_control` markers over OpenAI-compatible gateways.
+  - With the default `auto`, the markers go only to Claude ids, and to Gemini ids if the gateways accept them there.
+  - The markers sit where the Anthropic path puts them, and the cache writes and reads the gateways report are counted.
+- **Gap 2, OpenAI:** `prompt_cache_key` is sent, keyed by the session.
+  - With `auto`, it is sent to OpenAI's own URL.
+  - If OpenAI's retention options exist, they become settings too.
+- Docs, tests and a CHANGELOG entry are included. It will be released after merge.
+
 ## 2026-12-08 01:00 CET (prompt caching per provider)
 
 **Owner:** Is there prompt caching done for all providers? e.g. anthropic and others?
