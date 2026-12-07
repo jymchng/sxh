@@ -162,7 +162,7 @@ condition, reason, iterations?, durationMs?, tokens?}` per evaluation:
 | not met, the goal goes on | `◯ Goal not yet met… continuing` | all dim (246) |
 | met | `✔ Goal achieved (1m · 3 turns · 953 tokens)` | `✔ ` success (114), text default, statistics dim |
 | failed (the evaluator answered `impossible`) | `✘ Goal couldn't be achieved (19s · 1 turn · 174 tokens)` | mark and text error (211), statistics dim |
-| `sentinel` (a marker for resumed sessions) | nothing | |
+| `sentinel` (a bookkeeping entry read when a session resumes) | nothing | |
 
 - Statistics only when met or failed, each part when defined:
   duration with the largest unit only (`19s`, `1m`; 65 s reads `1m`),
