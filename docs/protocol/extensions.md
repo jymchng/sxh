@@ -833,6 +833,6 @@ The module is the application module `"extensions"`
 - Plugin LSP servers are not supported. (Plugin themes are
   loaded by the TUI: `/theme` reads the `theme` components' `path` from
   `plugin.list`, same format as a custom theme file, and saves the
-  namespaced name `<plugin>:<theme>` to tui.json.)
+  namespaced name `<plugin>:<theme>` as the `theme` setting.)
 - Skill usage counts are not tracked (`skill.loaded` events are the raw
   record).

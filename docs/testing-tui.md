@@ -148,8 +148,8 @@ Rules the scenarios follow:
   a mode changed or a turn was cancelled it asks the daemon through the SDK.
 - **After Esc, wait for its effect** before the next key, or the terminal reads
   the two as Alt+key.
-- **No animation.** Every scenario writes `~/.sxh/tui.json`
-  with `"motion": "off"` (a static spinner glyph; counters repaint only with
+- **No animation.** Every scenario runs the TUI with `SXH_TUI_MOTION=off`
+  and writes `~/.sxh/settings.json` with `{"sxhTui": {"motion": "off"}}` (a static spinner glyph; counters repaint only with
   other changes) into a private `HOME` and `XDG_*`. The TUI gets none of your
   `SXH_*`, `ANTHROPIC*` or `OPENAI*` variables.
 
@@ -254,7 +254,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 
 - **Flags:** `--socket <path>`, `--no-autostart`, `--resume <id>`, `-c`, and
   later `--role observer`.
-- **Settings:** `tui.json` `motion: "off"`.
+- **Settings:** `SXH_TUI_MOTION=off` (and `sxhTui.motion` `"off"`).
 - **Strings:** `❯`, `●`, `⎿`, `? for shortcuts`, `esc to interrupt`, `manual mode on`,
   `Do you want to proceed?`, `1. Yes`, `N. No`, `Not run · rejected`,
   `Interrupted`, `Press Ctrl-C again to exit`, `sxh-daemon connection lost` /
