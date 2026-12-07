@@ -10,8 +10,7 @@ Feature string in `runtime.capabilities.features`: **`memory`**. Feature
 strings describe what the daemon build supports, so `memory` is advertised
 even when the daemon config sets `memory.disabled`. In that case every
 `memory.*` method answers `-32005` (unavailable, `data` names
-`memory.disabled`), the `memory` tool is not offered and no memory section
-is added to the prompt. A client that gets `-32005` from `memory.list`
+`memory.disabled`) and no memory section is added to the prompt. A client that gets `-32005` from `memory.list`
 should hide its memory UI.
 
 ## Model
@@ -29,10 +28,10 @@ A subagent whose agent definition has `memory: user|project|local`
 agent type: `<data_dir>/agent-memory/<agent>/` (`memory: user`) or
 `<data_dir>/projects/<slug>/agent-memory/<agent>/` (`project`, `local`;
 daemon-managed files are never committed, so the two are the same here). Its
-memory section adds a short "Persistent agent memory" guidance and the
-`/memories/agent/` index; `memory.list` and the tool accept the scope for
-that session. Every session, subagents included, gets the same instruction
-bundle and user/project memory index as its workspace's main session (there
+memory section adds a short "Persistent agent memory" guidance naming that
+directory, and its index; `memory.list` accepts the scope for that session.
+Every session, subagents included, gets the same instruction bundle and
+project memory as its workspace's main session (there
 is no `omitClaudeMd`-style skip).
 
 `<slug>` is the canonical repository location with every character that is
@@ -57,39 +56,27 @@ line per file in it.
 
 ### What the model sees
 
-Every model call gets a memory section in the system prompt: fixed guidance,
-then for each scope the content of its `MEMORY.md` (cut at 200 lines or
-25 KiB, with a note asking the model to shorten it), or, when the scope has
-files but no index, a listing of file paths and sizes. File bodies other
-than the index are not injected; the model reads them with the tool. The
-section is rebuilt from disk on every call, so it is never stale and
-compaction cannot lose it. Memory content is context only: it cannot grant
-a permission.
+As in Claude Code 2.1.337, every model call gets a `# Memory` section in
+the system prompt: Claude Code's guidance naming the project scope's
+directory (`You have a persistent file-based memory at
+`<data_dir>/projects/<slug>/memory/``), which the daemon creates, then
+`Contents of <dir>/MEMORY.md (user's auto-memory, persists across
+conversations):` and the index (cut at 200 lines or 25 KiB, with a note
+asking the model to shorten it). An agent with its own memory gets its
+guidance and index too. The `user` scope is not shown to the model (Claude
+Code has none); clients still read and write it. The section is rebuilt
+from disk on every call, so it is never stale and compaction cannot lose
+it. Memory content is context only: it cannot grant a permission.
 
-### Tool `memory`
+### No memory tool
 
-The model-facing tool follows the command set of Anthropic's memory tool.
-Paths are virtual: `/memories/project/<path>` and `/memories/user/<path>`.
-
-| `command` | Other fields | Result text |
-|---|---|---|
-| `view` | `path`, `view_range?: [start, end]` (`end` -1 = to the end) | a directory listing two levels deep, or the file with line numbers |
-| `create` | `path`, `file_text` | `File created successfully at: <path>`; error when the file exists |
-| `str_replace` | `path`, `old_str`, `new_str` | `The memory file has been edited.`; error when `old_str` occurs zero or several times |
-| `insert` | `path`, `insert_line` (0 = top), `insert_text` | `The file <path> has been edited.` |
-| `delete` | `path` (file or directory) | `Successfully deleted <path>` |
-| `rename` | `old_path`, `new_path` (may cross scopes) | `Successfully renamed <old> to <new>`; error when the destination exists |
-
-A rejected command returns an error result that starts with `Error:`. The
-scope directories themselves cannot be deleted or renamed.
-
-Permissions: the tool is confined to the two memory directories and cannot
-reach the workspace, so it runs without an approval prompt in every
-permission mode, including plan mode. It declares the effect `read` for
-that reason (the effect classes describe the workspace). An administrator
-can still deny or gate it with a permission rule on the tool name `memory`.
-Every call is recorded like any tool call (`tool_call` and `tool_result`
-items, `tool.execution.*` events).
+There is no memory tool, as in Claude Code: the model writes one file per
+memory with `Write` and `Edit` and keeps the `MEMORY.md` index. `Read`,
+`Write` and `Edit` of a path below the session's memory directories are
+allowed without an approval in every permission mode except plan mode (a
+deny rule still applies). These calls are ordinary file tool calls: they
+emit no `memory.updated`. sxh 0.1.34 and earlier had a `memory` tool
+(`/memories/...` paths); its calls stay in older sessions' history.
 
 ## Methods
 
@@ -177,13 +164,12 @@ prefer tabs", "entry": {…}, "saved": true, "near_duplicates": ["- 2026-11-30: 
 Published on the session that made the change, one event per changed file:
 
 ```json
-{"scope": "project", "path": "topics/build.md", "op": "updated", "by": "model", "turn_id": "trn_…"}
+{"scope": "project", "path": "topics/build.md", "op": "updated", "by": "cli-1"}
 ```
 
 - `op` is `created`, `updated`, `deleted` or `renamed`. A rename also carries
   `from_scope` and `from_path`.
-- `by` is `model` for the `memory` tool (with `turn_id`), otherwise the
-  client id of the caller of `memory.put`, `memory.delete` or
+- `by` is the client id of the caller of `memory.put`, `memory.delete` or
   `memory.remember`.
 - The event never carries file content. Other sessions of the same project
   are not notified; they see the new state on their next model call or
@@ -198,6 +184,6 @@ with `memory.list` when they attach.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `memory.disabled` | `false` | no `memory` tool, no memory section in the prompt, no `memory.*` methods |
+| `memory.disabled` | `false` | no memory section in the prompt, no `memory.*` methods, no memory directory allowance |
 
 The location follows `data_dir`. It cannot be set from a project file.

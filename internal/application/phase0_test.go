@@ -197,12 +197,12 @@ func TestCancelQueuedTurn(t *testing.T) {
 // never a premature turn.completed.
 func TestApprovalWindowEmitsStatusChanged(t *testing.T) {
 	app := newServicesWith(t, func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"write_file"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Write"}, Effect: "ask"}}
 	})
 	ctx := context.Background()
 	f := fakeOf(t, app)
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "write_file", Args: []byte(`{"path":"a.txt","content":"x"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Write", Args: []byte(`{"path":"a.txt","content":"x"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	sess, _ := app.SessionCreate(ctx, "b1", filepath.Join(t.TempDir(), "ws"), "")
@@ -313,7 +313,7 @@ func TestSessionConfigureAppliesFromNextModelCall(t *testing.T) {
 	// Mid-turn: the first call runs with m-one; while it is held we switch
 	// to m-two, and the next model call of the same turn uses m-two.
 	f.SetSteps(
-		fake.ScriptStep{Text: []string{"looking"}, ToolCalls: []fake.ToolCall{{ID: "c1", Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}}, Hold: "mid"},
+		fake.ScriptStep{Text: []string{"looking"}, ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}}, Hold: "mid"},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	tr, err := app.TurnSubmit(ctx, sess.ID, "go", "")

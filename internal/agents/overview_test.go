@@ -11,10 +11,10 @@ func TestBuildOverviewAggregatesTrees(t *testing.T) {
 		{SessionID: "root", Kind: "primary", SessionStatus: "IDLE", TurnStatus: "COMPLETED", UpdatedAt: t0,
 			Usage: &Usage{InputTokens: 10}},
 		{SessionID: "kid1", Kind: "subagent", ParentSessionID: "root", SessionStatus: "ACTIVE", ActiveTurn: true,
-			TurnStatus: "WAITING_FOR_APPROVAL", PendingApprovals: 1, ApprovalTool: "execute_shell", UpdatedAt: t0.Add(time.Minute),
+			TurnStatus: "WAITING_FOR_APPROVAL", PendingApprovals: 1, ApprovalTool: "Bash", UpdatedAt: t0.Add(time.Minute),
 			Usage: &Usage{InputTokens: 5}},
 		{SessionID: "kid2", Kind: "subagent", ParentSessionID: "root", SessionStatus: "ACTIVE", ActiveTurn: true,
-			TurnStatus: "RUNNING", LiveActivity: "running read_file", UpdatedAt: t0.Add(2 * time.Minute)},
+			TurnStatus: "RUNNING", LiveActivity: "running Read", UpdatedAt: t0.Add(2 * time.Minute)},
 		{SessionID: "grand", Kind: "subagent", ParentSessionID: "kid2", SessionStatus: "IDLE", TurnStatus: "FAILED",
 			UpdatedAt: t0, Usage: &Usage{OutputTokens: 2}},
 		{SessionID: "lone", Kind: "primary", SessionStatus: "IDLE", QueuedTurns: 1, UpdatedAt: t0.Add(-time.Hour)},
@@ -35,7 +35,7 @@ func TestBuildOverviewAggregatesTrees(t *testing.T) {
 		t.Fatalf("root %+v", r)
 	}
 	if k := by["kid1"]; k.Status != OverviewNeedsInput || !k.NeedsInput || k.RootSessionID != "root" || k.Depth != 1 ||
-		k.Activity != "waiting for approval: execute_shell" {
+		k.Activity != "waiting for approval: Bash" {
 		t.Fatalf("kid1 %+v", k)
 	}
 	if g := by["grand"]; g.Depth != 2 || g.RootSessionID != "root" || g.Status != OverviewFailed {

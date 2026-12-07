@@ -188,7 +188,7 @@ func TestLiveQueueTakeBack(t *testing.T) {
 		t.Skip("daemon does not advertise turn_queue")
 	}
 	f.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: []byte(`{"command":"sleep 4"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":"sleep 4"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 		fake.TextStep{Chunks: []string{"second"}},
 	)
@@ -226,7 +226,7 @@ func TestLiveSendNowMovesShell(t *testing.T) {
 		t.Skip("daemon does not advertise turn_send_now")
 	}
 	f.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: []byte(`{"command":": ; sleep 30"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":": ; sleep 30"}`)},
 		fake.TextStep{Chunks: []string{"sent-now answer"}},
 	)
 	f.typeText("first")

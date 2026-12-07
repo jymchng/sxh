@@ -14,7 +14,7 @@ Methods, events, tools and capability strings of the extensions area
 | Feature | Meaning |
 |---|---|
 | `custom_commands` | `commands.list`, `commands.render` |
-| `skills` | `skills.list`, the `skill` tool, `skill.loaded` |
+| `skills` | `skills.list`, the `Skill` tool, `skill.loaded` |
 | `hooks` | `hooks.list`, `hook.executed` |
 | `mcp` | `mcp.list`, `mcp.restart`, `mcp.approve`, `mcp.set_enabled`, `mcp__*` tools |
 | `mcp_prompts` | MCP prompts listed and rendered as commands |
@@ -23,7 +23,7 @@ Methods, events, tools and capability strings of the extensions area
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
 | `hook_progress` | the ephemeral `hook.progress` event |
-| `skill_shell` | `commands.render {run_shell}` and shell expansions in the `skill` tool |
+| `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
@@ -37,7 +37,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_elicitation` | MCP servers can ask the user for input: interactions of kind `elicitation` ([interactions.md](interactions.md#elicitation)) |
 | `mcp_tool_search` | deferred MCP tool definitions and the `ToolSearch` tool (`mcp.tool_search`) |
 | `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
-| `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `mcp_task_stop` tool |
+| `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
@@ -119,7 +119,7 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
   "scope": "project",
   "source": ".sxh",
   "path": "/abs/ws/.sxh/commands/git/commit.md",
-  "allowed_tools": ["execute_shell"],
+  "allowed_tools": ["Bash"],
   "model": ""
 }
 ```
@@ -146,7 +146,7 @@ connection decides). Result:
 
 ```json
 {"name": "review", "kind": "command", "prompt": "Review PR 42 ...",
- "allowed_tools": ["read_file"], "model": "big-model", "effort": "high",
+ "allowed_tools": ["Read"], "model": "big-model", "effort": "high",
  "shell_expansion": true, "shell_ran": [{"command": "git status --short", "is_error": false}],
  "fork": false, "agent": ""}
 ```
@@ -174,7 +174,7 @@ connection decides). Result:
   adds an expansion (it is substituted into a command, and the approval
   shows the exact command).
   - Without `run_shell` they stay as written (a client can warn).
-  - With `run_shell: true` each one runs as an **`execute_shell` call of the
+  - With `run_shell: true` each one runs as an **`Bash` call of the
     session**, requested by `skill:<name>` or `command:<name>`, in order:
     the permission rules, mode, sandbox and audit events
     (`tool.execution.started/completed/failed`, `permission.requested` with
@@ -265,7 +265,7 @@ Frontmatter beyond name and description:
 |---|---|---|
 | `effort` | `effort` | reasoning effort (`low`…`max`) for the model calls of the turn after the skill was loaded; for `/name` the turn is submitted with it. A level the daemon does not know is ignored. |
 | `context: fork` | `context` | the skill runs in a subagent; only its result returns. `agent` names the subagent type (default `general-purpose`; plugin agents are `<plugin>:<name>`). Another `context` value is a problem and the skill runs inline. |
-| `paths` | `paths` | glob list (`**`, `{a,b}`; a pattern without `/` matches a base name at any depth). The model is offered the skill (system prompt list, `skill` tool) only once `read_file`, `write_file` or `edit_file` touched a workspace file that matches; `active` reports it. Activation is per session, lasts for the daemon run and is not persisted. `/name` works at any time. |
+| `paths` | `paths` | glob list (`**`, `{a,b}`; a pattern without `/` matches a base name at any depth). The model is offered the skill (system prompt list, `Skill` tool) only once `Read`, `Write` or `Edit` touched a workspace file that matches; `active` reports it. Activation is per session, lasts for the daemon run and is not persisted. `/name` works at any time. |
 
 ### `skills.run {session_id, name, arguments}`
 
@@ -273,7 +273,7 @@ Controller; concurrent like `commands.render`. Runs a `context: fork`
 skill the user invoked: its shell expansions run as for
 `commands.render {run_shell}`, then a **background subagent** of the
 session starts with the rendered skill as its prompt (the limits of the
-`task` tool apply). Result:
+`Agent` tool apply). Result:
 
 ```json
 {"name": "research", "agent": "Explore", "child_session_id": "ses_…", "child_turn_id": "trn_…",
@@ -311,7 +311,7 @@ trust dialog:
 ```json
 {"workspace": "/abs/ws", "trusted": false, "runs_code": true,
  "entries": [
-   {"kind": "hook", "name": "PreToolUse (execute_shell)", "path": "/abs/ws/.sxh/settings.json", "detail": "./check.sh"},
+   {"kind": "hook", "name": "PreToolUse (Bash)", "path": "/abs/ws/.sxh/settings.json", "detail": "./check.sh"},
    {"kind": "mcp_server", "name": "db", "path": "/abs/ws/.mcp.json", "detail": "./tools/db-mcp --readonly"},
    {"kind": "command", "name": "review", "path": "...", "detail": "Review a PR"}
  ],
@@ -329,13 +329,13 @@ command of an enabled plugin.
 
 | | |
 |---|---|
-| Name | `skill` |
+| Name | `Skill` |
 | Effects | `read` |
 | Input | `{"name": string (required), "arguments": string}` |
 | Output | `Skill: <name>\nBase directory for this skill: <dir>\n\n<body>` |
 | Result data | `{name, dir, path}` |
 
-`tools.list` (the daemon-wide catalogue) lists `skill`; MCP tools depend on
+`tools.list` (the daemon-wide catalogue) lists `Skill`; MCP tools depend on
 the workspace and only appear in the tools a session offers the model.
 
 An unknown skill (or one with `disable-model-invocation`, or with `paths`
@@ -347,11 +347,11 @@ announced in a mid-conversation system message (`api_system` item of kind
 `skills`, as Claude Code sends its skill listing) whenever it changes, so
 a skill activated by a file appears from the next model call.
 
-- **Shell expansions** of the skill run as `execute_shell` calls of the
+- **Shell expansions** of the skill run as `Bash` calls of the
   turn (call ids `<skill call id>/sh<n>`, requested by `skill:<name>`),
   through the permission gate. When one is denied or fails the tool
   returns the error `skill <name> was not loaded: …` and no instructions.
-- **`context: fork`**: the tool starts a foreground subagent (as the `task`
+- **`context: fork`**: the tool starts a foreground subagent (as the `Agent`
   tool does) with the rendered skill as prompt and returns the subagent's
   result; result data adds `context: "fork"` and the task data
   (`child_session_id`, …).
@@ -372,7 +372,7 @@ a skill activated by a file appears from the next model call.
 Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 
 ```json
-{"event": "PreToolUse", "matcher": "execute_shell", "command": "~/.sxh/hooks/check.sh",
+{"event": "PreToolUse", "matcher": "Bash", "command": "~/.sxh/hooks/check.sh",
  "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
 ```
 
@@ -400,12 +400,12 @@ again (a resumed session).
 
 | Event | Point | Effect of a block |
 |---|---|---|
-| `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check. A `monitor` call with a `command` also runs the hooks whose matcher matches `execute_shell` (and not `monitor`) with `tool_name: "execute_shell"`: a monitor command is a shell command (Claude Code fires `Bash` hooks for Monitor; BG-15) | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
+| `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check. A `Monitor` call with a `command` also runs the hooks whose matcher matches `Bash` (and not `Monitor`) with `tool_name: "Bash"`: a monitor command is a shell command (Claude Code fires `Bash` hooks for Monitor; BG-15) | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
 | `PostToolUse` | `AfterToolCall` | the reason and any additional context are appended to the result the model sees (`[hook] …`) |
 | `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
 | `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
-| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`; `stop_hook_active` as for `Stop` | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `task` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
+| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`; `stop_hook_active` as for `Stop` | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
 | `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
 | `Notification` | listener on `permission.requested` (`notification_type` `permission_prompt`) | none |
@@ -570,8 +570,8 @@ definitions out of the model request:
 - The `ToolSearch` tool `{query, max_results?}` finds tools: `select:a,b`
   picks exact names, keywords rank names and descriptions (`+term` requires
   the term in the name; default 5 results). Claude Code's tool names work in
-  both (`select:TodoWrite` loads `todo_write`, `+taskstop` finds
-  `process_stop`). The result is a `<functions>`
+  both (`select:TodoWrite` loads `TodoWrite`, `+taskstop` finds
+  `TaskStop`). The result is a `<functions>`
   block with one `<function>{"description": …, "name": …, "parameters":
   …}</function>` line per tool.
 - A tool returned by `ToolSearch` is loaded for the rest of the session: its
@@ -600,11 +600,10 @@ unknown), `auto:N` (N percent), `true` (always) or `false` (never).
 Claude Code also defers its own rarely used tools (`shouldDefer: true`).
 sxh-daemon defers the matching built-ins the same way, whatever
 `mcp.tool_search` says (feature `builtin_tool_search`, TOOL-55..59):
-`cron_create`, `cron_delete`, `cron_list`, `create_worktree`,
-`remove_worktree`, `enter_worktree`, `exit_worktree`, `enter_plan_mode`,
-`exit_plan_mode`, `monitor`, `monitor_stop`, `process_stop`,
-`notebook_edit`, `send_message`, `todo_write`, `web_fetch` and
-`web_search` (a name not registered is skipped). They are left out of the
+`CronCreate`, `CronDelete`, `CronList`, `EnterWorktree`,
+`ExitWorktree`, `EnterPlanMode`, `ExitPlanMode`, `Monitor`,
+`TaskStop`, `NotebookEdit`, `SendMessage`, `TodoWrite`, `WebFetch` and
+`WebSearch` (a name not registered is skipped). They are left out of the
 model request, announced in the deferred-tools section, found and loaded by
 `ToolSearch`, and refused with the text above until loaded. Deferral runs
 after every other tool filter (permissions, plan mode, subagent tool
@@ -721,9 +720,9 @@ What an enabled plugin's components do:
 
 | Kind | Effect |
 |---|---|
-| `command` | `/plugin:name` for the user, and loadable by the model through the `skill` tool (the skill path) |
+| `command` | `/plugin:name` for the user, and loadable by the model through the `Skill` tool (the skill path) |
 | `skill` | as any skill, named `<plugin>:<name>` |
-| `agent` | an agent definition `<plugin>:<name>` (source `plugin`) for the `task` tool, `@agent` mentions and `agent.definitions.list`; its `permissionMode` is ignored (plugins never widen permissions) |
+| `agent` | an agent definition `<plugin>:<name>` (source `plugin`) for the `Agent` tool, `@agent` mentions and `agent.definitions.list`; its `permissionMode` is ignored (plugins never widen permissions) |
 | `hook`, `mcp_server` | run as the plugin's hooks and servers (`plugin_<plugin>_<server>`) |
 | `output_style` | selectable as `<plugin>:<name>` ([workspace.md](workspace.md)) |
 | `theme` | listed only: the terminal client does not load plugin themes |

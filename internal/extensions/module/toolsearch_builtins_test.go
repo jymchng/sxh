@@ -22,8 +22,8 @@ func TestBuiltinDeferral(t *testing.T) {
 	e := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &on }})
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "t0", Tool: "process_stop", Args: json.RawMessage(`{"task_id":"nope"}`)},
-		fake.ToolCallStep{CallID: "s1", Tool: "ToolSearch", Args: json.RawMessage(`{"query":"select:process_stop"}`)},
+		fake.ToolCallStep{CallID: "t0", Tool: "TaskStop", Args: json.RawMessage(`{"task_id":"nope"}`)},
+		fake.ToolCallStep{CallID: "s1", Tool: "ToolSearch", Args: json.RawMessage(`{"query":"select:TaskStop"}`)},
 		fake.ToolCallStep{CallID: "t1", Tool: "TaskStop", Args: json.RawMessage(`{"task_id":"nope"}`)},
 		fake.ToolCallStep{CallID: "s2", Tool: "ToolSearch", Args: json.RawMessage(`{"query":"cron","max_results":2}`)},
 		fake.TextStep{Chunks: []string{"done"}},
@@ -36,38 +36,38 @@ func TestBuiltinDeferral(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	first := toolNames(reqs[0])
-	for _, n := range []string{"process_stop", "monitor", "cron_create", "enter_plan_mode", "notebook_edit"} {
+	for _, n := range []string{"TaskStop", "Monitor", "CronCreate", "EnterPlanMode", "NotebookEdit"} {
 		if contains(first, n) {
 			t.Fatalf("deferred %s sent in the first request: %v", n, first)
 		}
 	}
-	if !contains(first, "ToolSearch") || !contains(first, "read_file") || !contains(first, "ask_user_question") || !contains(first, "process_output") {
+	if !contains(first, "ToolSearch") || !contains(first, "Read") || !contains(first, "AskUserQuestion") || !contains(first, "ScheduleWakeup") {
 		t.Fatalf("first request tools = %v", first)
 	}
 	if !strings.Contains(modelContext(reqs[0]), "The following deferred tools are now available via ToolSearch.") ||
-		!strings.Contains(modelContext(reqs[0]), "\nprocess_stop\n") || !strings.Contains(modelContext(reqs[0]), "\ncron_create\n") ||
-		strings.Contains(modelContext(reqs[0]), "\nexit_plan_mode\n") {
-		t.Fatalf("deferred names not announced (exit_plan_mode is hidden outside plan mode): %q", modelContext(reqs[0]))
+		!strings.Contains(modelContext(reqs[0]), "\nTaskStop\n") || !strings.Contains(modelContext(reqs[0]), "\nCronCreate\n") ||
+		strings.Contains(modelContext(reqs[0]), "\nExitPlanMode\n") {
+		t.Fatalf("deferred names not announced (ExitPlanMode is hidden outside plan mode): %q", modelContext(reqs[0]))
 	}
 	notLoaded := lastToolResult(reqs[1])
 	if !strings.Contains(notLoaded, "This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history.") ||
-		!strings.Contains(notLoaded, `Load the tool first: call ToolSearch with query "select:process_stop", then retry this call.`) ||
+		!strings.Contains(notLoaded, `Load the tool first: call ToolSearch with query "select:TaskStop", then retry this call.`) ||
 		!strings.Contains(notLoaded, "For reference, this tool's input schema is: {") {
 		t.Fatalf("not-loaded text = %q", notLoaded)
 	}
-	if res := lastToolResult(reqs[2]); !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "process_stop"`) {
+	if res := lastToolResult(reqs[2]); !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "TaskStop"`) {
 		t.Fatalf("ToolSearch result = %q", res)
 	}
-	if names := toolNames(reqs[2]); !contains(names, "process_stop") || contains(names, "cron_create") || contains(names, "monitor") {
+	if names := toolNames(reqs[2]); !contains(names, "TaskStop") || contains(names, "CronCreate") || contains(names, "Monitor") {
 		t.Fatalf("after loading tools = %v", names)
 	}
 	if res := lastToolResult(reqs[3]); res != "No task found with ID: nope" {
-		t.Fatalf("process_stop (called as TaskStop) result = %q", res)
+		t.Fatalf("TaskStop (called as TaskStop) result = %q", res)
 	}
-	if res := lastToolResult(reqs[4]); strings.Count(res, "<function>") != 2 || !strings.Contains(res, `"name": "cron_`) {
+	if res := lastToolResult(reqs[4]); strings.Count(res, "<function>") != 2 || !strings.Contains(res, `"name": "Cron`) {
 		t.Fatalf("keyword ToolSearch result = %q", res)
 	}
-	if names := toolNames(reqs[4]); !contains(names, "process_stop") || !contains(names, "cron_create") && !contains(names, "cron_delete") && !contains(names, "cron_list") {
+	if names := toolNames(reqs[4]); !contains(names, "TaskStop") || !contains(names, "CronCreate") && !contains(names, "CronDelete") && !contains(names, "CronList") {
 		t.Fatalf("keyword-loaded tools not sent: %v", names)
 	}
 
@@ -79,7 +79,7 @@ func TestBuiltinDeferral(t *testing.T) {
 	e2.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e2.run(e2.c, sid2, "hello")
 	r := e2.d.Fake().Requests()[0]
-	if names := toolNames(r); !contains(names, "process_stop") || !contains(names, "cron_create") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
+	if names := toolNames(r); !contains(names, "TaskStop") || !contains(names, "CronCreate") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
 		t.Fatalf("defer_builtins off: tools = %v", names)
 	}
 }
@@ -89,11 +89,11 @@ func deferralModules() []application.Module {
 }
 
 func TestNotLoadedText(t *testing.T) {
-	got := extmodule.NotLoadedText(tools.Definition{Name: "web_fetch", InputSchema: json.RawMessage("{\n \"type\": \"object\"\n}")})
-	want := "InputValidationError: web_fetch was called before its schema was loaded.\n\n" +
+	got := extmodule.NotLoadedText(tools.Definition{Name: "WebFetch", InputSchema: json.RawMessage("{\n \"type\": \"object\"\n}")})
+	want := "InputValidationError: WebFetch was called before its schema was loaded.\n\n" +
 		"This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. " +
 		"Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. " +
-		`Load the tool first: call ToolSearch with query "select:web_fetch", then retry this call. For reference, this tool's input schema is: {"type":"object"}`
+		`Load the tool first: call ToolSearch with query "select:WebFetch", then retry this call. For reference, this tool's input schema is: {"type":"object"}`
 	if got != want {
 		t.Fatalf("text = %q", got)
 	}

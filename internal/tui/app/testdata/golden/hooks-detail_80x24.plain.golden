@@ -9,7 +9,7 @@
 
   Scope:   User
   Source:  config:hooks
-  Matcher: execute_shell
+  Matcher: Bash
   Type:    command
   Timeout: 5s
 

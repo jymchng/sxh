@@ -22,9 +22,9 @@ const (
 	FeaturePlanMode  = "plan_mode"
 	FeaturePlanFiles = "plan_files"
 	// FeatureEnterPlanMode: the model can ask to enter plan mode
-	// (enter_plan_mode, TOOL-37).
-	FeatureEnterPlanMode = "enter_plan_mode"
-	// FeatureQuestionPreviews: ask_user_question options carry a
+	// (EnterPlanMode, TOOL-37).
+	FeatureEnterPlanMode = "EnterPlanMode"
+	// FeatureQuestionPreviews: AskUserQuestion options carry a
 	// preview, and a question answer takes annotations (TOOL-60, TOOL-61).
 	FeatureQuestionPreviews = "question_previews"
 	// FeatureExtendedQuestions: question payloads may carry Claude Code's

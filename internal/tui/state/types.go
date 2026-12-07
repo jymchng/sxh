@@ -18,6 +18,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // Turn statuses (daemon strings).
@@ -315,7 +317,7 @@ type ToolState struct {
 	Tail       string // live output from tool.output (ephemeral, capped)
 	TailLost   bool   // output arrived while disconnected (honesty marker)
 	ApprovalID string
-	// Preview is what the call would do, from tool.preview (edit_file:
+	// Preview is what the call would do, from tool.preview (Edit:
 	// {"edit": {path, hunks}}). Ephemeral: the durable copy is the
 	// result's "edit".
 	Preview json.RawMessage
@@ -440,7 +442,9 @@ func (it *Item) ReasoningText() string {
 	return c.Text
 }
 
-// ToolCall decodes a tool_call item.
+// ToolCall decodes a tool_call item. A call stored by sxh 0.1.34 or
+// earlier under a snake_case tool name comes back under today's name
+// with today's input fields, so that old sessions render as new ones.
 func (it *Item) ToolCall() (callID, name string, args json.RawMessage) {
 	var c struct {
 		CallID    string          `json:"call_id"`
@@ -448,7 +452,7 @@ func (it *Item) ToolCall() (callID, name string, args json.RawMessage) {
 		Arguments json.RawMessage `json:"arguments"`
 	}
 	_ = json.Unmarshal(it.Content, &c)
-	return c.CallID, c.Name, c.Arguments
+	return c.CallID, toolnames.Current(c.Name), toolnames.CurrentInput(c.Name, c.Arguments)
 }
 
 // ToolResult decodes a tool_result item. Today's daemon nests the output

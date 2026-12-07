@@ -334,7 +334,7 @@ const AutoAllowedText = "Allowed by auto mode"
 // Code the row belongs to the live view: AutoRows drops it once the
 // transcript is drawn again.
 func autoAllowedRows(v toolView, c RenderCtx) []sline {
-	if v.phase != phaseOK || v.auto.Decision != autoAllowed || v.name == "task" || !c.O.Auto.show(v.callID) {
+	if v.phase != phaseOK || v.auto.Decision != autoAllowed || v.name == "Agent" || !c.O.Auto.show(v.callID) {
 		return nil
 	}
 	return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, AutoAllowedText)}}, c)
@@ -360,7 +360,7 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 	if arg = strings.TrimSpace(term.Sanitize(arg, term.Inline)); arg != "" {
 		what += "(" + arg + ")"
 	}
-	if v.name == "execute_shell" && arg != "" {
+	if v.name == "Bash" && arg != "" {
 		what = "$ " + arg
 	}
 	w := max(c.W-ResultIndent, 1)
@@ -442,7 +442,7 @@ func toolHeader(v toolView, c RenderCtx) []sline {
 // (Claude Code's ToolProgressHint, 5 columns in). A running group shows
 // it under its hint line.
 func backgroundHintRows(v toolView, c RenderCtx) []sline {
-	if c.O.BackgroundHint == "" || v.name != "execute_shell" || !v.ticks() || c.O.Now.Sub(v.ts.StartedAt) < BackgroundHintAfter {
+	if c.O.BackgroundHint == "" || v.name != "Bash" || !v.ticks() || c.O.Now.Sub(v.ts.StartedAt) < BackgroundHintAfter {
 		return nil
 	}
 	sub := c.O.Theme.Spec(theme.Subtle)
@@ -634,7 +634,7 @@ func outputRows(out string, isErr bool, c RenderCtx) []sline {
 // exitNote is what the exit code of a finished command means when it is
 // no failure ("No matches found"), "" otherwise.
 func (v toolView) exitNote() string {
-	if v.name != "execute_shell" || v.result == nil {
+	if v.name != "Bash" || v.result == nil {
 		return ""
 	}
 	return strings.TrimSpace(term.Sanitize(resultOf(v.result).shell.ExitNote, term.Inline))
@@ -670,14 +670,14 @@ func sameDir(a, b string) bool {
 // ones ("Shell cwd was reset to …", the <sandbox_violations> block).
 var shellBracketNotes = []string{"[cwd reset to ", "[command timed out]", "[sandbox: ", "[not sandboxed: ", "[the requested timeout was reduced"}
 
-// shellNotes renders an execute_shell result's data as dim rows under the
+// shellNotes renders an Bash result's data as dim rows under the
 // result (docs/protocol/shell.md, "Client rendering of shell calls") and
 // returns the output without the bracketed notes they replace:
 //
 //	⎿  Shell cwd was reset to /home/dev/src/calc
 //	⎿  Timed out after 2m
 func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
-	if v.name != "execute_shell" || v.result == nil {
+	if v.name != "Bash" || v.result == nil {
 		return out, nil
 	}
 	sd := resultOf(v.result).shell

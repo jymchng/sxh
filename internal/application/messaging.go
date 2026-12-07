@@ -56,7 +56,7 @@ type SendOptions struct {
 	IdempotencyKey string
 	// ClientID labels a client relay.
 	ClientID string
-	// ViaTool marks a send from the send_message tool.
+	// ViaTool marks a send from the SendMessage tool.
 	ViaTool bool
 	// FromTurnID is the sender's turn for a tool send ("" otherwise).
 	FromTurnID string
@@ -725,7 +725,7 @@ func (m *AgentsModule) relationOf(ctx context.Context, from, to *session.Session
 	return messaging.RelationOther
 }
 
-// addressable lists the sessions a session's send_message tool can
+// addressable lists the sessions a session's SendMessage tool can
 // address: every live (not archived) session of the daemon but itself.
 // Its session tree (root and every subagent descendant) comes first,
 // then the other sessions (relation "other") by most recent activity.
@@ -780,7 +780,7 @@ func candidateOf(s *session.Session, rel string) messaging.Candidate {
 		Workspace: s.WorkspacePath, State: strings.ToLower(s.Status.String())}
 }
 
-// Addressable reports whether fromID's send_message tool could address
+// Addressable reports whether fromID's SendMessage tool could address
 // toID: any live session but itself.
 func (m *AgentsModule) Addressable(ctx context.Context, fromID, toID string) (bool, error) {
 	from, err := m.s.SessionGet(ctx, fromID)
@@ -827,7 +827,7 @@ func (m *AgentsModule) validatePeers(ctx context.Context, c ConfigCheck) error {
 	return nil
 }
 
-// sendFromTool implements the send_message tool.
+// sendFromTool implements the SendMessage tool.
 func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest) (tools.Result, error) {
 	cc, ok := tools.CallFrom(ctx)
 	if !ok || cc.SessionID == "" {
@@ -900,11 +900,11 @@ func (m *AgentsModule) sendChildrenFromTool(ctx context.Context, o SendOptions) 
 		Data: map[string]any{"children": results}}, nil
 }
 
-// listFromTool implements the list_agents tool.
+// listFromTool implements the ListAgents tool.
 func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 	cc, ok := tools.CallFrom(ctx)
 	if !ok || cc.SessionID == "" {
-		return tools.Result{Output: "list_agents: no calling session", IsError: true}, nil
+		return tools.Result{Output: "ListAgents: no calling session", IsError: true}, nil
 	}
 	p, err := m.Peers(ctx, cc.SessionID)
 	if err != nil {
@@ -939,7 +939,7 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "You are @%s %q (%s). Sessions you can message: pass the name after @ as send_message `to` (with \" [ref]\" when shown), or a session id, \"parent\", \"children\" or \"@reply\":\n",
+	fmt.Fprintf(&b, "You are @%s %q (%s). Sessions you can message: pass the name after @ as SendMessage `to` (with \" [ref]\" when shown), or a session id, \"parent\", \"children\" or \"@reply\":\n",
 		orStr(p.Self.Handle, p.Self.SessionID), messaging.CleanLabel(p.Self.Name), p.Self.SessionID)
 	n := 0
 	if p.Parent != nil {
@@ -972,7 +972,7 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 	return tools.Result{Output: strings.TrimRight(b.String(), "\n"), Data: data}, nil
 }
 
-// listAgentsOthersMax bounds the unrelated sessions list_agents prints.
+// listAgentsOthersMax bounds the unrelated sessions ListAgents prints.
 const listAgentsOthersMax = 50
 
 func orStr(a, b string) string {
@@ -982,7 +982,7 @@ func orStr(a, b string) string {
 	return b
 }
 
-// ago renders an age for list_agents ("just now", "4m ago", "3h ago",
+// ago renders an age for ListAgents ("just now", "4m ago", "3h ago",
 // "2d ago").
 func ago(d time.Duration) string {
 	switch {

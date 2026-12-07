@@ -6,8 +6,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/sxh-io/sxh/internal/memory"
 )
 
 func TestNormalizeTodos(t *testing.T) {
@@ -67,7 +65,7 @@ func TestTodoWriteTool(t *testing.T) {
 		return nil
 	})
 	def := tool.Definition()
-	if def.Name != "todo_write" || !json.Valid(def.InputSchema) || def.Description == "" {
+	if def.Name != "TodoWrite" || !json.Valid(def.InputSchema) || def.Description == "" {
 		t.Fatalf("definition: %+v", def)
 	}
 
@@ -122,74 +120,6 @@ func TestTodoWriteTool(t *testing.T) {
 		t.Fatal("nil sink must be an error result")
 	}
 	if s := tool.(interface{ Summary(json.RawMessage) string }).Summary(json.RawMessage(`{"todos":[{"content":"a","status":"pending"}]}`)); s != "update todo list (1 items)" {
-		t.Fatalf("summary: %q", s)
-	}
-}
-
-func TestMemoryTool(t *testing.T) {
-	store := memory.NewManager(t.TempDir()).Store("/repo")
-	var notified [][]memory.Change
-	tool := NewMemory(store, func(_ context.Context, c []memory.Change) { notified = append(notified, c) })
-	def := tool.Definition()
-	if def.Name != "memory" || !json.Valid(def.InputSchema) {
-		t.Fatalf("definition: %+v", def)
-	}
-	run := func(in string) (string, bool) {
-		t.Helper()
-		res, err := tool.Execute(context.Background(), json.RawMessage(in))
-		if err != nil {
-			t.Fatalf("%s: %v", in, err)
-		}
-		return res.Output, res.IsError
-	}
-
-	if out, isErr := run(`{"command":"create","path":"/memories/project/notes.md","file_text":"alpha\nbeta\n"}`); isErr || !strings.Contains(out, "File created successfully") {
-		t.Fatalf("create: %s", out)
-	}
-	if out, isErr := run(`{"command":"view","path":"/memories/project/notes.md"}`); isErr || !strings.Contains(out, "     2\tbeta") {
-		t.Fatalf("view: %s", out)
-	}
-	if len(notified) != 1 || notified[0][0].Op != memory.OpCreated {
-		t.Fatalf("view must not notify, create must: %+v", notified)
-	}
-	run(`{"command":"str_replace","path":"/memories/project/notes.md","old_str":"beta","new_str":"gamma"}`)
-	run(`{"command":"insert","path":"/memories/project/notes.md","insert_line":0,"insert_text":"top"}`)
-	run(`{"command":"rename","old_path":"/memories/project/notes.md","new_path":"/memories/user/notes.md"}`)
-	if got, _, err := store.Read(memory.ScopeUser, "notes.md"); err != nil || got != "top\nalpha\ngamma\n" {
-		t.Fatalf("content: %v %q", err, got)
-	}
-	run(`{"command":"delete","path":"/memories/user/notes.md"}`)
-	if len(notified) != 5 || notified[3][0].FromScope != memory.ScopeProject || notified[4][0].Op != memory.OpDeleted {
-		t.Fatalf("notifications: %+v", notified)
-	}
-
-	// Traversal and escapes come back as error results; nothing is
-	// notified and nothing outside the store is touched.
-	for _, in := range []string{
-		`{"command":"view","path":"/memories/project/../../../etc/passwd"}`,
-		`{"command":"view","path":"/etc/passwd"}`,
-		`{"command":"create","path":"/memories/project/../escape.md","file_text":"x"}`,
-		`{"command":"create","path":"../escape.md","file_text":"x"}`,
-		`{"command":"rename","old_path":"/memories/project/a.md","new_path":"/tmp/out.md"}`,
-		`{"command":"delete","path":"/memories"}`,
-		`{"command":"view","path":"/memories/project/%2e%2e/x"}`,
-		`{"command":"shell","path":"/memories"}`,
-		`{"command":"view"}`,
-		`{"path":"/memories"}`,
-		`[]`,
-	} {
-		out, isErr := run(in)
-		if !isErr || !strings.HasPrefix(out, "Error") {
-			t.Errorf("%s: accepted: %s", in, out)
-		}
-	}
-	if len(notified) != 5 {
-		t.Fatalf("a rejected command notified: %+v", notified)
-	}
-	if res, _ := NewMemory(nil, nil).Execute(context.Background(), json.RawMessage(`{"command":"view","path":"/memories"}`)); !res.IsError {
-		t.Fatal("nil store must be an error result")
-	}
-	if s := tool.(interface{ Summary(json.RawMessage) string }).Summary(json.RawMessage(`{"command":"rename","old_path":"/memories/user/a","new_path":"/memories/user/b"}`)); s != "memory rename /memories/user/a -> /memories/user/b" {
 		t.Fatalf("summary: %q", s)
 	}
 }

@@ -112,7 +112,7 @@ func capture(t *testing.T, req providers.Request) string {
 const (
 	mainIdentity = "You are sxh, an autonomous coding agent."
 	mainStatic   = "Stay inside the workspace. Ask for approval before destructive operations.\n"
-	mainDynamic  = "Available tools: execute_shell, read_file\n"
+	mainDynamic  = "Available tools: Bash, Read\n"
 	mainSystem   = mainIdentity + "\n" + mainStatic + mainDynamic
 	environment  = "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /w"
 )
@@ -136,7 +136,7 @@ func assistantText(text string) providers.Message {
 
 func toolUse(id string) providers.Message {
 	return providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{
-		providers.ToolUseBlock{CallID: id, Name: "execute_shell", Input: json.RawMessage(`{"command":"echo one"}`)},
+		providers.ToolUseBlock{CallID: id, Name: "Bash", Input: json.RawMessage(`{"command":"echo one"}`)},
 	}}
 }
 
@@ -149,7 +149,7 @@ func toolResult(id string) providers.Message {
 func conversation(cache providers.PromptCache, msgs ...providers.Message) providers.Request {
 	return providers.Request{
 		System: mainSystem, SystemBlocks: providers.ConversationBlocks(mainIdentity, mainStatic, mainDynamic), Messages: msgs,
-		Tools: []providers.ToolDef{{Name: "execute_shell"}, {Name: "read_file"}}, Cache: cache,
+		Tools: []providers.ToolDef{{Name: "Bash"}, {Name: "Read"}}, Cache: cache,
 	}
 }
 
@@ -185,9 +185,9 @@ msg 1 system text "# Environment" ephemeral
 system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "first"
-msg 1 assistant tool_use execute_shell -
+msg 1 assistant tool_use Bash -
 msg 2 user tool_result -
-msg 3 assistant tool_use execute_shell -
+msg 3 assistant tool_use Bash -
 msg 4 user tool_result -
 msg 5 assistant text "done" ephemeral
 msg 6 user text "Now say bye in two words." ephemeral
@@ -203,7 +203,7 @@ system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "run it"
 msg 1 system string "# Environment"
-msg 2 assistant tool_use execute_shell ephemeral
+msg 2 assistant tool_use Bash ephemeral
 msg 3 user tool_result ephemeral
 `,
 	}, {
@@ -216,7 +216,7 @@ system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "Create notes.txt"
 msg 1 system string "# Environment"
-msg 2 assistant tool_use execute_shell -
+msg 2 assistant tool_use Bash -
 msg 3 user tool_result -
 msg 4 assistant text "done" ephemeral
 msg 5 user text "Now say bye." ephemeral
@@ -247,7 +247,7 @@ msg 3 system text "The following deferred too" ephemeral
 beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." ephemeral scope global
-system "Available tools: execute_s" ephemeral
+system "Available tools: Bash, Rea" ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system text "# Environment" ephemeral
@@ -261,11 +261,11 @@ msg 1 system text "# Environment" ephemeral
 beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." ephemeral scope global
-system "Available tools: execute_s" ephemeral
+system "Available tools: Bash, Rea" ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system string "# Environment"
-msg 2 assistant tool_use execute_shell ephemeral
+msg 2 assistant tool_use Bash ephemeral
 msg 3 user tool_result ephemeral
 `,
 	}, {
@@ -278,7 +278,7 @@ msg 3 user tool_result ephemeral
 beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." -
-system "Available tools: execute_s" -
+system "Available tools: Bash, Rea" -
 tools 2, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system string "# Environment"
@@ -338,7 +338,7 @@ msg 2 user text "<system-reminder>notificat" ephemeral
 		want: `system "You are sxh, an autonomous" ephemeral
 system "You are a subagent." ephemeral
 msg 0 user string "Run echo sub."
-msg 1 assistant tool_use execute_shell ephemeral
+msg 1 assistant tool_use Bash ephemeral
 msg 2 user tool_result ephemeral
 `,
 	}, {
@@ -414,7 +414,7 @@ system "You are sxh, an autonomous" ephemeral 1h
 system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
 msg 0 user string "run it"
-msg 1 assistant tool_use execute_shell ephemeral 1h
+msg 1 assistant tool_use Bash ephemeral 1h
 msg 2 user tool_result ephemeral 1h
 `,
 	}, {
@@ -429,7 +429,7 @@ system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
 msg 0 user string "run it"
 msg 1 system string "# Environment"
-msg 2 assistant tool_use execute_shell -
+msg 2 assistant tool_use Bash -
 msg 3 user tool_result ephemeral 1h
 `,
 	}, {
@@ -452,7 +452,7 @@ msg 1 system string "# Environment"
 system "Stay inside the workspace." -
 tools 2, 0 with cache_control
 msg 0 user string "run it"
-msg 1 assistant tool_use execute_shell -
+msg 1 assistant tool_use Bash -
 msg 2 user tool_result -
 `,
 	}, {
@@ -466,7 +466,7 @@ system "You are sxh, an autonomous" ephemeral 1h
 system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
 msg 0 user string "run it"
-msg 1 assistant tool_use execute_shell ephemeral
+msg 1 assistant tool_use Bash ephemeral
 msg 2 user tool_result ephemeral
 `,
 	}}

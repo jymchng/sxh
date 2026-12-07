@@ -458,7 +458,7 @@ func TestApprovalsExpiryFlow(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	repo := ApprovalRepo{}
-	p := permission.NewRequest(newSessionIDForTest(), newTurnIDForTest(), "execute_shell", "execute", "ls", "agent", -time.Second)
+	p := permission.NewRequest(newSessionIDForTest(), newTurnIDForTest(), "Bash", "execute", "ls", "agent", -time.Second)
 	if err := db.WithTx(ctx, func(tx *Tx) error { return repo.InsertTx(ctx, tx, p) }); err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +477,7 @@ func TestApprovalsExpiryFlow(t *testing.T) {
 	if pending, _ := repo.PendingTx(ctx, db.inner); len(pending) != 0 {
 		t.Fatalf("pending after expiry: %d", len(pending))
 	}
-	p2 := permission.NewRequest(newSessionIDForTest(), newTurnIDForTest(), "write_file", "write", "/x", "agent", time.Hour)
+	p2 := permission.NewRequest(newSessionIDForTest(), newTurnIDForTest(), "Write", "write", "/x", "agent", time.Hour)
 	_ = db.WithTx(ctx, func(tx *Tx) error { return repo.InsertTx(ctx, tx, p2) })
 	if list, _ := repo.ListBySessionTx(ctx, db.inner, p2.SessionID, ""); len(list) != 1 {
 		t.Fatal("list by session failed")

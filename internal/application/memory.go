@@ -5,14 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/memory"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
-	"github.com/sxh-io/sxh/internal/tools"
-	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
@@ -116,25 +115,40 @@ func (s *Services) emitMemory(ctx context.Context, sessionID, by, turnID string,
 	}
 }
 
-func (m *workspaceModule) memoryProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-	if m.s.cfg.Memory.Disabled {
-		return nil, nil
-	}
-	if info.SessionID == "" {
-		return []tools.Tool{builtin.NewMemory(nil, nil)}, nil // tools.list
-	}
-	store := m.storeForSession(context.Background(), info.SessionID, info.WorkspacePath)
-	return []tools.Tool{builtin.NewMemory(store, func(ctx context.Context, changes []memory.Change) {
-		m.s.emitMemory(ctx, info.SessionID, "model", info.TurnID, changes)
-	})}, nil
-}
-
 // memorySection is the ContextBuilder for the memory guidance and index.
 func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo) (string, error) {
 	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" {
 		return "", nil
 	}
-	return m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Section(), nil
+	st := m.storeForSession(ctx, info.SessionID, info.WorkspacePath)
+	// Claude Code's text says the directory exists: make it so.
+	for _, scope := range []string{memory.ScopeProject, memory.ScopeAgent} {
+		if dir := st.Root(scope); dir != "" {
+			_ = os.MkdirAll(dir, 0o700)
+		}
+	}
+	return st.Section(), nil
+}
+
+// memoryDirs returns the memory directories of a session, where the
+// permission gate lets the model read and write without asking.
+func (m *workspaceModule) memoryDirs(sessionID string) []string {
+	if m.s.cfg.Memory.Disabled {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	st, err := m.s.memoryStore(ctx, sessionID)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, scope := range []string{memory.ScopeProject, memory.ScopeAgent} {
+		if dir := st.Root(scope); dir != "" {
+			out = append(out, dir)
+		}
+	}
+	return out
 }
 
 // MemoryListResult is the content of memory.list.

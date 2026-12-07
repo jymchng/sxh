@@ -32,7 +32,7 @@ func TestMessageDeliveredAtToolRoundBoundary(t *testing.T) {
 	readArgs, _ := json.Marshal(map[string]any{"path": "notes.txt"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "work", Match: "^work$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "read_file", Args: readArgs}}, Hold: "boundary-hold"},
+			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "Read", Args: readArgs}}, Hold: "boundary-hold"},
 		}},
 		{Name: "inbox", Match: "please also check", Steps: []fake.ScriptStep{text("read it")}},
 		{Name: "again", Match: "^again$", Steps: []fake.ScriptStep{text("again done")}},
@@ -121,7 +121,7 @@ func TestSteeringPrecedesMessagesAtBoundary(t *testing.T) {
 	readArgs, _ := json.Marshal(map[string]any{"path": "notes.txt"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "work", Match: "^work$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "read_file", Args: readArgs}}, Hold: "steer-hold"},
+			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "Read", Args: readArgs}}, Hold: "steer-hold"},
 		}},
 		{Name: "inbox", Match: "please also check", Steps: []fake.ScriptStep{text("both seen")}},
 	}})
@@ -408,7 +408,7 @@ func TestSendMessageIdempotency(t *testing.T) {
 	}
 }
 
-// session.peers lists what a session's send_message tool can address.
+// session.peers lists what a session's SendMessage tool can address.
 func TestPeersReflectTreeAndAllowList(t *testing.T) {
 	h := start(t)
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
@@ -431,9 +431,9 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 			alpha = k
 		}
 	}
-	// The model-facing list_agents tool shows the same list.
+	// The model-facing ListAgents tool shows the same list.
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "who", Match: "^who$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "l1", Name: "list_agents"}), text("ok")}},
+		{Name: "who", Match: "^who$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "l1", Name: "ListAgents"}), text("ok")}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	// Completion notices of the children reach the parent first (one
@@ -448,7 +448,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 	listed := toolResultText(wr.Messages[len(wr.Messages)-1])
 	for _, want := range []string{"@alpha (" + alpha + "): child", "@beta (", "): child", "@outsider (" + other + "): other"} {
 		if !strings.Contains(listed, want) {
-			t.Fatalf("list_agents output lacks %q:\n%s", want, listed)
+			t.Fatalf("ListAgents output lacks %q:\n%s", want, listed)
 		}
 	}
 
@@ -535,7 +535,7 @@ func TestAgentAndMessagingAuthorization(t *testing.T) {
 	if _, err := ctl.SendMessage(h.ctx, child, "x", client.SendMessageOptions{FromSessionID: p}); err != nil {
 		t.Fatalf("controller speaking for the parent to its child: %v", err)
 	}
-	// Every live session is in reach of the parent's send_message tool
+	// Every live session is in reach of the parent's SendMessage tool
 	// (owner decision D13), so controller on the sender is enough.
 	if _, err := ctl.SendMessage(h.ctx, z, "x", client.SendMessageOptions{FromSessionID: p}); err != nil {
 		t.Fatalf("speaking for the parent to an unrelated session: %v", err)
@@ -647,7 +647,7 @@ func TestMessageIsNeverConsent(t *testing.T) {
 	h := start(t)
 	shell, _ := json.Marshal(map[string]any{"command": "echo hi"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "ask", Match: "^ask$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "s1", Name: "execute_shell", Args: shell}), text("done")}},
+		{Name: "ask", Match: "^ask$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: shell}), text("done")}},
 		{Name: "after", Match: "approve", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	s := h.session("s", "approver")

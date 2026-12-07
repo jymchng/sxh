@@ -347,11 +347,11 @@ func TestScriptErrorAfterChunksOnAttempt(t *testing.T) {
 func TestScriptExpectations(t *testing.T) {
 	f := New("m1")
 	f.SetScript(mustScript(t, `{"rules": [{"steps": [{"text": ["ok"], "expect": {
-		"system_contains": "MEMORY", "system_not_contains": "FORBIDDEN", "tools_include": ["read_file"],
+		"system_contains": "MEMORY", "system_not_contains": "FORBIDDEN", "tools_include": ["Read"],
 		"model": "m1", "messages_min": 3, "last_user_contains": "please"}}]}]}`))
 	good := turnReq("please do", 0, "")
 	good.System = "MEMORY: x"
-	good.Tools = []providers.ToolDef{{Name: "read_file"}}
+	good.Tools = []providers.ToolDef{{Name: "Read"}}
 	if r := call(t, f, good); r.err != nil || r.text != "ok" {
 		t.Fatalf("satisfied expectation: %+v", r)
 	}
@@ -390,7 +390,7 @@ func TestScriptJSONRoundTrip(t *testing.T) {
 			Steps: []ScriptStep{
 				{
 					Reasoning: []string{"think"}, Text: []string{"a", "b"},
-					ToolCalls:  []ToolCall{{ID: "c1", Name: "write_file", Args: json.RawMessage(`{"path":"a"}`)}},
+					ToolCalls:  []ToolCall{{ID: "c1", Name: "Write", Args: json.RawMessage(`{"path":"a"}`)}},
 					Usage:      &UsageSpec{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4},
 					StopReason: "max_tokens", FirstTokenDelayMS: 5, ChunkDelayMS: 6, Hold: "g", HoldAt: 1,
 					Error:  &ErrorSpec{Kind: "rate_limit", Retryable: true, Message: "m", AfterChunks: 1, OnAttempt: 2},
@@ -538,7 +538,7 @@ func TestNewNamedAndModels(t *testing.T) {
 func TestMatchToolResultAlternatives(t *testing.T) {
 	f := New("m1")
 	f.SetScript(mustScript(t, `{"rules": [{"name": "shell", "match": "run echo", "steps": [
-		{"text": ["I'll run it."], "tool_calls": [{"id": "c1", "name": "execute_shell", "args": {"command": "echo hi"}}]},
+		{"text": ["I'll run it."], "tool_calls": [{"id": "c1", "name": "Bash", "args": {"command": "echo hi"}}]},
 		{"match_tool_result": "denied", "text": ["OK, I won't run it."]},
 		{"match_tool_result": "is_error", "text": ["It failed."]},
 		{"match_tool_result": "^exit 3", "text": ["Exit three."]},
@@ -572,7 +572,7 @@ func TestScriptToolCallsUsageAndReasoning(t *testing.T) {
 	f := New("m1")
 	f.SetScript(mustScript(t, `{"rules": [{"steps": [{
 		"reasoning": ["think ", "hard"], "text": ["on {{model}}"],
-		"tool_calls": [{"id": "a", "name": "read_file", "args": {"path": "x"}}, {"name": "list_directory"}],
+		"tool_calls": [{"id": "a", "name": "Read", "args": {"path": "x"}}, {"name": "list_directory"}],
 		"usage": {"input": 1200, "output": 9, "cache_read": 1000, "cache_write": 50}
 	}, {"text": ["done"], "stop_reason": "max_tokens"}]}]}`))
 	r := call(t, f, turnReq("go", 0, ""))
@@ -596,7 +596,7 @@ func TestScriptToolCallsUsageAndReasoning(t *testing.T) {
 
 	// Legacy steps: zero usage is nil, Thinking is reasoning, stop reasons set.
 	g := New("m1",
-		ToolCallStep{CallID: "c1", Tool: "read_file", Args: json.RawMessage(`{}`), Thinking: "hmm"},
+		ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{}`), Thinking: "hmm"},
 		TextStep{Chunks: []string{"x"}},
 		TextStep{Chunks: []string{"y"}, Usage: providers.Usage{OutputTokens: 1}},
 		MultiToolCallStep{Reasoning: "r", Text: "t", Calls: []ToolCall{{ID: "p1", Name: "a"}, {Name: "b"}}, Usage: providers.Usage{InputTokens: 2}},

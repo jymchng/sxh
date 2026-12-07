@@ -126,7 +126,7 @@ func TestEstimates(t *testing.T) {
 	}
 	msgs := []providers.Message{
 		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: strings.Repeat("x", 400)}}},
-		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{Name: "read_file", Input: json.RawMessage(`{"path":"a"}`)}}},
+		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{Name: "Read", Input: json.RawMessage(`{"path":"a"}`)}}},
 		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{Content: strings.Repeat("y", 40)}}},
 	}
 	if n := EstimateMessages(msgs); n < 110 || n > 150 {
@@ -196,7 +196,7 @@ func TestSummarize(t *testing.T) {
 		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "fix the bug"}}},
 		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{
 			providers.TextBlock{Text: "looking"},
-			providers.ToolUseBlock{CallID: "c1", Name: "read_file", Input: json.RawMessage(`{"path":"main.go"}`)}}},
+			providers.ToolUseBlock{CallID: "c1", Name: "Read", Input: json.RawMessage(`{"path":"main.go"}`)}}},
 		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "c1", Content: strings.Repeat("z", 9000), IsError: true}}},
 	}
 	sum, usage, err := Summarize(context.Background(), SummaryRequest{
@@ -214,7 +214,7 @@ func TestSummarize(t *testing.T) {
 		t.Fatalf("request shape wrong: %+v", req)
 	}
 	body := req.Messages[0].Text()
-	for _, want := range []string{SummaryMarker, "focus on the API", "[user]\nfix the bug", "[assistant tool call read_file]", "[tool error]", "bytes omitted"} {
+	for _, want := range []string{SummaryMarker, "focus on the API", "[user]\nfix the bug", "[assistant tool call Read]", "[tool error]", "bytes omitted"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("request body lacks %q", want)
 		}
@@ -266,7 +266,7 @@ func exportItems(t *testing.T) []conversation.Item {
 	return []conversation.Item{
 		mk(1, conversation.UserMessage, `{"text":"hello\nworld"}`),
 		mk(2, conversation.AssistantMessage, `{"text":"hi <there>"}`),
-		mk(3, conversation.ToolCall, `{"call_id":"c1","name":"execute_shell","arguments":{"command":"ls"}}`),
+		mk(3, conversation.ToolCall, `{"call_id":"c1","name":"Bash","arguments":{"command":"ls"}}`),
 		mk(4, conversation.ToolResult, `{"call_id":"c1","output":"a.txt\n`+"```"+`","is_error":false}`),
 		mk(5, conversation.ToolResult, `{"call_id":"c0","output":{"output":"legacy","is_error":true},"is_error":true}`),
 		mk(6, conversation.UserMessage, `{"text":"also this","steered":true}`),
@@ -281,7 +281,7 @@ func TestExportFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"# demo", "- Session: `ses_x`", "## User\n\nhello\nworld", "## Assistant\n\nhi <there>",
-		"### Tool call: execute_shell", `{"command":"ls"}`, "````\na.txt\n```\n````", "### Tool error\n\n```\nlegacy",
+		"### Tool call: Bash", `{"command":"ls"}`, "````\na.txt\n```\n````", "### Tool error\n\n```\nlegacy",
 		"## User (sent while the agent was working)", "## Conversation compacted\n\nshort version"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown lacks %q\n%s", want, md)
@@ -296,7 +296,7 @@ func TestExportFormats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"demo\n====", "> hello\n  world", `* execute_shell({"command":"ls"})`, "  | a.txt", "  ! legacy", "--- conversation compacted ---"} {
+	for _, want := range []string{"demo\n====", "> hello\n  world", `* Bash({"command":"ls"})`, "  | a.txt", "  ! legacy", "--- conversation compacted ---"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("text lacks %q\n%s", want, txt)
 		}
@@ -430,13 +430,13 @@ func TestBuildChanges(t *testing.T) {
 
 func TestTailStore(t *testing.T) {
 	s := NewTailStore(10, 2)
-	s.Append("ses_a", "trn_a", "c1", "execute_shell", "hello ")
-	s.Append("ses_a", "trn_a", "c1", "execute_shell", "world!")
+	s.Append("ses_a", "trn_a", "c1", "Bash", "hello ")
+	s.Append("ses_a", "trn_a", "c1", "Bash", "world!")
 	tl, ok := s.Get("c1")
-	if !ok || tl.Data != "llo world!" || tl.Offset != 2 || tl.Total != 12 || tl.Done || tl.Tool != "execute_shell" {
+	if !ok || tl.Data != "llo world!" || tl.Offset != 2 || tl.Total != 12 || tl.Done || tl.Tool != "Bash" {
 		t.Fatalf("tail = %+v %v", tl, ok)
 	}
-	s.Append("ses_b", "trn_b", "c2", "execute_shell", "x")
+	s.Append("ses_b", "trn_b", "c2", "Bash", "x")
 	if run := s.Running("ses_a"); len(run) != 1 || run[0].CallID != "c1" {
 		t.Fatalf("running = %+v", run)
 	}
@@ -448,12 +448,12 @@ func TestTailStore(t *testing.T) {
 		t.Fatal("Finish not recorded")
 	}
 	// A third call evicts the oldest.
-	s.Append("ses_b", "trn_b", "c3", "execute_shell", "y")
+	s.Append("ses_b", "trn_b", "c3", "Bash", "y")
 	if _, ok := s.Get("c1"); ok {
 		t.Fatal("oldest call must be evicted")
 	}
 	// Multi-byte output is never cut inside a rune.
-	s.Append("ses_b", "trn_b", "c3", "execute_shell", strings.Repeat("é", 9))
+	s.Append("ses_b", "trn_b", "c3", "Bash", strings.Repeat("é", 9))
 	if tl, _ := s.Get("c3"); strings.ContainsRune(tl.Data, '�') || len(tl.Data) > 10 || tl.Offset+int64(len(tl.Data)) != tl.Total {
 		t.Fatalf("utf8 tail = %+v", tl)
 	}

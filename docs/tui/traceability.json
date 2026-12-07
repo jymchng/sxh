@@ -3254,6 +3254,42 @@
     "tests": "go test ./internal/execution -run 'TestRunTimeoutSendsSIGTERMFirst|TestRunTimeoutEscalatesToSIGKILL|TestRunMergeOutputKeepsOrder'; go test ./internal/execution -run 'TestRunStopKeepsOutputStillInThePipe|TestRunPTYCancelAndTimeout|TestRunPTYBackgroundHolderKeepsOutput'; go test ./internal/procs -run 'TestForegroundMergedOutputAndGracefulTimeout|TestForegroundStopKeepsOutputStillInThePipe'; go test ./internal/tools -run 'TestCommandText|TestFailedCommandText'; go test ./internal/tools/builtin -run 'TestShellFailedResultStartsWithExitCode|TestShellTimeoutPerCall|TestShellExtraEnvAndPrepareRequest|TestShellStreamsLiveOutputThroughCallContext'; go test ./internal/server -run 'TestShellTimeoutKillsWithoutAutoBackground|TestShellCwdPersistsInsideRootsAndSurvivesRestart|TestShellCallTimeoutIsClampedAndAutoBackgrounds|TestSandboxConfinesAutoAllowedShellCommands|TestSandboxUnavailable|TestShellStatusSnapshotAndCapabilities'; go test ./internal/tui/transcript -run 'TestShellResultClaudeCodeNotes|TestShellResultNotes'; go test ./internal/homestore -run 'TestTranscriptToolResultTexts|TestResultModelText'",
     "notes": "Live against Claude Code 2.1.337 (gpt-6-luna, isolated CLAUDE_CONFIG_DIR, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 for the timeout): `echo e1 >&2; echo o1; echo e2 >&2; echo o2` -> `e1\\no1\\ne2\\no2`; `cd / && echo left` -> `left\\nShell cwd was reset to <cwd>`; `cd / && false` -> `Exit code 1`; a SIGTERM trap that echoes, timeout 1000 -> `Exit code 143\\nCommand timed out after 1s\\nbegun`. With two pipes sxh misordered 44 of 50 runs of an interleaving command; one pipe keeps the order, so stderr chunks of the model's commands are reported as stdout (feature shell_one_stream). The user `!` shell keeps two streams (its stdout/stderr fields)."
   },
+  "TOOL-88": {
+    "status": "done",
+    "impl": "internal/tools/ccdefs (captured definitions, Description/Schema/WithoutProperties/Names); internal/tools/builtin (every tool takes its Claude Code definition: task.go, send_message.go, list_agents.go, shell.go, fs.go, read.go, plan.go, ask.go, schedule.go, cron.go, glob.go, grep.go, skill.go, process.go, monitor, worktree_session.go); internal/web/prompts.go; internal/extensions/module/mcp_toolsearch.go; internal/server/routes_core.go (feature claude_code_tools); docs/tools.md",
+    "tests": "go test ./internal/server -run TestToolsListIsClaudeCodes; go test ./internal/tools/builtin; go test ./internal/extensions/module -run 'TestBuiltinDeferral|TestMCPTaskStop|TestMCPAutoBackground'",
+    "notes": "ReportFindings and Workflow are not offered (owner decision). The edits to Claude Code's texts are listed next to each tool in the code and in docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-89": {
+    "status": "done",
+    "impl": "internal/toolnames (Current, CurrentInput, Legacy); internal/runtime/agent/history.go and resume.go; internal/homestore/transcript.go and mirror.go; internal/history/export.go and rewind.go; internal/tui/state/types.go; internal/application/automode.go",
+    "tests": "go test ./internal/toolnames; go test ./internal/homestore -run TestTranscriptFileHasClaudeCodeRows",
+    "notes": "No configuration migration (owner decision): a rule or matcher with an old name matches nothing."
+  },
+  "TOOL-90": {
+    "status": "done",
+    "impl": "internal/tools/builtin/task.go (AgentDescription, schema edits); internal/agents/discover.go (TypesNotice); internal/application/agents.go (typesNotice, fork); internal/history/forkagent.go; internal/application/extensions.go (SetAgentForker)",
+    "tests": "go test ./internal/agents -run 'TestForkInheritsTheConversation|TestTypesNotice|TestTaskRunsInTheBackgroundByDefault|TestDisableBackgroundTasksRunsSubagentsInTheForeground|TestDefinitionsTrustedVsUntrusted'",
+    "notes": "The model enum (sonnet/opus/haiku/fable) is dropped from the schema: sxh accepts any configured model."
+  },
+  "TOOL-91": {
+    "status": "done",
+    "impl": "internal/permissions/planfile.go, rules.go, check.go, modes.go (PlanModeInstructions); internal/interactions/module.go and interactions.go (PlanResult, PlanRejected); internal/tools/builtin/plan.go; internal/application/permissions.go",
+    "tests": "go test ./internal/interactions -run 'TestL3PlanFileWrittenInPlanMode|TestL3'; go test ./internal/interactions",
+    "notes": ""
+  },
+  "TOOL-92": {
+    "status": "done",
+    "impl": "internal/memory/index.go (Guidance, Section); internal/application/memory.go (memoryDirs); internal/permissions/planfile.go (memoryFileCall); docs/protocol/memory.md",
+    "tests": "go test ./internal/memory -run TestSection; go test ./internal/server -run TestMemoryWrittenWithWrite; go test ./internal/agents -run TestChildrenShareInstructionsAndAgentMemoryScope",
+    "notes": "The user memory scope is no longer shown to the model (Claude Code has none); memory.* methods still serve it."
+  },
+  "TOOL-93": {
+    "status": "done",
+    "impl": "internal/config/shell.go (OptIn, SearchToolsOn, TodoToolOn, SXH_TOOLS_OPT_IN); internal/tools/builtin/builtin.go (HideSearchTools); internal/application/execution.go and daemon.go",
+    "tests": "go test ./internal/config -run TestToolsOptIn; go test ./internal/server -run TestToolsListIsClaudeCodes; go test ./internal/extensions/module -run TestHookBlocksToolCall",
+    "notes": ""
+  },
   "COMP-38": {
     "status": "done",
     "impl": "internal/tui/statusline/segments.go (modeSegment: every mode shows, `⏸ manual mode on` for the default one; cycle hint after every other mode, bypass included; dontAsk and auto glyph and colour), statusline.go (parts: no cycle hint beside the tasks pill; layoutLeft: the cycle hint fits rule)",

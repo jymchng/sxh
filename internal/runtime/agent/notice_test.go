@@ -33,7 +33,7 @@ func TestNoticesAsMidConversationSystemMessages(t *testing.T) {
 	f := fake.New("fake-1")
 	f.SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "one", Match: "first", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "a", Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}}},
+			{ToolCalls: []fake.ToolCall{{ID: "a", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}}},
 			{Text: []string{"done one"}},
 		}},
 		{Name: "two", Match: "second", Steps: []fake.ScriptStep{{Text: []string{"done two"}}}},

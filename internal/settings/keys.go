@@ -242,7 +242,7 @@ var keys = []*Key{
 		Note:        "Read by clients (the TUI status line, CFG-07); the daemon only stores and serves it.",
 		Description: "Custom status line: {type: \"command\", command, padding, refreshInterval}."},
 	{Name: KeyCoAuthoredBy, Type: TypeBool, Status: StatusStored,
-		Note:        "Gap: the git_commit tool does not add a co-author trailer yet.",
+		Note:        "Gap: the commit attribution reminder does not follow it yet.",
 		Description: "Add a Co-Authored-By trailer to commits the agent makes."},
 	{Name: KeyCleanupDays, Type: TypeInt, Status: StatusApplied,
 		check: func(v any) error {

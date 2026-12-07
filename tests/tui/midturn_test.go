@@ -22,7 +22,7 @@ func TestQueuedMessageDeliveredAtToolRound(t *testing.T) {
 	}
 	f := newFixture(t, harness.DaemonOptions{
 		Provider: harness.FakeScript(midturnScript),
-		Rules:    []harness.Rule{harness.Allow("execute_shell")},
+		Rules:    []harness.Rule{harness.Allow("Bash")},
 	})
 	term := f.start(classic)
 	submit(term, "e2e midturn")

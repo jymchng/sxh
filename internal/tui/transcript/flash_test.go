@@ -21,10 +21,10 @@ func TestToolCompletionFlash(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "true"})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "true"})
+	f.toolStarted("T1", "c1", "Bash")
 	f.result("T1", "c1", "ok", false)
-	f.toolEnded("T1", "c1", "execute_shell", false)
+	f.toolEnded("T1", "c1", "Bash", false)
 	bullet := func(o Options) string {
 		for _, l := range m.View(f.s, 80, 20, o) {
 			if strings.Contains(l, "Bash") {

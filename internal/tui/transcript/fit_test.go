@@ -45,7 +45,7 @@ func TestHugeLineRendersFast(t *testing.T) {
 	f.call("T1", "c1", "run_script", map[string]any{"script": p})
 	f.result("T1", "c1", p, false)
 	// A running shell command shows its command as the group's hint.
-	f.call("T1", "c2", "execute_shell", map[string]any{"command": p})
+	f.call("T1", "c2", "Bash", map[string]any{"command": p})
 	start := time.Now()
 	lines := m.View(f.s, 40, 12, opts())
 	// Collapsed: a two-row header and a one-row preview of the output,

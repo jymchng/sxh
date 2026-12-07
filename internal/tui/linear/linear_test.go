@@ -36,8 +36,8 @@ func TestLinearTranscriptIsAppendOnly(t *testing.T) {
 	st.Turn = &state.Turn{ID: "t1", Status: state.TurnRunning, StartedAt: &start}
 	s.Apply(st)
 	s.Apply(created(2, state.Item{ID: "i1", TurnID: "t1", Type: state.ItemUser, Content: content(map[string]any{"text": "list files"})}))
-	s.Apply(created(3, state.Item{ID: "i2", TurnID: "t1", Type: state.ItemToolCall, Content: content(map[string]any{"call_id": "c1", "name": "execute_shell", "arguments": map[string]any{"command": "ls\x1b[31m"}})}))
-	s.Apply(ev(4, "permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "tool": "execute_shell", "state": "PENDING"}))
+	s.Apply(created(3, state.Item{ID: "i2", TurnID: "t1", Type: state.ItemToolCall, Content: content(map[string]any{"call_id": "c1", "name": "Bash", "arguments": map[string]any{"command": "ls\x1b[31m"}})}))
+	s.Apply(ev(4, "permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "tool": "Bash", "state": "PENDING"}))
 	p.Sync(s)
 	s.Apply(ev(5, "permission.approved", map[string]any{"approval_id": "a1", "state": "APPROVED"}))
 	s.Apply(created(6, state.Item{ID: "i3", TurnID: "t1", Type: state.ItemToolResult, Content: content(map[string]any{"call_id": "c1", "output": map[string]any{"output": "a\nb\nc", "is_error": false}})}))

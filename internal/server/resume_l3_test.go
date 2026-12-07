@@ -27,7 +27,7 @@ func resumeScript(calls int, sleep string) string {
 	steps := []map[string]any{}
 	for i := 1; i <= calls; i++ {
 		steps = append(steps, map[string]any{"tool_calls": []map[string]any{{
-			"id": fmt.Sprintf("c%d", i), "name": "execute_shell",
+			"id": fmt.Sprintf("c%d", i), "name": "Bash",
 			"args": map[string]any{"command": fmt.Sprintf("echo started > c%d.marker; sleep %s; echo ran >> c%d.done", i, sleep, i), "description": fmt.Sprintf("step %d", i)},
 		}}})
 	}
@@ -228,9 +228,9 @@ func TestTurnCrashLoopIsCapped(t *testing.T) {
 }
 
 // bgScript makes the turn "bg <n>" start a background shell (the model's
-// execute_shell with run_in_background) and finish; notices are echoed.
+// Bash with run_in_background) and finish; notices are echoed.
 const bgScript = `{"rules":[{"name":"bg","match":"^bg","steps":[
-  {"tool_calls":[{"id":"c1","name":"execute_shell","args":{"command":"echo bg-start; sleep 3; echo bg-done","description":"bg job","run_in_background":true}}]},
+  {"tool_calls":[{"id":"c1","name":"Bash","args":{"command":"echo bg-start; sleep 3; echo bg-done","description":"bg job","run_in_background":true}}]},
   {"text":["started"]}]}],"on_exhausted":"echo"}`
 
 // startShells starts, in session sid, a background shell from the model

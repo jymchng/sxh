@@ -51,7 +51,7 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 	svc, db, _ := newTestService(t, 10*time.Second, config.DefaultPermissionRules(), nil)
 	ctx := context.Background()
 	sess := storedSession(t, db, "/work/proj")
-	req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "execute_shell",
+	req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "Bash",
 		Resource: "npm test --watch", Effects: []tools.Effect{tools.EffectShell}, CallID: "c1"}
 
 	// A rejected in-transaction step rolls the whole decision back.
@@ -72,14 +72,14 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: "forever"}); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("bad scope: %v", err)
 	}
-	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Rule: &RuleSpec{ToolPattern: "execute_shell"}}); !errors.Is(err, ErrInvalidDecision) {
+	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Rule: &RuleSpec{ToolPattern: "Bash"}}); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("rule with scope once: %v", err)
 	}
 	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: false, Scope: ScopeSession}); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("scoped denial: %v", err)
 	}
 	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: ScopeSession,
-		Rule: &RuleSpec{ToolPattern: "execute_shell", ResourcePattern: "make *"}}); !errors.Is(err, ErrInvalidDecision) {
+		Rule: &RuleSpec{ToolPattern: "Bash", ResourcePattern: "make *"}}); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("rule not covering the call: %v", err)
 	}
 
@@ -120,7 +120,7 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 
 func TestConfigRulesByEffectAndResource(t *testing.T) {
 	rules := append(config.DefaultPermissionRules(),
-		config.RuleConfig{Tools: []string{"execute_shell"}, Resources: []string{"git status *", "ls *"}, Effect: "allow"},
+		config.RuleConfig{Tools: []string{"Bash"}, Resources: []string{"git status *", "ls *"}, Effect: "allow"},
 		config.RuleConfig{Effects: []string{"network"}, Effect: "deny"},
 	)
 	svc, _, _ := newTestService(t, time.Minute, rules, nil)
@@ -133,26 +133,26 @@ func TestConfigRulesByEffectAndResource(t *testing.T) {
 		}
 		return v
 	}
-	if v := check("write_file", "a.txt", tools.EffectWrite); v.Effect != Ask {
-		t.Fatalf("write_file = %+v", v)
+	if v := check("Write", "a.txt", tools.EffectWrite); v.Effect != Ask {
+		t.Fatalf("Write = %+v", v)
 	}
 	if v := check("git_commit", "", tools.EffectWrite); v.Effect != Ask {
 		t.Fatalf("git_commit = %+v", v)
 	}
-	if v := check("read_file", "a.txt", tools.EffectRead); v.Effect != Allow {
-		t.Fatalf("read_file = %+v", v)
+	if v := check("Read", "a.txt", tools.EffectRead); v.Effect != Allow {
+		t.Fatalf("Read = %+v", v)
 	}
-	if v := check("execute_shell", "git status -s", tools.EffectShell); v.Effect != Allow {
+	if v := check("Bash", "git status -s", tools.EffectShell); v.Effect != Allow {
 		t.Fatalf("git status = %+v", v)
 	}
-	if v := check("execute_shell", "git push", tools.EffectShell); v.Effect != Ask {
+	if v := check("Bash", "git push", tools.EffectShell); v.Effect != Ask {
 		t.Fatalf("git push = %+v", v)
 	}
-	if v := check("web_fetch", "https://x", tools.EffectNetwork); v.Effect != Deny {
+	if v := check("WebFetch", "https://x", tools.EffectNetwork); v.Effect != Deny {
 		t.Fatalf("network = %+v", v)
 	}
 	// The name-only engine view skips effect- and resource-scoped rules.
-	if d := svc.Engine().Evaluate("write_file", "a.txt"); d.Effect != Allow {
+	if d := svc.Engine().Evaluate("Write", "a.txt"); d.Effect != Allow {
 		t.Fatalf("engine view = %+v", d)
 	}
 }
@@ -176,12 +176,12 @@ func TestChildInheritsPlanMode(t *testing.T) {
 	if m, src := svc.ModeOf(ctx, db.SQL(), child); m != ModePlan || src != ModeSourceParent {
 		t.Fatalf("child mode = %s (%s)", m, src)
 	}
-	ok, reason, err := svc.Check(ctx, tools.CheckRequest{SessionID: child.ID, Tool: "write_file", Resource: "a.go", Effects: []tools.Effect{tools.EffectWrite}})
-	if err != nil || ok || reason != PlanDenyReason("write_file") {
+	ok, reason, err := svc.Check(ctx, tools.CheckRequest{SessionID: child.ID, Tool: "Write", Resource: "a.go", Effects: []tools.Effect{tools.EffectWrite}})
+	if err != nil || ok || reason != PlanDenyReason("Write") {
 		t.Fatalf("child write: %v %v %q", ok, err, reason)
 	}
 	// Reads still run, without a prompt.
-	if ok, _, err := svc.Check(ctx, tools.CheckRequest{SessionID: child.ID, Tool: "read_file", Resource: "a.go", Effects: []tools.Effect{tools.EffectRead}}); err != nil || !ok {
+	if ok, _, err := svc.Check(ctx, tools.CheckRequest{SessionID: child.ID, Tool: "Read", Resource: "a.go", Effects: []tools.Effect{tools.EffectRead}}); err != nil || !ok {
 		t.Fatalf("child read: %v %v", ok, err)
 	}
 }

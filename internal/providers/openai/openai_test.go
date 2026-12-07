@@ -17,7 +17,7 @@ const openaiSSE = `data: {"choices":[{"delta":{"role":"assistant","content":"Hel
 
 data: {"choices":[{"delta":{"content":"lo"}}]}
 
-data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_9","function":{"name":"read_file","arguments":"{\"pa"}}]}}]}
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_9","function":{"name":"Read","arguments":"{\"pa"}}]}}]}
 
 data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"th\":\"a.txt\"}"}}]}}]}
 
@@ -46,7 +46,7 @@ func TestOpenAIStreaming(t *testing.T) {
 		if len(req.Messages) == 0 || req.Messages[0].Role != "system" {
 			t.Errorf("system message missing: %+v", req.Messages)
 		}
-		if len(req.Tools) != 1 || req.Tools[0].Function.Name != "read_file" {
+		if len(req.Tools) != 1 || req.Tools[0].Function.Name != "Read" {
 			t.Errorf("tools missing: %+v", req.Tools)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -60,7 +60,7 @@ func TestOpenAIStreaming(t *testing.T) {
 		Messages: []providers.Message{
 			{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hi"}}},
 		},
-		Tools: []providers.ToolDef{{Name: "read_file", InputSchema: []byte(`{"type":"object"}`)}},
+		Tools: []providers.ToolDef{{Name: "Read", InputSchema: []byte(`{"type":"object"}`)}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestOpenAIStreaming(t *testing.T) {
 		t.Fatal("no completion")
 	}
 	uses := msg.ToolUses()
-	if len(uses) != 1 || uses[0].Name != "read_file" || uses[0].CallID != "call_9" {
+	if len(uses) != 1 || uses[0].Name != "Read" || uses[0].CallID != "call_9" {
 		t.Fatalf("tool use wrong: %+v", uses)
 	}
 	if string(uses[0].Input) != `{"path":"a.txt"}` {

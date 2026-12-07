@@ -1,7 +1,7 @@
 // Package hub is sxh's agent hub (HUB-*, design §2.4.9) and the
 // conversation surfaces for subagents and background work that share its
 // data: the agent panel under the footer, the footer pills, and the
-// transcript rows of the task, send_message and notice items.
+// transcript rows of the task, SendMessage and notice items.
 //
 // The hub screen is a dialogs.Dialog with Placement Screen. Like every
 // dialog it never calls the daemon: it returns intents (the *Intent
@@ -131,7 +131,7 @@ type Entry struct {
 	// WaitSince is when the session started waiting (needs-you age); the
 	// app fills it from the oldest pending approval when known.
 	WaitSince time.Time `json:"-"`
-	// WaitDetail names what is waiting ("approve execute_shell: ls").
+	// WaitDetail names what is waiting ("approve Bash: ls").
 	WaitDetail string `json:"-"`
 }
 

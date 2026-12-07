@@ -9,12 +9,12 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// notebook_edit {notebook_path|path, cell_id, new_source, cell_type,
+// NotebookEdit {notebook_path|path, cell_id, new_source, cell_type,
 // edit_mode} (Claude Code's NotebookEdit, TOOL-25):
 // "● Edit Notebook(<path>@<cell_id>)", then "Updated cell <id>:" and the
 // new source indented, as Claude Code renders every edit mode.
 func init() {
-	RegisterTool("notebook_edit", ToolRenderer{
+	RegisterTool("NotebookEdit", ToolRenderer{
 		Title: "Edit Notebook",
 		Arg:   notebookArg,
 		Body:  notebookBody,

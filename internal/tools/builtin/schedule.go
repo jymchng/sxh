@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/scheduler"
@@ -14,7 +17,7 @@ import (
 // ScheduleToolOptions are the optional hooks of the scheduling tools.
 type ScheduleToolOptions struct {
 	// BackgroundAgents counts the session's running background subagents.
-	// While any runs, schedule_wakeup is refused: each child's completion
+	// While any runs, ScheduleWakeup is refused: each child's completion
 	// notification starts the session's next turn by itself, and a
 	// wake-up to check on them only adds turns (side-by-side 2026-12-03
 	// row 11.3).
@@ -22,8 +25,8 @@ type ScheduleToolOptions struct {
 }
 
 // ScheduleTools returns the agent's scheduling tools for one session:
-// schedule_wakeup (the self-paced loop) and cron_create, cron_list and
-// cron_delete (Claude Code's CronCreate, CronList and CronDelete; BG-22).
+// ScheduleWakeup (the self-paced loop) and CronCreate, CronList and
+// CronDelete (Claude Code's CronCreate, CronList and CronDelete; BG-22).
 func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOptions) []tools.Tool {
 	if svc == nil {
 		return nil
@@ -49,9 +52,29 @@ type scheduleWakeup struct {
 	agents    func(ctx context.Context, sessionID string) int
 }
 
-// maxWakeupSeconds bounds delay_seconds in the schema; the scheduler
-// enforces its configured maximum (schedules.max_wakeup).
-const maxWakeupSeconds = 24 * 60 * 60
+// minWakeup is the lower bound in use: minWakeupSeconds, lowered only by
+// tests of the daemon (SetMinWakeupSecondsForTests).
+var minWakeup = func() *atomic.Int64 {
+	var v atomic.Int64
+	v.Store(minWakeupSeconds)
+	// The terminal end-to-end tests run a daemon binary whose wakeups
+	// must fire within seconds.
+	if n, err := strconv.ParseInt(os.Getenv("SXH_TEST_WAKEUP_MIN_SECONDS"), 10, 64); err == nil && n > 0 {
+		v.Store(n)
+	}
+	return &v
+}()
+
+// SetMinWakeupSecondsForTests lowers the wakeup clamp so that a test
+// daemon fires a wakeup within seconds. Never called outside tests.
+func SetMinWakeupSecondsForTests(sec int64) { minWakeup.Store(sec) }
+
+// Claude Code's bounds of delaySeconds ("The runtime clamps to [60,
+// 3600]").
+const (
+	minWakeupSeconds = 60
+	maxWakeupSeconds = 3600
+)
 
 // fallbackWakeupSeconds is Claude Code's "long fallback (1200s+)": while
 // background subagents run, only a wake-up at least this far out is
@@ -60,41 +83,61 @@ const fallbackWakeupSeconds = 1200
 
 func (t *scheduleWakeup) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "schedule_wakeup",
-		Description: "Schedule your own next turn: after delay_seconds the prompt comes back to you as an automatic turn in this session. " +
-			"Use it to pace a loop yourself (check again later) instead of waiting or polling. One call schedules one wake-up.\n" +
-			// Claude Code 2.1.337's ScheduleWakeup paragraph on background
-			// work (docs/cc-parity/background-wakeup.md §6).
-			"Do NOT schedule a short-interval wakeup to poll for background work you started \u2014 when harness-tracked work finishes, you are re-invoked automatically, so polling is wasted. " +
-			"Instead schedule a long fallback (1200s+) so the loop survives if the work hangs or never notifies. " +
-			"The exception is external work the harness cannot track (a CI run, a deploy, a remote queue) \u2014 there, pick a delay matched to how fast that state actually changes.",
-		InputSchema: schema(fmt.Sprintf(`{"delay_seconds":{"type":"integer","minimum":1,"maximum":%d},"prompt":{"type":"string","description":"What to do when you wake up."}}`, maxWakeupSeconds)),
+		Name:        "ScheduleWakeup",
+		Description: ClaudeCodeDescription("ScheduleWakeup"),
+		InputSchema: ClaudeCodeSchema("ScheduleWakeup"),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "prompt",
 	}
 }
 
+// wakeupEnd is the sentence that ends Claude Code's stop results.
+const wakeupEnd = "If you armed a Monitor for this loop, TaskStop it now. Then write the loop's outcome for the user as ordinary visible response text \u2014 and end the turn."
+
 func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a struct {
-		DelaySeconds int64  `json:"delay_seconds"`
-		Prompt       string `json:"prompt"`
+		DelaySeconds *float64 `json:"delaySeconds"`
+		Legacy       *float64 `json:"delay_seconds"` // sxh 0.1.34
+		Reason       *string  `json:"reason"`
+		Prompt       *string  `json:"prompt"`
+		Stop         bool     `json:"stop"`
+		Noop         *bool    `json:"noop"`
 	}
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
+	}
+	if a.DelaySeconds == nil {
+		a.DelaySeconds = a.Legacy
 	}
 	sid := t.sessionID
 	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
 		sid = cc.SessionID
 	}
-	switch {
-	case sid == "":
-		return tools.Result{Output: "schedule_wakeup needs a session", IsError: true}, nil
-	case a.DelaySeconds < 1 || a.DelaySeconds > maxWakeupSeconds:
-		return tools.Result{Output: fmt.Sprintf("delay_seconds must be between 1 and %d", maxWakeupSeconds), IsError: true}, nil
-	case strings.TrimSpace(a.Prompt) == "":
-		return tools.Result{Output: "prompt is required", IsError: true}, nil
+	if sid == "" {
+		return tools.Result{Output: "ScheduleWakeup needs a session", IsError: true}, nil
 	}
-	if t.agents != nil && a.DelaySeconds < fallbackWakeupSeconds {
+	if a.Stop {
+		cancelled, err := t.svc.CancelWakeups(ctx, sid)
+		if err != nil {
+			return tools.Result{Output: "could not stop the loop: " + err.Error(), IsError: true}, nil
+		}
+		data := map[string]any{"stopped": true, "cancelled_wakeups": len(cancelled)}
+		if len(cancelled) == 0 {
+			return tools.Result{Output: "Loop stopped \u2014 any dynamic loop in this session is ended; there was no pending wakeup to cancel. " +
+				"If you are running a fixed-interval /loop (a recurring cron), it is NOT stopped by this call \u2014 cancel it with CronDelete. " + wakeupEnd, Data: data}, nil
+		}
+		return tools.Result{Output: fmt.Sprintf("Loop stopped \u2014 cancelled %d pending wakeup(s); no further dynamic-loop wakeups scheduled. %s", len(cancelled), wakeupEnd), Data: data}, nil
+	}
+	if a.DelaySeconds == nil || (a.Reason == nil && a.Legacy == nil) {
+		return tools.Result{Output: "`delaySeconds` and `reason` are required when `stop` is not true.", IsError: true}, nil
+	}
+	if a.Prompt == nil || strings.TrimSpace(*a.Prompt) == "" {
+		return tools.Result{Output: "`prompt` is required when `stop` is not true.", IsError: true}, nil
+	}
+	requested := int64(*a.DelaySeconds + 0.5)
+	delay := min(max(requested, minWakeup.Load()), maxWakeupSeconds)
+	clamped := delay != requested
+	if t.agents != nil && delay < fallbackWakeupSeconds {
 		if n := t.agents(ctx, sid); n > 0 {
 			return tools.Result{Output: fmt.Sprintf("Not scheduled: %d background subagent(s) you started are still running. "+
 				"You will be notified automatically when each one finishes, and that notification starts your next turn. "+
@@ -103,16 +146,37 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 				Data: map[string]any{"reason": "background_agents_running", "running": n}}, nil
 		}
 	}
-	sch, err := t.svc.Wakeup(ctx, sid, time.Duration(a.DelaySeconds)*time.Second, a.Prompt)
+	// A new wake-up replaces the pending one (one dynamic loop per
+	// session).
+	if _, err := t.svc.CancelWakeups(ctx, sid); err != nil {
+		return tools.Result{Output: "could not schedule the wake-up: " + err.Error(), IsError: true}, nil
+	}
+	sch, err := t.svc.Wakeup(ctx, sid, time.Duration(delay)*time.Second, *a.Prompt)
 	if err != nil {
 		return tools.Result{Output: "could not schedule the wake-up: " + err.Error(), IsError: true}, nil
 	}
-	due := ""
+	at := time.Now().Add(time.Duration(delay) * time.Second)
 	if sch.NextRunAt != nil {
-		due = sch.NextRunAt.Format(time.RFC3339)
+		at = *sch.NextRunAt
+	}
+	note := ""
+	if clamped {
+		note = fmt.Sprintf(" (clamped to %ds from your requested value)", delay)
+	}
+	in := int64(time.Until(at).Round(time.Second) / time.Second)
+	if in < 0 {
+		in = 0
+	}
+	data := map[string]any{"schedule_id": sch.ID, "next_run_at": at.UTC().Format(time.RFC3339), "clamped_delay_seconds": delay, "was_clamped": clamped}
+	if a.Reason != nil {
+		data["reason"] = *a.Reason
+	}
+	if a.Noop != nil {
+		data["noop"] = *a.Noop
 	}
 	return tools.Result{
-		Output: fmt.Sprintf("Wake-up %s scheduled for %s (in %s). End your turn now; the prompt will come back to you then.", sch.ID, due, time.Duration(a.DelaySeconds)*time.Second),
-		Data:   map[string]any{"schedule_id": sch.ID, "next_run_at": due},
+		Output: fmt.Sprintf("Next wakeup scheduled for %s (in %ds)%s. If you owe the user a status update this tick, write it now as ordinary response text; "+
+			"then end the turn \u2014 the harness re-invokes you when the wakeup fires or a task-notification arrives.", at.Local().Format("15:04:05"), in, note),
+		Data: data,
 	}, nil
 }

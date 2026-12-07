@@ -26,7 +26,7 @@ type Processes struct {
 	// MaxPerSession per session (default 16).
 	MaxRunning    int `json:"max_running"`
 	MaxPerSession int `json:"max_per_session"`
-	// AutoBackgroundAfter promotes a foreground execute_shell call that
+	// AutoBackgroundAfter promotes a foreground Bash call that
 	// runs longer than this to the background (0 = off; >= the shell
 	// timeout = at the timeout instead of killing it).
 	AutoBackgroundAfter Duration `json:"auto_background_after"`
@@ -45,7 +45,7 @@ type Processes struct {
 type Monitors struct {
 	DefaultDeadline Duration `json:"default_deadline"` // default 5m
 	MaxDeadline     Duration `json:"max_deadline"`     // default 30m
-	BatchWindow     Duration `json:"batch_window"`     // default 1s
+	BatchWindow     Duration `json:"batch_window"`     // default 200ms
 	MaxLines        int      `json:"max_lines"`        // lines per event, default 200
 	MaxPerSession   int      `json:"max_per_session"`  // active monitors, default 16
 	// WSAllowPrivate lets WebSocket monitors connect to private,

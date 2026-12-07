@@ -13,7 +13,6 @@ package extmodule
 
 import (
 	"context"
-	"github.com/sxh-io/sxh/internal/sxhhome"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -34,6 +33,7 @@ import (
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -197,7 +197,6 @@ func (m *Module) Init(s *application.Services) error {
 	})
 	s.AddHooks(m.loopHooks())
 	s.AddHooks(&agent.Hooks{
-		ToolFilters: []agent.ToolFilter{m.filterTaskStop},
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
@@ -207,6 +206,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
 	s.RegisterToolProvider(m.toolProvider)
+	s.RegisterTaskStopper(m.stopTask)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.RegisterAgentProvider(m.pluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)

@@ -166,7 +166,7 @@ func TestShellKilledWithoutOutputKeepsTheSessionWorking(t *testing.T) {
 	}
 	env := newP0Env(t)
 	api := &strictMessagesAPI{responses: []string{
-		sseToolUse("toolu_1", "execute_shell", `{"command":"kill -TERM $$"}`),
+		sseToolUse("toolu_1", "Bash", `{"command":"kill -TERM $$"}`),
 		sseText("the command was killed"),
 		sseText("still here"),
 	}}
@@ -219,11 +219,11 @@ func brokenHistory(t *testing.T, s *richStore) {
 		s.mu.Unlock()
 	}
 	s.addUser(t, "trn_old", "stop the daemon")
-	add("trn_old", conversation.ToolCall, `{"call_id":"c1","name":"execute_shell","arguments":{"command":"pkill -f \"agt daemon\"; cat x"},"response_id":"r1"}`)
+	add("trn_old", conversation.ToolCall, `{"call_id":"c1","name":"Bash","arguments":{"command":"pkill -f \"agt daemon\"; cat x"},"response_id":"r1"}`)
 	add("trn_old", conversation.ToolCall, `{"call_id":"c2","name":"mcp__srv__do","arguments":{},"response_id":"r1"}`)
 	add("trn_old", conversation.ToolCall, `{"call_id":"c3","name":"mcp__srv__do","arguments":{},"response_id":"r1"}`)
-	add("trn_old", conversation.ToolCall, `{"call_id":"c4","name":"execute_shell","arguments":{"command":"true"},"response_id":"r1"}`)
-	add("trn_old", conversation.ToolCall, `{"call_id":"c5","name":"execute_shell","arguments":{"command":"sleep 100","timeout":90000},"response_id":"r1"}`)
+	add("trn_old", conversation.ToolCall, `{"call_id":"c4","name":"Bash","arguments":{"command":"true"},"response_id":"r1"}`)
+	add("trn_old", conversation.ToolCall, `{"call_id":"c5","name":"Bash","arguments":{"command":"sleep 100","timeout":90000},"response_id":"r1"}`)
 	add("trn_old", conversation.ToolResult, `{"call_id":"c1","cwd":"/root/python_projects/agt","exit_code":143,"is_error":true,"output":"","timed_out":false,"timeout_ms":90000}`)
 	add("trn_old", conversation.ToolResult, `{"call_id":"c2","output":"","is_error":true}`)
 	add("trn_old", conversation.ToolResult, `{"call_id":"c3","output":{"output":" \n","is_error":true},"is_error":true}`)
@@ -248,7 +248,7 @@ func TestStoredEmptyErrorResultsReplayAnthropic(t *testing.T) {
 	want := `[{"content":"Exit code 143","is_error":true,"tool_use_id":"c1","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c3","type":"tool_result"},` +
-		`{"content":"(execute_shell completed with no output)","tool_use_id":"c4","type":"tool_result"},` +
+		`{"content":"(Bash completed with no output)","tool_use_id":"c4","type":"tool_result"},` +
 		`{"content":"Exit code 137\nCommand timed out after 1m 30s","is_error":true,"tool_use_id":"c5","type":"tool_result"}]`
 	if string(raw) != want {
 		t.Fatalf("replayed results:\n%s\nwant\n%s", raw, want)
@@ -279,7 +279,7 @@ func TestStoredEmptyErrorResultsReplayOpenAI(t *testing.T) {
 			texts = append(texts, fmt.Sprint(mm["tool_call_id"], "=", mm["content"]))
 		}
 	}
-	want := "c1=Exit code 143|c2=Command failed with no output|c3=Command failed with no output|c4=(execute_shell completed with no output)|c5=Exit code 137\nCommand timed out after 1m 30s"
+	want := "c1=Exit code 143|c2=Command failed with no output|c3=Command failed with no output|c4=(Bash completed with no output)|c5=Exit code 137\nCommand timed out after 1m 30s"
 	if strings.Join(texts, "|") != want {
 		t.Fatalf("replayed tool messages:\n%s\nwant\n%s", strings.Join(texts, "|"), want)
 	}

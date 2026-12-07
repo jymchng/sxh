@@ -27,16 +27,16 @@ import (
 //     the skill;
 //   - context: fork: the skill runs in a subagent and only its result
 //     returns;
-//   - !`cmd` and ```! blocks: each command runs as an execute_shell
+//   - !`cmd` and ```! blocks: each command runs as an Bash
 //     call of the session, through the permission gate, the sandbox and
 //     the audit events. A command the rules do not allow waits for an
 //     approval; a denied or failing command fails the skill.
 
 // shellToolName is the tool that runs shell expansions.
-const shellToolName = "execute_shell"
+const shellToolName = "Bash"
 
 // pathTools are the tools whose "path" input puts a file in play.
-var pathTools = map[string]bool{"read_file": true, "write_file": true, "edit_file": true}
+var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true}
 
 // offeredSkills is the skill list a session's model is offered: skills
 // without paths, and skills with paths that a file of the session
@@ -227,7 +227,7 @@ func (m *Module) clearTurnEffort(turnID string) {
 
 // shellRunner returns the function that runs the shell expansions of a
 // command or skill for a session, and the list it records them in.
-// Each command is an execute_shell call requested by "skill:<name>"
+// Each command is an Bash call requested by "skill:<name>"
 // (or "command:<name>"): the permission gate decides it like a call of
 // the model.
 func (m *Module) shellRunner(ctx context.Context, sessionID, turnID, callID, by string, ran *[]dto.ShellExpansion) extensions.ShellFunc {

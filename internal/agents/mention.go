@@ -82,7 +82,7 @@ func MentionSection(names []string) string {
 		which = "agents " + strings.Join(quoted, ", ")
 	}
 	return "# Requested agents\n\nThe user's request in this turn mentions the " + which +
-		" (an @agent mention). That is an explicit request to delegate to it: call the `task` tool with " +
+		" (an @agent mention). That is an explicit request to delegate to it: call the `Agent` tool with " +
 		"`subagent_type` set to that name for the part of the request it fits, and put everything it needs " +
 		"in `prompt` (it does not see this conversation). Do this once per mentioned agent unless you " +
 		"already did in this turn."

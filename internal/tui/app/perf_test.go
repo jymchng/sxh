@@ -47,7 +47,7 @@ func bigSnapshot(n int) state.Snapshot {
 			Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end, CreatedAt: start, UpdatedAt: end})
 		add(id, state.ItemUser, map[string]any{"text": fmt.Sprintf("step %d: check calc.py and explain", t)})
 		call := fmt.Sprintf("c%d", t)
-		add(id, state.ItemToolCall, map[string]any{"call_id": call, "name": "read_file", "arguments": map[string]any{"path": "calc.py"}})
+		add(id, state.ItemToolCall, map[string]any{"call_id": call, "name": "Read", "arguments": map[string]any{"path": "calc.py"}})
 		add(id, state.ItemToolResult, map[string]any{"call_id": call, "output": map[string]any{"output": "def add(a, b):\n    return a + b\n\ndef div(a, b):\n    return a / b\n", "is_error": false}})
 		add(id, state.ItemAssistant, map[string]any{"text": fmt.Sprintf("Step %d: **calc.py** defines `add` and `div`.\n\n- `div` has no zero check\n- see [the docs](https://example.com/%d)", t, t)})
 	}

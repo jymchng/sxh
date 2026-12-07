@@ -50,9 +50,9 @@ func TestApprovalLinkLatestOpenCall(t *testing.T) {
 	if a := s.Approval("a2"); a.CallID != "c3" {
 		t.Errorf("edit approval linked to %q", a.CallID)
 	}
-	s.Apply(durable(18, "permission.requested", obj{"approval_id": "a3", "turn_id": "t1", "tool": "web_fetch"}))
+	s.Apply(durable(18, "permission.requested", obj{"approval_id": "a3", "turn_id": "t1", "tool": "WebFetch"}))
 	if a := s.Approval("a3"); a.CallID != "" {
-		t.Errorf("web_fetch approval linked to %q", a.CallID)
+		t.Errorf("WebFetch approval linked to %q", a.CallID)
 	}
 }
 

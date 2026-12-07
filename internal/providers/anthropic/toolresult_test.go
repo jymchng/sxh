@@ -17,11 +17,11 @@ func TestEmptyToolResultIsNeverSentEmpty(t *testing.T) {
 	req := providers.Request{Messages: []providers.Message{
 		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "go"}}},
 		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{
-			providers.ToolUseBlock{CallID: "c1", Name: "execute_shell", Input: json.RawMessage(`{"command":"pkill -f x"}`)},
+			providers.ToolUseBlock{CallID: "c1", Name: "Bash", Input: json.RawMessage(`{"command":"pkill -f x"}`)},
 			providers.ToolUseBlock{CallID: "c2", Name: "mcp__srv__do", Input: json.RawMessage(`{}`)},
-			providers.ToolUseBlock{CallID: "c3", Name: "execute_shell", Input: json.RawMessage(`{"command":"true"}`)},
-			providers.ToolUseBlock{CallID: "c4", Name: "execute_shell", Input: json.RawMessage(`{"command":"exit 3"}`)},
-			providers.ToolUseBlock{CallID: "c5", Name: "read_file", Input: json.RawMessage(`{"path":"a.png"}`)},
+			providers.ToolUseBlock{CallID: "c3", Name: "Bash", Input: json.RawMessage(`{"command":"true"}`)},
+			providers.ToolUseBlock{CallID: "c4", Name: "Bash", Input: json.RawMessage(`{"command":"exit 3"}`)},
+			providers.ToolUseBlock{CallID: "c5", Name: "Read", Input: json.RawMessage(`{"path":"a.png"}`)},
 		}},
 		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{
 			providers.ToolResultBlock{CallID: "c1", IsError: true},
@@ -39,7 +39,7 @@ func TestEmptyToolResultIsNeverSentEmpty(t *testing.T) {
 	raw, _ := json.Marshal(results)
 	want := `[{"content":"Command failed with no output","is_error":true,"tool_use_id":"c1","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
-		`{"content":"(execute_shell completed with no output)","tool_use_id":"c3","type":"tool_result"},` +
+		`{"content":"(Bash completed with no output)","tool_use_id":"c3","type":"tool_result"},` +
 		`{"content":"Exit code 3","is_error":true,"tool_use_id":"c4","type":"tool_result"},` +
 		`{"content":[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"}],"is_error":true,"tool_use_id":"c5","type":"tool_result"}]`
 	if string(raw) != want {

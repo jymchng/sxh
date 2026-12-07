@@ -378,7 +378,7 @@ func TestConfigureAppliesFromNextModelCall(t *testing.T) {
 	ctx := context.Background()
 	f := e.d.Fake()
 	f.SetScript(&fake.Script{Rules: []fake.Rule{{Match: "switch", Steps: []fake.ScriptStep{
-		{Hold: "g", ToolCalls: []fake.ToolCall{{Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}}},
+		{Hold: "g", ToolCalls: []fake.ToolCall{{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}}},
 		{Text: []string{"done on {{model}}"}},
 	}}}})
 	tr, err := e.c.TurnSubmitWith(ctx, e.sid, "switch", client.SubmitOptions{})
@@ -510,7 +510,7 @@ func TestFallbackModelOnOverload(t *testing.T) {
 	f.SetScript(&fake.Script{Rules: []fake.Rule{
 		{MatchModel: "^sxh-fake-1$", Steps: []fake.ScriptStep{{Error: &fake.ErrorSpec{Kind: "overloaded", Retryable: true}}}, Then: "repeat_last"},
 		{MatchModel: "^fake-backup$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}}, Usage: &fake.UsageSpec{Input: 10, Output: 1}},
+			{ToolCalls: []fake.ToolCall{{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}}, Usage: &fake.UsageSpec{Input: 10, Output: 1}},
 			{Text: []string{"served by {{model}}"}, Usage: &fake.UsageSpec{Input: 20, Output: 2}},
 		}},
 	}})
@@ -578,13 +578,13 @@ func TestLineCountsFromEdits(t *testing.T) {
 	// Write tools ask by default; this test is about line accounting, so
 	// allow edits explicitly.
 	e := start(t, func(c *config.Config) {
-		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"write_file", "edit_file"}, Effect: "allow"})
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"Write", "Edit"}, Effect: "allow"})
 	})
 	ctx := context.Background()
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Match: "edit", Steps: []fake.ScriptStep{
-		{ToolCalls: []fake.ToolCall{{Name: "write_file", Args: json.RawMessage(`{"path":"a.txt","content":"one\ntwo\nthree\n"}`)}}},
-		{ToolCalls: []fake.ToolCall{{Name: "edit_file", Args: json.RawMessage(`{"path":"a.txt","old_string":"two\n","new_string":"2\nzwei\n"}`)}}},
-		{ToolCalls: []fake.ToolCall{{Name: "edit_file", Args: json.RawMessage(`{"path":"a.txt","old_string":"missing","new_string":"x"}`)}}},
+		{ToolCalls: []fake.ToolCall{{Name: "Write", Args: json.RawMessage(`{"path":"a.txt","content":"one\ntwo\nthree\n"}`)}}},
+		{ToolCalls: []fake.ToolCall{{Name: "Edit", Args: json.RawMessage(`{"path":"a.txt","old_string":"two\n","new_string":"2\nzwei\n"}`)}}},
+		{ToolCalls: []fake.ToolCall{{Name: "Edit", Args: json.RawMessage(`{"path":"a.txt","old_string":"missing","new_string":"x"}`)}}},
 		{Text: []string{"edited"}},
 	}}}})
 	tr := e.runTurn(t, "edit", client.SubmitOptions{})
@@ -595,7 +595,7 @@ func TestLineCountsFromEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// edit_file: +2 -1; write_file: unknown (partial); the failed edit is
+	// Edit: +2 -1; Write: unknown (partial); the failed edit is
 	// not counted.
 	if su.LinesAdded == nil || *su.LinesAdded != 2 || *su.LinesRemoved != 1 || !su.LinesPartial {
 		t.Fatalf("lines = %v %v partial=%v", su.LinesAdded, su.LinesRemoved, su.LinesPartial)

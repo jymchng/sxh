@@ -14,7 +14,7 @@ import (
 const MaxPlanBytes = 1 << 20
 
 // PlanStore keeps one daemon-owned plan file per session:
-// <dir>/<session-id>.md. exit_plan_mode writes it, clients read and
+// <dir>/<session-id>.md. ExitPlanMode writes it, clients read and
 // rewrite it through plan.get and plan.update (to edit it in $EDITOR), and
 // the content at approval time is what the model is told to follow.
 type PlanStore struct {

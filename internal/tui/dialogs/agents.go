@@ -151,7 +151,7 @@ func (d *Agents) View(env Env, w, h int) []string {
 	case d.tree == nil:
 		body = append(body, "  "+th.Render(theme.Subtle, "loading"+g.Ellipsis))
 	case len(rows) == 0:
-		body = append(body, "  "+th.Render(theme.Subtle, "No subagents yet · the model starts them with the task tool"))
+		body = append(body, "  "+th.Render(theme.Subtle, "No subagents yet · the model starts them with the Agent tool"))
 	}
 	for i, r := range rows {
 		n := r.node

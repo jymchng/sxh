@@ -12,7 +12,7 @@ import (
 // approval", then the shell options (the daemon's grant options) and No.
 func TestPermissionMonitorPrompt(t *testing.T) {
 	args := map[string]any{"description": "dev server errors", "command": "tail -f /tmp/dev.log | grep --line-buffered ERROR"}
-	s := richSession(t, "execute_shell", args, state.Approval{
+	s := richSession(t, "Bash", args, state.Approval{
 		Operation: "monitor", Resource: "tail -f /tmp/dev.log | grep --line-buffered ERROR",
 		Summary: "Monitor: dev server errors\ntail -f /tmp/dev.log | grep --line-buffered ERROR",
 		ApprovalPrompt: state.ApprovalPrompt{

@@ -101,7 +101,7 @@ func TestUnicodeAndEmojiWidth(t *testing.T) {
 func TestUntrustedANSINeutralised(t *testing.T) {
 	atSizes(t, []size{normal, small}, func(t *testing.T, sz size) {
 		// The shell tool runs without a prompt here.
-		f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Allow("execute_shell")}})
+		f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Allow("Bash")}})
 		term := f.start(sz)
 		// An earlier exchange that a screen clear would wipe out.
 		submit(term, "e2e hello")

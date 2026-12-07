@@ -60,7 +60,7 @@ const ConfigAgentMemory = "agent_memory"
 const ConfigAgentCacheTTL = "agent_cache_ttl"
 
 // ConfigMessagePeers is the deprecated session config key that listed
-// the sessions outside its tree that the session's send_message tool
+// the sessions outside its tree that the session's SendMessage tool
 // could address. Every live session is addressable now (owner decision
 // D13, Claude Code parity); the key is still validated and stored but
 // has no effect.
@@ -191,6 +191,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.stalled = map[string]stallMark{}
 
 	s.RegisterToolProvider(m.toolProvider)
+	s.RegisterTaskStopper(m.stopFromTool)
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterAttachmentResolver(m.resolveAttachment)
 	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
@@ -201,6 +202,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		// the system prompt's static part.
 		Static:          []string{messaging.SystemParagraph},
 		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
+		Notices:         []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
 		ToolFilters:     []agent.ToolFilter{m.filterTools},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
@@ -450,16 +452,36 @@ func (m *AgentsModule) mentionContext(ctx context.Context, info agent.TurnInfo) 
 	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
 		return "", nil
 	}
-	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow["task"]) || f.deny["task"] {
+	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
 		return "", nil
 	}
 	set := m.Definitions(ctx, info.WorkspacePath)
 	return agents.MentionSection(agents.MentionedAgents(tr.Input, set.Definitions)), nil
 }
 
+// NoticeAgentTypes is the notice kind of the agent types list.
+const NoticeAgentTypes = "agent_types"
+
+// typesNotice lists the agent types in a system message, as Claude Code
+// 2.1.337 does, for a session that has the Agent tool; again when the
+// list changes.
+func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
+		return "", announced, nil
+	}
+	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+		return "", announced, nil
+	}
+	text := agents.TypesNotice(m.Definitions(ctx, info.WorkspacePath).Definitions)
+	if text == "" || text == announced {
+		return "", announced, nil
+	}
+	return text, text, nil
+}
+
 // ---- tools ----
 
-// toolProvider contributes send_message to every session and task to
+// toolProvider contributes SendMessage to every session and task to
 // sessions below the depth limit.
 func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -470,8 +492,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 		depth = m.depthOf(ctx, info.SessionID)
 	}
 	if depth < m.s.cfg.Agents.Depth() {
-		set := m.Definitions(ctx, ws.Root())
-		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions, !m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
+		out = append(out, builtin.NewTaskTool(builtin.AgentDescription(!m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
 	}
 	return out, nil
 }
@@ -587,9 +608,21 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if typ == "" {
 		typ = agents.GeneralPurpose
 	}
-	def, ok := set.Get(typ)
-	if !ok {
-		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(set.Names(), ", "))
+	fork := typ == agents.Fork
+	var def agents.Definition
+	if fork {
+		if m.s.agentForkerFn() == nil {
+			return taskError("subagent_type %q is not available in this daemon", agents.Fork)
+		}
+		// A fork runs on the caller's model and effort, with its tools
+		// and instructions; it always runs in the background.
+		def = agents.Definition{Name: agents.Fork}
+		req.Model, req.Effort = "", ""
+		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
+	} else if d, ok := set.Get(typ); ok {
+		def = d
+	} else {
+		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
 	}
 
 	m.spawnMu.Lock()
@@ -612,7 +645,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 
 	cfg := map[string]string{}
-	for _, k := range []string{ConfigProvider, ConfigModel, ConfigEffort} {
+	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort}
+	if fork {
+		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL)
+	}
+	for _, k := range inherited {
 		if v := parent.Config[k]; v != "" {
 			cfg[k] = v
 		}
@@ -726,6 +763,12 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return tools.Result{}, fmt.Errorf("task: record run: %w", err)
 	}
 
+	if fork {
+		if err := m.s.agentForkerFn()(ctx, parent.ID, child.ID, cc.CallID); err != nil {
+			m.finishOrphanRun(context.WithoutCancel(ctx), run, "could not copy the conversation: "+err.Error())
+			return taskError("task: could not fork the conversation: %v", err)
+		}
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
 		SessionID: child.ID, Input: req.Prompt, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
@@ -754,17 +797,17 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 
 // AsyncLaunchText is Claude Code 2.1.337's result of an Agent call that
 // runs in the background (status async_launched, no output file the
-// model may read), with sxh's send_message
+// model may read), with sxh's SendMessage
 // (docs/cc-parity/background-wakeup.md §4).
 func AsyncLaunchText(agentID string) string {
 	return "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\n" +
-		"agentId: " + agentID + " (internal ID - do not mention to user. Use send_message with to: '" + agentID + "', summary: '<5-10 word recap>' to continue this agent.)\n" +
+		"agentId: " + agentID + " (internal ID - do not mention to user. Use SendMessage with to: '" + agentID + "', summary: '<5-10 word recap>' to continue this agent.)\n" +
 		"The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives \u2014 do not report, assume, or predict them; continue other work or respond to the user in the meantime.\n" +
 		"In your own words, briefly tell the user what you launched \u2014 do not echo this tool result. Agent results will arrive in a subsequent message. If the user asks for progress, say the agent is still running."
 }
 
 // runningBackgroundAgents counts the running background subagents that
-// sessionID started (schedule_wakeup refuses while any runs).
+// sessionID started (ScheduleWakeup refuses while any runs).
 func (s *Services) runningBackgroundAgents(ctx context.Context, sessionID string) int {
 	m := s.Agents()
 	if m == nil {
@@ -1063,7 +1106,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		Status: procs.TaskCompleted, Result: m.boundedResult(strings.TrimSpace(tr.Result), childID),
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
-		an.ToolUseID = c // resumed by the parent's send_message
+		an.ToolUseID = c // resumed by the parent's SendMessage
 	}
 	switch status {
 	case agents.StatusCompleted:
@@ -1097,7 +1140,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 }
 
 // MetaFromCallID is the turn metadata of a subagent's turn that a
-// parent's send_message started: the call, the tool-use-id of the
+// parent's SendMessage started: the call, the tool-use-id of the
 // agent's next notice (Claude Code's resumed task).
 const MetaFromCallID = "from_call_id"
 
@@ -1455,7 +1498,7 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 	}
 }
 
-// shellCall is a running execute_shell call of a session (its command,
+// shellCall is a running Bash call of a session (its command,
 // the call, whether it runs in the background), forwarded to a parent
 // with subagent.progress.
 type shellCall struct {
@@ -1506,4 +1549,43 @@ func (m *AgentsModule) liveActivity(sessionID string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.activity[sessionID].text
+}
+
+// stopFromTool is TaskStop for a subagent child of the calling session,
+// named by its session id, name or handle (Claude Code: "To stop a
+// background agent spawned with a name, pass that name as task_id").
+// The child's active turn is interrupted as agent.cancel does.
+func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (tools.Result, bool) {
+	from, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return tools.Result{}, false
+	}
+	cands, err := m.addressable(ctx, from)
+	if err != nil {
+		return tools.Result{}, false
+	}
+	ref := strings.TrimPrefix(strings.TrimSpace(id), "@")
+	for _, c := range cands {
+		if c.Relation != messaging.RelationChild || (c.SessionID != ref && c.Name != ref && c.Handle != ref) {
+			continue
+		}
+		name := c.Name
+		if name == "" {
+			name = c.SessionID
+		}
+		cancelled, status, err := m.Cancel(ctx, c.SessionID)
+		if err != nil {
+			return tools.Result{Output: "stop: " + err.Error(), IsError: true}, true
+		}
+		if !cancelled {
+			if status == "" {
+				status = "idle"
+			}
+			return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", c.SessionID, status), IsError: true,
+				Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
+		}
+		return tools.Result{Output: fmt.Sprintf("Successfully stopped task: %s (%s)", c.SessionID, name),
+			Data: map[string]any{"session_id": c.SessionID, "status": status}}, true
+	}
+	return tools.Result{}, false
 }

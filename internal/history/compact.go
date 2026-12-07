@@ -235,8 +235,8 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}, evs...); err != nil {
 		return nil, err
 	}
-	// The model no longer sees the files it read: edit_file and
-	// write_file need a new read first, as in Claude Code.
+	// The model no longer sees the files it read: Edit and
+	// Write need a new read first, as in Claude Code.
 	builtin.ForgetFileReads(sessionID)
 	// The provider-reported size no longer describes the context.
 	m.mu.Lock()

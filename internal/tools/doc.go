@@ -79,5 +79,5 @@
 //		// persist typ as a durable event
 //	}
 //	res, err := ex.Execute(ctx, sessionID, turnID, "agent",
-//		"read_file", json.RawMessage(`{"path":"main.go"}`))
+//		"Read", json.RawMessage(`{"path":"main.go"}`))
 package tools

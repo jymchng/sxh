@@ -239,7 +239,7 @@ func TestRestartCancelsOrphanedApprovals(t *testing.T) {
 	cfg.HTTP.Enabled = false
 	cfg.Artifacts.Dir = filepath.Join(dir, "artifacts")
 	cfg.Log.Level = "error"
-	cfg.Permissions.Rules = []config.RuleConfig{{Tools: []string{"write_file"}, Effect: "ask"}}
+	cfg.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Write"}, Effect: "ask"}}
 	app2, err := application.New(ctx, &cfg, observability.NewNopLogger())
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ func TestRestartCancelsOrphanedApprovals(t *testing.T) {
 
 	fk2, _ := app2.Providers().Get("fake")
 	fk2.(*fake.Fake).SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "write_file", Args: []byte(`{"path":"x","content":"y"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Write", Args: []byte(`{"path":"x","content":"y"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 
@@ -351,8 +351,8 @@ func seedCrashedTurn(t *testing.T, dbPath, ws string) (sessionID, turnID string)
 	_ = tr.Transition(turn.Running)
 	tr.ExecutionID = tr.ID
 	user, _ := conversation.NewUserMessage(sess.ID, tr.ID, tr.Input)
-	shell, _ := conversation.New(sess.ID, tr.ID, conversation.ToolCall, []byte(`{"call_id":"c1","name":"execute_shell","arguments":{"command":"echo ran >> side-effect.txt"},"response_id":"r1"}`))
-	read, _ := conversation.New(sess.ID, tr.ID, conversation.ToolCall, []byte(`{"call_id":"c2","name":"read_file","arguments":{"path":"notes.txt"},"response_id":"r1"}`))
+	shell, _ := conversation.New(sess.ID, tr.ID, conversation.ToolCall, []byte(`{"call_id":"c1","name":"Bash","arguments":{"command":"echo ran >> side-effect.txt"},"response_id":"r1"}`))
+	read, _ := conversation.New(sess.ID, tr.ID, conversation.ToolCall, []byte(`{"call_id":"c2","name":"Read","arguments":{"path":"notes.txt"},"response_id":"r1"}`))
 	if err := db.WithTx(ctx, func(tx *sqlite.Tx) error {
 		if err := repos.Sessions.InsertTx(ctx, tx, sess); err != nil {
 			return err

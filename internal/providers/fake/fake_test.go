@@ -51,7 +51,7 @@ func TestFakeTextScript(t *testing.T) {
 
 func TestFakeToolCallScript(t *testing.T) {
 	ctx := context.Background()
-	f := New("fake-1", ToolCallStep{CallID: "call_1", Tool: "read_file", Args: []byte(`{"path":"a.txt"}`), Thinking: "let me look", FinalText: "checking"})
+	f := New("fake-1", ToolCallStep{CallID: "call_1", Tool: "Read", Args: []byte(`{"path":"a.txt"}`), Thinking: "let me look", FinalText: "checking"})
 	stream, err := f.CreateResponse(ctx, providers.Request{})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestFakeToolCallScript(t *testing.T) {
 		t.Fatal("no completion")
 	}
 	uses := msg.ToolUses()
-	if len(uses) != 1 || uses[0].Name != "read_file" || uses[0].CallID != "call_1" {
+	if len(uses) != 1 || uses[0].Name != "Read" || uses[0].CallID != "call_1" {
 		t.Fatalf("tool uses wrong: %+v", uses)
 	}
 	if string(uses[0].Input) != `{"path":"a.txt"}` {

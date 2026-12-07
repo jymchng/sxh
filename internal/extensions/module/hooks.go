@@ -212,7 +212,7 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 		// BG-15: a Monitor command is a shell command, so the shell's
 		// PreToolUse hooks run for it too, as in Claude Code (where a
 		// "Bash" matcher fires for Monitor with tool_name Bash). Hooks
-		// that also match "monitor" already ran above.
+		// that also match "Monitor" already ran above.
 		only := *snap
 		only.hooks = shell
 		res = m.run(ctx, &only, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
@@ -703,9 +703,9 @@ func (m *Module) configChanged(ctx context.Context, sessionID, source, file stri
 
 // monitorShellHooks returns the PreToolUse hooks of the shell tool that
 // a command-based monitor call must also run: those matching
-// execute_shell and not already matching the monitor tool.
+// Bash and not already matching the monitor tool.
 func monitorShellHooks(list []hooks.Hook, call *agent.ToolCallInfo) []hooks.Hook {
-	if call.Name != "monitor" {
+	if call.Name != "Monitor" {
 		return nil
 	}
 	var in struct {

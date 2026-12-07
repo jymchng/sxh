@@ -19,11 +19,11 @@ import (
 // queued prompt reaches the model inside the same turn.
 func TestL3SendNowMovesShellToBackground(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
 	}})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "execute_shell", Args: json.RawMessage(`{"command":": ; sleep 60; echo sendnow-bg-done","timeout":120000}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo sendnow-bg-done","timeout":120000}`)},
 		fake.TextStep{Chunks: []string{"read it"}},
 	)
 	turnID := e.submit(t, "run the long build")
@@ -78,7 +78,7 @@ func TestL3SendNowMovesShellToBackground(t *testing.T) {
 	// it will be notified.
 	for _, want := range []string{
 		") so that a message that arrived while it was running can reach you; it was not interrupted. Output is being written to: ",
-		" You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop. To check interim output, use read_file on that file path.",
+		" You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("the shell result lacks %q:\n%s", want, text)

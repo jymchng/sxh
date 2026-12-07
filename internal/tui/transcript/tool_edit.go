@@ -9,13 +9,13 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// edit_file {path, old_string, new_string, replace_all}: "● Update(<path>)",
+// Edit {path, old_string, new_string, replace_all}: "● Update(<path>)",
 // then "  ⎿  Added X lines, removed Y lines" and a numbered diff with file
 // line numbers and three lines of context (tui/16). A rejected edit reads
 // "  ⎿  Rejected update to <path>" and keeps its diff (tui/44). An error
 // result shows the error instead (the default body).
 func init() {
-	RegisterTool("edit_file", ToolRenderer{
+	RegisterTool("Edit", ToolRenderer{
 		Title:  "Update",
 		Arg:    func(a json.RawMessage) string { return argString(a, "path") },
 		Body:   editBody,

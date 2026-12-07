@@ -208,6 +208,8 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		MaxOutputBytes: int64(s.maxOutputBytes),
 		ExtraEnv:       s.settingsEnv(sess), // settings files: "env"
 		Runner:         s.shellRunner(),
+		// Glob and Grep only on opt-in, as Claude Code 2.1.337.
+		HideSearchTools: !s.cfg.Tools.SearchToolsOn(),
 	}, builtin.SessionInfo{
 		SessionID: sess.ID, TurnID: turnID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
 	}, s.toolProviderList()...)
@@ -215,7 +217,7 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		return nil, nil, err
 	}
 	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
-	builtin.SetSessionFiles(reg, s.sessionFile)   // read_file of background logs and saved output
+	builtin.SetSessionFiles(reg, s.sessionFile)   // Read of background logs and saved output
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
 	executor.Emit = func(sessionID, eventType string, payload map[string]any) {

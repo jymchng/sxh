@@ -92,7 +92,7 @@ Keys the daemon validates, merges, serves and writes but does not act on
 | Key | Type | Status |
 |---|---|---|
 | `statusLine` | `{type: "command", command, padding?, refreshInterval?}` | For clients: the TUI reads it through `settings.get` (CFG-07). |
-| `includeCoAuthoredBy` | boolean | Gap: `git_commit` adds no co-author trailer yet. |
+| `includeCoAuthoredBy` | boolean | Stored: sxh has no commit tool (the model commits with `Bash`), so there is no trailer to add. |
 | `cleanupPeriodDays` | whole number, at least 1 | Applied by the daemon (user and managed settings): sessions without activity for that many days are deleted with their files. Default 30, as in Claude Code ([retention](protocol/storage.md#retention)). |
 | `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `disabledMcpjsonServers` | boolean, lists | Gap: project MCP servers are approved per server with `mcp.approve` (stored in the daemon database); these keys are not consulted. |
 
@@ -138,18 +138,18 @@ everything below it.
 
 | Claude Code name | sxh tools |
 |---|---|
-| `Bash` | `execute_shell` |
-| `Read` | `read_file`, `list_directory`, and without a specifier also `search_files`, `search_text` |
-| `Edit`, `NotebookEdit` | every file edit tool (`edit_file`, `write_file`) |
-| `Write` | `write_file` |
-| `MultiEdit` | `edit_file` |
-| `LS`, `Glob`, `Grep` | `list_directory`, `search_files`, `search_text` |
-| `Agent`, `Task` | `task` |
-| `Skill`, `TodoWrite`, `SendMessage`, `Monitor` | `skill`, `todo_write`, `send_message`, `monitor` |
-| `BashOutput`, `KillShell` | `process_output`, `process_stop` |
-| `WebFetch`, `WebSearch` | `web_fetch`, `web_search` ([cc-parity/web-tools.md](cc-parity/web-tools.md)) |
+| `Bash` | `Bash` |
+| `Read` | `Read`, and without a specifier also `Glob`, `Grep` |
+| `Edit`, `NotebookEdit` | every file edit tool (`Edit`, `Write`) |
+| `Write` | `Write` |
+| `MultiEdit` | `Edit` |
+| `Glob`, `Grep` | `Glob`, `Grep` (opt-in tools) |
+| `Agent`, `Task` | `Agent` |
+| `Skill`, `TodoWrite`, `SendMessage`, `ListAgents`, `Monitor` | the tool of that name |
+| `TaskStop`, `KillShell`, `KillBash` | `TaskStop` |
+| `WebFetch`, `WebSearch` | `WebFetch`, `WebSearch` ([cc-parity/web-tools.md](cc-parity/web-tools.md)) |
 
-`Read(path)` does not restrict `search_text` and `search_files`: their
+`Read(path)` does not restrict `Grep` and `Glob`: their
 argument is a query, not a path.
 
 **Evaluation order** for a tool call:
@@ -308,7 +308,7 @@ tracked file changing. New user and local files are created with mode
     "allow": ["Bash(make:*)", "Bash(go test:*)", "Edit(/docs/**)"],
     "ask": ["Bash(git push:*)"]
   },
-  "hooks": {"PostToolUse": [{"matcher": "edit_file|write_file", "command": "gofmt -l ."}]}
+  "hooks": {"PostToolUse": [{"matcher": "Edit|Write", "command": "gofmt -l ."}]}
 }
 ```
 
@@ -325,7 +325,7 @@ file.
 | Daemon configuration | Becomes | Notes |
 |---|---|---|
 | `permissions.default_mode` | `permissions.defaultMode` in a settings file | The settings value wins when both are set. |
-| `permissions.rules[]` `{tools, resources, effect}` | `permissions.allow` / `ask` / `deny` entries | `{"tools": ["execute_shell"], "resources": ["npm test *"], "effect": "allow"}` becomes `"Bash(npm test *)"` in `allow`. Settings rules are consulted before configuration rules, so they can relax a configuration `ask`; a configuration `deny` still denies. |
+| `permissions.rules[]` `{tools, resources, effect}` | `permissions.allow` / `ask` / `deny` entries | `{"tools": ["Bash"], "resources": ["npm test *"], "effect": "allow"}` becomes `"Bash(npm test *)"` in `allow`. Settings rules are consulted before configuration rules, so they can relax a configuration `ask`; a configuration `deny` still denies. |
 | `permissions.rules[]` selected by `effects` (`write`, `network`, …) | stays in the daemon configuration | Settings rules select tools by name only. The shipped defaults (shell, writes and network ask) are such rules. |
 | `permissions.default_effect` | stays in the daemon configuration | |
 | `permissions.allow_bypass` | stays in the daemon configuration | A settings file can only restrict (`disableBypassPermissionsMode`). |

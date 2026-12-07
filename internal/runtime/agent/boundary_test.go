@@ -30,8 +30,8 @@ func TestAtToolRoundBoundaryOrderAndPlacement(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
 		fake.MultiToolCallStep{Calls: []fake.ToolCall{
-			{ID: "a", Name: "write_file", Args: json.RawMessage(`{"path":"a.txt","content":"A"}`)},
-			{ID: "b", Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
+			{ID: "a", Name: "Write", Args: json.RawMessage(`{"path":"a.txt","content":"A"}`)},
+			{ID: "b", Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 		}},
 		fake.TextStep{Chunks: []string{"second"}},
 	)
@@ -100,7 +100,7 @@ func TestAtToolRoundBoundaryOrderAndPlacement(t *testing.T) {
 func TestReloadHistoryAppliesViews(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "c1", Tool: "list_directory", Args: json.RawMessage(`{"path":"."}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"file_path":"."}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	hide := false
@@ -140,7 +140,7 @@ func TestReloadHistoryAppliesViews(t *testing.T) {
 func TestToolStartedAndToolResultShape(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "sh1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"echo hi; exit 3"}`)},
+		fake.ToolCallStep{CallID: "sh1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo hi; exit 3"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	loop := env.loop(f, DefaultConfig())
@@ -149,7 +149,7 @@ func TestToolStartedAndToolResultShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := env.store.ephemeralOf(event.ToolStarted)
-	if len(started) != 1 || started[0].payload["call_id"] != "sh1" || started[0].payload["name"] != "execute_shell" {
+	if len(started) != 1 || started[0].payload["call_id"] != "sh1" || started[0].payload["name"] != "Bash" {
 		t.Fatalf("tool.started = %+v", started)
 	}
 	var res struct {
@@ -190,7 +190,7 @@ func TestOversizedOutputCarriesArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := fake.New("fake-1",
-		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"big.txt"}`)},
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"path":"big.txt"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	cfg := DefaultConfig()
@@ -213,7 +213,7 @@ func TestOversizedOutputCarriesArtifact(t *testing.T) {
 	if !res.Truncated || !strings.Contains(string(res.Artifact), "art_1") {
 		t.Fatalf("tool_result = %+v", res)
 	}
-	// read_file numbers its lines ("1\t", TOOL-20).
+	// Read numbers its lines ("1\t", TOOL-20).
 	head := strings.TrimPrefix(strings.SplitN(res.Output, "\n[full output", 2)[0], "1\t")
 	if !strings.HasPrefix(head, "é") || strings.ContainsRune(head, '�') {
 		t.Fatalf("cut inside a rune: %q", head)
@@ -291,8 +291,8 @@ func TestToolStartedAtStreamTime(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1",
 		fake.MultiToolCallStep{Calls: []fake.ToolCall{
-			{ID: "a", Name: "read_file", Args: json.RawMessage(`{"path":"x"}`)},
-			{ID: "b", Name: "read_file", Args: json.RawMessage(`{"path":"y"}`)},
+			{ID: "a", Name: "Read", Args: json.RawMessage(`{"path":"x"}`)},
+			{ID: "b", Name: "Read", Args: json.RawMessage(`{"path":"y"}`)},
 		}},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
@@ -305,7 +305,7 @@ func TestToolStartedAtStreamTime(t *testing.T) {
 	if len(started) != 2 {
 		t.Fatalf("tool.started = %+v", started)
 	}
-	if p := started[0].payload; p["call_id"] != "a" || p["streamed"] != true || p["name"] != "read_file" {
+	if p := started[0].payload; p["call_id"] != "a" || p["streamed"] != true || p["name"] != "Read" {
 		t.Fatalf("first = %v", p)
 	}
 	if p := started[1].payload; p["call_id"] != "b" || p["streamed"] != false || p["index"] != 1 {

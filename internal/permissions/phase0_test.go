@@ -48,7 +48,7 @@ func waitPending(t *testing.T, svc *Service, sid string) *permission.Request {
 	return nil
 }
 
-var askShell = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+var askShell = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "ask"}}
 
 func waitFor(t *testing.T, msg string, cond func() bool) {
 	t.Helper()
@@ -70,7 +70,7 @@ func TestApprovalCarriesCallContextAndWakes(t *testing.T) {
 	res := make(chan bool, 1)
 	go func() {
 		ok, _, _ := svc.Check(context.Background(), tools.CheckRequest{
-			SessionID: sid, TurnID: tid, Tool: "execute_shell", Operation: "execute",
+			SessionID: sid, TurnID: tid, Tool: "Bash", Operation: "execute",
 			Resource: "rm -rf build", RequestedBy: "agent",
 			CallID: "toolu_42", Input: json.RawMessage(`{"command":"rm -rf build"}`),
 			Summary: "rm -rf build", Effects: []tools.Effect{tools.EffectShell},
@@ -124,7 +124,7 @@ func TestApprovalCarriesCallContextAndWakes(t *testing.T) {
 func TestTimeoutWakesAndExpires(t *testing.T) {
 	svc, db, ws := newWakeService(t, 60*time.Millisecond, askShell, nil)
 	sid := "ses_" + hexStr()
-	ok, reason, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_t", Tool: "execute_shell"})
+	ok, reason, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_t", Tool: "Bash"})
 	if ok || err != nil || reason != "approval timed out" {
 		t.Fatalf("timeout: %v %v %q", ok, err, reason)
 	}
@@ -143,7 +143,7 @@ func TestSystemResolutionDoesNotOverwriteDecision(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
-		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_o", Tool: "execute_shell"})
+		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_o", Tool: "Bash"})
 	}()
 	p := waitPending(t, svc, sid)
 	if _, err := svc.Decide(context.Background(), p.ID, "alice", false, "no"); err != nil {
@@ -175,13 +175,13 @@ func TestCancelPendingForTurn(t *testing.T) {
 	}
 	res := make(chan result, 1)
 	go func() {
-		ok, reason, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_c", Tool: "execute_shell"})
+		ok, reason, err := svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_c", Tool: "Bash"})
 		res <- result{ok, reason, err}
 	}()
 	waitPending(t, svc, sid)
 	// Another turn's approval is untouched.
 	go func() {
-		_, _, _ = svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_other", Tool: "execute_shell"})
+		_, _, _ = svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_other", Tool: "Bash"})
 	}()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -263,15 +263,15 @@ func TestEngineMostSpecificWins(t *testing.T) {
 		want  Effect
 		match string
 	}{
-		{"exact beats earlier glob", mk(r("deny", "*"), r("allow", "read_file")), "read_file", Allow, "read_file"},
-		{"exact beats later glob", mk(r("allow", "read_file"), r("deny", "*")), "read_file", Allow, "read_file"},
+		{"exact beats earlier glob", mk(r("deny", "*"), r("allow", "Read")), "Read", Allow, "Read"},
+		{"exact beats later glob", mk(r("allow", "Read"), r("deny", "*")), "Read", Allow, "Read"},
 		{"longer glob beats shorter", mk(r("deny", "g*"), r("allow", "git_*")), "git_status", Allow, "git_*"},
 		{"longer glob beats shorter reversed", mk(r("allow", "git_*"), r("deny", "g*")), "git_status", Allow, "git_*"},
-		{"tie deny beats allow", mk(r("allow", "*_file"), r("deny", "read_*")), "read_file", Deny, "read_*"},
-		{"tie deny beats ask", mk(r("ask", "execute_shell"), r("deny", "execute_shell")), "execute_shell", Deny, "execute_shell"},
+		{"tie deny beats allow", mk(r("allow", "*ad"), r("deny", "Re*")), "Read", Deny, "Re*"},
+		{"tie deny beats ask", mk(r("ask", "Bash"), r("deny", "Bash")), "Bash", Deny, "Bash"},
 		{"tie ask beats allow", mk(r("allow", "*"), r("ask", "*")), "anything", Ask, "*"},
-		{"class is not literal", mk(r("deny", "[rw]*"), r("allow", "r*")), "read_file", Allow, "r*"},
-		{"no match uses default", mk(r("deny", "git_*")), "read_file", Allow, ""},
+		{"class is not literal", mk(r("deny", "[RW]*"), r("allow", "R*")), "Read", Allow, "R*"},
+		{"no match uses default", mk(r("deny", "git_*")), "Read", Allow, ""},
 	}
 	for _, c := range cases {
 		d := c.e.Evaluate(c.tool, "")
@@ -293,7 +293,7 @@ func TestSpecificity(t *testing.T) {
 		exact bool
 		lit   int
 	}{
-		{"read_file", true, 9},
+		{"Read", true, 4},
 		{"*", false, 0},
 		{"git_*", false, 4},
 		{"g?t", false, 2},

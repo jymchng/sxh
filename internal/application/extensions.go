@@ -21,6 +21,9 @@ type extensions struct {
 	mu            sync.RWMutex
 	modules       []Module
 	toolProviders []builtin.ToolProvider
+	taskStoppers  []builtin.TaskStopper
+	planFiles     PlanFileFunc
+	agentForker   AgentForker
 	validators    map[string][]ConfigValidator
 	permModes     map[string]bool
 	efforts       []string
@@ -203,7 +206,7 @@ func (s *Services) withPluginAgents(ctx context.Context, workspaceRoot string, s
 	return set
 }
 
-// SetShellRunner installs the runner execute_shell uses for every
+// SetShellRunner installs the runner Bash uses for every
 // session registry built afterwards (the process manager: promotable
 // foreground runs and run_in_background). nil restores direct runs.
 func (s *Services) SetShellRunner(r builtin.ShellRunner) {
@@ -229,6 +232,69 @@ func (s *Services) RegisterToolProvider(p builtin.ToolProvider) {
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.toolProviders = append(s.ext.toolProviders, p)
+}
+
+// RegisterTaskStopper adds a stopper that the TaskStop tool tries for an
+// id that names no background command or monitor of the session (MCP
+// tasks, background agents).
+func (s *Services) RegisterTaskStopper(f builtin.TaskStopper) {
+	if f == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.taskStoppers = append(s.ext.taskStoppers, f)
+}
+
+// AgentForker copies the conversation of a session, as it stands when
+// its tool call callID runs, into another session (the Agent tool's
+// subagent_type "fork").
+type AgentForker func(ctx context.Context, src, dst, callID string) error
+
+// SetAgentForker installs the conversation copy behind subagent_type
+// "fork" (the history module).
+func (s *Services) SetAgentForker(f AgentForker) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.agentForker = f
+}
+
+func (s *Services) agentForkerFn() AgentForker {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return s.ext.agentForker
+}
+
+// PlanFileFunc returns the plan file of a session and whether it exists
+// ("" when plan files are unavailable).
+type PlanFileFunc func(sessionID string) (path string, exists bool)
+
+// SetPlanFiles installs the plan file lookup: the plan-mode instructions
+// name the file, and the permission gate lets the model write it in plan
+// mode.
+func (s *Services) SetPlanFiles(f PlanFileFunc) {
+	s.ext.mu.Lock()
+	s.ext.planFiles = f
+	s.ext.mu.Unlock()
+	if s.perms != nil && f != nil {
+		s.perms.SetPlanFiles(func(id string) string { p, _ := f(id); return p })
+	}
+}
+
+func (s *Services) planFileOf(sessionID string) (string, bool) {
+	s.ext.mu.RLock()
+	f := s.ext.planFiles
+	s.ext.mu.RUnlock()
+	if f == nil {
+		return "", false
+	}
+	return f(sessionID)
+}
+
+func (s *Services) taskStopperList() []builtin.TaskStopper {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return append([]builtin.TaskStopper(nil), s.ext.taskStoppers...)
 }
 
 func (s *Services) toolProviderList() []builtin.ToolProvider {

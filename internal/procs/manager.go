@@ -47,7 +47,8 @@ type Config struct {
 	// MaxPerSession per session (default 16).
 	MaxRunning    int
 	MaxPerSession int
-	// MonitorWindow is the monitor batching window (default 1s).
+	// MonitorWindow is the monitor batching window (default 200ms, as
+	// Claude Code).
 	MonitorWindow time.Duration
 	// MonitorMaxLines caps the lines of one monitor event (default 200);
 	// MonitorMaxLineBytes one line (default 2000).
@@ -101,7 +102,7 @@ func (c Config) withDefaults() Config {
 		c.MaxPerSession = 16
 	}
 	if c.MonitorWindow <= 0 {
-		c.MonitorWindow = time.Second
+		c.MonitorWindow = 200 * time.Millisecond // Claude Code: 200ms
 	}
 	if c.MonitorMaxLines <= 0 {
 		c.MonitorMaxLines = 200

@@ -535,7 +535,7 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if edit, ok := res.Data["edit"]; ok && edit != nil {
 		content["edit"] = edit
 	}
-	// read_file and notebook_edit describe what they did for clients
+	// Read and NotebookEdit describe what they did for clients
 	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>").
 	for _, k := range []string{"read", "notebook"} {
 		if v, ok := res.Data[k]; ok && v != nil {
@@ -551,7 +551,7 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		content[tools.DataAutoMode] = am
 	}
 	if w, ok := res.Data["web"]; ok && w != nil {
-		content["web"] = w // web_fetch / web_search summary (internal/web)
+		content["web"] = w // WebFetch / WebSearch summary (internal/web)
 	}
 	for _, k := range shellResultKeys {
 		if v, ok := res.Data[k]; ok && v != nil {
@@ -573,7 +573,7 @@ func resultParts(parts []tools.Part) []providers.ResultPart {
 	return out
 }
 
-// shellResultKeys are the execute_shell result data a client renders
+// shellResultKeys are the Bash result data a client renders
 // (docs/protocol/shell.md, "Client rendering of shell calls"): copied into
 // the tool_result item so every client, live or replaying, sees them.
 var shellResultKeys = []string{
@@ -1080,12 +1080,12 @@ func mustJSON(v any) json.RawMessage {
 	return b
 }
 
-// shellProgress adds an execute_shell call's command and whether it runs
+// shellProgress adds an Bash call's command and whether it runs
 // in the background to its agent.progress payload: a parent shows a
 // subagent's running shell (Claude Code lists it under Shells and counts
 // it in the footer's pill).
 func shellProgress(use providers.ToolUseBlock, payload map[string]any) map[string]any {
-	if use.Name != "execute_shell" {
+	if use.Name != "Bash" {
 		return payload
 	}
 	var in struct {

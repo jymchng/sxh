@@ -5,14 +5,14 @@ import (
 	"strings"
 )
 
-// Web configures web_fetch and web_search (docs/configuration.md, "web";
+// Web configures WebFetch and WebSearch (docs/configuration.md, "web";
 // docs/cc-parity/web-tools.md).
 type Web struct {
 	Fetch  WebFetch  `json:"fetch"`
 	Search WebSearch `json:"search"`
 }
 
-// WebFetch configures web_fetch.
+// WebFetch configures WebFetch.
 type WebFetch struct {
 	// Disabled removes the tool (as SXH_DISABLE_WEB_FETCH does).
 	Disabled bool `json:"disabled,omitempty"`
@@ -35,18 +35,18 @@ type WebFetch struct {
 	PreflightURL string `json:"preflight_url,omitempty"`
 }
 
-// WebSearch configures web_search.
+// WebSearch configures WebSearch.
 type WebSearch struct {
 	// Backend selects how searches run:
 	//   ""/"auto"  the session's provider when it is an anthropic one
-	//              (the server-side web_search tool, as Claude Code),
+	//              (the server-side WebSearch tool, as Claude Code),
 	//              else a search API whose key or URL is set in the
 	//              environment (BRAVE_API_KEY, TAVILY_API_KEY,
-	//              SXH_SEARXNG_URL), else no web_search tool;
+	//              SXH_SEARXNG_URL), else no WebSearch tool;
 	//   "provider" the provider's own search: anthropic (server tool) or
 	//              openai-compatible (web_search_options);
 	//   "brave", "tavily", "searxng"  that search API;
-	//   "off"      no web_search tool.
+	//   "off"      no WebSearch tool.
 	Backend string `json:"backend,omitempty"`
 	// Provider and Model select the model of a provider search (default:
 	// the session's provider and model).

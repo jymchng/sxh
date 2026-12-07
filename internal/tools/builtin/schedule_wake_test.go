@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// BG-36: schedule_wakeup carries Claude Code's paragraph on background
+// BG-36: ScheduleWakeup carries Claude Code's paragraph on background
 // work and refuses only a short wake-up while subagents run.
 func TestScheduleWakeupBackgroundWork(t *testing.T) {
 	w := &scheduleWakeup{sessionID: "ses_1", agents: func(context.Context, string) int { return 1 }}

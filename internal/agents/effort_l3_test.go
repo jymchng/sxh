@@ -22,7 +22,7 @@ func effortTaskCall(id, description, typ string, effort any) fake.ToolCall {
 		m["effort"] = effort
 	}
 	args, _ := json.Marshal(m)
-	return fake.ToolCall{ID: id, Name: "task", Args: args}
+	return fake.ToolCall{ID: id, Name: "Agent", Args: args}
 }
 
 // AGENT-19: a subagent's effort is the task call's `effort`, else its

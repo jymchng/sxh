@@ -27,7 +27,7 @@ func TestSubagentPromptCache(t *testing.T) {
 	sid := h.session("p", "controller")
 	args, _ := json.Marshal(map[string]any{"description": "go", "prompt": "CHILD", "subagent_type": "cached", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("done")}},
 		{Name: "child", Match: "^CHILD$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")

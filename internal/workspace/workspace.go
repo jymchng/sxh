@@ -31,7 +31,7 @@ type TextHit struct {
 // Workspace is the file view of one session.
 type Workspace struct {
 	// root is the primary root (a string). A session moved by
-	// enter_worktree or exit_worktree rebases it (Rebase), so it is read
+	// EnterWorktree or ExitWorktree rebases it (Rebase), so it is read
 	// atomically: the tools of a running turn follow the move.
 	root atomic.Value
 	// extra are additional canonical roots (see roots.go); absolute paths

@@ -11,39 +11,38 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// enter_worktree and exit_worktree are Claude Code 2.1.336's
+// EnterWorktree and ExitWorktree are Claude Code 2.1.336's
 // EnterWorktree and ExitWorktree: they move the session (its workspace
 // root, its shell working directory and its file-read state) into a git
-// worktree and back. create_worktree and remove_worktree stay: they make
-// and delete a worktree without moving the session. The application
+// worktree and back. The application
 // implements the move (WorktreeMover); this file holds the definitions,
 // Claude Code's texts and the input validation. See
 // docs/cc-parity/tool-audit.md §2.13.
 
 // Tool names.
 const (
-	ToolEnterWorktree = "enter_worktree"
-	ToolExitWorktree  = "exit_worktree"
+	ToolEnterWorktree = "EnterWorktree"
+	ToolExitWorktree  = "ExitWorktree"
 )
 
-// WorktreeDir is where enter_worktree and an isolated task create
+// WorktreeDir is where EnterWorktree and an isolated task create
 // worktrees, below the repository's top level (Claude Code:
-// .claude/worktrees/). create_worktree uses the same directory.
+// .claude/worktrees/).
 const WorktreeDir = worktreesDir
 
 // WorktreeBranchPrefix starts the branch of a worktree that
-// enter_worktree or an isolated task creates (Claude Code: the branch of
+// EnterWorktree or an isolated task creates (Claude Code: the branch of
 // worktree <name> is worktree-<name>).
 const WorktreeBranchPrefix = "worktree-"
 
-// WorktreeEnter is one validated enter_worktree call: Name or Path (or
+// WorktreeEnter is one validated EnterWorktree call: Name or Path (or
 // neither: a generated name).
 type WorktreeEnter struct {
 	Name string
 	Path string
 }
 
-// WorktreeExit is one validated exit_worktree call.
+// WorktreeExit is one validated ExitWorktree call.
 type WorktreeExit struct {
 	Action         string // "keep" or "remove"
 	DiscardChanges bool
@@ -58,66 +57,45 @@ type WorktreeMover interface {
 	ExitWorktree(ctx context.Context, ws *workspace.Workspace, req WorktreeExit) (tools.Result, error)
 }
 
-// NewWorktreeTools returns enter_worktree and exit_worktree over ws.
+// NewWorktreeTools returns EnterWorktree and ExitWorktree over ws.
 func NewWorktreeTools(ws *workspace.Workspace, m WorktreeMover) []tools.Tool {
 	return []tools.Tool{&enterWorktree{ws: ws, m: m}, &exitWorktree{ws: ws, m: m}}
 }
 
-// enterWorktreeDescription is Claude Code's EnterWorktree prompt for a
-// git session, with sxh's names and directory.
-const enterWorktreeDescription = "Use this tool ONLY when explicitly instructed to work in a worktree — either by the user directly, or by project instructions (AGENTS.md, CLAUDE.md / memory). This tool creates an isolated git worktree and switches the current session into it.\n\n" +
-	"## When to Use\n\n" +
-	"- The user explicitly says \"worktree\" (e.g., \"start a worktree\", \"work in a worktree\", \"create a worktree\", \"use a worktree\")\n" +
-	"- AGENTS.md, CLAUDE.md or memory instructions direct you to work in a worktree for the current task\n\n" +
-	"## When NOT to Use\n\n" +
-	"- The user asks to create a branch, switch branches, or work on a different branch — use git commands instead\n" +
-	"- The user asks to fix a bug or work on a feature — use normal git workflow unless worktrees are explicitly requested by the user or project instructions\n" +
-	"- Never use this tool unless \"worktree\" is explicitly mentioned by the user or in AGENTS.md, CLAUDE.md / memory instructions\n\n" +
-	"## Requirements\n\n" +
-	"- Must be in a git repository\n" +
-	"- Must not already be in a worktree session when creating a new worktree (`name`); switching into another existing worktree via `path` is allowed\n\n" +
-	"## Behavior\n\n" +
-	"- Creates a new git worktree inside `" + WorktreeDir + "/` of the repository on a new branch (`" + WorktreeBranchPrefix + "<name>`), from the current HEAD\n" +
-	"- Switches the session's working directory (its workspace root and shell directory) to the new worktree\n" +
-	"- Use exit_worktree to leave the worktree mid-session (keep or remove)\n\n" +
-	"## Entering an existing worktree\n\n" +
-	"Pass `path` instead of `name` to switch the session into a worktree that already exists (e.g., one you just created with `git worktree add`). The path must appear in `git worktree list` for the current repository; other paths are rejected. exit_worktree will not remove a worktree entered this way; use `action: \"keep\"` to return to the original directory.\n\n" +
-	"Switching with `path` also works when the session is already in a worktree (the previous worktree is left on disk, untouched, and only the new one is tracked for exit-time cleanup).\n\n" +
-	"## Parameters\n\n" +
-	"- `name` (optional): A name for a new worktree. If neither `name` nor `path` is provided, a random name is generated.\n" +
-	"- `path` (optional): Path to an existing worktree to enter instead of creating one. Mutually exclusive with `name`."
+// enterWorktreeEdits turn Claude Code 2.1.337's EnterWorktree text and
+// schema into sxh's: its directory and setting name, and no sentences
+// about what sxh lacks (WorktreeCreate hooks, nested repositories,
+// pinned agents, the exit-time prompt).
+var enterWorktreeEdits = []string{
+	"- Must be in a git repository, OR have WorktreeCreate/WorktreeRemove hooks configured in settings.json", "- Must be in a git repository",
+	"- In a git repository: creates a new git worktree inside `.claude/worktrees/` on a new branch. The base ref is governed by the `worktree.baseRef` setting",
+	"- Creates a new git worktree inside `" + worktreesDir + "/` of the repository on a new branch (`worktree-<name>`). The base ref is governed by the `worktree.base_ref` setting",
+	"\n- Outside a git repository: delegates to WorktreeCreate/WorktreeRemove hooks for VCS-agnostic isolation", "",
+	" On session exit, if still in the worktree, the user will be prompted to keep or remove it", "",
+	"On first entry from the launch directory, the path must appear in `git worktree list` for the repository that owns it — the current repository or, in a multi-repo workspace, a repository nested inside it; paths registered by neither are rejected.",
+	"The path must appear in `git worktree list` for the current repository; other paths are rejected.",
+	", and from agents whose working directory was pinned at launch (subagent isolation or explicit cwd). In both cases the target must be a worktree under `.claude/worktrees/` of the same repository, and from a pinned agent the switch only affects this agent, not the parent session. After a further switch, previously-visited worktrees are no longer writable — re-issue EnterWorktree with `path` to return to one.",
+	".",
+	" — of the current repository, or (on first entry from the launch directory) of a repository nested inside it. Mutually exclusive", ". Mutually exclusive",
+}
 
-const enterWorktreeSchema = `{"type":"object","properties":{` +
-	`"name":{"type":"string","description":"Optional name for a new worktree. Each \"/\"-separated segment may contain only letters, digits, dots, underscores, and dashes; max 64 chars total. A random name is generated if not provided. Mutually exclusive with ` + "`path`" + `."},` +
-	`"path":{"type":"string","description":"Path to an existing worktree to switch into instead of creating a new one. Must appear in ` + "`git worktree list`" + ` for the current repo. Mutually exclusive with ` + "`name`" + `."}` +
-	`},"additionalProperties":false}`
+var enterWorktreeSchemaEdits = []string{
+	" — or, on first entry from the launch directory, for a repo nested inside it (multi-repo workspace)", "",
+}
 
-// exitWorktreeDescription is Claude Code's ExitWorktree prompt for a git
-// session, with sxh's names.
-const exitWorktreeDescription = "Exit a worktree session created by enter_worktree and return the session to the original working directory.\n\n" +
-	"## Scope\n\n" +
-	"This tool ONLY operates on worktrees created by enter_worktree in this session. It will NOT touch:\n" +
-	"- Worktrees you created manually with `git worktree add`\n" +
-	"- Worktrees from a previous session (even if created by enter_worktree then)\n" +
-	"- The directory you're in if enter_worktree was never called\n\n" +
-	"If called outside an enter_worktree session, the tool is a **no-op**: it reports that no worktree session is active and takes no action. Filesystem state is unchanged.\n\n" +
-	"## When to Use\n\n" +
-	"- The user explicitly asks to \"exit the worktree\", \"leave the worktree\", \"go back\", or otherwise end the worktree session\n" +
-	"- Do NOT call this proactively — only when the user asks\n\n" +
-	"## Parameters\n\n" +
-	"- `action` (required): `\"keep\"` or `\"remove\"`\n" +
-	"  - `\"keep\"` — leave the worktree directory and branch intact on disk. Use this if the user wants to come back to the work later, or if there are changes to preserve.\n" +
-	"  - `\"remove\"` — delete the worktree directory, and its branch too unless git refuses the delete. Use this for a clean exit when the work is done or abandoned.\n" +
-	"- `discard_changes` (optional, default false): only meaningful with `action: \"remove\"`. If the worktree has uncommitted files or commits not on the original branch, the tool will REFUSE to remove it unless this is set to `true`. If the tool returns an error listing changes, confirm with the user before re-invoking with `discard_changes: true`.\n\n" +
-	"## Behavior\n\n" +
-	"- Restores the session's working directory to where it was before enter_worktree\n" +
-	"- Clears CWD-dependent state (file-read state; the system prompt and instruction files are loaded from the original directory from the next turn on)\n" +
-	"- Once exited, enter_worktree can be called again to create a fresh worktree"
+// exitWorktreeEdits: sxh has no worktree hooks, task guard or tmux
+// attachment, and keeps no cwd caches beyond the file-read state.
+var exitWorktreeEdits = []string{
+	"and its branch too unless a hook made the worktree or git refuses the delete", "and its branch too unless git refuses the delete",
+	" The tool also refuses while a task may be running in the worktree: wait for the task, or ask the user before stopping it, then call the tool again, or use `keep`.", "",
+	"- Clears CWD-dependent caches (system prompt sections, memory files, plans directory) so the session state reflects the original directory\n- If a tmux session was attached to the worktree: killed on `remove`, left running on `keep` (its name is returned so the user can reattach)",
+	"- Clears CWD-dependent state (file-read state; the system prompt and instruction files are loaded from the original directory from the next turn on)",
+}
 
-const exitWorktreeSchema = `{"type":"object","properties":{` +
-	`"action":{"type":"string","enum":["keep","remove"],"description":"\"keep\" leaves the worktree and branch on disk; \"remove\" deletes the worktree and, unless git refuses, its branch."},` +
-	`"discard_changes":{"type":"boolean","description":"Required true when action is \"remove\" and the worktree has uncommitted files or unmerged commits. The tool will refuse and list them otherwise."}` +
-	`},"required":["action"],"additionalProperties":false}`
+var exitWorktreeSchemaEdits = []string{
+	"unless a hook made it or git refuses", "unless git refuses",
+	" It also removes the worktree under any task still running there, so set it only after the user has confirmed.", "",
+}
 
 type enterWorktree struct {
 	ws *workspace.Workspace
@@ -127,8 +105,8 @@ type enterWorktree struct {
 func (t *enterWorktree) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolEnterWorktree,
-		Description: enterWorktreeDescription,
-		InputSchema: json.RawMessage(enterWorktreeSchema),
+		Description: ClaudeCodeDescription(ToolEnterWorktree, enterWorktreeEdits...),
+		InputSchema: ClaudeCodeSchema(ToolEnterWorktree, enterWorktreeSchemaEdits...),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "name",
 	}
@@ -184,8 +162,8 @@ type exitWorktree struct {
 func (t *exitWorktree) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolExitWorktree,
-		Description: exitWorktreeDescription,
-		InputSchema: json.RawMessage(exitWorktreeSchema),
+		Description: ClaudeCodeDescription(ToolExitWorktree, exitWorktreeEdits...),
+		InputSchema: ClaudeCodeSchema(ToolExitWorktree, exitWorktreeSchemaEdits...),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "action",
 	}

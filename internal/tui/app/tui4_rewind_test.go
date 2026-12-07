@@ -13,7 +13,7 @@ func scriptCheckpoints(l *daemonlink.FakeLink) {
 	l.Respond("session.checkpoints", map[string]any{"checkpoints": []map[string]any{
 		{"turn_id": "t1", "input": "write a calculator", "input_preview": "write a calculator", "status": "COMPLETED", "has_prompt": true, "files_changed": []string{"calc.go", "calc_test.go"}},
 		{"turn_id": "t2", "input": "run the tests", "input_preview": "run the tests", "status": "COMPLETED", "has_prompt": true,
-			"unrestorable": []map[string]any{{"turn_id": "t2", "tool": "execute_shell", "summary": "go test ./..."}}},
+			"unrestorable": []map[string]any{{"turn_id": "t2", "tool": "Bash", "summary": "go test ./..."}}},
 		{"turn_id": "t3", "input": "fix the parser\nand the lexer", "input_preview": "fix the parser", "status": "COMPLETED", "has_prompt": true, "files_changed": []string{"parse.go"}},
 	}})
 	l.Respond("session.rewind", map[string]any{"rewind_id": "rwd-1", "mode": "both", "items_hidden": 7, "prompt": "fix the parser\nand the lexer",

@@ -7,9 +7,9 @@ package daemonlink
 const (
 	// GatePermissionRules: permission.rules.list/add/remove (/permissions).
 	GatePermissionRules Gate = "permission_rules"
-	// GateQuestions: ask_user_question and interaction.* (question pane).
+	// GateQuestions: AskUserQuestion and interaction.* (question pane).
 	GateQuestions Gate = "questions"
-	// GatePlanMode: plan mode enforced by the daemon and exit_plan_mode.
+	// GatePlanMode: plan mode enforced by the daemon and ExitPlanMode.
 	GatePlanMode Gate = "plan_mode"
 	// GatePlanFiles: plan.get and plan.update (ctrl+g in the plan pane).
 	GatePlanFiles Gate = "plan_files"

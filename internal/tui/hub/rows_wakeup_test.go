@@ -15,7 +15,7 @@ func TestRowsWakeupAsClaudeCode(t *testing.T) {
 	f := newFx(t)
 	f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{
 		"id": "sch_1", "prompt": "Check /tmp/tui-tests.log (prc_ed035ad7870e)", "kind": "once", "created_by": "agent", "enabled": true}}, nil, nil)
-	meta := map[string]string{"source": "schedule", "trigger": "schedule_wakeup", "schedule_id": "sch_1"}
+	meta := map[string]string{"source": "schedule", "trigger": "ScheduleWakeup", "schedule_id": "sch_1"}
 	f.turn("t1", meta, state.TurnRunning)
 	f.item("u", "t1", state.ItemUser, map[string]any{"text": "[scheduled wake-up you set earlier] Check /tmp/tui-tests.log (prc_ed035ad7870e)"})
 	f.item("a", "t1", state.ItemAssistant, map[string]any{"text": "The log says ok."})

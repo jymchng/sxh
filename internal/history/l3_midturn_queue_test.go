@@ -111,7 +111,7 @@ func TestL3GoalSetMidTurnFoldsIntoRunningTurn(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "write_file", Args: writeArgs("a.txt", "one")}}},
+		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Write", Args: writeArgs("a.txt", "one")}}},
 		fake.TextStep{Chunks: []string{"two printed"}},
 		fake.TextStep{Chunks: []string{`{"met": true, "reason": "two was printed"}`}},
 	)

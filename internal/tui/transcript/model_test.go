@@ -365,7 +365,7 @@ func TestAnimating(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Second)
 	f.startTurn("T1", "list it")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "ls"})
+	f.call("T1", "c1", "Bash", map[string]any{"command": "ls"})
 	o = opts()
 	m.View(f.s, 80, 24, o)
 	if !m.Animating(f.s, o) {
@@ -382,7 +382,7 @@ func TestToolBulletBlinks(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0
 	f.startTurn("T1", "list it")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "ls"})
+	f.call("T1", "c1", "Bash", map[string]any{"command": "ls"})
 	o := opts()
 	o.Detailed = true // collapsed, the call is a group (TestGroupRunningShowsLatest)
 	row := func(o Options) string {
@@ -412,7 +412,7 @@ func TestToolHeaderWrapsAndCuts(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.runTool("T1", "c1", "execute_shell", map[string]any{"command": strings.Repeat("echo word && ", 30) + "true"}, "ok", false)
+	f.runTool("T1", "c1", "Bash", map[string]any{"command": strings.Repeat("echo word && ", 30) + "true"}, "ok", false)
 	o := opts()
 	o.Detailed = true // collapsed, the call is a group
 	lines := strip(m.View(f.s, 60, 12, o))
@@ -481,7 +481,7 @@ func TestUntrustedTextNeutralised(t *testing.T) {
 	o2.Detailed = true
 	f := newFx(t)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "echo \x1b[2J\x1b]0;pwned\x07 ⁦x⁩\n‮evil‬ \u009b31m"})
+	f.call("T1", "c1", "Bash", map[string]any{"command": "echo \x1b[2J\x1b]0;pwned\x07 ⁦x⁩\n‮evil‬ \u009b31m"})
 	m3 := New()
 	views := [][]string{}
 	for _, sz := range goldenSizes {

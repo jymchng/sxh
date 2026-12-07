@@ -15,7 +15,7 @@ func TestDecodeOrderAndLabels(t *testing.T) {
 	const doc = `{"workspace": "/ws", "trusted": true, "off": false, "events": ["PreToolUse", "Stop"], "hooks": [
 	  {"event": "Stop", "matcher": "", "command": "b", "scope": "plugin", "source": "plugin:x"},
 	  {"event": "Custom", "command": "c", "scope": "other", "source": "s"},
-	  {"event": "PreToolUse", "matcher": "execute_shell", "command": "~/.config/sxh/hooks/check.sh", "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}]}`
+	  {"event": "PreToolUse", "matcher": "Bash", "command": "~/.config/sxh/hooks/check.sh", "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}]}`
 	var l List
 	if err := json.Unmarshal([]byte(doc), &l); err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestDecodeOrderAndLabels(t *testing.T) {
 	}
 	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
 	s := term.StripANSI(strings.Join(d.View(env, 100, 40), "\n"))
-	for _, want := range []string{"3 hooks on 3 events", "[User] ~/.config/sxh/hooks/check.sh", "execute_shell · command", "[Plugin] b", "(all) · command", "[other] c"} {
+	for _, want := range []string{"3 hooks on 3 events", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command", "[Plugin] b", "(all) · command", "[other] c"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("lacks %q:\n%s", want, s)
 		}

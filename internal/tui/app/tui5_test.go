@@ -149,7 +149,7 @@ func noticeTurn(f *fixture, id, text string, meta map[string]string, seq int64) 
 // a monitor on a ticker.
 func backgroundShell(f *fixture) {
 	startTurn(f, "turn-1", "Run make slow in the background and watch the ticker", 1)
-	toolCall(f, "turn-1", "it-2", "c1", "execute_shell", map[string]any{"command": "make slow", "run_in_background": true}, 2)
+	toolCall(f, "turn-1", "it-2", "c1", "Bash", map[string]any{"command": "make slow", "run_in_background": true}, 2)
 	f.emit(f.ev("process.started", map[string]any{"process_id": "prc_1", "session_id": "ses-1", "command": "make slow", "call_id": "c1", "started_by": "agent", "pid": 4242}))
 	toolResult(f, "turn-1", "it-3", "c1", "started process prc_1", map[string]any{"process_id": "prc_1", "backgrounded": true}, 3)
 	f.emit(f.ev("monitor.started", map[string]any{"monitor_id": "mon_1", "session_id": "ses-1", "process_id": "prc_2", "description": "ticker events", "command": "bash tools/ticker.sh 40 6"}))
@@ -167,8 +167,8 @@ func subagents(f *fixture) {
 	toolResult(f, "turn-1", "it-3", "c1", "started", map[string]any{"child_session_id": "ses-c1", "status": "running", "background": true}, 3)
 	toolCall(f, "turn-1", "it-4", "c2", "task", map[string]any{"description": "List project functions", "subagent_type": "Explore"}, 4)
 	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-c2", "call_id": "c2", "turn_id": "turn-1", "description": "List project functions", "subagent_type": "Explore", "background": false, "depth": 1, "run": 1}))
-	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "Searching calc.py for def", "tool": "search_text", "tokens": 1800}))
-	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c1", "activity": "Reading long.txt", "tool": "read_file"}))
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "Searching calc.py for def", "tool": "Grep", "tokens": 1800}))
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c1", "activity": "Reading long.txt", "tool": "Read"}))
 	f.advance(9 * time.Second)
 }
 
@@ -521,7 +521,7 @@ func hubEntries() []map[string]any {
 	return []map[string]any{
 		{"session_id": "ses-1", "name": "calc-mod", "status": "idle", "last_activity_at": ago(2 * time.Minute), "created_at": ago(time.Hour)},
 		{"session_id": "ses-2", "name": "refactor parser", "status": "needs_input", "needs_input": true, "pending_approvals": 1, "turn_id": "t-2",
-			"activity": "approve execute_shell: go test ./parser/...", "last_activity_at": ago(41 * time.Second), "created_at": ago(20 * time.Minute)},
+			"activity": "approve Bash: go test ./parser/...", "last_activity_at": ago(41 * time.Second), "created_at": ago(20 * time.Minute)},
 		{"session_id": "ses-3", "name": "docs sweep", "status": "running", "turn_id": "t-3", "activity": "Editing docs/protocol.md",
 			"children": 2, "children_running": 1, "last_activity_at": ago(time.Second), "created_at": ago(5 * time.Minute)},
 		{"session_id": "ses-4", "name": "flaky test hunt", "status": "failed", "activity": "provider error: rate limited",
@@ -541,7 +541,7 @@ func peekSnapshot(id string) state.Snapshot {
 	}
 	snap.Turns = []state.Turn{{ID: "t-2", SessionID: id, Status: state.TurnWaitingForApproval}}
 	in, _ := jsonRaw(raw)
-	snap.Approvals = []state.Approval{{ID: "ap-9", SessionID: id, TurnID: "t-2", Tool: "execute_shell", State: state.ApprovalPending, Input: in,
+	snap.Approvals = []state.Approval{{ID: "ap-9", SessionID: id, TurnID: "t-2", Tool: "Bash", State: state.ApprovalPending, Input: in,
 		CreatedAt: fixedNow.Add(-41 * time.Second), ExpiresAt: fixedNow.Add(9 * time.Minute), Scopes: []string{"once", "session"}}}
 	return snap
 }
@@ -561,10 +561,10 @@ func childApproval(f *fixture) {
 	subagents(f)
 	in, _ := jsonRaw(map[string]any{"command": "wc -l long.txt"})
 	f.link.ApprovalFn = func(id string) (state.Approval, error) {
-		return state.Approval{ID: id, SessionID: "ses-c2", TurnID: "kt2", Tool: "execute_shell", State: state.ApprovalPending, Input: in,
+		return state.Approval{ID: id, SessionID: "ses-c2", TurnID: "kt2", Tool: "Bash", State: state.ApprovalPending, Input: in,
 			ExpiresAt: fixedNow.Add(10 * time.Minute)}, nil
 	}
-	f.emit(f.ev("subagent.attention", map[string]any{"child_session_id": "ses-c2", "kind": "approval", "state": "requested", "approval_id": "ap-c", "tool": "execute_shell", "summary": "wc -l long.txt"}))
+	f.emit(f.ev("subagent.attention", map[string]any{"child_session_id": "ses-c2", "kind": "approval", "state": "requested", "approval_id": "ap-c", "tool": "Bash", "summary": "wc -l long.txt"}))
 }
 
 // treeOf answers session.tree like sxh-daemon: rooted at the session asked
@@ -757,8 +757,8 @@ func TestTUI5CtrlBPromotesShell(t *testing.T) {
 
 func runningShell(f *fixture) {
 	startTurn(f, "turn-1", "run the slow build", 1)
-	toolCall(f, "turn-1", "it-2", "c9", "execute_shell", map[string]any{"command": "make slow"}, 2)
-	f.emit(f.ev("tool.execution.started", map[string]any{"call_id": "c9", "tool": "execute_shell", "turn_id": "turn-1"}))
+	toolCall(f, "turn-1", "it-2", "c9", "Bash", map[string]any{"command": "make slow"}, 2)
+	f.emit(f.ev("tool.execution.started", map[string]any{"call_id": "c9", "tool": "Bash", "turn_id": "turn-1"}))
 }
 
 func TestTUI5StopAllAgents(t *testing.T) {
@@ -1152,7 +1152,7 @@ func TestTUI5MessageRefused(t *testing.T) {
 	f.typeText("/msg docs-site please rebuild")
 	f.key("enter")
 	if p := f.lastCall("session.send_message"); p["to_session_id"] != "ses-9" {
-		t.Fatalf("send_message %+v", p)
+		t.Fatalf("SendMessage %+v", p)
 	}
 	f.has("message refused: its message queue is full")
 }
@@ -1396,7 +1396,7 @@ func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 			f.send(tea.WindowSizeMsg{Width: c.w, Height: 24})
 			f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "auto"}, "by": "cli"}))
 			startTurn(f, "turn-1", "Run make slow in the background", 1)
-			toolCall(f, "turn-1", "it-2", "c1", "execute_shell", map[string]any{"command": "make slow", "run_in_background": true}, 2)
+			toolCall(f, "turn-1", "it-2", "c1", "Bash", map[string]any{"command": "make slow", "run_in_background": true}, 2)
 			f.emit(f.ev("process.started", map[string]any{"process_id": "prc_1", "session_id": "ses-1", "command": "make slow", "call_id": "c1", "started_by": "agent", "pid": 4242}))
 			toolResult(f, "turn-1", "it-3", "c1", "started process prc_1", map[string]any{"process_id": "prc_1", "backgrounded": true}, 3)
 			f.advance(3 * time.Second)
@@ -1469,11 +1469,11 @@ func TestTUI5FooterWithPanelAsClaudeCode(t *testing.T) {
 		// subagent`): the foreground command of the second agent and the
 		// first, background agent.
 		{"agent shell", 120, func(f *fixture) {
-			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell", "phase": "tool_call"}))
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running Bash", "tool": "Bash", "phase": "tool_call"}))
 		}, mode + " · 2 background tasks · esc to interrupt · ↓ to manage"},
 		// The command ended: no task without a panel row, no pill.
 		{"agent shell ended", 120, func(f *fixture) {
-			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell", "phase": "tool_call"}))
+			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running Bash", "tool": "Bash", "phase": "tool_call"}))
 			f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "thinking", "phase": "thinking"}))
 		}, mode + " (shift+tab to cycle) · esc to interrupt · ↓ to manage"},
 		// Background shells of a subagent (subagent.shells).
@@ -1523,7 +1523,7 @@ func TestTUI5TasksListsSubagentShells(t *testing.T) {
 		"session.tree":    okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
 	})
 	subagents(f)
-	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running execute_shell", "tool": "execute_shell",
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "running Bash", "tool": "Bash",
 		"phase": "tool_call", "command": "./slow.sh 200 three", "call_id": "k7"}))
 	f.emit(f.eph("subagent.shells", map[string]any{"child_session_id": "ses-c1", "shells": 1,
 		"processes": []map[string]any{{"id": "prc_c1", "command": "sleep 300", "name": "Long wait", "started_at": "2026-12-07T08:00:00Z"}}}))

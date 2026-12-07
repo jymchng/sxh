@@ -36,7 +36,7 @@ func setup(t *testing.T, opts daemontest.Options) *env {
 	// shell still asks.
 	configure := opts.Configure
 	opts.Configure = func(c *config.Config) {
-		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "ask"}}
 		if configure != nil {
 			configure(c)
 		}
@@ -189,7 +189,7 @@ func TestL3SteerDrainedAfterToolResults(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "write_file", Args: writeArgs("a.txt", "one")}}},
+		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Write", Args: writeArgs("a.txt", "one")}}},
 		fake.TextStep{Chunks: []string{"done"}},
 		fake.TextStep{Chunks: []string{"queued answer"}},
 	)
@@ -423,9 +423,9 @@ func TestL3RewindAndFork(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: writeArgs("a.txt", "v1\n")},
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: writeArgs("a.txt", "v1\n")},
 		fake.TextStep{Chunks: []string{"ok1"}},
-		fake.ToolCallStep{CallID: "w2", Tool: "write_file", Args: writeArgs("a.txt", "v2\n")},
+		fake.ToolCallStep{CallID: "w2", Tool: "Write", Args: writeArgs("a.txt", "v2\n")},
 		fake.TextStep{Chunks: []string{"ok2"}},
 		fake.TextStep{Chunks: []string{"ok3"}},
 	)
@@ -549,9 +549,9 @@ func TestL3SnapshotRestoreAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"b.txt"}`)},
-		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: writeArgs("b.txt", "changed\n")},
-		fake.ToolCallStep{CallID: "w2", Tool: "write_file", Args: writeArgs("new.txt", "fresh\n")},
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"path":"b.txt"}`)},
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: writeArgs("b.txt", "changed\n")},
+		fake.ToolCallStep{CallID: "w2", Tool: "Write", Args: writeArgs("new.txt", "fresh\n")},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	t1 := e.run(t, "change files")
@@ -607,7 +607,7 @@ func TestL3SessionSnapshotWhileBusy(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "s1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"echo hi"}`)},
+		fake.ToolCallStep{CallID: "s1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo hi"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	t1 := e.submit(t, "run shell")
@@ -810,7 +810,7 @@ func TestL3LongHistoryResume(t *testing.T) {
 	f := e.d.Fake()
 	calls := make([]fake.ToolCall, 60)
 	for i := range calls {
-		calls[i] = fake.ToolCall{Name: "list_directory", Args: json.RawMessage(`{"path":"."}`)}
+		calls[i] = fake.ToolCall{Name: "Read", Args: json.RawMessage(`{"file_path":"."}`)}
 	}
 	var latest int64
 	start := time.Now()
@@ -906,7 +906,7 @@ func TestL3ToolOutputArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "big", Tool: "read_file", Args: json.RawMessage(`{"path":"big.txt"}`)},
+		fake.ToolCallStep{CallID: "big", Tool: "Read", Args: json.RawMessage(`{"path":"big.txt"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	e.run(t, "big output")
@@ -937,7 +937,7 @@ func TestL3ToolOutputArtifact(t *testing.T) {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
 	all, err := e.c.ArtifactReadAll(ctx(t), artifactID)
-	// read_file numbers its lines: "1\t" then the 40000 bytes (TOOL-20).
+	// Read numbers its lines: "1\t" then the 40000 bytes (TOOL-20).
 	if err != nil || len(all) != 40002 || strings.Trim(strings.TrimPrefix(string(all), "1\t"), "x") != "" {
 		t.Fatalf("artifact = %d bytes, %v", len(all), err)
 	}
@@ -955,7 +955,7 @@ func TestL3SessionDeleteRemovesHistoryRows(t *testing.T) {
 	}
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ScriptStep{Hold: "g", ToolCalls: []fake.ToolCall{{ID: "w", Name: "write_file", Args: writeArgs("c.txt", "x")}}},
+		fake.ScriptStep{Hold: "g", ToolCalls: []fake.ToolCall{{ID: "w", Name: "Write", Args: writeArgs("c.txt", "x")}}},
 		fake.TextStep{Chunks: []string{"ok"}},
 		fake.TextStep{Chunks: []string{"steered turn"}},
 	)

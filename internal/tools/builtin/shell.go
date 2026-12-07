@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
@@ -107,7 +108,7 @@ func (l *liveOutput) send(stream string, chunk []byte) {
 // ShellEnv resolves how a session's shell commands run: the user's shell
 // with its snapshot, the working directory carried over from the previous
 // command and the session's environment. The application installs one in
-// ShellConfig.Env; without it execute_shell runs in the detected shell in
+// ShellConfig.Env; without it Bash runs in the detected shell in
 // the workspace root and nothing persists between calls.
 type ShellEnv interface {
 	PrepareShell(ctx context.Context, req ShellPrepare) (*ShellRun, error)
@@ -191,15 +192,15 @@ type ShellCwd struct {
 	Reset bool
 }
 
-// ConfigureShell lets the application complete the execute_shell
+// ConfigureShell lets the application complete the Bash
 // configuration of a freshly built registry (limits, ShellConfig.Env),
 // before the registry is used. It is a no-op when the registry has no
-// execute_shell.
+// Bash.
 func ConfigureShell(reg *tools.Registry, set func(*ShellConfig)) {
 	if reg == nil || set == nil {
 		return
 	}
-	if t, err := reg.Get("execute_shell"); err == nil {
+	if t, err := reg.Get("Bash"); err == nil {
 		if sh, ok := t.(*executeShell); ok {
 			set(&sh.cfg)
 		}
@@ -237,7 +238,7 @@ type shellArgs struct {
 
 func (a shellArgs) unsandboxed() bool { return a.DisableSandbox || a.DisableSandboxCC }
 
-// ShellAsksUnsandboxed reports whether an execute_shell input asks to
+// ShellAsksUnsandboxed reports whether an Bash input asks to
 // run outside the command sandbox.
 func ShellAsksUnsandboxed(input json.RawMessage) bool {
 	var a shellArgs
@@ -288,35 +289,36 @@ func (t *executeShell) outputLimit() int {
 }
 
 func (t *executeShell) Definition() tools.Definition {
-	desc := fmt.Sprintf("Run a shell command on the user's machine, in the session's workspace. It runs in the user's shell (bash or zsh when available) with their aliases, functions and PATH, so bash syntax works. "+
-		"The working directory persists between calls while it stays inside the session's workspace roots (cd into a subdirectory once, then run commands there); a cd outside them is reset to the workspace root. Environment variables, shell options and other shell state do not persist. "+
-		"The command is stopped after %s unless you pass timeout (milliseconds, at most %d). "+
-		"Output longer than %d characters is saved to a file: you get a short preview of its start and end and the file's path; read the part you need with read_file, or with grep, head, tail or sed -n. "+
-		"Give description: a short, active-voice summary of what the command does (5-10 words), shown to the user. Requires approval by default.",
-		t.defaultTimeout(), t.maxTimeout().Milliseconds(), t.outputLimit())
-	props := fmt.Sprintf(`"command":{"type":"string","description":"The command line to run."},`+
-		`"timeout":{"type":"integer","minimum":1,"maximum":%d,"description":"Optional timeout in milliseconds (default %d)."},`+
-		`"description":{"type":"string","description":"Short active-voice summary of what the command does, shown to the user."}`,
-		t.maxTimeout().Milliseconds(), t.defaultTimeout().Milliseconds())
-	if t.cfg.Runner != nil {
-		// Claude Code 2.1.337's run_in_background bullet, word for
-		// word, with the sxh tool name (background-wakeup.md §3.1).
-		desc += " `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use monitor with an until-loop to wait on a condition."
-		props += `,"run_in_background":{"type":"boolean","description":"Set to true to run this command in the background."}`
+	// Claude Code 2.1.337's Bash text and schema; the timeouts are the
+	// configured ones (tools.shell_timeout, tools.shell_max_timeout).
+	def, max := t.defaultTimeout().Milliseconds(), t.maxTimeout().Milliseconds()
+	desc := ClaudeCodeDescription("Bash",
+		"default 120000, max 600000 for a foreground command", fmt.Sprintf("default %d, max %d for a foreground command", def, max))
+	schemaRepl := []string{"(max 600000 for a foreground command)", fmt.Sprintf("(max %d for a foreground command)", max)}
+	if t.cfg.Runner == nil {
+		// No process manager: nothing runs in the background.
+		desc = ccReplace("Bash", desc, []string{"\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition.", ""})
 	}
 	if sb := t.cfg.Sandbox; sb.Enabled {
-		desc += " Commands run inside a sandbox: they can read files anywhere but write only below the session's workspace roots and $TMPDIR (write temporary files there, not to /tmp), and they have " + sb.Network + "."
+		desc += "\n\n# Sandbox\n- Commands run inside a sandbox: they can read files anywhere but write only below the session's workspace roots and $TMPDIR (write temporary files there, not to /tmp), and they have " + sb.Network + "."
 		if sb.AllowEscape {
-			desc += " Always run commands in the sandbox first. Set dangerously_disable_sandbox only when the user explicitly asks for it, or when a command just failed and the failure shows the sandbox caused it (\"Read-only file system\" or \"Operation not permitted\" on a path outside the workspace, a refused connection or a proxy 403 for a host that is not allowed); such a call always asks the user for approval. Decide for each command on its own: one unsandboxed command does not make the next one unsandboxed. If the sandbox blocks something the task does not need, tell the user instead of leaving the sandbox."
-			props += `,"dangerously_disable_sandbox":{"type":"boolean","description":"Run this command outside the sandbox. Always asks the user for approval. Use it only after a sandbox restriction made the command fail, or when the user asks."}`
+			desc += "\n- Always run commands in the sandbox first. Set dangerouslyDisableSandbox only when the user explicitly asks for it, or when a command just failed and the failure shows the sandbox caused it (\"Read-only file system\" or \"Operation not permitted\" on a path outside the workspace, a refused connection or a proxy 403 for a host that is not allowed); such a call always asks the user for approval. Decide for each command on its own: one unsandboxed command does not make the next one unsandboxed. If the sandbox blocks something the task does not need, tell the user instead of leaving the sandbox."
 		} else {
-			desc += " Commands cannot leave the sandbox in this configuration: if a sandbox restriction makes a command the task needs fail, tell the user which restriction it hit."
+			desc += "\n- Commands cannot leave the sandbox in this configuration: if a sandbox restriction makes a command the task needs fail, tell the user which restriction it hit."
 		}
 	}
+	schema := ClaudeCodeSchema("Bash", schemaRepl...)
+	if t.cfg.Runner == nil {
+		schema = ccdefs.WithoutProperties("Bash", schema, "run_in_background")
+	}
+	if t.cfg.Sandbox.Enabled && !t.cfg.Sandbox.AllowEscape {
+		// A sandbox the configuration does not let a command leave.
+		schema = ccdefs.WithoutProperties("Bash", schema, "dangerouslyDisableSandbox")
+	}
 	return tools.Definition{
-		Name:        "execute_shell",
+		Name:        "Bash",
 		Description: desc,
-		InputSchema: schema(`{` + props + `}`),
+		InputSchema: schema,
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
@@ -375,7 +377,7 @@ func (t *executeShell) Validate(_ context.Context, input json.RawMessage) string
 	if what == "" {
 		return ""
 	}
-	return "Blocked: " + what + ". To wait for a condition, use monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
+	return "Blocked: " + what + ". To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
 }
 
 // CallTimeout implements tools.CallTimeouter: the executor waits for the

@@ -41,24 +41,24 @@ func TestShellRunsBashSyntax(t *testing.T) {
 		t.Skip("bash is not the detected shell")
 	}
 	_, reg := shellRegistry(t, DefaultShellConfig())
-	res := run(t, reg, "execute_shell", `{"command":"set -o pipefail; a=(x y z); [[ ${#a[@]} -eq 3 ]] && echo \"last=${a[2]}\"; source /dev/null && echo sourced; false | true; echo \"pipe=$?\""}`)
+	res := run(t, reg, "Bash", `{"command":"set -o pipefail; a=(x y z); [[ ${#a[@]} -eq 3 ]] && echo \"last=${a[2]}\"; source /dev/null && echo sourced; false | true; echo \"pipe=$?\""}`)
 	if res.IsError || res.Output != "last=z\nsourced\npipe=1" {
 		t.Fatalf("bash syntax: %+v", res)
 	}
 	// A configured POSIX shell is honoured.
 	_, reg = shellRegistry(t, ShellConfig{Shell: "/bin/sh"})
-	if res = run(t, reg, "execute_shell", `{"command":"echo plain"}`); res.Output != "plain" {
+	if res = run(t, reg, "Bash", `{"command":"echo plain"}`); res.Output != "plain" {
 		t.Fatalf("sh: %+v", res)
 	}
 }
 
 func TestShellTimeoutPerCall(t *testing.T) {
 	_, reg := shellRegistry(t, ShellConfig{Timeout: 20 * time.Second, MaxTimeout: 700*time.Millisecond + 20*time.Second})
-	sh := regGet(reg, "execute_shell")
+	sh := regGet(reg, "Bash")
 
 	// The call's own timeout applies instead of the default.
 	start := time.Now()
-	res := run(t, reg, "execute_shell", `{"command":"sleep 15","timeout":300}`)
+	res := run(t, reg, "Bash", `{"command":"sleep 15","timeout":300}`)
 	if !res.IsError || res.Data["timed_out"] != true || res.Data["timeout_ms"] != int64(300) || res.Output != "Exit code 143\nCommand timed out after 300ms" {
 		t.Fatalf("per-call timeout: %+v", res)
 	}
@@ -66,13 +66,13 @@ func TestShellTimeoutPerCall(t *testing.T) {
 		t.Fatalf("the command ran for %s", d)
 	}
 	// Without one the default applies.
-	res = run(t, reg, "execute_shell", `{"command":"true"}`)
+	res = run(t, reg, "Bash", `{"command":"true"}`)
 	if res.Data["timeout_ms"] != int64(20000) || res.Data["timeout_clamped"] != nil {
 		t.Fatalf("default timeout: %+v", res.Data)
 	}
 	// A request above the maximum is clamped, silently for the model as
 	// in Claude Code 2.1.337; clients read timeout_clamped (TOOL-87).
-	res = run(t, reg, "execute_shell", `{"command":"echo ok","timeout":3600000}`)
+	res = run(t, reg, "Bash", `{"command":"echo ok","timeout":3600000}`)
 	if res.IsError || res.Data["timeout_ms"] != int64(20700) || res.Data["timeout_clamped"] != true || res.Output != "ok" {
 		t.Fatalf("clamped timeout: %+v", res)
 	}
@@ -92,8 +92,8 @@ func TestShellTimeoutPerCall(t *testing.T) {
 	}
 	// The schema tells the model about the parameter and its bounds.
 	def := sh.Definition()
-	if !strings.Contains(string(def.InputSchema), `"timeout":{"type":"integer","minimum":1,"maximum":20700`) ||
-		!strings.Contains(string(def.InputSchema), `"description":{"type":"string"`) {
+	if !strings.Contains(string(def.InputSchema), `"timeout":{"description":"Optional timeout in milliseconds (max 20700 for a foreground command)","type":"number"}`) ||
+		!strings.Contains(string(def.InputSchema), `"description":{"description":"Clear, concise description`) {
 		t.Fatalf("schema = %s", def.InputSchema)
 	}
 }
@@ -104,7 +104,7 @@ func TestExecutorHonoursTheCallTimeout(t *testing.T) {
 	_, reg := shellRegistry(t, ShellConfig{Timeout: time.Second, MaxTimeout: time.Minute})
 	exec := tools.NewExecutor(reg, nil, 300*time.Millisecond, nil, nil)
 	res, err := exec.ExecuteCall(context.Background(), tools.Call{
-		SessionID: "ses_1", TurnID: "trn_1", CallID: "c1", Name: "execute_shell",
+		SessionID: "ses_1", TurnID: "trn_1", CallID: "c1", Name: "Bash",
 		Input: json.RawMessage(`{"command":"sleep 1.2; echo done","timeout":30000}`),
 	})
 	if err != nil || res.IsError || res.Output != "done" {
@@ -118,7 +118,7 @@ func TestShellDescriptionAndMetadataInEvents(t *testing.T) {
 	exec := tools.NewExecutor(reg, nil, 10*time.Second, nil, nil)
 	exec.Emit = rec.emit
 	res, err := exec.ExecuteCall(context.Background(), tools.Call{
-		SessionID: "ses_1", TurnID: "trn_1", CallID: "call_d", Name: "execute_shell",
+		SessionID: "ses_1", TurnID: "trn_1", CallID: "call_d", Name: "Bash",
 		Input: json.RawMessage(`{"command":"echo hi","description":"  Print a greeting  ","timeout":5000}`),
 	})
 	if err != nil || res.IsError || res.Output != "hi" {
@@ -158,7 +158,7 @@ func TestShellLargeOutputGoesToAFile(t *testing.T) {
 	call := func(id, cmd string) tools.Result {
 		t.Helper()
 		in, _ := json.Marshal(map[string]any{"command": cmd})
-		res, err := exec.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_1", TurnID: "trn_1", CallID: id, Name: "execute_shell", Input: in})
+		res, err := exec.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_1", TurnID: "trn_1", CallID: id, Name: "Bash", Input: in})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -233,7 +233,7 @@ func (f fixedShellEnv) PrepareShell(_ context.Context, req ShellPrepare) (*Shell
 func TestShellExtraEnvAndPrepareRequest(t *testing.T) {
 	needBash(t)
 	_, reg := shellRegistry(t, ShellConfig{ExtraEnv: []string{"SXH_SETTING=from settings"}})
-	if res := run(t, reg, "execute_shell", `{"command":"echo \"$SXH_SETTING\""}`); res.Output != "from settings" {
+	if res := run(t, reg, "Bash", `{"command":"echo \"$SXH_SETTING\""}`); res.Output != "from settings" {
 		t.Fatalf("ExtraEnv without a ShellEnv: %+v", res)
 	}
 	var got ShellPrepare
@@ -242,7 +242,7 @@ func TestShellExtraEnvAndPrepareRequest(t *testing.T) {
 	ws.SetExtraRoots([]string{extra})
 	exec := tools.NewExecutor(reg, nil, 30*time.Second, nil, nil)
 	res, err := exec.ExecuteCall(context.Background(), tools.Call{
-		SessionID: "ses_1", TurnID: "trn_1", CallID: "c1", Name: "execute_shell",
+		SessionID: "ses_1", TurnID: "trn_1", CallID: "c1", Name: "Bash",
 		Input: json.RawMessage(`{"command":"echo \"$SXH_SETTING\""}`),
 	})
 	if err != nil || res.Output != "v2\nShell cwd was reset to /elsewhere" {
@@ -284,7 +284,7 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 		// Exit code 2 of grep is a failure (1 is "no match").
 		{`grep zzzqqq /nonexistent-file-of-sxh 2>/dev/null`, "Exit code 2", 2},
 	} {
-		res := run(t, reg, "execute_shell", `{"command":`+jsonString(tc.command)+`}`)
+		res := run(t, reg, "Bash", `{"command":`+jsonString(tc.command)+`}`)
 		if !res.IsError || res.Output != tc.want || res.Data["exit_code"] != tc.code {
 			t.Errorf("%s: output %q, is_error %v, exit_code %v; want %q, %d", tc.command, res.Output, res.IsError, res.Data["exit_code"], tc.want, tc.code)
 		}
@@ -294,11 +294,11 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 	}
 	// Both streams follow the exit code line, in the order they were
 	// written (TOOL-87): Claude Code's "Exit code 4\nout-text\nerr-text".
-	res := run(t, reg, "execute_shell", `{"command":"echo out-text; echo err-text >&2; exit 4"}`)
+	res := run(t, reg, "Bash", `{"command":"echo out-text; echo err-text >&2; exit 4"}`)
 	if !res.IsError || res.Output != "Exit code 4\nout-text\nerr-text" {
 		t.Errorf("both streams: %+v", res)
 	}
-	res = run(t, reg, "execute_shell", `{"command":"echo e1 >&2; echo o1; echo e2 >&2; exit 4"}`)
+	res = run(t, reg, "Bash", `{"command":"echo e1 >&2; echo o1; echo e2 >&2; exit 4"}`)
 	if !res.IsError || res.Output != "Exit code 4\ne1\no1\ne2" {
 		t.Errorf("interleaved streams: %+v", res)
 	}
@@ -306,11 +306,11 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 	// Claude Code stops it (SIGTERM, exit code 143): its "Exit code
 	// 143\nCommand timed out after 700ms" and "Exit code 143\nCommand
 	// timed out after 1s\nbegun\nerr-begun".
-	res = run(t, reg, "execute_shell", `{"command":"sleep 15","timeout":300}`)
+	res = run(t, reg, "Bash", `{"command":"sleep 15","timeout":300}`)
 	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 300ms" || res.Data["exit_code"] != 143 || res.Data["timed_out"] != true {
 		t.Errorf("timeout: %q %v", res.Output, res.Data)
 	}
-	res = run(t, reg, "execute_shell", `{"command":"echo begun; echo err-begun >&2; sleep 15","timeout":1500}`)
+	res = run(t, reg, "Bash", `{"command":"echo begun; echo err-begun >&2; sleep 15","timeout":1500}`)
 	if !res.IsError || res.Output != "Exit code 143\nCommand timed out after 1s\nbegun\nerr-begun" || res.Data["timed_out"] != true {
 		t.Errorf("timeout with output: %q %v", res.Output, res.Data)
 	}
@@ -322,7 +322,7 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 	// ends the command without "begun" (the output stops at the stop):
 	// that attempt is retried.
 	for attempt := 0; attempt < 5; attempt++ {
-		res = run(t, reg, "execute_shell", `{"command":"trap 'echo got-term; echo x > term.mark; exit 0' TERM; echo begun; sleep 15 & wait","timeout":300}`)
+		res = run(t, reg, "Bash", `{"command":"trap 'echo got-term; echo x > term.mark; exit 0' TERM; echo begun; sleep 15 & wait","timeout":300}`)
 		if res.Output != "Exit code 143\nCommand timed out after 300ms" {
 			break
 		}
@@ -339,7 +339,7 @@ func TestShellFailedResultStartsWithExitCode(t *testing.T) {
 		t.Errorf("the SIGTERM trap did not run")
 	}
 	// Success is unchanged.
-	if res = run(t, reg, "execute_shell", `{"command":"true"}`); res.IsError || res.Output != "" || res.Data["exit_code"] != 0 {
+	if res = run(t, reg, "Bash", `{"command":"true"}`); res.IsError || res.Output != "" || res.Data["exit_code"] != 0 {
 		t.Errorf("true: %+v", res)
 	}
 }
@@ -363,7 +363,7 @@ func TestShellExitCodeThatIsNoFailure(t *testing.T) {
 		{`diff fa fb`, "1c1\n< a\n---\n> b", "Files differ"},    // "1c1\n< a\n---\n> b"
 		{`echo before; grep zzzqqq fa`, "before", "No matches found"},
 	} {
-		res := run(t, reg, "execute_shell", `{"command":`+jsonString(tc.command)+`}`)
+		res := run(t, reg, "Bash", `{"command":`+jsonString(tc.command)+`}`)
 		if res.IsError || res.Output != tc.want || res.Data["exit_code"] != 1 || res.Data["return_code_interpretation"] != tc.note {
 			t.Errorf("%s: output %q, is_error %v, data %v; want %q, %q", tc.command, res.Output, res.IsError, res.Data, tc.want, tc.note)
 		}

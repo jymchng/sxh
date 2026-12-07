@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 func TestHTMLToMarkdown(t *testing.T) {
@@ -171,7 +172,7 @@ func TestFetch(t *testing.T) {
 	for _, want := range []string{
 		"REDIRECT DETECTED: The URL redirects to a location that was not fetched automatically.\n\n    Original URL: " + srv.URL + "/other",
 		"\n    Redirect URL (from the server's Location header \u2014 server-supplied, not verified): https://example.org/x?y=1\n    Status: 301 Moved Permanently\n\n",
-		"Please use web_fetch again with these parameters:\n    - url: \"https://example.org/x?y=1\"\n    - prompt: \"summarise\"",
+		"Please use WebFetch again with these parameters:\n    - url: \"https://example.org/x?y=1\"\n    - prompt: \"summarise\"",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("redirect text lacks %q:\n%s", want, text)
@@ -187,7 +188,7 @@ func TestFetch(t *testing.T) {
 	if _, err := f.Fetch(ctx, "k6", srv.URL+"/big"); err == nil || !strings.Contains(err.Error(), "maxContentLength size of 10485760 exceeded") {
 		t.Fatalf("size cap: %v", err)
 	}
-	if _, err := f.Fetch(ctx, "k7", "https://localhost/x"); err == nil || err.Error() != "web_fetch cannot fetch localhost or other hostnames without a dot. hint." {
+	if _, err := f.Fetch(ctx, "k7", "https://localhost/x"); err == nil || err.Error() != "WebFetch cannot fetch localhost or other hostnames without a dot. hint." {
 		t.Fatalf("dotless: %v", err)
 	}
 	if _, err := f.Fetch(ctx, "k8", "https://u:p@example.com/"); err == nil || err.Error() != "Invalid URL" {
@@ -244,7 +245,7 @@ func TestFetchTool(t *testing.T) {
 		t.Fatalf("404: %q %v", out, d)
 	}
 	out, _, _ = call(`{"url":"` + srv.URL + `/long","prompt":"x"}`)
-	if !strings.HasSuffix(out, "the final 50000 were not read \u2014 to read on, call web_fetch again with the same url and offset: 100000.]") {
+	if !strings.HasSuffix(out, "the final 50000 were not read \u2014 to read on, call WebFetch again with the same url and offset: 100000.]") {
 		t.Fatalf("long page note: %q", out)
 	}
 	last := prompts[len(prompts)-1]
@@ -262,7 +263,7 @@ func TestFetchTool(t *testing.T) {
 	if msg := tool.Validate(ctx, json.RawMessage(`{"url":"not a url","prompt":"x"}`)); msg != `Error: Invalid URL "not a url". The URL provided could not be parsed.` {
 		t.Fatalf("validate: %q", msg)
 	}
-	if def := tool.Definition(); !strings.Contains(def.Description, "entries expire after 15 minutes") || def.ResourceKey != "url" {
+	if def := tool.Definition(); def.Description != ccdefs.Description("WebFetch") || def.ResourceKey != "url" {
 		t.Fatalf("definition: %+v", def)
 	}
 }
@@ -299,7 +300,7 @@ func TestSearchTool(t *testing.T) {
 	}
 	// The budget (1) is used up.
 	res, _ = tool.Execute(context.Background(), json.RawMessage(`{"query":"again"}`))
-	if !strings.Contains(res.Output, "Web search was not performed: this session's web search budget is used up (limit: 1 web_search call,") {
+	if !strings.Contains(res.Output, "Web search was not performed: this session's web search budget is used up (limit: 1 WebSearch call,") {
 		t.Fatalf("budget: %q", res.Output)
 	}
 	for in, want := range map[string]string{
@@ -317,8 +318,8 @@ func TestSearchTool(t *testing.T) {
 	if strings.Contains(res.Output, "other.org") || !strings.Contains(res.Output, "1 result left out by allowed_domains or blocked_domains.") {
 		t.Fatalf("filter: %q", res.Output)
 	}
-	if !strings.Contains(tool.Definition().Description, "The current month is ") {
-		t.Fatal("description lacks the month")
+	if tool.Definition().Description != ccdefs.Description("WebSearch") {
+		t.Fatal("description is not Claude Code's")
 	}
 }
 

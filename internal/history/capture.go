@@ -17,8 +17,8 @@ import (
 // and a file_snapshots row records it with the session's newest item
 // sequence. After the call the row gets the file's post state, which is
 // what a later restore compares against to detect edits made since.
-// Tools with the write effect whose resource is not a path (git_commit,
-// worktrees) and shell commands are not snapshotted: rewind lists them as
+// Tools with the write effect whose resource is not a path (worktrees)
+// and shell commands are not snapshotted: rewind lists them as
 // not restorable.
 
 // snapshotPath returns the workspace-relative path a write tool call
@@ -27,18 +27,10 @@ func snapshotPath(def tools.Definition, input json.RawMessage, root string) stri
 	if !hasEffect(def.Effects, tools.EffectWrite) {
 		return ""
 	}
-	key := def.ResourceKey
-	if key == "" {
-		key = "path"
-	}
-	if key != "path" {
+	if !tools.IsPathResource(def.ResourceKey) {
 		return ""
 	}
-	var fields map[string]any
-	if json.Unmarshal(input, &fields) != nil {
-		return ""
-	}
-	p, _ := fields[key].(string)
+	p := tools.ResourceOf(def, input)
 	if strings.TrimSpace(p) == "" {
 		return ""
 	}

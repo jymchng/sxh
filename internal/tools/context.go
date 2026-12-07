@@ -90,7 +90,7 @@ type Summarizer interface {
 
 // Validator is optionally implemented by tools that refuse some calls
 // before the permission check, as Claude Code's validateInput does
-// (edit_file and write_file: a file the session has not read). The
+// (Edit and Write: a file the session has not read). The
 // executor runs Validate with the call context installed (no Gated);
 // a non-empty refusal ends the call with it as an error result, without
 // asking the user. Validate must be cheap and must not change anything.
@@ -99,7 +99,7 @@ type Validator interface {
 }
 
 // Previewer is optionally implemented by tools that can say, before a
-// call runs, what it would do in a form clients render (edit_file: the
+// call runs, what it would do in a form clients render (Edit: the
 // diff hunks with file line numbers). The executor publishes the value in
 // an ephemeral tool.preview event before the permission check and attaches
 // it to the result of a denied call. Preview must be cheap, read-only and
@@ -142,9 +142,25 @@ func ResourceOf(def Definition, input json.RawMessage) string {
 	return ""
 }
 
+// IsPathResource reports whether a ResourceKey names a file path: its
+// fields are file_path, notebook_path or path (the older spelling).
+func IsPathResource(key string) bool {
+	if key == "" {
+		return true
+	}
+	for _, k := range strings.Split(key, "|") {
+		switch k {
+		case "file_path", "notebook_path", "path":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // Summarize renders a one-line human description of a tool call: the
 // tool's own Summary when it implements Summarizer, else the resource
-// value (for execute_shell the command), else the compact input JSON.
+// value (for Bash the command), else the compact input JSON.
 // The result is bounded to 512 bytes.
 func Summarize(t Tool, input json.RawMessage) string {
 	var out string

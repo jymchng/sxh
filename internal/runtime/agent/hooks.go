@@ -169,6 +169,7 @@ const (
 	NoticeOrderEnvironment = 10
 	NoticeOrderModel       = 20
 	NoticeOrderDeferred    = 30
+	NoticeOrderAgents      = 40
 	NoticeOrderSkills      = 50
 	NoticeOrderDate        = 90
 )
@@ -235,7 +236,7 @@ type Hooks struct {
 	UnavailableFuncs []func(ctx context.Context, info TurnInfo, name string) string
 	// UnavailableTexts give the error result of a call to a tool the
 	// filters removed, by tool name (default "tool <name> is not
-	// available"): exit_plan_mode outside plan mode answers with Claude
+	// available"): ExitPlanMode outside plan mode answers with Claude
 	// Code's text.
 	UnavailableTexts map[string]string
 	// ItemMappers convert item types to provider messages in history.

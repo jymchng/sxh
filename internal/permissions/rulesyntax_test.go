@@ -18,12 +18,12 @@ func mustParse(t *testing.T, text string, effect Effect) []PolicyRule {
 }
 
 func shellQuery(cmd string) Query {
-	return Query{Tool: "execute_shell", Resource: cmd, Effects: []string{EffectClassShell}, WorkspaceRoot: "/work/proj", Home: "/home/u"}
+	return Query{Tool: "Bash", Resource: cmd, Effects: []string{EffectClassShell}, WorkspaceRoot: "/work/proj", Home: "/home/u"}
 }
 
 func fileQuery(tool, path string) Query {
 	effects := []string{EffectClassRead}
-	if tool == "write_file" || tool == "edit_file" {
+	if tool == "Write" || tool == "Edit" {
 		effects = []string{EffectClassWrite}
 	}
 	return Query{Tool: tool, Resource: path, Effects: effects, WorkspaceRoot: "/work/proj", Home: "/home/u"}
@@ -38,34 +38,36 @@ func anyMatch(rules []PolicyRule, q Query) bool {
 	return false
 }
 
-// PERM-11: Claude Code tool names are aliases of the sxh tools.
+// PERM-11: a rule names a tool; Read covers the search tools and the
+// legacy Claude Code names (Task, KillShell, ListPeers) name their tools.
 func TestParseRuleAliases(t *testing.T) {
 	cases := []struct {
 		text  string
 		tools []string
 	}{
-		{"Bash", []string{"execute_shell"}},
-		{"execute_shell", []string{"execute_shell"}},
-		{"Read", []string{"read_file", "list_directory", "search_files", "search_text"}},
-		{"Read(src/**)", []string{"read_file", "list_directory", "search_files", "search_text"}},
-		{"Write(/out/*.txt)", []string{"write_file"}},
+		{"Bash", []string{"Bash"}},
+		{"Read", []string{"Read", "Glob", "Grep"}},
+		{"Read(src/**)", []string{"Read", "Glob", "Grep"}},
+		{"Write(/out/*.txt)", []string{"Write"}},
 		{"Edit", FileEditTools()},
 		{"Edit(docs/**)", FileEditTools()},
 		{"NotebookEdit", FileEditTools()},
-		{"Agent(Explore)", []string{"task"}},
-		{"WebFetch(domain:example.com)", []string{"web_fetch"}},
+		{"Agent(Explore)", []string{"Agent"}},
+		{"Task(Explore)", []string{"Agent"}},
+		{"WebFetch(domain:example.com)", []string{"WebFetch"}},
 		{"mcp__github", []string{"mcp__github__*"}},
 		{"mcp__github__create_issue", []string{"mcp__github__create_issue"}},
 		{"git_*", []string{"git_*"}},
 		// tool-audit.md §4 (TOOL-40, TOOL-41).
-		{"TaskStop", []string{"process_stop", "monitor_stop", "mcp_task_stop"}},
-		{"TaskOutput", []string{"process_output"}},
-		{"CronCreate", []string{"cron_create"}},
-		{"ScheduleWakeup", []string{"schedule_wakeup"}},
-		{"ListAgents", []string{"list_agents"}},
-		{"EnterPlanMode", []string{"enter_plan_mode"}},
-		{"EnterWorktree", []string{"enter_worktree"}},
-		{"ExitWorktree", []string{"exit_worktree"}},
+		{"TaskStop", []string{"TaskStop"}},
+		{"KillShell", []string{"TaskStop"}},
+		{"ListPeers", []string{"ListAgents"}},
+		{"CronCreate", []string{"CronCreate"}},
+		{"ScheduleWakeup", []string{"ScheduleWakeup"}},
+		{"ListAgents", []string{"ListAgents"}},
+		{"EnterPlanMode", []string{"EnterPlanMode"}},
+		{"EnterWorktree", []string{"EnterWorktree"}},
+		{"ExitWorktree", []string{"ExitWorktree"}},
 	}
 	for _, c := range cases {
 		rules := mustParse(t, c.text, Ask)
@@ -143,12 +145,12 @@ func TestShellRuleForms(t *testing.T) {
 		}
 	}
 	// The sxh tool name takes the same specifier.
-	if !anyMatch(mustParse(t, "execute_shell(go test:*)", Allow), shellQuery("go test ./...")) {
-		t.Fatal("execute_shell(go test:*) must match")
+	if !anyMatch(mustParse(t, "Bash(go test:*)", Allow), shellQuery("go test ./...")) {
+		t.Fatal("Bash(go test:*) must match")
 	}
 	// A shell rule does not leak to other tools.
-	if anyMatch(prefix, fileQuery("read_file", "npm run test")) {
-		t.Fatal("a Bash rule matched read_file")
+	if anyMatch(prefix, fileQuery("Read", "npm run test")) {
+		t.Fatal("a Bash rule matched Read")
 	}
 }
 
@@ -176,26 +178,26 @@ func TestFileRuleAnchors(t *testing.T) {
 			t.Fatalf("%s: match %q pattern %q, want path %q", c.rule, rules[0].Match, rules[0].ResourcePattern, c.pattern)
 		}
 		for _, p := range c.yes {
-			if !anyMatch(rules, fileQuery("read_file", p)) {
+			if !anyMatch(rules, fileQuery("Read", p)) {
 				t.Errorf("%s must match %q", c.rule, p)
 			}
 		}
 		for _, p := range c.no {
-			if anyMatch(rules, fileQuery("read_file", p)) {
+			if anyMatch(rules, fileQuery("Read", p)) {
 				t.Errorf("%s must not match %q", c.rule, p)
 			}
 		}
 	}
 	// Edit rules cover every file edit tool; Read rules do not.
 	edit := mustParse(t, "Edit(/gen/**)", Deny)
-	if !anyMatch(edit, fileQuery("write_file", "gen/a.go")) || !anyMatch(edit, fileQuery("edit_file", "gen/a.go")) {
-		t.Fatal("Edit(...) must cover write_file and edit_file")
+	if !anyMatch(edit, fileQuery("Write", "gen/a.go")) || !anyMatch(edit, fileQuery("Edit", "gen/a.go")) {
+		t.Fatal("Edit(...) must cover Write and Edit")
 	}
-	if anyMatch(edit, fileQuery("read_file", "gen/a.go")) {
-		t.Fatal("Edit(...) must not cover read_file")
+	if anyMatch(edit, fileQuery("Read", "gen/a.go")) {
+		t.Fatal("Edit(...) must not cover Read")
 	}
 	// A path traversal in the call cannot escape a deny rule.
-	if !anyMatch(mustParse(t, "Read(/secrets/**)", Deny), fileQuery("read_file", "src/../secrets/key")) {
+	if !anyMatch(mustParse(t, "Read(/secrets/**)", Deny), fileQuery("Read", "src/../secrets/key")) {
 		t.Fatal("a cleaned path must match")
 	}
 }
@@ -206,7 +208,7 @@ func TestDomainRule(t *testing.T) {
 		t.Fatalf("rule = %+v", rules[0])
 	}
 	q := func(url string) Query {
-		return Query{Tool: "web_fetch", Resource: url, Effects: []string{EffectClassNetwork}}
+		return Query{Tool: "WebFetch", Resource: url, Effects: []string{EffectClassNetwork}}
 	}
 	for url, want := range map[string]bool{
 		"https://example.com/a?b=c":   true,
@@ -237,8 +239,8 @@ func TestMCPAndNamedRules(t *testing.T) {
 		t.Fatal("mcp__github matched another server")
 	}
 	agent := mustParse(t, "Agent(Explore)", Deny)
-	if !anyMatch(agent, Query{Tool: "task", Resource: "Explore", Effects: []string{EffectClassAgent}}) ||
-		anyMatch(agent, Query{Tool: "task", Resource: "Plan", Effects: []string{EffectClassAgent}}) {
+	if !anyMatch(agent, Query{Tool: "Agent", Resource: "Explore", Effects: []string{EffectClassAgent}}) ||
+		anyMatch(agent, Query{Tool: "Agent", Resource: "Plan", Effects: []string{EffectClassAgent}}) {
 		t.Fatal("Agent(Explore) must match only that agent type")
 	}
 }
@@ -282,11 +284,11 @@ func TestEvaluateSettingsOrder(t *testing.T) {
 		{shellQuery("git push origin main"), Ask, SourceSettings},     // ask beats the broader allow
 		{shellQuery("git push --force origin"), Deny, SourceSettings}, // deny beats ask and allow
 		{shellQuery("npm run test"), Allow, SourceSettings},
-		{shellQuery("make"), Ask, SourceConfig},                      // falls through to the daemon config rule
-		{fileQuery("read_file", "sub/.env"), Deny, SourceSettings},   // deny on a read tool
-		{fileQuery("edit_file", "docs/a.md"), Allow, SourceSettings}, // allow lifts the config "write asks" rule
-		{fileQuery("edit_file", "src/a.go"), Ask, SourceConfig},
-		{fileQuery("read_file", "src/a.go"), Allow, SourceDefault},
+		{shellQuery("make"), Ask, SourceConfig},                 // falls through to the daemon config rule
+		{fileQuery("Read", "sub/.env"), Deny, SourceSettings},   // deny on a read tool
+		{fileQuery("Edit", "docs/a.md"), Allow, SourceSettings}, // allow lifts the config "write asks" rule
+		{fileQuery("Edit", "src/a.go"), Ask, SourceConfig},
+		{fileQuery("Read", "src/a.go"), Allow, SourceDefault},
 	}
 	for _, c := range cases {
 		v := Evaluate(c.q, rs)
@@ -306,7 +308,7 @@ func TestEvaluateSettingsOrder(t *testing.T) {
 func TestEvaluateSettingsAskAndModes(t *testing.T) {
 	rs := RuleSet{
 		Default:   Allow,
-		Session:   []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "git push *", Effect: Allow}},
+		Session:   []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: "git push *", Effect: Allow}},
 		Settings:  settingsRules(t, nil, []string{"Bash(git push:*)", "Edit(/locked/**)"}, nil),
 		Workspace: nil,
 	}
@@ -317,7 +319,7 @@ func TestEvaluateSettingsAskAndModes(t *testing.T) {
 			t.Fatalf("mode %s: %s from %s, want ask from settings", mode, v.Effect, v.Source)
 		}
 	}
-	q := fileQuery("edit_file", "locked/a.txt")
+	q := fileQuery("Edit", "locked/a.txt")
 	q.Mode = ModeAcceptEdits
 	if v := Evaluate(q, rs); v.Effect != Ask {
 		t.Fatalf("acceptEdits must not silence a settings ask rule: %s", v.Effect)
@@ -342,7 +344,7 @@ func TestEvaluateSettingsAskAndModes(t *testing.T) {
 // Protected paths keep asking unless a settings allow rule names exactly
 // the file; a wildcard or a parent directory does not lift the floor.
 func TestSettingsRulesAndProtectedPaths(t *testing.T) {
-	q := fileQuery("edit_file", ".sxh/settings.json")
+	q := fileQuery("Edit", ".sxh/settings.json")
 	wide := RuleSet{Default: Allow, Settings: settingsRules(t, nil, nil, []string{"Edit(/.sxh/**)", "Edit(/.sxh)", "Edit"})}
 	if v := Evaluate(q, wide); v.Effect != Ask || v.Floor == "" {
 		t.Fatalf("a wide allow lifted the protected-path floor: %+v", v)

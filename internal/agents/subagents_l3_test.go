@@ -77,12 +77,12 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 		t.Fatalf("tool result seen by the parent: %q", got)
 	}
 	// The child never saw the parent conversation; its tools exclude task
-	// at the default depth limit, and include send_message.
+	// at the default depth limit, and include SendMessage.
 	creq := h.d.Fake().RequestsFor("child")[0]
-	if len(conversationOf(creq)) != 1 || !hasTool(creq, "send_message") || hasTool(creq, "task") {
+	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || hasTool(creq, "Agent") {
 		t.Fatalf("child request: %d messages, tools %v", len(creq.Messages), toolNames(creq))
 	}
-	if !hasTool(reqs[0], "task") {
+	if !hasTool(reqs[0], "Agent") {
 		t.Fatalf("parent tools %v", toolNames(reqs[0]))
 	}
 	// The tree shows the finished child.
@@ -212,7 +212,7 @@ func TestCancelCascadesToForegroundDescendants(t *testing.T) {
 	}
 	// The middle child is at depth 1 and may spawn (max_depth 2); the leaf
 	// may not.
-	if !hasTool(h.d.Fake().RequestsFor("middle")[0], "task") || hasTool(h.d.Fake().RequestsFor("leaf")[0], "task") {
+	if !hasTool(h.d.Fake().RequestsFor("middle")[0], "Agent") || hasTool(h.d.Fake().RequestsFor("leaf")[0], "Agent") {
 		t.Fatal("depth limit not applied to the tool set")
 	}
 	middle := h.children(sid)[0]
@@ -314,7 +314,7 @@ func TestChildApprovalMirroredAndApprovedFromParent(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(taskCall("c1", "shell", "SHELL", false)), text("parent done")}},
 		{Name: "child", Match: "^SHELL$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "s1", Name: "execute_shell", Args: shell}),
+			calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: shell}),
 			text("child done"),
 		}},
 	}})
@@ -348,7 +348,7 @@ func TestChildApprovalMirroredAndApprovedFromParent(t *testing.T) {
 		return false
 	})
 	child := h.children(sid)[0]
-	if att["child_session_id"] != child || att["kind"] != "approval" || att["tool"] != "execute_shell" || att["approval_id"] == "" {
+	if att["child_session_id"] != child || att["kind"] != "approval" || att["tool"] != "Bash" || att["approval_id"] == "" {
 		t.Fatalf("attention %v", att)
 	}
 	// Overview and tree show the child needing input on the root.
@@ -415,7 +415,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			writeDef(t, filepath.Join(h.ws, ".sxh", "agents"), "reviewer", "Reviews diffs.", "read_file, send_message", "PROJECT REVIEWER PROMPT")
+			writeDef(t, filepath.Join(h.ws, ".sxh", "agents"), "reviewer", "Reviews diffs.", "Read, SendMessage", "PROJECT REVIEWER PROMPT")
 			writeDef(t, h.userDir, "helper", "Helps.", "", "USER HELPER PROMPT")
 			sid := h.session("p", "controller")
 
@@ -438,7 +438,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 
 			args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEW", "subagent_type": "reviewer", "run_in_background": false})
 			h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-				{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
+				{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("done")}},
 				{Name: "child", Match: "^REVIEW$", Steps: []fake.ScriptStep{text("reviewed")}},
 			}})
 			tid := h.submit(sid, "spawn")
@@ -449,8 +449,8 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				if !strings.Contains(result, "reviewer") || !strings.Contains(result, "helper") || len(h.d.Fake().RequestsFor("child")) != 0 {
 					t.Fatalf("untrusted spawn result %q", result)
 				}
-				if !strings.Contains(preq[0].Tools[toolIndex(preq[0], "task")].Description, "helper") {
-					t.Fatal("task tool description does not list the user definition")
+				if !strings.Contains(requestText(preq[0]), "- helper: ") {
+					t.Fatal("the agent types notice does not list the user definition")
 				}
 				return
 			}
@@ -463,7 +463,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 			}
 			got := toolNames(creq)
 			slices.Sort(got)
-			if !slices.Equal(got, []string{"read_file", "send_message"}) {
+			if !slices.Equal(got, []string{"Read", "SendMessage"}) {
 				t.Fatalf("child tools %v", got)
 			}
 		})
@@ -592,7 +592,7 @@ func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	if err := os.MkdirAll(h.userDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	def := "---\nname: safe\ndescription: No shell.\ndisallowedTools: execute_shell, task\nisolation: worktree\n---\nSAFE PROMPT\n"
+	def := "---\nname: safe\ndescription: No shell.\ndisallowedTools: Bash, task\nisolation: worktree\n---\nSAFE PROMPT\n"
 	if err := os.WriteFile(filepath.Join(h.userDir, "safe.md"), []byte(def), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -612,12 +612,12 @@ func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	}
 	args, _ := json.Marshal(map[string]any{"description": "safe job", "prompt": "SAFEJOB", "subagent_type": "safe", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("done")}},
 		{Name: "child", Match: "^SAFEJOB$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
 	creq := h.d.Fake().RequestsFor("child")[0]
-	if hasTool(creq, "execute_shell") || !hasTool(creq, "read_file") || !hasTool(creq, "send_message") ||
+	if hasTool(creq, "Bash") || !hasTool(creq, "Read") || !hasTool(creq, "SendMessage") ||
 		!strings.Contains(creq.System, "SAFE PROMPT") {
 		t.Fatalf("child tools %v", toolNames(creq))
 	}
@@ -636,7 +636,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeDef(t, h.userDir, "general-purpose", "My general agent.", "", "MINE")
-	writeDef(t, h.userDir, "zeta", "Last by name.", "read_file", "Z")
+	writeDef(t, h.userDir, "zeta", "Last by name.", "Read", "Z")
 	if err := os.WriteFile(filepath.Join(h.userDir, "broken.md"), []byte("no frontmatter here\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -658,7 +658,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	if len(defs.Diagnostics) != 1 || filepath.Base(defs.Diagnostics[0].Path) != "broken.md" || defs.Diagnostics[0].Reason == "" {
 		t.Fatalf("diagnostics %+v", defs.Diagnostics)
 	}
-	if z := defs.Definitions[1]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"read_file"}) || z.Path == "" {
+	if z := defs.Definitions[1]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"Read"}) || z.Path == "" {
 		t.Fatalf("zeta %+v", z)
 	}
 
@@ -690,7 +690,7 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEWJOB @agent-reviewer", "subagent_type": "reviewer", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "mention", Match: "^@agent-reviewer check", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("delegated"),
+			calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: args}), text("delegated"),
 		}},
 		{Name: "child", Match: "^REVIEWJOB", Steps: []fake.ScriptStep{text("reviewed")}},
 		{Name: "unknown", Match: "^@agent-nobody", Steps: []fake.ScriptStep{text("plain")}},

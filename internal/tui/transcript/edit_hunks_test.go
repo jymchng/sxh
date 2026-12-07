@@ -43,14 +43,14 @@ func TestEditDiffFileLineNumbersAndContext(t *testing.T) {
 		"path": "calc.py", "old_string": "    return a * b\n\n\ndef div(a, b):",
 		"new_string": "    return a * b\n\n\ndef mod(a, b):\n    return a % b\n\n\ndef div(a, b):",
 	}
-	f.call("T1", "c1", "edit_file", args)
-	f.toolStarted("T1", "c1", "edit_file")
+	f.call("T1", "c1", "Edit", args)
+	f.toolStarted("T1", "c1", "Edit")
 	// The daemon's hunk: lines 10…22 of the old file (the match on 13…16
 	// with three lines around it).
 	old := []string{"def mul(a, b):", "    # product", "    # of two", "    return a * b", "", "", "def div(a, b):", "    if b == 0:", "        raise ZeroDivisionError(\"division by zero\")", "    return a / b"}
 	nw := append(append(append([]string{}, old[:6]...), "def mod(a, b):", "    return a % b", "", ""), old[6:]...)
 	f.resultWith("T1", "c1", "edited calc.py", false, editData("calc.py", hunk(10, 10, old, nw)))
-	f.toolEnded("T1", "c1", "edit_file", false)
+	f.toolEnded("T1", "c1", "Edit", false)
 	want := "● Update(calc.py)\n" +
 		"  ⎿  Added 4 lines\n" +
 		"      13      return a * b\n" +
@@ -79,13 +79,13 @@ func TestEditDiffReplacedLineAndHunkSeparator(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "edit_file", map[string]any{"path": "a.txt", "old_string": "v1", "new_string": "v2\nextra", "replace_all": true})
-	f.toolStarted("T1", "c1", "edit_file")
+	f.call("T1", "c1", "Edit", map[string]any{"path": "a.txt", "old_string": "v1", "new_string": "v2\nextra", "replace_all": true})
+	f.toolStarted("T1", "c1", "Edit")
 	f.resultWith("T1", "c1", "edited a.txt", false, editData("a.txt",
 		hunk(7, 7, []string{"a", "b", "c", "x = v1", "d"}, []string{"a", "b", "c", "x = v2", "extra", "d"}),
 		hunk(98, 99, []string{"p", "y = v1", "q"}, []string{"p", "y = v2", "extra", "q"}),
 	))
-	f.toolEnded("T1", "c1", "edit_file", false)
+	f.toolEnded("T1", "c1", "Edit", false)
 	want := "  ⎿  Added 4 lines, removed 2 lines\n" +
 		"        7  a\n" +
 		"        8  b\n" +
@@ -112,7 +112,7 @@ func TestEditDiffFallbackWithoutHunks(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.runTool("T1", "c1", "edit_file", map[string]any{"path": "a.txt", "old_string": "one\ntwo", "new_string": "one\n2"}, "edited a.txt", false)
+	f.runTool("T1", "c1", "Edit", map[string]any{"path": "a.txt", "old_string": "one\ntwo", "new_string": "one\n2"}, "edited a.txt", false)
 	want := "  ⎿  Added 1 line, removed 1 line\n      1  one\n      2 -two\n      2 +2\n"
 	if got := bottomText(m, f, 80, 24); !strings.Contains(got+"\n", want) {
 		t.Errorf("fallback diff:\n%s\nwant:\n%s", got, want)
@@ -138,12 +138,12 @@ func TestRejectedEditKeepsDiff(t *testing.T) {
 			f := newFx(t).withModel(m)
 			f.at = t0.Add(-time.Minute)
 			f.startTurn("T1", "x")
-			f.call("T1", "c1", "edit_file", map[string]any{"path": "README.md", "old_string": "# toybox", "new_string": "# toybox demo"})
+			f.call("T1", "c1", "Edit", map[string]any{"path": "README.md", "old_string": "# toybox", "new_string": "# toybox demo"})
 			if src == "preview" {
-				f.sync(f.live("tool.preview", map[string]any{"turn_id": "T1", "call_id": "c1", "tool": "edit_file", "preview": editData("README.md", hunk(1, 1, old, nw))}))
+				f.sync(f.live("tool.preview", map[string]any{"turn_id": "T1", "call_id": "c1", "tool": "Edit", "preview": editData("README.md", hunk(1, 1, old, nw))}))
 			}
-			f.permission("permission.requested", "a1", "T1", "edit_file", "c1", "")
-			f.permission("permission.denied", "a1", "T1", "edit_file", "c1", "")
+			f.permission("permission.requested", "a1", "T1", "Edit", "c1", "")
+			f.permission("permission.denied", "a1", "T1", "Edit", "c1", "")
 			if src == "result" {
 				f.resultWith("T1", "c1", "denied by permission policy: user", true, editData("README.md", hunk(1, 1, old, nw)))
 			} else {
@@ -168,13 +168,13 @@ func TestRejectedEditNoteAndRejectedWrite(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "edit_file", map[string]any{"path": "a.go", "old_string": "x", "new_string": "y"})
-	f.permission("permission.requested", "a1", "T1", "edit_file", "c1", "")
-	f.permission("permission.denied", "a1", "T1", "edit_file", "c1", "use z instead")
+	f.call("T1", "c1", "Edit", map[string]any{"path": "a.go", "old_string": "x", "new_string": "y"})
+	f.permission("permission.requested", "a1", "T1", "Edit", "c1", "")
+	f.permission("permission.denied", "a1", "T1", "Edit", "c1", "use z instead")
 	f.result("T1", "c1", "denied by permission policy: user", true)
-	f.call("T1", "c2", "write_file", map[string]any{"path": "n.txt", "content": "one\ntwo\n"})
-	f.permission("permission.requested", "a2", "T1", "write_file", "c2", "")
-	f.permission("permission.denied", "a2", "T1", "write_file", "c2", "")
+	f.call("T1", "c2", "Write", map[string]any{"path": "n.txt", "content": "one\ntwo\n"})
+	f.permission("permission.requested", "a2", "T1", "Write", "c2", "")
+	f.permission("permission.denied", "a2", "T1", "Write", "c2", "")
 	f.result("T1", "c2", "denied by permission policy: user", true)
 	got := bottomText(m, f, 80, 24)
 	for _, want := range []string{
@@ -213,10 +213,10 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 			f := newFx(t).withModel(m)
 			f.at = t0.Add(-time.Minute)
 			f.startTurn("T1", "x")
-			f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 30 && echo finished"})
-			f.toolStarted("T1", "c1", "execute_shell")
+			f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 30 && echo finished"})
+			f.toolStarted("T1", "c1", "Bash")
 			f.resultWith("T1", "c1", tc.output, true, tc.extra)
-			f.toolEnded("T1", "c1", "execute_shell", true)
+			f.toolEnded("T1", "c1", "Bash", true)
 			f.finish("T1", tc.status, "")
 			got := bottomText(m, f, 80, 24)
 			// Claude Code 2.1.337 (BG-32): the group row of a call
@@ -237,10 +237,10 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": "false"})
-	f.toolStarted("T1", "c1", "execute_shell")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "false"})
+	f.toolStarted("T1", "c1", "Bash")
 	f.resultWith("T1", "c1", "boom", true, map[string]any{"exit_code": 1})
-	f.toolEnded("T1", "c1", "execute_shell", true)
+	f.toolEnded("T1", "c1", "Bash", true)
 	f.finish("T1", state.TurnCancelled, "")
 	// Collapsed, the failure folds into its group as "· 1 failed"
 	// (REND-24); its own row, expanded, keeps the error.

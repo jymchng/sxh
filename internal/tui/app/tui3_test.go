@@ -174,7 +174,7 @@ func TestPlanCommand(t *testing.T) {
 func planRequested(f *fixture, id string) {
 	payload := map[string]any{"plan": "# Plan: Add mod()\n\nAdd `mod(a, b)` under div(), then extend the tests.\n", "plan_path": "/home/dev/.local/share/sxh/plans/ses-1.md"}
 	call := f.ev("message.created", map[string]any{"item_id": "it-p", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-p", "turn-1", state.ItemToolCall, 10, map[string]any{"call_id": "cp", "name": "exit_plan_mode", "arguments": payload})
+	call.Item = item("it-p", "turn-1", state.ItemToolCall, 10, map[string]any{"call_id": "cp", "name": "ExitPlanMode", "arguments": payload})
 	content := map[string]any{"interaction_id": id, "call_id": "cp", "kind": "plan", "state": "PENDING", "plan": payload["plan"], "plan_path": payload["plan_path"]}
 	pi := f.ev("message.created", map[string]any{"item_id": "it-pi", "turn_id": "turn-1", "type": state.ItemPlan})
 	pi.Item = item("it-pi", "turn-1", state.ItemPlan, 11, content)
@@ -336,13 +336,13 @@ func TestPermissionThenModeDecision(t *testing.T) {
 func editRequested(f *fixture) {
 	runningTurn(f)
 	call := f.ev("message.created", map[string]any{"item_id": "it-5", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "edit_file", "arguments": map[string]any{
+	call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "Edit", "arguments": map[string]any{
 		"path": "calc.py", "old_string": "def div(a, b):\n    return a / b\n",
 		"new_string": "def div(a, b):\n    return a / b\n\n\ndef mod(a, b):\n    if b == 0:\n        raise ZeroDivisionError(\"mod by zero\")\n    return a % b\n"}})
-	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "edit_file", "call_id": "c2",
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Edit", "call_id": "c2",
 		"state": "PENDING", "expires_at": fixedNow.Add(10 * time.Minute).UnixNano(), "title": "Edit file", "risk": "low",
 		"then_modes":    []string{"acceptEdits"},
-		"grant_options": []map[string]any{{"scope": "once", "label": "Yes"}, {"scope": "session", "label": "Yes, allow all edits during this session", "rule": map[string]any{"tool_pattern": "edit_file"}}}})
+		"grant_options": []map[string]any{{"scope": "once", "label": "Yes"}, {"scope": "session", "label": "Yes, allow all edits during this session", "rule": map[string]any{"tool_pattern": "Edit"}}}})
 	f.emit(call, perm)
 }
 
@@ -352,13 +352,13 @@ func TestChildApprovalFromAttention(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	withCaps(f, tui3Features...)
 	f.link.ApprovalFn = func(id string) (state.Approval, error) {
-		return state.Approval{ID: id, SessionID: "ses-child", TurnID: "t-c", Tool: "execute_shell", Resource: "go test ./...",
+		return state.Approval{ID: id, SessionID: "ses-child", TurnID: "t-c", Tool: "Bash", Resource: "go test ./...",
 			State: state.ApprovalPending, ExpiresAt: fixedNow.Add(time.Hour)}, nil
 	}
 	f.link.CallFn = func(method string, params, result any) error { return nil }
 	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-child", "subagent_type": "Explore"}))
 	f.emit(f.ev("subagent.attention", map[string]any{"child_session_id": "ses-child", "event": "permission.requested",
-		"kind": "approval", "state": "requested", "approval_id": "ap-c", "tool": "execute_shell", "summary": "go test ./..."}))
+		"kind": "approval", "state": "requested", "approval_id": "ap-c", "tool": "Bash", "summary": "go test ./..."}))
 	s := f.screen()
 	if !strings.Contains(s, "Bash command · from the Explore agent") || !strings.Contains(s, "go test ./...") {
 		t.Fatalf("child pane:\n%s", s)
@@ -477,7 +477,7 @@ func TestPermissionsCommand(t *testing.T) {
 	f.typeText("/permissions")
 	f.key("enter")
 	s := f.screen()
-	if !strings.Contains(s, "execute_shell(npm test *) · workspace") || !strings.Contains(s, "Mode: default") {
+	if !strings.Contains(s, "Bash(npm test *) · workspace") || !strings.Contains(s, "Mode: default") {
 		t.Fatalf("/permissions:\n%s", s)
 	}
 	f.key("down")
@@ -491,7 +491,7 @@ func TestPermissionsCommand(t *testing.T) {
 		t.Fatalf("rules not reloaded after remove (%d lists)", n)
 	}
 	f.key("left") // Recently blocked
-	if s := f.screen(); !strings.Contains(s, "execute_shell(rm -rf build) · plan mode") {
+	if s := f.screen(); !strings.Contains(s, "Bash(rm -rf build) · plan mode") {
 		t.Fatalf("blocked tab:\n%s", s)
 	}
 }
@@ -501,12 +501,12 @@ func permissionsCallFn(method string, params, result any) error {
 	case "permission.rules.list":
 		return json.Unmarshal([]byte(`{"session_id":"ses-1","mode":"default","mode_source":"session","rules":[
 			{"id":"config:0","source":"config","tool_pattern":"*","tool_effects":["write"],"effect":"ask","removable":false},
-			{"id":"config:1","source":"config","tool_pattern":"read_file","effect":"allow","removable":false},
-			{"id":"grt_1","source":"workspace","tool_pattern":"execute_shell","resource_pattern":"npm test *","effect":"allow","removable":true,"workspace_path":"/home/dev/src/calc"},
-			{"id":"grt_2","source":"session","tool_pattern":"execute_shell","resource_pattern":"git push *","effect":"deny","removable":true}],
+			{"id":"config:1","source":"config","tool_pattern":"Read","effect":"allow","removable":false},
+			{"id":"grt_1","source":"workspace","tool_pattern":"Bash","resource_pattern":"npm test *","effect":"allow","removable":true,"workspace_path":"/home/dev/src/calc"},
+			{"id":"grt_2","source":"session","tool_pattern":"Bash","resource_pattern":"git push *","effect":"deny","removable":true}],
 			"protected":{"dirs":[".git",".sxh"],"files":[".bashrc"]}}`), result)
 	case "permission.blocked.list":
-		return json.Unmarshal([]byte(`{"blocked":[{"tool":"execute_shell","resource":"rm -rf build","mode":"plan","title":"Bash command"}]}`), result)
+		return json.Unmarshal([]byte(`{"blocked":[{"tool":"Bash","resource":"rm -rf build","mode":"plan","title":"Bash command"}]}`), result)
 	}
 	return nil
 }
@@ -518,7 +518,7 @@ func TestApprovalsCommand(t *testing.T) {
 	f.link.List = []state.SessionInfo{{ID: "ses-2", Name: "deploy"}}
 	f.link.CallFn = func(method string, params, result any) error {
 		if method == "permission.list" {
-			return json.Unmarshal([]byte(`{"approvals":[{"id":"ap-9","session_id":"ses-2","turn_id":"t9","tool":"execute_shell",
+			return json.Unmarshal([]byte(`{"approvals":[{"id":"ap-9","session_id":"ses-2","turn_id":"t9","tool":"Bash",
 				"resource":"make deploy","state":"PENDING","title":"Bash command","created_at":"2026-12-02T11:58:00Z"}]}`), result)
 		}
 		return nil
@@ -550,7 +550,7 @@ func TestApprovalNotify(t *testing.T) {
 	if cmd := notifyHook(f.m, nil); cmd != nil {
 		t.Fatal("alert without a pending request")
 	}
-	f.m.s.Apply(f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"}))
+	f.m.s.Apply(f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"}))
 	if cmd := notifyHook(f.m, nil); cmd != nil {
 		t.Fatal("alert while off (D14)")
 	}
@@ -560,7 +560,7 @@ func TestApprovalNotify(t *testing.T) {
 		{NotifyOSC777, "\x1b]777;notify;sxh;calc-mod: waiting for your approval\x07"},
 	} {
 		f.m.o.Notify = NotifyOptions{Mode: c.mode, TitleBadge: true}
-		f.m.s.Apply(f.ev("permission.requested", map[string]any{"approval_id": "ap-" + c.mode, "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"}))
+		f.m.s.Apply(f.ev("permission.requested", map[string]any{"approval_id": "ap-" + c.mode, "turn_id": "turn-1", "tool": "Bash", "state": "PENDING"}))
 		cmd := notifyHook(f.m, nil)
 		if cmd == nil {
 			t.Fatalf("%s: no alert", c.mode)
@@ -698,11 +698,11 @@ func TestAutoModeBlockedToast(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	withCaps(f, append([]string{"auto_mode"}, tui3Features...)...)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "policy", "reason": "deny rule"}))
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "Bash", "source": "policy", "reason": "deny rule"}))
 	if s := f.screen(); strings.Contains(s, "blocked by auto mode") {
 		t.Fatalf("a rule's block raised the auto mode toast:\n%s", s)
 	}
-	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "classifier",
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "Bash", "source": "classifier",
 		"reason": "[Git Destructive] force push to the default branch"}))
 	// The tool's name, then "Auto mode: <reason>" cut to 40 cells.
 	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] force push…") {
@@ -712,18 +712,18 @@ func TestAutoModeBlockedToast(t *testing.T) {
 		t.Fatalf("lead %q tone %v", lead, tone)
 	}
 	// Blocks that follow one another fold into a count.
-	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "write_file", "source": "classifier", "reason": "[Data Exfiltration] x"}))
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "Write", "source": "classifier", "reason": "[Data Exfiltration] x"}))
 	if s := f.screen(); !strings.Contains(s, "2 recent blocks by auto mode · /permissions · Auto mode: [Data Exfiltration] x") {
 		t.Fatalf("folded toast:\n%s", s)
 	}
 	// A subagent's blocked call notifies the same way; one that did not
 	// run for want of a verdict has its own notice, in the warning colour.
 	f.advance(time.Minute)
-	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "execute_shell", "source": "classifier", "reason": "[Git Destructive] y"}))
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "Bash", "source": "classifier", "reason": "[Git Destructive] y"}))
 	if s := f.screen(); !strings.Contains(s, "bash blocked by auto mode · /permissions · Auto mode: [Git Destructive] y") {
 		t.Fatalf("subagent's block:\n%s", s)
 	}
-	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "execute_shell", "source": "classifier",
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "Bash", "source": "classifier",
 		"reason": "no verdict", "classifier": map[string]any{"unavailable": true}}))
 	if s := f.screen(); !strings.Contains(s, "Agent's bash not run · auto mode's check had no usable answer") {
 		t.Fatalf("subagent's call not run:\n%s", s)
@@ -731,14 +731,14 @@ func TestAutoModeBlockedToast(t *testing.T) {
 	if lead, tone := f.m.toasts.Lead(); lead != "Agent's bash not run" || tone != theme.Warning {
 		t.Fatalf("lead %q tone %v", lead, tone)
 	}
-	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "read_file", "source": "classifier",
+	f.emit(f.ev("subagent.blocked", map[string]any{"child_session_id": "ses-2", "tool": "Read", "source": "classifier",
 		"classifier": map[string]any{"unavailable": true}}))
 	if s := f.screen(); !strings.Contains(s, "2 agent actions not run · auto mode's check had no usable answer") {
 		t.Fatalf("folded not-run notice:\n%s", s)
 	}
 	// A call of this session without a verdict has its row only.
 	f.advance(time.Minute)
-	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "execute_shell", "source": "classifier",
+	f.emit(f.ev("permission.blocked", map[string]any{"session_id": "ses-1", "tool": "Bash", "source": "classifier",
 		"classifier": map[string]any{"unavailable": true}}))
 	if s := f.screen(); strings.Contains(s, "not run ·") || strings.Contains(s, "blocked by auto mode ·") {
 		t.Fatalf("own call without a verdict raised a notice:\n%s", s)

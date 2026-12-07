@@ -22,7 +22,7 @@
 // Evaluation is pure and deterministic, and the engine is immutable after
 // construction, so it is safe for concurrent use. Only the tool name takes
 // part in matching: the resource argument is accepted by [Engine.Evaluate]
-// but ignored. [DefaultEngine] allows everything except execute_shell,
+// but ignored. [DefaultEngine] allows everything except Bash,
 // which asks.
 //
 // # Approval workflow

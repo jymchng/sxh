@@ -103,7 +103,7 @@ func keys(m map[string]bool) []string {
 
 func TestCompleteCodingAgentWorkflow(t *testing.T) {
 	// File writes ask by default; this workflow runs unattended.
-	d := startDaemon(t, rule{tools: "write_file", effect: "allow"})
+	d := startDaemon(t, rule{tools: "Write", effect: "allow"})
 	ctx := context.Background()
 
 	// Script: agent writes a file, reads it back, then answers.
@@ -114,12 +114,12 @@ func TestCompleteCodingAgentWorkflow(t *testing.T) {
 	fakeProv := fk.(*fake.Fake)
 	fakeProv.SetSteps(
 		fake.ToolCallStep{
-			CallID: "c1", Tool: "write_file",
+			CallID: "c1", Tool: "Write",
 			Args:     []byte(`{"path":"hello.txt","content":"hello sxh"}`),
 			Thinking: "writing the file",
 		},
 		fake.ToolCallStep{
-			CallID: "c2", Tool: "read_file",
+			CallID: "c2", Tool: "Read",
 			Args: []byte(`{"path":"hello.txt"}`),
 		},
 		fake.TextStep{Chunks: []string{"the file says ", "hello sxh"}},
@@ -241,13 +241,13 @@ func TestCompleteCodingAgentWorkflow(t *testing.T) {
 }
 
 func TestApprovalFlowEndToEnd(t *testing.T) {
-	d := startDaemon(t, rule{tools: "execute_shell", effect: "ask"})
+	d := startDaemon(t, rule{tools: "Bash", effect: "ask"})
 	ctx := context.Background()
 
 	fk, _ := d.app.Providers().Get("fake")
 	fakeProv := fk.(*fake.Fake)
 	fakeProv.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: []byte(`{"command":"echo blocked-until-approved"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":"echo blocked-until-approved"}`)},
 		fake.TextStep{Chunks: []string{"ran it"}},
 	)
 
@@ -342,14 +342,14 @@ func TestApprovalFlowEndToEnd(t *testing.T) {
 }
 
 func TestCancelRunningTurn(t *testing.T) {
-	d := startDaemon(t, rule{tools: "read_file", effect: "ask"})
+	d := startDaemon(t, rule{tools: "Read", effect: "ask"})
 	ctx := context.Background()
 
 	fk, _ := d.app.Providers().Get("fake")
 	fakeProv := fk.(*fake.Fake)
 	// The gate blocks inside the loop until cancelled (no approver).
 	fakeProv.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "read_file", Args: []byte(`{"path":"x.txt"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: []byte(`{"path":"x.txt"}`)},
 	)
 
 	c := dial(t, d, "controller")

@@ -23,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // The auto mode module wires the "auto" permission mode
@@ -695,11 +696,11 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 			if c.Name == "" || (callID != "" && c.CallID == callID) {
 				continue
 			}
-			e := automode.Entry{Tool: c.Name, Input: string(c.Arguments)}
+			e := automode.Entry{Tool: toolnames.Current(c.Name), Input: string(toolnames.CurrentInput(c.Name, c.Arguments))}
 			var args struct {
 				Command string `json:"command"`
 			}
-			if c.Name == "execute_shell" && json.Unmarshal(c.Arguments, &args) == nil && args.Command != "" {
+			if c.Name == "Bash" && json.Unmarshal(c.Arguments, &args) == nil && args.Command != "" {
 				e.Input = args.Command
 			}
 			out = append(out, e)

@@ -155,11 +155,11 @@ func toolStep(id, tool string, args any) fake.ToolCallStep {
 }
 
 // Against sxh-daemon: Shift+Tab sets the mode through session.configure and the
-// footer follows session.config_changed (KEY-02, PERM-08); todo_write
-// drives the checklist (PLAN-08); ask_user_question opens the question
+// footer follows session.config_changed (KEY-02, PERM-08); TodoWrite
+// drives the checklist (PLAN-08); AskUserQuestion opens the question
 // pane and the answer reaches the model (PLAN-06).
 func TestLiveModesTodosQuestion(t *testing.T) {
-	l := startLive(t, nil)
+	l := startLive(t, func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
 	l.open(filepath.Join(l.d.Dir, "ws"))
 	for _, g := range []daemonlink.Gate{daemonlink.GatePermissionModes, daemonlink.GateTodos, daemonlink.GateQuestions, daemonlink.GatePlanMode} {
 		if !l.m.o.Caps.Gate(g) {
@@ -178,11 +178,11 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	l.waitText("⏸ manual mode on · ? for shortcuts")
 
 	l.d.Fake().SetSteps(
-		toolStep("t1", "todo_write", map[string]any{"todos": []map[string]any{
+		toolStep("t1", "TodoWrite", map[string]any{"todos": []map[string]any{
 			{"content": "Read calc.py", "status": "completed"},
 			{"content": "Add mod()", "status": "in_progress", "active_form": "Adding mod()"},
 			{"content": "Run the tests", "status": "pending"}}}),
-		toolStep("q1", "ask_user_question", map[string]any{"questions": []map[string]any{{
+		toolStep("q1", "AskUserQuestion", map[string]any{"questions": []map[string]any{{
 			"question": "Which database?", "header": "Database",
 			"options": []map[string]any{{"label": "SQLite", "description": "Embedded"}, {"label": "Postgres", "description": "Server"}}}}}),
 		fake.TextStep{Chunks: []string{"Using Postgres."}},
@@ -208,13 +208,13 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	l.waitFor("hidden tasks", func(s string) bool { return !strings.Contains(s, "1/3 tasks done") })
 }
 
-// Against sxh-daemon: plan mode, exit_plan_mode, the plan pane, and approval
+// Against sxh-daemon: plan mode, ExitPlanMode, the plan pane, and approval
 // switching the mode in the same transaction (PLAN-01, PLAN-04).
 func TestLivePlanApproval(t *testing.T) {
 	l := startLive(t, nil)
 	l.open(filepath.Join(l.d.Dir, "ws"))
 	l.d.Fake().SetSteps(
-		toolStep("p1", "exit_plan_mode", map[string]any{"plan": "# Plan: Add mod()\n\nAdd mod(a, b) under div().\n"}),
+		toolStep("p1", "ExitPlanMode", map[string]any{"plan": "# Plan: Add mod()\n\nAdd mod(a, b) under div().\n"}),
 		fake.TextStep{Chunks: []string{"Implementing now."}},
 	)
 	l.typeText("/plan add mod() to calc.py")
@@ -289,8 +289,8 @@ func TestLiveEditApprovalThenMode(t *testing.T) {
 	}
 	l.open(ws)
 	l.d.Fake().SetSteps(
-		toolStep("r1", "read_file", map[string]any{"path": "calc.py"}),
-		toolStep("e1", "edit_file", map[string]any{"path": "calc.py", "old_string": "    return a / b\n",
+		toolStep("r1", "Read", map[string]any{"path": "calc.py"}),
+		toolStep("e1", "Edit", map[string]any{"path": "calc.py", "old_string": "    return a / b\n",
 			"new_string": "    return a / b\n\n\ndef mod(a, b):\n    return a % b\n"}),
 		fake.TextStep{Chunks: []string{"Added mod()."}},
 	)

@@ -122,7 +122,7 @@ type TodoSink func(ctx context.Context, todos []TodoItem) error
 // todoWrite replaces the session's todo list.
 type todoWrite struct{ sink TodoSink }
 
-// NewTodoWrite builds the todo_write tool over a sink.
+// NewTodoWrite builds the TodoWrite tool over a sink.
 func NewTodoWrite(sink TodoSink) tools.Tool { return &todoWrite{sink: sink} }
 
 // TodoWriteResult is Claude Code's TodoWrite tool result.
@@ -140,7 +140,7 @@ var todoSchema = json.RawMessage(`{"type":"object","properties":{"todos":{"type"
 
 func (t *todoWrite) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "todo_write",
+		Name:        "TodoWrite",
 		Description: todoDescription,
 		InputSchema: todoSchema,
 		// The tool changes daemon-owned state only, never the workspace,
@@ -164,7 +164,7 @@ type todoInput struct {
 func (t *todoWrite) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a todoInput
 	if err := json.Unmarshal(input, &a); err != nil {
-		return tools.Result{Output: "invalid todo_write input: " + err.Error(), IsError: true}, nil
+		return tools.Result{Output: "invalid TodoWrite input: " + err.Error(), IsError: true}, nil
 	}
 	if a.Todos == nil {
 		return tools.Result{Output: "todos is required (send an empty list to clear the todo list)", IsError: true}, nil
@@ -192,7 +192,7 @@ func (t *todoWrite) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		counts[td.Status]++
 	}
 	// Claude Code's TodoWrite result, then the items with their ids
-	// (todo_write keeps an item's id when the model sends it again).
+	// (TodoWrite keeps an item's id when the model sends it again).
 	var b strings.Builder
 	b.WriteString(TodoWriteResult)
 	for _, td := range todos {
@@ -210,7 +210,7 @@ func (t *todoWrite) Summary(input json.RawMessage) string {
 		Todos []TodoItem `json:"todos"`
 	}
 	if json.Unmarshal(input, &a) != nil {
-		return "todo_write"
+		return "TodoWrite"
 	}
 	return fmt.Sprintf("update todo list (%d items)", len(a.Todos))
 }

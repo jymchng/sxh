@@ -263,17 +263,17 @@ func TestSessionReport(t *testing.T) {
 	}
 
 	// Line changes: known deltas add up; an unknown write flags partial.
-	if err := s.RecordLines(ctx, "s1", "t1", "c1", "edit_file", true, 3, 1); err != nil {
+	if err := s.RecordLines(ctx, "s1", "t1", "c1", "Edit", true, 3, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RecordLines(ctx, "s1", "t1", "c2", "edit_file", true, 2, 2); err != nil {
+	if err := s.RecordLines(ctx, "s1", "t1", "c2", "Edit", true, 2, 2); err != nil {
 		t.Fatal(err)
 	}
 	rep, _ = s.Session(ctx, "s1", false)
 	if rep.LinesAdded == nil || *rep.LinesAdded != 5 || *rep.LinesRemoved != 3 || rep.LinesPartial {
 		t.Fatalf("lines: %+v", rep)
 	}
-	if err := s.RecordLines(ctx, "s1", "t2", "c3", "write_file", false, 0, 0); err != nil {
+	if err := s.RecordLines(ctx, "s1", "t2", "c3", "Write", false, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	rep, _ = s.Session(ctx, "s1", false)

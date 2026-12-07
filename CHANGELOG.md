@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased — Claude Code's tool set and tool names (TOOL-88..TOOL-93)
+
+### Breaking
+- The model-facing tools are Claude Code 2.1.337's default interactive set,
+  with its names, input schemas and descriptions (owner decision
+  2026-12-07). Tool events, approvals, grants, `tools.list`, hook
+  `tool_name` and the transcript file use the new names. Settings rules,
+  hook matchers, agent `tools` lists and skills' `allowed-tools` that name
+  an old tool match nothing: rename them (no automatic migration).
+
+  | Up to 0.1.34 | Now |
+  |---|---|
+  | `execute_shell` | `Bash` |
+  | `read_file` / `write_file` / `edit_file` (`path`) | `Read` / `Write` / `Edit` (`file_path`) |
+  | `notebook_edit` (`path`) | `NotebookEdit` (`notebook_path`) |
+  | `search_files` / `search_text` | `Glob` / `Grep` (opt-in) |
+  | `web_fetch` / `web_search` | `WebFetch` / `WebSearch` |
+  | `todo_write` | `TodoWrite` (opt-in) |
+  | `ask_user_question` | `AskUserQuestion` |
+  | `enter_plan_mode` / `exit_plan_mode` | `EnterPlanMode` / `ExitPlanMode` |
+  | `cron_create` / `cron_list` / `cron_delete` | `CronCreate` / `CronList` / `CronDelete` |
+  | `schedule_wakeup` (`delay_seconds`) | `ScheduleWakeup` (`delaySeconds`, `reason`) |
+  | `skill` (`name`, `arguments`) | `Skill` (`skill`, `args`) |
+  | `task` | `Agent` |
+  | `send_message` (`text`) / `list_agents` | `SendMessage` (`message`) / `ListAgents` |
+  | `process_stop`, `monitor_stop`, `mcp_task_stop` | `TaskStop` (`task_id`) |
+  | `monitor` | `Monitor` |
+  | `enter_worktree` / `exit_worktree` | `EnterWorktree` / `ExitWorktree` |
+  | `list_directory`, `process_output`, `git_status`, `git_diff`, `git_commit`, `create_worktree`, `remove_worktree`, `memory` | removed (Claude Code has none) |
+
+  Stored sessions keep their old names; they are mapped when a session is
+  resumed, shown, exported or mirrored (feature `claude_code_tools`;
+  [tools.md](docs/tools.md#names-before-the-claude-code-names)).
+- Glob, Grep and TodoWrite are off by default, as in Claude Code:
+  `tools.opt_in` (`SXH_TOOLS_OPT_IN`) turns them on.
+- Plan mode as Claude Code: the model writes the plan file with Write/Edit
+  (allowed for that file in plan mode); ExitPlanMode takes no plan and
+  reads the file; its results and the plan-mode prompt are Claude Code's.
+- Memory as Claude Code: no memory tool; the prompt's `# Memory` section
+  names the project memory directory, which the model writes with
+  Write/Edit without a prompt. The user scope is no longer shown to the
+  model.
+- ScheduleWakeup clamps `delaySeconds` to [60, 3600], takes `stop` and
+  `noop`, and a new wakeup replaces a pending one, as Claude Code's.
+
+### Added
+- The Agent tool's `subagent_type: "fork"` (feature `agent_fork`): the
+  child starts with a copy of the caller's conversation.
+- The agent types are announced in a system message (`Available agent
+  types for the Agent tool:`), as Claude Code does, instead of in the tool
+  description.
+
 ## Unreleased — shell results as Claude Code's (TOOL-87)
 
 ### Changed

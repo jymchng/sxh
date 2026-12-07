@@ -198,7 +198,7 @@ func TestScenarioScriptGates(t *testing.T) {
 }
 
 func TestScenarioScriptApprovalBranches(t *testing.T) {
-	d := scriptDaemon(t, harness.Ask("execute_shell"))
+	d := scriptDaemon(t, harness.Ask("Bash"))
 	ctx, cancel := context.WithTimeout(context.Background(), harness.Scale(60*time.Second))
 	defer cancel()
 
@@ -227,7 +227,7 @@ func TestScenarioScriptApprovalBranches(t *testing.T) {
 // types, a plain denial (parked on a gate so a cancel always wins), and
 // an approval.
 func TestScenarioScriptDenyRule(t *testing.T) {
-	d := scriptDaemon(t, harness.Ask("execute_shell"))
+	d := scriptDaemon(t, harness.Ask("Bash"))
 	ctx, cancel := context.WithTimeout(context.Background(), harness.Scale(60*time.Second))
 	defer cancel()
 
@@ -271,7 +271,7 @@ func TestScenarioScriptDenyRule(t *testing.T) {
 // The daemon hands untrusted bytes to its clients unchanged; that is
 // why the TUI must neutralise them (scenario 13).
 func TestScenarioScriptANSIReachesClientsRaw(t *testing.T) {
-	d := scriptDaemon(t, harness.Allow("execute_shell"))
+	d := scriptDaemon(t, harness.Allow("Bash"))
 	s := newSDKSession(t, d)
 	s.submit("e2e ansi")
 	h := s.waitHistory("Ansi-complete-marker.")

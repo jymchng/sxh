@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -61,7 +62,7 @@ func lastToolResult(req providers.Request) string {
 }
 
 func ext10Env(t *testing.T, channel bool, configure func(c *config.Config)) *env {
-	return newEnv(t, envOpts{interactions: true, configure: func(c *config.Config) {
+	return newEnv(t, envOpts{interactions: true, modules: func() []application.Module { return []application.Module{&application.ProcsModule{}} }, configure: func(c *config.Config) {
 		c.MCP.Servers = map[string]config.MCPServer{"test": mcpExtendedConfig(channel)}
 		allowMCP(c)
 		if configure != nil {
@@ -232,11 +233,11 @@ func TestMCPAutoBackground(t *testing.T) {
 	moved := lastToolResult(reqs[1])
 	// The elapsed time is wall-clock: 0s normally, 1s on a loaded machine.
 	if !movedRE.MatchString(moved) ||
-		!strings.Contains(moved, `use mcp_task_stop with task_id "mcpt_`) {
+		!strings.Contains(moved, `use TaskStop with task_id "mcpt_`) {
 		t.Fatalf("moved text = %q", moved)
 	}
-	if names := toolNames(reqs[1]); !contains(names, "mcp_task_stop") {
-		t.Fatalf("mcp_task_stop not offered while the task runs: %v", names)
+	if names := toolNames(reqs[1]); !contains(names, "TaskStop") && !strings.Contains(modelContext(reqs[1]), "\nTaskStop\n") {
+		t.Fatalf("TaskStop not offered while the task runs: %v", names)
 	}
 	tasks, err := e.c.MCPTasks(ctx, sid)
 	if err != nil {
@@ -327,7 +328,7 @@ func TestMCPTaskStop(t *testing.T) {
 		t.Fatalf("tasks = %+v", tasks)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c3", Tool: "mcp_task_stop", Args: json.RawMessage(`{"task_id":"` + tasks[1].ID + `"}`)},
+		fake.ToolCallStep{CallID: "c3", Tool: "TaskStop", Args: json.RawMessage(`{"task_id":"` + tasks[1].ID + `"}`)},
 		fake.TextStep{Chunks: []string{"stopped"}},
 	)
 	n := len(e.d.Fake().Requests())
@@ -335,8 +336,8 @@ func TestMCPTaskStop(t *testing.T) {
 		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
 	}
 	reqs := e.d.Fake().Requests()
-	if res := lastToolResult(reqs[n+1]); !strings.HasPrefix(res, "Stopped MCP task "+tasks[1].ID) {
-		t.Fatalf("mcp_task_stop result = %q", res)
+	if res := lastToolResult(reqs[n+1]); res != "Successfully stopped task: "+tasks[1].ID+" (test/slow)" {
+		t.Fatalf("TaskStop result = %q", res)
 	}
 	waitFor(t, "second mcp.task_ended", func() bool { ended = e.events(sid, "mcp.task_ended"); return len(ended) == 2 })
 	if ended[1]["status"] != "stopped" || ended[1]["by"] != "agent" {

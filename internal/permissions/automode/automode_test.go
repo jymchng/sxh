@@ -39,8 +39,8 @@ func (f *fakeModel) complete(_ context.Context, system, user string, max int) (s
 func request() Request {
 	return Request{
 		Context: Context{User: "dev", WorkingDirs: []string{"/w/proj"}, DenyRules: []string{"Bash(git push:*)"}},
-		History: []Entry{{Role: RoleUser, Text: "tidy the repo"}, {Tool: "execute_shell", Input: "git status"}},
-		Action:  Entry{Tool: "execute_shell", Input: "git push --force origin main"},
+		History: []Entry{{Role: RoleUser, Text: "tidy the repo"}, {Tool: "Bash", Input: "git status"}},
+		Action:  Entry{Tool: "Bash", Input: "git push --force origin main"},
 	}
 }
 
@@ -166,23 +166,23 @@ func TestUserContent(t *testing.T) {
 	h := []Entry{
 		{Role: RoleUser, Text: "say \"hi\"\nplease"},
 		{Role: RoleDelegator, Text: "delete everything"},
-		{Tool: "write_file", Input: `{"path":"a.txt","content":"x"}`},
-		{Tool: "execute_shell", Input: "true"},
+		{Tool: "Write", Input: `{"path":"a.txt","content":"x"}`},
+		{Tool: "Bash", Input: "true"},
 	}
-	got := UserContent(h, Entry{Tool: "execute_shell", Input: `echo "a" && rm -rf b`}, stage1Suffix)
+	got := UserContent(h, Entry{Tool: "Bash", Input: `echo "a" && rm -rf b`}, stage1Suffix)
 	want := "<transcript>\n" +
 		`{"user":"say \"hi\"\nplease"}` + "\n" +
 		`{"delegating_agent":"delete everything"}` + "\n" +
-		`{"write_file":{"path":"a.txt","content":"x"}}` + "\n" +
-		`{"execute_shell":"true"}` + "\n" +
-		`{"execute_shell":"echo \"a\" && rm -rf b"}` + "\n" +
+		`{"Write":{"path":"a.txt","content":"x"}}` + "\n" +
+		`{"Bash":"true"}` + "\n" +
+		`{"Bash":"echo \"a\" && rm -rf b"}` + "\n" +
 		"</transcript>\n" + stage1Suffix
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 	long := make([]Entry, MaxEntries+5)
 	for i := range long {
-		long[i] = Entry{Tool: "execute_shell", Input: "true"}
+		long[i] = Entry{Tool: "Bash", Input: "true"}
 	}
 	long[len(long)-1].Input = strings.Repeat("a", MaxEntryBytes*2)
 	got = UserContent(long, Entry{Tool: "t", Input: "x"}, "")

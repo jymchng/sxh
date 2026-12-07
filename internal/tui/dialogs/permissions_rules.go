@@ -559,7 +559,7 @@ func (d *Permissions) addAction(a keymap.Action) (bool, tea.Cmd) {
 	case keymap.SelectAccept:
 		tool, res, ok := parseRule(d.addText)
 		if !ok {
-			d.notice = "Write the rule as tool or tool(pattern), for example execute_shell(npm test *)"
+			d.notice = "Write the rule as tool or tool(pattern), for example Bash(npm test *)"
 			return true, nil
 		}
 		d.adding, d.sent, d.notice = false, true, ""

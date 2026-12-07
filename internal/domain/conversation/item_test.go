@@ -20,7 +20,7 @@ func TestItemConstructorsAndValidation(t *testing.T) {
 		t.Fatalf("decode: %v %v", m, err)
 	}
 
-	toolCall, err := NewToolCall(sid, tid, "call_1", "read_file", json.RawMessage(`{"path":"a.go"}`))
+	toolCall, err := NewToolCall(sid, tid, "call_1", "Read", json.RawMessage(`{"path":"a.go"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 // Package interactions implements durable requests from the model to the
-// humans attached to a session: questions (the ask_user_question tool),
-// plan approvals (the exit_plan_mode tool) and MCP elicitations (an MCP
+// humans attached to a session: questions (the AskUserQuestion tool),
+// plan approvals (the ExitPlanMode tool) and MCP elicitations (an MCP
 // server asking for input during a tool call, elicitation.go).
 //
 // An interaction is persisted before it is announced, blocks the tool
@@ -33,8 +33,8 @@ const (
 
 // Tool names of the interaction tools.
 const (
-	ToolAskUserQuestion = "ask_user_question"
-	ToolExitPlanMode    = "exit_plan_mode"
+	ToolAskUserQuestion = "AskUserQuestion"
+	ToolExitPlanMode    = "ExitPlanMode"
 )
 
 // Durable event types (defined in internal/domain/event).
@@ -122,7 +122,7 @@ const NoPreference = "[No preference]"
 var reservedLabels = []string{NoPreference, "[User dismissed", "[User did not answer this question", "The user did not answer this question."}
 
 // QuestionPayload is the payload of a question interaction (and the input
-// of ask_user_question). Title is the extended questions' heading.
+// of AskUserQuestion). Title is the extended questions' heading.
 type QuestionPayload struct {
 	Title     string     `json:"title,omitempty"`
 	Questions []Question `json:"questions"`
@@ -644,27 +644,36 @@ func fmtNum(f *float64) string {
 // PlanResult renders a plan decision as the tool result the model reads.
 // plan is the content of the plan file at approval time (the user may have
 // edited it).
-func PlanResult(a PlanAnswer, plan string, edited bool) string {
-	var b strings.Builder
+func PlanResult(a PlanAnswer, plan, planPath string, edited bool) string {
 	if !a.Approved {
-		b.WriteString("The user did not approve the plan. Plan mode is still on: do not make changes.")
 		if strings.TrimSpace(a.Feedback) != "" {
-			b.WriteString("\nThe user's feedback:\n" + a.Feedback)
-			b.WriteString("\nRevise the plan and present it again with exit_plan_mode.")
-		} else {
-			b.WriteString("\nAsk what to change, or revise the plan and present it again with exit_plan_mode.")
+			return PlanRejectedSaid + a.Feedback
 		}
-		return b.String()
+		return PlanRejected
 	}
-	fmt.Fprintf(&b, "The user approved the plan. Plan mode is off; the permission mode is now %s. You can start implementing.", a.NextMode)
+	if strings.TrimSpace(plan) == "" {
+		return "User has approved exiting plan mode. You can now proceed."
+	}
+	var b strings.Builder
+	b.WriteString("User has approved your plan. You can now start coding. Start with updating your todo list if applicable")
+	if planPath != "" {
+		b.WriteString("\nYour plan has been saved to: " + planPath + "\nYou can refer back to it if needed during implementation.")
+	}
 	if strings.TrimSpace(a.Feedback) != "" {
 		b.WriteString("\nThe user added:\n" + a.Feedback)
 	}
 	if edited {
-		b.WriteString("\nThe user edited the plan before approving. Follow this version:\n\n")
+		b.WriteString("\n## Approved Plan (edited by user):\n")
 	} else {
-		b.WriteString("\nApproved plan:\n\n")
+		b.WriteString("\n## Approved Plan:\n")
 	}
 	b.WriteString(plan)
 	return b.String()
 }
+
+// Claude Code 2.1.337's results of a rejected tool call: PlanRejected
+// without feedback, PlanRejectedSaid followed by the user's words.
+const (
+	PlanRejected     = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+	PlanRejectedSaid = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n"
+)

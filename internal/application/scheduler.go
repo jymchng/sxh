@@ -23,7 +23,7 @@ func init() {
 
 // SchedulerModule wires the scheduler (internal/scheduler) into the
 // daemon: durable schedules through EventService.Commit, fires through
-// EnqueueInput, the schedule_wakeup tool and the scheduler goroutine.
+// EnqueueInput, the ScheduleWakeup tool and the scheduler goroutine.
 type SchedulerModule struct {
 	s   *Services
 	svc *scheduler.Service
@@ -116,7 +116,7 @@ func (w WakeupsCancelled) Count() int { return len(w.Schedules) + len(w.TurnIDs)
 // by the user (Claude Code 2.1.337: Esc or Ctrl+C, on a running turn or
 // on the idle session, cancels every pending dynamic /loop wake-up and
 // shows "Pending wakeup cancelled"; docs/cc-parity/goal-deferral.md).
-// The wake-ups the agent set with schedule_wakeup end with reason
+// The wake-ups the agent set with ScheduleWakeup end with reason
 // cancelled, a wake-up turn still waiting in the queue is dequeued, and
 // an ephemeral schedule.wakeups_cancelled tells the clients when
 // anything was cancelled. Other schedules (/loop <interval>, the cron

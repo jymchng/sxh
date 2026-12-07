@@ -6,8 +6,8 @@ import "github.com/sxh-io/sxh/internal/tui/transcript"
 // so that init has run); its started line is Claude Code's
 // "Monitor started · task <id> · timeout <t>" (REND-16).
 func init() {
-	if r, ok := transcript.LookupTool("monitor"); ok && r.Body == nil {
+	if r, ok := transcript.LookupTool("Monitor"); ok && r.Body == nil {
 		r.Body = transcript.MonitorBody
-		transcript.RegisterTool("monitor", r)
+		transcript.RegisterTool("Monitor", r)
 	}
 }

@@ -155,15 +155,15 @@ func TestSpinnerPlainLabels(t *testing.T) {
 		t.Fatalf("responding: %q", l)
 	}
 	call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
-	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "execute_shell", "arguments": map[string]any{"command": "ls"}})
-	f.emit(call, f.ev("tool.execution.started", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}))
+	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "Bash", "arguments": map[string]any{"command": "ls"}})
+	f.emit(call, f.ev("tool.execution.started", map[string]any{"tool": "Bash", "turn_id": "turn-1", "call_id": "call-1"}))
 	if l := label(); l != "Running Bash" {
 		t.Fatalf("tool: %q", l)
 	}
 	if row := f.spin(100); strings.Contains(row, "running Bash") {
 		t.Fatalf("the phase repeats the label: %q", row)
 	}
-	f.emit(f.ev("tool.execution.completed", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}))
+	f.emit(f.ev("tool.execution.completed", map[string]any{"tool": "Bash", "turn_id": "turn-1", "call_id": "call-1"}))
 	if l := label(); l != "Waiting for model" {
 		t.Fatalf("after the tool: %q", l)
 	}
@@ -198,11 +198,11 @@ func TestCompletionFlashOnLiveEndsOnly(t *testing.T) {
 		f := newFixture(t, daemonlink.RoleController)
 		f.turnStarted("turn-1", "go")
 		call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
-		call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "execute_shell", "arguments": map[string]any{"command": "true"}})
+		call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "Bash", "arguments": map[string]any{"command": "true"}})
 		res := f.ev("message.created", map[string]any{"item_id": "it-3", "turn_id": "turn-1", "type": state.ItemToolResult})
 		res.Item = item("it-3", "turn-1", state.ItemToolResult, 3, map[string]any{"call_id": "call-1", "output": "", "is_error": false})
-		evs := []state.Event{call, f.ev("tool.execution.started", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}),
-			res, f.ev("tool.execution.completed", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"})}
+		evs := []state.Event{call, f.ev("tool.execution.started", map[string]any{"tool": "Bash", "turn_id": "turn-1", "call_id": "call-1"}),
+			res, f.ev("tool.execution.completed", map[string]any{"tool": "Bash", "turn_id": "turn-1", "call_id": "call-1"})}
 		f.send(daemonlink.EventsMsg{SessionID: "ses-1", Events: evs, Replay: replay})
 		f.screen()
 		if got := f.m.tr.Animating(f.m.s, f.m.trOptions()); got == replay {

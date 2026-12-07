@@ -211,37 +211,25 @@ func insideRoot(root, path string) error {
 	return nil
 }
 
-// ToolDescription renders the `task` tool description listing the agent
-// types available to a session.
-//
-// background says whether subagents may run in the background (false
-// when agents.disable_background_tasks / SXH_DISABLE_BACKGROUND_TASKS is
-// set); the wording follows Claude Code's Agent tool.
-func ToolDescription(defs []Definition, background bool) string {
-	var b strings.Builder
-	b.WriteString("Delegate a self-contained task to a subagent that runs in its own child session " +
-		"with its own context. The subagent does not see this conversation: put everything it needs in `prompt`.\n")
-	if background {
-		b.WriteString("- Subagents run in the background by default; you'll be notified when one completes. " +
-			"Pass `run_in_background: false` only when your very next action depends on the result and nothing " +
-			"else could usefully happen while it runs \u2014 otherwise background it so the user can interject. " +
-			"Never fabricate or predict a pending agent's results \u2014 the notification is never something you " +
-			"write yourself; if the user asks before it arrives, say it's still running.\n")
-	} else {
-		b.WriteString("- `run_in_background` is unavailable here \u2014 only synchronous subagents: the call " +
-			"waits and returns the subagent's final report.\n")
+// TypesNotice is Claude Code 2.1.337's system message listing the agent
+// types the Agent tool can select ("" without any).
+func TypesNotice(defs []Definition) string {
+	if len(defs) == 0 {
+		return ""
 	}
-	b.WriteString("Available subagent types (subagent_type):\n")
+	var b strings.Builder
+	b.WriteString("Available agent types for the Agent tool:\n")
 	for _, d := range defs {
 		desc := strings.Join(strings.Fields(d.Description), " ")
-		if len(desc) > 400 {
-			desc = desc[:400] + "…"
+		tools := "*"
+		switch {
+		case len(d.Tools) > 0:
+			tools = strings.Join(d.Tools, ", ")
+		case len(d.DisallowedTools) > 0:
+			tools = "All tools except " + strings.Join(d.DisallowedTools, ", ")
 		}
-		fmt.Fprintf(&b, "- %s: %s", d.Name, desc)
-		if len(d.Tools) > 0 {
-			fmt.Fprintf(&b, " (tools: %s)", strings.Join(d.Tools, ", "))
-		}
-		b.WriteString("\n")
+		fmt.Fprintf(&b, "- %s: %s (Tools: %s)\n", d.Name, desc, tools)
 	}
-	return strings.TrimRight(b.String(), "\n")
+	b.WriteString("\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.")
+	return b.String()
 }

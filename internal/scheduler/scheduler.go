@@ -26,7 +26,7 @@ const PrefixSchedule = "sch"
 // Schedule kinds.
 const (
 	KindRecurring = "recurring"
-	KindOnce      = "once" // fires once after a delay (schedule_wakeup)
+	KindOnce      = "once" // fires once after a delay (ScheduleWakeup)
 )
 
 // Who created a schedule.
@@ -81,7 +81,7 @@ type Schedule struct {
 // Ended reports whether the schedule can never fire again.
 func (s *Schedule) Ended() bool { return s.EndReason != "" }
 
-// Wakeup reports a wake-up the agent set for itself (schedule_wakeup):
+// Wakeup reports a wake-up the agent set for itself (ScheduleWakeup):
 // Claude Code's dynamic /loop wake-up (a session cron task of kind
 // "loop"), as opposed to the schedules of /loop <interval> and the cron
 // tools.
@@ -201,7 +201,7 @@ const (
 	MetaScheduleID = "schedule_id"
 	MetaKind       = "trigger" // not "kind": turn.MetaKind selects a turn runner (BE-B)
 	KindScheduled  = "schedule"
-	KindWakeup     = "schedule_wakeup"
+	KindWakeup     = "ScheduleWakeup"
 )
 
 // Service owns the schedules of one daemon.

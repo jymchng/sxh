@@ -14,12 +14,12 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-// search_files is Claude Code's Glob (2.1.336; docs/cc-parity/read-glob-notebook.md):
+// Glob is Claude Code's Glob (2.1.336; docs/cc-parity/read-glob-notebook.md):
 // ripgrep's file list (rg --files --glob <pattern> --hidden --no-ignore,
 // symbolic links not followed) sorted by modification time, oldest
 // first (rg --sort=modified), at most 100 paths.
 
-// globMaxResults is the number of paths search_files returns (Claude
+// globMaxResults is the number of paths Glob returns (Claude
 // Code: 100).
 const globMaxResults = 100
 
@@ -28,15 +28,9 @@ type searchFiles struct{ ws *workspace.Workspace }
 
 func (t *searchFiles) Definition() tools.Definition {
 	return tools.Definition{
-		Name: "search_files",
-		Description: "- Fast file pattern matching tool that works with any codebase size\n" +
-			"- Supports glob patterns like \"**/*.js\" or \"src/**/*.ts\"\n" +
-			"- Returns matching file paths sorted by modification time\n" +
-			"- Use this tool when you need to find files by name patterns\n" +
-			"- When you are doing an open ended search that may require multiple rounds of globbing and grepping, use the task tool instead (if available)\n" +
-			"- Files under the workspace root are named relative to it, others by absolute path. Searching outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.",
-		InputSchema: schema(`{"pattern":{"type":"string","description":"The glob pattern to match files against"},` +
-			`"path":{"type":"string","description":"The directory to search in. If not specified, the workspace root will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter \"undefined\" or \"null\" - simply omit it for the default behavior. Must be a valid directory path if provided."}}`),
+		Name:        "Glob",
+		Description: ClaudeCodeDescription("Glob"),
+		InputSchema: ClaudeCodeSchema("Glob"),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "pattern",
 	}
@@ -197,7 +191,7 @@ func globFiles(root, pattern string) ([]string, error) {
 	return out, nil
 }
 
-// newGlobOverride compiles a search_files pattern as one rg --glob.
+// newGlobOverride compiles a Glob pattern as one rg --glob.
 func newGlobOverride(root, pattern string) *globSet {
 	gs := &globSet{base: root}
 	if r, ok := parseGitignoreLine(pattern); ok {

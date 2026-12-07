@@ -12,7 +12,7 @@ func TestParseDefinition(t *testing.T) {
 	src := "---\n" +
 		"name: code-reviewer\n" +
 		"description: \"Reviews code: finds bugs\"   \n" +
-		"tools: read_file, search_text , read_file\n" +
+		"tools: Read, Grep , Read\n" +
 		"model: inherit\n" +
 		"permissionMode: plan # comment\n" +
 		"color: blue\n" +
@@ -25,7 +25,7 @@ func TestParseDefinition(t *testing.T) {
 	if def.Name != "code-reviewer" || def.Description != "Reviews code: finds bugs" {
 		t.Fatalf("name/description: %+v", def)
 	}
-	if got := strings.Join(def.Tools, "|"); got != "read_file|search_text" {
+	if got := strings.Join(def.Tools, "|"); got != "Read|Grep" {
 		t.Fatalf("tools: %q", got)
 	}
 	if def.Model != "" || def.PermissionMode != "plan" || def.Color != "blue" {
@@ -38,15 +38,15 @@ func TestParseDefinition(t *testing.T) {
 
 func TestParseDefinitionListForms(t *testing.T) {
 	for name, src := range map[string]string{
-		"inline": "---\nname: a\ndescription: d\ntools: [read_file, \"git_diff\"]\n---\nbody",
-		"block":  "---\nname: a\ndescription: d\ntools:\n  - read_file\n  - git_diff\n---\nbody",
-		"crlf":   "---\r\nname: a\r\ndescription: d\r\ntools: read_file,git_diff\r\n---\r\nbody",
+		"inline": "---\nname: a\ndescription: d\ntools: [Read, \"git_diff\"]\n---\nbody",
+		"block":  "---\nname: a\ndescription: d\ntools:\n  - Read\n  - git_diff\n---\nbody",
+		"crlf":   "---\r\nname: a\r\ndescription: d\r\ntools: Read,git_diff\r\n---\r\nbody",
 	} {
 		def, err := ParseDefinition([]byte(src))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if got := strings.Join(def.Tools, "|"); got != "read_file|git_diff" {
+		if got := strings.Join(def.Tools, "|"); got != "Read|git_diff" {
 			t.Fatalf("%s: tools %q", name, got)
 		}
 		if def.SystemPrompt != "body" {
@@ -164,22 +164,22 @@ func TestDiscoverRefusesSymlinkOutOfWorkspace(t *testing.T) {
 	}
 }
 
-func TestToolDescriptionListsTypes(t *testing.T) {
+func TestTypesNotice(t *testing.T) {
 	defs := []Definition{
 		{Name: "general-purpose", Description: "does\n things"},
-		{Name: "reviewer", Description: "reviews", Tools: []string{"read_file"}},
+		{Name: "reviewer", Description: "reviews", Tools: []string{"Read"}},
+		{Name: "explorer", Description: "explores", DisallowedTools: []string{"Edit", "Write"}},
 	}
-	desc := ToolDescription(defs, true)
-	for _, want := range []string{"- general-purpose: does things", "- reviewer: reviews (tools: read_file)",
-		"Subagents run in the background by default; you'll be notified when one completes.",
-		"Pass `run_in_background: false` only when your very next action depends on the result"} {
-		if !strings.Contains(desc, want) {
-			t.Errorf("description lacks %q:\n%s", want, desc)
-		}
+	want := "Available agent types for the Agent tool:\n" +
+		"- general-purpose: does things (Tools: *)\n" +
+		"- reviewer: reviews (Tools: Read)\n" +
+		"- explorer: explores (Tools: All tools except Edit, Write)\n" +
+		"\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently."
+	if got := TypesNotice(defs); got != want {
+		t.Errorf("notice:\n%s\nwant:\n%s", got, want)
 	}
-	// With background tasks disabled: only synchronous subagents.
-	if desc := ToolDescription(defs, false); !strings.Contains(desc, "only synchronous subagents") || strings.Contains(desc, "by default") {
-		t.Errorf("disabled description:\n%s", desc)
+	if TypesNotice(nil) != "" {
+		t.Error("notice without types")
 	}
 }
 
@@ -235,12 +235,12 @@ func TestTruncateResult(t *testing.T) {
 }
 
 func TestParseDefinitionDisallowedToolsAndWarnings(t *testing.T) {
-	src := "---\nname: x\ndescription: d\ndisallowedTools: [execute_shell, write_file]\nmemory: user\nfoo: bar\n---\nbody\n"
+	src := "---\nname: x\ndescription: d\ndisallowedTools: [Bash, Write]\nmemory: user\nfoo: bar\n---\nbody\n"
 	def, err := ParseDefinition([]byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(def.DisallowedTools) != 2 || def.DisallowedTools[0] != "execute_shell" {
+	if len(def.DisallowedTools) != 2 || def.DisallowedTools[0] != "Bash" {
 		t.Fatalf("disallowed %v", def.DisallowedTools)
 	}
 	if len(def.Warnings) != 1 || !strings.Contains(def.Warnings[0], `"foo"`) || def.Memory != "user" {

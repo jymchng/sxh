@@ -19,7 +19,7 @@ func TestHookProgressInActivityLine(t *testing.T) {
 	progress := func(state string, index int, status string) {
 		f.emit(f.eph("hook.progress", map[string]any{
 			"event": "PreToolUse", "state": state, "index": index, "total": 2, "status": status,
-			"turn_id": "turn-1", "tool": "read_file",
+			"turn_id": "turn-1", "tool": "Read",
 		}))
 	}
 	progress("running", 1, "Checking policy")

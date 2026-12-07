@@ -10,14 +10,14 @@ import (
 )
 
 // ForegroundSpec describes a foreground shell execution (an
-// execute_shell tool call) run through the manager so that it can be
+// Bash tool call) run through the manager so that it can be
 // promoted to a managed background process while it runs.
 type ForegroundSpec struct {
 	SessionID string
 	TurnID    string
 	CallID    string
 	Command   string
-	// Name is a short description of the command (the execute_shell
+	// Name is a short description of the command (the Bash
 	// description); Argv is executed instead of the configured shell
 	// running Command when set (see StartSpec.Argv).
 	Name string

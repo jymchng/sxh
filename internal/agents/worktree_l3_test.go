@@ -52,7 +52,7 @@ func toolCall(id, name string, args map[string]any) fake.ToolCall {
 // allTools allows every tool these tests call.
 func allowTools(c *config.Config) {
 	c.Permissions.Rules = []config.RuleConfig{{Tools: []string{
-		"enter_worktree", "exit_worktree", "write_file", "execute_shell", "task",
+		"EnterWorktree", "ExitWorktree", "Write", "Bash", "task",
 	}, Effect: "allow"}}
 }
 
@@ -76,9 +76,9 @@ func realPath(t *testing.T, p string) string {
 	return r
 }
 
-// TOOL-50..TOOL-52: enter_worktree moves the session into a new worktree
+// TOOL-50..TOOL-52: EnterWorktree moves the session into a new worktree
 // (workspace root, shell cwd, file tools) within the same turn and the
-// next; exit_worktree refuses to remove a worktree holding work without
+// next; ExitWorktree refuses to remove a worktree holding work without
 // discard_changes, then moves the session back and removes worktree and
 // branch.
 func TestEnterExitWorktreeMovesSession(t *testing.T) {
@@ -89,20 +89,20 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "in", Match: "^go in$", Steps: []fake.ScriptStep{
 			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "feat"})), // the Claude Code name is an alias
-			calls(toolCall("s1", "execute_shell", map[string]any{"command": "pwd"})),
-			calls(toolCall("w1", "write_file", map[string]any{"path": "new.txt", "content": "x\n"})),
-			calls(toolCall("e2", "enter_worktree", map[string]any{"name": "other"})),
+			calls(toolCall("s1", "Bash", map[string]any{"command": "pwd"})),
+			calls(toolCall("w1", "Write", map[string]any{"path": "new.txt", "content": "x\n"})),
+			calls(toolCall("e2", "EnterWorktree", map[string]any{"name": "other"})),
 			text("in"),
 		}},
 		{Name: "again", Match: "^again$", Steps: []fake.ScriptStep{
-			calls(toolCall("s2", "execute_shell", map[string]any{"command": "pwd"})),
+			calls(toolCall("s2", "Bash", map[string]any{"command": "pwd"})),
 			text("again"),
 		}},
 		{Name: "out", Match: "^go out$", Steps: []fake.ScriptStep{
-			calls(toolCall("x1", "exit_worktree", map[string]any{"action": "remove"})),
+			calls(toolCall("x1", "ExitWorktree", map[string]any{"action": "remove"})),
 			calls(toolCall("x2", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
-			calls(toolCall("s3", "execute_shell", map[string]any{"command": "pwd"})),
-			calls(toolCall("x3", "exit_worktree", map[string]any{"action": "keep"})),
+			calls(toolCall("s3", "Bash", map[string]any{"command": "pwd"})),
+			calls(toolCall("x3", "ExitWorktree", map[string]any{"action": "keep"})),
 			text("out"),
 		}},
 	}})
@@ -117,10 +117,10 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 		t.Fatalf("workspace after enter = %q, want %q", sess.WorkspacePath, wt)
 	}
 	if _, err := os.Stat(filepath.Join(wt, "new.txt")); err != nil {
-		t.Fatalf("write_file after the move did not land in the worktree: %v", err)
+		t.Fatalf("Write after the move did not land in the worktree: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "new.txt")); err == nil {
-		t.Fatal("write_file after the move landed in the original checkout")
+		t.Fatal("Write after the move landed in the original checkout")
 	}
 	res := allToolResults(h.d.Fake())
 	for _, want := range []string{
@@ -151,7 +151,7 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 		"Worktree has 1 uncommitted file. Removing will discard this work permanently. Confirm with the user, then re-invoke with discard_changes: true",
 		"Exited and removed worktree at " + wt + ". Discarded 1 uncommitted file. Session is now back in " + root + ".",
 		root + "\n",
-		"No-op: there is no active enter_worktree session to exit.",
+		"No-op: there is no active EnterWorktree session to exit.",
 	} {
 		if !strings.Contains(res, want) {
 			t.Fatalf("missing %q in tool results:\n%s", want, res)
@@ -172,8 +172,8 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 	}
 }
 
-// TOOL-51: enter_worktree with path enters a registered worktree, refuses
-// one git does not list, and exit_worktree keeps a worktree it did not
+// TOOL-51: EnterWorktree with path enters a registered worktree, refuses
+// one git does not list, and ExitWorktree keeps a worktree it did not
 // make (remove is refused).
 func TestEnterExistingWorktreeByPath(t *testing.T) {
 	h := start(t, allowTools)
@@ -187,12 +187,12 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 	}
 	other = realPath(t, other)
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{
-		calls(toolCall("e0", "enter_worktree", map[string]any{"name": "a", "path": other})),
-		calls(toolCall("e1", "enter_worktree", map[string]any{"name": "bad/../x"})),
-		calls(toolCall("e2", "enter_worktree", map[string]any{"path": h.d.Dir})),
-		calls(toolCall("e3", "enter_worktree", map[string]any{"path": other})),
-		calls(toolCall("x1", "exit_worktree", map[string]any{"action": "remove", "discard_changes": true})),
-		calls(toolCall("x2", "exit_worktree", map[string]any{"action": "keep"})),
+		calls(toolCall("e0", "EnterWorktree", map[string]any{"name": "a", "path": other})),
+		calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "bad/../x"})),
+		calls(toolCall("e2", "EnterWorktree", map[string]any{"path": h.d.Dir})),
+		calls(toolCall("e3", "EnterWorktree", map[string]any{"path": other})),
+		calls(toolCall("x1", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
+		calls(toolCall("x2", "ExitWorktree", map[string]any{"action": "keep"})),
 		text("done"),
 	}}}})
 	sid := h.session("p", "controller")
@@ -226,7 +226,7 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	gitRepo(t, h.ws)
 	root := realPath(t, h.ws)
 	iso := func(id, prompt string) fake.ToolCall {
-		return toolCall(id, "task", map[string]any{"description": prompt, "prompt": prompt, "isolation": "worktree", "run_in_background": false})
+		return toolCall(id, "Agent", map[string]any{"description": prompt, "prompt": prompt, "isolation": "worktree", "run_in_background": false})
 	}
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
@@ -236,11 +236,11 @@ func TestTaskIsolationWorktree(t *testing.T) {
 			text("done"),
 		}},
 		{Name: "clean", Match: "^CLEAN$", Steps: []fake.ScriptStep{
-			calls(toolCall("p1", "execute_shell", map[string]any{"command": "pwd"})),
+			calls(toolCall("p1", "Bash", map[string]any{"command": "pwd"})),
 			text("clean ok"),
 		}},
 		{Name: "dirty", Match: "^DIRTY$", Steps: []fake.ScriptStep{
-			calls(toolCall("w1", "write_file", map[string]any{"path": "work.txt", "content": "w\n"})),
+			calls(toolCall("w1", "Write", map[string]any{"path": "work.txt", "content": "w\n"})),
 			text("dirty ok"),
 		}},
 	}})
@@ -289,7 +289,7 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	}
 }
 
-// TestLiveWorktree drives enter_worktree and exit_worktree with a live
+// TestLiveWorktree drives EnterWorktree and ExitWorktree with a live
 // model (opt-in: SXH_LIVE_OPENAI=1; SXH_LIVE_BASE_URL, SXH_LIVE_MODEL and
 // SXH_LIVE_API_KEY default to the local gateway).
 func TestLiveWorktree(t *testing.T) {
@@ -331,7 +331,7 @@ func TestLiveWorktree(t *testing.T) {
 		}
 		t.Fatal("turn did not end")
 	}
-	turn("Work in a worktree named live-wt (use the enter_worktree tool). Then create the file hello.txt containing hi with write_file, and run pwd with execute_shell. Report the pwd output.")
+	turn("Work in a worktree named live-wt (use the EnterWorktree tool). Then create the file hello.txt containing hi with Write, and run pwd with Bash. Report the pwd output.")
 	if sess, _ := h.d.App.SessionGet(h.ctx, sid); sess.WorkspacePath != wt {
 		t.Fatalf("workspace %q, want %q", sess.WorkspacePath, wt)
 	}
@@ -347,7 +347,7 @@ func TestLiveWorktree(t *testing.T) {
 	}
 }
 
-// TOOL-72: exit_worktree remove refuses while a background process runs in
+// TOOL-72: ExitWorktree remove refuses while a background process runs in
 // the worktree (Claude Code's "Nothing was removed: task … is still
 // running"), unless discard_changes is set.
 func TestExitWorktreeRefusesWhileTaskRuns(t *testing.T) {
@@ -357,10 +357,10 @@ func TestExitWorktreeRefusesWhileTaskRuns(t *testing.T) {
 	wt := filepath.Join(root, ".sxh-worktrees", "busy")
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "go", Match: "^go$", Steps: []fake.ScriptStep{
-			calls(toolCall("e1", "enter_worktree", map[string]any{"name": "busy"})),
-			calls(toolCall("b1", "execute_shell", map[string]any{"command": "sleep 120", "run_in_background": true})),
-			calls(toolCall("x1", "exit_worktree", map[string]any{"action": "remove"})),
-			calls(toolCall("x2", "exit_worktree", map[string]any{"action": "remove", "discard_changes": true})),
+			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "busy"})),
+			calls(toolCall("b1", "Bash", map[string]any{"command": "sleep 120", "run_in_background": true})),
+			calls(toolCall("x1", "ExitWorktree", map[string]any{"action": "remove"})),
+			calls(toolCall("x2", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
 			text("done"),
 		}},
 	}})

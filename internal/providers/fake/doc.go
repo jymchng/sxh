@@ -35,7 +35,7 @@
 // # Usage
 //
 //	f := fake.New("", // default model name "sxh-fake-1"
-//		fake.ToolCallStep{CallID: "c1", Tool: "read_file",
+//		fake.ToolCallStep{CallID: "c1", Tool: "Read",
 //			Args: json.RawMessage(`{"path":"README.md"}`)},
 //		fake.TextStep{Chunks: []string{"done", "."}},
 //	)

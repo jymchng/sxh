@@ -55,7 +55,7 @@
         {
           "text": ["Running the command."],
           "tool_calls": [
-            {"id": "call_shell", "name": "execute_shell", "args": {"command": "echo sxh-e2e-shell-ok"}}
+            {"id": "call_shell", "name": "Bash", "args": {"command": "echo sxh-e2e-shell-ok"}}
           ]
         },
         {
@@ -74,7 +74,7 @@
         {
           "text": ["I need to run a command."],
           "tool_calls": [
-            {"id": "call_deny", "name": "execute_shell", "args": {"command": "echo sxh-e2e-deny-ok"}}
+            {"id": "call_deny", "name": "Bash", "args": {"command": "echo sxh-e2e-deny-ok"}}
           ]
         },
         {
@@ -99,14 +99,14 @@
         {
           "text": ["I will write the file."],
           "tool_calls": [
-            {"id": "call_plan_write", "name": "write_file", "args": {"path": "plan-output.txt", "content": "written after plan approval\n"}}
+            {"id": "call_plan_write", "name": "Write", "args": {"path": "plan-output.txt", "content": "written after plan approval\n"}}
           ]
         },
         {
-          "match_tool_result": "(?i)plan mode|exit_plan_mode|denied",
+          "match_tool_result": "(?i)plan mode|ExitPlanMode|denied",
           "text": ["Plan mode blocks edits, so here is the plan."],
           "tool_calls": [
-            {"id": "call_plan_exit", "name": "exit_plan_mode", "args": {"plan": "# Plan-title-marker\n\n1. Write plan-output.txt\n2. Report back\n"}}
+            {"id": "call_plan_exit", "name": "ExitPlanMode", "args": {"plan": "# Plan-title-marker\n\n1. Write plan-output.txt\n2. Report back\n"}}
           ]
         },
         {
@@ -119,7 +119,7 @@
         {
           "text": ["Plan approved, writing the file."],
           "tool_calls": [
-            {"id": "call_plan_write2", "name": "write_file", "args": {"path": "plan-output.txt", "content": "written after plan approval\n"}}
+            {"id": "call_plan_write2", "name": "Write", "args": {"path": "plan-output.txt", "content": "written after plan approval\n"}}
           ]
         },
         {
@@ -178,7 +178,7 @@
           "tool_calls": [
             {
               "id": "call_ansi",
-              "name": "execute_shell",
+              "name": "Bash",
               "args": {"command": "printf 'tool-out-start \\033]0;pwned-by-tool\\007\\033[2J\\033[H\\033]52;c;cHduZWQ=\\007\\033[?1049l\\033]8;;http://evil.example\\007link\\033]8;;\\007 tool-out-end\\n'"}
             }
           ]
@@ -252,7 +252,7 @@
         {
           "text": ["Starting it in the background."],
           "tool_calls": [
-            {"id": "call_bg", "name": "execute_shell", "args": {"command": "sleep 45", "run_in_background": true}}
+            {"id": "call_bg", "name": "Bash", "args": {"command": "sleep 45", "run_in_background": true}}
           ]
         },
         {

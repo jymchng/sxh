@@ -178,10 +178,10 @@ price) or `unpriced` (none: `cost_micro_usd` is omitted, never 0), and
   completion; a running turn counts up to now).
 - `by_turn` holds the latest 500 turns, oldest first.
 - `lines_added` / `lines_removed` are present only when at least one
-  file edit with a derivable delta was recorded: `edit_file` without
+  file edit with a derivable delta was recorded: `Edit` without
   `replace_all` (the delta between `old_string` and `new_string`).
   `lines_partial: true` means other successful writes happened whose
-  counts are unknown (`write_file`, `edit_file` with `replace_all`).
+  counts are unknown (`Write`, `Edit` with `replace_all`).
   Writes by shell commands are not counted.
 - `include_children: true` rolls the usage of the sessions spawned by
   this one (subagents, transitively through `parent_session_id`; forks

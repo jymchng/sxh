@@ -62,7 +62,7 @@ is `-32602`.
      "key": "permissions.allow[1]", "severity": "error",
      "message": "\"Bash(\" is missing its closing parenthesis (this entry is ignored)"}
   ],
-  "tool_aliases": {"Bash": ["execute_shell"], "Edit": ["edit_file", "write_file"], "…": []}
+  "tool_aliases": {"Task": ["Agent"], "Read": ["Read", "Glob", "Grep"], "Edit": ["Edit", "Write"], "…": []}
 }
 ```
 

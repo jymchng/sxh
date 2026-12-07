@@ -48,7 +48,7 @@ var taskConfirmTitles = map[string]string{
 type TaskStopIntent struct {
 	Kind, ID, Label string
 	// Session is the child session that runs a subagent's shell ("" =
-	// the viewed session); Call is the execute_shell call of a
+	// the viewed session); Call is the Bash call of a
 	// subagent's foreground command (promoted with tool.background, then
 	// stopped).
 	Session, Call string
@@ -115,7 +115,7 @@ type taskRow struct {
 	earlier bool   // the "Earlier in this session" toggle
 	// child is the subagent that runs a shell row (Claude Code lists a
 	// subagent's shells under Shells, `running · general-purpose
-	// subagent`); call is its foreground execute_shell call.
+	// subagent`); call is its foreground Bash call.
 	child, call string
 }
 

@@ -13,7 +13,7 @@ import (
 
 // A parent that polls its background child instead of waiting for the
 // completion notification (side-by-side 2026-12-03 row 11.3, AGENT-20):
-// a schedule_wakeup while the child runs is refused, and a message to the
+// a ScheduleWakeup while the child runs is refused, and a message to the
 // child after it finished but before the parent read its notification is
 // refused too (it would resume the child for a status ping, then notify
 // again). The child runs once and the parent gets one notice: it finished
@@ -31,7 +31,7 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^poll$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "pollee", "POLLEE go", true)),
-			calls(fake.ToolCall{ID: "w1", Name: "schedule_wakeup", Args: wake}),
+			calls(fake.ToolCall{ID: "w1", Name: "ScheduleWakeup", Args: wake}),
 			{ToolCalls: []fake.ToolCall{sendCall("s1", "pollee", "status?", nil)}, Hold: "parent-poll"},
 			text("waiting"),
 		}},
@@ -56,7 +56,7 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 		t.Fatalf("background launch result %q", launch)
 	}
 	if got := toolResultText(reqs[2].Messages[len(reqs[2].Messages)-1]); !strings.Contains(got, "Not scheduled: 1 background subagent") {
-		t.Fatalf("schedule_wakeup while a child runs: %q", got)
+		t.Fatalf("ScheduleWakeup while a child runs: %q", got)
 	}
 
 	// The child finishes while the parent's turn still runs.

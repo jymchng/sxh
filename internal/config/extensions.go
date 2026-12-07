@@ -83,7 +83,7 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 type HookSpec struct {
 	// Matcher selects tool names: "" or "*" matches everything;
 	// alternatives are separated by "|"; each alternative is a glob
-	// ("mcp__*", "write_file|edit_file").
+	// ("mcp__*", "Write|Edit").
 	Matcher string `json:"matcher,omitempty"`
 	// Command runs with "sh -c" in the workspace directory.
 	Command string `json:"command"`

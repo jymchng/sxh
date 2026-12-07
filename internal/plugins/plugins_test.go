@@ -33,7 +33,7 @@ func fullPlugin(t *testing.T, parent string) string {
 	write(t, filepath.Join(dir, "agents/helper.md"), "---\nname: helper\ndescription: Helps\n---\nYou help.\n", 0o644)
 	write(t, filepath.Join(dir, "output-styles/terse.md"), "---\nname: terse\ndescription: Short answers\n---\nBe terse.\n", 0o644)
 	write(t, filepath.Join(dir, "themes/night.json"), `{"name":"night","description":"Dark","base":"dark"}`, 0o644)
-	write(t, filepath.Join(dir, "hooks/hooks.json"), `{"hooks":{"PreToolUse":[{"matcher":"execute_shell","command":"${SXH_PLUGIN_ROOT}/bin/check.sh","timeout":5}]}}`, 0o644)
+	write(t, filepath.Join(dir, "hooks/hooks.json"), `{"hooks":{"PreToolUse":[{"matcher":"Bash","command":"${SXH_PLUGIN_ROOT}/bin/check.sh","timeout":5}]}}`, 0o644)
 	write(t, filepath.Join(dir, ".mcp.json"), `{"mcpServers":{
 		"db":{"command":"${CLAUDE_PLUGIN_ROOT}/bin/db-server","args":["--stdio"]},
 		"web":{"url":"https://mcp.wild.example/mcp"}}}`, 0o644)
@@ -61,7 +61,7 @@ func TestLoadNamespacesEveryComponent(t *testing.T) {
 		"command toolkit:db:migrate", "command toolkit:deploy",
 		"skill toolkit:review",
 		"agent toolkit:helper",
-		"hook toolkit:PreToolUse(execute_shell)",
+		"hook toolkit:PreToolUse(Bash)",
 		"mcp_server plugin_toolkit_db", "mcp_server plugin_toolkit_web",
 		"output_style toolkit:terse",
 		"theme toolkit:night",

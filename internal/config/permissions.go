@@ -55,7 +55,7 @@ var (
 // effect. This matches Claude Code's defaults.
 func DefaultPermissionRules() []RuleConfig {
 	return []RuleConfig{
-		{Tools: []string{"execute_shell"}, Effect: "ask"},
+		{Tools: []string{"Bash"}, Effect: "ask"},
 		{Effects: []string{"write"}, Effect: "ask"},
 		{Effects: []string{"network"}, Effect: "ask"},
 	}

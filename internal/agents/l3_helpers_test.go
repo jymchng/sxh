@@ -136,7 +136,7 @@ func (h *harness) children(sessionID string) []string {
 
 func taskCall(id, description, prompt string, background bool) fake.ToolCall {
 	args, _ := json.Marshal(map[string]any{"description": description, "prompt": prompt, "run_in_background": background})
-	return fake.ToolCall{ID: id, Name: "task", Args: args}
+	return fake.ToolCall{ID: id, Name: "Agent", Args: args}
 }
 
 func sendCall(id, to, text string, wake *bool) fake.ToolCall {
@@ -145,7 +145,7 @@ func sendCall(id, to, text string, wake *bool) fake.ToolCall {
 		m["wake"] = *wake
 	}
 	args, _ := json.Marshal(m)
-	return fake.ToolCall{ID: id, Name: "send_message", Args: args}
+	return fake.ToolCall{ID: id, Name: "SendMessage", Args: args}
 }
 
 func text(s ...string) fake.ScriptStep { return fake.ScriptStep{Text: s} }
@@ -237,4 +237,15 @@ func conversationOf(req providers.Request) []providers.Message {
 		}
 	}
 	return out
+}
+
+// requestText is the text of a request: its system prompt and the text
+// of every message.
+func requestText(r providers.Request) string {
+	var b strings.Builder
+	b.WriteString(r.System)
+	for _, m := range r.Messages {
+		b.WriteString("\n" + m.Text())
+	}
+	return b.String()
 }

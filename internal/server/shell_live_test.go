@@ -20,7 +20,7 @@ import (
 // endpoint (opt-in: SXH_LIVE_OPENAI=1; SXH_LIVE_BASE_URL, SXH_LIVE_MODEL,
 // SXH_LIVE_API_KEY default to the local gateway). The model runs a
 // Python script and a bash script in the workspace through
-// execute_shell, changes directory, and a later call starts there. The
+// Bash, changes directory, and a later call starts there. The
 // daemon is isolated: a private data directory and socket, no HTTP.
 func TestLiveShell(t *testing.T) {
 	if os.Getenv("SXH_LIVE_OPENAI") != "1" {
@@ -81,7 +81,7 @@ func TestLiveShell(t *testing.T) {
 		}
 		t.Fatal("the turn did not finish")
 	}
-	turn("Use the execute_shell tool for each step, one command per call, and give every call a short description. " +
+	turn("Use the Bash tool for each step, one command per call, and give every call a short description. " +
 		"1) Run `python3 calc.py`. 2) Run `./build.sh`. 3) Run `cd scripts`. 4) Run `./where.sh`. " +
 		"Then report the exact output of each command.")
 

@@ -14,14 +14,14 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
-// SearchRequest is one web_search call.
+// SearchRequest is one WebSearch call.
 type SearchRequest struct {
 	Query          string
 	AllowedDomains []string
 	BlockedDomains []string
 }
 
-// Searcher runs searches for web_search.
+// Searcher runs searches for WebSearch.
 type Searcher interface {
 	// Name names the backend ("anthropic", "openai", "brave", ...).
 	Name() string

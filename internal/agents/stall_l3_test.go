@@ -22,7 +22,7 @@ func TestStalledRunningTurn(t *testing.T) {
 	readArgs, _ := json.Marshal(map[string]any{"path": "notes.txt"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "work", Match: "^work$", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "read_file", Args: readArgs}}, Hold: "stall-1"},
+			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "Read", Args: readArgs}}, Hold: "stall-1"},
 			{Text: []string{"done"}, Hold: "stall-2"},
 		}},
 	}})

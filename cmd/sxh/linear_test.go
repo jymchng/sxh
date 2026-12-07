@@ -93,8 +93,8 @@ func TestLinearPipe(t *testing.T) {
 	st.Turn = &state.Turn{ID: "t1", SessionID: "ses-1", Status: state.TurnRunning, StartedAt: &start}
 	fake.Emit(st,
 		itemEvent(fake, "u1", state.ItemUser, map[string]any{"text": "count the files"}),
-		itemEvent(fake, "c1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "execute_shell", "arguments": map[string]any{"command": "ls | wc -l\x1b]0;evil\x07"}}),
-		fake.Event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "k1", "tool": "execute_shell", "state": "PENDING", "scopes": []string{"once", "session"}}))
+		itemEvent(fake, "c1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "Bash", "arguments": map[string]any{"command": "ls | wc -l\x1b]0;evil\x07"}}),
+		fake.Event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "k1", "tool": "Bash", "state": "PENDING", "scopes": []string{"once", "session"}}))
 	see("Type 1-3 and Enter")
 	say("9")
 	see("warning: type a number from 1 to 3")
@@ -152,7 +152,7 @@ func TestLinearPipe(t *testing.T) {
 	if strings.ContainsAny(got, "\x1b\r") {
 		t.Fatalf("escape sequence or carriage return in linear output: %q", got)
 	}
-	if strings.Contains(got, "ask_user_question") {
+	if strings.Contains(got, "AskUserQuestion") {
 		t.Fatal("the question tool call is not printed (the question speaks for it)")
 	}
 }

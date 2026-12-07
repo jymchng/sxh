@@ -307,7 +307,7 @@ func (s *Service) RecordLinesTx(ctx context.Context, r sqlite.Runner, sessionID,
 }
 
 // LineDelta derives the lines added and removed by replacing old with
-// new text (an edit_file style replacement): identical leading and
+// new text (an Edit style replacement): identical leading and
 // trailing lines are not counted.
 func LineDelta(oldText, newText string) (added, removed int64) {
 	a, b := splitLines(oldText), splitLines(newText)
