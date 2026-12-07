@@ -57,6 +57,12 @@ type Service struct {
 	settings SettingsSource
 	// sandbox is the command-sandbox hook (sandbox.go; nil without one).
 	sandbox SandboxFunc
+	// classify is the auto mode classifier and autoSettings its settings
+	// source (automode.go; nil without the auto mode module); denials
+	// counts the classifier's blocks per session.
+	classify     ClassifyFunc
+	autoSettings AutoSettingsFunc
+	denials      denials
 }
 
 // EventSink publishes durable and ephemeral events (satisfied by the
@@ -124,6 +130,14 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	case Deny:
 		s.recordBlocked(ctx, req, q, v)
 		return false, v.Reason, nil
+	}
+	if v.Classify {
+		// Auto mode: the classifier answers in place of the user. Without
+		// a verdict, and after too many blocks, the user is asked.
+		done, approved, reason, err := s.autoCheck(ctx, req, q, &v)
+		if done || err != nil {
+			return approved, reason, err
+		}
 	}
 
 	p := permission.NewRequest(req.SessionID, req.TurnID, req.Tool, req.Operation, req.Resource, req.RequestedBy, s.ttl)
@@ -200,6 +214,9 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	case dec := <-ch:
 		if !dec.cancelled {
 			backToRunning()
+		}
+		if v.Classify && dec.approved {
+			s.denials.passed(req.SessionID) // the user reviewed the run of blocks
 		}
 		return dec.approved, dec.reason, nil
 	case <-timer.C:

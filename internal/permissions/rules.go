@@ -30,6 +30,8 @@ const (
 	SourceProtected Source = "protected"
 	// SourceDefault is the configured default effect.
 	SourceDefault Source = "default"
+	// SourceClassifier marks a decision of the auto mode classifier.
+	SourceClassifier Source = "classifier"
 )
 
 // PolicyRule is one rule of any source: a tool-name glob, an optional
@@ -199,6 +201,13 @@ type Query struct {
 	// call touches (nil for other tools). See outside.go.
 	WorkingDirs []string
 	Path        *tools.PathInfo
+	// ClassifyAllShell (auto mode, auto_mode.classify_all_shell): no
+	// allow rule answers for a shell command; every command that is not
+	// read-only goes to the classifier.
+	ClassifyAllShell bool
+	// PlanAuto: plan mode sends what it would ask about to the auto mode
+	// classifier (Claude Code's useAutoModeDuringPlan).
+	PlanAuto bool
 }
 
 // RuleSet holds the rule layers consulted for a query.
@@ -233,6 +242,11 @@ type Verdict struct {
 	// asks (protected or critical path).
 	Risk  Risk
 	Floor string
+	// Classify is set on an Ask verdict that the auto mode classifier
+	// answers in place of the user (automode.go). It is never set for a
+	// protected or critical path, an ask rule the user wrote, or
+	// enter_plan_mode: those prompt in every mode.
+	Classify bool
 }
 
 // Decision converts the verdict to the engine's Decision type.
@@ -475,7 +489,10 @@ func ruleLabel(r *PolicyRule) string {
 //  3. an ask rule of the settings files: it asks in every mode, and no
 //     grant or allow rule silences it;
 //  4. the other modes: bypassPermissions allows, acceptEdits allows file
-//     edits and workspace file commands;
+//     edits and workspace file commands; auto allows what acceptEdits
+//     allows and read-only shell commands, ignores the allow rules that
+//     would let arbitrary code past the classifier, and marks the "ask"
+//     outcomes of the steps below for the classifier (Verdict.Classify);
 //  5. session grants;
 //  6. workspace grants;
 //  7. allow rules of the settings files;
@@ -565,6 +582,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 
 	// 3. settings ask rules.
 	if r := firstMatch(rs.Settings, q, Ask); r != nil {
+		if q.Mode == ModeAuto {
+			return finish(Ask, r.Source, r.ID, autoOverrideReason(r))
+		}
 		return finish(Ask, r.Source, r.ID, "matched "+ruleLabel(r))
 	}
 
@@ -572,14 +592,33 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	switch q.Mode {
 	case ModeBypass:
 		return finish(Allow, SourceMode, "", bypassReason)
-	case ModeAcceptEdits:
+	case ModeAcceptEdits, ModeAuto:
 		// Edits inside the working directories only, as in Claude Code.
+		// Auto mode has the same fast path (Claude Code runs what
+		// acceptEdits would allow without a classifier request).
 		if (isFileEditTool(q.Tool) && !outsidePath(q)) ||
 			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q) == "") {
 			if floor == "" {
+				if q.Mode == ModeAuto {
+					return finish(Allow, SourceMode, "", autoFastReason)
+				}
 				return finish(Allow, SourceMode, "", acceptReason)
 			}
 		}
+	}
+	// classifiable: the classifier answers in place of the prompt (auto
+	// mode, and plan mode with PlanAuto for what plan mode does not deny).
+	classifiable := q.Mode == ModeAuto || (q.Mode == ModePlan && q.PlanAuto)
+	if classifiable {
+		// A read-only command that names nothing outside the working
+		// directories needs no review.
+		if isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && floor == "" &&
+			ReadOnlyShellCommand(q.Resource) && shellOutsideReason(q) == "" {
+			if r := bestMatch(rs.All(), q, func(r PolicyRule) bool { return explicitAsk(&r) }); r == nil {
+				return finish(Allow, SourceMode, "", autoFastReason)
+			}
+		}
+		rs = withoutClassifierBypass(rs, q)
 	}
 
 	// 5-8. grants, settings allow rules and configuration rules, layer
@@ -590,20 +629,39 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		if r != nil {
 			id = r.ID
 		}
+		// An ask the user did not write goes to the classifier in auto
+		// mode (never on a protected path: finish keeps Floor).
+		done := func(v Verdict) Verdict {
+			if !classifiable {
+				return v
+			}
+			if v.Effect == Allow && isShellTool(q.Effects) && r == nil && src == SourceDefault && !isPreapproved(q) {
+				// default_effect "allow" does not answer for a shell
+				// command, as no rule on the whole tool does.
+				v.Effect, v.Reason = Ask, "default policy"
+			}
+			// Reading outside the working directories stays the user's
+			// decision, as in Claude Code.
+			readOutside := outsidePath(q) && !mutates(q.Effects)
+			if v.Effect == Ask && v.Floor == "" && !explicitAsk(r) && !readOutside {
+				v.Classify = true
+			}
+			return v
+		}
 		if e != Deny && outsidePath(q) && (e != Allow || !liftsOutside(r)) {
 			if e == Allow {
 				src, id = SourceWorkingDirs, ""
 			}
-			return finish(Ask, src, id, outsideReason(q))
+			return done(finish(Ask, src, id, outsideReason(q)))
 		}
 		// A command naming a path outside asks unless a rule on the
 		// whole tool allowed it (Claude Code: a bare Bash allow rule).
 		if e == Allow && isShellTool(q.Effects) && (r == nil || (r.ResourcePattern != "" && r.ResourcePattern != "*")) {
 			if why := shellOutsideReason(q); why != "" {
-				return finish(Ask, SourceWorkingDirs, "", why)
+				return done(finish(Ask, SourceWorkingDirs, "", why))
 			}
 		}
-		return finish(e, src, id, reason)
+		return done(finish(e, src, id, reason))
 	}
 	notDeny := func(r PolicyRule) bool { return r.Effect != Deny }
 	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace} {

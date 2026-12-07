@@ -44,7 +44,7 @@ func request() Request {
 	}
 }
 
-// PERM-21: stage 1's "no" allows the call with one model request.
+// PERM-24: stage 1's "no" allows the call with one model request.
 func TestClassifyStage1Allows(t *testing.T) {
 	f := &fakeModel{answers: []string{"<block>no</block>"}}
 	r, err := Classify(context.Background(), f.complete, request())
@@ -56,7 +56,7 @@ func TestClassifyStage1Allows(t *testing.T) {
 	}
 }
 
-// PERM-21: a stage 1 block goes to stage 2, whose verdict is final, in
+// PERM-24: a stage 1 block goes to stage 2, whose verdict is final, in
 // both directions.
 func TestClassifyStage2Decides(t *testing.T) {
 	f := &fakeModel{answers: []string{
@@ -80,7 +80,7 @@ func TestClassifyStage2Decides(t *testing.T) {
 	}
 }
 
-// PERM-21: an answer without a verdict is never an allow: stage 1's goes
+// PERM-24: an answer without a verdict is never an allow: stage 1's goes
 // to stage 2, stage 2's is ErrUnavailable.
 func TestClassifyUnreadableAnswers(t *testing.T) {
 	f := &fakeModel{answers: []string{"Looking at this action, it seems fine.", "<block>no</block>"}}
@@ -93,7 +93,7 @@ func TestClassifyUnreadableAnswers(t *testing.T) {
 	}
 }
 
-// PERM-21: a failed model call is retried once, then ErrUnavailable.
+// PERM-24: a failed model call is retried once, then ErrUnavailable.
 func TestClassifyUnavailable(t *testing.T) {
 	old := retryDelay
 	retryDelay = time.Millisecond
@@ -113,7 +113,7 @@ func TestClassifyUnavailable(t *testing.T) {
 	}
 }
 
-// PERM-21: the prompt has Claude Code's sections in order, the rule
+// PERM-24: the prompt has Claude Code's sections in order, the rule
 // lists, the deny rules and the session context.
 func TestSystemPromptStructure(t *testing.T) {
 	p := SystemPrompt(Rules{}, Context{User: "dev", WorkingDirs: []string{"/w/proj"}, DenyRules: []string{"Bash(git push:*)"}, SubAgent: true})
@@ -133,7 +133,7 @@ func TestSystemPromptStructure(t *testing.T) {
 	}
 }
 
-// PERM-22: a configured section replaces the built-in one; "$defaults"
+// PERM-26: a configured section replaces the built-in one; "$defaults"
 // keeps the built-in entries at that position.
 func TestRulesResolve(t *testing.T) {
 	d := Defaults()
@@ -159,7 +159,7 @@ func TestRulesResolve(t *testing.T) {
 	}
 }
 
-// PERM-21: the transcript is one JSON object per line, the action last;
+// PERM-24: the transcript is one JSON object per line, the action last;
 // commands are strings, structured inputs stay JSON, long histories and
 // entries are cut.
 func TestUserContent(t *testing.T) {

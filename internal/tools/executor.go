@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/observability"
@@ -19,6 +20,11 @@ type Gate interface {
 	// Check returns (approved, reason). err signals infrastructure failure.
 	Check(ctx context.Context, req CheckRequest) (bool, string, error)
 }
+
+// AutoDenialPrefix starts the reason of a call the auto mode classifier
+// blocked (permissions.AutoDenialMessage). The executor gives such a
+// reason to the model as it is.
+const AutoDenialPrefix = "Permission for this action was denied by the auto mode classifier."
 
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
@@ -185,7 +191,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 		if !approved {
 			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
-			return Result{Output: "denied by permission policy: " + reason, IsError: true, Data: maps.Clone(preview)}, nil
+			out := "denied by permission policy: " + reason
+			if strings.HasPrefix(reason, AutoDenialPrefix) {
+				out = reason // the auto mode classifier's message, as it is
+			}
+			return Result{Output: out, IsError: true, Data: maps.Clone(preview)}, nil
 		}
 	}
 

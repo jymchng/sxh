@@ -97,6 +97,11 @@ func (s *Service) ModeOf(ctx context.Context, r sqlite.Runner, sess *session.Ses
 	if m == ModeBypass && view.DisableBypass {
 		return ModeDefault, ModeSourceSettings
 	}
+	if m == ModeAuto && s.AutoSettingsFor(ctx, sess.ID, sess.WorkspacePath).Disabled {
+		// Auto mode is turned off: the session asks, as Claude Code's
+		// does with permissions.disableAutoMode.
+		return ModeDefault, ModeSourceSettings
+	}
 	return m, src
 }
 
@@ -154,6 +159,11 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			sessionID = sess.ID
 			q.WorkspaceRoot = sess.WorkspacePath
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
+			if q.Mode == ModeAuto || q.Mode == ModePlan {
+				as := s.AutoSettingsFor(ctx, sess.ID, sess.WorkspacePath)
+				q.ClassifyAllShell = as.ClassifyAllShell
+				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil
+			}
 		case errors.Is(err, sqlite.ErrNotFound):
 			// No session record: configuration rules and the default mode.
 		default:
@@ -261,6 +271,12 @@ func offeredScopes(opts []GrantOption) string {
 // policy denied without asking (deny rule, plan mode, dontAsk), so clients
 // can list recent blocks and offer a rule.
 func (s *Service) recordBlocked(ctx context.Context, req tools.CheckRequest, q Query, v Verdict) {
+	s.recordBlockedWith(ctx, req, q, v, nil)
+}
+
+// recordBlockedWith is recordBlocked with extra payload fields (the
+// classifier's details for an auto mode block).
+func (s *Service) recordBlockedWith(ctx context.Context, req tools.CheckRequest, q Query, v Verdict, extra map[string]any) {
 	if s.broker == nil || req.SessionID == "" {
 		return
 	}
@@ -270,6 +286,9 @@ func (s *Service) recordBlocked(ctx context.Context, req tools.CheckRequest, q Q
 		"reason": v.Reason, "source": string(v.Source), "rule_id": v.RuleID,
 		"mode": string(q.Mode), "risk": string(v.Risk), "title": TitleFor(q),
 		"effects": q.Effects,
+	}
+	for k, x := range extra {
+		payload[k] = x
 	}
 	_ = s.broker.Durable(ctx, req.SessionID, event.PermissionBlocked, marshal(payload))
 }

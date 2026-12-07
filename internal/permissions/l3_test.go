@@ -400,7 +400,7 @@ func TestL3BypassNeedsAdminAndProtectedPathsAsk(t *testing.T) {
 	if r, err := ctl.PermissionRules(ctx, sid); err != nil || r.BypassAllowed {
 		t.Fatalf("bypass_allowed for a controller: %v %+v", err, r)
 	}
-	if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String("auto")}); rpcCode(err) != -32602 {
+	if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String("automatic")}); rpcCode(err) != -32602 {
 		t.Fatalf("unknown mode: %v", err)
 	}
 	adm := d.Client(t)

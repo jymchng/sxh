@@ -17,7 +17,7 @@ func TestParseMode(t *testing.T) {
 	if m, err := ParseMode(""); err != nil || m != ModeDefault {
 		t.Fatalf("empty mode = %q, %v", m, err)
 	}
-	for _, bad := range []string{"auto", "Plan", "bypass"} {
+	for _, bad := range []string{"Auto", "Plan", "bypass"} {
 		if _, err := ParseMode(bad); err == nil {
 			t.Fatalf("ParseMode(%q) accepted", bad)
 		}
