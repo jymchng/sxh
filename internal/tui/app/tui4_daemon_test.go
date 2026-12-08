@@ -201,42 +201,32 @@ func TestDaemonRememberThenMemory(t *testing.T) {
 	if f.topID() != "memory" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	// Instructions: the workspace's AGENTS.md is loaded and is a local file.
-	f.mustContain("Instructions", "Memories", "Project instructions", "AGENTS.md", "loaded", "1 file loaded")
-	f.typeText("e")
+	// The project's AGENTS.md is loaded; Enter opens it in the editor
+	// and closes the dialog.
+	f.mustContain("Memory", "Auto-memory", "Project instructions", "Open auto-memory folder")
+	f.key("down")
+	f.key("enter")
 	if len(*ran) != 1 || (*ran)[0].Args[len((*ran)[0].Args)-1] != filepath.Join(f.ws, "AGENTS.md") {
 		t.Fatalf("editor runs %d (%v)", len(*ran), *ran)
 	}
-
-	// Memories: both notes, grouped by scope; Enter reads the content.
-	f.key("right")
-	f.mustContain("2 memory files · index MEMORY.md", "User memory", "Project memory")
-	f.key("enter")
-	f.mustContain("Scope:", "user", "answer briefly", "1. Open in $EDITOR")
-	f.key("esc")
-	f.key("down")
-	f.key("enter")
-	f.mustContain("project", "prefer tabs over spaces")
+	if f.topID() == "memory" {
+		t.Fatal("dialog still open after opening a file")
+	}
+	// The auto-memory folder is the project's memory root.
 	var list struct {
 		Roots map[string]string `json:"roots"`
 	}
 	f.rpc("memory.list", nil, &list)
-	file := filepath.Join(list.Roots["project"], "MEMORY.md")
-	if raw, err := os.ReadFile(file); err != nil || !strings.Contains(string(raw), "prefer tabs over spaces") {
+	if raw, err := os.ReadFile(filepath.Join(list.Roots["project"], "MEMORY.md")); err != nil || !strings.Contains(string(raw), "prefer tabs over spaces") {
 		t.Fatalf("project MEMORY.md on disk: %q, %v", raw, err)
 	}
-	f.typeText("e")
-	if len(*ran) != 2 || (*ran)[1].Args[len((*ran)[1].Args)-1] != file {
-		t.Fatalf("editor for the memory file: %d runs, want path %s", len(*ran), file)
+	f.command("/memory")
+	for i := 0; i < 5; i++ {
+		f.key("down")
 	}
-
-	// Delete asks first, then the daemon removes the file.
-	f.key("2")
-	f.mustContain("Delete memory MEMORY.md?")
-	f.key("2")
-	f.mustContain("1 memory file", "Deleted project memory MEMORY.md")
-	if _, err := os.Stat(file); !os.IsNotExist(err) {
-		t.Fatalf("project MEMORY.md still on disk (%v)", err)
+	f.key("enter")
+	if n := len(*ran); n != 2 || (*ran)[1].Args[len((*ran)[1].Args)-1] != list.Roots["project"] {
+		t.Fatalf("editor for the folder: %v", *ran)
 	}
 }
 
@@ -247,9 +237,9 @@ func TestDaemonMemoryDisabled(t *testing.T) {
 	if f.topID() != "memory" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Instructions", "Memory is disabled in sxh-daemon (memory.disabled)")
-	if strings.Contains(f.screen(), "Memories") {
-		t.Fatalf("Memories tab shown with memory disabled:\n%s", f.screen())
+	f.mustContain("Memory", "Auto-memory", "off · disabled in sxh-daemon")
+	if strings.Contains(f.screen(), "auto-memory folder") {
+		t.Fatalf("folder offered with memory disabled:\n%s", f.screen())
 	}
 	f.key("esc")
 	if f.caps.Gate(daemonlink.GateRemember) {
