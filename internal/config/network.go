@@ -62,6 +62,16 @@ func init() { RegisterValidator("network", validateNetwork) }
 // durations, else Claude Code's millisecond variables (MCP_TIMEOUT for
 // the start-up, MCP_TOOL_TIMEOUT for one call, at least one second).
 func applyMCPEnv(c *Config) {
+	// Claude Code's tool search switches (ToolSearchMode).
+	if v, ok := os.LookupEnv("ENABLE_TOOL_SEARCH"); ok {
+		c.MCP.ToolSearchEnv = v
+	}
+	if v, ok := os.LookupEnv("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS"); ok {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes", "on":
+			c.MCP.DisableBetas = true
+		}
+	}
 	if d, ok := netx.Duration(os.LookupEnv, "SXH_MCP_STARTUP_TIMEOUT"); ok && d > 0 {
 		c.MCP.StartupTimeout = Duration(d)
 	} else if d, ok := netx.Millis(os.LookupEnv, "MCP_TIMEOUT"); ok && d > 0 {

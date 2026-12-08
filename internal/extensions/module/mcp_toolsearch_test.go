@@ -1,6 +1,7 @@
 package extmodule
 
 import (
+	"fmt"
 	"context"
 	"encoding/json"
 	"github.com/sxh-io/sxh/internal/events"
@@ -74,21 +75,52 @@ func TestFunctionJSONAndHistoryRebuild(t *testing.T) {
 	}
 }
 
+// TestToolSearchMode: Claude Code 2.1.337's pge values, default on.
 func TestToolSearchMode(t *testing.T) {
-	for v, want := range map[string]string{"": "auto/10", "auto": "auto/10", "auto:25": "auto/25", "auto:0": "on/0", "auto:100": "off/0", "true": "on/0", "false": "off/0"} {
-		mode, p, err := config.MCP{ToolSearch: v}.ToolSearchMode()
-		if err != nil || mode+"/"+itoa(p) != want {
-			t.Errorf("%q = %s/%d %v, want %s", v, mode, p, err, want)
+	for _, c := range []struct {
+		setting, env string
+		betasOff     bool
+		want         string
+	}{
+		{"", "", false, "on/0"},
+		{"auto", "", false, "auto/10"},
+		{"auto:25", "", false, "auto/25"},
+		{"auto:0", "", false, "on/0"},
+		{"auto:-3", "", false, "on/0"},
+		{"auto:100", "", false, "off/0"},
+		{"auto:150", "", false, "off/0"},
+		{"true", "", false, "on/0"},
+		{"yes", "", false, "on/0"},
+		{"false", "", false, "off/0"},
+		{"OFF", "", false, "off/0"},
+		{"whatever", "", false, "on/0"},
+		{"AUTO", "", false, "on/0"},
+		{"true", "false", false, "off/0"},
+		{"", "auto:30", false, "auto/30"},
+		{"", "", true, "off/0"},
+		{"", "force", true, "on/0"},
+		{"auto", "", true, "off/0"},
+	} {
+		mode, p, err := config.MCP{ToolSearch: c.setting, ToolSearchEnv: c.env, DisableBetas: c.betasOff}.ToolSearchMode()
+		if got := fmt.Sprintf("%s/%g", mode, p); err != nil || got != c.want {
+			t.Errorf("%+v = %s %v, want %s", c, got, err, c.want)
 		}
 	}
-	if _, _, err := (config.MCP{ToolSearch: "auto:x"}).ToolSearchMode(); err == nil {
-		t.Error("auto:x accepted")
+	if mode, p, err := (config.MCP{ToolSearch: "auto:x"}).ToolSearchMode(); err == nil || mode != "auto" || p != 10 {
+		t.Errorf("auto:x = %s %g %v, want auto 10 with an error", mode, p, err)
 	}
 }
 
-func itoa(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
+// TestToolSearchModelSupported: Claude Code's unsupported model list.
+func TestToolSearchModelSupported(t *testing.T) {
+	for model, want := range map[string]bool{
+		"claude-opus-5-5": true, "gpt-6-luna": true, "claude-3-5-sonnet-20241022": false,
+		"anthropic/claude-3-7-sonnet-latest": false, "claude-3-haiku-20240307": false, "claude-haiku-4-5": true,
+	} {
+		if got := toolSearchModelSupported(model); got != want {
+			t.Errorf("%s = %v", model, got)
+		}
+	}
 }
 
 func TestChannelText(t *testing.T) {

@@ -481,11 +481,18 @@ dialog (↑/↓, Space, Enter, Esc).
   TUI shows Claude Code's dialog (*MCP server “name” requests your input*)
   with the server's form; **Accept** sends the form, **Decline** refuses,
   `Esc` cancels.
-- **Many tools.** When the MCP tool definitions would take 10% or more of
-  the model's context window, they are deferred: the model sees their names
-  and loads the ones it needs with the `ToolSearch` tool
-  (`"tool_search": "auto"`; `"auto:N"`, `"true"` or `"false"` to change
-  it).
+- **Tool search.** As in Claude Code 2.1.337, MCP tool definitions are
+  deferred by default: the model sees their names and loads the ones it
+  needs with the `ToolSearch` tool (the rarely used built-ins, such as
+  `WebFetch` or `CronCreate`, are deferred with them). `"toolSearch"`
+  under `daemon.mcp`, or Claude Code's `ENABLE_TOOL_SEARCH` variable
+  (which wins), changes it: `"auto"` defers only when the definitions
+  take 10% or more of the model's context window (`"auto:N"`: N%),
+  `"false"` never defers. `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns
+  it off unless the value is `"force"`. Models without tool search in
+  Claude Code (Claude 3.x: `claude-3-opus`, `claude-3-5-sonnet`,
+  `claude-3-7-sonnet`, ...) get every definition inline. A server entry
+  with `"alwaysLoad": true` keeps its tools inline.
 - **Long calls.** A call still running after 2 minutes moves to the
   background as an MCP task; the turn goes on and the result arrives as an
   automatic message when the call ends. The model stops one with

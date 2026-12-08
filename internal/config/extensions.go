@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -228,11 +229,19 @@ type MCP struct {
 	// (default 120s; SXH_MCP_CALL_TIMEOUT or Claude Code's
 	// MCP_TOOL_TIMEOUT, in ms).
 	CallTimeout Duration `json:"call_timeout,omitempty"`
-	// ToolSearch defers MCP tool definitions behind the ToolSearch tool
-	// (Claude Code's ENABLE_TOOL_SEARCH): "auto" (the default: only when
-	// the MCP tool definitions take 10% of the model's context window or
-	// more), "auto:N" (N percent), "true" (always) or "false" (never).
+	// ToolSearch defers the definitions of MCP tools and of the rarely
+	// used built-ins behind the ToolSearch tool (Claude Code's
+	// ENABLE_TOOL_SEARCH, ToolSearchMode): "true" (the default, as Claude
+	// Code 2.1.337: always), "auto" (only when the deferrable definitions
+	// take 10% of the model's context window or more), "auto:N" (N
+	// percent) or "false" (never).
 	ToolSearch string `json:"tool_search,omitempty"`
+	// ToolSearchEnv is ENABLE_TOOL_SEARCH from the daemon's environment
+	// (or a settings file's "env"); it wins over ToolSearch.
+	ToolSearchEnv string `json:"-"`
+	// DisableBetas is CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: tool search
+	// is off unless ENABLE_TOOL_SEARCH is "force".
+	DisableBetas bool `json:"-"`
 	// AutoBackground moves an MCP tool call that is still running after
 	// this delay to the background as an MCP task (default "2m"; "off"
 	// or "0" disables it).
@@ -268,33 +277,56 @@ func (m MCP) AutoBackgroundDelay() time.Duration {
 	return d
 }
 
-// ToolSearchMode parses ToolSearch: mode "off", "on" or "auto" with the
-// auto threshold in percent of the context window (default 10).
-func (m MCP) ToolSearchMode() (mode string, percent int, err error) {
-	v := strings.ToLower(strings.TrimSpace(m.ToolSearch))
-	switch v {
-	case "", "auto":
-		return "auto", 10, nil
-	case "true", "on", "1", "force":
+// ToolSearchMode parses the tool search mode as Claude Code 2.1.337's
+// pge does with ENABLE_TOOL_SEARCH (the environment variable, ToolSearchEnv,
+// wins over the setting): mode "on" (Claude Code's "tst", also the
+// default when neither is set), "off" ("standard") or "auto" ("tst-auto",
+// with the threshold in percent of the context window, default 10).
+//
+//   - unset, "force", "1"/"true"/"yes"/"on", or any other word: on;
+//   - "0"/"false"/"no"/"off": off;
+//   - "auto": auto 10; "auto:N": N clamped to 0..100, 0 on, 100 off,
+//     otherwise auto N (an unparsable N is auto 10, with an error);
+//   - CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS (DisableBetas): off, unless
+//     the value is "force".
+func (m MCP) ToolSearchMode() (mode string, percent float64, err error) {
+	v := strings.TrimSpace(m.ToolSearch)
+	if env := strings.TrimSpace(m.ToolSearchEnv); env != "" {
+		v = env
+	}
+	if v == "force" {
 		return "on", 0, nil
-	case "false", "off", "0":
+	}
+	if m.DisableBetas {
 		return "off", 0, nil
 	}
 	if n, ok := strings.CutPrefix(v, "auto:"); ok {
-		p, perr := strconv.Atoi(n)
-		if perr != nil {
-			return "auto", 10, fmt.Errorf("invalid tool_search value %q: expected auto:N where N is a number", m.ToolSearch)
+		p, perr := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		if perr != nil || math.IsNaN(p) {
+			return "auto", DefaultToolSearchPercent, fmt.Errorf("invalid ENABLE_TOOL_SEARCH value %q: expected auto:N where N is a number", v)
 		}
-		switch {
-		case p <= 0:
+		p = max(0, min(100, p))
+		switch p {
+		case 0:
 			return "on", 0, nil
-		case p >= 100:
+		case 100:
 			return "off", 0, nil
 		}
 		return "auto", p, nil
 	}
-	return "auto", 10, fmt.Errorf("invalid tool_search value %q: expected auto, auto:N, true or false", m.ToolSearch)
+	if v == "auto" {
+		return "auto", DefaultToolSearchPercent, nil
+	}
+	switch strings.ToLower(v) {
+	case "0", "false", "no", "off":
+		return "off", 0, nil
+	}
+	return "on", 0, nil
 }
+
+// DefaultToolSearchPercent is the threshold of the "auto" tool search
+// mode, in percent of the model's context window (Claude Code's HFt).
+const DefaultToolSearchPercent = 10
 
 // MCPServer is one server: a stdio process (command) or a streamable
 // HTTP endpoint (url). Exactly one of Command and URL is set.
@@ -400,8 +432,8 @@ func init() {
 		if c.MCP.StartupTimeout < 0 || c.MCP.CallTimeout < 0 || c.MCP.BackgroundTimeout < 0 {
 			return fmt.Errorf("timeouts must not be negative")
 		}
-		if _, _, err := c.MCP.ToolSearchMode(); err != nil {
-			return err
+		if _, _, err := (MCP{ToolSearch: c.MCP.ToolSearch}).ToolSearchMode(); err != nil && strings.TrimSpace(c.MCP.ToolSearch) != "" {
+			return fmt.Errorf("toolSearch: %w", err)
 		}
 		switch v := strings.TrimSpace(c.MCP.AutoBackground); v {
 		case "", "off", "false", "0":

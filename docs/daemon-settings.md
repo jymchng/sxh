@@ -659,7 +659,7 @@ change.
 | `daemon.mcp.servers` | — | `{}` (map of server name to definition) |
 | `daemon.mcp.startupTimeout` | `SXH_MCP_STARTUP_TIMEOUT`, `MCP_TIMEOUT` (ms) | `30s` (connect, handshake and listing) |
 | `daemon.mcp.callTimeout` | `SXH_MCP_CALL_TIMEOUT`, `MCP_TOOL_TIMEOUT` (ms, at least 1 s) | `120s` (one tool call, prompt or resource read) |
-| `daemon.mcp.toolSearch` | — | `auto` (`auto:N`, `true`, `false`) |
+| `daemon.mcp.toolSearch` | `ENABLE_TOOL_SEARCH` (wins); `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns it off unless `force` | `true`, as Claude Code (`auto`, `auto:N`, `false`) |
 | `daemon.mcp.autoBackground` | — | `2m` (`off` disables) |
 | `daemon.mcp.backgroundTimeout` | — | `30m` |
 | `daemon.mcp.channels` | — | `[]` (servers whose channel messages are delivered) |

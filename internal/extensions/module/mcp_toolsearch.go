@@ -5,13 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/sxh-io/sxh/internal/events"
+	"math"
+	"net/url"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -30,14 +34,18 @@ import (
 // blocks, defer_loading); sxh's providers are OpenAI-compatible and
 // others, so the daemon does the expansion itself.
 //
-// mcp.tool_search selects the mode, with Claude Code's values: "auto"
-// (the default: defer when the MCP definitions take at least 10% of the
-// model's context window, counted at 2.5 characters per token), "auto:N"
-// (N percent), "true" (always) or "false" (never).
+// mcp.tool_search (or ENABLE_TOOL_SEARCH) selects the mode, with Claude
+// Code 2.1.337's values and default (config.MCP.ToolSearchMode): on
+// unless set otherwise, "auto" (defer when the deferrable definitions
+// take at least 10% of the model's context window, counted at 2.5
+// characters per token), "auto:N" (N percent) or "false" (never).
 //
-// The rarely used built-ins whose Claude Code counterparts are
-// shouldDefer tools (DeferredBuiltins) are deferred too, whatever the
-// MCP mode (TOOL-55); tools.defer_builtins false keeps them listed.
+// The deferrable definitions are the MCP tools (except those of a server
+// with "alwaysLoad") and the rarely used built-ins whose Claude Code
+// counterparts are shouldDefer tools (DeferredBuiltins; tools.
+// defer_builtins false keeps them listed). As in Claude Code they are
+// deferred together or not at all, and never for a model that does not
+// take tool search (toolSearchModelSupported).
 
 // ToolSearchName is the name of the tool search tool (Claude Code's).
 const ToolSearchName = "ToolSearch"
@@ -93,6 +101,9 @@ type toolSearchState struct {
 	// dropped are the tools a compaction unloaded, to be named once
 	// (Claude Code's note after a compaction).
 	dropped map[string][]string
+	// decl is the latch of a session's requests: whether they declared
+	// ToolSearch (deferActive).
+	decl map[string]bool
 }
 
 func (s *toolSearchState) init() {
@@ -161,65 +172,133 @@ func (m *Module) contextWindow(ctx context.Context, provider, model string) int6
 	return 0
 }
 
-// deferActive decides whether the MCP definitions are deferred for this
-// model call.
-func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, mcpDefs []tools.Definition) bool {
+// toolSearchUnsupportedModels are the models whose ids turn tool search
+// off (Claude Code 2.1.337's tengu_tool_search_unsupported_models
+// default: they do not take tool_reference blocks).
+var toolSearchUnsupportedModels = []string{
+	"claude-3-opus", "claude-3-sonnet", "claude-3-haiku",
+	"claude-3-5-sonnet", "claude-3-5-haiku", "claude-3-7-sonnet",
+}
+
+// toolSearchModelSupported is Claude Code's lGn: a model id that contains
+// one of toolSearchUnsupportedModels (case ignored) gets no tool search.
+func toolSearchModelSupported(model string) bool {
+	m := strings.ToLower(model)
+	for _, u := range toolSearchUnsupportedModels {
+		if strings.Contains(m, u) {
+			return false
+		}
+	}
+	return true
+}
+
+// deferActive decides whether the deferrable definitions (the MCP tools
+// and the deferred built-ins) are deferred for this model call, as
+// Claude Code 2.1.337's tool search mode decision (tyc): the model must
+// take tool search; then the conversation's latch (a conversation that
+// declared ToolSearch keeps it in "auto" mode; one that ran without it
+// on api.anthropic.com, with ENABLE_TOOL_SEARCH unset, stays without it
+// until it is compacted); then the mode: "on" defers, "off" does not,
+// "auto" defers when the definitions take the threshold of the context
+// window (counted at 2.5 characters per token, Claude Code's char
+// fallback).
+func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, deferrable []tools.Definition) bool {
+	if !toolSearchModelSupported(info.Model) {
+		return false
+	}
 	mode, percent, _ := m.cfg.MCP.ToolSearchMode()
+	declared, known := m.search.declared(info.SessionID)
+	if known && !declared && m.toolSearchUnset() && m.firstPartyProvider(info.ProviderName) {
+		return false
+	}
 	switch mode {
 	case "off":
 		return false
 	case "on":
 		return true
 	}
+	if known && declared {
+		return true
+	}
 	chars := 0
-	for _, d := range mcpDefs {
+	for _, d := range deferrable {
 		chars += defChars(d)
 	}
 	window := m.contextWindow(ctx, info.ProviderName, info.Model)
 	if window <= 0 {
 		window = unknownContextWindow
 	}
-	threshold := float64(window) * float64(percent) / 100 * charsPerToken
+	threshold := math.Floor(math.Floor(float64(window)*percent/100) * charsPerToken)
 	return float64(chars) >= threshold
 }
 
+// toolSearchUnset reports whether neither ENABLE_TOOL_SEARCH nor the
+// setting chose a tool search mode (Claude Code's Ojt).
+func (m *Module) toolSearchUnset() bool {
+	return strings.TrimSpace(m.cfg.MCP.ToolSearchEnv) == "" && strings.TrimSpace(m.cfg.MCP.ToolSearch) == ""
+}
+
+// firstPartyProvider reports whether the provider is the Anthropic API
+// itself (Claude Code's firstParty with a first-party base URL).
+func (m *Module) firstPartyProvider(name string) bool {
+	pc, ok := m.cfg.Providers.Registry[name]
+	if !ok || pc.Type != "anthropic" {
+		return false
+	}
+	if v, _ := envx.Aliased(os.LookupEnv)("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL"); envTruthy(v) {
+		return true
+	}
+	base := strings.TrimSpace(pc.BaseURLFrom(os.LookupEnv))
+	if base == "" {
+		return true
+	}
+	u, err := url.Parse(base)
+	return err == nil && strings.EqualFold(u.Hostname(), "api.anthropic.com")
+}
+
+func envTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
 // filterDeferred is the final ToolFilter of tool search: it drops the
-// deferred definitions that are not loaded (the MCP tools when MCP
-// deferral is active, and the DeferredBuiltins unless
-// tools.defer_builtins is off), and offers ToolSearch only while
-// something is deferred.
+// deferred definitions that are not loaded (the MCP tools, except those
+// of an "alwaysLoad" server, and the DeferredBuiltins unless
+// tools.defer_builtins is off) when deferActive, and offers ToolSearch
+// only while something is deferred.
 func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
-	var mcpDefs []tools.Definition
-	hasSearch, builtins := false, false
+	hasSearch := false
 	deferBuiltins := m.cfg.Tools.DeferBuiltinsOn()
 	// The tools of a server with "alwaysLoad": true are never deferred
 	// (Claude Code's entry key).
 	always := m.alwaysLoadServers(ctx, info.SessionID)
-	isMCPDef := func(d tools.Definition) bool {
-		if !isMCPDef(d) {
-			return false
-		}
-		if len(always) > 0 {
-			server, _, _ := strings.Cut(strings.TrimPrefix(d.Name, MCPToolPrefix), "__")
-			if always[server] {
-				return false
+	deferrable := func(d tools.Definition) bool {
+		if isMCPDef(d) {
+			if len(always) > 0 {
+				server, _, _ := strings.Cut(strings.TrimPrefix(d.Name, MCPToolPrefix), "__")
+				if always[server] {
+					return false
+				}
 			}
+			return true
 		}
-		return true
+		return deferBuiltins && deferredBuiltin[d.Name]
 	}
+	var candidates []tools.Definition
 	for _, d := range defs {
 		switch {
-		case isMCPDef(d):
-			mcpDefs = append(mcpDefs, d)
 		case d.Name == ToolSearchName:
 			hasSearch = true
-		case deferBuiltins && deferredBuiltin[d.Name]:
-			builtins = true
+		case deferrable(d):
+			candidates = append(candidates, d)
 		}
 	}
-	deferMCP := len(mcpDefs) > 0 && m.deferActive(ctx, info, mcpDefs)
-	if !hasSearch || (!deferMCP && !builtins) {
+	if !hasSearch || len(candidates) == 0 || !m.deferActive(ctx, info, candidates) {
 		m.search.setDeferred(info.SessionID, nil, nil)
+		m.search.setDeclared(info.SessionID, false, len(defs) > 0)
 		return dropNamed(defs, ToolSearchName)
 	}
 	loaded := m.loadedTools(ctx, info.SessionID)
@@ -227,7 +306,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 	var deferred []tools.Definition
 	unloaded := map[string]tools.Definition{}
 	for _, d := range defs {
-		if (deferMCP && isMCPDef(d)) || (deferBuiltins && deferredBuiltin[d.Name]) {
+		if d.Name != ToolSearchName && deferrable(d) {
 			deferred = append(deferred, d)
 			if !loaded[d.Name] {
 				unloaded[d.Name] = d
@@ -237,7 +316,31 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 		out = append(out, d)
 	}
 	m.search.setDeferred(info.SessionID, deferred, unloaded)
+	m.search.setDeclared(info.SessionID, true, true)
 	return out
+}
+
+// declared returns the session's latch: whether its last request
+// declared ToolSearch (known is false before any request with tools, and
+// after a compaction).
+func (s *toolSearchState) declared(sessionID string) (declared, known bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.decl[sessionID]
+	return d, ok
+}
+
+// setDeclared records whether a request with tools declared ToolSearch.
+func (s *toolSearchState) setDeclared(sessionID string, declared, withTools bool) {
+	if !withTools || sessionID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.decl == nil {
+		s.decl = map[string]bool{}
+	}
+	s.decl[sessionID] = declared
 }
 
 // setDeferred records the deferred definitions of a session's request
@@ -642,6 +745,7 @@ func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 	m.search.mu.Lock()
 	defer m.search.mu.Unlock()
 	m.search.init()
+	delete(m.search.decl, env.SessionID)
 	var names []string
 	for n := range m.search.loaded[env.SessionID] {
 		names = append(names, n)
@@ -651,6 +755,7 @@ func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 	}
 	sort.Strings(names)
 	delete(m.search.loaded, env.SessionID)
+	delete(m.search.decl, env.SessionID)
 	m.search.scanned[env.SessionID] = true
 	if m.search.dropped == nil {
 		m.search.dropped = map[string][]string{}
