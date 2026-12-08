@@ -92,6 +92,9 @@ type remoteWatch struct {
 	mu     sync.Mutex
 	c      *client.Client
 	cancel context.CancelFunc
+	// relays are the remote prompts asked again here
+	// (agents_remote_relay.go).
+	relays remoteRelays
 }
 
 // remoteRuns holds the watched remote agents by local child id.
@@ -226,7 +229,7 @@ func (m *AgentsModule) runRemoteTask(ctx context.Context, cc tools.CallContext, 
 		dropBranch()
 		return taskError("Failed to create remote session: %v", err)
 	}
-	if _, err := c.SessionAttach(ctx, started.SessionID, "controller"); err != nil {
+	if err := attachRemote(ctx, c, started.SessionID); err != nil {
 		m.s.log.Warn("agents: attach to the remote agent", "remote", remoteName, "session", started.SessionID, "err", err)
 	}
 
@@ -329,6 +332,7 @@ func (m *AgentsModule) startRemoteWatch(childID string, c *client.Client) {
 				_ = w.c.Close()
 			}
 			w.mu.Unlock()
+			w.relays.stopAll()
 			cancel()
 		}()
 		m.watchRemote(ctx, childID, w)
@@ -375,7 +379,7 @@ func (m *AgentsModule) watchRemote(ctx context.Context, childID string, w *remot
 		if c == nil {
 			nc, err := dialRemote(ctx, rm, "sxh-remote-"+strings.TrimPrefix(sess.Metadata[MetaWorktreeBranch], builtin.WorktreeBranchPrefix))
 			if err == nil {
-				_, _ = nc.SessionAttach(ctx, sess.Metadata[MetaRemoteSession], "controller")
+				_ = attachRemote(ctx, nc, sess.Metadata[MetaRemoteSession])
 				w.mu.Lock()
 				w.c, c = nc, nc
 				w.mu.Unlock()
@@ -397,7 +401,7 @@ func (m *AgentsModule) watchRemote(ctx context.Context, childID string, w *remot
 			}
 		}
 		lostSince, backoff = time.Time{}, time.Second
-		end, lost := m.followRemote(ctx, childID, sess, c, out, &cursor)
+		end, lost := m.followRemote(ctx, childID, sess, w, c, out, &cursor)
 		if lost {
 			w.mu.Lock()
 			if w.c != nil {
@@ -410,6 +414,7 @@ func (m *AgentsModule) watchRemote(ctx context.Context, childID string, w *remot
 		if end == nil {
 			return // stopping
 		}
+		w.relays.stopAll()
 		if end.finish {
 			m.publishRemote(ctx, sess, c, end)
 		}
@@ -420,7 +425,7 @@ func (m *AgentsModule) watchRemote(ctx context.Context, childID string, w *remot
 
 // followRemote reads the remote session's events until its turn ends
 // (end set), the connection drops (lost) or ctx ends (both zero).
-func (m *AgentsModule) followRemote(ctx context.Context, childID string, sess *session.Session, c *client.Client, out *os.File, cursor *int64) (end *remoteEnd, lost bool) {
+func (m *AgentsModule) followRemote(ctx context.Context, childID string, sess *session.Session, w *remoteWatch, c *client.Client, out *os.File, cursor *int64) (end *remoteEnd, lost bool) {
 	rsid, rtid := sess.Metadata[MetaRemoteSession], sess.Metadata[MetaRemoteTurn]
 	ended := func() *remoteEnd {
 		tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -452,8 +457,8 @@ func (m *AgentsModule) followRemote(ctx context.Context, childID string, sess *s
 		m.drainRemote(stream, out, cursor)
 		return e, false
 	}
-	var pending time.Time // a question or approval waits since
-	open := map[string]bool{}
+	// open: the remote questions and approvals waiting, since when.
+	open := map[string]time.Time{}
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for {
@@ -476,16 +481,16 @@ func (m *AgentsModule) followRemote(ctx context.Context, childID string, sess *s
 			id := remoteAttentionID(env)
 			switch env.Type {
 			case event.PermissionRequested, event.InteractionRequested:
-				open[id] = true
-				if pending.IsZero() {
-					pending = time.Now()
+				if _, seen := open[id]; !seen {
+					open[id] = time.Now()
+					if env.Type == event.PermissionRequested {
+						m.relayRemotePrompt(ctx, sess, w, env)
+					}
 				}
 			case event.PermissionApproved, event.PermissionDenied, event.PermissionExpired, event.PermissionCancelled,
 				event.InteractionAnswered, event.InteractionCancelled:
 				delete(open, id)
-				if len(open) == 0 {
-					pending = time.Time{}
-				}
+				w.relays.withdraw(id)
 			case event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted:
 				if e := ended(); e != nil {
 					return e, false
@@ -499,7 +504,13 @@ func (m *AgentsModule) followRemote(ctx context.Context, childID string, sess *s
 			}
 		default:
 		}
-		if !pending.IsZero() && time.Since(pending) >= m.s.cfg.Remotes.Blocked() {
+		blocked := false
+		for id, since := range open {
+			if time.Since(w.relays.waitingSince(id, since)) >= m.s.cfg.Remotes.Blocked() {
+				blocked = true
+			}
+		}
+		if blocked {
 			return &remoteEnd{status: procs.TaskBlocked, blocked: "the remote session is waiting on input (a question, or a permission prompt this session couldn't answer for it). Answer it on the remote sxh daemon \"" +
 				sess.Metadata[MetaRemoteName] + "\" (session " + rsid + "), or relaunch with an agent whose permission mode doesn't prompt."}, false
 		}
@@ -702,7 +713,7 @@ func (m *AgentsModule) cancelRemote(ctx context.Context, sess *session.Session) 
 			return false, "", fmt.Errorf("could not reach the remote sxh daemon %q: %w", sess.Metadata[MetaRemoteName], err)
 		}
 		defer nc.Close()
-		_, _ = nc.SessionAttach(ctx, sess.Metadata[MetaRemoteSession], "controller")
+		_ = attachRemote(ctx, nc, sess.Metadata[MetaRemoteSession])
 		c = nc
 	}
 	if _, err := c.TurnCancel(ctx, sess.Metadata[MetaRemoteSession], sess.Metadata[MetaRemoteTurn]); err != nil {
