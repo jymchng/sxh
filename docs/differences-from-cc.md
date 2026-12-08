@@ -126,7 +126,15 @@ where the service differs; nothing goes to Anthropic.
   that setting exists. "Mobile push requested." and "Mobile push not
   sent (...)" replace Claude Code's Remote Control outcomes. The desktop
   notification is the attached terminal's.
-- **Artifact** publishes to sxh's page store: the daemon's HTTP server
+- **Artifact** is gated as Claude Code gates it: Claude Code offers it
+  once the feature is available (a claude.ai login on a surface that has
+  it, its rollout flag, the organization's policy) and then defaults it
+  on (`enableArtifact` unset = on). sxh's "feature available" is "sxh can
+  serve a page" (the daemon's HTTP server is on, or
+  `artifacts.publishDir` is set), so it is on by default wherever that
+  holds; `enableArtifact: false` in any scope, `disableArtifact: true`
+  and `CLAUDE_CODE_DISABLE_ARTIFACT` turn it off, as in Claude Code.
+  It publishes to sxh's page store: the daemon's HTTP server
   (`/artifact/<id>/`) or a static folder (`artifacts.publishDir`,
   `baseUrl`). Links hold an unguessable id; there is one user, so
   sharing levels, "shared with me", artifact types, watches, live

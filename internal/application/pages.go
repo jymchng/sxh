@@ -19,8 +19,16 @@ import (
 // tool on sxh's own page store (internal/pages), under
 // <data_dir>/pages. The daemon's HTTP server serves the pages at
 // /artifact/<id>/; with artifacts.publishDir the pages are also copied
-// there for a static host at artifacts.baseUrl. The tool is offered when
-// one of the two can serve a page and enableArtifact is not false.
+// there for a static host at artifacts.baseUrl.
+//
+// Offer, as Claude Code 2.1.337 gates it (docs/differences-from-cc.md):
+// Claude Code offers Artifact when the feature is available (a claude.ai
+// login on a surface that has it, its rollout flag and the org's
+// allow_cobalt_plinth policy) and then defaults it ON (enableArtifact
+// unset = on; defaultOn true). sxh's equivalent of "the feature is
+// available" is "sxh can serve a page": the daemon's HTTP server is on,
+// or artifacts.publishDir is set. enableArtifact false (any scope),
+// disableArtifact true and CLAUDE_CODE_DISABLE_ARTIFACT turn it off.
 
 // PagesModuleName names the artifact pages module.
 const PagesModuleName = "pages"
@@ -115,10 +123,10 @@ func (m *PagesModule) settings(ctx context.Context, sessionID string) PagesSetti
 	if err != nil || snap == nil {
 		return out
 	}
-	if v, set := snap.Bool(settingEnableArtifact); set && !v {
-		out.Disabled = true
-	}
-	if v, set := snap.Bool(settingDisableArtifact); set && v {
+	// Claude Code 2.1.337: enableArtifact false in any scope wins (project
+	// and local can only turn it off); the deprecated disableArtifact true
+	// still turns it off; unset is on once the feature is available.
+	if snap.AnyBool(settingEnableArtifact, false) || snap.AnyBool(settingDisableArtifact, true) {
 		out.Disabled = true
 	}
 	if v, ok := snap.Lookup(settingArtifacts, "publishDir"); ok {
