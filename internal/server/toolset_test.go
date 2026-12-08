@@ -31,7 +31,6 @@ func TestToolsListIsClaudeCodes(t *testing.T) {
 		"Glob":           "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
 		"Grep":           "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
 		"ToolSearch":     "offered when tools are deferred (a session request), not in tools.list",
-		"ReportFindings": "owner decision: not implemented",
 		"Workflow":       "owner decision: not implemented",
 	}
 	// Claude Code tools gated off in the captured default set (setting
