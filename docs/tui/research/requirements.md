@@ -1051,6 +1051,7 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | DSYNC-06 | DesignSync transcript rows: Claude Code's "Design: <summary>" title and summaries. | bundle ge | observed | applicable | P1 | tui |
 | ART-13 | Bundled artifact-design and artifact-diagramming skills, adapted, offered with the Artifact tool. | bundle j7, HWn, BBo | observed | applicable | P1 | daemon |
 | ART-14 | ctrl+] (app:openArtifact) opens the session's most recent artifact. | bundle g8, _Z | observed | applicable | P1 | tui |
+| ART-15 | /config shows the Artifacts row only when the feature is available (sxh can serve the session's pages). | bundle d3a | observed | applicable | P2 | tui |
 | DSYNC-07 | Bundled /design-sync skill with its converter files, adapted to the local store, offered with DesignSync, user-invoked only. | bundle gn, SKILL_FILES | observed | applicable | P1 | daemon |
 | BUNDLED-01 | Bundled skills: per-session gates, files written to their own folder, closed names, disableBundledSkills and CLAUDE_CODE_DISABLE_BUNDLED_SKILLS. | bundle Xu | observed | applicable | P1 | daemon |
 

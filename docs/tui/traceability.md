@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 80 | 15 | 0 | 0 | 0 | 95 |
 | P1 | 462 | 32 | 2 | 5 | 1 | 502 |
-| P2 | 157 | 25 | 7 | 9 | 3 | 201 |
+| P2 | 158 | 25 | 7 | 9 | 3 | 202 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 723 | 77 | 26 | 28 | 25 | 879 |
+| all | 724 | 77 | 26 | 28 | 25 | 880 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -994,6 +994,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | DSYNC-06 | P1 | tui | DesignSync transcript rows: Claude Code's "Design: <summary>" title and summaries. | done | internal/tui/transcript (TitleFor), internal/tui/app/cloudtools_render.go | internal/tui/app: TestCloudToolArgs |  |
 | ART-13 | P1 | daemon | Bundled artifact-design and artifact-diagramming skills, adapted, offered with the Artifact tool. | done | internal/bundledskills (artifact-design, artifact-diagramming), internal/application/pages.go (gate) | internal/application: TestCloudToolsOffered |  |
 | ART-14 | P1 | tui | ctrl+] (app:openArtifact) opens the session's most recent artifact. | done | internal/tui/keymap (app:openArtifact ctrl+]), internal/tui/app/cmd_artifacts.go | internal/tui/keymap tests |  |
+| ART-15 | P2 | tui | /config shows the Artifacts row only when the feature is available (sxh can serve the session's pages). | done | internal/server/routes_pages.go (page.list available), internal/tui/app/cmd_config.go, cmd_artifacts.go | internal/tui/app: TestConfigRowsAndKeysAsClaudeCode; internal/server: TestL3ArtifactRoundTripThroughDaemonHTTP |  |
 | DSYNC-07 | P1 | daemon | Bundled /design-sync skill with its converter files, adapted to the local store, offered with DesignSync, use… | done | internal/bundledskills (design-sync and its files), internal/application/design.go (gate), internal/design/tool.go (get_project dir) | internal/application: TestCloudToolsOffered; internal/design: TestRoundTrip |  |
 | BUNDLED-01 | P1 | daemon | Bundled skills: per-session gates, files written to their own folder, closed names, disableBundledSkills and … | done | internal/extensions/bundled.go, internal/extensions/module/bundled.go | internal/extensions/module: TestBundledSkills |  |
 

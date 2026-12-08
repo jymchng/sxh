@@ -4812,5 +4812,10 @@
     "impl": "internal/extensions/bundled.go, internal/extensions/module/bundled.go",
     "status": "done",
     "tests": "internal/extensions/module: TestBundledSkills"
+  },
+  "ART-15": {
+    "impl": "internal/server/routes_pages.go (page.list available), internal/tui/app/cmd_config.go, cmd_artifacts.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigRowsAndKeysAsClaudeCode; internal/server: TestL3ArtifactRoundTripThroughDaemonHTTP"
   }
 }

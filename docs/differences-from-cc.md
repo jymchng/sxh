@@ -144,7 +144,9 @@ where the service differs; nothing goes to Anthropic.
   capability; comments come from `_comments` or `page.comment.add`.
   `/artifacts` lists pages and has `open [n]` / `copy [n]` in place of
   the picker's o and c keys; ctrl+] (`app:openArtifact`) reopens the
-  session's most recent artifact, as in Claude Code.
+  session's most recent artifact, as in Claude Code. The /config Artifacts row
+  shows only when sxh can serve the session's pages, as Claude Code's
+  shows only once the feature is available.
 - **DesignSync** reads and writes design-system projects in a local
   folder (`designSync.dir`, default `<data_dir>/design`) instead of
   claude.ai/design: no login, consent or moved-project notices.

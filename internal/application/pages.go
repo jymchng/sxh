@@ -85,6 +85,13 @@ func (m *PagesModule) Init(s *Services) error {
 	return nil
 }
 
+// Available reports whether the feature is available to a session:
+// sxh can serve its pages (Claude Code's availability, which shows the
+// /config row), whatever its enableArtifact setting.
+func (m *PagesModule) Available(ctx context.Context, sessionID string) bool {
+	return m.Linker(m.settings(ctx, sessionID)) != nil
+}
+
 // Offered reports whether a session is offered the Artifact tool.
 func (m *PagesModule) Offered(ctx context.Context, sessionID string) bool {
 	ps := m.settings(ctx, sessionID)

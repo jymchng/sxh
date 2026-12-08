@@ -63,7 +63,11 @@ Code's CDN allow-list, `connect-src 'self'` and
 ### `page.list`
 
 Params: `session_id` (optional: links follow that session's
-`artifacts` setting). Result: `{pages: [PageDTO]}`, most recent first.
+`artifacts` setting). Result: `{pages: [PageDTO], available}`, most
+recent first; `available` is true when sxh can serve that session's
+pages (the HTTP transport, or `artifacts.publishDir`/`baseUrl`); the TUI
+shows the /config Artifacts row only then, as Claude Code shows it only
+once the feature is available.
 `PageDTO`: `id`, `url`, `title`, `description?`, `icon?`, `version`,
 `created_at`, `updated_at`, `session_id?`, `files?`. Role: controller
 transport.

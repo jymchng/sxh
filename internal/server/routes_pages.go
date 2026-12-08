@@ -101,7 +101,9 @@ func pageRoutes(s *Server) []RouteSpec {
 			for _, pg := range list {
 				out = append(out, pageDTO(ctx, pm, p.SessionID, pg, false))
 			}
-			return map[string]any{"pages": out}, nil
+			// available: sxh can serve this session's pages (the /config
+			// Artifacts row is shown only then, as in Claude Code).
+			return map[string]any{"pages": out, "available": pm.Available(ctx, p.SessionID)}, nil
 		}},
 		{Method: methods.PageGet, Transport: ctl, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p pageParams

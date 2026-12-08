@@ -101,7 +101,7 @@ func TestL3ArtifactRoundTripThroughDaemonHTTP(t *testing.T) {
 
 	list := rpcCall(t, ts.URL, token, "page.list", map[string]any{"session_id": sess.ID})
 	pgs := list["pages"].([]any)
-	if len(pgs) != 1 || pgs[0].(map[string]any)["url"] != url {
+	if len(pgs) != 1 || pgs[0].(map[string]any)["url"] != url || list["available"] != true {
 		t.Fatalf("page.list: %v", list)
 	}
 	th := rpcCall(t, ts.URL, token, "page.comment.add", map[string]any{"url": url, "text": "@claude bigger title", "author": "ann"})

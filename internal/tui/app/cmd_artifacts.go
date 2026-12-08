@@ -30,7 +30,33 @@ type artifactPage struct {
 	SessionID string `json:"session_id"`
 }
 
+// extArtifactsAvailable holds page.list's "available" for the session.
+const extArtifactsAvailable = "artifacts.available"
+
+func artifactsAvailable(m *Model) bool {
+	v, _ := m.s.Ext(extArtifactsAvailable).(bool)
+	return v
+}
+
+// checkArtifactsAvailable reads whether the daemon can serve this
+// session's pages.
+func (m *Model) checkArtifactsAvailable() tea.Cmd {
+	m.s.SetExt(extArtifactsAvailable, nil)
+	if m.o.Link == nil || m.sid() == "" || !m.gate(string(daemonlink.GateArtifactPages)) {
+		return nil
+	}
+	return call(m, "page.list", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
+		Available bool `json:"available"`
+	}, err error) tea.Cmd {
+		if err == nil {
+			m.s.SetExt(extArtifactsAvailable, r.Available)
+		}
+		return nil
+	})
+}
+
 func init() {
+	RegisterAttachHook(func(m *Model) tea.Cmd { return m.checkArtifactsAvailable() })
 	// ctrl+] (Claude Code's app:openArtifact): the most recent artifact
 	// from this session, in the browser.
 	RegisterActionHandler(keymap.AppOpenArtifact, func(m *Model, _ string) tea.Cmd {

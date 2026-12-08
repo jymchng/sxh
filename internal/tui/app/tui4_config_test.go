@@ -105,6 +105,15 @@ func TestGoldenConfigSearch(t *testing.T) {
 // list, the hints follow the row kind, Esc closes.
 func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 	f := plainCfg(t)
+	// ART-15: the Artifacts row is shown only once the daemon can serve
+	// the session's pages (page.list available), as Claude Code shows it
+	// only once the feature is available.
+	for _, r := range f.m.settingRows() {
+		if r.Label == "Artifacts" {
+			t.Fatal("Artifacts row shown while pages are unavailable")
+		}
+	}
+	f.m.s.SetExt(extArtifactsAvailable, true)
 	f.command("/config")
 	if f.topID() != cfgdlg.ID {
 		t.Fatalf("top dialog %q", f.topID())

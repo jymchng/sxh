@@ -195,6 +195,9 @@ func configRows() []configRow {
 			opts: opts("unrestricted", "unrestricted", "small", "small (aim for <5 agents)",
 				"medium", "medium (aim for <10 agents)", "large", "large (aim for <50 agents)")},
 		{id: "artifacts", label: "Artifacts", kind: cfgdlg.Bool, pref: prefs.EnableArtifact, def: cfgdlg.On,
+			// Claude Code shows the row only once the feature is available:
+			// here, when the daemon can serve the session's pages.
+			hidden: func(m *Model) bool { return !artifactsAvailable(m) },
 			value: func(m *Model) string {
 				return cfgdlg.OnOff(m.prefs.Bool(prefs.EnableArtifact, true) && !m.prefs.Bool(prefs.DisableArtifact, false))
 			},
