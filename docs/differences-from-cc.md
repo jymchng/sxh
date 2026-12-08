@@ -193,6 +193,28 @@ mirror).
 
 ## 8. Small behaviours
 
+- **Dynamic workflows** (the `Workflow` tool, `/workflows`;
+  [protocol/workflows.md](protocol/workflows.md)) follow Claude Code
+  2.1.337. They differ in the following ways:
+  - **Script engine.** Scripts run in goja, a pure-Go ECMAScript engine,
+    not in a separate Node or Bun realm. The script API and its error
+    texts are Claude Code's.
+  - **Saved workflows.** They are read from `.sxh/workflows/` as well as
+    `.claude/workflows/`, and from `~/.sxh/workflows/`. `/workflows`
+    saves to `.sxh/workflows/`.
+  - **`isolation: "remote"`.** The agent is refused. Claude Code also
+    refuses it outside its cloud sessions.
+  - **Auto mode.** Claude Code shows a one-time usage warning before
+    the first workflow (`skipWorkflowUsageWarning`). sxh has no such
+    warning: the auto-mode classifier decides as for other writes.
+  - **The `/workflows` dialog.** It shows one column:
+    - the list of runs;
+    - a run's phases, with the agents of the selected phase;
+    - an agent's card.
+
+    Claude Code also lays out phases and agents side by side on wide
+    terminals. It filters agents (`f`), and pauses, resumes, restarts
+    or skips agents (`p`, `r`). sxh's runs have none of these controls.
 - `sxh mcp add-from-claude-desktop` with no terminal on standard input
   imports the servers whose names are free; Claude Code waits for an
   answer that cannot come.

@@ -40,6 +40,22 @@ func setup(t *testing.T, opts daemontest.Options) *env {
 		if configure != nil {
 			configure(c)
 		}
+		// These tests size conversations against small windows from the
+		// request's estimate (system prompt + tool definitions +
+		// messages). Dynamic workflows (on by default, as in Claude
+		// Code) add the Workflow tool and the bundled workflow-authoring
+		// skill to every request; they are turned off here so the
+		// overhead stays the one the tests were sized for.
+		sys := map[string]any{}
+		if len(c.SystemSettings) > 0 {
+			if err := json.Unmarshal(c.SystemSettings, &sys); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, set := sys["enableWorkflows"]; !set {
+			sys["enableWorkflows"] = false
+		}
+		c.SystemSettings, _ = json.Marshal(sys)
 	}
 	d := daemontest.Start(t, opts)
 	ws := filepath.Join(d.Dir, "ws")

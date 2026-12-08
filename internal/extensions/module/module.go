@@ -456,6 +456,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	}
 	snap = m.withBundledSkills(ctx, sessionID, snap)
 	snap = m.withSessionSettings(ctx, sessionID, snap)
+	snap = m.withWorkflows(ctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap

@@ -58,6 +58,55 @@
   a page; `enableArtifact: false` in any settings scope turns it off.
 - Tools can declare per-call effects (`tools.CallEffecter`): an
   Artifact database write or a DesignSync plan asks; reads do not.
+## Unreleased — Workflow tool (WF)
+
+### Added
+- **Turn input in several text blocks** (feature `input_blocks`).
+  `turn.submit {input}` also takes an array of text blocks (strings or
+  `{type: "text", text}`); a string still works. The model gets one user
+  message with one text block each. Workflow agents now get the relayed
+  user request and the computed task as two blocks, as in Claude Code.
+- **The `Workflow` tool** (alias `RunWorkflow`; WF-01..WF-10). This is
+  Claude Code 2.1.337's dynamic workflow:
+  - **Scripts.** The model writes a script that orchestrates subagents
+    (`agent`, `parallel`, `pipeline`, `phase`, `log`, `args`,
+    `workflow()`, `budget`, schema structured output). The script runs
+    in the background as task `w…`. Description, schema, validation
+    errors, result text and `<task-notification>` are Claude Code's
+    texts.
+  - **Agents.** Each `agent()` is a subagent session. It uses Claude
+    Code's workflow-subagent prompts and harness frames, and has no
+    SendUserMessage, Agent or Workflow tools.
+  - **Resume.** `{scriptPath, resumeFromRunId}` replays a run's
+    finished agents from `journal.jsonl`, keyed as Claude Code keys
+    them.
+  - **Stopping.** `TaskStop` stops a run.
+  - **Engine.** goja, a pure-Go ECMAScript engine (new dependency).
+- **Named workflows** (WF-11):
+  - saved `.js` workflows in `.sxh/workflows/`, `.claude/workflows/` and
+    `~/.sxh/workflows/`;
+  - the built-in `deep-research`, run as `/deep-research`.
+
+  Every named workflow is a slash command.
+- **The bundled `workflow-authoring` skill and ultracode** (WF-12):
+  - the `ultracode` keyword reminder;
+  - the `ultracode` setting's notices;
+  - the workflow-size change notice.
+
+  The settings `enableWorkflows`, `disableWorkflows`,
+  `workflowSizeGuideline`, `workflowKeywordTriggerEnabled` and
+  `ultracode` are applied.
+- **TUI** (WF-13..WF-15):
+  - **The Workflow row.** It reads `Running in background · /workflows
+    to monitor and save`, then `✔ Completed in … · N agents · N
+    tokens`.
+  - **`/workflows`.** It lists the runs. For a run, it shows its phases
+    and agents, and each agent's card. `x` stops a run and `s` saves
+    its script.
+  - **The permission prompt.** It is titled `Run a dynamic workflow?`.
+- **Protocol.** The methods `workflow.list/get/stop/save/named`, the
+  events `workflow.started`, `workflow.progress` and `workflow.ended`,
+  and the feature `workflows` ([protocol/workflows.md](docs/protocol/workflows.md)).
 
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 

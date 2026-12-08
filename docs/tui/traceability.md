@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 94 | 15 | 0 | 0 | 0 | 109 |
-| P1 | 462 | 32 | 2 | 5 | 1 | 502 |
+| P1 | 476 | 33 | 2 | 5 | 1 | 517 |
 | P2 | 158 | 25 | 7 | 9 | 3 | 202 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 738 | 77 | 26 | 28 | 25 | 894 |
+| all | 752 | 78 | 26 | 28 | 25 | 909 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -545,6 +545,26 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | OUT-12 | P0 | daemon | Tool input is checked against the tool's schema with Claude Code's InputValidationError texts; input that is … | done | tool input checked against the tool's schema before anything else, Claude Code's InputValidationError texts (bW, Cui): missing and wrong-type parameters (unexpected ones only for a strict check: sxh tools take extra parameters their schema omits); input that is no JSON is recorded unparsed and never runs; sxh's older parameter spellings still accepted | TestCheckInputGolden |  |
 | OUT-13 | P0 | daemon | A response cut while still reasoning is continued with Claude Code's sEs text. | done | a response cut while still reasoning (no text, no tool call) is continued with Claude Code's sEs text instead of completing empty | TestOutputLimitWhileReasoning |  |
 | OUT-14 | P0 | daemon | Compaction and side calls take the model's default limit; a summary cut at the limit is continued (UYt, $Ao) … | done | compaction and side calls (title, /btw, WebFetch, brief advisor) take the model's default output limit (Claude Code sends no override); a compaction summary cut at the limit is continued (UYt, then $Ao on the third attempt) or fails with the output-limit error, never kept cut | TestSummaryOutputLimitRecovery |  |
+
+## 1.13c WF — dynamic workflows (the Workflow tool)
+
+| ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| WF-01 | P1 | daemon | The `Workflow` tool (alias `RunWorkflow`) with Claude Code's description, input schema (`script`, `scriptPath… | done | internal/application/workflows.go workflowTool, workflowDescription, workflowSchema; internal/workflow/texts.go SizeGuideline | internal/workflow: TestTexts; TestWorkflowRunsAgentsAndNotifies |  |
+| WF-02 | P1 | daemon | Scripts run in a pure-Go JavaScript engine with Claude Code's API: `meta`, `agent`, `parallel`, `pipeline`, `… | done | internal/workflow/runtime.go, prelude.go, meta.go, syntax.go (goja) | internal/workflow runtime_test.go: text agent, parallel, pipeline, schema, determinism shims, sync timeout, phases/logs, child workflow, meta |  |
+| WF-03 | P1 | daemon | Validation errors with Claude Code's text: disabled, missing source, unknown name, invalid meta or syntax (wi… | done | internal/application/workflows.go Execute; internal/workflow/syntax.go CheckSyntax, UsesNondeterminism | internal/workflow: TestWorkflowValidation |  |
+| WF-04 | P1 | daemon | A launch returns Claude Code's result text and data (`async_launched`, task id `w…`, run id `wf_…`, script fi… | done | internal/workflow/texts.go LaunchText; internal/application/workflows.go Execute | internal/workflow: TestWorkflowRunsAgentsAndNotifies |  |
+| WF-05 | P1 | daemon | Each `agent()` runs as a subagent session (`workflow-subagent`) with Claude Code's prompts, the relay and com… | done | internal/application/workflows_agents.go runWorkflowAgent; internal/workflow/texts.go SubagentPrompt, FrameTask, FrameUserRequest; SubmitOptions.Blocks, turn.MetaInputBlocks, agent.userBlocks (feature input_blocks) | internal/workflow: TestWorkflowRunsAgentsAndNotifies; internal/runtime/agent: TestHistoryInputBlocks; internal/server: TestTurnInputForms | The relay frame and the computed task are two text blocks of one user message, as Claude Code sends them. |
+| WF-06 | P1 | daemon | A schema agent returns the StructuredOutput value; one without it fails with Claude Code's error. | done | internal/application/structured.go takeStructured; internal/workflow/runtime.go | internal/workflow: TestWorkflowRunsAgentsAndNotifies |  |
+| WF-07 | P1 | daemon | The run ends with Claude Code's `<task-notification>` (summary, result cut at 8000, recovery, diagnostics, fa… | done | internal/application/workflows.go workflowNotification, writeOutputs | internal/workflow: TestWorkflowRunsAgentsAndNotifies, TestWorkflowStopAndRPCs |  |
+| WF-08 | P1 | daemon | Resume replays agent() calls from the journal with Claude Code's cache keys up to the first changed or failed… | done | internal/workflow/journal.go CacheKey, Replay | internal/workflow: TestCacheKeysMatchClaudeCode, resume tests, TestWorkflowRunsAgentsAndNotifies (resume) |  |
+| WF-09 | P1 | both | Permissions: the default mode asks (`Run a dynamic workflow?`, `Yes, run it`), bypass allows, rules `Workflow… | done | internal/application/workflows.go Definition (Effects agent+write, ResourceKey name); internal/permissions/service.go; internal/tui/dialogs/permission.go describeWorkflow | tests/tui: TestWorkflowsDialog (default allow); daemon rules via permissions engine | auto mode: no multi-agent usage warning (skipWorkflowUsageWarning); the classifier decides. |
+| WF-10 | P1 | daemon | `workflow.list/get/stop/save/named` and the events `workflow.started`, `workflow.progress`, `workflow.ended`;… | done | internal/server/routes_workflow.go; internal/domain/event/workflows.go; pkg/client/workflows.go; docs/protocol/workflows.md | internal/workflow: TestWorkflowStopAndRPCs; internal/tui/state: TestHandledEventTypes |  |
+| WF-11 | P1 | daemon | Named workflows: saved `.js` files from `~/.sxh/workflows`, `.claude/workflows` and `.sxh/workflows` (nearest… | done | internal/workflow/named.go Discover, Builtins; internal/extensions/module/workflows.go; internal/workflow/texts.go CommandPrompt | internal/workflow: TestNamedDiscovery, TestWorkflowCommandsSkillAndKeyword |  |
+| WF-12 | P1 | daemon | The bundled `workflow-authoring` skill; the `ultracode` keyword reminder, the ultracode setting notices, the … | done | internal/application/workflows.go onTurnStart, WorkflowExtras; internal/extensions/module/workflows.go; internal/settings/status.go | internal/workflow: TestWorkflowCommandsSkillAndKeyword, TestTexts |  |
+| WF-13 | P1 | tui | The Workflow tool row: `Running in background · /workflows to monitor and save` (with ` · medium size (/confi… | done | internal/tui/app/workflows.go workflowRows; internal/tui/state/workflows.go | tests/tui: TestWorkflowsDialog |  |
+| WF-14 | P1 | tui | `/workflows`: Claude Code's list (title, running/completed counts, icon, duration, agents, tokens; x stop, s … | partial | internal/tui/dialogs/workflows.go; internal/tui/app/workflows.go | tests/tui: TestWorkflowsDialog | Simplified layout: one column (Claude Code also has a two-column phases/agents view on wide terminals), no agent filter, pause, restart or retry keys. |
+| WF-15 | P1 | both | Saving a run's script as a named workflow (project or user scope) with Claude Code's messages. | done | internal/application/workflows.go Save; internal/server/routes_workflow.go workflow.save; internal/tui/dialogs/workflows.go viewSave | internal/workflow: TestWorkflowStopAndRPCs (workflow.save: project file, conflict text, overwrite, bad scope); tests/tui: TestWorkflowsDialog |  |
 
 ## 1.14 HUB — agent hub (all sessions)
 

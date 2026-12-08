@@ -21,6 +21,7 @@ Capability strings (`runtime.capabilities.features`):
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
+| `input_blocks` | `turn.submit {input}` takes an array of text blocks; the turn's user message reaches the model as one text block each (§8) |
 | `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
@@ -555,3 +556,22 @@ reminder (notice `pasted_content_note`, bundle `qS`).
 
 The daemon stores and replays the input as sent; clients show a user message
 or a turn's input without the tags (the TUI's `Item.Text`).
+
+## 8. Input blocks
+
+`turn.submit {input}` takes a string or an array of text blocks (feature
+`input_blocks`). An element is a string or `{"type": "text", "text": "…"}`;
+other block types are refused (-32602), and so is an array with `command`.
+
+```json
+{"session_id": "ses_…", "input": ["first block", {"type": "text", "text": "second block"}]}
+```
+
+- Empty blocks are dropped; an array of one block is a plain string input.
+- The turn's `input` is the blocks joined by a blank line; its metadata
+  `input_blocks` holds the blocks (a JSON array of strings).
+- The `user_message` item is `{"text": "<joined>", "blocks": ["…", "…"]}`;
+  the model gets one user message whose content is one text block per
+  element, as Claude Code sends multi-block user messages.
+- Workflow agents use it: their first message is the relayed user request
+  and the computed task, two blocks (docs/protocol/workflows.md).

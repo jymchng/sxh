@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,6 +114,9 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 		return p
 	}
 	opts := []Option{{Label: "Yes", Value: "yes"}}
+	if a.Tool == "Workflow" {
+		opts[0].Label = "Yes, run it" // Claude Code's workflow prompt
+	}
 	if env.HasGate(GateGrantScopes) {
 		for _, m := range a.ThenModes {
 			if m == "acceptEdits" {
@@ -533,7 +537,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 
 	var head, subj, body []string
 	title := sp.title
-	if a.Title != "" && sp.title != "Monitor" { // an older daemon titles a monitor "Bash command"
+	if a.Title != "" && sp.title != "Monitor" && a.Tool != "Workflow" { // an older daemon titles a monitor "Bash command"
 		title = term.Sanitize(a.Title, term.Inline)
 	}
 	if p.o.Agent != "" {
@@ -851,6 +855,9 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		return spec{title: "Create file", kind: "diff", subject: in.Content, path: path, intent: path, new: in.Content, create: true,
 			question: "Do you want to create " + base + "?", noun: "file"}
 	}
+	if a.Tool == "Workflow" {
+		return describeWorkflow(args)
+	}
 	if sp, ok := describeWeb(a, args); ok {
 		return sp
 	}
@@ -991,4 +998,93 @@ func reasonLines(reason string) []string {
 		out = append(out, strings.TrimSpace(term.Sanitize(l, term.Inline)))
 	}
 	return out
+}
+
+// describeWorkflow is Claude Code's "Run a dynamic workflow?" prompt:
+// the workflow's description, its phases, the script.
+func describeWorkflow(args json.RawMessage) spec {
+	var in struct {
+		Script     string `json:"script"`
+		ScriptPath string `json:"scriptPath"`
+		Name       string `json:"name"`
+	}
+	_ = json.Unmarshal(args, &in)
+	sp := spec{title: "Run a dynamic workflow?", question: "", noun: "workflow", noSummary: true, ownReason: true}
+	desc, phases := workflowMeta(in.Script)
+	sp.intent = desc
+	if sp.intent == "" {
+		switch {
+		case in.Name != "":
+			sp.intent = "dynamic workflow: " + in.Name
+		case in.ScriptPath != "":
+			sp.intent = filepath.Base(in.ScriptPath)
+		}
+	}
+	var b strings.Builder
+	if len(phases) > 0 {
+		b.WriteString("This dynamic workflow will spin up multiple subagents across the following phases:\n")
+		for i, p := range phases {
+			b.WriteString(strconv.Itoa(i+1) + ". " + p + "\n")
+		}
+	}
+	if in.Script != "" {
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(in.Script)
+	}
+	sp.subject = strings.TrimRight(b.String(), "\n")
+	return sp
+}
+
+// workflowMeta reads a script's meta description and phase titles
+// without a JS parser (the daemon validates the script).
+func workflowMeta(script string) (desc string, phases []string) {
+	str := func(s string) (string, string) {
+		s = strings.TrimLeft(s, " \t\r\n")
+		if s == "" || (s[0] != '\'' && s[0] != '"' && s[0] != '`') {
+			return "", s
+		}
+		q := s[0]
+		var b strings.Builder
+		for k := 1; k < len(s); k++ {
+			switch c := s[k]; {
+			case c == '\\' && k+1 < len(s):
+				k++
+				b.WriteByte(s[k])
+			case c == q:
+				return b.String(), s[k+1:]
+			default:
+				b.WriteByte(c)
+			}
+		}
+		return "", ""
+	}
+	i := strings.Index(script, "meta")
+	if i < 0 {
+		return "", nil
+	}
+	m := script[i:]
+	if j := strings.Index(m, "description:"); j >= 0 {
+		desc, _ = str(m[j+len("description:"):])
+	}
+	if j := strings.Index(m, "phases:"); j >= 0 {
+		rest := m[j:]
+		end := strings.Index(rest, "]")
+		if end > 0 {
+			rest = rest[:end]
+		}
+		for {
+			k := strings.Index(rest, "title:")
+			if k < 0 {
+				break
+			}
+			var t string
+			t, rest = str(rest[k+len("title:"):])
+			if t != "" {
+				phases = append(phases, t)
+			}
+		}
+	}
+	return desc, phases
 }

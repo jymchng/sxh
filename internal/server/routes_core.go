@@ -335,10 +335,12 @@ func coreRoutes(s *Server) []RouteSpec {
 		// --- turns ---
 		{Method: methods.TurnSubmit, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				SessionID      string `json:"session_id"`
-				Input          string `json:"input"`
-				IdempotencyKey string `json:"idempotency_key"`
-				Queue          bool   `json:"queue"`
+				SessionID string `json:"session_id"`
+				// Input is a string, or (feature input_blocks) an array
+				// of text blocks: strings or {type: "text", text}.
+				Input          turnInput `json:"input"`
+				IdempotencyKey string    `json:"idempotency_key"`
+				Queue          bool      `json:"queue"`
 				// Effort overrides the session effort for this turn only
 				// (turn metadata "effort"; docs/protocol/models.md).
 				Effort string `json:"effort"`
@@ -353,11 +355,14 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
-			if p.Command != nil && strings.TrimSpace(p.Input) == "" {
-				p.Input = p.Command.line()
+			if p.Command != nil && strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 {
+				p.Input.text = p.Command.line()
 			}
-			if strings.TrimSpace(p.Input) == "" {
+			if strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 {
 				return nil, jsonrpc.InvalidParams("input is required")
+			}
+			if len(p.Input.blocks) > 0 && p.Command != nil {
+				return nil, jsonrpc.InvalidParams("a command turn takes a string input")
 			}
 			var meta map[string]string
 			if p.Effort != "" {
@@ -376,7 +381,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				meta[application.MetaDelivery] = p.Delivery
 			}
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
-				SessionID: p.SessionID, Input: p.Input, IdempotencyKey: p.IdempotencyKey,
+				SessionID: p.SessionID, Input: p.Input.text, Blocks: p.Input.blocks, IdempotencyKey: p.IdempotencyKey,
 				Queue: p.Queue, Source: application.SourceUser, Meta: meta, Command: p.Command.invocation(),
 			})
 			if err != nil {
