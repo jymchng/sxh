@@ -104,7 +104,9 @@ func SystemBreakpoints(req Request, scope bool) []CachedSystemBlock {
 	ttl := req.Cache.SystemTTL()
 	out := make([]CachedSystemBlock, 0, len(parts))
 	for _, p := range parts {
-		if p.Text == "" {
+		if p.Text == "" || p.Kind == SystemGap {
+			// The blank line between the static part and the session's
+			// part is dropped between blocks, as Claude Code does.
 			continue
 		}
 		b := CachedSystemBlock{Text: p.Text}

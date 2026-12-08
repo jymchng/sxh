@@ -147,6 +147,62 @@ func (s *Service) wake() {
 // decision, the timeout (EXPIRED) or the requesting execution's
 // cancellation (CANCELLED).
 func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
+	approved, reason, err := s.check(ctx, req)
+	if !approved && err == nil && req.CallID != "" {
+		// A model's tool call: the model reads the reason.
+		reason = s.modelDenial(ctx, req, reason)
+	}
+	return approved, reason, err
+}
+
+// Claude Code 2.1.337's texts for a refused tool call (bundle bte, AY,
+// SGt, the rejection text, ffn).
+const (
+	// UserRejected is a main conversation's refusal by the user.
+	UserRejected = tools.UserRejected
+	// UserRejectedSaid precedes the user's words given with a refusal.
+	UserRejectedSaid = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n"
+	// SubagentDenied is a subagent's refusal.
+	SubagentDenied = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). Try a different approach or report the limitation to complete your task."
+	// SubagentDeniedSaid precedes the user's words given with a
+	// subagent's refusal.
+	SubagentDeniedSaid = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user said:\n"
+)
+
+// modelDenial words a refusal for the model as Claude Code does: the
+// user's refusal of a prompt, a settings deny rule. Other reasons are
+// kept.
+func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reason string) string {
+	if by, ok := strings.CutPrefix(reason, "decided by "); ok {
+		note := ""
+		if _, n, ok := strings.Cut(by, ": "); ok {
+			note = strings.TrimSpace(n)
+		}
+		sub := false
+		if sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), req.SessionID); err == nil && sess.ParentSessionID != "" {
+			sub = true
+		}
+		switch {
+		case sub && note != "":
+			return SubagentDeniedSaid + note
+		case sub:
+			return SubagentDenied
+		case note != "":
+			return UserRejectedSaid + note
+		}
+		return UserRejected
+	}
+	if _, rule, ok := strings.Cut(reason, "settings rule "); ok && strings.HasPrefix(reason, "denied by ") {
+		tool, content, hasContent := strings.Cut(rule, "(")
+		if hasContent && strings.HasSuffix(content, ")") {
+			return "Permission to use " + tool + " with " + strings.TrimSuffix(content, ")") + " has been denied."
+		}
+		return "Permission to use " + rule + " has been denied."
+	}
+	return reason
+}
+
+func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
 	q, v, err := s.evaluate(ctx, req)
 	if err != nil {
 		return false, "", err

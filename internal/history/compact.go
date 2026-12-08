@@ -2,9 +2,11 @@ package history
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
@@ -216,8 +219,11 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		}
 		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
 			// The range opens the conversation: fork it, as Claude Code's
-			// /compact does, so the call reads the conversation's cache.
-			r := BuildForkSummaryRequest(sreq, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
+			// /compact does, so the call reads the conversation's cache
+			// (its messages as sent, the user context included).
+			fork := sreq
+			fork.Messages = p.Messages[:len(sreq.Messages)]
+			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			sreq.Request = &r
 		}
 		var err error
@@ -228,6 +234,10 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		elapsed = time.Since(start)
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
+	c.ToolsUsed = toolsUsed(items)
+	if after, err := m.svc.ConversationList(ctx, sessionID, c.ThroughSeq, 1); err == nil && len(after) > 0 {
+		c.Kept = true
+	}
 	c.TokensAfter = m.estimateAfter(ctx, sessionID, c)
 	item, err := NewCompactionItem(sessionID, turnID, c)
 	if err != nil {
@@ -535,6 +545,48 @@ func num(v any) int64 {
 }
 
 // startsWith reports whether msgs opens with prefix (a non-empty one).
+// The first user message of msgs may carry the user context the agent
+// loop puts before the history's own blocks (text blocks).
 func startsWith(msgs, prefix []providers.Message) bool {
-	return len(prefix) > 0 && len(prefix) <= len(msgs) && reflect.DeepEqual(msgs[:len(prefix)], prefix)
+	if len(prefix) == 0 || len(prefix) > len(msgs) {
+		return false
+	}
+	head := append([]providers.Message(nil), msgs[:len(prefix)]...)
+	for i, m := range head {
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		if extra := len(m.Blocks) - len(prefix[i].Blocks); extra > 0 {
+			for _, b := range m.Blocks[:extra] {
+				if _, ok := b.(providers.TextBlock); !ok {
+					return false
+				}
+			}
+			m.Blocks = m.Blocks[extra:]
+			head[i] = m
+		}
+		break
+	}
+	return reflect.DeepEqual(head, prefix)
+}
+
+// toolsUsed names the tools the items called, sorted and once each.
+func toolsUsed(items []conversation.Item) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, it := range items {
+		if it.Type != conversation.ToolCall {
+			continue
+		}
+		var c struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(it.Content, &c) != nil || c.Name == "" || seen[c.Name] {
+			continue
+		}
+		seen[c.Name] = true
+		out = append(out, toolnames.Current(c.Name))
+	}
+	sort.Strings(out)
+	return out
 }

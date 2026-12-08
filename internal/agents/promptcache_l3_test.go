@@ -36,7 +36,7 @@ func TestSubagentPromptCache(t *testing.T) {
 		t.Fatal("no child request")
 	}
 	c := child[0]
-	if !strings.Contains(c.System, "CACHED AGENT PROMPT") || len(c.SystemBlocks) != 3 || c.SystemBlocks[1].Kind != providers.SystemStatic || providers.JoinSystem(c.SystemBlocks) != c.System {
+	if !strings.Contains(c.System, "CACHED AGENT PROMPT") || len(c.SystemBlocks) != 2 || c.SystemBlocks[0].Kind != providers.SystemIdentity || providers.JoinSystem(c.SystemBlocks) != c.System {
 		t.Fatalf("child system blocks %+v", c.SystemBlocks)
 	}
 	// A subagent shares its parent's prompt cache key (CACHE-14).

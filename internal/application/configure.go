@@ -47,6 +47,22 @@ const (
 	// --exclude-dynamic-system-prompt-sections). Feature
 	// "exclude_dynamic_sections".
 	ConfigExcludeDynamic = "exclude_dynamic_sections"
+	// ConfigEntrypoint is how the session is driven: "cli" (the
+	// terminal UI, the default) or "sdk-cli" (headless, -p), Claude
+	// Code's cc_entrypoint. The system prompt's identity line and session
+	// guidance follow it. Feature "session_entrypoint".
+	ConfigEntrypoint = "entrypoint"
+	// ConfigAgentPrompt ("subagent") marks a session whose system_prompt
+	// is a subagent definition's prompt: it is sent in Claude Code's
+	// subagent layout. Written at spawn (daemon-managed).
+	ConfigAgentPrompt = "agent_prompt"
+)
+
+// Values of ConfigEntrypoint and ConfigAgentPrompt.
+const (
+	EntrypointInteractive = "cli"
+	EntrypointHeadless    = "sdk-cli"
+	AgentPromptSubagent   = "subagent"
 )
 
 // PermissionModeDefault is the only permission mode accepted without a
@@ -252,6 +268,13 @@ func (s *Services) registerCoreValidators() {
 			return nil
 		}
 		return fmt.Errorf(`exclude_dynamic_sections must be "true" or "false"`)
+	})
+	s.RegisterConfigValidator(ConfigEntrypoint, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", EntrypointInteractive, EntrypointHeadless:
+			return nil
+		}
+		return fmt.Errorf(`entrypoint must be "cli" or "sdk-cli"`)
 	})
 	s.RegisterConfigValidator(ConfigThinkingDisplay, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

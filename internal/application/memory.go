@@ -170,7 +170,10 @@ func (s *Services) emitMemory(ctx context.Context, sessionID, by, turnID string,
 	}
 }
 
-// memorySection is the ContextBuilder for the memory guidance and index.
+// memorySection is the ContextBuilder for the memory guidance: Claude
+// Code's "# Memory" section in a main conversation, then the agent's
+// "# Persistent Agent Memory" for an agent with its own memory. A
+// subagent gets only the latter (after its own prompt).
 func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo) (string, error) {
 	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" || !m.s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
 		return "", nil
@@ -181,6 +184,13 @@ func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo
 		if dir := st.Root(scope); dir != "" {
 			_ = os.MkdirAll(dir, 0o700)
 		}
+	}
+	agentMem := st.AgentSection()
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err == nil && sess.Config[ConfigAgentPrompt] == AgentPromptSubagent {
+		return agentMem, nil
+	}
+	if agentMem != "" {
+		return st.Section() + "\n\n" + agentMem, nil
 	}
 	return st.Section(), nil
 }

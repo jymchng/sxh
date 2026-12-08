@@ -21,7 +21,7 @@ func TestForkInheritsTheConversation(t *testing.T) {
 		{Name: "parent", Match: "^fork it$", Steps: []fake.ScriptStep{
 			calls(fake.ToolCall{ID: "f1", Name: "Agent", Args: args}), text("forked"),
 		}},
-		{Name: "child", Match: "^FORKCHILD go$", Steps: []fake.ScriptStep{text("fork report")}},
+		{Name: "child", Match: "Your directive: FORKCHILD go$", Steps: []fake.ScriptStep{text("fork report")}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
@@ -29,14 +29,22 @@ func TestForkInheritsTheConversation(t *testing.T) {
 	h.waitTurn(sid, h.submit(sid, "fork it"), "COMPLETED")
 	h.eventually("the fork's request", func() bool { return len(h.d.Fake().RequestsFor("child")) == 1 })
 	creq := h.d.Fake().RequestsFor("child")[0]
+	// As in Claude Code: the forking call stays, answered "Fork
+	// started", and the directive follows in the same message.
 	var texts []string
+	copied := false
 	for _, m := range creq.Messages {
 		texts = append(texts, m.Text())
 		for _, b := range m.Blocks {
 			if u, ok := b.(providers.ToolUseBlock); ok && u.Name == "Agent" {
-				t.Fatal("the forking call was copied")
+				copied = true
 			}
 		}
+	}
+	lastMsg := creq.Messages[len(creq.Messages)-1]
+	if tr, ok := lastMsg.Blocks[0].(providers.ToolResultBlock); !copied || !ok || tr.Content != "Fork started \u2014 that fork is you." ||
+		!strings.HasPrefix(lastMsg.Blocks[len(lastMsg.Blocks)-1].(providers.TextBlock).Text, "<fork-boilerplate>\nYou are a worker fork.") {
+		t.Fatalf("the forking call and directive: %+v", lastMsg)
 	}
 	all := strings.Join(texts, "\n")
 	if !strings.Contains(all, "remember FORKMARK-17") || !strings.Contains(all, "noted FORKMARK") {
@@ -50,7 +58,7 @@ func TestForkInheritsTheConversation(t *testing.T) {
 		t.Fatalf("subagent.started %v", started)
 	}
 	preq := h.d.Fake().RequestsFor("parent")[0]
-	if !strings.Contains(requestText(preq), "Available agent types for the Agent tool:\n- general-purpose: ") {
+	if !strings.Contains(requestText(preq), "Available agent types for the Agent tool:\n- Explore: ") {
 		t.Fatalf("no agent types notice:\n%s", requestText(preq))
 	}
 	h.eventually("notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) == 1 })

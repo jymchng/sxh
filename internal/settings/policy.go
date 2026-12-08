@@ -101,16 +101,10 @@ func (s *Snapshot) Effort(model, explicit string) string {
 	return e
 }
 
-// LanguageSection is the system prompt section the "language" setting
-// adds, in Claude Code's words ("" when the key is unset).
-func (s *Snapshot) LanguageSection() string {
+// Language is the "language" setting, trimmed ("" when unset).
+func (s *Snapshot) Language() string {
 	lang, _ := s.String(KeyLanguage)
-	lang = strings.TrimSpace(lang)
-	if lang == "" {
-		return ""
-	}
-	return "# Language\nAlways respond in " + lang + ". Use " + lang +
-		" for all explanations, comments, and communications with the user. Technical terms and code identifiers should remain in their original form."
+	return strings.TrimSpace(lang)
 }
 
 // AutoModeDisabled reports whether the settings turn the auto mode off

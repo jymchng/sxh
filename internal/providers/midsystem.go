@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"regexp"
 	"strings"
 )
@@ -119,4 +120,25 @@ func EnvTruthy(lookup func(string) (string, bool), name string) bool {
 		return false
 	}
 	return true
+}
+
+// SystemTurner is implemented by a provider that can send
+// mid-conversation system messages to some models.
+type SystemTurner interface {
+	// SystemTurns reports whether model gets the notices as system
+	// messages (false: as <system-reminder> tags in user content).
+	SystemTurns(ctx context.Context, model string) bool
+}
+
+// DescribesSystemTurns reports whether the system prompt should tell the
+// model about mid-conversation system turns (Claude Code's
+// explainsSystemTurns): true when the provider sends model the notices
+// as system messages, false when they reach it as <system-reminder>
+// tags (every provider but Anthropic's, and Anthropic's older models).
+func DescribesSystemTurns(ctx context.Context, p Provider, model string) bool {
+	if w, ok := p.(*WithFallback); ok {
+		p = w.Primary
+	}
+	st, ok := p.(SystemTurner)
+	return ok && st.SystemTurns(ctx, model)
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -24,6 +25,7 @@ type extensions struct {
 	taskStoppers      []builtin.TaskStopper
 	planFiles         PlanFileFunc
 	agentForker       AgentForker
+	compactionLookup  CompactionLookup
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
 	modelRef          ModelRefResolver
@@ -299,6 +301,32 @@ func (s *Services) RegisterTaskStopper(f builtin.TaskStopper) {
 	defer s.ext.mu.Unlock()
 	s.ext.taskStoppers = append(s.ext.taskStoppers, f)
 }
+
+// CompactionLookup gives the latest compaction in a session's view: its
+// item id and when it was made ("" when the view has none).
+type CompactionLookup func(ctx context.Context, sessionID string) (id string, at time.Time)
+
+// SetCompactionLookup installs the history module's CompactionLookup.
+func (s *Services) SetCompactionLookup(f CompactionLookup) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.compactionLookup = f
+}
+
+// LatestCompaction is the latest compaction in a session's view ("" when
+// none, or without the history module).
+func (s *Services) LatestCompaction(ctx context.Context, sessionID string) (string, time.Time) {
+	s.ext.mu.RLock()
+	f := s.ext.compactionLookup
+	s.ext.mu.RUnlock()
+	if f == nil {
+		return "", time.Time{}
+	}
+	return f(ctx, sessionID)
+}
+
+// PlanFile is the session's plan file and whether it exists.
+func (s *Services) PlanFile(sessionID string) (string, bool) { return s.planFileOf(sessionID) }
 
 // AgentForker copies the conversation of a session, as it stands when
 // its tool call callID runs, into another session (the Agent tool's

@@ -286,8 +286,8 @@ func TestModelPolicy(t *testing.T) {
 	if ok, _ := snap.ModelAllowed("claude-sonnet-5", true); !ok {
 		t.Fatal("the default model stays available without enforceAvailableModels")
 	}
-	if !strings.HasPrefix(snap.LanguageSection(), "# Language\nAlways respond in japanese. Use japanese for all explanations") {
-		t.Fatalf("language %q", snap.LanguageSection())
+	if snap.Language() != "japanese" {
+		t.Fatalf("language %q", snap.Language())
 	}
 	if off, sc, key := snap.AutoModeDisabled(); !off || sc != ScopeUser || key != "disableAutoMode" {
 		t.Fatalf("auto mode %v %q %q", off, sc, key)

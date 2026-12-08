@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"slices"
 	"strings"
 	"sync"
@@ -539,11 +540,17 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
 		return "", announced, nil
 	}
-	text := agents.TypesNotice(m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions)
-	if text == "" || text == announced {
+	// The state is the listing's lines; a state from before the delta
+	// (the whole notice) reads as those lines too.
+	prev := announced
+	if i := strings.Index(prev, "\n\nWhen you launch"); i >= 0 {
+		prev = strings.TrimPrefix(prev[:i], "Available agent types for the Agent tool:\n")
+	}
+	text, state := agents.TypesDelta(prev, m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions)
+	if text == "" {
 		return "", announced, nil
 	}
-	return text, text, nil
+	return text, state, nil
 }
 
 // ---- tools ----
@@ -775,7 +782,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	cfg := map[string]string{}
 	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort}
 	if fork {
-		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL)
+		// The fork sends its parent's system prompt (Claude Code's fork
+		// reuses the rendered prompt): the keys that shape it.
+		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL,
+			ConfigAgentPrompt, ConfigEntrypoint, ConfigOutputStyle)
 	}
 	for _, k := range inherited {
 		if v := parent.Config[k]; v != "" {
@@ -820,6 +830,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			p = p[:maxSystemPrompt]
 		}
 		cfg[ConfigSystemPrompt] = p
+	}
+	if !fork {
+		cfg[ConfigAgentPrompt] = AgentPromptSubagent
 	}
 	if len(def.Tools) > 0 {
 		cfg[ConfigAgentTools] = strings.Join(def.Tools, ",")
@@ -900,8 +913,12 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			return taskError("task: could not fork the conversation: %v", err)
 		}
 	}
+	input := req.Prompt
+	if fork {
+		input = ccprompt.ForkDirective(req.Prompt)
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
-		SessionID: child.ID, Input: req.Prompt, Source: SourceSubagent,
+		SessionID: child.ID, Input: input, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
 	})
 	if err != nil {

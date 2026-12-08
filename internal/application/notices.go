@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -27,12 +29,26 @@ const (
 	NoticeEnvironment = "environment"
 	NoticeModel       = "model"
 	NoticeDate        = "date"
+	// NoticeOutputStyle carries the active output style's instructions
+	// (Claude Code's output_style_instructions attachment), and
+	// NoticeStyleReminder its per-call reminder (output_style).
+	NoticeOutputStyle   = "output_style"
+	NoticeStyleReminder = "output_style_reminder"
+	// NoticeLanguage carries the language setting (language).
+	NoticeLanguage = "language"
+	// NoticeNestedMemory carries the instruction files a touched path
+	// activated (nested_memory).
+	NoticeNestedMemory = "nested_memory"
 )
 
 func (m *workspaceModule) notices() []agent.Notice {
 	return []agent.Notice{
 		{Kind: NoticeEnvironment, Order: agent.NoticeOrderEnvironment, Build: m.environmentNotice},
 		{Kind: NoticeModel, Order: agent.NoticeOrderModel, Build: modelNotice},
+		{Kind: NoticeOutputStyle, Order: agent.NoticeOrderOutputStyle, Build: m.outputStyleNotice},
+		{Kind: NoticeLanguage, Order: agent.NoticeOrderLanguage, Build: m.languageNotice},
+		{Kind: NoticeStyleReminder, Order: agent.NoticeOrderStyleReminder, Build: m.styleReminderNotice},
+		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
 		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: dateNotice},
 	}
 }
@@ -58,10 +74,11 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 
 // EnvironmentText lists the environment as Claude Code does.
 func EnvironmentText(workspace string, extraRoots []string) string {
-	lines := []string{
-		" - Primary working directory: " + workspace,
-		" - Is a git repository: " + boolText(isGitRepo(workspace)),
+	lines := []string{" - Primary working directory: " + workspace}
+	if isGitWorktree(workspace) {
+		lines = append(lines, " - "+ccprompt.EnvWorktree, " - "+ccprompt.EnvGitStash)
 	}
+	lines = append(lines, " - Is a git repository: "+boolText(isGitRepo(workspace)))
 	if len(extraRoots) > 0 {
 		lines = append(lines, " - Additional working directories:")
 		for _, r := range extraRoots {
@@ -75,6 +92,7 @@ func EnvironmentText(workspace string, extraRoots []string) string {
 	if v := osVersion(); v != "" {
 		lines = append(lines, " - OS Version: "+v)
 	}
+	lines = append(lines, " - "+ccprompt.EnvUntrustedDownloads, " - "+ccprompt.EnvCurl)
 	return strings.Join(lines, "\n")
 }
 
@@ -100,6 +118,74 @@ func isGitRepo(dir string) bool {
 	return false
 }
 
+// isGitWorktree reports whether dir is in a linked git worktree (its
+// .git is a file pointing at the main repository's worktrees).
+func isGitWorktree(dir string) bool {
+	for d := dir; d != ""; {
+		if fi, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			if fi.IsDir() {
+				return false
+			}
+			b, err := os.ReadFile(filepath.Join(d, ".git"))
+			return err == nil && strings.Contains(string(b), "/worktrees/")
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			break
+		}
+		d = parent
+	}
+	return false
+}
+
+// outputStyleNotice announces the active output style's instructions,
+// and the reset to the default when a style is dropped.
+func (m *workspaceModule) outputStyleNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
+	state := ""
+	if ok && strings.TrimSpace(style.Prompt) != "" {
+		state = style.Name + "\x00" + style.Prompt
+	}
+	if state == announced {
+		return "", announced, nil
+	}
+	if state == "" {
+		return ccprompt.OutputStyleReset, "", nil
+	}
+	return ccprompt.OutputStyle(style.Name, style.Prompt), state, nil
+}
+
+// styleReminderNotice is Claude Code's output style reminder, on every
+// model call while a style is active (captured 138, 139).
+func (m *workspaceModule) styleReminderNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
+	if !ok || strings.TrimSpace(style.Prompt) == "" {
+		return "", announced, nil
+	}
+	state := fmt.Sprintf("%s#%d", info.TurnID, info.Iteration)
+	if state == announced {
+		return "", announced, nil
+	}
+	return ccprompt.OutputStyleReminder(style.Name), state, nil
+}
+
+// languageNotice announces the language setting, and its clearing.
+func (m *workspaceModule) languageNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	lang := ""
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err == nil {
+		if snap := m.s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
+			lang = snap.Language()
+		}
+	}
+	if lang == announced {
+		return "", announced, nil
+	}
+	if lang == "" {
+		return ccprompt.LanguageCleared, "", nil
+	}
+	return ccprompt.Language(lang), lang, nil
+}
+
 var osVersion = sync.OnceValue(func() string {
 	if runtime.GOOS == "windows" {
 		return ""
@@ -116,7 +202,7 @@ func modelNotice(_ context.Context, info agent.TurnInfo, announced string) (stri
 	if info.Model == "" || info.Model == announced {
 		return "", announced, nil
 	}
-	return "You are powered by the model " + info.Model + ".", info.Model, nil
+	return ccprompt.ModelNotice(info.Model), info.Model, nil
 }
 
 // noticeNow is the clock of the date notice (tests replace it).

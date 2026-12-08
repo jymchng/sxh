@@ -219,7 +219,7 @@ func TestL3ProfileSwitchHotReloadAndRestart(t *testing.T) {
 
 	e.d.Fake().SetSteps(shell("c1", "echo one"), say("done"))
 	e.run(t, c, sid, "go", "COMPLETED")
-	if r := toolResult(t, e.d.Fake(), "c1"); !r.IsError || !strings.Contains(r.Content, "Bash(echo:*)") {
+	if r := toolResult(t, e.d.Fake(), "c1"); !r.IsError || r.Content != "Permission to use Bash with echo:* has been denied." {
 		t.Fatalf("the strict profile did not deny: %+v", r)
 	}
 	if got := lastModel(e); got != "strict-model" {

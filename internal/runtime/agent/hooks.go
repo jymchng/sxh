@@ -46,6 +46,17 @@ type ModelSettings struct {
 	// Cache is the prompt cache use of the call (providers.PromptCache);
 	// the zero value places no breakpoint.
 	Cache providers.PromptCache
+	// Subagent: System is a subagent definition's prompt, sent in Claude
+	// Code's subagent layout (ccprompt.Subagent) instead of the main
+	// conversation's prompt.
+	Subagent bool
+	// Headless: the session is not driven from the terminal UI (Claude
+	// Code's -p, "sdk-cli" entrypoint): the identity line and the
+	// session guidance follow.
+	Headless bool
+	// OutputStyle: a non-default output style is active (the prompt's
+	// opening line follows).
+	OutputStyle bool
 }
 
 // Resolver returns the settings for the next model call. The loop calls it
@@ -183,12 +194,23 @@ type Notice struct {
 
 // Orders of the notices, as Claude Code folds its attachments.
 const (
-	NoticeOrderEnvironment = 10
-	NoticeOrderModel       = 20
-	NoticeOrderDeferred    = 30
-	NoticeOrderAgents      = 40
-	NoticeOrderSkills      = 50
-	NoticeOrderDate        = 90
+	NoticeOrderHookStart       = 5
+	NoticeOrderEnvironment     = 10
+	NoticeOrderModel           = 20
+	NoticeOrderOutputStyle     = 22
+	NoticeOrderLanguage        = 24
+	NoticeOrderPlanReference   = 26
+	NoticeOrderInvokedSkills   = 27
+	NoticeOrderUnloadedTools   = 28
+	NoticeOrderDeferred        = 30
+	NoticeOrderAgents          = 40
+	NoticeOrderMCPInstructions = 42
+	NoticeOrderNestedMemory    = 45
+	NoticeOrderSkills          = 50
+	NoticeOrderPlanMode        = 65
+	NoticeOrderStyleReminder   = 80
+	NoticeOrderHookPrompt      = 85
+	NoticeOrderDate            = 90
 )
 
 // ItemMapper converts a stored conversation item into provider messages
@@ -213,6 +235,12 @@ type Hooks struct {
 	Notices []Notice
 	// ContextBuilders append system-prompt sections before every call.
 	ContextBuilders []ContextBuilder
+	// UserContext builders give the blocks Claude Code puts at the start
+	// of the first user message on every call (its user context: the
+	// instruction files, the git status, the attribution reminder), each
+	// a whole text block ("" contributes nothing). They are not stored in
+	// the history.
+	UserContext []ContextBuilder
 	// Sections are labelled system-prompt sections, appended after the
 	// ContextBuilders sections (see Section).
 	Sections []Section
@@ -280,6 +308,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 			continue
 		}
 		out.ContextBuilders = append(out.ContextBuilders, x.ContextBuilders...)
+		out.UserContext = append(out.UserContext, x.UserContext...)
 		out.Static = append(out.Static, x.Static...)
 		out.Notices = append(out.Notices, x.Notices...)
 		out.Sections = append(out.Sections, x.Sections...)
@@ -382,6 +411,31 @@ func (h *Hooks) contextSections(ctx context.Context, info TurnInfo) ([]SystemPar
 			}
 			out = append(out, SystemPart{Kind: kind, Text: s})
 		}
+	}
+	return out, nil
+}
+
+// userContext runs the UserContext builders.
+func (h *Hooks) userContext(ctx context.Context, info TurnInfo) ([]string, error) {
+	if h == nil {
+		return nil, nil
+	}
+	var out []string
+	for _, b := range h.UserContext {
+		if b == nil {
+			continue
+		}
+		s, err := b(ctx, info)
+		if err != nil {
+			return nil, err
+		}
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	if n := len(out); n > 0 {
+		// Claude Code ends its user context with a newline.
+		out[n-1] += "\n"
 	}
 	return out, nil
 }

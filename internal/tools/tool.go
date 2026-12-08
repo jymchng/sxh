@@ -36,6 +36,10 @@ type Result struct {
 	// clients and logs. Claude Code returns such results as tool_result
 	// content blocks.
 	Parts []Part `json:"parts,omitempty"`
+	// Followup is model-facing text that follows the results of the
+	// response, in the same message (Claude Code's meta user message
+	// after a tool result, such as a skill's instructions).
+	Followup string `json:"followup,omitempty"`
 }
 
 // Part kinds (Part.Type).

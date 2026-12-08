@@ -4239,5 +4239,80 @@
     "impl": "internal/extensions/module/settings_policy.go (flagScopeHooks); internal/settings/file.go (sourceRestriction)",
     "status": "done",
     "tests": "internal/application/settingskeys: TestSettingsBashEditDiff (a session-settings PostToolUse hook)"
+  },
+  "PROMPT-01": {
+    "impl": "internal/ccprompt (system.go, system_text.go, golden_test.go)",
+    "status": "done",
+    "tests": "internal/ccprompt: TestMainPromptMatchesClaudeCode, TestIdentityMatchesClaudeCode"
+  },
+  "PROMPT-02": {
+    "impl": "internal/ccprompt/context.go; internal/application/usercontext.go, workspace.go (instructionsContext, gitStatusContext, attributionContext)",
+    "status": "done",
+    "tests": "internal/ccprompt: TestUserContextMatchesClaudeCode; internal/server: context_l3 tests"
+  },
+  "PROMPT-03": {
+    "impl": "internal/ccprompt/models.go, notices.go; internal/application/notices.go (model, environment, output style, language, nested memory)",
+    "status": "done",
+    "tests": "internal/ccprompt: TestModelNotice; internal/server: context_l3 style and nested memory tests"
+  },
+  "PROMPT-04": {
+    "impl": "internal/extensions/module/hooks.go, setup_hooks.go (hookTexts); internal/hooks (PlainOutput)",
+    "status": "done",
+    "tests": "internal/extensions/module: hooks e2e tests"
+  },
+  "PROMPT-05": {
+    "impl": "internal/agents/discover.go (TypesDelta); internal/extensions/module/mcp_toolsearch.go (deferredRemoved)",
+    "status": "done",
+    "tests": "internal/agents: agents_test; internal/extensions/module: toolsearch tests"
+  },
+  "PROMPT-06": {
+    "impl": "internal/ccprompt/agentmemory.go, subagent.go; internal/memory (AgentSection); internal/runtime/agent/loop.go (subagent layout)",
+    "status": "done",
+    "tests": "internal/ccprompt: TestAgentMemoryMatchesClaudeCode; internal/agents: memory_l3"
+  },
+  "PROMPT-07": {
+    "impl": "cmd/sxh/launchflags.go (-p entrypoint sdk-cli); internal/application/permissions_settings.go (headless tool offer)",
+    "status": "done",
+    "tests": "cmd/sxh: launchflags test; internal/server: launchflags_l3"
+  },
+  "PROMPT-08": {
+    "impl": "internal/permissions/service.go (modelDenial); internal/runtime/agent/loop.go, history.go (interrupted turn, rejected siblings)",
+    "status": "done",
+    "tests": "internal/permissions: TestL3RefusalTextsAsClaudeCode"
+  },
+  "PROMPT-09": {
+    "impl": "internal/permissions/modes.go; internal/application/permissions.go (planModeNotice)",
+    "status": "done",
+    "tests": "internal/permissions: TestPlanModeTextsMatchClaudeCode; internal/interactions: TestL3PlanModeReminderCadence; internal/server: TestPlanModeFlags"
+  },
+  "PROMPT-10": {
+    "impl": "internal/ccprompt/notices.go (MCPInstructions); internal/extensions/module/mcp_instructions.go",
+    "status": "done",
+    "tests": "internal/ccprompt: TestMCPInstructionsText; internal/extensions/module: TestMCPServerInstructionsNotice"
+  },
+  "PROMPT-11": {
+    "impl": "internal/history/summarize.go (summaryGuide), view.go (SummaryText, FormatSummary), compact.go (toolsUsed)",
+    "status": "done",
+    "tests": "internal/history: TestCompactionPromptMatchesClaudeCode, TestSummaryTextAsClaudeCode"
+  },
+  "PROMPT-12": {
+    "impl": "internal/ccprompt/agents.go (ForkDirective); internal/history/forkagent.go; internal/providers/openai/cache.go",
+    "status": "done",
+    "tests": "internal/ccprompt: TestForkDirectiveMatchesClaudeCode; internal/agents: TestForkInheritsTheConversation"
+  },
+  "PROMPT-13": {
+    "impl": "internal/tools/builtin/skill.go; internal/extensions/module/skills.go (skillFollowup); internal/runtime/agent/loop.go (Followup)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestSkillToolResultAsClaudeCode"
+  },
+  "PROMPT-14": {
+    "impl": "internal/application/permissions.go (planReferenceNotice); internal/extensions/module/skills.go (invokedSkillsNotice), mcp_toolsearch.go (onSessionCompacted, unloadedToolsNotice); internal/history/forkagent.go (latestCompaction)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionUnloadsSearchedTools"
+  },
+  "PROMPT-15": {
+    "impl": "internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestHeadlessAgentDefinition"
   }
 }

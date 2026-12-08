@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/agent"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -124,8 +126,9 @@ func New(prov providers.Provider, provName string, registry *tools.Registry, exe
 	return &Loop{prov: prov, provName: provName, registry: registry, executor: executor, store: store, artifacts: arts, cfg: cfg, logger: logger}
 }
 
-// ErrInterrupted wraps cancellation for callers distinguishing user
-// cancellation from failures.
+// ErrInterrupted ends a turn the user interrupted: a refused tool call
+// in a main conversation (Claude Code's "[Request interrupted by user
+// for tool use]"). The turn is cancelled, not failed.
 var ErrInterrupted = errors.New("agent: interrupted")
 
 // ErrIterationLimit ends a turn that reached Config.MaxIterations.
@@ -402,7 +405,22 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		results := make([]providers.ContentBlock, 0, len(uses))
+		var followups []string
+		rejected := false
 		for i, use := range uses {
+			if rejected {
+				// Claude Code's result for the calls after a refusal in
+				// the same response: not run.
+				out := tools.Result{Output: RejectedSiblingText, IsError: true}
+				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
+				if resultItem != nil {
+					if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, resultItem); err != nil {
+						return "", fmt.Errorf("agent: persist tool result: %w", err)
+					}
+				}
+				results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: out.Output, IsError: true})
+				continue
+			}
 			if err := ctx.Err(); err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn cancelled before the tool ran")
 				return "", err
@@ -424,6 +442,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// the turn. A tool_use without a tool_result makes every later
 			// turn of the session fail at the provider.
 			keep := context.WithoutCancel(ctx)
+			if out.IsError && out.Output == tools.UserRejected {
+				// The user's refusal interrupts the turn (Claude Code):
+				// clients show the call as interrupted.
+				if out.Data == nil {
+					out.Data = map[string]any{}
+				}
+				out.Data["interrupted"] = true
+			}
 			if out.IsError && ctx.Err() != nil {
 				// The turn was cancelled while the call ran: the result
 				// says so, and clients show it as interrupted instead of
@@ -443,8 +469,38 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}
 			}
 			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
+			rejected = rejected || out.Output == tools.UserRejected
+			if out.Followup != "" {
+				followups = append(followups, out.Followup)
+			}
+		}
+		for _, f := range followups {
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": f, "source": ContextSourceFollowup,
+			}))
+			if err != nil {
+				continue
+			}
+			if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+				return "", fmt.Errorf("agent: persist tool followup: %w", err)
+			}
+			results = append(results, providers.TextBlock{Text: f})
 		}
 		messages = append(messages, providers.Message{Role: providers.RoleTool, Blocks: results})
+		if rejected {
+			// The user refused a call: Claude Code ends the turn and
+			// records the interruption.
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt,
+			}))
+			if err == nil {
+				if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+					return "", fmt.Errorf("agent: persist interruption: %w", err)
+				}
+			}
+			// The turn ends interrupted, as Claude Code's does.
+			return "", ErrInterrupted
+		}
 	}
 
 	if err := l.store.Durable(ctx, tr.SessionID, event.AgentCompleted, map[string]any{
@@ -717,9 +773,10 @@ type assembly struct {
 	system  string
 	parts   []SystemPart
 	blocks  []providers.SystemBlock
-	// dynamic is the text moved out of the system prompt into the first
-	// user message (ModelSettings.ExcludeDynamic).
-	dynamic string
+	// dynamic are the text blocks put at the start of the first user
+	// message: the user context (Hooks.UserContext), then the text moved
+	// out of the system prompt (ModelSettings.ExcludeDynamic).
+	dynamic []string
 }
 
 func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettings) (*assembly, error) {
@@ -745,15 +802,29 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	if err != nil {
 		return nil, fmt.Errorf("agent: context builder: %w", err)
 	}
-	if settings.SystemAppend != "" {
-		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: settings.SystemAppend})
+	if asm.dynamic, err = hooks.userContext(ctx, info); err != nil {
+		return nil, fmt.Errorf("agent: user context: %w", err)
 	}
 	if dyn != nil {
 		// The workspace root is not in the system prompt: it goes in the
 		// environment notice (a mid-conversation system message).
-		asm.dynamic = dyn.reminder("")
+		asm.dynamic = append(asm.dynamic, dyn.reminder(""))
 	}
-	asm.system, asm.parts, asm.blocks = systemPrompt(hooks.identity(ctx, info), settings.System, replace, hooks.static(), names, sections)
+	spec := promptSpec{
+		identity: hooks.identity(ctx, info), user: settings.System, replace: replace,
+		subagent: settings.Subagent, static: hooks.static(), appendix: settings.SystemAppend,
+		main: ccprompt.Main{
+			Interactive: !settings.Headless, OutputStyle: settings.OutputStyle,
+			SystemTurns: providers.DescribesSystemTurns(ctx, settings.Provider, settings.Model),
+			Skills:      slices.Contains(names, "Skill"),
+		},
+	}
+	if settings.Subagent || settings.Headless {
+		if spec.identity == CodingIdentity {
+			spec.identity = ccprompt.IdentityAgent
+		}
+	}
+	asm.system, asm.parts, asm.blocks = systemPrompt(spec, sections)
 	return asm, nil
 }
 
@@ -811,11 +882,12 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	}, nil
 }
 
-// withDynamic puts the text moved out of the system prompt
-// (ModelSettings.ExcludeDynamic) at the start of the first user message.
-// The message list is copied, never changed in place.
-func withDynamic(msgs []providers.Message, dynamic string) []providers.Message {
-	if dynamic == "" {
+// withDynamic puts the user context and the text moved out of the
+// system prompt (ModelSettings.ExcludeDynamic) at the start of the first
+// user message, one text block each. The message list is copied, never
+// changed in place.
+func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message {
+	if len(dynamic) == 0 {
 		return msgs
 	}
 	for i, m := range msgs {
@@ -823,7 +895,11 @@ func withDynamic(msgs []providers.Message, dynamic string) []providers.Message {
 			continue
 		}
 		out := append([]providers.Message(nil), msgs...)
-		m.Blocks = append([]providers.ContentBlock{providers.TextBlock{Text: dynamic}}, m.Blocks...)
+		blocks := make([]providers.ContentBlock, 0, len(dynamic)+len(m.Blocks))
+		for _, d := range dynamic {
+			blocks = append(blocks, providers.TextBlock{Text: d})
+		}
+		m.Blocks = append(blocks, m.Blocks...)
 		out[i] = m
 		return out
 	}
@@ -1026,22 +1102,40 @@ func retryable(err error) error {
 	return err
 }
 
-// CodingIdentity is the opening line of the loop's base instructions. An
-// output style without keep-coding-instructions replaces it (see
-// internal/outputstyles).
-const CodingIdentity = "You are sxh, an autonomous coding agent."
+// CodingIdentity is the identity line of an interactive main
+// conversation (ccprompt.IdentityInteractive); an Identity hook may
+// replace it.
+const CodingIdentity = ccprompt.IdentityInteractive
 
-// systemPrompt assembles the system prompt: the session/user part, the
-// loop's base instructions (with the offered tool names) and the context
-// sections. It also returns the prompt split into attributed parts whose
-// texts concatenate to the prompt.
+// promptSpec is what decides the system prompt of a call besides the
+// context sections.
+type promptSpec struct {
+	identity string
+	user     string // settings.System
+	replace  bool
+	subagent bool
+	main     ccprompt.Main
+	static   []string // Hooks.Static paragraphs
+	appendix string   // settings.SystemAppend
+}
+
+// systemPrompt assembles the system prompt as Claude Code 2.1.337 does
+// (ccprompt): the identity line; for a main conversation the static
+// part, then the session's sections (memory among them) and the other
+// context sections; for a subagent its definition's prompt and Claude
+// Code's subagent notes. It also returns the prompt split into
+// attributed parts whose texts concatenate to the prompt, and the
+// system blocks.
 //
 // With replace the user text stands in place of the whole default
 // prompt, identity and static part included (Claude Code's
 // --system-prompt): only the context sections follow it.
-func systemPrompt(identity, user string, replace bool, static []string, toolNames []string, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
-	if replace {
-		head := strings.TrimRight(user, "\n") + "\n"
+func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
+	if spec.appendix != "" {
+		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: spec.appendix})
+	}
+	if spec.replace {
+		head := strings.TrimRight(spec.user, "\n") + "\n"
 		parts := []SystemPart{{Kind: "system", Text: head}}
 		system := head
 		for _, s := range sections {
@@ -1050,53 +1144,106 @@ func systemPrompt(identity, user string, replace bool, static []string, toolName
 				text += "\n"
 			}
 			system += text
-			if last := len(parts) - 1; parts[last].Kind == s.Kind {
-				parts[last].Text += text
-			} else {
-				parts = append(parts, SystemPart{Kind: s.Kind, Text: text})
-			}
+			parts = addPart(parts, s.Kind, text)
 		}
 		return system, parts, providers.IdentityBlocks(system)
 	}
-	// The static part: the same bytes in every session and project
-	// (before Claude Code's dynamic boundary).
-	var st strings.Builder
-	st.WriteString(StaticGuidance)
-	for _, p := range static {
-		st.WriteString("\n" + strings.TrimRight(p, "\n") + "\n")
+	if spec.subagent {
+		// Claude Code's subagent prompt: the identity line, then the
+		// agent's own prompt, its memory and the notes, one block.
+		user := strings.TrimSpace(spec.user)
+		var memText string
+		for _, s := range sections {
+			if s.Kind == "memory" && strings.TrimSpace(s.Text) != "" {
+				memText += "\n\n" + strings.TrimRight(s.Text, "\n")
+			}
+		}
+		system := spec.identity + "\n" + ccprompt.Subagent(user+memText)
+		parts := []SystemPart{{Kind: "system", Text: system}}
+		if memText != "" {
+			head := spec.identity + "\n" + user
+			parts = []SystemPart{{Kind: "system", Text: head}, {Kind: "memory", Text: memText}, {Kind: "system", Text: strings.TrimPrefix(system, head+memText)}}
+		}
+		for _, s := range sections {
+			if s.Kind == "memory" {
+				continue
+			}
+			text := "\n\n" + strings.TrimRight(s.Text, "\n")
+			system += text
+			parts = addPart(parts, s.Kind, text)
+		}
+		return system, parts, providers.IdentityBlocks(system)
 	}
-	// The session's part. What the environment says (the workspace, the
-	// platform, the model, the date) is not here: it goes in a
-	// mid-conversation system message (Notice).
-	var dyn strings.Builder
-	if user != "" {
-		dyn.WriteString(user)
-		dyn.WriteString("\n\n")
-	}
-	if len(toolNames) > 0 {
-		fmt.Fprintf(&dyn, "Available tools: %s\n", strings.Join(toolNames, ", "))
-	}
-	head := identity + "\n" + st.String() + dyn.String()
-	parts := []SystemPart{{Kind: "system", Text: head}}
+	var memory []SystemPart
+	var rest []SystemPart
 	for _, s := range sections {
-		text := "\n" + s.Text
-		if !strings.HasSuffix(text, "\n") {
-			text += "\n"
+		if s.Kind == "memory" {
+			memory = append(memory, s)
+		} else {
+			rest = append(rest, s)
+		}
+	}
+	m := spec.main
+	var mem strings.Builder
+	for _, s := range memory {
+		if mem.Len() > 0 {
+			mem.WriteString("\n\n")
+		}
+		mem.WriteString(strings.TrimRight(s.Text, "\n"))
+	}
+	m.Memory = mem.String()
+	static := ccprompt.Static(m)
+	head := spec.identity + "\n" + static
+	parts := []SystemPart{{Kind: "system", Text: head}}
+	// The session's part, attributed: the memory section to "memory".
+	var dyn strings.Builder
+	for i, sec := range ccprompt.Sections(m) {
+		text := sec
+		if i > 0 {
+			text = "\n\n" + sec
 		}
 		dyn.WriteString(text)
-		if last := len(parts) - 1; parts[last].Kind == s.Kind {
-			parts[last].Text += text
-		} else {
-			parts = append(parts, SystemPart{Kind: s.Kind, Text: text})
+		kind := "system"
+		if m.Memory != "" && sec == m.Memory {
+			kind = "memory"
 		}
+		parts = addPart(parts, kind, gapText(i, text))
 	}
-	system := identity + "\n" + st.String() + dyn.String()
-	return system, parts, providers.ConversationBlocks(identity, st.String(), dyn.String())
+	extra := append([]string(nil), spec.static...)
+	if spec.user != "" {
+		extra = append(extra, spec.user)
+	}
+	for _, e := range extra {
+		text := "\n\n" + strings.TrimRight(e, "\n")
+		dyn.WriteString(text)
+		parts = addPart(parts, "system", text)
+	}
+	for _, s := range rest {
+		text := "\n\n" + strings.TrimRight(s.Text, "\n")
+		dyn.WriteString(text)
+		parts = addPart(parts, s.Kind, text)
+	}
+	system := head + "\n\n" + dyn.String()
+	return system, parts, providers.ConversationBlocks(spec.identity, static, dyn.String())
 }
 
-// StaticGuidance opens the static part of every conversation's system
-// prompt.
-const StaticGuidance = "Stay inside the workspace. Ask for approval before destructive operations.\n"
+// gapText is the attributed text of the i-th session section: the first
+// one carries the blank line that parts it from the static part.
+func gapText(i int, text string) string {
+	if i == 0 {
+		return "\n\n" + text
+	}
+	return text
+}
+
+// addPart appends text to the last part when it has the same kind.
+func addPart(parts []SystemPart, kind, text string) []SystemPart {
+	if last := len(parts) - 1; last >= 0 && parts[last].Kind == kind {
+		parts[last].Text += text
+		return parts
+	}
+	return append(parts, SystemPart{Kind: kind, Text: text})
+}
 
 // assistantMessage is the canonical provider form of one response: text
 // first, then every tool use (HistoryToMessages produces the same).

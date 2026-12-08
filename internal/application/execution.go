@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -124,9 +125,14 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	if agentPrompt != "" {
 		system, replace = agentPrompt, true
 	}
+	style, styled := s.activeOutputStyle(context.Background(), sess.ID)
+	styled = styled && strings.TrimSpace(style.Prompt) != "" // not the default
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: s.systemWithLanguage(sess, system), SystemReplace: replace,
+		System: system, SystemReplace: replace,
+		Subagent:     sess.Config[ConfigAgentPrompt] == AgentPromptSubagent && !replace,
+		Headless:     sess.Config[ConfigEntrypoint] == EntrypointHeadless,
+		OutputStyle:  styled,
 		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 		Betas: splitList(sess.Config[ConfigBetas]), ThinkingDisplay: sess.Config[ConfigThinkingDisplay],
 		ExcludeDynamic: sess.Config[ConfigExcludeDynamic] == "true",
@@ -237,7 +243,7 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 			return
 		}
 		status, errMsg = turn.Interrupted, "daemon shutdown"
-	case jobCtx.Err() != nil:
+	case jobCtx.Err() != nil || errors.Is(runErr, agent.ErrInterrupted):
 		status, errMsg = turn.Cancelled, "cancelled"
 	default:
 		status, errMsg = turn.Failed, runErr.Error()

@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 78 | 15 | 0 | 0 | 0 | 93 |
-| P1 | 357 | 32 | 2 | 5 | 1 | 397 |
-| P2 | 155 | 25 | 7 | 9 | 3 | 199 |
+| P1 | 371 | 32 | 2 | 5 | 1 | 411 |
+| P2 | 156 | 25 | 7 | 9 | 3 | 200 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 614 | 77 | 26 | 28 | 25 | 770 |
+| all | 629 | 77 | 26 | 28 | 25 | 785 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -882,6 +882,21 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CACHE-15 | P1 | daemon | Beyond Claude Code: the cache reads and writes OpenAI-compatible endpoints report (`prompt_tokens_details.cac… | done | internal/providers/openai/openai.go (chunkUsage.neutral) | internal/providers/openai: TestGatewayCacheUsage; internal/history: TestL3GatewayPromptCache | Owner 2026-12-08. |
 | CACHE-16 | P1 | daemon | Beyond Claude Code: the settings `cacheControl`, `promptCacheKey`, `promptCacheRetention` of a provider (and … | done | internal/config/autobool.go (AutoBool, validatePromptCache), internal/config/providers.go, models.go | internal/config: TestPromptCacheSettings, TestPromptCacheSettingsErrors; internal/settings: TestDaemonKeysValidated | Owner 2026-12-08. |
 | CACHE-17 | P2 | daemon | Beyond Claude Code: a Claude model an openai provider sends breakpoints for is priced with the Anthropic cach… | done | internal/usage/catalog.go (priceClass) | internal/usage: TestGatewayClaudeCachePrices; internal/history: TestL3GatewayPromptCache | Owner 2026-12-08. |
+| PROMPT-01 | P1 | daemon | The main and subagent system prompts are Claude Code 2.1.337's, word for word (product name sxh, `~/.sxh`). | done | internal/ccprompt (system.go, system_text.go, golden_test.go) | internal/ccprompt: TestMainPromptMatchesClaudeCode, TestIdentityMatchesClaudeCode |  |
+| PROMPT-02 | P1 | daemon | The first user message opens with Claude Code's user context: instruction files with the MEMORY.md index, git… | done | internal/ccprompt/context.go; internal/application/usercontext.go, workspace.go (instructionsContext, gitStatusContext, attributionContext) | internal/ccprompt: TestUserContextMatchesClaudeCode; internal/server: context_l3 tests |  |
+| PROMPT-03 | P1 | daemon | The model, environment, output style, language and nested instruction files are announced with Claude Code's … | done | internal/ccprompt/models.go, notices.go; internal/application/notices.go (model, environment, output style, language, nested memory) | internal/ccprompt: TestModelNotice; internal/server: context_l3 style and nested memory tests |  |
+| PROMPT-04 | P1 | daemon | Hook outputs reach the model as Claude Code's hook success and additional context texts. | done | internal/extensions/module/hooks.go, setup_hooks.go (hookTexts); internal/hooks (PlainOutput) | internal/extensions/module: hooks e2e tests |  |
+| PROMPT-05 | P1 | daemon | Agent type and deferred tool deltas use Claude Code's added and removed texts. | done | internal/agents/discover.go (TypesDelta); internal/extensions/module/mcp_toolsearch.go (deferredRemoved) | internal/agents: agents_test; internal/extensions/module: toolsearch tests |  |
+| PROMPT-06 | P1 | daemon | A subagent with memory gets Claude Code's persistent agent memory section after its prompt. | done | internal/ccprompt/agentmemory.go, subagent.go; internal/memory (AgentSection); internal/runtime/agent/loop.go (subagent layout) | internal/ccprompt: TestAgentMemoryMatchesClaudeCode; internal/agents: memory_l3 |  |
+| PROMPT-07 | P1 | daemon | `-p` runs as Claude Code's sdk-cli entrypoint: identity line, no AskUserQuestion or EnterPlanMode. | done | cmd/sxh/launchflags.go (-p entrypoint sdk-cli); internal/application/permissions_settings.go (headless tool offer) | cmd/sxh: launchflags test; internal/server: launchflags_l3 |  |
+| PROMPT-08 | P1 | daemon | Refusals use Claude Code's texts (main and subagent, with and without the user's words, rule denials); a user… | done | internal/permissions/service.go (modelDenial); internal/runtime/agent/loop.go, history.go (interrupted turn, rejected siblings) | internal/permissions: TestL3RefusalTextsAsClaudeCode |  |
+| PROMPT-09 | P1 | daemon | Plan mode is announced as Claude Code's plan_mode attachments: full reminder, sparse every five prompts, exit… | done | internal/permissions/modes.go; internal/application/permissions.go (planModeNotice) | internal/permissions: TestPlanModeTextsMatchClaudeCode; internal/interactions: TestL3PlanModeReminderCadence; internal/server: TestPlanModeFlags |  |
+| PROMPT-10 | P1 | daemon | MCP server instructions are announced as Claude Code's mcp_instructions_delta. | done | internal/ccprompt/notices.go (MCPInstructions); internal/extensions/module/mcp_instructions.go | internal/ccprompt: TestMCPInstructionsText; internal/extensions/module: TestMCPServerInstructionsNotice |  |
+| PROMPT-11 | P1 | daemon | Compaction uses Claude Code's prompt; the summary returns as its continuation message with the tools used bef… | done | internal/history/summarize.go (summaryGuide), view.go (SummaryText, FormatSummary), compact.go (toolsUsed) | internal/history: TestCompactionPromptMatchesClaudeCode, TestSummaryTextAsClaudeCode |  |
+| PROMPT-12 | P1 | daemon | A fork keeps the forking call ("Fork started — that fork is you.") and starts from Claude Code's fork boilerp… | done | internal/ccprompt/agents.go (ForkDirective); internal/history/forkagent.go; internal/providers/openai/cache.go | internal/ccprompt: TestForkDirectiveMatchesClaudeCode; internal/agents: TestForkInheritsTheConversation |  |
+| PROMPT-13 | P1 | daemon | The Skill tool answers "Launching skill: <name>" with the skill content after it; an identical second load sa… | done | internal/tools/builtin/skill.go; internal/extensions/module/skills.go (skillFollowup); internal/runtime/agent/loop.go (Followup) | internal/extensions/module: TestSkillToolResultAsClaudeCode |  |
+| PROMPT-14 | P1 | daemon | After a compaction the plan file, the skills loaded before it and the tools ToolSearch had loaded come back a… | done | internal/application/permissions.go (planReferenceNotice); internal/extensions/module/skills.go (invokedSkillsNotice), mcp_toolsearch.go (onSessionCompacted, unloadedToolsNotice); internal/history/forkagent.go (latestCompaction) | internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionUnloadsSearchedTools |  |
+| PROMPT-15 | P2 | daemon | A -p session gets Claude Code's sdk-cli Agent text with run_in_background and its Bash text. | done | internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go | internal/tools/builtin: TestHeadlessAgentDefinition |  |
 
 ## STANCE
 

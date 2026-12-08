@@ -70,11 +70,14 @@ type Module struct {
 	// setupContext holds the Setup hooks' context of a session until
 	// its next turn (setup_hooks.go).
 	setupContext map[string]string
-	app          *application.Services
-	cfg          *config.Config
-	userDir      string
-	runner       *hooks.Runner
-	pool         *mcp.Pool
+	// hookNotes holds, per session, the hook texts of the turn that ran
+	// them, until the turn's model call announces them.
+	hookNotes map[string]hookNotes
+	app       *application.Services
+	cfg       *config.Config
+	userDir   string
+	runner    *hooks.Runner
+	pool      *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -251,7 +254,12 @@ func (m *Module) Init(s *application.Services) error {
 		// model may use are deferred and announced.
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string) string{m.notLoadedText},
-		Notices:          []agent.Notice{{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice}},
+		Notices: []agent.Notice{
+			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
+			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},
+			{Kind: "invoked_skills", Order: agent.NoticeOrderInvokedSkills, Build: m.invokedSkillsNotice},
+			{Kind: "unloaded_tools", Order: agent.NoticeOrderUnloadedTools, Build: m.unloadedToolsNotice},
+		},
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
@@ -262,6 +270,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.RegisterConfigChangeObserver(m.onConfigChange)
 	s.RegisterConfigChangeGate(m.gateConfigChange)

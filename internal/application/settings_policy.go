@@ -57,20 +57,3 @@ func (s *Services) settingsEffort(sess *session.Session, model string) string {
 	}
 	return m.sessionSnapshot(context.Background(), sess.ID, sess.WorkspacePath).Effort(model, sess.Config[ConfigEffort])
 }
-
-// systemWithLanguage appends the "language" section of the settings to a
-// session's system prompt.
-func (s *Services) systemWithLanguage(sess *session.Session, system string) string {
-	m := s.settingsMod()
-	if m == nil || sess == nil {
-		return system
-	}
-	sec := m.sessionSnapshot(context.Background(), sess.ID, sess.WorkspacePath).LanguageSection()
-	if sec == "" {
-		return system
-	}
-	if system == "" {
-		return sec
-	}
-	return system + "\n\n" + sec
-}

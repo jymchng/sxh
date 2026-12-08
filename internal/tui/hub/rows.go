@@ -949,7 +949,17 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 		Text   string `json:"text"`
 		Source string `json:"source"`
 	}
-	if json.Unmarshal(it.Content, &v) != nil || v.Source != "turn_start_hook" {
+	if json.Unmarshal(it.Content, &v) != nil {
+		return nil, false
+	}
+	switch v.Source {
+	case "interrupt", "tool_followup":
+		// Model-only context: the interruption of a refused call (the
+		// call row already says so) and a skill's content after its
+		// "Launching skill" result.
+		return nil, true
+	case "turn_start_hook":
+	default:
 		return nil, false
 	}
 	// Held task notifications (a task the user stopped) come first, each

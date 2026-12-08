@@ -49,6 +49,11 @@ type Compaction struct {
 	// shows for it.
 	Trigger string `json:"trigger,omitempty"`
 	Notice  string `json:"notice,omitempty"`
+	// ToolsUsed names the tools called in the compacted part, sorted
+	// (Claude Code's tools-used-before-summary); Kept says messages from
+	// before the compaction follow it, kept as they were.
+	ToolsUsed []string `json:"tools_used,omitempty"`
+	Kept      bool     `json:"kept,omitempty"`
 }
 
 // DecodeCompaction reads a compaction item.
@@ -120,13 +125,65 @@ func View(items []conversation.Item) []conversation.Item {
 	return out
 }
 
-// summaryPreamble introduces a compaction summary to the model.
-const summaryPreamble = "This part of the conversation was compacted to save context. " +
-	"Summary of what happened in it:\n\n"
+// Claude Code 2.1.337's texts around a compaction summary (bundle IGe,
+// AZr, qT).
+const (
+	summaryPreamble = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
+	summaryResume   = "Continue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
+	summaryKept     = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+)
 
-// SummaryText is the model-visible text of a compaction.
+// SummaryText is the model-visible text of a compaction, as Claude Code
+// words it: the preamble, the tools used before the summary, the summary
+// (its <analysis> block dropped, its <summary> tags turned into
+// "Summary:"), the instruction to resume, and, when messages from before
+// the compaction follow, the note that they do.
 func SummaryText(c Compaction) string {
-	return summaryPreamble + strings.TrimSpace(c.Summary)
+	tools := strings.Join(c.ToolsUsed, ", ")
+	t := summaryPreamble + "\n\n<system-reminder>\n<tools-used-before-summary>" + tools + "</tools-used-before-summary>\n</system-reminder>\n" +
+		FormatSummary(c.Summary) + "\n" + summaryResume
+	if c.Kept {
+		t += "\n\n" + summaryKept
+	}
+	return t
+}
+
+// FormatSummary is Claude Code's YDa: the <analysis> block is dropped,
+// the <summary> block becomes "Summary:\n<content>", runs of blank lines
+// become one, and the text is trimmed.
+func FormatSummary(s string) string {
+	s = strings.ReplaceAll(s, "<tools-used-before-summary", "&lt;tools-used-before-summary")
+	if a, ok := tagSpan(s, "analysis"); ok {
+		if !strings.Contains(s[:a[0]], "<summary>") {
+			s = s[:a[0]] + s[a[1]:]
+		}
+	} else if t := strings.TrimSpace(s); strings.HasPrefix(t, "<analysis>") && strings.HasSuffix(t, "</summary>") {
+		if i := strings.Index(s, "<summary>"); i >= 0 {
+			s = s[i:]
+		}
+	}
+	if sp, ok := tagSpan(s, "summary"); ok {
+		content := s[sp[0]+len("<summary>") : sp[1]-len("</summary>")]
+		s = s[:sp[0]] + "Summary:\n" + strings.TrimSpace(content) + s[sp[1]:]
+	}
+	for strings.Contains(s, "\n\n\n") {
+		s = strings.ReplaceAll(s, "\n\n\n", "\n\n")
+	}
+	return strings.TrimSpace(s)
+}
+
+// tagSpan finds the first <tag>...</tag>: its start and end offsets.
+func tagSpan(s, tag string) ([2]int, bool) {
+	i := strings.Index(s, "<"+tag+">")
+	if i < 0 {
+		return [2]int{}, false
+	}
+	j := strings.Index(s[i+len(tag)+2:], "</"+tag+">")
+	if j < 0 {
+		return [2]int{}, false
+	}
+	end := i + len(tag) + 2 + j + len(tag) + 3
+	return [2]int{i, end}, true
 }
 
 // MapCompaction converts a compaction item into the provider message that

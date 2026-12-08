@@ -212,12 +212,14 @@ func TestTurnStartHookBlocksAndAddsContext(t *testing.T) {
 		t.Fatalf("items: %v", types)
 	}
 	reqs := f.Requests()
+	// The user context (the attribution reminder) comes first.
 	last := reqs[len(reqs)-1].Messages[0]
-	if last.Role != providers.RoleUser || len(last.Blocks) != 2 {
+	n := len(last.Blocks)
+	if last.Role != providers.RoleUser || n < 2 {
 		t.Fatalf("model request user message: %+v", last)
 	}
-	if tb, _ := last.Blocks[1].(providers.TextBlock); tb.Text != "context for hello from user" {
-		t.Fatalf("context block: %+v", last.Blocks[1])
+	if tb, _ := last.Blocks[n-1].(providers.TextBlock); tb.Text != "context for hello from user" {
+		t.Fatalf("context block: %+v", last.Blocks[n-1])
 	}
 }
 

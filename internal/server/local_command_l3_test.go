@@ -72,7 +72,7 @@ func TestRecordLocalCommandItemModelContextAndAuthorization(t *testing.T) {
 	// The next turn sees both records, each as one user message of three
 	// text blocks: the caveat, the command, the output.
 	submitAndWait(t, d, c, sid, "what happened?", "COMPLETED")
-	req := lastRequest(t, d)
+	req := withoutUserContext(lastRequest(t, d))
 	var recMsgs []providers.Message
 	for _, m := range req.Messages {
 		if m.Role == providers.RoleUser && len(m.Blocks) == 3 {
@@ -198,7 +198,7 @@ func TestRecordLocalCommandSystemDisplay(t *testing.T) {
 
 	submitAndWait(t, d, c, sid, "go on", "COMPLETED")
 	var sys, user *providers.Message
-	req := lastRequest(t, d)
+	req := withoutUserContext(lastRequest(t, d))
 	for i, m := range req.Messages {
 		for _, b := range m.Blocks {
 			if tb, ok := b.(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "<command-name>/model<") {
@@ -227,4 +227,28 @@ func hasString(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// withoutUserContext drops the user context blocks (Claude Code's
+// <system-reminder> blocks) from the start of the first user message.
+func withoutUserContext(req providers.Request) providers.Request {
+	msgs := append([]providers.Message(nil), req.Messages...)
+	for i, m := range msgs {
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		k := 0
+		for k < len(m.Blocks)-1 {
+			tb, ok := m.Blocks[k].(providers.TextBlock)
+			if !ok || !strings.HasPrefix(tb.Text, "<system-reminder>") {
+				break
+			}
+			k++
+		}
+		m.Blocks = m.Blocks[k:]
+		msgs[i] = m
+		break
+	}
+	req.Messages = msgs
+	return req
 }

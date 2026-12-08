@@ -196,6 +196,9 @@ func (s *Server) handle(req request) *response {
 			"capabilities":    caps,
 			"serverInfo":      map[string]any{"name": "sxh-mcptest", "version": "1.0.0"},
 		}
+		if in := os.Getenv("MCPTEST_INSTRUCTIONS"); in != "" {
+			resp.Result.(map[string]any)["instructions"] = in
+		}
 	case "ping":
 		resp.Result = map[string]any{}
 	case "tools/list":

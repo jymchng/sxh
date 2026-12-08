@@ -1,0 +1,86 @@
+package ccprompt
+
+import (
+	"regexp"
+	"strings"
+)
+
+// claudeModels is Claude Code 2.1.337's model catalog: the model id, its
+// first-party id, display name and knowledge cutoff.
+var claudeModels = [][4]string{
+	{"claude-3-5-haiku", "claude-3-5-haiku-20241022", "Haiku 3.5", ""},
+	{"claude-haiku-4-5", "claude-haiku-4-5-20251001", "Haiku 4.5", "February 2025"},
+	{"claude-haiku-5-5", "claude-haiku-5-5", "Haiku 5.5", "June 2026"},
+	{"claude-3-5-sonnet", "claude-3-5-sonnet-20241022", "Sonnet 3.5", ""},
+	{"claude-3-7-sonnet", "claude-3-7-sonnet-20250219", "Sonnet 3.7", ""},
+	{"claude-sonnet-4-0", "claude-sonnet-4-20250514", "Sonnet 4", "January 2025"},
+	{"claude-sonnet-4-5", "claude-sonnet-4-5-20250929", "Sonnet 4.5", "January 2025"},
+	{"claude-sonnet-4-6", "claude-sonnet-4-6", "Sonnet 4.6", "August 2025"},
+	{"claude-sonnet-5", "claude-sonnet-5", "Sonnet 5", "January 2026"},
+	{"claude-sonnet-5-5", "claude-sonnet-5-5", "Sonnet 5.5", "June 2026"},
+	{"claude-opus-4-0", "claude-opus-4-20250514", "Opus 4", "January 2025"},
+	{"claude-opus-4-1", "claude-opus-4-1-20250805", "Opus 4.1", "January 2025"},
+	{"claude-opus-4-5", "claude-opus-4-5-20251101", "Opus 4.5", "May 2025"},
+	{"claude-opus-4-6", "claude-opus-4-6", "Opus 4.6", "May 2025"},
+	{"claude-opus-4-7", "claude-opus-4-7", "Opus 4.7", "January 2026"},
+	{"claude-opus-4-8", "claude-opus-4-8", "Opus 4.8", "January 2026"},
+	{"claude-opus-5", "claude-opus-5", "Opus 5", "May 2026"},
+	{"claude-opus-5-5", "claude-opus-5-5", "Opus 5.5", "June 2026"},
+	{"claude-fable-5", "claude-fable-5", "Fable 5", "January 2026"},
+	{"claude-fable-5-1", "claude-fable-5-1", "Fable 5.1", "June 2026"},
+	{"claude-fable-5-2", "claude-fable-5-2", "Fable 5.2", "June 2026"},
+	{"claude-mythos-5", "claude-mythos-5", "Mythos 5", "January 2026"},
+	{"claude-mythos-5-1", "claude-mythos-5-1", "Mythos 5.1", "June 2026"},
+	{"claude-mythos-5-2", "claude-mythos-5-2", "Mythos 5.2", "June 2026"},
+}
+
+// ClaudeModel is a model of Claude Code's catalog.
+type ClaudeModel struct {
+	ID, Name, KnowledgeCutoff string
+}
+
+var modelDate = regexp.MustCompile(`-\d{8}$`)
+
+// LookupClaudeModel finds model in the catalog: by id or first-party id,
+// with a date suffix, a [1m] suffix or a cloud prefix ("us.anthropic.")
+// allowed.
+func LookupClaudeModel(model string) (ClaudeModel, bool) {
+	m := strings.ToLower(strings.TrimSpace(model))
+	m = strings.TrimSuffix(m, "[1m]")
+	if i := strings.LastIndex(m, "claude-"); i > 0 {
+		m = m[i:]
+	}
+	m = strings.TrimSuffix(strings.SplitN(m, "@", 2)[0], "-v1:0")
+	for pass := 0; pass < 2; pass++ {
+		for _, r := range claudeModels {
+			if m == r[0] || m == r[1] {
+				return ClaudeModel{ID: m, Name: r[2], KnowledgeCutoff: r[3]}, true
+			}
+		}
+		m = modelDate.ReplaceAllString(m, "")
+	}
+	return ClaudeModel{}, false
+}
+
+// ModelNotice is the model attachment (bundle z7t): the model's name and
+// id, and its knowledge cutoff when known.
+func ModelNotice(model string) string {
+	cm, ok := LookupClaudeModel(model)
+	if !ok {
+		return "You are powered by the model " + model + "."
+	}
+	s := "You are powered by the model named " + cm.Name + ". The exact model ID is " + model + "."
+	if cm.KnowledgeCutoff != "" {
+		s += " Assistant knowledge cutoff is " + cm.KnowledgeCutoff + "."
+	}
+	return s
+}
+
+// AttributionName is the name the commit trailer gives the model (bundle
+// Eps): "Claude <name>" for a catalog model, else the product.
+func AttributionName(model string) string {
+	if cm, ok := LookupClaudeModel(model); ok {
+		return "Claude " + cm.Name
+	}
+	return Product
+}

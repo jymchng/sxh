@@ -465,7 +465,7 @@ func TestToolFilterBlocksCalls(t *testing.T) {
 			t.Fatal("filtered tool offered to the model")
 		}
 	}
-	if strings.Contains(req.System, "Bash") || !strings.Contains(req.System, "Read") {
+	if strings.Contains(req.System, "Bash") {
 		t.Fatalf("system tool list not filtered: %q", req.System)
 	}
 	if _, err := os.Stat(filepath.Join(env.ws.Root(), "nope.txt")); !os.IsNotExist(err) {

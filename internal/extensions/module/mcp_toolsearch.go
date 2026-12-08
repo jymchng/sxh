@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/events"
 	"regexp"
 	"sort"
 	"strings"
@@ -89,6 +90,9 @@ type toolSearchState struct {
 	// (what ToolSearch searches), unloaded the ones it left out.
 	defs     map[string][]tools.Definition
 	unloaded map[string]map[string]tools.Definition
+	// dropped are the tools a compaction unloaded, to be named once
+	// (Claude Code's note after a compaction).
+	dropped map[string][]string
 }
 
 func (s *toolSearchState) init() {
@@ -340,15 +344,59 @@ func (m *Module) deferredNotice(_ context.Context, info agent.TurnInfo, announce
 	if len(added) > 0 {
 		parts = append(parts, deferredHeader+"\n"+strings.Join(added, "\n"))
 	}
-	if len(removed) > 0 {
-		parts = append(parts, deferredRemovedHeader+"\n"+strings.Join(removed, "\n"))
-	}
+	parts = append(parts, deferredRemoved(removed)...)
 	return strings.Join(parts, "\n\n"), state, nil
 }
 
-// deferredRemovedHeader introduces deferred tools that are gone (Claude
-// Code's text).
-const deferredRemovedHeader = "The following tools are no longer available. Do not call them:"
+// deferredRemoved words deferred tools that are gone, as Claude Code's
+// deferred_tools_delta does: the MCP tools (their server disconnected;
+// past 30 of a server, counted per server) and the others.
+func deferredRemoved(removed []string) []string {
+	const dontSearch = "Do not search for them \u2014 ToolSearch will return no match"
+	var mcpNames, other []string
+	for _, n := range removed {
+		if strings.HasPrefix(n, "mcp__") {
+			mcpNames = append(mcpNames, n)
+		} else {
+			other = append(other, n)
+		}
+	}
+	var out []string
+	switch {
+	case len(mcpNames) > 30:
+		out = append(out, fmt.Sprintf("%d deferred tools are no longer available (MCP server disconnected): %s. %s.", len(mcpNames), countByServer(mcpNames), dontSearch))
+	case len(mcpNames) > 0:
+		out = append(out, "The following deferred tools are no longer available (their MCP server disconnected). "+dontSearch+":\n"+strings.Join(mcpNames, "\n"))
+	}
+	if len(other) > 0 {
+		out = append(out, "The following deferred tools are no longer available in this session. "+dontSearch+":\n"+strings.Join(other, "\n"))
+	}
+	return out
+}
+
+// countByServer is Claude Code's compact list of MCP tool names:
+// "mcp__<server>__* (<n>)" per server, sorted.
+func countByServer(names []string) string {
+	counts := map[string]int{}
+	for _, n := range names {
+		key := n
+		if parts := strings.SplitN(n, "__", 3); len(parts) == 3 {
+			key = parts[0] + "__" + parts[1] + "__*"
+		}
+		counts[key]++
+	}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for i, k := range keys {
+		if counts[k] > 1 {
+			keys[i] = fmt.Sprintf("%s (%d)", k, counts[k])
+		}
+	}
+	return strings.Join(keys, ", ")
+}
 
 // functionNameRE finds the tool names of a ToolSearch result.
 var functionNameRE = regexp.MustCompile(`<function>\{"description": .*?, "name": ("(?:[^"\\]|\\.)*")`)
@@ -585,4 +633,41 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 		matched = append(matched, list[i].d)
 	}
 	return matched, nil
+}
+
+// onSessionCompacted unloads the tools ToolSearch loaded: as in Claude
+// Code their schemas leave the context with the compacted messages, and
+// the next request names them (unloadedToolsNotice).
+func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
+	m.search.mu.Lock()
+	defer m.search.mu.Unlock()
+	m.search.init()
+	var names []string
+	for n := range m.search.loaded[env.SessionID] {
+		names = append(names, n)
+	}
+	if len(names) == 0 {
+		return
+	}
+	sort.Strings(names)
+	delete(m.search.loaded, env.SessionID)
+	m.search.scanned[env.SessionID] = true
+	if m.search.dropped == nil {
+		m.search.dropped = map[string][]string{}
+	}
+	m.search.dropped[env.SessionID] = names
+}
+
+// unloadedToolsNotice names, once, the tools a compaction unloaded
+// (Claude Code's text).
+func (m *Module) unloadedToolsNotice(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	m.search.mu.Lock()
+	names := m.search.dropped[info.SessionID]
+	delete(m.search.dropped, info.SessionID)
+	m.search.mu.Unlock()
+	if len(names) == 0 {
+		return "", announced, nil
+	}
+	return "The following tools were loaded earlier in this conversation, but their schemas are no longer in your context. A call without the schema can have wrong or missing input. Before you call one of them, use " + ToolSearchName + " with query \"select:<name>[,<name>...]\" to load its schema. Load only the tools that you need. The tools are:\n" +
+		strings.Join(names, "\n"), strings.Join(names, ","), nil
 }

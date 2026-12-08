@@ -130,7 +130,8 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				continue
 			}
 			flush()
-			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleUser {
+			if last := len(out) - 1; last >= 0 && (out[last].Role == providers.RoleUser ||
+				(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup) && out[last].Role == providers.RoleTool) {
 				if content.Source == ContextSourceCommand {
 					// Claude Code joins the command message and its prompt
 					// message with a newline after the tags.
@@ -154,6 +155,12 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
 			} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
 				out = append(out, MidTurnMessage(content.Text))
+			} else if last := len(out) - 1; last >= 0 && (endsInterrupted(out[last]) ||
+				out[last].Role == providers.RoleTool && strings.HasPrefix(content.Text, "<fork-boilerplate>")) {
+				// The prompt after a refusal that ended the turn, and a
+				// fork's directive after the forking call's results, join
+				// the message before them, as in Claude Code's requests.
+				out[last].Blocks = append(out[last].Blocks, providers.TextBlock{Text: noticeText(content.Source, content.Text)})
 			} else {
 				out = append(out, providers.Message{Role: providers.RoleUser,
 					Blocks: []providers.ContentBlock{providers.TextBlock{Text: noticeText(content.Source, content.Text)}}})
@@ -249,4 +256,14 @@ func toProviderDefs(defs []tools.Definition) []providers.ToolDef {
 		})
 	}
 	return out
+}
+
+// endsInterrupted reports whether m ends with the record of a refusal
+// that ended the turn.
+func endsInterrupted(m providers.Message) bool {
+	if m.Role != providers.RoleTool && m.Role != providers.RoleUser || len(m.Blocks) == 0 {
+		return false
+	}
+	tb, ok := m.Blocks[len(m.Blocks)-1].(providers.TextBlock)
+	return ok && tb.Text == tools.InterruptedForToolUse
 }

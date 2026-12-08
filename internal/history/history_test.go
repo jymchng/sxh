@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -109,7 +110,7 @@ func TestViewRangedCompactions(t *testing.T) {
 
 func TestMapCompaction(t *testing.T) {
 	msgs, ok := MapCompaction(compItem(t, 3, Compaction{Summary: " did things ", ThroughSeq: 2}))
-	if !ok || len(msgs) != 1 || msgs[0].Role != providers.RoleUser || !strings.HasSuffix(msgs[0].Text(), "did things") {
+	if !ok || len(msgs) != 1 || msgs[0].Role != providers.RoleUser || !strings.Contains(msgs[0].Text(), "</system-reminder>\ndid things\nContinue the conversation") {
 		t.Fatalf("mapped = %+v %v", msgs, ok)
 	}
 	if _, ok := MapCompaction(compItem(t, 3, Compaction{Summary: "  "})); ok {
@@ -219,7 +220,7 @@ func TestSummarize(t *testing.T) {
 			t.Errorf("request body lacks %q", want)
 		}
 	}
-	if len(body) > 8000 {
+	if len(body) > 8000+len(summaryGuide("")) {
 		t.Errorf("tool result was not shortened: %d bytes", len(body))
 	}
 
@@ -492,5 +493,29 @@ func TestExportLocalCommandRecords(t *testing.T) {
 	md, _ := Export(items, ExportOptions{Format: FormatMarkdown})
 	if !strings.Contains(md, "## Command\n\n```\n/export notes\n```\n\n```\nConversation exported to /w/notes.txt\n```") {
 		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+// PROMPT: the compaction prompt is Claude Code 2.1.337's, as captured
+// (docs/cc-parity/captures/prompts/124-compaction.json).
+func TestCompactionPromptMatchesClaudeCode(t *testing.T) {
+	want, err := os.ReadFile("testdata/compact-prompt.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ForkSummaryMarker + "\n\n" + summaryGuide(""); got != string(want) {
+		t.Fatalf("compaction prompt drifted:\n got %q\nwant %q", got, want)
+	}
+	if got := summaryGuide("focus on tests"); !strings.Contains(got, "</example>\n\n\nAdditional Instructions:\nfocus on tests\n\nREMINDER: Do NOT call any tools.") {
+		t.Fatalf("instructions: %q", got[len(got)-300:])
+	}
+}
+
+// PROMPT: the summary reaches the model as Claude Code's message does.
+func TestSummaryTextAsClaudeCode(t *testing.T) {
+	got := SummaryText(Compaction{Summary: "<analysis>\nthinking\n</analysis>\n\n<summary>\n1. Primary Request:\n   fix it\n\n\n2. Next\n</summary>", ToolsUsed: []string{"Bash", "Read"}, Kept: true})
+	want := "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n<system-reminder>\n<tools-used-before-summary>Bash, Read</tools-used-before-summary>\n</system-reminder>\nSummary:\n1. Primary Request:\n   fix it\n\n2. Next\nContinue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened.\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+	if got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 }

@@ -277,11 +277,15 @@ func TestSection(t *testing.T) {
 		t.Fatalf("no index:\n%s", sec)
 	}
 
-	// With an index its content is loaded, as Claude Code's.
+	// The index is not part of the section: Indexes returns it for the
+	// instructions block, as Claude Code loads it.
 	s.Write(ScopeProject, IndexFile, "- [Decisions](decisions.md) — why sqlite", WriteAny)
-	want := "Contents of " + filepath.Join(s.Root(ScopeProject), IndexFile) + " (user's auto-memory, persists across conversations):\n\n- [Decisions](decisions.md) — why sqlite"
-	if sec := s.Section(); !strings.HasSuffix(sec, "\n\n"+want) {
-		t.Fatalf("index:\n%s", sec)
+	if sec := s.Section(); strings.Contains(sec, "why sqlite") {
+		t.Fatalf("index in section:\n%s", sec)
+	}
+	idx := s.Indexes()
+	if len(idx) != 1 || idx[0].Path != filepath.Join(s.Root(ScopeProject), IndexFile) || idx[0].Content != "- [Decisions](decisions.md) — why sqlite" {
+		t.Fatalf("indexes: %+v", idx)
 	}
 
 	// Caps: 200 lines, 25 KiB.
@@ -290,9 +294,9 @@ func TestSection(t *testing.T) {
 		many.WriteString("- entry\n")
 	}
 	s.Write(ScopeProject, IndexFile, many.String(), WriteAny)
-	sec = s.Section()
-	if strings.Count(sec, "- entry") != IndexMaxLines || !strings.Contains(sec, "was cut") {
-		t.Fatalf("line cap: %d entries", strings.Count(sec, "- entry"))
+	idx = s.Indexes()
+	if len(idx) != 1 || strings.Count(idx[0].Content, "- entry") != IndexMaxLines || !strings.Contains(idx[0].Content, "was cut") {
+		t.Fatalf("line cap: %+v", idx)
 	}
 	body, cut := capIndex(strings.Repeat(strings.Repeat("y", 999)+"\n", 60))
 	if !cut || len(body) > IndexMaxBytes || strings.HasSuffix(body, "y\n") || len(body)%1000 != 999 {

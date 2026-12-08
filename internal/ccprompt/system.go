@@ -1,0 +1,96 @@
+// Package ccprompt holds the texts sxh sends to the model where Claude
+// Code 2.1.337 sends its own: the system prompt, the subagent prompts,
+// the user context and the side prompts. Every text is Claude Code's,
+// word for word, with the product's own name adapted (Product). The
+// golden tests compare them with the captured requests in
+// docs/cc-parity/captures/prompts.
+package ccprompt
+
+import "strings"
+
+// Product is the name that stands for "Claude Code" where a text names
+// the product itself.
+const Product = "sxh"
+
+// Main describes the session a main-conversation system prompt is built
+// for.
+type Main struct {
+	// Interactive: the session is driven from the terminal UI (Claude
+	// Code's "cli" entrypoint). A headless (-p) session is not.
+	Interactive bool
+	// OutputStyle: a non-default output style is active.
+	OutputStyle bool
+	// SystemTurns: the model takes mid-conversation system messages;
+	// false when the notices reach it as <system-reminder> tags.
+	SystemTurns bool
+	// Skills: the Skill tool is offered and skills exist.
+	Skills bool
+	// Memory is the "# Memory" section ("" when auto memory is off).
+	Memory string
+}
+
+// Identity returns the identity line: Claude Code's interactive line,
+// or its SDK line for a headless session.
+func Identity(interactive bool) string {
+	if interactive {
+		return IdentityInteractive
+	}
+	return IdentityAgent
+}
+
+// Static returns the static part of the prompt (bundle V$s, without its
+// leading newline): the same bytes in every session of one kind.
+func Static(m Main) string {
+	opening := OpeningDefault
+	if m.OutputStyle {
+		opening = OpeningOutputStyle
+	}
+	turns := ReminderTagsNote
+	if m.SystemTurns {
+		turns = SystemTurnsNote
+	}
+	return opening + "\n\n" + Security + "\n\n" + harnessHead + " - " + turns + hooksNote + harnessTail
+}
+
+// Sections returns the session's sections in Claude Code's order (bundle
+// tUs U list); the prompt joins them with a blank line.
+func Sections(m Main) []string {
+	out := []string{Pronouns, ActionCaution, Privacy}
+	if g := SessionGuidance(m.Interactive, m.Skills); g != "" {
+		out = append(out, g)
+	}
+	if m.Memory != "" {
+		out = append(out, strings.TrimRight(m.Memory, "\n"))
+	}
+	return append(out, Environment(), ContextManagement, ActDontRederive)
+}
+
+// SessionGuidance is the "# Session-specific guidance" section (bundle
+// z$s): "" when it has no bullet.
+func SessionGuidance(interactive, skills bool) string {
+	var bullets []string
+	if interactive {
+		bullets = append(bullets, GuidanceShellEscape)
+	}
+	if skills {
+		bullets = append(bullets, GuidanceSkills)
+	}
+	if len(bullets) == 0 {
+		return ""
+	}
+	return sessionGuidanceHead + "\n - " + strings.Join(bullets, "\n - ")
+}
+
+// Environment is the static "# Environment" section (bundle sUs). The
+// fast mode bullet is left out: sxh has no /fast (Claude Code leaves it
+// out where fast mode is not offered).
+func Environment() string {
+	return environmentHead + "\n - " + LatestModels + "\n - " + ProductAvailability
+}
+
+// MainPrompt returns the static part and the session's part of a main
+// conversation's prompt. The system text is identity + "\n" + static +
+// "\n\n" + session.
+func MainPrompt(m Main) (static, session string) {
+	return Static(m), strings.Join(Sections(m), "\n\n")
+}

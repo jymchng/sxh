@@ -158,7 +158,11 @@ func (m *Module) loopHooks() *agent.Hooks {
 	return &agent.Hooks{
 		// The skill list goes in a mid-conversation system message, as
 		// Claude Code sends it.
-		Notices:         []agent.Notice{{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice}},
+		Notices: []agent.Notice{
+			{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice},
+			{Kind: noticeHookStart, Order: agent.NoticeOrderHookStart, Build: m.hookNotice(func(n hookNotes) []string { return n.start })},
+			{Kind: noticeHookPrompt, Order: agent.NoticeOrderHookPrompt, Build: m.hookNotice(func(n hookNotes) []string { return n.prompt })},
+		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse},
@@ -325,7 +329,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	if snap == nil || snap.off {
 		return dec, nil
 	}
-	var extra []string
+	var start, prompt []string
 	hr := hookRun{log: t.SessionID, turnID: t.TurnID}
 
 	m.mu.Lock()
@@ -350,7 +354,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 				SessionID: parent, TurnID: t.TurnID, AgentID: t.SessionID, AgentType: agentType,
 			})
 			// The context goes to the subagent, as in Claude Code.
-			extra = append(extra, res.Context...)
+			start = append(start, hookTexts(hooks.SubagentStart, "", res)...)
 		}
 	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0:
 		// The current turn may not be stored yet (a fresh submit is
@@ -369,7 +373,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		res := m.run(ctx, snap, hr, hooks.SessionStart, source, t.WorkspacePath, hooks.Payload{
 			SessionID: t.SessionID, TurnID: t.TurnID, Source: source,
 		})
-		extra = append(extra, res.Context...)
+		start = append(start, hookTexts(hooks.SessionStart, source, res)...)
 	}
 
 	// BG-21: as in Claude Code, UserPromptSubmit also fires for every
@@ -383,14 +387,78 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 			return d, nil
 		}
 		if d.AdditionalContext != "" {
-			extra = append(extra, d.AdditionalContext)
+			prompt = append(prompt, d.AdditionalContext)
 		}
 	}
 	if setup := m.takeSetupContext(t.SessionID); setup != "" {
-		extra = append([]string{setup}, extra...)
+		start = append([]string{setup}, start...)
 	}
-	dec.AdditionalContext = strings.Join(extra, "\n\n")
+	// Claude Code announces the hooks' output in the system message of
+	// the turn's first model call: SessionStart first, UserPromptSubmit
+	// after the skills.
+	m.mu.Lock()
+	if len(start)+len(prompt) > 0 {
+		if m.hookNotes == nil {
+			m.hookNotes = map[string]hookNotes{}
+		}
+		m.hookNotes[t.SessionID] = hookNotes{turnID: t.TurnID, start: start, prompt: prompt}
+	} else {
+		delete(m.hookNotes, t.SessionID)
+	}
+	m.mu.Unlock()
 	return dec, nil
+}
+
+// Notice kinds of the hooks' output.
+const (
+	noticeHookStart  = "hook_session_start"
+	noticeHookPrompt = "hook_user_prompt_submit"
+)
+
+// hookNotes are the hook texts of one turn.
+type hookNotes struct {
+	turnID        string
+	start, prompt []string
+}
+
+// hookNotice announces the texts pick takes from the session's hook
+// notes, once, in the turn that ran the hooks.
+func (m *Module) hookNotice(pick func(hookNotes) []string) func(context.Context, agent.TurnInfo, string) (string, string, error) {
+	return func(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+		m.mu.Lock()
+		n, ok := m.hookNotes[info.SessionID]
+		m.mu.Unlock()
+		texts := pick(n)
+		if !ok || n.turnID != info.TurnID || len(texts) == 0 || announced == info.TurnID {
+			return "", announced, nil
+		}
+		return strings.Join(texts, "\n\n"), info.TurnID, nil
+	}
+}
+
+// hookTexts words the hooks' output as Claude Code does: a plain stdout
+// is "<Event>[:<subject>] hook success: <stdout>" (SessionStart's with
+// its source), the JSON additionalContexts one "<Event> hook additional
+// context: <lines>".
+func hookTexts(event, subject string, res hooks.Result) []string {
+	label := event
+	if subject != "" && event == hooks.SessionStart {
+		label += ":" + subject
+	}
+	var out, more []string
+	for _, o := range res.Outcomes {
+		switch {
+		case o.AdditionalContext == "":
+		case o.PlainOutput && event != hooks.SubagentStart:
+			out = append(out, label+" hook success: "+o.AdditionalContext)
+		default:
+			more = append(more, o.AdditionalContext)
+		}
+	}
+	if len(more) > 0 {
+		out = append(out, event+" hook additional context: "+strings.Join(more, "\n"))
+	}
+	return out
 }
 
 // onMidTurnPrompt runs UserPromptSubmit hooks for a queued prompt a
@@ -415,7 +483,7 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 	if res.Blocked {
 		return application.TurnStartDecision{Block: true, Reason: res.Reason}
 	}
-	return application.TurnStartDecision{AdditionalContext: strings.Join(res.Context, "\n\n")}
+	return application.TurnStartDecision{AdditionalContext: strings.Join(hookTexts(hooks.UserPromptSubmit, "", res), "\n\n")}
 }
 
 // onPermissionRequested runs Notification hooks when a session needs

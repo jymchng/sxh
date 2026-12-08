@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
 // Sources of an agent definition, by decreasing precedence.
@@ -94,19 +96,30 @@ var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 // ValidName reports whether s is a legal agent type name.
 func ValidName(s string) bool { return nameRe.MatchString(s) }
 
-// Builtin returns the built-in definitions.
+// Built-in agent type names besides GeneralPurpose (Claude Code
+// 2.1.337's read-only agents).
+const (
+	Explore = "Explore"
+	Plan    = "Plan"
+)
+
+// Builtin returns the built-in definitions: Claude Code 2.1.337's
+// general-purpose, Explore and Plan, with its descriptions and prompts
+// (internal/ccprompt). Claude Code's other built-ins name features sxh
+// does not have (FleetView's "claude", claude-code-guide,
+// statusline-setup).
 func Builtin() []Definition {
 	return []Definition{{
-		Name: GeneralPurpose,
-		Description: "General-purpose agent for researching questions, searching code and " +
-			"carrying out multi-step tasks on its own. Use it when a task is self-contained " +
-			"and only its final result matters to you.",
-		SystemPrompt: "You are a subagent working on one delegated task for another agent. " +
-			"Do the task completely, using the tools you have. Your final message is the only " +
-			"thing returned to the agent that delegated the task: make it a concise, " +
-			"self-contained report of what you did and found, with absolute file paths where " +
-			"relevant. Do not ask the delegating agent questions; state assumptions instead.",
-		Source: SourceBuiltin,
+		Name: GeneralPurpose, Description: ccprompt.GeneralPurposeDescription,
+		SystemPrompt: ccprompt.GeneralPurposePrompt, Source: SourceBuiltin,
+	}, {
+		Name: Explore, Description: ccprompt.ExploreDescription,
+		DisallowedTools: append([]string(nil), ccprompt.ReadOnlyAgentDisallowedTools...),
+		SystemPrompt:    ccprompt.ExplorePrompt, Source: SourceBuiltin,
+	}, {
+		Name: Plan, Description: ccprompt.PlanDescription,
+		DisallowedTools: append([]string(nil), ccprompt.ReadOnlyAgentDisallowedTools...),
+		SystemPrompt:    ccprompt.PlanPrompt, Source: SourceBuiltin,
 	}}
 }
 

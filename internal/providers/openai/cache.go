@@ -150,8 +150,14 @@ func chatMessages(req providers.Request, markers bool) []chatMessage {
 			out = append(out, cm)
 		case providers.RoleTool:
 			g.slot.Stampable = true
-			var media []any
+			var media, texts []any
 			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.TextBlock); ok && tb.Text != "" {
+					// Text that joined the results (a prompt after an
+					// interrupted turn, a fork's directive) follows them.
+					texts = append(texts, newTextPart(tb.Text))
+					continue
+				}
 				tr, ok := b.(providers.ToolResultBlock)
 				if !ok {
 					continue
@@ -165,11 +171,12 @@ func chatMessages(req providers.Request, markers bool) []chatMessage {
 					media = append(media, mediaParts(tr)...)
 				}
 			}
-			if len(media) > 0 {
+			if len(media) > 0 || len(texts) > 0 {
 				// A tool message holds text only: the images and
 				// documents of the results follow in one user message,
-				// after every result of the response.
-				out = append(out, chatMessage{Role: "user", Content: media})
+				// after every result of the response, with the text that
+				// joined the results.
+				out = append(out, chatMessage{Role: "user", Content: append(media, texts...)})
 			}
 		}
 		g.last = len(out) - 1

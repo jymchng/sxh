@@ -76,12 +76,18 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 
 	// The prompt carries the files in the same order, and the memory
 	// index comes after the last of them.
+	// (Claude Code's layout: the files at the start of the first user
+	// message, the memory guidance in the system prompt.)
 	submitAndWait(t, d, c, sid, "hi", "COMPLETED")
-	sys := lastRequest(t, d).System
+	req := lastRequest(t, d)
+	sys := req.Messages[0].Text()
+	if !strings.Contains(req.System, "You have a persistent file-based memory at") {
+		t.Fatalf("no memory guidance:\n%s", req.System)
+	}
 	markers := []string{
 		"MANAGED-MARKER", "U-INSTR-MARKER", "U-RULE-MARKER", "R-CLAUDE-MARKER", "R-DOTCLAUDE-MARKER", "R-AGENTS-MARKER",
 		"R-SXH-MARKER", "R-CLAUDERULE-MARKER", "R-SXHRULE-MARKER", "R-LOCAL-MARKER", "R-SXHLOCAL-MARKER",
-		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER", "You have a persistent file-based memory at",
+		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER",
 	}
 	at := -1
 	for _, m := range markers {
@@ -147,7 +153,7 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 		t.Fatalf("files: %+v", l.Files)
 	}
 	submitAndWait(t, d, c, sid, "hi", "COMPLETED")
-	sys := lastRequest(t, d).System
+	sys := requestText(lastRequest(t, d))
 	if !strings.Contains(sys, "KEEP-MARKER") || strings.Contains(sys, "OVER-BUDGET-MARKER") || strings.Contains(sys, "EXCLUDED") {
 		t.Fatalf("system prompt:\n%s", sys)
 	}
@@ -181,7 +187,7 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 	if len(l2.Diagnostics) != 1 || l2.Diagnostics[0].Code != "truncated" || !strings.Contains(l2.Diagnostics[0].Message, "40000 characters") {
 		t.Fatalf("diagnostics: %+v", l2.Diagnostics)
 	}
-	sys2 := lastRequest(t, d2).System
+	sys2 := requestText(lastRequest(t, d2))
 	if !strings.Contains(sys2, "NESTED-HEAD-MARKER") || strings.Contains(sys2, "NESTED-TAIL-MARKER") ||
 		!strings.Contains(sys2, "[truncated: read the rest of "+nested+" with the file tools]") {
 		t.Fatalf("on-demand cap: head=%v tail=%v", strings.Contains(sys2, "NESTED-HEAD-MARKER"), strings.Contains(sys2, "NESTED-TAIL-MARKER"))

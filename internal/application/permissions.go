@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -57,7 +60,10 @@ func (permissionsModule) Init(s *Services) error {
 		}
 		return fmt.Errorf(`plan_mode_required must be "true" or "false"`)
 	})
-	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{s.planModeContext}})
+	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{
+		{Kind: NoticePlanMode, Order: agent.NoticeOrderPlanMode, Build: s.planModeNotice},
+		{Kind: NoticePlanReference, Order: agent.NoticeOrderPlanReference, Build: s.planReferenceNotice},
+	}})
 	s.wirePermissionSettings()
 	return nil
 }
@@ -91,22 +97,109 @@ func (s *Services) validatePermissionMode(ctx context.Context, c ConfigCheck) er
 		"bypassPermissions requires an admin attachment or the permissions.allow_bypass configuration")
 }
 
-// planModeContext adds the plan-mode instructions to the system prompt
-// of every model call made while the session is in plan mode.
-func (s *Services) planModeContext(ctx context.Context, info agent.TurnInfo) (string, error) {
-	mode, source, err := s.PermissionMode(ctx, info.SessionID)
-	if err != nil || mode != permissions.ModePlan {
-		return "", nil
-	}
-	if source == permissions.ModeSourceParent {
-		return permissions.PlanModeSubagentInstructions, nil
-	}
+// NoticePlanReference is the kind of the plan file reference given after
+// a compaction (Claude Code's plan_file_reference).
+const NoticePlanReference = "plan_file_reference"
+
+// planReferenceNotice gives the session's plan file after a compaction,
+// as Claude Code does, once per compaction (the state is its id).
+func (s *Services) planReferenceNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	path, exists := s.planFileOf(info.SessionID)
+	if !exists || path == "" {
+		return "", announced, nil
+	}
+	id, _ := s.LatestCompaction(ctx, info.SessionID)
+	if id == "" || id == announced {
+		return "", announced, nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || strings.TrimSpace(string(content)) == "" {
+		return "", announced, nil
+	}
+	return "A plan file exists from plan mode at: " + path + "\n\nPlan contents:\n\n" + string(content) +
+		"\n\nIf this plan is relevant to the current work and not already complete, continue working on it.", id, nil
+}
+
+// NoticePlanMode is the kind of the plan-mode reminders (Claude Code's
+// plan_mode, plan_mode_reentry and plan_mode_exit attachments).
+const NoticePlanMode = "plan_mode"
+
+// Claude Code's plan-mode reminder cadence (bundle bXo): a reminder
+// after every planTurnsBetween user prompts, the full one every
+// planFullEvery reminders, the short one between.
+const (
+	planTurnsBetween = 5
+	planFullEvery    = 5
+)
+
+// planModeNotice gives Claude Code's plan-mode reminders: the full one
+// when the session enters plan mode (after the re-entry text when an
+// earlier planning left a plan file), then one every five user prompts,
+// and the exit text when the session leaves plan mode. Its state is
+// "plan <reminders> <turn of the last one>" while planning, "exited"
+// after.
+func (s *Services) planModeNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	mode, source, err := s.PermissionMode(ctx, info.SessionID)
+	if err != nil {
+		return "", announced, nil
+	}
+	fields := strings.Fields(announced)
+	planning := len(fields) == 3 && fields[0] == "plan"
+	path, exists := s.planFileOf(info.SessionID)
+	if mode != permissions.ModePlan {
+		if planning {
+			return permissions.PlanModeExit(path, exists), "exited", nil
+		}
+		return "", announced, nil
+	}
+	sub := source == permissions.ModeSourceParent
 	workflow := ""
 	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
 		workflow = sess.Config[ConfigPlanModeInstructions]
+		sub = sub || sess.ParentSessionID != ""
 	}
-	return permissions.PlanModeInstructionsWith(path, exists, workflow), nil
+	full := func() string {
+		switch {
+		case sub && path != "":
+			return permissions.PlanModeSubagentFile(path, exists)
+		case sub:
+			return permissions.PlanModeSubagentInstructions
+		}
+		return permissions.PlanModeInstructionsWith(path, exists, workflow)
+	}
+	if !planning {
+		text := full()
+		if announced == "exited" && exists && !sub {
+			text = permissions.PlanModeReentry(path) + "\n\n" + text
+		}
+		return text, "plan 1 " + info.TurnID, nil
+	}
+	if info.Iteration > 1 || fields[2] == info.TurnID {
+		return "", announced, nil
+	}
+	turns, err := s.TurnList(ctx, info.SessionID, planTurnsBetween+1)
+	if err != nil {
+		return "", announced, nil
+	}
+	since := 0
+	for _, t := range turns {
+		if t.ID == fields[2] {
+			break
+		}
+		if src := t.Metadata["source"]; src == "" || src == SourceUser {
+			since++
+		}
+	}
+	if since < planTurnsBetween {
+		return "", announced, nil
+	}
+	n, _ := strconv.Atoi(fields[1])
+	n++
+	state := "plan " + strconv.Itoa(n) + " " + info.TurnID
+	if n%planFullEvery == 1 || sub {
+		return full(), state, nil
+	}
+	return permissions.PlanModeSparse(path, workflow != ""), state, nil
 }
 
 // Session configuration of Claude Code's plan-mode flags (feature

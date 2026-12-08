@@ -100,6 +100,8 @@ type Store struct {
 	roots map[string]string // scope -> absolute directory
 	// agent is the agent type owning the agent scope ("" = no such scope).
 	agent string
+	// agentMode is the agent memory's scope (AgentMemory*).
+	agentMode string
 }
 
 // Manager hands out stores below one data directory (~/.sxh), in Claude
@@ -157,7 +159,7 @@ func (m *Manager) AgentStore(repoKey, agent, mode string) *Store {
 		dir = filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), agentMemory, agent)
 	}
 	s.roots[ScopeAgent] = dir
-	s.agent = agent
+	s.agent, s.agentMode = agent, mode
 	return s
 }
 

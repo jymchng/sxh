@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
@@ -44,21 +45,28 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 	p := h.session("root", "controller")
 	h.waitTurn(p, h.submit(p, "go"), "COMPLETED")
 
-	parentSys := h.d.Fake().RequestsFor("parent")[0].System
-	plainSys := h.d.Fake().RequestsFor("plain")[0].System
+	// Claude Code's layout: the instruction files at the start of every
+	// first user message; the memory guidance in the main conversation's
+	// system prompt only; an agent with memory gets its own section after
+	// its prompt (captured 143).
+	parentReq := h.d.Fake().RequestsFor("parent")[0]
+	plainReq := h.d.Fake().RequestsFor("plain")[0]
 	scribeReqs := h.d.Fake().RequestsFor("scribe")
-	for name, sys := range map[string]string{"parent": parentSys, "plain child": plainSys, "scribe child": scribeReqs[0].System} {
-		if !strings.Contains(sys, "PROJECT-RULE-XYZ") {
-			t.Errorf("%s system prompt lacks the project instructions", name)
-		}
-		if !strings.Contains(sys, "You have a persistent file-based memory at `") {
-			t.Errorf("%s system prompt lacks the memory guidance", name)
+	for name, req := range map[string]providers.Request{"parent": parentReq, "plain child": plainReq, "scribe child": scribeReqs[0]} {
+		if !strings.Contains(req.Messages[0].Text(), "PROJECT-RULE-XYZ") {
+			t.Errorf("%s first user message lacks the project instructions", name)
 		}
 	}
-	if strings.Contains(parentSys, "Persistent agent memory") || strings.Contains(plainSys, "Persistent agent memory") {
-		t.Fatal("agent memory guidance outside an agent with memory:")
+	if !strings.Contains(parentReq.System, "You have a persistent file-based memory at `") {
+		t.Error("parent system prompt lacks the memory guidance")
 	}
-	if !strings.Contains(scribeReqs[0].System, "agent type `scribe`") || !strings.Contains(scribeReqs[0].System, agentDir+"/") {
+	if strings.Contains(plainReq.System, "# Memory") || strings.Contains(plainReq.System, "# Persistent Agent Memory") {
+		t.Fatalf("memory guidance in a child without memory:\n%s", plainReq.System)
+	}
+	if strings.Contains(parentReq.System, "Persistent Agent Memory") {
+		t.Fatal("agent memory guidance outside an agent with memory")
+	}
+	if !strings.Contains(scribeReqs[0].System, "You take notes.\n\n# Persistent Agent Memory\n\nYou have a persistent, file-based memory system at `"+agentDir+"/`") {
 		t.Fatalf("scribe lacks its agent scope:\n%s", scribeReqs[0].System)
 	}
 	if got := toolResultText(scribeReqs[1].Messages[len(scribeReqs[1].Messages)-1]); strings.Contains(strings.ToLower(got), "error") {

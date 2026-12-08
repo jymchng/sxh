@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -120,13 +121,30 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 	var v permissions.SettingsView
 	permissionSettings(sm.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath), &v)
 	writes := s.perms.WritesBlocked(ctx, info.SessionID, v.BlockOutsideWrites)
-	if !v.DenyInsteadOfPrompting && !writes {
+	// A headless session (-p) asks nobody: Claude Code's sdk-cli
+	// entrypoint offers neither the question tool nor EnterPlanMode.
+	noPrompt := v.DenyInsteadOfPrompting
+	headless := false
+	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil && sess.Config[ConfigEntrypoint] == EntrypointHeadless {
+		headless = true
+	}
+	if !noPrompt && !writes && !headless {
 		return defs
 	}
 	out := make([]tools.Definition, 0, len(defs))
 	for _, d := range defs {
-		if (v.DenyInsteadOfPrompting && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) {
+		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) ||
+			(headless && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) {
 			continue
+		}
+		if headless {
+			// Claude Code's sdk-cli texts of Agent and Bash.
+			switch d.Name {
+			case builtin.TaskToolName:
+				d = builtin.HeadlessAgentDefinition(d)
+			case "Bash":
+				d.Description = strings.Replace(d.Description, " You will be notified when it exits \u2014 do not poll its output file while waiting.", "", 1)
+			}
 		}
 		out = append(out, d)
 	}

@@ -633,6 +633,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	}
 	if f.nonInteractive {
 		c["mcp_non_interactive"] = "true"
+		// Claude Code's sdk-cli entrypoint: the system prompt's SDK
+		// identity line and no "!" guidance.
+		c["entrypoint"] = "sdk-cli"
 	}
 	if len(f.betas) > 0 {
 		c["betas"] = strings.Join(f.betas, ",")

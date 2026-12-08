@@ -47,10 +47,42 @@ func NewTaskTool(description string, run TaskRunner) tools.Tool {
 	return &taskTool{description: description, run: run}
 }
 
-// agentEdits adapt Claude Code 2.1.337's Agent text to sxh: no SDK
-// agents and no remote isolation.
-var agentEdits = []string{
-	" frontmatter or SDK `agents`)", " frontmatter)",
+// agentEdits adapt Claude Code 2.1.337's Agent text to sxh (none: the
+// session's agents of --agents are Claude Code's SDK agents).
+var agentEdits = []string{}
+
+// Claude Code 2.1.337's Agent text and run_in_background parameter for
+// its sdk-cli entrypoint (-p): subagents in the background by default,
+// the model may run one in the foreground.
+const (
+	agentInteractiveFork = "A fork runs in the background and keeps its tool output out of your context. If you are the fork, execute directly — don't re-delegate. Subagents run in the background; you'll be notified when one completes. Never fabricate or predict a pending agent's results — the notification is never something you write yourself; if the user asks before it arrives, say it's still running."
+	agentHeadlessFork    = "A fork keeps its tool output out of your context. If you are the fork, execute directly — don't re-delegate."
+	agentHeadlessBullet  = "- Subagents run in the background by default; you'll be notified when one completes. Pass `run_in_background: false` only when your very next action depends on the result and nothing else could usefully happen while it runs \u2014 otherwise background it so the user can interject. Never fabricate or predict a pending agent's results \u2014 the notification is never something you write yourself; if the user asks before it arrives, say it's still running."
+	agentRunInBackground = `{"description":"Agents run in the background by default; you will be notified when one completes. Set to false only when your very next action depends on this agent's result and nothing else could usefully happen while it runs \u2014 otherwise leave it in the background so the user can hand you other work.","type":"boolean"}`
+)
+
+// HeadlessAgentDefinition is the Agent tool as Claude Code offers it to
+// a -p session: def (the interactive one) with the sdk-cli text and the
+// run_in_background parameter.
+func HeadlessAgentDefinition(def tools.Definition) tools.Definition {
+	if !strings.Contains(def.Description, agentInteractiveFork) {
+		return def
+	}
+	desc := strings.Replace(def.Description, agentInteractiveFork, agentHeadlessFork, 1)
+	if i := strings.Index(desc, "- `isolation: \"worktree\"`"); i >= 0 {
+		if j := strings.Index(desc[i:], "\n"); j >= 0 {
+			desc = desc[:i+j+1] + agentHeadlessBullet + "\n" + desc[i+j+1:]
+		} else {
+			desc += "\n" + agentHeadlessBullet
+		}
+	}
+	if sch := string(def.InputSchema); !strings.Contains(sch, `"run_in_background"`) {
+		if k := strings.Index(sch, `"isolation":`); k >= 0 {
+			def.InputSchema = json.RawMessage(sch[:k] + `"run_in_background":` + agentRunInBackground + "," + sch[k:])
+		}
+	}
+	def.Description = desc
+	return def
 }
 
 // agentForegroundEdits replace the background sentences where the daemon
