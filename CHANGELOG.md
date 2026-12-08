@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — remote approvals, no small models
+## v0.1.45 — 2026-12-08 — remote approvals, no small models
 
 ### Added
 - **Remote approvals**: a remote agent's permission prompts appear in the
