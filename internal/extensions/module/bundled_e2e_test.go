@@ -3,6 +3,9 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -192,4 +195,94 @@ func own(l *client.CommandList) []client.CommandInfo {
 		}
 	}
 	return out
+}
+
+// TOOL-111: /security-review is Claude Code 2.1.337's built-in prompt
+// command: listed in the "/" menu and to the model with its description,
+// run in the conversation, its git commands run before the prompt is
+// sent, the reply rule at the end; outside a repository the model is told
+// what to tell the user.
+func TestBundledSecurityReview(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{"app.py": "print('hi')\n"}, nil)
+	ctx := context.Background()
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t", "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	sid := e.session(e.c, "admin")
+
+	// Not a repository yet.
+	r, err := e.c.CommandsRenderWith(ctx, sid, "security-review", "", client.RenderOptions{RunShell: true, Invocation: true})
+	if err != nil || r.Fork || !strings.HasPrefix(r.Prompt, "Tell the user: /security-review needs to run inside a git repository, but the current working directory (`") {
+		t.Fatalf("render outside a repository = %+v, %v", r, err)
+	}
+
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git(e.ws, "init", "-q", "-b", "main")
+	git(e.ws, "add", ".")
+	git(e.ws, "commit", "-q", "-m", "first")
+	git(e.ws, "init", "-q", "--bare", remote)
+	git(e.ws, "remote", "add", "origin", remote)
+	git(e.ws, "push", "-q", "origin", "main")
+	git(e.ws, "remote", "set-head", "origin", "main")
+	e.write("app.py", "import os\nos.system(input())\n")
+	git(e.ws, "commit", "-q", "-am", "SECURITY-COMMIT run input")
+
+	l, err := e.c.CommandsList(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info client.CommandInfo
+	for _, c := range l.Commands {
+		if c.Name == "security-review" {
+			info = c
+		}
+	}
+	if info.Description != "Complete a security review of the pending changes on the current branch" || info.Source != "bundled" || info.ArgumentHint != "" {
+		t.Fatalf("security-review = %+v", info)
+	}
+
+	r, err = e.c.CommandsRenderWith(ctx, sid, "security-review", "", client.RenderOptions{RunShell: true, Invocation: true})
+	if err != nil || r.Fork || r.Name != "security-review" {
+		t.Fatalf("render = %+v, %v", r, err)
+	}
+	for _, want := range []string{
+		"\nYou are a senior security engineer conducting a focused security review of the changes on this branch.\n\nGIT STATUS:\n\n```\nOn branch main",
+		"FILES MODIFIED:\n\n```\napp.py\n```",
+		"SECURITY-COMMIT run input",
+		"+os.system(input())",
+		"3. Filter out any vulnerabilities where the sub-task reported a confidence less than 8.\n\nYour final reply must contain the markdown report and nothing else.",
+	} {
+		if !strings.Contains(r.Prompt, want) {
+			t.Fatalf("prompt lacks %q:\n%s", want, r.Prompt)
+		}
+	}
+	if strings.Contains(r.Prompt, "!`git") || !strings.HasSuffix(r.Prompt, "and nothing else.") {
+		t.Fatalf("prompt:\n%s", r.Prompt)
+	}
+
+	// The model may run it with the Skill tool: the prompt follows.
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^check security$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("s1", "security-review", "")}},
+			{Text: []string{"report"}},
+		}},
+		{Name: "rest", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}},
+	}})
+	if tr := e.run(e.c, sid, "check security"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	reqs := e.d.Fake().RequestsFor("parent")
+	if !strings.Contains(reqText(reqs[0]), "- security-review: Complete a security review of the pending changes on the current branch") {
+		t.Fatal("security-review is not listed to the model")
+	}
+	if last := reqText(reqs[len(reqs)-1]); !strings.Contains(last, "+os.system(input())") || !strings.Contains(last, "Your final reply must contain the markdown report and nothing else.") {
+		t.Fatalf("the Skill tool did not bring the prompt:\n%.3000s", last)
+	}
 }

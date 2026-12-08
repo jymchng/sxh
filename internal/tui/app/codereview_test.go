@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -118,5 +119,41 @@ func TestCodeReviewInlineNotice(t *testing.T) {
 	i, j := strings.Index(scr, "❯ /code-review"), strings.Index(scr, "∷ Reusing low effort")
 	if i < 0 || j < i {
 		t.Fatalf("screen:\n%s", scr)
+	}
+}
+
+// TOOL-111: /security-review (Claude Code's built-in prompt command) is
+// in the "/" menu with its description (golden) and runs in the
+// conversation: commands.render runs its git commands, the prompt is the
+// command turn's.
+func TestSecurityReviewMenuAndRun(t *testing.T) {
+	link := newScriptLink("commands", "skill_shell", "skill_fork", gateCommandInvocation, "local_commands", "bundled_skills", "turn_effort")
+	link.on("commands.list", func(map[string]any) (any, error) {
+		return map[string]any{"commands": []map[string]any{
+			{"name": "security-review", "kind": "skill", "scope": "bundled", "source": "bundled",
+				"description": "Complete a security review of the pending changes on the current branch"},
+		}}, nil
+	})
+	var render map[string]any
+	link.on("commands.render", func(p map[string]any) (any, error) {
+		render = p
+		return map[string]any{"name": "security-review", "prompt": "SECURITY-PROMPT"}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("/secu")
+	f.has("/security-review", "Complete a security review of the pending changes on")
+	f.lacks("(bundled)")
+	golden(t, "security-review-menu_"+fmt.Sprint(f.m.w)+"x"+fmt.Sprint(f.m.h)+".plain", f.screen())
+	f.key("enter")
+	if render == nil || render["name"] != "security-review" || render["run_shell"] != true {
+		t.Fatalf("commands.render = %v", render)
+	}
+	calls := f.link.CallsTo("turn.submit")
+	if len(calls) != 1 {
+		t.Fatalf("turn.submit = %+v", calls)
+	}
+	o, _ := calls[0].Args[2].(daemonlink.SubmitOptions)
+	if o.Command == nil || o.Command.Name != "security-review" || o.Command.Prompt != "SECURITY-PROMPT" {
+		t.Fatalf("submit = %+v, command %+v", o, o.Command)
 	}
 }

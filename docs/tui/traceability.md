@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 80 | 15 | 0 | 0 | 0 | 95 |
-| P1 | 451 | 32 | 2 | 5 | 1 | 491 |
+| P1 | 452 | 32 | 2 | 5 | 1 | 492 |
 | P2 | 158 | 25 | 7 | 9 | 3 | 202 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 713 | 77 | 26 | 28 | 25 | 869 |
+| all | 714 | 77 | 26 | 28 | 25 | 870 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -403,6 +403,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-107 | P1 | daemon | /code-review follows the maintainers' REVIEW.md as Claude Code does: the root REVIEW.md of origin/HEAD and up… | done | internal/codereview/reviewmd.go, birthtime_*.go; internal/application/reportfindings.go (reviewMDEnv) | go test ./internal/codereview -run 'TestReviewMD\|TestAtLines' | sxh's session creation time stands for Claude Code's process start in the repository-age check. |
 | TOOL-108 | P2 | both | /simplify as Claude Code 2.1.337: its description, menu line and argument hint; it runs in the conversation w… | done | internal/codereview/simplify.go; internal/extensions/module/bundled.go | go test ./internal/codereview -run Simplify; go test ./internal/extensions/module -run TestBundledCodeReview |  |
 | TOOL-110 | P1 | daemon | TodoWrite input checked as Claude Code 2.1.337: strict top level; items need `content` and `activeForm` (non-… | done | internal/tools/builtin/ccvalidate.go (ccValidationError, ccIssuesJSON, ccPath); internal/tools/builtin/todo.go (parseTodoWrite); internal/tools/builtin/tasklist.go (taskInputError) | go test ./internal/tools/builtin -run 'TestTodoWriteTool\|TestTask' | Owner decision 2026-12-08 asked for unknown item keys such as id to be rejected; Claude Code 2.1.337 drops them (items are a non-strict object; only the top level is strict, and the API's strict tool… |
+| TOOL-111 | P1 | both | /security-review as Claude Code 2.1.337's built-in prompt command: its description and template unedited, run… | done | internal/codereview/security.go; internal/extensions/module/bundled.go (securityReview); internal/permissions/grants.go (WithCommandGrants) | go test ./internal/codereview -run Security; go test ./internal/extensions/module -run TestBundledSecurityReview; go test ./internal/tui/app -run TestSecurityReviewMenuAndRun (golden security-review-menu_80x24) | Template golden: internal/codereview/testdata/security-review.cc2.1.337.md (copied from the bundle). |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 

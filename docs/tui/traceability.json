@@ -4780,5 +4780,11 @@
     "impl": "internal/tools/builtin/ccvalidate.go (ccValidationError, ccIssuesJSON, ccPath); internal/tools/builtin/todo.go (parseTodoWrite); internal/tools/builtin/tasklist.go (taskInputError)",
     "tests": "go test ./internal/tools/builtin -run 'TestTodoWriteTool|TestTask'",
     "notes": "Owner decision 2026-12-08 asked for unknown item keys such as id to be rejected; Claude Code 2.1.337 drops them (items are a non-strict object; only the top level is strict, and the API's strict tool mode keeps the model from sending them), so they are dropped."
+  },
+  "TOOL-111": {
+    "status": "done",
+    "impl": "internal/codereview/security.go; internal/extensions/module/bundled.go (securityReview); internal/permissions/grants.go (WithCommandGrants)",
+    "tests": "go test ./internal/codereview -run Security; go test ./internal/extensions/module -run TestBundledSecurityReview; go test ./internal/tui/app -run TestSecurityReviewMenuAndRun (golden security-review-menu_80x24)",
+    "notes": "Template golden: internal/codereview/testdata/security-review.cc2.1.337.md (copied from the bundle)."
   }
 }

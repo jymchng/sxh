@@ -216,7 +216,13 @@ connection decides). Result:
   level you typed last time. …"). The client passes it on with
   `turn.submit {command: {notice}}` or, for a forked run, with
   `session.record_local_command {notice}`; it is never sent to the
-  model. `simplify` runs in the conversation.
+  model. `simplify` runs in the conversation. `security-review` (Claude
+  Code's built-in command) runs in the conversation: with `run_shell` its
+  four git commands run first, allowed by its `allowed_tools` (Claude
+  Code's: `Bash(git diff *)`, `Bash(git status *)`, `Bash(git log *)`,
+  `Bash(git show *)`, `Bash(git remote show *)`, their `PowerShell`
+  forms, `Read`, `Glob`, `Grep`, `LS`, `Task`) for those calls only;
+  outside a git repository `prompt` is what the model tells the user.
 
 ### Running a command (command turns)
 
@@ -888,7 +894,8 @@ The module is the application module `"extensions"`
 
 - Shell expansions do not get extra permissions from a skill's
   `allowed-tools` (Claude Code pre-approves the listed commands): every
-  command goes through the session's own rules.
+  command goes through the session's own rules. Only the built-in
+  `security-review` has its allowed-tools applied to its own commands.
 - `ConfigChange` cannot veto a settings file edited outside sxh-daemon
   (the daemon reloads it before the hook runs); only `settings.update`
   changes can be vetoed. sxh clients never archive a session for `clear`

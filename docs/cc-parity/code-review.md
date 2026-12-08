@@ -89,6 +89,26 @@ the model never sees it.
 `codereview/simplify.go`; inline; prompt `Review target: \`t\`` then `_a`
 (Agent available) or `xa`.
 
+## /security-review
+
+Claude Code's built-in prompt command `r4n` (`n4n`, `type: "prompt"`,
+`source: "builtin"`, no gate, model-invocable: `Mbe` lists built-in
+prompt commands to the Skill tool). Description "Complete a security
+review of the pending changes on the current branch", progress message
+"analyzing code changes for security risks" (not shown for a built-in
+command's line). The template `Ggs` (frontmatter `allowed-tools`: `Wgs`
+— `Bash(…)`/`PowerShell(…)` of `git diff *`, `git status *`, `git log
+*`, `git show *`, `git remote show *` — then `Read, Glob, Grep, LS,
+Task`) is parsed (`Ld`), its four `!\`git …\`` expansions run with the
+allowed-tools as a permission layer (`Fft`), and `zgs` ("Your final
+reply must contain the markdown report and nothing else.") is appended;
+the closing tip that may replace `zgs` is a GrowthBook-gated plugin
+advertisement (`security_review_tip`), off by default. Outside a git
+repository the prompt is "Tell the user: /security-review needs to run
+inside a git repository, …". sxh: `internal/codereview/security.go`
+(golden `testdata/security-review.cc2.1.337.md`), listed with the bundled
+skills after `/simplify`.
+
 ## REVIEW.md
 
 Claude Code reads the maintainers' REVIEW.md from the default branch

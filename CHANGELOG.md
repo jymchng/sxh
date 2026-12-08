@@ -41,6 +41,13 @@
   (`CLAUDE_CODE_REPORT_FINDINGS`); REVIEW.md from the default branch is
   followed as Claude Code does. Feature `bundled_skills` (TOOL-101 to
   TOOL-105, TOOL-107, TOOL-108).
+- **/security-review**, Claude Code 2.1.337's built-in command (owner
+  decision 2026-12-08): its description and prompt, unedited; it runs in
+  the conversation, its `git status`, `git diff` and `git log` against
+  `origin/HEAD` run first, allowed by the command's allowed-tools as in
+  Claude Code, and the prompt ends with its reply rule; outside a git
+  repository the model is told what to tell the user. The model may run it
+  with the Skill tool (TOOL-111).
 - The Skill tool is in every session, as in Claude Code (the bundled
   skills are always there); the `/` menu labels a row found through an
   alias (`/code-review (review)`, `/clear (reset)`).

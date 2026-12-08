@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -147,7 +148,7 @@ func (m *Module) renderBundled(ctx context.Context, sessionID string, snap *snap
 	if sk.Name == codereview.SecurityName {
 		var run extensions.ShellFunc
 		if o.RunShell {
-			run = m.shellRunner(ctx, sessionID, "", "", "command:"+sk.Name, &out.ShellRan)
+			run = m.shellRunner(permissions.WithCommandGrants(ctx, sk.AllowedTools), sessionID, "", "", "command:"+sk.Name, &out.ShellRan)
 		}
 		out.Name, out.AllowedTools = sk.Name, sk.AllowedTools
 		p, err := m.securityReview(ctx, sessionID, snap.shellFor(run))
@@ -241,7 +242,7 @@ func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, argu
 		cc, inCall := tools.CallFrom(ctx)
 		var run extensions.ShellFunc
 		if inCall && l.sessionID != "" {
-			run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
+			run = l.m.shellRunner(permissions.WithCommandGrants(ctx, sk.AllowedTools), l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
 		}
 		p, err := l.m.securityReview(ctx, l.sessionID, l.snap.shellFor(run))
 		if err != nil {
