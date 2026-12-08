@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 04:00 CET: v0.1.39, prompts as Claude Code 2.1.337 (PROMPT) and the Anthropic 400 fix
+
+- **Merged `worktree-agent-prompts`** (031c8224): system prompt, user context and notices, plan mode, compaction, fork, Skill results, headless Agent and Bash texts, and refusal texts, word for word with Claude Code 2.1.337. Its captures are under docs/cc-parity/captures, with golden tests.
+- **Merged `worktree-agent-scopefix`** (4d0a8b0b), the fix for the owner's error: "cache_control.scope global ... not a true prefix" on api.anthropic.com.
+  - No global scope when MCP tools are inline (Claude Code's tool_based layout), plus one retry without the scope after a refusal (CACHE-18..21).
+  - The total tokens reminder is off unless the model's catalog entry allows it, and the TUI hides it (CONF-180, REND-25).
+- **Merge fixes:**
+  - one list of the context sources only the model reads (a name clash between the two branches);
+  - test expectations: a plain denial is CANCELLED; a cancelled turn does not wake for messages; CLAUDE.md and memory are in the user context; the btw script and the deny-guard matches; the gateway breakpoint count.
+- **Checks:**
+  - Full suite: only TestConfigWritesTheUserSettings failed, a flake (it failed in the v0.1.37 run too, passes 1 in 3 here, and passes on main).
+  - `go test -short ./...` is clean.
+- **Owner questions:** prompts Q1-12, MCP tool deferral default, and the `mcp__<server>__authenticate` tool (see ANSWERS).
+
 ## 2026-12-08 CET: v0.1.38, fix for the failed v0.1.37 release
 
 - **v0.1.37:** the release `verify` job failed in `TestPermissionSettingsSources`, with "TempDir RemoveAll cleanup: directory not empty". v0.1.37 was not published.

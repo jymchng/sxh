@@ -3,6 +3,37 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 04:00 CET (Anthropic 400 on cache_control.scope; prompts aligned)
+
+**Owner:** Can you fix this bug: "Provider anthropic rejected the request: `cache_control.scope: \"global\"` is only valid when every preceding block is also globally scoped ..." (plus a `<total_tokens>15000000 tokens left</total_tokens>` reminder shown in the transcript).
+
+- **Fixed in v0.1.39.**
+  - On api.anthropic.com, sxh used to mark the system prompt with the shared ("global") cache scope even when MCP tools were sent inline before it, and the API refuses that.
+  - Now, when any MCP tool is inline, sxh uses Claude Code's tool_based layout: plain breakpoints, no global scope.
+  - If the API still refuses the scope, sxh retries once without it and keeps it off.
+- **The trigger:** your `linkedin` MCP tools. Claude Code always defers MCP tools behind ToolSearch, so they never come before the system prompt; sxh defers them only above 10% of the context.
+- **The `<total_tokens>` reminder:** Claude Code sends it only to models whose catalog entry has that capability, and Sonnet 5.5 and Opus 5.5 don't. sxh now does the same, and the TUI hides the reminder as Claude Code does.
+- **Open questions:**
+  1. Defer MCP tools always, as Claude Code does (this restores the shared cache with MCP servers)?
+  2. Add Claude Code's `mcp__<server>__authenticate` tool?
+
+**Owner (goal):** Please study the system prompt, tool descriptions and other prompts of claude code and align sxh to them.
+
+- **Done in v0.1.39.** The prompts and notices are word for word Claude Code 2.1.337's (product name sxh, `~/.sxh`), with golden tests from real captures.
+- **12 open questions:**
+  1. the identity line;
+  2. the features left out (fast mode, pasted_content, built-in agents);
+  3. the attribution email and PR URL;
+  4. the agent message text;
+  5. the ToolSearch default;
+  6. untrusted `-p`;
+  7. ExitPlanMode in headless mode;
+  8. the ListAgents text;
+  9. session titles;
+  10. plan file names;
+  11. agent progress summaries;
+  12. the order after a compaction.
+
 ## 2026-12-08 CET (update my ~/.sxh/settings.json)
 
 **Owner:** Can you quickly update my config at /root/.sxh/settings.json?

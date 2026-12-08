@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — fixes: global cache scope with MCP tools; total tokens reminder
+## v0.1.39 — 2026-12-08 — fixes: global cache scope with MCP tools; total tokens reminder
 
 ### Fixed
 - **Anthropic API with MCP tools.** On `api.anthropic.com`, every turn
@@ -19,7 +19,7 @@
   `SXH_TOTAL_TOKENS_REMINDER` asks for it (CONF-180). The TUI no longer
   shows the reminder in the transcript, ctrl+o view included, as Claude
   Code never does (REND-25).
-## Unreleased — prompts as Claude Code's (PROMPT)
+## v0.1.39 — 2026-12-08 — prompts as Claude Code's (PROMPT)
 
 ### Changed
 - The texts sxh sends to the model now match Claude Code 2.1.337 word for
