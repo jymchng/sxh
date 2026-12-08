@@ -26,6 +26,16 @@ const ContextSourceCommand = "command"
 // BeforeFinish hook adds to keep a turn going.
 const ContextSourceReminder = "reminder"
 
+// ContextSourceInterrupt is the source of the context item recording
+// that the user's refusal ended the turn (tools.InterruptedForToolUse):
+// it joins the tool results before it, and the next prompt joins it, as
+// in Claude Code's requests.
+const ContextSourceInterrupt = "interrupt"
+
+// RejectedSiblingText is Claude Code's result of a call that came after
+// a refused one in the same response (bundle rF).
+const RejectedSiblingText = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."
+
 // CommandRef names the command of a user_message item.
 type CommandRef struct {
 	Name string `json:"name"`

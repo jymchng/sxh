@@ -6,6 +6,14 @@ import "strings"
 // asked the user while permissions.denyInsteadOfPrompting is on: the
 // call is denied at once (Claude Code 2.1.337's text). The executor
 // gives such a reason to the model as it is.
+// UserRejected is Claude Code's result of a call the user refused in a
+// main conversation: the turn ends after it, with InterruptedForToolUse.
+const UserRejected = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+
+// InterruptedForToolUse is the user message Claude Code records when a
+// refusal ends the turn.
+const InterruptedForToolUse = "[Request interrupted by user for tool use]\n"
+
 const NoPromptPrefix = "Permission for this tool use was denied. It requires approval, and this session has no approval surface"
 
 // NoPromptMessage is what the model is told about such a call; ask is

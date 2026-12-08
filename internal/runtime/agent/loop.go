@@ -404,7 +404,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		results := make([]providers.ContentBlock, 0, len(uses))
+		rejected := false
 		for i, use := range uses {
+			if rejected {
+				// Claude Code's result for the calls after a refusal in
+				// the same response: not run.
+				out := tools.Result{Output: RejectedSiblingText, IsError: true}
+				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
+				if resultItem != nil {
+					if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, resultItem); err != nil {
+						return "", fmt.Errorf("agent: persist tool result: %w", err)
+					}
+				}
+				results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: out.Output, IsError: true})
+				continue
+			}
 			if err := ctx.Err(); err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn cancelled before the tool ran")
 				return "", err
@@ -445,8 +459,25 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}
 			}
 			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
+			rejected = rejected || out.Output == tools.UserRejected
 		}
 		messages = append(messages, providers.Message{Role: providers.RoleTool, Blocks: results})
+		if rejected {
+			// The user refused a call: Claude Code ends the turn and
+			// records the interruption.
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt,
+			}))
+			if err == nil {
+				if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+					return "", fmt.Errorf("agent: persist interruption: %w", err)
+				}
+			}
+			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageComplete), map[string]any{
+				"iteration": iteration,
+			})
+			break
+		}
 	}
 
 	if err := l.store.Durable(ctx, tr.SessionID, event.AgentCompleted, map[string]any{
