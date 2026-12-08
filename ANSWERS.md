@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (new decisions: tasks, workflows, reviews, Claude Code 2.1.339)
+
+**Owner (answers):**
+- **Task tools:**
+  - TodoWrite is strict, as Claude Code.
+  - `todoFeatureEnabled: false` hides only the panel, as Claude Code.
+  - The ◼ keeps sxh's amber (a deviation).
+- **/workflows:** build all four of Claude Code's dialog controls (two columns, the `f` filter, pause/resume, restart/skip an agent).
+- **Turn input:** turns take several text blocks, as Claude Code; workflow agents get two blocks.
+- **/security-review:** added, copied from Claude Code.
+- **Claude Code 2.1.339:** the machine's `claude` auto-updated from 2.1.337 to 2.1.339. Retarget sxh to it, but with no separate study now: align batch by batch as the work goes along.
+
+- **Status:**
+  - **Workflow tool:** merged into integration; the full suite is running.
+  - **Follow-ups under way:**
+    - the Workflow agent: the dialog controls, the text blocks, a save test;
+    - the task tools agent: merging ReportFindings, /code-review, /simplify and REVIEW.md, fixing the three failing tests, applying the decisions above, adding /security-review.
+  - **2.1.339:** each new agent brief will compare against the 2.1.339 bundle for its area.
+
 ## 2026-12-08 CET (agent stops while thinking; artifacts decisions)
 
 **Owner:** It looks like the agent suddenly stops because its thinking tokens exceed the limit too. (Pasted: "can you organize the work in waves?" → 30 s of thinking, then nothing.)
