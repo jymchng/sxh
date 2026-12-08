@@ -4688,7 +4688,7 @@
     "impl": "CLAUDE_CODE_MAX_OUTPUT_TOKENS / SXH_MAX_OUTPUT_TOKENS (envx; session settings env first) replace the default, capped at the upper limit; invalid or non-positive values keep the default (Hvo); application/outputlimit.go sets ModelSettings.MaxTokens for every main and subagent call",
     "notes": "",
     "status": "done",
-    "tests": "TestModelOutputLimit, TestSourceNamesHaveAliases, TestDocumented"
+    "tests": "TestModelOutputLimit, TestOutputLimitEnvNames, TestSourceNamesHaveAliases, TestDocumented"
   },
   "OUT-03": {
     "impl": "a 400 refusing max_tokens with a stated limit (Anthropic cHi, OpenAI-compatible texts) is sent again once with that limit, kept per model (Claude Code's api_max_tokens_refusal / lowerAfter): agent loop and openai adapter",
