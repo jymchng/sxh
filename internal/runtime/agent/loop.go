@@ -225,6 +225,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	}
 
 	finalText := ""
+	// lastText is the turn's last non-empty assistant text: the turn's
+	// result when its last response has none (Claude Code's subagent
+	// result is the last assistant text of the run).
+	lastText := ""
+	// cuts counts the responses in a row cut at the output limit (Claude
+	// Code's maxOutputTokensRecoveryCount, reset once tools ran);
+	// lastNudge is the continuation sent after the previous one.
+	cuts, lastNudge := 0, ""
+	// loweredAt is the iteration whose call was made again with the
+	// output limit the provider stated when it refused max_tokens.
+	loweredAt := 0
 	// reactiveAt is the iteration whose call was made room for after the
 	// provider refused it as too long (one reactive compaction a call).
 	reactiveAt := 0
@@ -259,7 +270,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			System:          asm.system,
 			Messages:        append([]providers.Message(nil), messages...),
 			Tools:           toProviderDefs(asm.defs),
-			MaxTokens:       tr.MaxTokens,
+			MaxTokens:       l.maxTokens(tr, settings, cuts > 0),
 			Effort:          settings.Effort,
 			Betas:           settings.Betas,
 			Speed:           settings.Speed,
@@ -319,6 +330,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			"iteration": iteration,
 		})
 		res, err := l.callProvider(ctx, cs, domain.NewItemID())
+		if err != nil && loweredAt != iteration {
+			// The provider refused max_tokens and stated its limit (Claude
+			// Code's api_max_tokens_refusal): the call is made again
+			// once with that limit, which later calls keep.
+			if limit, ok := lowerMaxTokens(err, settings, req.MaxTokens); ok {
+				loweredAt = iteration
+				providers.RememberMaxTokens(req.Model, limit)
+				req.MaxTokens = limit
+				res, err = l.callProvider(ctx, cs, domain.NewItemID())
+			}
+		}
 		if err != nil {
 			// The request is too long for the model: a hook may compact
 			// the conversation (Claude Code's reactive compaction), and
@@ -360,6 +382,13 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 
 		text := res.Message.Text()
 		uses := l.resolveAliases(res.Message.ToolUses())
+		cut := res.StopReason == providers.StopMaxTokens
+		if cut {
+			// The response stopped at the output limit: its tool calls
+			// did not run and are not kept (the last one is cut; Claude
+			// Code keeps nothing of a call cut at the limit).
+			uses = nil
+		}
 		// tool.started: calls the provider did not announce while streaming
 		// (EventToolUseStart) are announced now that the response is
 		// complete, before anything about them is persisted or executed.
@@ -384,6 +413,47 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if text != "" || len(uses) > 0 {
 			messages = append(messages, assistantMessage(text, uses))
 		}
+		if text != "" {
+			lastText = text
+		}
+
+		if cut {
+			cuts++
+			if cuts <= OutputLimitAttempts {
+				nudge := outputLimitNudge(res.Message, settings.ChildAgent, cuts, lastNudge)
+				lastNudge = nudge
+				item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+					"text": nudge, "source": ContextSourceOutputLimit,
+				}))
+				if err != nil {
+					return fail(err)
+				}
+				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+					return "", fmt.Errorf("agent: persist output-limit continuation: %w", err)
+				}
+				l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
+					"phase": "output_limit_recovery", "turn_id": tr.TurnID, "attempt": cuts, "limit": OutputLimitAttempts,
+				})
+				messages = appendContinuation(messages, nudge)
+				continue
+			}
+			// The continuations are spent: the turn ends with Claude
+			// Code's error, which is also its result (the last assistant
+			// message of the run).
+			msg := OutputLimitError(req.MaxTokens)
+			if item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.System, mustJSON(map[string]any{
+				"text": msg, "level": "error", "kind": "api_error", "error": "max_output_tokens",
+			})); err == nil {
+				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+					return "", fmt.Errorf("agent: persist output-limit error: %w", err)
+				}
+			}
+			finalText = msg
+			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageComplete), map[string]any{
+				"iteration": iteration,
+			})
+			break
+		}
 
 		if len(uses) == 0 {
 			if more := hooks.beforeFinish(ctx, info); more != "" {
@@ -402,12 +472,18 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}
 			}
 			finalText = text
+			if finalText == "" {
+				finalText = lastText
+			}
 			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageComplete), map[string]any{
 				"iteration": iteration,
 			})
 			break
 		}
 
+		// Tools run: the next cut starts a new series (Claude Code resets
+		// its recovery count on the next turn of its loop).
+		cuts, lastNudge = 0, ""
 		// Persist every tool call of the response before executing any.
 		for _, use := range uses {
 			item, err := toolCallItem(tr, res.ItemID, use)
