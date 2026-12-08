@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 80 | 15 | 0 | 0 | 0 | 95 |
-| P1 | 435 | 32 | 2 | 5 | 1 | 475 |
-| P2 | 157 | 25 | 7 | 9 | 3 | 201 |
+| P1 | 439 | 32 | 2 | 5 | 1 | 479 |
+| P2 | 159 | 25 | 7 | 9 | 3 | 203 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 696 | 77 | 26 | 28 | 25 | 852 |
+| all | 702 | 77 | 26 | 28 | 25 | 858 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -218,6 +218,12 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-57 | P1 | both | Running a custom command, a skill or an MCP prompt (`/my-skill args`, typed or chosen in the `/` menu: Tab co… | done | internal/application/command_turn.go; internal/runtime/agent/command.go, history.go; internal/server/command_turn.go, routes_core.go (turn.submit command); internal/extensions/module/ops.go (commands.render invocation); internal/extensions/commands.go (arguments), skills.go (SkillInvocationPrompt); internal/history/export.go; internal/tui/app/customcmds.go, cmd_init.go; docs/protocol/extensions.md (Running a command) | go test ./internal/extensions/module -run 'TestCommandTurnSkill\|TestCommandTurnValidation\|TestCommandTurnPromptHook'; go test ./internal/extensions -run 'TestRenderTemplate\|TestRenderShell'; go test ./internal/tui/app -run 'TestSkillInvocation\|TestSkillMenuEnterAndTab\|TestInitIsACommandTurn\|TestGoldenSkillInvocation' | docs/cc-parity/skill-invocation.md. Positional arguments now count from 0 ($1 is the second argument). No UserPromptExpansion hook; the model-invoked skill tool is unchanged. |
 | CMD-58 | P2 | both | A custom command or skill typed while a turn runs is queued as its line (`❯ /my-skill args` with the `Queued`… | done | internal/tui/app/customcmds.go (queueWhileBusy), midturn.go (runLocal); internal/application/midturn.go (midTurnEligible), actors.go (no fold into a command turn) | go test ./internal/tui/app -run TestSkillInvocationQueuedWhileBusy; go test ./internal/extensions/module -run TestCommandTurnQueued | The TUI's queue is local: a queued command is lost when the TUI exits, like queued built-in commands. |
 | CMD-59 | P2 | both | A `context: fork` skill run as `/name args` keeps `❯ /name args` and `⎿ Running in the background as @name` i… | done | internal/tui/app/customcmds.go (skillRan); internal/extensions/module/skills.go (SkillsRun: subagent name and description) | go test ./internal/tui/app -run TestForkedSkillRecord; go test ./internal/extensions/module -run TestSkillFork | Needs local_commands and command_invocation; otherwise the old toast. |
+| CMD-60 | P1 | tui | The `/` menu is drawn as Claude Code 2.1.337's fullscreen overlay: above the composer, a blank row on top, at… | done | internal/tui/composer/slashview.go; internal/tui/app/view.go | go test ./internal/tui/composer -run TestMenuView | The / menu as Claude Code 2.1.337's fullscreen overlay: above the composer, blank row, 5 rows, name column longest+6 (cap 40%), two-line descriptions, suggestion/dim colours, bold query letters, No c… |
+| CMD-61 | P1 | tui | The `/` menu's order and ranking are Claude Code's: nothing typed → local commands by name, then user, projec… | done | internal/tui/composer/cmdmatch.go; internal/tui/commands/order.go | go test ./internal/tui/composer -run 'TestRankSlashCC\|TestUnfilteredOrderCC\|TestSelectsFirst' | Claude Code's ranking (bitap index, threshold 0.3, weights), unfiltered order (local by name, then user/project/managed prompts, then others), table-order ties, selection rule. |
+| CMD-62 | P1 | tui | An alias match reads `/name (alias)` and completes `/alias `; no row is selected until an arrow unless the qu… | done | internal/tui/composer/menu.go; internal/tui/composer/composer.go | go test ./internal/tui/composer -run TestMenuFilterNavigateAccept | Alias rows '/exit (quit)' complete the alias; turned-off commands are not listed. |
+| CMD-63 | P1 | tui | Every built-in command's description, argument hint and aliases are Claude Code 2.1.337's (substitutions list… | done | internal/tui/app/cmd_*.go registrations; internal/tui/app/host.go (Describe, Hint); internal/tui/commands/commands.go | go test ./internal/tui/app -run TestCommandDescriptionsCC | Descriptions, argument hints and aliases of Claude Code 2.1.337; /model 'Switch model (currently X)', /effort hint from the model's levels. |
+| CMD-64 | P2 | tui | Custom command and skill labels are Claude Code's: `desc (user)`, `(project)`, `(project, gitignored)`, `(man… | done | internal/tui/app/customcmds.go (customLabel) | go test ./internal/tui/app -run TestCustomCommands | Custom command labels: (user), (project), (project, gitignored), (managed), (plugin) desc; MCP and bundled plain. |
+| CMD-65 | P2 | tui | The commands that run at once during a turn are Claude Code's fullscreen `immediate` set (add-dir, config, th… | done | internal/tui/app/midturn.go | go test ./internal/tui/app -run TestMidTurnImmediateCommandRunsAtOnce | Claude Code's fullscreen immediates (add-dir, config, theme, diff always; help, background without args). |
 
 ## 1.7 KEY — keybindings
 
