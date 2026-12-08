@@ -3,6 +3,113 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (does the max output bug hit OpenAI providers?)
+
+**Owner:** Will OpenAI providers hit the same max output tokens bug? If yes, fix it too.
+
+- **Partly, yes:**
+  - The OpenAI adapter sends no `max_tokens`, so the gateway's or server's default applies. Gateways that proxy Claude models (LiteLLM and similar) often default to 4,096, which gives the same cut.
+  - The drop is provider-independent: a reply ending on finish_reason "length" is thrown away and the turn ends with an empty result, as on Anthropic.
+- **Fix, added to the same agent (`worktree-agent-outlimit`):**
+  - Every provider sends an explicit output limit: Claude Code's table for Claude models, otherwise the catalog's limit, and CLAUDE_CODE_MAX_OUTPUT_TOKENS (or its SXH_ alias) overrides it.
+  - `max_completion_tokens` is used where OpenAI requires it, with one retry in the other field after a refusal.
+  - Claude Code's output-limit recovery applies to every provider.
+
+## 2026-12-08 CET (bug: subagents never finish their task)
+
+**Owner:** It looks like subagents are never able to complete their assigned task. Why is that so? (Pasted: a review agent finishing twice with no report.)
+
+- **Cause, found in the owner's database (read only):**
+  - The review agent's last model call produced exactly 4,096 output tokens and was cut off.
+  - sxh's Anthropic adapter caps every reply at 4,096 tokens unless the turn sets a limit, and no turn ever sets one. This applies to the main session too.
+  - The cut-off reply was dropped, so the turn "completed" with an empty result, and the notification had no `<result>`.
+  - Longer tasks such as reviews hit the cap and short ones do not, which is why the review agents failed while the small test agents worked.
+- **Claude Code instead:**
+  - It uses the model's own output limit (32k or more, overridable with CLAUDE_CODE_MAX_OUTPUT_TOKENS).
+  - When a reply is still cut off, it recovers: it keeps the partial reply, sends "Output token limit hit. Resume directly…", retries, and in the end reports an error instead of an empty result.
+- **Fix:** an Opus agent in `.claude/worktrees/agent-outlimit`, on branch `worktree-agent-outlimit`, is implementing Claude Code's limit and recovery with tests. It ships as soon as it is ready.
+- **Also:** v0.1.44 (Agent model parameter and remote isolation) is released.
+
+## 2026-12-08 CET (slash commands review)
+
+**Owner:** Have a review for all commands in sxh and in Claude Code; their descriptions and every other aspect must align. For example, Claude Code's `/model` description tells the user the current model, and sxh's does not.
+
+- **Under way:** an Opus agent in `.claude/worktrees/agent-commands`, on branch `worktree-agent-commands`. It commits and pushes after every step.
+- **What it does:**
+  1. Lists every Claude Code 2.1.337 command from the bundle: names, aliases, descriptions (including the dynamic ones such as /model's current model), argument hints, gates, whether the command runs during a turn, outputs and dialogs, effects on the transcript, and how the `/` menu shows it.
+  2. Compares each with sxh in docs/cc-parity/commands-audit.md.
+  3. Fixes every difference and implements the missing commands. Account, billing and telemetry commands stay hidden, as Claude Code hides them for third-party setups.
+  4. Lists the sxh-only commands for the owner to decide on.
+
+## 2026-12-08 CET (remote agents: approvals and small models)
+
+**Owner (answers):**
+- **Remote agents' approval prompts:** relay them to the local session, as Claude Code does.
+- **CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS:** implement it anyway, on every provider. This is a deviation from Claude Code, which honours it only for host-managed providers; it is recorded.
+
+- **Status:**
+  - The Agent `model` parameter and `isolation: "remote"` (on a remote sxh daemon) are merged into integration; the full suite is running before v0.1.44.
+  - The agent is now adding the approval relay and the small-models switch on its branch.
+
+## 2026-12-08 CET (who is fixing the gaps)
+
+**Owner:** Which agents are fixing these gaps? Give their worktree location and branch name, and ask them to commit and push to the remote regularly.
+
+- **Agents:**
+  - **The knowledge-base gaps:** the parity agent, in `.claude/worktrees/agent-parity2`, on `worktree-agent-parity2`.
+  - **Task tools, user memory and ReportFindings:** in `agent-tasktools`, on `worktree-agent-tasktools`. It runs helper agents of its own.
+  - **Workflow:** in `agent-workflow`, on `worktree-agent-workflow`.
+  - **The Agent model parameter and remote runs:** in `agent-agentremote`, on `worktree-agent-agentremote`.
+  - **Push, artifacts and DesignSync:** in `agent-cloudtools`, on `worktree-agent-cloudtools`.
+  - All the worktrees are under /root/golang_projects/sxh/.claude/worktrees/, and all five agents run on Opus 5.5.
+- **Push state:**
+  - parity2 and workflow had uncommitted changes and no commits yet.
+  - tasktools, agentremote and cloudtools had pushed commits; tasktools and agentremote also had uncommitted changes.
+- **Done:** all five agents were told to commit their work in progress now and push after every step, at least every ~15 minutes.
+
+## 2026-12-08 CET (decisions on the knowledge-base gaps)
+
+**Owner:** Ask me about the gaps and record my decisions.
+
+**Decisions:**
+1. **Bypass under root:** Claude Code's refusal (exit 1), which IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP lifts. In sxh `daemon.permissions.allowBypass: true` also lifts it, as the explicit opt-in (a deviation, recorded).
+2. **Glob and Grep:** off by default on every provider, as Claude Code 2.1.337, with the same opt-in.
+3. **Auto-mode classifier without a verdict:** blocks the call (fails closed), as Claude Code.
+4. **Auto-dream:** built with Claude Code's behaviour and prompts, off by default, with a setting to turn it on.
+5. **Deferred tools on the wire** (`DeferredToolPlaceholder` and `defer_loading`): wherever Claude Code uses them. When a gateway refuses, sxh retries once in the current format and remembers that per provider.
+6. **Everything else, as Claude Code:**
+   - the 35 hook events;
+   - the Stop-hook cap of 8;
+   - the stream idle timeout rules;
+   - Monitor deferred;
+   - the 2.0 s spinner;
+   - the "v to open in <editor>" footer and key;
+   - the hub wording and glyph;
+   - the queue hints removed;
+   - AGENTS.md through the built-in plugin;
+   - background-only subagents (from the earlier answer).
+
+- **Status:** passed to the parity agent (`worktree-agent-parity2`).
+
+## 2026-12-08 CET (knowledge base done; subagents background-only)
+
+- **The research notes are released in v0.1.43:** docs/cc-parity/KNOWLEDGE.md plus 20 area files, about 2,380 facts, each with its bundle source and sxh's status, plus "How to research Claude Code". AGENTS.md and CLAUDE.md link to it.
+- **Checking against the bundle resolved 40 contradictions between earlier notes,** and exposed parity gaps:
+  - Glob order;
+  - the classifier failing closed;
+  - 35 hook events;
+  - the deferred-tool wire format;
+  - the default tool set;
+  - the stream idle timeout;
+  - the Stop-hook cap;
+  - the root bypass refusal;
+  - the spinner cadence;
+  - small TUI texts.
+
+**Owner (answer):** subagents run in the background only, as in Claude Code (superseding plan D7).
+
+- **Under way:** an Opus agent (branch `worktree-agent-parity2`) is fixing all of these.
+
 ## 2026-12-08 CET (the five tool decisions; research notes)
 
 **Owner (answers):**

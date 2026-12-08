@@ -50,8 +50,11 @@ const (
 
 // TaskNotification is one background task's notice.
 type TaskNotification struct {
-	TaskID     string
-	ToolUseID  string
+	TaskID    string
+	ToolUseID string
+	// TaskType is Claude Code's <task-type> ("remote_agent" for a remote
+	// agent; "" for the others, which carry none).
+	TaskType   string
 	OutputFile string
 	Status     string
 	Summary    string
@@ -65,7 +68,7 @@ func (n TaskNotification) XML() string {
 	var b strings.Builder
 	b.WriteString(TaskNotificationOpen)
 	for _, f := range [][2]string{
-		{"task-id", n.TaskID}, {"tool-use-id", n.ToolUseID}, {"output-file", n.OutputFile},
+		{"task-id", n.TaskID}, {"tool-use-id", n.ToolUseID}, {"task-type", n.TaskType}, {"output-file", n.OutputFile},
 		{"status", n.Status}, {"summary", n.Summary},
 	} {
 		if f[1] != "" {
@@ -516,4 +519,79 @@ func AgentNotification(a AgentNotice) TaskNotification {
 		TaskID: xmlEscape(a.TaskID), ToolUseID: xmlEscape(a.ToolUseID), Status: a.Status,
 		Summary: xmlEscape("Agent " + quoteDesc(a.Description) + " " + ending), Body: body,
 	}
+}
+
+// Remote agent notice statuses besides completed and failed (Claude
+// Code's remote task "blocked").
+const TaskBlocked = "blocked"
+
+// RemoteAgentNotice is the completion of an agent launched with
+// isolation "remote".
+type RemoteAgentNotice struct {
+	TaskID, ToolUseID, OutputFile, Description string
+	// Status is completed, failed, blocked or killed.
+	Status string
+	// Blocked is the reason of a blocked notice.
+	Blocked string
+	// Result is the agent's final report.
+	Result string
+	// Branch is the agent's branch on the git remote GitRemote, when it
+	// was pushed; FetchNote says how to fetch it.
+	Branch, GitRemote string
+	// Error is what went wrong (failed).
+	Error string
+}
+
+// RemoteAgentNotification is Claude Code 2.1.337's notice of a remote
+// agent task (bundle: Kje, then na for the XML):
+//
+//	<task-notification>
+//	<task-id>…</task-id>
+//	<tool-use-id>…</tool-use-id>
+//	<task-type>remote_agent</task-type>
+//	<output-file>…</output-file>
+//	<status>completed</status>
+//	<summary>Remote task "<title>" completed successfully</summary>
+//	</task-notification>
+//
+// ("failed", "is blocked: <reason>"). sxh adds, after the summary, the
+// agent's report (<result>), its branch (<worktree><worktreeBranch>, the
+// element of a kept worktree agent) and a <note> on fetching it, since
+// the work comes back as a git branch and not as a cloud session's
+// page; a stopped agent's summary reads "was stopped".
+func RemoteAgentNotification(a RemoteAgentNotice) TaskNotification {
+	title := `Remote task "` + a.Description + `" `
+	var summary string
+	switch a.Status {
+	case TaskCompleted:
+		summary = title + "completed successfully"
+	case TaskBlocked:
+		summary = title + "is blocked: " + a.Blocked
+	case TaskKilled:
+		summary = title + "was stopped"
+	default:
+		summary = title + "failed"
+		if a.Error != "" {
+			summary += ": " + a.Error
+		}
+	}
+	body := ""
+	if a.Result != "" {
+		body += "\n<result>" + xmlEscape(a.Result) + "</result>"
+	}
+	if a.Branch != "" {
+		body += "\n<worktree><worktreeBranch>" + xmlEscape(a.Branch) + "</worktreeBranch></worktree>"
+		body += "\n<note>" + xmlEscape(RemoteFetchNote(a.GitRemote, a.Branch)) + "</note>"
+	}
+	return TaskNotification{
+		TaskID: xmlEscape(a.TaskID), ToolUseID: xmlEscape(a.ToolUseID), TaskType: "remote_agent",
+		OutputFile: a.OutputFile, Status: a.Status, Summary: xmlEscape(cutSummary(summary)), Body: body,
+	}
+}
+
+// RemoteFetchNote tells the parent where a remote agent's work is.
+func RemoteFetchNote(gitRemote, branch string) string {
+	return "The agent's work is on branch " + branch + " of the git remote " + gitRemote +
+		" (fetched as " + gitRemote + "/" + branch + "). Review it with `git log " + gitRemote + "/" + branch +
+		"` or `git diff HEAD..." + gitRemote + "/" + branch + "`; fetch it again with `git fetch " + gitRemote + " " + branch + "`."
 }
