@@ -483,9 +483,6 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 	if f.m.th.Name != "dark" || f.topID() != "" {
 		t.Fatalf("after Esc: theme %s top %q", f.m.th.Name, f.topID())
 	}
-	if !strings.Contains(f.toastText(), "Kept theme as Dark mode") {
-		t.Fatalf("toast %q", f.toastText())
-	}
 	if _, set := settingsJSON(t, f)["theme"]; set {
 		t.Fatal("Esc wrote the theme")
 	}
@@ -499,7 +496,7 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 	if f.m.th.Name != "solar" || settingsJSON(t, f)["theme"] != "solar" {
 		t.Fatalf("theme %s, tui.json %v", f.m.th.Name, settingsJSON(t, f)["theme"])
 	}
-	if !strings.Contains(f.toastText(), "Theme set to solar · saved to ~/.sxh/settings.json") {
+	if f.toastText() != `Using custom theme "solar"` {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	// The picker reopens with the saved theme marked.
@@ -512,55 +509,67 @@ func TestThemePickerPreviewSaveAndCancel(t *testing.T) {
 	}
 }
 
-func TestThemeByName(t *testing.T) {
+// Claude Code 2.1.337 ignores /theme's arguments: the picker opens.
+func TestThemeIgnoresArguments(t *testing.T) {
 	f := themeFixture(t)
 	f.command("/theme light-daltonized")
-	if f.m.th.Name != "light-daltonized" || settingsJSON(t, f)["theme"] != "light-daltonized" {
-		t.Fatalf("theme %s", f.m.th.Name)
+	if f.topID() != "theme" || f.m.th.Name != "dark" {
+		t.Fatalf("top %q theme %s", f.topID(), f.m.th.Name)
 	}
-	f.command("/theme nosuch")
-	if !strings.Contains(f.toastText(), "Unknown theme nosuch") || f.m.th.Name != "light-daltonized" {
-		t.Fatalf("toast %q theme %s", f.toastText(), f.m.th.Name)
-	}
-	// A theme file with problems still applies, and says what is wrong.
-	f.command("/theme broken")
-	if f.m.th.Name != "broken" || !strings.Contains(f.toastText(), `unknown token "nope"`) {
-		t.Fatalf("theme %s toast %q", f.m.th.Name, f.toastText())
-	}
+	f.mustContain("Syntax theme: Monokai Extended (ctrl+t to disable)")
 }
 
+// "New custom theme…" opens Claude Code's editor: a name, then the
+// colours; closing it uses the theme.
 func TestThemeNewCustom(t *testing.T) {
-	f := plainCfg(t)
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/theme")
-	f.key("down") // light: previewed
 	f.key("up")
-	f.key("up") // auto
 	f.key("up") // wraps to New custom theme…
 	f.mustContain("❯   New custom theme…")
 	f.key("enter")
-	path := filepath.Join(f.m.o.ConfigDir, "themes", "custom.json")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	f.mustContain("New custom theme", "Name: ▏my-theme", "based on dark · saved to ~/.sxh/themes/theme.json")
+	f.key("esc") // back to the picker
+	if f.topID() != "theme" {
+		t.Fatalf("top %q", f.topID())
 	}
-	if !strings.Contains(string(raw), `"base": "dark"`) {
-		t.Fatalf("template: %s", raw)
+	f.key("up")
+	f.key("up")
+	f.key("enter")
+	f.typeText("Ember")
+	f.key("enter")
+	path := filepath.Join(f.m.o.ConfigDir, "themes", "ember.json")
+	if raw, err := os.ReadFile(path); err != nil || !strings.Contains(string(raw), `"name": "Ember"`) || !strings.Contains(string(raw), `"base": "dark"`) {
+		t.Fatalf("file %s %v", raw, err)
 	}
-	f.mustContain("Created ~/.sxh/themes/custom.json", "/theme custom")
-	if f.m.th.Name != "dark" {
-		t.Fatalf("theme changed to %s", f.m.th.Name)
+	f.mustContain("Ember · based on dark", "editing ember.json", "Filter color tokens…")
+	f.typeText("accent")
+	f.key("enter")
+	for range 12 {
+		f.key("backspace")
 	}
-	// The template is a valid theme, and a second one gets a new name.
-	f.command("/theme custom")
-	if f.m.th.Name != "custom" || strings.Contains(f.toastText(), "unknown") {
-		t.Fatalf("theme %s toast %q", f.m.th.Name, f.toastText())
+	f.typeText("#ff00ff")
+	f.key("enter")
+	f.mustContain("1 color customized · ember.json")
+	f.key("esc") // clears the filter
+	f.key("esc") // closes the editor
+	wantRecord(t, f, "theme", "", `Using custom theme "Ember"`, "", false)
+	if f.m.th.Name != "ember" || settingsJSON(t, f)["theme"] != "ember" {
+		t.Fatalf("theme %s saved %v", f.m.th.Name, settingsJSON(t, f)["theme"])
 	}
+	// ctrl+e edits a custom theme; choosing one records its name.
 	f.command("/theme")
-	f.mustContain("custom (custom)")
-	f.key("9")
-	if _, err := os.Stat(filepath.Join(f.m.o.ConfigDir, "themes", "custom-2.json")); err != nil {
-		t.Fatal(err)
-	}
+	f.mustContain("✔ Ember (custom)", "ctrl+e to edit")
+	f.key("ctrl+e")
+	f.mustContain("Ember · based on dark", "1 color customized · ember.json")
+	f.key("esc")
+	f.command("/theme")
+	f.key("2")
+	wantRecord(t, f, "theme", "", "Theme set to dark", "", false)
+	f.command("/theme")
+	f.key("8")
+	wantRecord(t, f, "theme", "", `Using custom theme "Ember"`, "", false)
 }
 
 func TestThemeWithoutConfigDir(t *testing.T) {

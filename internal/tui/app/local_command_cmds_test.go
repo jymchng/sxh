@@ -61,17 +61,27 @@ func wantRecord(t *testing.T, f *fixture, command, args, out, display string, st
 
 func TestThemeRecords(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
-	f.command("/theme light")
-	wantRecord(t, f, "theme", "light", "Theme set to light", "", false)
-	f.mustContain("❯ /theme light", "⎿  Theme set to light")
-	// Esc keeps "Theme set to <the theme in use>", as Claude Code does.
+	f.command("/theme")
+	f.key("3")
+	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
+	f.mustContain("❯ /theme", "⎿  Theme set to light")
+	// The ANSI theme's value is dark-ansi.
+	f.command("/theme")
+	f.key("6")
+	wantRecord(t, f, "theme", "", "Theme set to dark-ansi", "", false)
+	// Esc is Claude Code's "Theme picker dismissed", dropped in
+	// fullscreen: nothing is kept.
+	n := recordCount(f)
 	f.command("/theme")
 	f.key("down")
 	f.key("esc")
-	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
+	if recordCount(f) != n {
+		t.Fatal("Esc recorded")
+	}
 
 	g := cfgFixture(t, nil, nil)
-	g.command("/theme light")
+	g.command("/theme")
+	g.key("3")
 	if !strings.Contains(g.toastText(), "Theme set to") || recordCount(g) != 0 {
 		t.Fatalf("toast %q records %d", g.toastText(), recordCount(g))
 	}

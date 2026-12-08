@@ -143,7 +143,7 @@ func TestThemePickerTogglesSyntax(t *testing.T) {
 	f := cfgFixture(t, nil, nil)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/theme")
-	f.mustContain("Syntax highlighting on (ctrl+t to disable)")
+	f.mustContain("Syntax theme: Monokai Extended (ctrl+t to disable)")
 	f.key("ctrl+t")
 	if !f.m.o.NoSyntax || !f.m.trOptions().NoSyntax {
 		t.Fatal("ctrl+t did not turn highlighting off")
