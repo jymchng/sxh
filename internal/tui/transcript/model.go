@@ -111,6 +111,9 @@ type Model struct {
 	header  Header
 	focus   bool // focus view (rebuild shows only the current turn)
 	chat    bool // chat view (rebuild shows the conversation only, chat.go)
+	// detailed is the view the blocks were built for (calls of
+	// ToolRenderer.BriefHidden tools only show in the detailed one).
+	detailed bool
 	w, h    int
 	o       Options
 	visible []string // keys of the blocks drawn by the last View
@@ -216,7 +219,7 @@ func (m *Model) rebuild() {
 			if it.Rev > turnRev[it.TurnID] {
 				turnRev[it.TurnID] = it.Rev
 			}
-			if m.ownBlock(it) && !hiddenToolCall(it) {
+			if m.ownBlock(it) && !hiddenToolCall(it, m.detailed) {
 				m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
 			}
 			for _, t := range after[it.ID] {
@@ -259,14 +262,15 @@ func (m *Model) rebuild() {
 }
 
 // hiddenToolCall reports a call of a tool that draws nothing
-// (ToolRenderer.Hidden); its result renders under it, so not either.
-func hiddenToolCall(it *state.Item) bool {
+// (ToolRenderer.Hidden, BriefHidden outside the detailed view); its
+// result renders under it, so not either.
+func hiddenToolCall(it *state.Item, detailed bool) bool {
 	if it.Type != state.ItemToolCall || it.Missing {
 		return false
 	}
 	_, name, _ := toolCall(it)
 	r, ok := toolRenderer(name)
-	return ok && r.Hidden
+	return ok && (r.Hidden || r.BriefHidden && !detailed)
 }
 
 // ownBlock reports whether an item gets its own block: everything except
@@ -310,11 +314,11 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 		clear(m.calls)
 	}
 	chat := o.Chat && !o.Detailed
-	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus || chat != m.chat {
+	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus || chat != m.chat || o.Detailed != m.detailed {
 		if s != m.s {
 			clear(m.thoughts)
 		}
-		m.s, m.header, m.focus, m.chat = s, o.Header, o.Focus, chat
+		m.s, m.header, m.focus, m.chat, m.detailed = s, o.Header, o.Focus, chat, o.Detailed
 		m.rebuild()
 	}
 	if w != m.w || o.Detailed != m.o.Detailed || o.ShowAll != m.o.ShowAll {

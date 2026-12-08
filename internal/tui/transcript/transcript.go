@@ -138,6 +138,10 @@ type ToolRenderer struct {
 	// Hidden draws nothing for the tool's calls, in the detailed view
 	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
 	Hidden bool
+	// BriefHidden draws nothing outside the detailed view (Claude Code's
+	// task tools: renderToolUseMessage is null, and ctrl+o shows the bare
+	// "● TaskCreate" row).
+	BriefHidden bool
 }
 
 // LookupTool returns a tool's registered renderer (to wrap it).
