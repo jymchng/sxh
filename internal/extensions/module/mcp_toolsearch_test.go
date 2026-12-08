@@ -1,9 +1,9 @@
 package extmodule
 
 import (
-	"fmt"
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"reflect"
