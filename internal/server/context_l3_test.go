@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
@@ -131,6 +132,33 @@ func TestTaskListEventsAndReminder(t *testing.T) {
 	}
 	if last := fmt.Sprint(reqs[len(reqs)-1].Messages); !strings.Contains(last, "Here are the existing tasks:\n\n#1. [in_progress] Run the tests") {
 		t.Fatalf("reminder list missing: %s", last)
+	}
+
+	// TOOL-96: a list a client shows (session.tasks above) is emptied 5 s
+	// after its tasks are all completed; ids keep growing.
+	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "u2", Name: "TaskUpdate", Args: json.RawMessage(`{"taskId":"1","status":"completed"}`)}}},
+		{Text: []string{"finished"}},
+	}})
+	submitAndWait(t, d, c, sid, "finish", "COMPLETED")
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		got, err = c.SessionTasks(ctx, sid)
+		if err == nil && len(got.Tasks) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the finished list was not reset: %v %+v", err, got)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "c2", Name: "TaskCreate", Args: json.RawMessage(`{"subject":"Next","description":"Next."}`)}}},
+		{Text: []string{"ok"}},
+	}})
+	submitAndWait(t, d, c, sid, "more", "COMPLETED")
+	if res := toolResult(t, lastRequest(t, d), "c2"); res.Content != "Task #2 created successfully: Next" {
+		t.Fatalf("id after reset: %+v", res)
 	}
 }
 

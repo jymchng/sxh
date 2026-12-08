@@ -45,6 +45,11 @@ type tasksModule struct {
 
 	mu       sync.Mutex
 	sessions map[string]map[string]bool // list id -> sessions using it
+	// watched are the lists a client shows (it asked session.tasks):
+	// like Claude Code's task list view, the daemon empties such a list
+	// 5 s after all its tasks are completed (resets, by list id).
+	watched map[string]bool
+	resets  map[string]*time.Timer
 	// counts are the assistant messages of each session since its last
 	// TaskCreate/TaskUpdate (TodoWrite) call and since its last reminder.
 	counts map[string]*reminderCount
@@ -55,6 +60,8 @@ func (m *tasksModule) Name() string { return tasksModuleName }
 func (m *tasksModule) Init(s *Services) error {
 	m.s = s
 	m.sessions = map[string]map[string]bool{}
+	m.watched = map[string]bool{}
+	m.resets = map[string]*time.Timer{}
 	m.counts = map[string]*reminderCount{}
 	m.store = tasks.New(sxhhome.For(s.cfg.DataDir).Join(sxhhome.TasksDir))
 	m.store.Subscribe(m.publish)
@@ -67,7 +74,15 @@ func (m *tasksModule) Init(s *Services) error {
 }
 
 func (m *tasksModule) Recover(context.Context) error { return nil }
-func (m *tasksModule) Close(context.Context) error   { return nil }
+func (m *tasksModule) Close(context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, t := range m.resets {
+		t.Stop()
+		delete(m.resets, id)
+	}
+	return nil
+}
 
 func (s *Services) tasksMod() *tasksModule {
 	if m, ok := s.Module(tasksModuleName).(*tasksModule); ok && m != nil {
@@ -200,7 +215,54 @@ func (s *Services) TaskListOf(ctx context.Context, sessionID string) (string, []
 	}
 	id := m.taskListID(ctx, sess)
 	m.track(id, sess.ID)
-	return id, m.store.List(id), nil
+	m.mu.Lock()
+	m.watched[id] = true
+	m.mu.Unlock()
+	list := m.store.List(id)
+	m.armReset(id, list)
+	return id, list, nil
+}
+
+// taskResetDelay is Claude Code's delay before a finished list is
+// emptied (the task list view's 5000 ms).
+var taskResetDelay = 5 * time.Second
+
+// armReset starts, or stops, the reset of a watched list: when every
+// task (other than metadata._internal ones) is completed, the list is
+// emptied after taskResetDelay if it still is; the high-water mark
+// stays (Claude Code's SCd).
+func (m *tasksModule) armReset(listID string, list []tasks.Task) {
+	open, n := false, 0
+	for _, t := range list {
+		if internal, _ := t.Metadata["_internal"].(bool); internal {
+			continue
+		}
+		n++
+		if t.Status != tasks.Completed {
+			open = true
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.watched[listID] {
+		return
+	}
+	if open || n == 0 {
+		if t := m.resets[listID]; t != nil {
+			t.Stop()
+			delete(m.resets, listID)
+		}
+		return
+	}
+	if m.resets[listID] != nil {
+		return
+	}
+	m.resets[listID] = time.AfterFunc(taskResetDelay, func() {
+		m.mu.Lock()
+		delete(m.resets, listID)
+		m.mu.Unlock()
+		m.store.Reset(listID)
+	})
 }
 
 func (m *tasksModule) track(listID, sessionID string) {
@@ -225,7 +287,9 @@ func (m *tasksModule) publish(listID string) {
 	if len(ids) == 0 {
 		return
 	}
-	payload := map[string]any{"task_list_id": listID, "tasks": TasksPayload(m.store.List(listID))}
+	list := m.store.List(listID)
+	m.armReset(listID, list)
+	payload := map[string]any{"task_list_id": listID, "tasks": TasksPayload(list)}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, id := range ids {
