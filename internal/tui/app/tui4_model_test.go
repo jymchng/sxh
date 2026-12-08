@@ -664,3 +664,46 @@ func TestModelFallbackSurvivesResume(t *testing.T) {
 		t.Fatalf("events.replay %v", args)
 	}
 }
+
+// A PreModelSwitch hook that answers "ask" (session.configure -32004
+// data reason confirm_required): the picker's choice gets Claude Code
+// 2.1.337's confirmation; Yes sends the switch again with
+// confirm_model_switch, No goes back to the picker.
+func TestModelSwitchHookAskConfirms(t *testing.T) {
+	f := modelFixture(t)
+	ask := &daemonlink.RPCError{Method: "session.configure", Code: -32004,
+		Message: "Model switch to claude-opus-5-5 was blocked by a PreModelSwitch hook: costly model (run /model to confirm)",
+		Data:    map[string]any{"reason": "confirm_required", "hook_event": "PreModelSwitch", "model": "claude-opus-5-5", "message": "costly model"}}
+	f.link.ConfigureErr = ask
+	f.command("/model")
+	f.key("down")
+	f.key("enter")
+	if f.topID() != modelSwitchConfirmID {
+		t.Fatalf("top dialog %q", f.topID())
+	}
+	f.mustContain("Switch model?", "A PreModelSwitch hook asked you to confirm", "costly model",
+		"1. Yes, switch to Opus 5.5", "2. No, go back")
+	f.key("down")
+	f.key("enter")
+	if f.topID() != "model" {
+		t.Fatalf("No did not go back to the picker: %q", f.topID())
+	}
+	f.key("down")
+	f.key("enter")
+	f.link.ConfigureErr = nil
+	f.key("enter")
+	ch := configureChanges(t, f.link)
+	if ch["confirm_model_switch"] != true || ch["model"] != "claude-opus-5-5" {
+		t.Fatalf("changes %v", ch)
+	}
+	if f.topID() != "" || f.toastText() != "Set model to Opus 5.5 for this session only" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+
+	// /model <name>: the daemon's text stands alone.
+	f.link.ConfigureErr = ask
+	f.command("/model claude-opus-5-5")
+	if f.toastText() != ask.Message {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}

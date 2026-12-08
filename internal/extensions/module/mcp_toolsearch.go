@@ -31,8 +31,11 @@ import (
 // is rebuilt from the session's ToolSearch results).
 //
 // Claude Code relies on the Anthropic API for this (tool_reference
-// blocks, defer_loading); sxh's providers are OpenAI-compatible and
-// others, so the daemon does the expansion itself.
+// blocks, defer_loading); the daemon does the expansion itself, which
+// works with every provider, and the Anthropic adapter sends Claude
+// Code's wire shape (DeferredToolPlaceholder, tool_reference results,
+// defer_loading on the loaded tools; providers/anthropic/defer.go),
+// falling back to this shape on a refusal.
 //
 // mcp.tool_search (or ENABLE_TOOL_SEARCH) selects the mode, with Claude
 // Code 2.1.337's values and default (config.MCP.ToolSearchMode): on
@@ -312,6 +315,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 				unloaded[d.Name] = d
 				continue
 			}
+			d.Deferred = true // loaded, still a deferred tool (CACHE-18)
 		}
 		out = append(out, d)
 	}

@@ -25,15 +25,12 @@ func TestSubagentAppendSystemPrompt(t *testing.T) {
 	}
 	tid := h.submit(sid, "delegate")
 	h.waitTurn(sid, tid, "COMPLETED")
-	child := h.d.Fake().RequestsFor("child")
-	parent := h.d.Fake().RequestsFor("parent")
-	if len(child) == 0 || len(parent) == 0 {
-		t.Fatal("no requests")
+	child := h.req("child", 0)
+	parent := h.req("parent", 0)
+	if !strings.HasSuffix(strings.TrimSpace(child.System), "SUBAGENT RULE: be brief.") {
+		t.Fatalf("subagent system prompt:\n%s", child.System)
 	}
-	if !strings.HasSuffix(strings.TrimSpace(child[0].System), "SUBAGENT RULE: be brief.") {
-		t.Fatalf("subagent system prompt:\n%s", child[0].System)
-	}
-	if strings.Contains(parent[0].System, "SUBAGENT RULE") {
+	if strings.Contains(parent.System, "SUBAGENT RULE") {
 		t.Fatal("the parent got the subagent text")
 	}
 }

@@ -36,6 +36,8 @@ Methods, events, tools and capability strings of the extensions area
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
 | `hooks_state` | `hooks.list` `disabled`, `managed_only`, `configured`; `HookInfo` `type`, `status_message` |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
+| `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
+| `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
 | `mcp_local` | local-scope MCP servers (`projects["<project>"].mcpServers` of `~/.sxh.json`, scope `local`) |
@@ -620,11 +622,8 @@ those filters (Claude Code's "off · N hooks not running").
 (`.sxh/settings.json`), `local`, `managed`, `plugin`. The list holds the
 hooks that run in the session: with `disableAllHooks` (any settings file)
 or `allowManagedHooksOnly` (managed settings) only `managed` hooks remain,
-and with `disableAllHooks` in the managed settings none. `events` lists every supported event: `PreToolUse`,
-`PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`,
-`SessionStart`, `SessionEnd`, `Notification`, `PreCompact`, `PostCompact`,
-`InstructionsLoaded`, `ConfigChange`, `PermissionRequest`, `DirectoryAdded`, `TaskCreated`,
-`TaskCompleted`. The list is read-only: hooks are
+and with `disableAllHooks` in the managed settings none. `events` lists every supported event: the 35 events of
+Claude Code 2.1.337 (feature `hook_events_cc35`, table below). The list is read-only: hooks are
 edited in their file. A hook may set `statusMessage` (≤ 200 bytes), shown
 while it runs (default `running <Event> hooks`).
 
@@ -659,8 +658,31 @@ again (a resumed session).
 | `TaskCompleted` | `TaskUpdate` with `status: "completed"`, before it is written; same fields | the task is not completed; the result is `TaskCompleted hook feedback:\n<stderr>` |
 | `PostCompact` | compaction, after the summary was committed; `trigger`, `compact_summary` | none |
 | `InstructionsLoaded` | listener on `instructions.loaded`, once per file and session (again after a compaction); `file_path`, `memory_type`, `load_reason` (`session_start`, `nested_traversal`, `path_glob_match`, `compact`; also the matcher subject), `globs`, `trigger_file_path`, `parent_file_path`; in a subagent `agent_id` and `agent_type` | none |
-| `DirectoryAdded` | `hooks.run_directory_added {session_id, directory, source?}` (feature `directory_added_hooks`, controller), which `/add-dir` calls after it added a directory; `directory`, `source` (also the matcher subject; `slash_command`, the default). Result `{ran, messages, failed}`: the `systemMessage`s of the hooks that succeeded and the number that failed (Claude Code shows `DirectoryAdded hook: <message>` and `N DirectoryAdded hook(s) failed; output is in the debug log, not shown here`) | none |
 | `ConfigChange` | settings changed for the session (file edit or `settings.update`); `source` (also the matcher subject) is `user_settings`, `project_settings`, `local_settings` or `policy_settings`, `file_path` the file; `skills` when a `SKILL.md` was added, edited or removed (seen when the workspace's extensions are reloaded), with the skill file. One run per changed file; a trust change does not run it. For `settings.update` the hooks of the calling session run **before** the file is written (and not again after) | `settings.update`: the change is vetoed, nothing is written and the call fails with `-32004` `blocked by a ConfigChange hook: <reason>` (data `{reason: "blocked_by_hook", hook_event, message}`). A file edited outside sxh-daemon is already in force when the hook runs: none |
+
+| `PostToolUseFailure` | `AfterToolCall` of a call that ran and failed (instead of `PostToolUse`); `tool_name`, `tool_input`, `tool_use_id`, `error`, `is_interrupt`, `duration_ms` | the reason (`PostToolUseFailure:<Tool> hook blocking error from command: …`) and additional context reach the model after the result |
+| `PostToolBatch` | after every call of one model response resolved; `tool_calls: [{tool_name, tool_input, tool_use_id, tool_response}]` | exit 2, `decision: "block"` or `continue: false` stop the loop (ephemeral `agent.progress {phase: "hook_stopped"}`); additional context reaches the model once |
+| `PermissionDenied` | after an auto-mode classifier denial; `tool_name`, `tool_input`, `tool_use_id`, `reason` | none; `retry: true` adds "The PermissionDenied hook indicated you may retry this tool call." |
+| `StopFailure` | `OnTurnEnd` of a turn that failed on an API error (instead of `Stop`); matcher subject `error` (`rate_limit`, `overloaded`, `authentication_failed`, `invalid_request`, `server_error`, `max_output_tokens`, `unknown`, …) | none (output ignored) |
+| `Interrupt` | `OnTurnEnd` of a turn the user stopped; `source` (matcher subject) `user`, `reason` `stop` or `permission_denied`; default timeout 30 s | none |
+| `UserPromptExpansion` | turn start of a command turn the user typed, before `UserPromptSubmit`; `expansion_type` `slash_command`, `command_name` (matcher subject), `command_args`, `command_source`, `prompt` | the turn ends `CANCELLED`: `UserPromptExpansion operation blocked by hook:\n<reason>\n\nOriginal prompt: /<cmd> <args>` (no original prompt with `suppressOriginalPrompt`); `continue: false`: `Operation stopped by hook: <stopReason>`. Plain stdout and additional context reach the model |
+| `PreSkillShellCommand` | before each `` !`cmd` `` of a command or skill; `tool_name: "Bash"`, `tool_input {command}`, `command_name`, `invoked_by` | the command does not run and reads `[not run: blocked by hook: <reason>]` |
+| `PreModelSwitch` | `session.configure {model}`, before the change; `from_model`, `to_model` (matcher subject, `[1m]` stripped), `requested_model`, `source`, `context_tokens`; default timeout 30 s | a block (exit 2, deny, a timeout; it wins over `ask`): the call fails with -32004 `Model switch to <m> was blocked by a PreModelSwitch hook: <reason>` (data `reason: "blocked_by_hook"`). `permissionDecision: "ask"`: -32004 `… : <reason or "confirmation required"> (run /model to confirm)`, data `{reason: "confirm_required", hook_event, model, message}`; the TUI's picker then shows Claude Code's "Switch model?" confirmation and sends the call again with `confirm_model_switch: true` (the hooks do not run again). A headless session: `Model switch blocked by a PreModelSwitch hook: confirmation required, and this session cannot ask` |
+| `PostModelSwitch` | after the model changed (`session.config_changed`) | none; stdout and additional context join the next model call |
+| `Elicitation`, `ElicitationResult` | an MCP server's elicitation, before it is shown and after it is answered; `mcp_server_name` (matcher subject), `message`, `mode`, `requested_schema`, `action`, `content` | `Elicitation`: exit 2 declines; `action` + `content` answer it. `ElicitationResult`: overrides the answer |
+| `WorktreeCreate`, `WorktreeRemove` | replace `git worktree add` / `remove` when configured; `name`, `worktree_path` | the worktree is not made / removed; Claude Code's error texts |
+| `CwdChanged` | `shell.cwd_changed`; `old_cwd`, `new_cwd`; `CLAUDE_ENV_FILE` | none; `watchPaths` set the files `FileChanged` watches |
+| `FileChanged` | a watched file changed (matcher names split on `|`, relative to the working directory, plus `watchPaths`, a directory with its tree; system file notifications as Claude Code's chokidar watcher: changes present at start are not reported, an addition or a change once the file's size held for 500 ms (checked every 200 ms), a removal at once; the daemon polls every 500 ms only when notifications fail); `file_path`, `event` (`change`, `add`, `unlink`); matcher subject: the base name; `CLAUDE_ENV_FILE` | none |
+| `DirectoryAdded` | `workspace.roots_changed` with `added` (`session.add_dir`); `directory`, `source: "slash_command"` (matcher subject) | none; `systemMessage` reaches the model as `DirectoryAdded hook: <message>` |
+| `MessageDisplay` | each completed assistant message (`message_id`, `index: 0`, `final: true`, `delta`: the text) | none; `hookSpecificOutput.displayContent` replaces the message on screen only (`hook.message_display`) |
+| `TaskCreated`, `TaskCompleted`, `TeammateIdle`, `Setup` | accepted; TaskCreated/TaskCompleted run from TaskCreate and TaskUpdate (TOOL-98); TeammateIdle never runs (no agent teams) | |
+
+Matchers follow Claude Code: `""` or `*` match everything; a matcher of
+letters, digits, `_` and `|` is a list of exact names; anything else is a
+regular expression (unanchored); an invalid one matches nothing. Events without a subject (PostToolBatch,
+TaskCreated, TaskCompleted, TeammateIdle, WorktreeCreate, WorktreeRemove,
+CwdChanged, MessageDisplay) run every hook. The default timeout is 10
+minutes (Claude Code's).
 
 A blocking hook's reason reads `<Event>:<subject> hook error:
 [<command>]: <message>` (Claude Code's wording). While hooks of an event
@@ -1025,6 +1047,7 @@ guide.
 | Event | Durability | Payload |
 |---|---|---|
 | `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
+| `hook.message_display` | durable | `{item_id, turn_id, display_content}` — a `MessageDisplay` hook's text for an assistant message, shown instead of it (display only) |
 | `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. |
 | `skill.loaded` | durable | `{name, path, turn_id?, call_id?, context?, child_session_id?}` (`context: "fork"` with the subagent's session for a forked skill) |
 | `hook.progress` | ephemeral | `{event, state, index, total, status, turn_id?, tool?}`; `state` is `running` before hook `index` of `total` starts and `done` after the last one; `status` is the hook's `statusMessage` or `running <Event> hooks` |

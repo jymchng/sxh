@@ -242,9 +242,12 @@ type Menu struct {
 	Footer  []string // pre-styled rows under the options
 	Sel     *dialogs.Select
 	Hint    string
-	Choose  func(o dialogs.Option) tea.Cmd
-	Cancel  func() tea.Cmd
-	Keys    func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+	// HeadingTok and RuleTok colour the title and the top rule (zero:
+	// Accent and Rule); Claude Code's warning dialogs use Warning.
+	HeadingTok, RuleTok theme.Token
+	Choose              func(o dialogs.Option) tea.Cmd
+	Cancel              func() tea.Cmd
+	Keys                func(msg tea.KeyPressMsg) (bool, tea.Cmd)
 	// BoundKeys, when set, sees the keys the keymap binds (up, down, …)
 	// before the options do; it returns true when it took the key.
 	BoundKeys func(key string) (bool, tea.Cmd)
@@ -291,6 +294,9 @@ func (d *Menu) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 func (d *Menu) body(env dialogs.Env, w int) []string {
 	out := []string{Title(env, d.Heading)}
+	if d.HeadingTok != 0 {
+		out[0] = "  " + env.Theme.Render(d.HeadingTok, d.Heading)
+	}
 	out = append(out, d.Subtitle...)
 	if d.Wrapped != nil {
 		out = append(out, d.Wrapped(env, w)...)
@@ -318,7 +324,11 @@ func (d *Menu) Height(env dialogs.Env, w int) int {
 }
 
 func (d *Menu) View(env dialogs.Env, w, h int) []string {
-	return dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: d.hint()}.Render(env, d.body(env, w), w, h)
+	rule := theme.Rule
+	if d.RuleTok != 0 {
+		rule = d.RuleTok
+	}
+	return dialogs.Frame{RuleTok: rule, Margin: 2, Hint: d.hint()}.Render(env, d.body(env, w), w, h)
 }
 
 // Notice is a non-modal result panel above the composer: `  ⎿  <text>`

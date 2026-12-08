@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -323,9 +324,29 @@ func (m *Model) getenv(k string) (string, bool) {
 	return os.LookupEnv(k)
 }
 
-// editorName is the base name of $VISUAL / $EDITOR (vi by default).
+// editorName is the editor's name (Claude Code's basename of the first
+// word that is no flag), "" with no editor.
 func (m *Model) editorName() string {
 	argv := m.editorArgv()
+	if len(argv) == 0 {
+		return ""
+	}
+	// Claude Code 2.1.337: the first word that is no flag (nor a
+	// Windows /switch or start/cmd), its base name.
+	for _, w := range argv {
+		if strings.HasPrefix(w, "-") || (strings.HasPrefix(w, "/") && !strings.Contains(w[1:], "/")) {
+			continue
+		}
+		b := w
+		if i := strings.LastIndexByte(b, '/'); i >= 0 {
+			b = b[i+1:]
+		}
+		switch strings.ToLower(b) {
+		case "start", "cmd", "cmd.exe":
+			continue
+		}
+		return b
+	}
 	name := argv[0]
 	if i := strings.LastIndexByte(name, '/'); i >= 0 {
 		name = name[i+1:]
@@ -333,13 +354,37 @@ func (m *Model) editorName() string {
 	return name
 }
 
+// editorHint is Claude Code 2.1.337's `open in <editor>` of the
+// detailed transcript: the editor's name when it has at most 8
+// characters, else (or with no editor) `open in editor`.
+func (m *Model) editorHint() string {
+	if n := m.editorName(); n != "" && len([]rune(n)) <= 8 {
+		return "open in " + n
+	}
+	return "open in editor"
+}
+
+// editorLookPath finds a program on PATH (tests replace it).
+var editorLookPath = exec.LookPath
+
+// editorArgv is the editor command as Claude Code 2.1.337 resolves it:
+// $VISUAL, else $EDITOR, else the first of code (run as `code -w`), vi
+// and nano found on PATH; nil when there is none.
 func (m *Model) editorArgv() []string {
 	for _, k := range []string{"VISUAL", "EDITOR"} {
 		if v, ok := m.getenv(k); ok && strings.TrimSpace(v) != "" {
 			return strings.Fields(v)
 		}
 	}
-	return []string{"vi"}
+	for _, c := range []string{"code", "vi", "nano"} {
+		if _, err := editorLookPath(c); err == nil {
+			if c == "code" {
+				return []string{"code", "-w"}
+			}
+			return []string{c}
+		}
+	}
+	return nil
 }
 
 // Synchronized output (TERM-13). bubbletea asks the terminal about DEC

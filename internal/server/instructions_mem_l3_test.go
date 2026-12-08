@@ -50,7 +50,8 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 		// Claude Code 2.1.335's order (claude-code-memory.md §7.1).
 		{filepath.Join(repo, "CLAUDE.md"), "ancestor"},
 		{filepath.Join(repo, ".claude/CLAUDE.md"), "ancestor"},
-		{filepath.Join(repo, "AGENTS.md"), "ancestor"},
+		// AGENTS.md: not loaded in a CLAUDE.md project
+		// (cc-plugin-agents-md's default claude-md-or-agents-md).
 		{filepath.Join(repo, ".sxh/instructions.md"), "ancestor"},
 		{filepath.Join(repo, ".claude/rules/team/review.md"), "rule"},
 		{filepath.Join(repo, ".sxh/rules/deep/er/style.md"), "rule"},
@@ -85,9 +86,12 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 		t.Fatalf("no memory guidance:\n%s", req.System)
 	}
 	markers := []string{
-		"MANAGED-MARKER", "U-INSTR-MARKER", "U-RULE-MARKER", "R-CLAUDE-MARKER", "R-DOTCLAUDE-MARKER", "R-AGENTS-MARKER",
+		"MANAGED-MARKER", "U-INSTR-MARKER", "U-RULE-MARKER", "R-CLAUDE-MARKER", "R-DOTCLAUDE-MARKER",
 		"R-SXH-MARKER", "R-CLAUDERULE-MARKER", "R-SXHRULE-MARKER", "R-LOCAL-MARKER", "R-SXHLOCAL-MARKER",
 		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER",
+	}
+	if strings.Contains(sys, "R-AGENTS-MARKER") {
+		t.Fatal("AGENTS.md loaded in a CLAUDE.md project")
 	}
 	at := -1
 	for _, m := range markers {
@@ -116,11 +120,11 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 	big := strings.Repeat(strings.Repeat("w", 99)+"\n", 450) // 45,000 characters
 	repo := gitRepo(t, map[string]string{
-		"CLAUDE.md":          "KEEP-MARKER " + strings.Repeat("a", 2000) + "\n",
-		"AGENTS.md":          "OVER-BUDGET-MARKER " + strings.Repeat("b", 3000) + "\n",
-		"CLAUDE.local.md":    "EXCLUDED-MARKER\n",
-		".claude/rules/x.md": "EXCLUDED-RULE-MARKER\n",
-		"main.go":            "package main\n",
+		"CLAUDE.md":            "KEEP-MARKER " + strings.Repeat("a", 2000) + "\n",
+		".sxh/instructions.md": "OVER-BUDGET-MARKER " + strings.Repeat("b", 3000) + "\n",
+		"CLAUDE.local.md":      "EXCLUDED-MARKER\n",
+		".claude/rules/x.md":   "EXCLUDED-RULE-MARKER\n",
+		"main.go":              "package main\n",
 	})
 	// A 5,000-token window gives a budget of 1,000 tokens = 4,000 bytes.
 	d, _ := startWS(t, func(c *config.Config) {
@@ -142,9 +146,9 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 		codes[dg.Path] = dg.Code
 	}
 	wantCodes := map[string]string{
-		filepath.Join(repo, "AGENTS.md"):          "budget_exceeded",
-		filepath.Join(repo, "CLAUDE.local.md"):    "excluded",
-		filepath.Join(repo, ".claude/rules/x.md"): "excluded",
+		filepath.Join(repo, ".sxh/instructions.md"): "budget_exceeded",
+		filepath.Join(repo, "CLAUDE.local.md"):      "excluded",
+		filepath.Join(repo, ".claude/rules/x.md"):   "excluded",
 	}
 	if !reflect.DeepEqual(codes, wantCodes) {
 		t.Fatalf("diagnostics: %+v", l.Diagnostics)

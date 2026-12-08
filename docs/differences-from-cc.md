@@ -230,6 +230,35 @@ mirror).
   fails the compaction ("Failed to generate conversation summary - the
   model's reply has no <summary> block"); sxh keeps that reply as the
   summary, since OpenAI-compatible models often leave the tags out.
+- **Root and bypass permissions** (owner decision, 2026-12-08). As in
+  Claude Code 2.1.337, `--dangerously-skip-permissions` (or the
+  bypassPermissions mode) run as root exits with code 1 and Claude
+  Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
+  (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
+  refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
+- **TeammateIdle hooks** are accepted and listed but never run: sxh has
+  no agent teams.
+- **Auto-dream is off by default** (owner decision, 2026-12-08). Claude
+  Code turns it on from a server-side flag (`tengu_onyx_plover`); sxh
+  runs it only when the setting `autoDreamEnabled` is `true`. The
+  dream prompt carries Claude Code's team memory section when the memory
+  directory has a `team/` folder (where Claude Code mounts a team memory
+  store; sxh has no memory stores) and its connector note when the
+  session has MCP servers (Claude Code: flag `tengu_sunny_dewdrop`, off
+  by default); the note on shared memory tools is left out (sxh has no
+  `memory_list`/`memory_read`/`memory_write` tools). Claude Code's
+  organization sign-in check of the transcripts (it skips the dream when
+  they show a hybrid or retention-bound organization sign-in) is left
+  out (owner decision, 2026-12-08): sxh has no Anthropic account sign-in.
+- **Deferred tools on a gateway that refuses them** (owner decision,
+  2026-12-08). sxh sends Claude Code's deferred-loading shape
+  (`DeferredToolPlaceholder`, `tool_reference` results, `defer_loading`)
+  to Anthropic endpoints. When a gateway refuses it (HTTP 400 naming one
+  of them), sxh retries once in its own shape (loaded tools inline) and
+  keeps that shape for the provider.
+- **Glob and Grep are off by default on every provider** (owner
+  decision, 2026-12-08), as in Claude Code 2.1.337 (its embedded search
+  replaces them); `--tools` or `--allowedTools` naming them turns them on.
 - **The task list's in-progress mark is amber** (owner decision,
   2026-12-08: a deliberate deviation). Claude Code draws the `◼` of the
   task in progress in its orange; sxh uses its accent colour (plan A1),

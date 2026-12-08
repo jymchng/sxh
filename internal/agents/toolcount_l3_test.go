@@ -25,7 +25,7 @@ func TestChildToolCallsReported(t *testing.T) {
 			{Text: []string{"listed"}, Usage: &fake.UsageSpec{Input: 20, Output: 5}},
 		}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "count"), "COMPLETED")
 	cp := payload(h.events(sid, "subagent.completed")[0])
 	if u, ok := cp["usage"].(map[string]any); !ok || u["tool_calls"].(float64) != 2 || u["model_calls"].(float64) != 2 {

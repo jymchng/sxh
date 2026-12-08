@@ -24,10 +24,13 @@ func TestClaudeCodeBuiltinAgents(t *testing.T) {
 		return args
 	}
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		// One response spawns the three: in an interactive session they
+		// run in the background (Claude Code 2.1.337), and a finished
+		// one's notification would join the parent's next request.
 		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: spawn("c1", "claude-code-guide", "GUIDEQ")}),
-			calls(fake.ToolCall{ID: "c2", Name: "Agent", Args: spawn("c2", "statusline-setup", "STATUSQ")}),
-			calls(fake.ToolCall{ID: "c3", Name: "Agent", Args: spawn("c3", "claude", "CLAUDEQ")}),
+			calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: spawn("c1", "claude-code-guide", "GUIDEQ")},
+				fake.ToolCall{ID: "c2", Name: "Agent", Args: spawn("c2", "statusline-setup", "STATUSQ")},
+				fake.ToolCall{ID: "c3", Name: "Agent", Args: spawn("c3", "claude", "CLAUDEQ")}),
 			text("done"),
 		}},
 		{Name: "guide", Match: "^GUIDEQ$", Steps: []fake.ScriptStep{text("g")}},
@@ -37,11 +40,9 @@ func TestClaudeCodeBuiltinAgents(t *testing.T) {
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
 	one := func(name string) providers.Request {
 		t.Helper()
-		reqs := h.d.Fake().RequestsFor(name)
-		if len(reqs) == 0 {
-			t.Fatalf("no %s request", name)
-		}
-		return reqs[0]
+		// Subagents of an interactive session run in the background.
+		h.eventually(name+" request", func() bool { return len(h.d.Fake().RequestsFor(name)) > 0 })
+		return h.d.Fake().RequestsFor(name)[0]
 	}
 	g := one("guide")
 	if !strings.Contains(g.System, "\nYou are the Claude guide agent.") || !strings.Contains(g.System, "**Available custom agents configured:**\n- reviewer: Reviews diffs.") {

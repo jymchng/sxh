@@ -30,8 +30,12 @@ var HookEvents = []string{
 	"SessionStart", "Notification", "PreCompact",
 	"SessionEnd", "SubagentStart", "SubagentStop", "PostCompact",
 	"InstructionsLoaded", "ConfigChange", "PermissionRequest", "Setup",
-	"DirectoryAdded",
-	"TaskCreated", "TaskCompleted",
+	// The rest of Claude Code 2.1.337's 35 events.
+	"PostToolUseFailure", "PostToolBatch", "UserPromptExpansion", "StopFailure",
+	"Interrupt", "PreModelSwitch", "PostModelSwitch", "PermissionDenied",
+	"TeammateIdle", "TaskCreated", "TaskCompleted", "Elicitation",
+	"ElicitationResult", "WorktreeCreate", "WorktreeRemove", "CwdChanged",
+	"FileChanged", "DirectoryAdded", "MessageDisplay", "PreSkillShellCommand",
 }
 
 // Hooks configures user-scope hooks: shell commands the daemon runs at
@@ -54,11 +58,27 @@ type Hooks struct {
 	ConfigChange       HookList `json:"ConfigChange,omitempty"`
 	PermissionRequest  HookList `json:"PermissionRequest,omitempty"`
 	Setup              HookList `json:"Setup,omitempty"`
-	DirectoryAdded     HookList `json:"DirectoryAdded,omitempty"`
-	// TaskCreated and TaskCompleted run when TaskCreate adds a task and
-	// when TaskUpdate marks one completed; exit code 2 stops it.
-	TaskCreated   HookList `json:"TaskCreated,omitempty"`
-	TaskCompleted HookList `json:"TaskCompleted,omitempty"`
+
+	PostToolUseFailure   HookList `json:"PostToolUseFailure,omitempty"`
+	PostToolBatch        HookList `json:"PostToolBatch,omitempty"`
+	UserPromptExpansion  HookList `json:"UserPromptExpansion,omitempty"`
+	StopFailure          HookList `json:"StopFailure,omitempty"`
+	Interrupt            HookList `json:"Interrupt,omitempty"`
+	PreModelSwitch       HookList `json:"PreModelSwitch,omitempty"`
+	PostModelSwitch      HookList `json:"PostModelSwitch,omitempty"`
+	PermissionDenied     HookList `json:"PermissionDenied,omitempty"`
+	TeammateIdle         HookList `json:"TeammateIdle,omitempty"`
+	TaskCreated          HookList `json:"TaskCreated,omitempty"`
+	TaskCompleted        HookList `json:"TaskCompleted,omitempty"`
+	Elicitation          HookList `json:"Elicitation,omitempty"`
+	ElicitationResult    HookList `json:"ElicitationResult,omitempty"`
+	WorktreeCreate       HookList `json:"WorktreeCreate,omitempty"`
+	WorktreeRemove       HookList `json:"WorktreeRemove,omitempty"`
+	CwdChanged           HookList `json:"CwdChanged,omitempty"`
+	FileChanged          HookList `json:"FileChanged,omitempty"`
+	DirectoryAdded       HookList `json:"DirectoryAdded,omitempty"`
+	MessageDisplay       HookList `json:"MessageDisplay,omitempty"`
+	PreSkillShellCommand HookList `json:"PreSkillShellCommand,omitempty"`
 }
 
 // ByEvent returns the configured hooks keyed by event name (events
@@ -85,18 +105,36 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 	add("ConfigChange", h.ConfigChange)
 	add("PermissionRequest", h.PermissionRequest)
 	add("Setup", h.Setup)
-	add("DirectoryAdded", h.DirectoryAdded)
+	add("PostToolUseFailure", h.PostToolUseFailure)
+	add("PostToolBatch", h.PostToolBatch)
+	add("UserPromptExpansion", h.UserPromptExpansion)
+	add("StopFailure", h.StopFailure)
+	add("Interrupt", h.Interrupt)
+	add("PreModelSwitch", h.PreModelSwitch)
+	add("PostModelSwitch", h.PostModelSwitch)
+	add("PermissionDenied", h.PermissionDenied)
+	add("TeammateIdle", h.TeammateIdle)
 	add("TaskCreated", h.TaskCreated)
 	add("TaskCompleted", h.TaskCompleted)
+	add("Elicitation", h.Elicitation)
+	add("ElicitationResult", h.ElicitationResult)
+	add("WorktreeCreate", h.WorktreeCreate)
+	add("WorktreeRemove", h.WorktreeRemove)
+	add("CwdChanged", h.CwdChanged)
+	add("FileChanged", h.FileChanged)
+	add("DirectoryAdded", h.DirectoryAdded)
+	add("MessageDisplay", h.MessageDisplay)
+	add("PreSkillShellCommand", h.PreSkillShellCommand)
 	return out
 }
 
 // HookSpec is one hook: a shell command run when the event fires and
 // the matcher selects the tool (or trigger).
 type HookSpec struct {
-	// Matcher selects tool names: "" or "*" matches everything;
-	// alternatives are separated by "|"; each alternative is a glob
-	// ("mcp__*", "Write|Edit").
+	// Matcher selects the event's subject (hooks.MatchEvent): "" or
+	// "*" matches everything; a list of names ("Write|Edit") is
+	// compared name by name; anything else is a regular expression
+	// (Claude Code's rules); "|"-separated globs ("mcp__*") also work.
 	Matcher string `json:"matcher,omitempty"`
 	// Command runs with "sh -c" in the workspace directory.
 	Command string `json:"command"`

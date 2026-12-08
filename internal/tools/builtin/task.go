@@ -24,6 +24,15 @@ type TaskRequest struct {
 	// run_in_background: false (Claude Code parity: background by
 	// default; AGENT-02).
 	Background bool
+	// RunInBackground is the call's run_in_background as given (nil when
+	// left out): the runner decides where it applies (Claude Code
+	// 2.1.337 ignores it where it does not offer the parameter).
+	RunInBackground *bool
+	// AgentTool: the request is the model's Agent call, whose mode
+	// follows Claude Code's rules (interactive sessions always in the
+	// background); other callers (a forked skill, SkillsRun) set
+	// Background themselves.
+	AgentTool bool
 	// Effort is the child's effort level ("" = the agent definition's,
 	// else agents.subagent_effort, else the parent's; AGENT-19).
 	Effort string
@@ -202,7 +211,8 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	return t.run(ctx, TaskRequest{
 		Description: in.Description, Prompt: in.Prompt,
 		SubagentType: strings.TrimSpace(in.SubagentType), Model: in.Model,
-		Background: in.RunInBackground == nil || *in.RunInBackground, Effort: effortArg(in.Effort),
+		Background: in.RunInBackground == nil || *in.RunInBackground, RunInBackground: in.RunInBackground, AgentTool: true,
+		Effort:    effortArg(in.Effort),
 		Isolation: in.Isolation, Name: in.Name,
 	})
 }

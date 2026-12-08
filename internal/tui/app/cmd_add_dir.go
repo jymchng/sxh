@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,8 +53,6 @@ const (
 	addDirManage = " · /permissions to manage"
 	// addDirHelp is the dialogs' help line.
 	addDirHelp = "sxh will be able to read files in this directory and make edits when auto-accept edits is on."
-	// featureDirectoryAddedHooks is hooks.run_directory_added.
-	featureDirectoryAddedHooks = "directory_added_hooks"
 	// featureAddDirCheck is session.add_dir {check: true}.
 	featureAddDirCheck = "add_dir_check"
 )
@@ -87,7 +84,7 @@ func init() {
 					// Claude Code: "Path x was not found." as a user record.
 					fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
 				}
-				return tea.Batch(m.record("add-dir", args, text, recUser, fallback), m.directoryAdded(r.Added))
+				return tea.Batch(m.record("add-dir", args, text, recUser, fallback))
 			})
 		},
 	})
@@ -187,7 +184,7 @@ func (m *Model) openAddDir() tea.Cmd {
 					return nil
 				}
 				text := m.addDirOutcome(path, r, nil)
-				return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, noticeFallback(text)), m.directoryAdded(r.Added))
+				return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, noticeFallback(text)))
 			})
 		}
 		if !m.gate(featureAddDirCheck) {
@@ -248,36 +245,6 @@ func (m *Model) addDirTrusted(msg addDirTrustMsg) tea.Cmd {
 		},
 		no: func() tea.Cmd { return tea.Batch(dialogs.Close(addDirTrustID, ""), msg.no(m)) },
 	}))
-}
-
-// directoryAdded runs the DirectoryAdded hooks after dir was added and
-// shows what they said (Claude Code: "DirectoryAdded hook: <message>",
-// "N DirectoryAdded hook(s) failed; output is in the debug log, not
-// shown here").
-func (m *Model) directoryAdded(dir string) tea.Cmd {
-	if dir == "" || !m.gate(featureDirectoryAddedHooks) {
-		return nil
-	}
-	return call(m, "hooks.run_directory_added", map[string]any{"session_id": m.sid(), "directory": dir, "source": "slash_command"},
-		func(m *Model, r struct {
-			Messages []string `json:"messages"`
-			Failed   int      `json:"failed"`
-		}, err error) tea.Cmd {
-			var lines []string
-			if err != nil {
-				lines = append(lines, "DirectoryAdded hook execution failed: "+errText(err))
-			}
-			for _, msg := range r.Messages {
-				lines = append(lines, "DirectoryAdded hook: "+msg)
-			}
-			if r.Failed > 0 {
-				lines = append(lines, fmt.Sprintf("%d DirectoryAdded %s failed; output is in the debug log, not shown here", r.Failed, pluralWord(r.Failed, "hook", "hooks")))
-			}
-			if len(lines) == 0 {
-				return nil
-			}
-			return m.Push(kit.NewNotice("notice", theme.Text, lines...))
-		})
 }
 
 // insideCwdText is Claude Code's text for a directory inside the
@@ -414,7 +381,7 @@ func (m *Model) addDirConfirmed(args, abs string, remember bool) tea.Cmd {
 			if err != nil {
 				fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
 			}
-			return tea.Batch(m.record("add-dir", args, text, recUser, fallback), m.directoryAdded(r.Added))
+			return tea.Batch(m.record("add-dir", args, text, recUser, fallback))
 		}
 		added := r.Added
 		if added == "" {
@@ -427,7 +394,7 @@ func (m *Model) addDirConfirmed(args, abs string, remember bool) tea.Cmd {
 			if serr != nil {
 				text = "Added " + m.showPath(added) + " as a working directory. Couldn't save it to local settings: " + errText(serr) + addDirManage
 			}
-			return tea.Batch(m.record("add-dir", args, text, recUser, noticeFallback(text)), m.directoryAdded(added))
+			return tea.Batch(m.record("add-dir", args, text, recUser, noticeFallback(text)))
 		})
 	})
 }

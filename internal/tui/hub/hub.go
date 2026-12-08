@@ -3,6 +3,7 @@ package hub
 import (
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -974,7 +975,7 @@ const startingText = "starting…"
 
 // Hub notice keys and lifetimes.
 const (
-	noteArm      = "arm"      // "x again to archive": as long as the arm
+	noteArm      = "arm"      // "ctrl+x again to remove": as long as the arm
 	noteExit     = "exit"     // "Press Ctrl-C again to exit": the double press
 	noteProgress = "progress" // "dispatching…", "renaming…": until the result
 	noteShared   = "shared"   // the shared-workspace warning
@@ -3663,6 +3664,10 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 	star, dot, need, bad := "✻", "∙", "✻", "∙"
 	if g.ASCII {
 		star, dot, need, bad = "*", ".", "!", "x"
+	} else if loopSession(e) {
+		// Claude Code 2.1.337 (bundle `Zr`): a scheduled /loop session
+		// takes the spinner's second frame ✢ where others take ✻.
+		star, need = "✢", "✢"
 	}
 	switch {
 	case e.Status == StatusFailed:
@@ -3700,6 +3705,13 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 	// process is gone).
 	return star, theme.Success
 }
+
+// loopRe is Claude Code's /loop test of a session's intent (`/^\s*\/loop/i`).
+var loopRe = regexp.MustCompile(`(?i)^\s*/loop`)
+
+// loopSession reports a session started by /loop (its intent begins
+// with the command), Claude Code's `V0n`.
+func loopSession(e *Entry) bool { return e.Shell == nil && loopRe.MatchString(e.Intent) }
 
 // jobSample is how long a shell job reads `starting…`: Claude Code
 // samples a job's output every two seconds and shows the first sample

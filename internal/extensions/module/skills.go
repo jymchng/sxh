@@ -250,6 +250,14 @@ func (m *Module) shellRunner(ctx context.Context, sessionID, turnID, callID, by 
 		if callID != "" {
 			id = fmt.Sprintf("%s/sh%d", callID, n)
 		}
+		if blocked, reason := m.preSkillShellCommand(ctx, sessionID, turnID, callID, by, command); blocked {
+			// Claude Code puts this in the skill's text (the model sees
+			// it) and does not run the command.
+			if ran != nil {
+				*ran = append(*ran, dto.ShellExpansion{Command: command, IsError: true})
+			}
+			return "[not run: blocked by hook: " + reason + "]", nil
+		}
 		input, _ := json.Marshal(map[string]any{"command": command, "description": "shell expansion of " + by})
 		res, err := m.app.RunSessionTool(ctx, sessionID, turnID, id, by, shellToolName, input)
 		if err != nil {

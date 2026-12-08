@@ -219,6 +219,10 @@ type Query struct {
 	// MemoryDirs are the session's memory directories: Read, Write and
 	// Edit below them are allowed outside plan mode (planfile.go).
 	MemoryDirs []string
+	// MemoryAgentDir is the memory directory of a memory-agent session
+	// (auto-dream): a plain rm of its .md files is allowed
+	// (memoryagent.go).
+	MemoryAgentDir string
 	// BlockOutsideReads: the file tools refuse reads outside the working
 	// directories (permissions.blockReadsOutsideWorkingDirectories in a
 	// settings file; BlockSource names its scope). OutsideReadsAnswered
@@ -595,6 +599,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	// The memory directory: the model keeps its memory there.
 	if memoryFileCall(q) {
 		return set(Allow, SourceDefault, "", "memory directory")
+	}
+	if q.MemoryAgentDir != "" && isShellTool(q.Effects) && MemoryAgentRemoval(q.Resource, q.MemoryAgentDir) {
+		return set(Allow, SourceDefault, "", "memory agent: removal of memory files")
 	}
 
 	// The interaction tools are the question itself.

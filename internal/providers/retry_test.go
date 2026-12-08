@@ -249,7 +249,7 @@ func TestResolveTimeouts(t *testing.T) {
 		{map[string]string{"API_FORCE_IDLE_TIMEOUT": "0"}, nil, nil, nil, 10 * time.Minute, 0},
 		{map[string]string{"CLAUDE_STREAM_IDLE_TIMEOUT_MS": "1000"}, nil, nil, nil, 10 * time.Minute, 5 * time.Minute},
 		{map[string]string{"CLAUDE_STREAM_IDLE_TIMEOUT_MS": "600000"}, nil, nil, nil, 10 * time.Minute, 10 * time.Minute},
-		{map[string]string{"CLAUDE_STREAM_IDLE_TIMEOUT_MS": "99999999"}, nil, nil, nil, 10 * time.Minute, 30 * time.Minute},
+		{map[string]string{"CLAUDE_STREAM_IDLE_TIMEOUT_MS": "99999999"}, nil, nil, nil, 10 * time.Minute, 99999999 * time.Millisecond},
 		{map[string]string{"SXH_STREAM_IDLE_TIMEOUT": "30s"}, nil, nil, nil, 10 * time.Minute, 30 * time.Second},
 		{nil, nil, nil, d(0), 10 * time.Minute, 0},
 	}

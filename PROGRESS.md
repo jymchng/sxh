@@ -4,6 +4,23 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.49, parity fixes from the knowledge base
+
+- **Merged `worktree-agent-parity2`** (7d791214):
+  - 35 hook events, with Claude Code's matchers and no glob fallback;
+  - background-only subagents;
+  - deferred-tools wire format;
+  - Glob and Grep opt-in;
+  - auto-dream (off by default), with the permission pre-check and the prompt notes;
+  - PreModelSwitch `ask` confirmation;
+  - the FileChanged fsnotify watcher.
+- **First suite run:** found real failures. The agents tests read child requests before the background children ran, and the spinner's span split changed the goldens. Both were fixed on the branch.
+- **Second run:** only the known flakes failed (runtimedir with the long TMPDIR, TestLiveTUI5CtrlBPromotes, TestDaemonStartHonoursDaemonSettings, TestConfigWritesTheUserSettings), and all of them pass alone.
+- **v0.1.48:** the release CI flaked once on TestRetentionDefaultAndPause, which passed 5/5 locally; it passed on rerun and was published.
+- **In flight:**
+  - the command groups (the coordinator is merging main);
+  - wave 1 ("measure", `worktree-agent-measure`): refresh every status, diff 2.1.337 against 2.1.339, write remaining.md.
+
 ## 2026-12-08 CET: v0.1.48, task tools, user memory, reviews
 
 - **Merged `worktree-agent-tasktools`** (TOOL-94..111, MEM-19):

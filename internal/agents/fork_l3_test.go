@@ -28,7 +28,7 @@ func TestForkInheritsTheConversation(t *testing.T) {
 	h.waitTurn(sid, h.submit(sid, "remember FORKMARK-17"), "COMPLETED")
 	h.waitTurn(sid, h.submit(sid, "fork it"), "COMPLETED")
 	h.eventually("the fork's request", func() bool { return len(h.d.Fake().RequestsFor("child")) == 1 })
-	creq := h.d.Fake().RequestsFor("child")[0]
+	creq := h.req("child", 0)
 	// As in Claude Code: the forking call stays, answered "Fork
 	// started", and the directive follows in the same message.
 	var texts []string
@@ -57,7 +57,7 @@ func TestForkInheritsTheConversation(t *testing.T) {
 	if len(started) != 1 || payload(started[0])["background"] != true {
 		t.Fatalf("subagent.started %v", started)
 	}
-	preq := h.d.Fake().RequestsFor("parent")[0]
+	preq := h.req("parent", 0)
 	if !strings.Contains(requestText(preq), "Available agent types for the Agent tool:\n- claude: ") {
 		t.Fatalf("no agent types notice:\n%s", requestText(preq))
 	}

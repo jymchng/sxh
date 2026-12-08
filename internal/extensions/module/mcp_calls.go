@@ -581,6 +581,11 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 	} else {
 		req.SessionID, req.Tool = last.sessionID, last.tool
 	}
+	// Elicitation hooks may answer for the user (Claude Code skips the
+	// dialog then); ElicitationResult hooks may change the answer.
+	if out, answered := m.elicitationHook(ctx, req, p.Mode); answered {
+		return out, nil
+	}
 	out, err := im.Elicit(ctx, req)
 	if err != nil {
 		if interactions.IsInvalid(err) {
@@ -588,7 +593,7 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 		}
 		return nil, err
 	}
-	return out, nil
+	return m.elicitationResultHook(ctx, req, p.Mode, out), nil
 }
 
 // ---- channels ----

@@ -74,6 +74,15 @@ var Unicode = &GlyphSet{
 	},
 }
 
+// Ghostty is the Unicode set with Claude Code 2.1.337's spinner frames
+// for TERM=xterm-ghostty (· ✢ ✳ ✶ ✻ ✻): Ghostty draws * narrower.
+var Ghostty = func() *GlyphSet {
+	g := *Unicode
+	g.Name = "ghostty"
+	g.Spinner = []string{"·", "✢", "✳", "✶", "✻", "✻"}
+	return &g
+}()
+
 // ASCIIGlyphs is the fallback set for terminals or locales where the
 // Unicode glyphs would render at the wrong width.
 var ASCIIGlyphs = &GlyphSet{

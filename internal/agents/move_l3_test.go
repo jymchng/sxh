@@ -25,7 +25,7 @@ func TestAgentBackgroundAndForeground(t *testing.T) {
 		{Name: "child", Match: "^SLOW", Steps: []fake.ScriptStep{{Text: []string{"slow result"}, Hold: "slow"}}},
 		{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "fg")
 	ctx, cancel := context.WithTimeout(h.ctx, 20*time.Second)
 	defer cancel()

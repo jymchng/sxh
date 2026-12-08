@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,10 +13,13 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -738,7 +742,8 @@ func configureRefusal(err error) string { return errText(err) }
 // 'x' is not available. Your organization restricts model selection.").
 func modelNotChanged(err error) string {
 	t := configureRefusal(err)
-	if strings.HasSuffix(t, "Your organization restricts model selection.") {
+	if strings.HasSuffix(t, "Your organization restricts model selection.") || strings.HasPrefix(t, "Model switch ") {
+		// A PreModelSwitch hook's refusal stands alone (Claude Code's S9).
 		return t
 	}
 	return "Couldn't switch model: " + t
@@ -792,7 +797,19 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 		tail += " with " + effortWord(c.Effort) + " effort"
 	}
 	text, rec := "Set model to "+c.Name+tail, "Set model to "+codeSpan(c.Name)+tail
-	return m.configureThen(changes, func(m *Model) tea.Cmd {
+	var applied func(m *Model) tea.Cmd
+	failed := func(m *Model, err error) tea.Cmd {
+		if reason, ok := modelSwitchAsk(err); ok {
+			return m.confirmModelSwitch(c, reason, changes, applied, from)
+		}
+		text := modelNotChanged(err)
+		if from != pickFromCommand {
+			m.toast(text, 6*time.Second)
+			return nil
+		}
+		return m.record("model", "", text, recSystem, toastFallback(text, 6*time.Second))
+	}
+	applied = func(m *Model) tea.Cmd {
 		saved := m.setPrefs(save...)
 		if c.ModelChanged || !c.SessionOnly {
 			feature[modelPickState](m, "modelpick").sessionOnly = c.SessionOnly && m.o.Prefs != nil
@@ -814,13 +831,87 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 			return saved
 		}
 		return tea.Batch(saved, m.record("model", "", rec, recUser, toastFallback(text, 5*time.Second)))
-	}, func(m *Model, err error) tea.Cmd {
-		text := modelNotChanged(err)
-		if from != pickFromCommand {
-			m.toast(text, 6*time.Second)
-			return nil
-		}
-		return m.record("model", "", text, recSystem, toastFallback(text, 6*time.Second))
+	}
+	return m.configureThen(changes, applied, failed)
+}
+
+// modelSwitchAsk reports a switch a PreModelSwitch hook asked the user
+// to confirm (session.configure -32004 data reason "confirm_required"),
+// with the hook's reason.
+func modelSwitchAsk(err error) (string, bool) {
+	var re *daemonlink.RPCError
+	if !errors.As(err, &re) {
+		return "", false
+	}
+	d, _ := re.Data.(map[string]any)
+	if d["reason"] != "confirm_required" || d["hook_event"] != "PreModelSwitch" {
+		return "", false
+	}
+	r, _ := d["message"].(string)
+	return r, true
+}
+
+const modelSwitchConfirmID = "model-switch-confirm"
+
+// confirmModelSwitch is Claude Code 2.1.337's confirmation of a picked
+// model a PreModelSwitch hook asked about (JIe with hookReason):
+//
+//	Switch model?
+//	A PreModelSwitch hook asked you to confirm
+//
+//	<the hook's reason, or "Confirm switching the model">
+//
+//	❯ 1. Yes, switch to <model>
+//	  2. No, go back
+//
+// Yes sends the switch again with confirm_model_switch (the hooks do
+// not run again) unless the model changed meanwhile ("The model changed
+// while you were confirming; pick again"); No or Esc go back to the
+// picker.
+func (m *Model) confirmModelSwitch(c modelpick.Chosen, reason string, changes map[string]any, applied func(m *Model) tea.Cmd, from pickFrom) tea.Cmd {
+	if reason == "" {
+		reason = "Confirm switching the model"
+	}
+	vetted := m.s.Model()
+	env := m.env()
+	sub := []string{"  " + env.Theme.Render(theme.Subtle, "A PreModelSwitch hook asked you to confirm"), ""}
+	lines := dialogs.Indent(term.Sanitize(reason, term.Prose), max(m.w-2, 10), 2)
+	if len(lines) > 7 {
+		lines = lines[:7] // Claude Code shows GRt+1 rows of the reason
+	}
+	sub = append(sub, lines...)
+	sel := dialogs.NewSelect([]dialogs.Option{
+		{Label: "Yes, switch to " + c.Name, Value: "yes"},
+		{Label: "No, go back", Value: "no"},
+	})
+	back := func() tea.Cmd {
+		feature[modelPickState](m, "modelpick").from = from
+		return tea.Batch(dialogs.Close(modelSwitchConfirmID, ""), m.openModelPicker())
+	}
+	return m.Push(&kit.Menu{
+		PaneID: modelSwitchConfirmID, Heading: "Switch model?", HeadingTok: theme.Warning, RuleTok: theme.Warning,
+		Subtitle: sub,
+		Sel:      sel,
+		Hint:     "Enter to confirm · Esc to cancel",
+		Choose: func(o dialogs.Option) tea.Cmd {
+			if o.Value != "yes" {
+				return back()
+			}
+			closeCmd := dialogs.Close(modelSwitchConfirmID, "")
+			if m.s.Model() != vetted {
+				text := "The model changed while you were confirming; pick again"
+				return tea.Batch(closeCmd, m.record("model", "", text, recSystem, toastFallback(text, 6*time.Second)))
+			}
+			again := map[string]any{"confirm_model_switch": true}
+			for k, v := range changes {
+				again[k] = v
+			}
+			return tea.Batch(closeCmd, m.configureThen(again, applied, func(m *Model, err error) tea.Cmd {
+				text := "Couldn't switch model: " + configureRefusal(err)
+				return m.record("model", "", text, recSystem, toastFallback(text, 6*time.Second))
+			}))
+		},
+		Cancel: back,
 	})
 }
 

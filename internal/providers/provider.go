@@ -128,6 +128,10 @@ type ToolDef struct {
 	Name        string
 	Description string
 	InputSchema json.RawMessage
+	// Deferred: the tool is deferred behind ToolSearch and was loaded
+	// (tools.Definition.Deferred). An MCP tool so marked does not count
+	// as an inline MCP tool for the global cache scope.
+	Deferred bool
 }
 
 // Request is a provider-neutral model request. Context assembly is the

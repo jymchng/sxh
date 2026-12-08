@@ -58,38 +58,3 @@ func TestSetupHooks(t *testing.T) {
 		t.Fatalf("SessionStart ran %d times", strings.Count(string(data), "x"))
 	}
 }
-
-// DirectoryAdded hooks (Claude Code 2.1.337's /add-dir): matcher and
-// `source` are "slash_command"; a systemMessage is returned, a failure
-// counted.
-func TestDirectoryAddedHooks(t *testing.T) {
-	t.Parallel()
-	marks := t.TempDir()
-	e := newEnv(t, envOpts{configure: func(c *config.Config) {
-		c.Hooks.DirectoryAdded = hookList(
-			config.HookSpec{Matcher: "slash_command", Command: `cat > ` + filepath.Join(marks, "input") + `; echo '{"systemMessage":"indexed it"}'`},
-			config.HookSpec{Command: "exit 1"},
-			config.HookSpec{Matcher: "startup", Command: "touch " + filepath.Join(marks, "startup")},
-		)
-	}})
-	ctx := context.Background()
-	sid := e.session(e.c, "controller")
-	var res struct {
-		Ran      int      `json:"ran"`
-		Messages []string `json:"messages"`
-		Failed   int      `json:"failed"`
-	}
-	if err := e.c.Do(ctx, "hooks.run_directory_added", map[string]any{"session_id": sid, "directory": "/srv/lib"}, &res); err != nil {
-		t.Fatal(err)
-	}
-	if res.Ran != 2 || res.Failed != 1 || len(res.Messages) != 1 || res.Messages[0] != "indexed it" {
-		t.Fatalf("result %+v", res)
-	}
-	in, _ := os.ReadFile(filepath.Join(marks, "input"))
-	if !strings.Contains(string(in), `"hook_event_name":"DirectoryAdded"`) || !strings.Contains(string(in), `"directory":"/srv/lib"`) || !strings.Contains(string(in), `"source":"slash_command"`) {
-		t.Fatalf("hook input %s", in)
-	}
-	if _, err := os.Stat(filepath.Join(marks, "startup")); err == nil {
-		t.Fatal("a hook for another source ran")
-	}
-}

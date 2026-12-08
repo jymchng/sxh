@@ -22,7 +22,7 @@ func deliverMidTurn(f *fixture, running, queued, text string, seq int64) {
 // COMP-31: a queued prompt the running turn took leaves the queue view and
 // shows in the transcript as the user's message, while the turn runs on.
 func TestMidTurnDeliveryMovesQueuedPrompt(t *testing.T) {
-	f, _ := queueFixture(t, false, "queue_mid_turn")
+	f, _ := queueFixture(t, "queue_mid_turn")
 	if f.m.queuedCount() != 2 {
 		t.Fatalf("queued = %d", f.m.queuedCount())
 	}
@@ -66,7 +66,7 @@ func TestMidTurnDeliveryMovesQueuedPrompt(t *testing.T) {
 // A prompt a slash command produced waits for the end of the turn
 // (delivery "turn_end"); a typed one does not.
 func TestMidTurnCommandPromptsWaitForTurnEnd(t *testing.T) {
-	f, _ := queueFixture(t, false, "queue_mid_turn")
+	f, _ := queueFixture(t, "queue_mid_turn")
 	f.run(f.m.sendCommandPrompt("rendered /review prompt"), 0)
 	f.typeText("typed while busy")
 	f.key("enter")
@@ -86,7 +86,7 @@ func TestMidTurnCommandPromptsWaitForTurnEnd(t *testing.T) {
 
 // Without the daemon feature the option is not sent.
 func TestMidTurnDeliveryOptionNeedsFeature(t *testing.T) {
-	f, _ := queueFixture(t, false)
+	f, _ := queueFixture(t)
 	f.run(f.m.sendCommandPrompt("rendered prompt"), 0)
 	calls := f.link.CallsTo("turn.submit")
 	if len(calls) != 1 || calls[0].Args[2].(daemonlink.SubmitOptions).Delivery != "" {
@@ -99,7 +99,7 @@ func TestMidTurnDeliveryOptionNeedsFeature(t *testing.T) {
 // rows stay until the daemon delivers them. A "moved" report shows
 // nothing (Claude Code 2.1.336 shows no notice).
 func TestSendNowUsesTurnSendNow(t *testing.T) {
-	f, link := queueFixture(t, false, "queue_mid_turn", "turn_steer", "turn_send_now")
+	f, link := queueFixture(t, "queue_mid_turn", "turn_steer", "turn_send_now")
 	link.on("turn.send_now", func(p map[string]any) (any, error) {
 		return map[string]any{"outcome": "delivering", "turn_id": "t1", "queued_turn_ids": []string{"q1", "q2"}}, nil
 	})

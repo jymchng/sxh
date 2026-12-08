@@ -22,6 +22,11 @@ type Definition struct {
 	// "command" for Bash. Empty defaults to "path". Alternatives
 	// are separated by "|" (ResourceOf takes the first one set).
 	ResourceKey string `json:"resource_key,omitempty"`
+	// Deferred marks a tool deferred behind ToolSearch that was loaded
+	// into this request (Claude Code's shouldDefer tools): an MCP tool so
+	// marked does not take the global cache scope away (CACHE-18). Set
+	// per request by the tool search filter; never by a tool.
+	Deferred bool `json:"-"`
 }
 
 // Result is the structured outcome of one tool execution.
@@ -40,6 +45,10 @@ type Result struct {
 	// response, in the same message (Claude Code's meta user message
 	// after a tool result, such as a skill's instructions).
 	Followup string `json:"followup,omitempty"`
+	// NotRun: the tool never ran (unknown tool, invalid input, a
+	// permission denial). Claude Code fires no PostToolUse or
+	// PostToolUseFailure hook for such a call.
+	NotRun bool `json:"-"`
 }
 
 // Part kinds (Part.Type).

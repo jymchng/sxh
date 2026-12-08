@@ -38,7 +38,7 @@ type sentNowMsg struct {
 // `dGt`): interrupt the turn and run the queue next.
 func (m *Model) sendQueuedNow(interrupt bool) tea.Cmd {
 	var texts []string
-	if v := strings.TrimSpace(m.comp.Expanded()); v != "" && !m.comp.ShellMode() && m.queueSelIndex() < 0 {
+	if v := strings.TrimSpace(m.comp.Expanded()); v != "" && !m.comp.ShellMode() {
 		if strings.HasPrefix(v, "/") {
 			// A slash command is never sent into a running turn: it
 			// queues as usual (composer-keys.md §9.4).
@@ -50,7 +50,6 @@ func (m *Model) sendQueuedNow(interrupt bool) tea.Cmd {
 	}
 	texts = append(m.localPrompts(), texts...) // the local queue is older
 	m.dropLocalPrompts()                       // commands and `!` input stay queued (midturn.go)
-	queueUI(m).sel = nil
 	if len(texts) == 0 && len(m.s.QueuedUserTurns()) == 0 {
 		return nil // nothing to send (Claude Code: the key does nothing)
 	}
