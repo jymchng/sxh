@@ -35,6 +35,10 @@ const GateLocalCommands daemonlink.Gate = "local_commands"
 // GateLocalCommandDisplay opens session.record_local_command {display}.
 const GateLocalCommandDisplay daemonlink.Gate = "local_command_display"
 
+// GateLocalCommandDisplayOnly: session.record_local_command {display:
+// "display_only"}, a record the model never sees.
+const GateLocalCommandDisplayOnly daemonlink.Gate = "local_command_display_only"
+
 // ItemLocalCommand is the item type of a local command record.
 const ItemLocalCommand = "local_command"
 
@@ -104,6 +108,10 @@ const (
 	// messages, sent to the model without the caveat (feature
 	// local_command_display; an older daemon records it as recUser).
 	recSystem
+	// recDisplayOnly is onDone({display: "displayOnly"}): drawn, never
+	// sent to the model (feature local_command_display_only; an older
+	// daemon records it as recSystem).
+	recDisplayOnly
 )
 
 // record keeps "/command args" and its outcome in the conversation as
@@ -132,7 +140,10 @@ func (m *Model) record(command, args, output string, o recOpts, fallback func(m 
 	st.recs = append(st.recs, rec)
 	link, ctx := m.o.Link, m.ctx
 	params := map[string]any{"session_id": m.sid(), "command": command, "args": c.Args, stream: output, "idempotency_key": rec.key}
-	if o&recSystem != 0 && m.gate(string(GateLocalCommandDisplay)) {
+	switch {
+	case o&recDisplayOnly != 0 && m.gate(string(GateLocalCommandDisplayOnly)):
+		params["display"] = "display_only"
+	case o&(recSystem|recDisplayOnly) != 0 && m.gate(string(GateLocalCommandDisplay)):
 		params["display"] = "system"
 	}
 	return func() tea.Msg {

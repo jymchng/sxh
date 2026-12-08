@@ -36,6 +36,9 @@ func init() {
 	// "system"} records what Claude Code keeps as system local_command
 	// messages (sent to the model without the caveat).
 	RegisterFeatures(FeatureLocalCommandDisplay)
+	// local_command_display_only: session.record_local_command {display:
+	// "display_only"}, a record the model never sees (`/help <command>`).
+	RegisterFeatures(FeatureLocalCommandDisplayOnly)
 	// shell_async: session.shell {async: true} returns once the command
 	// has started and runs it as the session's shell job (Claude Code's
 	// `!` job of the agents view). overview_shell: session.overview
@@ -87,6 +90,10 @@ const FeatureLocalCommands = "local_commands"
 // FeatureLocalCommandDisplay advertises session.record_local_command
 // {display}.
 const FeatureLocalCommandDisplay = "local_command_display"
+
+// FeatureLocalCommandDisplayOnly advertises session.record_local_command
+// {display: "display_only"}.
+const FeatureLocalCommandDisplayOnly = "local_command_display_only"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {

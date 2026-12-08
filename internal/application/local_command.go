@@ -104,6 +104,12 @@ type localCommandContent struct {
 // as system local_command messages.
 const LocalCommandDisplaySystem = "system"
 
+// LocalCommandDisplayOnly (feature local_command_display_only) is Claude
+// Code's onDone(…, {display: "displayOnly"}) (`/help <command>`): a system
+// record drawn in the transcript that the model never sees (its API
+// normalizer drops isDisplayOnly system messages).
+const LocalCommandDisplayOnly = "display_only"
+
 // SessionRecordLocalCommand records a slash command that ran in a client
 // and its output. When a turn is active the item waits, as a deferred
 // user "!" command does, and is appended when the turn ends, so it never
@@ -125,8 +131,8 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		return nil, invalidParams("args exceeds %d bytes", maxLocalCommandArgs)
 	case (opts.Stdout == nil) == (opts.Stderr == nil):
 		return nil, invalidParams("exactly one of stdout and stderr is required")
-	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem:
-		return nil, invalidParams(`display must be "user" or "system"`)
+	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem && opts.Display != LocalCommandDisplayOnly:
+		return nil, invalidParams(`display must be "user", "system" or "display_only"`)
 	}
 	out := opts.Stdout
 	if out == nil {
@@ -159,8 +165,8 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	}
 
 	content := localCommandContent{Command: name, Args: strings.ToValidUTF8(opts.Args, "�")}
-	if opts.Display == LocalCommandDisplaySystem {
-		content.Display = LocalCommandDisplaySystem
+	if opts.Display == LocalCommandDisplaySystem || opts.Display == LocalCommandDisplayOnly {
+		content.Display = opts.Display
 	}
 	content.Retry = opts.Retry
 	v := strings.ToValidUTF8(*out, "�")
@@ -236,6 +242,9 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 	}
 	if c.Retry != nil && c.Retry.Text != "" {
 		return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: c.Retry.Text}}}}, true
+	}
+	if c.Display == LocalCommandDisplayOnly {
+		return nil, false // shown to the user only
 	}
 	texts := LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr)
 	if c.Display == LocalCommandDisplaySystem {

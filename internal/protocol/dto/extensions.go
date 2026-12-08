@@ -167,6 +167,14 @@ type ExtCounts struct {
 	OutputStyles int `json:"output_styles"`
 	Themes       int `json:"themes"`
 	Problems     int `json:"problems"`
+	// The enabled plugins' components (feature reload_plugin_counts):
+	// Claude Code's /reload-plugins line. PluginSkills counts commands
+	// and skills; PluginErrors the plugin load problems.
+	PluginSkills     int `json:"plugin_skills"`
+	PluginHooks      int `json:"plugin_hooks"`
+	PluginMCPServers int `json:"plugin_mcp_servers"`
+	PluginLSPServers int `json:"plugin_lsp_servers"`
+	PluginErrors     int `json:"plugin_errors"`
 }
 
 // ExtReloadResult is the result of extensions.reload.

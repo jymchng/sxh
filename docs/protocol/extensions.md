@@ -30,6 +30,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_effort` | skill frontmatter `effort` |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
+| `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
 | `mcp_local` | local-scope MCP servers (`projects["<project>"].mcpServers` of `~/.sxh.json`, scope `local`) |
@@ -313,8 +314,14 @@ always-on cost is only the name and description in the skill list.
 Controller. Rescans the workspace now (`/reload-skills`, `/reload-plugins`)
 and emits `extensions.reloaded` to the sessions of the workspace. Result:
 `{workspace, trusted, off, counts: {commands, skills, hooks, mcp_servers,
-plugins, agents, output_styles, themes, problems}, problems}` (`plugins` and
-the three plugin-only kinds count **enabled** plugins).
+plugins, agents, output_styles, themes, problems, plugin_skills, plugin_hooks,
+plugin_mcp_servers, plugin_lsp_servers, plugin_errors}, problems}` (`plugins` and
+the three plugin-only kinds count **enabled** plugins). The `plugin_*`
+counts (feature `reload_plugin_counts`) are the enabled plugins' own
+components, Claude Code's `/reload-plugins` line: `plugin_skills` counts
+their commands and skills, `plugin_lsp_servers` is always 0 (sxh plugins
+have no LSP servers), `plugin_errors` the plugin load problems (discovery,
+managed policy, an enabled plugin's invalid components).
 
 ### `extensions.preview {session_id | workspace_path}`
 

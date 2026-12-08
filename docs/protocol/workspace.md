@@ -730,11 +730,14 @@ returns the first result. `display` (feature `local_command_display`) is
 "system"})`, which keeps the command and its output as system
 `local_command` messages (cancellations, dismissals and some errors, such
 as `Kept model as …` or `Resume cancelled`); the model sees such a record
-without the caveat. Both are drawn the same way.
+without the caveat. Both are drawn the same way. `"display_only"` (feature
+`local_command_display_only`) is Claude Code's `{display: "displayOnly"}`
+(`/help <command>`): the record is drawn like the others but never sent to
+the model.
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
 `{command, args, stdout | stderr, display?}` (`display` only when
-`"system"`) appended with `message.created` (no
+`"system"` or `"display_only"`) appended with `message.created` (no
 turn). While a turn is active it waits (`deferred: true`, event
 `local_command.deferred`) and is appended, in order with deferred `!`
 outcomes, when the turn is over, so it never lands between a tool call and

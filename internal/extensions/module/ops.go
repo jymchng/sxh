@@ -392,6 +392,8 @@ func countsOf(s *snapshot) dto.ExtCounts {
 		Commands: c["commands"], Skills: c["skills"], Hooks: c["hooks"], MCPServers: c["mcp_servers"],
 		Plugins: c["plugins"], Agents: c["agents"], OutputStyles: c["output_styles"], Themes: c["themes"],
 		Problems: c["problems"],
+		PluginSkills: c["plugin_skills"], PluginHooks: c["plugin_hooks"], PluginMCPServers: c["plugin_mcp_servers"],
+		PluginLSPServers: c["plugin_lsp_servers"], PluginErrors: c["plugin_errors"],
 	}
 }
 

@@ -220,6 +220,35 @@ func TestRecordLocalCommandSystemDisplay(t *testing.T) {
 	}
 }
 
+// Display "display_only" (feature local_command_display_only): Claude
+// Code's {display: "displayOnly"} (`/help <command>`) is kept and drawn,
+// but never sent to the model.
+func TestRecordLocalCommandDisplayOnly(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	caps, err := c.Capabilities(ctx)
+	if err != nil || !hasString(caps.Features, "local_command_display_only") {
+		t.Fatalf("capabilities lack local_command_display_only: %v %v", err, caps.Features)
+	}
+	if err := c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "help", "args": "model", "stdout": "/model [model]", "display": "display_only",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the item", func() bool { return len(itemsOfType(listItems(t, c, sid), "local_command")) == 1 })
+	var content map[string]any
+	_ = json.Unmarshal(itemsOfType(listItems(t, c, sid), "local_command")[0].Content, &content)
+	if content["display"] != "display_only" {
+		t.Fatalf("item content: %v", content)
+	}
+	submitAndWait(t, d, c, sid, "go on", "COMPLETED")
+	if texts := strings.Join(userTexts(lastRequest(t, d)), "\n"); strings.Contains(texts, "/help") {
+		t.Fatalf("display-only record reached the model: %s", texts)
+	}
+}
+
 func hasString(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
