@@ -269,7 +269,7 @@ const AuthoringHint = "\nLoad the `workflow-authoring` skill for the script refe
 // slash command (Claude Code's getPromptForCommand).
 func CommandPrompt(name, description, whenToUse string, phases []Phase, args string, authoringHint bool) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Run the %q workflow.\n\n%s", name, description)
+	b.WriteString("Run the \"" + name + "\" workflow.\n\n" + description)
 	if whenToUse != "" {
 		b.WriteString("\n\n" + whenToUse)
 	}
@@ -282,15 +282,23 @@ func CommandPrompt(name, description, whenToUse string, phases []Phase, args str
 			}
 		}
 	}
-	q, _ := json.Marshal(name)
-	inv := "{ name: " + string(q) + " }"
+	q := jsString(name)
+	inv := "{ name: " + q + " }"
 	if a := strings.TrimSpace(args); a != "" {
-		qa, _ := json.Marshal(a)
-		inv = "{ name: " + string(q) + ", args: " + string(qa) + " }"
+		inv = "{ name: " + q + ", args: " + jsString(a) + " }"
 	}
 	b.WriteString("\n\nInvoke: Workflow(" + inv + ")")
 	if authoringHint {
 		b.WriteString("\n\nIf the user asks you to modify this workflow or write a new script, load the `" + AuthoringSkill + "` skill first.")
 	}
 	return b.String()
+}
+
+// jsString is JSON.stringify of a string.
+func jsString(s string) string {
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	_ = e.Encode(s)
+	return strings.TrimSuffix(b.String(), "\n")
 }

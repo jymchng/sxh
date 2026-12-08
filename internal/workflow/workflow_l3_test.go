@@ -276,3 +276,51 @@ func TestWorkflowStopAndRPCs(t *testing.T) {
 		t.Fatalf("get %+v %v", w, err)
 	}
 }
+
+// WF-11, WF-12: the bundled workflow-authoring skill, /deep-research as
+// a workflow command, and the ultracode keyword's reminder with the
+// authoring reference (once per session).
+func TestWorkflowCommandsSkillAndKeyword(t *testing.T) {
+	h := startWF(t)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "any", Match: "(?s).*", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	r, err := h.c.CommandsRender(h.ctx, sid, "deep-research", "Why is the sky blue?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Run the \"deep-research\" workflow.\n\n", "\n\nPhases:\n- Scope", `Invoke: Workflow({ name: "deep-research", args: "Why is the sky blue?" })`,
+		"If the user asks you to modify this workflow or write a new script, load the `workflow-authoring` skill first."} {
+		if !strings.Contains(r.Prompt, want) {
+			t.Fatalf("prompt lacks %q:\n%s", want, r.Prompt)
+		}
+	}
+	sk, err := h.c.SkillsList(h.ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(sk)
+	if !strings.Contains(string(b), "workflow-authoring") {
+		t.Fatalf("skills %s", b)
+	}
+	for i, in := range []string{"ultracode: fix the tests", "ultracode again"} {
+		tr, err := h.c.TurnSubmitWith(h.ctx, sid, in, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.eventually("turn", func() bool {
+			got, err := h.d.App.TurnGet(h.ctx, sid, tr.ID)
+			return err == nil && got.Status.String() == "COMPLETED"
+		})
+		reqs := h.d.Fake().Requests()
+		last := allText(reqs[len(reqs)-1:])
+		if !strings.Contains(last, `The user included the keyword "ultracode"`) {
+			t.Fatalf("turn %d lacks the keyword reminder:\n%s", i, last)
+		}
+		loads := strings.Count(last, "<command-name>workflow-authoring</command-name>")
+		if loads != 1 {
+			t.Fatalf("turn %d: the authoring reference is in the conversation %d times", i, loads)
+		}
+	}
+}

@@ -65,6 +65,9 @@ type workflowsModule struct {
 
 	mu   sync.Mutex
 	runs map[string]*wfRun // by task id
+	// ultra is each session's ultracode setting at its last user turn;
+	// skillLoaded marks the sessions given the authoring reference.
+	ultra, skillLoaded map[string]bool
 }
 
 // wfRun is one launched workflow.
@@ -927,24 +930,63 @@ func (r *wfRun) view(withScript bool) map[string]any {
 	return out
 }
 
-// --- the ultracode keyword ---
+// --- ultracode ---
 
-// onTurnStart adds Claude Code's workflow_keyword_request reminder and
-// the authoring reference when a user prompt carries "ultracode".
+// onTurnStart adds Claude Code's workflow reminders to a user turn:
+// workflow_keyword_request when the prompt carries "ultracode", and the
+// ultracode mode notices (on, still on, off) when the "ultracode"
+// setting is on or was. With the keyword or ultracode turning on, the
+// workflow-authoring reference is loaded once per session.
 func (m *workflowsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartDecision, error) {
-	if t.Source != SourceUser || !workflow.HasKeyword(t.Input) || t.Meta["workflow_keyword_ignored"] == "true" {
+	if t.Source != SourceUser {
 		return TurnStartDecision{}, nil
 	}
 	snap := m.s.sessionSettings(ctx, t.SessionID, t.WorkspacePath)
 	if m.workflowsOff(snap) != "" {
 		return TurnStartDecision{}, nil
 	}
+	ultra := false
 	if snap != nil {
+		ultra, _ = snap.Bool("ultracode")
+	}
+	m.mu.Lock()
+	if m.ultra == nil {
+		m.ultra, m.skillLoaded = map[string]bool{}, map[string]bool{}
+	}
+	was := m.ultra[t.SessionID]
+	m.ultra[t.SessionID] = ultra
+	m.mu.Unlock()
+	var parts []string
+	load := false
+	switch {
+	case ultra && !was:
+		parts, load = append(parts, workflow.UltracodeOn), true
+	case ultra:
+		parts = append(parts, workflow.UltracodeStillOn)
+	case was:
+		parts = append(parts, workflow.UltracodeOff)
+	}
+	keyword := workflow.HasKeyword(t.Input) && t.Meta["workflow_keyword_ignored"] != "true"
+	if keyword && snap != nil {
 		if v, set := snap.Bool(settings.KeyWorkflowKeyword); set && !v {
-			return TurnStartDecision{}, nil
+			keyword = false
 		}
 	}
-	return TurnStartDecision{AdditionalContext: workflow.KeywordReminder + "\n\n" + workflow.SkillLoadingMetadata() + "\n\n" + workflow.AuthoringReference()}, nil
+	if keyword && !ultra {
+		parts, load = append(parts, workflow.KeywordReminder), true
+	}
+	if load {
+		m.mu.Lock()
+		if m.skillLoaded[t.SessionID] {
+			load = false
+		}
+		m.skillLoaded[t.SessionID] = true
+		m.mu.Unlock()
+	}
+	if load {
+		parts = append(parts, workflow.SkillLoadingMetadata(), workflow.AuthoringReference())
+	}
+	return TurnStartDecision{AdditionalContext: strings.Join(parts, "\n\n")}, nil
 }
 
 // xmlEscapeText is Claude Code's mn (procs.xmlEscape).
@@ -965,4 +1007,33 @@ func (m *workflowsModule) NamedFor(ctx context.Context, sessionID string) ([]map
 			"phases": n.Phases, "source": n.Source, "file_path": n.FilePath, "model_invocable": !n.DisableModelInvocation})
 	}
 	return out, nil
+}
+
+// WorkflowExtras are a session's workflow extensions (the extensions
+// module adds them to its commands and skills): the bundled
+// workflow-authoring skill and the named workflows, run as /name. ok is
+// false when dynamic workflows are off for the session.
+func (s *Services) WorkflowExtras(ctx context.Context, sessionID string) (named []workflow.Named, bundled, ok bool) {
+	m := s.Workflows()
+	if m == nil || sessionID == "" {
+		return nil, false, false
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, false, false
+	}
+	snap := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath)
+	if m.workflowsOff(snap) != "" {
+		return nil, false, false
+	}
+	bundled = true
+	if snap != nil {
+		if v, set := snap.Bool("disableBundledSkills"); set && v {
+			bundled = false
+		}
+	}
+	if v := os.Getenv("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"); v != "" && v != "0" && v != "false" {
+		bundled = false
+	}
+	return m.named(ctx, sess.ID, sess.WorkspacePath), bundled, true
 }

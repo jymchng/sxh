@@ -63,6 +63,10 @@ type Command struct {
 	// DisableModelInvocation keeps a plugin command out of the model's
 	// skill list (frontmatter disable-model-invocation).
 	DisableModelInvocation bool
+	// Prompt, when set, renders the command's prompt from its arguments
+	// instead of Body (a named workflow, Claude Code's
+	// getPromptForCommand).
+	Prompt func(arguments string) string `json:"-"`
 }
 
 // Problem reports a file that could not be loaded or was shadowed.
