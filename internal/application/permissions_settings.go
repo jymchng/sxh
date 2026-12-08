@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -135,6 +136,15 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) ||
 			(headless && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) {
 			continue
+		}
+		if headless {
+			// Claude Code's sdk-cli texts of Agent and Bash.
+			switch d.Name {
+			case builtin.TaskToolName:
+				d = builtin.HeadlessAgentDefinition(d)
+			case "Bash":
+				d.Description = strings.Replace(d.Description, " You will be notified when it exits \u2014 do not poll its output file while waiting.", "", 1)
+			}
 		}
 		out = append(out, d)
 	}
