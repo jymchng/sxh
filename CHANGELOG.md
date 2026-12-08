@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.46 — 2026-12-08 — output limit stopgap
+
+### Fixed
+- **Anthropic replies were capped at 4,096 output tokens.** No turn sets a limit, so the adapter's 4,096 default applied, thinking included. Long answers, large tool calls and long thinking were cut and dropped. The owner saw:
+  - empty subagent reports;
+  - Write failing with "path is required";
+  - turns ending silently while thinking.
+- **The default is now 32,000, Claude Code's default.** Per-model limits and Claude Code's output-limit recovery follow (`worktree-agent-outlimit`).
+
 ## v0.1.45 — 2026-12-08 — remote approvals, no small models
 
 ### Added
