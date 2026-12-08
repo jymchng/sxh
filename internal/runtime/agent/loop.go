@@ -126,8 +126,9 @@ func New(prov providers.Provider, provName string, registry *tools.Registry, exe
 	return &Loop{prov: prov, provName: provName, registry: registry, executor: executor, store: store, artifacts: arts, cfg: cfg, logger: logger}
 }
 
-// ErrInterrupted wraps cancellation for callers distinguishing user
-// cancellation from failures.
+// ErrInterrupted ends a turn the user interrupted: a refused tool call
+// in a main conversation (Claude Code's "[Request interrupted by user
+// for tool use]"). The turn is cancelled, not failed.
 var ErrInterrupted = errors.New("agent: interrupted")
 
 // ErrIterationLimit ends a turn that reached Config.MaxIterations.
@@ -441,6 +442,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// the turn. A tool_use without a tool_result makes every later
 			// turn of the session fail at the provider.
 			keep := context.WithoutCancel(ctx)
+			if out.IsError && out.Output == tools.UserRejected {
+				// The user's refusal interrupts the turn (Claude Code):
+				// clients show the call as interrupted.
+				if out.Data == nil {
+					out.Data = map[string]any{}
+				}
+				out.Data["interrupted"] = true
+			}
 			if out.IsError && ctx.Err() != nil {
 				// The turn was cancelled while the call ran: the result
 				// says so, and clients show it as interrupted instead of
@@ -489,10 +498,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					return "", fmt.Errorf("agent: persist interruption: %w", err)
 				}
 			}
-			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageComplete), map[string]any{
-				"iteration": iteration,
-			})
-			break
+			// The turn ends interrupted, as Claude Code's does.
+			return "", ErrInterrupted
 		}
 	}
 

@@ -350,7 +350,7 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	if _, err := c.PermissionDeny(ctx, a5.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	waitTurn(t, d, sid2, tr5, "COMPLETED")
+	waitTurn(t, d, sid2, tr5, "CANCELLED")
 }
 
 // Plan mode denies writers outright (no prompt, reason names
@@ -552,7 +552,7 @@ func TestL3RefusalTextsAsClaudeCode(t *testing.T) {
 	if _, err := c.PermissionDeny(ctx, a.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	waitTurn(t, d, sid, tr, "COMPLETED")
+	waitTurn(t, d, sid, tr, "CANCELLED")
 	if n := len(d.Fake().Requests()); n != 1 {
 		t.Fatalf("the turn went on after the refusal: %d requests", n)
 	}

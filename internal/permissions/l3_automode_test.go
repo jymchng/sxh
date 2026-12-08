@@ -635,7 +635,7 @@ func TestL3AutoModeOutsideReadsChoice(t *testing.T) {
 		if _, err := c.PermissionDeny(ctx, b.ID, ""); err != nil {
 			t.Fatal(err)
 		}
-		waitTurn(t, d, other, tr, "COMPLETED")
+		waitTurn(t, d, other, tr, "CANCELLED")
 	})
 	// Without a user settings file to write, "block" fences the session
 	// and the model is told to say so (Claude Code does the same).

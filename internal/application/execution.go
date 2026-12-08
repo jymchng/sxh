@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -242,7 +243,7 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 			return
 		}
 		status, errMsg = turn.Interrupted, "daemon shutdown"
-	case jobCtx.Err() != nil:
+	case jobCtx.Err() != nil || errors.Is(runErr, agent.ErrInterrupted):
 		status, errMsg = turn.Cancelled, "cancelled"
 	default:
 		status, errMsg = turn.Failed, runErr.Error()

@@ -224,8 +224,8 @@ func TestScenarioScriptApprovalBranches(t *testing.T) {
 }
 
 // The deny rule's three branches: a denial with the note the scenario
-// types, a plain denial (parked on a gate so a cancel always wins), and
-// an approval.
+// types, a plain denial (which ends the turn; its scripted follow-up stays
+// parked on a gate), and an approval.
 func TestScenarioScriptDenyRule(t *testing.T) {
 	d := scriptDaemon(t, harness.Ask("Bash"))
 	ctx, cancel := context.WithTimeout(context.Background(), harness.Scale(60*time.Second))
@@ -243,11 +243,9 @@ func TestScenarioScriptDenyRule(t *testing.T) {
 	if _, err := plain.c.Deny(ctx, plain.pendingApproval(), ""); err != nil {
 		t.Fatalf("permission.deny: %v", err)
 	}
-	d.WaitHeld("deny-follow-up")
-	if _, err := plain.c.TurnCancel(ctx, plain.id, turn); err != nil {
-		t.Fatalf("turn.cancel: %v", err)
-	}
-	eventually(t, "the parked turn to be cancelled", func() bool {
+	// As Claude Code's, the plain denial itself ends the turn: the model
+	// is not asked again.
+	eventually(t, "the turn to be cancelled by the denial", func() bool {
 		out, err := d.Do("turn.get", map[string]any{"session_id": plain.id, "turn_id": turn})
 		if err != nil {
 			t.Fatalf("turn.get: %v", err)
