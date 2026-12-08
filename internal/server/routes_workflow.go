@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+
+	"github.com/sxh-io/sxh/internal/application"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
@@ -93,6 +96,29 @@ func workflowRoutes(s *Server) []RouteSpec {
 				return nil, jsonrpc.NotFound(err.Error())
 			}
 			return map[string]any{"workflows": list}, nil
+		}},
+		{Method: methods.WorkflowSave, Role: attachment.Controller, Session: SessionFromWorkflow, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				TaskID    string `json:"task_id"`
+				Name      string `json:"name"`
+				Scope     string `json:"scope"`
+				Overwrite bool   `json:"overwrite"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			name, path, err := s.App().Workflows().Save(ctx, p.TaskID, p.Name, p.Scope, p.Overwrite)
+			if err != nil {
+				var ex *application.ErrWorkflowExists
+				if errors.As(err, &ex) {
+					return nil, &jsonrpc.Error{Code: jsonrpc.CodeConflict, Message: err.Error(), Data: map[string]any{"reason": "exists", "path": ex.Path}}
+				}
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.Scope == "" {
+				p.Scope = "project"
+			}
+			return map[string]any{"name": name, "path": path, "scope": p.Scope}, nil
 		}},
 	}
 }

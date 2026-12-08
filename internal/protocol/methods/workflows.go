@@ -6,4 +6,5 @@ const (
 	WorkflowGet   = "workflow.get"
 	WorkflowStop  = "workflow.stop"
 	WorkflowNamed = "workflow.named"
+	WorkflowSave  = "workflow.save"
 )

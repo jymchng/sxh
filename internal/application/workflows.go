@@ -1037,3 +1037,70 @@ func (s *Services) WorkflowExtras(ctx context.Context, sessionID string) (named 
 	}
 	return m.named(ctx, sess.ID, sess.WorkspacePath), bundled, true
 }
+
+// ErrWorkflowExists is returned by Save when the file exists and
+// overwrite is false; its text is Claude Code's.
+type ErrWorkflowExists struct{ Name, Path string }
+
+func (e *ErrWorkflowExists) Error() string {
+	return fmt.Sprintf("Dynamic workflow %q already exists at %s. Use a different name or overwrite.", e.Name, e.Path)
+}
+
+// Save writes a run's script as a named workflow (Claude Code's Yn):
+// <workspace>/.sxh/workflows/<slug>.js for the project scope, the
+// user's workflows folder for "user".
+func (m *workflowsModule) Save(ctx context.Context, taskID, name, scope string, overwrite bool) (savedName, path string, err error) {
+	m.mu.Lock()
+	run := m.runs[taskID]
+	m.mu.Unlock()
+	if run == nil {
+		return "", "", fmt.Errorf("no workflow task %s", taskID)
+	}
+	run.mu.Lock()
+	script := run.Script
+	run.mu.Unlock()
+	if strings.TrimSpace(script) == "" {
+		return "", "", errors.New("this run has no script to save")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", "", errors.New("a workflow name is required")
+	}
+	slug := workflow.Slug(name)
+	var dir string
+	switch scope {
+	case "user":
+		dir = workflow.UserDir(sxhhome.For(m.s.cfg.DataDir).Root)
+	case "", "project":
+		sess, err := m.s.SessionGet(ctx, run.SessionID)
+		if err != nil {
+			return "", "", err
+		}
+		dir = filepath.Join(m.s.ConfigRoot(ctx, sess.ID, sess.WorkspacePath), ".sxh", "workflows")
+	default:
+		return "", "", fmt.Errorf("scope must be project or user")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", "", err
+	}
+	path = filepath.Join(dir, slug+".js")
+	flag := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	if overwrite {
+		flag = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flag, 0o600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return "", "", &ErrWorkflowExists{Name: slug, Path: path}
+		}
+		return "", "", err
+	}
+	if _, err := f.WriteString(script); err != nil {
+		f.Close()
+		return "", "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", "", err
+	}
+	return slug, path, nil
+}
