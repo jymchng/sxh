@@ -23,7 +23,7 @@ func TestAcceptsPromptCacheKey(t *testing.T) {
 		"https://acme.openai.azure.com/openai/v1": true, "https://acme.cognitiveservices.azure.com/openai/v1": true,
 		"https://openrouter.ai/api/v1": true, "https://api.x.ai/v1": true, "https://api.moonshot.ai/v1": true,
 		"https://api.fireworks.ai/inference/v1": true,
-		"http://localhost:4000/v1": false, "https://llm.example.com/v1": false, "https://api.openai.com.evil.example/v1": false,
+		"http://localhost:4000/v1":              false, "https://llm.example.com/v1": false, "https://api.openai.com.evil.example/v1": false,
 		"https://notopenai.azure.com/v1": false, "https://api.deepseek.com/v1": false, ":bad": false,
 	} {
 		if got := AcceptsPromptCacheKey(base); got != want {
