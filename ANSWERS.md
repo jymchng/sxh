@@ -3,6 +3,22 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (who is fixing the gaps)
+
+**Owner:** Which agents are fixing these gaps? Give their worktree location and branch name, and ask them to commit and push to the remote regularly.
+
+- **Agents:**
+  - **The knowledge-base gaps:** the parity agent, in `.claude/worktrees/agent-parity2`, on `worktree-agent-parity2`.
+  - **Task tools, user memory and ReportFindings:** in `agent-tasktools`, on `worktree-agent-tasktools`. It runs helper agents of its own.
+  - **Workflow:** in `agent-workflow`, on `worktree-agent-workflow`.
+  - **The Agent model parameter and remote runs:** in `agent-agentremote`, on `worktree-agent-agentremote`.
+  - **Push, artifacts and DesignSync:** in `agent-cloudtools`, on `worktree-agent-cloudtools`.
+  - All the worktrees are under /root/golang_projects/sxh/.claude/worktrees/, and all five agents run on Opus 5.5.
+- **Push state:**
+  - parity2 and workflow had uncommitted changes and no commits yet.
+  - tasktools, agentremote and cloudtools had pushed commits; tasktools and agentremote also had uncommitted changes.
+- **Done:** all five agents were told to commit their work in progress now and push after every step, at least every ~15 minutes.
+
 ## 2026-12-08 CET (decisions on the knowledge-base gaps)
 
 **Owner:** Ask me about the gaps and record my decisions.
