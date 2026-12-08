@@ -180,8 +180,8 @@ type Permissions struct {
 	primary    string
 	dirs       []string
 	dirConfirm string
-	notice  string
-	sent    bool
+	notice     string
+	sent       bool
 	// Recently blocked marks, by sequence (BlockedRetry).
 	approved, retry map[int64]bool
 	movedTab        bool

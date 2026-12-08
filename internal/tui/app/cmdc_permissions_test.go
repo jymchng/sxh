@@ -89,7 +89,9 @@ func TestPermissionsChangesAreOneRecord(t *testing.T) {
 // The Recently blocked tab without blocks reads Claude Code's text.
 func TestPermissionsEmptyRecentlyBlocked(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Handle("permission.rules.list", func(any) (any, error) { return json.RawMessage(`{"session_id":"ses-1","mode":"default","rules":[]}`), nil })
+		l.Handle("permission.rules.list", func(any) (any, error) {
+			return json.RawMessage(`{"session_id":"ses-1","mode":"default","rules":[]}`), nil
+		})
 		l.Respond("permission.blocked.list", map[string]any{"blocked": []any{}})
 	}, "permission_rules", "permission_blocked")
 	f.command("/permissions")
