@@ -116,10 +116,11 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 	}
 	want := []string{"Auto-compact=on", "Auto-compact window=auto", "Idle compaction=on", "Show tips=on", "Reduce motion=off",
 		"Thinking mode=on", "Prompt suggestions=on", "Session recap=on", "Rewind code (checkpoints)=on", "Dynamic workflows=on",
-		"Ultracode keyword trigger=on", "Dynamic workflow size=medium (default)", "Verbose output=off", "Terminal progress bar=on",
+		"Ultracode keyword trigger=on", "Dynamic workflow size=medium (default)", "Artifacts=on", "Verbose output=off", "Terminal progress bar=on",
 		"Show turn duration=on", "Time format=auto", "Default permission mode=Auto (default)", "Worktree base ref=fresh",
 		"Use auto mode during plan=on", "Respect .gitignore in file picker=on", "Skip the /copy picker=off", "Copy on select=on",
 		"Auto-scroll=on", "Open agents view by default=off", "← opens agents=on", "Auto-update channel=latest", "Theme=Dark mode", "Local notifications=Disabled",
+		"Push when actions required=off", "Push when Claude decides=off",
 		"Output style=default", "Language=Default (English)", "Editor mode=normal", "Question auto-continue timeout=never",
 		"Show last response in external editor=off", "Show PR status footer=on", "Model=gpt-6-luna",
 		"Auto-connect to IDE (external terminal)=off", "Dialog expiry=default", "Messages from your other sessions=default",

@@ -19,6 +19,7 @@
     Dynamic workflows                        on
     Ultracode keyword trigger                on
     Dynamic workflow size                    medium (default)
+    Artifacts                                on
     Verbose output                           off
     Terminal progress bar                    on
     Show turn duration                       on
@@ -34,7 +35,6 @@
     ← opens agents                           on
     Auto-update channel                      latest ›
     Theme                                    Dark mode ›
-    Local notifications                      Disabled
-    ↓ 15 more
+    ↓ 18 more
 
   ↑/↓ to navigate · / to search · Enter to open · Esc to close
