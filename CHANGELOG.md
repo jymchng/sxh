@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — output limit and recovery (fixes empty subagent reports)
+## v0.1.47 — 2026-12-08 — output limit and recovery (fixes empty subagent reports)
 
 ### Fixed
 - **Every model call states its output limit, per model, on every provider.** The fixed 4,096 (anthropic) and the endpoint's default (openai, 4,096 on gateways of Claude models) cut long answers, thinking and large tool calls. The limit is now Claude Code 2.1.337's: its per-model table for Claude models (also through a gateway), the catalog's `max_output` for other models, else 32,000 (OUT-01, OUT-04).
@@ -27,7 +27,7 @@
 | Auto mode critique | 4,096 | 4,096 (auto_mode_critique) | 4,096 |
 | Auto mode classifier | 2,112 / 10,240 | 2,112 / 10,240 | unchanged |
 | Goal evaluator | 512 | — (sxh's own) | unchanged |
-## Unreleased — PushNotification, artifacts, DesignSync
+## v0.1.47 — 2026-12-08 — PushNotification, artifacts, DesignSync
 
 ### Added
 - **PushNotification** (Claude Code 2.1.337's tool, deferred): a desktop
@@ -58,7 +58,7 @@
   a page; `enableArtifact: false` in any settings scope turns it off.
 - Tools can declare per-call effects (`tools.CallEffecter`): an
   Artifact database write or a DesignSync plan asks; reads do not.
-## Unreleased — Workflow tool (WF)
+## v0.1.47 — 2026-12-08 — Workflow tool (WF)
 
 ### Added
 - **Turn input in several text blocks** (feature `input_blocks`).
