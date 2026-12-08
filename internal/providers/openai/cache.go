@@ -253,3 +253,11 @@ func stampLast(cm *chatMessage, toolCall bool, ttl string) {
 		}
 	}
 }
+
+// CacheBreakpointsFor implements providers.ModelCacheBreakpointer.
+func (a *Adapter) CacheBreakpointsFor(model string) bool {
+	if model == "" {
+		model = a.model
+	}
+	return a.cacheControl.For(model)
+}

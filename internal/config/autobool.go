@@ -135,3 +135,31 @@ func validatePromptCache(name string, p ProviderConfig) error {
 	}
 	return nil
 }
+
+// Ptr is nil for "auto", else a pointer to the forced value.
+func (a AutoBool) Ptr() *bool {
+	if on, forced := a.Forced(); forced {
+		return &on
+	}
+	return nil
+}
+
+// ModelCacheControl maps the models (ids and aliases) that set their own
+// cacheControl to its value.
+func (p ProviderConfig) ModelCacheControl() map[string]bool {
+	var out map[string]bool
+	for _, m := range p.Models {
+		on, forced := m.CacheControl.Forced()
+		if !forced {
+			continue
+		}
+		if out == nil {
+			out = map[string]bool{}
+		}
+		out[m.ID] = on
+		for _, a := range m.Aliases {
+			out[a] = on
+		}
+	}
+	return out
+}

@@ -123,7 +123,7 @@ func (m *Module) idleEligible(ctx context.Context, sessionID string) (time.Durat
 	if !pol.Idle {
 		return 0, false
 	}
-	ttl, ok := m.mainCacheTTL(ms.Provider, ms.Cache)
+	ttl, ok := m.mainCacheTTL(ms.Provider, ms.Model, ms.Cache)
 	if !ok || ttl < oneHour {
 		return 0, false
 	}
@@ -177,23 +177,16 @@ func (m *Module) compactIdle(ctx context.Context, sessionID string) (*turn.Turn,
 	})
 }
 
-// cacheBreakpointer is implemented by adapters that send explicit
-// prompt cache breakpoints (the Anthropic Messages API).
-type cacheBreakpointer interface{ CacheBreakpoints() bool }
-
 // mainCacheTTL is the prompt cache lifetime of a session's main
 // conversation requests: none on a provider without cache breakpoints
 // or when caching is off; else the lifetime of the requests' prompt
 // cache use (cache, resolved as Claude Code 2.1.337 resolves it:
 // application.PromptCache, providers.CacheEnv.Resolve).
-func (m *Module) mainCacheTTL(prov providers.Provider, cache providers.PromptCache) (time.Duration, bool) {
+func (m *Module) mainCacheTTL(prov providers.Provider, model string, cache providers.PromptCache) (time.Duration, bool) {
 	if cacheTTLOverride != nil {
 		return cacheTTLOverride(prov)
 	}
-	if w, ok := prov.(*providers.WithFallback); ok {
-		prov = w.Primary
-	}
-	if cb, ok := prov.(cacheBreakpointer); !ok || !cb.CacheBreakpoints() || !cache.On {
+	if !providers.SendsCacheBreakpoints(prov, model) || !cache.On {
 		return 0, false
 	}
 	if cache.TTL == providers.CacheTTL1h {

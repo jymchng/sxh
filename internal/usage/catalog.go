@@ -26,7 +26,7 @@ func BuildCatalog(cfg *config.Config, hc *http.Client) *providers.Catalog {
 			Name: name, Type: pc.Type, DefaultModel: pc.Model, FallbackModel: pc.FallbackModel,
 		}
 		for _, mc := range pc.Models {
-			spec.Models = append(spec.Models, modelInfo(name, pc.Type, mc))
+			spec.Models = append(spec.Models, modelInfo(name, pc.Type, priceClass(pc, mc), mc))
 		}
 		if len(pc.AllowedModels) > 0 {
 			patterns := append([]string(nil), pc.AllowedModels...)
@@ -51,7 +51,7 @@ func ModelCachePath(dataDir, provider string) string {
 
 // modelInfo resolves one configured entry: stated capabilities win over
 // the heuristic.
-func modelInfo(provider, typ string, mc config.ModelConfig) providers.ModelInfo {
+func modelInfo(provider, typ, priceTyp string, mc config.ModelConfig) providers.ModelInfo {
 	effort, thinking, mode := providers.GuessCapabilities(typ, mc.ID)
 	if mc.SupportsEffort != nil {
 		effort = *mc.SupportsEffort
@@ -69,9 +69,23 @@ func modelInfo(provider, typ string, mc config.ModelConfig) providers.ModelInfo 
 		Provider: provider, ID: mc.ID, Display: mc.Display,
 		ContextWindow: mc.ContextWindow, MaxOutput: mc.MaxOutput,
 		SupportsEffort: effort, SupportsThinking: thinking, ThinkingMode: mode,
-		Pricing: pricing(typ, mc.Pricing), Aliases: append([]string(nil), mc.Aliases...),
+		Pricing: pricing(priceTyp, mc.Pricing), Aliases: append([]string(nil), mc.Aliases...),
 		Source: providers.SourceConfig,
 	}
+}
+
+// priceClass is the provider type whose cache prices apply to model mc
+// of pc: "anthropic" also for a Claude model an openai provider sends
+// cache_control breakpoints for (a gateway in front of Anthropic,
+// Bedrock or Vertex bills its cache reads and writes as Anthropic does).
+func priceClass(pc config.ProviderConfig, mc config.ModelConfig) string {
+	if pc.Type == "openai" && providers.NeedsCacheControl(mc.ID) {
+		policy := providers.CacheControlPolicy{Force: pc.CacheControl.Ptr(), Models: pc.ModelCacheControl()}
+		if policy.For(mc.ID) {
+			return "anthropic"
+		}
+	}
+	return pc.Type
 }
 
 // pricing converts a configured price list of a provider of type typ.
@@ -193,7 +207,7 @@ func newPriceTable(cfg *config.Config) priceTable {
 	t := priceTable{}
 	for name, pc := range cfg.Providers.Registry {
 		for _, mc := range pc.Models {
-			p := pricing(pc.Type, mc.Pricing)
+			p := pricing(priceClass(pc, mc), mc.Pricing)
 			if p == nil {
 				continue
 			}

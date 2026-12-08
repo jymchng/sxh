@@ -313,11 +313,22 @@ type CacheBreakpointer interface {
 	CacheBreakpoints() bool
 }
 
+// ModelCacheBreakpointer is implemented by adapters that send explicit
+// cache breakpoints for some models only (the OpenAI-compatible adapter
+// under providers.<name>.cacheControl).
+type ModelCacheBreakpointer interface {
+	CacheBreakpointsFor(model string) bool
+}
+
 // SendsCacheBreakpoints reports whether p (the primary of a fallback
-// pair) sends explicit cache breakpoints.
-func SendsCacheBreakpoints(p Provider) bool {
+// pair) sends explicit cache breakpoints for model ("" = the adapter's
+// default model).
+func SendsCacheBreakpoints(p Provider, model string) bool {
 	if w, ok := p.(*WithFallback); ok {
 		p = w.Primary
+	}
+	if mb, ok := p.(ModelCacheBreakpointer); ok {
+		return mb.CacheBreakpointsFor(model)
 	}
 	cb, ok := p.(CacheBreakpointer)
 	return ok && cb.CacheBreakpoints()
