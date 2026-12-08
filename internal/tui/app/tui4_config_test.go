@@ -772,111 +772,6 @@ func TestStatuslineInvalidConfigAndNoConfigDir(t *testing.T) {
 	}
 }
 
-// ---- /doctor ----
-
-// doctorPane is a fixture whose client may not submit: /doctor shows
-// its local report as a pane.
-func doctorPane(t *testing.T, files map[string]string, errs ...obj) *fixture {
-	f := cfgFixture(t, files, scriptSettingsErrors(errs), "settings")
-	if f.topID() == settingsErrorsID {
-		f.key("3") // continue past the start dialog
-	}
-	f.m.o.Role = daemonlink.RoleObserver
-	return f
-}
-
-// defaultModeError is the daemon's validation error of an invalid
-// permissions.defaultMode.
-var defaultModeError = obj{"file": "/home/dev/.sxh/settings.json", "path": "permissions.defaultMode", "severity": "warning",
-	"message": `Invalid value. Expected one of: "acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"`}
-
-func TestGoldenDoctor(t *testing.T) {
-	goldens(t, "doctor-ok", func(t *testing.T) *fixture { return doctorPane(t, nil) }, func(f *fixture) { f.command("/doctor") })
-}
-
-func TestGoldenDoctorProblems(t *testing.T) {
-	goldens(t, "doctor-problems", func(t *testing.T) *fixture {
-		return doctorPane(t, map[string]string{
-			"settings.json":    `{"theme": "nosuch"}`,
-			"keybindings.json": `{"version": 1, "bindings": [{"context": "nowhere", "bindings": {"x": "app:exit"}}]}`,
-		}, defaultModeError)
-	}, func(f *fixture) {
-		f.link.SetError(daemonlink.ErrFakeOutage)
-		f.send(daemonlink.ConnMsg{SessionID: "ses-1", State: state.ConnReconnecting})
-		f.command("/doctor")
-	})
-}
-
-// CONF-135: the local report lists the settings files' problems as
-// Claude Code's "Invalid settings" lines, and the old files still in
-// place.
-func TestDoctorReportsProblemsWithFixes(t *testing.T) {
-	f := doctorPane(t, map[string]string{
-		"keybindings.json": `{not json`,
-		"themes/x.json":    `{}`,
-	}, defaultModeError)
-	f.m.o.FormerFiles = []string{"~/.sxh/tui.json is not read any more"}
-	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
-	f.command("/doctor")
-	if f.topID() != "doctor" {
-		t.Fatalf("top %q", f.topID())
-	}
-	if len(f.link.CallsTo("runtime.health")) != 1 {
-		t.Fatalf("runtime.health calls: %v", methodNames(f.link))
-	}
-	f.mustContain(
-		"Daemon", "✔ Connection", "connected · /tmp/sxh.sock", "✔ Health", "sxh 0.1.0 · sxh-daemon 0.1.0",
-		"Terminal", "Unicode glyphs", "kitty keyboard protocol not reported",
-		"Configuration", "✔ Settings", "problems below", "⚠ Invalid settings", "settings.json › permissions.defaultMode",
-		"The values listed were skipped",
-		"⚠ Old files", "~/.sxh/tui.json is not read any more",
-		"✘ keybindings.json", "delete the file to use the default keys",
-	)
-	f.key("esc")
-	if f.topID() != "" {
-		t.Fatal("Esc did not close /doctor")
-	}
-
-	// A daemon that does not answer is a problem with a fix, not a crash.
-	f.link.SetError(daemonlink.ErrFakeOutage)
-	f.command("/doctor")
-	f.mustContain("✘ Health", "runtime.health failed: fake outage", "Start sxh-daemon")
-}
-
-// CONF-136: /doctor is a checkup turn, as Claude Code's: the notice
-// line first, then the turn, whose prompt carries the local report.
-func TestDoctorIsACheckupTurn(t *testing.T) {
-	f := cfgFixture(t, nil, scriptSettingsErrors([]obj{defaultModeError}), "settings")
-	if f.topID() == settingsErrorsID {
-		f.key("1") // Continue
-	}
-	f.command("/doctor hooks")
-	if f.topID() == "doctor" {
-		t.Fatal("a client that may submit got the pane")
-	}
-	f.mustContain("/status checks your setup if the model can't be reached")
-	var prompt string
-	for _, c := range f.link.Calls() {
-		raw, _ := json.Marshal(c.Args)
-		if strings.Contains(string(raw), "Health-check the user's sxh setup") {
-			prompt = string(raw)
-		}
-	}
-	for _, want := range []string{"Invalid settings", "permissions.defaultMode", "focus on: hooks", "Daemon"} {
-		if !strings.Contains(prompt, want) {
-			t.Fatalf("the turn lacks %q: %s (calls %v)", want, prompt, methodNames(f.link))
-		}
-	}
-}
-
-func TestDoctorVersionMismatch(t *testing.T) {
-	f := doctorPane(t, nil)
-	f.m.o.Version = "0.2.0"
-	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
-	f.command("/doctor")
-	f.mustContain("⚠ Versions", "sxh 0.2.0 · sxh-daemon 0.1.0", "restart sxh-daemon", "1 warning")
-}
-
 // ---- /release-notes ----
 
 const sampleChangelog = `# Changelog
@@ -1040,7 +935,7 @@ func TestSettingsCommandsAreListed(t *testing.T) {
 			have[it.Name] = true
 		}
 	}
-	for _, name := range []string{"config", "theme", "statusline", "doctor", "release-notes", "feedback"} {
+	for _, name := range []string{"config", "theme", "statusline", "release-notes", "feedback"} {
 		if !have[name] {
 			t.Errorf("/%s is not available", name)
 		}

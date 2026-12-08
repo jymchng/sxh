@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -400,6 +401,11 @@ func (s *snapshot) skill(name string) (extensions.Skill, bool) {
 			return sk, true
 		}
 	}
+	for _, sk := range s.skills {
+		if slices.Contains(sk.Aliases, name) {
+			return sk, true
+		}
+	}
 	return extensions.Skill{}, false
 }
 
@@ -455,6 +461,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.announceApprovals(ctx, sessionID, snap)
 	}
 	snap = m.withSessionSettings(ctx, sessionID, snap)
+	snap = m.withBundled(ctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap

@@ -542,6 +542,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL` | `ANTHROPIC_DEFAULT_FABLE_MODEL` | reads | the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too) |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
+| `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | remove the bundled skills but /doctor (as the disableBundledSkills setting) |
 | `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |

@@ -114,6 +114,16 @@ func (m *Module) renderBundled(ctx context.Context, sessionID string, snap *snap
 	return b.Render(arguments, m.bundledFacts(ctx, sessionID, snap)), true
 }
 
+// bundledTokens estimates a bundled skill's prompt (bytes/4), rendered
+// without a session (no side effects: /debug's log is not turned on).
+func bundledTokens(name string) int {
+	b, ok := bundledskills.Lookup(name)
+	if !ok {
+		return 0
+	}
+	return (len(b.Prompt(bundledskills.Env{})) + 3) / 4
+}
+
 // bundledNotice is the notice Claude Code shows when the user runs the
 // skill (onUserTypedArgs), "" when none.
 func (m *Module) bundledNotice(ctx context.Context, sessionID string, snap *snapshot, name string) string {

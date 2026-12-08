@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +12,6 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -105,37 +105,28 @@ func TestLiveTUI5CtrlBPromotes(t *testing.T) {
 	l.waitText("1 shell")
 }
 
-// TestLiveTUI5Loop: /loop creates a schedule that runs now (BG-22); the
-// run shows as a scheduled-run row, /loop lists it, x deletes it.
+// TestLiveTUI5Loop: /loop is the daemon's bundled skill (Claude Code
+// 2.1.337's): the "/" menu lists it with its alias, and running it sends
+// the skill's prompt, which tells the model how to schedule the task.
 func TestLiveTUI5Loop(t *testing.T) {
 	l := startTUI5Live(t)
 	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
-		Name: "loop", Match: "check the build",
-		Steps: []fake.ScriptStep{{Text: []string{"The build is green."}}},
-		Then:  "repeat_last",
+		Name: "loop", Match: "schedule a recurring or self-paced prompt",
+		Steps: []fake.ScriptStep{{Text: []string{"Scheduled the build check."}}},
 	}}})
+	l.waitFor("the bundled /loop in the menu", func(string) bool {
+		for _, it := range l.m.menuItems() {
+			if it.Name == "loop" && slices.Contains(it.Aliases, "proactive") {
+				return true
+			}
+		}
+		return false
+	})
 	l.typeText("/loop 1h check the build")
 	l.key("enter")
-	l.waitText("The build is green.")
-	l.waitText("Scheduled run")
-	l.waitFor("the schedule mirror", func(string) bool { return len(l.m.s.Background().Schedules()) == 1 })
-	// /loop is not an immediate command: typed while the scheduled run is
-	// still going it would be queued to the turn's end (CMD-51).
-	l.waitFor("the scheduled run to end", func(string) bool { return !l.m.busy() })
-	l.typeText("/loop")
-	l.key("enter")
-	l.waitText("check the build")
-	l.waitText("every 1h")
-	if _, ok := l.m.dlg.Get(dialogs.SchedulesID).(*dialogs.Schedules); !ok {
-		t.Fatal("/loop did not open the loops pane")
-	}
-	l.key("x")
-	l.waitFor("the schedule to end", func(string) bool {
-		sc := l.m.s.Background().Schedules()
-		return len(sc) == 1 && !sc[0].Live()
-	})
-	// /goal against the daemon: set, then clear.
-	l.key("esc")
+	l.waitText("Scheduled the build check.")
+	l.waitFor("the turn to end", func(string) bool { return !l.m.busy() })
+	// /goal against the daemon: clear without a goal.
 	l.typeText("/goal clear")
 	l.key("enter")
 	l.waitText("No goal is set")

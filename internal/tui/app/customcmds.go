@@ -57,6 +57,8 @@ type customCmd struct {
 	Kind         string `json:"kind"`
 	Scope        string `json:"scope"`
 	Plugin       string `json:"plugin"`
+	// Aliases are other names (a bundled skill's: /checkup for /doctor).
+	Aliases []string `json:"aliases"`
 }
 
 type renderedMsg struct {
@@ -66,6 +68,7 @@ type renderedMsg struct {
 	ranShell   bool   // the render was asked to run them (run_shell)
 	shellRan   int    // commands the daemon ran
 	effort     string // the skill's effort
+	notice     string // shown when the user runs it (a bundled skill's)
 	fork       bool   // context: fork skill: run it with skills.run
 	invocation bool   // rendered for a command turn (command_invocation)
 	err        error
@@ -187,8 +190,17 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			continue
 		}
 		st.kinds[key] = c.Kind
+		var aliases []string
+		for _, a := range c.Aliases {
+			if k := strings.ToLower(strings.TrimSpace(a)); k != "" {
+				if _, dup := st.kinds[k]; !dup {
+					st.kinds[k] = c.Kind
+					aliases = append(aliases, a)
+				}
+			}
+		}
 		st.items = append(st.items, composer.MenuItem{
-			Name: name, ArgHint: c.ArgumentHint, Description: customLabel(c),
+			Name: name, Aliases: aliases, ArgHint: c.ArgumentHint, Description: customLabel(c),
 			Scope: c.Scope, Prompt: true,
 		})
 	}
@@ -259,6 +271,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			ShellRan       []json.RawMessage `json:"shell_ran"`
 			Effort         string            `json:"effort"`
 			Fork           bool              `json:"fork"`
+			Notice         string            `json:"notice"`
 		}
 		params := map[string]any{"session_id": sid, "name": name, "arguments": args}
 		if runShell {
@@ -270,7 +283,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 		err := link.Call(ctx, "commands.render", params, &res)
 		return renderedMsg{name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
-			invocation: invocation, err: err}
+			invocation: invocation, notice: res.Notice, err: err}
 	}
 }
 
@@ -335,6 +348,12 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 		m.toasts.Show(fmt.Sprintf("/%s ran %d shell commands", r.name, r.shellRan), m.now, 4*time.Second)
 	}
 	if r.invocation {
+		if r.notice != "" {
+			// Claude Code's onUserTypedArgs notice (/doctor's "/status
+			// checks your setup if the model can't be reached").
+			return tea.Batch(m.record(r.name, r.args, r.notice, recSystem, toastFallback(r.notice, 4*time.Second)),
+				m.sendCommandTurn(r.name, r.args, r.prompt, r.effort))
+		}
 		return m.sendCommandTurn(r.name, r.args, r.prompt, r.effort)
 	}
 	// An older daemon: the prompt itself is the turn's input.

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/bundledskills"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/instructions"
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -288,6 +289,17 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if isCommand {
 		// A command has no skill directory: its prompt is the template.
 		prompt, err = extensions.Render(sk.Body, arguments, run)
+	} else if sk.Bundled() {
+		// A bundled skill's prompt is generated for this invocation.
+		prompt, _ = l.m.renderBundled(ctx, l.sessionID, l.snap, sk, arguments)
+		if !inCall {
+			prompt = "Skill: " + sk.Name + "\n" + prompt
+		}
+		if b, ok := bundledskills.Lookup(sk.Name); ok && b.Files != "" {
+			if d, err := bundledskills.Extract(b); err == nil {
+				out.Dir = d
+			}
+		}
 	} else if inCall {
 		// Claude Code's skill content after "Launching skill:".
 		prompt, err = extensions.SkillInvocationPrompt(sk, arguments, run)
@@ -319,7 +331,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	}
 	l.m.setTurnEffort(cc.TurnID, effort)
 	if inCall && l.sessionID != "" {
-		out.Followup = l.m.skillFollowup(ctx, l.sessionID, sk.Name, sk.Dir, arguments, prompt)
+		out.Followup = l.m.skillFollowup(ctx, l.sessionID, sk.Name, out.Dir, arguments, prompt)
 	}
 	return out, true
 }
@@ -433,6 +445,8 @@ func skillSourceLabel(sk extensions.Skill) string {
 		return "userSettings:" + sk.Name
 	case extensions.ScopeProject:
 		return "projectSettings:" + sk.Name
+	case extensions.ScopeBundled:
+		return "bundled:" + sk.Name
 	}
 	return "plugin:" + sk.Name
 }

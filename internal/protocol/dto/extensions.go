@@ -46,6 +46,9 @@ type CommandInfo struct {
 	Arguments    []PromptArgument `json:"arguments,omitempty"`
 	AllowedTools []string         `json:"allowed_tools,omitempty"`
 	Model        string           `json:"model,omitempty"`
+	// Aliases are other names of the command (a bundled skill's, such
+	// as /proactive for /loop); commands.render accepts them.
+	Aliases []string `json:"aliases,omitempty"`
 }
 
 // CommandsListResult is the result of commands.list.
@@ -76,6 +79,10 @@ type CommandRender struct {
 	// written.
 	ShellExpansion bool             `json:"shell_expansion,omitempty"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// Notice is shown to the user when they run the command (a bundled
+	// skill's, as Claude Code's onUserTypedArgs: "/status checks your
+	// setup if the model can't be reached" for /doctor).
+	Notice string `json:"notice,omitempty"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it
@@ -122,6 +129,10 @@ type SkillInfo struct {
 	// EstimatedTokens approximates the cost of loading the body
 	// (bytes/4).
 	EstimatedTokens int `json:"estimated_tokens"`
+	// MenuDescription is a bundled skill's "/" menu text (Description
+	// is what the model reads); Aliases are its other names.
+	MenuDescription string   `json:"menu_description,omitempty"`
+	Aliases         []string `json:"aliases,omitempty"`
 	// Override is the session's skillOverrides value for the skill
 	// ("name-only", "user-invocable-only" or "off"; absent when none
 	// applies). ModelInvocable and UserInvocable already reflect it.

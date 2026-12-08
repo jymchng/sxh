@@ -47,6 +47,7 @@ type Alias struct {
 var Aliases = []Alias{
 	// Settings, MCP and terminal.
 	{"SXH_API_KEY_HELPER_TTL_MS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", Read, "how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins"},
+	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "remove the bundled skills but /doctor (as the disableBundledSkills setting)"},
 	{"SXH_BASH_EDIT_DIFF", "CLAUDE_CODE_BASH_EDIT_DIFF", Read, "diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting)"},
 	{"SXH_MCP_SERVER_NAME", "CLAUDE_CODE_MCP_SERVER_NAME", Set, "name of the MCP server a headersHelper command runs for"},
 	{"SXH_MCP_SERVER_URL", "CLAUDE_CODE_MCP_SERVER_URL", Set, "URL of the MCP server a headersHelper command runs for"},
