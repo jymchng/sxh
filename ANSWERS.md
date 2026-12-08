@@ -3,6 +3,17 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (slash commands review)
+
+**Owner:** Have a review for all commands in sxh and in Claude Code; their descriptions and every other aspect must align. For example, Claude Code's `/model` description tells the user the current model, and sxh's does not.
+
+- **Under way:** an Opus agent in `.claude/worktrees/agent-commands`, on branch `worktree-agent-commands`. It commits and pushes after every step.
+- **What it does:**
+  1. Lists every Claude Code 2.1.337 command from the bundle: names, aliases, descriptions (including the dynamic ones such as /model's current model), argument hints, gates, whether the command runs during a turn, outputs and dialogs, effects on the transcript, and how the `/` menu shows it.
+  2. Compares each with sxh in docs/cc-parity/commands-audit.md.
+  3. Fixes every difference and implements the missing commands. Account, billing and telemetry commands stay hidden, as Claude Code hides them for third-party setups.
+  4. Lists the sxh-only commands for the owner to decide on.
+
 ## 2026-12-08 CET (remote agents: approvals and small models)
 
 **Owner (answers):**
