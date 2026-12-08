@@ -150,6 +150,8 @@ type chatRequest struct {
 	PromptCacheRetention string `json:"prompt_cache_retention,omitempty"`
 	// ResponseFormat is a structured output (Request.OutputSchema).
 	ResponseFormat *responseFormat `json:"response_format,omitempty"`
+	// ServiceTier is "priority" in fast mode (Request.Speed).
+	ServiceTier string `json:"service_tier,omitempty"`
 }
 
 type responseFormat struct {
@@ -220,6 +222,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	if req.Thinking == providers.ThinkingDisabled {
 		body.ReasoningEffort = "" // alwaysThinkingEnabled: false
+	}
+	if req.Speed == providers.SpeedFast {
+		body.ServiceTier = providers.OpenAIFastTier
 	}
 	if len(req.OutputSchema) > 0 {
 		body.ResponseFormat = &responseFormat{Type: "json_schema"}

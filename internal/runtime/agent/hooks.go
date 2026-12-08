@@ -35,7 +35,9 @@ type ModelSettings struct {
 	Effort string
 	// Betas is sent as providers.Request.Betas, ThinkingDisplay as
 	// providers.Request.ThinkingDisplay.
-	Betas           []string
+	Betas []string
+	// Speed is providers.Request.Speed (fast mode).
+	Speed           string
 	ThinkingDisplay string
 	// ExcludeDynamic moves the per-user and per-machine sections (the
 	// sections marked DynamicSection: instruction files, auto memory)

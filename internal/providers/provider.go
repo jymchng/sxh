@@ -178,6 +178,10 @@ type Request struct {
 	// adapter sends output_config.format with the structured-outputs
 	// beta, the OpenAI-compatible one response_format.
 	OutputSchema json.RawMessage
+	// Speed is SpeedFast when the session is in fast mode (fastmode.go):
+	// the Anthropic adapter sends "speed" with BetaFastMode, the
+	// OpenAI-compatible one the priority service tier.
+	Speed string
 }
 
 // BetaStructuredOutputs is the Anthropic beta of OutputSchema.

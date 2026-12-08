@@ -1,0 +1,148 @@
+package usage
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/protocol/methods"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/server"
+)
+
+// Fast mode as Claude Code 2.1.337's /fast (bundle uzo, czo, A6s):
+// session.fast_mode turns it on, off or over, switching an anthropic
+// session whose model has no fast output to providers.FastModeModel, and
+// answers with Claude Code's message. The client adds " (this session
+// only)" when it does not save the choice (settings fastMode).
+
+// fastModeIcon is Claude Code's fast mode mark (t2e).
+const fastModeIcon = "↯"
+
+// FastModeResult is the session.fast_mode result.
+type FastModeResult struct {
+	Enabled bool `json:"enabled"`
+	// Changed is false when the call was refused (Text says why).
+	Changed       bool   `json:"changed"`
+	Provider      string `json:"provider,omitempty"`
+	Model         string `json:"model,omitempty"`
+	ModelSwitched bool   `json:"model_switched,omitempty"`
+	Text          string `json:"text"`
+}
+
+// rewriteFastMode switches the model with fast_mode "true" when the
+// session's model has no fast output (Claude Code's czo: mainLoopModel
+// set to the fast model).
+func (m *Module) rewriteFastMode(ctx context.Context, sess *session.Session, changes map[string]string) {
+	if changes[application.ConfigFastMode] != "true" || sess == nil {
+		return
+	}
+	if _, ok := changes[application.ConfigModel]; ok {
+		return
+	}
+	if _, ok := changes[application.ConfigProvider]; ok {
+		return
+	}
+	p, model := m.app.ModelSelection(sess)
+	spec, ok := m.catalog.Spec(p)
+	if !ok || providers.FastModeSupported(spec.Type, model) {
+		return
+	}
+	changes[application.ConfigProvider], changes[application.ConfigModel] = p, providers.FastModeModel
+}
+
+// displayName is a model's catalog display name, else its id.
+func (m *Module) displayName(ctx context.Context, provider, model string) string {
+	if info, _, _ := m.catalog.Resolve(ctx, provider, model); info.Display != "" {
+		return info.Display
+	}
+	return model
+}
+
+// fastPrice is Claude Code's A6s, mapped per provider type.
+func (m *Module) fastPrice(ctx context.Context, provider, model string) string {
+	spec, _ := m.catalog.Spec(provider)
+	switch spec.Type {
+	case "anthropic":
+		return "2x " + m.displayName(ctx, provider, model) + " standard price"
+	case "openai":
+		return "priority service tier"
+	}
+	return "faster output"
+}
+
+// FastMode applies /fast [on|off] ("" toggles) to a session.
+func (m *Module) FastMode(ctx context.Context, sessionID, arg, by string) (*FastModeResult, error) {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	on := m.app.FastModeOn(ctx, sess)
+	refuse := func(text string) (*FastModeResult, error) {
+		return &FastModeResult{Enabled: on, Text: text}, nil
+	}
+	if application.FastModeDisabled() {
+		return refuse("Fast mode is not available")
+	}
+	var enable bool
+	switch arg {
+	case "on":
+		enable = true
+	case "off":
+		enable = false
+	case "":
+		enable = !on
+	default:
+		return refuse(`Unknown argument "` + arg + `". Use: /fast [on|off]`)
+	}
+	p0, m0 := m.app.ModelSelection(sess)
+	value := "false"
+	if enable {
+		value = "true"
+	}
+	sess, err = m.app.SessionConfigure(ctx, sessionID, map[string]string{application.ConfigFastMode: value}, by)
+	if err != nil {
+		if enable {
+			return refuse("Fast mode unavailable: " + err.Error())
+		}
+		return nil, err
+	}
+	p, model := m.app.ModelSelection(sess)
+	res := &FastModeResult{Enabled: enable, Changed: true, Provider: p, Model: model, ModelSwitched: p != p0 || model != m0}
+	if !enable {
+		res.Text = "Fast mode OFF"
+		return res, nil
+	}
+	res.Text = fastModeIcon + " Fast mode ON"
+	if res.ModelSwitched {
+		res.Text += " · model set to " + m.displayName(ctx, p, model)
+	}
+	res.Text += " · " + m.fastPrice(ctx, p, model)
+	return res, nil
+}
+
+func fastModeRoute(s *server.Server, mod func() (*Module, *jsonrpc.Error)) server.RouteSpec {
+	return server.RouteSpec{Method: methods.SessionFastMode, Role: controllerRole, Session: server.SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		var p struct {
+			SessionID string `json:"session_id"`
+			Mode      string `json:"mode"`
+		}
+		if e := server.DecodeParams(params, &p); e != nil {
+			return nil, e
+		}
+		if p.SessionID == "" {
+			return nil, jsonrpc.InvalidParams("session_id is required")
+		}
+		m, e := mod()
+		if e != nil {
+			return nil, e
+		}
+		res, err := m.FastMode(ctx, p.SessionID, p.Mode, server.ClientIDFrom(ctx))
+		if err != nil {
+			return nil, server.MapError(err)
+		}
+		return res, nil
+	}}
+}

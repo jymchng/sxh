@@ -259,6 +259,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			MaxTokens:       tr.MaxTokens,
 			Effort:          settings.Effort,
 			Betas:           settings.Betas,
+			Speed:           settings.Speed,
 			ThinkingDisplay: settings.ThinkingDisplay,
 			Cache:           settings.Cache,
 		}

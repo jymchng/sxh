@@ -235,6 +235,7 @@ type anthropicRequest struct {
 	Temperature  float64            `json:"temperature,omitempty"`
 	Thinking     *thinkingParam     `json:"thinking,omitempty"`
 	OutputConfig *outputConfig      `json:"output_config,omitempty"`
+	Speed        string             `json:"speed,omitempty"`
 	Stream       bool               `json:"stream"`
 }
 
@@ -336,6 +337,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		body.OutputConfig.Format = &outputFormat{Type: "json_schema", Schema: req.OutputSchema}
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaStructuredOutputs)
+	}
+	if req.Speed != "" {
+		// Fast mode (Claude Code: speed after output_config, with the
+		// fast-mode beta).
+		body.Speed = req.Speed
+		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaFastMode)
 	}
 	layout := a.systemLayout(firstParty, req.Tools)
 	applyPromptCache(&body, req, marked, layout)

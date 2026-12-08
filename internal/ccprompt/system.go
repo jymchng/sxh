@@ -81,12 +81,15 @@ func SessionGuidance(interactive, skills bool) string {
 	return sessionGuidanceHead + "\n - " + strings.Join(bullets, "\n - ")
 }
 
-// Environment is the static "# Environment" section (bundle sUs). The
-// fast mode bullet is left out: sxh has no /fast (Claude Code leaves it
-// out where fast mode is not offered).
+// Environment is the static "# Environment" section (bundle sUs), with
+// the fast mode bullet (sxh's /fast, docs/protocol/models.md).
 func Environment() string {
-	return environmentHead + "\n - " + LatestModels + "\n - " + ProductAvailability
+	return environmentHead + "\n - " + LatestModels + "\n - " + ProductAvailability + "\n - " + FastModeNote
 }
+
+// FastModeNote is Claude Code's fast mode bullet (bundle sUs, the
+// first-party text), the product name adapted.
+const FastModeNote = "Fast mode for " + Product + " gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be toggled with /fast."
 
 // MainPrompt returns the static part and the session's part of a main
 // conversation's prompt. The system text is identity + "\n" + static +

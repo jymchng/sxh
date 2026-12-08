@@ -31,8 +31,7 @@ func adapt(s string) string {
 var adaptations = [][2]string{
 	// The product line: sxh is a terminal CLI only.
 	{"Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).", ProductAvailability},
-	// No /fast in sxh: the bullet Claude Code leaves out without fast mode.
-	{"\n - Fast mode for Claude Code gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be toggled with /fast.", ""},
+	{"Fast mode for Claude Code gives", "Fast mode for " + Product + " gives"},
 	{"You are Claude Code, Anthropic's official CLI for Claude.", IdentityInteractive},
 	{"You are a Claude agent, built on Anthropic's Claude Agent SDK.", IdentityAgent},
 	{"Claude Code attached this context automatically", Product + " attached this context automatically"},
