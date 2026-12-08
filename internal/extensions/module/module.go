@@ -253,6 +253,7 @@ func (m *Module) Init(s *application.Services) error {
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
+		ToolFilters:      []agent.ToolFilter{m.filterNobodyAnswers},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string) string{m.notLoadedText},
 		Notices: []agent.Notice{
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
@@ -269,6 +270,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterAgentProvider(m.pluginAgents)
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
+	s.OnEvent("interaction.requested", m.onInteractionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)

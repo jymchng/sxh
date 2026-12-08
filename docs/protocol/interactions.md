@@ -193,6 +193,22 @@ could answer the same question (Claude Code switches the idle timer off
 when a remote client can); the first answer wins in the daemon either way.
 `sxh -p` and the linear mode show no dialog and have no idle timer.
 
+**Non-interactive sessions** (`sxh -p`, session config
+`mcp_non_interactive`; feature `non_interactive_interactions`), as Claude
+Code 2.1.337 (bundle `qtr`, PROMPT-25): without a permission prompt tool
+(`permission_prompt_tool`, `--permission-prompt-tool`) nobody can answer, so
+the session and its subagents are not offered `AskUserQuestion`,
+`EnterPlanMode` or `ExitPlanMode`; with channels (`mcp_channels`) they are not
+offered either. With a prompt tool, the tool answers a question or a plan
+approval as it answers a permission prompt: it is called with `{tool_name,
+input, tool_use_id}`, `input` being `{questions}` (Claude Code's
+AskUserQuestion input) or `{plan, planFilePath}`. For a question, `allow`
+with `updatedInput.answers` (question text → the chosen label, labels joined
+with `, ` for a multi-select, or free text) answers it; anything else
+declines it (`interaction.cancel`). For a plan, `allow` approves it
+(`next_mode` `default`) and `deny` rejects it with the tool's message as the
+feedback. The answer is recorded as made by `tool:<name>`.
+
 ### `ExitPlanMode`
 
 ```json

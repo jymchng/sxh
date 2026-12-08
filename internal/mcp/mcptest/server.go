@@ -234,6 +234,33 @@ func (s *Server) handle(req request) *response {
 		_ = json.Unmarshal(req.Params, &p)
 		switch p.Name {
 		case "permission":
+			var pr struct {
+				Arguments struct {
+					ToolName string `json:"tool_name"`
+					Input    struct {
+						Questions []struct {
+							Question string `json:"question"`
+							Options  []struct {
+								Label string `json:"label"`
+							} `json:"options"`
+						} `json:"questions"`
+					} `json:"input"`
+				} `json:"arguments"`
+			}
+			_ = json.Unmarshal(req.Params, &pr)
+			if pr.Arguments.ToolName == "AskUserQuestion" {
+				// Claude Code's way to answer: updatedInput carries
+				// answers (question -> label), here each first option.
+				answers := map[string]string{}
+				for _, q := range pr.Arguments.Input.Questions {
+					if len(q.Options) > 0 {
+						answers[q.Question] = q.Options[0].Label
+					}
+				}
+				b, _ := json.Marshal(map[string]any{"behavior": "allow", "updatedInput": map[string]any{"questions": pr.Arguments.Input.Questions, "answers": answers}})
+				resp.Result = text(string(b))
+				break
+			}
 			if strings.Contains(string(req.Params), "forbidden") {
 				resp.Result = text(`{"behavior":"deny","message":"the permission tool says no"}`)
 			} else if strings.Contains(string(req.Params), "rewrite-me") {
