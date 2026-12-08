@@ -248,4 +248,3 @@ func runAll(m tea.Msg) []tea.Msg {
 	}
 	return []tea.Msg{m}
 }
-
