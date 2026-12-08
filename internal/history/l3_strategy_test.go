@@ -1,0 +1,233 @@
+package history_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/history"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// Claude Code 2.1.337's compaction strategy (docs/cc-parity/
+// compaction-strategy.md), end to end with the fake provider.
+
+// strategyContext is session.context with the strategy fields.
+type strategyContext struct {
+	Threshold       int64  `json:"threshold"`
+	AutoCompact     bool   `json:"auto_compact"`
+	WarnAt          int64  `json:"warn_at"`
+	BlockingLimit   int64  `json:"blocking_limit"`
+	Enforced        bool   `json:"enforced"`
+	ThresholdSource string `json:"threshold_source"`
+	Level           string `json:"level"`
+	PercentLeft     int    `json:"percent_left"`
+	CompactDisabled bool   `json:"compact_disabled"`
+}
+
+func (e *env) strategy(t *testing.T) strategyContext {
+	t.Helper()
+	var rep strategyContext
+	if err := e.c.Do(ctx(t), "session.context", map[string]any{"session_id": e.sid}, &rep); err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+// knownWindow gives the fake model a known context window (the window's
+// source is then Claude Code's "auto": the threshold is not enforced).
+func knownWindow(window int) func(*config.Config) {
+	return func(c *config.Config) {
+		p := c.Providers.Registry["fake"]
+		p.Models = []config.ModelConfig{{ID: "sxh-fake-1", ContextWindow: window}}
+		c.Providers.Registry["fake"] = p
+	}
+}
+
+// An enforced threshold reached in the middle of a turn: every round but
+// the last is summarized; the summary request reads the conversation as
+// sent (the last round included); the last round (the tool call and its
+// result) stays verbatim (COMPACT-08, COMPACT-09).
+func TestL3ThresholdKeepsLastRound(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+	}})
+	if rep := e.strategy(t); !rep.Enforced || rep.ThresholdSource != "unknown-model" || rep.Threshold != 17000 ||
+		rep.WarnAt != -3000 || rep.BlockingLimit != 27000 {
+		t.Fatalf("session.context = %+v", rep)
+	}
+	if err := os.WriteFile(filepath.Join(e.ws, "notes.txt"), []byte("NOTES-CONTENT\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 1000}},
+		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"notes.txt"}`), Usage: providers.Usage{InputTokens: 20000}},
+		fake.TextStep{Chunks: []string{"MID-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"second answer"}},
+	)
+	e.run(t, "first question")
+	e.run(t, "second question")
+	reqs := f.Requests()
+	if len(reqs) != 4 {
+		t.Fatalf("requests = %d", len(reqs))
+	}
+	sum := requestText(reqs[2])
+	if !strings.Contains(reqs[2].System, "You are sxh") || !strings.Contains(sum, history.ForkSummaryMarker) || !hasLine(sum, "second question") || !strings.Contains(sum, "NOTES-CONTENT") {
+		t.Fatalf("summary request:\n%s", sum)
+	}
+	after := requestText(reqs[3])
+	if hasLine(after, "first question") || hasLine(after, "second question") || !strings.Contains(after, "MID-SUMMARY") ||
+		!strings.Contains(after, "NOTES-CONTENT") || !strings.Contains(after, "kept verbatim") {
+		t.Fatalf("after the compaction:\n%s", after)
+	}
+	if c := e.compacted(t); len(c) != 1 || c[0]["automatic"] != true {
+		t.Fatalf("session.compacted = %v", c)
+	}
+}
+
+// A known window: the threshold is not enforced; the provider's refusal
+// of a request as too long compacts the oldest rounds and the request is
+// sent again (COMPACT-02, COMPACT-12, COMPACT-13).
+func TestL3ReactiveCompaction(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		knownWindow(50000)(c)
+		// No background summary: it would race the turn for the
+		// fake's steps.
+		c.SystemSettings = []byte(`{"precomputeCompactionEnabled": false}`)
+	}})
+	if rep := e.strategy(t); rep.Enforced || rep.ThresholdSource != "auto" || rep.Threshold != 17000 {
+		t.Fatalf("session.context = %+v", rep)
+	}
+	f := e.d.Fake()
+	tooLong := &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400,
+		Msg: "prompt is too long: 52000 tokens > 50000 maximum"}
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 26000}},
+		fake.ErrorStep{Err: tooLong},
+		fake.TextStep{Chunks: []string{"REACTIVE-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"second answer"}},
+	)
+	e.run(t, "first question")
+	// Over the threshold (17000) with a known window: no compaction.
+	if rep := e.strategy(t); rep.Level != "blocked" && rep.Level != "compact" {
+		t.Fatalf("level = %+v", rep)
+	}
+	e.run(t, "second question")
+	// The refused call, then the summary request (a fork of the
+	// conversation reading the oldest round), then the call again.
+	var sum, retry providers.Request
+	reqs := f.Requests()
+	for i, r := range reqs {
+		if strings.Contains(requestText(r), history.ForkSummaryMarker) {
+			sum, retry = r, reqs[len(reqs)-1]
+			if i != len(reqs)-2 {
+				t.Fatalf("summary request %d of %d", i, len(reqs))
+			}
+		}
+	}
+	if text := requestText(sum); !strings.Contains(sum.System, "You are sxh") || !hasLine(text, "first question") || hasLine(text, "second question") {
+		t.Fatalf("summary request (system %.40q):\n%s", sum.System, text)
+	}
+	if text := requestText(retry); hasLine(text, "first question") || !strings.Contains(text, "REACTIVE-SUMMARY") || !hasLine(text, "first answer") || !hasLine(text, "second question") {
+		t.Fatalf("request sent again:\n%s", text)
+	}
+	c := e.compacted(t)
+	if len(c) != 1 || c[0]["trigger"] != history.TriggerReactive || c[0]["automatic"] != true {
+		t.Fatalf("session.compacted = %v", c)
+	}
+
+	// A second refusal of the same call is the turn's error.
+	f.SetSteps(fake.ErrorStep{Err: tooLong}, fake.TextStep{Chunks: []string{"SUMMARY-2"}}, fake.ErrorStep{Err: tooLong})
+	id := e.submit(t, "third question")
+	e.wait(t, id, "FAILED")
+}
+
+// DISABLE_COMPACT turns automatic and manual compaction off; the
+// percent override lowers the threshold (COMPACT-03).
+func TestL3CompactEnvironment(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+	}})
+	t.Setenv("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "50")
+	if rep := e.strategy(t); !rep.AutoCompact || rep.Threshold != 15000 || rep.WarnAt != -5000 {
+		t.Fatalf("with the percent override: %+v", rep)
+	}
+	t.Setenv("DISABLE_AUTO_COMPACT", "1")
+	if rep := e.strategy(t); rep.AutoCompact || rep.CompactDisabled {
+		t.Fatalf("with DISABLE_AUTO_COMPACT: %+v", rep)
+	}
+	t.Setenv("DISABLE_COMPACT", "true")
+	rep := e.strategy(t)
+	if rep.AutoCompact || !rep.CompactDisabled || rep.Threshold != 15000 {
+		t.Fatalf("session.context = %+v", rep)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"answer"}})
+	e.run(t, "question")
+	_, err := e.c.SessionCompact(ctx(t), e.sid, client.CompactOptions{})
+	if rpcCode(err) != jsonrpc.CodeConflict || !strings.Contains(err.Error(), history.ReasonCompactDisabled) {
+		t.Fatalf("session.compact with DISABLE_COMPACT: %v", err)
+	}
+}
+
+// With auto-compact off, a request at the blocking limit is not sent
+// (Claude Code's "Prompt is too long", COMPACT-22).
+func TestL3BlockingLimit(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+		c.SystemSettings = []byte(`{"autoCompactEnabled": false}`)
+	}})
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 30000}},
+		fake.TextStep{Chunks: []string{"never sent"}},
+	)
+	e.run(t, "first question")
+	if rep := e.strategy(t); rep.Level != "blocked" {
+		t.Fatalf("level = %+v", rep)
+	}
+	id := e.submit(t, "second question")
+	e.wait(t, id, "FAILED")
+	if n := len(f.Requests()); n != 1 {
+		t.Fatalf("requests = %d: the blocked request was sent", n)
+	}
+}
+
+// "Summarize from here" forks the whole conversation (its prefix is the
+// conversation's cache) with Claude Code's prompt for the recent
+// portion; the beginning stays (COMPACT-11).
+func TestL3PartialFromForksConversation(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}},
+		fake.TextStep{Chunks: []string{"second answer"}},
+		fake.TextStep{Chunks: []string{"FROM-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"third answer"}},
+	)
+	e.run(t, "first question")
+	t2 := e.run(t, "second question")
+	ct, err := e.c.SessionCompact(ctx(t), e.sid, client.CompactOptions{FromTurnID: t2, Instructions: "the API"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, ct.ID, "COMPLETED")
+	sum := lastRequest(t, f)
+	text := requestText(sum)
+	if !strings.Contains(sum.System, "You are sxh") || !sum.Cache.SkipWrite || !hasLine(text, "first question") ||
+		!strings.Contains(text, "RECENT portion of the conversation") || !strings.Contains(text, "User context: the API") {
+		t.Fatalf("summary request (system %.40q):\n%s", sum.System, text)
+	}
+	e.run(t, "third question")
+	after := requestText(lastRequest(t, f))
+	if !hasLine(after, "first question") || hasLine(after, "second question") || !strings.Contains(after, "FROM-SUMMARY") {
+		t.Fatalf("after the compaction:\n%s", after)
+	}
+}
