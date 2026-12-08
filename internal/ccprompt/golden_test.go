@@ -122,3 +122,13 @@ func TestAgentMemoryMatchesClaudeCode(t *testing.T) {
 	mem := AgentMemory("/root/.cache/sxhcap/proj/.claude/agent-memory/scribe", AgentMemoryProject, "- [Build](build.md) — uses make\n")
 	diff(t, "agent memory subagent", adapt(fixture(t, "subagent-agent-memory.txt")), Subagent("You take notes.\n\n"+mem))
 }
+
+// Claude Code's mcp_instructions_delta renderer (bundle, case
+// "mcp_instructions_delta").
+func TestMCPInstructionsText(t *testing.T) {
+	got := MCPInstructions([]string{"## a\nDo A.", "## b\nDo B."}, []string{"c"})
+	want := "# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:\n\n## a\nDo A.\n\n## b\nDo B.\n\nThe following MCP servers have disconnected. Their instructions above no longer apply:\nc\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request."
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+}

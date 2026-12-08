@@ -1,0 +1,76 @@
+package extmodule
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+)
+
+// noticeMCPInstructions is the kind of the MCP server instructions
+// notice (Claude Code's mcp_instructions_delta).
+const noticeMCPInstructions = "mcp_instructions"
+
+// mcpInstructionsNotice gives the instructions of the session's
+// connected MCP servers as Claude Code does, in the conversation: those
+// of the servers that connected (or changed them) since the last
+// announcement, and the names of those that are gone. The state is the
+// announced instructions by server, as JSON.
+func (m *Module) mcpInstructionsNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if info.SessionID == "" || m.app == nil || m.pool == nil {
+		return "", announced, nil
+	}
+	snap, err := m.view(ctx, info.SessionID, false)
+	if err != nil || snap == nil {
+		return "", announced, nil
+	}
+	had := map[string]string{}
+	if announced != "" {
+		_ = json.Unmarshal([]byte(announced), &had)
+	}
+	now := map[string]string{}
+	var blocks []string
+	for _, e := range snap.servers {
+		if e.gate != "" || !e.enabled {
+			continue
+		}
+		st, ok := m.pool.State(snap.key, e.cfg.Name)
+		if !ok || st.Status != mcp.StatusConnected || st.Server.Instructions == "" {
+			continue
+		}
+		now[e.cfg.Name] = st.Server.Instructions
+		if prev, ok := had[e.cfg.Name]; !ok || prev != st.Server.Instructions {
+			blocks = append(blocks, "## "+e.cfg.Name+"\n"+st.Server.Instructions)
+		}
+	}
+	var removed []string
+	for _, e := range snap.servers {
+		if _, ok := had[e.cfg.Name]; ok {
+			if _, still := now[e.cfg.Name]; !still {
+				removed = append(removed, e.cfg.Name)
+			}
+		}
+	}
+	for name := range had {
+		if _, still := now[name]; !still && !hasServer(snap, name) {
+			removed = append(removed, name)
+		}
+	}
+	text := ccprompt.MCPInstructions(blocks, removed)
+	if text == "" {
+		return "", announced, nil
+	}
+	state, _ := json.Marshal(now)
+	return text, string(state), nil
+}
+
+func hasServer(snap *snapshot, name string) bool {
+	for _, e := range snap.servers {
+		if e.cfg.Name == name {
+			return true
+		}
+	}
+	return false
+}

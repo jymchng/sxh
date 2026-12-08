@@ -534,3 +534,47 @@ func TestL3DefaultModeFromConfig(t *testing.T) {
 	waitTurn(t, d, sid, tr, "COMPLETED")
 	noApprovals(t, c, sid)
 }
+
+// PROMPT: a refused call reads as Claude Code's refusal, the calls after
+// it in the same response are not run, the turn ends, and the next
+// prompt joins the "[Request interrupted by user for tool use]" message.
+func TestL3RefusalTextsAsClaudeCode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(fake.MultiToolCallStep{Calls: []fake.ToolCall{
+		{ID: "c1", Name: "Write", Args: json.RawMessage(`{"path":"a.txt","content":"x"}`)},
+		{ID: "c2", Name: "Write", Args: json.RawMessage(`{"path":"b.txt","content":"x"}`)},
+	}}, text("never"))
+	c := d.Client(t)
+	sid := newSession(t, d, c, filepath.Join(d.Dir, "ws"), "approver")
+	tr := submit(t, c, sid, "write")
+	a := pendingApproval(t, c, sid)
+	if _, err := c.PermissionDeny(ctx, a.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+	if n := len(d.Fake().Requests()); n != 1 {
+		t.Fatalf("the turn went on after the refusal: %d requests", n)
+	}
+	d.Fake().SetSteps(text("ok"))
+	tr2 := submit(t, c, sid, "next")
+	waitTurn(t, d, sid, tr2, "COMPLETED")
+	reqs := d.Fake().Requests()
+	last := reqs[len(reqs)-1]
+	if res := toolResult(t, d.Fake(), "c1"); res.Content != "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed." {
+		t.Fatalf("refusal = %q", res.Content)
+	}
+	if res := toolResult(t, d.Fake(), "c2"); res.Content != "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed." {
+		t.Fatalf("sibling = %q", res.Content)
+	}
+	m := last.Messages[len(last.Messages)-1]
+	var texts []string
+	for _, b := range m.Blocks {
+		if tb, ok := b.(providers.TextBlock); ok {
+			texts = append(texts, tb.Text)
+		}
+	}
+	if len(texts) < 2 || texts[0] != "[Request interrupted by user for tool use]\n" || texts[len(texts)-1] != "next" {
+		t.Fatalf("last message texts = %q", texts)
+	}
+}

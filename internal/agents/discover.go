@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
@@ -238,7 +239,7 @@ func typeLine(d Definition) string {
 }
 
 // ambientNote closes a notice of things gone (Claude Code's gW).
-const ambientNote = "This is ambient context \u2014 do not narrate it to the user unless they ask or it is directly relevant to their request."
+const ambientNote = ccprompt.AmbientNote
 
 // TypesDelta is Claude Code's agent_listing_delta: the whole listing
 // the first time (announced ""), then the agent types added and removed

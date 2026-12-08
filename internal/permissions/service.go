@@ -148,7 +148,8 @@ func (s *Service) wake() {
 // cancellation (CANCELLED).
 func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
 	approved, reason, err := s.check(ctx, req)
-	if !approved && err == nil {
+	if !approved && err == nil && req.CallID != "" {
+		// A model's tool call: the model reads the reason.
 		reason = s.modelDenial(ctx, req, reason)
 	}
 	return approved, reason, err

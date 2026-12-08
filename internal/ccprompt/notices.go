@@ -34,3 +34,20 @@ func Language(lang string) string {
 
 // LanguageCleared is the notice when the language setting is removed.
 const LanguageCleared = "The language preference was cleared. Match the user's language."
+
+// AmbientNote closes a notice of things gone (Claude Code's gW).
+const AmbientNote = "This is ambient context \u2014 do not narrate it to the user unless they ask or it is directly relevant to their request."
+
+// MCPInstructions is Claude Code's mcp_instructions_delta: the
+// instructions of the MCP servers that connected ("## <server>\n<text>"
+// blocks, in order) and the names of those that disconnected.
+func MCPInstructions(blocks, removed []string) string {
+	var parts []string
+	if len(blocks) > 0 {
+		parts = append(parts, "# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:\n\n"+strings.Join(blocks, "\n\n"))
+	}
+	if len(removed) > 0 {
+		parts = append(parts, "The following MCP servers have disconnected. Their instructions above no longer apply:\n"+strings.Join(removed, "\n"), AmbientNote)
+	}
+	return strings.Join(parts, "\n\n")
+}

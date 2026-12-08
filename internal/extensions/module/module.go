@@ -254,7 +254,10 @@ func (m *Module) Init(s *application.Services) error {
 		// model may use are deferred and announced.
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string) string{m.notLoadedText},
-		Notices:          []agent.Notice{{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice}},
+		Notices: []agent.Notice{
+			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
+			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},
+		},
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
