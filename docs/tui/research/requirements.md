@@ -952,6 +952,8 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | PROMPT-11 | Compaction uses Claude Code's prompt; the summary returns as its continuation message with the tools used before it. | docs/cc-parity/captures/prompts 124, 125 | observed | applicable | P1 | daemon |
 | PROMPT-12 | A fork keeps the forking call ("Fork started — that fork is you.") and starts from Claude Code's fork boilerplate. | docs/cc-parity/captures/prompts 031 | observed | applicable | P1 | daemon |
 | PROMPT-13 | The Skill tool answers "Launching skill: <name>" with the skill content after it; an identical second load says it is already loaded. | docs/cc-parity/captures/prompts 079, 130 | observed | applicable | P1 | daemon |
+| PROMPT-14 | After a compaction the plan file, the skills loaded before it and the tools ToolSearch had loaded come back as Claude Code's plan_file_reference, invoked_skills and unloaded tools texts. | docs/cc-parity/captures/prompts 125 | observed | applicable | P1 | daemon |
+| PROMPT-15 | A -p session gets Claude Code's sdk-cli Agent text with run_in_background and its Bash text. | capture 142 | observed | applicable | P2 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

@@ -4304,5 +4304,15 @@
     "impl": "internal/tools/builtin/skill.go; internal/extensions/module/skills.go (skillFollowup); internal/runtime/agent/loop.go (Followup)",
     "status": "done",
     "tests": "internal/extensions/module: TestSkillToolResultAsClaudeCode"
+  },
+  "PROMPT-14": {
+    "impl": "internal/application/permissions.go (planReferenceNotice); internal/extensions/module/skills.go (invokedSkillsNotice), mcp_toolsearch.go (onSessionCompacted, unloadedToolsNotice); internal/history/forkagent.go (latestCompaction)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionUnloadsSearchedTools"
+  },
+  "PROMPT-15": {
+    "impl": "internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestHeadlessAgentDefinition"
   }
 }

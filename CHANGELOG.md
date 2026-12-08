@@ -27,6 +27,11 @@
   - The Skill tool answers "Launching skill: <name>" and puts the skill's
     content after it. A second identical load says the skill is already
     loaded.
+  - After a compaction the plan file, the skills loaded before it and the
+    tools ToolSearch had loaded come back with Claude Code's texts. The
+    loaded tools go back to deferred.
+  - `-p` sessions get Claude Code's sdk-cli Agent text, with
+    `run_in_background`.
 - OpenAI-compatible providers keep text that follows tool results in the
   same message.
 

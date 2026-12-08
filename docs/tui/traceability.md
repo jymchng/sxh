@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 78 | 15 | 0 | 0 | 0 | 93 |
-| P1 | 370 | 32 | 2 | 5 | 1 | 410 |
-| P2 | 155 | 25 | 7 | 9 | 3 | 199 |
+| P1 | 371 | 32 | 2 | 5 | 1 | 411 |
+| P2 | 156 | 25 | 7 | 9 | 3 | 200 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 627 | 77 | 26 | 28 | 25 | 783 |
+| all | 629 | 77 | 26 | 28 | 25 | 785 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -895,6 +895,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PROMPT-11 | P1 | daemon | Compaction uses Claude Code's prompt; the summary returns as its continuation message with the tools used bef… | done | internal/history/summarize.go (summaryGuide), view.go (SummaryText, FormatSummary), compact.go (toolsUsed) | internal/history: TestCompactionPromptMatchesClaudeCode, TestSummaryTextAsClaudeCode |  |
 | PROMPT-12 | P1 | daemon | A fork keeps the forking call ("Fork started — that fork is you.") and starts from Claude Code's fork boilerp… | done | internal/ccprompt/agents.go (ForkDirective); internal/history/forkagent.go; internal/providers/openai/cache.go | internal/ccprompt: TestForkDirectiveMatchesClaudeCode; internal/agents: TestForkInheritsTheConversation |  |
 | PROMPT-13 | P1 | daemon | The Skill tool answers "Launching skill: <name>" with the skill content after it; an identical second load sa… | done | internal/tools/builtin/skill.go; internal/extensions/module/skills.go (skillFollowup); internal/runtime/agent/loop.go (Followup) | internal/extensions/module: TestSkillToolResultAsClaudeCode |  |
+| PROMPT-14 | P1 | daemon | After a compaction the plan file, the skills loaded before it and the tools ToolSearch had loaded come back a… | done | internal/application/permissions.go (planReferenceNotice); internal/extensions/module/skills.go (invokedSkillsNotice), mcp_toolsearch.go (onSessionCompacted, unloadedToolsNotice); internal/history/forkagent.go (latestCompaction) | internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionUnloadsSearchedTools |  |
+| PROMPT-15 | P2 | daemon | A -p session gets Claude Code's sdk-cli Agent text with run_in_background and its Bash text. | done | internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go | internal/tools/builtin: TestHeadlessAgentDefinition |  |
 
 ## STANCE
 
