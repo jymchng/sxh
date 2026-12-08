@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -38,13 +39,13 @@ const (
 	// EventWorkflowStarted (durable): {task_id, run_id, name,
 	// description, phases, call_id, turn_id, script_path,
 	// transcript_dir, output_file, resumed, started_at}.
-	EventWorkflowStarted = "workflow.started"
+	EventWorkflowStarted = event.WorkflowStarted
 	// EventWorkflowProgress (ephemeral): {task_id, row} with row a
 	// workflow_agent, workflow_phase or workflow_log row.
-	EventWorkflowProgress = "workflow.progress"
+	EventWorkflowProgress = event.WorkflowProgress
 	// EventWorkflowEnded (durable): {task_id, run_id, status, result?,
 	// error?, agent_count, tokens, tool_calls, duration_ms}.
-	EventWorkflowEnded = "workflow.ended"
+	EventWorkflowEnded = event.WorkflowEnded
 )
 
 // Workflow task statuses.
