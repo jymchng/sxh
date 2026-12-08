@@ -26,10 +26,12 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/extensions/store"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -274,6 +276,9 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent("interaction.requested", m.onInteractionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
+		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { observability.DisableSessionDebug(env.SessionID) }) // /debug's log
+	}
 	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.RegisterConfigChangeObserver(m.onConfigChange)

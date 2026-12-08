@@ -250,4 +250,3 @@ func tailFile(path string, n int64) bundledskills.FileTail {
 	}
 	return bundledskills.FileTail{Content: string(b), Size: st.Size()}
 }
-
