@@ -781,6 +781,7 @@ func TestGoldenPluginDetail(t *testing.T) {
 	goldens(t, "plugin-detail", pluginFixture, func(f *fixture) {
 		f.command("/plugin")
 		f.key("down")
+		f.key("down")
 		f.key("enter")
 	})
 }
@@ -791,36 +792,64 @@ func TestGoldenPluginTrustPrompt(t *testing.T) {
 	})
 }
 
-func TestGoldenPluginValidate(t *testing.T) {
-	goldens(t, "plugin-validate", pluginFixture, func(f *fixture) {
-		f.command("/plugin validate plugins/toolkit")
+func TestGoldenPluginErrors(t *testing.T) {
+	goldens(t, "plugin-errors", pluginFixture, func(f *fixture) {
+		f.command("/plugin")
+		f.key("right")
 	})
 }
 
-func TestPluginListByScopeAndDetailListsEveryComponent(t *testing.T) {
+// /plugin as Claude Code 2.1.337: "Plugins" with the Installed and
+// Errors (N) tabs; Installed groups "Needs attention", "Project", "User"
+// and searches as you type.
+func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	f := pluginFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugins") // alias
 	if f.topID() != "plugin" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Plugins · 3 plugins", "Project plugins", "✔ lint 0.3.0", "enabled · 1 skill",
-		"User plugins", "◯ toolkit 1.2.0", "disabled · 1 command · 1 hook · 1 MCP server · 1 output style",
-		"⚠ notes", "changed since enabled · not loaded · 2 commands")
+	f.mustContain("Plugins  Installed   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
+		"⚠ notes", "Plugin  user · changed since enabled · not loaded · 2 commands",
+		"User", "◯ toolkit", "Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 output style")
 	f.key("enter") // lint
-	f.mustContain("lint 0.3.0", "✔ enabled", "Project linters", "1. Disable plugin", "Components (1)", "skill lint:fix", "Fix lint errors",
+	f.mustContain("lint 0.3.0", "Plugin", "⚠ partly loaded", "Project linters", "1. Disable plugin", "2. Uninstall", "Components (1)", "skill lint:fix", "Fix lint errors",
 		"Runs with your rights (0)", "nothing", "Problems (2)", "skills/old/SKILL.md: missing description", "plugin.json: no author")
 	f.key("esc")
 	f.key("down")
+	f.key("enter") // notes (changed)
+	f.mustContain("The files changed since this plugin was enabled", "1. Review and enable again", "2. Disable plugin", "3. Uninstall")
+	f.key("esc")
+	f.key("down")
 	f.key("enter") // toolkit
-	f.mustContain("Digest:", "3f9a1c2b4d5e…", "1. Review and enable", "Components (4)", "command toolkit:deploy", "Deploy the app",
+	f.mustContain("Digest:", "3f9a1c2b4d5e…", "1. Enable plugin", "2. Uninstall", "Components (4)", "command toolkit:deploy", "Deploy the app",
 		"hook PreToolUse", "MCP server plugin_toolkit_db", "output style toolkit:terse",
 		"Runs with your rights (3)", "file bin/deploy", "mcp server plugin_toolkit_db: ./db-mcp",
 		"Network hosts (1)", "api.example.com", "declared · commands/deploy.md", "Undeclared hosts (1)", "evil.example.net")
 	f.key("esc")
+	// Typing searches; Esc clears the search before it closes.
+	f.typeText("tool")
+	f.mustContain("⌕ tool▏", "◯ toolkit")
+	if s := f.screen(); strings.Contains(s, "lint") || strings.Contains(s, "Needs attention") {
+		t.Fatalf("search kept other rows:\n%s", s)
+	}
+	f.typeText("zz")
+	f.mustContain(`No installed items match "toolzz"`)
+	f.key("esc")
+	f.mustContain("⚠ lint", "◯ toolkit")
+	// Errors (3): what failed to load, the focused one explained.
+	f.key("right")
+	f.mustContain("❯ ✘ lint", "project", "skills/old/SKILL.md: missing description", "✘ lint", "⚠ notes")
 	f.key("down")
-	f.key("enter") // notes (changed)
-	f.mustContain("The files changed since this plugin was enabled", "1. Review and enable again", "2. Disable plugin")
+	f.key("down")
+	f.mustContain("The files changed since this plugin was enabled, so sxh-daemon does not load it.", "Review it and enable it again.")
+	f.key("enter")
+	f.mustContain("1. Review and enable again")
+	f.key("esc")
+	f.key("esc")
+	if f.topID() != "" {
+		t.Fatalf("Esc left %q", f.topID())
+	}
 }
 
 func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
@@ -828,8 +857,9 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin")
 	f.key("down")
+	f.key("down")
 	f.key("enter")
-	f.key("enter") // Review and enable
+	f.key("enter") // Enable plugin
 	f.mustContain("Enable plugin toolkit 1.2.0?", "A plugin runs code with your rights", "never lets a plugin approve tools or change permissions",
 		"Components (4)", "Runs with your rights (3)", "Undeclared hosts (1)", "evil.example.net", "Digest 3f9a1c2b4d5e… (user scope)",
 		"1. Enable toolkit", "❯ 2. Cancel")
@@ -840,7 +870,7 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 	if len(f.link.CallsTo("plugin.enable")) != 0 {
 		t.Fatal("Cancel enabled the plugin")
 	}
-	f.mustContain("1. Review and enable")
+	f.mustContain("1. Enable plugin")
 	f.key("enter")
 	f.key("up")
 	f.key("enter") // Enable toolkit
@@ -899,7 +929,7 @@ func TestPluginTrustPromptScrollsOnSmallScreens(t *testing.T) {
 	f.key("pgdown")
 	f.mustContain("❯ 2. Cancel")
 	f.key("esc")
-	f.mustContain("Plugins · 3 plugins")
+	f.mustContain("toolkit 1.2.0", "1. Enable plugin")
 }
 
 func TestPluginDisable(t *testing.T) {
@@ -914,41 +944,109 @@ func TestPluginDisable(t *testing.T) {
 	}
 	f.mustContain("Disabled lint")
 
+	// /plugin disable <name> opens the plugin and turns it off there.
 	g := pluginFixture(t)
 	g.command("/plugin disable lint")
 	lastParams(t, g.link, "plugin.disable", &p)
-	if p.Name != "lint" || p.Scope != "project" || g.topID() != "notice" {
+	if p.Name != "lint" || p.Scope != "project" || g.topID() != "plugin" {
 		t.Fatalf("params %+v top %q", p, g.topID())
 	}
-	g.mustContain("Disabled plugin lint (project scope) · status disabled")
+	g.mustContain("lint 0.3.0", "Disabled lint")
+
+	// Space toggles the focused plugin: off directly, on through the
+	// trust prompt.
+	h := pluginFixture(t)
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	h.command("/plugin")
+	h.mustContain("Space to toggle · / to search")
+	h.key("space")
+	lastParams(t, h.link, "plugin.disable", &p)
+	if p.Name != "lint" {
+		t.Fatalf("params %+v", p)
+	}
+	h.key("down")
+	h.key("down")
+	h.key("space")
+	h.mustContain("Enable plugin toolkit 1.2.0?")
+	// The Errors tab has no search box.
+	h.key("esc")
+	h.key("esc")
+	h.key("right")
+	if strings.Contains(h.screen(), "Search installed items") {
+		t.Fatal("search box on the Errors tab")
+	}
 }
 
-func TestPluginSubcommandErrors(t *testing.T) {
-	f := pluginFixture(t)
+// /plugin uninstall <name> asks "Uninstall <name>?"; Yes, uninstall
+// sends plugin.uninstall and reads the list again.
+func TestPluginUninstall(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptPlugins(l)
+		l.Handle("plugin.uninstall", func(any) (any, error) {
+			l.Respond("plugin.list", obj{"trusted": true, "plugins": []obj{}})
+			return obj{"name": "toolkit", "scope": "user", "dir": "/home/dev/.config/sxh/plugins/toolkit"}, nil
+		})
+	}, "plugins", "plugin_uninstall")
+	f.command("/plugin uninstall toolkit")
+	f.mustContain("Uninstall toolkit?", "sxh-daemon deletes /home/dev/.config/sxh/plugins/toolkit and everything in it.", "Yes, uninstall", "❯ No, cancel")
+	f.key("enter") // No, cancel
+	if len(f.link.CallsTo("plugin.uninstall")) != 0 {
+		t.Fatal("No, cancel uninstalled")
+	}
+	f.mustContain("toolkit 1.2.0", "2. Uninstall")
+	f.key("2")
+	f.key("up")
+	f.key("enter")
+	var p struct{ Name, Scope string }
+	lastParams(t, f.link, "plugin.uninstall", &p)
+	if p.Name != "toolkit" || p.Scope != "user" {
+		t.Fatalf("params %+v", p)
+	}
+	f.mustContain("Successfully uninstalled plugin: toolkit (scope: user)", "No plugins installed yet.")
+}
+
+// The subcommands as Claude Code 2.1.337 answers them; anything else
+// opens the dialog.
+func TestPluginSubcommands(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptPlugins), append([]string{"plugins", "local_command_display_only"}, recFeatures...)...)
+	f.command("/plugin help")
+	wantRecord(t, f, "plugin", "help", pluginHelp, "display_only", false)
+	if !strings.Contains(pluginHelp, " /plugin list [--enabled|--disabled] - List installed plugins") || strings.Contains(pluginHelp, "install") && !strings.Contains(pluginHelp, "Uninstall") {
+		t.Fatal(pluginHelp)
+	}
 	for cmd, want := range map[string]string{
-		"/plugin enable nope":  "No plugin named nope",
-		"/plugin enable lint":  "Plugin lint is already enabled",
-		"/plugin install x":    "Usage: /plugin",
-		"/plugin validate":     "Usage: /plugin",
-		"/plugin disable nope": "No plugin named nope",
+		"/plugin list":              "Installed plugins:\n  • lint (0.3.0, project) ⚠ partly loaded\n  • notes (user) ⚠ not loaded\n  • toolkit (1.2.0, user) ○ off",
+		"/plugin ls --enabled":      "Installed plugins:\n  • lint (0.3.0, project) ⚠ partly loaded",
+		"/plugin list --disabled":   "Installed plugins:\n  • notes (user) ⚠ not loaded\n  • toolkit (1.2.0, user) ○ off",
+		"/plugin enable nope":       `Plugin "nope" isn't installed in this project`,
+		"/plugin uninstall nope":    `Plugin "nope" isn't installed in this project`,
+		"/plugin configure toolkit": `Plugin "toolkit" has no options.`,
+		"/plugin validate":          pluginValidateUsage,
 	} {
 		f.command(cmd)
-		if !strings.Contains(f.toastText(), want) || f.topID() != "" {
-			t.Fatalf("%s: toast %q top %q", cmd, f.toastText(), f.topID())
+		_, args, _ := strings.Cut(cmd, " ")
+		wantRecord(t, f, "plugin", args, want, "", false)
+	}
+	for _, cmd := range []string{"/plugin install x", "/plugin marketplace add y", "/plugin stats", "/plugin frobnicate", "/plugin manage", "/plugin enable"} {
+		f.command(cmd)
+		if f.topID() != "plugin" {
+			t.Fatalf("%s: top %q", cmd, f.topID())
 		}
+		f.key("esc")
 	}
-	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Respond("plugin.list", pluginList("disabled"))
-		l.Handle("plugin.disable", func(any) (any, error) { return nil, errors.New("forbidden: admin connection required") })
-	}, "plugins")
-	e.command("/plugin disable lint")
-	if !strings.Contains(e.toastText(), "plugin.disable failed: forbidden: admin connection required") {
-		t.Fatalf("toast %q", e.toastText())
-	}
-	e.command("/plugin validate /tmp/x")
-	if !strings.Contains(e.toastText(), "plugin.validate failed") || e.topID() != "" {
-		t.Fatalf("toast %q top %q", e.toastText(), e.topID())
-	}
+	f.command("/plugin manage toolkit")
+	f.mustContain("toolkit 1.2.0", "1. Enable plugin")
+	f.key("esc")
+	f.key("esc")
+	f.command("/plugin enable lint")
+	f.mustContain("lint 0.3.0", "Plugin lint is already enabled")
+	f.key("esc")
+	f.key("esc")
+
+	e := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": true}) }), append([]string{"plugins"}, recFeatures...)...)
+	e.command("/plugin list")
+	wantRecord(t, e, "plugin", "list", "No plugins installed yet. Add one with /plugin install.", "", false)
+
 	x := newTUI4Fixture(t, nil, "plugins")
 	x.command("/plugin")
 	if x.topID() != "" || !strings.Contains(x.toastText(), "plugin.list failed") {
@@ -956,40 +1054,56 @@ func TestPluginSubcommandErrors(t *testing.T) {
 	}
 }
 
-func TestPluginValidateListsComponentsAndProblems(t *testing.T) {
-	f := pluginFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+// /plugin validate <path>: Claude Code's report, ending with
+// "✓ Validation passed" (" with warnings") or "✗ Validation failed".
+func TestPluginValidateReport(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptPlugins), append([]string{"plugins"}, recFeatures...)...)
 	f.command("/plugin validate plugins/toolkit")
 	var p struct{ Path string }
 	lastParams(t, f.link, "plugin.validate", &p)
 	if p.Path != "/home/dev/src/calc/plugins/toolkit" { // relative to the workspace
 		t.Fatalf("path %q", p.Path)
 	}
-	if f.topID() != "plugin-validate" {
-		t.Fatalf("top %q", f.topID())
-	}
-	f.mustContain("Plugin validation", "✔ Valid plugin with 2 warnings", "toolkit 1.2.0", "Warnings (2)", "plugin.json: no author", "README.md: missing",
-		"Components (4)", "output style toolkit:terse", "Runs with your rights (3)", "Undeclared hosts (1)", "evil.example.net")
-	f.key("esc")
-	if f.topID() != "" {
-		t.Fatalf("Esc left %q", f.topID())
-	}
+	wantRecord(t, f, "plugin", "validate plugins/toolkit", `Validating plugin manifest: /home/dev/src/calc/plugins/toolkit/plugin.json
 
-	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+Found 2 warnings:
+
+  ❯ plugin.json: no author
+  ❯ README.md: missing
+
+Provides:
+
+  ❯ command toolkit:deploy
+  ❯ hook PreToolUse
+  ❯ mcp server plugin_toolkit_db
+  ❯ output style toolkit:terse
+
+Runs:
+
+  ❯ file bin/deploy
+  ❯ hook PreToolUse: /home/dev/.config/sxh/plugins/toolkit/check.sh
+  ❯ mcp server plugin_toolkit_db: ./db-mcp
+
+Network hosts:
+
+  ❯ api.example.com
+  ❯ evil.example.net (not declared)
+
+✓ Validation passed with warnings`, "", false)
+
+	g := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
 		l.Respond("plugin.validate", obj{"path": "/abs/bad", "valid": false, "errors": []string{"plugin.json: not found"}})
-	}, "plugins")
+	}), append([]string{"plugins"}, recFeatures...)...)
 	g.command("/plugin validate /abs/bad")
-	g.mustContain("✘ Not a valid plugin", "Errors (1)", "plugin.json: not found")
-	g.key("enter") // Close
-	if g.topID() != "" {
-		t.Fatalf("Close left %q", g.topID())
-	}
+	wantRecord(t, g, "plugin", "validate /abs/bad", "Validating plugin manifest: /abs/bad/plugin.json\n\nFound 1 error:\n\n  ❯ plugin.json: not found\n\n✗ Validation failed", "", false)
 }
 
 func TestPluginEmptyListExplained(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
 	f.command("/plugin")
-	f.mustContain("Plugins · 0 plugins", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
+	f.mustContain("Plugins  Installed   Errors", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
+	f.key("right")
+	f.mustContain("No plugin errors")
 }
 
 // /reload-plugins as Claude Code 2.1.337: a user record of the enabled
@@ -1017,5 +1131,5 @@ func TestPluginDialogReloadsOnEvent(t *testing.T) {
 	f.command("/plugin")
 	f.link.Respond("plugin.list", pluginList("enabled"))
 	f.emit(f.eph("extensions.reloaded", obj{"reason": "plugin_enabled"}))
-	f.mustContain("✔ toolkit 1.2.0")
+	f.mustContain("✔ toolkit")
 }

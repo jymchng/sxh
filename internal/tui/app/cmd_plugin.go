@@ -3,8 +3,8 @@ package app
 import (
 	"errors"
 	"path/filepath"
+	"sort"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -15,10 +15,13 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// /plugin [validate <path>|enable <name>|disable <name>] and
-// /reload-plugins (CMD-38, EXT-14, EXT-16, EXT-17). Data and actions:
-// plugin.list, plugin.enable (with the reviewed digest), plugin.disable,
-// plugin.validate, extensions.reload (BE-D2). sxh-daemon has no marketplace.
+// /plugin and /reload-plugins (CMD-38, EXT-14, EXT-16, EXT-17) as
+// Claude Code 2.1.337: /plugin [help|list [--enabled|--disabled]|
+// manage [plugin]|enable <plugin>|disable <plugin>|configure <plugin>|
+// uninstall <plugin>|validate <path>]; anything else opens the dialog.
+// Data and actions: plugin.list, plugin.enable (with the reviewed
+// digest), plugin.disable, plugin.uninstall, plugin.validate,
+// extensions.reload (BE-D2). sxh-daemon has no marketplace.
 
 func init() {
 	commands.Register(&commands.Command{
@@ -48,7 +51,7 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case plugdlg.Enable, plugdlg.Disable, plugdlg.Refresh:
+		case plugdlg.Enable, plugdlg.Disable, plugdlg.Uninstall, plugdlg.Refresh:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.pluginIntent(msg) }
 		}
 		return nil
@@ -56,13 +59,42 @@ func init() {
 }
 
 // Claude Code keeps "❯ /plugin" with no output when its dialog closes
-// (a user record of "(no content)"), and the outcome of /plugin <args>
-// as a user record (docs/cc-parity/local-command-records.md).
+// (a user record of "(no content)") (docs/cc-parity/local-command-records.md).
 func init() {
-	for _, id := range []string{plugdlg.ID, plugdlg.ValidationID} {
-		recordOnClose(id, func(*Model, *dialogOpener, string) (string, recOpts, bool) { return "", recUser, true })
-	}
+	recordOnClose(plugdlg.ID, func(*Model, *dialogOpener, string) (string, recOpts, bool) { return "", recUser, true })
 }
+
+// pluginHelp is Claude Code's `/plugin help`, keeping the lines of the
+// subcommands sxh has (no install, stats, directory, marketplace or tag:
+// sxh-daemon has no marketplace).
+const pluginHelp = `Plugin commands
+
+Management:
+ /plugin list [--enabled|--disabled] - List installed plugins
+ /plugin manage [plugin] - Manage installed plugins
+ /plugin enable <plugin> - Turn on a plugin
+ /plugin disable <plugin> - Turn off a plugin
+ /plugin configure <plugin> - Set plugin options
+ /plugin uninstall <plugin> - Uninstall a plugin
+
+Validation:
+ /plugin validate <path> - Validate a manifest file or directory
+
+Other:
+ /plugin - Open the plugin menu
+ /plugin help - Show this help
+ /plugins - Same as /plugin`
+
+// pluginValidateUsage is Claude Code's `/plugin validate` usage, limited
+// to what sxh-daemon validates (a plugin directory).
+const pluginValidateUsage = `Usage: /plugin validate <path>
+
+Validate a plugin directory: its plugin.json manifest and the
+commands, skills, agents, hooks and MCP servers in it.
+
+Examples:
+  /plugin validate .sxh/plugins/my-plugin
+  /plugin validate /path/to/plugin-directory`
 
 func (m *Model) pluginReload(flash string, tok theme.Token) tea.Cmd {
 	return extReload[plugdlg.List, *plugdlg.Dialog](m, plugdlg.ID, "plugin.list", flash, tok)
@@ -72,23 +104,55 @@ func (m *Model) pluginParams(name, scope string) map[string]any {
 	return map[string]any{"name": name, "scope": scope, "session_id": m.sid()}
 }
 
+// pluginOpen opens the dialog; then (when set) runs on it.
+func (m *Model) pluginOpen(args string, l plugdlg.List, then func(d *plugdlg.Dialog) tea.Cmd) tea.Cmd {
+	m.openedBy(plugdlg.ID, "plugin", args)
+	d := plugdlg.New(l)
+	d.Baseline(m.s.Ext(kit.ExtRevKey))
+	cmd := m.Push(d)
+	if then != nil {
+		return tea.Batch(cmd, then(d))
+	}
+	return cmd
+}
+
 func (m *Model) pluginCommand(args string) tea.Cmd {
-	const usage = "Usage: /plugin [validate <path>|enable <name>|disable <name>]"
-	if args == "" {
-		m.openedBy(plugdlg.ID, "plugin", "")
-		return extOpen(m, "plugin.list", plugdlg.New)
+	user := func(text string) tea.Cmd {
+		return m.record("plugin", args, text, recUser, noticeFallback(text))
 	}
-	user := func(text string, d time.Duration) tea.Cmd {
-		return m.record("plugin", args, text, recUser, toastFallback(text, d))
+	fields := strings.Fields(args)
+	verb, arg := "", ""
+	if len(fields) > 0 {
+		verb = strings.ToLower(fields[0])
 	}
-	verb, rest, _ := strings.Cut(args, " ")
-	rest = strings.TrimSpace(rest)
-	verb = strings.ToLower(verb)
-	if rest == "" || (verb != "validate" && verb != "enable" && verb != "disable") {
-		return user(usage, 5*time.Second)
+	if len(fields) > 1 {
+		arg = fields[1]
 	}
-	if verb == "validate" {
-		path := rest
+	withList := func(then func(m *Model, l plugdlg.List) tea.Cmd) tea.Cmd {
+		return call(m, "plugin.list", map[string]any{"session_id": m.sid()}, func(m *Model, l plugdlg.List, err error) tea.Cmd {
+			if err != nil {
+				return m.recordFailed("plugin", args, "plugin.list", err)
+			}
+			return then(m, l)
+		})
+	}
+	switch verb {
+	case "help", "--help", "-h":
+		return m.record("plugin", args, pluginHelp, recDisplayOnly, noticeFallback(pluginHelp))
+	case "list", "ls":
+		filter := ""
+		for _, f := range fields[1:] {
+			if f == "--enabled" || f == "--disabled" {
+				filter = strings.TrimPrefix(f, "--")
+				break
+			}
+		}
+		return withList(func(m *Model, l plugdlg.List) tea.Cmd { return user(pluginListText(l, filter)) })
+	case "validate":
+		path := strings.TrimSpace(strings.Join(fields[1:], " "))
+		if path == "" {
+			return user(pluginValidateUsage)
+		}
 		if !filepath.IsAbs(path) {
 			// sxh-daemon wants an absolute path of its host: relative paths are
 			// taken from the session's workspace.
@@ -96,46 +160,139 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 		}
 		return call(m, "plugin.validate", map[string]any{"path": path}, func(m *Model, v plugdlg.Validation, err error) tea.Cmd {
 			if err != nil {
-				return m.recordFailed("plugin", args, "plugin.validate", err)
+				return user("✗ " + err.Error())
 			}
 			if v.Path == "" {
 				v.Path = path
 			}
-			m.openedBy(plugdlg.ValidationID, "plugin", args)
-			return m.Push(plugdlg.NewValidation(v))
+			return user(pluginValidateText(v))
+		})
+	case "enable", "disable", "uninstall", "manage", "configure", "config":
+		if arg == "" {
+			return withList(func(m *Model, l plugdlg.List) tea.Cmd { return m.pluginOpen(args, l, nil) })
+		}
+		return withList(func(m *Model, l plugdlg.List) tea.Cmd {
+			p, ok := l.Find(arg, "")
+			if !ok {
+				return user(`Plugin "` + kit.Clean(arg) + `" isn't installed in this project`)
+			}
+			switch verb {
+			case "configure", "config":
+				return user(`Plugin "` + kit.Clean(p.Name) + `" has no options.`)
+			case "enable":
+				if p.Policy == "blocked" {
+					return user(`Plugin "` + kit.Clean(p.Name) + `" is blocked by your organization's policy and cannot be enabled`)
+				}
+				return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd {
+					if p.Status == "enabled" {
+						d.Show(p.Name, p.Scope)
+						d.Flash("Plugin "+kit.Clean(p.Name)+" is already enabled", theme.Subtle)
+						return nil
+					}
+					d.Review(p)
+					return nil
+				})
+			case "disable":
+				return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd {
+					d.Show(p.Name, p.Scope)
+					if p.Status == "disabled" {
+						d.Flash("Plugin "+kit.Clean(p.Name)+" is already disabled", theme.Subtle)
+						return nil
+					}
+					return m.pluginIntent(plugdlg.Disable{Name: p.Name, Scope: p.Scope})
+				})
+			case "uninstall":
+				return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd { d.AskUninstall(p); return nil })
+			}
+			return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd { d.Show(p.Name, p.Scope); return nil })
 		})
 	}
-	// enable and disable need the plugin's scope (and enable its digest,
-	// reviewed in the trust prompt): read the list first.
-	return call(m, "plugin.list", map[string]any{"session_id": m.sid()}, func(m *Model, l plugdlg.List, err error) tea.Cmd {
-		if err != nil {
-			return m.recordFailed("plugin", args, "plugin.list", err)
+	// No argument, or one sxh has no use for (install, marketplace,
+	// stats, directory, tag, anything else): the dialog, as Claude Code
+	// opens its menu.
+	m.openedBy(plugdlg.ID, "plugin", args)
+	return extOpen(m, "plugin.list", plugdlg.New)
+}
+
+// pluginListText is Claude Code's `/plugin list`: "Installed plugins:"
+// then "  • name (version, scope) ✓ on".
+func pluginListText(l plugdlg.List, filter string) string {
+	if len(l.Plugins) == 0 {
+		return "No plugins installed yet. Add one with /plugin install."
+	}
+	ps := append([]plugdlg.Plugin(nil), l.Plugins...)
+	sort.SliceStable(ps, func(i, j int) bool { return ps[i].Name < ps[j].Name })
+	lines := []string{"Installed plugins:"}
+	for _, p := range ps {
+		on := p.Status == "enabled"
+		if filter != "" && (filter == "enabled") != on {
+			continue
 		}
-		p, ok := l.Find(rest, "")
-		if !ok {
-			return user("No plugin named "+kit.Clean(rest)+" (see /plugin)", 5*time.Second)
+		meta := kit.Clean(p.Scope)
+		if p.Version != "" {
+			meta = kit.Clean(p.Version) + ", " + meta
 		}
-		if verb == "enable" {
-			if p.Status == "enabled" {
-				return user("Plugin "+kit.Clean(p.Name)+" is already enabled", 4*time.Second)
-			}
-			if p.Policy == "blocked" {
-				return user("Not enabled: "+kit.Clean(p.PolicyReason), 8*time.Second)
-			}
-			m.openedBy(plugdlg.ID, "plugin", args)
-			d := plugdlg.New(l)
-			d.Baseline(m.s.Ext(kit.ExtRevKey))
-			d.Review(p)
-			return m.Push(d)
+		lines = append(lines, "  • "+kit.Clean(p.Name)+" ("+meta+") "+plugdlg.ListStatus(p))
+	}
+	if len(lines) == 1 {
+		return "No " + filter + " plugins."
+	}
+	return strings.Join(lines, "\n")
+}
+
+// pluginValidateText is Claude Code's validation report: what was
+// checked, "Found N errors:" / "Found N warnings:" with "  ❯ " items,
+// what the plugin provides and runs, then "✓ Validation passed" (" with
+// warnings") or "✗ Validation failed".
+func pluginValidateText(v plugdlg.Validation) string {
+	item := func(s string) string { return "  ❯ " + kit.Clean(s) }
+	lines := []string{"Validating plugin manifest: " + filepath.Join(kit.Clean(v.Path), "plugin.json"), ""}
+	for _, sec := range []struct {
+		noun string
+		list plugdlg.Texts
+	}{{"error", v.Errors}, {"warning", v.Warnings}} {
+		if len(sec.list) == 0 {
+			continue
 		}
-		return call(m, "plugin.disable", m.pluginParams(p.Name, p.Scope), func(m *Model, r plugdlg.Plugin, err error) tea.Cmd {
-			if err != nil {
-				return m.recordFailed("plugin", args, "plugin.disable", err)
-			}
-			text := "Disabled plugin " + kit.Clean(p.Name) + " (" + kit.Clean(p.Scope) + " scope) · status " + kit.Clean(r.Status)
-			return m.record("plugin", args, text, recUser, noticeFallback(text))
-		})
-	})
+		lines = append(lines, "Found "+kit.Plural(len(sec.list), sec.noun)+":", "")
+		for _, x := range sec.list {
+			lines = append(lines, item(x))
+		}
+		lines = append(lines, "")
+	}
+	if len(v.Components) > 0 {
+		lines = append(lines, "Provides:", "")
+		for _, c := range v.Components {
+			lines = append(lines, item(strings.ReplaceAll(c.Kind, "_", " ")+" "+c.Name))
+		}
+		lines = append(lines, "")
+	}
+	if len(v.Executables) > 0 {
+		lines = append(lines, "Runs:", "")
+		for _, x := range v.Executables {
+			lines = append(lines, item(x))
+		}
+		lines = append(lines, "")
+	}
+	if len(v.Hosts) > 0 || len(v.UndeclaredHosts) > 0 {
+		lines = append(lines, "Network hosts:", "")
+		for _, h := range v.Hosts {
+			lines = append(lines, item(h.Host))
+		}
+		for _, h := range v.UndeclaredHosts {
+			lines = append(lines, item(h+" (not declared)"))
+		}
+		lines = append(lines, "")
+	}
+	switch {
+	case !v.Valid:
+		lines = append(lines, "✗ Validation failed")
+	case len(v.Warnings) > 0:
+		lines = append(lines, "✓ Validation passed with warnings")
+	default:
+		lines = append(lines, "✓ Validation passed")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // pluginIntent runs an action chosen in the dialog and shows its outcome
@@ -165,6 +322,13 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 		return call(m, "plugin.enable", p, done("plugin.enable", "Enabled "+v.Name+" · its components take effect from the next model call"))
 	case plugdlg.Disable:
 		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", "Disabled "+v.Name))
+	case plugdlg.Uninstall:
+		return call(m, "plugin.uninstall", m.pluginParams(v.Name, v.Scope), func(m *Model, _ map[string]any, err error) tea.Cmd {
+			if err != nil {
+				return m.pluginReload("plugin.uninstall failed: "+err.Error(), theme.Error)
+			}
+			return m.pluginReload("Successfully uninstalled plugin: "+kit.Clean(v.Name)+" (scope: "+kit.Clean(v.Scope)+")", theme.Success)
+		})
 	}
 	return nil
 }

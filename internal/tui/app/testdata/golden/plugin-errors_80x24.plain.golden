@@ -2,23 +2,23 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
+
+
+
+
+
+
+
+
+
+
 ────────────────────────────────────────────────────────────────────────────────
-  Plugin validation
-  ✔ Valid plugin with 2 warnings
-  Plugin: toolkit 1.2.0
-  Path:   /home/dev/src/calc/plugins/toolkit
-  Digest: 3f9a1c2b4d5e…
-  Deployment helpers
+  Plugins  Installed   Errors (3)
 
-  Warnings (2)
-  ❯ plugin.json: no author
-  ❯ README.md: missing
+  ❯ ✘ lint   project
+    ✘ lint   project
+    ⚠ notes  user
 
-  ❯ 1. Close
+  skills/old/SKILL.md: missing description
 
-  Components (4)
-    command toolkit:deploy  Deploy the app
-    hook PreToolUse  ./check.sh
-  ↓ 13 more
-
-  ↑/↓ to scroll · Esc to close
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close

@@ -95,7 +95,13 @@ type Browser struct {
 	// Hint, when set and returning a non-empty string, replaces the key
 	// hint line (detail is true in a detail view).
 	Hint func(w int, detail bool) string
+	// Search, when set, is the placeholder of a search box under the
+	// heading (Claude Code's "⌕ Search installed items…"): typing filters
+	// the rows by label (headings stay over the rows they keep),
+	// Backspace deletes, Esc clears the query before it closes.
+	Search string
 
+	query       string
 	cur, offset int
 	open        string
 	act, docOff int
@@ -147,12 +153,45 @@ func (b *Browser) Current(env dialogs.Env) string {
 	return keys[b.cur]
 }
 
-func (b *Browser) keys(env dialogs.Env) []string {
-	var out []string
+// Query returns the search text.
+func (b *Browser) Query() string { return b.query }
+
+// SetQuery replaces the search text.
+func (b *Browser) SetQuery(q string) { b.query, b.cur, b.offset = q, 0, 0 }
+
+// rows returns Rows filtered by the search text.
+func (b *Browser) rows(env dialogs.Env) []Row {
 	if b.Rows == nil {
 		return nil
 	}
-	for _, r := range b.Rows(env) {
+	rows := b.Rows(env)
+	q := strings.ToLower(strings.TrimSpace(b.query))
+	if b.Search == "" || q == "" {
+		return rows
+	}
+	var out []Row
+	var head *Row
+	for _, r := range rows {
+		if r.Key == "" {
+			r := r
+			head = &r
+			continue
+		}
+		if !strings.Contains(strings.ToLower(r.Text), q) {
+			continue
+		}
+		if head != nil {
+			out = append(out, *head)
+			head = nil
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func (b *Browser) keys(env dialogs.Env) []string {
+	var out []string
+	for _, r := range b.rows(env) {
 		if r.Key != "" {
 			out = append(out, r.Key)
 		}
@@ -196,6 +235,10 @@ func (b *Browser) HandleAction(env dialogs.Env, a keymap.Action, key string) (bo
 			b.Open(keys[b.cur])
 		}
 	case keymap.SelectCancel, keymap.AppEscape:
+		if b.query != "" {
+			b.SetQuery("")
+			return true, nil
+		}
 		return true, dialogs.Close(b.PaneID, "")
 	}
 	return true, nil
@@ -305,6 +348,19 @@ func (b *Browser) reveal() {
 }
 
 func (b *Browser) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if b.Search == "" || b.open != "" {
+		return true, nil
+	}
+	switch k := msg.String(); {
+	case k == "backspace":
+		if r := []rune(b.query); len(r) > 0 {
+			b.SetQuery(string(r[:len(r)-1]))
+		}
+	case msg.Text == "/" && b.query == "":
+		// "/" focuses the search (Claude Code's settings:search).
+	case msg.Text != "" && k != "space" && !strings.HasPrefix(k, "ctrl+") && !strings.HasPrefix(k, "alt+"):
+		b.SetQuery(b.query + msg.Text)
+	}
 	return true, nil
 }
 
@@ -385,10 +441,17 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	if b.Summary != nil {
 		head = append(head, b.Summary(env, w)...)
 	}
-	var rows []Row
-	if b.Rows != nil {
-		rows = b.Rows(env)
+	if b.Search != "" {
+		box := Dim(env, b.Search)
+		if b.query != "" {
+			box = Clean(b.query) + "▏"
+		}
+		if len(head) > 0 {
+			head = append(head, "")
+		}
+		head = append(head, term.Truncate("  ⌕ "+box, w))
 	}
+	rows := b.rows(env)
 	var notes []string
 	if b.Notes != nil {
 		notes = b.Notes(env, w)

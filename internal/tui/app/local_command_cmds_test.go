@@ -132,19 +132,19 @@ func TestPluginRecords(t *testing.T) {
 	f.key("esc")
 	// "❯ /plugin" with no output ("(no content)" for the model).
 	wantRecord(t, f, "plugin", "", "", "", false)
+	// Unknown arguments open the dialog, as Claude Code's menu.
 	f.command("/plugin frob")
-	var p recParams
-	p = recParams{}
-	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.Args != "frob" || !strings.HasPrefix(p.out(), "Usage: /plugin") {
-		t.Fatalf("record %+v %q", p, p.out())
+	if f.topID() != "plugin" {
+		t.Fatalf("top %q", f.topID())
 	}
+	f.key("esc")
+	wantRecord(t, f, "plugin", "frob", "", "", false)
 	f.command("/plugin disable nosuch")
-	wantRecord(t, f, "plugin", "disable nosuch", "No plugin named nosuch (see /plugin)", "", false)
+	wantRecord(t, f, "plugin", "disable nosuch", `Plugin "nosuch" isn't installed in this project`, "", false)
 
 	g := newTUI4Fixture(t, policyPlugins, "plugins")
-	g.command("/plugin frob")
-	if !strings.Contains(g.toastText(), "Usage: /plugin") {
+	g.command("/plugin disable nosuch")
+	if !strings.Contains(g.toastText()+g.screen(), `Plugin "nosuch" isn't installed in this project`) {
 		t.Fatalf("toast %q", g.toastText())
 	}
 	g.command("/plugin")
