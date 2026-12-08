@@ -3,6 +3,30 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (hooks, model switch, auto-dream decisions)
+
+**Owner (answers to the parity agent's questions):**
+- **A PreModelSwitch hook answering `ask`:** shows Claude Code's confirmation instead of refusing.
+- **FileChanged hooks:** use a file watcher as Claude Code does, with polling only as a fallback.
+- **Auto-dream:** add Claude Code's permission-rule pre-check and its prompt notes. The organization sign-in check stays out because there is no Anthropic account.
+- **Hook matchers:** drop sxh's regex fallback and match exactly as Claude Code.
+
+- **Status:**
+  - **Parity fixes** (`worktree-agent-parity2`), all 14 items done:
+    - background-only subagents;
+    - all 35 hook events;
+    - deferred tools in Claude Code's wire shape;
+    - Glob and Grep off by default, Monitor deferred;
+    - the root bypass refusal;
+    - the stream idle timeout;
+    - the 2.0 s spinner;
+    - the "v to open in <editor>" footer;
+    - the hub details;
+    - AGENTS.md through the built-in plugin;
+    - auto-dream, off by default.
+  - **Task tools, memory, ReportFindings, /code-review, /simplify and /security-review** (`worktree-agent-tasktools`): done.
+  - **Being tested for v0.1.47:** output limit and recovery, the cloud tools, and Workflow with its controls.
+
 ## 2026-12-08 CET (new decisions: tasks, workflows, reviews, Claude Code 2.1.339)
 
 **Owner (answers):**
