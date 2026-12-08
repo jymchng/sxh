@@ -261,6 +261,10 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		p.Input = append(json.RawMessage(nil), req.Input...)
 	}
 	detail := promptDetail(p.ID, q, v)
+	if req.ForRemote {
+		// A relayed prompt of a remote agent adds no rule here.
+		detail.GrantOptions = json.RawMessage(`[{"scope":"once","label":"Yes"}]`)
+	}
 	detail.AutoBlock = v.AutoBlock != ""
 	if req.Operation == "monitor" && isShellTool(q.Effects) {
 		// A Monitor command is authorized as a shell command but titled
@@ -299,7 +303,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		_, err := s.repos.Events.AppendTx(ctx, tx, req.SessionID, events.NewEvent{
 			Type:    event.PermissionRequested,
 			Version: 1,
-			Payload: requestedPayload(p, detail),
+			Payload: withEscalated(requestedPayload(p, detail), v.Escalated()),
 		})
 		return err
 	}); err != nil {
@@ -755,3 +759,18 @@ func marshal(m map[string]any) json.RawMessage {
 }
 
 var _ tools.Gate = (*Service)(nil)
+
+// withEscalated marks a permission.requested payload whose ask is
+// escalated (Verdict.Escalated): a remote agent's daemon does not relay
+// such a prompt.
+func withEscalated(raw json.RawMessage, escalated bool) json.RawMessage {
+	if !escalated {
+		return raw
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil {
+		return raw
+	}
+	m["escalated"] = true
+	return marshal(m)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -36,7 +37,9 @@ type TaskRequest struct {
 	// else agents.subagent_effort, else the parent's; AGENT-19).
 	Effort string
 	// Isolation is "worktree" (the child runs in a new git worktree,
-	// removed when it ends unchanged; Claude Code's isolation) or "".
+	// removed when it ends unchanged; Claude Code's isolation), "remote"
+	// (the child runs on a configured remote sxh daemon, always in the
+	// background) or "".
 	Isolation string
 	// Name, when set, is the child session's title, so that SendMessage
 	// can address it by name (Claude Code's name parameter).
@@ -112,12 +115,23 @@ func AgentDescription(background bool) string {
 	return ClaudeCodeDescription(TaskToolName, edits...)
 }
 
-// agentSchemaEdits: a model is any model the daemon's configuration
-// names (sxh has no fixed aliases), and there is no remote isolation.
-var agentSchemaEdits = []string{
-	`,"enum":["sonnet","opus","haiku","fable"]`, "",
-	` \"remote\" launches the agent in a remote cloud environment (always runs in background; availability is gated).`, "",
-	`"enum":["worktree","remote"]`, `"enum":["worktree"]`,
+// agentSchemaEdits: none. The model enum (sonnet, opus, haiku, fable)
+// and both isolation modes are Claude Code's (owner decision
+// 2026-12-08): an alias maps onto the session's provider
+// (application/agents_model.go), and "remote" runs the agent on a
+// configured remote sxh daemon (application/agents_remote.go).
+var agentSchemaEdits = []string{}
+
+// agentModelEnum is the schema's model enum.
+var agentModelEnum = []string{"sonnet", "opus", "haiku", "fable"}
+
+// enumError is the input validation error of a value outside an enum.
+func enumError(param, got string, values []string) string {
+	q := make([]string, len(values))
+	for i, v := range values {
+		q[i] = fmt.Sprintf("%q", v)
+	}
+	return fmt.Sprintf("InputValidationError: %s failed: the parameter `%s` is %q: Invalid option: expected one of %s", TaskToolName, param, got, strings.Join(q, "|"))
 }
 
 type taskTool struct {
@@ -180,11 +194,12 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		in.Description = in.Description[:200]
 	}
 	switch in.Isolation = strings.TrimSpace(in.Isolation); in.Isolation {
-	case "", "worktree":
-	case "remote":
-		return tools.Result{Output: `isolation "remote" is not available in sxh: agents run on this machine. Use isolation: "worktree" for an isolated copy of the repository, or leave isolation out.`, IsError: true}, nil
+	case "", "worktree", "remote":
 	default:
-		return tools.Result{Output: fmt.Sprintf(`unknown isolation %q: use "worktree" or leave it out`, in.Isolation), IsError: true}, nil
+		return tools.Result{Output: enumError("isolation", in.Isolation, []string{"worktree", "remote"}), IsError: true}, nil
+	}
+	if in.Model = strings.TrimSpace(in.Model); in.Model != "" && !slices.Contains(agentModelEnum, in.Model) {
+		return tools.Result{Output: enumError("model", in.Model, agentModelEnum), IsError: true}, nil
 	}
 	in.Name = strings.Join(strings.Fields(in.Name), " ")
 	if len(in.Name) > 200 {
@@ -195,7 +210,7 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	}
 	return t.run(ctx, TaskRequest{
 		Description: in.Description, Prompt: in.Prompt,
-		SubagentType: strings.TrimSpace(in.SubagentType), Model: strings.TrimSpace(in.Model),
+		SubagentType: strings.TrimSpace(in.SubagentType), Model: in.Model,
 		Background: in.RunInBackground == nil || *in.RunInBackground, RunInBackground: in.RunInBackground, AgentTool: true,
 		Effort:    effortArg(in.Effort),
 		Isolation: in.Isolation, Name: in.Name,

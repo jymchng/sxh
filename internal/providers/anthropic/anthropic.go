@@ -254,6 +254,9 @@ type anthropicRequest struct {
 	Stream            bool               `json:"stream"`
 }
 
+// defaultMaxTokens is the output limit sent when a request sets none.
+const defaultMaxTokens = 32000
+
 // CreateResponse implements providers.Provider.
 func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
 	model := req.Model
@@ -262,7 +265,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
-		maxTokens = 4096
+		// Claude Code's default output limit for current Claude models
+		// (32000). Stopgap until per-model limits and output-limit
+		// recovery land (worktree-agent-outlimit): 4096 cut thinking,
+		// long answers and large tool calls.
+		maxTokens = defaultMaxTokens
 	}
 	body := anthropicRequest{
 		Model: model, MaxTokens: maxTokens,

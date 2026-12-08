@@ -170,6 +170,9 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			sessionID = sess.ID
 			q.WorkspaceRoot = sess.WorkspacePath
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
+			if req.ForRemote {
+				q.Mode = s.remoteMode(ctx, sess, q.Mode)
+			}
 			as := s.AutoSettingsFor(ctx, sess)
 			if q.Mode == ModePlan {
 				q.PlanFile = s.planFileOf(sess.ID)
@@ -194,6 +197,10 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			q.ManagedRulesOnly = view.ManagedRulesOnly
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
 			q.BlockOutsideWrites = s.WritesBlocked(ctx, sess.ID, view.BlockOutsideWrites)
+			if req.ForRemote {
+				// The remote agent's files are not this machine's.
+				q.BlockOutsideReads, q.BlockOutsideWrites = false, false
+			}
 			if q.BlockOutsideWrites && fileWrite(q) {
 				q.Session = s.sessionPathsFor(ctx, sess)
 			}
@@ -429,4 +436,29 @@ func (s *Service) ApproveBlocked(ctx context.Context, sessionID string, sequence
 	}
 	return s.broker.Durable(ctx, sessionID, event.PermissionBlockedApproved,
 		marshal(map[string]any{"session_id": sessionID, "sequences": sequences, "calls": calls, "retry": retry}))
+}
+
+// remoteMode is the mode a relayed prompt of a remote agent is decided
+// in (Claude Code's forRemoteExecution): the parent session's, with
+// acceptEdits and bypassPermissions asking as default does.
+func (s *Service) remoteMode(ctx context.Context, sess *session.Session, m Mode) Mode {
+	if sess.ParentSessionID != "" {
+		if p, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sess.ParentSessionID); err == nil {
+			m, _ = s.ModeOf(ctx, s.db.SQL(), p)
+		}
+	}
+	if m == ModeAcceptEdits || m == ModeBypass {
+		return ModeDefault
+	}
+	return m
+}
+
+// Escalated reports whether an Ask verdict is more than the default
+// question (Claude Code's matched ask rule, or a decision reason other
+// than "other"): an ask rule the user wrote, a protected path, a path
+// outside the working directories, a sandbox escape. A remote agent's
+// escalated prompt is answered on its own daemon, never relayed.
+func (v Verdict) Escalated() bool {
+	return v.UserAsk || v.Floor != "" || v.OutsideReads || v.Source == SourceProtected ||
+		v.Source == SourceWorkingDirs || v.Reason == sandboxEscapeReason
 }

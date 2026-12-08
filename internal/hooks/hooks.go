@@ -130,8 +130,9 @@ var commaLists = map[string]bool{
 	PreSkillShellCommand: true, Interrupt: true,
 }
 
-// DefaultTimeout bounds a hook without an explicit timeout.
-const DefaultTimeout = 60 * time.Second
+// DefaultTimeout bounds a hook without an explicit timeout: 10 minutes,
+// Claude Code 2.1.337's ng (600000 ms).
+const DefaultTimeout = 10 * time.Minute
 
 // maxOutput bounds captured stdout and stderr (each).
 const maxOutput = 64 << 10

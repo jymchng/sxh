@@ -247,7 +247,7 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	sid := h.headlessSession("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
 	res := allToolResults(h.d.Fake())
-	if !strings.Contains(res, `isolation "remote" is not available in sxh`) {
+	if !strings.Contains(res, "Cannot launch remote agent:") {
 		t.Fatalf("remote not refused:\n%s", res)
 	}
 	kids := h.children(sid)

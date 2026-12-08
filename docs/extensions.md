@@ -212,7 +212,7 @@ key from `settings.get`.
 |---|---|
 | `matcher` | Which tools the hook applies to: empty or `*` for all, `|` separates alternatives, each alternative is a glob (`mcp__*`, `Write|Edit`). For events without a tool the matcher is compared with the trigger (see the table below). |
 | `command` | Run with `sh -c` in the workspace directory, with the daemon's environment plus `SXH_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`, `SXH_HOOK_EVENT` and `SXH_SESSION_ID`. |
-| `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 60 s, maximum 10 min. On timeout the hook's whole process group is killed and the action **continues**. |
+| `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 10 min (Claude Code's), maximum 10 min. On timeout the hook's whole process group is killed and the action **continues**. |
 
 ### Events
 

@@ -292,6 +292,8 @@ type Verdict struct {
 	// OutsideReads marks the one-time choice about reads outside the
 	// working directories in auto mode (outside_reads.go).
 	OutsideReads bool
+	// UserAsk is set on an Ask verdict of an ask rule the user wrote.
+	UserAsk bool
 	// autoBlocked runs when the window ended without an answer.
 	autoBlocked func()
 }
@@ -653,7 +655,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 
 	// 3. settings ask rules.
 	if r := firstMatch(rs.Settings, q, Ask); r != nil {
-		return finish(Ask, r.Source, r.ID, askRuleReason(r, q.Mode))
+		v := finish(Ask, r.Source, r.ID, askRuleReason(r, q.Mode))
+		v.UserAsk = v.Effect == Ask
+		return v
 	}
 
 	// The read block: the file tools refuse a read outside the working
@@ -761,7 +765,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				return done(finish(Ask, SourceWorkingDirs, "", why))
 			}
 		}
-		return done(finish(e, src, id, reason))
+		v := done(finish(e, src, id, reason))
+		v.UserAsk = v.Effect == Ask && explicitAsk(r)
+		return v
 	}
 	notDeny := func(r PolicyRule) bool { return r.Effect != Deny }
 	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace} {
