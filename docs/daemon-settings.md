@@ -494,6 +494,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | reads | API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env) |
 | `SXH_ANTHROPIC_BASE_URL` | `ANTHROPIC_BASE_URL` | reads | base URL of an anthropic provider that configures none |
 | `SXH_ANTHROPIC_CUSTOM_HEADERS` | `ANTHROPIC_CUSTOM_HEADERS` | reads | extra request headers ("Name: Value" lines) of an anthropic provider that configures none |
+| `SXH_MAX_OUTPUT_TOKENS` | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | reads | max_tokens of every model call on every provider (default: the model's default output limit; capped at the model's upper limit; see "Output limit") |
 | `SXH_MAX_RETRIES` | `CLAUDE_CODE_MAX_RETRIES` | reads | retries of a failed model request (default 10, at most 15) |
 | `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` | reads | base backoff of overloaded (529/503) retries, milliseconds |
 | `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` | reads | backoff cap of overloaded retries, milliseconds |
