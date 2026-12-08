@@ -3,6 +3,21 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (bug: subagents never finish their task)
+
+**Owner:** It looks like subagents are never able to complete their assigned task. Why is that so? (Pasted: a review agent finishing twice with no report.)
+
+- **Cause, found in the owner's database (read only):**
+  - The review agent's last model call produced exactly 4,096 output tokens and was cut off.
+  - sxh's Anthropic adapter caps every reply at 4,096 tokens unless the turn sets a limit, and no turn ever sets one. This applies to the main session too.
+  - The cut-off reply was dropped, so the turn "completed" with an empty result, and the notification had no `<result>`.
+  - Longer tasks such as reviews hit the cap and short ones do not, which is why the review agents failed while the small test agents worked.
+- **Claude Code instead:**
+  - It uses the model's own output limit (32k or more, overridable with CLAUDE_CODE_MAX_OUTPUT_TOKENS).
+  - When a reply is still cut off, it recovers: it keeps the partial reply, sends "Output token limit hit. Resume directly…", retries, and in the end reports an error instead of an empty result.
+- **Fix:** an Opus agent in `.claude/worktrees/agent-outlimit`, on branch `worktree-agent-outlimit`, is implementing Claude Code's limit and recovery with tests. It ships as soon as it is ready.
+- **Also:** v0.1.44 (Agent model parameter and remote isolation) is released.
+
 ## 2026-12-08 CET (slash commands review)
 
 **Owner:** Have a review for all commands in sxh and in Claude Code; their descriptions and every other aspect must align. For example, Claude Code's `/model` description tells the user the current model, and sxh's does not.
