@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.43 — 2026-12-08 — Claude Code knowledge base (docs)
+
+### Added
+- `docs/cc-parity/KNOWLEDGE.md` and `docs/cc-parity/knowledge/`: everything learned about Claude Code 2.1.337 while building sxh, in 20 areas (about 2,380 facts). Each fact gives its bundle source, the study it comes from and sxh's status. Also included: 40 contradictions between earlier notes, resolved against the bundle, and "How to research Claude Code" (extracting the bundle, searching it, the capture proxy, pitfalls). AGENTS.md and CLAUDE.md link to it.
+
 ## v0.1.42 — 2026-12-08 — compaction strategy as Claude Code's (COMPACT)
 
 ### Changed
