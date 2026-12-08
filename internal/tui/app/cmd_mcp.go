@@ -467,4 +467,3 @@ func extReload[L any, D extDialog[L]](m *Model, id, method, flash string, tok th
 		return nil
 	})
 }
-
