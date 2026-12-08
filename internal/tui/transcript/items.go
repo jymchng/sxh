@@ -28,13 +28,17 @@ func init() {
 // ItemContext is the daemon's extra-context item ({text, source}).
 const ItemContext = "context"
 
-// modelOnlyContext are the sources of the context items only the model
+// modelOnlySources are the sources of the context items only the model
 // reads. Claude Code renders their attachments as nothing, in the
 // detailed (ctrl+o) transcript too: total_tokens_reminder is one of the
 // attachment types its message list drops (bundle: $Ki over the OE
-// list, filtered out by Ii before rendering).
-var modelOnlyContext = map[string]bool{
+// list, filtered out by Ii before rendering); "interrupt" is the
+// interruption a refused call records and "tool_followup" a tool's
+// follow-up text.
+var modelOnlySources = map[string]bool{
 	"total_tokens_reminder": true,
+	"interrupt":             true,
+	"tool_followup":         true,
 }
 
 // hideModelOnlyContext keeps the context items only the model reads out
@@ -43,7 +47,7 @@ func hideModelOnlyContext(it *state.Item, _ RenderCtx) ([]string, bool) {
 	var v struct {
 		Source string `json:"source"`
 	}
-	if json.Unmarshal(it.Content, &v) != nil || !modelOnlyContext[v.Source] {
+	if json.Unmarshal(it.Content, &v) != nil || !modelOnlySources[v.Source] {
 		return nil, false
 	}
 	return nil, true

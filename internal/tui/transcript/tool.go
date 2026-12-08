@@ -134,9 +134,8 @@ func lastStepOfTurn(s *state.Session, call *state.Item) bool {
 	return false
 }
 
-// modelOnlyContext recognises the context items the model alone reads:
-// the interruption a refused call records ("interrupt") and a tool's
-// follow-up text ("tool_followup").
+// modelOnlyContext recognises the context items the model alone reads
+// (modelOnlySources).
 func modelOnlyContext(it *state.Item) bool {
 	if it.Type != "context" {
 		return false
@@ -145,7 +144,7 @@ func modelOnlyContext(it *state.Item) bool {
 		Source string `json:"source"`
 	}
 	_ = json.Unmarshal(it.Content, &v)
-	return v.Source == "interrupt" || v.Source == "tool_followup"
+	return modelOnlySources[v.Source]
 }
 
 // turnStopped reports a turn the user cancelled or interrupted.
