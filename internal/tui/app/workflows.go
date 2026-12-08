@@ -38,7 +38,8 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case dialogs.WorkflowStopIntent, dialogs.WorkflowSaveIntent:
+		case dialogs.WorkflowStopIntent, dialogs.WorkflowSaveIntent, dialogs.WorkflowPauseIntent,
+			dialogs.WorkflowResumeIntent, dialogs.WorkflowAgentIntent:
 			return handleWorkflowIntent
 		}
 		return nil
@@ -83,6 +84,31 @@ func handleWorkflowIntent(m *Model, msg tea.Msg) tea.Cmd {
 				m.toasts.Show("workflow.stop failed: "+rpcErrText(err), m.now, 0)
 			}
 			return seedWorkflows(m)
+		})
+	case dialogs.WorkflowPauseIntent:
+		return call(m, "workflow.pause", map[string]any{"task_id": v.TaskID}, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+			if err != nil {
+				m.toasts.Show("workflow.pause failed: "+rpcErrText(err), m.now, 0)
+			}
+			return seedWorkflows(m)
+		})
+	case dialogs.WorkflowResumeIntent:
+		return call(m, "workflow.resume", map[string]any{"task_id": v.TaskID}, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+			if err != nil {
+				m.toasts.Show("workflow.resume failed: "+rpcErrText(err), m.now, 0)
+			}
+			return nil
+		})
+	case dialogs.WorkflowAgentIntent:
+		method := "workflow.agent.skip"
+		if v.Retry {
+			method = "workflow.agent.retry"
+		}
+		return call(m, method, map[string]any{"task_id": v.TaskID, "agent_id": v.AgentID}, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+			if err != nil {
+				m.toasts.Show(method+" failed: "+rpcErrText(err), m.now, 0)
+			}
+			return nil
 		})
 	case dialogs.WorkflowSaveIntent:
 		p := map[string]any{"task_id": v.TaskID, "name": v.Name, "scope": v.Scope, "overwrite": v.Overwrite}

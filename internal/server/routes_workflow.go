@@ -15,7 +15,7 @@ import (
 // Dynamic workflows, Claude Code's Workflow tool (docs/protocol/workflows.md).
 func init() {
 	RegisterRoutes("workflow", workflowRoutes)
-	RegisterFeatures("workflows")
+	RegisterFeatures("workflows", "workflow_controls")
 }
 
 // SessionFromWorkflow resolves the session owning params.task_id.
@@ -79,6 +79,50 @@ func workflowRoutes(s *Server) []RouteSpec {
 			_, stopped := wf.Stop(p.TaskID)
 			v, _ := wf.Get(p.TaskID)
 			return map[string]any{"stopped": stopped, "workflow": v}, nil
+		}},
+		{Method: methods.WorkflowPause, Role: attachment.Controller, Session: SessionFromWorkflow, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				TaskID string `json:"task_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			wf := s.App().Workflows()
+			_, paused := wf.Pause(p.TaskID)
+			v, _ := wf.Get(p.TaskID)
+			return map[string]any{"paused": paused, "workflow": v}, nil
+		}},
+		{Method: methods.WorkflowResume, Role: attachment.Controller, Session: SessionFromWorkflow, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				TaskID string `json:"task_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if err := s.App().Workflows().Resume(ctx, p.TaskID); err != nil {
+				return nil, appErr(err)
+			}
+			return map[string]any{"queued": true}, nil
+		}},
+		{Method: methods.WorkflowAgentSkip, Role: attachment.Controller, Session: SessionFromWorkflow, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				TaskID  string `json:"task_id"`
+				AgentID string `json:"agent_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			return map[string]any{"skipped": s.App().Workflows().SkipAgent(p.TaskID, p.AgentID)}, nil
+		}},
+		{Method: methods.WorkflowAgentRetry, Role: attachment.Controller, Session: SessionFromWorkflow, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				TaskID  string `json:"task_id"`
+				AgentID string `json:"agent_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			return map[string]any{"retried": s.App().Workflows().RetryAgent(p.TaskID, p.AgentID)}, nil
 		}},
 		{Method: methods.WorkflowNamed, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

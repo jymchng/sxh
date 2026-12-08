@@ -12,6 +12,7 @@ Feature string (`runtime.capabilities.features`):
 | Feature | Meaning |
 |---|---|
 | `workflows` | the `Workflow` tool, `workflow.*` methods and events, `/workflows` |
+| `workflow_controls` | `workflow.pause`, `workflow.resume`, `workflow.agent.skip`, `workflow.agent.retry` (the `/workflows` dialog's p, x and r) |
 
 ## The tool
 
@@ -97,6 +98,27 @@ Feature string (`runtime.capabilities.features`):
   - `<diagnostics>`, `<failures>`;
   - `<usage>` (agent counts, subagent tokens, tool uses, duration).
 - **Stopping.** `TaskStop({task_id: "w…"})` or `workflow.stop`.
+- **Pausing** (`workflow.pause`, Claude Code's `kkt`). The run ends with
+  status `paused`; its finished agent calls stay in the journal. The
+  model gets a `<task-notification>` with the summary `Task "<desc>" was
+  paused by the user`, `<note>It is not running, and no result follows
+  until it is resumed. The user can resume it from /workflows.</note>`
+  and the `<recovery>` call.
+- **Resuming** (`workflow.resume`, Claude Code's `qna`). A paused run is
+  resumed by a system turn (queued when the session is busy) whose input
+  is `Resume the paused workflow by calling: Workflow({scriptPath: '…',
+  resumeFromRunId: '…'[, args: …]}) — agent() calls return cached
+  results up to the first one that failed, no longer matches or never
+  started.` (turn metadata `trigger: workflow_resume`).
+- **One agent** (Claude Code's `Wvt`, `ixn`). `workflow.agent.skip` stops
+  a running agent: its `agent()` call returns `null`, its row ends
+  `{state: "error", error: "skipped", skipped: true}` and the journal
+  records `failed` (a resume runs it again). `workflow.agent.retry` stops
+  it and runs the call again in a new subagent: the row shows
+  `attempt: N+1, lastAttemptReason: "user-retry"`, the run logs
+  `[stall] agent "<label>" retry requested by user after <s>s — retrying
+  (<n>/5)`; after 5 restarts the call fails with `agent abandoned: user
+  requested retry on all <n> attempts`.
 
 ## Named workflows
 
@@ -135,6 +157,10 @@ Feature string (`runtime.capabilities.features`):
 | `workflow.get` | read | `{task_id}` → `{workflow: Workflow}`, with the script |
 | `workflow.stop` | controller | `{task_id}` → `{stopped, workflow}` |
 | `workflow.save` | controller | `{task_id, name, scope: "project"\|"user", overwrite?}` → `{name, path, scope}` |
+| `workflow.pause` | controller | `{task_id}` → `{paused, workflow}` |
+| `workflow.resume` | controller | `{task_id}` → `{queued: true}`; -32002 unless the run is paused |
+| `workflow.agent.skip` | controller | `{task_id, agent_id}` → `{skipped}` (false: the agent is not running) |
+| `workflow.agent.retry` | controller | `{task_id, agent_id}` → `{retried}` |
 | `workflow.named` | read | `{session_id}` → `{workflows: [{name, description, when_to_use, phases, source, file_path, model_invocable}]}` |
 
 `workflow.save` writes the run's script to `.sxh/workflows/<slug>.js`
@@ -148,7 +174,7 @@ overwrite.`
 
 - `{task_id, run_id, session_id, turn_id, call_id, name, description}`;
 - `phases[{title, detail?, model?}]`;
-- `status` (`running`, `completed`, `failed` or `killed`);
+- `status` (`running`, `completed`, `failed`, `killed` or `paused`);
 - `{started_at, ended_at?, script_path, transcript_dir, output_file}`;
 - `{args?, result?, error?}`;
 - `{agent_count, tokens, tool_calls, duration_ms}`;
@@ -158,7 +184,7 @@ overwrite.`
 
 - `workflow_agent`: `{index, label, phaseIndex, phaseTitle, agentId,
   agentType, isolation, model, state ("start" | "progress" | "done" |
-  "error"), startedAt, queuedAt, lastToolName, lastToolSummary,
+  "error"), startedAt, queuedAt, attempt, lastAttemptReason, lastToolName, lastToolSummary,
   promptPreview, lastProgressAt, tokens, toolCalls, durationMs,
   resultPreview, cached, skipped, blocked, error}`;
 - `workflow_phase`: `{index, title, kind}`;

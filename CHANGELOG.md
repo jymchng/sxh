@@ -101,12 +101,16 @@
     to monitor and save`, then `✔ Completed in … · N agents · N
     tokens`.
   - **`/workflows`.** It lists the runs. For a run, it shows its phases
-    and agents, and each agent's card. `x` stops a run and `s` saves
-    its script.
+    and agents, side by side when the terminal is at least 64 columns
+    wide, and each agent's card. `x` stops the selected agent or the
+    run, `r` restarts an agent, `p` pauses or resumes the run, `f`
+    filters the agents by state, `s` saves the script and space closes.
   - **The permission prompt.** It is titled `Run a dynamic workflow?`.
 - **Protocol.** The methods `workflow.list/get/stop/save/named`, the
   events `workflow.started`, `workflow.progress` and `workflow.ended`,
   and the feature `workflows` ([protocol/workflows.md](docs/protocol/workflows.md)).
+  With the feature `workflow_controls`: `workflow.pause`,
+  `workflow.resume`, `workflow.agent.skip` and `workflow.agent.retry`.
 
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 

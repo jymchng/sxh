@@ -125,6 +125,8 @@ type Options struct {
 	// its script).
 	WithholdScript bool
 	SyncTimeout    time.Duration
+	// Control, when set, lets the host skip or restart running agents.
+	Control *Control
 }
 
 // Result is the end of a run (Claude Code's D$r result).
@@ -144,32 +146,34 @@ type Result struct {
 // Progress is one progress row of a run (Claude Code's
 // workflow_agent, workflow_phase and workflow_log data).
 type Progress struct {
-	Type            string `json:"type"`
-	Index           int    `json:"index,omitempty"`
-	Label           string `json:"label,omitempty"`
-	PhaseIndex      int    `json:"phaseIndex,omitempty"`
-	PhaseTitle      string `json:"phaseTitle,omitempty"`
-	AgentID         string `json:"agentId,omitempty"`
-	AgentType       string `json:"agentType,omitempty"`
-	Isolation       string `json:"isolation,omitempty"`
-	Model           string `json:"model,omitempty"`
-	State           string `json:"state,omitempty"`
-	StartedAt       int64  `json:"startedAt,omitempty"`
-	QueuedAt        int64  `json:"queuedAt,omitempty"`
-	Attempt         int    `json:"attempt,omitempty"`
-	LastToolName    string `json:"lastToolName,omitempty"`
-	LastToolSummary string `json:"lastToolSummary,omitempty"`
-	PromptPreview   string `json:"promptPreview,omitempty"`
-	PromptFramed    bool   `json:"promptFramed,omitempty"`
-	LastProgressAt  int64  `json:"lastProgressAt,omitempty"`
-	Tokens          int64  `json:"tokens,omitempty"`
-	ToolCalls       int    `json:"toolCalls,omitempty"`
-	DurationMs      int64  `json:"durationMs,omitempty"`
-	ResultPreview   string `json:"resultPreview,omitempty"`
-	Cached          bool   `json:"cached,omitempty"`
-	Skipped         bool   `json:"skipped,omitempty"`
-	Blocked         bool   `json:"blocked,omitempty"`
-	Error           string `json:"error,omitempty"`
+	Type       string `json:"type"`
+	Index      int    `json:"index,omitempty"`
+	Label      string `json:"label,omitempty"`
+	PhaseIndex int    `json:"phaseIndex,omitempty"`
+	PhaseTitle string `json:"phaseTitle,omitempty"`
+	AgentID    string `json:"agentId,omitempty"`
+	AgentType  string `json:"agentType,omitempty"`
+	Isolation  string `json:"isolation,omitempty"`
+	Model      string `json:"model,omitempty"`
+	State      string `json:"state,omitempty"`
+	StartedAt  int64  `json:"startedAt,omitempty"`
+	QueuedAt   int64  `json:"queuedAt,omitempty"`
+	Attempt    int    `json:"attempt,omitempty"`
+	// LastAttemptReason is why the agent was restarted ("user-retry").
+	LastAttemptReason string `json:"lastAttemptReason,omitempty"`
+	LastToolName      string `json:"lastToolName,omitempty"`
+	LastToolSummary   string `json:"lastToolSummary,omitempty"`
+	PromptPreview     string `json:"promptPreview,omitempty"`
+	PromptFramed      bool   `json:"promptFramed,omitempty"`
+	LastProgressAt    int64  `json:"lastProgressAt,omitempty"`
+	Tokens            int64  `json:"tokens,omitempty"`
+	ToolCalls         int    `json:"toolCalls,omitempty"`
+	DurationMs        int64  `json:"durationMs,omitempty"`
+	ResultPreview     string `json:"resultPreview,omitempty"`
+	Cached            bool   `json:"cached,omitempty"`
+	Skipped           bool   `json:"skipped,omitempty"`
+	Blocked           bool   `json:"blocked,omitempty"`
+	Error             string `json:"error,omitempty"`
 	// workflow_phase
 	Title string `json:"title,omitempty"`
 	Kind  string `json:"kind,omitempty"`
@@ -937,6 +941,35 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 		return AgentOutcome{Err: errors.New(ErrAborted)}, "", false
 	}
 	defer func() { <-r.sem }()
+	var retries []string
+	for attempt := 1; ; attempt++ {
+		out, agentID, started, cause, startedAt := r.runAttempt(req, model, preview, queuedAt, key, attempt, retries)
+		if !errors.Is(cause, errUserRetry) || r.ctx.Err() != nil {
+			return out, agentID, started
+		}
+		retries = append(retries, "user-retry")
+		secs := (time.Now().UnixMilli() - startedAt + 500) / 1000
+		if len(retries) > MaxUserRetries {
+			out = AgentOutcome{AgentID: agentID, Err: fmt.Errorf("agent abandoned: user requested retry on all %d attempts", len(retries))}
+			r.emit(Progress{Type: "workflow_agent", Index: req.Index, Label: req.Label, PhaseIndex: req.PhaseIndex, PhaseTitle: req.Phase,
+				AgentID: agentID, AgentType: req.AgentType, Isolation: isolationShown(req.Isolation), Model: model, State: "error",
+				StartedAt: startedAt, QueuedAt: queuedAt, Attempt: attempt, LastAttemptReason: "user-retry", PromptPreview: preview,
+				PromptFramed: true, LastProgressAt: time.Now().UnixMilli(), Error: out.Err.Error()})
+			return out, agentID, started
+		}
+		r.log(fmt.Sprintf("[stall] agent %q retry requested by user after %ds \u2014 retrying (%d/%d)", req.Label, secs, len(retries), MaxUserRetries))
+	}
+}
+
+// runAttempt runs one attempt of an agent() call; cause is why the
+// host stopped it (errUserSkip, errUserRetry), if it did.
+func (r *realm) runAttempt(req AgentRequest, model, preview string, queuedAt int64, key string, attempt int, retries []string) (AgentOutcome, string, bool, error, int64) {
+	actx, acancel := context.WithCancelCause(r.ctx)
+	defer acancel(nil)
+	reason := ""
+	if len(retries) > 0 {
+		reason = retries[len(retries)-1]
+	}
 	startedAt := time.Now().UnixMilli()
 	var agentID string
 	var mu sync.Mutex
@@ -949,7 +982,7 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 		defer mu.Unlock()
 		return Progress{Type: "workflow_agent", Index: req.Index, Label: req.Label, PhaseIndex: req.PhaseIndex, PhaseTitle: req.Phase,
 			AgentID: agentID, AgentType: req.AgentType, Isolation: isolationShown(req.Isolation), Model: model, State: state,
-			StartedAt: startedAt, QueuedAt: queuedAt, Attempt: 1, LastToolName: lastTool, LastToolSummary: lastSummary,
+			StartedAt: startedAt, QueuedAt: queuedAt, Attempt: attempt, LastAttemptReason: reason, LastToolName: lastTool, LastToolSummary: lastSummary,
 			PromptPreview: preview, PromptFramed: true, LastProgressAt: time.Now().UnixMilli(), Tokens: tokens, ToolCalls: calls}
 	}
 	ev := AgentEvents{
@@ -961,6 +994,7 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 			}
 			mu.Unlock()
 			_ = r.opts.Journal.Append(JournalEntry{Type: "started", Key: key, AgentID: strp(id), Label: req.Label, Phase: req.Phase})
+			r.opts.Control.add(id, acancel)
 			r.emit(row("start"))
 		},
 		Progress: func(t int64, c int, tool, summary string) {
@@ -973,8 +1007,16 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 			r.emit(row("progress"))
 		},
 	}
-	out := r.opts.Spawner.RunAgent(r.ctx, req, ev)
+	out := r.opts.Spawner.RunAgent(actx, req, ev)
+	cause := context.Cause(actx)
+	if r.ctx.Err() != nil || !(errors.Is(cause, errUserSkip) || errors.Is(cause, errUserRetry)) {
+		cause = nil
+	}
 	mu.Lock()
+	r.opts.Control.remove(agentID)
+	if out.AgentID != "" {
+		r.opts.Control.remove(out.AgentID)
+	}
 	if out.AgentID == "" {
 		out.AgentID = agentID
 	}
@@ -992,9 +1034,17 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 	}
 	p := row("done")
 	p.DurationMs = out.DurationMs
+	if errors.Is(cause, errUserSkip) {
+		out = AgentOutcome{AgentID: out.AgentID, Tokens: out.Tokens, ToolCalls: out.ToolCalls, DurationMs: out.DurationMs, ToolsUsed: out.ToolsUsed, Skipped: true}
+	}
+	if errors.Is(cause, errUserRetry) {
+		p.State, p.Error = "error", "retry requested by user"
+		r.emit(p)
+		return out, agentID, started, cause, startedAt
+	}
 	switch {
 	case r.ctx.Err() != nil:
-		return out, agentID, started
+		return out, agentID, started, nil, startedAt
 	case out.Skipped:
 		p.State, p.Error, p.Skipped = "error", "skipped", true
 	case out.Err != nil:
@@ -1007,7 +1057,7 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 		p.ResultPreview = Preview(out.Text)
 	}
 	r.emit(p)
-	return out, agentID, started
+	return out, agentID, started, nil, startedAt
 }
 
 // settle ends an agent() call on the loop (Claude Code's Kt and the

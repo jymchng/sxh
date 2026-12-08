@@ -16,35 +16,36 @@ type WorkflowPhase struct {
 // WorkflowRow is one progress row of a workflow run: a workflow_agent,
 // workflow_phase or workflow_log row (Claude Code's workflowProgress).
 type WorkflowRow struct {
-	Type            string `json:"type"`
-	Index           int    `json:"index,omitempty"`
-	Label           string `json:"label,omitempty"`
-	PhaseIndex      int    `json:"phaseIndex,omitempty"`
-	PhaseTitle      string `json:"phaseTitle,omitempty"`
-	AgentID         string `json:"agentId,omitempty"`
-	AgentType       string `json:"agentType,omitempty"`
-	Isolation       string `json:"isolation,omitempty"`
-	Model           string `json:"model,omitempty"`
-	State           string `json:"state,omitempty"`
-	StartedAt       int64  `json:"startedAt,omitempty"`
-	QueuedAt        int64  `json:"queuedAt,omitempty"`
-	Attempt         int    `json:"attempt,omitempty"`
-	LastToolName    string `json:"lastToolName,omitempty"`
-	LastToolSummary string `json:"lastToolSummary,omitempty"`
-	PromptPreview   string `json:"promptPreview,omitempty"`
-	PromptFramed    bool   `json:"promptFramed,omitempty"`
-	LastProgressAt  int64  `json:"lastProgressAt,omitempty"`
-	Tokens          int64  `json:"tokens,omitempty"`
-	ToolCalls       int    `json:"toolCalls,omitempty"`
-	DurationMs      int64  `json:"durationMs,omitempty"`
-	ResultPreview   string `json:"resultPreview,omitempty"`
-	Cached          bool   `json:"cached,omitempty"`
-	Skipped         bool   `json:"skipped,omitempty"`
-	Blocked         bool   `json:"blocked,omitempty"`
-	Error           string `json:"error,omitempty"`
-	Title           string `json:"title,omitempty"`
-	Kind            string `json:"kind,omitempty"`
-	Message         string `json:"message,omitempty"`
+	Type              string `json:"type"`
+	Index             int    `json:"index,omitempty"`
+	Label             string `json:"label,omitempty"`
+	PhaseIndex        int    `json:"phaseIndex,omitempty"`
+	PhaseTitle        string `json:"phaseTitle,omitempty"`
+	AgentID           string `json:"agentId,omitempty"`
+	AgentType         string `json:"agentType,omitempty"`
+	Isolation         string `json:"isolation,omitempty"`
+	Model             string `json:"model,omitempty"`
+	State             string `json:"state,omitempty"`
+	StartedAt         int64  `json:"startedAt,omitempty"`
+	QueuedAt          int64  `json:"queuedAt,omitempty"`
+	Attempt           int    `json:"attempt,omitempty"`
+	LastAttemptReason string `json:"lastAttemptReason,omitempty"`
+	LastToolName      string `json:"lastToolName,omitempty"`
+	LastToolSummary   string `json:"lastToolSummary,omitempty"`
+	PromptPreview     string `json:"promptPreview,omitempty"`
+	PromptFramed      bool   `json:"promptFramed,omitempty"`
+	LastProgressAt    int64  `json:"lastProgressAt,omitempty"`
+	Tokens            int64  `json:"tokens,omitempty"`
+	ToolCalls         int    `json:"toolCalls,omitempty"`
+	DurationMs        int64  `json:"durationMs,omitempty"`
+	ResultPreview     string `json:"resultPreview,omitempty"`
+	Cached            bool   `json:"cached,omitempty"`
+	Skipped           bool   `json:"skipped,omitempty"`
+	Blocked           bool   `json:"blocked,omitempty"`
+	Error             string `json:"error,omitempty"`
+	Title             string `json:"title,omitempty"`
+	Kind              string `json:"kind,omitempty"`
+	Message           string `json:"message,omitempty"`
 }
 
 // Workflow is a workflow run (a local_workflow task).
@@ -57,7 +58,7 @@ type Workflow struct {
 	Name          string          `json:"name"`
 	Description   string          `json:"description"`
 	Phases        []WorkflowPhase `json:"phases,omitempty"`
-	Status        string          `json:"status"` // running | completed | failed | killed
+	Status        string          `json:"status"` // running | completed | failed | killed | paused
 	StartedAt     time.Time       `json:"started_at"`
 	EndedAt       *time.Time      `json:"ended_at,omitempty"`
 	ScriptPath    string          `json:"script_path,omitempty"`
@@ -136,4 +137,37 @@ func (c *Client) WorkflowSave(ctx context.Context, taskID, name, scope string, o
 	}
 	err = c.Do(ctx, "workflow.save", map[string]any{"task_id": taskID, "name": name, "scope": scope, "overwrite": overwrite}, &out)
 	return out.Name, out.Path, err
+}
+
+// WorkflowPause pauses a running workflow (feature workflow_controls).
+func (c *Client) WorkflowPause(ctx context.Context, taskID string) (paused bool, err error) {
+	var out struct {
+		Paused bool `json:"paused"`
+	}
+	err = c.Do(ctx, "workflow.pause", map[string]any{"task_id": taskID}, &out)
+	return out.Paused, err
+}
+
+// WorkflowResume has the model resume a paused workflow.
+func (c *Client) WorkflowResume(ctx context.Context, taskID string) error {
+	return c.Do(ctx, "workflow.resume", map[string]any{"task_id": taskID}, nil)
+}
+
+// WorkflowAgentSkip skips a running agent of a workflow: its agent()
+// call returns null.
+func (c *Client) WorkflowAgentSkip(ctx context.Context, taskID, agentID string) (bool, error) {
+	var out struct {
+		Skipped bool `json:"skipped"`
+	}
+	err := c.Do(ctx, "workflow.agent.skip", map[string]any{"task_id": taskID, "agent_id": agentID}, &out)
+	return out.Skipped, err
+}
+
+// WorkflowAgentRetry restarts a running agent of a workflow.
+func (c *Client) WorkflowAgentRetry(ctx context.Context, taskID, agentID string) (bool, error) {
+	var out struct {
+		Retried bool `json:"retried"`
+	}
+	err := c.Do(ctx, "workflow.agent.retry", map[string]any{"task_id": taskID, "agent_id": agentID}, &out)
+	return out.Retried, err
 }

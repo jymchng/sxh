@@ -20,33 +20,36 @@ type WorkflowPhase struct {
 // WorkflowRow is a progress row: workflow_agent, workflow_phase or
 // workflow_log.
 type WorkflowRow struct {
-	Type            string `json:"type"`
-	Index           int    `json:"index,omitempty"`
-	Label           string `json:"label,omitempty"`
-	PhaseIndex      int    `json:"phaseIndex,omitempty"`
-	PhaseTitle      string `json:"phaseTitle,omitempty"`
-	AgentID         string `json:"agentId,omitempty"`
-	AgentType       string `json:"agentType,omitempty"`
-	Isolation       string `json:"isolation,omitempty"`
-	Model           string `json:"model,omitempty"`
-	State           string `json:"state,omitempty"`
-	StartedAt       int64  `json:"startedAt,omitempty"`
-	QueuedAt        int64  `json:"queuedAt,omitempty"`
-	LastToolName    string `json:"lastToolName,omitempty"`
-	LastToolSummary string `json:"lastToolSummary,omitempty"`
-	PromptPreview   string `json:"promptPreview,omitempty"`
-	LastProgressAt  int64  `json:"lastProgressAt,omitempty"`
-	Tokens          int64  `json:"tokens,omitempty"`
-	ToolCalls       int    `json:"toolCalls,omitempty"`
-	DurationMs      int64  `json:"durationMs,omitempty"`
-	ResultPreview   string `json:"resultPreview,omitempty"`
-	Cached          bool   `json:"cached,omitempty"`
-	Skipped         bool   `json:"skipped,omitempty"`
-	Blocked         bool   `json:"blocked,omitempty"`
-	Error           string `json:"error,omitempty"`
-	Title           string `json:"title,omitempty"`
-	Kind            string `json:"kind,omitempty"`
-	Message         string `json:"message,omitempty"`
+	Type       string `json:"type"`
+	Index      int    `json:"index,omitempty"`
+	Label      string `json:"label,omitempty"`
+	PhaseIndex int    `json:"phaseIndex,omitempty"`
+	PhaseTitle string `json:"phaseTitle,omitempty"`
+	AgentID    string `json:"agentId,omitempty"`
+	AgentType  string `json:"agentType,omitempty"`
+	Isolation  string `json:"isolation,omitempty"`
+	Model      string `json:"model,omitempty"`
+	State      string `json:"state,omitempty"`
+	StartedAt  int64  `json:"startedAt,omitempty"`
+	QueuedAt   int64  `json:"queuedAt,omitempty"`
+	Attempt    int    `json:"attempt,omitempty"`
+	// LastAttemptReason is why the agent was restarted ("user-retry").
+	LastAttemptReason string `json:"lastAttemptReason,omitempty"`
+	LastToolName      string `json:"lastToolName,omitempty"`
+	LastToolSummary   string `json:"lastToolSummary,omitempty"`
+	PromptPreview     string `json:"promptPreview,omitempty"`
+	LastProgressAt    int64  `json:"lastProgressAt,omitempty"`
+	Tokens            int64  `json:"tokens,omitempty"`
+	ToolCalls         int    `json:"toolCalls,omitempty"`
+	DurationMs        int64  `json:"durationMs,omitempty"`
+	ResultPreview     string `json:"resultPreview,omitempty"`
+	Cached            bool   `json:"cached,omitempty"`
+	Skipped           bool   `json:"skipped,omitempty"`
+	Blocked           bool   `json:"blocked,omitempty"`
+	Error             string `json:"error,omitempty"`
+	Title             string `json:"title,omitempty"`
+	Kind              string `json:"kind,omitempty"`
+	Message           string `json:"message,omitempty"`
 }
 
 // Workflow is one run.

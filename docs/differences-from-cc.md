@@ -207,14 +207,9 @@ mirror).
   - **Auto mode.** Claude Code shows a one-time usage warning before
     the first workflow (`skipWorkflowUsageWarning`). sxh has no such
     warning: the auto-mode classifier decides as for other writes.
-  - **The `/workflows` dialog.** It shows one column:
-    - the list of runs;
-    - a run's phases, with the agents of the selected phase;
-    - an agent's card.
-
-    Claude Code also lays out phases and agents side by side on wide
-    terminals. It filters agents (`f`), and pauses, resumes, restarts
-    or skips agents (`p`, `r`). sxh's runs have none of these controls.
+  - **The agent card in `/workflows`.** Its Activity section shows the
+    agent's last tool call. Claude Code reads the agent's transcript and
+    lists its recent tool calls, which Enter expands.
 - `sxh mcp add-from-claude-desktop` with no terminal on standard input
   imports the servers whose names are free; Claude Code waits for an
   answer that cannot come.
