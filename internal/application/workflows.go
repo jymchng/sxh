@@ -68,6 +68,8 @@ type workflowsModule struct {
 	// ultra is each session's ultracode setting at its last user turn;
 	// skillLoaded marks the sessions given the authoring reference.
 	ultra, skillLoaded map[string]bool
+	// sizes is each session's size guideline at its last user turn.
+	sizes map[string]string
 }
 
 // wfRun is one launched workflow.
@@ -955,8 +957,19 @@ func (m *workflowsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnSta
 	}
 	was := m.ultra[t.SessionID]
 	m.ultra[t.SessionID] = ultra
+	if m.sizes == nil {
+		m.sizes = map[string]string{}
+	}
+	size, _ := sizeGuideline(snap)
+	prevSize, seen := m.sizes[t.SessionID]
+	m.sizes[t.SessionID] = size
 	m.mu.Unlock()
 	var parts []string
+	if seen && prevSize != size {
+		// Claude Code's workflow_size_changed notice: the tool
+		// description the model saw earlier named the old guideline.
+		parts = append(parts, workflow.SizeChange(size))
+	}
 	load := false
 	switch {
 	case ultra && !was:
