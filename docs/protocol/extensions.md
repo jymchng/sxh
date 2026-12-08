@@ -40,6 +40,7 @@ Methods, events, tools and capability strings of the extensions area
 | `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
+| `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/security-review`, `/team-onboarding` and `/insights` |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -307,6 +308,23 @@ parallel limit) and failed shell expansions are `conflict`.
 
 `estimated_tokens` is the body size / 4 (the cost of loading it); the
 always-on cost is only the name and description in the skill list.
+
+### `commands.builtin_prompt {session_id, name, arguments?}`
+
+Controller. Renders the prompt of one of Claude Code 2.1.337's built-in
+prompt commands that sxh computes on the machine; the client submits it as
+a command turn (`turn.submit {command: {name, args, prompt}}`), as it does
+with `instructions.init_prompt`. Result: `{name, prompt, allowed_tools?,
+effort?, shell_ran?}` (`allowed_tools`: the tools Claude Code's command
+allows; `effort`: the command's effort level for the turn).
+
+| `name` | Prompt |
+|---|---|
+| `security-review` | Claude Code's security review prompt; its `` !`git …` `` lines run as Bash calls of the session (as `commands.render {run_shell}`), then "Your final reply must contain the markdown report and nothing else." Outside a git work tree the prompt asks the model to tell the user that `/security-review` needs a git repository. A failed shell expansion is `conflict`. |
+| `team-onboarding` | Claude Code's onboarding-guide prompt, filled with the usage of the last 30 days: the workspace's sessions (subagents left out) give the slash commands run (`slash_command` of user messages and `local_command` items), the MCP servers called (`mcp__<server>__*` tool calls; `urlOrigin` from the project's `.mcp.json`) and a descriptor per session (its name and first prompt); `git config user.name` and the `origin` remote name the author and the repository. Effort `low`. |
+| `insights` | the `/insights` report (see below). |
+
+Unknown names are `not found`.
 
 ### `extensions.reload {session_id}`
 
