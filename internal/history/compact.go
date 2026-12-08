@@ -2,9 +2,11 @@ package history
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
@@ -231,6 +234,10 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		elapsed = time.Since(start)
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
+	c.ToolsUsed = toolsUsed(items)
+	if after, err := m.svc.ConversationList(ctx, sessionID, c.ThroughSeq, 1); err == nil && len(after) > 0 {
+		c.Kept = true
+	}
 	c.TokensAfter = m.estimateAfter(ctx, sessionID, c)
 	item, err := NewCompactionItem(sessionID, turnID, c)
 	if err != nil {
@@ -561,4 +568,25 @@ func startsWith(msgs, prefix []providers.Message) bool {
 		break
 	}
 	return reflect.DeepEqual(head, prefix)
+}
+
+// toolsUsed names the tools the items called, sorted and once each.
+func toolsUsed(items []conversation.Item) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, it := range items {
+		if it.Type != conversation.ToolCall {
+			continue
+		}
+		var c struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(it.Content, &c) != nil || c.Name == "" || seen[c.Name] {
+			continue
+		}
+		seen[c.Name] = true
+		out = append(out, toolnames.Current(c.Name))
+	}
+	sort.Strings(out)
+	return out
 }
