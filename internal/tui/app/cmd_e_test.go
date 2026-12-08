@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -182,5 +183,86 @@ func TestScrollSpeedDialog(t *testing.T) {
 	raw, _ = os.ReadFile(filepath.Join(f.m.o.ConfigDir, "settings.json"))
 	if strings.Contains(string(raw), "SCROLL_SPEED") {
 		t.Fatalf("settings.json kept the speed: %s", raw)
+	}
+}
+
+// sbFixture answers sandbox.status and sandbox.update from a fake state.
+func sbFixture(t *testing.T, st map[string]any) (*fixture, *[]map[string]any) {
+	t.Helper()
+	var updates []map[string]any
+	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("sandbox.status", func(any) (any, error) { return st, nil })
+		l.Handle("sandbox.update", func(p any) (any, error) {
+			raw, _ := json.Marshal(p)
+			var m map[string]any
+			_ = json.Unmarshal(raw, &m)
+			updates = append(updates, m)
+			for k, v := range m {
+				st[k] = v
+			}
+			if e, ok := m["exclude"].(string); ok {
+				st["excluded_commands"] = []any{e}
+			}
+			return map[string]any{"path": "/home/u/.sxh/settings.json", "changed": true, "status": st}, nil
+		})
+	}), append([]string{"sandbox", "sandbox_update"}, recFeatures...)...)
+	return f, &updates
+}
+
+func TestSandboxCommand(t *testing.T) {
+	st := map[string]any{"platform": "linux", "backend": "bubblewrap", "available": true, "enabled": false,
+		"allow_unsandboxed_commands": true, "excluded_commands": []any{},
+		"dependencies": []any{map[string]any{"name": "bwrap", "found": true, "required": true}, map[string]any{"name": "socat", "found": false}}}
+	f, updates := sbFixture(t, st)
+	f.command("/sandbox exclude")
+	wantRecord(t, f, "sandbox", "exclude", `Nothing excluded. Add a pattern, like /sandbox exclude "npm run test:*"`, "", true)
+	f.command(`/sandbox exclude "npm run test:*"`)
+	wantRecord(t, f, "sandbox", `exclude "npm run test:*"`, `Added "npm run test:*" to excluded commands in /home/u/.sxh/settings.json`, "", false)
+	if u := (*updates)[0]; u["exclude"] != "npm run test:*" {
+		t.Fatalf("update %v", u)
+	}
+	f.command("/sandbox frob")
+	wantRecord(t, f, "sandbox", "frob", `Unknown subcommand "frob". Available: exclude`, "", true)
+
+	f.command("/sandbox")
+	f.mustContain("Sandbox", "Mode", "Overrides", "Config", "Sandbox commands, with auto-allow", "No sandbox", "Auto-allow mode:")
+	f.key("enter") // the cursor is on the current mode: No sandbox
+	wantRecord(t, f, "sandbox", "", "○ Sandbox disabled", "", false)
+	f.command("/sandbox")
+	f.key("up")
+	f.key("up")
+	f.key("enter")
+	wantRecord(t, f, "sandbox", "", "✓ Sandbox enabled with auto-allow for bash commands", "", false)
+	if u := (*updates)[len(*updates)-1]; u["enabled"] != true || u["auto_allow"] != true {
+		t.Fatalf("update %v", u)
+	}
+	if d := sandboxDescription(sandboxCache(f.m)); d != "✓ sandbox enabled (auto-allow), fallback allowed (⏎ to configure)" {
+		t.Fatalf("description %q", d)
+	}
+	f.command("/sandbox")
+	f.key("right")
+	f.mustContain("Allow unsandboxed fallback", "Strict sandbox mode:", "the model can retry with dangerouslyDisableSandbox")
+	f.key("down")
+	f.key("enter")
+	wantRecord(t, f, "sandbox", "", "✓ Strict sandbox mode - all commands must run in sandbox or be excluded via the `excludedCommands` option", "", false)
+	f.command("/sandbox")
+	f.key("right")
+	f.key("right")
+	f.mustContain("Excluded commands", "npm run test:*")
+	f.key("esc")
+}
+
+func TestSandboxManagedAndDeps(t *testing.T) {
+	st := map[string]any{"platform": "linux", "backend": "bubblewrap", "managed": true, "enabled": true}
+	f, _ := sbFixture(t, st)
+	f.command("/sandbox")
+	wantRecord(t, f, "sandbox", "", "Sandbox settings can't be changed here. Higher-priority settings override them.", "", true)
+	st["managed"] = false
+	st["errors"] = []any{"bubblewrap (bwrap) not installed"}
+	st["dependencies"] = []any{map[string]any{"name": "bwrap", "found": false, "required": true}}
+	f.command("/sandbox")
+	f.mustContain("Dependencies", "bubblewrap (bwrap)", "not installed", "apt install bubblewrap", "seccomp filter")
+	if d := sandboxDescription(sandboxCache(f.m)); !strings.HasPrefix(d, "⚠ sandbox enabled") {
+		t.Fatalf("description %q", d)
 	}
 }
