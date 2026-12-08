@@ -547,8 +547,8 @@ func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[str
 // it is excluded, asked to leave it, or the sandbox cannot start.
 func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
 	mode, note := m.sb.classify(req.Command, req.Unsandboxed)
-	if mode == sbUnavailable && m.sb.cfg.FailIfUnavailable {
-		if !permissions.CommandExcluded(m.sb.cfg.ExcludedCommands, req.Command) {
+	if mode == sbUnavailable && m.sb.conf().FailIfUnavailable {
+		if !permissions.CommandExcluded(m.sb.conf().ExcludedCommands, req.Command) {
 			// Claude Code 2.1.337's refusal of a command when the
 			// required sandbox is not available; excluded commands
 			// still run, as there.
@@ -597,7 +597,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	}
 	root, _ := sb.privateRoot()
 	var proxy *sandbox.Proxy
-	if len(sb.cfg.Network.AllowedDomains) > 0 {
+	if len(sb.conf().Network.AllowedDomains) > 0 {
 		if proxy, err = sb.proxyFor(); err != nil {
 			return nil, err
 		}

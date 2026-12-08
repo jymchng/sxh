@@ -54,7 +54,10 @@ var protectedInRoot = []string{
 var guardedInRoot = []string{".sxh", ".claude"}
 
 type sandboxState struct {
-	cfg config.Sandbox
+	// cfg is the configuration in force; sandbox.update changes it while
+	// the daemon runs (cfgMu), so it is read through conf().
+	cfgMu sync.RWMutex
+	cfg   config.Sandbox
 
 	probeOnce sync.Once
 	probed    atomic.Bool
@@ -68,6 +71,13 @@ type sandboxState struct {
 	proxyPort int
 	proxyErr  error
 	guards    map[string]int // guard mount point -> running commands using it
+}
+
+// conf is the sandbox configuration in force.
+func (sb *sandboxState) conf() config.Sandbox {
+	sb.cfgMu.RLock()
+	defer sb.cfgMu.RUnlock()
+	return sb.cfg
 }
 
 func (m *shellModule) initSandbox() {
@@ -106,7 +116,7 @@ func (sb *sandboxState) backendFor() *sandbox.Backend {
 	sb.probeOnce.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		sb.backend = sandbox.New(ctx, sandbox.Options{BwrapPath: sb.cfg.BwrapPath})
+		sb.backend = sandbox.New(ctx, sandbox.Options{BwrapPath: sb.conf().BwrapPath})
 		sb.probed.Store(true)
 	})
 	return sb.backend
@@ -122,17 +132,17 @@ const (
 // classify decides how a command runs. unsandboxed is the call's
 // dangerously_disable_sandbox.
 func (sb *sandboxState) classify(command string, unsandboxed bool) (sandboxMode, string) {
-	if sb == nil || !sb.cfg.Enabled {
+	if sb == nil || !sb.conf().Enabled {
 		return sbOff, ""
 	}
 	if !sb.backendFor().Available() {
 		st := sb.backend.Status()
 		return sbUnavailable, sandboxUnavailablePrefix + strings.Join(st.Errors, "; ")
 	}
-	if permissions.CommandExcluded(sb.cfg.ExcludedCommands, command) {
+	if permissions.CommandExcluded(sb.conf().ExcludedCommands, command) {
 		return sbExcluded, sandboxExcludedNote
 	}
-	if unsandboxed && sb.cfg.AllowsUnsandboxed() {
+	if unsandboxed && sb.conf().AllowsUnsandboxed() {
 		return sbEscape, "run outside the sandbox on request (dangerously_disable_sandbox)"
 	}
 	return sbSandboxed, ""
@@ -151,7 +161,7 @@ func (m *shellModule) sandboxCall(_ context.Context, req tools.CheckRequest) per
 	mode, _ := m.sb.classify(in.Command, builtin.ShellAsksUnsandboxed(req.Input))
 	switch mode {
 	case sbSandboxed:
-		return permissions.SandboxCall{Sandboxed: true, AutoAllow: m.sb.cfg.AutoAllow}
+		return permissions.SandboxCall{Sandboxed: true, AutoAllow: m.sb.conf().AutoAllow}
 	case sbEscape:
 		return permissions.SandboxCall{Escape: true}
 	}
@@ -216,7 +226,7 @@ func (sb *sandboxState) proxyFor() (*sandbox.Proxy, error) {
 		return sb.proxy, sb.proxyErr
 	}
 	p := sandbox.NewProxy(func() ([]string, []string) {
-		return sb.cfg.Network.AllowedDomains, sb.cfg.Network.DeniedDomains
+		return sb.conf().Network.AllowedDomains, sb.conf().Network.DeniedDomains
 	})
 	if runtime.GOOS == "darwin" {
 		sb.proxyPort, err = p.ListenTCP()
@@ -290,7 +300,7 @@ func (m *shellModule) sandboxSpec(roots []string, tmp string) sandbox.Spec {
 	}
 	sessionRoots := append([]string(nil), spec.WriteDirs...)
 	addDir(tmp)
-	for _, p := range m.sb.cfg.Filesystem.AllowWrite {
+	for _, p := range m.sb.conf().Filesystem.AllowWrite {
 		addDir(expandHome(p))
 	}
 	for _, r := range sessionRoots {
@@ -353,21 +363,21 @@ func exists(p string) bool {
 // sandboxNetwork describes the network of sandboxed commands to the
 // model.
 func (sb *sandboxState) sandboxNetwork() string {
-	if len(sb.cfg.Network.AllowedDomains) == 0 {
+	if len(sb.conf().Network.AllowedDomains) == 0 {
 		return "no network access"
 	}
 	return "network access only to these hosts, through a proxy set in HTTP_PROXY and HTTPS_PROXY: " +
-		strings.Join(sb.cfg.Network.AllowedDomains, ", ")
+		strings.Join(sb.conf().Network.AllowedDomains, ", ")
 }
 
 // describeSandbox fills the model-facing description of the sandbox
 // (builtin.ShellConfig.Sandbox).
 func (m *shellModule) describeSandbox() builtin.ShellSandbox {
 	sb := m.sb
-	if sb == nil || !sb.cfg.Enabled || !sb.backendFor().Available() {
+	if sb == nil || !sb.conf().Enabled || !sb.backendFor().Available() {
 		return builtin.ShellSandbox{}
 	}
-	return builtin.ShellSandbox{Enabled: true, AllowEscape: sb.cfg.AllowsUnsandboxed(), Network: sb.sandboxNetwork()}
+	return builtin.ShellSandbox{Enabled: true, AllowEscape: sb.conf().AllowsUnsandboxed(), Network: sb.sandboxNetwork()}
 }
 
 // ---- status ----
@@ -383,7 +393,10 @@ type SandboxStatus struct {
 	AllowUnsandboxedCommands bool     `json:"allow_unsandboxed_commands"`
 	FailIfUnavailable        bool     `json:"fail_if_unavailable"`
 	ExcludedCommands         []string `json:"excluded_commands"`
-	Network                  struct {
+	// Managed: the managed settings set the sandbox, so sandbox.update
+	// refuses to change it.
+	Managed bool `json:"managed"`
+	Network struct {
 		// Mode is "none" (no network) or "proxy" (allowed domains only).
 		Mode           string            `json:"mode"`
 		AllowedDomains []string          `json:"allowed_domains"`
@@ -422,18 +435,21 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	}
 	sb := m.sb
 	b := sb.backendFor()
-	out := SandboxStatus{Status: b.Status(), Enabled: sb.cfg.Enabled}
+	out := SandboxStatus{Status: b.Status(), Enabled: sb.conf().Enabled}
 	out.Active = out.Enabled && out.Available
 	out.Missing = b.Status().Missing()
-	out.AutoAllow, out.AllowUnsandboxedCommands = sb.cfg.AutoAllow, sb.cfg.AllowsUnsandboxed()
-	out.FailIfUnavailable = sb.cfg.FailIfUnavailable
-	out.ExcludedCommands = orEmpty(sb.cfg.ExcludedCommands)
+	out.AutoAllow, out.AllowUnsandboxedCommands = sb.conf().AutoAllow, sb.conf().AllowsUnsandboxed()
+	out.FailIfUnavailable = sb.conf().FailIfUnavailable
+	out.ExcludedCommands = orEmpty(sb.conf().ExcludedCommands)
+	if st := s.settingsMod(); st != nil {
+		out.Managed = st.sandboxManaged()
+	}
 	out.Network.Mode = "none"
-	if len(sb.cfg.Network.AllowedDomains) > 0 {
+	if len(sb.conf().Network.AllowedDomains) > 0 {
 		out.Network.Mode = "proxy"
 	}
-	out.Network.AllowedDomains = orEmpty(sb.cfg.Network.AllowedDomains)
-	out.Network.DeniedDomains = orEmpty(sb.cfg.Network.DeniedDomains)
+	out.Network.AllowedDomains = orEmpty(sb.conf().Network.AllowedDomains)
+	out.Network.DeniedDomains = orEmpty(sb.conf().Network.DeniedDomains)
 	out.Network.Blocked = []sandbox.Blocked{}
 	sb.mu.Lock()
 	if sb.proxy != nil {
@@ -445,7 +461,7 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 		}
 	}
 	sb.mu.Unlock()
-	out.Filesystem.AllowWrite = orEmpty(sb.cfg.Filesystem.AllowWrite)
+	out.Filesystem.AllowWrite = orEmpty(sb.conf().Filesystem.AllowWrite)
 	out.Filesystem.Protected = append([]string(nil), protectedInRoot...)
 	hiddenDirs, hiddenFiles := daemonStatePaths(s.cfg)
 	out.Filesystem.Hidden = append(append(hiddenDirs, hiddenFiles...), s.cfg.Socket.Path, s.cfg.Database.Path, s.cfg.Artifacts.Dir)
@@ -462,7 +478,7 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 				dirs = append(dirs, tmp)
 			}
 		}
-		for _, p := range sb.cfg.Filesystem.AllowWrite {
+		for _, p := range sb.conf().Filesystem.AllowWrite {
 			dirs = append(dirs, expandHome(p))
 		}
 		out.WritableDirs = dirs
@@ -482,15 +498,15 @@ func (s *Services) SandboxCapability() map[string]any {
 	}
 	sb := m.sb
 	var st sandbox.Status
-	probed := sb.cfg.Enabled || sb.probed.Load()
+	probed := sb.conf().Enabled || sb.probed.Load()
 	if probed {
 		st = sb.backendFor().Status()
 	} else {
-		st = sandbox.Inspect(sandbox.Options{BwrapPath: sb.cfg.BwrapPath})
+		st = sandbox.Inspect(sandbox.Options{BwrapPath: sb.conf().BwrapPath})
 		st.Available = len(st.Missing()) == 0 && len(st.Errors) == 0
 	}
 	return map[string]any{
-		"enabled": sb.cfg.Enabled, "available": st.Available, "probed": probed, "platform": st.Platform,
+		"enabled": sb.conf().Enabled, "available": st.Available, "probed": probed, "platform": st.Platform,
 		"backend": st.Backend, "tested": st.Tested, "missing": st.Missing(), "errors": st.Errors,
 	}
 }
