@@ -4730,7 +4730,7 @@
     "impl": "internal/application/autodream.go; internal/permissions/memoryagent.go; internal/ccprompt/dream.go",
     "notes": "Off by default: owner decision 2026-12-08. Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
     "status": "done",
-    "tests": "internal/application/settingskeys/autodream_l3_test.go: TestSettingsAutoDream; internal/permissions/memoryagent_test.go: TestMemoryAgentRemoval"
+    "tests": "internal/application/settingskeys/autodream_l3_test.go: TestSettingsAutoDream, TestSettingsAutoDreamRuleBlocks; internal/permissions/memoryagent_test.go: TestMemoryAgentRemoval"
   },
   "REND-26": {
     "impl": "internal/tui/anim (loop, ReducedGlyph, ReducedPulse); internal/tui/statusline/spinner.go",

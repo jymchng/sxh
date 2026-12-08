@@ -55,6 +55,10 @@ func TestSettingsAutoDream(t *testing.T) {
 		}
 	}
 
+	// A team/ folder brings Claude Code's team memory section.
+	if err := os.MkdirAll(filepath.Join(mem, "team"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	notes := filepath.Join(mem, "notes.md")
 	write, _ := json.Marshal(map[string]any{"file_path": notes, "content": "- fact\n"})
 	rm, _ := json.Marshal(map[string]any{"command": "rm -f " + old})
@@ -101,7 +105,8 @@ func TestSettingsAutoDream(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"Memory directory: `" + mem + "`", "Session transcripts: `" + transcripts + "`",
-		"Sessions since last consolidation (6):", "\n- a\n", "**Tool constraints for this run:**"} {
+		"Sessions since last consolidation (6):", "\n- a\n", "**Tool constraints for this run:**",
+		"## Team memory (`team/` subdirectory)\n\nThe `team/` subdirectory holds memories shared"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("dream prompt lacks %q:\n%s", want, prompt)
 		}
@@ -118,5 +123,60 @@ func TestSettingsAutoDream(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(mem, ".consolidate-lock")); err != nil {
 		t.Fatal("no lock file")
+	}
+}
+
+// Claude Code's pre-check (kjs): a rule that refuses memory writes (or
+// asks for each) skips the dream, and the session is told once (wjs).
+func TestSettingsAutoDreamRuleBlocks(t *testing.T) {
+	h := startKeys(t, "")
+	mem := filepath.Join(h.dir, "mem")
+	if err := os.MkdirAll(mem, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	flag := map[string]any{"autoMemoryDirectory": mem, "autoDreamEnabled": true,
+		"permissions": map[string]any{"deny": []string{"Edit(/" + mem + "/**)"}}}
+	sid0 := h.session(map[string]any{"autoMemoryDirectory": mem})
+	ts, _ := h.d.App.Module("homestore").(interface {
+		TranscriptPath(context.Context, string) string
+	})
+	if ts == nil {
+		t.Skip("no home store in this daemon")
+	}
+	h.turn(sid0, "hi")
+	transcripts := filepath.Dir(ts.TranscriptPath(ctx, sid0))
+	for _, n := range []string{"a", "b", "c", "d", "e", "f"} {
+		if err := os.WriteFile(filepath.Join(transcripts, n+".jsonl"), []byte("{}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sid := h.session(flag)
+	h.turn(sid, "again")
+	want := "Claude isn't saving memories to " + mem + " in the background: the deny rule \"Edit(/" + mem +
+		"/**)\" (from command line arguments) blocks those writes. Saving resumes once that rule is removed or no longer covers that folder, and may then include what was skipped."
+	var text string
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) && text == "" {
+		items, _ := h.d.App.ConversationList(ctx, sid, 0, 1000)
+		for _, it := range items {
+			if it.Type == conversation.System && strings.Contains(string(it.Content), "isn't saving memories") {
+				text = string(it.Content)
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var c struct{ Text, Level string }
+	_ = json.Unmarshal([]byte(text), &c)
+	if c.Text != want || c.Level != "warning" {
+		t.Fatalf("notice %q", text)
+	}
+	for _, r := range h.d.Fake().Requests() {
+		if strings.Contains(reqText(r), "# Dream: Memory Consolidation") {
+			t.Fatal("a dream ran despite the deny rule")
+		}
+	}
+	if _, err := os.Stat(filepath.Join(mem, ".consolidate-lock")); err == nil {
+		t.Fatal("the lock was taken")
 	}
 }

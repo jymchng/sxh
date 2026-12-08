@@ -1,8 +1,12 @@
 package permissions
 
 import (
+	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // The memory agent (Claude Code 2.1.337's auto-dream fork): besides the
@@ -75,4 +79,76 @@ func MemoryAgentRemoval(cmd, dir string) bool {
 		n++
 	}
 	return n > 0
+}
+
+// MemoryWriteRule is Claude Code 2.1.337's pre-check of a background
+// memory save (kjs): the rule that would refuse a write to file (the
+// memory index) without asking anyone — a deny or ask rule on the whole
+// Write or Edit tool, else a deny, then an ask rule covering the file
+// for an edit. nil when no rule stands in the way.
+func (s *Service) MemoryWriteRule(ctx context.Context, sessionID, workspace, file string) (*PolicyRule, error) {
+	rs, _, err := s.RuleSetFor(ctx, s.db.SQL(), sessionID, workspace)
+	if err != nil {
+		return nil, err
+	}
+	layers := [][]PolicyRule{rs.Settings, rs.Config, rs.Session, rs.Workspace}
+	for _, tool := range []string{"Write", "Edit"} {
+		for _, eff := range []Effect{Deny, Ask} {
+			for _, l := range layers {
+				for i := range l {
+					r := &l[i]
+					if !r.NotInEffect && r.Effect == eff && r.ToolPattern == tool && r.ResourcePattern == "" {
+						return r, nil
+					}
+				}
+			}
+		}
+	}
+	real := file
+	if d, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
+		real = filepath.Join(d, filepath.Base(file))
+	}
+	for _, eff := range []Effect{Deny, Ask} {
+		for _, tool := range []string{"Edit", "Write"} {
+			q := Query{Tool: tool, Resource: file, Effects: []string{"write"}, WorkspaceRoot: workspace,
+				Path: &tools.PathInfo{Given: file, Abs: file, Real: real, Write: true}}
+			for _, l := range layers {
+				for i := range l {
+					r := &l[i]
+					if r.Effect == eff && r.ResourcePattern != "" && ruleMatches(*r, q) {
+						return r, nil
+					}
+				}
+			}
+		}
+	}
+	return nil, nil
+}
+
+// MemoryWriteRuleNotice is Claude Code's notice of a background save
+// a rule refused (wjs): "Claude isn't saving memories to <dir> in the
+// background: the deny rule "Edit(...)" (from project local settings)
+// blocks those writes. ..."
+func MemoryWriteRuleNotice(r *PolicyRule, dir string) string {
+	text := r.Text
+	if text == "" {
+		text = r.ToolPattern
+		if r.ResourcePattern != "" {
+			text += "(" + r.ResourcePattern + ")"
+		}
+	}
+	source := settingsSourceName(r.Scope)
+	switch {
+	case r.Source == SourceSession:
+		source = "current session"
+	case source == "":
+		source = "daemon configuration"
+	}
+	s := fmt.Sprintf("the %s rule %q (from %s)", r.Effect, text, source)
+	g := s + " blocks those writes"
+	if r.Effect != Deny {
+		g = s + " needs your approval for each write, and background saving can't ask"
+	}
+	return "Claude isn't saving memories to " + dir + " in the background: " + g +
+		". Saving resumes once that rule is removed or no longer covers that folder, and may then include what was skipped."
 }

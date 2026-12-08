@@ -64,7 +64,9 @@
 - **Auto-dream** (setting `autoDreamEnabled`, off by default): Claude Code's
   background memory consolidation, 24 hours and 5 sessions after the last
   one, in a background fork limited to the memory directory; the session
-  then shows "Improved N memories".
+  then shows "Improved N memories". As in Claude Code, a permission rule
+  that refuses memory writes (or asks for each) skips it and the session
+  is told once ("Claude isn't saving memories to … in the background").
 
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 

@@ -173,9 +173,16 @@ mirror).
   no agent teams.
 - **Auto-dream is off by default** (owner decision, 2026-12-08). Claude
   Code turns it on from a server-side flag (`tengu_onyx_plover`); sxh
-  runs it only when the setting `autoDreamEnabled` is `true`. Claude
-  Code's team-memory and connector notes in the dream prompt, and its
-  organization sign-in check of the transcripts, do not apply to sxh.
+  runs it only when the setting `autoDreamEnabled` is `true`. The
+  dream prompt carries Claude Code's team memory section when the memory
+  directory has a `team/` folder (where Claude Code mounts a team memory
+  store; sxh has no memory stores) and its connector note when the
+  session has MCP servers (Claude Code: flag `tengu_sunny_dewdrop`, off
+  by default); the note on shared memory tools is left out (sxh has no
+  `memory_list`/`memory_read`/`memory_write` tools). Claude Code's
+  organization sign-in check of the transcripts (it skips the dream when
+  they show a hybrid or retention-bound organization sign-in) is left
+  out (owner decision, 2026-12-08): sxh has no Anthropic account sign-in.
 - **Deferred tools on a gateway that refuses them** (owner decision,
   2026-12-08). sxh sends Claude Code's deferred-loading shape
   (`DeferredToolPlaceholder`, `tool_reference` results, `defer_loading`)

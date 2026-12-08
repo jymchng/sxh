@@ -61,7 +61,8 @@ type dreamState struct {
 	lastScan time.Time
 	// runs are the running dreams by child session: the lock's prior
 	// mtime and the memory files before the run.
-	runs map[string]*dreamRun
+	runs   map[string]*dreamRun
+	warned map[string]bool // sessions told a rule stops the dream
 }
 
 type dreamRun struct {
@@ -237,13 +238,32 @@ func (m *AgentsModule) maybeAutoDream(ctx context.Context, env events.Envelope) 
 		m.s.log.Debug(fmt.Sprintf("[autoDream] skip — %d sessions since last consolidation, need %d", len(touched), dreamMinSessions))
 		return
 	}
+	// Claude Code's pre-check (kjs): a rule that would refuse the memory
+	// writes, or ask for each, skips the dream; the user is told once
+	// per session (wjs).
+	if m.s.perms != nil {
+		if r, err := m.s.perms.MemoryWriteRule(ctx, sess.ID, sess.WorkspacePath, filepath.Join(dir, "MEMORY.md")); err == nil && r != nil {
+			m.s.log.Debug("[autoDream] skip — a rule would refuse memory writes", "rule", r.Text)
+			m.dream.mu.Lock()
+			if m.dream.warned == nil {
+				m.dream.warned = map[string]bool{}
+			}
+			first := !m.dream.warned[sess.ID]
+			m.dream.warned[sess.ID] = true
+			m.dream.mu.Unlock()
+			if first {
+				m.appendSystem(ctx, sess.ID, map[string]any{"text": permissions.MemoryWriteRuleNotice(r, dir), "level": "warning"})
+			}
+			return
+		}
+	}
 	prior, ok := acquireDreamLock(dir)
 	if !ok {
 		return
 	}
 	m.s.log.Info(fmt.Sprintf("[autoDream] firing — %.1fh since last, %d sessions to review", hours, len(touched)))
 	before := memoryFiles(dir)
-	prompt := ccprompt.DreamPrompt(dir, transcripts, ccprompt.DreamToolConstraints(touched))
+	prompt := ccprompt.DreamPrompt(dir, transcripts, ccprompt.DreamToolConstraints(touched), m.dreamOptions(ctx, sess.ID, dir))
 	run := &dreamRun{parent: sess.ID, dir: dir, prior: prior, before: before}
 	cctx := tools.WithCall(context.WithValue(ctx, dreamSpawnKey{}, run), tools.CallContext{
 		SessionID: sess.ID, Emit: func(string, map[string]any) {},
@@ -301,13 +321,40 @@ func (m *AgentsModule) dreamEnded(ctx context.Context, childID, status string) b
 	if len(touched) == 1 {
 		noun = "memory"
 	}
-	raw, _ := json.Marshal(map[string]any{
+	m.appendSystem(ctx, r.parent, map[string]any{
 		"text": fmt.Sprintf("Improved %d %s", len(touched), noun), "subtype": "memory_saved",
 		"verb": "Improved", "written_paths": touched,
 	})
-	parent, err := m.s.SessionGet(ctx, r.parent)
+	return true
+}
+
+// dreamOptions chooses the optional parts of the dream prompt: the team
+// memory section when the memory directory has a team/ folder (where
+// Claude Code mounts a team memory store), the connector note when the
+// session has MCP servers (their results are in the transcripts). sxh
+// has no shared memory tools: that note is left out.
+func (m *AgentsModule) dreamOptions(ctx context.Context, sessionID, dir string) ccprompt.DreamOptions {
+	var o ccprompt.DreamOptions
+	if fi, err := os.Stat(filepath.Join(dir, "team")); err == nil && fi.IsDir() {
+		o.TeamMemory = true
+	}
+	m.s.ext.mu.RLock()
+	f := m.s.ext.guideSetup
+	m.s.ext.mu.RUnlock()
+	if f != nil {
+		if _, _, servers := f(ctx, sessionID); len(servers) > 0 {
+			o.Connectors = true
+		}
+	}
+	return o
+}
+
+// appendSystem adds a system item to a session's latest turn.
+func (m *AgentsModule) appendSystem(ctx context.Context, sessionID string, content map[string]any) {
+	raw, _ := json.Marshal(content)
+	parent, err := m.s.SessionGet(ctx, sessionID)
 	if err != nil {
-		return true
+		return
 	}
 	turnID := parent.CurrentTurnID
 	if turnID == "" {
@@ -317,14 +364,13 @@ func (m *AgentsModule) dreamEnded(ctx context.Context, childID, status string) b
 	}
 	item, err := conversation.New(parent.ID, turnID, conversation.System, raw)
 	if err != nil {
-		return true
+		return
 	}
 	if _, err := m.s.events.Commit(ctx, parent.ID, func(tx *sqlTx) error {
 		return m.s.repos.Items.AppendTx(ctx, tx, item)
 	}, NewEvent(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type)})); err != nil {
-		m.s.log.Warn("[autoDream] memory_saved", "err", err)
+		m.s.log.Warn("[autoDream] system item", "err", err)
 	}
-	return true
 }
 
 // dreamMemoryDir is the permission service's memory-agent lookup: the

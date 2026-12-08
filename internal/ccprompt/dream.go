@@ -2,16 +2,40 @@ package ccprompt
 
 import "strings"
 
+// DreamOptions are the optional parts of the dream prompt (ne's
+// parameters): TeamMemory adds the team/ section (fe), SharedMemoryTools
+// the note that the shared memory tools are unavailable, Connectors the
+// note on what connectors returned (gate tengu_sunny_dewdrop).
+type DreamOptions struct {
+	TeamMemory, SharedMemoryTools, Connectors bool
+}
+
+// dreamTeamMemory is Claude Code 2.1.337's team memory section (fe).
+const dreamTeamMemory = "## Team memory (`team/` subdirectory)\n\nThe `team/` subdirectory holds memories shared across everyone working in this repo. Other teammates' Claude sessions write here too — treat it differently from your personal files:\n\n- **Phase 1:** `ls team/` and skim it alongside your personal files. A teammate may have already captured something you'd otherwise duplicate.\n- **Phase 3:** Merge near-duplicates *within* `team/` the same way you would personal memories. If a personal memory restates a team memory, delete the personal one.\n- **Phase 4 — be conservative pruning `team/`:**\n  - DO delete or fix a team memory that is clearly contradicted by the current code, or that a newer team memory marks as superseded.\n  - DO NOT delete a team memory just because you don't recognize it or it isn't relevant to *your* recent sessions — a teammate may rely on it.\n  - When unsure, leave it. A stale team memory costs little; deleting a teammate's load-bearing note costs a lot.\n\nDo not promote personal memories into `team/` during a dream — that's a deliberate choice the user makes via `/remember`, not something to do reflexively."
+
+// The Phase 3 notes (ne's f and a).
+const (
+	dreamSharedToolsNote = " The memory_list / memory_read / memory_write tools are unavailable in a dream: consolidate only this memory directory, and leave anything that section marks as shared with the project where it is — never copy it into these files."
+	dreamConnectorsNote  = " The transcripts you search hold what connectors and other MCP servers returned: do not copy it into memory files, beyond a bare pointer (a URL, a ticket id), even where the user asked to save it. You can still save what the user themselves said or decided about it."
+)
+
 // Auto-dream (Claude Code 2.1.337, background memory consolidation; gate
 // tengu_onyx_plover, setting autoDreamEnabled). DreamPrompt is its prompt
-// (ne) as the fork receives it, with team memory and connector notes off
-// (sxh has neither); extra is the "Additional context" section.
-func DreamPrompt(memoryDir, transcriptDir, extra string) string {
+// (ne) as the fork receives it; extra is the "Additional context"
+// section.
+func DreamPrompt(memoryDir, transcriptDir, extra string, opts ...DreamOptions) string {
+	var o DreamOptions
+	if len(opts) > 0 {
+		o = opts[0]
+	}
 	var b strings.Builder
 	b.WriteString("# Dream: Memory Consolidation\n\nYou are performing a dream — a reflective pass over your memory files. Synthesize what you've learned recently into durable, well-organized memories so that future sessions can orient quickly.\n\n")
 	b.WriteString("Memory directory: `" + memoryDir + "`\n")
 	b.WriteString("This directory already exists — write to it directly with the Write tool (do not run mkdir or check for its existence).\n\n")
 	b.WriteString("Session transcripts: `" + transcriptDir + "` (large JSONL files — grep narrowly, don't read whole files)\n\n")
+	if o.TeamMemory {
+		b.WriteString(dreamTeamMemory + "\n\n")
+	}
 	b.WriteString(`---
 
 ## Phase 1 ` + "—" + ` Orient
@@ -33,7 +57,14 @@ Don't exhaustively read transcripts. Look only for things you already suspect ma
 
 ## Phase 3 ` + "—" + ` Consolidate
 
-For each thing worth remembering, write or update a memory file at the top level of the memory directory. Use the memory file format and type conventions from your system prompt's auto-memory section ` + "—" + ` it's the source of truth for what to save, how to structure it, and what NOT to save.
+For each thing worth remembering, write or update a memory file at the top level of the memory directory. Use the memory file format and type conventions from your system prompt's auto-memory section ` + "—" + ` it's the source of truth for what to save, how to structure it, and what NOT to save.`)
+	if o.SharedMemoryTools {
+		b.WriteString(dreamSharedToolsNote)
+	}
+	if o.Connectors {
+		b.WriteString(dreamConnectorsNote)
+	}
+	b.WriteString(`
 
 Focus on:
 - Merging new signal into existing topic files rather than creating near-duplicates
