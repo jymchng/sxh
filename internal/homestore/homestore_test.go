@@ -270,10 +270,30 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 	}
 }
 
+// STORE-06: the task list is tasks/<session>/<n>.json (TaskCreate,
+// Claude Code's files, written by the task store).
+func TestTaskFiles(t *testing.T) {
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "tc1", Tool: "TaskCreate", Args: json.RawMessage(`{"subject":"Run the tests","description":"Run them."}`)},
+		fake.ToolCallStep{CallID: "tc2", Tool: "TaskCreate", Args: json.RawMessage(`{"subject":"Ship","description":"Ship it."}`)},
+		fake.TextStep{Chunks: []string{"planned"}},
+	)
+	e.turn(t, "plan it")
+	task := filepath.Join(e.m.Layout().Tasks(e.sid), "2.json")
+	eventually(t, "task file", func() bool { return exists(task) })
+	b, _ := os.ReadFile(task)
+	var tk map[string]any
+	if err := json.Unmarshal(b, &tk); err != nil || tk["id"] != "2" || tk["subject"] != "Ship" || tk["status"] != "pending" {
+		t.Fatalf("task = %s (%v)", b, err)
+	}
+}
+
 // STORE-05: a rename is a custom-title row and custom-title.json;
-// STORE-06: the todo list is todos/<session>-agent-<session>.json and
-// tasks/<session>/<n>.json; STORE-08: jobs/<short>/state.json.
+// STORE-06: the TodoWrite list (CLAUDE_CODE_ENABLE_TASKS=false) is
+// todos/<session>-agent-<session>.json; STORE-08: jobs/<short>/state.json.
 func TestTitleTodosAndJobState(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENABLE_TASKS", "false")
 	e := setup(t, nil)
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "td1", Tool: "TodoWrite", Args: json.RawMessage(
@@ -294,13 +314,6 @@ func TestTitleTodosAndJobState(t *testing.T) {
 	}
 	if filepath.Base(todos) != e.sid+"-agent-"+e.sid+".json" {
 		t.Fatalf("todo file name %s", todos)
-	}
-	task := filepath.Join(l.Tasks(e.sid), "2.json")
-	eventually(t, "task file", func() bool { return exists(task) })
-	b, _ = os.ReadFile(task)
-	var tk map[string]any
-	if err := json.Unmarshal(b, &tk); err != nil || tk["id"] != "2" || tk["subject"] != "Ship" || tk["status"] != "pending" {
-		t.Fatalf("task = %s (%v)", b, err)
 	}
 
 	if _, err := e.d.App.SessionUpdate(ctx(t), e.sid, "Release work", nil); err != nil {
@@ -429,7 +442,7 @@ func TestDeleteRemovesSessionFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "td1", Tool: "TodoWrite", Args: json.RawMessage(`{"todos":[{"content":"One","status":"pending"}]}`)},
+		fake.ToolCallStep{CallID: "td1", Tool: "TaskCreate", Args: json.RawMessage(`{"subject":"One","description":"One."}`)},
 		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"f.txt"}`)},
 		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: json.RawMessage(`{"file_path":"f.txt","content":"v2\n"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
@@ -440,7 +453,7 @@ func TestDeleteRemovesSessionFiles(t *testing.T) {
 	l := e.m.Layout()
 	job := l.Job(runtimedir.SessionShort(e.sid))
 	eventually(t, "files of the session", func() bool {
-		return exists(f.TranscriptPath) && exists(f.Todos) && exists(f.Tasks) && exists(f.FileHistory) && exists(job)
+		return exists(f.TranscriptPath) && exists(f.Tasks) && exists(f.FileHistory) && exists(job)
 	})
 	if _, err := e.c.SessionArchive(ctx(t), e.sid, ""); err != nil {
 		t.Fatal(err)

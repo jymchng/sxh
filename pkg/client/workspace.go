@@ -366,6 +366,34 @@ func (c *Client) SessionTodos(ctx context.Context, sessionID string) (*SessionTo
 	return &out, nil
 }
 
+// Task is one task of a session's task list (TaskCreate, TaskUpdate).
+type Task struct {
+	ID          string         `json:"id"`
+	Subject     string         `json:"subject"`
+	Description string         `json:"description"`
+	ActiveForm  string         `json:"active_form,omitempty"`
+	Owner       string         `json:"owner,omitempty"`
+	Status      string         `json:"status"`
+	Blocks      []string       `json:"blocks"`
+	BlockedBy   []string       `json:"blocked_by"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
+}
+
+// SessionTasks is the task list a session works on.
+type SessionTasks struct {
+	TaskListID string `json:"task_list_id"`
+	Tasks      []Task `json:"tasks"`
+}
+
+// SessionTasks returns the task list of a session (session.tasks).
+func (c *Client) SessionTasks(ctx context.Context, sessionID string) (*SessionTasks, error) {
+	var out SessionTasks
+	if err := c.Do(ctx, "session.tasks", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ---- instructions and output styles ----
 
 // InstructionFile is one instruction file. Loaded is false for an

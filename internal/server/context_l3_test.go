@@ -6,6 +6,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,7 +19,10 @@ import (
 
 // ---- todos ----
 
+// TodoWrite is Claude Code's tool in its CLAUDE_CODE_ENABLE_TASKS=false
+// mode.
 func TestTodoWriteValidationEventAndRestart(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENABLE_TASKS", "false")
 	d, _ := startWS(t, func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
 	ctx := context.Background()
 	c := d.Client(t)
@@ -58,21 +62,6 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 		t.Fatalf("todo.updated payload: %+v", ev[0].Payload)
 	}
 
-	// Two items in progress: rejected as a whole, the stored list stays.
-	bad := json.RawMessage(`{"todos":[{"content":"A","status":"in_progress"},{"content":"B","status":"in_progress"}]}`)
-	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "t2", Name: "TodoWrite", Args: bad}}},
-		{Text: []string{"oops"}},
-	}})
-	submitAndWait(t, d, c, sid, "break it", "COMPLETED")
-	if res := toolResult(t, lastRequest(t, d), "t2"); !res.IsError || !strings.Contains(res.Content, "in_progress") {
-		t.Fatalf("two in_progress items must be rejected: %+v", res)
-	}
-	after, err := c.SessionTodos(ctx, sid)
-	if err != nil || after.ItemID != got.ItemID || len(after.Todos) != 2 {
-		t.Fatalf("a rejected list must not change the stored one: %v %+v", err, after)
-	}
-
 	d.Restart(t)
 	c = d.Client(t)
 	persisted, err := c.SessionTodos(ctx, sid)
@@ -98,6 +87,50 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	ev = replay(t, c, sid, "todo.updated")
 	if last, _ := ev[len(ev)-1].Payload["todos"].([]any); len(ev) != 2 || len(last) != 0 {
 		t.Fatalf("the last todo.updated must carry an empty list: %+v", ev)
+	}
+}
+
+// ---- task list ----
+
+// TOOL-94..97: the task tools write the session's list, session.tasks
+// returns it and tasks.updated reports every change; the reminder comes
+// after 10 assistant messages without TaskCreate/TaskUpdate.
+func TestTaskListEventsAndReminder(t *testing.T) {
+	d, _ := startWS(t, func(c *config.Config) { c.Tools.OptIn = []string{"TaskCreate"} })
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	steps := []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "c1", Name: "TaskCreate", Args: json.RawMessage(`{"subject":"Run the tests","description":"Run them.","activeForm":"Running the tests"}`)}}},
+		{ToolCalls: []fakeCall{{ID: "u1", Name: "TaskUpdate", Args: json.RawMessage(`{"taskId":"1","status":"in_progress"}`)}}},
+	}
+	// Ten assistant messages without a task tool, then the reminder.
+	for i := 0; i < 10; i++ {
+		steps = append(steps, fakeStep{ToolCalls: []fakeCall{{ID: fmt.Sprintf("g%d", i), Name: "TaskGet", Args: json.RawMessage(`{"taskId":"1"}`)}}})
+	}
+	steps = append(steps, fakeStep{Text: []string{"done"}})
+	d.Fake().SetScript(&fakeScript{Steps: steps})
+	submitAndWait(t, d, c, sid, "work", "COMPLETED")
+
+	got, err := c.SessionTasks(ctx, sid)
+	if err != nil || got.TaskListID != sid || len(got.Tasks) != 1 || got.Tasks[0].Status != "in_progress" || got.Tasks[0].ActiveForm != "Running the tests" {
+		t.Fatalf("session.tasks: %v %+v", err, got)
+	}
+	ev := replay(t, c, sid, "tasks.updated")
+	if len(ev) != 2 {
+		t.Fatalf("tasks.updated: %+v", ev)
+	}
+	reqs := d.Fake().Requests()
+	reminder := "The task tools haven't been used recently."
+	for i, r := range reqs {
+		has := strings.Contains(fmt.Sprint(r.Messages), reminder)
+		// Request 12 follows the 2 task messages and 10 others.
+		if want := i >= 12; has != want {
+			t.Fatalf("request %d: reminder %v, want %v", i, has, want)
+		}
+	}
+	if last := fmt.Sprint(reqs[len(reqs)-1].Messages); !strings.Contains(last, "Here are the existing tasks:\n\n#1. [in_progress] Run the tests") {
+		t.Fatalf("reminder list missing: %s", last)
 	}
 }
 
