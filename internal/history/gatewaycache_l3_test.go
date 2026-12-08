@@ -76,8 +76,14 @@ func TestL3GatewayPromptCache(t *testing.T) {
 		if req.Messages[0].Role != "system" || !strings.HasPrefix(string(req.Messages[0].Content), `[{"type":"text","text":"You are sxh`) {
 			t.Fatalf("request %d: system %.200s", i, req.Messages[0].Content)
 		}
-		// Two system breakpoints and two message breakpoints.
-		if n, want := strings.Count(string(b), `"cache_control":{"type":"ephemeral"}`), 4; n != want {
+		// Two system breakpoints and one on each of the last two messages
+		// (the first request has one message: the user context and the
+		// prompt travel together, as in Claude Code).
+		msgs := len(req.Messages) - 1
+		if msgs > 2 {
+			msgs = 2
+		}
+		if n, want := strings.Count(string(b), `"cache_control":{"type":"ephemeral"}`), 2+msgs; n != want {
 			t.Fatalf("request %d: %d breakpoints, want %d: %s", i, n, want, b)
 		}
 	}
