@@ -36,7 +36,7 @@ type reloadResult struct {
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "skills",
-		Description: "List skills and custom commands with their source and context cost",
+		Description: "List available skills",
 		Gate:        string(daemonlink.GateSkills),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -61,7 +61,7 @@ func init() {
 	})
 	commands.Register(&commands.Command{
 		Name:        "reload-skills",
-		Description: "Rescan skills and custom commands now",
+		Description: "Pick up skills added or changed on disk during this session",
 		Gate:        string(daemonlink.GateReload),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

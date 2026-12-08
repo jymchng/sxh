@@ -37,7 +37,7 @@ var nativeCopyMethod = func(s string) (term.CopyMethod, error) { return term.Cop
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "export", ArgHint: "[file]", Description: "Export the conversation to a file or the clipboard",
+		Name: "export", ArgHint: "[filename]", Description: "Export this session to a file or clipboard",
 		Gate: string(daemonlink.GateExport),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -51,7 +51,7 @@ func init() {
 		},
 	})
 	commands.Register(&commands.Command{
-		Name: "copy", ArgHint: "[N]", Description: "Copy the last reply (or the Nth-latest) to the clipboard",
+		Name: "copy", Description: "Copy the last response to clipboard (/copy 2 for the one before)",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

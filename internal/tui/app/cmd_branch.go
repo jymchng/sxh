@@ -24,7 +24,7 @@ type forkResult = state.SessionInfo
 func init() {
 	commands.Register(&commands.Command{
 		Name: "branch", ArgHint: "[name]",
-		Description: "Copy this conversation into a new session and switch to it",
+		Description: "Create a branch of the current conversation at this point",
 		Gate:        string(daemonlink.GateFork),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

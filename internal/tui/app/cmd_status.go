@@ -23,7 +23,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "status",
-		Description: "Show version, session, model, settings and daemon status",
+		Description: "Show version, account, model, MCP servers, and setup warnings",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

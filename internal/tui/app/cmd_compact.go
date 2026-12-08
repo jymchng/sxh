@@ -28,8 +28,8 @@ const ItemCompaction = "compaction"
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "compact", ArgHint: "[instructions]",
-		Description: "Free up context by summarising the conversation so far",
+		Name: "compact", ArgHint: "<optional custom summarization instructions>",
+		Description: "Free up context by summarizing the conversation so far",
 		Gate:        string(daemonlink.GateCompaction),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

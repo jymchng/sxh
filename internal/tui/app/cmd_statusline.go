@@ -54,8 +54,8 @@ var statuslineTimeout = statusline.DefaultTimeout
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "statusline", ArgHint: "[command|off]",
-		Description: "Show or set the status line command",
+		Name:        "statusline",
+		Description: "Set up the status line",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

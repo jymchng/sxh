@@ -42,12 +42,12 @@ func init() {
 		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.loop(args) },
 	})
 	commands.Register(&commands.Command{
-		Name: "goal", ArgHint: "[condition|clear]", Description: "Keep working until a condition holds (no args: show the goal)",
+		Name: "goal", ArgHint: "[<condition> | clear]", Description: "Set a goal the model checks before stopping",
 		Gate: string(daemonlink.GateGoals),
 		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.goal(args) },
 	})
 	commands.Register(&commands.Command{
-		Name: "list-agents", Aliases: []string{"peers"}, Description: "List the sessions this session can message",
+		Name: "list-agents", Aliases: []string{"peers"}, Description: "List subagents, teammates, and other sxh sessions you can message",
 		Gate: string(daemonlink.GatePeers),
 		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.openPeers() },
 	})

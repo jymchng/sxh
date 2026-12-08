@@ -56,7 +56,7 @@ type mcpApproval struct {
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "mcp", ArgHint: "[reconnect|enable|disable|auth <name>]",
+		Name: "mcp", ArgHint: "[reconnect|enable|disable (<server>|all)]",
 		Description: "Manage MCP servers",
 		Gate:        string(daemonlink.GateMCP),
 		Run: func(h commands.Host, args string) tea.Cmd {

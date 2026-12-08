@@ -50,8 +50,8 @@ const (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "add-dir", ArgHint: "[path]",
-		Description: "Add a new working directory",
+		Name: "add-dir", ArgHint: "<path>",
+		Description: "Add a working directory",
 		Gate:        string(daemonlink.GateRoots),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

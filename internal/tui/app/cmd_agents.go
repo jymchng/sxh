@@ -55,7 +55,7 @@ func init() {
 		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.openAgents() },
 	})
 	commands.Register(&commands.Command{
-		Name: "subtask", ArgHint: "<task>", Description: "Start a background subagent with a task",
+		Name: "subtask", ArgHint: "<task>", Description: "Send a subagent off with your full context; its result comes back here",
 		Planned: true,
 		// BE-E2 starts subagents only from the task tool.
 		Requires: "needs an sxh-daemon method to start subagents",

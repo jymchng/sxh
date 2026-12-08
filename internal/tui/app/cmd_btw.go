@@ -29,7 +29,7 @@ import (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "btw", ArgHint: "<question>", Description: "Ask a side question without adding it to the conversation",
+		Name: "btw", ArgHint: "[question]", Description: "Ask a side question without interrupting the model",
 		Gate: string(daemonlink.GateSideQuery),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

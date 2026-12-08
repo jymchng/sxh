@@ -38,7 +38,7 @@ var statLocal = func(path string) bool {
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "memory",
-		Description: "View and edit instruction and memory files",
+		Description: "Edit CLAUDE.md files and memory settings",
 		Gate:        string(daemonlink.GateMemoryView),
 		Requires:    "needs daemon instructions or memory support",
 		Run: func(h commands.Host, args string) tea.Cmd {

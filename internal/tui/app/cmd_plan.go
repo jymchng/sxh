@@ -14,8 +14,8 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "plan",
-		ArgHint:     "[description]",
-		Description: "Enter plan mode, optionally with a task to plan",
+		ArgHint:     "[open|<description>]",
+		Description: "Turn on plan mode or view the plan",
 		Gate:        string(daemonlink.GatePermissionModes),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m

@@ -21,7 +21,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name: "output-style", ArgHint: "[style]",
-		Description: "Choose how the assistant communicates (applies from the next turn)",
+		Description: "List output styles or switch to one",
 		Gate:        string(daemonlink.GateOutputStyles),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

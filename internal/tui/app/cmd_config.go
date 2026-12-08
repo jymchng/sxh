@@ -442,8 +442,8 @@ func init() {
 		return cfgdlg.NewSettings(m.settingRows())
 	})
 	commands.Register(&commands.Command{
-		Name: "config", Aliases: []string{"settings"}, ArgHint: "[key=value …]",
-		Description: "Open config panel",
+		Name: "config", Aliases: []string{"settings"}, ArgHint: "[key=value]",
+		Description: "Open settings",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

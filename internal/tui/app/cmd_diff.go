@@ -17,7 +17,7 @@ import (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "diff", Description: "Show uncommitted changes and per-turn changes",
+		Name: "diff", Description: "Toggle the diff panel showing uncommitted changes",
 		Gate: string(daemonlink.GateGit),
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			m := modelOf(h)

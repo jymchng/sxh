@@ -34,13 +34,16 @@ var sessionColors = map[string]ansi.Color{
 	"pink":   ansi.IndexedColor(205),
 }
 
+// ccColorOrder is Claude Code's order of the colours in /color's hint.
+var ccColorOrder = []string{"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
+
 func colorNames() []string { return slices.Sorted(maps.Keys(sessionColors)) }
 
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "color",
-		ArgHint:     "<" + strings.Join(colorNames(), "|") + "|default>",
-		Description: "Set the prompt bar colour for this session",
+		ArgHint:     "[" + strings.Join(ccColorOrder, "|") + "|default]",
+		Description: "Set the prompt bar color for this session",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m
 			return m.setSessionColor(strings.ToLower(strings.TrimSpace(args)))

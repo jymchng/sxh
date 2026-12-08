@@ -32,7 +32,7 @@ type cwdSet struct {
 func init() {
 	commands.Register(&commands.Command{
 		Name: "cd", ArgHint: "<path>",
-		Description: "Move this session to another directory; the conversation stays",
+		Description: "Move this session to a new working directory",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

@@ -20,7 +20,7 @@ func init() {
 	commands.Register(&commands.Command{
 		Name:        "permissions",
 		Aliases:     []string{"allowed-tools"},
-		Description: "Manage allow, ask and deny rules",
+		Description: "Manage allow and deny tool permission rules",
 		Gate:        string(daemonlink.GatePermissionRules),
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			m := h.(host).m

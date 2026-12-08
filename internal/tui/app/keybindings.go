@@ -75,7 +75,7 @@ func init() {
 	}})
 	commands.Register(&commands.Command{
 		Name:        "keybindings",
-		Description: "Open the keybindings file",
+		Description: "Open your keyboard shortcuts file",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			return h.(host).m.keybindingsCommand()
 		},

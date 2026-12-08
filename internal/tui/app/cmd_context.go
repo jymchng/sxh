@@ -18,7 +18,7 @@ import (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "context", ArgHint: "[all]", Description: "Show context usage",
+		Name: "context", ArgHint: "[all]", Description: "Show what fills the context",
 		Gate: string(daemonlink.GateContext),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

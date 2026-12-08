@@ -16,7 +16,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "focus",
-		Description: "Show only the current turn (prompt, tool summary, answer)",
+		Description: "Toggle focus view: just your prompt, summary, and response",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			if hh, ok := h.(host); ok {
 				return hh.m.toggleFocusView()

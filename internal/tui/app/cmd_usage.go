@@ -17,7 +17,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name: "usage", Aliases: []string{"cost", "stats"},
-		Description: "Show token usage and cost for this session",
+		Description: "Show session cost, plan usage, and activity stats",
 		Gate:        string(daemonlink.GateUsage),
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			m := modelOf(h)

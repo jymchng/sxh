@@ -30,7 +30,7 @@ const releaseSections = 3
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "release-notes",
-		Description: "Show what changed in recent versions",
+		Description: "View release notes",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			text := releaseNotes
 			// ~/.sxh.json remembers the version whose notes were shown

@@ -12,6 +12,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "help",
+		ArgHint:     "[command]",
 		Description: "Show help and available commands",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			var rows []dialogs.HelpCommand

@@ -20,8 +20,8 @@ import (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "resume", Aliases: []string{"continue"}, ArgHint: "[session]",
-		Description: "Resume another session (picker without an argument)",
+		Name: "resume", Aliases: []string{"continue"}, ArgHint: "[session ID or search term]",
+		Description: "Resume a previous session",
 		Gate:        string(daemonlink.GateSessionList),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -32,7 +32,7 @@ func init() {
 		},
 	})
 	commands.Register(&commands.Command{
-		Name: "rename", ArgHint: "<name>", Description: "Rename this session",
+		Name: "rename", Aliases: []string{"name"}, ArgHint: "[name]", Description: "Rename the current conversation",
 		Gate: string(daemonlink.GateRename),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

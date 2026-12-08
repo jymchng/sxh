@@ -18,7 +18,8 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "init",
-		Description: "Ask the model to write AGENTS.md for this repository",
+		Prompt:      true,
+		Description: "Initialize a new AGENTS.md file with codebase documentation",
 		Gate:        string(daemonlink.GateInitPrompt),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

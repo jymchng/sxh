@@ -29,8 +29,8 @@ import (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "theme", ArgHint: "[name]",
-		Description: "Change the colour theme",
+		Name:        "theme",
+		Description: "Change the theme",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

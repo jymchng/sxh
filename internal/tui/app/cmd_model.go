@@ -77,9 +77,18 @@ func (l modelList) pickerProviders() []modelpick.Provider {
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "model", ArgHint: "[provider/]model [effort]",
-		Description: "Switch the model for this session (applies from the next turn)",
-		Gate:        string(daemonlink.GateModelSwitch),
+		Name: "model", ArgHint: "[model]",
+		// Claude Code 2.1.337: `Switch model (currently ${name})`.
+		Description: "Switch model",
+		Describe: func(h commands.Host) string {
+			if m := modelOf(h); m != nil {
+				if name := m.currentModelLabel(); name != "" {
+					return "Switch model (currently " + name + ")"
+				}
+			}
+			return "Switch model"
+		},
+		Gate: string(daemonlink.GateModelSwitch),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -93,8 +102,17 @@ func init() {
 		},
 	})
 	commands.Register(&commands.Command{
-		Name: "effort", ArgHint: "[level|auto]",
-		Description: "Set how hard the model thinks in this session",
+		Name: "effort", ArgHint: "[low|medium|high|xhigh|max|auto]",
+		// Claude Code 2.1.337: `[${levels of the model}|auto]`.
+		Hint: func(h commands.Host) string {
+			if m := modelOf(h); m != nil {
+				if lv := m.currentEffortLevels(); len(lv) > 0 {
+					return "[" + strings.Join(lv, "|") + "|auto]"
+				}
+			}
+			return "[low|medium|high|xhigh|max|auto]"
+		},
+		Description: "Set the model's effort level",
 		Gate:        string(daemonlink.GateSessionConfigure),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -433,6 +451,29 @@ func findModelRef(l modelList, ref string) (state.ModelInfo, bool) {
 		return state.FindModel(l.Models, p, mod)
 	}
 	return state.FindModel(l.Models, "", ref)
+}
+
+// currentModelLabel names the session's model as Claude Code's /model
+// description does: its display name from the catalogue, else its id.
+func (m *Model) currentModelLabel() string {
+	p, mod := state.EffectiveModel(m.s)
+	if mod == "" {
+		return ""
+	}
+	if info, ok := state.FindModel(state.ModelCatalog(m.s), p, mod); ok {
+		return displayName(info)
+	}
+	return mod
+}
+
+// currentEffortLevels lists the effort levels of the session's model
+// ("" when the catalogue does not say).
+func (m *Model) currentEffortLevels() []string {
+	p, mod := state.EffectiveModel(m.s)
+	if info, ok := state.FindModel(state.ModelCatalog(m.s), p, mod); ok {
+		return info.EffortLevels
+	}
+	return nil
 }
 
 // displayName names a model in messages: its display name, else its id.

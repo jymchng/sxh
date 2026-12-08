@@ -22,8 +22,8 @@ import (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "plugin", Aliases: []string{"plugins"}, ArgHint: "[validate <path>|enable|disable <name>]",
-		Description: "Manage plugins: list, review and enable, disable, validate",
+		Name: "plugin", Aliases: []string{"plugins", "marketplace"},
+		Description: "Manage sxh plugins",
 		Gate:        string(daemonlink.GatePlugins),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -35,7 +35,8 @@ func init() {
 	})
 	commands.Register(&commands.Command{
 		Name:        "reload-plugins",
-		Description: "Rescan plugins and everything they provide now",
+		ArgHint:     "[--force]",
+		Description: "Activate pending plugin changes in the current session",
 		Gate:        string(daemonlink.GateReload),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

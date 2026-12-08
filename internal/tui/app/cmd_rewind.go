@@ -29,8 +29,8 @@ const extLastRewind = "tui4.last_rewind"
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "rewind", Aliases: []string{"checkpoint", "undo"}, ArgHint: "[undo]",
-		Description: "Restore the conversation and/or code to an earlier point",
+		Name: "rewind", Aliases: []string{"checkpoint", "undo"},
+		Description: "Restore earlier code, conversation, or both",
 		Gate:        string(daemonlink.GateRewind),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
