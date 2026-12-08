@@ -40,7 +40,7 @@ func btwScriptFixture(answers map[string]string) func(t *testing.T) *fixture {
 				return map[string]any{"query_id": q.QueryID, "answer": a, "model": "sxh-fake-1"}, nil
 			})
 			l.Respond("session.side_query.cancel", map[string]any{"cancelled": true})
-		}, "side_query", "session_fork")
+		}, "side_query", "session_fork", "agent_fork_directive")
 	}
 }
 
@@ -181,17 +181,18 @@ func TestBtwHistoryBrowseClearAndReopen(t *testing.T) {
 
 func TestBtwForkShowsForking(t *testing.T) {
 	f := btwScriptFixture(map[string]string{"q?": "A."})(t)
+	conversation(f, 1)
 	f.command("/btw q?")
 	p := btwPanel(t, f)
-	// Take the fork intent by hand so session.fork has not run yet.
+	// Take the fork intent by hand so agent.fork has not run yet.
 	_, cmd := p.HandleAction(f.m.env(), btw.ActFork, "f")
 	if !p.Forking() {
 		t.Fatal("not forking")
 	}
 	f.mustContain("Forking…")
-	f.link.Respond("session.fork", map[string]any{"id": "ses-2", "name": "calc-mod (fork)"})
+	f.link.Respond("agent.fork", map[string]any{"child_session_id": "ses-2", "name": "q?"})
 	f.run(cmd, 0)
-	if f.m.dlg.Get(btw.ID) != nil || len(f.link.CallsTo("session.fork")) != 1 {
-		t.Fatalf("panel %v, forks %d", f.m.dlg.Get(btw.ID), len(f.link.CallsTo("session.fork")))
+	if f.m.dlg.Get(btw.ID) != nil || len(f.link.CallsTo("agent.fork")) != 1 {
+		t.Fatalf("panel %v, forks %d", f.m.dlg.Get(btw.ID), len(f.link.CallsTo("agent.fork")))
 	}
 }

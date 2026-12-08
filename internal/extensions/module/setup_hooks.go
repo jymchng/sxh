@@ -85,3 +85,45 @@ func (m *Module) takeSetupContext(sessionID string) string {
 	delete(m.setupContext, sessionID)
 	return v
 }
+
+// MethodHooksRunDirectoryAdded runs the DirectoryAdded hooks of a session
+// (controller; feature directory_added_hooks): /add-dir calls it after it
+// added a directory, as Claude Code 2.1.337 does.
+const MethodHooksRunDirectoryAdded = "hooks.run_directory_added"
+
+// DirectoryAddedResult is the result of hooks.run_directory_added:
+// the system messages of the hooks that succeeded, and how many failed.
+type DirectoryAddedResult struct {
+	Ran      int      `json:"ran"`
+	Messages []string `json:"messages"`
+	Failed   int      `json:"failed"`
+}
+
+// RunDirectoryAdded runs the session's DirectoryAdded hooks for dir
+// (source: the matcher, "slash_command" for /add-dir).
+func (m *Module) RunDirectoryAdded(ctx context.Context, sessionID, dir, source string) (DirectoryAddedResult, error) {
+	out := DirectoryAddedResult{Messages: []string{}}
+	if strings.TrimSpace(dir) == "" {
+		return out, invalid("directory is required")
+	}
+	if source == "" {
+		source = "slash_command"
+	}
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.DirectoryAdded, source)) == 0 {
+		return out, nil
+	}
+	res := m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "DirectoryAdded hooks cannot block"}, hooks.DirectoryAdded, source, snap.workspace, hooks.Payload{
+		SessionID: sessionID, Directory: dir, Source: source,
+	})
+	out.Ran = len(res.Outcomes)
+	for _, o := range res.Outcomes {
+		switch {
+		case o.ExitCode != 0:
+			out.Failed++
+		case o.Message != "":
+			out.Messages = append(out.Messages, o.Message)
+		}
+	}
+	return out, nil
+}

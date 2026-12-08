@@ -748,10 +748,10 @@ func TestAddDirShowsTheOutcome(t *testing.T) {
 	if f.topID() != "notice" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Added ~/src/lib as a working directory for this session · /remove-dir to remove it")
+	f.mustContain("Added ~/src/lib as a working directory for this session · /permissions to manage")
 	// A no-op (already covered) is said, not reported as an addition.
 	f.command("/add-dir sub")
-	f.mustContain("~/src/calc/sub is already accessible within the current working directory ~/src/calc.")
+	f.mustContain("~/src/calc/sub is inside the current working directory ~/src/calc;")
 	if strings.Contains(f.screen(), "Added") {
 		t.Fatalf("a no-op reported an addition:\n%s", f.screen())
 	}

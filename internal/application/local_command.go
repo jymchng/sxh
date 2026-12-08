@@ -165,8 +165,8 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		metaSize = maxLocalCommandOutput // /context's whole report
 	}
 	for _, m := range opts.Meta {
-		if strings.TrimSpace(m) == "" || len(m) > metaSize || strings.ContainsRune(m, 0) {
-			return nil, invalidParams("a meta message is empty, larger than %d bytes or contains a NUL byte", metaSize)
+		if len(m) > metaSize || strings.ContainsRune(m, 0) {
+			return nil, invalidParams("a meta message is larger than %d bytes or contains a NUL byte", metaSize)
 		}
 	}
 	for _, v := range []string{name, opts.Args, *out} {
@@ -201,6 +201,9 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	}
 	content.Retry = opts.Retry
 	for _, m := range opts.Meta {
+		if strings.TrimSpace(m) == "" {
+			continue // blank messages are dropped
+		}
 		content.Meta = append(content.Meta, strings.ToValidUTF8(m, "�"))
 	}
 	v := strings.ToValidUTF8(*out, "�")

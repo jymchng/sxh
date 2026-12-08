@@ -498,7 +498,7 @@ func TestColorCommand(t *testing.T) {
 	}})
 	f.typeText("/color teal")
 	f.key("enter")
-	if !strings.Contains(f.toast(), "unknown color teal · one of blue, cyan") || len(link.callsTo("session.update")) != 0 {
+	if !strings.Contains(f.toast(), `"teal" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default`) || len(link.callsTo("session.update")) != 0 {
 		t.Fatalf("bad colour:\n%s", f.screen())
 	}
 	f.typeText("/color pink")

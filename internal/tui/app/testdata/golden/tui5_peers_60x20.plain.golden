@@ -6,15 +6,15 @@
 
 
 
+  ⎿  This session: calc-mod (the name other sessions use to
+     message it)
 
+     Subagents (1):
+       [running]  ·  explore-1  ·  general-purpose
 
+     Other sxh sessions (1):
+       [ACTIVE]  ·  docs-site  ·  (unknown directory)
+───────────────────────────────────────────────── calc-mod ─
+❯
 ────────────────────────────────────────────────────────────
-  Sessions you can message
-
-  Subagents
-  ❯ @explore-1                  child · running · 1 queued
-
-  Other sessions
-    @docs-site                               peer · active
-
-  ↑/↓ to navigate · Enter to write a message · Esc to close
+  ? for shortcuts

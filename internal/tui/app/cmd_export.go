@@ -9,8 +9,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -60,49 +62,11 @@ func init() {
 			return m.copyReply(strings.TrimSpace(args))
 		},
 	})
-	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
-		if _, ok := msg.(exportCopiedMsg); ok {
-			return func(m *Model, msg tea.Msg) tea.Cmd {
-				c := msg.(exportCopiedMsg)
-				switch {
-				case c.err == nil:
-					m.toast(c.what+" copied to clipboard", 4*time.Second)
-				case errors.Is(c.err, term.ErrNoClipboardTool):
-					m.toast(c.what+" sent to the terminal clipboard (OSC 52) · if nothing was copied, your terminal does not support it", 6*time.Second)
-				default:
-					m.toast("Copy failed: "+c.err.Error(), 6*time.Second)
-				}
-				return nil
-			}
-		}
-		return nil
-	})
 }
 
-// exportCopiedMsg reports the native copy result.
-type exportCopiedMsg struct {
-	what string
-	err  error
-}
-
-// copyText puts text on the clipboard: OSC 52 through the terminal and a
-// native tool off the Update loop.
-func copyText(text, what string) tea.Cmd {
-	return tea.Batch(tea.SetClipboard(text), func() tea.Msg {
-		return exportCopiedMsg{what: what, err: nativeCopy(text)}
-	})
-}
-
-// exportFormat picks the export format from a file name.
-func exportFormat(name string) string {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".md", ".markdown":
-		return "markdown"
-	case ".jsonl", ".ndjson":
-		return "jsonl"
-	}
-	return "text"
-}
+// exportFormat is the export format: Claude Code always writes the
+// plain-text render, whatever the file name's extension.
+func exportFormat(string) string { return "text" }
 
 var (
 	exportSlugDrop = regexp.MustCompile(`[^a-z0-9\s-]`)
@@ -220,44 +184,38 @@ type exportResult struct {
 	Items   int    `json:"items"`
 }
 
-func (m *Model) export(format string, then func(m *Model, r exportResult) tea.Cmd) tea.Cmd {
+func (m *Model) export(format, args string, then func(m *Model, r exportResult) tea.Cmd) tea.Cmd {
 	return call(m, "session.export", map[string]any{"session_id": m.sid(), "format": format}, func(m *Model, r exportResult, err error) tea.Cmd {
 		if err != nil {
-			return m.failed("export", err)
+			text := "Couldn't export conversation: " + errText(err)
+			return m.exportReport(args, text, toastFallback(text, 6*time.Second))
 		}
 		return then(m, r)
 	})
 }
 
-// exportClipboard copies the conversation. With local command records
-// the outcome is recorded in Claude Code's words (BIo and its hints);
-// otherwise it is the toast /copy shows.
+// exportClipboard copies the conversation and records the outcome in
+// Claude Code's words ("Conversation <how><hint>").
 func (m *Model) exportClipboard() tea.Cmd {
-	return m.export("text", func(m *Model, r exportResult) tea.Cmd {
-		if !m.gate(string(GateLocalCommands)) {
-			return copyText(r.Content, "Conversation")
-		}
-		content := r.Content
-		return tea.Batch(tea.SetClipboard(content), func() tea.Msg {
-			method, err := nativeCopyMethod(content)
-			return later(func(m *Model) tea.Cmd {
-				text := exportClipboardText(method, err)
-				return m.exportReport("", text, noticeFallback(text))
-			})
+	return m.export("text", "", func(m *Model, r exportResult) tea.Cmd {
+		return m.clipboard(r.Content, nil, func(m *Model, how term.CopyMethod, _ any) tea.Cmd {
+			text := exportClipboardText(how)
+			return m.exportReport("", text, toastFallback(text, 4*time.Second))
 		})
 	})
 }
 
 // exportClipboardText is Claude Code's "Conversation <how><hint>".
-func exportClipboardText(method term.CopyMethod, err error) string {
-	switch {
-	case err == nil && method == term.CopyTmux:
+func exportClipboardText(how term.CopyMethod) string {
+	switch how {
+	case term.CopyTmux:
 		return "Conversation copied to tmux buffer · paste with prefix + ]"
-	case err == nil:
-		return "Conversation copied to clipboard"
+	case term.CopyOSC52:
+		return "Conversation sent to your terminal's clipboard · if paste fails, /export to a file"
+	case copyNone:
+		return "Conversation not copied to clipboard · /export to a file instead"
 	}
-	// No native tool: OSC 52 went to the terminal (tea.SetClipboard).
-	return "Conversation sent to your terminal's clipboard · if paste fails, /export to a file"
+	return "Conversation copied to clipboard"
 }
 
 // errExportExists is Claude Code's refusal to replace a file.
@@ -313,7 +271,7 @@ func (m *Model) exportSave(name string, menu bool) tea.Cmd {
 // symbolic link is still not followed. The file is written by this
 // client, not by sxh-daemon. args are the recorded command arguments.
 func (m *Model) exportWrite(path string, overwrite bool, args string) tea.Cmd {
-	return m.export(exportFormat(path), func(m *Model, r exportResult) tea.Cmd {
+	return m.export(exportFormat(path), args, func(m *Model, r exportResult) tea.Cmd {
 		content := r.Content
 		return func() tea.Msg {
 			err := writeExport(path, content, overwrite)
@@ -353,11 +311,15 @@ func writeExport(path, content string, overwrite bool) error {
 	return f.Close()
 }
 
-// assistantReplies lists the assistant messages, newest first.
+// copyRecent is how many replies /copy reaches back (Claude Code's 20).
+const copyRecent = 20
+
+// assistantReplies lists the latest assistant messages with text, newest
+// first (at most copyRecent).
 func assistantReplies(s *state.Session) []*state.Item {
 	var out []*state.Item
 	items := s.Items()
-	for i := len(items) - 1; i >= 0; i-- {
+	for i := len(items) - 1; i >= 0 && len(out) < copyRecent; i-- {
 		if items[i].Type == state.ItemAssistant && strings.TrimSpace(items[i].Text()) != "" {
 			out = append(out, items[i])
 		}
@@ -365,87 +327,263 @@ func assistantReplies(s *state.Session) []*state.Item {
 	return out
 }
 
-// codeBlock is a fenced block of a reply.
-type codeBlock struct {
-	lang string
-	body string
+// copyNone: nothing reached a clipboard (Claude Code's "none": no native
+// tool and a terminal that would print OSC 52 instead of taking it).
+const copyNone term.CopyMethod = "none"
+
+// copyHow is Claude Code's iHo, capitalised for /copy.
+var copyHow = map[term.CopyMethod]string{
+	term.CopyNativeTool: "copied to clipboard",
+	term.CopyTmux:       "copied to tmux buffer",
+	term.CopyOSC52:      "sent to your terminal's clipboard",
+	copyNone:            "not copied to clipboard",
 }
 
-var fenceRe = regexp.MustCompile("(?m)^\\s*(```+|~~~+)\\s*([\\w+.-]*)[^\\n]*\\n")
+// copyWhere introduces the file /copy wrote (Claude Code's qe).
+var copyWhere = map[term.CopyMethod]string{
+	term.CopyNativeTool: "Also written to",
+	term.CopyTmux:       "Paste with prefix + ], or use",
+	term.CopyOSC52:      "If paste fails, use",
+	copyNone:            "Written to",
+}
 
-// codeBlocks extracts fenced code blocks from markdown.
-func codeBlocks(md string) []codeBlock {
-	var out []codeBlock
-	rest := md
-	for {
-		loc := fenceRe.FindStringSubmatchIndex(rest)
-		if loc == nil {
-			return out
-		}
-		fence := rest[loc[2]:loc[3]]
-		lang := rest[loc[4]:loc[5]]
-		after := rest[loc[1]:]
-		endRe := regexp.MustCompile("(?m)^\\s*" + regexp.QuoteMeta(fence) + "\\s*$")
-		end := endRe.FindStringIndex(after)
-		if end == nil {
-			out = append(out, codeBlock{lang, strings.TrimRight(after, "\n")})
-			return out
-		}
-		out = append(out, codeBlock{lang, strings.TrimRight(after[:end[0]], "\n")})
-		rest = after[end[1]:]
+// osc52Suppressed reports a terminal that prints OSC 52 instead of
+// taking it (VTE before 0.53), where Claude Code sends none.
+func osc52Suppressed(env term.Env) bool {
+	if env == nil {
+		return false
 	}
+	v, ok := env("VTE_VERSION")
+	if !ok {
+		return false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	return err != nil || n < 5300
 }
 
-// copyReply copies the Nth-latest reply; with code blocks it asks which
-// part to copy.
+// osc52Mojibake is Claude Code's warning for VS Code 1.123 and 1.124,
+// whose OSC 52 paste garbles non-ASCII text ("" when it does not apply).
+func osc52Mojibake(env term.Env, text string) string {
+	if env == nil {
+		return ""
+	}
+	if p, _ := env("TERM_PROGRAM"); p != "vscode" {
+		return ""
+	}
+	v, _ := env("TERM_PROGRAM_VERSION")
+	var a, b, c int
+	if n, _ := fmt.Sscanf(v, "%d.%d.%d", &a, &b, &c); n < 2 {
+		return ""
+	}
+	if ver := a*1_000_000 + b*1_000 + c; ver < 1_123_000 || ver >= 1_125_000 {
+		return ""
+	}
+	for _, r := range text {
+		if r > 0x7f {
+			return "VS Code 1.123/1.124 will mojibake this paste — update to ≥1.125"
+		}
+	}
+	return ""
+}
+
+// clipboard puts text on the clipboard as Claude Code does: OSC 52
+// through the terminal (unless it cannot take it) and a native tool off
+// the Update loop; work then runs off the loop too, and done reports
+// how the text went.
+func (m *Model) clipboard(text string, work func() any, done func(m *Model, how term.CopyMethod, res any) tea.Cmd) tea.Cmd {
+	suppressed := osc52Suppressed(m.o.Term.Env)
+	var set tea.Cmd
+	if !suppressed {
+		set = tea.SetClipboard(text)
+	}
+	return tea.Batch(set, func() tea.Msg {
+		how, err := nativeCopyMethod(text)
+		if err != nil {
+			how = term.CopyOSC52
+			if suppressed {
+				how = copyNone
+			}
+		}
+		var res any
+		if work != nil {
+			res = work()
+		}
+		return later(func(m *Model) tea.Cmd { return done(m, how, res) })
+	})
+}
+
+// copyDir is where /copy writes its files (Claude Code's per-user temp
+// directory, <tmp>/claude-<uid>).
+func copyDir() string { return filepath.Join(os.TempDir(), fmt.Sprintf("sxh-%d", os.Getuid())) }
+
+// writeCopyFile writes text to name in copyDir.
+func writeCopyFile(text, name string) (string, error) {
+	dir := copyDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, name)
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if err := os.Remove(path); err != nil {
+			return "", err
+		}
+	}
+	return path, os.WriteFile(path, []byte(text), 0o600)
+}
+
+// jsLen is the length of s as JavaScript counts it (UTF-16 units).
+func jsLen(s string) int { return len(utf16.Encode([]rune(s))) }
+
+// copyExt is Claude Code's file extension for a code block's language.
+func copyExt(lang string) string {
+	c := regexp.MustCompile(`[^a-zA-Z0-9]`).ReplaceAllString(lang, "")
+	if c != "" && c != "plaintext" {
+		return "." + c
+	}
+	return ".txt"
+}
+
+// copyOut copies text, writes it to file name and records the outcome
+// under "/copy args" (Claude Code's C): `Copied to clipboard (N
+// characters, L lines)`, then where the file is; tail ends the record.
+func (m *Model) copyOut(args, text, name, tail string) tea.Cmd {
+	warn := osc52Mojibake(m.o.Term.Env, text)
+	type wrote struct {
+		path string
+		err  error
+	}
+	return m.clipboard(text, func() any {
+		p, err := writeCopyFile(text, name)
+		return wrote{p, err}
+	}, func(m *Model, how term.CopyMethod, res any) tea.Cmd {
+		n, l := jsLen(text), strings.Count(text, "\n")+1
+		h := copyHow[how]
+		head := strings.ToUpper(h[:1]) + h[1:] + " (" + kit.Plural(n, "character") + ", " + kit.Plural(l, "line") + ")"
+		out := head
+		if w := res.(wrote); w.err == nil {
+			if warn != "" {
+				out += "\n⚠ " + warn + "; the file below is unaffected"
+			}
+			out += "\n" + copyWhere[how] + " " + w.path
+		} else if warn != "" {
+			out += "\n⚠ " + warn
+		}
+		out += tail
+		return m.record("copy", args, out, recUser, toastFallback(head, 4*time.Second))
+	})
+}
+
+// copyRecord keeps a /copy outcome that copied nothing.
+func (m *Model) copyRecord(args, text string, o recOpts) tea.Cmd {
+	return m.record("copy", args, text, o, toastFallback(text, 4*time.Second))
+}
+
+// copyReply is /copy [N], as Claude Code 2.1.337: the Nth-latest reply
+// (tables re-drawn) is copied and written to response.md; with code
+// blocks or quotes a picker asks which part.
 func (m *Model) copyReply(arg string) tea.Cmd {
-	n := 1
-	if arg != "" {
-		v, err := strconv.Atoi(arg)
-		if err != nil || v < 1 {
-			m.toast("Usage: /copy [N] · N counts replies back from the latest (1 = latest)", 5*time.Second)
-			return nil
-		}
-		n = v
-	}
 	replies := assistantReplies(m.s)
 	if len(replies) == 0 {
-		m.toast("No reply to copy yet", 4*time.Second)
-		return nil
+		return m.copyRecord(arg, "No assistant message to copy", recUser)
 	}
-	if n > len(replies) {
-		m.toast(fmt.Sprintf("Only %d repl%s in this session", len(replies), map[bool]string{true: "y", false: "ies"}[len(replies) == 1]), 5*time.Second)
-		return nil
-	}
-	text := replies[n-1].Text()
-	blocks := codeBlocks(text)
-	// copyFullResponse (Claude Code's "Skip the /copy picker") copies
-	// the whole reply without asking.
-	if len(blocks) == 0 || m.prefs.Bool(prefs.CopyFullResponse, false) {
-		return copyText(text, "Reply")
-	}
-	opts := []dialogs.Option{{Label: "Full response", Value: "all", Detail: kit.Plural(strings.Count(text, "\n")+1, "line")}}
-	for i, b := range blocks {
-		label := fmt.Sprintf("Code block %d", i+1)
-		detail := kit.Plural(strings.Count(b.body, "\n")+1, "line")
-		if b.lang != "" {
-			detail = kit.Clean(b.lang) + " · " + detail
+	n := 1
+	if arg != "" {
+		v, err := strconv.ParseFloat(arg, 64)
+		if err != nil || v != float64(int(v)) || v < 1 {
+			return m.copyRecord(arg, "Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: "+arg, recUser)
 		}
-		opts = append(opts, dialogs.Option{Label: label, Value: strconv.Itoa(i), Detail: detail})
-	}
-	opts = append(opts, dialogs.Option{Label: "Always copy the full response", Value: "always", Detail: "skip this picker from now on (/config)"})
-	return m.Push(&kit.Menu{
-		PaneID: "copy", Heading: "Copy to clipboard", Sel: dialogs.NewSelect(opts),
-		Subtitle: []string{"  " + kit.Dim(m.env(), "This reply has code blocks. What should be copied?")},
-		Choose: func(o dialogs.Option) tea.Cmd {
-			switch o.Value {
-			case "all":
-				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"))
-			case "always":
-				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"), m.setPref(prefs.CopyFullResponse, true))
+		if int(v) > len(replies) {
+			noun := "messages"
+			if len(replies) == 1 {
+				noun = "message"
 			}
-			i, _ := strconv.Atoi(o.Value)
-			return tea.Batch(dialogs.Close("copy", ""), copyText(blocks[i].body, fmt.Sprintf("Code block %d", i+1)))
+			return m.copyRecord(arg, fmt.Sprintf("Only %d assistant %s available to copy", len(replies), noun), recUser)
+		}
+		n = int(v)
+	}
+	text := normalizeTables(replies[n-1].Text())
+	blocks := copyBlocksOf(text)
+	if len(blocks) == 0 || m.prefs.Bool(prefs.CopyFullResponse, false) {
+		return m.copyOut(arg, text, "response.md", "")
+	}
+	return m.copyPicker(arg, text, blocks)
+}
+
+// copyLabel is a block's row: its first non-blank line, cut at 120
+// columns with "…" ("(code block)" when it has none).
+func copyLabel(text string) string {
+	for _, ln := range strings.Split(text, "\n") {
+		if strings.TrimSpace(ln) == "" {
+			continue
+		}
+		if ansi.StringWidth(ln) > 120 {
+			return ansi.Truncate(ln, 120, "") + "…"
+		}
+		return ln
+	}
+	return "(code block)"
+}
+
+// copyPicker is Claude Code's "Copy response" picker.
+func (m *Model) copyPicker(args, text string, blocks []copyBlock) tea.Cmd {
+	lines := strings.Count(text, "\n") + 1
+	opts := []dialogs.Option{{Label: "Full response", Value: "full", Detail: fmt.Sprintf("%d chars", jsLen(text)) + " · " + kit.Plural(lines, "line")}}
+	for i, b := range blocks {
+		var meta []string
+		if b.quote {
+			meta = append(meta, "quote")
+		} else if b.lang != "" {
+			meta = append(meta, kit.Clean(b.lang))
+		}
+		if l := strings.Count(b.text, "\n") + 1; l > 1 {
+			meta = append(meta, kit.Plural(l, "line"))
+		}
+		opts = append(opts, dialogs.Option{Label: kit.Clean(copyLabel(b.text)), Value: strconv.Itoa(i), Detail: strings.Join(meta, " · ")})
+	}
+	opts = append(opts, dialogs.Option{Label: "Always copy full response", Value: "always", Detail: "Skip this picker in the future (revert via /config)"})
+	// pick is the text and file name of a row.
+	pick := func(v string) (string, string) {
+		if v == "full" || v == "always" {
+			return text, "response.md"
+		}
+		i, _ := strconv.Atoi(v)
+		b := blocks[i]
+		if b.quote {
+			return b.text, "copy.md"
+		}
+		return b.text, "copy" + copyExt(b.lang)
+	}
+	sel := dialogs.NewSelect(opts)
+	sel.HideIndexes, sel.DetailColumn = true, true
+	return m.Push(&kit.Menu{
+		PaneID: "copy", Heading: "Copy response", Sel: sel,
+		Hint: "Enter to copy · w to write to file · Esc to cancel",
+		Choose: func(o dialogs.Option) tea.Cmd {
+			t, name := pick(o.Value)
+			if o.Value == "always" {
+				return tea.Batch(dialogs.Close("copy", ""), m.setPref(prefs.CopyFullResponse, true),
+					m.copyOut(args, t, name, "\n/copy now skips this picker. Change it in /config"))
+			}
+			return tea.Batch(dialogs.Close("copy", ""), m.copyOut(args, t, name, ""))
+		},
+		Keys: func(k tea.KeyPressMsg) (bool, tea.Cmd) {
+			if k.String() != "w" {
+				return false, nil
+			}
+			o, _ := sel.Current()
+			t, name := pick(o.Value)
+			return true, tea.Batch(dialogs.Close("copy", ""), func() tea.Msg {
+				path, err := writeCopyFile(t, name)
+				return later(func(m *Model) tea.Cmd {
+					if err != nil {
+						return m.copyRecord(args, "Couldn't write the file: "+err.Error(), recUser)
+					}
+					return m.copyRecord(args, "Written to "+path, recUser)
+				})
+			})
+		},
+		Cancel: func() tea.Cmd {
+			return tea.Batch(dialogs.Close("copy", ""), m.copyRecord(args, "Copy cancelled", recSystem))
 		},
 	})
 }

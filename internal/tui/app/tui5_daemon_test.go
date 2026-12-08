@@ -130,7 +130,7 @@ func TestLiveTUI5Loop(t *testing.T) {
 	// /goal against the daemon: clear without a goal.
 	l.typeText("/goal clear")
 	l.key("enter")
-	l.waitText("No goal is set")
+	l.waitText("No goal set")
 }
 
 // TestLiveTUI5Hub: the hub against sxh-daemon. Another client's session waits
@@ -323,5 +323,6 @@ func TestLiveTUI5Subagents(t *testing.T) {
 	// /peers lists the child.
 	l.typeText("/peers")
 	l.key("enter")
-	l.waitText("Inspect long file")
+	l.waitText("Subagents (1):")
+	l.waitText("inspect-long-file")
 }

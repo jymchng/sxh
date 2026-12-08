@@ -170,7 +170,7 @@ var (
 	exitHint = regexp.MustCompile(`(?i)ctrl.c again to exit`)
 
 	// Exit line on the main screen:
-	// "Resume this session with: sxh --resume <id> (still running)"
+	// "Resume this session with:" then "sxh --resume <id> (still running)"
 	// matched with white space removed (resumeID); ids are "ses_<hex>".
 	resumeLineFlat = regexp.MustCompile(`sxh--resume(ses_[0-9A-Za-z]+)`)
 

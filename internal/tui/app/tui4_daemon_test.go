@@ -433,7 +433,7 @@ func TestDaemonAddDir(t *testing.T) {
 	}
 	f.command("/add-dir sub")
 	f.pump()
-	f.mustContain("sub is already accessible within the current working directory")
+	f.mustContain("sub is inside the current working directory")
 	// Without a path: Claude Code's dialog (TOOL-66). A missing directory
 	// is refused in the dialog; Esc keeps "Did not add a working
 	// directory.".
@@ -474,11 +474,17 @@ func TestDaemonContext(t *testing.T) {
 		t.Skip("sxh-daemon does not serve session.context")
 	}
 	f.command("/context")
-	if f.topID() != "context" {
+	// Claude Code 2.1.337 records /context inline (display only); a
+	// daemon without local_command_display_only gets the pane.
+	if !f.caps.Gate(GateLocalCommandDisplayOnly) && f.topID() != "context" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
 	f.mustContain("Context usage")
 	if f.caps.Gate(daemonlink.GateInstructions) {
+		// Collapsed as Claude Code's fullscreen /context: "/context all"
+		// lists the files.
+		f.mustContain("1 memory file", "/context all to expand")
+		f.command("/context all")
 		f.mustContain("AGENTS.md")
 	}
 	f.key("esc")

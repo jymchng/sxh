@@ -61,6 +61,11 @@ const (
 	// SideQueryDelta streams the answer of a session.side_query. Payload:
 	// {query_id, client_id, delta}.
 	SideQueryDelta = "side_query.delta"
+	// SideQueryRetrying reports that a side query's model request failed
+	// with a retryable error and will be sent again (feature
+	// side_query_retry). Payload: {session_id, query_id, client_id,
+	// attempt, max_retries, retry_delay_ms, error_status?, kind, error}.
+	SideQueryRetrying = "side_query.retrying"
 	// TurnSendNow reports the progress of turn.send_now.
 	// Payload: {session_id, turn_id, outcome, queued_turn_ids?, moved?,
 	// call_ids?, tool?, reason?, via?}; outcome is raised, moved,
@@ -69,5 +74,5 @@ const (
 )
 
 func init() {
-	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, ProviderRetrying, SessionCompacting, SideQueryDelta, TurnSendNow)
+	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, ProviderRetrying, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow)
 }

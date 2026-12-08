@@ -117,9 +117,10 @@ func TestGoalPane(t *testing.T) {
 	raw, _ = json.Marshal(map[string]any{"turn_id": "t1", "met": false, "reason": "3 tests fail"})
 	s.Apply(state.Event{Envelope: events.Envelope{Type: "goal.evaluated", Sequence: 9, SessionID: "ses-1", OccurredAt: now, Payload: raw}})
 	out := plain(d.View(e, 80, 24))
-	// cc 23: `<elapsed> · <N> turns · <tokens> tokens`. The evaluator
-	// reported no usage here, so the token count is unknown and left out.
-	for _, want := range []string{"Goal", "2m 0s · 1 turn", "Working toward the goal", "all tests pass", "3 tests fail", "/goal clear", "Esc to close"} {
+	// Claude Code 2.1.337: `running <largest unit> · <N> turns · <tokens>
+	// tokens`, each only when known and above zero. The evaluator reported
+	// no usage here, so the token count is unknown and left out.
+	for _, want := range []string{"Goal active", "running 2m", "Goal: all tests pass", "Last check: 3 tests fail", "/goal clear to stop this goal early", "Esc to close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -143,52 +144,61 @@ func TestGoalPane(t *testing.T) {
 	apply(23, "goal.evaluated", now.Add(-50*time.Second), map[string]any{"turn_id": "g1", "met": false, "reason": "2 warnings", "iteration": 1,
 		"usage": map[string]any{"input_tokens": 180, "output_tokens": 20}})
 	out = plain(NewGoal().View(env(s2, "goals"), 80, 24))
-	if !strings.Contains(out, "1m 30s · 2 turns · 2k tokens") {
+	if !strings.Contains(out, "running 1m · 1 turn · 2k tokens") {
 		t.Errorf("live goal header:\n%s", out)
 	}
 	apply(24, "goal.cleared", now.Add(-10*time.Second), map[string]any{"condition": "lint is clean", "reason": "turn_failed", "iterations": 1})
 	out = plain(NewGoal().View(env(s2, "goals"), 80, 24))
-	for _, want := range []string{"1m 20s · 2 turns · 2k tokens", "Goal cleared (turn failed)", "/goal <condition> to set another goal"} {
+	// A cleared goal leaves no state behind (only an achieved one shows).
+	for _, want := range []string{"No goal set", "/goal <condition> to set one"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
+	}
+	apply(25, "goal.set", now.Add(-5*time.Minute), map[string]any{"condition": "docs build"})
+	apply(26, "goal.achieved", now, map[string]any{"condition": "docs build", "duration_ms": 125000, "turns": 3})
+	out = plain(NewGoal().View(env(s2, "goals"), 80, 24))
+	for _, want := range []string{"Goal", "2m · 3 turns", "✔ Goal achieved", "docs build", "/goal <condition> to set another goal"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	// Paused: no running time, the model's reason and Claude Code's footer.
+	s3 := bgSession(t)
+	raw, _ = json.Marshal(map[string]any{"condition": "ship it"})
+	s3.Apply(state.Event{Envelope: events.Envelope{Type: "goal.set", Sequence: s3.Cursor() + 1, SessionID: "ses-1", OccurredAt: now.Add(-time.Minute), Payload: raw}})
+	raw, _ = json.Marshal(map[string]any{"condition": "ship it", "reason": "needs your API key"})
+	s3.Apply(state.Event{Envelope: events.Envelope{Type: "goal.paused", Sequence: s3.Cursor() + 1, SessionID: "ses-1", OccurredAt: now, Payload: raw}})
+	out = plain(NewGoal().View(env(s3, "goals"), 80, 24))
+	for _, want := range []string{"Goal paused", "The model's reason: needs your API key", "Your next message continues the goal, and /goal clear ends it."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "running") {
+		t.Errorf("a paused goal shows its running time:\n%s", out)
 	}
 }
 
-func TestPeersPane(t *testing.T) {
-	e := env(nil, "peers")
-	d := NewPeers(true)
-	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "loading…") {
-		t.Fatalf("loading:\n%s", out)
+// /list-agents prints Claude Code 2.1.337's listing (_na).
+func TestListAgentsText(t *testing.T) {
+	r := &PeersResult{
+		Self:     &Peer{SessionID: "ses-1", Name: "main", Addr: "main"},
+		Parent:   &Peer{SessionID: "ses-0", Name: "lead", Addr: "lead", Relation: "parent", Status: "idle", Workspace: "/src/a", CreatedAt: now.Add(-2 * time.Hour)},
+		Children: []Peer{{SessionID: "ses-c", Name: "explore-1", Addr: "explore-1", Relation: "child", Status: "running", SubagentType: "Explore", CreatedAt: now.Add(-5 * time.Minute)}},
+		Peers:    []Peer{{SessionID: "ses-9", Name: "Docs site", Addr: "docs-site", Ref: "ab12", Relation: "other", Status: "waiting", CreatedAt: now.Add(-30 * time.Second)}},
 	}
-	d.Set(&PeersResult{
-		Self:     &Peer{SessionID: "ses-1", Name: "main"},
-		Parent:   &Peer{SessionID: "ses-0", Name: "lead", Relation: "parent"},
-		Children: []Peer{{SessionID: "ses-c", Name: "explore-1", Relation: "child", Status: "running", QueuedMessages: 2}},
-		Peers:    []Peer{{SessionID: "ses-9", Name: "docs", Relation: "peer"}},
-	}, "")
-	out := plain(d.View(e, 80, 24))
-	for _, want := range []string{"Parent", "lead", "Subagents", "explore-1", "docs"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q:\n%s", want, out)
-		}
+	want := "This session: main (the name other sessions use to message it)\n\n" +
+		"Subagents (1):\n  [running]  ·  explore-1  ·  Explore  ·  started 5m ago\n\n" +
+		"Other sxh sessions (2):\n  [idle]  ·  lead  ·  /src/a  ·  started 2h ago\n  [waiting]  ·  docs-site [ab12]  ·  (unknown directory)  ·  started 30s ago"
+	if got := ListAgentsText(r, now); got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
-	for _, sz := range tui5Sizes {
-		checkWidth(t, d.View(e, sz[0], sz[1]), sz[0])
+	if got := ListAgentsText(&PeersResult{Self: &Peer{SessionID: "ses-1", Addr: "main"}}, now); got != "This session: main (the name other sessions use to message it)\n\nNo subagents, teammates or other sxh sessions \u2014 no other session is running on this machine right now; peer messaging itself is available." {
+		t.Fatalf("empty %q", got)
 	}
-	msgs := runAll(act(t, e, d, key("enter")))
-	found := false
-	for _, m := range msgs {
-		if p, ok := m.(PrefillIntent); ok && strings.HasPrefix(p.Text, "/msg ") {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("enter did not prefill /msg: %#v", msgs)
-	}
-	d.Set(nil, "method not found")
-	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "method not found") {
-		t.Fatalf("error:\n%s", out)
+	if got := ListAgentsText(nil, now); !strings.HasPrefix(got, "(the session list on this machine could not be read just now") {
+		t.Fatalf("failure %q", got)
 	}
 }
 
@@ -207,26 +217,4 @@ func runAll(m tea.Msg) []tea.Msg {
 		return nil
 	}
 	return []tea.Msg{m}
-}
-
-// MSG-09/MSG-10: the pane shows and /msg prefills the daemon's handle.
-func TestPeersPaneUsesDaemonHandles(t *testing.T) {
-	e := env(nil, "peers")
-	d := NewPeers(true)
-	d.Set(&PeersResult{
-		Self:  &Peer{SessionID: "ses-1", Name: "main", Addr: "main"},
-		Peers: []Peer{{SessionID: "ses-9", Name: "Docs site", Addr: "docs-site", Relation: "peer"}},
-	}, "")
-	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "@docs-site") {
-		t.Fatalf("handle not shown:\n%s", out)
-	}
-	for _, m := range runAll(act(t, e, d, key("enter"))) {
-		if p, ok := m.(PrefillIntent); ok {
-			if p.Text != "/msg docs-site " {
-				t.Fatalf("prefill %q", p.Text)
-			}
-			return
-		}
-	}
-	t.Fatal("no prefill")
 }

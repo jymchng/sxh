@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -38,6 +39,9 @@ const GateLocalCommandDisplay daemonlink.Gate = "local_command_display"
 // GateLocalCommandDisplayOnly opens session.record_local_command
 // {display: "displayOnly", meta}.
 const GateLocalCommandDisplayOnly daemonlink.Gate = "local_command_display_only"
+
+// GateLocalCommandMeta is session.record_local_command {meta}.
+const GateLocalCommandMeta daemonlink.Gate = "local_command_meta"
 
 // ItemLocalCommand is the item type of a local command record.
 const ItemLocalCommand = "local_command"
@@ -366,6 +370,36 @@ func renderLocalCommand(it *state.Item, c transcript.RenderCtx) []string {
 	return localCommandBlock(localCommandOf(it), c)
 }
 
+// dimRecords says which outputs of a command Claude Code draws dim
+// (its Fe.dim output; the record keeps the plain text).
+var dimRecords = map[string]func(text string) bool{}
+
+// styleRecords style parts of a command's output as Claude Code does
+// (its Fe.bold paths, a dim suffix); the record keeps the plain text.
+// The function gets one output line and returns it styled.
+var styleRecords = map[string]func(th *theme.Theme, line string) string{}
+
+// styleMatches styles the submatches of re in line with bold.
+func styleMatches(th *theme.Theme, re *regexp.Regexp, line string) string {
+	m := re.FindStringSubmatchIndex(line)
+	if m == nil {
+		return line
+	}
+	bold := th.Spec(theme.Text).Merge(theme.Spec{Bold: true})
+	var b strings.Builder
+	at := 0
+	for i := 2; i+1 < len(m); i += 2 {
+		if m[i] < 0 || m[i] < at {
+			continue
+		}
+		b.WriteString(line[at:m[i]])
+		b.WriteString(bold.Render(line[m[i]:m[i+1]]))
+		at = m[i+1]
+	}
+	b.WriteString(line[at:])
+	return b.String()
+}
+
 // localCommandBlock renders a record as Claude Code 2.1.336 does: the
 // command on the user-message band ("❯ /export notes"), then the output
 // under "⎿" in the text colour (stderr in the error colour), wrapped.
@@ -392,11 +426,18 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 		return out
 	}
 	avail := max(c.W-transcript.ResultIndent, 1)
+	dim := !failed && dimRecords[lc.Command] != nil && dimRecords[lc.Command](text)
+	style := styleRecords[lc.Command]
 	var rows []string
 	for _, ln := range strings.Split(text, "\n") {
+		if style != nil && !failed && !dim {
+			ln = style(th, ln)
+		}
 		for _, wl := range term.Wrap(ln, avail) {
 			if failed {
 				wl = th.Render(theme.Error, wl)
+			} else if dim {
+				wl = th.Render(theme.Subtle, wl)
 			}
 			rows = append(rows, wl)
 		}

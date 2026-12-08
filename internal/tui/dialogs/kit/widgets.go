@@ -236,12 +236,15 @@ type Menu struct {
 	PaneID   string
 	Heading  string
 	Subtitle []string // pre-styled rows under the title
-	Footer   []string // pre-styled rows under the options
-	Sel      *dialogs.Select
-	Hint     string
-	Choose   func(o dialogs.Option) tea.Cmd
-	Cancel   func() tea.Cmd
-	Keys     func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+	// Wrapped, when set, adds rows under Subtitle laid out for the
+	// pane's width (text that wraps).
+	Wrapped func(env dialogs.Env, w int) []string
+	Footer  []string // pre-styled rows under the options
+	Sel     *dialogs.Select
+	Hint    string
+	Choose  func(o dialogs.Option) tea.Cmd
+	Cancel  func() tea.Cmd
+	Keys    func(msg tea.KeyPressMsg) (bool, tea.Cmd)
 	// BoundKeys, when set, sees the keys the keymap binds (up, down, …)
 	// before the options do; it returns true when it took the key.
 	BoundKeys func(key string) (bool, tea.Cmd)
@@ -289,6 +292,9 @@ func (d *Menu) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 func (d *Menu) body(env dialogs.Env, w int) []string {
 	out := []string{Title(env, d.Heading)}
 	out = append(out, d.Subtitle...)
+	if d.Wrapped != nil {
+		out = append(out, d.Wrapped(env, w)...)
+	}
 	out = append(out, "")
 	for _, l := range d.Sel.View(env.Theme, env.Glyphs, w-1) {
 		out = append(out, " "+l)

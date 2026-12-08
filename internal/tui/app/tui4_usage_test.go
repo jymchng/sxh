@@ -78,17 +78,18 @@ func TestContextDisplayOnlyRecord(t *testing.T) {
 	f.command("/context")
 	var p struct {
 		recParams
-		Meta string `json:"meta"`
+		Meta []string `json:"meta"`
 	}
 	lastParams(t, f.link, "session.record_local_command", &p)
+	meta := strings.Join(p.Meta, "\n")
 	if p.Command != "context" || p.Display != "displayOnly" || !strings.Contains(p.out(), "Estimated tokens by category") {
 		t.Fatalf("record %+v", p.recParams)
 	}
 	for _, want := range []string{"## Context Usage", "**Model:** gpt-6-luna", "**Tokens:** 42k / 200k (21%)",
 		"| System prompt | 3k | 1.5% |", "| Messages | 28k | 14.0% |", "| Free space | 138k | 69.0% |",
 		"| Autocompact buffer | 20k | 10.0% |", "### Memory Files", "| Project | ~/src/calc/AGENTS.md | 512 |"} {
-		if !strings.Contains(p.Meta, want) {
-			t.Errorf("meta lacks %q:\n%s", want, p.Meta)
+		if !strings.Contains(meta, want) {
+			t.Errorf("meta lacks %q:\n%s", want, meta)
 		}
 	}
 	if f.topID() == "context" {
@@ -229,7 +230,8 @@ func TestCompactCommand(t *testing.T) {
 	if p.SessionID != "ses-1" || p.Instructions != "keep the API notes" || p.IdempotencyKey == "" {
 		t.Fatalf("params %+v", p)
 	}
-	if !strings.Contains(f.toastText(), "Compacting conversation") {
+	// Claude Code shows no notice when /compact starts.
+	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
@@ -237,8 +239,8 @@ func TestCompactCommand(t *testing.T) {
 func TestCompactBusyAndNothing(t *testing.T) {
 	for msg, want := range map[string]string{
 		"session_busy":       "Can't compact while a turn is running",
-		"nothing_to_compact": "Nothing to compact yet",
-		"boom":               "Compaction failed: boom",
+		"nothing_to_compact": "messages to compact",
+		"boom":               "Error during compaction: boom",
 	} {
 		f := contextFixture(t)
 		f.link.Handle("session.compact", func(any) (any, error) {
@@ -407,7 +409,7 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	ev := f.ev("message.created", map[string]any{"item_id": "it-c", "turn_id": "turn-c", "type": "compaction"})
 	ev.Item = compactionItem(true)
 	f.emit(ev, f.ev("session.compacted", map[string]any{"session_id": "ses-1", "automatic": true, "tokens_before": 91000, "tokens_after": 2100}))
-	f.mustContain("✻ Conversation compacted automatically · 91k → 2.1k tokens", "ctrl+o to see the summary")
+	f.mustContain("✻ Conversation compacted (ctrl+o for the summary)")
 	if strings.Contains(f.screen(), "Auto-compacting") {
 		t.Fatal("footer line stayed after session.compacted")
 	}

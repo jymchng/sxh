@@ -484,7 +484,7 @@ or `allowManagedHooksOnly` (managed settings) only `managed` hooks remain,
 and with `disableAllHooks` in the managed settings none. `events` lists every supported event: `PreToolUse`,
 `PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`,
 `SessionStart`, `SessionEnd`, `Notification`, `PreCompact`, `PostCompact`,
-`InstructionsLoaded`, `ConfigChange`, `PermissionRequest`. The list is read-only: hooks are
+`InstructionsLoaded`, `ConfigChange`, `PermissionRequest`, `DirectoryAdded`. The list is read-only: hooks are
 edited in their file. A hook may set `statusMessage` (≤ 200 bytes), shown
 while it runs (default `running <Event> hooks`).
 
@@ -517,6 +517,7 @@ again (a resumed session).
 | `PreCompact` | compaction, before the summary is requested; matcher subject and `trigger` are `manual` or `auto`, `custom_instructions` is the `/compact` text or `null` | the compaction fails with `compaction blocked: <reason>` and the history is unchanged |
 | `PostCompact` | compaction, after the summary was committed; `trigger`, `compact_summary` | none |
 | `InstructionsLoaded` | listener on `instructions.loaded`, once per file and session (again after a compaction); `file_path`, `memory_type`, `load_reason` (`session_start`, `nested_traversal`, `path_glob_match`, `compact`; also the matcher subject), `globs`, `trigger_file_path`, `parent_file_path`; in a subagent `agent_id` and `agent_type` | none |
+| `DirectoryAdded` | `hooks.run_directory_added {session_id, directory, source?}` (feature `directory_added_hooks`, controller), which `/add-dir` calls after it added a directory; `directory`, `source` (also the matcher subject; `slash_command`, the default). Result `{ran, messages, failed}`: the `systemMessage`s of the hooks that succeeded and the number that failed (Claude Code shows `DirectoryAdded hook: <message>` and `N DirectoryAdded hook(s) failed; output is in the debug log, not shown here`) | none |
 | `ConfigChange` | settings changed for the session (file edit or `settings.update`); `source` (also the matcher subject) is `user_settings`, `project_settings`, `local_settings` or `policy_settings`, `file_path` the file; `skills` when a `SKILL.md` was added, edited or removed (seen when the workspace's extensions are reloaded), with the skill file. One run per changed file; a trust change does not run it. For `settings.update` the hooks of the calling session run **before** the file is written (and not again after) | `settings.update`: the change is vetoed, nothing is written and the call fails with `-32004` `blocked by a ConfigChange hook: <reason>` (data `{reason: "blocked_by_hook", hook_event, message}`). A file edited outside sxh-daemon is already in force when the hook runs: none |
 
 A blocking hook's reason reads `<Event>:<subject> hook error:

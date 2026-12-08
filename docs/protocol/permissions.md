@@ -30,6 +30,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `tool_notebook_edit` | `NotebookEdit` (Claude Code's NotebookEdit: `replace`, `insert`, `delete` one cell) exists; like `Edit` it needs a prior `Read` of the notebook, unchanged since. `Edit` refuses a `.ipynb` file. |
 | `permission_settings_policy` | The daemon applies `permissions.blockWritesOutsideWorkingDirectories`, `permissions.denyInsteadOfPrompting` and `allowManagedPermissionRulesOnly` ([Settings that tighten the policy](#settings-that-tighten-the-policy)): `permission.rules.list` rules carry `not_in_effect`, and `permission.blocked` carries `deny_instead_of_prompting`. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
+| `trust_disclosures` | `workspace.trust.get` reports `repo_root` and `disclosures` (the directory trust prompt of `/cd` and `/add-dir`). |
 | `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
 
 ## Configuration
@@ -864,6 +865,22 @@ Role: read. Params `{path}` (absolute). Result:
 covers the path. `required` mirrors `workspace.require_trust`. `home: true`
 is present when the path is the home folder of the daemon's user or contains
 it (see [The home folder](#the-home-folder)).
+
+`repo_root` (feature `trust_disclosures`) is the git repository root that
+contains the path, when it is not the path itself: trusting the path trusts
+that repository. `disclosures` is what the project settings pre-approve, as
+Claude Code's directory trust prompt lists it: `{allow_rules: {count, items,
+sources}, additional_directories: {count, items, sources}, hook_sources,
+command_helper_sources, settings_files, unreadable?}`. `allow_rules` are the
+`permissions.allow` entries of `.sxh/` and `.claude/` `settings.json` and
+`settings.local.json` plus the allow rules of `permissions.json`;
+`additional_directories` the `permissions.additionalDirectories` entries;
+`hook_sources` the files that configure hooks; `command_helper_sources` the
+settings files that set `apiKeyHelper`, `awsAuthRefresh`,
+`awsCredentialExport`, `gcpAuthRefresh` or `otelHeadersHelper`;
+`settings_files` the settings files present. `count` counts before
+duplicates are removed; sources are relative to the path. `unreadable: true`
+says a settings file exists but cannot be read.
 
 `loads` is a read-only listing of what trusting would load. Files are
 detected, never executed. Kinds: `instructions` (`AGENTS.md`, `CLAUDE.md`,
