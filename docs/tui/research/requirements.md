@@ -939,6 +939,19 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | CACHE-15 | Beyond Claude Code: the cache reads and writes OpenAI-compatible endpoints report (`prompt_tokens_details.cached_tokens`, `cache_write_tokens`, `cache_creation_tokens`, `cache_creation_token_details`, Anthropic's `cache_read_input_tokens`/`cache_creation_input_tokens`, DeepSeek's `prompt_cache_hit_tokens`) reach usage accounting, out of the input count. | docs/cc-parity/prompt-caching.md (Usage over gateways) | owner | applicable | P1 | daemon |
 | CACHE-16 | Beyond Claude Code: the settings `cacheControl`, `promptCacheKey`, `promptCacheRetention` of a provider (and `cacheControl` of a model) are validated: values, openai providers only. | docs/daemon-settings.md | owner | applicable | P1 | daemon |
 | CACHE-17 | Beyond Claude Code: a Claude model an openai provider sends breakpoints for is priced with the Anthropic cache factors when its cache prices are unset. | docs/protocol/models.md | owner | applicable | P2 | daemon |
+| PROMPT-01 | The main and subagent system prompts are Claude Code 2.1.337's, word for word (product name sxh, `~/.sxh`). | docs/cc-parity/captures/prompts 007, 011, 026, 033 | observed | applicable | P1 | daemon |
+| PROMPT-02 | The first user message opens with Claude Code's user context: instruction files with the MEMORY.md index, git status, and the attribution reminder (main sessions only). | docs/cc-parity/captures/prompts 007, 143 | observed | applicable | P1 | daemon |
+| PROMPT-03 | The model, environment, output style, language and nested instruction files are announced with Claude Code's texts, in its order. | docs/cc-parity/captures/prompts 007, 125, 138 | observed | applicable | P1 | daemon |
+| PROMPT-04 | Hook outputs reach the model as Claude Code's hook success and additional context texts. | docs/cc-parity/captures/prompts 080, 125 | observed | applicable | P1 | daemon |
+| PROMPT-05 | Agent type and deferred tool deltas use Claude Code's added and removed texts. | docs/cc-parity/captures/prompts 125; bundle | observed | applicable | P1 | daemon |
+| PROMPT-06 | A subagent with memory gets Claude Code's persistent agent memory section after its prompt. | docs/cc-parity/captures/prompts 143 | observed | applicable | P1 | daemon |
+| PROMPT-07 | `-p` runs as Claude Code's sdk-cli entrypoint: identity line, no AskUserQuestion or EnterPlanMode. | capture 142 | observed | applicable | P1 | daemon |
+| PROMPT-08 | Refusals use Claude Code's texts (main and subagent, with and without the user's words, rule denials); a user refusal ends the turn with "[Request interrupted by user for tool use]" and the calls after it are not run. | docs/cc-parity/captures/prompts 010, 060; bundle | observed | applicable | P1 | daemon |
+| PROMPT-09 | Plan mode is announced as Claude Code's plan_mode attachments: full reminder, sparse every five prompts, exit and re-entry texts. | docs/cc-parity/captures/prompts 080, 106, 126 | observed | applicable | P1 | daemon |
+| PROMPT-10 | MCP server instructions are announced as Claude Code's mcp_instructions_delta. | bundle | observed | applicable | P1 | daemon |
+| PROMPT-11 | Compaction uses Claude Code's prompt; the summary returns as its continuation message with the tools used before it. | docs/cc-parity/captures/prompts 124, 125 | observed | applicable | P1 | daemon |
+| PROMPT-12 | A fork keeps the forking call ("Fork started — that fork is you.") and starts from Claude Code's fork boilerplate. | docs/cc-parity/captures/prompts 031 | observed | applicable | P1 | daemon |
+| PROMPT-13 | The Skill tool answers "Launching skill: <name>" with the skill content after it; an identical second load says it is already loaded. | docs/cc-parity/captures/prompts 079, 130 | observed | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
