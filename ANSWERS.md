@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (does Claude Code tell its model to chain bash commands?)
+
+**Owner:** Does Claude Code tell its LLM to chain many bash commands together?
+
+- **No.** In Claude Code 2.1.337 (bundle: the Bash description builder `AHo` and its lean variant `WLi`), the Bash tool's description has no "chain with &&" rule.
+- **What the model is told instead:**
+  - The system prompt says "Independent tool calls can run in parallel in one response."
+  - The Bash description says "Prefer absolute paths — `cd` in a compound command can trigger a permission prompt", "Do not sleep between commands that can run immediately — just run them", and "Do not retry failing commands in a sleep loop". It also tells the model to use Monitor or `run_in_background` instead of polling, and to prefer the dedicated tools to cat, grep and sed.
+  - The only "do not chain" line is about sleeps: "Do not chain shorter sleeps to work around the block."
+  - The old "If the commands depend on each other … use && to chain them" guidance survives only in the PowerShell tool's description ("chain them in a single PowerShell call … Use `;` only when … DO NOT use newlines to separate commands").
+- **sxh** sends the same Bash description, word for word (internal/tools/ccdefs/tools.json, golden-tested). So any chaining a model does is its own habit, not prompted.
+
 ## 2026-12-08 CET (how far from 100% Claude Code parity?)
 
 **Owner:** So far are we from 100% Claude Code parity?
