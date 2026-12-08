@@ -101,9 +101,11 @@ var errNoop = errors.New("agents: no-op")
 // AgentsModule implements subagents, inter-session messaging and the hub
 // reads. Look it up with Services.Agents().
 type AgentsModule struct {
-	s    *Services
-	runs sqlite.AgentRepo
-	msgs sqlite.MessageRepo
+	s *Services
+	// dream is the auto-dream state (autodream.go).
+	dream dreamState
+	runs  sqlite.AgentRepo
+	msgs  sqlite.MessageRepo
 	// listCursors are ListAgents' page cursors.
 	listCursors listCursors
 
@@ -237,6 +239,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		ToolFilters:     []agent.ToolFilter{m.filterTools},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
 		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
 	}
 	// Message delivery at tool-round boundaries (after core steering).
@@ -257,6 +260,10 @@ func (m *AgentsModule) Init(s *Services) error {
 		s.Events().RegisterCommitHook(typ, m.stampDecider)
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
+	s.OnEvent(event.TurnCompleted, func(ctx context.Context, env events.Envelope) {
+		go m.maybeAutoDream(context.WithoutCancel(ctx), env)
+	})
+	s.perms.SetMemoryAgentDir(m.dreamMemoryDir)
 	s.OnEvent(event.TurnStarted, m.onTurnStartedTitle)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.ProcessStarted, m.onChildShells)
@@ -943,6 +950,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
+	dream := dreamSpawn(ctx)
+	if dream != nil {
+		meta[MetaAutoDream] = dream.dir
+	}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
 		psnap := m.s.sessionSettings(ctx, parent.ID, parent.WorkspacePath)
 		path, wtMeta, err := isolationWorktree(m.s.worktreeCtx(ctx, parent.ID, parent.WorkspacePath), parent.WorkspacePath, func(spec workspace.WorktreeSpec) workspace.WorktreeSpec {
@@ -980,6 +991,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 		return taskError("task: could not create the subagent session: %v", err)
 	}
+	if dream != nil {
+		m.registerDream(child.ID, dream)
+	}
 	run := &sqlite.SubagentRun{
 		ChildSessionID: child.ID, ParentSessionID: parent.ID, ParentTurnID: cc.TurnID, ParentCallID: cc.CallID,
 		Description: req.Description, SubagentType: def.Name, Model: model, Background: req.Background,
@@ -1004,7 +1018,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	input := req.Prompt
-	if fork {
+	if fork && dream == nil {
 		input = ccprompt.ForkDirective(req.Prompt)
 	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
@@ -1334,6 +1348,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	m.signalWaiters(childID)
+	if m.dreamEnded(ctx, childID, status) {
+		return // a dream reports to nobody (autodream.go)
+	}
 	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
 		return
 	}
