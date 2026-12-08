@@ -4,6 +4,22 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.43, the Claude Code knowledge base (docs only)
+
+- **Merged `worktree-agent-ccnotes`** (d10af22d): docs/cc-parity/KNOWLEDGE.md plus 20 area files (823 KB), and a link in AGENTS.md and CLAUDE.md. No code changed; build checked.
+- **Parity gaps found** (contradictions resolved against the bundle), to be fixed:
+  - Glob order (oldest first);
+  - auto-mode classifier without a verdict fails closed (the automode.go comment says it asks);
+  - 35 hook events (the study had 28);
+  - deferred tools as a `DeferredToolPlaceholder` with `defer_loading`;
+  - stream idle timeout floor and cap;
+  - the root refusal of `--dangerously-skip-permissions` (`CLAUDE_CODE_BUBBLEWRAP`);
+  - the Stop-hook cap of 8;
+  - the 2.0 s spinner loop;
+  - Glob and Grep opt-in, Monitor deferred, TodoWrite opt-in in 2.1.337;
+  - subagents background-only (plan D7).
+- **In flight:** tasktools, workflow, agentremote, cloudtools.
+
 ## 2026-12-08 CET: v0.1.42, compaction strategy as Claude Code 2.1.337 (COMPACT-01..24)
 
 - **Merged `worktree-agent-compaction`** (1978db55). The study is docs/cc-parity/compaction-strategy.md. Changes:

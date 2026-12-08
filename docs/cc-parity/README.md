@@ -2,6 +2,8 @@
 
 Copied from the sxh repository (/root/rust_projects/sxh) on 2026-12-02. Source revision: main 8398e6a. The messaging and memory studies come from their unmerged branches.
 
+**Start with [KNOWLEDGE.md](KNOWLEDGE.md)**: everything learned about Claude Code 2.1.337, by area, with how to research it.
+
 ## Contents
 
 - claude-code-parity.md: the parity matrix (rows, priorities P0–P3, work packages WP1–WP12, counts).
