@@ -212,7 +212,14 @@ type thinkingParam struct {
 }
 
 type outputConfig struct {
-	Effort string `json:"effort,omitempty"`
+	Effort string        `json:"effort,omitempty"`
+	Format *outputFormat `json:"format,omitempty"`
+}
+
+// outputFormat is a structured output (Request.OutputSchema).
+type outputFormat struct {
+	Type   string          `json:"type"`
+	Schema json.RawMessage `json:"schema"`
 }
 
 type anthropicTool struct {
@@ -234,6 +241,7 @@ type anthropicRequest struct {
 	// ContextManagement is Claude Code's API context management.
 	ContextManagement *contextManagement `json:"context_management,omitempty"`
 	OutputConfig      *outputConfig      `json:"output_config,omitempty"`
+	Speed             string             `json:"speed,omitempty"`
 	Stream            bool               `json:"stream"`
 }
 
@@ -329,6 +337,19 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 
 	a.applyEffort(&body, req, budgetMode)
+	if len(req.OutputSchema) > 0 {
+		if body.OutputConfig == nil {
+			body.OutputConfig = &outputConfig{}
+		}
+		body.OutputConfig.Format = &outputFormat{Type: "json_schema", Schema: req.OutputSchema}
+		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaStructuredOutputs)
+	}
+	if req.Speed != "" {
+		// Fast mode (Claude Code: speed after output_config, with the
+		// fast-mode beta).
+		body.Speed = req.Speed
+		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaFastMode)
+	}
 	contextBeta := a.applyContextManagement(&body, model, lookup)
 	layout := a.systemLayout(firstParty, req.Tools)
 	applyPromptCache(&body, req, marked, layout)

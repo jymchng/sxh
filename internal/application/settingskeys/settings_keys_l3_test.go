@@ -208,12 +208,13 @@ func TestSettingsPlansDirectory(t *testing.T) {
 	if err := h.c.Do(context.Background(), "plan.update", map[string]any{"session_id": sid, "content": "# Plan"}, &plan); err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(h.ws, "docs", "plans", sid+".md")
-	if real, err := filepath.EvalSymlinks(filepath.Dir(want)); err == nil {
-		want = filepath.Join(real, sid+".md")
+	// The file is named with Claude Code's plan slug (PROMPT-20).
+	wantDir := filepath.Join(h.ws, "docs", "plans")
+	if real, err := filepath.EvalSymlinks(wantDir); err == nil {
+		wantDir = real
 	}
-	if got, _ := filepath.EvalSymlinks(plan.Path); got != want {
-		t.Fatalf("plan at %s, want %s", plan.Path, want)
+	if got, _ := filepath.EvalSymlinks(plan.Path); filepath.Dir(got) != wantDir || filepath.Ext(got) != ".md" {
+		t.Fatalf("plan at %s, want a .md file in %s", plan.Path, wantDir)
 	}
 	// Outside the project: the default directory.
 	sid = h.session(map[string]any{"plansDirectory": "../out"})

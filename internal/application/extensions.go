@@ -24,6 +24,7 @@ type extensions struct {
 	toolProviders     []builtin.ToolProvider
 	taskStoppers      []builtin.TaskStopper
 	planFiles         PlanFileFunc
+	guideSetup        GuideSetupFunc
 	agentForker       AgentForker
 	compactionLookup  CompactionLookup
 	validators        map[string][]ConfigValidator

@@ -263,6 +263,11 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	if files := builtin.RecentFileReads(sessionID); len(files) > 0 {
 		c.RestoreFiles = files[:min(len(files), restoreCandidates)]
 	}
+	if hs, ok := m.svc.Module("homestore").(interface {
+		TranscriptPath(context.Context, string) string
+	}); ok {
+		c.TranscriptPath = hs.TranscriptPath(ctx, sessionID)
+	}
 	if after, err := m.svc.ConversationList(ctx, sessionID, c.ThroughSeq, 1); err == nil && len(after) > 0 {
 		c.Kept = true
 	}

@@ -86,6 +86,10 @@ type Services struct {
 	execCancel context.CancelCauseFunc
 	// dispCancel stops the outbox dispatcher (Close).
 	dispCancel context.CancelFunc
+	// planSlugMu guards planSlugs, the plan slugs drawn by this daemon
+	// (plan_slug.go).
+	planSlugMu sync.Mutex
+	planSlugs  map[string]string
 }
 
 // Accessors used by the server layer.

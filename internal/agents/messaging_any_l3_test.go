@@ -69,7 +69,9 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 		t.Fatal("beta never saw the message")
 	}
 	framed := inbox[0].Messages[len(inbox[0].Messages)-1].Text()
-	if !strings.Contains(framed, `from_session="`+a+`"`) || !strings.Contains(framed, `relation="other"`) || !strings.Contains(framed, "ping from alpha") {
+	// PROMPT-23: Claude Code's peer framing, mid-turn with the reply hint.
+	if !strings.HasPrefix(framed, "Another Claude session sent a message while you were working:\n<cross-session-message from=\""+a+"\"") || !strings.Contains(framed, "\nping from alpha\n</cross-session-message>") ||
+		!strings.HasSuffix(framed, "(reply via SendMessage to the `from=` address).") || !strings.Contains(framed, "This came from another Claude session") {
 		t.Fatalf("framing: %s", framed)
 	}
 	in, err := h.c.SessionMessages(h.ctx, b, client.MessagesOptions{})
@@ -80,7 +82,7 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 	h.eventually("alpha receives the reply", func() bool { return len(h.d.Fake().RequestsFor("a-pong")) > 0 })
 	reply := h.d.Fake().RequestsFor("a-pong")[0]
 	last := reply.Messages[len(reply.Messages)-1].Text()
-	if !strings.Contains(last, `from_session="`+b+`"`) || !strings.Contains(last, `relation="other"`) || !strings.Contains(last, `in_reply_to="`+orig+`"`) {
+	if !strings.Contains(last, `<cross-session-message from="`+b+`"`) || strings.Contains(last, orig) {
 		t.Fatalf("reply framing: %s", last)
 	}
 

@@ -12,8 +12,10 @@ import (
 )
 
 // Claude Code's user context besides the instruction files (bundle f2r,
-// tJt, gJt): the git status read when the conversation starts and the
-// attribution reminder, at the start of the first user message.
+// tJt): the git status read when the conversation starts, at the start
+// of the first user message. Claude Code's attribution reminder (gJt) is
+// left out: sxh adds no attribution lines to commits or pull requests
+// (owner decision, 2026-12-08).
 
 // gitStatusCache keeps each session's git status: Claude Code reads it
 // once, at the start of the conversation.
@@ -69,35 +71,4 @@ func readGitStatus(ctx context.Context, dir string) string {
 	user, _ := git("config", "user.name")
 	g.User = strings.TrimSpace(user)
 	return g.Text()
-}
-
-// attributionContext is the attribution reminder of a main
-// conversation, from the settings attribution and includeCoAuthoredBy.
-func (m *workspaceModule) attributionContext(ctx context.Context, info agent.TurnInfo) (string, error) {
-	s := m.s
-	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), info.SessionID)
-	if err != nil || sess.ParentSessionID != "" {
-		return "", nil
-	}
-	commit, pr := ccprompt.DefaultAttribution(ccprompt.AttributionName(info.Model))
-	if snap := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
-		if v, ok := snap.Lookup("attribution"); ok {
-			switch a := v.(type) {
-			case bool:
-				if !a {
-					commit, pr = "", ""
-				}
-			case map[string]any:
-				if c, ok := a["commit"].(string); ok {
-					commit = c
-				}
-				if p, ok := a["pr"].(string); ok {
-					pr = p
-				}
-			}
-		} else if on, set := snap.Bool("includeCoAuthoredBy"); set && !on {
-			commit, pr = "", ""
-		}
-	}
-	return ccprompt.Reminder(ccprompt.Attribution(commit, pr)), nil
 }

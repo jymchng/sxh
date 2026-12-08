@@ -1,0 +1,30 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// PROMPT-27: "sxh -p /fast on" runs /fast as Claude Code's print mode
+// does (a local command, no turn), the choice kept to the session.
+func TestHeadlessFastCommand(t *testing.T) {
+	f := daemonlink.NewFake()
+	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+	f.Respond("session.fast_mode", map[string]any{"enabled": true, "changed": true, "text": "↯ Fast mode ON · faster output"})
+	var out bytes.Buffer
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &bytes.Buffer{}}
+	if code := r.run(context.Background(), "/fast on", make(chan os.Signal)); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if out.String() != "↯ Fast mode ON · faster output (this session only)\n" || len(f.CallsTo("turn.submit")) != 0 {
+		t.Fatalf("out %q, submits %d", out.String(), len(f.CallsTo("turn.submit")))
+	}
+	if _, ok := fastCommand("/fastest"); ok {
+		t.Fatal("/fastest is not /fast")
+	}
+}

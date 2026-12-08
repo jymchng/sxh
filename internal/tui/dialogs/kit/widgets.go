@@ -242,6 +242,9 @@ type Menu struct {
 	Choose   func(o dialogs.Option) tea.Cmd
 	Cancel   func() tea.Cmd
 	Keys     func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+	// BoundKeys, when set, sees the keys the keymap binds (up, down, …)
+	// before the options do; it returns true when it took the key.
+	BoundKeys func(key string) (bool, tea.Cmd)
 }
 
 func (d *Menu) ID() string                   { return d.PaneID }
@@ -250,6 +253,11 @@ func (d *Menu) Modal() bool                  { return true }
 func (d *Menu) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
 
 func (d *Menu) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if d.BoundKeys != nil {
+		if ok, cmd := d.BoundKeys(key); ok {
+			return true, cmd
+		}
+	}
 	switch d.Sel.Action(a, key) {
 	case dialogs.SelectChosen:
 		o, _ := d.Sel.Current()

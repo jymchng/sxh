@@ -175,3 +175,64 @@ func TestMCPNonInteractiveSession(t *testing.T) {
 		t.Fatalf("non-interactive: %s", got)
 	}
 }
+
+// TestNonInteractiveSessionTrustsFolder (PROMPT-24): as Claude Code
+// 2.1.337's print mode (Sg), a non-interactive session ("sxh -p") reads
+// an untrusted folder as trusted, so its project commands, skills and
+// hooks load (--ignore-persisted-trust: TestRunTrustIgnoresPersisted).
+func TestNonInteractiveSessionTrustsFolder(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{configure: allowMCP, files: map[string]string{
+		".sxh/commands/proj.md":       "project command\n",
+		".sxh/skills/pskill/SKILL.md": "---\ndescription: a project skill\n---\nbody\n",
+		".sxh/settings.json":          mustJSON(map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "Read", "hooks": []any{map[string]any{"type": "command", "command": "true"}}}}}}),
+		".mcp.json":                   mustJSON(map[string]any{"mcpServers": map[string]any{"proj": mcpServerJSON()}}),
+	}})
+	ctx := context.Background()
+	state := func(sid string) string {
+		cmds, err := e.c.CommandsList(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		skills, err := e.c.SkillsList(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hl, err := e.c.HooksList(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ml, err := e.c.MCPList(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		if _, ok := commandMap(cmds)["proj"]; ok {
+			out = append(out, "command")
+		}
+		for _, s := range skills.Skills {
+			if s.Name == "pskill" {
+				out = append(out, "skill")
+			}
+		}
+		for _, h := range hl.Hooks {
+			if h.Scope == "project" {
+				out = append(out, "hook")
+			}
+		}
+		for _, s := range ml.Servers {
+			out = append(out, "mcp:"+s.Approval)
+		}
+		return strings.Join(out, ",")
+	}
+	sid := e.session(e.c, "admin")
+	if got := state(sid); got != "" {
+		t.Fatalf("interactive session in an untrusted folder: %s", got)
+	}
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "mcp_non_interactive": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(sid); got != "command,skill,hook,mcp:approved" {
+		t.Fatalf("non-interactive: %s", got)
+	}
+}

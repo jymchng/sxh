@@ -148,6 +148,19 @@ type chatRequest struct {
 	// routing (cache.go).
 	PromptCacheKey       string `json:"prompt_cache_key,omitempty"`
 	PromptCacheRetention string `json:"prompt_cache_retention,omitempty"`
+	// ResponseFormat is a structured output (Request.OutputSchema).
+	ResponseFormat *responseFormat `json:"response_format,omitempty"`
+	// ServiceTier is "priority" in fast mode (Request.Speed).
+	ServiceTier string `json:"service_tier,omitempty"`
+}
+
+type responseFormat struct {
+	Type       string `json:"type"`
+	JSONSchema struct {
+		Name   string          `json:"name"`
+		Schema json.RawMessage `json:"schema"`
+		Strict bool            `json:"strict"`
+	} `json:"json_schema"`
 }
 
 // reasoningEffort maps the neutral effort onto OpenAI's reasoning_effort:
@@ -209,6 +222,13 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	if req.Thinking == providers.ThinkingDisabled {
 		body.ReasoningEffort = "" // alwaysThinkingEnabled: false
+	}
+	if req.Speed == providers.SpeedFast {
+		body.ServiceTier = providers.OpenAIFastTier
+	}
+	if len(req.OutputSchema) > 0 {
+		body.ResponseFormat = &responseFormat{Type: "json_schema"}
+		body.ResponseFormat.JSONSchema.Name, body.ResponseFormat.JSONSchema.Schema, body.ResponseFormat.JSONSchema.Strict = "output", req.OutputSchema, true
 	}
 	body.StreamOptions = &struct {
 		IncludeUsage bool `json:"include_usage"`

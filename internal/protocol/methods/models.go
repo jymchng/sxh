@@ -7,6 +7,9 @@ const (
 	ModelList = "model.list"
 	// SessionUsage reports a session's token usage, cost and timing.
 	SessionUsage = "session.usage"
+	// SessionFastMode is /fast: fast mode on, off or toggled, with
+	// Claude Code's message.
+	SessionFastMode = "session.fast_mode"
 	// RuntimeUsage reports daemon-wide usage totals.
 	RuntimeUsage = "runtime.usage"
 )

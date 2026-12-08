@@ -104,6 +104,8 @@ type AgentsModule struct {
 	s    *Services
 	runs sqlite.AgentRepo
 	msgs sqlite.MessageRepo
+	// listCursors are ListAgents' page cursors.
+	listCursors listCursors
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -134,9 +136,11 @@ type AgentsModule struct {
 	results map[string]string
 	// prompts caches the input of turns, by turn id (turnPrompt).
 	prompts map[string]string
-	// namer is the state of the generated session names
-	// (agents_namer.go).
-	namer namerState
+	// titles is the state of the session titles (session_title.go).
+	titles titleState
+	// summaries is the state of the background children's progress
+	// labels (agent_summary.go).
+	summaries agentSummaries
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
 	// waitNoticed maps a child waiting on its background work to the
@@ -228,14 +232,12 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 
 	hooks := &agent.Hooks{
-		// The messaging paragraph is the same in every session: it goes in
-		// the system prompt's static part.
-		Static:          []string{messaging.SystemParagraph},
 		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
 		Notices:         []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
 		ToolFilters:     []agent.ToolFilter{m.filterTools},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
 	}
 	// Message delivery at tool-round boundaries (after core steering).
 	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.atBoundary}
@@ -255,6 +257,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		s.Events().RegisterCommitHook(typ, m.stampDecider)
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
+	s.OnEvent(event.TurnStarted, m.onTurnStartedTitle)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.ProcessStarted, m.onChildShells)
 	s.OnEvent(event.ProcessExited, m.onChildShells)
@@ -448,9 +451,37 @@ func (m *AgentsModule) userDir() string {
 
 // Definitions discovers the agent definitions visible in a workspace.
 func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) agents.Set {
+	return m.definitions(ctx, workspaceRoot, m.trusted(ctx, workspaceRoot))
+}
+
+func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, trusted bool) agents.Set {
 	return m.s.withPluginAgents(ctx, workspaceRoot, agents.Discover(agents.Locations{
-		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: m.trusted(ctx, workspaceRoot),
+		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
 	}))
+}
+
+// ConfigNonInteractive marks a session nobody watches ("sxh -p", the
+// extensions module's mcp_non_interactive).
+const ConfigNonInteractive = "mcp_non_interactive"
+
+// RunTrust reports how a session's folder trust is read apart from the
+// recorded decision, as Claude Code 2.1.337 reads it: a non-interactive
+// session (print mode) treats its folder as trusted (Sg), unless
+// --ignore-persisted-trust is given, which makes it read the folder as
+// untrusted whatever was recorded (uve, J_). A subagent reads its
+// nearest ancestor's keys.
+func (s *Services) RunTrust(ctx context.Context, sessionID string) (trusted, ignored bool) {
+	nonInteractive, ignore := false, false
+	for depth, id := 0, sessionID; id != "" && depth < 16; depth++ {
+		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), id)
+		if err != nil {
+			break
+		}
+		nonInteractive = nonInteractive || sess.Config[ConfigNonInteractive] == "true"
+		ignore = ignore || sess.Config[ConfigIgnoreTrust] == "true"
+		id = sess.ParentSessionID
+	}
+	return nonInteractive && !ignore, nonInteractive && ignore
 }
 
 // DefinitionsFor lists the definitions a session's task tool can select.
@@ -467,7 +498,9 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 // precedence over the files with the same name. A subagent sees the
 // agents of its nearest ancestor that has some.
 func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, workspaceRoot string) agents.Set {
-	set := m.s.withSessionAgents(ctx, sessionID, workspaceRoot, m.Definitions(ctx, workspaceRoot))
+	runTrusted, ignored := m.s.RunTrust(ctx, sessionID)
+	trusted := !ignored && (runTrusted || m.trusted(ctx, workspaceRoot))
+	set := m.s.withSessionAgents(ctx, sessionID, workspaceRoot, m.definitions(ctx, workspaceRoot, trusted))
 	raw := m.sessionAgents(ctx, sessionID)
 	if raw == "" {
 		return set
@@ -792,6 +825,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			cfg[k] = v
 		}
 	}
+	if def.Source == agents.SourceBuiltin {
+		def = m.builtinAgent(ctx, parent, cfg, def)
+	}
 	if def.Model != "" {
 		cfg[ConfigModel] = def.Model
 	}
@@ -829,9 +865,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		if len(p) > maxSystemPrompt {
 			p = p[:maxSystemPrompt]
 		}
-		cfg[ConfigSystemPrompt] = p
+		if def.AppendPrompt {
+			// Claude Code's appendSystemPrompt: the main prompt, then
+			// the agent's text.
+			cfg[ConfigAppendSystemPrompt] = p
+		} else {
+			cfg[ConfigSystemPrompt] = p
+		}
 	}
-	if !fork {
+	if !fork && !def.AppendPrompt {
 		cfg[ConfigAgentPrompt] = AgentPromptSubagent
 	}
 	if len(def.Tools) > 0 {
@@ -1435,7 +1477,6 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	delete(m.activity, env.SessionID)
 	delete(m.turnTokens, p.TurnID)
 	m.mu.Unlock()
-	m.nameAfterTurn(env.SessionID)
 	if m.subagentParent(ctx, env.SessionID) != "" {
 		m.finishRun(ctx, env.SessionID, p.TurnID, false)
 	}

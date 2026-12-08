@@ -4,6 +4,31 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.40, prompts as Claude Code 2.1.337, part 2 (PROMPT-16..29)
+
+- **Merged `worktree-agent-prompts2`** (737ccf9a):
+  - ToolSearch on by default (MCP tools deferred);
+  - the MCP authenticate and complete_authentication tools;
+  - the ListAgents text;
+  - generate_session_title titles;
+  - plan slugs;
+  - agent_summary progress labels;
+  - the post-compaction order and the transcript path line;
+  - the coordinator and cross-session message texts;
+  - `-p` trust, and the plan and question tools in `-p`;
+  - pasted_content tags;
+  - fast mode (`/fast`, `session.fast_mode`, speed and service_tier);
+  - the built-in agents claude, claude-code-guide and statusline-setup;
+  - no attribution guidance (owner decision).
+- **Merge fixes (tests only):**
+  - the fake `titler` rule for the generate_session_title JSON answer;
+  - sentence-case titles in the hub test;
+  - plan slug file names.
+- **Checks:**
+  - The full suite failed only on those two tests, both now fixed.
+  - `go test -short ./...` failed once in TestDomainPreflight (internal/web, unchanged), which passes 3 of 3 alone: a flake.
+- **In flight:** `worktree-agent-compaction`, the compaction strategy as Claude Code's (owner request 05:00).
+
 ## 2026-12-08 04:00 CET: v0.1.39, prompts as Claude Code 2.1.337 (PROMPT) and the Anthropic 400 fix
 
 - **Merged `worktree-agent-prompts`** (031c8224): system prompt, user context and notices, plan mode, compaction, fork, Skill results, headless Agent and Bash texts, and refusal texts, word for word with Claude Code 2.1.337. Its captures are under docs/cc-parity/captures, with golden tests.

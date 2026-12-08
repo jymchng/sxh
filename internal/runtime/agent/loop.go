@@ -262,6 +262,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			MaxTokens:       tr.MaxTokens,
 			Effort:          settings.Effort,
 			Betas:           settings.Betas,
+			Speed:           settings.Speed,
 			ThinkingDisplay: settings.ThinkingDisplay,
 			Cache:           settings.Cache,
 		}
@@ -701,7 +702,7 @@ func (l *Loop) loadView(ctx context.Context, sessionID string) ([]providers.Mess
 	if history, err = l.cfg.Hooks.viewHistory(ctx, sessionID, history); err != nil {
 		return nil, nil, fmt.Errorf("agent: history view: %w", err)
 	}
-	return HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), Announced(history), nil
+	return HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), announcedSinceCompaction(history), nil
 }
 
 // announce asks every Notice what to tell the model, stores each
@@ -713,7 +714,8 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 		return "", nil
 	}
 	notices := append([]Notice(nil), hooks.Notices...)
-	sort.SliceStable(notices, func(i, j int) bool { return notices[i].Order < notices[j].Order })
+	post := announced[afterCompactionKey] != ""
+	sort.SliceStable(notices, func(i, j int) bool { return noticeRank(notices[i].Order, post) < noticeRank(notices[j].Order, post) })
 	var texts []string
 	for _, n := range notices {
 		if n.Build == nil {
@@ -738,8 +740,68 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 		announced[n.Kind] = state
 		texts = append(texts, text)
 	}
+	if len(texts) > 0 {
+		delete(announced, afterCompactionKey)
+	}
 	return strings.Join(texts, SystemNoticeSeparator), nil
 }
+
+// noticeRank places a notice in the system message. After a compaction
+// Claude Code 2.1.337 folds its attachments in another order (capture
+// 125-after-compaction): the plan file, the invoked skills, the unloaded
+// and deferred tools, the agent types, the skills, the MCP instructions,
+// then the environment, the model, and the SessionStart hook's context.
+func noticeRank(order int, afterCompaction bool) int {
+	if afterCompaction {
+		switch order {
+		case NoticeOrderSkills:
+			return NoticeOrderMCPInstructions*10 - 5
+		case NoticeOrderEnvironment:
+			return NoticeOrderMCPInstructions*10 + 1
+		case NoticeOrderModel:
+			return NoticeOrderMCPInstructions*10 + 2
+		case NoticeOrderOutputStyle:
+			return NoticeOrderMCPInstructions*10 + 3
+		case NoticeOrderLanguage:
+			return NoticeOrderMCPInstructions*10 + 4
+		case NoticeOrderHookStart:
+			return NoticeOrderNestedMemory*10 + 1
+		}
+	}
+	return order * 10
+}
+
+// announcedSinceCompaction is Announced over the announcements made
+// after the view's latest compaction: as in Claude Code, everything is
+// announced again after a compaction, also when messages from before it
+// are kept (their announcements do not count). Without one since, the
+// states carry afterCompactionKey.
+func announcedSinceCompaction(items []conversation.Item) map[string]string {
+	var comp int64 = -1
+	for _, it := range items {
+		if it.Type == conversation.Compaction && it.Seq > comp {
+			comp = it.Seq
+		}
+	}
+	if comp < 0 {
+		return Announced(items)
+	}
+	after := make([]conversation.Item, 0, len(items))
+	for _, it := range items {
+		if it.Type == conversation.APISystem && it.Seq > comp {
+			after = append(after, it)
+		}
+	}
+	out := Announced(after)
+	if len(out) == 0 {
+		out[afterCompactionKey] = "1"
+	}
+	return out
+}
+
+// afterCompactionKey marks, in the announced states, a view that starts
+// with a compaction and has no announcement after it yet.
+const afterCompactionKey = "\x00after_compaction"
 
 // SystemNoticeSeparator joins the announcements of one mid-conversation
 // system message.

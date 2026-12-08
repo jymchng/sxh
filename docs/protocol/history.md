@@ -82,6 +82,20 @@ the others must be read first. The skills given again after a compaction
 (marked `[... skill content truncated for compaction; use Read on the
 skill path if you need the full text]`), 25000 tokens in all.
 
+The summary reaches the model as Claude Code 2.1.337's summary message
+(PROMPT-22): the preamble, the tools used before the summary, `Summary:`
+and the summary, then, when the home store keeps the session's transcript
+(`~/.sxh/projects/<project>/<session-id>.jsonl`, the compaction item's
+`transcript_path`), `If you need specific details from before compaction
+(like exact code snippets, error messages, or content you generated), read
+the full transcript at: <path>`, the instruction to resume, and the note on
+the messages kept after it. The next call announces everything again
+(announcements kept from before the compaction do not count), in Claude
+Code's post-compaction order: the plan file, the invoked skills, the
+unloaded and deferred tools, the agent types, the skills, the MCP
+instructions, the environment, the model, the SessionStart hook's context,
+the prompt hooks' context and the date.
+
 Range:
 
 | Params | Scope | Replaced items |

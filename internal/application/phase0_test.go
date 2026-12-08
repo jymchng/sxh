@@ -28,6 +28,8 @@ func newServicesWith(t *testing.T, mutate func(*config.Config), mods ...applicat
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.DataDir = dir
 	cfg.DerivePaths()
 	cfg.HTTP.Enabled = false
@@ -393,6 +395,8 @@ func TestModuleLifecycleAndSeams(t *testing.T) {
 	mod := &probeModule{}
 	dir := t.TempDir()
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.DataDir = dir
 	cfg.DerivePaths()
 	cfg.HTTP.Enabled = false
@@ -457,6 +461,8 @@ func TestModuleInitFailureAbortsStartup(t *testing.T) {
 	mod := &probeModule{initErr: errors.New("boom")}
 	dir := t.TempDir()
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.DataDir = dir
 	cfg.DerivePaths()
 	cfg.HTTP.Enabled = false

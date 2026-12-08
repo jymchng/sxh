@@ -82,7 +82,7 @@ session resolved from the params with at least the listed role.
 | `session.create` | controller | — |
 | `session.list/get`, `turn.get/list`, `turn.queue.list`, `conversation.*`, `events.*`, `permission.list/get`, `worker.list/get`, `tools.*` | — | — (reads) |
 | `session.attach/detach` | — | — (role dominance applies) |
-| `session.update`, `session.configure`, `turn.submit` | — | controller (`session_id`) |
+| `session.update`, `session.configure`, `session.fast_mode`, `turn.submit` | — | controller (`session_id`) |
 | `turn.cancel`, `turn.queue.remove` | — | controller (session of `turn_id`) |
 | `worker.cancel` | — | controller (session of `execution_id`) |
 | `permission.approve/deny` | — | approver (session of `approval_id`) |

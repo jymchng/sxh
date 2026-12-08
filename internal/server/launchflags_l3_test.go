@@ -7,6 +7,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -429,5 +430,35 @@ func TestSessionPRLink(t *testing.T) {
 			t.Fatalf("metadata %v", s.Metadata)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// PROMPT-26: with a replaced system prompt (which lacks Claude Code's
+// <pasted_content> bullet), a prompt holding a tagged paste brings the
+// note once, as Claude Code's critical reminder (bundle qS).
+func TestPastedContentNoteWithReplacedPrompt(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt": "You are a pirate.", "system_prompt_replace": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "look", Steps: []fakeStep{{Text: []string{"ok"}}}, Then: "repeat_last"}}})
+	input := "look" + ccprompt.WrapPaste("some pasted log line", ccprompt.PasteID(sid))
+	for i := 0; i < 2; i++ {
+		tr, err := c.TurnSubmitWith(ctx, sid, input, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	}
+	reqs := d.Fake().Requests()
+	all := ""
+	for _, m := range reqs[len(reqs)-1].Messages {
+		all += m.Text()
+	}
+	if n := strings.Count(all, ccprompt.PastedContentNote); n != 1 {
+		t.Fatalf("the note appears %d times:\n%s", n, all)
 	}
 }

@@ -20,7 +20,10 @@ import (
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort",
 	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache",
-	"api_system_items"}
+	"api_system_items", "fast_mode"}
+
+// controllerRole is the role of the session-changing methods.
+const controllerRole = attachment.Controller
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
 // bounded; this caps the worst case of several providers).
@@ -41,6 +44,7 @@ func routes(s *server.Server) []server.RouteSpec {
 		return m, nil
 	}
 	return []server.RouteSpec{
+		fastModeRoute(s, mod),
 		{Method: methods.ModelList, Role: obs, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
@@ -198,6 +202,7 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 	}
 	if sessCfg != nil {
 		sm := m.SessionModel(ctx, sessCfg)
+		sm.FastModel, sm.FastPreview = m.fastTarget(ctx, sm.Provider, sm.Model)
 		out.Session = &sm
 		if snap, err := m.app.SettingsForSession(ctx, sessionID); err == nil && snap != nil {
 			m.applyPickerSettings(ctx, out, snap)

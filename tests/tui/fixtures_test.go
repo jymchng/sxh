@@ -35,7 +35,7 @@ func TestScenarioScriptIsValidJSON(t *testing.T) {
 	}
 	// Rules that answer the daemon's own requests (not a scenario's
 	// prompt) match the daemon's fixed text instead of "^e2e ".
-	daemonRules := map[string]bool{"namer": true}
+	daemonRules := map[string]bool{"namer": true, "titler": true}
 	seen := map[string]bool{}
 	for _, r := range script.Rules {
 		if r.Name == "" || seen[r.Name] || (!strings.HasPrefix(r.Match, "^e2e ") && !daemonRules[r.Name]) || len(r.Steps) == 0 {

@@ -212,7 +212,7 @@ func TestTurnStartHookBlocksAndAddsContext(t *testing.T) {
 		t.Fatalf("items: %v", types)
 	}
 	reqs := f.Requests()
-	// The user context (the attribution reminder) comes first.
+	// The turn input comes first, then the hook's context block.
 	last := reqs[len(reqs)-1].Messages[0]
 	n := len(last.Blocks)
 	if last.Role != providers.RoleUser || n < 2 {

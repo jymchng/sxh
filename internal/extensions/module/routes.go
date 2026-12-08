@@ -28,6 +28,11 @@ var Features = []string{
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",
+	// non_interactive_interactions: a -p session (mcp_non_interactive)
+	// is offered AskUserQuestion, EnterPlanMode and ExitPlanMode only
+	// with a permission prompt tool, which then answers them; its folder
+	// reads as trusted (non_interactive_trust).
+	"non_interactive_interactions", "non_interactive_trust",
 	// CONF-100..119, Claude Code's MCP configuration. mcp_scopes: the
 	// scopes local, user, project, enterprise (managed-mcp.json), managed
 	// (managedMcpServers), dynamic and plugin, with user and local

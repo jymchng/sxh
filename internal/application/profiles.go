@@ -61,8 +61,11 @@ type sessionSel struct {
 	sources     string
 	managed     string
 	ignoreTrust bool
-	configRoot  string
-	cliRules    string
+	// nonInteractive: a -p session (ConfigNonInteractive), which reads
+	// an undecided folder as Claude Code's print mode does.
+	nonInteractive bool
+	configRoot     string
+	cliRules       string
 }
 
 type selAnswer struct {
@@ -96,6 +99,7 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 			sel.inline = sess.Config[ConfigSettings]
 		}
 		sel.ignoreTrust = sel.ignoreTrust || sess.Config[ConfigIgnoreTrust] == "true"
+		sel.nonInteractive = sel.nonInteractive || sess.Config[ConfigNonInteractive] == "true"
 		if sel.sources == "" {
 			sel.sources = sess.Config[ConfigSettingSources]
 		}
@@ -146,7 +150,9 @@ func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspa
 	}
 	trusted := m.trusted(ctx, workspace)
 	m.snapshot(ctx, workspace) // records the workspace's trust for the poll
-	if sel.ignoreTrust {
+	if sel.ignoreTrust || sel.nonInteractive {
+		// Print mode reads an undecided folder's project files without
+		// their permissions.allow entries (settings.Request).
 		return m.store.SnapshotFor(settings.Request{Workspace: workspace, AllowUntrusted: true, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
 	}
 	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})

@@ -58,6 +58,11 @@ type Compaction struct {
 	// modified first: the next request attaches some of them again
 	// (Claude Code's post-compact file restoration).
 	RestoreFiles []string `json:"restore_files,omitempty"`
+	// TranscriptPath is the session's transcript file when the
+	// compaction was made (~/.sxh/projects/<project>/<session>.jsonl,
+	// the home store's mirror): the summary message points to it, as
+	// Claude Code's does.
+	TranscriptPath string `json:"transcript_path,omitempty"`
 }
 
 // DecodeCompaction reads a compaction item.
@@ -132,20 +137,26 @@ func View(items []conversation.Item) []conversation.Item {
 // Claude Code 2.1.337's texts around a compaction summary (bundle IGe,
 // AZr, qT).
 const (
-	summaryPreamble = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
-	summaryResume   = "Continue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
-	summaryKept     = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+	summaryPreamble   = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
+	summaryResume     = "Continue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
+	summaryTranscript = "\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: "
+	summaryKept       = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 )
 
 // SummaryText is the model-visible text of a compaction, as Claude Code
 // words it: the preamble, the tools used before the summary, the summary
 // (its <analysis> block dropped, its <summary> tags turned into
-// "Summary:"), the instruction to resume, and, when messages from before
-// the compaction follow, the note that they do.
+// "Summary:"), the transcript file to read for details, the instruction
+// to resume, and, when messages from before the compaction follow, the
+// note that they do.
 func SummaryText(c Compaction) string {
 	tools := strings.Join(c.ToolsUsed, ", ")
 	t := summaryPreamble + "\n\n<system-reminder>\n<tools-used-before-summary>" + tools + "</tools-used-before-summary>\n</system-reminder>\n" +
-		FormatSummary(c.Summary) + "\n" + summaryResume
+		FormatSummary(c.Summary)
+	if c.TranscriptPath != "" {
+		t += summaryTranscript + c.TranscriptPath
+	}
+	t += "\n" + summaryResume
 	if c.Kept {
 		t += "\n\n" + summaryKept
 	}

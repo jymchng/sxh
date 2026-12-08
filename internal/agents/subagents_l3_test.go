@@ -245,7 +245,7 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^bg$", Steps: []fake.ScriptStep{calls(taskCall("c1", "worker", "WORK", true)), text("ok")}},
 		{Name: "child", Match: "^WORK$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "cancel-hold"}}},
-		{Name: "resumed", Match: "agent_message", Steps: []fake.ScriptStep{text("resumed and answered")}},
+		{Name: "resumed", Match: "The coordinator sent a message", Steps: []fake.ScriptStep{text("resumed and answered")}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
@@ -294,12 +294,12 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 		return len(st) == 2 && len(c) == 2 && payload(st[1])["run"].(float64) == 2 && payload(st[1])["source"] == "message" &&
 			payload(c[1])["status"] == "completed"
 	})
-	// The resumed child's request carried the framed message after the
-	// wake notice.
+	// PROMPT-23: the resumed child reads the parent's message as Claude
+	// Code's coordinator message, with no notice of sxh's own.
 	r := h.d.Fake().RequestsFor("resumed")[0]
 	n := len(r.Messages)
-	if !strings.Contains(r.Messages[n-1].Text(), `relation="parent"`) || !strings.Contains(r.Messages[n-2].Text(), "sxh automated notice") {
-		t.Fatalf("resumed request tail: %q / %q", r.Messages[n-2].Text(), r.Messages[n-1].Text())
+	if r.Messages[n-1].Text() != "The coordinator sent a message while you were working:\nkeep going\n\nAddress this before completing your current task." || strings.Contains(requestText(r), "sxh automated notice") {
+		t.Fatalf("resumed request tail: %q", r.Messages[n-1].Text())
 	}
 }
 
@@ -428,9 +428,10 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				names = append(names, d.Name+"/"+d.Source)
 			}
 			slices.Sort(names)
-			want := []string{"Explore/builtin", "Plan/builtin", "general-purpose/builtin", "helper/user"}
+			want := []string{"Explore/builtin", "Plan/builtin", "claude-code-guide/builtin", "claude/builtin", "general-purpose/builtin", "helper/user", "statusline-setup/builtin"}
 			if trusted {
 				want = append(want, "reviewer/project")
+				slices.Sort(want)
 			}
 			if !slices.Equal(names, want) || defs.WorkspaceTrusted != trusted || defs.ProjectSkipped == trusted {
 				t.Fatalf("definitions %v trusted=%v skipped=%v", names, defs.WorkspaceTrusted, defs.ProjectSkipped)
@@ -649,7 +650,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	for _, d := range defs.Definitions {
 		got = append(got, d.Name+"/"+d.Source)
 	}
-	if !slices.Equal(got, []string{"Explore/builtin", "general-purpose/user", "Plan/builtin", "zeta/user"}) {
+	if !slices.Equal(got, []string{"claude/builtin", "claude-code-guide/builtin", "Explore/builtin", "general-purpose/user", "Plan/builtin", "statusline-setup/builtin", "zeta/user"}) {
 		t.Fatalf("definitions %v", got)
 	}
 	if len(defs.Shadowed) != 1 || defs.Shadowed[0].Name != "general-purpose" || defs.Shadowed[0].Source != "builtin" {
@@ -658,7 +659,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	if len(defs.Diagnostics) != 1 || filepath.Base(defs.Diagnostics[0].Path) != "broken.md" || defs.Diagnostics[0].Reason == "" {
 		t.Fatalf("diagnostics %+v", defs.Diagnostics)
 	}
-	if z := defs.Definitions[3]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"Read"}) || z.Path == "" {
+	if z := defs.Definitions[6]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"Read"}) || z.Path == "" {
 		t.Fatalf("zeta %+v", z)
 	}
 
@@ -667,7 +668,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(defs.Definitions) != 5 || defs.Definitions[0].Name != "alpha" {
+	if len(defs.Definitions) != 8 || defs.Definitions[0].Name != "alpha" {
 		t.Fatalf("after adding a file: %+v", defs.Definitions)
 	}
 

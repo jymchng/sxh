@@ -4348,5 +4348,75 @@
     "impl": "internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go",
     "status": "done",
     "tests": "internal/tools/builtin: TestHeadlessAgentDefinition"
+  },
+  "PROMPT-16": {
+    "impl": "internal/extensions/module/mcp_toolsearch.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestToolSearchModelSupported"
+  },
+  "PROMPT-17": {
+    "impl": "internal/extensions/module/mcp_authtool.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPAuthenticateTool, TestAuthToolTexts"
+  },
+  "PROMPT-18": {
+    "impl": "internal/tools/builtin/list_agents.go; internal/application/agents.go",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestListAgentsDescriptionIsClaudeCodes; internal/application: TestListCursors"
+  },
+  "PROMPT-19": {
+    "impl": "internal/application/session_title.go; internal/ccprompt/title.go; internal/providers (OutputSchema)",
+    "status": "done",
+    "tests": "internal/ccprompt: TestSessionTitleMatchesClaudeCode, TestParseSessionTitle; internal/providers/anthropic: TestOutputSchemaAsOutputConfig; internal/providers/openai: TestOutputSchemaAsResponseFormat; internal/server: TestSessionAutoName"
+  },
+  "PROMPT-20": {
+    "impl": "internal/application/plan_slug.go, plan_words.go; internal/interactions/plans.go",
+    "status": "done",
+    "tests": "internal/application: TestPlanSlugWords; internal/ccprompt: TestSessionNameMatchesClaudeCode; internal/interactions: TestL3PlanApprovalNamesSession"
+  },
+  "PROMPT-21": {
+    "impl": "internal/application/agent_summary.go",
+    "status": "done",
+    "tests": "internal/agents: TestBackgroundChildProgressLabel; internal/ccprompt: TestAgentSummaryPromptMatchesClaudeCode"
+  },
+  "PROMPT-22": {
+    "impl": "internal/history/compact.go, view.go; internal/runtime/agent/loop.go",
+    "status": "done",
+    "tests": "internal/history: TestSummaryTextTranscriptPathAsClaudeCode, TestAnnouncedSinceCompaction; internal/runtime/agent: TestNoticeOrderAfterCompaction"
+  },
+  "PROMPT-23": {
+    "impl": "internal/messaging/frame.go; internal/application/messaging.go, actors.go",
+    "status": "done",
+    "tests": "internal/messaging: TestFrameCoordinatorAsClaudeCode, TestFramePeerAsClaudeCode, TestFrameEscapesClosingTag"
+  },
+  "PROMPT-24": {
+    "impl": "internal/extensions/module/mcp_scopes.go, module.go; internal/application/agents.go, profiles.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestNonInteractiveSessionTrustsFolder, TestRunTrustIgnoresPersisted"
+  },
+  "PROMPT-25": {
+    "impl": "internal/extensions/module/headless_interactions.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestNonInteractiveQuestionsAndPlans"
+  },
+  "PROMPT-26": {
+    "impl": "internal/ccprompt/paste.go; internal/tui/composer, app, state; internal/application/notices.go",
+    "status": "done",
+    "tests": "internal/ccprompt: TestPastedContentAsClaudeCode; internal/tui/composer: TestSubmissionPasteParts; internal/tui/app: TestPromptPastesAreTagged; internal/server: TestPastedContentNoteWithReplacedPrompt"
+  },
+  "PROMPT-27": {
+    "impl": "internal/providers/fastmode.go; internal/application/fastmode.go; internal/usage/fastmode.go; internal/tui/app/cmd_fast.go; cmd/sxh/headless.go",
+    "status": "done",
+    "tests": "internal/usage: TestFastModeSameModel, TestFastModeSwitchesAnthropicModel; internal/providers/anthropic: TestFastModeSpeed; internal/providers/openai: TestFastModeServiceTier; internal/tui/app: TestFastCommandSavesChoice; cmd/sxh: TestHeadlessFastCommand"
+  },
+  "PROMPT-28": {
+    "impl": "internal/ccprompt/agents_cc.go, agents_cc_adapt.go; internal/agents/definition.go; internal/application/agents_builtin.go; internal/extensions/module/guide_setup.go",
+    "status": "done",
+    "tests": "internal/ccprompt: TestBuiltinAgentTextsAsClaudeCode; internal/agents: TestClaudeCodeBuiltinAgents"
+  },
+  "PROMPT-29": {
+    "impl": "internal/tools/builtin/shell.go; internal/application/usercontext.go",
+    "status": "done",
+    "tests": "internal/ccprompt: golden tests"
   }
 }

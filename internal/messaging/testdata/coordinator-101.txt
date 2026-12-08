@@ -1,0 +1,4 @@
+The coordinator sent a message while you were working:
+Please wrap up with concise findings now, focusing only on calc.py and any test coverage.
+
+Address this before completing your current task.

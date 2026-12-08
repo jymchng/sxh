@@ -3,6 +3,8 @@ package app
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -86,9 +88,42 @@ func (m *Model) doSubmit(text string, queue bool) tea.Cmd {
 	for _, h := range submitOptionsHooks {
 		h(m, text, &o)
 	}
+	wire := m.wireText(text, sid)
 	return m.rpc("turn.submit", text, func() (any, error) {
-		return link.Submit(ctx, sid, text, o)
+		return link.Submit(ctx, sid, wire, o)
 	})
+}
+
+// rememberPastes keeps the parts of a prompt with pastes (or with text
+// that looks like a paste tag) until it is sent.
+func (m *Model) rememberPastes(text string, parts []ccprompt.PasteSegment) {
+	need := strings.Contains(text, "<")
+	for _, p := range parts {
+		need = need || p.Paste
+	}
+	if !need {
+		return
+	}
+	if m.pasted == nil {
+		m.pasted = map[string][]ccprompt.PasteSegment{}
+	}
+	m.pasted[text] = parts
+}
+
+// wireText is the text turn.submit sends for a prompt: as Claude Code
+// 2.1.337 sends it, each paste between <pasted_content> tags whose id
+// is derived from the session id, and paste tags typed in the prompt
+// neutralised (ccprompt.TagPastes).
+func (m *Model) wireText(text, sessionID string) string {
+	parts, ok := m.pasted[text]
+	if !ok {
+		return text
+	}
+	delete(m.pasted, text)
+	if len(parts) == 0 {
+		return ccprompt.NeutralizePaste(text)
+	}
+	return ccprompt.TagPastes(parts, ccprompt.PasteID(sessionID))
 }
 
 // SubmitOptionsHook adjusts the turn.submit options of a prompt (e.g. a per-turn

@@ -1207,3 +1207,36 @@ func TestHistoryKeepsPastesLikeClaudeCode(t *testing.T) {
 		t.Fatalf("recalled %d entries; first %.40q", len(got), got)
 	}
 }
+
+// PROMPT-26: a prompt's parts mark its pastes, collapsed or left as text
+// (at least ccprompt.PasteMinChars), as Claude Code's composer tags them.
+func TestSubmissionPasteParts(t *testing.T) {
+	m := newTest(t)
+	typeText(m, "fix ")
+	m.HandlePaste("l1\nl2\nl3\nl4")
+	typeText(m, " and ")
+	m.HandlePaste("an inline paste of some length")
+	typeText(m, " ok")
+	m.HandlePaste("short")
+	r := m.Do(ActionSubmit)
+	if r.Submit == nil {
+		t.Fatal("no submission")
+	}
+	var got []string
+	for _, p := range r.Submit.Parts {
+		mark := "T:"
+		if p.Paste {
+			mark = "P:"
+		}
+		got = append(got, mark+p.Text)
+	}
+	want := []string{"T:fix ", "P:l1\nl2\nl3\nl4", "T: and ", "P:an inline paste of some length", "T: okshort"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("parts %q", got)
+	}
+	// A slash command has no parts.
+	m.SetValue("/help")
+	if r := m.Do(ActionSubmit); r.Submit == nil || r.Submit.Parts != nil {
+		t.Fatalf("command %+v", r.Submit)
+	}
+}

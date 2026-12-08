@@ -292,8 +292,11 @@ func (t *executeShell) Definition() tools.Definition {
 	// Claude Code 2.1.337's Bash text and schema; the timeouts are the
 	// configured ones (tools.shell_timeout, tools.shell_max_timeout).
 	def, max := t.defaultTimeout().Milliseconds(), t.maxTimeout().Milliseconds()
+	// sxh adds no attribution lines to commits or pull requests (owner
+	// decision, 2026-12-08), so the attribution sentence is left out.
 	desc := ClaudeCodeDescription("Bash",
-		"default 120000, max 600000 for a foreground command", fmt.Sprintf("default %d, max %d for a foreground command", def, max))
+		"default 120000, max 600000 for a foreground command", fmt.Sprintf("default %d, max %d for a foreground command", def, max),
+		"\n- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.", "")
 	schemaRepl := []string{"(max 600000 for a foreground command)", fmt.Sprintf("(max %d for a foreground command)", max)}
 	if t.cfg.Runner == nil {
 		// No process manager: nothing runs in the background.

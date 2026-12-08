@@ -154,12 +154,12 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 		if s.Contains("e2e hello from…") {
 			sawLabel = true
 		}
-		return s.Contains("✻ greeting check")
+		return s.Contains("✻ Greeting check")
 	})
 	if !sawLabel {
 		t.Logf("the turn was named before a frame showed the three-word label")
 	}
-	if row := rowWith(s, "greeting check"); !strings.Contains(row, "Hello from the scripted fake provider.") {
+	if row := rowWith(s, "Greeting check"); !strings.Contains(row, "Hello from the scripted fake provider.") {
 		t.Fatalf("the finished row %q:\n%s", row, s.Framed())
 	}
 	if s.Contains("e2e hello from…") {
@@ -167,7 +167,7 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 	}
 	var named map[string]any
 	for _, ss := range f.sessions() {
-		if ss["name"] == "greeting check" {
+		if ss["name"] == "Greeting check" {
 			named = ss
 		}
 	}

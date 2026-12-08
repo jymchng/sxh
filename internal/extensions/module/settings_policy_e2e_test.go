@@ -199,7 +199,7 @@ func TestSkillOverridesAndShell(t *testing.T) {
 			t.Fatalf("listing lacks %q:\n%s", want, sys)
 		}
 	}
-	for _, not := range []string{"QUIET-DESC", "manual", "gone", "GONE-DESC"} {
+	for _, not := range []string{"QUIET-DESC", "- manual", "- gone", "GONE-DESC"} {
 		if strings.Contains(sys, not) {
 			t.Fatalf("listing has %q:\n%s", not, sys)
 		}

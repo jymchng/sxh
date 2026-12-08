@@ -3,6 +3,24 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 05:00 CET (compaction strategy)
+
+**Owner:** Align sxh compaction strategy with claude code compaction strategy.
+
+- **Started:** an Opus agent on branch `worktree-agent-compaction`.
+- **It studies Claude Code 2.1.337's compaction strategy end to end:**
+  - the auto-compact threshold formula and its overrides;
+  - clearing old tool results (microcompaction);
+  - the API context-management edits;
+  - precomputed and idle compaction;
+  - partial, manual and reactive (prompt-too-long) compaction;
+  - subagent compaction;
+  - the cut point;
+  - what is re-attached afterwards;
+  - the summary model and the forked summary with the cached prefix.
+- **Deliverables:** the study in docs/cc-parity/compaction-strategy.md, every difference implemented with tests.
+- **Overlap:** the compaction prompt wording is already aligned and stays with the prompts agent.
+
 ## 2026-12-08 04:45 CET (is the bug fixed?)
 
 **Owner:** Have you fixed the claude code bug?

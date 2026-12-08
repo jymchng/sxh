@@ -85,6 +85,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.Events().RegisterCommitHook(event.UsageRecorded, m.usage.EnrichEvent)
 	s.Events().RegisterCommitHook(event.MessageCreated, m.recordLines)
 	s.RegisterConfigRewriter(m.rewriteModelRef)
+	s.RegisterConfigRewriter(m.rewriteFastMode)
 	s.SetModelRefResolver(func(ctx context.Context, current, ref string) (string, string) {
 		ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 		defer cancel()

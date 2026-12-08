@@ -75,12 +75,3 @@ func ModelNotice(model string) string {
 	}
 	return s
 }
-
-// AttributionName is the name the commit trailer gives the model (bundle
-// Eps): "Claude <name>" for a catalog model, else the product.
-func AttributionName(model string) string {
-	if cm, ok := LookupClaudeModel(model); ok {
-		return "Claude " + cm.Name
-	}
-	return Product
-}

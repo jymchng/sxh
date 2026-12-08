@@ -1,0 +1,70 @@
+package agents_test
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// PROMPT-28: Claude Code 2.1.337's claude-code-guide, statusline-setup
+// and claude built-ins: the guide lists the user's custom agents and
+// has its tools; statusline-setup has Read and Edit and sxh's settings
+// folder; claude keeps the main system prompt and appends its text.
+func TestClaudeCodeBuiltinAgents(t *testing.T) {
+	h := start(t)
+	writeDef(t, h.userDir, "reviewer", "Reviews diffs.", "", "REVIEWER PROMPT")
+	sid := h.session("p", "controller")
+	spawn := func(id, typ, prompt string) json.RawMessage {
+		args, _ := json.Marshal(map[string]any{"description": typ, "prompt": prompt, "subagent_type": typ, "run_in_background": false})
+		return args
+	}
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "c1", Name: "Agent", Args: spawn("c1", "claude-code-guide", "GUIDEQ")}),
+			calls(fake.ToolCall{ID: "c2", Name: "Agent", Args: spawn("c2", "statusline-setup", "STATUSQ")}),
+			calls(fake.ToolCall{ID: "c3", Name: "Agent", Args: spawn("c3", "claude", "CLAUDEQ")}),
+			text("done"),
+		}},
+		{Name: "guide", Match: "^GUIDEQ$", Steps: []fake.ScriptStep{text("g")}},
+		{Name: "status", Match: "^STATUSQ$", Steps: []fake.ScriptStep{text("s")}},
+		{Name: "claude", Match: "^CLAUDEQ$", Steps: []fake.ScriptStep{text("c")}},
+	}})
+	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
+	one := func(name string) providers.Request {
+		t.Helper()
+		reqs := h.d.Fake().RequestsFor(name)
+		if len(reqs) == 0 {
+			t.Fatalf("no %s request", name)
+		}
+		return reqs[0]
+	}
+	g := one("guide")
+	if !strings.Contains(g.System, "\nYou are the Claude guide agent.") || !strings.Contains(g.System, "**Available custom agents configured:**\n- reviewer: Reviews diffs.") {
+		t.Fatalf("guide system prompt:\n%s", g.System)
+	}
+	got := toolNames(g)
+	slices.Sort(got)
+	// Claude Code's list (WebSearch is offered only with a search
+	// backend; Bash stands for Glob and Grep when they are off).
+	if !slices.Contains(got, "Read") || !slices.Contains(got, "WebFetch") || slices.Contains(got, "Edit") || slices.Contains(got, "Write") || slices.Contains(got, "Agent") {
+		t.Fatalf("guide tools %v", got)
+	}
+	s := one("status")
+	if !strings.Contains(s.System, "\nYou are a status line setup agent for sxh.") || !strings.Contains(s.System, "/settings.json with:") {
+		t.Fatalf("statusline system prompt:\n%s", s.System)
+	}
+	got = toolNames(s)
+	slices.Sort(got)
+	if !slices.Contains(got, "Edit") || !slices.Contains(got, "Read") || slices.Contains(got, "Bash") {
+		t.Fatalf("statusline tools %v", got)
+	}
+	c := one("claude")
+	if !strings.HasPrefix(c.System, "You are sxh") || !strings.HasSuffix(strings.TrimSpace(c.System), strings.TrimSpace(ccprompt.ClaudeAgentPrompt)) {
+		t.Fatalf("claude system prompt:\n%s", c.System)
+	}
+}

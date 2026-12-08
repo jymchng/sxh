@@ -135,6 +135,12 @@ type SessionModel struct {
 	// Configured is the session's raw model setting when it differs
 	// from Model (an alias), else empty.
 	Configured string `json:"configured,omitempty"`
+	// FastModel is the display name of the model fast mode uses (the
+	// session's, or the one /fast switches to; feature fast_mode), and
+	// FastPreview marks it as a research preview (Claude Code's /fast
+	// panel title).
+	FastModel   string `json:"fast_model,omitempty"`
+	FastPreview bool   `json:"fast_preview,omitempty"`
 	// Effort is the configured effort ("" = provider default).
 	Effort string `json:"effort,omitempty"`
 	// EffortApplies is false when the model takes no effort setting

@@ -1,0 +1,105 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+)
+
+func scriptFast(l *daemonlink.FakeLink) {
+	l.Handle("session.fast_mode", func(p any) (any, error) {
+		mode := p.(map[string]any)["mode"]
+		if mode == "off" {
+			return map[string]any{"enabled": false, "changed": true, "text": "Fast mode OFF"}, nil
+		}
+		return map[string]any{"enabled": true, "changed": true, "model_switched": true,
+			"text": "↯ Fast mode ON · model set to Opus 5.5 · 2x Opus 5.5 standard price"}, nil
+	})
+}
+
+// PROMPT-27: /fast as Claude Code: session.fast_mode, the choice saved
+// as settings fastMode, Claude Code's text.
+func TestFastCommandSavesChoice(t *testing.T) {
+	f := cfgFixture(t, nil, scriptFast, "fast_mode")
+	f.command("/fast on")
+	calls := f.link.CallsTo("session.fast_mode")
+	if len(calls) != 1 || calls[0].Args[0].(map[string]any)["mode"] != "on" {
+		t.Fatalf("calls %+v", calls)
+	}
+	if got := settingsJSON(t, f)["fastMode"]; got != true {
+		t.Fatalf("settings %v", settingsJSON(t, f))
+	}
+	if f.toastText() != "↯ Fast mode ON · model set to Opus 5.5 · 2x Opus 5.5 standard price" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	f.command("/fast off")
+	if got := settingsJSON(t, f)["fastMode"]; got != false {
+		t.Fatalf("settings %v", settingsJSON(t, f))
+	}
+}
+
+// Without a settings store the choice is the session's.
+func TestFastCommandThisSessionOnly(t *testing.T) {
+	f := newTUI4Fixture(t, scriptFast, "fast_mode")
+	f.command("/fast off")
+	if f.toastText() != "Fast mode OFF (this session only)" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+// /fast alone opens Claude Code's panel: Tab turns the row over, Enter
+// applies it; Esc keeps the mode.
+func TestFastPanel(t *testing.T) {
+	f := newTUI4Fixture(t, scriptFast, "fast_mode")
+	f.command("/fast")
+	if v := f.screen(); !strings.Contains(v, "Fast mode") || !strings.Contains(v, "High-speed mode for") || !strings.Contains(v, "OFF") {
+		t.Fatalf("panel:\n%s", v)
+	}
+	f.key("tab")
+	if v := f.screen(); !strings.Contains(v, "ON") {
+		t.Fatalf("after tab:\n%s", v)
+	}
+	f.key("enter")
+	calls := f.link.CallsTo("session.fast_mode")
+	if len(calls) != 1 || calls[0].Args[0].(map[string]any)["mode"] != "on" {
+		t.Fatalf("calls %+v", calls)
+	}
+	f.command("/fast")
+	f.key("esc")
+	if f.toastText() != "Kept Fast mode OFF" || len(f.link.CallsTo("session.fast_mode")) != 1 {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+// Claude Code's dynamic description: the model fast mode uses, from
+// model.list; the panel's title says "(research preview)" when Claude
+// Code's does; Up and Down turn the row over as in Claude Code's panel.
+func TestFastDescriptionAndPanelKeys(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptFast(l)
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5"},
+			"models":  []map[string]any{{"provider": "anthropic", "model": "claude-opus-5", "display": "Opus 5"}},
+			"session": map[string]any{"provider": "anthropic", "model": "claude-opus-5", "fast_model": "Opus 5", "fast_preview": true},
+		})
+	}, "fast_mode", "model_switch")
+	var desc string
+	for _, e := range f.m.commandEntries() {
+		if e.Name == "fast" {
+			desc = e.Description
+		}
+	}
+	if desc != "Toggle fast mode (Opus 5)" {
+		t.Fatalf("description %q", desc)
+	}
+	f.command("/fast")
+	if v := f.screen(); !strings.Contains(v, "Fast mode (research preview)") || !strings.Contains(v, "High-speed mode for Opus 5.") {
+		t.Fatalf("panel:\n%s", v)
+	}
+	f.key("down")
+	f.key("enter")
+	if calls := f.link.CallsTo("session.fast_mode"); len(calls) != 1 || calls[0].Args[0].(map[string]any)["mode"] != "on" {
+		t.Fatalf("calls %+v", calls)
+	}
+}
