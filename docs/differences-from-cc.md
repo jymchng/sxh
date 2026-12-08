@@ -152,10 +152,6 @@ mirror).
   - **Saved workflows.** They are read from `.sxh/workflows/` as well as
     `.claude/workflows/`, and from `~/.sxh/workflows/`. `/workflows`
     saves to `.sxh/workflows/`.
-  - **The agent's first message.** A workflow agent gets the relayed
-    user request and the computed task as one user message, with a
-    blank line between them. Claude Code sends them as two text blocks
-    of one message.
   - **`isolation: "remote"`.** The agent is refused. Claude Code also
     refuses it outside its cloud sessions.
   - **Auto mode.** Claude Code shows a one-time usage warning before

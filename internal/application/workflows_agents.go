@@ -33,9 +33,9 @@ type wfAgentSpec struct {
 	ParentID, ParentTurnID, ParentCallID string
 	RunID, TaskID                        string
 	Req                                  workflow.AgentRequest
-	// Input is the agent's first message (the relay frames and the
-	// computed task).
-	Input string
+	// Blocks is the agent's first message: the relay frames, then the
+	// computed task, one text block each.
+	Blocks []string
 }
 
 // wfTrack follows a running workflow agent (tokens, tools) from the
@@ -270,7 +270,7 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 		return workflow.AgentOutcome{Err: fmt.Errorf("could not record the agent: %v", err)}
 	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
-		SessionID: child.ID, Input: spec.Input, Source: SourceSubagent,
+		SessionID: child.ID, Blocks: spec.Blocks, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": spec.ParentCallID},
 	})
 	if err != nil {

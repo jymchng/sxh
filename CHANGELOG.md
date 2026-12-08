@@ -3,6 +3,11 @@
 ## Unreleased — Workflow tool (WF)
 
 ### Added
+- **Turn input in several text blocks** (feature `input_blocks`).
+  `turn.submit {input}` also takes an array of text blocks (strings or
+  `{type: "text", text}`); a string still works. The model gets one user
+  message with one text block each. Workflow agents now get the relayed
+  user request and the computed task as two blocks, as in Claude Code.
 - **The `Workflow` tool** (alias `RunWorkflow`; WF-01..WF-10). This is
   Claude Code 2.1.337's dynamic workflow:
   - **Scripts.** The model writes a script that orchestrates subagents

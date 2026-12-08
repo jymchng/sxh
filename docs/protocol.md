@@ -263,6 +263,8 @@ with `kind ∈ primary | fork | subagent`.
 - `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
   without `queue` a busy session answers -32002; with `queue: true` the
   turn is stored `QUEUED` and starts when the session is free (FIFO).
+  `input` may be an array of text blocks (feature `input_blocks`,
+  [turns.md §8](protocol/turns.md#8-input-blocks)); a string still works.
   `command: {name, args?, prompt}` makes it a **command turn** (feature
   `command_invocation`): `input` is the line the user typed (`/name args`)
   and stays the user message, `prompt` is the command's expanded prompt,

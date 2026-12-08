@@ -519,12 +519,14 @@ func (sp *wfSpawner) RunAgent(ctx context.Context, req workflow.AgentRequest, ev
 	if a == nil {
 		return workflow.AgentOutcome{Err: errors.New("subagents are not available in this daemon")}
 	}
-	input := workflow.FrameTask(req.Prompt, false)
+	// Claude Code sends the relayed request and the task as two text
+	// blocks of the agent's first message.
+	blocks := []string{workflow.FrameTask(req.Prompt, false)}
 	if sp.relay != "" {
-		input = sp.relay + "\n\n" + input
+		blocks = []string{sp.relay, blocks[0]}
 	}
 	return a.runWorkflowAgent(ctx, wfAgentSpec{ParentID: sp.run.SessionID, ParentTurnID: sp.run.TurnID, ParentCallID: sp.run.CallID,
-		RunID: sp.run.RunID, TaskID: sp.run.TaskID, Req: req, Input: input}, ev)
+		RunID: sp.run.RunID, TaskID: sp.run.TaskID, Req: req, Blocks: blocks}, ev)
 }
 
 func (m *workflowsModule) execute(run *wfRun, body string, journal *workflow.Journal, relay string) {

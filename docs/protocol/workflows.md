@@ -75,7 +75,8 @@ Feature string (`runtime.capabilities.features`):
   - **First message.** The `[Workflow harness — user request]` frame
     (the user's prompt of the turn that launched the run, when a user
     typed it), then the `[Workflow harness — computed task]` frame with
-    the prompt indented.
+    the prompt indented: two text blocks of one user message, as Claude
+    Code sends them (`input_blocks`, [turns.md §8](turns.md#8-input-blocks)).
 - **Files.** Under the session's directory:
   - `workflows/scripts/<slug>-<runId>.js`: the script, for inline
     scripts;

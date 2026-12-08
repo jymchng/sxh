@@ -4703,10 +4703,10 @@
     "tests": "internal/workflow: TestWorkflowRunsAgentsAndNotifies"
   },
   "WF-05": {
-    "impl": "internal/application/workflows_agents.go runWorkflowAgent; internal/workflow/texts.go SubagentPrompt, FrameTask, FrameUserRequest",
-    "notes": "sxh sends the relay frame and the computed task as one user message (blocks joined with a blank line); Claude Code sends separate text blocks.",
+    "impl": "internal/application/workflows_agents.go runWorkflowAgent; internal/workflow/texts.go SubagentPrompt, FrameTask, FrameUserRequest; SubmitOptions.Blocks, turn.MetaInputBlocks, agent.userBlocks (feature input_blocks)",
+    "notes": "The relay frame and the computed task are two text blocks of one user message, as Claude Code sends them.",
     "status": "done",
-    "tests": "internal/workflow: TestWorkflowRunsAgentsAndNotifies"
+    "tests": "internal/workflow: TestWorkflowRunsAgentsAndNotifies; internal/runtime/agent: TestHistoryInputBlocks; internal/server: TestTurnInputForms"
   },
   "WF-06": {
     "impl": "internal/application/structured.go takeStructured; internal/workflow/runtime.go",

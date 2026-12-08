@@ -136,6 +136,12 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 	if len(a) == 0 || !strings.Contains(a[0].System, "You are a subagent spawned by a workflow orchestration script.") {
 		t.Fatal("the text agent did not get the workflow subagent prompt")
 	}
+	// The relayed request and the task are two text blocks of one user
+	// message, as Claude Code sends them.
+	if first := a[0].Messages[0]; first.Role != providers.RoleUser || len(first.Blocks) != 2 ||
+		!strings.Contains(first.Blocks[1].(providers.TextBlock).Text, "computed") {
+		t.Fatalf("the agent's first message %+v", first)
+	}
 	b := h.d.Fake().RequestsFor("b")
 	if len(b) == 0 || !strings.Contains(b[0].System, "You MUST call the StructuredOutput tool exactly once") {
 		t.Fatal("the schema agent did not get the schema prompt")
@@ -175,7 +181,7 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 		}},
 		{Name: "notice2", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
 	}})
-	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "again", client.SubmitOptions{}); err != nil {
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "again", client.SubmitOptions{Queue: true}); err != nil {
 		t.Fatal(err)
 	}
 	h.eventually("the resumed run's notification", func() bool { return len(h.d.Fake().RequestsFor("notice2")) > 0 })
