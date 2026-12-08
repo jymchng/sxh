@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — task tools, user memory, ReportFindings
+## v0.1.48 — 2026-12-08 — task tools, user memory, ReportFindings, /code-review, /simplify, /security-review
 
 ### Added
 - **Claude Code's task list in place of TodoWrite** (owner decision
