@@ -115,3 +115,12 @@ mirror).
 - `sxh mcp add-from-claude-desktop` with no terminal on standard input
   imports the servers whose names are free; Claude Code waits for an
   answer that cannot come.
+- **Shift+Tab always offers bypass permissions** (owner decision,
+  2026-12-08). Claude Code puts `bypassPermissions` in the Shift+Tab
+  cycle only when it was started with `--dangerously-skip-permissions`,
+  `--allow-dangerously-skip-permissions` or `--permission-mode
+  bypassPermissions`. sxh always does: default → accept edits → plan →
+  bypass permissions → auto → default. sxh-daemon still has the last
+  word: bypass is refused, and Shift+Tab moves past it, unless
+  `daemon.permissions.allowBypass` is on and no settings file sets
+  `permissions.disableBypassPermissionsMode: "disable"`.

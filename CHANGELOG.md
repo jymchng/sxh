@@ -43,6 +43,16 @@
   `clear_thinking_20251015` (`keep: "all"`) and its beta when thinking is on,
   dropped when the API refuses it (COMPACT-15).
 - Capabilities: `reactive_compaction`, `context_level`, `post_compact_files`.
+## v0.1.41 — 2026-12-08 — bypass permissions in the Shift+Tab cycle
+
+### Changed
+- **Shift+Tab always offers bypass permissions** (owner decision; a
+  deliberate difference from Claude Code, recorded in
+  `docs/differences-from-cc.md`): default → accept edits → plan → bypass
+  permissions → auto → default, with no launch flag needed. sxh-daemon
+  still refuses the mode unless `daemon.permissions.allowBypass` is on and
+  `permissions.disableBypassPermissionsMode` is not `"disable"`; a refused
+  bypass is skipped.
 
 ## v0.1.40 — 2026-12-08 — prompts as Claude Code's, part 2 (PROMPT)
 

@@ -3,6 +3,27 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (compaction decisions)
+
+**Owner (answers):**
+- **Summary without a `<summary>` block:** retry once, then accept the reply. This is a deviation from Claude Code, recorded in docs/differences-from-cc.md.
+- **Known context windows:** follow Claude Code everywhere; compact when the provider refuses the request.
+- **Unknown models:** assume Claude Code's 1M window.
+- **API thinking clearing through gateways:** keep it, as Claude Code does.
+
+- **Status:**
+  - The compaction agent is applying these and the envx alias fix the full suite found (TestSourceNamesHaveAliases).
+  - v0.1.41 (bypass in the Shift+Tab cycle) is published.
+  - The compaction work ships as v0.1.42.
+
+## 2026-12-08 CET (bypass permissions)
+
+**Owner:** Can you do a quick release by adding bypass permissions mode? / Yes make bypassPermissions in the Shift+Tab cycle by default. Note this deviation from claude code.
+
+- **Already there:** bypass mode existed, through `--dangerously-skip-permissions`, `--permission-mode bypassPermissions`, `--allow-dangerously-skip-permissions` (Shift+Tab), `permissions.defaultMode` and the hub's `/mode`.
+- **v0.1.41:** bypass is now always in the Shift+Tab cycle. The daemon still refuses it without `allowBypass`.
+- **Recorded:** the deviation is in docs/differences-from-cc.md §8.
+
 ## 2026-12-08 05:00 CET (compaction strategy)
 
 **Owner:** Align sxh compaction strategy with claude code compaction strategy.
