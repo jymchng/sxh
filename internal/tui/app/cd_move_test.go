@@ -94,7 +94,7 @@ func TestCdPromptDisclosesAndTellsTheModel(t *testing.T) {
 					"allow_rules":            map[string]any{"count": 1, "items": []string{"Bash(npm test)"}, "sources": []string{".sxh/settings.local.json"}},
 					"additional_directories": map[string]any{"count": 3, "items": []string{"/a", "/b"}, "sources": []string{".sxh/settings.json"}},
 					"hook_sources":           []string{}, "command_helper_sources": []string{".sxh/settings.json"},
-					"settings_files":         []string{".sxh/settings.json", ".sxh/settings.local.json"}, "unreadable": unreadable}}, nil
+					"settings_files": []string{".sxh/settings.json", ".sxh/settings.local.json"}, "unreadable": unreadable}}, nil
 		})
 		l.Respond("workspace.trust.set", map[string]any{})
 	}), append([]string{"session_move", "workspace_trust", "local_command_meta"}, recFeatures...)...)
