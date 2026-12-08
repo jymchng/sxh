@@ -84,12 +84,11 @@ func TestValidKindAndFrameAttributes(t *testing.T) {
 			t.Errorf("ValidKind(%q) accepted", bad)
 		}
 	}
+	// Claude Code's envelope shows neither the kind nor the message it
+	// answers (they stay in the store).
 	f := Frame(Envelope{MessageID: "m2", FromSessionID: "s", Relation: RelationPeer, Body: "x", Kind: KindTask, InReplyTo: "m1"})
-	if !strings.Contains(f, ` kind="task" in_reply_to="m1">`) {
+	if strings.Contains(f, "kind=") || strings.Contains(f, "m1") || !strings.Contains(f, `<cross-session-message from="s">`) {
 		t.Fatalf("frame %q", f)
-	}
-	if f := Frame(Envelope{MessageID: "m", Body: "x", Kind: KindText}); strings.Contains(f, "kind=") {
-		t.Fatalf("text kind framed: %q", f)
 	}
 }
 

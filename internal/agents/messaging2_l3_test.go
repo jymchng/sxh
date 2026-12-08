@@ -169,11 +169,13 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 		t.Fatalf("stored fields %+v", raw[0])
 	}
 	bReq := conversationOf(h.d.Fake().RequestsFor("b-reply")[0])
-	if last := bReq[len(bReq)-1].Text(); !strings.Contains(last, `kind="task"`) || !strings.Contains(last, orig.MessageID) {
+	// PROMPT-23: Claude Code's peer envelope (kind and in_reply_to stay
+	// in the store, not in the model's text).
+	if last := bReq[len(bReq)-1].Text(); !strings.Contains(last, "Another Claude session sent a message:\n<cross-session-message from=\""+a+"\" from-name=\"ay\">\nplease-build\n</cross-session-message>") || strings.Contains(last, orig.MessageID) {
 		t.Fatalf("b framing %q", last)
 	}
 	aReq := h.d.Fake().RequestsFor("a-got")[0]
-	if last := aReq.Messages[len(aReq.Messages)-1].Text(); !strings.Contains(last, `in_reply_to="`+orig.MessageID+`"`) || !strings.Contains(last, `relation="other"`) {
+	if last := aReq.Messages[len(aReq.Messages)-1].Text(); !strings.Contains(last, `<cross-session-message from="`+b+`"`) || !strings.Contains(last, "This came from another Claude session") {
 		t.Fatalf("reply framing %q", last)
 	}
 	// message.delivered carries the round.
@@ -378,7 +380,7 @@ func TestNotifyWhenIdle(t *testing.T) {
 			calls(sendTool("n1", map[string]any{"to": "bee", "text": "job-123", "notify_when_idle": true})), text("delegated"),
 		}},
 		{Name: "b", Match: "job-123", Steps: []fake.ScriptStep{text("job finished fine")}},
-		{Name: "a-notice", Match: `kind="notice"`, Steps: []fake.ScriptStep{text("good")}},
+		{Name: "a-notice", Match: `is idle \(last turn`, Steps: []fake.ScriptStep{text("good")}},
 	}})
 	a := h.session("ay", "controller")
 	b := h.session("bee", "controller")
@@ -389,7 +391,7 @@ func TestNotifyWhenIdle(t *testing.T) {
 	h.eventually("a gets the idle notice", func() bool { return len(h.d.Fake().RequestsFor("a-notice")) == 1 })
 	nr := h.d.Fake().RequestsFor("a-notice")[0]
 	last := nr.Messages[len(nr.Messages)-1].Text()
-	if !strings.Contains(last, "@bee is idle (last turn completed): job finished fine") || !strings.Contains(last, "in_reply_to=") {
+	if !strings.Contains(last, "@bee is idle (last turn completed): job finished fine") || !strings.Contains(last, "<cross-session-message from=") {
 		t.Fatalf("notice framing %q", last)
 	}
 	// b shows who asked.

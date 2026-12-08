@@ -703,6 +703,20 @@ func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromI
 	return true, resumed, tr.ID
 }
 
+// wakeHasMessages reports a message wake turn whose recipient has
+// messages waiting (they are delivered before its first model call).
+func (s *Services) wakeHasMessages(ctx context.Context, tr *turn.Turn) bool {
+	if tr.Metadata[MetaTrigger] != "message_wake" {
+		return false
+	}
+	m := s.Agents()
+	if m == nil {
+		return false
+	}
+	pending, err := m.msgs.PendingForTx(ctx, s.db.SQL(), tr.SessionID)
+	return err == nil && len(pending) > 0
+}
+
 // wakeIfPending starts a follow-up turn for wake messages that are still
 // pending after the recipient's turn ended (they arrived after its last
 // model call).
@@ -1153,7 +1167,7 @@ func (m *AgentsModule) resetHops(sessionID string) {
 func frameMessage(c inboundContent) providers.Message {
 	return providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: messaging.Frame(messaging.Envelope{
 		MessageID: c.MessageID, FromSessionID: c.FromSessionID, FromLabel: c.FromLabel, Relation: c.Relation, Body: c.Text,
-		Kind: c.Kind, InReplyTo: c.InReplyTo,
+		Kind: c.Kind, InReplyTo: c.InReplyTo, MidTurn: c.Round > 1,
 	})}}}
 }
 

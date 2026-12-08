@@ -106,7 +106,7 @@ func TestMessageDeliveredAtToolRoundBoundary(t *testing.T) {
 	assertFramedAfterToolResult(t, h.d.Fake().RequestsFor("again")[0].Messages, sender)
 }
 
-// assertFramedAfterToolResult checks that exactly one <agent_message>
+// assertFramedAfterToolResult checks that exactly one peer message
 // from sender is in msgs and that it follows the tool result of the
 // preceding tool call (the tool_use message is immediately followed by
 // its tool result).
@@ -159,7 +159,7 @@ func TestSteeringPrecedesMessagesAtBoundary(t *testing.T) {
 	}
 	if !strings.Contains(toolResultText(msgs[useAt+1]), "notes") ||
 		msgs[useAt+2].Text() != "STEERED NOTE" ||
-		!strings.Contains(msgs[useAt+3].Text(), "<agent_message") || !strings.Contains(msgs[useAt+3].Text(), "please also check X") {
+		msgs[useAt+3].Text() != "please also check X" {
 		t.Fatalf("boundary order: result %q, then %q, then %q",
 			toolResultText(msgs[useAt+1]), msgs[useAt+2].Text(), msgs[useAt+3].Text())
 	}
@@ -174,7 +174,7 @@ func assertFramedAfterToolResult(t *testing.T, msgs []providers.Message, sender 
 				useAt = i
 			}
 		}
-		if strings.Contains(m.Text(), "<agent_message") {
+		if strings.Contains(m.Text(), "<cross-session-message") {
 			count++
 			framedAt = i
 		}
@@ -186,7 +186,7 @@ func assertFramedAfterToolResult(t *testing.T, msgs []providers.Message, sender 
 		t.Fatalf("message after the tool call is not its result: %+v", msgs[useAt+1])
 	}
 	framed := msgs[framedAt]
-	if framed.Role != providers.RoleUser || !strings.Contains(framed.Text(), `<agent_message from_session="`+sender+`" name="sender" relation="other"`) ||
+	if framed.Role != providers.RoleUser || !strings.Contains(framed.Text(), "Another Claude session sent a message while you were working:\n<cross-session-message from=\""+sender+"\" from-name=\"sender\">") ||
 		!strings.Contains(framed.Text(), "please also check X") {
 		t.Fatalf("framed message %q", framed.Text())
 	}
@@ -217,9 +217,12 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 	h.eventually("b woken", func() bool { return len(h.d.Fake().RequestsFor("b-woken")) == 1 })
 	wr := conversationOf(h.d.Fake().RequestsFor("b-woken")[0])
 	n := len(wr)
-	if !strings.Contains(wr[n-2].Text(), "[sxh automated notice, not from the user]") ||
-		!strings.Contains(wr[n-1].Text(), `relation="other"`) {
-		t.Fatalf("woken request tail %q / %q", wr[n-2].Text(), wr[n-1].Text())
+	// PROMPT-23: the message is the wake turn's input, in Claude Code's
+	// words for a message that starts a turn (no "while you were
+	// working", no reply hint), and sxh adds no notice of its own.
+	if lb, _ := wr[n-1].Blocks[len(wr[n-1].Blocks)-1].(providers.TextBlock); !strings.HasPrefix(lb.Text, "Another Claude session sent a message:\n<cross-session-message from=\""+a+"\"") ||
+		!strings.HasSuffix(wr[n-1].Text(), "that's permission laundering.") || strings.Contains(requestText(h.d.Fake().RequestsFor("b-woken")[0]), "sxh automated notice") {
+		t.Fatalf("woken request tail %q", wr[n-1].Text())
 	}
 	tb := h.lastTurn(b)
 	h.waitTurn(b, tb, "COMPLETED")
@@ -248,7 +251,7 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 
 // A wake message that arrives during the recipient's last model call
 // (after its final boundary) is not stranded: a follow-up turn starts
-// when the turn ends. A client relay is framed without from_session.
+// when the turn ends. A client relay reads as the client's text.
 func TestWakeFollowUpAfterLastModelCall(t *testing.T) {
 	h := start(t)
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
@@ -271,7 +274,8 @@ func TestWakeFollowUpAfterLastModelCall(t *testing.T) {
 	h.eventually("follow-up turn", func() bool { return len(h.d.Fake().RequestsFor("follow")) == 1 })
 	f := h.d.Fake().RequestsFor("follow")[0]
 	last := f.Messages[len(f.Messages)-1].Text()
-	if !strings.Contains(last, `<agent_message name="owner" relation="client"`) || strings.Contains(last, "from_session=") {
+	// A client relay is the client's own text.
+	if last != "late-news" {
 		t.Fatalf("relay framing %q", last)
 	}
 	if tr, _ := h.d.App.TurnGet(h.ctx, b, h.lastTurn(b)); tr.Metadata["source"] != "message" {

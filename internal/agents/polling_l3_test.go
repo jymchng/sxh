@@ -41,7 +41,7 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 			text("noted"),
 		}},
 		{Name: "notice-followup", Match: "(?s)<summary>Agent \".*did X", Steps: []fake.ScriptStep{text("X is done")}},
-		{Name: "followup", Match: "agent_message", Steps: []fake.ScriptStep{{Text: []string{"did X"}, Hold: "followup"}}},
+		{Name: "followup", Match: "The coordinator sent a message", Steps: []fake.ScriptStep{{Text: []string{"did X"}, Hold: "followup"}}},
 	}})
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "poll")

@@ -289,6 +289,9 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 		if item, cmdItem, err = commandItemsFor(tr); err != nil {
 			return err
 		}
+	case a.svc.wakeHasMessages(ctx, tr):
+		// A message wake reads its messages as its input, as Claude Code
+		// starts a turn with the message itself: no input item.
 	default:
 		if item, err = userItemFor(tr); err != nil {
 			return err

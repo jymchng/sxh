@@ -232,9 +232,6 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 
 	hooks := &agent.Hooks{
-		// The messaging paragraph is the same in every session: it goes in
-		// the system prompt's static part.
-		Static:          []string{messaging.SystemParagraph},
 		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
 		Notices:         []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
 		ToolFilters:     []agent.ToolFilter{m.filterTools},

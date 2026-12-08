@@ -245,7 +245,7 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^bg$", Steps: []fake.ScriptStep{calls(taskCall("c1", "worker", "WORK", true)), text("ok")}},
 		{Name: "child", Match: "^WORK$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "cancel-hold"}}},
-		{Name: "resumed", Match: "agent_message", Steps: []fake.ScriptStep{text("resumed and answered")}},
+		{Name: "resumed", Match: "The coordinator sent a message", Steps: []fake.ScriptStep{text("resumed and answered")}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
@@ -294,12 +294,12 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 		return len(st) == 2 && len(c) == 2 && payload(st[1])["run"].(float64) == 2 && payload(st[1])["source"] == "message" &&
 			payload(c[1])["status"] == "completed"
 	})
-	// The resumed child's request carried the framed message after the
-	// wake notice.
+	// PROMPT-23: the resumed child reads the parent's message as Claude
+	// Code's coordinator message, with no notice of sxh's own.
 	r := h.d.Fake().RequestsFor("resumed")[0]
 	n := len(r.Messages)
-	if !strings.Contains(r.Messages[n-1].Text(), `relation="parent"`) || !strings.Contains(r.Messages[n-2].Text(), "sxh automated notice") {
-		t.Fatalf("resumed request tail: %q / %q", r.Messages[n-2].Text(), r.Messages[n-1].Text())
+	if r.Messages[n-1].Text() != "The coordinator sent a message while you were working:\nkeep going\n\nAddress this before completing your current task." || strings.Contains(requestText(r), "sxh automated notice") {
+		t.Fatalf("resumed request tail: %q", r.Messages[n-1].Text())
 	}
 }
 
