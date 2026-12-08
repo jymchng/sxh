@@ -22,6 +22,117 @@
   `/help` without arguments.
 - The audit of every command is in
   `docs/cc-parity/commands-audit.md`.
+## v0.1.47 — 2026-12-08 — output limit and recovery (fixes empty subagent reports)
+
+### Fixed
+- **Every model call states its output limit, per model, on every provider.** The fixed 4,096 (anthropic) and the endpoint's default (openai, 4,096 on gateways of Claude models) cut long answers, thinking and large tool calls. The limit is now Claude Code 2.1.337's: its per-model table for Claude models (also through a gateway), the catalog's `max_output` for other models, else 32,000 (OUT-01, OUT-04).
+- **`SXH_MAX_OUTPUT_TOKENS` / `CLAUDE_CODE_MAX_OUTPUT_TOKENS`** set the limit, capped at the model's maximum (OUT-02).
+- **A response cut at the limit is continued, not dropped.** Its text is kept, its tool calls never run (no more Write with `{}` and "path is required"), and Claude Code's continuation follows, at most 3 times in a row (OUT-06):
+  - the resume text in a main conversation;
+  - "give the whole answer again, more briefly" (then "at most half the length") for a subagent cut in its answer (OUT-08);
+  - "reasoning was not kept" for a response cut while still thinking, which ended turns silently (OUT-13).
+- **Continuations spent: the turn ends with Claude Code's error**, "API Error: Claude's response exceeded the N output token maximum. …", which is also the subagent's `<result>` (OUT-09). A subagent no longer completes with an empty report.
+- **A turn's result is its last assistant text** when the last response has none (OUT-11).
+- **A refused limit is lowered**: a 400 stating the model's maximum is sent again once with it, remembered per model (OUT-03, OUT-10).
+- **openai `maxTokensField`**: `max_completion_tokens` for OpenAI's reasoning models on api.openai.com and Azure, `max_tokens` elsewhere, and a fallback when the endpoint refuses the field (OUT-05).
+- **Tool input is checked against the tool's schema** with Claude Code's InputValidationError texts ("Write failed due to the following issue:\nThe required parameter `file_path` is missing"); arguments that are no JSON never run (OUT-12).
+- **Compaction and side calls** (titles, /btw, WebFetch, brief advisor) take the model's default limit, as Claude Code; a compaction summary cut at the limit is continued or the compaction fails, never kept cut (OUT-14).
+
+| Call site | Old limit | Claude Code 2.1.337 | New limit |
+|---|---|---|---|
+| Main and subagent turns (agent loop) | 4,096 (anthropic), endpoint default (openai) | model default (getMaxOutputTokens) | model default / env, recovery |
+| Compaction and precompute (`summary_max_tokens` 0) | 4,096 / endpoint default | model default (querySource compact, no override) | model default / env, recovery |
+| /btw side question | 4,096 / endpoint default | model default | model default |
+| Session title, session name | 4,096 / endpoint default | model default (generate_session_title, no override) | model default |
+| WebFetch summarizer | 4,096 | model default (web_fetch_apply, no override) | model default |
+| Brief advisor | 4,096 | model default | model default |
+| Auto mode critique | 4,096 | 4,096 (auto_mode_critique) | 4,096 |
+| Auto mode classifier | 2,112 / 10,240 | 2,112 / 10,240 | unchanged |
+| Goal evaluator | 512 | — (sxh's own) | unchanged |
+## v0.1.47 — 2026-12-08 — PushNotification, artifacts, DesignSync
+
+### Added
+- **PushNotification** (Claude Code 2.1.337's tool, deferred): a desktop
+  notification through the attached terminal and a push to ntfy or a
+  webhook from the new `pushNotifications` setting; Claude Code's
+  presence check (terminal focus, or a key in the last 60 s) from the new
+  `session.presence`. `/config` gains "Push when actions required" and
+  "Push when Claude decides"; the first pushes a permission prompt or a
+  question left waiting (PUSH-01 to PUSH-05).
+- **Artifact**: Claude Code's tool publishing to sxh's own page store:
+  pages served by the daemon's HTTP server at `/artifact/<id>/`
+  (unguessable ids, Claude Code's skeleton and sandboxing CSP) or copied
+  to `artifacts.publishDir` for a static host at `artifacts.baseUrl`;
+  read, edits, supporting files, comments, the page database (`_db/`).
+  `/config` "Artifacts", `/artifacts`, and `page.*` methods
+  (ART-01 to ART-12).
+- **DesignSync**: Claude Code's tool on a local design store
+  (`designSync` setting): the same methods, plans, reserved paths and
+  limits; `design.project.list` (DSYNC-01 to DSYNC-06).
+- **Bundled skills**: Claude Code's `artifact-design` and
+  `artifact-diagramming` (with Artifact) and `/design-sync` with its
+  converter (with DesignSync), adapted to sxh's backends;
+  `disableBundledSkills` and `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` remove
+  them (ART-13, DSYNC-07, BUNDLED-01).
+- ctrl+] opens this session's most recent artifact (ART-14); DesignSync
+  rows are titled "Design: <summary>" (DSYNC-06).
+- Artifact follows Claude Code's gate: on by default once sxh can serve
+  a page; `enableArtifact: false` in any settings scope turns it off.
+- Tools can declare per-call effects (`tools.CallEffecter`): an
+  Artifact database write or a DesignSync plan asks; reads do not.
+## v0.1.47 — 2026-12-08 — Workflow tool (WF)
+
+### Added
+- **Turn input in several text blocks** (feature `input_blocks`).
+  `turn.submit {input}` also takes an array of text blocks (strings or
+  `{type: "text", text}`); a string still works. The model gets one user
+  message with one text block each. Workflow agents now get the relayed
+  user request and the computed task as two blocks, as in Claude Code.
+- **The `Workflow` tool** (alias `RunWorkflow`; WF-01..WF-10). This is
+  Claude Code 2.1.337's dynamic workflow:
+  - **Scripts.** The model writes a script that orchestrates subagents
+    (`agent`, `parallel`, `pipeline`, `phase`, `log`, `args`,
+    `workflow()`, `budget`, schema structured output). The script runs
+    in the background as task `w…`. Description, schema, validation
+    errors, result text and `<task-notification>` are Claude Code's
+    texts.
+  - **Agents.** Each `agent()` is a subagent session. It uses Claude
+    Code's workflow-subagent prompts and harness frames, and has no
+    SendUserMessage, Agent or Workflow tools.
+  - **Resume.** `{scriptPath, resumeFromRunId}` replays a run's
+    finished agents from `journal.jsonl`, keyed as Claude Code keys
+    them.
+  - **Stopping.** `TaskStop` stops a run.
+  - **Engine.** goja, a pure-Go ECMAScript engine (new dependency).
+- **Named workflows** (WF-11):
+  - saved `.js` workflows in `.sxh/workflows/`, `.claude/workflows/` and
+    `~/.sxh/workflows/`;
+  - the built-in `deep-research`, run as `/deep-research`.
+
+  Every named workflow is a slash command.
+- **The bundled `workflow-authoring` skill and ultracode** (WF-12):
+  - the `ultracode` keyword reminder;
+  - the `ultracode` setting's notices;
+  - the workflow-size change notice.
+
+  The settings `enableWorkflows`, `disableWorkflows`,
+  `workflowSizeGuideline`, `workflowKeywordTriggerEnabled` and
+  `ultracode` are applied.
+- **TUI** (WF-13..WF-15):
+  - **The Workflow row.** It reads `Running in background · /workflows
+    to monitor and save`, then `✔ Completed in … · N agents · N
+    tokens`.
+  - **`/workflows`.** It lists the runs. For a run, it shows its phases
+    and agents, side by side when the terminal is at least 64 columns
+    wide, and each agent's card. `x` stops the selected agent or the
+    run, `r` restarts an agent, `p` pauses or resumes the run, `f`
+    filters the agents by state, `s` saves the script and space closes.
+  - **The permission prompt.** It is titled `Run a dynamic workflow?`.
+- **Protocol.** The methods `workflow.list/get/stop/save/named`, the
+  events `workflow.started`, `workflow.progress` and `workflow.ended`,
+  and the feature `workflows` ([protocol/workflows.md](docs/protocol/workflows.md)).
+  With the feature `workflow_controls`: `workflow.pause`,
+  `workflow.resume`, `workflow.agent.skip` and `workflow.agent.retry`.
 
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 

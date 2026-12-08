@@ -196,6 +196,19 @@ func configRows() []configRow {
 			unset: "medium (default)",
 			opts: opts("unrestricted", "unrestricted", "small", "small (aim for <5 agents)",
 				"medium", "medium (aim for <10 agents)", "large", "large (aim for <50 agents)")},
+		{id: "artifacts", label: "Artifacts", kind: cfgdlg.Bool, pref: prefs.EnableArtifact, def: cfgdlg.On,
+			// Claude Code shows the row only once the feature is available:
+			// here, when the daemon can serve the session's pages.
+			hidden: func(m *Model) bool { return !artifactsAvailable(m) },
+			value: func(m *Model) string {
+				return cfgdlg.OnOff(m.prefs.Bool(prefs.EnableArtifact, true) && !m.prefs.Bool(prefs.DisableArtifact, false))
+			},
+			write: func(m *Model, v string) []prefs.Change {
+				if v == cfgdlg.On {
+					return []prefs.Change{{Pref: prefs.EnableArtifact}, {Pref: prefs.DisableArtifact}}
+				}
+				return []prefs.Change{{Pref: prefs.EnableArtifact, Value: false}, {Pref: prefs.DisableArtifact}}
+			}},
 		{id: "verbose", label: "Verbose output", kind: cfgdlg.Bool, pref: prefs.Verbose, def: cfgdlg.Off,
 			value: func(m *Model) string { return cfgdlg.OnOff(m.verbose) },
 			apply: func(m *Model, v string) tea.Cmd { m.verbose = v == cfgdlg.On; return nil }},
@@ -231,6 +244,8 @@ func configRows() []configRow {
 			// channel is Disabled (Claude Code: Auto).
 			def: "notifications_disabled", opts: notifChannelLabels,
 			apply: func(m *Model, v string) tea.Cmd { m.o.TurnNotify = NotifyChannelOf(v); return nil }},
+		boolRow("inputNeededNotifEnabled", "Push when actions required", prefs.InputNeededPush, false),
+		boolRow("agentPushNotifEnabled", "Push when Claude decides", prefs.AgentPush, false),
 		{id: "outputStyle", label: "Output style", kind: cfgdlg.Menu, pref: prefs.OutputStyle, def: "default",
 			title: "Output style", desc: "This changes how sxh communicates with you",
 			options: styleOptions,

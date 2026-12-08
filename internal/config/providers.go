@@ -81,6 +81,13 @@ type ProviderConfig struct {
 	// the prompt cache key: "in_memory" or "24h" ("" sends none, the
 	// endpoint's default).
 	PromptCacheRetention string `json:"prompt_cache_retention,omitempty"`
+	// MaxTokensField is the request field of an openai provider's output
+	// limit: "max_tokens", "max_completion_tokens" (OpenAI's reasoning
+	// models on api.openai.com and Azure take only this one) or "auto"
+	// (default: max_completion_tokens for those models and endpoints,
+	// max_tokens elsewhere; a request refused for its field is sent
+	// again once with the other, which the provider then keeps).
+	MaxTokensField string `json:"max_tokens_field,omitempty"`
 
 	// Headers are extra request headers with literal values (not for
 	// secrets). HeaderEnv maps a header to the environment variable that

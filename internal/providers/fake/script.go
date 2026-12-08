@@ -450,6 +450,9 @@ func analyze(req providers.Request, defModel string) selection {
 	last := -1
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		m := req.Messages[i]
+		if continuation(m) {
+			continue // an output-limit continuation is no prompt
+		}
 		if m.Role == providers.RoleUser && hasText(m) || m.Role == providers.RoleTool && holdsPrompt(m) {
 			last = i
 			break
@@ -619,4 +622,29 @@ func echoActions(sel selection) []action {
 			StopReason: providers.StopEndTurn,
 		}}},
 	}
+}
+
+// continuation reports a message whose last text is an output-limit
+// continuation of the agent loop or the compaction (Claude Code's texts
+// all open with one of these): the request continues the same turn.
+func continuation(m providers.Message) bool {
+	if m.Role != providers.RoleUser && m.Role != providers.RoleTool {
+		return false
+	}
+	for i := len(m.Blocks) - 1; i >= 0; i-- {
+		if t, ok := m.Blocks[i].(providers.TextBlock); ok {
+			if !strings.HasPrefix(t.Text, "Output token limit hit") {
+				return false
+			}
+			// A prompt joined with the continuation (the response cut
+			// before any text) is still the turn's prompt.
+			for _, b := range m.Blocks[:i] {
+				if tb, ok := b.(providers.TextBlock); ok && strings.TrimSpace(tb.Text) != "" {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return false
 }

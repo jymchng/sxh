@@ -127,7 +127,9 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	}
 	style, styled := s.activeOutputStyle(context.Background(), sess.ID)
 	styled = styled && strings.TrimSpace(style.Prompt) != "" // not the default
+	maxTokens, assumed := s.outputLimit(sess, provName, model)
 	return agent.ModelSettings{
+		MaxTokens: maxTokens, OutputLimitAssumed: assumed, ChildAgent: sess.Kind == session.KindSubagent,
 		Provider: prov, ProviderName: provName, Model: model,
 		System: system, SystemReplace: replace,
 		Subagent:     sess.Config[ConfigAgentPrompt] == AgentPromptSubagent && !replace,

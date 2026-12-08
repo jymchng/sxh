@@ -20,4 +20,7 @@ const (
 	PhaseToolCall   = "tool_call"
 	PhaseAwaitingOK = "awaiting_approval"
 	PhaseFinalising = "finalising"
+	// PhaseOutputLimit: a response stopped at the output limit is being
+	// continued ({attempt, limit}).
+	PhaseOutputLimit = "output_limit_recovery"
 )

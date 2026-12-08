@@ -451,6 +451,7 @@ func TestHandledEventTypes(t *testing.T) {
 		"usage.recorded", "worker.started", "worker.stopped", "worker.failed", "worker.recovered",
 		"checkpoint.taken", "artifact.stored", "worker.heartbeat", "process.output",
 		"test.order", "test.todo.added",
+		"workflow.started", "workflow.progress", "workflow.ended",
 	}
 	for _, typ := range want {
 		if _, ok := slices.BinarySearch(got, typ); !ok {

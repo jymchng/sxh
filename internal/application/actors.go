@@ -413,6 +413,10 @@ func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
 	if isPermissionRetry(tr) {
 		return retryUserItem(tr)
 	}
+	if blocks := tr.InputBlocks(); len(blocks) > 1 {
+		raw, _ := json.Marshal(map[string]any{"text": tr.Input, "blocks": blocks})
+		return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
+	}
 	return conversation.NewUserMessage(tr.SessionID, tr.ID, tr.Input)
 }
 

@@ -580,6 +580,44 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | REMOTE-17 | A prompt answered or cancelled on the remote daemon withdraws the local one; a new one is shown at least 1.2 s after a withdrawal; at most 8 relayed at once. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
 | REMOTE-18 | Not relayed, as Claude Code: escalated asks (an ask rule the user wrote, a protected path, a path outside the working directories, a sandbox escape), questions and other interactions, MCP tools, Skill, plan mode tools, unknown tools, invalid input; the task is reported blocked only when nobody here can answer (not relayed, relay failed, or relayed and unanswered for 10 minutes) for `remotes.blockedAfter`. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
 
+### 1.13c OUT — output limit and recovery
+
+| ID | Requirement | Evidence | Class | Applicability | Priority | Side |
+|---|---|---|---|---|---|---|
+| OUT-01 | Every model call states an output limit: the model's default (Claude Code's per-model table for Claude models, the catalog's served limit else, 32000 assumed), capped at its upper limit. | bundle 2.1.337 kv, KNe, tfr, baked catalog max_output_tokens | binary | applicable | P0 | daemon |
+| OUT-02 | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` / `SXH_MAX_OUTPUT_TOKENS` replaces the default, capped at the model's upper limit; invalid values keep the default. | bundle 2.1.337 Hvo, tfr | binary | applicable | P0 | daemon |
+| OUT-03 | A request refused for its max_tokens with a stated limit is sent again once with that limit, which later calls for the model keep. | bundle 2.1.337 Gqt, cHi, lowerAfter | binary | applicable | P0 | daemon |
+| OUT-04 | Every provider sends the limit: anthropic and openai; openai's finish_reason `length` is a max_tokens stop. | owner instruction 2026-12-08 | binary | applicable | P0 | daemon |
+| OUT-05 | openai `maxTokensField` (auto, max_tokens, max_completion_tokens) with a fallback on a 400 refusing the field. | owner instruction 2026-12-08 | binary | applicable | P0 | daemon |
+| OUT-06 | A response stopped at the output limit is continued (at most 3 in a row): its text is kept, its tool calls never run. | bundle 2.1.337 oS, NR, li, iS | binary | applicable | P0 | daemon |
+| OUT-07 | The continuation of a model whose limit is assumed is sent with 128000. | bundle 2.1.337 qqt.ceiling, axi | binary | applicable | P0 | daemon |
+| OUT-08 | A subagent cut in its text is asked to restate its whole answer (iEs, then sIi) before the last attempt. | bundle 2.1.337 NR, iEs, sIi, qR | binary | applicable | P0 | daemon |
+| OUT-09 | Continuations spent: the turn completes with Claude Code's output-limit error, which is its result. | bundle 2.1.337 S1o, BR | binary | applicable | P0 | daemon |
+| OUT-10 | The agent loop lowers max_tokens on a refusal stating a limit. | bundle 2.1.337 lowerAfter | binary | applicable | P0 | daemon |
+| OUT-11 | A turn's result is its last assistant text when the last response has none. | Claude Code subagent result | binary | applicable | P0 | daemon |
+| OUT-12 | Tool input is checked against the tool's schema with Claude Code's InputValidationError texts; input that is no JSON never runs. | bundle 2.1.337 zZn, bW, Cui | binary | applicable | P0 | daemon |
+| OUT-13 | A response cut while still reasoning is continued with Claude Code's sEs text. | bundle 2.1.337 sEs | binary | applicable | P0 | daemon |
+| OUT-14 | Compaction and side calls take the model's default limit; a summary cut at the limit is continued (UYt, $Ao) or fails, never kept cut. | bundle 2.1.337 NR ($Ao), HR | binary | applicable | P0 | daemon |
+### 1.13c WF — dynamic workflows (the Workflow tool)
+
+| ID | Requirement | Evidence | Class | Applicability | Pri | Side |
+|---|---|---|---|---|---|---|
+| WF-01 | The `Workflow` tool (alias `RunWorkflow`) with Claude Code's description, input schema (`script`, `scriptPath`, `name`, `args`, `resumeFromRunId`, `description`, `title`) and opt-in rules; the session's size guideline ends the description; `name` names `.sxh/workflows/`. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-02 | Scripts run in a pure-Go JavaScript engine with Claude Code's API: `meta`, `agent`, `parallel`, `pipeline`, `phase`, `log`, `args`, `workflow()`, `budget`, schema structured output; its limits (30 s synchronous, 1000 agents, 4096 items) and deterministic `Date`/`Math.random`. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-03 | Validation errors with Claude Code's text: disabled, missing source, unknown name, invalid meta or syntax (with the authoring-skill hint), nondeterminism, control characters, a running resume, a missing journal. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-04 | A launch returns Claude Code's result text and data (`async_launched`, task id `w…`, run id `wf_…`, script file, transcript dir) and runs in the background. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-05 | Each `agent()` runs as a subagent session (`workflow-subagent`) with Claude Code's prompts, the relay and computed-task frames, no SendUserMessage/Agent/Workflow tools, `agentType`, `model`, `effort`, `isolation: worktree`, `disallowedTools`; concurrency as Claude Code's. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-06 | A schema agent returns the StructuredOutput value; one without it fails with Claude Code's error. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-07 | The run ends with Claude Code's `<task-notification>` (summary, result cut at 8000, recovery, diagnostics, failures, usage) and the output file and snapshot. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-08 | Resume replays agent() calls from the journal with Claude Code's cache keys up to the first changed or failed call. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-09 | Permissions: the default mode asks (`Run a dynamic workflow?`, `Yes, run it`), bypass allows, rules `Workflow(name)` match named workflows. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | both |
+| WF-10 | `workflow.list/get/stop/save/named` and the events `workflow.started`, `workflow.progress`, `workflow.ended`; TaskStop stops a run. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-11 | Named workflows: saved `.js` files from `~/.sxh/workflows`, `.claude/workflows` and `.sxh/workflows` (nearest wins unless it does not parse) and the built-in `deep-research`; each runs as `/name` with Claude Code's prompt. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-12 | The bundled `workflow-authoring` skill; the `ultracode` keyword reminder, the ultracode setting notices, the size-change notice; the settings `enableWorkflows`, `disableWorkflows`, `workflowSizeGuideline`, `workflowKeywordTriggerEnabled`, `ultracode`. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| WF-13 | The Workflow tool row: `Running in background · /workflows to monitor and save` (with ` · medium size (/config)` for the default guideline), then `✔ Completed in … · N agents · N tokens` (Failed, Stopped). | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | tui |
+| WF-14 | `/workflows`: Claude Code's list (title, running/completed counts, icon, duration, agents, tokens; x stop, s save, Enter view), a run's phases and agents, an agent's card; one run opens its detail. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | tui |
+| WF-15 | Saving a run's script as a named workflow (project or user scope) with Claude Code's messages. | bundle 2.1.337 Workflow tool (Ut, rea/h9o, Yna, engine, workflow dialogs); live capture 2026-12-08; owner decision 2026-12-08 | binary | applicable | P1 | both |
+
 ### 1.14 HUB — agent hub (all sessions)
 
 CC behaviour comes from `agent-hub-research.md` §2–9 and §13 (observed); the sxh hub rows follow its §10 design. Hub rows are sxh's form of matrix row PM2.7/16 ("Overview of all sessions grouped by state; peek and reply without attaching", P1).
@@ -1032,6 +1070,34 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | COMPACT-22 | Breakers: 3 failed automatic compactions; 3 rapid refills (thrashing text). | bundle G6r, KXs | observed | applicable | P1 | daemon |
 | COMPACT-23 | Blocking limit: a request at the limit is not sent (Prompt is too long). | bundle K6, IZd | observed | applicable | P1 | daemon |
 | COMPACT-24 | Subagents compact the same way. | bundle es | observed | applicable | P1 | daemon |
+| PUSH-01 | PushNotification with Claude Code's definition, offered when the pushNotifications setting exists. | bundle PushNotification tool | observed | applicable | P1 | daemon |
+| PUSH-02 | Push channels from settings: ntfy and a webhook, secrets from environment variables; no outbound traffic unless configured. | owner decision 2026-12-08 | observed | applicable | P1 | daemon |
+| PUSH-03 | Claude Code's PushNotification outcomes and texts (config off, user present, sent) and presence check (focus, 60 s keypress, CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK). | bundle Qkl, PushNotification call | observed | applicable | P1 | daemon |
+| PUSH-04 | The terminal reports presence (session.presence), raises the desktop notification and shows Claude Code's result rows; /config push rows. | bundle render, /config | observed | applicable | P1 | tui |
+| PUSH-05 | Push when actions required: a permission prompt or question still waiting is pushed when the user is away. | bundle inputNeededNotifEnabled | observed | applicable | P1 | daemon |
+| ART-01 | Artifact with Claude Code's name, description and schema, edited only where sxh's store differs. | bundle Artifact tool | observed | applicable | P1 | daemon |
+| ART-02 | Pages are stored under the data dir with Claude Code's document skeleton, Markdown style and title rules. | bundle publish | observed | applicable | P1 | daemon |
+| ART-03 | Artifact is offered when the daemon's HTTP server or artifacts.publishDir can serve a page; enableArtifact, disableArtifact and CLAUDE_CODE_DISABLE_ARTIFACT turn it off. | bundle gates; owner decision | observed | applicable | P1 | daemon |
+| ART-04 | Pages are served at /artifact/<id>/ with unguessable ids, the Host check and Claude Code's sandboxing CSP, without the protocol token. | owner decision 2026-12-08 | observed | applicable | P1 | daemon |
+| ART-05 | Publish edits apply all or none and are saved to the source file. | bundle edits | observed | applicable | P1 | daemon |
+| ART-06 | A publish needs a read or an earlier publish of the artifact; stale versions conflict unless forced. | bundle publish | observed | applicable | P1 | daemon |
+| ART-07 | Supporting files, list_files and read_file, with the unread-overwrite check. | bundle files | observed | applicable | P1 | daemon |
+| ART-08 | Comment threads: comments, reply, resolve; only activated threads take Claude's replies. | bundle comments | observed | applicable | P1 | daemon |
+| ART-09 | The page database: read_db, write_db, batches all or nothing; the page's _db endpoint. | bundle db | observed | applicable | P1 | daemon |
+| ART-10 | page.* protocol methods and the artifact_pages capability. | sxh | observed | applicable | P1 | daemon |
+| ART-11 | /artifacts lists pages; open and copy a page's link. | bundle /artifacts | observed | applicable | P1 | tui |
+| ART-12 | Artifact transcript rows and per-call effects (database writes and source edits ask). | bundle Artifact | observed | applicable | P1 | tui |
+| DSYNC-01 | DesignSync with Claude Code's definition, without claude.ai. | bundle DesignSync tool | observed | applicable | P1 | daemon |
+| DSYNC-02 | DesignSync is offered when the designSync setting exists, on a local store folder. | owner decision 2026-12-08 | observed | applicable | P1 | daemon |
+| DSYNC-03 | Claude Code's methods, plan tokens, reserved paths and localDir checks. | bundle DesignSync call | observed | applicable | P1 | daemon |
+| DSYNC-04 | Stored names, plan globs and limits as Claude Code's. | bundle HAe, g2r | observed | applicable | P1 | daemon |
+| DSYNC-05 | design.project.list and the design_sync_local capability. | sxh | observed | applicable | P1 | daemon |
+| DSYNC-06 | DesignSync transcript rows: Claude Code's "Design: <summary>" title and summaries. | bundle ge | observed | applicable | P1 | tui |
+| ART-13 | Bundled artifact-design and artifact-diagramming skills, adapted, offered with the Artifact tool. | bundle j7, HWn, BBo | observed | applicable | P1 | daemon |
+| ART-14 | ctrl+] (app:openArtifact) opens the session's most recent artifact. | bundle g8, _Z | observed | applicable | P1 | tui |
+| ART-15 | /config shows the Artifacts row only when the feature is available (sxh can serve the session's pages). | bundle d3a | observed | applicable | P2 | tui |
+| DSYNC-07 | Bundled /design-sync skill with its converter files, adapted to the local store, offered with DesignSync, user-invoked only. | bundle gn, SKILL_FILES | observed | applicable | P1 | daemon |
+| BUNDLED-01 | Bundled skills: per-session gates, files written to their own folder, closed names, disableBundledSkills and CLAUDE_CODE_DISABLE_BUNDLED_SKILLS. | bundle Xu | observed | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
