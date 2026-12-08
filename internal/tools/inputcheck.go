@@ -14,8 +14,8 @@ import (
 // listed): the call is not run and its result is an InputValidationError.
 
 // legacyNames are sxh's older spellings of Claude Code parameters
-// (sxh 0.1.34 and before), which the tools still take.
-var legacyNames = map[string]string{"file_path": "path", "notebook_path": "path", "pattern": "query"}
+// (sxh 0.1.34 and before; Skill's name before 0.1.47), which the tools still take.
+var legacyNames = map[string]string{"file_path": "path", "notebook_path": "path", "pattern": "query", "skill": "name"}
 
 // maxListedParams is Claude Code's jJo.
 const maxListedParams = 20

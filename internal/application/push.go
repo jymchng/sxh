@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"sync"
 	"time"
@@ -144,7 +145,7 @@ func (m *PushModule) toolProvider(ws *workspace.Workspace, info builtin.SessionI
 		},
 		Presence: func() push.Presence { return m.Presence(context.Background(), sid) },
 		Send:     m.send,
-		Getenv:   os.Getenv,
+		Getenv:   envx.Get,
 	}
 	if sess, err := m.s.SessionGet(ctx, sid); err == nil {
 		t.SessionName = sess.Name
@@ -285,7 +286,7 @@ func (m *PushModule) inputNeeded(ctx context.Context, sessionID, key, text strin
 	if !waiting(ctx) {
 		return
 	}
-	if p := m.Presence(ctx, sessionID); p.Interactive && os.Getenv("CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK") == "" && p.Present(time.Now()) {
+	if p := m.Presence(ctx, sessionID); p.Interactive && envx.Get("CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK") == "" && p.Present(time.Now()) {
 		return
 	}
 	msg := push.Message{Title: "sxh", Message: text, Kind: push.KindInputNeeded, SessionID: sessionID}

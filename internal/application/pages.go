@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/envx"
 	"net"
 	"net/http"
 	"os"
@@ -133,7 +134,7 @@ type PagesSettings struct {
 
 func (m *PagesModule) settings(ctx context.Context, sessionID string) PagesSettings {
 	var out PagesSettings
-	if v := os.Getenv("CLAUDE_CODE_DISABLE_ARTIFACT"); truthyEnv(v) {
+	if v := envx.Get("CLAUDE_CODE_DISABLE_ARTIFACT"); truthyEnv(v) {
 		out.Disabled = true
 	}
 	if sessionID == "" {

@@ -91,6 +91,8 @@ var Aliases = []Alias{
 	{"SXH_DISABLE_FAST_MODE", "CLAUDE_CODE_DISABLE_FAST_MODE", Read, "no fast mode: /fast is refused and requests never ask for fast output"},
 	// Dynamic workflows (docs/protocol/workflows.md).
 	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills or built-in workflows (deep-research, the workflow-authoring skill)"},
+	{"SXH_DISABLE_ARTIFACT", "CLAUDE_CODE_DISABLE_ARTIFACT", Read, "turns the Artifact tool off"},
+	{"SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK", "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK", Read, "PushNotification skips the terminal focus and recent-keypress check"},
 	{"SXH_DISABLE_WORKFLOWS", "CLAUDE_CODE_DISABLE_WORKFLOWS", Read, "remove the Workflow tool and /workflows (settings.disableWorkflows)"},
 	{"SXH_WORKFLOWS", "CLAUDE_CODE_WORKFLOWS", Read, "0 or false turns dynamic workflows off"},
 	{"SXH_WORKFLOW_MAX_CONCURRENT_AGENTS", "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS", Read, "agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2)))"},
