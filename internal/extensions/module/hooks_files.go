@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/hooks"
@@ -322,4 +323,53 @@ func (m *Module) addHookNotes(sessionID string, texts ...string) {
 func (m *Module) registerFileHooks(on func(string, application.EventListener)) {
 	on(event.ShellCwdChanged, m.onShellCwdChanged)
 	on(event.WorkspaceRootsChanged, m.onRootsChanged)
+	on(event.MessageCreated, m.onMessageCreated)
+}
+
+// onMessageCreated runs MessageDisplay hooks on a completed assistant
+// message (Claude Code's SDK behaviour: once per message, index 0,
+// final, the whole text as delta): a displayContent replaces the text on
+// screen only (hook.message_display); an error or a non-zero exit keeps
+// the original.
+func (m *Module) onMessageCreated(ctx context.Context, env events.Envelope) {
+	var p struct {
+		ItemID string `json:"item_id"`
+		TurnID string `json:"turn_id"`
+		Type   string `json:"type"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || p.Type != string(conversation.AssistantMessage) || p.ItemID == "" {
+		return
+	}
+	snap := m.sessionView(ctx, env.SessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.MessageDisplay, "")) == 0 {
+		return
+	}
+	it, err := m.app.ConversationGet(ctx, p.ItemID)
+	if err != nil {
+		return
+	}
+	var c struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(it.Content, &c) != nil || strings.TrimSpace(c.Text) == "" {
+		return
+	}
+	index, final := 0, true
+	res := m.run(ctx, snap, hookRun{log: env.SessionID, turnID: p.TurnID, cannotBlock: "MessageDisplay hooks cannot block"}, hooks.MessageDisplay, "", snap.workspace, hooks.Payload{
+		SessionID: env.SessionID, TurnID: p.TurnID, MessageID: p.ItemID, Index: &index, Final: &final, Delta: &c.Text,
+	})
+	var display *string
+	for _, o := range res.Outcomes {
+		if o.ExitCode == 0 && o.DisplayContent != nil {
+			display = o.DisplayContent
+		}
+	}
+	if display == nil || *display == c.Text {
+		return
+	}
+	if err := m.app.Events().Durable(context.WithoutCancel(ctx), env.SessionID, EventHookMessageDisplay, map[string]any{
+		"item_id": p.ItemID, "turn_id": p.TurnID, "display_content": *display,
+	}); err != nil {
+		m.app.Logger().Warn("extensions: hook.message_display not recorded", "err", err)
+	}
 }

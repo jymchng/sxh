@@ -286,6 +286,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.OnEvent(event.SessionConfigChanged, m.postModelSwitch)
 	s.RegisterWorktreeHookProvider(m.worktreeHookFor)
+	s.RegisterTaskHookRunner(m.runTaskHooks)
 	m.registerFileHooks(s.OnEvent)
 	s.RegisterConfigValidator(application.ConfigModel, m.preModelSwitch)
 	s.RegisterConfigChangeObserver(m.onConfigChange)

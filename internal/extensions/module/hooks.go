@@ -27,6 +27,11 @@ const (
 	// the 1-based hook that is running (state "running"); "done" closes
 	// the group.
 	EventHookProgress = "hook.progress"
+	// EventHookMessageDisplay (durable): a MessageDisplay hook replaced
+	// how an assistant message is shown (display only: the stored
+	// message and what the model sees are unchanged). Payload:
+	// {item_id, turn_id, display_content}.
+	EventHookMessageDisplay = "hook.message_display"
 	// EventHookStopOverridden (durable): Stop hooks blocked the end of a
 	// turn more times in a row than the cap allows; the block was
 	// overridden. Payload: {turn_id, blocks, message}.

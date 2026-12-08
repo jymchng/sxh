@@ -625,3 +625,30 @@ func (w *worktreeHooks) RemoveWorktree(ctx context.Context, cwd, path string) (b
 
 // logSession is the session whose log records the worktree hooks.
 func (w *worktreeHooks) logSession() string { return w.sessionID }
+
+// runTaskHooks is the application's TaskHookRunner: TaskCreated and
+// TaskCompleted hooks (no matcher). Exit 2 or "block" refuse; the
+// feedback joins every refusal as Claude Code words it.
+func (m *Module) runTaskHooks(ctx context.Context, sessionID, turnID, ev string, task application.TaskHookInfo) (bool, string) {
+	if ev != hooks.TaskCreated && ev != hooks.TaskCompleted {
+		return false, ""
+	}
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, ev, "")) == 0 {
+		return false, ""
+	}
+	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID}, ev, "", snap.workspace, hooks.Payload{
+		SessionID: sessionID, TurnID: turnID, TaskID: task.ID, TaskSubject: task.Subject,
+		TaskDescription: task.Description, TeammateName: task.TeammateName, TeamName: task.TeamName,
+	})
+	if !res.Blocked {
+		return false, ""
+	}
+	var lines []string
+	for _, o := range res.Outcomes {
+		if o.Blocked {
+			lines = append(lines, ev+" hook feedback:\n"+o.Message)
+		}
+	}
+	return true, strings.Join(lines, "\n")
+}

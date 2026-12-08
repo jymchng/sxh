@@ -30,6 +30,7 @@ type extensions struct {
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
 	worktreeHooks     WorktreeHookProvider
+	taskHooks         TaskHookRunner
 	modelRef          ModelRefResolver
 	goalApprover      GoalApprover // goals_tools.go
 	permModes         map[string]bool
