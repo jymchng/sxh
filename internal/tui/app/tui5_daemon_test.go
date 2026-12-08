@@ -114,8 +114,9 @@ func TestLiveTUI5Loop(t *testing.T) {
 		Name: "loop", Match: "schedule a recurring or self-paced prompt",
 		Steps: []fake.ScriptStep{{Text: []string{"Scheduled the build check."}}},
 	}}})
+	l.run(l.m.fetchCustomCmds(), 0) // what Init does: commands.list
 	l.waitFor("the bundled /loop in the menu", func(string) bool {
-		for _, it := range l.m.menuItems() {
+		for _, it := range feature[customCmds](l.m, "custom").items {
 			if it.Name == "loop" && slices.Contains(it.Aliases, "proactive") {
 				return true
 			}
