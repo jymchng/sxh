@@ -872,6 +872,7 @@ func TestGoldenReleaseNotes(t *testing.T) {
 	goldens(t, "release-notes", plainCfg, func(f *fixture) { f.command("/release-notes") })
 }
 
+// TestReleaseNotes: Claude Code 2.1.337's picker and notices.
 func TestReleaseNotes(t *testing.T) {
 	old := releaseNotes
 	releaseNotes = sampleChangelog
@@ -879,40 +880,46 @@ func TestReleaseNotes(t *testing.T) {
 	f := plainCfg(t)
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 40})
 	f.command("/release-notes")
-	f.mustContain("Release notes", "Unreleased", "Added",
-		"- The terminal client sxh: sessions, model picker, settings and themes.",
-		"0.1.0", "First release.", "0.0.2", "1 earlier section in CHANGELOG.md")
-	if strings.Contains(f.screen(), "0.0.1") {
-		t.Fatal("more than the recent sections are shown")
-	}
-	// It scrolls on a short screen.
-	f.key("esc")
-	f.send(tea.WindowSizeMsg{Width: 80, Height: 14})
-	f.command("/release-notes")
-	f.mustContain("more")
-	before := f.screen()
-	f.key("down")
-	f.key("down")
-	if f.screen() == before {
-		t.Fatal("Down did not scroll")
-	}
-	f.key("esc")
+	// "Unreleased" and "0.1.0" (no "- " items) are not versions with notes.
+	f.mustContain("Release notes", "All versions", "2 versions", "Version 0.0.2", "1 item", "Version 0.0.1", "Enter to view · Esc to close")
+	f.lacks("Unreleased")
+	f.lacks("Version 0.1.0")
+	f.key("down") // Version 0.0.2
+	f.key("enter")
 	if f.topID() != "" {
-		t.Fatal("Esc did not close")
+		t.Fatal("the picker stayed open")
 	}
+	f.mustContain("Version 0.0.2:", "· Second.")
+	f.command("/release-notes")
+	f.key("enter") // All versions, oldest first
+	scr := f.screen()
+	if i, j := strings.LastIndex(scr, "Version 0.0.1:"), strings.LastIndex(scr, "Version 0.0.2:"); i < 0 || j < i {
+		t.Fatalf("All versions:\n%s", scr)
+	}
+	// Esc adds nothing.
+	n := len(f.m.s.Items())
+	f.command("/release-notes")
+	f.key("esc")
+	if f.topID() != "" || len(f.m.s.Items()) != n {
+		t.Fatal("Esc added a notice or left the picker open")
+	}
+	// No notes: the changelog link.
+	releaseNotes = "# Changelog\n"
+	f.command("/release-notes")
+	f.mustContain("See the full changelog at:", "https://github.com/jymchng/sxh/blob/main/CHANGELOG.md")
 }
 
-func TestReleaseNotesEmbedTheRepositoryChangelog(t *testing.T) {
-	if !strings.Contains(sxh.Changelog, "# Changelog") {
-		t.Fatal("CHANGELOG.md is not embedded")
+func TestReleaseNotesParseTheRepositoryChangelog(t *testing.T) {
+	notes := parseReleaseNotes(sxh.Changelog)
+	if len(notes) < 3 || !versionLike(notes[0].version) || !versionLess(notes[1].version, notes[0].version) {
+		t.Fatalf("embedded changelog: %+v", notes[:min(len(notes), 3)])
 	}
-	f := plainCfg(t)
-	lines := releaseNoteLines(f.m.env(), sxh.Changelog, 80)
-	if len(lines) < 3 {
-		t.Fatalf("embedded changelog renders %d lines", len(lines))
+	got := parseReleaseNotes("## v1.2.0 — 2026-01-01 — x\n\n### Added\n- **A** first\n  wrapped.\n- B\n\n## v1.10.0 — y\n- C\n")
+	if len(got) != 2 || got[0].version != "1.10.0" || strings.Join(got[1].items, "|") != "**A** first wrapped.|B" {
+		t.Fatalf("parse: %+v", got)
 	}
-	if got := releaseNoteLines(f.m.env(), "", 80); len(got) != 1 || !strings.Contains(got[0], "no release notes") {
-		t.Fatalf("empty changelog: %q", got)
+	if releaseVersionText(got[1]) != "Version 1.2.0:\n· **A** first wrapped.\n· B" {
+		t.Fatalf("text %q", releaseVersionText(got[1]))
 	}
 }
 
