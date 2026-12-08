@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.41, bypass permissions in the Shift+Tab cycle (owner decision)
+
+- `cmd/sxh/tui.go` sets `BypassInCycle: true` for every launch. The deviation is recorded in docs/differences-from-cc.md §8.
+- Tests: internal/tui/app, cmd/sxh and the tests/tui ShiftTab/Mode/Bypass/Footer scenarios pass.
+- Next: merge `worktree-agent-compaction` (29e408fe) as v0.1.42.
+
 ## 2026-12-08 CET: v0.1.40, prompts as Claude Code 2.1.337, part 2 (PROMPT-16..29)
 
 - **Merged `worktree-agent-prompts2`** (737ccf9a):

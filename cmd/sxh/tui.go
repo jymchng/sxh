@@ -568,10 +568,15 @@ func launch(o *options) int {
 		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), deepLinkWarning(o)...), FormerFiles: formerNotes,
 		KeysPath: keysPath, KeyDiagnostics: diags,
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
-		Prompt:        strings.Join(o.args, " "),
-		Prefill:       o.prefill,
-		Notify:        tc.notify(),
-		BypassInCycle: o.skipPerms || o.allowSkip || o.permMode == "bypassPermissions",
+		Prompt:  strings.Join(o.args, " "),
+		Prefill: o.prefill,
+		Notify:  tc.notify(),
+		// Deviation from Claude Code (owner decision 2026-12-08):
+		// bypassPermissions is always in the Shift+Tab cycle; sxh-daemon
+		// still refuses it unless daemon.permissions.allowBypass is on
+		// and disableBypassPermissionsMode is not set, and a refused
+		// bypass is skipped.
+		BypassInCycle: true,
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)

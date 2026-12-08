@@ -26,10 +26,11 @@ const (
 //
 //	default → accept edits → plan → [bypass] → [auto] → default
 //
-// bypass is in the cycle only when the session was started for it
-// (--dangerously-skip-permissions, --allow-dangerously-skip-permissions,
-// --permission-mode bypassPermissions) and auto only when sxh-daemon has
-// the mode. From bypass the cycle goes on to auto; auto and dontAsk (set
+// In Claude Code bypass is in the cycle only when the session was started
+// for it (--dangerously-skip-permissions,
+// --allow-dangerously-skip-permissions, --permission-mode
+// bypassPermissions); sxh always offers it (Options.BypassInCycle, owner
+// decision 2026-12-08). Auto is there only when sxh-daemon has the mode. From bypass the cycle goes on to auto; auto and dontAsk (set
 // by a flag or the configuration, never by the cycle) leave to default.
 // sxh-daemon still decides: a mode it refuses is skipped.
 func nextMode(cur string, bypass, auto bool) string {
