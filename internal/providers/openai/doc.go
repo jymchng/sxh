@@ -26,11 +26,17 @@
 //
 // CreateResponse POSTs to {BaseURL}/chat/completions with stream:true and
 // stream_options.include_usage:true. The system prompt becomes a leading
-// "system" message; user and system messages are flattened to their text;
+// "system" message; user and system messages are flattened to their text
+// (content parts when breakpoints are sent);
 // assistant messages carry their text plus tool_calls built from
 // ToolUseBlock values; each ToolResultBlock of a tool-role message becomes
 // a separate "tool" message keyed by tool_call_id; tools are advertised as
 // function tools. MaxTokens and Temperature are omitted when zero.
+//
+// For the models Options.CacheControl selects (providers.<name>.cacheControl;
+// by default the Claude ids of a gateway) a request that caches carries the
+// Anthropic adapter's cache_control breakpoints on its content parts, and
+// prompt_cache_key goes where Options.PromptCacheKey allows (cache.go).
 //
 // The stream turns text deltas into EventDelta events, accumulates
 // tool-call argument fragments per call index, records usage when it

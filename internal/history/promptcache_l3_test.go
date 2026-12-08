@@ -56,7 +56,8 @@ func TestL3PromptCacheConversation(t *testing.T) {
 			t.Fatalf("turn 2 announced again: %q", m.Text())
 		}
 	}
-	if want := (providers.PromptCache{On: true, TTL: providers.CacheTTL5m}); a.Cache != want || b.Cache != want {
+	// The prompt cache key is the session's id (CACHE-14).
+	if want := (providers.PromptCache{On: true, TTL: providers.CacheTTL5m, Key: e.sid}); a.Cache != want || b.Cache != want {
 		t.Fatalf("cache = %+v / %+v, want %+v", a.Cache, b.Cache, want)
 	}
 	if a.System != b.System {
@@ -94,13 +95,13 @@ func TestL3PromptCacheSettings(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}})
 	e.run(t, "first question")
-	if got := lastRequest(t, f).Cache; got != (providers.PromptCache{On: true, TTL: providers.CacheTTL1h}) {
+	if got := lastRequest(t, f).Cache; got != (providers.PromptCache{On: true, TTL: providers.CacheTTL1h, Key: e.sid}) {
 		t.Fatalf("promptCacheTtl 1h: cache = %+v", got)
 	}
 	put(`{"promptCacheTtl": "1h", "env": {"DISABLE_PROMPT_CACHING": "1"}}`)
 	time.Sleep(300 * time.Millisecond) // the settings poll sees the change
 	e.run(t, "second question")
-	if got := lastRequest(t, f).Cache; got.On {
+	if got := lastRequest(t, f).Cache; got.On || got.Key != "" {
 		t.Fatalf("DISABLE_PROMPT_CACHING: cache = %+v", got)
 	}
 }

@@ -218,13 +218,16 @@ spaces, no `/`). Keys of one provider:
 | `apiKeyHelperTtl` | duration | `5m` | how long the helper's key is kept |
 | `headers`, `headerEnv`, `customHeadersEnv` | | — | [custom request headers](#custom-request-headers) |
 | `model` | string | first entry of `models`, else the first model the endpoint lists | the provider's default model |
-| `models` | list | `[]` | the models you name: ids, or objects with `id`, `aliases`, `display`, `contextWindow`, `maxOutput`, `supportsEffort`, `supportsThinking`, `pricing` |
+| `models` | list | `[]` | the models you name: ids, or objects with `id`, `aliases`, `display`, `contextWindow`, `maxOutput`, `supportsEffort`, `supportsThinking`, `pricing`, `cacheControl` |
 | `discoverModels` | bool | `false` | list the models of the endpoint (`GET {baseUrl}/models`; Anthropic: `GET /v1/models`) |
 | `discoveryTimeout` | duration | `3s` | limit of one listing request |
 | `discoveryTtl` | duration | `10m` | age after which a listing is fetched again |
 | `allowedModels` | list of strings | all | allow list for configured and discovered models: ids or patterns with `*` and `?` |
 | `fallbackModel` | string | — | model (`model` or `provider/model`) used when the provider stays overloaded |
 | `effortMap` | object | — | rewrites an effort level for this endpoint (`{"xhigh": "high"}`) |
+| `cacheControl` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send Claude Code's `cache_control` breakpoints on the chat content parts; `"auto"` for model ids that contain `claude`. A `models` entry's own `cacheControl` overrides it ([prompt caching](configuration.md#prompt-caching-over-openai-compatible-providers)) |
+| `promptCacheKey` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send OpenAI's `prompt_cache_key` (the session's id); `"auto"` on api.openai.com, Azure OpenAI, OpenRouter, xAI, Moonshot and Fireworks |
+| `promptCacheRetention` | `"in_memory"`, `"24h"` | — | `openai` only: OpenAI's `prompt_cache_retention`, sent with the key |
 | `timeout` | duration | `10m` | limit for the response headers of one request |
 
 A provider must be able to authenticate: `apiKeyEnv`, `apiKeyHelper` or

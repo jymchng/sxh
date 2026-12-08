@@ -494,7 +494,7 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 		// with the main conversation).
 		var sysBlocks []providers.SystemBlock
 		userBlocks := []providers.ContentBlock{providers.TextBlock{Text: user}}
-		if providers.SendsCacheBreakpoints(ms.Provider) {
+		if providers.SendsCacheBreakpoints(ms.Provider, ms.Model) {
 			sysBlocks, userBlocks = automode.CacheBlocks(system, user)
 		}
 		text, usage, err := completeTextUsage(ctx, ms.Provider, providers.Request{

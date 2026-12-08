@@ -47,6 +47,11 @@ type PromptCache struct {
 	// the single message breakpoint goes on the message before it, which
 	// the conversation already cached.
 	SkipWrite bool
+	// Key identifies the conversation for providers that route requests
+	// to a prompt cache by key (OpenAI's prompt_cache_key): the id of the
+	// session's main conversation, shared by its subagents and forks.
+	// "" sends none. It is never user-identifying data.
+	Key string
 	// NoBetas: CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS. As Claude Code
 	// then does, the one-hour lifetime is still written but its beta
 	// header is not sent, and only one message breakpoint is placed.
@@ -308,11 +313,22 @@ type CacheBreakpointer interface {
 	CacheBreakpoints() bool
 }
 
+// ModelCacheBreakpointer is implemented by adapters that send explicit
+// cache breakpoints for some models only (the OpenAI-compatible adapter
+// under providers.<name>.cacheControl).
+type ModelCacheBreakpointer interface {
+	CacheBreakpointsFor(model string) bool
+}
+
 // SendsCacheBreakpoints reports whether p (the primary of a fallback
-// pair) sends explicit cache breakpoints.
-func SendsCacheBreakpoints(p Provider) bool {
+// pair) sends explicit cache breakpoints for model ("" = the adapter's
+// default model).
+func SendsCacheBreakpoints(p Provider, model string) bool {
 	if w, ok := p.(*WithFallback); ok {
 		p = w.Primary
+	}
+	if mb, ok := p.(ModelCacheBreakpointer); ok {
+		return mb.CacheBreakpointsFor(model)
 	}
 	cb, ok := p.(CacheBreakpointer)
 	return ok && cb.CacheBreakpoints()
