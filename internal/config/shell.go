@@ -44,7 +44,9 @@ type ShellTools struct {
 	// OptIn names the tools Claude Code 2.1.337 offers only when its
 	// --tools or --allowedTools list names them: "Glob" or "Grep" turns
 	// on both search tools, "TodoWrite" the todo list. Default none, as
-	// Claude Code's default set (SXH_TOOLS_OPT_IN, comma-separated).
+	// Claude Code's default set (SXH_TOOLS_OPT_IN, comma-separated). A
+	// session also opts in as in Claude Code: its --tools list or an
+	// --allowedTools rule naming Glob or Grep (application.searchToolsOn).
 	OptIn []string `json:"opt_in,omitempty"`
 }
 

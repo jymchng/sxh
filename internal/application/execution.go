@@ -280,7 +280,7 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		ExtraEnv:       s.settingsEnv(sess), // settings files: "env"
 		Runner:         s.shellRunner(),
 		// Glob and Grep only on opt-in, as Claude Code 2.1.337.
-		HideSearchTools: !s.cfg.Tools.SearchToolsOn(),
+		HideSearchTools: !s.searchToolsOn(sess),
 	}, builtin.SessionInfo{
 		SessionID: sess.ID, TurnID: turnID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
 	}, s.toolProviderList()...)
