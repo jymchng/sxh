@@ -425,6 +425,10 @@ func (h *Hooks) userContext(ctx context.Context, info TurnInfo) ([]string, error
 			out = append(out, s)
 		}
 	}
+	if n := len(out); n > 0 {
+		// Claude Code ends its user context with a newline.
+		out[n-1] += "\n"
+	}
 	return out, nil
 }
 

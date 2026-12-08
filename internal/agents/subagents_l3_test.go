@@ -428,9 +428,9 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				names = append(names, d.Name+"/"+d.Source)
 			}
 			slices.Sort(names)
-			want := []string{"general-purpose/builtin", "helper/user"}
+			want := []string{"Explore/builtin", "Plan/builtin", "general-purpose/builtin", "helper/user"}
 			if trusted {
-				want = []string{"general-purpose/builtin", "helper/user", "reviewer/project"}
+				want = append(want, "reviewer/project")
 			}
 			if !slices.Equal(names, want) || defs.WorkspaceTrusted != trusted || defs.ProjectSkipped == trusted {
 				t.Fatalf("definitions %v trusted=%v skipped=%v", names, defs.WorkspaceTrusted, defs.ProjectSkipped)
@@ -649,7 +649,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	for _, d := range defs.Definitions {
 		got = append(got, d.Name+"/"+d.Source)
 	}
-	if !slices.Equal(got, []string{"general-purpose/user", "zeta/user"}) {
+	if !slices.Equal(got, []string{"Explore/builtin", "general-purpose/user", "Plan/builtin", "zeta/user"}) {
 		t.Fatalf("definitions %v", got)
 	}
 	if len(defs.Shadowed) != 1 || defs.Shadowed[0].Name != "general-purpose" || defs.Shadowed[0].Source != "builtin" {
@@ -658,7 +658,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	if len(defs.Diagnostics) != 1 || filepath.Base(defs.Diagnostics[0].Path) != "broken.md" || defs.Diagnostics[0].Reason == "" {
 		t.Fatalf("diagnostics %+v", defs.Diagnostics)
 	}
-	if z := defs.Definitions[1]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"Read"}) || z.Path == "" {
+	if z := defs.Definitions[3]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"Read"}) || z.Path == "" {
 		t.Fatalf("zeta %+v", z)
 	}
 
@@ -667,7 +667,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(defs.Definitions) != 3 || defs.Definitions[0].Name != "alpha" {
+	if len(defs.Definitions) != 5 || defs.Definitions[0].Name != "alpha" {
 		t.Fatalf("after adding a file: %+v", defs.Definitions)
 	}
 

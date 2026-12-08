@@ -113,7 +113,7 @@ const (
 	mainIdentity = "You are sxh, an autonomous coding agent."
 	mainStatic   = "Stay inside the workspace. Ask for approval before destructive operations.\n"
 	mainDynamic  = "Available tools: Bash, Read\n"
-	mainSystem   = mainIdentity + "\n" + mainStatic + mainDynamic
+	mainSystem   = mainIdentity + "\n" + mainStatic + "\n\n" + mainDynamic
 	environment  = "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /w"
 )
 

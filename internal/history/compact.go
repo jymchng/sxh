@@ -216,8 +216,11 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		}
 		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
 			// The range opens the conversation: fork it, as Claude Code's
-			// /compact does, so the call reads the conversation's cache.
-			r := BuildForkSummaryRequest(sreq, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
+			// /compact does, so the call reads the conversation's cache
+			// (its messages as sent, the user context included).
+			fork := sreq
+			fork.Messages = p.Messages[:len(sreq.Messages)]
+			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			sreq.Request = &r
 		}
 		var err error
@@ -535,6 +538,27 @@ func num(v any) int64 {
 }
 
 // startsWith reports whether msgs opens with prefix (a non-empty one).
+// The first user message of msgs may carry the user context the agent
+// loop puts before the history's own blocks (text blocks).
 func startsWith(msgs, prefix []providers.Message) bool {
-	return len(prefix) > 0 && len(prefix) <= len(msgs) && reflect.DeepEqual(msgs[:len(prefix)], prefix)
+	if len(prefix) == 0 || len(prefix) > len(msgs) {
+		return false
+	}
+	head := append([]providers.Message(nil), msgs[:len(prefix)]...)
+	for i, m := range head {
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		if extra := len(m.Blocks) - len(prefix[i].Blocks); extra > 0 {
+			for _, b := range m.Blocks[:extra] {
+				if _, ok := b.(providers.TextBlock); !ok {
+					return false
+				}
+			}
+			m.Blocks = m.Blocks[extra:]
+			head[i] = m
+		}
+		break
+	}
+	return reflect.DeepEqual(head, prefix)
 }

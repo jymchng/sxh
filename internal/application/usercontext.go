@@ -99,5 +99,5 @@ func (m *workspaceModule) attributionContext(ctx context.Context, info agent.Tur
 			commit, pr = "", ""
 		}
 	}
-	return ccprompt.Reminder(ccprompt.Attribution(commit, pr)) + "\n", nil
+	return ccprompt.Reminder(ccprompt.Attribution(commit, pr)), nil
 }

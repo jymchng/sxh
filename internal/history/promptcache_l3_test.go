@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
-	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 )
@@ -33,14 +33,14 @@ func TestL3PromptCacheConversation(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	a, b := reqs[0], reqs[1]
-	if !strings.HasPrefix(a.System, "You are sxh, an autonomous coding agent.\n") {
+	if !strings.HasPrefix(a.System, ccprompt.IdentityInteractive+"\n") {
 		t.Fatalf("system does not open with the identity line: %.80q", a.System)
 	}
 	// The identity line, the static part (the same in every session and
-	// project: no workspace path), the session's part.
-	if len(a.SystemBlocks) != 3 || a.SystemBlocks[0].Text != "You are sxh, an autonomous coding agent." ||
+	// project: no workspace path), the blank line, the session's part.
+	if len(a.SystemBlocks) != 4 || a.SystemBlocks[0].Text != ccprompt.IdentityInteractive ||
 		a.SystemBlocks[1].Kind != providers.SystemStatic || strings.Contains(a.SystemBlocks[1].Text, e.ws) ||
-		!strings.HasPrefix(a.SystemBlocks[1].Text, "\n"+agent.StaticGuidance) ||
+		!strings.HasPrefix(a.SystemBlocks[1].Text, "\n"+ccprompt.OpeningDefault) || a.SystemBlocks[2].Kind != providers.SystemGap ||
 		providers.JoinSystem(a.SystemBlocks) != a.System || strings.Contains(a.System, e.ws) {
 		t.Fatalf("system blocks = %+v", a.SystemBlocks)
 	}

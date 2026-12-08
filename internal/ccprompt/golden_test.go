@@ -117,3 +117,8 @@ func TestModelNotice(t *testing.T) {
 		t.Error("attribution names")
 	}
 }
+
+func TestAgentMemoryMatchesClaudeCode(t *testing.T) {
+	mem := AgentMemory("/root/.cache/sxhcap/proj/.claude/agent-memory/scribe", AgentMemoryProject, "- [Build](build.md) — uses make\n")
+	diff(t, "agent memory subagent", adapt(fixture(t, "subagent-agent-memory.txt")), Subagent("You take notes.\n\n"+mem))
+}

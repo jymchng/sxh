@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
 // Index caps (the limits Claude Code applies to its MEMORY.md index).
@@ -43,27 +45,34 @@ Before saving, check for an existing file that already covers it. Update that fi
 // Guidance returns the memory section for a memory directory.
 func Guidance(dir string) string { return fmt.Sprintf(guidance, dir) }
 
-// agentGuidance is added for a session whose agent definition opted into
-// its own memory (`memory:` in the agent file).
-func agentGuidance(agent, dir string) string {
-	return "## Persistent agent memory\n\n" +
-		"You are running as the agent type `" + agent + "`, which has its own memory directory at `" + dir + "/`. " +
-		"It persists across conversations and is shared by every run of this agent type. " +
-		"Save there what this agent has learned about doing its job (recurring findings, pitfalls, where things are), " +
-		"in the same format, with its own `" + IndexFile + "` index."
-}
-
 // Section renders the memory section of the system prompt: Claude
 // Code's guidance naming the project's memory directory (and the agent's,
 // for an agent with its own memory). The MEMORY.md indexes are not part
 // of it: they go in the instructions block (Index).
 func (s *Store) Section() string {
-	var b strings.Builder
-	b.WriteString(Guidance(s.Root(ScopeProject)))
-	if s.agent != "" {
-		b.WriteString("\n\n" + agentGuidance(s.agent, s.Root(ScopeAgent)))
+	return Guidance(s.Root(ScopeProject))
+}
+
+// AgentSection is Claude Code's "# Persistent Agent Memory" section of an
+// agent with its own memory, its MEMORY.md included: "" for a store
+// without an agent scope.
+func (s *Store) AgentSection() string {
+	if s.agent == "" {
+		return ""
 	}
-	return b.String()
+	index := ""
+	if content, _, err := s.Read(ScopeAgent, IndexFile); err == nil && strings.TrimSpace(content) != "" {
+		body, cut := capIndex(strings.TrimSpace(content))
+		if cut {
+			body += fmt.Sprintf("\n\n(The index exceeds %d lines or %d bytes and was cut. Shorten it: keep one line per memory and move detail into the files.)", IndexMaxLines, IndexMaxBytes)
+		}
+		index = body
+	}
+	mode := s.agentMode
+	if mode == "" {
+		mode = AgentMemoryProject
+	}
+	return ccprompt.AgentMemory(s.Root(ScopeAgent), mode, index)
 }
 
 // IndexFile is one MEMORY.md index as Claude Code loads it into the
@@ -75,11 +84,11 @@ type IndexEntry struct {
 	Agent bool
 }
 
-// Indexes returns the non-empty MEMORY.md indexes: the project's, then
-// the agent's.
+// Indexes returns the non-empty MEMORY.md indexes of the instructions
+// block: the project's (the agent's is in AgentSection).
 func (s *Store) Indexes() []IndexEntry {
 	var out []IndexEntry
-	for _, scope := range []string{ScopeProject, ScopeAgent} {
+	for _, scope := range []string{ScopeProject} {
 		if s.Root(scope) == "" {
 			continue
 		}

@@ -456,7 +456,7 @@ func analyze(req providers.Request, defModel string) selection {
 		}
 	}
 	if last >= 0 {
-		sel.input = req.Messages[last].Text()
+		sel.input = turnText(req.Messages[last])
 	}
 	for i := last + 1; i < len(req.Messages); i++ {
 		switch req.Messages[i].Role {
@@ -468,6 +468,22 @@ func analyze(req providers.Request, defModel string) selection {
 		}
 	}
 	return sel
+}
+
+// turnText is the text the user typed in m: its text blocks without the
+// <system-reminder> blocks the harness puts before it (the instruction
+// files, the git status, the attribution), unless m holds nothing else.
+func turnText(m providers.Message) string {
+	var typed []string
+	for _, b := range m.Blocks {
+		if t, ok := b.(providers.TextBlock); ok && !strings.HasPrefix(t.Text, "<system-reminder>") {
+			typed = append(typed, t.Text)
+		}
+	}
+	if len(typed) == 0 {
+		return m.Text()
+	}
+	return strings.Join(typed, "\n")
 }
 
 func hasText(m providers.Message) bool {

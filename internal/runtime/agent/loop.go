@@ -1096,10 +1096,20 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 	}
 	if spec.subagent {
 		// Claude Code's subagent prompt: the identity line, then the
-		// agent's own prompt and the notes, one block.
-		body := ccprompt.Subagent(spec.user)
-		system := spec.identity + "\n" + body
+		// agent's own prompt, its memory and the notes, one block.
+		user := strings.TrimSpace(spec.user)
+		var memText string
+		for _, s := range sections {
+			if s.Kind == "memory" && strings.TrimSpace(s.Text) != "" {
+				memText += "\n\n" + strings.TrimRight(s.Text, "\n")
+			}
+		}
+		system := spec.identity + "\n" + ccprompt.Subagent(user+memText)
 		parts := []SystemPart{{Kind: "system", Text: system}}
+		if memText != "" {
+			head := spec.identity + "\n" + user
+			parts = []SystemPart{{Kind: "system", Text: head}, {Kind: "memory", Text: memText}, {Kind: "system", Text: strings.TrimPrefix(system, head+memText)}}
+		}
 		for _, s := range sections {
 			if s.Kind == "memory" {
 				continue

@@ -217,7 +217,7 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 	h.eventually("b woken", func() bool { return len(h.d.Fake().RequestsFor("b-woken")) == 1 })
 	wr := conversationOf(h.d.Fake().RequestsFor("b-woken")[0])
 	n := len(wr)
-	if !strings.HasPrefix(wr[n-2].Text(), "[sxh automated notice, not from the user]") ||
+	if !strings.Contains(wr[n-2].Text(), "[sxh automated notice, not from the user]") ||
 		!strings.Contains(wr[n-1].Text(), `relation="other"`) {
 		t.Fatalf("woken request tail %q / %q", wr[n-2].Text(), wr[n-1].Text())
 	}

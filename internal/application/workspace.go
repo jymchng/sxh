@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
