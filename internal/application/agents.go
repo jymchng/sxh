@@ -828,8 +828,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if def.Source == agents.SourceBuiltin {
 		def = m.builtinAgent(ctx, parent, cfg, def)
 	}
-	if def.Model != "" {
-		cfg[ConfigModel] = def.Model
+	// Model (AGENT-30..33, agents_model.go): the call's, else the
+	// definition's, else agents.subagent_model, else the parent's
+	// (inherited above); an alias maps onto the session's provider.
+	if id := m.s.agentModel(ctx, parent, cfg, m.subagentModelChoice(req.Model, def.Model)); id != "" {
+		cfg[ConfigModel] = id
 	}
 	// Effort (AGENT-19): the task call's, else the definition's, else
 	// agents.subagent_effort, else the parent's (inherited above).
@@ -850,9 +853,6 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		} else {
 			cfg[ConfigEffort] = effort
 		}
-	}
-	if req.Model != "" {
-		cfg[ConfigModel] = req.Model
 	}
 	if req.Effort != "" {
 		cfg[ConfigEffort] = req.Effort

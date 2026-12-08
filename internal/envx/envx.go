@@ -72,6 +72,7 @@ var Aliases = []Alias{
 	// Agents and hooks.
 	{"SXH_STOP_HOOK_BLOCK_CAP", "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", Read, "consecutive Stop-hook blocks honoured (default 8)"},
 	{"SXH_SUBAGENT_EFFORT", "CLAUDE_CODE_SUBAGENT_EFFORT", Read, "default effort of subagents (agents.subagent_effort)"},
+	{"SXH_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", Read, "default model of subagents (agents.subagent_model): an alias sonnet, opus, haiku or fable, a model id, or inherit"},
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
 	// Compaction and context (internal/history, internal/application).
 	{"SXH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Read, "auto-compact window in tokens (\"400k\", \"1m\"; at least 100000); wins over the autoCompactWindow settings"},
