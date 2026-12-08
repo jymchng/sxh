@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 04:45 CET (is the bug fixed?)
+
+**Owner:** Have you fixed the claude code bug?
+
+- **The Anthropic "cache_control.scope global ... not a true prefix" 400:** fixed in v0.1.39 (published, Latest).
+- **How it was tested:** with an httptest server returning the exact 400; the turn now succeeds by retrying without the scope.
+- **Not verified live:** no agent calls the real Anthropic API.
+- **Next for the owner:** install v0.1.39, run `sxh daemon restart`, then retry the session.
+
 ## 2026-12-08 04:15 CET (prompt decisions)
 
 **Owner (answers):**
