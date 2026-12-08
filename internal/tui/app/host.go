@@ -41,9 +41,14 @@ func (h host) Commands() []commands.Entry { return h.m.commandEntries() }
 func (m *Model) commandEntries() []commands.Entry {
 	out := commands.Entries(m.gate)
 	for i, e := range out {
-		if e.Describe != nil {
+		if e.Describe != nil || e.Hint != nil {
 			c := *e.Command
-			c.Description = e.Describe(host{m})
+			if e.Describe != nil {
+				c.Description = e.Describe(host{m})
+			}
+			if e.Hint != nil {
+				c.ArgHint = e.Hint(host{m})
+			}
 			out[i].Command = &c
 		}
 	}

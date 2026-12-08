@@ -301,6 +301,7 @@ func (m *Model) menuItems() []composer.MenuItem {
 		out = append(out, composer.MenuItem{
 			Name: e.Name, Aliases: e.Aliases, ArgHint: e.ArgHint,
 			Description: e.Description, Unavailable: e.Unavailable,
+			Prompt: e.Prompt,
 		})
 	}
 	return out
