@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — parity fixes from the knowledge base
+## v0.1.49 — 2026-12-08 — parity fixes from the knowledge base
 
 ### Changed
 - **Subagents run in the background as in Claude Code 2.1.337**: always in an
