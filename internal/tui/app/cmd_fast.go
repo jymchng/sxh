@@ -7,7 +7,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // /fast [on|off] as Claude Code 2.1.337 (PROMPT-27, bundle pvt/uzo):
@@ -37,6 +40,9 @@ func init() {
 			if m == nil {
 				return nil
 			}
+			if strings.TrimSpace(args) == "" {
+				return m.openFastPanel()
+			}
 			return m.fastMode(args)
 		},
 	})
@@ -64,4 +70,70 @@ func (m *Model) fastMode(args string) tea.Cmd {
 			return tea.Batch(save, m.record("fast", args, text, recUser, toastFallback(text, 5*time.Second)))
 		})
 	}
+}
+
+// fastModeOn is the session's fast mode as the TUI knows it: its
+// fast_mode key, else the saved fastMode (not under
+// fastModePerSessionOptIn).
+func (m *Model) fastModeOn() bool {
+	switch m.s.Info().Config["fast_mode"] {
+	case "true":
+		return true
+	case "false":
+		return false
+	}
+	return !m.prefs.Bool(prefs.FastModePerSession, false) && m.prefs.Bool(prefs.FastMode, false)
+}
+
+// openFastPanel is /fast without an argument: Claude Code's fast mode
+// panel (title, the "High-speed mode for <model>" subtitle, the ON/OFF
+// row, its docs link). Tab, Space or the arrows turn the row over, Enter
+// applies it (session.fast_mode), Esc keeps the mode ("Kept Fast mode
+// ON|OFF").
+func (m *Model) openFastPanel() tea.Cmd {
+	on := m.fastModeOn()
+	_, model := state.EffectiveModel(m.s)
+	if model == "" {
+		model = "Opus"
+	}
+	row := func() dialogs.Option {
+		v := "OFF"
+		if on {
+			v = "ON "
+		}
+		return dialogs.Option{Label: "Fast mode", Value: v, Detail: v}
+	}
+	sel := dialogs.NewSelect([]dialogs.Option{row()})
+	sel.HideIndexes, sel.DetailColumn = true, true
+	const id = "fast"
+	was := on
+	return m.Push(&kit.Menu{
+		PaneID: id, Heading: "\u21af Fast mode",
+		Subtitle: []string{"  " + kit.Dim(m.env(), "High-speed mode for "+model+". Billed at a higher rate. Separate rate limits apply.")},
+		Footer:   []string{"  " + kit.Dim(m.env(), "https://code.claude.com/docs/en/fast-mode")},
+		Sel:      sel,
+		Keys: func(msg tea.KeyPressMsg) (bool, tea.Cmd) {
+			switch msg.String() {
+			case "tab", "space", " ", "left", "right", "up", "down", "shift+tab":
+				on = !on
+				sel.Options[0] = row()
+				return true, nil
+			}
+			return false, nil
+		},
+		Choose: func(dialogs.Option) tea.Cmd {
+			mode := "off"
+			if on {
+				mode = "on"
+			}
+			return tea.Batch(dialogs.Close(id, ""), m.fastMode(mode))
+		},
+		Cancel: func() tea.Cmd {
+			text := "Kept Fast mode OFF"
+			if was {
+				text = "\u21af Kept Fast mode ON"
+			}
+			return tea.Batch(dialogs.Close(id, ""), m.record("fast", "", text, recUser, toastFallback(text, 5*time.Second)))
+		},
+	})
 }

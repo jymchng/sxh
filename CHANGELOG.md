@@ -29,7 +29,7 @@
 - **Pasted text** is sent between Claude Code's `<pasted_content>` tags, with
   its harness bullet (or a one-time note with a replaced system prompt); the
   transcript shows the text without the tags (PROMPT-26).
-- **`/fast [on|off]`** and `session.fast_mode`: fast output on the session's
+- **`/fast [on|off]`** (no argument: Claude Code's fast mode panel) and `session.fast_mode`: fast output on the session's
   model (`speed: "fast"` with the fast-mode beta on Anthropic, the `priority`
   service tier on OpenAI-compatible providers) or a switch to Opus where the
   model has none, with Claude Code's messages; saved as `fastMode`;

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -43,6 +44,30 @@ func TestFastCommandThisSessionOnly(t *testing.T) {
 	f := newTUI4Fixture(t, scriptFast, "fast_mode")
 	f.command("/fast off")
 	if f.toastText() != "Fast mode OFF (this session only)" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+// /fast alone opens Claude Code's panel: Tab turns the row over, Enter
+// applies it; Esc keeps the mode.
+func TestFastPanel(t *testing.T) {
+	f := newTUI4Fixture(t, scriptFast, "fast_mode")
+	f.command("/fast")
+	if v := f.screen(); !strings.Contains(v, "Fast mode") || !strings.Contains(v, "High-speed mode for") || !strings.Contains(v, "OFF") {
+		t.Fatalf("panel:\n%s", v)
+	}
+	f.key("tab")
+	if v := f.screen(); !strings.Contains(v, "ON") {
+		t.Fatalf("after tab:\n%s", v)
+	}
+	f.key("enter")
+	calls := f.link.CallsTo("session.fast_mode")
+	if len(calls) != 1 || calls[0].Args[0].(map[string]any)["mode"] != "on" {
+		t.Fatalf("calls %+v", calls)
+	}
+	f.command("/fast")
+	f.key("esc")
+	if f.toastText() != "Kept Fast mode OFF" || len(f.link.CallsTo("session.fast_mode")) != 1 {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
