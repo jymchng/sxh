@@ -109,7 +109,6 @@ func (m *workspaceModule) Init(s *Services) error {
 		},
 	})
 	s.perms.SetMemoryDirs(m.memoryDirs)
-	s.RegisterToolProvider(m.todoProvider)
 	s.RegisterToolProvider(m.worktreeProvider) // EnterWorktree, ExitWorktree (worktree_session.go)
 	s.RegisterConfigValidator(ConfigOutputStyle, m.validateOutputStyle)
 
@@ -1110,20 +1109,10 @@ type TodoSnapshot struct {
 	UpdatedAt time.Time
 }
 
-func (m *workspaceModule) todoProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-	if !m.s.cfg.Tools.TodoToolOn() {
-		// Claude Code 2.1.337 offers no todo tool by default.
-		return nil, nil
-	}
-	if info.SessionID == "" {
-		return []tools.Tool{builtin.NewTodoWrite(nil)}, nil // tools.list
-	}
-	s := m.s
-	if on, set := s.sessionSettings(context.Background(), info.SessionID, info.WorkspacePath).Bool("todoFeatureEnabled"); set && !on {
-		// todoFeatureEnabled false: the todo list feature is off, so
-		// the model is not offered the tool.
-		return nil, nil
-	}
+// todoWriteTools is TodoWrite for a session (tasklist.go decides when
+// Claude Code offers it: CLAUDE_CODE_ENABLE_TASKS=false). Each list is a
+// todo_list item and a todo.updated event.
+func (s *Services) todoWriteTools(info builtin.SessionInfo) ([]tools.Tool, error) {
 	return []tools.Tool{builtin.NewTodoWrite(func(ctx context.Context, todos []builtin.TodoItem) error {
 		raw, err := json.Marshal(map[string]any{"todos": todos})
 		if err != nil {

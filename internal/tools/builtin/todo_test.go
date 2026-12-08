@@ -37,15 +37,14 @@ func TestNormalizeTodos(t *testing.T) {
 		many[i] = TodoItem{Content: "c", Status: TodoPending}
 	}
 	bad := map[string][]TodoItem{
-		"two in progress": {{Content: "a", Status: TodoInProgress}, {Content: "b", Status: TodoInProgress}},
-		"empty content":   {{Content: "  ", Status: TodoPending}},
-		"no status":       {{Content: "a"}},
-		"unknown status":  {{Content: "a", Status: "done"}},
-		"duplicate id":    {{ID: "x", Content: "a", Status: TodoPending}, {ID: "x", Content: "b", Status: TodoPending}},
-		"long content":    {{Content: long, Status: TodoPending}},
-		"long id":         {{ID: strings.Repeat("i", maxTodoID+1), Content: "a", Status: TodoPending}},
-		"multi-line":      {{Content: "a\nb", Status: TodoPending}},
-		"too many":        many,
+		"empty content":  {{Content: "  ", Status: TodoPending}},
+		"no status":      {{Content: "a"}},
+		"unknown status": {{Content: "a", Status: "done"}},
+		"duplicate id":   {{ID: "x", Content: "a", Status: TodoPending}, {ID: "x", Content: "b", Status: TodoPending}},
+		"long content":   {{Content: long, Status: TodoPending}},
+		"long id":        {{ID: strings.Repeat("i", maxTodoID+1), Content: "a", Status: TodoPending}},
+		"multi-line":     {{Content: "a\nb", Status: TodoPending}},
+		"too many":       many,
 	}
 	for name, list := range bad {
 		if _, err := NormalizeTodos(list); err == nil {
@@ -77,7 +76,8 @@ func TestTodoWriteTool(t *testing.T) {
 	if len(saved) != 1 || len(saved[0]) != 3 || saved[0][1].ActiveForm != "Fixing" || saved[0][2].ActiveForm != "Testing" || saved[0][2].ID != "3" {
 		t.Fatalf("saved: %+v", saved)
 	}
-	if !strings.HasPrefix(res.Output, TodoWriteResult) || !strings.Contains(res.Output, "[in_progress] Fix (id 2)") {
+	// Claude Code's result text, alone.
+	if res.Output != TodoWriteResult {
 		t.Fatalf("output: %s", res.Output)
 	}
 	if res.Data["total"] != 3 || res.Data["completed"] != 1 {
@@ -92,7 +92,6 @@ func TestTodoWriteTool(t *testing.T) {
 
 	// Rejections change nothing and tell the model why.
 	for _, in := range []string{
-		`{"todos":[{"content":"a","status":"in_progress"},{"content":"b","status":"in_progress"}]}`,
 		`{"todos":[{"content":"","status":"pending"}]}`,
 		`{}`,
 		`{"todos":"nope"}`,
@@ -106,10 +105,12 @@ func TestTodoWriteTool(t *testing.T) {
 	if len(saved) != 2 {
 		t.Fatalf("a rejected list reached the sink: %+v", saved)
 	}
+	// Claude Code takes several items in progress at once.
 	res, _ = tool.Execute(context.Background(), json.RawMessage(`{"todos":[{"content":"a","status":"in_progress"},{"content":"b","status":"in_progress"}]}`))
-	if !strings.Contains(res.Output, "at most one todo may be in_progress") {
-		t.Fatalf("message: %s", res.Output)
+	if res.IsError {
+		t.Fatalf("two in progress: %s", res.Output)
 	}
+	saved = saved[:2]
 
 	// A failing sink is an infrastructure error, not a silent success.
 	failing := NewTodoWrite(func(context.Context, []TodoItem) error { return errors.New("db down") })

@@ -142,3 +142,7 @@ func DescribesSystemTurns(ctx context.Context, p Provider, model string) bool {
 	st, ok := p.(SystemTurner)
 	return ok && st.SystemTurns(ctx, model)
 }
+
+// CanonicalClaude reduces a model id to Claude Code's canonical name
+// (claude-sonnet-4-5-20250929 -> claude-sonnet-4-5).
+func CanonicalClaude(model string) string { return canonicalClaude(model) }

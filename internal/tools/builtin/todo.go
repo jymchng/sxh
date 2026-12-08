@@ -86,9 +86,6 @@ func NormalizeTodos(in []TodoItem) ([]TodoItem, error) {
 		}
 		out[i] = t
 	}
-	if inProgress > 1 {
-		return nil, fmt.Errorf("at most one todo may be in_progress at a time (got %d); finish or reset the others first", inProgress)
-	}
 	next := 1
 	for i := range out {
 		if out[i].ID != "" {
@@ -128,21 +125,11 @@ func NewTodoWrite(sink TodoSink) tools.Tool { return &todoWrite{sink: sink} }
 // TodoWriteResult is Claude Code's TodoWrite tool result.
 const TodoWriteResult = "Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable"
 
-const todoDescription = `Create and maintain the task list of this session. The user sees it as a live checklist.
-
-Use it for work with three or more distinct steps, when the user gives several tasks, or when you discover follow-up work; skip it for single trivial requests and for purely conversational turns.
-
-Every call replaces the whole list: send all items, not only the changed ones. Each item has "content" (imperative: "Run the tests"), "active_form" (present continuous, shown while it runs: "Running the tests") and "status" (pending, in_progress or completed). Keep the "id" the previous result gave an item when you send it again.
-
-Rules: at most one item is in_progress at a time; mark an item in_progress before you start it and completed as soon as it is done (never batch completions); only mark it completed when it is fully done (tests pass, no unresolved errors), otherwise keep it in_progress and add an item for what blocks it; remove items that are no longer relevant.`
-
-var todoSchema = json.RawMessage(`{"type":"object","properties":{"todos":{"type":"array","description":"The complete, updated todo list","items":{"type":"object","properties":{"id":{"type":"string","description":"Stable id of an existing item; omit for a new item"},"content":{"type":"string","minLength":1},"active_form":{"type":"string"},"status":{"type":"string","enum":["pending","in_progress","completed"]}},"required":["content","status"],"additionalProperties":false}}},"required":["todos"],"additionalProperties":false}`)
-
 func (t *todoWrite) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "TodoWrite",
-		Description: todoDescription,
-		InputSchema: todoSchema,
+		Description: ClaudeCodeDescription("TodoWrite"),
+		InputSchema: ClaudeCodeSchema("TodoWrite"),
 		// The tool changes daemon-owned state only, never the workspace,
 		// so it is offered and allowed in every permission mode.
 		Effects: []tools.Effect{tools.EffectRead},
@@ -191,14 +178,7 @@ func (t *todoWrite) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	for _, td := range todos {
 		counts[td.Status]++
 	}
-	// Claude Code's TodoWrite result, then the items with their ids
-	// (TodoWrite keeps an item's id when the model sends it again).
-	var b strings.Builder
-	b.WriteString(TodoWriteResult)
-	for _, td := range todos {
-		fmt.Fprintf(&b, "\n[%s] %s (id %s)", td.Status, td.Content, td.ID)
-	}
-	return tools.Result{Output: b.String(), Data: map[string]any{
+	return tools.Result{Output: TodoWriteResult, Data: map[string]any{
 		"todos": todos, "total": len(todos), "completed": counts[TodoCompleted],
 		"in_progress": counts[TodoInProgress], "pending": counts[TodoPending],
 	}}, nil

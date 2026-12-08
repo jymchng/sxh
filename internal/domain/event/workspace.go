@@ -43,6 +43,12 @@ const (
 	// Payload: {turn_id, item_id, todos: [{id, content, active_form, status}]}.
 	TodoUpdated = "todo.updated"
 
+	// TasksUpdated reports the session's task list after a change
+	// (TaskCreate, TaskUpdate, or another session sharing the list).
+	// Payload: {task_list_id, tasks: [{id, subject, description,
+	// active_form?, status, owner?, blocks, blocked_by}]}.
+	TasksUpdated = "tasks.updated"
+
 	// MemoryUpdated reports a changed memory file.
 	// Payload: {scope, path, op, by, turn_id?, from_scope?, from_path?}.
 	MemoryUpdated = "memory.updated"
