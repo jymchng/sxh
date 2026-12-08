@@ -3,6 +3,23 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 04:15 CET (prompt decisions)
+
+**Owner (answers):**
+- Identity line: keep "You are sxh, a CLI for Claude."
+- Attribution: none.
+- Build fast mode, pasted_content and the built-in agents (claude, claude-code-guide, statusline-setup).
+
+- **Recorded.** An Opus agent (branch `worktree-agent-prompts2`) is closing the remaining prompt gaps to match Claude Code 2.1.337:
+  - MCP tools always deferred, as Claude Code does;
+  - the `mcp__<server>__authenticate` tool;
+  - the ListAgents text, session titles and plan file names;
+  - agent progress summaries;
+  - the order after a compaction and the transcript-path line;
+  - the agent message text;
+  - untrusted `-p`, and ExitPlanMode in headless mode.
+- It is also building the three features and removing the attribution guidance.
+
 ## 2026-12-08 04:00 CET (Anthropic 400 on cache_control.scope; prompts aligned)
 
 **Owner:** Can you fix this bug: "Provider anthropic rejected the request: `cache_control.scope: \"global\"` is only valid when every preceding block is also globally scoped ..." (plus a `<total_tokens>15000000 tokens left</total_tokens>` reminder shown in the transcript).
