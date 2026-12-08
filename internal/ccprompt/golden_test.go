@@ -29,18 +29,12 @@ func adapt(s string) string {
 }
 
 var adaptations = [][2]string{
-	// sxh does not tag pasted text.
-	{"\n - " + PastedContentNote, ""},
 	// The product line: sxh is a terminal CLI only.
 	{"Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).", ProductAvailability},
-	// No /fast in sxh: the bullet Claude Code leaves out without fast mode.
-	{"\n - Fast mode for Claude Code gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be toggled with /fast.", ""},
+	{"Fast mode for Claude Code gives", "Fast mode for " + Product + " gives"},
 	{"You are Claude Code, Anthropic's official CLI for Claude.", IdentityInteractive},
 	{"You are a Claude agent, built on Anthropic's Claude Agent SDK.", IdentityAgent},
 	{"Claude Code attached this context automatically", Product + " attached this context automatically"},
-	{"this replaces Claude Code's own earlier attribution guidance", "this replaces " + Product + "'s own earlier attribution guidance"},
-	{"Co-Authored-By: Claude Code <noreply@anthropic.com>", "Co-Authored-By: " + Product + " <noreply@anthropic.com>"},
-	{"🤖 Generated with [Claude Code](https://claude.com/claude-code)", "🤖 Generated with [" + Product + "](" + ProductURL + ")"},
 }
 
 // diff reports the first difference between want and got.
@@ -98,8 +92,6 @@ func TestUserContextMatchesClaudeCode(t *testing.T) {
 	diff(t, "instructions", adapt(fixture(t, "user-context-claudemd.txt")), got)
 	g := GitStatus{Branch: "master", MainBranch: "main", Commits: "9a5f2ab setup\n826ade2 claude\ne375dab init"}
 	diff(t, "git status", adapt(fixture(t, "user-context-gitstatus.txt")), Reminder(SessionContext(g.Text())))
-	commit, pr := DefaultAttribution("")
-	diff(t, "attribution", adapt(fixture(t, "user-context-attribution.txt")), Reminder(Attribution(commit, pr))+"\n")
 }
 
 func TestModelNotice(t *testing.T) {
@@ -112,9 +104,6 @@ func TestModelNotice(t *testing.T) {
 		if got := ModelNotice(model); got != want {
 			t.Errorf("%s: %q", model, got)
 		}
-	}
-	if AttributionName("claude-opus-5-5") != "Claude Opus 5.5" || AttributionName("gpt-6-luna") != Product {
-		t.Error("attribution names")
 	}
 }
 

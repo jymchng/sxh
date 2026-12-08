@@ -248,6 +248,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}))
 	}()
 	structured := r.format == formatJSON || r.format == formatStreamJSON
+	if mode, ok := fastCommand(prompt); ok {
+		return r.fastMode(ctx, mode, structured)
+	}
 	start := time.Now()
 	var before *client.SessionUsage
 	if structured {
@@ -434,4 +437,40 @@ func userText(m any) string {
 		return strings.TrimSpace(strings.Join(parts, "\n"))
 	}
 	return ""
+}
+
+// fastCommand recognises "/fast [on|off]", which Claude Code runs in
+// print mode as a local command (supportsNonInteractive).
+func fastCommand(prompt string) (mode string, ok bool) {
+	f := strings.Fields(prompt)
+	if len(f) == 0 || f[0] != "/fast" || len(f) > 2 {
+		return "", false
+	}
+	if len(f) == 2 {
+		mode = strings.ToLower(f[1])
+	}
+	return mode, true
+}
+
+// fastMode runs /fast in print mode: session.fast_mode, the choice kept
+// to the session (Claude Code does not save it in print mode).
+func (r headlessRun) fastMode(ctx context.Context, mode string, structured bool) int {
+	var res struct {
+		Changed bool   `json:"changed"`
+		Text    string `json:"text"`
+	}
+	if err := r.link.Call(ctx, "session.fast_mode", map[string]any{"session_id": r.sid, "mode": mode}, &res); err != nil {
+		fmt.Fprintln(r.errw, "sxh: /fast:", err)
+		return exitError
+	}
+	text := res.Text
+	if res.Changed {
+		text += " (this session only)"
+	}
+	if structured {
+		r.writeLine(headlessResult{Type: "result", Subtype: "success", Result: text, SessionID: r.sid, ModelUsage: map[string]headlessModelUs{}})
+		return 0
+	}
+	fmt.Fprintln(r.out, text)
+	return 0
 }

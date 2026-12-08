@@ -34,9 +34,23 @@ func (h host) Interrupt() tea.Cmd {
 	return h.m.interrupt()
 }
 func (h host) Exit() tea.Cmd              { return quit }
-func (h host) Commands() []commands.Entry { return commands.Entries(h.m.gate) }
-func (h host) NewSession() tea.Cmd        { return h.m.newSession() }
-func (h host) StatusLines() [][2]string   { return h.m.statusLines() }
+func (h host) Commands() []commands.Entry { return h.m.commandEntries() }
+
+// commandEntries is the registry as this client shows it: availability
+// from the daemon's gates, descriptions from Describe.
+func (m *Model) commandEntries() []commands.Entry {
+	out := commands.Entries(m.gate)
+	for i, e := range out {
+		if e.Describe != nil {
+			c := *e.Command
+			c.Description = e.Describe(host{m})
+			out[i].Command = &c
+		}
+	}
+	return out
+}
+func (h host) NewSession() tea.Cmd      { return h.m.newSession() }
+func (h host) StatusLines() [][2]string { return h.m.statusLines() }
 
 // statusLines is the /status report from what the TUI already knows, in
 // Claude Code's Status order and wording (version, session name and id,

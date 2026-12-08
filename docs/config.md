@@ -462,8 +462,8 @@ Every key follows. "Only from" lists the sources that may set the key
 | `ultracode` | boolean | Enable ultracode for the session: standing dynamic-workflow orchestration at any effort level. |  |  | stored: sxh has no dynamic workflows. Lenient: an invalid value is treated as unset. |
 | `autoCompactWindow` | integer >= 100000 | Auto-compact window size |  |  | applied: Lowers the window of the auto-compact threshold (window - min(max output, 20000) - 13000); CLAUDE_CODE_AUTO_COMPACT_WINDOW wins; below 100000 counts as 100000. Lenient: an invalid value is treated as unset. |
 | `advisorModel` | string | Advisor model for the server-side advisor tool. |  |  | stored: sxh has no advisor tool. |
-| `fastMode` | boolean | When true, fast mode is enabled. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
-| `fastModePerSessionOptIn` | boolean | When true, fast mode does not persist across sessions. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
+| `fastMode` | boolean | When true, fast mode is enabled. |  |  | applied: Fast mode at the start of a session (docs/protocol/models.md, Fast mode); /fast saves it. |
+| `fastModePerSessionOptIn` | boolean | When true, fast mode does not persist across sessions. |  |  | applied: A saved fastMode is ignored: each session starts without fast mode. |
 | `promptSuggestionEnabled` | boolean | When false, prompt suggestions are disabled. |  |  | applied: The TUI suggests the next prompt after a turn (session.side_query purpose prompt_suggestion). |
 | `emojiCompletionEnabled` | boolean | When false, the :emoji: shortcode typeahead (the suggestion popup and the :name: inline replacement) is disabled. |  |  | applied: For clients: the TUI acts on it (the daemon serves it with settings.get). |
 | `awaySummaryEnabled` | boolean | When false, the session recap (shown when you return after being away for 5+ minutes) is disabled. |  |  | applied: The TUI adds a "※ recap" when you come back to an idle session (session.side_query purpose away_summary). |

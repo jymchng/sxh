@@ -472,7 +472,7 @@ func analyze(req providers.Request, defModel string) selection {
 
 // turnText is the text the user typed in m: its text blocks without the
 // <system-reminder> blocks the harness puts before it (the instruction
-// files, the git status, the attribution), unless m holds nothing else.
+// files, the git status), unless m holds nothing else.
 func turnText(m providers.Message) string {
 	var typed []string
 	for _, b := range m.Blocks {

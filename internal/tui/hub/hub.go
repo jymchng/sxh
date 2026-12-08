@@ -3757,6 +3757,9 @@ func activityText(e *Entry, grp Group) string {
 	if e.WaitDetail != "" && grp == GroupNeedsYou {
 		return e.WaitDetail
 	}
+	if e.Summary != "" && e.Status == StatusRunning {
+		return e.Summary // Claude Code's progress label of a background agent
+	}
 	if e.Activity != "" {
 		return e.Activity
 	}

@@ -104,7 +104,7 @@ func TestDiscoverPrecedenceAndTrust(t *testing.T) {
 	}
 
 	set := Discover(Locations{WorkspaceRoot: ws, UserDir: user, Trusted: true})
-	if got := strings.Join(set.Names(), ","); got != "Explore,general-purpose,helper,Plan,reviewer,tester" {
+	if got := strings.Join(set.Names(), ","); got != "claude,claude-code-guide,Explore,general-purpose,helper,Plan,reviewer,statusline-setup,tester" {
 		t.Fatalf("names: %s", got)
 	}
 	rev, _ := set.Get("reviewer")
@@ -127,7 +127,7 @@ func TestDiscoverPrecedenceAndTrust(t *testing.T) {
 
 	// Untrusted: project files are not read at all.
 	set = Discover(Locations{WorkspaceRoot: ws, UserDir: user, Trusted: false})
-	if got := strings.Join(set.Names(), ","); got != "Explore,general-purpose,helper,Plan,reviewer" {
+	if got := strings.Join(set.Names(), ","); got != "claude,claude-code-guide,Explore,general-purpose,helper,Plan,reviewer,statusline-setup" {
 		t.Fatalf("untrusted names: %s", got)
 	}
 	rev, _ = set.Get("reviewer")
@@ -140,7 +140,7 @@ func TestDiscoverPrecedenceAndTrust(t *testing.T) {
 
 	// Nothing on disk: only the builtins.
 	set = Discover(Locations{WorkspaceRoot: t.TempDir(), Trusted: true})
-	if got := strings.Join(set.Names(), ","); got != "Explore,general-purpose,Plan" {
+	if got := strings.Join(set.Names(), ","); got != "claude,claude-code-guide,Explore,general-purpose,Plan,statusline-setup" {
 		t.Fatalf("builtin only: %s", got)
 	}
 }

@@ -370,6 +370,7 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
+	m.rememberPastes(text, sub.Parts)
 	return m.sendPrompt(text, sub.Queue)
 }
 

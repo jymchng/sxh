@@ -28,10 +28,11 @@ type authFlows struct {
 }
 
 type signIn struct {
-	flow   *mcp.Flow
-	cancel context.CancelFunc
-	done   chan struct{}
-	err    error
+	flow    *mcp.Flow
+	cancel  context.CancelFunc
+	done    chan struct{}
+	err     error
+	started time.Time
 }
 
 func authKey(workspace, name string) string { return workspace + "\x00" + name }
@@ -95,15 +96,36 @@ func (m *Module) MCPAuthenticate(ctx context.Context, sessionID, name string) (d
 	if err != nil {
 		return dto.MCPAuthResult{}, err
 	}
-	ws, k := snap.key, authKey(snap.key, name)
+	si, _, err := m.startSignIn(ctx, snap.key, name, 0)
+	if err != nil {
+		return dto.MCPAuthResult{}, conflict("cannot start the sign-in to %s: %v", name, err)
+	}
+	return dto.MCPAuthResult{Server: name, AuthorizeURL: si.flow.AuthorizeURL, RedirectURI: si.flow.RedirectURI,
+		State: m.serverInfo(snap.key, e)}, nil
+}
+
+// startSignIn starts a sign-in to a remote server of the workspace ws;
+// the sign-in finishes in the background. A sign-in in progress that
+// started less than reuse ago is returned as is (reused); otherwise it
+// is replaced.
+func (m *Module) startSignIn(ctx context.Context, ws, name string, reuse time.Duration) (*signIn, bool, error) {
+	k := authKey(ws, name)
+	if reuse > 0 {
+		m.auth.mu.Lock()
+		old := m.auth.pending[k]
+		m.auth.mu.Unlock()
+		if old != nil && time.Since(old.started) < reuse {
+			return old, true, nil
+		}
+	}
 	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	flow, err := m.pool.Authenticate(sctx, ws, name)
 	cancel()
 	if err != nil {
-		return dto.MCPAuthResult{}, conflict("cannot start the sign-in to %s: %v", name, err)
+		return nil, false, err
 	}
 	wctx, wcancel := context.WithTimeout(context.Background(), signInTimeout)
-	si := &signIn{flow: flow, cancel: wcancel, done: make(chan struct{})}
+	si := &signIn{flow: flow, cancel: wcancel, done: make(chan struct{}), started: time.Now()}
 	m.auth.mu.Lock()
 	if m.auth.pending == nil {
 		m.auth.pending, m.auth.failed = map[string]*signIn{}, map[string]string{}
@@ -141,8 +163,7 @@ func (m *Module) MCPAuthenticate(ctx context.Context, sessionID, name string) (d
 	if st, ok := m.pool.State(ws, name); ok {
 		m.onMCPChange(st)
 	}
-	return dto.MCPAuthResult{Server: name, AuthorizeURL: flow.AuthorizeURL, RedirectURI: flow.RedirectURI,
-		State: m.serverInfo(ws, e)}, nil
+	return si, false, nil
 }
 
 // MCPCompleteAuth implements mcp.complete_auth: the URL the browser was

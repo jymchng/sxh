@@ -56,7 +56,7 @@ func init() {
 	// session's first prompt) and a running turn that reports no activity
 	// reads its prompt. session_auto_name: the daemon names the listed
 	// sessions with the model (name_source "auto"; agents.auto_name).
-	RegisterFeatures(FeatureOverviewIntent, FeatureSessionAutoName)
+	RegisterFeatures(FeatureOverviewIntent, FeatureSessionAutoName, FeatureAgentProgressSummary)
 	// overview_shell_waiting: a running shell job that stopped at an
 	// unfinished line for 2 s (a prompt) has shell.waiting and the
 	// session's status is needs_input (Claude Code: a blocked job, under
@@ -74,6 +74,9 @@ const (
 	FeatureShellTerminal   = "shell_terminal"
 	FeatureOverviewIntent  = "overview_intent"
 	FeatureSessionAutoName = "session_auto_name"
+	// FeatureAgentProgressSummary: subagent.summary and
+	// OverviewEntry.summary (Claude Code's background agent labels).
+	FeatureAgentProgressSummary = "agent_progress_summary"
 	// FeatureOverviewShellWaiting: OverviewEntry.shell.waiting.
 	FeatureOverviewShellWaiting = "overview_shell_waiting"
 )

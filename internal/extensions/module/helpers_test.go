@@ -117,6 +117,10 @@ func newEnv(t *testing.T, o envOpts) *env {
 		},
 		Configure: func(c *config.Config) {
 			c.Extensions.UserDir = e.user
+			// The tests call MCP tools directly: tool search (on by
+			// default, as Claude Code's) is set off here and tested by
+			// TestMCPToolSearch.
+			c.MCP.ToolSearch = "false"
 			if o.configure != nil {
 				o.configure(c)
 			}

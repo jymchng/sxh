@@ -169,6 +169,14 @@ func TestSubagentLifecycle(t *testing.T) {
 	if c.Activity != "Reading long.txt" || c.Tokens != 1200 || len(c.ToolCalls) != 1 {
 		t.Fatalf("progress = %+v", c)
 	}
+	// PROMPT-21: the progress label titles the task row while it runs.
+	if c.RowLabel() != "Count lines" {
+		t.Fatalf("row label before a summary = %q", c.RowLabel())
+	}
+	s.Apply(ephemeral(2, "subagent.summary", obj{"child_session_id": "ses_c", "summary": "Counting lines in long.txt"}))
+	if c.RowLabel() != "Counting lines in long.txt" || c.Label() != "Count lines" {
+		t.Fatalf("row label %q, label %q", c.RowLabel(), c.Label())
+	}
 	s.Apply(durable(2, "subagent.attention", obj{"child_session_id": "ses_c", "kind": "approval", "state": "requested", "approval_id": "ap_1", "tool": "Bash"}))
 	if len(a.OpenAttention()) != 1 {
 		t.Fatal("attention not open")

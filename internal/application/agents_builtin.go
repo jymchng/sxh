@@ -1,0 +1,104 @@
+package application
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/settings"
+)
+
+// GuideSetupFunc lists a session's commands and skills, its plugins'
+// ones and its MCP servers for claude-code-guide's prompt (the
+// extensions module).
+type GuideSetupFunc func(ctx context.Context, sessionID string) (skills, pluginSkills []ccprompt.GuideCommand, mcpServers []string)
+
+// SetGuideSetup installs the lookup behind claude-code-guide's "User's
+// Current Configuration".
+func (s *Services) SetGuideSetup(f GuideSetupFunc) {
+	s.ext.mu.Lock()
+	s.ext.guideSetup = f
+	s.ext.mu.Unlock()
+}
+
+// builtinAgent completes a built-in definition for a child of parent
+// (Claude Code 2.1.337's built-ins): the guide's prompt from the user's
+// setup and the search tools, statusline-setup's from sxh's settings
+// folder, and the models "haiku" and "sonnet" (builtinAgentModel).
+func (m *AgentsModule) builtinAgent(ctx context.Context, parent *session.Session, cfg map[string]string, def agents.Definition) agents.Definition {
+	switch def.Name {
+	case agents.Guide:
+		search := m.s.cfg.Tools.SearchToolsOn()
+		if !search {
+			def.Tools = []string{"Bash", "Read", "WebFetch", "WebSearch"}
+		}
+		def.SystemPrompt = ccprompt.GuidePrompt(m.guideContext(ctx, parent, search))
+	case agents.Statusline:
+		def.SystemPrompt = ccprompt.StatuslinePrompt(shownDir(settings.UserConfigDir()))
+	}
+	def.Model = m.builtinAgentModel(parent, cfg, def.Model)
+	return def
+}
+
+// builtinAgentModel resolves the built-ins' Claude Code aliases: "haiku"
+// is the small, fast model (smallFastModel), "sonnet" Claude Code's
+// latest Sonnet on an anthropic provider; elsewhere they inherit.
+func (m *AgentsModule) builtinAgentModel(parent *session.Session, cfg map[string]string, model string) string {
+	if model != "haiku" && model != "sonnet" {
+		return model
+	}
+	provName, current := m.s.ModelSelection(&session.Session{ID: parent.ID, WorkspacePath: parent.WorkspacePath, Config: cfg})
+	prov, err := m.s.provReg.Get(provName)
+	if err != nil || providerKind(prov) != "anthropic" {
+		return ""
+	}
+	if model == "sonnet" {
+		return "claude-sonnet-5-5"
+	}
+	if fast := m.s.smallFastModel(context.Background(), prov, provName, current); fast != current {
+		return fast
+	}
+	return ""
+}
+
+// guideContext is claude-code-guide's view of the parent's setup.
+func (m *AgentsModule) guideContext(ctx context.Context, parent *session.Session, search bool) ccprompt.GuideContext {
+	c := ccprompt.GuideContext{SearchTools: search, SettingsFile: shownDir(settings.UserConfigDir()) + "/settings.json"}
+	m.s.ext.mu.RLock()
+	f := m.s.ext.guideSetup
+	m.s.ext.mu.RUnlock()
+	if f != nil {
+		c.Skills, c.PluginSkills, c.MCPServers = f(ctx, parent.ID)
+	}
+	for _, d := range m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath).Definitions {
+		if d.Source != agents.SourceBuiltin {
+			c.Agents = append(c.Agents, [2]string{d.Name, d.Description})
+		}
+	}
+	if snap := m.s.sessionSettings(ctx, parent.ID, parent.WorkspacePath); snap != nil {
+		for k := range snap.Tree {
+			c.SettingsKeys = append(c.SettingsKeys, k)
+		}
+		sort.Strings(c.SettingsKeys)
+	}
+	return c
+}
+
+// shownDir writes a folder as Claude Code shows its configuration
+// folder: under the home folder with "~", forward slashes.
+func shownDir(dir string) string {
+	if dir == "" {
+		return "~/.sxh"
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if rel, err := filepath.Rel(home, dir); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			dir = "~/" + rel
+		}
+	}
+	return filepath.ToSlash(dir)
+}

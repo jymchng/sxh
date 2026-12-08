@@ -243,6 +243,7 @@ func (s *Services) registerCoreValidators() {
 		}
 		return nil
 	})
+	s.RegisterConfigValidator(ConfigFastMode, validateFastMode)
 	s.RegisterConfigValidator(ConfigBetas, func(_ context.Context, c ConfigCheck) error {
 		if len(c.Value) > 4096 {
 			return fmt.Errorf("betas exceeds 4096 bytes")

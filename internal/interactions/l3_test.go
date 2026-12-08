@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -391,7 +393,9 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 		t.Fatalf("interaction = %+v", in)
 	}
 	pp, err := in.Plan()
-	if err != nil || pp.Plan != plan || !strings.HasSuffix(pp.PlanPath, sid+".md") {
+	// PROMPT-20: the plan file is named as Claude Code names it: the
+	// prompt's first words, then a random adjective and noun.
+	if err != nil || pp.Plan != plan || !regexp.MustCompile(`/plans/plan-the-notes-[a-z]+-[a-z]+\.md$`).MatchString(pp.PlanPath) {
 		t.Fatalf("plan payload = %+v %v", pp, err)
 	}
 
@@ -498,7 +502,16 @@ func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
 	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
 		t.Fatal(err)
 	}
-	planPath := filepath.Join(d.Dir, "plans", sid+".md")
+	cur, err := c.PlanGet(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planPath := cur.Path
+	// Without a prompt yet, the name is three random words (Claude
+	// Code's adjective-verb-noun).
+	if !regexp.MustCompile(`/plans/[a-z]+-[a-z]+-[a-z]+\.md$`).MatchString(planPath) {
+		t.Fatalf("plan path %s", planPath)
+	}
 	write, _ := json.Marshal(map[string]string{"file_path": planPath, "content": "# Plan\n1. Do it"})
 	other, _ := json.Marshal(map[string]string{"file_path": filepath.Join(d.Dir, "other.md"), "content": "x"})
 	d.Fake().SetSteps(
@@ -901,5 +914,55 @@ func TestL3PlanModeReminderCadence(t *testing.T) {
 	}
 	if got := turn("again"); strings.Contains(got, "Plan Mode") {
 		t.Fatalf("exit text repeated: %q", got)
+	}
+}
+
+// PROMPT-20: an approved plan names the session as Claude Code does
+// (rename_generate_name over the plan's first 1000 characters), over its
+// generated title but not over a user's name.
+func TestL3PlanApprovalNamesSession(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { on := true; c.Agents.AutoName = &on }})
+	ctx := context.Background()
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{MatchSystem: "kebab-case name", Steps: []fake.ScriptStep{{Text: []string{`{"name":"fix-calc-add"}`}}}, Then: "repeat_last"},
+		{MatchSystem: "You are naming a coding session", Steps: []fake.ScriptStep{{Text: []string{`{"title":"Calc add bug"}`}}}, Then: "repeat_last"},
+		{Match: "plan the calc fix", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "p1", Name: "ExitPlanMode", Args: json.RawMessage(`{"plan":"Context: add returns a - b.\nPlan: return a + b."}`)}}},
+			{Text: []string{"implementing"}},
+		}},
+	}})
+	c := d.Client(t)
+	sid := session(t, d, c, "approver")
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := c.TurnSubmitWith(ctx, sid, "plan the calc fix please", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: true, NextMode: client.ModeDefault}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		s, err := c.SessionGet(ctx, sid)
+		if err == nil && s.Name == "fix-calc-add" && s.Metadata["name_source"] == "auto" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("session not named from its plan: %+v %v", s, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var req *providers.Request
+	for _, r := range d.Fake().Requests() {
+		if r.System == ccprompt.SessionNameSystem {
+			req = &r
+		}
+	}
+	if req == nil || messagesText(*req) != ccprompt.SessionNameUser("Context: add returns a - b.\nPlan: return a + b.")+"\n" || string(req.OutputSchema) != ccprompt.SessionNameSchema {
+		t.Fatalf("name request = %+v", req)
 	}
 }

@@ -35,7 +35,9 @@ type ModelSettings struct {
 	Effort string
 	// Betas is sent as providers.Request.Betas, ThinkingDisplay as
 	// providers.Request.ThinkingDisplay.
-	Betas           []string
+	Betas []string
+	// Speed is providers.Request.Speed (fast mode).
+	Speed           string
 	ThinkingDisplay string
 	// ExcludeDynamic moves the per-user and per-machine sections (the
 	// sections marked DynamicSection: instruction files, auto memory)
@@ -237,7 +239,7 @@ type Hooks struct {
 	ContextBuilders []ContextBuilder
 	// UserContext builders give the blocks Claude Code puts at the start
 	// of the first user message on every call (its user context: the
-	// instruction files, the git status, the attribution reminder), each
+	// instruction files, the git status), each
 	// a whole text block ("" contributes nothing). They are not stored in
 	// the history.
 	UserContext []ContextBuilder

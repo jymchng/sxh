@@ -239,6 +239,7 @@ func (m *Module) Init(s *application.Services) error {
 		return application.NewCodedError(-32602, "invalid params", `slash_commands must be "on" or "off"`)
 	})
 	s.RegisterConfigValidator(ConfigPermissionPromptTool, validatePromptTool)
+	s.SetGuideSetup(m.guideSetup)
 	s.RegisterConfigValidator(ConfigMCPChannels, validateChannels)
 	for _, key := range []string{ConfigPluginDirs, ConfigPluginDirsNoMCP} {
 		s.RegisterConfigValidator(key, func(_ context.Context, c application.ConfigCheck) error {
@@ -253,6 +254,7 @@ func (m *Module) Init(s *application.Services) error {
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
+		ToolFilters:      []agent.ToolFilter{m.filterNobodyAnswers},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string) string{m.notLoadedText},
 		Notices: []agent.Notice{
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
@@ -269,6 +271,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterAgentProvider(m.pluginAgents)
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
+	s.OnEvent("interaction.requested", m.onInteractionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
@@ -568,7 +571,12 @@ func (m *Module) skillsChanged(ctx context.Context, workspace string, files []st
 // configuration and the stored decisions.
 func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapshot {
 	snap := &snapshot{workspace: workspace, key: workspace, loadedAt: time.Now()}
-	snap.trusted = workspace != "" && m.trusted(ctx, workspace)
+	// Claude Code 2.1.337 trusts the folder of a non-interactive run
+	// (Sg: print mode skips the trust dialog), so its project hooks,
+	// skills, commands, plugins and .mcp.json load; with
+	// --ignore-persisted-trust it reads the folder as untrusted whatever
+	// was recorded (uve, J_).
+	snap.trusted = workspace != "" && !sel.trustIgnored() && (sel.runTrusted() || m.trusted(ctx, workspace))
 	log := m.app.Logger()
 	db := m.app.DB().SQL()
 	_ = log

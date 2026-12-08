@@ -463,7 +463,12 @@ dialog (↑/↓, Space, Enter, Esc).
   machine. If the browser runs elsewhere, paste the URL it was sent to with
   `/mcp auth <server> <url>`. The grant is kept in the daemon's data
   directory (`mcp-oauth.json`, readable only by you) and refreshed when it
-  expires; **Clear authentication** forgets it.
+  expires; **Clear authentication** forgets it. As in Claude Code, the
+  model can start the sign-in too: while a server waits for one, it offers
+  `mcp__<server>__authenticate` (answers with the page for you to open)
+  and `mcp__<server>__complete_authentication` (takes the redirect URL you
+  paste when the page could not load) in place of its tools. Both are
+  deferred behind `ToolSearch` and need no approval.
 - **Tools** are named `mcp__<server>__<tool>` and have the `network` effect,
   so permission rules can target them: `mcp__github__*`, `mcp__*`.
   Server-provided hints such as "read only" are shown but never trusted:
@@ -481,11 +486,18 @@ dialog (↑/↓, Space, Enter, Esc).
   TUI shows Claude Code's dialog (*MCP server “name” requests your input*)
   with the server's form; **Accept** sends the form, **Decline** refuses,
   `Esc` cancels.
-- **Many tools.** When the MCP tool definitions would take 10% or more of
-  the model's context window, they are deferred: the model sees their names
-  and loads the ones it needs with the `ToolSearch` tool
-  (`"tool_search": "auto"`; `"auto:N"`, `"true"` or `"false"` to change
-  it).
+- **Tool search.** As in Claude Code 2.1.337, MCP tool definitions are
+  deferred by default: the model sees their names and loads the ones it
+  needs with the `ToolSearch` tool (the rarely used built-ins, such as
+  `WebFetch` or `CronCreate`, are deferred with them). `"toolSearch"`
+  under `daemon.mcp`, or Claude Code's `ENABLE_TOOL_SEARCH` variable
+  (which wins), changes it: `"auto"` defers only when the definitions
+  take 10% or more of the model's context window (`"auto:N"`: N%),
+  `"false"` never defers. `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns
+  it off unless the value is `"force"`. Models without tool search in
+  Claude Code (Claude 3.x: `claude-3-opus`, `claude-3-5-sonnet`,
+  `claude-3-7-sonnet`, ...) get every definition inline. A server entry
+  with `"alwaysLoad": true` keeps its tools inline.
 - **Long calls.** A call still running after 2 minutes moves to the
   background as an MCP task; the turn goes on and the result arrives as an
   automatic message when the call ends. The model stops one with

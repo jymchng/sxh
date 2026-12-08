@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -517,5 +518,28 @@ func TestSummaryTextAsClaudeCode(t *testing.T) {
 	want := "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n<system-reminder>\n<tools-used-before-summary>Bash, Read</tools-used-before-summary>\n</system-reminder>\nSummary:\n1. Primary Request:\n   fix it\n\n2. Next\nContinue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened.\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 	if got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}
+
+// PROMPT-22: the summary message ends as Claude Code's does, with the
+// transcript file to read for details (capture 125-after-compaction).
+func TestSummaryTextTranscriptPathAsClaudeCode(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "summary-message-125.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := string(raw)
+	tools := want[strings.Index(want, "<tools-used-before-summary>")+len("<tools-used-before-summary>") : strings.Index(want, "</tools-used-before-summary>")]
+	body := want[strings.Index(want, "Summary:\n")+len("Summary:\n") : strings.Index(want, summaryTranscript)]
+	const marker = "read the full transcript at: "
+	rest := want[strings.Index(want, marker)+len(marker):]
+	path := rest[:strings.Index(rest, "\n")]
+	got := SummaryText(Compaction{Summary: "<summary>\n" + body + "\n</summary>", ToolsUsed: strings.Split(tools, ", "), Kept: true, TranscriptPath: path})
+	if got != want {
+		i := 0
+		for i < len(got) && i < len(want) && got[i] == want[i] {
+			i++
+		}
+		t.Fatalf("differs at %d:\n got …%q\nwant …%q", i, got[max(0, i-80):min(len(got), i+120)], want[max(0, i-80):min(len(want), i+120)])
 	}
 }

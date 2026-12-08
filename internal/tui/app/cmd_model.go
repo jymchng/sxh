@@ -54,7 +54,11 @@ type modelList struct {
 		Provider   string `json:"provider"`
 		Model      string `json:"model"`
 		Configured string `json:"configured"`
-		Effort     string `json:"effort"`
+		// FastModel and FastPreview: the model /fast uses (feature
+		// fast_mode).
+		FastModel   string `json:"fast_model"`
+		FastPreview bool   `json:"fast_preview"`
+		Effort      string `json:"effort"`
 	} `json:"session"`
 }
 
@@ -220,6 +224,10 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 			p, mod = l.Session.Provider, l.Session.Model
 		}
 		state.SetModelCatalog(m.s, l.Models, p, mod)
+		if l.Session != nil {
+			fs := feature[fastState](m, "fast")
+			fs.model, fs.preview = l.Session.FastModel, l.Session.FastPreview
+		}
 		m.warnUnknownModel(l, p, mod)
 		if then != nil {
 			return then(m, l)

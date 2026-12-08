@@ -64,25 +64,28 @@ type ChildRequest struct {
 
 // Subagent is one child session of the viewed session.
 type Subagent struct {
-	ChildID     string         `json:"child_session_id"`
-	CallID      string         `json:"call_id,omitempty"`
-	TurnID      string         `json:"turn_id,omitempty"` // parent turn
-	Name        string         `json:"name,omitempty"`
-	Description string         `json:"description,omitempty"`
-	Type        string         `json:"subagent_type,omitempty"`
-	Model       string         `json:"model,omitempty"`
-	Background  bool           `json:"background,omitempty"`
-	Depth       int            `json:"depth,omitempty"`
-	Run         int            `json:"run,omitempty"`
-	Status      string         `json:"status"`
-	Prompt      string         `json:"-"`
-	ResultPrev  string         `json:"result_preview,omitempty"`
-	Error       string         `json:"error,omitempty"`
-	Usage       *TokenUsage    `json:"usage,omitempty"`
-	DurationMs  int64          `json:"duration_ms,omitempty"`
-	StartedAt   time.Time      `json:"-"`
-	EndedAt     time.Time      `json:"-"`
-	Activity    string         `json:"activity,omitempty"`
+	ChildID     string      `json:"child_session_id"`
+	CallID      string      `json:"call_id,omitempty"`
+	TurnID      string      `json:"turn_id,omitempty"` // parent turn
+	Name        string      `json:"name,omitempty"`
+	Description string      `json:"description,omitempty"`
+	Type        string      `json:"subagent_type,omitempty"`
+	Model       string      `json:"model,omitempty"`
+	Background  bool        `json:"background,omitempty"`
+	Depth       int         `json:"depth,omitempty"`
+	Run         int         `json:"run,omitempty"`
+	Status      string      `json:"status"`
+	Prompt      string      `json:"-"`
+	ResultPrev  string      `json:"result_preview,omitempty"`
+	Error       string      `json:"error,omitempty"`
+	Usage       *TokenUsage `json:"usage,omitempty"`
+	DurationMs  int64       `json:"duration_ms,omitempty"`
+	StartedAt   time.Time   `json:"-"`
+	EndedAt     time.Time   `json:"-"`
+	Activity    string      `json:"activity,omitempty"`
+	// Summary is the progress label of a running background child
+	// (subagent.summary, Claude Code's agent summary).
+	Summary     string         `json:"summary,omitempty"`
 	Tool        string         `json:"-"`
 	Tokens      int64          `json:"-"` // from subagent.progress (0 = unknown)
 	Progress    time.Time      `json:"-"` // last progress (local receive time)
@@ -155,6 +158,15 @@ func (a *Subagent) Label() string {
 		return a.Name
 	}
 	return a.ChildID
+}
+
+// RowLabel is the title of a task row: a running child's progress
+// label, else Label (Claude Code's progress.summary || description).
+func (a *Subagent) RowLabel() string {
+	if a.Live() && a.Summary != "" {
+		return a.Summary
+	}
+	return a.Label()
 }
 
 // TypeName is the agent type shown in rows ("general-purpose" default).
@@ -358,6 +370,7 @@ func firstNonEmpty(a, b string) string {
 func init() {
 	Register("subagent.started", reduceSubagentStarted)
 	Register("subagent.progress", reduceSubagentProgress)
+	Register("subagent.summary", reduceSubagentSummary)
 	Register("subagent.completed", reduceSubagentCompleted)
 	Register("subagent.attention", reduceSubagentAttention)
 	Register("subagent.waiting", reduceSubagentWaiting)
@@ -476,6 +489,25 @@ func reduceSubagentShells(s *Session, e Event) Change {
 		return Change{}
 	}
 	c.Shells, c.ShellProcs = max(p.Shells, 0), p.Processes
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true}
+}
+
+func reduceSubagentSummary(s *Session, e Event) Change {
+	var p struct {
+		ChildID string `json:"child_session_id"`
+		Summary string `json:"summary"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.byID[p.ChildID]
+	if c == nil || c.Summary == p.Summary {
+		return Change{}
+	}
+	c.Summary = p.Summary
 	c.Rev = s.nextRev()
 	a.Rev = s.nextRev()
 	return Change{Workers: true}

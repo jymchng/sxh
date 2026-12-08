@@ -58,7 +58,7 @@ func TestForkInheritsTheConversation(t *testing.T) {
 		t.Fatalf("subagent.started %v", started)
 	}
 	preq := h.d.Fake().RequestsFor("parent")[0]
-	if !strings.Contains(requestText(preq), "Available agent types for the Agent tool:\n- Explore: ") {
+	if !strings.Contains(requestText(preq), "Available agent types for the Agent tool:\n- claude: ") {
 		t.Fatalf("no agent types notice:\n%s", requestText(preq))
 	}
 	h.eventually("notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) == 1 })

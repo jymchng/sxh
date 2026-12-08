@@ -8,6 +8,8 @@ package application
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -701,6 +703,20 @@ func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromI
 	return true, resumed, tr.ID
 }
 
+// wakeHasMessages reports a message wake turn whose recipient has
+// messages waiting (they are delivered before its first model call).
+func (s *Services) wakeHasMessages(ctx context.Context, tr *turn.Turn) bool {
+	if tr.Metadata[MetaTrigger] != "message_wake" {
+		return false
+	}
+	m := s.Agents()
+	if m == nil {
+		return false
+	}
+	pending, err := m.msgs.PendingForTx(ctx, s.db.SQL(), tr.SessionID)
+	return err == nil && len(pending) > 0
+}
+
 // wakeIfPending starts a follow-up turn for wake messages that are still
 // pending after the recipient's turn ended (they arrived after its last
 // model call).
@@ -901,7 +917,7 @@ func (m *AgentsModule) sendChildrenFromTool(ctx context.Context, o SendOptions) 
 }
 
 // listFromTool implements the ListAgents tool.
-func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
+func (m *AgentsModule) listFromTool(ctx context.Context, cursor string) (tools.Result, error) {
 	cc, ok := tools.CallFrom(ctx)
 	if !ok || cc.SessionID == "" {
 		return tools.Result{Output: "ListAgents: no calling session", IsError: true}, nil
@@ -952,16 +968,29 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 			n++
 		}
 	}
-	if len(p.Peers) > 0 {
+	// Claude Code's pages: the rows an earlier page listed are left out,
+	// and a long listing ends with the cursor of the next page.
+	listed := m.listCursors.take(cc.SessionID, cursor)
+	var others []Peer
+	for _, e := range p.Peers {
+		if !listed[e.SessionID] {
+			others = append(others, e)
+		}
+	}
+	if len(others) > 0 {
 		b.WriteString("Other sessions on this daemon (most recently active first):\n")
-		for i, e := range p.Peers {
+		for i, e := range others {
 			if i == listAgentsOthersMax {
-				fmt.Fprintf(&b, "… %d more (address them by session id or name)\n", len(p.Peers)-i)
+				next := m.listCursors.issue(cc.SessionID, listed, others[:i])
+				fmt.Fprintf(&b, "\n(\u2026 %d more not shown \u2014 call again with cursor=%q for the next page)\n", len(others)-i, next)
 				break
 			}
 			line(e)
 			n++
 		}
+	} else if cursor != "" {
+		b.WriteString("(nothing more to list: every agent this call found is on an earlier page \u2014 call again with no cursor to list them from the start)\n")
+		n++
 	}
 	if n == 0 {
 		b.WriteString("(none: no other live session on this daemon)\n")
@@ -972,8 +1001,51 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 	return tools.Result{Output: strings.TrimRight(b.String(), "\n"), Data: data}, nil
 }
 
-// listAgentsOthersMax bounds the unrelated sessions ListAgents prints.
+// listAgentsOthersMax bounds the unrelated sessions ListAgents prints
+// on one page.
 const listAgentsOthersMax = 50
+
+// listCursors are the ListAgents page cursors of each session: a cursor
+// names the sessions the pages before it listed.
+type listCursors struct {
+	mu   sync.Mutex
+	byID map[string]map[string]map[string]bool // session -> cursor -> listed ids
+}
+
+// take returns the sessions listed before cursor (nil for "" or an
+// unknown cursor).
+func (c *listCursors) take(sessionID, cursor string) map[string]bool {
+	if cursor == "" {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.byID[sessionID][cursor]
+}
+
+// issue records a new cursor: the sessions listed before plus page.
+func (c *listCursors) issue(sessionID string, before map[string]bool, page []Peer) string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	cur := hex.EncodeToString(b)
+	set := map[string]bool{}
+	for k := range before {
+		set[k] = true
+	}
+	for _, e := range page {
+		set[e.SessionID] = true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.byID == nil {
+		c.byID = map[string]map[string]map[string]bool{}
+	}
+	if c.byID[sessionID] == nil || len(c.byID[sessionID]) > 32 {
+		c.byID[sessionID] = map[string]map[string]bool{}
+	}
+	c.byID[sessionID][cur] = set
+	return cur
+}
 
 func orStr(a, b string) string {
 	if a != "" {
@@ -1095,7 +1167,7 @@ func (m *AgentsModule) resetHops(sessionID string) {
 func frameMessage(c inboundContent) providers.Message {
 	return providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: messaging.Frame(messaging.Envelope{
 		MessageID: c.MessageID, FromSessionID: c.FromSessionID, FromLabel: c.FromLabel, Relation: c.Relation, Body: c.Text,
-		Kind: c.Kind, InReplyTo: c.InReplyTo,
+		Kind: c.Kind, InReplyTo: c.InReplyTo, MidTurn: c.Round > 1,
 	})}}}
 }
 

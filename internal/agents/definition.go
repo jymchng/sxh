@@ -66,6 +66,10 @@ type Definition struct {
 	CacheTTL string `json:"cache_ttl,omitempty"`
 	// SystemPrompt is the file body.
 	SystemPrompt string `json:"system_prompt,omitempty"`
+	// AppendPrompt adds SystemPrompt to the end of the main system
+	// prompt instead of replacing it (Claude Code's appendSystemPrompt,
+	// its built-in "claude" agent).
+	AppendPrompt bool `json:"append_prompt,omitempty"`
 	// Source is builtin, user or project; Path is the file ("" for builtin).
 	Source string `json:"source"`
 	Path   string `json:"path,omitempty"`
@@ -97,21 +101,30 @@ var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 func ValidName(s string) bool { return nameRe.MatchString(s) }
 
 // Built-in agent type names besides GeneralPurpose (Claude Code
-// 2.1.337's read-only agents).
+// 2.1.337's read-only agents and its claude, claude-code-guide and
+// statusline-setup agents).
 const (
-	Explore = "Explore"
-	Plan    = "Plan"
+	Explore    = "Explore"
+	Plan       = "Plan"
+	Claude     = ccprompt.ClaudeAgentName
+	Guide      = ccprompt.GuideAgentName
+	Statusline = ccprompt.StatuslineAgentName
 )
 
 // Builtin returns the built-in definitions: Claude Code 2.1.337's
-// general-purpose, Explore and Plan, with its descriptions and prompts
-// (internal/ccprompt). Claude Code's other built-ins name features sxh
-// does not have (FleetView's "claude", claude-code-guide,
-// statusline-setup).
+// general-purpose, Explore, Plan, statusline-setup, claude-code-guide and
+// claude, with its descriptions and prompts (internal/ccprompt). The
+// guide's and statusline-setup's prompts are built when one is started
+// (the user's setup, sxh's settings folder); their models "haiku" and
+// "sonnet" are resolved then (application.builtinAgentModel).
 func Builtin() []Definition {
 	return []Definition{{
 		Name: GeneralPurpose, Description: ccprompt.GeneralPurposeDescription,
 		SystemPrompt: ccprompt.GeneralPurposePrompt, Source: SourceBuiltin,
+	}, {
+		Name: Statusline, Description: ccprompt.StatuslineDescription,
+		Tools: []string{"Read", "Edit"}, Model: "sonnet", Color: "orange",
+		SystemPrompt: ccprompt.StatuslinePrompt("~/.sxh"), Source: SourceBuiltin,
 	}, {
 		Name: Explore, Description: ccprompt.ExploreDescription,
 		DisallowedTools: append([]string(nil), ccprompt.ReadOnlyAgentDisallowedTools...),
@@ -120,6 +133,13 @@ func Builtin() []Definition {
 		Name: Plan, Description: ccprompt.PlanDescription,
 		DisallowedTools: append([]string(nil), ccprompt.ReadOnlyAgentDisallowedTools...),
 		SystemPrompt:    ccprompt.PlanPrompt, Source: SourceBuiltin,
+	}, {
+		Name: Guide, Description: ccprompt.GuideDescription(true),
+		Tools: []string{"Glob", "Grep", "Read", "WebFetch", "WebSearch"}, Model: "haiku", PermissionMode: "dontAsk",
+		SystemPrompt: ccprompt.GuidePrompt(ccprompt.GuideContext{SearchTools: true}), Source: SourceBuiltin,
+	}, {
+		Name: Claude, Description: ccprompt.ClaudeAgentDescription,
+		SystemPrompt: ccprompt.ClaudeAgentPrompt, AppendPrompt: true, Source: SourceBuiltin,
 	}}
 }
 

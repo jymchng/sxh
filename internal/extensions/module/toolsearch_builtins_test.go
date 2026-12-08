@@ -19,7 +19,7 @@ import (
 func TestBuiltinDeferral(t *testing.T) {
 	t.Parallel()
 	on := true
-	e := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &on }})
+	e := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &on; c.MCP.ToolSearch = "" }})
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "t0", Tool: "TaskStop", Args: json.RawMessage(`{"task_id":"nope"}`)},
@@ -81,6 +81,17 @@ func TestBuiltinDeferral(t *testing.T) {
 	r := e2.d.Fake().Requests()[0]
 	if names := toolNames(r); !contains(names, "TaskStop") || !contains(names, "CronCreate") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
 		t.Fatalf("defer_builtins off: tools = %v", names)
+	}
+
+	// Tool search off ("false", Claude Code's standard mode) lists the
+	// built-ins too: they are deferred only with tool search.
+	e3 := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &on; c.MCP.ToolSearch = "false" }})
+	sid3 := e3.session(e3.c, "admin")
+	e3.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
+	e3.run(e3.c, sid3, "hello")
+	r = e3.d.Fake().Requests()[0]
+	if names := toolNames(r); !contains(names, "TaskStop") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
+		t.Fatalf("tool search off: tools = %v", names)
 	}
 }
 

@@ -51,6 +51,9 @@ type Command struct {
 	Aliases     []string // alternative names (also without the slash)
 	ArgHint     string   // e.g. "[name]"
 	Description string
+	// Describe, when set, gives the description from the host's state
+	// (Claude Code's description getters, e.g. /fast's model).
+	Describe func(h Host) string
 	// Gate names the daemon feature gate the command needs ("" = none).
 	Gate string
 	// Requires explains the missing capability in the unavailable reason,

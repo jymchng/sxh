@@ -97,7 +97,7 @@ former `sxh config validate`).
 | `--advisor <model>` | session config `advisor_model`: the `Advisor` tool, which asks that model about the transcript |
 | `--channels <servers...>`, `--dangerously-load-development-channels <servers...>` | session config `mcp_channels` (`server:<name>` or `plugin:<name>[@<marketplace>]`): the session receives those MCP servers' channel messages (feature `session_channels`) |
 | `--disable-slash-commands` | session config `slash_commands` = `off`: no skills or custom commands |
-| `--exclude-dynamic-system-prompt-sections` | session config `exclude_dynamic_sections`: the per-user sections (the auto-memory section) move from the system prompt to the first user message, after the user context (instruction files, git status, attribution) that is always there |
+| `--exclude-dynamic-system-prompt-sections` | session config `exclude_dynamic_sections`: the per-user sections (the auto-memory section) move from the system prompt to the first user message, after the user context (instruction files, git status) that is always there |
 | `--from-pr [value]` | resume the session that opened a pull request (`gh pr create` in the session records `pr_url`, `pr_number`, `pr_repository` metadata); `No conversations found linked to PR #N` |
 | `--ide` | connect to the one editor whose lock file is in `~/.sxh/ide` or Claude Code's `ide` directory, as MCP server `ide` |
 | `--init`, `--init-only`, `--maintenance` | run the `Setup` hooks (trigger `init` or `maintenance`, method `hooks.run_setup`); `--init-only` exits after them |

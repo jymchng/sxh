@@ -146,12 +146,12 @@ func TestMCPElicitationDeclineAndCancel(t *testing.T) {
 	}
 }
 
-// TestMCPToolSearch: with mcp.tool_search on, MCP schemas are left out
+// TestMCPToolSearch: with mcp.tool_search on (the default), MCP schemas are left out
 // of the request, their names are listed in the system prompt, and
 // ToolSearch loads a schema that is then offered on the next call.
 func TestMCPToolSearch(t *testing.T) {
 	t.Parallel()
-	e := ext10Env(t, false, func(c *config.Config) { c.MCP.ToolSearch = "true" })
+	e := ext10Env(t, false, func(c *config.Config) { c.MCP.ToolSearch = "" })
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "s1", Tool: "ToolSearch", Args: json.RawMessage(`{"query":"select:mcp__test__echo,mcp__test__nope"}`)},
@@ -187,26 +187,25 @@ func TestMCPToolSearch(t *testing.T) {
 		t.Fatalf("a loaded tool left the deferred list (Claude Code lists every deferred tool, announced once)")
 	}
 
-	// tool_search auto (the default) with small definitions defers no MCP
-	// tool (ToolSearch stays for the deferred built-ins, TOOL-55).
-	on := true
-	e2 := ext10Env(t, false, func(c *config.Config) { c.Tools.DeferBuiltins = &on })
+	// tool_search auto with small definitions defers nothing (the MCP
+	// tools and the built-ins are counted together, as Claude Code's
+	// tst-auto), and ToolSearch goes.
+	e2 := ext10Env(t, false, func(c *config.Config) { c.MCP.ToolSearch = "auto" })
 	sid2 := e2.session(e2.c, "admin")
 	e2.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e2.run(e2.c, sid2, "hello")
 	r := e2.d.Fake().Requests()[0]
-	if names := toolNames(r); !contains(names, "mcp__test__echo") || strings.Contains(modelContext(r), "\nmcp__test__echo\n") {
+	if names := toolNames(r); !contains(names, "mcp__test__echo") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
 		t.Fatalf("auto mode: tools = %v", names)
 	}
-	// Without deferred built-ins nothing is deferred and ToolSearch goes.
-	off := false
-	e3 := ext10Env(t, false, func(c *config.Config) { c.Tools.DeferBuiltins = &off })
+	// "false" defers nothing either.
+	e3 := ext10Env(t, false, func(c *config.Config) { c.MCP.ToolSearch = "false" })
 	sid3 := e3.session(e3.c, "admin")
 	e3.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e3.run(e3.c, sid3, "hello")
 	r = e3.d.Fake().Requests()[0]
 	if names := toolNames(r); !contains(names, "mcp__test__echo") || contains(names, "ToolSearch") || strings.Contains(modelContext(r), "deferred tools") {
-		t.Fatalf("auto mode: tools = %v", names)
+		t.Fatalf("off: tools = %v", names)
 	}
 }
 

@@ -241,18 +241,12 @@ func (m *WebModule) summarizer(sessionID string) web.Summarizer {
 			return "", errors.New("WebFetch needs a session")
 		}
 		c := m.s.cfg.Web.Fetch
-		prov, _, model, err := m.webModel(sessionID, c.Provider, c.Model)
+		prov, provName, model, err := m.webModel(sessionID, c.Provider, c.Model)
 		if err != nil {
 			return "", err
 		}
-		if c.Model == "" && providerKind(prov) == "anthropic" {
-			lookup := netx.LookupFor(ctx)
-			for _, k := range []string{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", "SXH_ANTHROPIC_SMALL_FAST_MODEL"} {
-				if v, ok := lookup(k); ok && strings.TrimSpace(v) != "" {
-					model = strings.TrimSpace(v)
-					break
-				}
-			}
+		if c.Model == "" {
+			model = m.s.smallFastModel(ctx, prov, provName, model)
 		}
 		return completeText(ctx, prov, providers.Request{
 			Model: model, MaxTokens: 4096,

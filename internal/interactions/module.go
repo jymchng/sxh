@@ -48,6 +48,9 @@ func (m *Module) Init(s *application.Services) error {
 	if cfg.DataDir != "" {
 		plans = NewPlanStore(filepath.Join(cfg.DataDir, "plans"))
 		plans.DirFor = m.plansDirectory
+		plans.NameFor = func(sessionID, dir string) string {
+			return s.PlanFileName(context.Background(), sessionID, dir, "")
+		}
 	}
 	m.svc = NewService(s.DB(), committer{ev: s.Events()}, plans, cfg.Permissions.InteractionTimeout.D())
 	m.svc.SetTurnHook(s.SetTurnWaiting)
@@ -375,6 +378,10 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 			}
 		}
 		data["approved"], data["next_mode"], data["edited"] = a.Approved, a.NextMode, edited
+		if a.Approved {
+			// Claude Code names the session from the approved plan.
+			m.app.NameSessionFromPlan(ctx, call.SessionID, content)
+		}
 		return tools.Result{Output: PlanResult(a, content, payload.PlanPath, edited), Data: data, IsError: !a.Approved}, nil
 	case sqlite.InteractionExpired:
 		return tools.Result{Output: PlanRejected, Data: data, IsError: true}, nil

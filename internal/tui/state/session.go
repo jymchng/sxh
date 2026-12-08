@@ -1,6 +1,7 @@
 package state
 
 import (
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"sort"
 	"time"
 )
@@ -286,6 +287,8 @@ func (s *Session) Touch(it *Item) {
 }
 
 func (s *Session) putTurn(t *Turn) *Turn {
+	// A person reads pasted text without its <pasted_content> tags.
+	t.Input = ccprompt.UntagPastes(t.Input)
 	if old, ok := s.turns[t.ID]; ok {
 		// Keep derived fields.
 		t.QueuePos, t.StatusReason = old.QueuePos, old.StatusReason
