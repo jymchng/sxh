@@ -64,6 +64,9 @@ type Adapter struct {
 	// inputs are not permitted"); it is no longer sent (Claude Code
 	// drops it the same way).
 	contextRefused atomic.Bool
+	// deferRefused: the API refused deferred tool loading (defer.go);
+	// loaded tools are sent inline from then on.
+	deferRefused atomic.Bool
 }
 
 // New builds an adapter.
@@ -107,6 +110,9 @@ type block struct {
 	Content   string  `json:"-"`
 	Blocks    []block `json:"-"`
 	IsError   bool    `json:"is_error,omitempty"`
+
+	// tool_reference block (a ToolSearch result, defer.go)
+	ToolName string `json:"tool_name,omitempty"`
 
 	// image and document blocks
 	Source *mediaSource `json:"source,omitempty"`
@@ -226,6 +232,9 @@ type anthropicTool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema"`
+	// DeferLoading: a deferred tool the API expands where a
+	// tool_reference names it (defer.go).
+	DeferLoading bool `json:"defer_loading,omitempty"`
 }
 
 // anthropicRequest is the request body, its keys in Claude Code's order
@@ -351,7 +360,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaFastMode)
 	}
 	contextBeta := a.applyContextManagement(&body, model, lookup)
-	layout := a.systemLayout(firstParty, req.Tools)
+	layoutTools := req.Tools
+	var undoDefer *deferUndo
+	if a.deferWire(req) {
+		layoutTools, undoDefer = applyDeferWire(&body, req, toolNames)
+	}
+	layout := a.systemLayout(firstParty, layoutTools)
 	applyPromptCache(&body, req, marked, layout)
 
 	send := func() (*http.Response, error) {
@@ -375,6 +389,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			if contextBeta && body.ContextManagement != nil {
 				addBetas(httpReq, []string{betaContextManagement})
 			}
+			if undoDefer != nil {
+				addBetas(httpReq, []string{betaAdvancedToolUse})
+			}
 			addBetas(httpReq, req.Betas)
 			return httpReq, nil
 		})
@@ -391,6 +408,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
 		switch {
+		case undoDefer != nil && refusesDeferWire(resp.StatusCode, b):
+			// One retry in sxh's own shape.
+			a.refuseDeferWire(a.name)
+			undoDefer.restore(&body)
+			undoDefer = nil
+			if l := a.systemLayout(firstParty, req.Tools); l != layout {
+				layout = l
+				body.System = systemBlocks(req, layout)
+			}
 		case body.ContextManagement != nil && refusesContextManagement(resp.StatusCode, b):
 			// One retry without context_management.
 			a.contextRefused.Store(true)

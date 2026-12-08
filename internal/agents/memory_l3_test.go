@@ -42,7 +42,7 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 			calls(fake.ToolCall{ID: "w1", Name: "Write", Args: write}), text("noted"),
 		}},
 	}})
-	p := h.session("root", "controller")
+	p := h.headlessSession("root", "controller")
 	h.waitTurn(p, h.submit(p, "go"), "COMPLETED")
 
 	// Claude Code's layout: the instruction files at the start of every

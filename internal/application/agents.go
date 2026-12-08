@@ -774,17 +774,30 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 //
 // agents.disable_background_tasks (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS)
 // overrides all of these; the caller applies it.
-func subagentRunsInBackground(parent *session.Session, def agents.Definition, asked *bool) bool {
+//
+// headless is the entrypoint of the session tree's root (a subagent
+// does not inherit the entrypoint key).
+func subagentRunsInBackground(parent *session.Session, headless bool, def agents.Definition, asked *bool) bool {
 	if def.Background {
 		return true
 	}
-	if parent.Config[ConfigEntrypoint] != EntrypointHeadless {
+	if !headless {
 		return true
 	}
 	if parent.Kind == session.KindSubagent {
 		return asked != nil && *asked
 	}
 	return asked == nil || *asked
+}
+
+// headlessTree reports whether the root of a session's tree is driven
+// as by -p (entrypoint sdk-cli).
+func (m *AgentsModule) headlessTree(ctx context.Context, s *session.Session) bool {
+	if s.Kind != session.KindSubagent {
+		return s.Config[ConfigEntrypoint] == EntrypointHeadless
+	}
+	root, err := m.s.SessionGet(ctx, m.rootOf(ctx, s.ID))
+	return err == nil && root.Config[ConfigEntrypoint] == EntrypointHeadless
 }
 
 // runTask implements the `task` tool.
@@ -818,7 +831,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
 	} else if d, ok := set.Get(typ); ok {
 		def = d
-		req.Background = subagentRunsInBackground(parent, def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
+		req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
 	} else {
 		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
 	}
@@ -843,12 +856,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 
 	cfg := map[string]string{}
-	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort}
+	// The entrypoint goes to every child: a subagent of a -p session is
+	// headless too (Claude Code's Agent tool and Bash texts, the
+	// run_in_background rule above).
+	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort, ConfigEntrypoint}
 	if fork {
 		// The fork sends its parent's system prompt (Claude Code's fork
 		// reuses the rendered prompt): the keys that shape it.
 		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL,
-			ConfigAgentPrompt, ConfigEntrypoint, ConfigOutputStyle)
+			ConfigAgentPrompt, ConfigOutputStyle)
 	}
 	for _, k := range inherited {
 		if v := parent.Config[k]; v != "" {

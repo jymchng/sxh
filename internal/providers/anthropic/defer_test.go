@@ -1,0 +1,141 @@
+package anthropic
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// TOOL-DEFER-WIRE: while tools are deferred behind ToolSearch, Claude
+// Code 2.1.337's shape: DeferredToolPlaceholder before the last tool,
+// ToolSearch results as tool_reference blocks, the referenced tools with
+// defer_loading, the advanced-tool-use beta. A refusal gets one retry in
+// sxh's own shape, which the provider keeps.
+func TestDeferredToolWire(t *testing.T) {
+	var mu sync.Mutex
+	type seen struct {
+		body map[string]any
+		beta string
+	}
+	var got []seen
+	refuse := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		got = append(got, seen{body, r.Header.Get("anthropic-beta")})
+		mu.Unlock()
+		if refuse && strings.Contains(string(raw), "defer_loading") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"tools.3.defer_loading: Extra inputs are not permitted"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, okSSE)
+	}))
+	defer srv.Close()
+
+	search := `<functions>
+<function>{"description": "Echo", "name": "mcp__demo__echo", "parameters": {"type":"object"}}</function>
+</functions>
+Not found: nope`
+	req := providers.Request{
+		Messages: []providers.Message{
+			{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "find echo"}}},
+			{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{CallID: "c1", Name: "ToolSearch", Input: json.RawMessage(`{"query":"select:mcp__demo__echo"}`)}}},
+			{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "c1", Content: search}}},
+		},
+		Tools: []providers.ToolDef{
+			{Name: "Bash"}, {Name: "ToolSearch"}, {Name: "mcp__demo__echo", Deferred: true}, {Name: "Write"},
+		},
+	}
+	names := func(b map[string]any) []string {
+		var out []string
+		for _, t := range b["tools"].([]any) {
+			m := t.(map[string]any)
+			n := m["name"].(string)
+			if m["defer_loading"] == true {
+				n += "*"
+			}
+			out = append(out, n)
+		}
+		return out
+	}
+	lastResult := func(b map[string]any) string {
+		msgs := b["messages"].([]any)
+		c := msgs[len(msgs)-1].(map[string]any)["content"].([]any)[0].(map[string]any)["content"]
+		raw, _ := json.Marshal(c)
+		return string(raw)
+	}
+
+	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-4-7", Client: srv.Client()})
+	if err := drain(t, a, req); err != nil {
+		t.Fatal(err)
+	}
+	if g := strings.Join(names(got[0].body), ","); g != "Bash,ToolSearch,mcp__demo__echo*,DeferredToolPlaceholder*,Write" {
+		t.Fatalf("tools %s", g)
+	}
+	if g := lastResult(got[0].body); g != `[{"tool_name":"mcp__demo__echo","type":"tool_reference"},{"text":"Not found: nope","type":"text"}]` {
+		t.Fatalf("ToolSearch result %s", g)
+	}
+	if !strings.Contains(got[0].beta, betaAdvancedToolUse) {
+		t.Fatalf("beta %q", got[0].beta)
+	}
+
+	// Without ToolSearch (nothing deferred), or with experimental betas
+	// off: sxh's shape.
+	plain := req
+	plain.Tools = []providers.ToolDef{{Name: "Bash"}, {Name: "mcp__demo__echo"}}
+	nobetas := req
+	nobetas.Cache.NoBetas = true
+	for _, r := range []providers.Request{plain, nobetas} {
+		got = nil
+		if err := drain(t, a, r); err != nil {
+			t.Fatal(err)
+		}
+		if g := strings.Join(names(got[0].body), ","); strings.Contains(g, "*") || strings.Contains(g, placeholderName) || strings.Contains(got[0].beta, betaAdvancedToolUse) {
+			t.Fatalf("plain shape: tools %s beta %q", g, got[0].beta)
+		}
+		if g := lastResult(got[0].body); !strings.Contains(g, "functions") || strings.Contains(g, "tool_reference") {
+			t.Fatalf("plain ToolSearch result %s", g)
+		}
+	}
+
+	// A refusing gateway: one retry in sxh's shape, kept afterwards.
+	refuse = true
+	got = nil
+	b := New(Options{BaseURL: srv.URL, Model: "claude-opus-4-7", Client: srv.Client()})
+	for i := 0; i < 2; i++ {
+		if err := drain(t, b, req); err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
+	if len(got) != 3 {
+		t.Fatalf("requests = %d, want 3 (refused, retried, then sxh's shape)", len(got))
+	}
+	for _, s := range got[1:] {
+		if g := strings.Join(names(s.body), ","); g != "Bash,ToolSearch,mcp__demo__echo,Write" || strings.Contains(s.beta, betaAdvancedToolUse) {
+			t.Fatalf("after refusal: tools %s beta %q", g, s.beta)
+		}
+	}
+}
+
+// CACHE-18: a deferred MCP tool sent with defer_loading keeps the global
+// cache scope; an MCP tool inline takes it away.
+func TestDeferredMCPToolKeepsGlobalScope(t *testing.T) {
+	a := New(Options{})
+	if a.systemLayout(true, []providers.ToolDef{{Name: "mcp__x__y", Deferred: true}}) != providers.LayoutGlobal {
+		t.Fatal("deferred MCP tool dropped the global scope")
+	}
+	if a.systemLayout(true, []providers.ToolDef{{Name: "mcp__x__y"}}) != providers.LayoutPlain {
+		t.Fatal("inline MCP tool kept the global scope")
+	}
+}

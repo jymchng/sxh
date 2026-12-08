@@ -99,10 +99,10 @@ const (
 
 // InlineMCPTools reports whether a request sends MCP tools inline:
 // Claude Code's skipGlobalCacheForSystemPrompt test (bundle: Hu =
-// firstParty && tools.some(t => t.isMcp && !deferred)). sxh never sends
-// a tool with defer_loading (deferred tools stay out of the request until
-// ToolSearch loads them), so every MCP tool of the request counts. The
-// API refuses a global-scope system block after them.
+// firstParty && tools.some(t => t.isMcp && !deferred)). A tool marked
+// Deferred is sent with defer_loading (the Anthropic adapter clears the
+// mark when it sends the tool inline), so it does not count. The API
+// refuses a global-scope system block after inline MCP tools.
 func InlineMCPTools(tools []ToolDef) bool {
 	for _, t := range tools {
 		if strings.HasPrefix(t.Name, MCPToolPrefix) && !t.Deferred {
