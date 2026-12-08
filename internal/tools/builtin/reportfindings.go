@@ -119,7 +119,7 @@ type inputIssue struct {
 	keys     []string
 	values   []string // invalid_value
 	origin   string   // too_big: string, array
-	maximum  int64 // too_big; too_small: the minimum
+	maximum  int64    // too_big; too_small: the minimum
 }
 
 // marshalPlain is json.Marshal without HTML escaping.
