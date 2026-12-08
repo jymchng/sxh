@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — prompts as Claude Code's (PROMPT)
+
+### Changed
+- The texts sxh sends to the model now match Claude Code 2.1.337 word for
+  word, with "sxh" for the product name and `~/.sxh` for `~/.claude`:
+  - The user context comes first in the first user message: instruction
+    files with the MEMORY.md index, git status, and the attribution
+    reminder (main sessions only).
+  - Mid-conversation notices: the model, output style, language, nested
+    instruction files, hook outputs, agent and deferred tool deltas, MCP
+    server instructions, and plan mode (full reminder, the short one every
+    five prompts, exit and re-entry).
+  - A subagent's prompt carries its persistent agent memory.
+  - `-p` runs as `sdk-cli`: AskUserQuestion and EnterPlanMode are not
+    offered.
+  - Refused tool calls: the user's refusal ends the turn with
+    "[Request interrupted by user for tool use]". The calls after it in the
+    same response are not run. A subagent's refusal and a settings deny
+    rule have their own wording.
+  - Compaction uses Claude Code's prompt. The summary comes back as its
+    "This session is being continued…" message, with the tools used before
+    it.
+  - A fork keeps the forking call and starts from Claude Code's
+    `<fork-boilerplate>` directive.
+  - The Skill tool answers "Launching skill: <name>" and puts the skill's
+    content after it. A second identical load says the skill is already
+    loaded.
+- OpenAI-compatible providers keep text that follows tool results in the
+  same message.
+
 ## v0.1.38 — 2026-12-08 — daemon shutdown waits for the event dispatcher
 
 ### Fixed
