@@ -124,7 +124,8 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	if agentPrompt != "" {
 		system, replace = agentPrompt, true
 	}
-	_, styled := s.activeOutputStyle(context.Background(), sess.ID)
+	style, styled := s.activeOutputStyle(context.Background(), sess.ID)
+	styled = styled && strings.TrimSpace(style.Prompt) != "" // not the default
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
 		System: system, SystemReplace: replace,

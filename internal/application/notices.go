@@ -36,6 +36,9 @@ const (
 	NoticeStyleReminder = "output_style_reminder"
 	// NoticeLanguage carries the language setting (language).
 	NoticeLanguage = "language"
+	// NoticeNestedMemory carries the instruction files a touched path
+	// activated (nested_memory).
+	NoticeNestedMemory = "nested_memory"
 )
 
 func (m *workspaceModule) notices() []agent.Notice {
@@ -45,6 +48,7 @@ func (m *workspaceModule) notices() []agent.Notice {
 		{Kind: NoticeOutputStyle, Order: agent.NoticeOrderOutputStyle, Build: m.outputStyleNotice},
 		{Kind: NoticeLanguage, Order: agent.NoticeOrderLanguage, Build: m.languageNotice},
 		{Kind: NoticeStyleReminder, Order: agent.NoticeOrderStyleReminder, Build: m.styleReminderNotice},
+		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
 		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: dateNotice},
 	}
 }
@@ -151,17 +155,16 @@ func (m *workspaceModule) outputStyleNotice(ctx context.Context, info agent.Turn
 	return ccprompt.OutputStyle(style.Name, style.Prompt), state, nil
 }
 
-// styleReminderNotice is Claude Code's per-call output style reminder:
-// on every model call after the one that announced the style.
+// styleReminderNotice is Claude Code's output style reminder, on every
+// model call while a style is active (captured 138, 139).
 func (m *workspaceModule) styleReminderNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
 	if !ok || strings.TrimSpace(style.Prompt) == "" {
 		return "", announced, nil
 	}
 	state := fmt.Sprintf("%s#%d", info.TurnID, info.Iteration)
-	if announced == "" {
-		// The call that announces the style itself.
-		return "", state, nil
+	if state == announced {
+		return "", announced, nil
 	}
 	return ccprompt.OutputStyleReminder(style.Name), state, nil
 }
@@ -171,8 +174,7 @@ func (m *workspaceModule) languageNotice(ctx context.Context, info agent.TurnInf
 	lang := ""
 	if sess, err := m.s.SessionGet(ctx, info.SessionID); err == nil {
 		if snap := m.s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
-			lang, _ = snap.String("language")
-			lang = strings.TrimSpace(lang)
+			lang = snap.Language()
 		}
 	}
 	if lang == announced {

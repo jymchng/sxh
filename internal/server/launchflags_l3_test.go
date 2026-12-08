@@ -335,7 +335,7 @@ func TestProjectConfigFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
-	sys := d.Fake().Requests()[0].System
+	sys := requestText(d.Fake().Requests()[0])
 	if !strings.Contains(sys, "CONFIG-ROOT-INSTRUCTIONS") || !strings.Contains(sys, "EXTRA-DIR-INSTRUCTIONS") || strings.Contains(sys, "WORKSPACE-INSTRUCTIONS") {
 		t.Fatalf("system prompt:\n%s", sys)
 	}

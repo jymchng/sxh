@@ -39,10 +39,12 @@ func (m *Module) RunSetup(ctx context.Context, sessionID, trigger string, sessio
 		return SetupResult{}, nil
 	}
 	var res hooks.Result
+	var texts, ssTexts []string
 	if len(hooks.Select(snap.hooks, hooks.Setup, trigger)) > 0 {
 		res = m.run(ctx, snap, hookRun{log: sessionID}, hooks.Setup, trigger, snap.workspace, hooks.Payload{
 			SessionID: sessionID, Trigger: trigger,
 		})
+		texts = hookTexts(hooks.Setup, trigger, res)
 	}
 	if sessionStart && !res.Blocked {
 		m.mu.Lock()
@@ -54,7 +56,7 @@ func (m *Module) RunSetup(ctx context.Context, sessionID, trigger string, sessio
 				SessionID: sessionID, Source: "startup",
 			})
 			res.Outcomes = append(res.Outcomes, ss.Outcomes...)
-			res.Context = append(res.Context, ss.Context...)
+			ssTexts = hookTexts(hooks.SessionStart, "startup", ss)
 		}
 	}
 	out := SetupResult{Ran: len(res.Outcomes), Blocked: res.Blocked, Reason: res.Reason}
@@ -63,12 +65,12 @@ func (m *Module) RunSetup(ctx context.Context, sessionID, trigger string, sessio
 			out.Messages = append(out.Messages, o.Message)
 		}
 	}
-	if len(res.Context) > 0 {
+	if texts = append(texts, ssTexts...); len(texts) > 0 {
 		m.mu.Lock()
 		if m.setupContext == nil {
 			m.setupContext = map[string]string{}
 		}
-		m.setupContext[sessionID] = strings.Join(res.Context, "\n\n")
+		m.setupContext[sessionID] = strings.Join(texts, "\n\n")
 		m.mu.Unlock()
 	}
 	return out, nil

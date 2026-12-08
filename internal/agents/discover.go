@@ -220,22 +220,76 @@ func insideRoot(root, path string) error {
 // TypesNotice is Claude Code 2.1.337's system message listing the agent
 // types the Agent tool can select ("" without any).
 func TypesNotice(defs []Definition) string {
-	if len(defs) == 0 {
-		return ""
+	text, _ := TypesDelta("", defs)
+	return text
+}
+
+// typeLine is an agent's line of the listing.
+func typeLine(d Definition) string {
+	desc := strings.Join(strings.Fields(d.Description), " ")
+	tools := "*"
+	switch {
+	case len(d.Tools) > 0:
+		tools = strings.Join(d.Tools, ", ")
+	case len(d.DisallowedTools) > 0:
+		tools = "All tools except " + strings.Join(d.DisallowedTools, ", ")
 	}
-	var b strings.Builder
-	b.WriteString("Available agent types for the Agent tool:\n")
+	return fmt.Sprintf("- %s: %s (Tools: %s)", d.Name, desc, tools)
+}
+
+// ambientNote closes a notice of things gone (Claude Code's gW).
+const ambientNote = "This is ambient context \u2014 do not narrate it to the user unless they ask or it is directly relevant to their request."
+
+// TypesDelta is Claude Code's agent_listing_delta: the whole listing
+// the first time (announced ""), then the agent types added and removed
+// since the listing announced (its state, the lines). It returns the
+// text ("" when nothing changed) and the new state.
+func TypesDelta(announced string, defs []Definition) (string, string) {
+	var lines []string
 	for _, d := range defs {
-		desc := strings.Join(strings.Fields(d.Description), " ")
-		tools := "*"
-		switch {
-		case len(d.Tools) > 0:
-			tools = strings.Join(d.Tools, ", ")
-		case len(d.DisallowedTools) > 0:
-			tools = "All tools except " + strings.Join(d.DisallowedTools, ", ")
-		}
-		fmt.Fprintf(&b, "- %s: %s (Tools: %s)\n", d.Name, desc, tools)
+		lines = append(lines, typeLine(d))
 	}
-	b.WriteString("\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.")
-	return b.String()
+	state := strings.Join(lines, "\n")
+	if state == announced {
+		return "", announced
+	}
+	if announced == "" {
+		if len(lines) == 0 {
+			return "", ""
+		}
+		return "Available agent types for the Agent tool:\n" + state +
+			"\n\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.", state
+	}
+	had := map[string]string{} // line -> name
+	for _, l := range strings.Split(announced, "\n") {
+		if name, _, ok := strings.Cut(strings.TrimPrefix(l, "- "), ":"); ok && strings.HasPrefix(l, "- ") {
+			had[l] = name
+		}
+	}
+	now := map[string]bool{}
+	names := map[string]bool{}
+	var added []string
+	for _, l := range lines {
+		now[l] = true
+		name, _, _ := strings.Cut(strings.TrimPrefix(l, "- "), ":")
+		names[name] = true
+		if _, ok := had[l]; !ok {
+			added = append(added, l)
+		}
+	}
+	var removed []string
+	for l, name := range had {
+		if !now[l] && !names[name] {
+			removed = append(removed, name)
+		}
+	}
+	sort.Strings(removed)
+	var parts []string
+	if len(added) > 0 {
+		parts = append(parts, "New agent types are now available for the Agent tool:\n"+strings.Join(added, "\n"))
+	}
+	if len(removed) > 0 {
+		parts = append(parts, "The following agent types are no longer available:\n- "+strings.Join(removed, "\n- "), ambientNote)
+	}
+	return strings.Join(parts, "\n\n"), state
 }

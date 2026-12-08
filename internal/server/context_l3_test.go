@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -136,11 +138,14 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
-	// A built-in keeps the coding instructions: the coding-agent identity
-	// stays in the prompt.
-	if sys := lastRequest(t, d).System; !strings.Contains(sys, `"explanatory" output style`) ||
-		!strings.Contains(sys, "# Output Style: Explanatory") || !strings.Contains(sys, "You are sxh, an autonomous coding agent.") {
-		t.Fatalf("system prompt lacks the explanatory style:\n%s", sys)
+	// Claude Code's layout (captured 138): any style changes the opening
+	// line of the system prompt; its instructions come in a system
+	// message ("# Output Style: <name>"), then its reminder.
+	req := lastRequest(t, d)
+	if !strings.Contains(req.System, ccprompt.OpeningOutputStyle) || strings.Contains(req.System, "# Output Style") ||
+		!strings.Contains(latestSystem(req), "# Output Style: Explanatory\n") ||
+		!strings.Contains(latestSystem(req), "Explanatory output style is active. Remember to follow the specific guidelines for this style.") {
+		t.Fatalf("explanatory style:\n%s\n---\n%s", req.System, latestSystem(req))
 	}
 	if l, _ := c.OutputStyleList(ctx, sid); l.Current != "Explanatory" {
 		t.Fatalf("current = %q", l.Current)
@@ -150,20 +155,15 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	submitAndWait(t, d, c, sid, "hello again", "COMPLETED")
-	sys := lastRequest(t, d).System
-	if !strings.Contains(sys, "TERSE-MARKER") || strings.Contains(sys, `"explanatory" output style`) {
-		t.Fatalf("system prompt with the project style:\n%s", sys)
+	req = lastRequest(t, d)
+	if n := latestSystem(req); !strings.Contains(n, "# Output Style: Terse\nAnswer in TERSE-MARKER style.") || !strings.Contains(n, "Terse output style is active.") {
+		t.Fatalf("project style notice:\n%s", n)
 	}
-	// A custom style without keep-coding-instructions replaces the
-	// coding-agent identity (EXT-12).
-	if strings.Contains(sys, "an autonomous coding agent") ||
-		!strings.Contains(sys, `You are sxh, an interactive agent that helps users according to your "Output Style"`) {
-		t.Fatalf("a style without keep-coding-instructions must replace the coding identity:\n%s", sys)
-	}
-	writeFile(t, ws, ".sxh/output-styles/terse.md", "---\nname: Terse\nkeep-coding-instructions: true\n---\nAnswer in TERSE-MARKER style.\n")
+	writeFile(t, ws, ".sxh/output-styles/terse.md", "---\nname: Terse\nkeep-coding-instructions: true\n---\nAnswer in TERSE2-MARKER style.\n")
 	submitAndWait(t, d, c, sid, "hello once more", "COMPLETED")
-	if sys := lastRequest(t, d).System; !strings.Contains(sys, "TERSE-MARKER") || !strings.Contains(sys, "You are sxh, an autonomous coding agent.") {
-		t.Fatalf("keep-coding-instructions: true must keep the coding identity:\n%s", sys)
+	req = lastRequest(t, d)
+	if n := latestSystem(req); !strings.Contains(n, "# Output Style: Terse\nAnswer in TERSE2-MARKER style.") || !strings.Contains(req.System, ccprompt.OpeningOutputStyle) {
+		t.Fatalf("an edited style is announced again:\n%s", n)
 	}
 	if l, _ := c.OutputStyleList(ctx, sid); l.Current != "Terse" {
 		t.Fatalf("current = %q", l.Current)
@@ -173,9 +173,21 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	submitAndWait(t, d, c, sid, "plain", "COMPLETED")
-	if sys := lastRequest(t, d).System; strings.Contains(sys, "TERSE-MARKER") {
-		t.Fatalf("a cleared style must not be injected:\n%s", sys)
+	req = lastRequest(t, d)
+	if n := latestSystem(req); !strings.Contains(req.System, ccprompt.OpeningDefault) || !strings.Contains(n, ccprompt.OutputStyleReset) || strings.Contains(n, "output style is active") {
+		t.Fatalf("a cleared style:\n%s", n)
 	}
+}
+
+// latestSystem is the last system message of a request: the notices of
+// its model call.
+func latestSystem(req providers.Request) string {
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if req.Messages[i].Role == providers.RoleSystem {
+			return req.Messages[i].Text()
+		}
+	}
+	return ""
 }
 
 // ---- instruction files ----
@@ -229,7 +241,7 @@ func TestInstructionsChainImportsRulesAndInitPrompt(t *testing.T) {
 	// The bundle is in the system prompt, not in the history.
 	col := collect(t, c, sid)
 	turnID := submitAndWait(t, d, c, sid, "hello", "COMPLETED")
-	sys := lastRequest(t, d).System
+	sys := requestText(lastRequest(t, d))
 	for _, want := range []string{"ALPHA-MARKER", "BETA-MARKER", "GAMMA-MARKER", "LOCAL-MARKER", "EPSILON-MARKER"} {
 		if !strings.Contains(sys, want) {
 			t.Fatalf("system prompt lacks %s:\n%s", want, sys)
@@ -259,8 +271,11 @@ func TestInstructionsChainImportsRulesAndInitPrompt(t *testing.T) {
 		{Text: []string{"read"}},
 	}})
 	submitAndWait(t, d, c, sid, "read main", "COMPLETED")
-	if sys := lastRequest(t, d).System; !strings.Contains(sys, "DELTA-MARKER") {
-		t.Fatalf("the path rule did not load after the touch:\n%s", sys)
+	// Claude Code's nested_memory: announced in the conversation, the
+	// instructions block unchanged.
+	if req := lastRequest(t, d); !strings.Contains(latestSystem(req), "Contents of "+filepath.Join(repo, ".sxh/rules/go.md")+":\n\n") ||
+		!strings.Contains(latestSystem(req), "DELTA-MARKER") || strings.Contains(req.Messages[0].Text(), "DELTA-MARKER") {
+		t.Fatalf("the path rule did not load after the touch:\n%s", requestText(req))
 	}
 	pathEvents := 0
 	for _, ev := range replay(t, c, sid, "instructions.loaded") {
@@ -320,7 +335,7 @@ func TestInstructionsUntrustedImportAndCaps(t *testing.T) {
 		t.Fatalf("diagnostics: %+v", l.Diagnostics)
 	}
 	submitAndWait(t, d, c, sid, "hi", "COMPLETED")
-	sys := lastRequest(t, d).System
+	sys := requestText(lastRequest(t, d))
 	if !strings.Contains(sys, "HEAD-MARKER") || strings.Contains(sys, "SECRET-MARKER") || strings.Contains(sys, "TAIL-MARKER") {
 		t.Fatalf("system prompt:\n%s", sys)
 	}

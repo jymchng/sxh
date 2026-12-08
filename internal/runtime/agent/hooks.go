@@ -194,6 +194,7 @@ type Notice struct {
 
 // Orders of the notices, as Claude Code folds its attachments.
 const (
+	NoticeOrderHookStart     = 5
 	NoticeOrderEnvironment   = 10
 	NoticeOrderModel         = 20
 	NoticeOrderOutputStyle   = 22
@@ -201,7 +202,9 @@ const (
 	NoticeOrderDeferred      = 30
 	NoticeOrderAgents        = 40
 	NoticeOrderSkills        = 50
+	NoticeOrderNestedMemory  = 60
 	NoticeOrderStyleReminder = 80
+	NoticeOrderHookPrompt    = 85
 	NoticeOrderDate          = 90
 )
 

@@ -70,11 +70,14 @@ type Module struct {
 	// setupContext holds the Setup hooks' context of a session until
 	// its next turn (setup_hooks.go).
 	setupContext map[string]string
-	app          *application.Services
-	cfg          *config.Config
-	userDir      string
-	runner       *hooks.Runner
-	pool         *mcp.Pool
+	// hookNotes holds, per session, the hook texts of the turn that ran
+	// them, until the turn's model call announces them.
+	hookNotes map[string]hookNotes
+	app       *application.Services
+	cfg       *config.Config
+	userDir   string
+	runner    *hooks.Runner
+	pool      *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests

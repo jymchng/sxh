@@ -340,15 +340,59 @@ func (m *Module) deferredNotice(_ context.Context, info agent.TurnInfo, announce
 	if len(added) > 0 {
 		parts = append(parts, deferredHeader+"\n"+strings.Join(added, "\n"))
 	}
-	if len(removed) > 0 {
-		parts = append(parts, deferredRemovedHeader+"\n"+strings.Join(removed, "\n"))
-	}
+	parts = append(parts, deferredRemoved(removed)...)
 	return strings.Join(parts, "\n\n"), state, nil
 }
 
-// deferredRemovedHeader introduces deferred tools that are gone (Claude
-// Code's text).
-const deferredRemovedHeader = "The following tools are no longer available. Do not call them:"
+// deferredRemoved words deferred tools that are gone, as Claude Code's
+// deferred_tools_delta does: the MCP tools (their server disconnected;
+// past 30 of a server, counted per server) and the others.
+func deferredRemoved(removed []string) []string {
+	const dontSearch = "Do not search for them \u2014 ToolSearch will return no match"
+	var mcpNames, other []string
+	for _, n := range removed {
+		if strings.HasPrefix(n, "mcp__") {
+			mcpNames = append(mcpNames, n)
+		} else {
+			other = append(other, n)
+		}
+	}
+	var out []string
+	switch {
+	case len(mcpNames) > 30:
+		out = append(out, fmt.Sprintf("%d deferred tools are no longer available (MCP server disconnected): %s. %s.", len(mcpNames), countByServer(mcpNames), dontSearch))
+	case len(mcpNames) > 0:
+		out = append(out, "The following deferred tools are no longer available (their MCP server disconnected). "+dontSearch+":\n"+strings.Join(mcpNames, "\n"))
+	}
+	if len(other) > 0 {
+		out = append(out, "The following deferred tools are no longer available in this session. "+dontSearch+":\n"+strings.Join(other, "\n"))
+	}
+	return out
+}
+
+// countByServer is Claude Code's compact list of MCP tool names:
+// "mcp__<server>__* (<n>)" per server, sorted.
+func countByServer(names []string) string {
+	counts := map[string]int{}
+	for _, n := range names {
+		key := n
+		if parts := strings.SplitN(n, "__", 3); len(parts) == 3 {
+			key = parts[0] + "__" + parts[1] + "__*"
+		}
+		counts[key]++
+	}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for i, k := range keys {
+		if counts[k] > 1 {
+			keys[i] = fmt.Sprintf("%s (%d)", k, counts[k])
+		}
+	}
+	return strings.Join(keys, ", ")
+}
 
 // functionNameRE finds the tool names of a ToolSearch result.
 var functionNameRE = regexp.MustCompile(`<function>\{"description": .*?, "name": ("(?:[^"\\]|\\.)*")`)

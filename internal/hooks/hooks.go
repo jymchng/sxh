@@ -297,8 +297,11 @@ type Outcome struct {
 	// AdditionalContext is extra text the hook wants added to the
 	// model's context.
 	AdditionalContext string
-	Stdout            string
-	Stderr            string
+	// PlainOutput: AdditionalContext is the hook's plain stdout (Claude
+	// Code's "hook success" text), not a JSON additionalContext.
+	PlainOutput bool
+	Stdout      string
+	Stderr      string
 }
 
 type stdoutDoc struct {
@@ -503,7 +506,8 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 			}
 		} else if h.Event == UserPromptSubmit || h.Event == SessionStart || h.Event == SubagentStart {
 			// Plain stdout of these events is context for the model.
-			out.AdditionalContext = clip(out.Stdout)
+			out.AdditionalContext = clip(strings.TrimSpace(out.Stdout))
+			out.PlainOutput = out.AdditionalContext != ""
 		}
 	case 2:
 		out.Blocked = true

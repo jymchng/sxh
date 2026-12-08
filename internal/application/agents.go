@@ -539,11 +539,17 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
 		return "", announced, nil
 	}
-	text := agents.TypesNotice(m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions)
-	if text == "" || text == announced {
+	// The state is the listing's lines; a state from before the delta
+	// (the whole notice) reads as those lines too.
+	prev := announced
+	if i := strings.Index(prev, "\n\nWhen you launch"); i >= 0 {
+		prev = strings.TrimPrefix(prev[:i], "Available agent types for the Agent tool:\n")
+	}
+	text, state := agents.TypesDelta(prev, m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions)
+	if text == "" {
 		return "", announced, nil
 	}
-	return text, text, nil
+	return text, state, nil
 }
 
 // ---- tools ----
@@ -775,7 +781,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	cfg := map[string]string{}
 	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort}
 	if fork {
-		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL)
+		// The fork sends its parent's system prompt (Claude Code's fork
+		// reuses the rendered prompt): the keys that shape it.
+		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL,
+			ConfigAgentPrompt, ConfigEntrypoint, ConfigOutputStyle)
 	}
 	for _, k := range inherited {
 		if v := parent.Config[k]; v != "" {

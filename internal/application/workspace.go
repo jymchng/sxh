@@ -1267,6 +1267,46 @@ func fileRefs(files []instructions.File) []map[string]any {
 	return out
 }
 
+// onDemand reports whether f loads when a file it covers is touched (a
+// path rule, a subdirectory's file): Claude Code announces those as
+// they activate, in the conversation (nested_memory), not in the
+// instructions block.
+func onDemand(f instructions.File) bool {
+	return f.OnDemand || len(f.Globs) > 0
+}
+
+// nestedNotice announces the instruction files activated since the last
+// announcement: Claude Code's nested_memory, "Contents of <path>:".
+func (m *workspaceModule) nestedNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	s := m.s
+	if s.cfg.Instructions.Disabled {
+		return "", announced, nil
+	}
+	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), info.SessionID)
+	if err != nil {
+		return "", announced, nil
+	}
+	had := map[string]bool{}
+	for _, p := range strings.Split(announced, "\n") {
+		had[p] = true
+	}
+	bundle := instructions.Discover(s.instructionOptions(ctx, sess, info.ProviderName, info.Model))
+	var paths, texts []string
+	for _, f := range bundle.Files {
+		if !onDemand(f) {
+			continue
+		}
+		paths = append(paths, f.Path)
+		if !had[f.Path] {
+			texts = append(texts, "Contents of "+f.Path+":\n\n"+strings.TrimSpace(f.Content))
+		}
+	}
+	if len(texts) == 0 {
+		return "", announced, nil
+	}
+	return strings.Join(texts, "\n\n"), strings.Join(paths, "\n"), nil
+}
+
 // instructionsContext is Claude Code's claudeMd user context: the
 // instruction files and the MEMORY.md indexes, read from disk for every
 // model call; they never enter the history.
@@ -1287,6 +1327,9 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 			}
 		}
 		for _, f := range bundle.Files {
+			if onDemand(f) {
+				continue // announced when activated (nestedNotice)
+			}
 			files = append(files, ccprompt.InstructionFile{Path: f.Path, Kind: instructions.ClaudeKind(f.Scope), Content: f.Content})
 		}
 	}

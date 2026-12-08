@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -80,21 +82,31 @@ func TestPluginOutputStyles(t *testing.T) {
 		if tr := e.run(e.c, sid, input); tr.Status != "COMPLETED" {
 			t.Fatalf("turn %s", tr.Status)
 		}
+		// The system prompt, then the call's notices (Claude Code puts the
+		// style's instructions in a system message).
 		reqs := e.d.Fake().Requests()
-		return reqs[len(reqs)-1].System
+		req := reqs[len(reqs)-1]
+		out := req.System
+		for i := len(req.Messages) - 1; i >= 0; i-- {
+			if req.Messages[i].Role == providers.RoleSystem {
+				out += "\n" + req.Messages[i].Text()
+				break
+			}
+		}
+		return out
 	}
 	if _, err := e.c.SetOutputStyle(ctx, sid, "poet:haiku"); err != nil {
 		t.Fatal(err)
 	}
 	sys := system("one")
 	if !strings.Contains(sys, "# Output Style: poet:Haiku") || !strings.Contains(sys, "HAIKU-MARKER") ||
-		strings.Contains(sys, "an autonomous coding agent") {
+		!strings.Contains(sys, ccprompt.OpeningOutputStyle) {
 		t.Fatalf("system prompt with the plugin style:\n%s", sys)
 	}
 	if _, err := e.c.SetOutputStyle(ctx, sid, "poet:keep"); err != nil {
 		t.Fatal(err)
 	}
-	if sys := system("two"); !strings.Contains(sys, "KEEP-MARKER") || !strings.Contains(sys, "You are sxh, an autonomous coding agent.") {
+	if sys := system("two"); !strings.Contains(sys, "KEEP-MARKER") || !strings.Contains(sys, ccprompt.OpeningOutputStyle) {
 		t.Fatalf("keep-coding-instructions plugin style:\n%s", sys)
 	}
 

@@ -1,5 +1,7 @@
 package ccprompt
 
+import "strings"
+
 // Mid-conversation notices (Claude Code's attachments rendered in system
 // messages, bundle attachment renderers).
 
@@ -13,7 +15,7 @@ const (
 
 // OutputStyle is the output style instructions notice (bundle Hhr).
 func OutputStyle(name, prompt string) string {
-	return "# Output Style: " + name + "\n" + prompt
+	return "# Output Style: " + name + "\n" + strings.TrimSpace(prompt)
 }
 
 // OutputStyleReset is the notice when the output style goes back to the

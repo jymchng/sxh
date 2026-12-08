@@ -102,10 +102,11 @@ func TestMemoryMethodsEventsTraversalAndAuthorization(t *testing.T) {
 	_, err = d.Client(t).MemoryPut(ctx, sid, "project", "x.md", "x", false)
 	wantCode(t, err, -32000, "unattached put")
 
-	// The index is injected into the system prompt.
+	// The index is loaded with the instruction files, at the start of
+	// the first user message (Claude Code's auto-memory entry).
 	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
-	if sys := lastRequest(t, d).System; !strings.Contains(sys, "prefer small commits") {
-		t.Fatalf("the memory index is not in the system prompt:\n%s", sys)
+	if first := lastRequest(t, d).Messages[0].Text(); !strings.Contains(first, "MEMORY.md (user's auto-memory, persists across conversations):\n\n") || !strings.Contains(first, "prefer small commits") {
+		t.Fatalf("the memory index is not in the user context:\n%s", first)
 	}
 
 	del, err := c.MemoryDelete(ctx, sid, "project", "notes")
