@@ -2,6 +2,7 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
+
 ────────────────────────────────────────────────────────────────────────────────
   Resume session
   ╭────────────────────────────────────────────────────────────────────────────╮
@@ -20,5 +21,4 @@
   ❯ fix the flaky test in parser_test.go
   ● The test races on the shared map.
 
-  Ctrl+A to show all workspaces · Ctrl+W for worktrees · Space to preview ·
-  Ctrl+R to rename · Type to search · Enter to resume · Esc to close
+  Ctrl+A to show all projects · Esc to close

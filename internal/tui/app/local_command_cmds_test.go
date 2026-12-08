@@ -209,8 +209,9 @@ func TestResumeRecords(t *testing.T) {
 
 	g := resumeFixture(t)
 	g.command("/resume zzzz-nomatch")
-	if !strings.Contains(g.toastText(), "No session matches") || recordCount(g) != 0 {
-		t.Fatalf("toast %q", g.toastText())
+	g.mustContain("Session zzzz-nomatch was not found.")
+	if recordCount(g) != 0 {
+		t.Fatalf("records %d", recordCount(g))
 	}
 }
 

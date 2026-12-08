@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -237,4 +240,158 @@ func TestTerminalSetupAsClaudeCode(t *testing.T) {
 	wantRecord(t, f, "terminal-setup", "", "Installed Zed Shift+Enter key binding\nSee "+zk+"\n", "", false)
 	f.command("/terminal-setup")
 	wantRecord(t, f, "terminal-setup", "", "Zed Shift+Enter key binding already configured\nSee "+zk+"\n", "", false)
+}
+
+// renameFixture: a daemon with records, meta, name generation and
+// unique names.
+func renameFixture(t *testing.T, prep func(l *daemonlink.FakeLink)) *fixture {
+	return newTUI4Fixture(t, withRecords(prep), "session_list", "session_rename", "local_commands", "local_command_display",
+		"local_command_meta", "session_generate_name", "session_name_unique")
+}
+
+// TestRenameAsClaudeCode: Claude Code 2.1.337's /rename (u4s, jxc).
+func TestRenameAsClaudeCode(t *testing.T) {
+	f := renameFixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.update", map[string]any{"id": "ses-1", "name": "calc fix"})
+	})
+	f.command("/rename calc fix")
+	var up struct {
+		Name   string `json:"name"`
+		Unique bool   `json:"unique"`
+	}
+	lastParams(t, f.link, "session.update", &up)
+	if up.Name != "calc fix" || !up.Unique {
+		t.Fatalf("update %+v", up)
+	}
+	wantRecord(t, f, "rename", "calc fix", "Session renamed to: calc fix", "system", false)
+	var rec struct {
+		Meta []string `json:"meta"`
+	}
+	lastParams(t, f.link, "session.record_local_command", &rec)
+	if len(rec.Meta) != 1 || rec.Meta[0] != `The user named this session "calc fix". This may indicate the session's focus or intent.` {
+		t.Fatalf("meta %q", rec.Meta)
+	}
+	if f.m.s.Info().Name != "calc fix" {
+		t.Fatalf("mirror %q", f.m.s.Info().Name)
+	}
+
+	// Held by another live session: the daemon gave a suffixed name.
+	f = renameFixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.update", map[string]any{"id": "ses-1", "name": "calc-brave-otter"})
+	})
+	f.command("/rename calc")
+	wantRecord(t, f, "rename", "calc", `Session renamed to: calc-brave-otter ("calc" is held by another live session on this machine)`, "system", false)
+	lastParams(t, f.link, "session.record_local_command", &rec)
+	if len(rec.Meta) != 1 || rec.Meta[0] != `The user asked to name this session "calc"; another live session on this machine already holds that name, so this session is "calc-brave-otter". The requested name may indicate the session's focus or intent.` {
+		t.Fatalf("meta %q", rec.Meta)
+	}
+
+	// Invisible characters only (the composer drops most of them, so
+	// the command is run directly).
+	f = renameFixture(t, nil)
+	f.send(later(func(m *Model) tea.Cmd { return m.renameCommand("\u200b\u2060") }))
+	wantRecord(t, f, "rename", "\u200b\u2060", "That name is empty once invisible characters are removed. Usage: /rename <name>", "system", false)
+	if len(f.link.CallsTo("session.update")) != 0 {
+		t.Fatal("renamed")
+	}
+
+	// No name: generated (no meta), or none yet.
+	f = renameFixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.generate_name", map[string]any{"name": "fix-calc-add"})
+		l.Respond("session.update", map[string]any{"id": "ses-1", "name": "fix-calc-add"})
+	})
+	f.command("/rename")
+	wantRecord(t, f, "rename", "", "Session renamed to: fix-calc-add", "system", false)
+	rec.Meta = nil
+	lastParams(t, f.link, "session.record_local_command", &rec)
+	if len(rec.Meta) != 0 {
+		t.Fatalf("generated name has meta %q", rec.Meta)
+	}
+	f = renameFixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.generate_name", map[string]any{"name": ""})
+	})
+	f.command("/rename")
+	wantRecord(t, f, "rename", "", "Couldn't generate a name: no conversation yet. Usage: /rename <name>", "system", false)
+}
+
+func TestCleanSessionName(t *testing.T) {
+	for in, want := range map[string]string{
+		"  a\tb  ":               "a b",
+		"x​y":                    "x y",
+		"​":                      "",
+		"日‍本":                    "日‍本",
+		strings.Repeat("a", 250): strings.Repeat("a", 200),
+	} {
+		if got := cleanSessionName(in); got != want {
+			t.Errorf("cleanSessionName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := escapeMetaName("a<b>&\x01"); got != "a&lt;b&gt;&amp;&#1;" {
+		t.Fatalf("escape %q", got)
+	}
+}
+
+// TestResumeAsClaudeCode: Claude Code 2.1.337's /resume texts.
+func TestResumeAsClaudeCode(t *testing.T) {
+	two := func(l *daemonlink.FakeLink) {
+		ws := "/home/dev/src/calc"
+		l.Respond("session.list", map[string]any{"sessions": []map[string]any{
+			{"id": "ses-1", "name": "calc-mod", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow},
+			{"id": "ses-2", "name": "twin", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-time.Hour)},
+			{"id": "ses-3", "name": "twin", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-2 * time.Hour)},
+			{"id": "ses-4", "name": "twin fork", "workspace_path": ws, "status": "ACTIVE", "kind": "fork", "parent_session_id": "ses-2", "updated_at": fixedNow.Add(-3 * time.Hour)},
+			{"id": "ses-5", "name": "gone", "workspace_path": ws, "status": "ARCHIVED", "updated_at": fixedNow.Add(-4 * time.Hour)},
+		}})
+		l.Respond("session.archive", map[string]any{"id": "ses-2", "status": "ARCHIVED"})
+	}
+	f := renameFixture(t, two)
+	f.command("/resume twin")
+	wantRecord(t, f, "resume", "twin", "Found 2 sessions matching twin. Run /resume to pick one.", "", false)
+	f.command("/resume calc-mod") // the current session: nothing
+	if n := recordCount(f); n != 1 {
+		t.Fatalf("records %d", n)
+	}
+
+	// The picker: hints, forks, archived sessions.
+	f = renameFixture(t, two)
+	f.send(tea.WindowSizeMsg{Width: 200, Height: 40})
+	f.command("/resume")
+	f.mustContain("Ctrl+A to show all projects", "Ctrl+W to show all worktrees", "Space to preview", "Ctrl+R to rename",
+		"Ctrl+S to show archived", "Esc to close")
+	if strings.Contains(f.screen(), "twin fork") || strings.Contains(f.screen(), "gone") {
+		t.Fatalf("fork or archived shown:\n%s", f.screen())
+	}
+	f.key("down") // ses-2, the fork's parent
+	f.mustContain("→ to expand", "Ctrl+E to archive")
+	f.key("right")
+	f.mustContain("twin fork", "← to collapse")
+	f.key("left")
+	if strings.Contains(f.screen(), "twin fork") {
+		t.Fatal("not collapsed")
+	}
+	f.key("ctrl+s")
+	f.mustContain("gone", "Ctrl+S to hide archived")
+	f.key("ctrl+s")
+	f.key("down")
+	f.key("ctrl+e")
+	var ar struct {
+		SessionID string `json:"session_id"`
+	}
+	lastParams(t, f.link, "session.archive", &ar)
+	if ar.SessionID != "ses-2" {
+		t.Fatalf("archived %q", ar.SessionID)
+	}
+	f.key("ctrl+r")
+	f.mustContain("New session name: ", "Esc to cancel")
+	f.key("esc")
+	f.key("esc")
+	wantRecord(t, f, "resume", "", "Resume cancelled", "system", false)
+
+	// The list fails to load.
+	g := renameFixture(t, nil) // no session.list: the call fails
+	g.command("/resume")
+	wantRecord(t, g, "resume", "", "Couldn't load sessions. Run /resume to try again", "", false)
+	if g.topID() != "" {
+		t.Fatalf("top %q", g.topID())
+	}
 }

@@ -93,6 +93,9 @@ func (m *Model) recordLocalCommand(command, args, output string, isErr bool, fal
 // recOpts says how a record is kept.
 type recOpts uint8
 
+// gateLocalCommandMeta: session.record_local_command {meta}.
+const gateLocalCommandMeta = "local_command_meta"
+
 const (
 	// recUser is Claude Code's default onDone display: the caveat, the
 	// command and the output as user messages.
@@ -111,6 +114,13 @@ const (
 // Without the local_commands feature, or when the daemon refuses the
 // record, fallback reports the outcome the old way (a toast or a notice).
 func (m *Model) record(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	return m.recordMeta(command, args, output, o, fallback, nil)
+}
+
+// recordMeta is record with Claude Code's metaMessages: texts the model
+// reads after the record, not shown (feature local_command_meta; an
+// older daemon gets the record without them).
+func (m *Model) recordMeta(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd, meta []string) tea.Cmd {
 	if !m.gate(string(GateLocalCommands)) {
 		if fallback == nil {
 			return nil
@@ -134,6 +144,9 @@ func (m *Model) record(command, args, output string, o recOpts, fallback func(m 
 	params := map[string]any{"session_id": m.sid(), "command": command, "args": c.Args, stream: output, "idempotency_key": rec.key}
 	if o&recSystem != 0 && m.gate(string(GateLocalCommandDisplay)) {
 		params["display"] = "system"
+	}
+	if len(meta) > 0 && m.gate(gateLocalCommandMeta) {
+		params["meta"] = meta
 	}
 	return func() tea.Msg {
 		var res struct {

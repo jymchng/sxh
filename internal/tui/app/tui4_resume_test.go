@@ -93,7 +93,7 @@ func TestResumePickerEscAndEmptyState(t *testing.T) {
 		l.Respond("session.list", map[string]any{"sessions": []any{}})
 	}, "session_list")
 	g.command("/resume")
-	g.mustContain("No sessions in this workspace yet")
+	g.mustContain("No sessions in this project yet")
 }
 
 func TestResumePickerRenameAndPreview(t *testing.T) {
@@ -128,13 +128,12 @@ func TestResumeWithArgument(t *testing.T) {
 	}
 	g := resumeFixture(t)
 	g.command("/resume nothing-like-this")
-	if !strings.Contains(g.toastText(), "No session matches") {
-		t.Fatalf("toast %q", g.toastText())
-	}
+	g.mustContain("Session nothing-like-this was not found.")
 	h := resumeFixture(t)
-	h.command("/resume ses-") // ambiguous prefix -> picker with the query
-	if h.topID() != resume.ID {
-		t.Fatalf("ambiguous: top %q", h.topID())
+	h.command("/resume ses-") // an id prefix does not match (Claude Code)
+	h.mustContain("Session ses- was not found.")
+	if h.topID() == resume.ID {
+		t.Fatal("picker opened")
 	}
 }
 
@@ -150,12 +149,13 @@ func TestRenameCommand(t *testing.T) {
 		t.Fatalf("params %+v", p)
 	}
 	f.mustContain("⎿  Session renamed to: better name")
-	// Without an argument a name field opens.
+	// Without an argument a daemon that cannot generate a name gets a
+	// name field.
 	f.command("/rename")
 	if f.topID() != "rename" {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Rename session", "Name: calc-mod")
+	f.mustContain("Rename session", "New session name:")
 	f.key("esc")
 	// Gate closed: listed with its reason.
 	g := newTUI4Fixture(t, nil)
