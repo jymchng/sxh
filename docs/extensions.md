@@ -226,6 +226,8 @@ key from `settings.get`.
 | `Notification` | When the session needs the user (an approval is requested) | notification type | cannot block |
 | `PreCompact` | Before conversation compaction | `manual` or `auto` | cannot block |
 | `PermissionRequest` | When a permission prompt is raised | tool name | denies the request; `{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}` approves it |
+| `TaskCreated` | After `TaskCreate` wrote a task (`task_id`, `task_subject`, `task_description`) | — | undoes the creation; the model gets `TaskCreated hook feedback:` and the reason |
+| `TaskCompleted` | Before `TaskUpdate` marks a task completed | — | the task stays open; the model gets `TaskCompleted hook feedback:` and the reason |
 
 ### Input and output
 

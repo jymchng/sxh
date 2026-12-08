@@ -537,6 +537,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ENABLE_TODO_TOOLS` | `CLAUDE_CODE_ENABLE_TODO_TOOLS` | reads | offer the task list tools (TaskCreate, TaskGet, TaskList, TaskUpdate) to every model; by default only to Claude models before claude-opus-4-8, background sessions and sessions whose tools.opt_in names one of them |
 | `SXH_ENABLE_TASKS` | `CLAUDE_CODE_ENABLE_TASKS` | reads | false offers TodoWrite in place of the task list tools (when they are offered) |
 | `SXH_TASK_LIST_ID` | `CLAUDE_CODE_TASK_LIST_ID` | reads | the task list a session works on (the directory under ~/.sxh/tasks/); by default the id of its main session, shared with its subagents |
+| `SXH_TODO_REMINDER_MODE` | `CLAUDE_CODE_TODO_REMINDER_MODE` | reads | off stops the reminder to use the task tools (or TodoWrite) after 10 assistant messages without them |
 | `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL` | `ANTHROPIC_DEFAULT_SONNET_MODEL` | reads | the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6) |
 | `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL` | `ANTHROPIC_DEFAULT_OPUS_MODEL` | reads | the opus model DISABLE_PROMPT_CACHING_OPUS names (default claude-opus-5-5) |
 | `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL` | `ANTHROPIC_DEFAULT_FABLE_MODEL` | reads | the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too) |
@@ -584,7 +585,7 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 | `daemon.tools.shellEnvAllow` | — | `[]` |
 | `daemon.tools.maxOutputBytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 | `daemon.tools.deferBuiltins` | `SXH_DEFER_BUILTINS` | `true` (rarely used built-ins load through `ToolSearch`, [protocol/extensions.md](protocol/extensions.md#deferred-built-in-tools)) |
-| `daemon.tools.optIn` | `SXH_TOOLS_OPT_IN` (comma-separated) | none: the tools Claude Code 2.1.337 offers only on request. `Glob` or `Grep` turns on both search tools, `TodoWrite` the todo list ([tools](tools.md#built-in-tools)) |
+| `daemon.tools.optIn` | `SXH_TOOLS_OPT_IN` (comma-separated) | none: the tools Claude Code 2.1.337 offers only on request. `Glob` or `Grep` turns on both search tools; `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate` or `TodoWrite` the task list tools (`TodoWrite` with `CLAUDE_CODE_ENABLE_TASKS=false`) ([tools](tools.md#built-in-tools)) |
 | `daemon.tools.askUserQuestion.extended` | — | `false` (Claude Code's extended questions: text and number questions, a title, skipping; [protocol/interactions.md](protocol/interactions.md)) |
 | `daemon.tools.askUserQuestion.previewFormat` | — | `markdown` (`html`: option previews are HTML fragments) |
 

@@ -791,8 +791,9 @@ sxh's own files take the slots Claude Code keeps for extra names:
    next to the managed file (`/etc/sxh/rules`) that have no `paths:`
    frontmatter. They cannot be excluded.
 2. User files in `~/.sxh` (`$SXH_CONFIG_DIR` when that is set):
-   `instructions.md`, `AGENTS.md`, then the rules in `rules/` that have no
-   `paths:` frontmatter. When the daemon config sets
+   `CLAUDE.md` (Claude Code's `~/.claude/CLAUDE.md`), `instructions.md`,
+   `AGENTS.md`, then the rules in `rules/` that have no `paths:`
+   frontmatter. When the daemon config sets
    `instructions.read_claude_user`: `~/.claude/CLAUDE.md`, then the rules in
    `~/.claude/rules/`.
 3. For every directory from the top of the filesystem (`/` itself

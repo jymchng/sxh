@@ -108,6 +108,7 @@ var Aliases = []Alias{
 	{"SXH_ENABLE_TODO_TOOLS", "CLAUDE_CODE_ENABLE_TODO_TOOLS", Read, "offer the task list tools (TaskCreate, TaskGet, TaskList, TaskUpdate) to every model; by default only to Claude models before claude-opus-4-8, background sessions and sessions whose tools.opt_in names one of them"},
 	{"SXH_ENABLE_TASKS", "CLAUDE_CODE_ENABLE_TASKS", Read, "false offers TodoWrite in place of the task list tools (when they are offered)"},
 	{"SXH_TASK_LIST_ID", "CLAUDE_CODE_TASK_LIST_ID", Read, "the task list a session works on (the directory under ~/.sxh/tasks/); by default the id of its main session, shared with its subagents"},
+	{"SXH_TODO_REMINDER_MODE", "CLAUDE_CODE_TODO_REMINDER_MODE", Read, "off stops the reminder to use the task tools (or TodoWrite) after 10 assistant messages without them"},
 	// Permissions (sxh-daemon).
 	{"SXH_DISABLE_DANGEROUS_RM_TIMEOUT", "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT", Read, "the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes"},
 	// Terminal client (sxh).

@@ -41,10 +41,10 @@ required fields and the first line of every description):
 | TaskStop | deferred | `TaskStop` | none |
 | WebFetch / WebSearch | deferred | same | WebFetch's cache time follows `web.fetch.cache_ttl` |
 | Glob / Grep | opt-in | same | none; `tools.opt_in` |
-| TodoWrite | opt-in | `TodoWrite` | none; `tools.opt_in` |
+| TodoWrite | with todoToolsOptIn and `CLAUDE_CODE_ENABLE_TASKS=false` | `TodoWrite` | none (Claude Code's gates, `internal/application/tasklist.go`) |
 | ReportFindings, Workflow | yes | **not offered** | owner decision pending |
 | DesignSync, Artifact*, PushNotification | product/flag-gated | not offered | claude.ai products |
-| TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | not offered | sxh keeps TodoWrite as the opt-in todo tool (owner decision pending) |
+| TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | same, deferred | none (owner decision 2026-12-08); teammates do not apply (sxh has no agent teams) |
 
 **Removed sxh tools** (no Claude Code counterpart): `list_directory`,
 `process_output`, `git_status`, `git_diff`, `git_commit`, `create_worktree`,
@@ -122,7 +122,7 @@ request and the model loads it with ToolSearch.
 | TaskStop | yes | `process_stop` (and `monitor_stop`, `mcp_task_stop`) |
 | Monitor | no | `monitor` |
 | TodoWrite | yes (off when the TaskCreate set is on) | `todo_write` |
-| TaskCreate / TaskGet / TaskUpdate / TaskList | yes (gated, `EVe()`) | none: see §3 |
+| TaskCreate / TaskGet / TaskUpdate / TaskList | yes (gated, `EVe()`) | same names (TOOL-94..99) |
 | AskUserQuestion | no | `ask_user_question` |
 | EnterPlanMode / ExitPlanMode | yes / yes | `enter_plan_mode` (**new**) / `exit_plan_mode` |
 | CronCreate / CronList / CronDelete | yes | `cron_create` / `cron_list` / `cron_delete` |
@@ -364,7 +364,7 @@ frontmatter (reported as unsupported) and `cwd`.
 |---|---|
 | EnterPlanMode | **implemented** (`enter_plan_mode`) |
 | EnterWorktree / ExitWorktree | **implemented** (`enter_worktree`, `exit_worktree`, §2.13a) |
-| TaskCreate / TaskGet / TaskUpdate / TaskList | Claude Code's newer task list, gated (`EVe()`). It is the alternative to TodoWrite and is shared with teammates. sxh has `todo_write`, as Claude Code does by default. Not added. |
+| TaskCreate / TaskGet / TaskUpdate / TaskList | **implemented** (owner decision 2026-12-08): Claude Code's texts, gates, files under `~/.sxh/tasks/`, reminder, hooks and task panel (TOOL-94..99) |
 | LSP | out of scope: it needs language servers |
 | PowerShell | not applicable (sxh runs the user's POSIX shell) |
 | SubagentHandback | not needed: an sxh subagent's last message is its result |
