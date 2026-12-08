@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (does the max output bug hit OpenAI providers?)
+
+**Owner:** Will OpenAI providers hit the same max output tokens bug? If yes, fix it too.
+
+- **Partly, yes:**
+  - The OpenAI adapter sends no `max_tokens`, so the gateway's or server's default applies. Gateways that proxy Claude models (LiteLLM and similar) often default to 4,096, which gives the same cut.
+  - The drop is provider-independent: a reply ending on finish_reason "length" is thrown away and the turn ends with an empty result, as on Anthropic.
+- **Fix, added to the same agent (`worktree-agent-outlimit`):**
+  - Every provider sends an explicit output limit: Claude Code's table for Claude models, otherwise the catalog's limit, and CLAUDE_CODE_MAX_OUTPUT_TOKENS (or its SXH_ alias) overrides it.
+  - `max_completion_tokens` is used where OpenAI requires it, with one retry in the other field after a refusal.
+  - Claude Code's output-limit recovery applies to every provider.
+
 ## 2026-12-08 CET (bug: subagents never finish their task)
 
 **Owner:** It looks like subagents are never able to complete their assigned task. Why is that so? (Pasted: a review agent finishing twice with no report.)
