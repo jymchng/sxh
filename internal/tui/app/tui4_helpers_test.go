@@ -119,6 +119,17 @@ func (f *fixture) mustContain(want ...string) {
 	}
 }
 
+// mustNotContain fails if the screen contains any of the strings.
+func (f *fixture) mustNotContain(bad ...string) {
+	f.t.Helper()
+	s := f.screen()
+	for _, b := range bad {
+		if strings.Contains(s, b) {
+			f.t.Fatalf("screen has %q:\n%s", b, s)
+		}
+	}
+}
+
 // footerText is the screen below the composer's bottom rule (the footer
 // rows), so header text does not count as footer content.
 func (f *fixture) footerText() string {

@@ -89,6 +89,11 @@ type Options struct {
 	FromConfig bool
 	// CanRefresh offers r (feature model_refresh).
 	CanRefresh bool
+	// SessionModel, when set, names the model picked for this session
+	// only and BaseModel the model new sessions use: Claude Code's "Using
+	// X for this session only (base model: Y). Picking a model here
+	// replaces both."
+	SessionModel, BaseModel string
 }
 
 type rowKind uint8
@@ -539,6 +544,9 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 	out := []string{kit.Title(env, "Select model")}
 	if !compact {
 		out = append(out, kit.Para(env, "Your pick is the default for new sessions. For other models, use --model.", w, 2, theme.Subtle)...)
+		if p.o.SessionModel != "" {
+			out = append(out, kit.Para(env, "Using "+kit.Clean(p.o.SessionModel)+" for this session only (base model: "+kit.Clean(p.o.BaseModel)+"). Picking a model here replaces both.", w, 2, theme.Subtle)...)
+		}
 	}
 	out = append(out, "")
 	nameW := 0
@@ -592,6 +600,13 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 				label += " (default)"
 			}
 			out = append(out, "", "  "+th.Render(theme.Accent, label)+" "+th.Render(theme.Subtle, "←/→ to adjust"))
+		} else if r.kind != rowHeader {
+			// Claude Code: "Effort not supported for <model>" (dim).
+			name := nameOf(r.info)
+			if r.kind == rowDefault {
+				name = nameOf(p.defaultInfo())
+			}
+			out = append(out, "", "  "+th.Render(theme.Subtle, EffortGlyph("", g.ASCII)+" Effort not supported for "+name))
 		}
 	}
 	return out
@@ -605,7 +620,7 @@ func (p *Picker) hint() string {
 		}
 		return h
 	}
-	parts := []string{"↑/↓ to navigate", "s to use this session only", "Enter to save"}
+	parts := []string{"s to use this session only", "Enter to save"}
 	if p.o.CanRefresh {
 		parts = append(parts, p.refreshHint())
 	}
@@ -640,7 +655,7 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 			}
 		}
 		tail := 0
-		if r, ok := p.focused(); ok && len(p.levelsFor(r)) > 0 {
+		if _, ok := p.focused(); ok {
 			tail = 2
 		}
 		list := body[head : len(body)-tail]
@@ -663,21 +678,47 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	return f.Render(env, body, w, h)
 }
 
-// Effort is the /effort slider: the levels side by side, ←/→ to move,
-// Enter to apply to this session.
+// Effort is the /effort slider as Claude Code 2.1.337 draws it (vo): a
+// "Faster … Smarter" header over a 42-column ─ track with a bold ▲ under
+// the chosen level, the level names below (the chosen one bold in its
+// colour, the others dim) and, with max chosen, the max warning. Enter
+// saves (or uses this session only when the level cannot be saved), s
+// uses the level for this session only, Esc cancels.
 type Effort struct {
-	levels  []string // "" first (default)
+	levels  []string
 	cur     int
 	current string
-	model   string
 }
 
-// NewEffort builds the slider over levels (without the default step).
-func NewEffort(levels []string, current, model string) *Effort {
-	e := &Effort{levels: append([]string{""}, levels...), current: current, model: model}
-	for i, l := range e.levels {
-		if l == current {
-			e.cur = i
+// EffortChosen asks the app to set the session's effort to Level.
+type EffortChosen struct {
+	Level string
+	// SessionOnly: s, or a level Claude Code never saves (max).
+	SessionOnly bool
+}
+
+// MaxWarning is Claude Code's warning under the max level (wle).
+const MaxWarning = "May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks."
+
+// Slider geometry (Claude Code's Jn, qn, Xn): the full five-level track
+// is 42 columns wide; label gaps are 5, 5, 5 and 6 columns; a shorter
+// track is at least 14 columns wide.
+const (
+	sliderWidth    = 42
+	sliderMinWidth = 14
+)
+
+var sliderGaps = []int{5, 5, 5, 6}
+
+// NewEffort builds the slider over levels; it opens on current, else on
+// def (the model's default level), else on high.
+func NewEffort(levels []string, current, def string) *Effort {
+	e := &Effort{levels: levels, current: current, cur: min(3, max(len(levels)-1, 0))}
+	for _, want := range []string{"high", def, current} {
+		for i, l := range levels {
+			if l == want && want != "" {
+				e.cur = i
+			}
 		}
 	}
 	return e
@@ -690,6 +731,17 @@ func (e *Effort) Contexts() []keymap.Context {
 	return []keymap.Context{keymap.Tabs, keymap.Select}
 }
 
+// Level is the level under the ▲.
+func (e *Effort) Level() string { return e.levels[e.cur] }
+
+// sessionOnlyLevel: Claude Code saves low, medium, high and xhigh only.
+func sessionOnlyLevel(l string) bool { return l == "max" }
+
+func (e *Effort) choose(sessionOnly bool) tea.Cmd {
+	c := EffortChosen{Level: e.Level(), SessionOnly: sessionOnly || sessionOnlyLevel(e.Level())}
+	return tea.Batch(dialogs.Close(EffortID, ""), func() tea.Msg { return c })
+}
+
 func (e *Effort) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	switch a {
 	case keymap.TabsPrev, keymap.SelectPrev:
@@ -697,54 +749,117 @@ func (e *Effort) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	case keymap.TabsNext, keymap.SelectNext:
 		e.cur = min(e.cur+1, len(e.levels)-1)
 	case keymap.SelectAccept:
-		l := e.levels[e.cur]
-		if l == e.current {
-			return true, dialogs.Close(EffortID, "Kept effort as "+strings.ToLower(EffortLabel(l)))
-		}
-		c := Chosen{Effort: l, EffortChanged: true}
-		return true, tea.Batch(dialogs.Close(EffortID, ""), func() tea.Msg { return c })
+		return true, e.choose(false)
 	case keymap.SelectCancel, keymap.AppEscape:
-		return true, dialogs.Close(EffortID, "Kept effort as "+strings.ToLower(EffortLabel(e.current)))
+		return true, dialogs.Close(EffortID, "Cancelled")
 	}
 	return true, nil
 }
 
-func (e *Effort) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
-func (e *Effort) Sync(env dialogs.Env, ch state.Change) tea.Cmd                  { return nil }
+func (e *Effort) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if msg.Text == "s" {
+		return true, e.choose(true)
+	}
+	return true, nil
+}
+
+func (e *Effort) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
+
+// levelToken is the colour of a chosen level (Claude Code's Kt: low
+// warning, medium success, high permission, xhigh shimmer, max rainbow).
+func levelToken(l string) theme.Token {
+	switch l {
+	case "low":
+		return theme.Warning
+	case "medium":
+		return theme.Success
+	case "high":
+		return theme.Suggestion // Claude Code "permission"
+	case "xhigh":
+		return theme.ModeAcceptEdits
+	}
+	return theme.Accent
+}
+
+// rainbowTokens colour max letter by letter.
+var rainbowTokens = []theme.Token{theme.Error, theme.Accent, theme.Warning, theme.Success, theme.ModePlan, theme.ModeAcceptEdits}
+
+// geometry is the slider's layout: the label starts, the ▲ columns and
+// the width.
+func (e *Effort) geometry() (starts, tri []int, width int) {
+	x := 0
+	for i, l := range e.levels {
+		starts = append(starts, x)
+		tri = append(tri, x+(len(l)-1)/2)
+		gap := 5
+		if i < len(sliderGaps) {
+			gap = sliderGaps[i]
+		}
+		x += len(l) + gap
+	}
+	last := len(e.levels) - 1
+	width = max(starts[last]+len(e.levels[last]), sliderMinWidth)
+	if len(e.levels) == 5 {
+		width = max(width, sliderWidth)
+	}
+	return starts, tri, width
+}
 
 func (e *Effort) body(env dialogs.Env, w int) []string {
-	th, g := env.Theme, env.Glyphs
-	out := []string{kit.Title(env, "Effort")}
-	sub := "How hard the model thinks. Applies to this session from the next turn."
-	if e.model != "" {
-		sub = "How hard " + kit.Clean(e.model) + " thinks. Applies to this session from the next turn."
+	th := env.Theme
+	out := []string{kit.Title(env, "Effort"), ""}
+	if len(e.levels) == 0 {
+		return out
 	}
-	out = append(out, kit.Para(env, sub, w, 2, theme.Subtle)...)
-	out = append(out, "")
-	var cells []string
+	starts, tri, width := e.geometry()
+	pad := strings.Repeat(" ", max((w-width)/2, 2))
+	out = append(out, pad+"Faster"+strings.Repeat(" ", max(width-13, 1))+"Smarter")
+	var track strings.Builder
+	for x := 0; x < width; x++ {
+		chosen := tri[e.cur] == x
+		switch {
+		case chosen:
+			track.WriteString(th.Render(theme.TextStrong, "▲"))
+		default:
+			track.WriteString(th.Render(theme.Subtle, "─"))
+		}
+	}
+	out = append(out, pad+track.String())
+	var labels strings.Builder
+	col := 0
 	for i, l := range e.levels {
-		label := EffortLabel(l)
-		if l == e.current {
-			label += " " + g.Check
+		labels.WriteString(strings.Repeat(" ", starts[i]-col))
+		col = starts[i] + len(l)
+		switch {
+		case i != e.cur:
+			labels.WriteString(th.Render(theme.Subtle, l))
+		case l == "max":
+			for j, r := range l {
+				labels.WriteString(th.Render(rainbowTokens[j%len(rainbowTokens)], string(r)))
+			}
+		default:
+			labels.WriteString(th.Render(levelToken(l), l))
 		}
-		if i == e.cur {
-			cells = append(cells, th.RenderMerged(" "+label+" ", theme.SelectionBg, theme.TextStrong))
-		} else {
-			cells = append(cells, " "+label+" ")
+	}
+	out = append(out, pad+labels.String())
+	if e.Level() == "max" {
+		out = append(out, "")
+		for _, l := range term.Wrap(MaxWarning, max(w-4, 8)) {
+			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
 	}
-	for _, l := range term.Wrap(strings.Join(cells, " "), max(w-4, 8)) {
-		out = append(out, "  "+l)
-	}
-	glyph := g.RadioOn
-	if e.levels[e.cur] == "" {
-		glyph = g.RadioOff
-	}
-	out = append(out, "", "  "+th.Render(theme.Accent, glyph+" "+EffortLabel(e.levels[e.cur])+" effort")+" "+th.Render(theme.Subtle, "←/→ to adjust"))
 	return out
 }
 
-func (e *Effort) hint() string { return "Enter to apply · Esc to cancel" }
+// hint is Claude Code's binding list: "Enter to save · ←/→ to adjust · s
+// to use this session only", or with a level that is not saved "Enter to
+// use this session only · ←/→ to adjust".
+func (e *Effort) hint() string {
+	if len(e.levels) > 0 && sessionOnlyLevel(e.Level()) {
+		return "Enter to use this session only · ←/→ to adjust"
+	}
+	return "Enter to save · ←/→ to adjust · s to use this session only"
+}
 
 func (e *Effort) Height(env dialogs.Env, w int) int {
 	return dialogs.Frame{Hint: e.hint()}.Height(len(e.body(env, w)))

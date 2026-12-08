@@ -369,6 +369,16 @@ func TestOutputStyleRecords(t *testing.T) {
 	}
 	f.command("/output-style default")
 	wantRecord(t, f, "output-style", "default", "Output style set to default", "", false)
+	// The help and list words print the listing (Claude Code 2.1.337).
+	listing := "Output style: explanatory\n\nAvailable styles:\n- default: The standard sxh voice\n" +
+		"- explanatory (current): Explains its choices\n\nUsage: /output-style <style>"
+	for _, w := range []string{"help", "--help", "list", "current", "?"} {
+		f.command("/output-style " + w)
+		wantRecord(t, f, "output-style", w, listing, "", false)
+	}
+	f.link.ConfigureErr = &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: "disk full"}
+	f.command("/output-style default")
+	wantRecord(t, f, "output-style", "default", "Couldn't save output style: disk full", "", false)
 }
 
 // TOOL-66: /add-dir without a path opens Claude Code's dialog; Esc keeps

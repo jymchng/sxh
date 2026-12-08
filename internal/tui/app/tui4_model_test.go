@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -25,6 +26,22 @@ func scriptModels(l *daemonlink.FakeLink) {
 		"effort_levels": []string{"low", "medium", "high", "xhigh", "max"},
 		"session":       map[string]any{"provider": "gateway", "model": "gpt-6-luna", "effort": "high"},
 	})
+}
+
+// sessionOn is scriptModels' model.list with the session on model.
+func sessionOn(_ *daemonlink.FakeLink, provider, model string) map[string]any {
+	return map[string]any{
+		"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+		"models": []map[string]any{
+			{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "supports_effort": true, "priced": false, "default": true},
+			{"provider": "anthropic", "model": "claude-opus-5-5", "display": "Opus 5.5", "context_window": 200000, "supports_effort": true,
+				"effort_levels": []string{"low", "medium", "high", "max"}, "priced": true,
+				"pricing": map[string]any{"input_per_mtok": 4, "output_per_mtok": 20}},
+			{"provider": "fake", "model": "fake", "supports_effort": false, "priced": false},
+		},
+		"effort_levels": []string{"low", "medium", "high", "xhigh", "max"},
+		"session":       map[string]any{"provider": provider, "model": model, "effort": "high"},
+	}
 }
 
 func modelFixture(t *testing.T) *fixture {
@@ -55,7 +72,8 @@ func TestModelPickerSwitchesModelAndEffort(t *testing.T) {
 	}
 	f.mustContain("Select model", "1. Default (recommended)", "gateway · default provider", "2. gpt-6-luna ✔", "anthropic",
 		"3. claude-opus-5-5", "200k context", "$4/$20 per Mtok", "● High effort ←/→ to adjust",
-		"↑/↓ to navigate · s to use this session only · Enter to save · Esc to cancel")
+		"s to use this session only · Enter to save · Esc to cancel")
+	f.mustNotContain("↑/↓ to navigate")
 	f.key("down")  // claude-opus (levels low, medium, high, max)
 	f.key("right") // high -> max
 	f.mustContain("◈ Max effort")
@@ -150,12 +168,50 @@ func TestEffortCommand(t *testing.T) {
 	if f.topID() != "effort" {
 		t.Fatalf("slider not open: %q", f.topID())
 	}
-	f.mustContain("Effort", "Default", "xHigh", "←/→ to adjust")
+	f.mustContain("Effort", "Faster", "Smarter", "▲", "low", "medium", "high", "xhigh", "max",
+		"Enter to save · ←/→ to adjust · s to use this session only")
+	f.mustNotContain("Default")
 	f.key("left")
 	f.key("enter")
 	if ch := configureChanges(t, f.link); ch["effort"] != "medium" { // high -> medium
 		t.Fatalf("slider changes %v", ch)
 	}
+}
+
+// /effort as Claude Code 2.1.337: the records of typed arguments, the
+// slider's max warning and its Esc.
+func TestEffortRecords(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(scriptModels), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
+	f.command("/effort medium")
+	wantRecord(t, f, "effort", "medium", "Set effort level to medium (saved as your default for new sessions): Balanced approach with standard implementation and testing", "", false)
+	f.command("/effort med")
+	wantRecord(t, f, "effort", "med", "Set effort level to medium (saved as your default for new sessions): Balanced approach with standard implementation and testing", "", false)
+	f.command("/effort max")
+	wantRecord(t, f, "effort", "max", "Set effort level to max (this session only): Maximum capability with deepest reasoning. May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks.", "", false)
+	f.command("/effort auto")
+	wantRecord(t, f, "effort", "auto", "Effort level set to auto", "", false)
+	f.command("/effort unset")
+	wantRecord(t, f, "effort", "unset", "Effort level set to auto", "", false)
+	f.command("/effort default")
+	wantRecord(t, f, "effort", "default", "Unknown option: default. Options: low, medium, high, xhigh, max, auto", "", false)
+	f.command("/effort help")
+	wantRecord(t, f, "effort", "help", "Usage: /effort [low|medium|high|xhigh|max|auto]\n\nEffort levels:\n"+
+		"- low: Quick, straightforward implementation\n- medium: Balanced approach with standard testing\n"+
+		"- high: Comprehensive implementation with extensive testing\n- xhigh: Extended reasoning with thorough analysis (on supported models)\n"+
+		"- max: Maximum capability with deepest reasoning (on supported models)\n- auto: Use the default effort level for your model", "", false)
+	f.command("/effort current")
+	wantRecord(t, f, "effort", "current", "Current effort level: high (Comprehensive implementation with extensive testing and documentation)", "", false)
+	f.link.ConfigureErr = &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: "boom"}
+	f.command("/effort low")
+	wantRecord(t, f, "effort", "low", "Couldn't set effort level: boom", "", false)
+	f.link.ConfigureErr = nil
+
+	f.command("/effort")
+	f.key("right")
+	f.key("right")
+	f.mustContain(modelpick.MaxWarning[:40], "Enter to use this session only · ←/→ to adjust")
+	f.key("esc")
+	wantRecord(t, f, "effort", "", "Cancelled", "", false)
 }
 
 func TestGoldenEffortSlider(t *testing.T) {
@@ -172,7 +228,7 @@ func TestEffortFromCapabilitiesWithoutModelList(t *testing.T) {
 	if f.topID() != "effort" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Low", "High")
+	f.mustContain("low", "high")
 }
 
 // ultrathinkFixture is modelFixture with the session on model (from
@@ -507,6 +563,38 @@ func TestModelFallbackNotice(t *testing.T) {
 
 // CONF-131: the daemon's policy refusal (-32602, Claude Code's text) is
 // shown as is.
+// /model as Claude Code 2.1.337 (Pr): help and list words, default, and
+// failures as system records.
+func TestModelCommandWords(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(scriptModels), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
+	f.command("/model help")
+	wantRecord(t, f, "model", "help", "Run /model to pick a model, or /model [modelName] to set one.", "system", false)
+	f.command("/model current")
+	wantRecord(t, f, "model", "current", "Current model: `gpt-6-luna` (effort: high)", "", false)
+	f.command("/model default")
+	if ch := configureChanges(t, f.link); ch["model"] != "gpt-6-luna" || ch["provider"] != "gateway" {
+		t.Fatalf("changes %v", ch)
+	}
+	wantRecord(t, f, "model", "default", "Set model to `gpt-6-luna (default)` and saved as your default for new sessions", "", false)
+	f.link.ConfigureErr = &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: "no such model"}
+	f.command("/model nope")
+	wantRecord(t, f, "model", "nope", "Couldn't switch model: no such model", "system", false)
+	f.link.ConfigureErr = nil
+	// s in the picker: "this session only", then the picker and the list
+	// words name the base model.
+	f.command("/model")
+	f.key("down")
+	f.key("down")
+	f.key("s")
+	f.link.Respond("model.list", sessionOn(f.link, "anthropic", "claude-opus-5-5"))
+	f.command("/model show")
+	wantRecord(t, f, "model", "show", "Current model: `Opus 5.5` (this session only) (effort: high)\nBase model: `gpt-6-luna`", "", false)
+	f.command("/model")
+	f.mustContain("Using Opus 5.5 for this session only (base model: gpt-6-luna). Picking a model", "here replaces both.")
+	f.key("down")
+	f.mustContain("◌ Effort not supported for fake")
+}
+
 func TestModelPolicyRefusalFromTheDaemon(t *testing.T) {
 	f := modelFixture(t)
 	msg := "Model 'claude-opus-5-5' is not available. Your organization restricts model selection."

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -35,9 +36,11 @@ func init() {
 				}
 				// Claude Code 2.1.336 prints the styles and the usage line
 				// as the command's output; there is no picker (TOOL-65).
-				if name == "" {
+				// The help and list words print the listing too (Claude
+				// Code's yG and DOe).
+				if name == "" || slices.Contains(helpWords, name) || slices.Contains(listWords, name) {
 					text := l.Listing()
-					return m.record("output-style", "", text, recUser, noticeLines(theme.Text, strings.Split(text, "\n")...))
+					return m.record("output-style", name, text, recUser, noticeLines(theme.Text, strings.Split(text, "\n")...))
 				}
 				s, ok := l.Find(name)
 				switch {
@@ -70,6 +73,7 @@ func (m *Model) setOutputStyle(name, args string) tea.Cmd {
 	return m.configureThen(map[string]any{"output_style": name}, func(m *Model) tea.Cmd {
 		return m.record("output-style", args, "Output style set to "+kit.Clean(name), recUser, toastFallback(toast, 5*time.Second))
 	}, func(m *Model, err error) tea.Cmd {
-		return m.record("output-style", args, errText(err), recUser, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
+		text := "Couldn't save output style: " + errText(err)
+		return m.record("output-style", args, text, recUser, toastFallback(text, 6*time.Second))
 	})
 }
