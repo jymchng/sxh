@@ -1773,6 +1773,12 @@
     "status": "done",
     "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
+  "MEM-19": {
+    "status": "done",
+    "impl": "internal/memory/index.go (Indexes: user, then project); internal/application/memory.go (memoryDirs); internal/instructions/instructions.go (userNames: CLAUDE.md); docs/protocol/memory.md",
+    "tests": "go test ./internal/memory -run TestUserIndexShown; go test ./internal/server -run TestUserMemoryShown",
+    "notes": "Overrides D12 (owner decision 2026-12-08)."
+  },
   "MSG-01": {
     "impl": "session_messages (migrations 0011, 0015) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
     "notes": "Stored before the sender is answered. Records sender session and label, relation (parent/child/tree/peer/client: `tree` covers siblings and other tree members, `client` is the row's client_relay), kind (text/task/notice/protocol; senders may use text and task), text, summary, in_reply_to, hops, state pending(=queued)/delivered/refused/expired (plus failed on archive and cancelled), delivery turn and round (delivered_round, item.round, message.delivered.round). Refusals against a known live recipient are stored as `refused` rows with message.refused. Item type name adapted: inbound_message (not agent_message). Clients that do not know the item type show the generic item line. owner approved 2026-12-03 (inbound_message item name; tree relation covers siblings). Relation `other` (an unrelated session) replaces `peer` since 2026-12-03.",
@@ -3276,13 +3282,49 @@
     "status": "done",
     "impl": "internal/memory/index.go (Guidance, Section); internal/application/memory.go (memoryDirs); internal/permissions/planfile.go (memoryFileCall); docs/protocol/memory.md",
     "tests": "go test ./internal/memory -run TestSection; go test ./internal/server -run TestMemoryWrittenWithWrite; go test ./internal/agents -run TestChildrenShareInstructionsAndAgentMemoryScope",
-    "notes": "The user memory scope is no longer shown to the model (Claude Code has none); memory.* methods still serve it."
+    "notes": "The user memory scope is shown to the model since MEM-19 (owner decision 2026-12-08)."
   },
   "TOOL-93": {
     "status": "done",
     "impl": "internal/config/shell.go (OptIn, SearchToolsOn, TodoToolOn, SXH_TOOLS_OPT_IN); internal/tools/builtin/builtin.go (HideSearchTools); internal/application/execution.go and daemon.go",
     "tests": "go test ./internal/config -run TestToolsOptIn; go test ./internal/server -run TestToolsListIsClaudeCodes; go test ./internal/extensions/module -run TestHookBlocksToolCall",
+    "notes": "TodoWrite is opt-in through the task list gates (TOOL-96)."
+  },
+  "TOOL-94": {
+    "status": "done",
+    "impl": "internal/tools/builtin/tasklist.go (TaskCreate, TaskGet, TaskList, TaskUpdate; coerceTaskCreate, coerceAliases, taskCreateSteer); internal/tools/ccdefs/tools.json",
+    "tests": "go test ./internal/tools/builtin -run 'TestTaskToolsAsClaudeCode|TestTaskInputCoercion|TestTaskToolErrors'",
+    "notes": "Captures: docs/cc-parity/captures/tasks/001-task-tools-p.json. Teammate texts and owners of agent teams do not apply (sxh has no agent teams)."
+  },
+  "TOOL-95": {
+    "status": "done",
+    "impl": "internal/tasks/store.go; internal/application/tasklist.go (taskListID); internal/homestore (session delete, cleanupPeriodDays)",
+    "tests": "go test ./internal/tasks; go test ./internal/homestore -run 'TestTaskFiles|TestDeleteRemovesSessionFiles'",
+    "notes": "Capture: docs/cc-parity/captures/tasks/003-task-file-1.json."
+  },
+  "TOOL-96": {
+    "status": "done",
+    "impl": "internal/application/tasklist.go (todoToolsMode, sessionMode, publish, armReset); internal/config/shell.go (TodoToolOn); internal/server/routes_workspace.go (session.tasks, feature tasks); internal/envx (SXH_ENABLE_TODO_TOOLS, SXH_ENABLE_TASKS, SXH_TASK_LIST_ID); docs/protocol/workspace.md",
+    "tests": "go test ./internal/server -run 'TestTaskListEventsAndReminder|TestTodoWriteValidationEventAndRestart|TestToolsListIsClaudeCodes'; go test ./internal/application/settingskeys -run TestSettingsTodoFeatureEnabled",
+    "notes": "TodoWrite capture: docs/cc-parity/captures/tasks/002-todowrite-enable-tasks-0.json."
+  },
+  "TOOL-97": {
+    "status": "done",
+    "impl": "internal/tui/dialogs/tasklist.go (TaskPanel, TaskLine, NextTask, ActiveTask); internal/tui/app/tasklist.go; internal/tui/state/tasks.go; internal/tui/transcript (ToolRenderer.BriefHidden)",
+    "tests": "go test ./internal/tui/dialogs -run TestTaskPanelAsClaudeCode; go test ./internal/tui/app -run TestTaskPanel; go test ./tests/tui -run TestTaskListPanel",
+    "notes": "The in-progress mark uses sxh's accent colour (differences-from-cc.md)."
+  },
+  "TOOL-98": {
+    "status": "done",
+    "impl": "internal/extensions/module/task_hooks.go; internal/hooks/hooks.go; internal/config/extensions.go; docs/extensions.md, docs/protocol/extensions.md",
+    "tests": "go test ./internal/tools/builtin -run TestTaskHooksBlock",
     "notes": ""
+  },
+  "TOOL-99": {
+    "status": "done",
+    "impl": "internal/application/tasklist.go (countMessage, reminderNotice); internal/envx (SXH_TODO_REMINDER_MODE)",
+    "tests": "go test ./internal/server -run TestTaskListEventsAndReminder",
+    "notes": "Counted from the stored conversation since the last compaction, as Claude Code counts its messages."
   },
   "COMP-38": {
     "status": "done",

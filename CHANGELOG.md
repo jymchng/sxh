@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased — task tools, user memory, ReportFindings
+
+### Added
+- **Claude Code's task list in place of TodoWrite** (owner decision
+  2026-12-08): `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate` with
+  Claude Code 2.1.337's definitions, results, errors, validation steering
+  and input repairs (TOOL-94). Tasks are files as in Claude Code:
+  `~/.sxh/tasks/<list id>/<id>.json`, `.lock`, `.highwatermark`; the list
+  is the main session's (a foreground agent shares it) or
+  `CLAUDE_CODE_TASK_LIST_ID` (TOOL-95).
+- Claude Code's gates: the task tools are offered when `tools.opt_in`
+  names one of them (or `TodoWrite`), in a background session, to older
+  Claude models, or with `CLAUDE_CODE_ENABLE_TODO_TOOLS`;
+  `CLAUDE_CODE_ENABLE_TASKS=false` offers `TodoWrite` with Claude Code's
+  text instead; background agents get neither. `session.tasks`, event
+  `tasks.updated`, feature `tasks`; a shown list whose tasks are all
+  completed is emptied after 5 s (TOOL-96).
+- The task panel: under the spinner and on its own when idle, Claude
+  Code's glyphs, blocked marks, row limit and overflow line; the spinner
+  shows the task in progress; ctrl+t hides it and the row under the
+  spinner names the next task; the task tool calls draw nothing outside
+  the detailed view (TOOL-97).
+- Hooks `TaskCreated` and `TaskCompleted` (TOOL-98); Claude Code's task
+  reminder after 10 responses without the tools,
+  `CLAUDE_CODE_TODO_REMINDER_MODE=off` (TOOL-99).
+- `SXH_` aliases: `SXH_ENABLE_TODO_TOOLS`, `SXH_ENABLE_TASKS`,
+  `SXH_TASK_LIST_ID`, `SXH_TODO_REMINDER_MODE`.
+
+### Changed
+- **User memory is shown to the model** (owner decision 2026-12-08, over
+  D12): `~/.sxh/CLAUDE.md` is loaded as the user's instructions with
+  Claude Code's label, and the user memory index comes before the
+  project's, labelled as auto-memory (MEM-19).
+- `TodoWrite` takes Claude Code's description and schema and no longer
+  limits the list to one task in progress; its result is Claude Code's.
+- `homestore` no longer mirrors the todo list into `tasks/`: that
+  directory is the task store.
+
 ## v0.1.42 — 2026-12-08 — compaction strategy as Claude Code's (COMPACT)
 
 ### Changed

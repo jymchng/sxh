@@ -2,11 +2,13 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/netx"
@@ -50,9 +52,6 @@ type tasksModule struct {
 	// 5 s after all its tasks are completed (resets, by list id).
 	watched map[string]bool
 	resets  map[string]*time.Timer
-	// counts are the assistant messages of each session since its last
-	// TaskCreate/TaskUpdate (TodoWrite) call and since its last reminder.
-	counts map[string]*reminderCount
 }
 
 func (m *tasksModule) Name() string { return tasksModuleName }
@@ -62,13 +61,11 @@ func (m *tasksModule) Init(s *Services) error {
 	m.sessions = map[string]map[string]bool{}
 	m.watched = map[string]bool{}
 	m.resets = map[string]*time.Timer{}
-	m.counts = map[string]*reminderCount{}
 	m.store = tasks.New(sxhhome.For(s.cfg.DataDir).Join(sxhhome.TasksDir))
 	m.store.Subscribe(m.publish)
 	s.RegisterToolProvider(m.provider)
 	s.AddHooks(&agent.Hooks{
-		Notices:        []agent.Notice{{Kind: NoticeTaskReminder, Order: agent.NoticeOrderPlanMode + 5, Build: m.reminderNotice}},
-		AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){m.countMessage},
+		Notices: []agent.Notice{{Kind: NoticeTaskReminder, Order: agent.NoticeOrderPlanMode + 5, Build: m.reminderNotice}},
 	})
 	return nil
 }
@@ -416,54 +413,86 @@ const (
 	reminderTurnsBetweenReminders = 10
 )
 
-type reminderCount struct{ sinceUse, sinceReminder int }
-
 // Texts of bundle 2.1.337 (case "task_reminder", "todo_reminder").
 const (
 	taskReminderText = "The task tools haven't been used recently. If you're working on tasks that would benefit from tracking progress, consider using TaskCreate to add new tasks and TaskUpdate to update task status (set to in_progress when starting, completed when done). Also consider cleaning up the task list if it has become stale. Only use these if relevant to the current work. This is just a gentle reminder - ignore if not applicable.\n"
 	todoReminderText = "The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.\n"
 )
 
-// countMessage counts an assistant message (Claude Code's t4t): one
-// that calls TaskCreate or TaskUpdate (TodoWrite) restarts the count
-// since the last use.
-func (m *tasksModule) countMessage(_ context.Context, cs *agent.CallState, res *agent.ModelResult) {
-	if res == nil {
-		return
+// reminderCounts counts, as Claude Code's t4t does over the messages
+// since the last compaction, the model's responses since its last
+// TaskCreate/TaskUpdate (TodoWrite) call and since the last reminder. A
+// response is a run of assistant text, reasoning and tool call items.
+func (m *tasksModule) reminderCounts(ctx context.Context, sessionID string) (sinceUse, sinceReminder int) {
+	rows, err := m.s.db.SQL().QueryContext(ctx,
+		`SELECT type, content FROM conversation_items WHERE session_id = ? ORDER BY seq DESC LIMIT 2000`, sessionID)
+	if err != nil {
+		return 0, 0
 	}
-	used := false
-	for _, b := range res.Message.Blocks {
-		if tu, ok := b.(providers.ToolUseBlock); ok {
-			switch tu.Name {
-			case builtin.TaskCreateName, builtin.TaskUpdateName, "TodoWrite":
-				used = true
+	defer rows.Close()
+	usedSeen, reminderSeen := false, false
+	inResponse, responseUsed := false, false
+	end := func() {
+		if !inResponse {
+			return
+		}
+		usedSeen = usedSeen || responseUsed
+		if !usedSeen {
+			sinceUse++
+		}
+		if !reminderSeen {
+			sinceReminder++
+		}
+		inResponse, responseUsed = false, false
+	}
+	for rows.Next() {
+		var typ, content string
+		if rows.Scan(&typ, &content) != nil {
+			break
+		}
+		switch conversation.ItemType(typ) {
+		case conversation.AssistantMessage, conversation.Reasoning:
+			inResponse = true
+			continue
+		case conversation.ToolCall:
+			inResponse = true
+			var c struct {
+				Name string `json:"name"`
+			}
+			if json.Unmarshal([]byte(content), &c) == nil {
+				switch c.Name {
+				case builtin.TaskCreateName, builtin.TaskUpdateName, "TodoWrite":
+					responseUsed = true
+				}
+			}
+			continue
+		}
+		end()
+		if (usedSeen || sinceUse >= reminderTurnsSinceWrite) && (reminderSeen || sinceReminder >= reminderTurnsBetweenReminders) {
+			return sinceUse, sinceReminder
+		}
+		switch conversation.ItemType(typ) {
+		case conversation.Compaction:
+			return sinceUse, sinceReminder
+		case conversation.APISystem:
+			var c struct {
+				Kind string `json:"kind"`
+			}
+			if json.Unmarshal([]byte(content), &c) == nil && c.Kind == NoticeTaskReminder {
+				reminderSeen = true
 			}
 		}
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	c := m.counts[cs.SessionID]
-	if c == nil {
-		c = &reminderCount{}
-		m.counts[cs.SessionID] = c
-	}
-	c.sinceReminder++
-	if used {
-		c.sinceUse = 0
-	} else {
-		c.sinceUse++
-	}
+	end()
+	return sinceUse, sinceReminder
 }
 
 // reminderNotice is the task reminder (f2i/c2i): off with
 // CLAUDE_CODE_TODO_REMINDER_MODE=off, only when the session has the
 // tools.
 func (m *tasksModule) reminderNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
-	m.mu.Lock()
-	c := m.counts[info.SessionID]
-	due := c != nil && c.sinceUse >= reminderTurnsSinceWrite && c.sinceReminder >= reminderTurnsBetweenReminders
-	m.mu.Unlock()
-	if !due {
+	sinceUse, sinceReminder := m.reminderCounts(ctx, info.SessionID)
+	if sinceUse < reminderTurnsSinceWrite || sinceReminder < reminderTurnsBetweenReminders {
 		return "", announced, nil
 	}
 	sess, err := m.s.SessionGet(ctx, info.SessionID)
@@ -500,10 +529,5 @@ func (m *tasksModule) reminderNotice(ctx context.Context, info agent.TurnInfo, a
 	default:
 		return "", announced, nil
 	}
-	m.mu.Lock()
-	if c := m.counts[info.SessionID]; c != nil {
-		c.sinceReminder = 0
-	}
-	m.mu.Unlock()
 	return text, info.TurnID + "#" + strconv.Itoa(info.Iteration), nil
 }
