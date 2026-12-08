@@ -275,6 +275,27 @@ func TestWorkflowStopAndRPCs(t *testing.T) {
 	if err != nil || w.Status != "killed" || w.Script == "" {
 		t.Fatalf("get %+v %v", w, err)
 	}
+
+	// WF-15: workflow.save writes .sxh/workflows/<slug>.js; a second
+	// save without overwrite is a conflict with Claude Code's text; the
+	// saved workflow is then a named workflow and a slash command.
+	name, path, err := h.c.WorkflowSave(h.ctx, task, "My Slow Run", "project", false)
+	if err != nil || name != "my-slow-run" || path != filepath.Join(h.ws, ".sxh", "workflows", "my-slow-run.js") {
+		t.Fatalf("save %q %q %v", name, path, err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != script {
+		t.Fatalf("saved script %q", b)
+	}
+	_, _, err = h.c.WorkflowSave(h.ctx, task, "My Slow Run", "project", false)
+	if err == nil || !strings.Contains(err.Error(), `Dynamic workflow "my-slow-run" already exists at `+path+". Use a different name or overwrite.") {
+		t.Fatalf("second save: %v", err)
+	}
+	if _, _, err = h.c.WorkflowSave(h.ctx, task, "My Slow Run", "project", true); err != nil {
+		t.Fatalf("overwrite: %v", err)
+	}
+	if _, _, err = h.c.WorkflowSave(h.ctx, task, "x", "galaxy", false); err == nil {
+		t.Fatal("a bad scope was accepted")
+	}
 }
 
 // WF-11, WF-12: the bundled workflow-authoring skill, /deep-research as

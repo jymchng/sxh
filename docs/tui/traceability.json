@@ -4766,6 +4766,6 @@
     "impl": "internal/application/workflows.go Save; internal/server/routes_workflow.go workflow.save; internal/tui/dialogs/workflows.go viewSave",
     "notes": "",
     "status": "done",
-    "tests": "internal/application workflows.go Save (manual); tests/tui: TestWorkflowsDialog covers the dialog"
+    "tests": "internal/workflow: TestWorkflowStopAndRPCs (workflow.save: project file, conflict text, overwrite, bad scope); tests/tui: TestWorkflowsDialog"
   }
 }

@@ -125,3 +125,15 @@ func (c *Client) WorkflowNamed(ctx context.Context, sessionID string) ([]NamedWo
 	err := c.Do(ctx, "workflow.named", map[string]any{"session_id": sessionID}, &out)
 	return out.Workflows, err
 }
+
+// WorkflowSave saves a run's script as a named workflow (scope
+// "project" or "user"); without overwrite an existing file is a
+// conflict.
+func (c *Client) WorkflowSave(ctx context.Context, taskID, name, scope string, overwrite bool) (savedName, path string, err error) {
+	var out struct {
+		Name string `json:"name"`
+		Path string `json:"path"`
+	}
+	err = c.Do(ctx, "workflow.save", map[string]any{"task_id": taskID, "name": name, "scope": scope, "overwrite": overwrite}, &out)
+	return out.Name, out.Path, err
+}
