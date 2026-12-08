@@ -113,6 +113,9 @@ type AgentsModule struct {
 
 	// spawnMu serialises the depth/parallelism checks with the run insert.
 	spawnMu sync.Mutex
+	// remote holds the remote agents being followed (agents_remote.go).
+	remote     *remoteRuns
+	remoteOnce sync.Once
 
 	mu sync.Mutex
 	// waiters are signalled when a child's run is finished.
@@ -285,6 +288,10 @@ func (m *AgentsModule) Recover(ctx context.Context) error {
 		return fmt.Errorf("agents: recover runs: %w", err)
 	}
 	for _, run := range running {
+		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), run.ChildSessionID); err == nil && isRemoteChild(sess) {
+			m.startRemoteWatch(run.ChildSessionID, nil) // REMOTE-11: follow it again
+			continue
+		}
 		if run.ChildTurnID == "" {
 			m.finishOrphanRun(ctx, run, "daemon restart before the subagent started")
 			continue
@@ -812,6 +819,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return taskError("Concurrent subagent limit reached: %d subagents of this session tree are running (agents.max_parallel=%d). Do not retry now; wait for a running subagent to finish or do the task yourself.", treeRunning, max)
 	}
 
+	if req.Isolation == "remote" { // REMOTE-01 (agents_remote.go)
+		m.spawnMu.Unlock()
+		return m.runRemoteTask(ctx, cc, parent, def, req, depth)
+	}
 	cfg := map[string]string{}
 	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort}
 	if fork {
@@ -1388,6 +1399,9 @@ func (m *AgentsModule) goAsync(fn func(ctx context.Context)) {
 // new turn on a finished child (resumed by a message, or input typed
 // into it) starts a new run reported in the parent.
 func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartDecision, error) {
+	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), t.SessionID); err == nil && isRemoteChild(sess) {
+		return TurnStartDecision{Block: true, Reason: remoteTurnRefusal(sess)}, nil // REMOTE-13
+	}
 	m.restoreIsolation(ctx, t.SessionID) // TOOL-53: a removed agent worktree is made again
 	if t.Source == SourceUser {
 		m.resetHops(t.SessionID) // client input ends a message chain
@@ -1499,6 +1513,9 @@ func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bo
 	}
 	if sess.Kind != session.KindSubagent {
 		return false, "", fmt.Errorf("%w: session %s is not a subagent session", errInvalid, childID)
+	}
+	if isRemoteChild(sess) {
+		return m.cancelRemote(ctx, sess) // REMOTE-12
 	}
 	var active *turn.Turn
 	if sess.CurrentTurnID != "" {

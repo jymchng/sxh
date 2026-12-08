@@ -126,6 +126,12 @@ func (g RemoteGit) PushBranch(ctx context.Context, remote, branch string) error 
 	return err
 }
 
+// DeleteRemoteBranch removes branch from the git remote.
+func (g RemoteGit) DeleteRemoteBranch(ctx context.Context, remote, branch string) error {
+	_, err := g.run(ctx, "push", "--quiet", "--", remote, ":refs/heads/"+branch)
+	return err
+}
+
 // FetchBranch fetches branch from the git remote into
 // refs/remotes/<remote>/<branch> and returns its commit.
 func (g RemoteGit) FetchBranch(ctx context.Context, remote, branch string) (string, error) {
