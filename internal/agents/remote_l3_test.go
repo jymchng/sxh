@@ -1,6 +1,7 @@
 package agents_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -296,31 +297,146 @@ func TestRemoteAgentCancel(t *testing.T) {
 	}
 }
 
-// REMOTE-10: a remote agent waiting on an approval nobody answers is
-// reported blocked, as Claude Code reports a cloud session waiting on
-// input.
-func TestRemoteAgentBlocked(t *testing.T) {
-	r := newRemoteSetup(t, func(c *config.Config) { c.Permissions.Rules, c.Permissions.DefaultEffect = nil, "ask" })
+// REMOTE-18: a remote prompt nobody here may answer (escalated: a
+// protected path) is not relayed; the task is reported blocked.
+func TestRemoteAgentEscalatedPromptBlocks(t *testing.T) {
+	r := newRemoteSetup(t)
 	t.Setenv("SXH_TEST_REMOTE_TOKEN", remoteToken)
 	h := start(t, allowTools, r.configure, func(c *config.Config) { c.Remotes.BlockedAfter = config.Duration(300 * time.Millisecond) })
 	gitIn(t, filepath.Dir(h.ws), "clone", "-q", r.bare, h.ws)
 	r.remote.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "remote", Match: "^ASK$", Steps: []fake.ScriptStep{
-			calls(toolCall("w1", "Write", map[string]any{"file_path": "x.txt", "content": "x\n"})),
+			calls(toolCall("w1", "Write", map[string]any{"file_path": ".vscode/settings.json", "content": "{}\n"})),
 			text("after"),
 		}},
 	}})
-	sid, _ := launchRemote(t, h, "ASK")
+	sid, child := launchRemote(t, h, "ASK")
 	if done := remoteCompleted(h, sid); done["status"] != "failed" || !strings.Contains(done["error"].(string), "blocked") {
-		envs, _ := r.remote.App.EventsReplay(h.ctx, done["remote_session_id"].(string), 0, 1000, nil)
-		for _, e := range envs {
-			t.Logf("%s %s", e.Type, e.Payload)
-		}
 		t.Fatalf("subagent.completed: %v", done)
+	}
+	if ps, _ := h.d.App.Perms().List(h.ctx, child, ""); len(ps) != 0 {
+		t.Fatalf("an escalated prompt was relayed: %+v", ps[0])
 	}
 	if n := remoteNotice(h); !strings.Contains(n, `Remote task "remote job" is blocked: the remote session is waiting on input`) || !strings.Contains(n, "<status>blocked</status>") {
 		t.Fatalf("notice:\n%s", n)
 	}
+}
+
+// relaySetup launches a remote agent whose Write asks on the remote
+// daemon (default ask) and on the local one (task allowed only).
+func relaySetup(t *testing.T, script ...fake.ScriptStep) (*harness, *remoteSetup, string, string) {
+	r := newRemoteSetup(t, func(c *config.Config) { c.Permissions.Rules, c.Permissions.DefaultEffect = nil, "ask" })
+	t.Setenv("SXH_TEST_REMOTE_TOKEN", remoteToken)
+	h := start(t, r.configure, func(c *config.Config) {
+		c.Permissions.DefaultEffect = "ask"
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"task", "Agent"}, Effect: "allow"}}
+	})
+	gitIn(t, filepath.Dir(h.ws), "clone", "-q", r.bare, h.ws)
+	r.remote.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "remote", Match: "^ASK$", Steps: script}}})
+	sid, child := launchRemote(t, h, "ASK")
+	if _, err := h.c.SessionAttach(h.ctx, sid, "approver"); err != nil {
+		t.Fatal(err)
+	}
+	return h, r, sid, child
+}
+
+// pendingLocal waits for the relayed prompt on the local child session.
+func pendingLocal(h *harness, child string) string {
+	h.t.Helper()
+	var id string
+	h.eventually("relayed prompt", func() bool {
+		ps, _ := h.d.App.Perms().List(h.ctx, child, "PENDING")
+		if len(ps) == 1 {
+			id = ps[0].ID
+			if ps[0].RequestedBy != application.RemoteAgentRequester || !strings.HasPrefix(ps[0].CallID, "remote_") || ps[0].Tool != "Write" {
+				h.t.Fatalf("relayed prompt: %+v", ps[0])
+			}
+			return true
+		}
+		return false
+	})
+	return id
+}
+
+// REMOTE-15..17: a remote agent's permission prompt appears on the local
+// child session (a subagent's prompt for the parent's clients); the
+// local approval goes back to the remote daemon and the agent goes on.
+func TestRemoteAgentApprovalRelayed(t *testing.T) {
+	h, r, sid, child := relaySetup(t,
+		calls(toolCall("w1", "Write", map[string]any{"file_path": "relayed.txt", "content": "ok\n"})),
+		text("written"))
+	id := pendingLocal(h, child)
+	ap, err := h.c.PermissionGet(h.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(ap); strings.Contains(string(b), `"session"`) || strings.Contains(string(b), `"workspace"`) {
+		t.Fatalf("a relayed prompt offers a lasting grant: %s", b)
+	}
+	if _, err := h.c.PermissionApprove(h.ctx, id, client.ApproveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	done := remoteCompleted(h, sid)
+	if done["status"] != "completed" || done["result_preview"] != "written" {
+		t.Fatalf("subagent.completed: %v", done)
+	}
+	branch := done["worktree_branch"].(string)
+	if got := gitIn(t, h.ws, "show", "origin/"+branch+":relayed.txt"); got != "ok" {
+		t.Fatalf("relayed.txt on the branch: %q", got)
+	}
+	var approved bool
+	envs, _ := r.remote.App.EventsReplay(h.ctx, done["remote_session_id"].(string), 0, 1000, nil)
+	for _, e := range envs {
+		approved = approved || e.Type == event.PermissionApproved
+	}
+	if !approved {
+		t.Fatal("the remote approval was not approved")
+	}
+}
+
+// REMOTE-16: a local refusal goes back with the user's words; the remote
+// agent's tool call is refused.
+func TestRemoteAgentDenialRelayed(t *testing.T) {
+	h, r, sid, child := relaySetup(t,
+		calls(toolCall("w1", "Write", map[string]any{"file_path": "no.txt", "content": "no\n"})),
+		text("refused"))
+	id := pendingLocal(h, child)
+	if _, err := h.c.PermissionDeny(h.ctx, id, "not on that box"); err != nil {
+		t.Fatal(err)
+	}
+	if done := remoteCompleted(h, sid); done["status"] != "completed" {
+		t.Fatalf("subagent.completed: %v", done)
+	}
+	if res := allToolResults(r.remote.Fake()); !strings.Contains(res, "not on that box") {
+		t.Fatalf("the remote model was not told the refusal:\n%s", res)
+	}
+}
+
+// REMOTE-17: a remote prompt answered on the remote daemon withdraws the
+// relayed one.
+func TestRemoteAgentRelayWithdrawn(t *testing.T) {
+	h, r, sid, child := relaySetup(t,
+		calls(toolCall("w1", "Write", map[string]any{"file_path": "there.txt", "content": "x\n"})),
+		text("done"))
+	id := pendingLocal(h, child)
+	var remoteID string
+	h.eventually("remote prompt", func() bool {
+		rs, _ := r.remote.App.Perms().List(h.ctx, "", "PENDING")
+		if len(rs) == 1 {
+			remoteID = rs[0].ID
+		}
+		return remoteID != ""
+	})
+	if _, err := r.remote.App.Perms().Decide(h.ctx, remoteID, "remote owner", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if done := remoteCompleted(h, sid); done["status"] != "completed" {
+		t.Fatalf("subagent.completed: %v", done)
+	}
+	h.eventually("local prompt withdrawn", func() bool {
+		p, err := h.d.App.Perms().Get(h.ctx, id)
+		return err == nil && p.State == "CANCELLED"
+	})
 }
 
 // REMOTE-11: a local daemon restart while a remote agent runs follows

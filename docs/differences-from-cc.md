@@ -43,6 +43,10 @@ session's provider: a model of the provider that declares the alias in
 `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` or Claude Code's own table; on another
 provider without that alias, the parent's model
 ([protocol/agents.md §2](protocol/agents.md#2-tool-agent)).
+`CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS` (keep subagents off sonnet and
+haiku models) works on every provider; Claude Code honours it only when
+a host such as Claude Desktop manages the provider (owner decision
+2026-12-08).
 
 ## 2. The daemon
 
@@ -126,11 +130,7 @@ Differences in what the model sees: the launch result says "Remote agent
 launched" and names the remote session and the branch in place of a
 claude.ai URL; the completion notice adds the agent's `<result>`, the
 branch (`<worktree><worktreeBranch>`) and a `<note>` on fetching it; a
-stopped task's summary reads "was stopped". Claude Code relays a cloud
-session's permission prompts to the local session; sxh does not: the
-prompt is answered on the remote daemon (attach to its session), and a
-task left waiting for `remotes.blockedAfter` is reported blocked, as
-Claude Code reports a cloud session it cannot answer for
+stopped task's summary reads "was stopped"
 ([protocol/agents.md §2.5](protocol/agents.md#25-remote-agents-isolation-remote)).
 
 ## 7. Releases

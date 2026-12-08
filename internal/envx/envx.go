@@ -73,6 +73,7 @@ var Aliases = []Alias{
 	{"SXH_STOP_HOOK_BLOCK_CAP", "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", Read, "consecutive Stop-hook blocks honoured (default 8)"},
 	{"SXH_SUBAGENT_EFFORT", "CLAUDE_CODE_SUBAGENT_EFFORT", Read, "default effort of subagents (agents.subagent_effort)"},
 	{"SXH_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", Read, "default model of subagents (agents.subagent_model): an alias sonnet, opus, haiku or fable, a model id, or inherit"},
+	{"SXH_SUBAGENT_NO_SMALL_MODELS", "CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS", Read, "no subagent runs on a sonnet or haiku model: the provider's opus, else the parent's model, else the subagent is not started (agents.subagent_no_small_models; every provider in sxh)"},
 	{"SXH_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", Read, "the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force)"},
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
 	// Compaction and context (internal/history, internal/application).

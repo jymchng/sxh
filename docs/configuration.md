@@ -210,7 +210,7 @@ and comes back through a git remote both machines reach. Setup:
    ```json
    { "daemon": {
        "http": { "enabled": true, "listen": "127.0.0.1:7600" },
-       "auth": { "tokens": { "<long random token>": "controller" } }
+       "auth": { "tokens": { "<long random token>": "approver" } }
    } }
    ```
 
