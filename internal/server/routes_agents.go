@@ -92,9 +92,22 @@ func agentRoutes(s *Server) []RouteSpec {
 				Directive string                  `json:"directive"`
 				Extra     []application.ForkExtra `json:"extra_messages"`
 				Origin    string                  `json:"origin"`
+				// Task is /subtask's form: Claude Code's subtask naming
+				// and its {started, refused} answer.
+				Task string `json:"task"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
+			}
+			if p.Directive == "" && p.Task != "" {
+				if p.SessionID == "" {
+					return nil, jsonrpc.InvalidParams("session_id is required")
+				}
+				res, err := s.App().Subtask(ctx, p.SessionID, p.Task)
+				if err != nil {
+					return nil, MapError(err)
+				}
+				return res, nil
 			}
 			m, rerr := agentsModule(s)
 			if rerr != nil {

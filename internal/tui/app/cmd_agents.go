@@ -60,12 +60,6 @@ func init() {
 			return m.record("agents", args, agentsRemovedText, recUser, noticeFallback(agentsRemovedText))
 		},
 	})
-	commands.Register(&commands.Command{
-		Name: "subtask", ArgHint: "<task>", Description: "Send a subagent off with your full context; its result comes back here",
-		Planned: true,
-		// BE-E2 starts subagents only from the task tool.
-		Requires: "needs an sxh-daemon method to start subagents",
-	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case dialogs.TaskViewAgentIntent:

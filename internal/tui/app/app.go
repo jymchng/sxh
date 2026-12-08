@@ -200,6 +200,10 @@ type ExitInfo struct {
 	// Background work that keeps running in sxh-daemon (LAUNCH-14).
 	Shells, Monitors, Agents int
 	Err                      error
+	// Backgrounded: /background sent the session to the background; the
+	// launcher prints Claude Code's "backgrounded · <short>" block in
+	// place of the resume line.
+	Backgrounded bool
 }
 
 // doublePress is the window for Ctrl+C / Ctrl+D / Esc double presses.

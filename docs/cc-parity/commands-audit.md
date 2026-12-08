@@ -262,6 +262,8 @@ Fixed: 0e3f8049 (daemon `session.generate_name` and `session.record_local_comman
   - Slider labelled "Window". Stops run from 0 (auto) up in 100k steps to the model maximum. The reading shows `N tokens` or `auto (X tokens)`. Keys: ←/→ adjust, Enter apply.
   - Esc, or Enter with nothing changed, gives `Auto-compact window for <Model> unchanged: <state>`. Enter after a change applies through `Ect` and shows its text.
 
+- **Fixed: eb23ebe5.** Arguments, every reply and the dialog as above (shared slider `internal/tui/dialogs/ccdlg`). Substitution: `Claude Code` → `sxh` in the env-variable warning.
+
 #### /background (alias bg) [prompt]
 Immediate when there are no arguments. It forks the session into a background process (sxh's `--bg` machinery). Checks run in this order:
 1. Already a background session: it leaves the agent view.
@@ -277,6 +279,8 @@ If tasks would be stopped or workflow agents are running, a confirm dialog appea
 
 Then the spinner shows "Moving to the background…". On success the TUI exits and prints the `backgrounded · <short>` block (agents / attach / logs / stop rows, padded to 26), with ` (worktree handed off)` appended when that applies. On failure it shows "Couldn't start a background session: <why>." or the spawn error. The `[prompt]` argument becomes the first prompt of the forked session.
 
+- **Fixed: 655364f6.** Every sxh session already lives in sxh-daemon, so /bg marks the session a background one (`session.configure background`, metadata `background: "1"`, as `sxh --bg`), submits the prompt, and exits with the `backgrounded · <short>` block (`sxh agents` / `sxh attach` / `sxh logs` / `sxh stop`). Texts kept: "Nothing to background yet. Send a message first.", "Moving to the background…", "Couldn't start a background session: <why>.". n/a: "Background this session?" (nothing is stopped: shells, monitors and agents stay in the daemon), unsaved sessions (every sxh session is saved), piped text and link-launched commands (sxh has neither), the worktree hand-off suffix.
+
 #### /recap (local)
 - Generates the same one-line recap as the away summary, on demand, and returns it as ⎿ text. It skips the 3-minute and focus rules.
 - Results:
@@ -287,6 +291,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - Message relayed from elsewhere: "/recap only runs when you ask for it yourself in this session: from the terminal, the Claude app or claude.ai/code, or over Remote Control. A message relayed from Slack, Teams or a project thread, or sent by a scheduled task or another program, can't request it."
 - Reuse `suggest.go` generation. The output is plain, not the `※ recap:` item.
 
+- **Fixed: 46375c64.** Texts as above. n/a: the relayed-message refusal (sxh has no Slack, Teams or project-thread relays).
+
 #### /tui [classic|fullscreen] (sxh is always fullscreen)
 - The argument is lowercased; `classic` maps to `default`. All replies are system lines.
 - No argument: `Current renderer: fullscreen. Usage: /tui <classic|fullscreen>`
@@ -294,6 +300,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - `fullscreen`: writes userSettings `tui:"fullscreen"`, then `Already using the fullscreen renderer.` On a write error: `Couldn't save this setting: <msg>`
 - In a background session (any valid argument): saves, then `Saved. Background sessions always use the fullscreen renderer while attached; the <x> renderer will apply to sessions started directly with \`claude\`.`
 - `classic` in Claude Code saves `tui:"default"` and restarts into classic. Because sxh has no classic renderer, this needs an owner decision. The nearest Claude Code text is `Couldn't switch renderers… The setting was saved; restart Claude Code to apply it.`
+
+- **Fixed: 46375c64.** Texts as above; `classic` records `sxh only has the fullscreen renderer.` (owner decision pending; sxh is fullscreen-only). Substitution: `claude` → `sxh`.
 
 #### /sandbox [exclude "pattern"]
 - **Dynamic description:** `<icon> <state> (⏎ to configure)`.
@@ -324,6 +332,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - **Dependencies tab** rows: "ripgrep (rg)", "bubblewrap (bwrap)", "socat", "seccomp filter", each with installed / not found / `apt install …`.
 - Esc closes with no output. The exact strings are in `sandbox_body.txt`.
 
+- **Fixed: b191ca10 (daemon `sandbox.update`, feature `sandbox_update`, docs/protocol/sandbox.md), ad66e4cf (TUI).** Dialog, tabs, results, errors and the live description as above. The sandbox of sxh-daemon is daemon-wide and read from the user settings, so the Mode/Overrides choices and `exclude` write `~/.sxh/settings.json` (Claude Code: `.claude/settings.local.json`); the exclude reply names that file (owner question). Substitutions: "Claude" → "the model" (dangerouslyDisableSandbox text). n/a: `enabledPlatforms`, Windows install, WSL1 detection.
+
 #### /scroll-speed
 - Enabled only in fullscreen and not in JetBrains terminals.
 - Dialog title "Scroll speed".
@@ -339,6 +349,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
   - On error: `Couldn't save scroll speed: <msg>`
 - Auto value: 3 for xterm.js or Windows Terminal, otherwise 1. The value is capped at 20.
 
+- **Fixed: 5f1fe4c6.** Dialog, live speed, replies, auto values (JetBrains 2, xterm.js/Windows Terminal 3, else 1; cap 20) as above; `SXH_SCROLL_SPEED` is an alias of `CLAUDE_CODE_SCROLL_SPEED`. Substitution: `~/.claude/settings.json` → `~/.sxh/settings.json`.
+
 #### /subtask <task>
 - Claude Code description: "Send a subagent off with your full context; its result comes back here". Disabled in coordinator sessions.
 - Forks a background subagent carrying the full context. Its result comes back as a task notification.
@@ -350,6 +362,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
   - Started: `⑂ forked <name> (<last 4 chars of agentId>)`
 - sxh's stub needs a daemon method to start a forked subagent.
 
+- **Fixed: 8d792d32.** Daemon `agent.fork {session_id, task}` (feature `agent_fork`, docs/protocol/agents.md §3.2b) starts a background fork with the whole conversation; name and description as Claude Code (`ne`, `K`, `-2` suffixes). Replies as above (system lines); a daemon refusal (subagent limits) is shown as is. n/a: coordinator sessions (sxh has none); `<deniedBy> declined the subtask` (no hook can veto it in sxh; a limit refusal takes its place).
+
 #### /radio and /stickers
 - The built-in stub (`Evt`) is hidden in interactive mode but still runs, and prints `oEa(name)`.
 - With no plugin providing them (sxh's case): `/radio comes from Extras, which isn't running in this session.` The same text applies to /stickers.
@@ -357,6 +371,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - With the plugin running:
   - /stickers prints "Claude Code sticker pack" and then a dim "All claimed for now. Thanks for the love."
   - /radio opens https://clau.de/radio and prints "Opening Claude FM in your browser…" or "Couldn't open the browser. Listen at: https://clau.de/radio".
+
+- **Fixed: 46375c64.** Hidden, run, and record `/radio comes from Extras, which isn't running in this session.` (same for /stickers). n/a: the Extras plugin itself.
 
 #### /ide [open]
 - Picker titled "Connect to an IDE" listing the valid IDEs plus "None". The current one carries a ✓, and the workspace shows when a name is duplicated.
@@ -373,6 +389,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - `open`: a list titled "Open the project in an IDE". Replies: `Opened project in X`, `Couldn't open in X. Open it yourself: <path>`, "No IDEs with the Claude Code extension found.", or Esc "Exited without opening IDE".
 - Extension install flow: "Set up Claude Code in an IDE" (texts in `ide.js`).
 - sxh needs a mid-session dynamic MCP add.
+
+- **Fixed: abfb8510.** Editors are found from their lock files (`internal/ide`, `~/.sxh/ide` and Claude Code's `ide/`); connecting sets the session's dynamic MCP server `ide` (`session.configure mcp_config`, feature `mcp_dynamic_config`) and connects it with `mcp.restart` (35 s timeout). Picker, notes, empty state, the two auto-connect questions (global `autoConnectIde`, `hasIdeAutoConnectDialogBeenShown`), `open` and every reply as above; the global `autoConnectIde` connects at attach when exactly one editor is valid; `CLAUDE_CODE_AUTO_CONNECT_IDE`, `CLAUDE_CODE_SSE_PORT` and an editor terminal connect at launch. Substitutions: "Claude Code extension/session" → "sxh extension/session". n/a: the extension install flow ("Set up Claude Code in an IDE": it installs Anthropic's extension).
 
 #### /powerup
 - Dialog title "Power-ups", subtitle `N/10 done`. Text: "Each power-up teaches one thing Claude Code can do that most people miss. Open one, read it, try it, mark it done."
@@ -391,6 +409,8 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - Lesson view: the lesson title, subtitle "done" if completed, keys Esc "go back" and Enter "mark done". The bodies are in `powerup_lessons.js`.
 - Marking a lesson done saves its id in the global `powerupsUnlocked`. Closing gives the system line "Power-ups closed".
 
+- **Fixed: a46f3f76.** List, lessons, demos, confetti and `powerupsUnlocked` as above. Substitutions: "Claude Code" → "sxh", "Claude" → "the model", CLAUDE.md → AGENTS.md, `.claude/skills` → `.sxh/skills`, `claude` → `sxh`. Owner question: lessons naming Claude Code-only features (/remote-control, /teleport, /install-github-app, `sxh mcp add`).
+
 #### /auto-mode-setup
 - Only enabled when the server feature flag `envOnboarding` is on, so it is effectively n/a (Anthropic service flag).
 - If built anyway, it is an LLM wizard:
@@ -399,12 +419,16 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
   - A proposal review, then a write to `autoMode.environment`, with the choices "Add to them (keeps your existing entries)" or "Start fresh (replaces the environment section)".
 - Errors include "/auto-mode-setup doesn't take arguments — run it on its own to open the setup dialog…" and "Discarded — nothing was saved. Re-run /auto-mode-setup anytime." All strings are in `ams_full.js`.
 
+- **n/a, left unregistered** (Anthropic service flag `envOnboarding`).
+
 #### /insights (prompt)
 - Runs locally; it does not need an Anthropic service.
 - It scans session transcripts, uses the model to extract facets per session, and caches them in `~/.claude/usage-data/{facets,session-meta}/<id>.json`. It writes `usage-data/report-<ts>.html` and `report.html`.
 - The prompt then makes the model reply exactly: "Your shareable insights report is ready:\n<file URL>\n\nWant to dig into any section or try one of the suggestions?"
 - With nothing to analyse: "There's nothing to report yet (N sessions found).\n/insights needs a session with at least two of your messages, lasting about a minute or more."
 - Progress message: "analyzing your sessions". Policy gate `allow_insights`. All prompts and the HTML template are in `insights.js` (122 KB).
+
+- **Fixed: 131544f6, 3a70a78c, bae0ae3b, 297d01f8, 1155ef39 (`internal/insights`, `commands.builtin_prompt` name `insights`), 04bcc175 (progress row, no RPC timeout, Esc cancels).** Reports are written to the daemon's home `usage-data/`. Substitutions: `~/.claude` → `~/.sxh`, "Claude Code" → "sxh". n/a: `allow_insights` policy, remote storage, organization checks, telemetry, the Feedback section, the /auto-mode-setup recommendation. CLAUDE.md is kept in the report texts (owner question).
 
 #### /security-review (prompt)
 - Description "Complete a security review of the pending changes on the current branch", progress "analyzing code changes for security risks".
@@ -414,15 +438,21 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - Append "Your final reply must contain the markdown report and nothing else."
 - Outside a git repository: "Tell the user: /security-review needs to run inside a git repository, but the current working directory (`<cwd>`) is not one.…"
 
+- **Fixed: a2cb5021 (`commands.builtin_prompt`), 04bcc175 (progress row).** Prompt, allowed tools and texts as above.
+
 #### /team-onboarding (prompt)
 - Progress "scanning usage data", effort low, policy gate `allow_team_onboarding`, allowedTools `Bash(ls *)` and `Edit(ONBOARDING.md)`.
 - Saves the global `teamOnboardingLastUsedAt`.
 - Scans 30 days of transcripts for slash-command counts and MCP-server call counts, plus `.mcp.json` origins, `git config user.name` and the origin remote. It fills `{{WINDOW_DAYS}}`, `{{USAGE_DATA}}` and `{{GUIDE_TEMPLATE}}` in the prompt (4,977 chars) and the guide template, then appends the "ONBOARDING.md refused" note.
 - Sources are in `team_onboarding_src.js`. Sharing through the `ShareOnboardingGuide` tool is n/a (Anthropic service).
 
+- **Fixed: a2cb5021, 04bcc175.** Prompt, usage scan, `teamOnboardingLastUsedAt` as above. n/a: the ShareOnboardingGuide tool and `allow_team_onboarding` policy (Anthropic services).
+
 #### /version (hidden)
 - Both variants have `isEnabled:()=>!1`, so in 2.1.337 `/version` is disabled and falls to "Unknown command: /version".
 - If sxh wants it anyway, the Claude Code text would be `<VERSION> (built <BUILD_TIME>)`, for example "2.1.337 (built 2026-12-04T04:46:11Z)". To match Claude Code, leave it unregistered.
+
+- **Left unregistered**, as Claude Code 2.1.337 (disabled).
 
 **Needs an Anthropic service:** /auto-mode-setup (feature flag) and the share step of /team-onboarding are n/a. /radio and /stickers depend on a Claude Code built-in plugin, so print the "isn't running" text. Everything else can be built locally.
 

@@ -194,6 +194,7 @@ is archived) and `SXH_SANDBOX=1`.
 | Method | Transport role | Attachment role |
 |---|---|---|
 | `sandbox.status` | — | — (read) |
+| `sandbox.update` | — | approver |
 
 ### `sandbox.status`
 
@@ -214,6 +215,7 @@ once). Result:
   active: bool,               // enabled and available
   auto_allow, allow_unsandboxed_commands, fail_if_unavailable: bool,
   excluded_commands: [string],
+  managed: bool,              // the managed settings set the sandbox
   network: {
     mode: "none" | "proxy",
     allowed_domains: [string], denied_domains: [string],
@@ -232,6 +234,31 @@ once). Result:
 
 Dependencies on Linux: `bwrap` (required, with an install hint) and `socat`
 (not required by sxh). On macOS: `sandbox-exec`.
+
+### `sandbox.update`
+
+Feature `sandbox_update`. The TUI's `/sandbox` (Claude Code 2.1.337's
+Mode and Overrides tabs and `/sandbox exclude`). Params: `{session_id,
+enabled?, auto_allow?, allow_unsandboxed_commands?, exclude?}`; an absent
+field is left as it is. Each given value is written to the **user**
+settings file (`sandbox.enabled`, `sandbox.autoAllowBashIfSandboxed`,
+`sandbox.allowUnsandboxedCommands`, `sandbox.excludedCommands`, `exclude`
+added once) through `settings.update` (ConfigChange hooks, the
+`settings.changed` event), then applied to the sandbox in force: the next
+command is classified with the new values, no daemon restart needed. The
+`Bash` tool description of a session already running keeps the sandbox
+paragraph it started with.
+
+Claude Code writes the mode to the project's local settings and an
+exclusion to the user settings when its sandbox policy trusts only those;
+sxh's sandbox is daemon-level (it reads the user settings, never a
+project's), so every change goes to the user file.
+
+Result: `{path, changed, status}` (`status` as `sandbox.status` without a
+session). Errors: `denied` with `Sandbox settings can't be changed here.
+Higher-priority settings override them.` (`data.reason: "managed"`) when
+the managed settings have a `sandbox` key (`sandbox.status` reports it as
+`managed: true`); the errors of `settings.update` otherwise.
 
 ### `runtime.capabilities`
 
@@ -257,8 +284,10 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories (absolute or `~/`) |
 | `sandbox.bwrap_path` | PATH | — | the bubblewrap binary |
 
-The sandbox keys are read from the daemon configuration only; the layered
-settings files (`settings.*`) do not carry them yet.
+The sandbox keys are read from the daemon configuration and the user
+settings (daemon-level keys, docs/daemon-settings.md); project and local
+settings files do not carry them. `sandbox.update` changes them while the
+daemon runs.
 
 ## Not covered
 
@@ -275,5 +304,5 @@ settings files (`settings.*`) do not carry them yet.
 - A file that does not exist (`.mcp.json`, `.envrc`) is not guarded: a
   sandboxed command can create it. `.mcp.json` servers still need workspace
   trust and approval.
-- The TUI `/sandbox` view (CMD-40) is not built yet; `sandbox.status` is its
-  backend.
+- `/sandbox` changes are daemon-wide (every session), not per project as in
+  Claude Code.
