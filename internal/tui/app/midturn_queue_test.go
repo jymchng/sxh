@@ -98,12 +98,12 @@ func TestMidTurnImmediateCommandRunsAtOnce(t *testing.T) {
 	if c, _ := commands.Lookup("help"); !runsMidTurn(c, "") || runsMidTurn(c, "model") {
 		t.Fatal("help: immediate without arguments only")
 	}
-	for _, name := range []string{"model", "status", "btw", "tasks", "interrupt", "unqueue", "steer"} {
+	for _, name := range []string{"model", "status", "btw", "tasks", "interrupt", "unqueue", "steer", "help", "theme", "diff", "add-dir", "fast"} {
 		if c, ok := commands.Lookup(name); ok && !runsMidTurn(c, "") {
 			t.Fatalf("/%s must run mid-turn", name)
 		}
 	}
-	for _, name := range []string{"clear", "compact", "context", "init", "plan", "resume", "rewind", "memory", "help", "theme", "diff"} {
+	for _, name := range []string{"clear", "compact", "context", "init", "plan", "resume", "rewind", "memory"} {
 		if c, ok := commands.Lookup(name); ok && runsMidTurn(c, "") {
 			t.Fatalf("/%s must wait for the turn's end", name)
 		}
