@@ -22,6 +22,31 @@ func init() {
 	RegisterItemRenderer(state.ItemReasoning, renderReasoning)
 	RegisterItemRenderer(state.ItemSystem, renderSystem)
 	RegisterItemRenderer(state.ItemAPISystem, func(*state.Item, RenderCtx) []string { return nil })
+	RegisterItemOverride(ItemContext, hideModelOnlyContext)
+}
+
+// ItemContext is the daemon's extra-context item ({text, source}).
+const ItemContext = "context"
+
+// modelOnlyContext are the sources of the context items only the model
+// reads. Claude Code renders their attachments as nothing, in the
+// detailed (ctrl+o) transcript too: total_tokens_reminder is one of the
+// attachment types its message list drops (bundle: $Ki over the OE
+// list, filtered out by Ii before rendering).
+var modelOnlyContext = map[string]bool{
+	"total_tokens_reminder": true,
+}
+
+// hideModelOnlyContext keeps the context items only the model reads out
+// of every view of the transcript.
+func hideModelOnlyContext(it *state.Item, _ RenderCtx) ([]string, bool) {
+	var v struct {
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(it.Content, &v) != nil || !modelOnlyContext[v.Source] {
+		return nil, false
+	}
+	return nil, true
 }
 
 // interruptedText is the row under a tool or turn the user interrupted.
