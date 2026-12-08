@@ -73,10 +73,37 @@ func TestTaskToolsAsClaudeCode(t *testing.T) {
 	}
 }
 
+// TOOL-94: the shapes Claude Code repairs (Pao, sDn).
+func TestTaskInputCoercion(t *testing.T) {
+	tt, store := taskTools(t, nil)
+	for _, in := range []string{
+		`{"title":"A"}`,
+		`{"task":{"name":"B","content":"b desc","status":"pending"}}`,
+		`{"task":"C"}`,
+		`{"subject":"D","active_form":"Doing D","priority":"high"}`,
+	} {
+		if res := runTask(t, tt["TaskCreate"], in); res.IsError {
+			t.Fatalf("%s: %s", in, res.Output)
+		}
+	}
+	got := store.List("L")
+	if got[0].Subject != "A" || got[0].Description != "A" || got[1].Subject != "B" || got[1].Description != "b desc" ||
+		got[2].Subject != "C" || got[2].Description != "C" || got[3].ActiveForm != "Doing D" {
+		t.Fatalf("%+v", got)
+	}
+	if res := runTask(t, tt["TaskUpdate"], `{"task_id":"1","status":"completed"}`); res.Output != "Updated task #1 status" {
+		t.Fatal(res.Output)
+	}
+	if s := shortSubject(strings.Repeat("word ", 30)); len(s) > 80 || strings.HasSuffix(s, " ") {
+		t.Fatalf("%q", s)
+	}
+}
+
 func TestTaskToolErrors(t *testing.T) {
 	tt, _ := taskTools(t, nil)
 	cases := []struct{ tool, in, want string }{
-		{"TaskCreate", `{"subject":"x"}`, "InputValidationError: TaskCreate failed due to the following issue:\nThe required parameter `description` is missing"},
+		{"TaskCreate", `{"todos":[{"content":"x"}]}`, "InputValidationError: TaskCreate creates ONE task per call and has no `tasks` or `todos` parameter. Call TaskCreate once per task, passing `subject` (a brief title) and `description` (what needs to be done) as top-level string parameters.\n\nTaskCreate failed due to the following issues:\nThe required parameter `subject` is missing\nThe required parameter `description` is missing\nAn unexpected parameter `todos` was provided"},
+		{"TaskCreate", `{"prompt":"do x","subagent_type":"Explore"}`, "InputValidationError: This call used Agent-tool parameters (`prompt`/`subagent_type`). TaskCreate adds an item to the task list and takes `subject` and `description` string parameters. To delegate work to a subagent, use the Agent tool instead.\n\nTaskCreate failed due to the following issues:\nThe required parameter `subject` is missing\nThe required parameter `description` is missing\nAn unexpected parameter `prompt` was provided\nAn unexpected parameter `subagent_type` was provided"},
 		{"TaskCreate", `{}`, "InputValidationError: TaskCreate failed due to the following issues:\nThe required parameter `subject` is missing\nThe required parameter `description` is missing"},
 		{"TaskGet", `{"taskId":1}`, "InputValidationError: TaskGet failed due to the following issue:\nThe parameter `taskId` type is expected as `string` but provided as `number`"},
 		{"TaskList", `{"x":1}`, "InputValidationError: TaskList failed due to the following issue:\nAn unexpected parameter `x` was provided"},

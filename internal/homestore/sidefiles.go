@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -32,21 +31,9 @@ type todoFile struct {
 	ActiveForm string `json:"activeForm"`
 }
 
-// taskFile is tasks/<session>/<n>.json, in the shape of Claude Code's
-// task list files.
-type taskFile struct {
-	ID          string   `json:"id"`
-	Subject     string   `json:"subject"`
-	Description string   `json:"description"`
-	ActiveForm  string   `json:"activeForm"`
-	Status      string   `json:"status"`
-	Blocks      []string `json:"blocks"`
-	BlockedBy   []string `json:"blockedBy"`
-}
-
-// writeTodos writes the session's todo list as it is after a
-// todo.updated event: the whole list in todos/, one file per item in
-// tasks/. An empty list removes both.
+// writeTodos writes the session's TodoWrite list as it is after a
+// todo.updated event to todos/ (an empty list removes it). The tasks/
+// directory is the task list tools' own store (internal/tasks).
 func (m *Module) writeTodos(env events.Envelope) {
 	var p struct {
 		Todos []struct {
@@ -62,10 +49,8 @@ func (m *Module) writeTodos(env events.Envelope) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	list := m.layout.Todos(env.SessionID)
-	dir := m.layout.Tasks(env.SessionID)
 	if len(p.Todos) == 0 {
 		_ = os.Remove(list)
-		_ = os.RemoveAll(dir)
 		return
 	}
 	todos := make([]todoFile, 0, len(p.Todos))
@@ -76,24 +61,6 @@ func (m *Module) writeTodos(env events.Envelope) {
 	if err := sxhhome.WriteFileAtomic(list, b, 0o600); err != nil {
 		m.log.Warn("homestore: todos", "session", env.SessionID, "err", err)
 		return
-	}
-	keep := map[string]bool{}
-	for i, t := range p.Todos {
-		name := strconv.Itoa(i+1) + ".json"
-		keep[name] = true
-		b, _ := json.MarshalIndent(taskFile{ID: strconv.Itoa(i + 1), Subject: t.Content, ActiveForm: t.ActiveForm,
-			Status: t.Status, Blocks: []string{}, BlockedBy: []string{}}, "", "  ")
-		path := filepath.Join(dir, name)
-		if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) {
-			continue
-		}
-		_ = sxhhome.WriteFileAtomic(path, b, 0o600)
-	}
-	ents, _ := os.ReadDir(dir)
-	for _, e := range ents {
-		if !keep[e.Name()] {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
-		}
 	}
 }
 

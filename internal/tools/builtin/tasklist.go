@@ -91,8 +91,8 @@ func taskInputError(tool string, input json.RawMessage, required []string, types
 			mistyped = append(mistyped, "The parameter `"+k+"` type is expected as `"+want+"` but provided as `"+got+"`")
 		}
 	}
-	issues = append(issues, mistyped...)
 	issues = append(issues, unexpected...)
+	issues = append(issues, mistyped...)
 	if len(issues) == 0 {
 		return "", false
 	}
@@ -151,8 +151,13 @@ func (t *taskCreate) Summary(input json.RawMessage) string {
 }
 
 func (t *taskCreate) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	orig := input
+	input = coerceTaskCreate(input)
 	if msg, bad := taskInputError(TaskCreateName, input, []string{"subject", "description"},
 		map[string]string{"subject": "string", "description": "string", "activeForm": "string", "metadata": "object"}); bad {
+		if steer := taskCreateSteer(orig); steer != "" {
+			msg = "InputValidationError: " + steer + "\n\n" + strings.TrimPrefix(msg, "InputValidationError: ")
+		}
 		return taskErr(msg)
 	}
 	var a struct {
@@ -343,6 +348,7 @@ func (t *taskUpdate) Summary(input json.RawMessage) string {
 }
 
 func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	input = coerceAliases(input, [][2]string{{"id", "taskId"}, {"task_id", "taskId"}, {"active_form", "activeForm"}})
 	if msg, bad := taskInputError(TaskUpdateName, input, []string{"taskId"}, map[string]string{
 		"taskId": "string", "subject": "string", "description": "string", "activeForm": "string", "status": "string",
 		"addBlocks": "array", "addBlockedBy": "array", "owner": "string", "metadata": "object"}); bad {
@@ -535,4 +541,163 @@ func containsString(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// ---- input coercion (Claude Code's Pao, sDn and Kdd) ----
+
+func nonBlankString(v any) bool {
+	s, ok := v.(string)
+	return ok && strings.TrimSpace(s) != ""
+}
+
+func hasAny(m map[string]any, keys ...string) bool {
+	for _, k := range keys {
+		if _, ok := m[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// coerceAliases renames alias keys holding a non-blank string to their
+// field when the field is absent (sDn).
+func coerceAliases(input json.RawMessage, aliases [][2]string) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(input, &m) != nil || m == nil {
+		return input
+	}
+	changed := false
+	for _, a := range aliases {
+		if _, has := m[a[1]]; has {
+			continue
+		}
+		if v, ok := m[a[0]]; ok && nonBlankString(v) {
+			m[a[1]] = v
+			delete(m, a[0])
+			changed = true
+		}
+	}
+	if !changed {
+		return input
+	}
+	out, _ := json.Marshal(m)
+	return out
+}
+
+var taskCreateFields = map[string]bool{"subject": true, "description": true, "activeForm": true, "metadata": true}
+
+// coerceTaskCreate repairs the shapes models often send TaskCreate
+// (Pao): a task wrapper, title/name/content/active_form aliases, a
+// missing description or subject, and stray keys once both are there.
+func coerceTaskCreate(input json.RawMessage) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(input, &m) != nil || m == nil {
+		return input
+	}
+	if hasAny(m, "tasks", "todos") {
+		return input
+	}
+	agentShape := func(x map[string]any) bool {
+		return hasAny(x, "prompt", "subagent_type") && !(nonBlankString(x["subject"]) && nonBlankString(x["description"]))
+	}
+	if agentShape(m) {
+		return input
+	}
+	changed := false
+	if !hasAny(m, "subject", "description") {
+		if w, ok := m["task"]; ok {
+			switch v := w.(type) {
+			case string:
+				if !nonBlankString(v) {
+					return input
+				}
+				delete(m, "task")
+				m["description"] = v
+			case map[string]any:
+				if hasAny(v, "tasks", "todos") || agentShape(v) {
+					return input
+				}
+				delete(m, "task")
+				for k, x := range v {
+					m[k] = x
+				}
+			default:
+				return input
+			}
+			changed = true
+		}
+	}
+	for _, a := range [][2]string{{"title", "subject"}, {"name", "subject"}, {"content", "description"}, {"active_form", "activeForm"}} {
+		if _, has := m[a[1]]; has {
+			continue
+		}
+		if v, ok := m[a[0]]; ok && nonBlankString(v) {
+			m[a[1]] = v
+			delete(m, a[0])
+			changed = true
+		}
+	}
+	if _, has := m["description"]; nonBlankString(m["subject"]) && !has {
+		m["description"], changed = m["subject"], true
+	} else if _, has := m["subject"]; nonBlankString(m["description"]) && !has {
+		m["subject"], changed = shortSubject(m["description"].(string)), true
+	}
+	if nonBlankString(m["subject"]) && nonBlankString(m["description"]) {
+		for k := range m {
+			if !taskCreateFields[k] {
+				delete(m, k)
+				changed = true
+			}
+		}
+		if v, ok := m["activeForm"]; ok {
+			if _, isStr := v.(string); !isStr {
+				delete(m, "activeForm")
+				changed = true
+			}
+		}
+		if v, ok := m["metadata"]; ok {
+			if _, isObj := v.(map[string]any); !isObj {
+				delete(m, "metadata")
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return input
+	}
+	out, _ := json.Marshal(m)
+	return out
+}
+
+// shortSubject cuts a description to a subject: 80 characters at most,
+// at the last space when it is past the 40th (Ths).
+func shortSubject(desc string) string {
+	o := strings.TrimSpace(desc)
+	r := []rune(o)
+	if len(r) <= 80 {
+		return o
+	}
+	g := string(r[:80])
+	if h := strings.LastIndex(g, " "); h > 40 {
+		g = g[:h]
+	}
+	return strings.TrimSpace(g)
+}
+
+// taskCreateSteer is the advice Claude Code puts before a TaskCreate
+// validation error (Kdd).
+func taskCreateSteer(input json.RawMessage) string {
+	var m map[string]any
+	if json.Unmarshal(input, &m) != nil || m == nil {
+		return ""
+	}
+	inner, _ := m["task"].(map[string]any)
+	if hasAny(m, "tasks", "todos") || (inner != nil && hasAny(inner, "tasks", "todos")) {
+		return "TaskCreate creates ONE task per call and has no `tasks` or `todos` parameter. Call TaskCreate once per task, passing `subject` (a brief title) and `description` (what needs to be done) as top-level string parameters."
+	}
+	if (hasAny(m, "prompt", "subagent_type") || (inner != nil && hasAny(inner, "prompt", "subagent_type"))) &&
+		!(nonBlankString(m["subject"]) && nonBlankString(m["description"])) {
+		return "This call used Agent-tool parameters (`prompt`/`subagent_type`). TaskCreate adds an item to the task list and takes `subject` and `description` string parameters. To delegate work to a subagent, use the Agent tool instead."
+	}
+	return ""
 }
