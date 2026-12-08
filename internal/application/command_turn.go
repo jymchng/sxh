@@ -7,6 +7,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -33,6 +34,8 @@ const (
 	maxCommandName   = 256
 	maxCommandArgs   = 64 << 10
 	maxCommandPrompt = 4 << 20
+	maxCommandRules  = 64
+	maxCommandRule   = 1024
 )
 
 // CommandInvocation is the command of a turn submission.
@@ -44,6 +47,11 @@ type CommandInvocation struct {
 	// Prompt is the command's expanded prompt, sent to the model after
 	// the command tags and hidden from the transcript.
 	Prompt string
+	// AllowedTools are the command's allowedTools rules in the settings
+	// syntax ("Read(~/**)"): calls they match are allowed while the
+	// turn runs, in its subagents too (Claude Code 2.1.337's command
+	// permissions).
+	AllowedTools []string
 }
 
 // commandMeta validates c and returns the turn metadata of its turn.
@@ -63,7 +71,27 @@ func commandMeta(c *CommandInvocation) (map[string]string, error) {
 	case len(c.Prompt) > maxCommandPrompt:
 		return nil, invalidParams("command.prompt exceeds %d bytes", maxCommandPrompt)
 	}
+	if len(c.AllowedTools) > maxCommandRules {
+		return nil, invalidParams("command.allowed_tools has more than %d rules", maxCommandRules)
+	}
+	var rules []string
+	for _, r := range c.AllowedTools {
+		r = strings.TrimSpace(r)
+		switch {
+		case r == "":
+			return nil, invalidParams("command.allowed_tools has an empty rule")
+		case len(r) > maxCommandRule || strings.ContainsAny(r, "\r\n"):
+			return nil, invalidParams("command.allowed_tools rule %q is not one line of at most %d bytes", r, maxCommandRule)
+		}
+		if _, err := permissions.ParseRule(r, permissions.Allow, permissions.RuleContext{WorkspaceRoot: "/", Home: "/"}); err != nil {
+			return nil, invalidParams("command.allowed_tools: %v", err)
+		}
+		rules = append(rules, r)
+	}
 	meta := map[string]string{turn.MetaCommandName: name, turn.MetaCommandPrompt: c.Prompt}
+	if len(rules) > 0 {
+		meta[turn.MetaCommandAllowedTools] = strings.Join(rules, "\n")
+	}
 	if args := strings.TrimSpace(c.Args); args != "" {
 		meta[turn.MetaCommandArgs] = args
 	}

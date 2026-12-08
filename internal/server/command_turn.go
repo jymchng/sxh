@@ -14,13 +14,21 @@ import (
 // (docs/protocol/extensions.md "Running a command").
 const FeatureCommandInvocation = "command_invocation"
 
-func init() { RegisterFeatures(FeatureCommandInvocation) }
+// FeatureCommandAllowedTools advertises turn.submit {command:
+// {allowed_tools}}: the command's allowedTools rules allow matching calls
+// while its turn runs, in its subagents too (docs/protocol/extensions.md).
+const FeatureCommandAllowedTools = "command_allowed_tools"
+
+func init() { RegisterFeatures(FeatureCommandInvocation, FeatureCommandAllowedTools) }
 
 // commandParam is turn.submit's command.
 type commandParam struct {
 	Name   string `json:"name"`
 	Args   string `json:"args"`
 	Prompt string `json:"prompt"`
+	// AllowedTools: rules in the settings syntax (feature
+	// command_allowed_tools).
+	AllowedTools []string `json:"allowed_tools"`
 }
 
 // line is the command line used as the turn's input when the client
@@ -33,5 +41,5 @@ func (c *commandParam) invocation() *application.CommandInvocation {
 	if c == nil {
 		return nil
 	}
-	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt}
+	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, AllowedTools: c.AllowedTools}
 }

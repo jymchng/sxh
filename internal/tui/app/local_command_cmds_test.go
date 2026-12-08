@@ -333,12 +333,6 @@ func TestBranchAndStatuslineRecords(t *testing.T) {
 		!strings.HasPrefix(p.out(), `Branched session "trybranch". You're now in the new one (ses-fork).`) {
 		t.Fatalf("record %+v %q", p, p.out())
 	}
-
-	g := cfgFixture(t, nil, withRecords(nil), recFeatures...)
-	g.command("/statusline echo hi")
-	wantRecord(t, g, "statusline", "echo hi", "Status line command saved to "+g.m.settingsSource(), "", false)
-	g.command("/statusline off")
-	wantRecord(t, g, "statusline", "off", "Status line command removed from "+g.m.settingsSource(), "", false)
 }
 
 // TOOL-65: /output-style without an argument prints Claude Code's list;

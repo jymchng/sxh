@@ -354,6 +354,16 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 // prompt. A daemon without command_invocation gets the prompt as the
 // turn's input.
 func (m *Model) sendCommandTurn(name, args, prompt, effort string) tea.Cmd {
+	return m.sendCommandTurnWith(name, args, prompt, effort, nil)
+}
+
+// gateCommandAllowedTools: turn.submit {command: {allowed_tools}}.
+const gateCommandAllowedTools = "command_allowed_tools"
+
+// sendCommandTurnWith is sendCommandTurn with the command's allowedTools
+// rules (Claude Code's command permissions), sent when the daemon takes
+// them.
+func (m *Model) sendCommandTurnWith(name, args, prompt, effort string, allowed []string) tea.Cmd {
 	if !m.gate(gateCommandInvocation) {
 		return m.sendCommandPrompt(prompt)
 	}
@@ -362,6 +372,9 @@ func (m *Model) sendCommandTurn(name, args, prompt, effort string) tea.Cmd {
 		st.invocations = map[string]*daemonlink.SubmitCommand{}
 	}
 	st.invocations[line] = &daemonlink.SubmitCommand{Name: name, Args: strings.TrimSpace(args), Prompt: prompt}
+	if len(allowed) > 0 && m.gate(gateCommandAllowedTools) {
+		st.invocations[line].AllowedTools = allowed
+	}
 	if effort != "" {
 		if st.efforts == nil {
 			st.efforts = map[string]string{}

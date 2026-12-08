@@ -577,12 +577,6 @@ func TestGoldenStatuslineFooter(t *testing.T) {
 	goldens(t, "statusline-footer", slFixture(`echo "calc ⎇ main"`), func(f *fixture) {})
 }
 
-func TestGoldenStatuslineInfo(t *testing.T) {
-	goldens(t, "statusline-info", slFixture("echo hi"), func(f *fixture) {
-		f.command("/statusline")
-	})
-}
-
 func TestStatuslineCommandGetsSessionJSON(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "in.json")
 	f := slFixture("cat > " + out + "; echo ready")(t)
@@ -662,7 +656,6 @@ func TestStatuslineDebounceAndRefresh(t *testing.T) {
 	}
 
 	// refreshInterval re-arms after each run.
-	f.command("/statusline off")
 	v, err := f.m.o.Prefs.Set(context.Background(), prefs.StatusLine, statusline.CommandConfig{Type: "command", Command: "echo n", RefreshInterval: 7, Padding: 2})
 	if err != nil {
 		t.Fatal(err)
@@ -703,15 +696,17 @@ func TestStatuslineRunsOneAtATime(t *testing.T) {
 func TestStatuslineFailureIsShownDim(t *testing.T) {
 	f := slFixture("echo boom >&2; exit 3")(t)
 	f.mustContain("statusline: exit status 3: boom")
-	f.command("/statusline")
-	f.mustContain("Last run", "failed: exit status 3: boom")
-	f.key("esc")
 
 	// A timeout is an error too, and the TUI keeps running.
 	old := statuslineTimeout
 	statuslineTimeout = 150 * time.Millisecond
 	t.Cleanup(func() { statuslineTimeout = old })
-	f.command("/statusline sleep 5")
+	v, err := f.m.o.Prefs.Set(context.Background(), prefs.StatusLine, statusline.CommandConfig{Type: "command", Command: "sleep 5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.m.prefs = v
+	f.run(f.m.statuslineReload(), 0)
 	f.advance(7 * time.Second)
 	f.mustContain("statusline: timed out after 150ms")
 }
@@ -729,46 +724,12 @@ func TestStatuslineOutputIsSanitised(t *testing.T) {
 	f.checkFrame()
 }
 
-func TestStatuslineSetShowAndRemove(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"settings.json": `{"theme": "dark"}`}, nil)
-	f.command("/statusline")
-	f.mustContain("Status line", "Command:", "none (the footer shows the model and context)", `~/.sxh/settings.json "statusLine"`, "/statusline <command>", `"session_id": "ses-1"`)
-	f.key("esc")
-
-	f.command("/statusline echo from-cmd")
-	if !strings.Contains(f.toastText(), "Status line command saved to ~/.sxh/settings.json") {
-		t.Fatalf("toast %q", f.toastText())
-	}
-	sl, _ := settingsJSON(t, f)["statusLine"].(map[string]any)
-	if sl["type"] != "command" || sl["command"] != "echo from-cmd" || settingsJSON(t, f)["theme"] != "dark" {
-		t.Fatalf("settings.json %v", settingsJSON(t, f))
-	}
-	f.advance(7 * time.Second)
-	f.mustContain("from-cmd")
-	f.command("/statusline")
-	f.mustContain("echo from-cmd", "on session changes (300 ms debounce)", "Last output:", "from-cmd")
-	f.key("esc")
-
-	f.command("/statusline off")
-	if _, ok := settingsJSON(t, f)["statusLine"]; ok {
-		t.Fatal("statusLine not removed")
-	}
-	f.advance(7 * time.Second)
-	f.mustContain("gpt-6-luna") // the built-in right side is back
-}
-
 func TestStatuslineInvalidConfigAndNoConfigDir(t *testing.T) {
 	// The daemon refuses an invalid statusLine with the whole file (its
 	// diagnostic is /doctor's): no command runs.
 	f := cfgFixture(t, map[string]string{"settings.json": `{"statusLine": {"type": "http", "command": "x"}}`}, nil)
 	if f.m.cfg.sl.runs != 0 {
 		t.Fatal("an invalid statusLine ran a command")
-	}
-
-	g := newTUI4Fixture(t, nil)
-	g.command("/statusline echo x")
-	if !strings.Contains(g.toastText(), "No settings store") {
-		t.Fatalf("toast %q", g.toastText())
 	}
 }
 

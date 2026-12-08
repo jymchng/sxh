@@ -261,8 +261,9 @@ with `kind ∈ primary | fork | subagent`.
 - `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
   without `queue` a busy session answers -32002; with `queue: true` the
   turn is stored `QUEUED` and starts when the session is free (FIFO).
-  `command: {name, args?, prompt}` makes it a **command turn** (feature
-  `command_invocation`): `input` is the line the user typed (`/name args`)
+  `command: {name, args?, prompt, allowed_tools?}` makes it a **command
+  turn** (feature `command_invocation`; `allowed_tools`, feature
+  `command_allowed_tools`, allows the rules' calls while the turn runs): `input` is the line the user typed (`/name args`)
   and stays the user message, `prompt` is the command's expanded prompt,
   which only the model gets
   ([extensions](protocol/extensions.md#running-a-command-command-turns)).
