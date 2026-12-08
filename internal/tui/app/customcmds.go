@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
@@ -411,12 +412,27 @@ func renderCommandLine(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 // hideCommandPrompt keeps the prompt of a command turn (a context item
 // of source "command") out of the transcript, in the detailed view too:
 // Claude Code never shows the expanded prompt of a command or skill.
-func hideCommandPrompt(it *state.Item, _ transcript.RenderCtx) ([]string, bool) {
+func hideCommandPrompt(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	var v struct {
 		Source string `json:"source"`
+		Text   string `json:"text"`
 	}
 	if json.Unmarshal(it.Content, &v) != nil || v.Source != "command" {
 		return nil, false
+	}
+	// A built-in command that queries the model with its output (Claude
+	// Code's onDone(text, {shouldQuery: true}), e.g. /plan <description>)
+	// sends that output as its prompt: it is shown under the command line
+	// as Claude Code shows it.
+	if out, ok := strings.CutPrefix(v.Text, "<local-command-stdout>"); ok {
+		if out, ok = strings.CutSuffix(out, "</local-command-stdout>"); ok && !strings.Contains(out, "<") {
+			avail := max(c.W-transcript.ResultIndent, 1)
+			var rows []string
+			for _, ln := range strings.Split(term.Sanitize(out, term.ToolOutput), "\n") {
+				rows = append(rows, term.Wrap(ln, avail)...)
+			}
+			return transcript.ResultRows(c, rows), true
+		}
 	}
 	return nil, true
 }

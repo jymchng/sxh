@@ -46,3 +46,68 @@ func TestStatuslineIsAPromptCommand(t *testing.T) {
 		t.Fatalf("safe mode prompt %q", got)
 	}
 }
+
+// planFixture is a daemon with plan mode, plan files, command turns and
+// records; plan is plan.get's answer.
+func planFixture(t *testing.T, plan map[string]any) *fixture {
+	t.Helper()
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, append(append([]string{gateCommandInvocation}, tui3Features...), recFeatures...)...)
+	f.link.Respond("session.record_local_command", map[string]any{"item_id": "itm-rec", "deferred": false})
+	f.link.Respond("plan.get", plan)
+	return f
+}
+
+// TestPlanCommandAsClaudeCode: /plan's outcomes (Claude Code 2.1.337).
+func TestPlanCommandAsClaudeCode(t *testing.T) {
+	none := map[string]any{"path": "/d/plans/p.md", "content": "", "exists": false}
+	// Off -> on, no plan: "Turned on plan mode".
+	f := planFixture(t, none)
+	f.command("/plan")
+	if recordCount(f) != 0 {
+		t.Fatal("recorded before plan mode was on")
+	}
+	f.configChanged("plan")
+	wantRecord(t, f, "plan", "", "Turned on plan mode", "", false)
+	// Already on, no plan.
+	f.command("/plan")
+	wantRecord(t, f, "plan", "", "Already in plan mode. No plan written yet.", "", false)
+
+	// A plan: the Current plan panel.
+	g := planFixture(t, map[string]any{"path": "/d/plans/p.md", "content": "# Plan\n\nDo it.\n", "exists": true})
+	g.configChanged("plan")
+	g.m.o.Term.Env = func(k string) (string, bool) {
+		if k == "EDITOR" {
+			return "vim", true
+		}
+		return "", false
+	}
+	g.command("/plan")
+	wantRecord(t, g, "plan", "", "Current plan\n/d/plans/p.md\n\n# Plan\n\nDo it.\n\n\"/plan open\" to edit this plan in Vim", "", false)
+
+	// With a description: a command turn whose prompt is the output.
+	h := planFixture(t, none)
+	h.command("/plan add mod()")
+	h.configChanged("plan")
+	subs := h.link.CallsTo("turn.submit")
+	if len(subs) != 1 || subs[0].Args[1] != "/plan add mod()" {
+		t.Fatalf("submit = %+v", subs)
+	}
+	o, _ := subs[0].Args[2].(daemonlink.SubmitOptions)
+	if o.Command == nil || o.Command.Name != "plan" || o.Command.Args != "add mod()" || o.Command.Prompt != "<local-command-stdout>Turned on plan mode</local-command-stdout>" {
+		t.Fatalf("command %+v", o.Command)
+	}
+	// The output shows under the command line, as Claude Code shows it.
+	commandTurn(h, "turn-1", "/plan add mod()", "plan", "add mod()", o.Command.Prompt, "Planning now.", 1)
+	h.mustContain("❯ /plan add mod()", "⎿  Turned on plan mode", "Planning now.")
+	h.lacks("local-command-stdout")
+	k := planFixture(t, none)
+	k.configChanged("plan")
+	k.command("/plan more")
+	if subs = k.link.CallsTo("turn.submit"); len(subs) != 1 {
+		t.Fatalf("submit = %+v", subs)
+	}
+	if o, _ = subs[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Prompt != "<local-command-stdout>Already in plan mode.</local-command-stdout>" {
+		t.Fatalf("command %+v", o.Command)
+	}
+}
