@@ -18,23 +18,23 @@
 
 
 
-
-
-
-
-
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Rewind
-  run the tests
-  Files changed since: parse.go
-  ⚠ Not undone by a code restore: Bash: go test ./...
+  Restore the code and/or conversation to the point before…
+
+  Restore to the point before you sent this message:
+  │ run the tests
 
   ❯ 1. Restore code and conversation
     2. Restore conversation
     3. Restore code
-    4. Summarize from here
-    5. Summarize up to here
+    4. Summarize from here: add context (optional)
+    5. Summarize up to here: add context (optional)
     6. Never mind
 
-  Enter to select · Esc to cancel
+  The conversation goes back to before this message.
+  The code will be restored in parse.go.
+
+  ⚠ Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.
+
+  Esc to go back

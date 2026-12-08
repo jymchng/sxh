@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/rewind"
 )
@@ -45,8 +47,16 @@ func TestRewindRestoresAndPutsPromptBack(t *testing.T) {
 	}
 	f.mustContain("Rewind", "write a calculator", "2 files changed", "run the tests", "1 side effect(s) can't be undone", "❯ fix the parser")
 	f.key("enter")
-	f.mustContain("Restore code and conversation", "Restore conversation", "Restore code", "Summarize from here", "Summarize up to here", "Never mind",
-		"Files changed since: parse.go")
+	f.mustContain("Restore to the point before you sent this message:", "│ fix the parser",
+		"1. Restore code and conversation", "2. Restore conversation", "3. Restore code",
+		"4. Summarize from here: add context (optional)", "5. Summarize up to here: add context (optional)", "6. Never mind",
+		"The conversation goes back to before this message.", "The code will be restored in parse.go.",
+		"Restored files go back whole, losing later changes by anyone.", "Esc to go back")
+	f.key("down")
+	f.key("down")
+	f.mustContain("The conversation will be unchanged.")
+	f.key("up")
+	f.key("up")
 	f.key("enter") // restore code and conversation
 	var p struct {
 		SessionID string `json:"session_id"`
@@ -86,26 +96,38 @@ func TestRewindActionsSummarizeAndCancel(t *testing.T) {
 	f.command("/checkpoint")
 	f.key("up")
 	f.key("enter")
-	f.key("4") // summarize from here
+	f.key("4") // summarize from here, with context
+	f.mustContain("Messages after this point will be summarized.")
+	f.typeText("keep the API")
+	f.mustContain("Summarize from here: keep the API")
+	f.key("enter")
 	var p struct {
-		FromTurnID string `json:"from_turn_id"`
+		FromTurnID   string `json:"from_turn_id"`
+		Instructions string `json:"instructions"`
 	}
 	lastParams(t, f.link, "session.compact", &p)
-	if p.FromTurnID != "t2" {
+	if p.FromTurnID != "t2" || p.Instructions != "keep the API" {
 		t.Fatalf("compact params %+v", p)
 	}
+	// Never mind and Esc record nothing (Claude Code); Esc on the actions
+	// goes back to the list.
 	g := rewindFixture(t)
 	g.command("/undo")
 	g.key("enter")
+	g.key("esc")
+	if g.topID() != rewind.ID {
+		t.Fatalf("esc on actions: top %q", g.topID())
+	}
+	g.key("enter")
 	g.key("6")
-	if g.topID() != "" || g.toastText() != "Rewind cancelled" || len(g.link.CallsTo("session.rewind")) != 0 {
+	if g.topID() != "" || g.toastText() != "" || len(g.link.CallsTo("session.rewind")) != 0 {
 		t.Fatalf("never mind: top %q toast %q", g.topID(), g.toastText())
 	}
 	h := rewindFixture(t)
 	h.command("/rewind")
 	h.key("esc")
-	if h.toastText() != "Rewind cancelled" {
-		t.Fatalf("esc toast %q", h.toastText())
+	if h.topID() != "" || h.toastText() != "" {
+		t.Fatalf("esc: top %q toast %q", h.topID(), h.toastText())
 	}
 }
 
@@ -113,8 +135,10 @@ func TestRewindCodeOptionsNeedSnapshots(t *testing.T) {
 	f := newTUI4Fixture(t, scriptCheckpoints, "session_rewind")
 	f.command("/rewind")
 	f.key("enter")
-	f.mustContain("Restore code and conversation · needs daemon file snapshots")
-	f.key("enter") // the cursor starts on the first enabled option
+	// No code restore: only "Restore conversation" (Claude Code).
+	f.mustContain("Restore the conversation to the point before you sent this message:", "1. Restore conversation", "The code will be unchanged.")
+	f.lacks("Restore code and conversation")
+	f.key("enter")
 	var p struct {
 		Mode string `json:"mode"`
 	}
@@ -160,7 +184,7 @@ func TestRewindReportsOnlyWhatItCouldNotDo(t *testing.T) {
 	f.command("/rewind")
 	f.key("enter")
 	f.key("enter")
-	f.mustContain("Restored the code, but skipped 1 file:", "lex.go: failed (permission denied)")
+	f.mustContain("Restored the code, but skipped 1 file: permission denied. Skipped files", "were left untouched.", "lex.go")
 	f.lacks("Rewound to before")
 }
 
@@ -196,15 +220,28 @@ func TestEscEscOpensRewind(t *testing.T) {
 	}
 }
 
-func TestRewindBusyRefused(t *testing.T) {
+// A running turn is interrupted, and the rewind runs once it ended
+// (Claude Code's onPreRestore); a refusal shows Claude Code's text.
+func TestRewindInterruptsARunningTurn(t *testing.T) {
 	f := rewindFixture(t)
-	f.link.Handle("session.rewind", func(any) (any, error) {
+	f.turnStarted("t9", "long job")
+	f.send(later(func(m *Model) tea.Cmd { return m.openRewind() })) // the composer queues while busy
+	f.key("enter")
+	f.key("2") // restore conversation
+	if len(f.link.CallsTo("turn.cancel")) != 1 || len(f.link.CallsTo("session.rewind")) != 0 {
+		t.Fatalf("cancel %d rewind %d", len(f.link.CallsTo("turn.cancel")), len(f.link.CallsTo("session.rewind")))
+	}
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "t9", "status": "CANCELLED"}))
+	if len(f.link.CallsTo("session.rewind")) != 1 {
+		t.Fatalf("rewind after the turn: %v", methodNames(f.link))
+	}
+
+	g := rewindFixture(t)
+	g.link.Handle("session.rewind", func(any) (any, error) {
 		return nil, &daemonlink.RPCError{Code: daemonlink.CodeConflict, Message: "session_busy"}
 	})
-	f.command("/rewind")
-	f.key("enter")
-	f.key("enter")
-	if !strings.Contains(f.toastText(), "Can't rewind while a turn is running") {
-		t.Fatalf("toast %q", f.toastText())
-	}
+	g.command("/rewind")
+	g.key("enter")
+	g.key("2")
+	g.mustContain("Failed to restore the conversation:", "session_busy")
 }
