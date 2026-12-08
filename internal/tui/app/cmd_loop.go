@@ -1,46 +1,22 @@
 package app
 
 import (
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
-	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// /loop, /goal, /peers (/list-agents) and /msg (BG-22, BG-25, MSG-10,
-// MSG-12; BE-E1 schedules.md, BE-E2 messaging.md).
-
-// defaultLoopInterval is /loop's interval when none is given.
-const defaultLoopInterval = 10 * time.Minute
-
-var intervalRe = regexp.MustCompile(`^(\d+)(s|m|h|d)$`)
-
-// parseLoop splits `/loop [interval] [prompt]`.
-func parseLoop(args string) (time.Duration, string, bool) {
-	args = strings.TrimSpace(args)
-	first, rest, _ := strings.Cut(args, " ")
-	if m := intervalRe.FindStringSubmatch(strings.ToLower(first)); m != nil {
-		n, _ := strconv.Atoi(m[1])
-		unit := map[string]time.Duration{"s": time.Second, "m": time.Minute, "h": time.Hour, "d": 24 * time.Hour}[m[2]]
-		return time.Duration(n) * unit, strings.TrimSpace(rest), true
-	}
-	return defaultLoopInterval, args, false
-}
+// /goal, /peers (/list-agents) and /msg (BG-25, MSG-10, MSG-12; BE-E2
+// messaging.md). /loop is the daemon's bundled skill (internal/
+// bundledskills, as Claude Code 2.1.337's): the model schedules with
+// CronCreate or ScheduleWakeup.
 
 func init() {
-	commands.Register(&commands.Command{
-		Name: "loop", ArgHint: "[interval] [prompt]", Description: "Run a prompt now and on a schedule (no args: list loops)",
-		Gate: string(daemonlink.GateSchedules),
-		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.loop(args) },
-	})
 	commands.Register(&commands.Command{
 		Name: "goal", ArgHint: "[<condition> | clear]", Description: "Set a goal the model checks before stopping",
 		Gate: string(daemonlink.GateGoals),
@@ -69,43 +45,6 @@ func init() {
 			case dialogs.PrefillIntent:
 				m.comp.SetValue(r.Text)
 			}
-			return nil
-		}
-	})
-}
-
-// loop runs /loop.
-func (m *Model) loop(args string) tea.Cmd {
-	d, prompt, explicit := parseLoop(args)
-	if prompt == "" {
-		if explicit {
-			m.toasts.Show("usage: /loop [interval] <prompt>", m.now, 4*time.Second)
-			return nil
-		}
-		return m.Push(dialogs.NewSchedules())
-	}
-	// The daemon enforces its minimum interval (schedules.min_interval).
-	if !m.o.Role.CanSubmit() {
-		m.toasts.Show("/loop needs a controller role", m.now, 3*time.Second)
-		return nil
-	}
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	return async(func() func(*Model) tea.Cmd {
-		var sc state.Schedule
-		err := link.Call(ctx, "schedule.create", map[string]any{
-			"session_id": sid, "prompt": prompt, "interval_ms": d.Milliseconds(), "run_now": true,
-		}, &sc)
-		return func(m *Model) tea.Cmd {
-			if err != nil {
-				m.toasts.Show("/loop failed: "+rpcErrText(err), m.now, 6*time.Second)
-				return nil
-			}
-			// Short enough to fit the footer at 80 columns.
-			txt := "Scheduled " + sc.ID + " every " + anim.FormatElapsed(d)
-			if sc.NextRunAt != nil {
-				txt += " · next " + anim.FormatClock(*sc.NextRunAt, m.o.TimeFormat)
-			}
-			m.toasts.Show(txt, m.now, 6*time.Second)
 			return nil
 		}
 	})

@@ -190,6 +190,10 @@ type Deps struct {
 	// with its next user-initiated turn (never a turn of its own). May be
 	// nil.
 	Notice func(ctx context.Context, sessionID, kind, text string) error
+	// Expand turns a fired prompt into the input delivered (the /loop
+	// sentinels such as <<autonomous-loop>>, expanded at fire time). May
+	// be nil.
+	Expand func(ctx context.Context, sessionID, prompt string) string
 	// Now is the clock (default time.Now). Tests inject a fake.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -773,9 +777,13 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 	}
 
 	// 2. Inject. No transaction is open here.
-	input, kind := sch.Prompt, KindScheduled
+	prompt := sch.Prompt
+	if s.deps.Expand != nil {
+		prompt = s.deps.Expand(ctx, sch.SessionID, prompt)
+	}
+	input, kind := prompt, KindScheduled
 	if sch.Kind == KindOnce && sch.CreatedBy == CreatedByAgent {
-		input = "[scheduled wake-up you set earlier] " + sch.Prompt
+		input = "[scheduled wake-up you set earlier] " + prompt
 		kind = KindWakeup
 	}
 	turnID, enqErr := s.deps.Enqueue(ctx, sch.SessionID, input, SourceSchedule, map[string]string{

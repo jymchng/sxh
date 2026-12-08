@@ -79,7 +79,7 @@ runtime directory refused: '/tmp/sxh-1000' is owned by another user (owner 0:0, 
 
 When every candidate fails the daemon exits with all the reasons.
 `runtime.capabilities` reports the directory in use and the refused ones
-(`runtime`), and `/doctor` shows them.
+(`runtime`), and `sxh doctor` shows them.
 
 An explicit socket path (`daemon.socket.path`, `SXH_SOCKET_PATH`, `--socket`)
 bypasses the resolution. If it points into one of the candidate
@@ -554,7 +554,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
 | `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
 | `SXH_DISABLE_FAST_MODE` | `CLAUDE_CODE_DISABLE_FAST_MODE` | reads | no fast mode: /fast is refused and requests never ask for fast output |
-| `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills or built-in workflows (deep-research, the workflow-authoring skill) |
+| `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills (but /doctor) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting |
 | `SXH_DISABLE_ARTIFACT` | `CLAUDE_CODE_DISABLE_ARTIFACT` | reads | turns the Artifact tool off |
 | `SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK` | `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK` | reads | PushNotification skips the terminal focus and recent-keypress check |
 | `SXH_DISABLE_WORKFLOWS` | `CLAUDE_CODE_DISABLE_WORKFLOWS` | reads | remove the Workflow tool and /workflows (settings.disableWorkflows) |

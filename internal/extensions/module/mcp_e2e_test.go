@@ -96,7 +96,7 @@ func TestMCPPromptsAndResources(t *testing.T) {
 	// A controller's list starts idle servers in the background.
 	var cmd *client.CommandInfo
 	waitFor(t, "MCP prompt in commands.list", func() bool {
-		list, err := e.c.CommandsList(ctx, sid)
+		list, err := ownCommands(e.c.CommandsList(ctx, sid))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -90,7 +90,7 @@ var Aliases = []Alias{
 	{"SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", Read, "reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn"},
 	{"SXH_DISABLE_FAST_MODE", "CLAUDE_CODE_DISABLE_FAST_MODE", Read, "no fast mode: /fast is refused and requests never ask for fast output"},
 	// Dynamic workflows (docs/protocol/workflows.md).
-	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills or built-in workflows (deep-research, the workflow-authoring skill)"},
+	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills (but /doctor) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting"},
 	{"SXH_DISABLE_ARTIFACT", "CLAUDE_CODE_DISABLE_ARTIFACT", Read, "turns the Artifact tool off"},
 	{"SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK", "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK", Read, "PushNotification skips the terminal focus and recent-keypress check"},
 	{"SXH_DISABLE_WORKFLOWS", "CLAUDE_CODE_DISABLE_WORKFLOWS", Read, "remove the Workflow tool and /workflows (settings.disableWorkflows)"},

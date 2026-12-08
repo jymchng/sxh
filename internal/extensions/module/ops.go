@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -126,10 +127,14 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		if !s.UserInvocable {
 			continue
 		}
+		desc := s.Description
+		if s.MenuDescription != "" {
+			desc = s.MenuDescription // the "/" menu's text
+		}
 		add(invocable{skill: s, info: dto.CommandInfo{
-			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
+			Name: s.Name, Kind: string(extensions.KindSkill), Description: desc,
 			ArgumentHint: s.ArgumentHint, Scope: string(s.Scope), Source: s.Source, Path: s.Path,
-			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model,
+			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model, Aliases: s.Aliases,
 		}}, s.Path)
 	}
 	for _, e := range snap.servers {
@@ -223,6 +228,11 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 			break
 		}
 	}
+	for i := range list {
+		if e == nil && slices.Contains(list[i].info.Aliases, name) {
+			e = &list[i]
+		}
+	}
 	if e == nil && strings.HasPrefix(name, MCPToolPrefix) {
 		// The server may not be connected yet: connect the session's
 		// servers once and look again.
@@ -256,6 +266,13 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		if out.Prompt, err = extensions.Render(e.command.Body, arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
+	case e.skill != nil && generated(*e.skill):
+		prompt, _ := m.renderBundled(ctx, sessionID, snap, *e.skill, arguments)
+		if !o.Invocation {
+			prompt = "Skill: " + e.skill.Name + "\n" + prompt
+		}
+		out.Prompt = prompt
+		out.Notice = m.bundledNotice(ctx, sessionID, snap, e.skill.Name)
 	case e.skill != nil:
 		out.ShellExpansion = extensions.HasShellExpansion(e.skill.Body)
 		m.armPluginMonitors(ctx, sessionID, snap, e.skill.Name) // BG-20: on-skill-invoke
@@ -360,7 +377,11 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),
 			Path: s.Path, Dir: s.Dir, ModelInvocable: !s.DisableModelInvocation,
 			UserInvocable: s.UserInvocable, EstimatedTokens: s.EstimatedTokens(), Override: s.Override,
+			MenuDescription: s.MenuDescription, Aliases: s.Aliases,
 		})
+		if generated(s) {
+			res.Skills[len(res.Skills)-1].EstimatedTokens = bundledTokens(s.Name)
+		}
 	}
 	return res, nil
 }

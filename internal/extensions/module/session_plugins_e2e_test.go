@@ -35,7 +35,7 @@ func TestSessionPluginDirs(t *testing.T) {
 		"plugin_dirs": filepath.Join(dir, "one") + "\n" + filepath.Join(dir, "many")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	list, err := e.c.CommandsList(ctx, sid)
+	list, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,11 +3,14 @@ package application
 import (
 	"context"
 	"fmt"
+	"sync"
 
+	"github.com/sxh-io/sxh/internal/bundledskills"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/scheduler"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -27,6 +30,38 @@ func init() {
 type SchedulerModule struct {
 	s   *Services
 	svc *scheduler.Service
+	// loops is each session's /loop fire state (bundledskills.LoopState).
+	loops sync.Map
+}
+
+// expandLoop expands the bundled /loop skill's sentinels when a schedule
+// fires (Claude Code 2.1.337): <<autonomous-loop>> becomes the
+// autonomous-loop instructions, <<loop.md>> the session's loop.md
+// (.sxh/loop.md of the workspace, else ~/.sxh/loop.md), read now.
+func (m *SchedulerModule) expandLoop(ctx context.Context, sessionID, prompt string) string {
+	switch prompt {
+	case bundledskills.SentinelAutonomous, bundledskills.SentinelAutonomousDynamic,
+		bundledskills.SentinelLoopFile, bundledskills.SentinelLoopFileDynamic:
+	default:
+		return prompt
+	}
+	v, _ := m.loops.LoadOrStore(sessionID, &bundledskills.LoopState{})
+	file := func() (bundledskills.LoopFile, bool) {
+		ws := ""
+		if sess, err := m.s.SessionGet(ctx, sessionID); err == nil {
+			ws = sess.WorkspacePath
+		}
+		user := m.s.cfg.Extensions.UserDir
+		if user == "" {
+			user = sxhhome.Dir()
+		}
+		return bundledskills.ReadLoopFile(bundledskills.LoopFilePaths(ws, user)...)
+	}
+	out, ok := bundledskills.ExpandLoopPrompt(v.(*bundledskills.LoopState), prompt, file)
+	if !ok {
+		return prompt
+	}
+	return out
 }
 
 // Name implements Module.
@@ -61,7 +96,7 @@ func (m *SchedulerModule) Init(s *Services) error {
 			return id, err
 		},
 		TurnQueued: s.turnQueued, SessionBusy: s.sessionBusy,
-		Notice: s.holdNotice, Logger: s.log,
+		Notice: s.holdNotice, Expand: m.expandLoop, Logger: s.log,
 	})
 	if err != nil {
 		return err
@@ -73,6 +108,7 @@ func (m *SchedulerModule) Init(s *Services) error {
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
 		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) {
 			svc.DeleteSession(ctx, env.SessionID)
+			m.loops.Delete(env.SessionID)
 		})
 	}
 	return nil

@@ -62,7 +62,7 @@ func TestPluginManagedAllowList(t *testing.T) {
 	if err := enable("other"); err != nil {
 		t.Fatal(err)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(cl.Commands) != 1 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); len(cl.Commands) != 1 {
 		t.Fatalf("other's command should load: %+v", cl.Commands)
 	}
 
@@ -81,7 +81,7 @@ func TestPluginManagedAllowList(t *testing.T) {
 		!strings.Contains(o.PolicyReason, policy) {
 		t.Fatalf("other = %+v", o)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(cl.Commands) != 0 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); len(cl.Commands) != 0 {
 		t.Fatalf("a blocked plugin must not load: %+v", cl.Commands)
 	}
 	if g := plugin("good"); g.Status != "disabled" || g.Policy != "allowed" {
@@ -102,7 +102,7 @@ func TestPluginManagedAllowList(t *testing.T) {
 	if err := enable("good"); err != nil {
 		t.Fatalf("enable good: %v", err)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(cl.Commands) != 1 || cl.Commands[0].Name != "good:go" {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); len(cl.Commands) != 1 || cl.Commands[0].Name != "good:go" {
 		t.Fatalf("commands = %+v", cl.Commands)
 	}
 

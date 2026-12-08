@@ -165,7 +165,7 @@ func TestSkillOverridesAndShell(t *testing.T) {
 		t.Fatalf("plugin skill = %+v", s)
 	}
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,8 +243,9 @@ func TestSkillListingBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 100000 tokens * 4 * 0.001 = 400 characters: aa's line fits, bb's
-	// description no longer does, cc's still does.
-	e.write(".sxh/settings.json", `{"skillListingBudgetFraction": 0.001}`)
+	// description no longer does, cc's still does. (No bundled skill: the
+	// model is offered none with the kill switch.)
+	e.write(".sxh/settings.json", `{"skillListingBudgetFraction": 0.001, "disableBundledSkills": true}`)
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	waitFor(t, "the budgeted listing", func() bool {

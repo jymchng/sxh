@@ -1010,3 +1010,47 @@ Differences to fix:
 1. Record the CC result lines.
 2. Template as CC's JSON with `$schema`, `$docs` and the full default `bindings` (owner decision if comments are kept).
 3. Open the file directly. The problems pane is not in CC.
+
+## 8. Bundled skills (group F)
+
+Fixed on branch `worktree-agent-cmd-f`. Claude Code 2.1.337's bundled
+skills ship in sxh-daemon (`internal/bundledskills`, wired in
+`internal/extensions/module/bundled.go`): `commands.list` lists them with
+`kind: "skill"`, `scope: "bundled"`, the menu text and aliases;
+`skills.list` gives the model's description and when-to-use; the model's
+skill listing and the `Skill` tool have those without
+disable-model-invocation, in Claude Code's registration order after the
+user's skills. Prompts were captured from Claude Code 2.1.337 itself
+(print mode, no arguments and with arguments) and are golden-tested
+(`internal/bundledskills/testdata/cc`). Substitutions: "Claude Code" →
+"sxh", `~/.claude` → `~/.sxh`, `.claude/` → `.sxh/`, "Claude" the
+assistant → "the model", the `claude` command → `sxh`. Kept as written
+(names of Anthropic products and files, not the assistant): claude.ai,
+Claude in Chrome, Claude desktop app, `.claude-plugin/`,
+`@anthropic-ai/claude-code`, `claude-code-guide` (sxh has that agent),
+`claude-api` (named by /doctor's prompt-audit, which says it is not
+available).
+
+| Skill | Menu text | Hint | Aliases | Model may invoke | Notes |
+|---|---|---|---|---|---|
+| /dataviz | Chart and dashboard design guidance | | | yes | files (references, scripts) extracted per daemon run |
+| /update-config | Change settings: hooks, permissions, environment variables | | | yes | allowed tools Read; `[hooks-only]` variant; full settings JSON schema inline, as Claude Code sends it |
+| /verify | Try your change and report if it works | | | no | files (examples) |
+| /debug | Turn on debug logging and investigate problems | [issue description] | | no | turns on `~/.sxh/debug/<session>.txt` (daemon log records of the session); daemon section names sxh-daemon's lock and `daemon.log` |
+| /simplify | as Claude Code | [<target>] | | yes | Agent-tool variant (sxh models have Agent) |
+| /batch | as Claude Code | <instruction> | | no | usage text without arguments; non-git text outside a repository |
+| /fewer-permission-prompts | Pre-approve safe read-only commands based on your usage | | | yes | `.sxh/settings.json` |
+| /doctor | as Claude Code | [prompt-audit [<path>]] | checkup | no | survives the kill switch; notice `/status checks your setup if the model can't be reached`; replaces the TUI's local /doctor pane and turn (`cmd_doctor.go`, `dialogs/doctor` removed); the local health checks are `sxh doctor`'s, which the prompt has the model replicate from local data |
+| /loop | Repeat a prompt or command on an interval (e.g. /loop 5m /foo) | [interval] [prompt] | proactive | yes | replaces the TUI's local /loop (`schedule.create`, loops pane); the model schedules with CronCreate / ScheduleWakeup; `<<autonomous-loop>>` and `<<loop.md>>` sentinels expanded when they fire; loop.md from `.sxh/loop.md`, then `~/.sxh/loop.md` |
+| /run | as Claude Code | | | yes | files (examples) |
+| /run-skill-generator | as Claude Code | | | no | files (template, examples) |
+
+Kill switch: `disableBundledSkills` / `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`
+(`SXH_DISABLE_BUNDLED_SKILLS`) removes all but /doctor, as Claude Code's.
+A bundled skill shadows a user or project skill of the same name (reported
+in `problems`).
+
+n/a (Anthropic services or Anthropic-specific references): /claude-api,
+/plugin-authoring, /schedule (cloud scheduled tasks), /claude-in-chrome,
+the Claude Design skills, /keybindings-help. /workflow-authoring,
+/deep-research and /code-review belong to other work areas.

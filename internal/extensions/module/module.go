@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -25,10 +26,12 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/extensions/store"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -273,6 +276,9 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent("interaction.requested", m.onInteractionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
+		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { observability.DisableSessionDebug(env.SessionID) }) // /debug's log
+	}
 	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.RegisterConfigChangeObserver(m.onConfigChange)
@@ -394,9 +400,25 @@ type snapshot struct {
 	noShell bool
 }
 
+// loadedSkills counts the skills read from disk (not the bundled ones).
+func (s *snapshot) loadedSkills() int {
+	n := 0
+	for _, sk := range s.skills {
+		if !sk.Bundled() {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *snapshot) skill(name string) (extensions.Skill, bool) {
 	for _, sk := range s.skills {
 		if sk.Name == name {
+			return sk, true
+		}
+	}
+	for _, sk := range s.skills {
+		if slices.Contains(sk.Aliases, name) {
 			return sk, true
 		}
 	}
@@ -457,6 +479,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	snap = m.withBundledSkills(ctx, sessionID, snap)
 	snap = m.withSessionSettings(ctx, sessionID, snap)
 	snap = m.withWorkflows(ctx, sessionID, snap)
+	snap = m.withBundled(ctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap
@@ -705,7 +728,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 // counts summarises a snapshot (extensions.reload result).
 func (s *snapshot) counts() map[string]int {
 	out := map[string]int{
-		"commands": len(s.commands), "skills": len(s.skills), "hooks": len(s.hooks),
+		"commands": len(s.commands), "skills": s.loadedSkills(), "hooks": len(s.hooks),
 		"mcp_servers": len(s.servers), "plugins": 0, "agents": 0,
 		"output_styles": 0, "themes": 0, "problems": len(s.problems),
 	}
