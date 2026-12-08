@@ -169,10 +169,6 @@ mirror).
   Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
   (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
   refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
-- **Hook matchers**: Claude Code reads a matcher as a name list
-  (`Bash|Edit`) or a regular expression. sxh does the same, and when a
-  regular expression does not match it also tries the matcher as a glob
-  (`mcp__*`, `general-*`), as sxh's earlier matchers did.
 - **FileChanged hooks** watch their files by polling every 500 ms;
   Claude Code uses a file watcher that waits for writes to settle. The
   events (`change`, `add`, `unlink`), the payload and the matcher are

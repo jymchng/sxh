@@ -466,8 +466,7 @@ again (a resumed session).
 
 Matchers follow Claude Code: `""` or `*` match everything; a matcher of
 letters, digits, `_` and `|` is a list of exact names; anything else is a
-regular expression (unanchored), and sxh also tries it as a glob when the
-expression does not match. Events without a subject (PostToolBatch,
+regular expression (unanchored); an invalid one matches nothing. Events without a subject (PostToolBatch,
 TaskCreated, TaskCompleted, TeammateIdle, WorktreeCreate, WorktreeRemove,
 CwdChanged, MessageDisplay) run every hook. The default timeout is 10
 minutes (Claude Code's).

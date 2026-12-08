@@ -41,6 +41,15 @@
   the breathing `●`.
 - **Footer** of the detailed transcript: "v to open in <editor>" and the `v`
   key.
+- **Hook matchers read as Claude Code reads them (behaviour change)**: a
+  matcher of letters, digits, `_` and `|` (for most events also `,`) is a
+  list of exact names; anything else is a regular expression searched in
+  the subject. sxh no longer reads a matcher as `|`-separated globs:
+  `mcp__*` still selects every MCP tool (as a regular expression), but
+  `mcp__db__*` now means `mcp__db_` followed by any `_`, `write_* | git_*`
+  no longer matches `git_commit`, and an invalid expression matches
+  nothing. Rewrite such matchers as regular expressions
+  (`mcp__db__.*`, `^(write|git)_`).
 - **Agents hub**: Ctrl+X "remove", `✢` for /loop sessions; the queue
   selection hints are gone, as in Claude Code.
 

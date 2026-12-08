@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -293,51 +292,41 @@ var (
 
 // MatchEvent is Claude Code 2.1.337's matcher test (g1n): "" and "*"
 // match everything; a list of names ("Edit|Write", and for most events
-// "Edit, Write") is compared name by name; anything else is a regular
-// expression searched in the subject. An event without a matcher
-// subject (PostToolBatch, CwdChanged, ...) runs every hook. Beyond
-// Claude Code, a matcher the expression does not select is also tried
-// as "|"-separated globs ("mcp__*__read", " write_* | git_* "), sxh's
-// earlier syntax.
+// "Edit, Write") is compared name by name, each name trimmed; anything
+// else is a regular expression searched in the subject (an invalid one
+// matches nothing). An event without a matcher subject (PostToolBatch,
+// CwdChanged, ...) runs every hook. For PreModelSwitch and
+// PostModelSwitch a "[1m]" or "[2m]" suffix of a name is dropped (A_o).
 func MatchEvent(event, matcher, subject string) bool {
 	if _, ok := MatcherSubject[event]; !ok {
 		return true
 	}
 	if event == PreModelSwitch || event == PostModelSwitch {
-		matcher = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(matcher), "[1m]"), "[2m]")
+		if m := contextSuffix.ReplaceAllString(matcher, "$1"); strings.TrimSpace(m) != "" {
+			matcher = m
+		}
 	}
 	return match(matcher, subject, commaLists[event])
 }
 
+// contextSuffix is A_o's /\[[12]m\](?=\s*(?:[|,]|$))/gi without the
+// look-ahead Go lacks: the suffix is cut, what follows it is kept.
+var contextSuffix = regexp.MustCompile(`(?i)\[[12]m\](\s*(?:[|,]|$))`)
+
 func match(matcher, subject string, commas bool) bool {
-	matcher = strings.TrimSpace(matcher)
 	if matcher == "" || matcher == "*" {
 		return true
 	}
 	if nameList.MatchString(matcher) || commas && nameListComma.MatchString(matcher) {
-		for _, n := range strings.FieldsFunc(matcher, func(r rune) bool { return r == '|' || commas && (r == ',' || r == ' ') }) {
-			if n == subject {
+		for _, n := range strings.FieldsFunc(matcher, func(r rune) bool { return r == '|' || commas && r == ',' }) {
+			if strings.TrimSpace(n) == subject {
 				return true
 			}
 		}
 		return false
 	}
-	if re, err := regexp.Compile(matcher); err == nil && re.MatchString(subject) {
-		return true
-	}
-	for _, alt := range strings.Split(matcher, "|") {
-		alt = strings.TrimSpace(alt)
-		if alt == "" {
-			continue
-		}
-		if alt == subject {
-			return true
-		}
-		if ok, err := path.Match(alt, subject); err == nil && ok {
-			return true
-		}
-	}
-	return false
+	re, err := regexp.Compile(matcher)
+	return err == nil && re.MatchString(subject)
 }
 
 // Select returns the hooks of list that apply to event and subject, in

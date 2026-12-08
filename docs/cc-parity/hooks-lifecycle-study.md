@@ -566,8 +566,7 @@ Elicitation/ElicitationResult → `mcp_server_name`; ConfigChange,
 DirectoryAdded → `source`; InstructionsLoaded → `load_reason`;
 FileChanged → base name of `file_path`. No subject (every hook runs):
 PostToolBatch, TeammateIdle, TaskCreated, TaskCompleted, WorktreeCreate,
-WorktreeRemove, CwdChanged, MessageDisplay. sxh: same (it also tries a
-non-matching regular expression as a glob).
+WorktreeRemove, CwdChanged, MessageDisplay. sxh: same.
 
 **Timeouts**: a command hook without `timeout` gets 600 s (`ng`);
 Interrupt and PreModelSwitch hooks 30 s. sxh: same.
