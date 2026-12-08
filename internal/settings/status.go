@@ -191,7 +191,7 @@ var statusTable = map[string]keyStatus{
 	"timeFormat":                       applied(byTUI),
 	"timeZone":                         applied(byTUI),
 	"doneMeansMerged":                  applied("true adds a system-prompt section: a task is done only once its change is merged, a resume is armed, or a self-contained next step is handed over."),
-	"totalTokensReminder":              applied("Adds <total_tokens>N tokens left</total_tokens> to the system prompt and after tool results and user prompts (off, infinite, fixed, countdown, padded-countdown); default padded-countdown for Claude models, off for others."),
+	"totalTokensReminder":              applied("Adds <total_tokens>N tokens left</total_tokens> to the system prompt and after tool results and user prompts (off, infinite, fixed, countdown, padded-countdown); default padded-countdown for the models with Claude Code's total_tokens_reminder capability (not claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2, claude-mythos-5-2), off for others."),
 	"totalTokensReminderBudget":        applied("The padded countdown's budget (default 15000000); CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET wins."),
 	"totalTokensReminderAfterUserTurn": applied("The reminder also follows each regular user prompt and restarts the padded countdown (default true)."),
 	"showThinkingSummaries":            applied("false asks the model for its reasoning without the summary (Anthropic thinking.display omitted); the TUI then shows \"∴ Thinking\" without text."),

@@ -238,10 +238,12 @@ sent. N is:
 | `countdown` | the context window | the context window minus the context of the last model call (input, cache and output tokens) |
 | `padded-countdown` | `totalTokensReminderBudget` (default 15000000) | the budget minus the context used since the countdown was anchored: at each regular user prompt when `totalTokensReminderAfterUserTurn` is on, else at the start of the session; the context a compaction removed still counts, and the figure never goes up between anchors |
 
-Unset, the mode is `padded-countdown` for a Claude model (every model of
-Claude Code's catalog has the reminder capability, and the server-side
-default of the feature is `padded-countdown`) and `off` for any other
-model. `CLAUDE_CODE_TOTAL_TOKENS_REMINDER`, `_BUDGET` and
+Unset, the mode is `padded-countdown` for a model with the
+`total_tokens_reminder` capability of Claude Code 2.1.337's catalog (the
+server-side default of the feature is `padded-countdown`) and `off` for
+any other model. The newest model of each family (`claude-sonnet-5-5`,
+`claude-opus-5-5`, `claude-fable-5-2`, `claude-mythos-5-2`) lacks the
+capability, as does any model outside the catalog. `CLAUDE_CODE_TOTAL_TOKENS_REMINDER`, `_BUDGET` and
 `_AFTER_USER_TURN` (or their `SXH_` names) win over the settings; an
 invalid value is ignored.
 

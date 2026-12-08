@@ -60,7 +60,8 @@ func TestParseAutoCompactWindow(t *testing.T) {
 }
 
 // totalTokensReminder: environment over settings over the model
-// default (padded-countdown for Claude models, off otherwise).
+// default (padded-countdown for the models with Claude Code's
+// total_tokens_reminder capability, off otherwise).
 func TestTotalTokensReminder(t *testing.T) {
 	f := newFixture(t)
 	env := map[string]string{}
@@ -71,8 +72,19 @@ func TestTotalTokensReminder(t *testing.T) {
 	if r.Mode != ReminderOff || r.Budget != DefaultTotalTokensBudget || !r.AfterUserTurn {
 		t.Fatalf("defaults, other model: %+v", r)
 	}
-	if r := snap().TotalTokensReminder(lookup, "anthropic/claude-opus-5-5[1m]"); r.Mode != ReminderPaddedCountdown {
-		t.Fatalf("defaults, Claude model: %+v", r)
+	if r := snap().TotalTokensReminder(lookup, "anthropic/claude-opus-4-8[1m]"); r.Mode != ReminderPaddedCountdown {
+		t.Fatalf("defaults, Claude model with the capability: %+v", r)
+	}
+	if r := snap().TotalTokensReminder(lookup, "claude-sonnet-4-5-20250929"); r.Mode != ReminderPaddedCountdown {
+		t.Fatalf("defaults, dated Claude model with the capability: %+v", r)
+	}
+	// Claude Code 2.1.337's catalog gives the newest models no
+	// total_tokens_reminder capability: no reminder by default (the
+	// owner's claude-sonnet-5-5 on the Anthropic API).
+	for _, m := range []string{"claude-sonnet-5-5", "anthropic/claude-opus-5-5[1m]", "claude-fable-5-2", "claude-mythos-5-2", "claude-sonnet-9"} {
+		if r := snap().TotalTokensReminder(lookup, m); r.Mode != ReminderOff {
+			t.Fatalf("defaults, %s: %+v", m, r)
+		}
 	}
 	write(t, f.user, `{"totalTokensReminder": "countdown", "totalTokensReminderBudget": 500, "totalTokensReminderAfterUserTurn": false}`)
 	r = snap().TotalTokensReminder(lookup, "claude-opus-5-5")
