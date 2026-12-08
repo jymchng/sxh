@@ -42,7 +42,7 @@ func SessionFromWorkflow(_ context.Context, s *Server, params json.RawMessage) (
 
 func workflowRoutes(s *Server) []RouteSpec {
 	return []RouteSpec{
-		{Method: methods.WorkflowList, Session: SessionParam, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		{Method: methods.WorkflowList, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
 			}
@@ -53,7 +53,7 @@ func workflowRoutes(s *Server) []RouteSpec {
 			if wf == nil {
 				return map[string]any{"workflows": []any{}}, nil
 			}
-			return map[string]any{"workflows": wf.List(p.SessionID)}, nil
+			return map[string]any{"workflows": wf.List(ctx, p.SessionID)}, nil
 		}},
 		{Method: methods.WorkflowGet, Session: SessionFromWorkflow, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

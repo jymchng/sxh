@@ -169,8 +169,6 @@ mirror).
     Claude Code also lays out phases and agents side by side on wide
     terminals. It filters agents (`f`), and pauses, resumes, restarts
     or skips agents (`p`, `r`). sxh's runs have none of these controls.
-  - **The list of runs.** It covers the runs of the daemon's lifetime.
-    Claude Code also lists earlier runs from their snapshots on disk.
 - `sxh mcp add-from-claude-desktop` with no terminal on standard input
   imports the servers whose names are free; Claude Code waits for an
   answer that cannot come.

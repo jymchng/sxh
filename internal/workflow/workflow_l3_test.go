@@ -156,7 +156,7 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 		}
 	}
 	wf := h.d.App.Workflows()
-	list := wf.List(sid)
+	list := wf.List(h.ctx, sid)
 	if len(list) != 1 || list[0]["status"] != application.WorkflowCompleted {
 		t.Fatalf("runs %v", list)
 	}

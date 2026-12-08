@@ -693,7 +693,8 @@ func (m *workflowsModule) writeOutputs(run *wfRun, res workflow.Result) {
 		"script": run.Script, "scriptPath": run.ScriptPath, "agentCount": res.AgentCount, "logs": nonNil(res.Logs),
 		"durationMs": res.DurationMs, "summary": run.Description, "workflowName": run.Name, "status": run.Status,
 		"startTime": run.StartedAt.UnixMilli(), "phases": run.Phases, "defaultModel": run.DefaultModel,
-		"workflowProgress": run.Progress}
+		"workflowProgress": run.Progress, "totalTokens": run.Tokens, "totalToolCalls": run.ToolCalls,
+		"transcriptDir": run.TranscriptDir, "outputFile": run.OutputFile, "callId": run.CallID, "args": run.Args}
 	if len(res.Value) > 0 {
 		snap["result"] = res.Value
 	}
@@ -881,7 +882,10 @@ func (m *workflowsModule) stopFromTool(_ context.Context, sessionID, id string) 
 type WorkflowView = wfRun
 
 // List lists a session's workflow runs, newest first.
-func (m *workflowsModule) List(sessionID string) []map[string]any {
+func (m *workflowsModule) List(ctx context.Context, sessionID string) []map[string]any {
+	if sessionID != "" {
+		m.loadSnapshots(ctx, sessionID)
+	}
 	m.mu.Lock()
 	var list []*wfRun
 	for _, r := range m.runs {
@@ -1116,4 +1120,69 @@ func (m *workflowsModule) Save(ctx context.Context, taskID, name, scope string, 
 		return "", "", err
 	}
 	return slug, path, nil
+}
+
+// loadSnapshots adds the session's earlier runs from their snapshots
+// (workflows/<runId>.json), as Claude Code's /workflows lists the
+// history of the session.
+func (m *workflowsModule) loadSnapshots(ctx context.Context, sessionID string) {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return
+	}
+	dir := filepath.Join(sxhhome.For(m.s.cfg.DataDir).SessionDir(sess.WorkspacePath, sess.ID), "workflows")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		var sn struct {
+			RunID          string              `json:"runId"`
+			TaskID         string              `json:"taskId"`
+			Script         string              `json:"script"`
+			ScriptPath     string              `json:"scriptPath"`
+			Result         json.RawMessage     `json:"result"`
+			Error          string              `json:"error"`
+			AgentCount     int                 `json:"agentCount"`
+			Logs           []string            `json:"logs"`
+			DurationMs     int64               `json:"durationMs"`
+			Summary        string              `json:"summary"`
+			WorkflowName   string              `json:"workflowName"`
+			Status         string              `json:"status"`
+			StartTime      int64               `json:"startTime"`
+			Phases         []workflow.Phase    `json:"phases"`
+			DefaultModel   string              `json:"defaultModel"`
+			Progress       []workflow.Progress `json:"workflowProgress"`
+			TotalTokens    int64               `json:"totalTokens"`
+			TotalToolCalls int                 `json:"totalToolCalls"`
+			TranscriptDir  string              `json:"transcriptDir"`
+			OutputFile     string              `json:"outputFile"`
+			CallID         string              `json:"callId"`
+			Args           json.RawMessage     `json:"args"`
+		}
+		if json.Unmarshal(b, &sn) != nil || sn.TaskID == "" || sn.Status == WorkflowRunning || sn.Status == "" {
+			continue
+		}
+		m.mu.Lock()
+		if m.runs[sn.TaskID] == nil {
+			start := time.UnixMilli(sn.StartTime).UTC()
+			end := start.Add(time.Duration(sn.DurationMs) * time.Millisecond)
+			done := make(chan struct{})
+			close(done)
+			m.runs[sn.TaskID] = &wfRun{mu: &sync.Mutex{}, done: done, TaskID: sn.TaskID, RunID: sn.RunID, SessionID: sess.ID,
+				CallID: sn.CallID, Name: sn.WorkflowName, Description: sn.Summary, Phases: sn.Phases, Status: sn.Status,
+				StartedAt: start, EndedAt: &end, ScriptPath: sn.ScriptPath, TranscriptDir: sn.TranscriptDir,
+				OutputFile: sn.OutputFile, Args: sn.Args, Result: sn.Result, Error: sn.Error, AgentCount: sn.AgentCount,
+				Tokens: sn.TotalTokens, ToolCalls: sn.TotalToolCalls, DurationMs: sn.DurationMs, Logs: sn.Logs,
+				Progress: sn.Progress, Script: sn.Script, DefaultModel: sn.DefaultModel}
+		}
+		m.mu.Unlock()
+	}
 }
