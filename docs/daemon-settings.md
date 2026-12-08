@@ -510,6 +510,11 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SUBAGENT_EFFORT` | `CLAUDE_CODE_SUBAGENT_EFFORT` | reads | default effort of subagents (agents.subagent_effort) |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
 | `SXH_AUTO_COMPACT_WINDOW` | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | reads | auto-compact window in tokens ("400k", "1m"; at least 100000); wins over the autoCompactWindow settings |
+| `SXH_DISABLE_COMPACT` | `DISABLE_COMPACT` | reads | turn automatic and manual compaction off (session.compact answers compact_disabled) |
+| `SXH_DISABLE_AUTO_COMPACT` | `DISABLE_AUTO_COMPACT` | reads | turn automatic compaction off |
+| `SXH_AUTOCOMPACT_PCT_OVERRIDE` | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | reads | auto-compact threshold as a percent of the effective window (1-100; never above the effective window minus 13000) |
+| `SXH_BLOCKING_LIMIT_OVERRIDE` | `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE` | reads | context size at which a request is not sent, tokens (default: window minus the answer room minus 3000) |
+| `SXH_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` | `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` | reads | an unknown model's window waits for the provider's refusal instead of compacting at the threshold |
 | `SXH_IDLE_COMPACT_MIN_TOKENS` | `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` | reads | smallest conversation idle compaction handles, tokens (default 200000, at least 100000) |
 | `SXH_TOTAL_TOKENS_REMINDER` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER` | reads | mode of the <total_tokens> reminder (off, infinite, fixed, countdown, padded-countdown); wins over totalTokensReminder |
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
