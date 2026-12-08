@@ -19,6 +19,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -71,7 +72,7 @@ var windsurfRE = regexp.MustCompile(`(?i)windsurf`)
 // makes every editor valid.
 func Detect(dirs []string, cwd string) []Editor {
 	cwd = filepath.Clean(cwd)
-	skip := os.Getenv("CLAUDE_CODE_IDE_SKIP_VALID_CHECK") != ""
+	skip := envx.Get("CLAUDE_CODE_IDE_SKIP_VALID_CHECK") != ""
 	var out []Editor
 	seen := map[int]bool{}
 	for _, dir := range dirs {

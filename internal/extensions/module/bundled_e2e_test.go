@@ -104,8 +104,10 @@ func TestBundledSkills(t *testing.T) {
 			order = append(order, name)
 		}
 	}
-	if got := strings.Join(order, ","); !strings.Contains(got, "mine,dataviz,update-config,simplify,fewer-permission-prompts,loop,workflow-authoring,run") &&
-		!strings.Contains(got, "mine,dataviz,update-config,simplify,fewer-permission-prompts,loop,run") {
+	// Claude Code's registration order, /code-review included; its
+	// built-in /security-review after the skills.
+	if got := strings.Join(order, ","); !strings.HasSuffix(got, "mine,dataviz,update-config,code-review,simplify,fewer-permission-prompts,loop,workflow-authoring,run,security-review") &&
+		!strings.HasSuffix(got, "mine,dataviz,update-config,code-review,simplify,fewer-permission-prompts,loop,run,security-review") {
 		t.Errorf("listing order %s\n%s", got, sys)
 	}
 	for _, hidden := range []string{"- debug:", "- doctor:", "- batch:", "- verify:", "- run-skill-generator:", "MY-SIMPLIFY"} {
@@ -125,7 +127,9 @@ func TestBundledSkills(t *testing.T) {
 }
 
 // TestBundledSkillsKillSwitch: disableBundledSkills removes the bundled
-// skills but /doctor; the shadowed user skill comes back.
+// skills but /doctor, and /security-review (a built-in command in Claude
+// Code), which stays typable but hidden from the model; the shadowed
+// user skill comes back.
 func TestBundledSkillsKillSwitch(t *testing.T) {
 	t.Parallel()
 	e := fullEnv(t, map[string]string{
@@ -151,7 +155,7 @@ func TestBundledSkillsKillSwitch(t *testing.T) {
 			bundled = append(bundled, c.Name)
 		}
 	}
-	if strings.Join(bundled, ",") != "doctor" {
+	if strings.Join(bundled, ",") != "doctor,security-review" {
 		t.Fatalf("bundled with the kill switch: %v", bundled)
 	}
 	if c := commandMap(cl)["simplify"]; c.Scope != "user" {

@@ -1,8 +1,7 @@
 package main
 
 import (
-	"os"
-
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/ide"
 )
 
@@ -13,14 +12,14 @@ import (
 // or CLAUDE_CODE_AUTO_CONNECT_IDE=true. The global autoConnectIde (/ide's
 // "Yes, connect at startup", /config) is read by the TUI when it attaches.
 func ideAutoConnect(flag, print bool) bool {
-	env := os.Getenv("CLAUDE_CODE_AUTO_CONNECT_IDE")
+	env := envx.Get("CLAUDE_CODE_AUTO_CONNECT_IDE")
 	if env != "" && !truthy(env) {
 		return false
 	}
 	if print {
 		return flag
 	}
-	if flag || env != "" || os.Getenv("CLAUDE_CODE_SSE_PORT") != "" {
+	if flag || env != "" || envx.Get("CLAUDE_CODE_SSE_PORT") != "" {
 		return true
 	}
 	in, _ := ide.InTerminal()

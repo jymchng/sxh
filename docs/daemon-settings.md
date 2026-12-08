@@ -558,6 +558,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills (but /doctor; /security-review stays typable but is hidden from the model) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting |
 | `SXH_DISABLE_ARTIFACT` | `CLAUDE_CODE_DISABLE_ARTIFACT` | reads | turns the Artifact tool off |
 | `SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK` | `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK` | reads | PushNotification skips the terminal focus and recent-keypress check |
+| `SXH_AUTO_CONNECT_IDE` | `CLAUDE_CODE_AUTO_CONNECT_IDE` | reads | connect to the editor at startup (true) or never (false), over the global autoConnectIde |
+| `SXH_SSE_PORT` | `CLAUDE_CODE_SSE_PORT` | reads | port of the editor's extension that launched sxh in its terminal: sxh connects to it at startup |
+| `SXH_IDE_SKIP_VALID_CHECK` | `CLAUDE_CODE_IDE_SKIP_VALID_CHECK` | reads | every running editor counts as valid for /ide, whatever its workspace |
 | `SXH_DISABLE_WORKFLOWS` | `CLAUDE_CODE_DISABLE_WORKFLOWS` | reads | remove the Workflow tool and /workflows (settings.disableWorkflows) |
 | `SXH_WORKFLOWS` | `CLAUDE_CODE_WORKFLOWS` | reads | 0 or false turns dynamic workflows off |
 | `SXH_WORKFLOW_MAX_CONCURRENT_AGENTS` | `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` | reads | agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2))) |

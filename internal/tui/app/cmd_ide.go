@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/ide"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -366,7 +367,7 @@ func (m *Model) ideAutoConnect() tea.Cmd {
 		return nil
 	}
 	st.autoTried = true
-	if v := os.Getenv("CLAUDE_CODE_AUTO_CONNECT_IDE"); v == "false" || v == "0" || v == "no" || v == "off" {
+	if v := envx.Get("CLAUDE_CODE_AUTO_CONNECT_IDE"); v == "false" || v == "0" || v == "no" || v == "off" {
 		return nil
 	}
 	if !m.prefs.Bool(prefs.AutoConnectIDE, false) || !m.gate(string(GateMCPDynamic)) {

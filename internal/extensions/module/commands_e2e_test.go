@@ -187,9 +187,8 @@ func TestSkillTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Four of the workspace and the three bundled skills every session
-	// has (/code-review, /security-review, /simplify).
-	if rl.Counts.Skills != 4+3 {
+	// Four of the workspace; bundled skills are not counted.
+	if rl.Counts.Skills != 4 {
 		t.Fatalf("reload counts = %+v", rl.Counts)
 	}
 }
