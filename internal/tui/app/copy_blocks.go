@@ -200,7 +200,9 @@ func copyBlocksOf(md string) []copyBlock {
 	return out
 }
 
-func isSpace(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' || r == '\v' }
+func isSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' || r == '\v'
+}
 
 // mdDedent removes up to n columns of indentation.
 func mdDedent(s string, n int) string {

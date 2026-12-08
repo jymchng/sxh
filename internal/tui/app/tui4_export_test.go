@@ -276,6 +276,7 @@ func TestCopyMarkdownPieces(t *testing.T) {
 		t.Fatalf("blocks %+v", bl)
 	}
 }
+
 // The default name is Claude Code's: <YYYY-MM-DD-HHMMSS>-<first prompt
 // slug>.txt, the prompt cut at 49 characters.
 func TestExportDefaultNameFromFirstPrompt(t *testing.T) {
