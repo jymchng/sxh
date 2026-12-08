@@ -432,7 +432,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					return "", fmt.Errorf("agent: persist output-limit continuation: %w", err)
 				}
 				l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
-					"phase": "output_limit_recovery", "turn_id": tr.TurnID, "attempt": cuts, "limit": OutputLimitAttempts,
+					"phase": agent.PhaseOutputLimit, "turn_id": tr.TurnID, "attempt": cuts, "limit": OutputLimitAttempts,
 				})
 				messages = appendContinuation(messages, nudge)
 				continue
