@@ -4418,5 +4418,125 @@
     "impl": "internal/tools/builtin/shell.go; internal/application/usercontext.go",
     "status": "done",
     "tests": "internal/ccprompt: golden tests"
+  },
+  "COMPACT-01": {
+    "impl": "internal/history/policy.go (threshold, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE)",
+    "status": "done",
+    "tests": "internal/history: TestL3AutoCompactWindowSettings, TestL3CompactEnvironment"
+  },
+  "COMPACT-02": {
+    "impl": "internal/history/policy.go (Source, Enforced), strategy.go (autoCompact)",
+    "status": "done",
+    "tests": "internal/history: TestL3ReactiveCompaction, TestL3ThresholdKeepsLastRound"
+  },
+  "COMPACT-03": {
+    "impl": "internal/history/policy.go (DISABLE_COMPACT, DISABLE_AUTO_COMPACT), compact.go (compact_disabled)",
+    "status": "done",
+    "tests": "internal/history: TestL3CompactEnvironment"
+  },
+  "COMPACT-04": {
+    "impl": "internal/history/policy.go (Level), context.go (level, percent_left, warn_at, blocking_limit, context_tokens)",
+    "status": "done",
+    "tests": "internal/history: TestPolicyLevel, TestL3ThresholdKeepsLastRound"
+  },
+  "COMPACT-05": {
+    "impl": "internal/tui/statusline/contextwarn.go, notice.go; internal/tui/app/cmd_contextwarn.go",
+    "status": "done",
+    "tests": "internal/tui/statusline: TestContextWarning"
+  },
+  "COMPACT-06": {
+    "impl": "internal/history/policy.go (unknown-model source)",
+    "status": "done",
+    "tests": "internal/history: TestL3ThresholdKeepsLastRound, TestL3ReactiveCompaction"
+  },
+  "COMPACT-07": {
+    "impl": "internal/history/strategy.go (currentTokens), compact.go (contextSize, recordCalibration)",
+    "status": "done",
+    "tests": "internal/history: TestL3AutoCompactionFromUsage"
+  },
+  "COMPACT-08": {
+    "impl": "internal/history/rounds.go (Rounds)",
+    "status": "done",
+    "tests": "internal/history: TestRounds"
+  },
+  "COMPACT-09": {
+    "impl": "internal/history/strategy.go (thresholdPlan, keepLast)",
+    "status": "done",
+    "tests": "internal/history: TestL3ThresholdKeepsLastRound, TestL3PrecomputedCompaction"
+  },
+  "COMPACT-10": {
+    "impl": "internal/history/compact.go (compactionRange)",
+    "status": "done",
+    "tests": "internal/history: TestL3CompactionRoundTrip, TestL3RestoredFiles"
+  },
+  "COMPACT-11": {
+    "impl": "internal/history/summarize_partial.go, compact.go",
+    "status": "done",
+    "tests": "internal/history: TestPartialGuide, TestL3PartialFromForksConversation"
+  },
+  "COMPACT-12": {
+    "impl": "internal/providers/errors.go (PromptTooLong); internal/runtime/agent/hooks.go, loop.go (OnPromptTooLong); internal/history/strategy.go (reactiveCompact), rounds.go (keepFor)",
+    "status": "done",
+    "tests": "internal/providers: TestPromptTooLong; internal/history: TestKeepFor, TestL3ReactiveCompaction"
+  },
+  "COMPACT-13": {
+    "impl": "internal/history/compact.go (summarizeRange)",
+    "status": "done",
+    "tests": "internal/history: TestL3ReactiveCompaction"
+  },
+  "COMPACT-14": {
+    "impl": "nothing to send: Claude Code's paths are off by default (docs/cc-parity/compaction-strategy.md §6.1)",
+    "status": "done",
+    "tests": "n/a"
+  },
+  "COMPACT-15": {
+    "impl": "internal/providers/anthropic/anthropic.go (applyContextManagement)",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestContextManagement"
+  },
+  "COMPACT-16": {
+    "impl": "internal/history/precompute.go, strategy.go (reactiveCompact takes the summary)",
+    "status": "done",
+    "tests": "internal/history: TestL3PrecomputedCompaction"
+  },
+  "COMPACT-17": {
+    "impl": "internal/history/idle.go via compactionRange",
+    "status": "done",
+    "tests": "internal/history: TestL3IdleCompaction"
+  },
+  "COMPACT-18": {
+    "impl": "internal/history/restore.go, view.go (restore_files); internal/tools/builtin/filestate.go (RecentFileReads, RestoreFileRead)",
+    "status": "done",
+    "tests": "internal/history: TestL3RestoredFiles"
+  },
+  "COMPACT-19": {
+    "impl": "internal/extensions/module/skills.go (truncateSkill)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestTruncateSkill"
+  },
+  "COMPACT-20": {
+    "impl": "internal/application/permissions.go; internal/extensions/module/hooks.go; prompts area (PROMPT-22)",
+    "status": "done",
+    "tests": "existing EXT-01 and PROMPT-22 tests"
+  },
+  "COMPACT-21": {
+    "impl": "internal/history/compact.go (summarizeRange fork, Cache.SkipWrite)",
+    "status": "done",
+    "tests": "internal/history: TestL3ThresholdKeepsLastRound, TestL3PartialFromForksConversation"
+  },
+  "COMPACT-22": {
+    "impl": "internal/history/strategy.go (breakers)",
+    "status": "done",
+    "tests": "internal/history: TestL3CompactionFailureBreaker"
+  },
+  "COMPACT-23": {
+    "impl": "internal/history/strategy.go (ErrBlockingLimit, blockedIf)",
+    "status": "done",
+    "tests": "internal/history: TestL3BlockingLimit, TestL3AutoCompactEnabledSetting"
+  },
+  "COMPACT-24": {
+    "impl": "internal/history/module.go (the same hooks for subagent sessions)",
+    "status": "done",
+    "tests": "existing subagent compaction tests"
   }
 }

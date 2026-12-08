@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Claude Code's per-skill cut after a compaction (Kzs, COMPACT-16).
+// Claude Code's per-skill cut after a compaction (Kzs, COMPACT-19).
 func TestTruncateSkill(t *testing.T) {
 	short := strings.Repeat("a", 20000)
 	if truncateSkill(short) != short {

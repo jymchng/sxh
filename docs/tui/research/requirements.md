@@ -974,6 +974,30 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | PROMPT-27 | /fast as Claude Code's: faster output per provider (anthropic speed and beta, OpenAI priority tier) or a switch to Opus; its messages; fastMode saved; the Environment bullet. | bundle uzo, czo, A6s, sUs | observed | applicable | P1 | daemon |
 | PROMPT-28 | Claude Code's claude, claude-code-guide and statusline-setup built-in agents with its texts, adapted to sxh. | bundle Nct, v7n, C7n | observed | applicable | P1 | daemon |
 | PROMPT-29 | No attribution guidance in the Bash description or the context (owner decision 2026-12-08). | owner | observed | applicable | P1 | daemon |
+| COMPACT-01 | Auto-compact threshold as Claude Code's: window (auto-compact window applied) minus min(max output, 20000) minus 13000; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE. | bundle sH, xme, MSe | observed | applicable | P1 | daemon |
+| COMPACT-02 | Threshold enforced only when the window is configured or unknown; a known window waits for the provider's prompt-too-long (reactive). | bundle G4o, kU, oon | observed | applicable | P1 | daemon |
+| COMPACT-03 | DISABLE_COMPACT turns automatic and manual compaction off; DISABLE_AUTO_COMPACT automatic compaction. | bundle mr, Cg | observed | applicable | P1 | daemon |
+| COMPACT-04 | Context levels: warn 20000 below the threshold, compact, blocked at the blocking limit (window − reserve − 3000, CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE); session.context reports them. | bundle gDt, gUs, N4r | observed | applicable | P1 | daemon |
+| COMPACT-05 | The TUI's token warning: N% until auto-compact, auto-compact next, N% context used, Context low (N% remaining) · /compact to free up space. | bundle Tte | observed | applicable | P1 | daemon |
+| COMPACT-06 | Unknown-model windows are enforced (CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT turns that off). | bundle TUs | observed | applicable | P1 | daemon |
+| COMPACT-07 | Context size: the last call's reported usage plus the estimate of what followed. | bundle lp, sTt | observed | applicable | P1 | daemon |
+| COMPACT-08 | Rounds: a new round at each model response; tool calls and results stay in their round. | bundle zne | observed | applicable | P1 | daemon |
+| COMPACT-09 | Threshold compaction keeps the last round verbatim; the summary request reads the conversation as sent. | bundle W4o, captures | observed | applicable | P1 | daemon |
+| COMPACT-10 | Manual /compact keeps the last round; one round has nothing to compact. | bundle W4o | observed | applicable | P1 | daemon |
+| COMPACT-11 | Partial compaction: summarize from here forks the whole conversation with the recent-portion prompt; up to here uses the earlier-portion prompt. | bundle Fld, zEd, JV, QV | observed | applicable | P1 | daemon |
+| COMPACT-12 | Reactive compaction on the provider's prompt-too-long: keep the newest rounds that cover the excess, summarize the rest, send again once. | bundle W6r, uba, aNt | observed | applicable | P1 | daemon |
+| COMPACT-13 | A summary request itself too long reads fewer rounds (gap-guided), up to 3 requests. | bundle bGs | observed | applicable | P1 | daemon |
+| COMPACT-14 | Microcompaction and tool result clearing: flag-gated off in Claude Code; nothing sent. | bundle Aad, i4o, BXs | observed | applicable | P1 | daemon |
+| COMPACT-15 | API context management: clear_thinking_20251015 keep all with its beta when thinking is on; dropped when refused. | bundle wBo, sLt | observed | applicable | P1 | daemon |
+| COMPACT-16 | Precomputed summary also used by the reactive path. | bundle nro, _ro | observed | applicable | P1 | daemon |
+| COMPACT-17 | Idle compaction keeps the last round. | bundle idle compaction | observed | applicable | P1 | daemon |
+| COMPACT-18 | After a compaction the 5 most recent files read come back (5000 tokens each, 50000 in all), counted as read. | bundle Bzs, hNt, J5, Azs | observed | applicable | P1 | daemon |
+| COMPACT-19 | Skills given again after a compaction: 5000 tokens each, 25000 in all, cut with Claude Code's marker. | bundle Pzs, KVe, Kzs, NAt | observed | applicable | P1 | daemon |
+| COMPACT-20 | Plan, hooks and announcements after a compaction as Claude Code's. | bundle B2e | observed | applicable | P1 | daemon |
+| COMPACT-21 | Summary request: fork of the conversation, nothing written to the cache, one turn. | bundle _Nt, captures | observed | applicable | P1 | daemon |
+| COMPACT-22 | Breakers: 3 failed automatic compactions; 3 rapid refills (thrashing text). | bundle G6r, KXs | observed | applicable | P1 | daemon |
+| COMPACT-23 | Blocking limit: a request at the limit is not sent (Prompt is too long). | bundle K6, IZd | observed | applicable | P1 | daemon |
+| COMPACT-24 | Subagents compact the same way. | bundle es | observed | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

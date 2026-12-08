@@ -131,11 +131,11 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		return nil
 	}
 	// The system prompt and tool definitions alone crossing the threshold
-	// cannot be fixed by compacting the conversation.
+	// cannot be fixed by compacting the conversation; Claude Code logs it
+	// (nKs) and compacts all the same.
 	if overhead := EstimateText(cs.Request.System) + EstimateTools(cs.Request.Tools); overhead >= pol.Threshold {
-		m.svc.Logger().Debug("auto-compaction skipped: system prompt and tools exceed the threshold",
+		m.svc.Logger().Debug("auto-compaction cannot help: system prompt and tools exceed the threshold",
 			"session", cs.SessionID, "overhead", overhead, "threshold", pol.Threshold)
-		return m.blockedIf(level, "")
 	}
 	if tr.failures >= maxAutoFailures {
 		return m.blockedIf(level, "")

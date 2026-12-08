@@ -12,7 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
-// COMPACT-06: with thinking on, Claude Code's context_management (the
+// COMPACT-15: with thinking on, Claude Code's context_management (the
 // clear_thinking_20251015 edit keeping every thinking block) under its
 // beta; a server that refuses it gets the request again without it, and
 // later requests leave it out.

@@ -178,7 +178,7 @@ func TestL3CompactEnvironment(t *testing.T) {
 }
 
 // With auto-compact off, a request at the blocking limit is not sent
-// (Claude Code's "Prompt is too long", COMPACT-22).
+// (Claude Code's "Prompt is too long", COMPACT-23).
 func TestL3BlockingLimit(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
 		c.History.DefaultContextWindow = 50000
@@ -235,7 +235,7 @@ func TestL3PartialFromForksConversation(t *testing.T) {
 // After a compaction the files read before it come back (the most
 // recent first, a large one as a note), except one whose Read call the
 // compaction kept; an attached file can be edited without a new read
-// (COMPACT-15).
+// (COMPACT-18).
 func TestL3RestoredFiles(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	write := func(name, content string) {
@@ -275,7 +275,7 @@ func TestL3RestoredFiles(t *testing.T) {
 }
 
 // Three failed automatic compactions in a row stop the attempts for the
-// rest of the turn (Claude Code's breaker, COMPACT-10); below the
+// rest of the turn (Claude Code's breaker, COMPACT-22); below the
 // blocking limit the turn goes on uncompacted.
 func TestL3CompactionFailureBreaker(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {

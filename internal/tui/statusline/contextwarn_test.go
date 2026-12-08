@@ -6,7 +6,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// COMPACT-04: Claude Code's token warning (Tte) on the notifications row.
+// COMPACT-05: Claude Code's token warning (Tte) on the notifications row.
 func TestContextWarning(t *testing.T) {
 	cases := []struct {
 		p    ContextPressure

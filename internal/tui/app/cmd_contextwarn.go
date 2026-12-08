@@ -10,7 +10,7 @@ import (
 // The context warning (Claude Code's token-warning notification): the
 // session's context level comes from session.context, read again when
 // the attach completes, after a model call's usage and after a
-// compaction (COMPACT-04).
+// compaction (COMPACT-05).
 
 func init() {
 	RegisterAttachHook(func(m *Model) tea.Cmd { return m.contextPressureRefresh() })

@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased — compaction strategy as Claude Code's (COMPACT)
+
+### Changed
+- **Cut point**: a compaction keeps the last round (the last model response,
+  its tool calls and results) verbatim and summarises the rounds before it;
+  the threshold compaction's summary request reads the conversation as sent
+  (COMPACT-08 to COMPACT-10).
+- **Enforced or reactive**: as Claude Code 2.1.337, the threshold compacts
+  only when the auto-compact window is configured, a ratio is set, or the
+  model's window is unknown; with a known window sxh sends the request and
+  compacts when the provider refuses it as too long (COMPACT-02, COMPACT-06).
+- **Partial compaction** uses Claude Code's prompts: "summarize from here"
+  forks the whole conversation with the recent-portion prompt, "up to here"
+  uses the earlier-portion prompt (COMPACT-11).
+- **After a compaction** the 5 most recently modified files read come back
+  (5000 tokens each, 50000 in all) and count as read; skills are cut to 5000
+  tokens each, 25000 in all (COMPACT-18, COMPACT-19).
+- A compaction runs even when the system prompt and tools alone exceed the
+  threshold (Claude Code logs it and compacts).
+
+### Added
+- **Reactive compaction** on a provider's prompt-too-long (Anthropic and
+  OpenAI-compatible messages, HTTP 413): the oldest rounds are summarised and
+  the call is sent again once; `session.compacted` carries
+  `trigger: "reactive"` (COMPACT-12, COMPACT-13).
+- **Environment**: `DISABLE_COMPACT` (also refuses `session.compact` with
+  `compact_disabled`), `DISABLE_AUTO_COMPACT`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
+  `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE`,
+  `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` (COMPACT-01, COMPACT-03).
+- **Context levels** in `session.context` (`level`, `percent_left`, `warn_at`,
+  `blocking_limit`, `context_tokens`, `enforced`, `threshold_source`,
+  `compact_disabled`) and Claude Code's token warning in the TUI
+  (`N% until auto-compact`, `N% context used`, `Context low (N% remaining)`)
+  (COMPACT-04, COMPACT-05).
+- **Blocking limit**: a request at the model's window minus the answer room
+  minus 3000 is not sent when no compaction made room ("Prompt is too long")
+  (COMPACT-23).
+- **Breakers**: 3 failed automatic compactions stop the attempts for the turn;
+  3 rapid refills stop compacting ("Autocompact is thrashing") (COMPACT-22).
+- **Anthropic context management**: `context_management` with
+  `clear_thinking_20251015` (`keep: "all"`) and its beta when thinking is on,
+  dropped when the API refuses it (COMPACT-15).
+- Capabilities: `reactive_compaction`, `context_level`, `post_compact_files`.
+
 ## v0.1.40 — 2026-12-08 — prompts as Claude Code's, part 2 (PROMPT)
 
 ### Changed
