@@ -114,14 +114,15 @@ func TestTaskIsolationInput(t *testing.T) {
 		}
 		return r
 	}
-	if r := exec(`{"description":"d","prompt":"p","isolation":"remote"}`); !r.IsError || !strings.Contains(r.Output, `isolation "remote" is not available in sxh`) {
-		t.Fatalf("remote: %+v", r)
-	}
-	if r := exec(`{"description":"d","prompt":"p","isolation":"vm"}`); !r.IsError {
+	if r := exec(`{"description":"d","prompt":"p","isolation":"vm"}`); !r.IsError || !strings.Contains(r.Output, `Invalid option: expected one of "worktree"|"remote"`) {
 		t.Fatalf("unknown isolation: %+v", r)
 	}
+	if r := exec(`{"description":"d","prompt":"p","model":"gpt-x"}`); !r.IsError || !strings.Contains(r.Output, `expected one of "sonnet"|"opus"|"haiku"|"fable"`) {
+		t.Fatalf("unknown model: %+v", r)
+	}
 	exec(`{"description":"d","prompt":"p","isolation":"worktree","name":" my  agent "}`)
-	if len(got) != 1 || got[0].Isolation != "worktree" || got[0].Name != "my agent" {
+	exec(`{"description":"d","prompt":"p","isolation":"remote","model":"opus"}`)
+	if len(got) != 2 || got[0].Isolation != "worktree" || got[0].Name != "my agent" || got[1].Isolation != "remote" || got[1].Model != "opus" {
 		t.Fatalf("requests: %+v", got)
 	}
 }

@@ -33,3 +33,15 @@ const (
 	// SessionCancelMessage withdraws a message that is still pending.
 	SessionCancelMessage = "session.cancel_message"
 )
+
+// Remote agent methods (REMOTE-07..09). A daemon that runs an Agent call
+// with isolation "remote" calls them on the remote daemon it is
+// configured with. See docs/protocol/agents.md "Remote agents".
+const (
+	// AgentRemoteStart makes a remote agent's worktree from a pushed
+	// branch and starts its session.
+	AgentRemoteStart = "agent.remote_start"
+	// AgentRemoteFinish commits what a remote agent left and pushes its
+	// branch.
+	AgentRemoteFinish = "agent.remote_finish"
+)
