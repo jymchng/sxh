@@ -90,6 +90,8 @@ var Aliases = []Alias{
 	{"SXH_DISABLE_FAST_MODE", "CLAUDE_CODE_DISABLE_FAST_MODE", Read, "no fast mode: /fast is refused and requests never ask for fast output"},
 	{"SXH_REMOTE", "CLAUDE_CODE_REMOTE", Read, "the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH)"},
 	{"SXH_DISABLE_AGENT_PROGRESS_SUMMARIES", "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES", Read, "no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s)"},
+	// Terminal client.
+	{"SXH_SCROLL_SPEED", "CLAUDE_CODE_SCROLL_SPEED", Read, "lines one mouse-wheel notch scrolls (above 0, at most 20; /scroll-speed saves it in the env of the user settings)"},
 	// Web tools (WebFetch, WebSearch).
 	{"SXH_DISABLE_WEB_FETCH", "CLAUDE_CODE_DISABLE_WEB_FETCH", Read, "remove the WebFetch tool"},
 	{"SXH_WEBFETCH_CACHE_TTL_MS", "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS", Read, "how long WebFetch reuses a fetched page, milliseconds (default 900000)"},

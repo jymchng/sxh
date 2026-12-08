@@ -146,3 +146,41 @@ func TestAutocompactDialog(t *testing.T) {
 	f.key("enter")
 	wantRecord(t, f, "autocompact", "", "Auto-compact window for gpt-6-luna unchanged: 200k tokens (from settings)", "", false)
 }
+
+func TestScrollSpeedDialog(t *testing.T) {
+	scrollEnv(t, map[string]string{"TERM_PROGRAM": "ghostty"})
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	f.command("/scroll-speed")
+	f.mustContain("Scroll speed", "Speed: 1 line per notch (auto)", "Terminal  Ghostty · ", "Scroll to feel it")
+	f.key("right")
+	f.mustContain("Speed: 2 lines per notch (auto is 1)")
+	if b := f.m.scrollBase(); b != 2 {
+		t.Fatalf("live base %v", b)
+	}
+	f.key("esc")
+	wantRecord(t, f, "scroll-speed", "", "Scroll speed unchanged", "", false)
+	if b := f.m.scrollBase(); b != 1 {
+		t.Fatalf("base after esc %v", b)
+	}
+	f.command("/scroll-speed")
+	f.key("right")
+	f.key("right")
+	f.key("enter")
+	wantRecord(t, f, "scroll-speed", "", "Scroll speed set to 3 lines per notch · saved to `~/.sxh/settings.json`", "", false)
+	raw, _ := os.ReadFile(filepath.Join(f.m.o.ConfigDir, "settings.json"))
+	if !strings.Contains(string(raw), `"CLAUDE_CODE_SCROLL_SPEED": "3"`) {
+		t.Fatalf("settings.json: %s", raw)
+	}
+	if b := f.m.scrollBase(); b != 3 {
+		t.Fatalf("saved base %v", b)
+	}
+	f.command("/scroll-speed")
+	f.mustContain("Speed: 3 lines per notch (auto is 1)")
+	f.key("r")
+	f.key("enter")
+	wantRecord(t, f, "scroll-speed", "", "Scroll speed reset to auto (1 line per notch) · removed from `~/.sxh/settings.json`", "", false)
+	raw, _ = os.ReadFile(filepath.Join(f.m.o.ConfigDir, "settings.json"))
+	if strings.Contains(string(raw), "SCROLL_SPEED") {
+		t.Fatalf("settings.json kept the speed: %s", raw)
+	}
+}
