@@ -24,7 +24,6 @@ const (
 	whyCloudAuth = "sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper."
 	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
 	byTUI        = "For clients: the TUI acts on it (the daemon serves it with settings.get)."
-	whyWorkflows = "sxh has no dynamic workflows."
 	whyVoice     = "sxh has no voice input."
 	whyPolicy    = "sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry."
 	whyHostOnly  = "Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host."
@@ -103,7 +102,7 @@ var statusTable = map[string]keyStatus{
 	"maxEffortLevel":         applied("Ceiling of the reasoning effort of every model call, the session's own choice included; the lowest value of any source wins; modelSettings.<model>.maxEffortLevel replaces it for that model."),
 	"modelSettings":          applied("Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored."),
 	"modelSettings.<model>.autoCompactWindow": applied("The auto-compact window of one model, merged as Claude Code merges it (\"auto\" is the model's own window)."),
-	"ultracode":               stored(whyWorkflows),
+	"ultracode":               applied("User turns get the ultracode notices (on, still on, off) and the first loads the workflow-authoring reference (docs/protocol/workflows.md)."),
 	"autoCompactWindow":       applied("Lowers the window of the auto-compact threshold (window - min(max output, 20000) - 13000); CLAUDE_CODE_AUTO_COMPACT_WINDOW wins; below 100000 counts as 100000."),
 	"advisorModel":            stored("sxh has no advisor tool."),
 	"fastMode":                applied("Fast mode at the start of a session (docs/protocol/models.md, Fast mode); /fast saves it."),
@@ -141,11 +140,11 @@ var statusTable = map[string]keyStatus{
 	"disableReplyCheck":               stored("sxh has no reply check."),
 	"disableAgentView":                applied("The TUI keeps the hub closed (/hub, double ←) and `sxh agents` and --bg exit with the reason; SXH_DISABLE_AGENT_VIEW does the same."),
 	"disableRemoteControl":            stored(whyRemote),
-	"disableWorkflows":                stored(whyWorkflows),
-	"enableWorkflows":                 stored(whyWorkflows),
-	"workflowSizeGuideline":           stored(whyWorkflows),
-	"workflowKeywordTriggerEnabled":   stored(whyWorkflows),
-	"skipWorkflowUsageWarning":        stored(whyWorkflows),
+	"disableWorkflows":                applied("true removes the Workflow tool, /workflows commands and the authoring skill (managed scope: \"disabled by managed settings\")."),
+	"enableWorkflows":                 applied("false removes the Workflow tool, /workflows commands and the authoring skill (default true)."),
+	"workflowSizeGuideline":           applied("The size guideline at the end of the Workflow tool's description: small, medium (default), large or unrestricted."),
+	"workflowKeywordTriggerEnabled":   applied("false: the ultracode keyword adds no workflow reminder."),
+	"skipWorkflowUsageWarning":        stored("sxh's auto mode has no multi-agent workflow usage warning to skip: a workflow call goes through the auto-mode classifier like other writes."),
 	"disableArtifact":                 stored(whyAccount),
 	"enableArtifact":                  stored(whyAccount),
 	"disableSkillShellExecution":      applied("Shell expansions of skills and custom commands are not run; each becomes [shell command execution disabled by policy]."),
