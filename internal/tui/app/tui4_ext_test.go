@@ -21,7 +21,8 @@ func mcpServers() []obj {
 			"status": "connected", "enabled": true, "approval": "approved", "server_name": "test-server", "server_version": "1.0",
 			"tools": []obj{
 				{"name": "echo", "tool_name": "mcp__test__echo", "description": "Echo text"},
-				{"name": "sum", "tool_name": "mcp__test__sum", "description": "Add numbers", "read_only_hint": true},
+				{"name": "sum", "tool_name": "mcp__test__sum", "description": "Add numbers", "read_only_hint": true,
+					"input_schema": obj{"type": "object", "properties": obj{"a": obj{"type": "number"}, "b": obj{"type": "number", "description": "second"}}, "required": []string{"a"}}},
 			},
 			"prompts":   []obj{{"name": "greet", "command": "mcp__test__greet", "description": "Greet someone", "arguments": []obj{{"name": "who", "required": true}}}},
 			"resources": []obj{{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}}},
@@ -69,6 +70,7 @@ func TestGoldenMCPList(t *testing.T) {
 func TestGoldenMCPDetail(t *testing.T) {
 	goldens(t, "mcp-detail", mcpFixture, func(f *fixture) {
 		f.command("/mcp")
+		f.key("down")
 		f.key("enter")
 	})
 }
@@ -76,21 +78,26 @@ func TestGoldenMCPDetail(t *testing.T) {
 func TestGoldenMCPApproval(t *testing.T) {
 	goldens(t, "mcp-approval", mcpFixture, func(f *fixture) {
 		f.command("/mcp")
-		f.key("down")
 		f.key("enter")
 	})
 }
 
+// The panel as Claude Code 2.1.337 draws it: "MCP servers", "N servers",
+// groups "Project MCPs (<path>)", "User MCPs (<path>)", "Plugin MCPs
+// (/plugin to manage)", rows "✔ name  N tools", "Learn more: <docs>".
 func TestMCPListGroupsServersByScope(t *testing.T) {
 	f := mcpFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
 	if f.topID() != "mcp" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("MCP servers · 5 servers",
-		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools · connected", "⚠ db", "pending approval",
-		"User MCPs (config:mcp.servers)", "✘ github", "failed · connect: connection refused", "◯ notes", "disabled",
-		"Plugin MCPs (plugin:toolkit)", "plugin_toolkit_db", "not started", "1 problem")
+	f.mustContain("MCP servers", "5 servers",
+		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools", "⚠ db", "needs approval",
+		"User MCPs (config:mcp.servers)", "✘ github", "retrying", "◯ notes",
+		"Plugin MCPs (/plugin to manage)", "plugin_toolkit_db", "not started", "1 problem",
+		"Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers",
+		"↑/↓ to navigate · Enter to view · Esc to close")
 	if strings.Contains(f.screen(), "\x1b") || strings.Contains(f.screen(), "[31m") {
 		t.Fatalf("daemon text not sanitised:\n%s", f.screen())
 	}
@@ -107,23 +114,36 @@ func TestMCPListGroupsServersByScope(t *testing.T) {
 	}
 }
 
+// A server's view: Status, Command, Config location, Capabilities; View
+// tools, Reconnect, Disable in this project, Back; the tools list and a
+// tool's view (Full name, Description, Parameters).
 func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
-	f := mcpFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
 	f.command("/mcp")
-	f.key("enter") // test
-	f.mustContain("test-server 1.0", "stdio · ./tools/mcp --stdio", "✔ connected", "Tools (2)", "echo", "Echo text", "read-only hint",
-		"Prompts (1)", "/mcp__test__greet <who>", "Resources (1)", "@test:test://hello", "1. Restart (reconnect now)", "2. Disable", "3. Back")
+	f.key("down")
+	f.key("enter") // test (servers are sorted by name: db, test)
+	f.mustContain("test", "MCP server", "Status:", "✔ connected", "Command:", "./tools/mcp --stdio",
+		"Config location:", "/home/dev/src/calc/.mcp.json", "Capabilities:", "2 tools · 1 prompt · 1 resource",
+		"❯ View tools", "Reconnect", "Disable in this project", "Back", "↑/↓ to navigate · Enter to select · Esc to go back")
+	f.key("enter") // View tools
+	f.mustContain("Tools for test", "2 tools", "❯ echo", "sum")
+	f.key("down")
+	f.key("enter") // sum
+	f.mustContain("Full name:", "mcp__test__sum", "Behavior:", "read-only", "Description", "Add numbers", "Parameters", "a (required): number", "Esc to go back")
+	f.key("esc")
+	f.mustContain("Tools for test")
+	f.key("esc")
+	f.mustContain("Capabilities:")
 	f.key("esc") // back to the list, not closed
 	if f.topID() != "mcp" {
 		t.Fatal("Esc in the detail closed the dialog")
 	}
-	f.mustContain("MCP servers · 5 servers")
-	f.key("j")
 	f.key("j") // github (failed)
 	f.key("enter")
-	f.mustContain("Error: connect: connection refused", "3 restarts · next retry 2026-12-02T10:00:08Z")
-	f.key("enter") // Restart
+	f.mustContain("✘ failed", "Issue:", "connect: connection refused", "URL:", "https://mcp.example.com", "Auth:", "not authenticated")
+	f.key("down")
+	f.key("enter") // Reconnect
 	var p struct {
 		SessionID, Name string
 	}
@@ -131,24 +151,26 @@ func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
 	if p.Name != "github" {
 		t.Fatalf("restart params %+v", p)
 	}
-	f.mustContain("github: connected · 1 tool")
-	if n := len(f.link.CallsTo("mcp.list")); n != 2 {
-		t.Fatalf("mcp.list calls %d, want a reload after the action", n)
+	// Connected: the panel closes with Claude Code's record.
+	if f.topID() == "mcp" {
+		t.Fatalf("panel still open:\n%s", f.screen())
 	}
+	wantRecord(t, f, "mcp", "", "Reconnected to github.", "", false)
 }
 
 func TestMCPEnableDisableFromDetail(t *testing.T) {
 	f := mcpFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
 	for i := 0; i < 3; i++ {
 		f.key("down")
 	}
-	f.key("enter") // notes (disabled): no restart action
-	f.mustContain("1. Enable", "2. Back")
-	if strings.Contains(f.screen(), "Restart") {
-		t.Fatalf("restart offered for a gated server:\n%s", f.screen())
+	f.key("enter") // notes (disabled; after db, test, github): Enable, Back
+	f.mustContain("❯ Enable", "Back")
+	if strings.Contains(f.screen(), "Reconnect") {
+		t.Fatalf("reconnect offered for a disabled server:\n%s", f.screen())
 	}
-	f.key("1")
+	f.key("enter")
 	var p struct {
 		Name    string
 		Enabled bool
@@ -157,7 +179,11 @@ func TestMCPEnableDisableFromDetail(t *testing.T) {
 	if p.Name != "notes" || !p.Enabled {
 		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("notes: not started")
+	// Back to the list, as Claude Code does.
+	f.mustContain("MCP servers", "Learn more:")
+	if strings.Contains(f.screen(), "Status:") {
+		t.Fatalf("still in the detail:\n%s", f.screen())
+	}
 }
 
 func TestMCPApprovalChoices(t *testing.T) {
@@ -165,15 +191,15 @@ func TestMCPApprovalChoices(t *testing.T) {
 		keys          []string
 		approved, all bool
 	}{
-		{[]string{"enter"}, false, false}, // default: continue without
-		{[]string{"1"}, true, false},
-		{[]string{"up", "enter"}, true, true},
+		{[]string{"enter"}, true, false}, // the first choice is focused
+		{[]string{"down", "enter"}, true, true},
+		{[]string{"down", "down", "enter"}, false, false},
 	} {
 		f := mcpFixture(t)
+		f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 		f.command("/mcp")
-		f.key("down")
 		f.key("enter") // db (pending approval)
-		f.mustContain("1. Use this MCP server", "2. Use this and all future MCP servers in this project", "❯ 3. Continue without using this MCP server")
+		f.mustContain("❯ Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server")
 		for _, k := range tc.keys {
 			f.key(k)
 		}
@@ -193,80 +219,109 @@ func TestMCPActionErrorIsShown(t *testing.T) {
 		scriptMCP(l)
 		l.Handle("mcp.restart", func(any) (any, error) { return nil, errors.New("forbidden: controller role required") })
 	}, "mcp")
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
-	f.key("enter")
-	f.key("enter")
-	f.mustContain("mcp.restart failed: forbidden: controller role required")
-	if n := len(f.link.CallsTo("mcp.list")); n != 1 {
-		t.Fatalf("list reloaded after a failed action (%d calls)", n)
-	}
+	f.key("down")
+	f.key("enter") // test
+	f.key("down")
+	f.key("enter") // Reconnect
+	f.mustContain("✘ forbidden: controller role required")
 	f.key("down") // the message goes with the next key
-	if strings.Contains(f.screen(), "mcp.restart failed") {
+	if strings.Contains(f.screen(), "forbidden") {
 		t.Fatal("flash not cleared")
 	}
 }
 
+// /mcp arguments as Claude Code 2.1.337, kept as user records.
 func TestMCPSubcommands(t *testing.T) {
-	f := mcpFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
 	f.command("/mcp reconnect github")
 	var p struct {
 		Name    string
 		Enabled *bool
 	}
 	lastParams(t, f.link, "mcp.restart", &p)
-	if p.Name != "github" || f.topID() != "notice" {
-		t.Fatalf("params %+v top %q", p, f.topID())
+	if p.Name != "github" {
+		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("⎿  MCP server github: connected · 1 tool")
+	wantRecord(t, f, "mcp", "reconnect github", "Reconnected to github", "", false)
+	f.command("/mcp reconnect nosuch")
+	wantRecord(t, f, "mcp", "reconnect nosuch", `MCP server "nosuch" not found`, "", false)
+	f.command("/mcp reconnect notes")
+	wantRecord(t, f, "mcp", "reconnect notes", `"notes" is disabled — enable it in /mcp first`, "", false)
 	f.command("/mcp enable notes")
 	lastParams(t, f.link, "mcp.set_enabled", &p)
 	if p.Name != "notes" || p.Enabled == nil || !*p.Enabled {
 		t.Fatalf("enable params %+v", p)
 	}
+	wantRecord(t, f, "mcp", "enable notes", `Turned on MCP server "notes"`, "", false)
+	f.command("/mcp enable test")
+	wantRecord(t, f, "mcp", "enable test", `MCP server "test" is already on`, "", false)
 	f.command("/mcp disable notes")
-	lastParams(t, f.link, "mcp.set_enabled", &p)
-	if *p.Enabled {
-		t.Fatalf("disable params %+v", p)
-	}
-	for _, bad := range []string{"/mcp reconnect", "/mcp frobnicate x"} {
-		f.command(bad)
-		if !strings.Contains(f.toastText(), "Usage: /mcp") {
-			t.Fatalf("%s: toast %q", bad, f.toastText())
+	wantRecord(t, f, "mcp", "disable notes", `MCP server "notes" is already off`, "", false)
+	f.command("/mcp disable nope")
+	wantRecord(t, f, "mcp", "disable nope", `MCP server "nope" not found`, "", false)
+	// all: every server whose state differs.
+	f.command("/mcp disable all")
+	wantRecord(t, f, "mcp", "disable all", "Turned off 4 MCP servers", "", false)
+	f.command("/mcp enable all")
+	wantRecord(t, f, "mcp", "enable all", "Turned on 1 MCP server", "", false)
+	// reconnect all: the servers that are not connected.
+	f.command("/mcp reconnect all")
+	wantRecord(t, f, "mcp", "reconnect all", "Reconnected 1 of 1 MCP server", "", false)
+	// Anything else opens the panel.
+	for _, other := range []string{"/mcp reconnect", "/mcp frobnicate x"} {
+		f.command(other)
+		if f.topID() != "mcp" {
+			t.Fatalf("%s: top %q", other, f.topID())
 		}
+		f.key("esc")
 	}
 }
 
 func TestMCPSubcommandFailures(t *testing.T) {
-	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Handle("mcp.set_enabled", func(any) (any, error) { return nil, errors.New("not found: no such server") })
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		scriptMCP(l)
+		l.Handle("mcp.set_enabled", func(any) (any, error) { return nil, errors.New("forbidden: approver role required") })
 		l.Respond("mcp.restart", obj{"name": "github", "status": "failed", "error": "exit status 1"})
-	}, "mcp")
-	f.command("/mcp disable nope")
-	if !strings.Contains(f.toastText(), "mcp.set_enabled failed: not found: no such server") || f.topID() != "" {
-		t.Fatalf("toast %q top %q", f.toastText(), f.topID())
-	}
-	// A failed reconnect is a result, not an RPC error: reported as failed.
+	}), append([]string{"mcp"}, recFeatures...)...)
+	f.command("/mcp enable notes")
+	wantRecord(t, f, "mcp", "enable notes", "forbidden: approver role required", "", false)
+	f.command("/mcp disable all")
+	wantRecord(t, f, "mcp", "disable all", "Turned off 0 MCP servers (4 couldn't be changed · run /mcp to check)", "", false)
+	// A failed reconnect is a result, not an RPC error.
 	f.command("/mcp reconnect github")
-	f.mustContain("MCP server github: failed · exit status 1")
+	wantRecord(t, f, "mcp", "reconnect github", "Couldn't reconnect to github", "", false)
+	f.command("/mcp reconnect all")
+	wantRecord(t, f, "mcp", "reconnect all", "Reconnected 0 of 1 MCP server (1 still not connected · run /mcp to check)", "", false)
 	// mcp.list itself failing opens nothing.
-	f.command("/mcp")
-	if f.topID() == "mcp" || !strings.Contains(f.toastText(), "mcp.list failed") {
-		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	g := newTUI4Fixture(t, nil, "mcp")
+	g.command("/mcp")
+	if g.topID() == "mcp" || !strings.Contains(g.toastText(), "mcp.list failed") {
+		t.Fatalf("top %q toast %q", g.topID(), g.toastText())
 	}
 }
 
+// No server: Claude Code's "No MCP servers loaded. …" record; with
+// extensions off or an untrusted workspace the panel says why.
 func TestMCPEmptyListExplained(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) { l.Respond("mcp.list", obj{"trusted": true}) }), append([]string{"mcp"}, recFeatures...)...)
+	f.command("/mcp")
+	if f.topID() == "mcp" {
+		t.Fatal("panel opened with no server")
+	}
+	wantRecord(t, f, "mcp", "", "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices` first. `sxh doctor` finds config problems. To add one, run `sxh mcp --help` or see https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers", "", false)
 	for _, tc := range []struct {
 		state obj
 		want  string
 	}{
 		{obj{"trusted": false, "off": false}, "This workspace is not trusted: project servers (.mcp.json) are not loaded."},
 		{obj{"trusted": true, "off": true}, "Extensions are off for this session (--bare): nothing is loaded."},
-		{obj{"trusted": true, "off": false}, "No MCP servers are configured."},
 	} {
 		f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("mcp.list", tc.state) }, "mcp")
+		f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 		f.command("/mcp")
-		f.mustContain("MCP servers · 0 servers", tc.want)
+		f.mustContain("MCP servers", "0 servers", tc.want)
 		f.key("enter") // nothing to open
 		f.key("down")
 		if f.topID() != "mcp" {
@@ -280,7 +335,7 @@ func TestMCPFollowsStatusEvents(t *testing.T) {
 	f.command("/mcp")
 	f.link.Respond("mcp.list", obj{"trusted": true, "servers": []obj{{"name": "test", "scope": "project", "status": "failed", "enabled": true, "error": "pipe closed"}}})
 	f.emit(f.eph("mcp.status_changed", obj{"server": "test", "status": "failed", "error": "pipe closed"}))
-	f.mustContain("MCP servers · 1 server", "✘ test", "failed · pipe closed")
+	f.mustContain("1 server", "✘ test")
 }
 
 func TestMCPGateClosed(t *testing.T) {

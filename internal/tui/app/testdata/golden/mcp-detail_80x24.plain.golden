@@ -2,23 +2,23 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
+
+
+
+
+
 ────────────────────────────────────────────────────────────────────────────────
   test
-  Status:    ✔ connected
-  Scope:     Project
-  Source:    /home/dev/src/calc/.mcp.json
-  Transport: stdio · ./tools/mcp --stdio
-  Server:    test-server 1.0
-  Approval:  approved
+  MCP server
 
-  ❯ 1. Restart (reconnect now)
-    2. Disable
-    3. Back to the server list
+  Status:          ✔ connected
+  Command:         ./tools/mcp --stdio
+  Config location: /home/dev/src/calc/.mcp.json
+  Capabilities:    2 tools · 1 prompt · 1 resource
 
-  Tools (2)
-    echo  Echo text
-    sum  Add numbers · read-only hint
+  ❯ View tools
+    Reconnect
+    Disable in this project
+    Back
 
-  ↓ 5 more
-
-  Enter to select · Esc to go back
+  ↑/↓ to navigate · Enter to select · Esc to go back

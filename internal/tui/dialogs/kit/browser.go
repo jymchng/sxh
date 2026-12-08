@@ -45,9 +45,9 @@ type Doc struct {
 	// HideIndexes drops the "1. " numbers of the actions (Claude Code's
 	// hideIndexes lists).
 	HideIndexes bool
-	Head    []string
-	Actions []dialogs.Option
-	Default int // action focused when the view opens
+	Head        []string
+	Actions     []dialogs.Option
+	Default     int // action focused when the view opens
 	// Top keeps a long document at its first line when it opens (text to
 	// read before choosing); otherwise it opens at the actions.
 	Top  bool
