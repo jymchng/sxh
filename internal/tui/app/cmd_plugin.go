@@ -43,15 +43,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			// --force (Claude Code) is accepted: sxh-daemon always rescans.
-			return m.reloadExtensions(func(r reloadResult) []string {
-				c := r.Counts
-				return []string{
-					kit.Plural(c.Plugins, "plugin"), kit.Plural(c.Skills, "skill"), kit.Plural(c.Commands, "command"),
-					kit.Plural(c.Agents, "agent"), kit.Plural(c.Hooks, "hook"), kit.Plural(c.MCPServers, "MCP server"),
-					kit.Plural(c.OutputStyles, "output style"), kit.Plural(c.Themes, "theme"),
-				}
-			})
+			return m.reloadPlugins(args)
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {

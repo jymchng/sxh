@@ -536,31 +536,41 @@ func TestSkillsGateEmptyAndError(t *testing.T) {
 	}
 }
 
+// /reload-skills as Claude Code 2.1.337: a user record of the skills
+// available after the reload and how many were added or removed.
 func TestReloadSkillsReportsReturnedCounts(t *testing.T) {
-	f := skillsFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptSkills), append([]string{"skills", "custom_commands", "extensions_reload"}, recFeatures...)...)
 	f.command("/reload-skills")
 	var p struct {
 		SessionID string `json:"session_id"`
 	}
 	lastParams(t, f.link, "extensions.reload", &p)
-	if p.SessionID != "ses-1" || f.topID() != "notice" {
-		t.Fatalf("params %+v top %q", p, f.topID())
+	if p.SessionID != "ses-1" {
+		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("⎿  Reloaded: 3 skills · 4 commands · 1 problem")
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 5 skills available (none added or removed).", "", false)
+
+	// One skill removed, two added.
+	f.link.Handle("extensions.reload", func(any) (any, error) {
+		f.link.Respond("skills.list", obj{"trusted": true, "skills": []obj{{"name": "release-notes"}, {"name": "new-one"}, {"name": "new-two"}}})
+		return obj{"trusted": true, "counts": obj{"skills": 3}}, nil
+	})
+	f.command("/reload-skills")
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 6 skills available (2 added, 1 removed).", "", false)
+
+	// --bare: Claude Code's safe-mode suffix.
+	f.link.Respond("extensions.reload", obj{"trusted": true, "off": true})
+	f.command("/reload-skills")
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 6 skills available (none added or removed; custom skills are disabled in safe mode).", "", false)
 
 	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptSkills(l)
 		l.Handle("extensions.reload", func(any) (any, error) { return nil, errors.New("forbidden: controller role required") })
-	}, "extensions_reload")
+	}, "skills", "extensions_reload")
 	e.command("/reload-skills")
 	if e.topID() != "" || !strings.Contains(e.toastText(), "extensions.reload failed: forbidden") {
 		t.Fatalf("top %q toast %q", e.topID(), e.toastText())
 	}
-
-	u := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Respond("extensions.reload", obj{"trusted": false, "counts": obj{"skills": 1}})
-	}, "extensions_reload")
-	u.command("/reload-skills")
-	u.mustContain("Reloaded: 1 skill · 0 commands", "This workspace is not trusted: project extensions are not loaded.")
 }
 
 func TestSkillsDialogReloadsOnEvent(t *testing.T) {
@@ -846,14 +856,24 @@ func TestPluginEmptyListExplained(t *testing.T) {
 	f.mustContain("Plugins · 0 plugins", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
 }
 
+// /reload-plugins as Claude Code 2.1.337: a user record of the enabled
+// plugins' components, and the load errors.
 func TestReloadPluginsReportsReturnedCounts(t *testing.T) {
-	f := pluginFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptPlugins), append([]string{"plugins", "extensions_reload", "reload_plugin_counts"}, recFeatures...)...)
+	f.link.Respond("extensions.reload", obj{"trusted": true, "counts": obj{"commands": 4, "skills": 3, "hooks": 2, "mcp_servers": 1, "plugins": 1, "agents": 1,
+		"plugin_skills": 2, "plugin_hooks": 1, "plugin_mcp_servers": 1, "plugin_lsp_servers": 0, "plugin_errors": 2}})
 	f.command("/reload-plugins --force")
-	if len(f.link.CallsTo("extensions.reload")) != 1 || f.topID() != "notice" {
-		t.Fatalf("calls %v top %q", methodNames(f.link), f.topID())
+	if len(f.link.CallsTo("extensions.reload")) != 1 {
+		t.Fatalf("calls %v", methodNames(f.link))
 	}
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	f.mustContain("Reloaded: 1 plugin · 3 skills · 4 commands · 1 agent · 2 hooks · 1 MCP server · 0 output styles · 0 themes")
+	wantRecord(t, f, "reload-plugins", "--force",
+		"Reloaded: 1 plugin · 2 skills · 1 agent · 1 hook · 1 plugin MCP server · 0 plugin LSP servers\n2 errors during load. Run /plugin for details.", "", false)
+
+	// An older daemon: the session's totals.
+	g := pluginFixture(t)
+	g.command("/reload-plugins")
+	g.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	g.mustContain("Reloaded: 1 plugin · 7 skills · 1 agent · 2 hooks · 1 plugin MCP server · 0 plugin LSP servers")
 }
 
 func TestPluginDialogReloadsOnEvent(t *testing.T) {

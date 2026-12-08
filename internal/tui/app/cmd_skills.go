@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -30,8 +31,18 @@ type reloadResult struct {
 		OutputStyles int `json:"output_styles"`
 		Themes       int `json:"themes"`
 		Problems     int `json:"problems"`
+		// The enabled plugins' components (reload_plugin_counts).
+		PluginSkills     int `json:"plugin_skills"`
+		PluginHooks      int `json:"plugin_hooks"`
+		PluginMCPServers int `json:"plugin_mcp_servers"`
+		PluginLSPServers int `json:"plugin_lsp_servers"`
+		PluginErrors     int `json:"plugin_errors"`
 	} `json:"counts"`
 }
+
+// gateReloadPluginCounts: extensions.reload counts the plugins'
+// components.
+const gateReloadPluginCounts = "reload_plugin_counts"
 
 func init() {
 	commands.Register(&commands.Command{
@@ -68,9 +79,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			return m.reloadExtensions(func(r reloadResult) []string {
-				return []string{kit.Plural(r.Counts.Skills, "skill"), kit.Plural(r.Counts.Commands, "command")}
-			})
+			return m.reloadSkills(args)
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
@@ -137,24 +146,111 @@ func (m *Model) loadSkills(done func(m *Model, data skillsdlg.Data, err error) t
 	})
 }
 
-// reloadExtensions calls extensions.reload and reports the counts sxh-daemon
-// returned (parts picks the ones the command is about).
-func (m *Model) reloadExtensions(parts func(r reloadResult) []string) tea.Cmd {
+// skillNames are the names of the session's skills and custom commands
+// (Claude Code's skill list: prompt commands from disk, not MCP prompts).
+func skillNames(d skillsdlg.Data) map[string]bool {
+	out := map[string]bool{}
+	for _, s := range d.Skills.Skills {
+		out[s.Name] = true
+	}
+	if d.Commands != nil {
+		for _, c := range d.Commands.Commands {
+			if c.Kind != "mcp_prompt" {
+				out[c.Name] = true
+			}
+		}
+	}
+	return out
+}
+
+// reloadSkills is /reload-skills: the skills before, extensions.reload,
+// the skills after, and Claude Code's sentence as a user record:
+// "Reloaded skills: N skills available (A added, B removed)." or "(none
+// added or removed)", with "; custom skills are disabled in safe mode"
+// when extensions are off (--bare).
+func (m *Model) reloadSkills(args string) tea.Cmd {
+	fail := func(m *Model, what string, err error) tea.Cmd {
+		return m.recordFailed("reload-skills", args, what, err)
+	}
+	return m.loadSkills(func(m *Model, before skillsdlg.Data, err error) tea.Cmd {
+		if err != nil {
+			return fail(m, "skills.list", err)
+		}
+		return call(m, "extensions.reload", map[string]any{"session_id": m.sid()}, func(m *Model, r reloadResult, err error) tea.Cmd {
+			if err != nil {
+				return fail(m, "extensions.reload", err)
+			}
+			return m.loadSkills(func(m *Model, after skillsdlg.Data, err error) tea.Cmd {
+				if err != nil {
+					return fail(m, "skills.list", err)
+				}
+				text := reloadSkillsText(skillNames(before), skillNames(after), r.Off)
+				return m.record("reload-skills", args, text, recUser, noticeFallback(text))
+			})
+		})
+	})
+}
+
+// reloadSkillsText is Claude Code's /reload-skills sentence.
+func reloadSkillsText(before, after map[string]bool, safe bool) string {
+	added, removed := 0, 0
+	for n := range after {
+		if !before[n] {
+			added++
+		}
+	}
+	for n := range before {
+		if !after[n] {
+			removed++
+		}
+	}
+	var parts []string
+	if added > 0 {
+		parts = append(parts, strconv.Itoa(added)+" added")
+	}
+	if removed > 0 {
+		parts = append(parts, strconv.Itoa(removed)+" removed")
+	}
+	change := strings.Join(parts, ", ")
+	if change == "" {
+		change = "none added or removed"
+	}
+	if safe {
+		change += "; custom skills are disabled in safe mode"
+	}
+	return "Reloaded skills: " + kit.Plural(len(after), "skill") + " available (" + change + ")."
+}
+
+// reloadPlugins is /reload-plugins: extensions.reload, then Claude
+// Code's line as a user record: "Reloaded: N plugins · N skills · N
+// agents · N hooks · N plugin MCP servers · N plugin LSP servers", and
+// "N errors during load. Run /plugin for details." when plugins failed to
+// load. sxh-daemon applies plugin MCP server changes at once, so the
+// --force prompt-cache gate never triggers (--force is accepted).
+func (m *Model) reloadPlugins(args string) tea.Cmd {
 	return call(m, "extensions.reload", map[string]any{"session_id": m.sid()}, func(m *Model, r reloadResult, err error) tea.Cmd {
 		if err != nil {
-			return m.failed("extensions.reload", err)
+			return m.recordFailed("reload-plugins", args, "extensions.reload", err)
 		}
-		p := parts(r)
-		if r.Counts.Problems > 0 {
-			p = append(p, kit.Plural(r.Counts.Problems, "problem"))
-		}
-		lines := []string{"Reloaded: " + strings.Join(p, " · ")}
-		switch {
-		case r.Off:
-			lines = append(lines, "Extensions are off for this session (--bare): nothing is loaded.")
-		case !r.Trusted:
-			lines = append(lines, "This workspace is not trusted: project extensions are not loaded.")
-		}
-		return m.Push(kit.NewNotice("notice", theme.Text, lines...))
+		text := reloadPluginsText(r, m.gate(gateReloadPluginCounts))
+		return m.record("reload-plugins", args, text, recUser, noticeFallback(text))
 	})
+}
+
+// reloadPluginsText words the counts; without reload_plugin_counts the
+// session's totals stand in for the plugins' components.
+func reloadPluginsText(r reloadResult, pluginCounts bool) string {
+	c := r.Counts
+	skills, hooks, mcpServers, lsp, errs := c.PluginSkills, c.PluginHooks, c.PluginMCPServers, c.PluginLSPServers, c.PluginErrors
+	if !pluginCounts {
+		skills, hooks, mcpServers, lsp, errs = c.Skills+c.Commands, c.Hooks, c.MCPServers, 0, c.Problems
+	}
+	text := "Reloaded: " + strings.Join([]string{
+		kit.Plural(c.Plugins, "plugin"), kit.Plural(skills, "skill"), kit.Plural(c.Agents, "agent"),
+		kit.Plural(hooks, "hook"), kit.Plural(mcpServers, "plugin MCP server"), kit.Plural(lsp, "plugin LSP server"),
+	}, " · ")
+	if errs > 0 {
+		text += "\n" + kit.Plural(errs, "error") + " during load. Run /plugin for details."
+	}
+	return text
 }
