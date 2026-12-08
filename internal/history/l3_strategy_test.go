@@ -231,3 +231,45 @@ func TestL3PartialFromForksConversation(t *testing.T) {
 		t.Fatalf("after the compaction:\n%s", after)
 	}
 }
+
+// After a compaction the files read before it come back (the most
+// recent first, a large one as a note), except one whose Read call the
+// compaction kept; an attached file can be edited without a new read
+// (COMPACT-15).
+func TestL3RestoredFiles(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(e.ws, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("small.txt", "SMALL-LINE\n")
+	write("big.txt", strings.Repeat("big line of text\n", 3000))
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"small.txt"}`)},
+		fake.ToolCallStep{CallID: "r2", Tool: "Read", Args: json.RawMessage(`{"file_path":"big.txt"}`)},
+		fake.TextStep{Chunks: []string{"read them"}},
+		fake.TextStep{Chunks: []string{"RESTORE-SUMMARY"}},
+		fake.ToolCallStep{CallID: "e1", Tool: "Edit", Args: json.RawMessage(`{"file_path":"small.txt","old_string":"SMALL-LINE","new_string":"EDITED"}`)},
+		fake.TextStep{Chunks: []string{"edited"}},
+	)
+	e.run(t, "read the files")
+	ct, err := e.c.SessionCompact(ctx(t), e.sid, client.CompactOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, ct.ID, "COMPLETED")
+	e.run(t, "edit small.txt")
+	reqs := f.Requests()
+	text := requestText(reqs[len(reqs)-2])
+	small := filepath.Join(e.ws, "small.txt")
+	if !strings.Contains(text, `Called the Read tool with the following input: {"file_path":"`+small+`"}`) ||
+		!strings.Contains(text, "Result of calling the Read tool:\n1\tSMALL-LINE") ||
+		!strings.Contains(text, "Note: "+filepath.Join(e.ws, "big.txt")+" was read before the last conversation was summarized, but the contents are too large to include.") {
+		t.Fatalf("request after the compaction:\n%s", text)
+	}
+	if data, _ := os.ReadFile(small); string(data) != "EDITED\n" {
+		t.Fatalf("small.txt = %q: the edit needed a new read", data)
+	}
+}

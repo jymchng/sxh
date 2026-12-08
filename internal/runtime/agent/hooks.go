@@ -199,6 +199,7 @@ const (
 	NoticeOrderModel           = 20
 	NoticeOrderOutputStyle     = 22
 	NoticeOrderLanguage        = 24
+	NoticeOrderRestoredFiles   = 25
 	NoticeOrderPlanReference   = 26
 	NoticeOrderInvokedSkills   = 27
 	NoticeOrderUnloadedTools   = 28

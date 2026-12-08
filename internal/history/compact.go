@@ -260,6 +260,9 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
 	c.ToolsUsed = toolsUsed(items)
+	if files := builtin.RecentFileReads(sessionID); len(files) > 0 {
+		c.RestoreFiles = files[:min(len(files), restoreCandidates)]
+	}
 	if after, err := m.svc.ConversationList(ctx, sessionID, c.ThroughSeq, 1); err == nil && len(after) > 0 {
 		c.Kept = true
 	}

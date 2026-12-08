@@ -121,6 +121,9 @@ func (m *Module) Init(s *application.Services) error {
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.afterTool},
 		ToolEvents:      []agent.ToolEventHook{m.toolEvent},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.turnEnd, m.armIdle},
+		Notices: []agent.Notice{
+			{Kind: NoticeRestoredFiles, Order: agent.NoticeOrderRestoredFiles, Build: m.restoredFilesNotice},
+		},
 	})
 	s.RegisterTurnRunner(KindCompaction, m.runCompaction)
 	s.SetAgentForker(m.copyForAgentFork)
