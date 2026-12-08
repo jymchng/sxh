@@ -16,7 +16,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
 `hub_holder`, `overview_intent`, `overview_shell_waiting` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
-`agent_model_aliases` (§2, the model enum), `remote_agents` (§2.5, the
+`agent_model_aliases` (§2, the model enum), `agent_fork` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
 `agent.remote_start` and `agent.remote_finish`), `remote_approvals`
 (§2.5, a remote agent's prompts relayed here) and
@@ -430,6 +430,7 @@ handlers (git over the network may take minutes).
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
+| `agent.fork` | `{session_id, task}` | `{started, refused?, name?, description?, child_session_id?, child_turn_id?}` | controller |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped}` | observer |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
 | `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |
@@ -527,6 +528,28 @@ as `agent.cancel`) → `{session_id, moved, background, status}`.
 
 Errors: not found, invalid params (not a subagent session), unauthorized or
 denied (no controller attachment on the child or an ancestor).
+
+### 3.2b `agent.fork` (`/subtask`)
+
+Feature `agent_fork`. Claude Code 2.1.337's `/subtask <task>`: a background
+fork subagent (the Agent tool's `subagent_type: "fork"`, §2) started by the
+user. It holds the session's whole visible conversation (there is no
+forking tool call to cut at), runs on the session's model, effort, system
+prompt and tools, gets the task as its directive, and reports back as any
+background subagent does (§2.2).
+
+- `name` is Claude Code's: the task's first three words joined with `-`,
+  lowercased, letters, digits and `-` only, at most 24 characters, else
+  `fork`; a name a subagent of the session already has gets `-2`, `-3`, …
+  It is the child session's title (SendMessage can address it).
+- `description` is the task on one line, cut to 49 characters and `…` when
+  longer than 50.
+- `started: false` without `refused`: the session has no user message yet
+  (the TUI says "Can't start a subtask yet. Send a message first.").
+- `refused`: the subagent limits refused it (`agents.max_depth`,
+  `agents.max_parallel`); the text says why.
+- Errors: `task` empty (invalid params), unknown session, the fork
+  unavailable in this daemon (`unavailable`).
 
 ### 3.3 Authorization on child sessions (attachment inheritance)
 

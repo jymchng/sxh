@@ -351,3 +351,22 @@ func TestBackgroundCommand(t *testing.T) {
 		t.Fatalf("turn.submit %+v", calls)
 	}
 }
+
+func TestSubtaskCommand(t *testing.T) {
+	started := false
+	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("agent.fork", func(any) (any, error) {
+			if !started {
+				started = true
+				return map[string]any{"started": false}, nil
+			}
+			return map[string]any{"started": true, "name": "check-the-parser", "child_session_id": "ses-01J9ABCD"}, nil
+		})
+	}), append([]string{"agent_fork"}, recFeatures...)...)
+	f.command("/subtask")
+	wantRecord(t, f, "subtask", "", "Usage: /subtask <task>", "system", false)
+	f.command("/subtask check the parser tests")
+	wantRecord(t, f, "subtask", "check the parser tests", "Can't start a subtask yet. Send a message first.", "system", false)
+	f.command("/subtask check the parser tests")
+	wantRecord(t, f, "subtask", "check the parser tests", "⑂ forked check-the-parser (ABCD)", "system", false)
+}
