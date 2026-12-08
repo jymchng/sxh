@@ -51,6 +51,8 @@ sxh: `cmd_loop.go:49-53` opens a pane (`dialogs/peers.go:163`) titled "Sessions 
 Differences to fix:
 1. Replace the pane with a text output kept as a user record, in exactly the format above (self line, section headers with counts, row format, empty-list texts).
 
+Fixed: 1ab28254 (worktree-agent-cmd-a). The listing is a user record in this format; "Claude" reads "sxh" ("Other sxh sessions (N):", "No subagents, teammates or other sxh sessions…"). Subagents are the session's children, every other session (parent, tree, rest of the daemon) is under "Other sxh sessions"; sxh has no teams, so no "Teammates" section. `session.peers` gained `created_at` and `subagent_type` (feature `peers_started`) for `started 5m ago` and the agent type.
+
 #### /mcp
 CC (`xu`, module ~64210313):
 - No arguments, or arguments it does not recognise: opens the panel. Closing it records `MCP dialog dismissed` as a system record.
@@ -444,6 +446,8 @@ Differences to fix:
 7. Input label `Directory path` (no `: `); confirm title in the permission colour.
 8. `/remove-dir` does not exist in CC 2.1.337 (sxh-only; owner decision).
 
+Fixed: 732f59f4 (worktree-agent-cmd-a). 1 dim ` · /permissions to manage` on every success text; 2 help text; 3 `Give a directory path.`, covered-by-additional stays in the field, subdirectory of the original directory closes; 4 the same for `/add-dir <path>`: sxh loads skills, commands and agents only from the primary directory, so the text is Claude Code's "…; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded."; 5 "Adding a new directory:" trust prompt (with the repository line and the settings disclosures, feature `trust_disclosures`), declining records `Did not add <path> as a working directory.`; 6 DirectoryAdded hooks (`hooks.run_directory_added`, feature `directory_added_hooks`), their messages shown as a notice; 7 label `Directory path` above the field, the path in the permission colour (theme Suggestion, the same colour); paths in bold. 8 owner decision.
+
 #### /branch
 CC (module @33605297, `uGo`):
 - `u=h?` "${A}"`:""`: the name is quoted only when the user passed one.
@@ -461,6 +465,8 @@ Differences to fix:
 4. Failure text `Couldn't branch the session: <msg>` (plain record, not `branch failed:`).
 5. Daemon default fork name `<first prompt> (Branch)` / `(Branch N)` instead of `(fork)`.
 
+Fixed: 2b8c010f (worktree-agent-cmd-a), all five.
+
 #### /btw
 CC (module @65410967):
 - Bare `/btw` with no history records `Usage: /btw <your question>` as `display:"system"`.
@@ -474,6 +480,8 @@ Differences to fix:
 1. Usage becomes the system record `Usage: /btw <your question>` (:165).
 2. `f` forks with the Q and A as context (not a new prompt) and reports `⑂ forked <name> (<id4>)` and the failure texts above (:217, forkBackground).
 3. Retry countdown in the panel (already noted as a gap in KNOWLEDGE).
+
+Fixed: 1 and 2 in 2b8c010f and 3e93a4c1 (daemon `agent.fork`, feature `agent_fork_directive`); 3 in d4bceeda (daemon side-query retries, ephemeral `side_query.retrying`, feature `side_query_retry`; the panel shows `API overloaded · retrying in 3s · attempt 1/10`).
 
 #### /cd
 CC (module @56361139, `rCc`, `zXn`):
@@ -494,6 +502,8 @@ Differences to fix:
 4. Add the project-MCP approval after the move and the backstop `Now in a new directory:` prompt.
 5. Add the `can't be checked from here` refusal.
 
+Fixed: 732f59f4 (worktree-agent-cmd-a). 1 no option numbers; 2 repository line, disclosures, `Trusting it loads …`, dim `Security guide` (daemon `workspace.trust.get` `repo_root` and `disclosures`, feature `trust_disclosures`); 3 the model is told the move (`session.record_local_command {meta}`, feature `local_command_meta`; sxh rebuilds the environment block and reads instruction files at every call, so the stale-block and CLAUDE.md parts are left out); the MCP line shows in bypass mode with project servers awaiting approval; the ".claude files" line is n/a (sxh has no such edit grant); 4 project MCP servers of the new directory get the existing approval pane (daemon `mcp.server_approval_required`); the backstop "Now in a new directory:" is n/a: sxh applies project settings under inherited trust, so nothing is gated; 5 `Couldn't move to X: its settings can't be checked from here. Run sxh there to review them.` when trust or the settings can't be read. Paths in bold.
+
 #### /clear (aliases reset, new)
 CC (module @39944868):
 - `/clear [name]` names the new session (`clearedSessionTitle`); loops carry over.
@@ -506,6 +516,8 @@ Differences to fix:
 1. Pass `[name]` to CreateSession (cmd_clear.go:14, host.go:215).
 2. Drop the toast after `/clear` (host.go:274; keep it only where other callers need it).
 3. Carry `/loop` loops into the new session (verify; the description promises it).
+
+Fixed: 14895386 (worktree-agent-cmd-a), all three (loops are re-created in the new session, paused ones stay paused).
 
 #### /color
 CC (`B4s` @39947027):
@@ -522,6 +534,8 @@ Differences to fix:
 3. Accept `gray`/`grey` as reset (:95).
 4. Unknown-colour text and order exactly as above (:98).
 
+Fixed: 14895386 (worktree-agent-cmd-a), all four.
+
 #### /compact
 CC (module @38311711):
 - Success: dim `Compacted (ctrl+o to see full summary)`, followed by hook and summary display lines and a tip.
@@ -534,6 +548,8 @@ Differences to fix:
 1. Error texts as above (:151, :154).
 2. Boundary row `Conversation compacted (ctrl+o for history|for the summary)` with no token counts (:163–182), plus the 8 s notice.
 3. The success record is dim.
+
+Fixed: 371fa6d6 (worktree-agent-cmd-a). The boundary row reads `(ctrl+o for the summary)` (sxh keeps the history visible, so there is no "for history" case).
 
 #### /config (settings)
 CC (jsx call @65093831; shorthand `qno` @~33792000; dialog @62240658):
@@ -586,6 +602,8 @@ Differences to fix:
 2. Write the file to the temp dir and add the second line.
 3. Picker title, rows, meta and `w` action as CC, including blockquotes (:426–450).
 4. Esc records `Copy cancelled`.
+
+Fixed: 266e514a (worktree-agent-cmd-a), all four.
 
 #### /diff
 CC (diff plugin module @44441380):
@@ -797,6 +815,7 @@ Differences to fix:
 2. Resume hint format: dim, a blank line, "Resume this session with:" and the command on its own line, then a blank line (cmd/sxh/tui.go:613-627). The " (still running)" and "keeps running" lines are sxh additions under the detach design; keep them only if the owner confirms.
 3. The guard dialogs (worktree, background work) are not applicable while sxh detaches (owner decision STANCE-02).
 
+Fixed: 266e514a (worktree-agent-cmd-a): 2, the resume hint as Claude Code's dim block. 1 is not a difference: Claude Code records the goodbye with display "skip" (group 2 below), so nothing is recorded. The " (still running)" suffix and the "keeps running" line stay (owner question). 3 owner decision.
 
 ## 7. Behaviour, group 2 (research findings)
 
@@ -840,6 +859,8 @@ sxh: `cmd_exit.go:14` just exits (detach). The session keeps running in sxh-daem
 
 Differences to fix: matches. The tasks, worktree and drafts dialogs do not apply, because sxh's daemon keeps tasks running.
 
+Confirmed (worktree-agent-cmd-a): no goodbye record; the resume hint is in 266e514a.
+
 #### /export
 CC:
 - The menu is titled `Export conversation`, with `Copy to clipboard` ("Copy the conversation to your system clipboard") and `Save to file` ("Save the conversation to a file in the current directory").
@@ -853,6 +874,8 @@ sxh: `cmd_export.go` matches the texts and the flow.
 Differences to fix:
 1. `exportFormat` (`cmd_export.go:97`) writes markdown or jsonl for `.md` / `.jsonl`. CC always writes the plain text.
 2. `exportClipboardText` (`:252`) lacks the "none" case `Conversation not copied to clipboard · /export to a file instead`.
+
+Fixed: 266e514a (worktree-agent-cmd-a), both.
 
 #### /fast
 CC:
@@ -897,6 +920,8 @@ sxh: `cmd_focus.go:53` shows a toast only.
 Differences to fix:
 1. Replace the toast with `m.record("focus", "", "Focus view enabled|disabled", recSystem, toastFallback(...))`.
 
+Fixed: 14895386 (worktree-agent-cmd-a).
+
 #### /fork
 CC (fleet variant A9n, "Copy this conversation into a new background session…", `[prompt]`):
 - Shows dim `Forking…`, then records one "sys" line ``hNs: [state, name, short-id, chips].join(" · ")``.
@@ -913,6 +938,8 @@ Differences to fix:
 2. Show dim `Forking…` while working.
 3. With an empty conversation, record `Nothing to fork yet. Send a message first.`
 4. Failures record ``Couldn't fork: <err>. This session is unaffected; try again.``
+
+Fixed: 2b8c010f (worktree-agent-cmd-a), all four; with messaging the model is told how to reach the copy (Claude Code's metaMessages, ListAgents and SendMessage), in this branch's last commit.
 
 #### /goal
 CC:
@@ -932,6 +959,8 @@ Differences to fix:
 3. Elapsed time shows its largest unit only (not `1m 20s`).
 4. Accept all six clear words. Record "sys" `No goal set` instead of the toast `No goal is set`.
 5. Length and other set errors are "sys" records with CC's text, not `/goal failed:` toasts.
+
+Fixed: a48d7a07 (worktree-agent-cmd-a), all five; "Claude's reason" reads "The model's reason".
 
 #### /help
 CC:

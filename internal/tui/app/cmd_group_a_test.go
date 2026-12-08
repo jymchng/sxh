@@ -149,3 +149,20 @@ func TestListAgentsIsARecord(t *testing.T) {
 	f.command("/list-agents")
 	wantRecord(t, f, "list-agents", "", "This session: calc (the name other sessions use to message it)\n\nOther sxh sessions (1):\n  [idle]  ·  docs  ·  /src/docs", "", false)
 }
+
+// Claude Code's /fork tells the model how to reach the copy when
+// sessions can message each other.
+func TestForkTellsTheModelHowToReachTheCopy(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.fork", map[string]any{"id": "ses_f2", "name": "calc-mod"})
+	}), append([]string{"session_fork", "messaging", "local_command_meta"}, recFeatures...)...)
+	conversation(f, 1)
+	f.command("/fork")
+	wantRecord(t, f, "fork", "", "session waiting for a prompt · calc-mod · f2 · edits this checkout", "system", false)
+	var p map[string]any
+	lastParams(t, f.link, "session.record_local_command", &p)
+	meta, _ := p["meta"].([]any)
+	if len(meta) != 1 || !strings.Contains(meta[0].(string), "it appears in the ListAgents listing as 'calc-mod' (it may be renamed later) and SendMessage can message it there") {
+		t.Fatalf("meta %v", p["meta"])
+	}
+}

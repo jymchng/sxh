@@ -166,9 +166,20 @@ func (m *Model) forkBackground(prompt string) tea.Cmd {
 			parts = append(parts, forkShort(s.ID), "edits this checkout")
 			return strings.Join(parts, " · ")
 		}
+		// With messaging, the model is told how to reach the copy (Claude
+		// Code's metaMessages of /fork).
+		var meta []string
+		if m.gate(string(daemonlink.GateMessaging)) {
+			who := s.Name
+			if who == "" {
+				who = s.ID
+			}
+			meta = []string{"The fork runs as its own separate session \u2014 nothing it does arrives in this conversation, and it does not see what happens here after the fork point. If you need to coordinate with it, it appears in the ListAgents listing as '" +
+				who + "' (it may be renamed later) and SendMessage can message it there; it can message this session the same way."}
+		}
 		if prompt == "" {
 			text := line("session waiting for a prompt")
-			return m.record("fork", "", text, recSystem, noticeFallback(text))
+			return m.recordMeta("fork", "", text, recSystem, meta, noticeFallback(text))
 		}
 		link, ctx := m.o.Link, m.ctx
 		return func() tea.Msg {
@@ -185,7 +196,7 @@ func (m *Model) forkBackground(prompt string) tea.Cmd {
 					return m.forkFailed(prompt, errText(serr))
 				}
 				text := line("session running")
-				return m.record("fork", prompt, text, recSystem, noticeFallback(text))
+				return m.recordMeta("fork", prompt, text, recSystem, meta, noticeFallback(text))
 			})
 		}
 	})
