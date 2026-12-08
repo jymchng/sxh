@@ -152,6 +152,16 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		scope = ps.PathScope(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name}), c.Input)
 	}
 
+	// The input must fit the tool's schema (Claude Code's
+	// InputValidationError, before anything else). MCP tools pass their
+	// input as it is.
+	if !strings.HasPrefix(name, "mcp__") {
+		if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
+			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
+			return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+		}
+	}
+
 	// A Validator refuses a call before the gate asks anything.
 	if v, ok := tool.(Validator); ok {
 		vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})

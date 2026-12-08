@@ -647,11 +647,18 @@ func (s *responseStream) finish() {
 	for _, i := range idxs {
 		tc := s.calls[i]
 		args := tc.Function.Arguments
-		if !json.Valid([]byte(args)) || args == "" {
-			args = "{}"
+		input := json.RawMessage(args)
+		switch {
+		case strings.TrimSpace(args) == "":
+			input = json.RawMessage("{}")
+		case !json.Valid([]byte(args)):
+			// Arguments that are no JSON value are recorded as they
+			// came and the call is not run (Claude Code's
+			// InputValidationError).
+			input = providers.UnparsedInput(args)
 		}
 		msg.Blocks = append(msg.Blocks, providers.ToolUseBlock{
-			CallID: tc.ID, Name: tc.Function.Name, Input: json.RawMessage(args),
+			CallID: tc.ID, Name: tc.Function.Name, Input: input,
 		})
 	}
 	s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventMessageComplete, Message: msg, Usage: s.usage})

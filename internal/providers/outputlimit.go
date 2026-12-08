@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"bytes"
+	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -202,4 +204,29 @@ func RefusedMaxTokens(err error) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// unparsedKey marks the input of a tool call whose arguments were not
+// valid JSON: the call is recorded with the raw text and never run
+// (Claude Code answers it with an InputValidationError).
+const unparsedKey = "__sxh_unparsed_input__"
+
+// UnparsedInput is the recorded input of a tool call whose raw
+// arguments are not a JSON value.
+func UnparsedInput(raw string) json.RawMessage {
+	b, _ := json.Marshal(map[string]string{unparsedKey: raw})
+	return b
+}
+
+// Unparsed reports an input made by UnparsedInput, with its raw text.
+func Unparsed(input json.RawMessage) (string, bool) {
+	if !bytes.Contains(input, []byte(unparsedKey)) {
+		return "", false
+	}
+	var m map[string]string
+	if json.Unmarshal(input, &m) != nil || len(m) != 1 {
+		return "", false
+	}
+	raw, ok := m[unparsedKey]
+	return raw, ok
 }
