@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -14,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/dop251/goja"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // Limits of Claude Code 2.1.337.
@@ -34,7 +35,7 @@ const ErrAborted = "Workflow aborted"
 // Concurrency is Claude Code's J$r: CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS,
 // else min(16, max(2, CPUs-2)).
 func Concurrency() int {
-	if v := strings.TrimSpace(os.Getenv("CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS")); v != "" {
+	if v := strings.TrimSpace(envx.Get("CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 256 {
 			return n
 		}
@@ -784,7 +785,7 @@ func (r *realm) model(m string) string {
 	if m != "" {
 		return m
 	}
-	if v := os.Getenv("CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL"); v != "" {
+	if v := envx.Get("CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL"); v != "" {
 		return v
 	}
 	return r.opts.DefaultModel

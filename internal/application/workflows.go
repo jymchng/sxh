@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -146,10 +147,10 @@ func (s *Services) Workflows() *workflowsModule {
 // workflowsOff says why dynamic workflows are off for a session ("" when
 // on): Claude Code's W9a.
 func (m *workflowsModule) workflowsOff(snap *settings.Snapshot) string {
-	if v := strings.TrimSpace(os.Getenv("CLAUDE_CODE_DISABLE_WORKFLOWS")); v != "" && v != "0" && v != "false" {
+	if v := strings.TrimSpace(envx.Get("CLAUDE_CODE_DISABLE_WORKFLOWS")); v != "" && v != "0" && v != "false" {
 		return "managed_settings"
 	}
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CLAUDE_CODE_WORKFLOWS"))); v == "0" || v == "false" {
+	if v := strings.ToLower(strings.TrimSpace(envx.Get("CLAUDE_CODE_WORKFLOWS"))); v == "0" || v == "false" {
 		return "unavailable"
 	}
 	if snap == nil {
@@ -477,7 +478,7 @@ func (m *workflowsModule) named(ctx context.Context, sessionID, ws string) []wor
 			builtins = false
 		}
 	}
-	if v := os.Getenv("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"); v != "" && v != "0" && v != "false" {
+	if v := envx.Get("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"); v != "" && v != "0" && v != "false" {
 		builtins = false
 	}
 	list, d := workflow.Discover(sxhhome.For(m.s.cfg.DataDir).Root, ws, trusted, builtins)
@@ -1051,7 +1052,7 @@ func (s *Services) WorkflowExtras(ctx context.Context, sessionID string) (named 
 			bundled = false
 		}
 	}
-	if v := os.Getenv("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"); v != "" && v != "0" && v != "false" {
+	if v := envx.Get("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"); v != "" && v != "0" && v != "false" {
 		bundled = false
 	}
 	return m.named(ctx, sess.ID, sess.WorkspacePath), bundled, true
