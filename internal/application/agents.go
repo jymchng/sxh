@@ -119,6 +119,10 @@ type AgentsModule struct {
 	remote     *remoteRuns
 	remoteOnce sync.Once
 
+	// wfTracks follow the running workflow agents (workflows_agents.go).
+	wfMu     sync.Mutex
+	wfTracks map[string]*wfTrack
+
 	mu sync.Mutex
 	// waiters are signalled when a child's run is finished.
 	waiters map[string][]chan struct{}

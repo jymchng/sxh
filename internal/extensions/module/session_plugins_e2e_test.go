@@ -58,8 +58,13 @@ func TestSessionPluginDirs(t *testing.T) {
 		t.Fatalf("agents: %+v", defs.Definitions)
 	}
 	other := e.session(e.c, "controller")
-	if l, _ := e.c.CommandsList(ctx, other); len(l.Commands) != 0 {
-		t.Fatalf("another session sees %+v", l.Commands)
+	if l, _ := e.c.CommandsList(ctx, other); l != nil {
+		for _, c := range l.Commands {
+			// The built-in workflow and the bundled skill are everyone's.
+			if c.Source != "workflow" && c.Source != "bundled" {
+				t.Fatalf("another session sees %+v", l.Commands)
+			}
+		}
 	}
 	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "plugin_dirs": "relative/dir"}, nil); err == nil {
 		t.Fatal("a relative directory was accepted")

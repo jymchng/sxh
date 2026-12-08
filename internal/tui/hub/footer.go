@@ -195,12 +195,21 @@ func tasksText(c statusline.Ctx) string {
 // `2 monitors`, `1 shell, 2 monitors`. With background agents running
 // too the count takes them in: one shell and three agents read `4
 // background tasks`.
-func PillText(shells, monitors, agents int) string {
+//
+// Dynamic workflows have no panel row: they alone read `1 background
+// dynamic workflow`; with other tasks they count as background tasks.
+func PillText(shells, monitors, agents int, workflows ...int) string {
+	wf := 0
+	for _, n := range workflows {
+		wf += n
+	}
 	switch {
-	case shells+monitors == 0:
+	case shells+monitors+wf == 0:
 		return ""
-	case agents > 0:
-		return plural(shells+monitors+agents, "background task")
+	case wf > 0 && shells+monitors+agents == 0:
+		return plural(wf, "background dynamic workflow")
+	case agents > 0 || wf > 0:
+		return plural(shells+monitors+agents+wf, "background task")
 	}
 	var parts []string
 	if shells > 0 {
@@ -260,11 +269,20 @@ func WaitingRow(env dialogs.Env, s *state.Session) string {
 	if s.ActiveTurn() != nil {
 		return ""
 	}
-	n := s.Agents().RunningBackground()
-	if n == 0 {
+	n, wf := s.Agents().RunningBackground(), s.RunningWorkflows()
+	if n+wf == 0 {
 		return ""
 	}
-	return env.Theme.Render(theme.Subtle, env.Glyphs.Summary+" Waiting for "+plural(n, "background agent")+" to finish")
+	// Claude Code: "Waiting for N background agents and M dynamic
+	// workflows to finish".
+	var parts []string
+	if n > 0 {
+		parts = append(parts, plural(n, "background agent"))
+	}
+	if wf > 0 {
+		parts = append(parts, plural(wf, "dynamic workflow"))
+	}
+	return env.Theme.Render(theme.Subtle, env.Glyphs.Summary+" Waiting for "+strings.Join(parts, " and ")+" to finish")
 }
 
 // ElapsedSince formats an elapsed duration for panel rows.

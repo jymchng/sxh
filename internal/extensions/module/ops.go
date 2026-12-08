@@ -240,6 +240,8 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	}
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {
+	case e.command != nil && e.command.Prompt != nil:
+		out.Prompt = e.command.Prompt(arguments)
 	case e.command != nil:
 		out.ShellExpansion = extensions.HasShellExpansion(e.command.Body)
 		var run extensions.ShellFunc

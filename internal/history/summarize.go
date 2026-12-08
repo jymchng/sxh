@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -221,7 +222,14 @@ func Summarize(ctx context.Context, req SummaryRequest) (string, *providers.Usag
 		r := BuildSummaryRequest(req)
 		preq = &r
 	}
-	text, usage, err := Complete(ctx, req.Provider, *preq, req.OnDelta)
+	if preq.MaxTokens <= 0 {
+		// Claude Code sends the compaction with the model's default
+		// output limit (no override for querySource "compact").
+		r := *preq
+		r.MaxTokens = providers.ModelOutputLimit(r.Model, 0).MaxTokens(envMaxOutput(ctx))
+		preq = &r
+	}
+	text, usage, err := completeSummary(ctx, req.Provider, *preq, req.OnDelta)
 	if err != nil {
 		return "", usage, err
 	}
@@ -235,7 +243,7 @@ func Summarize(ctx context.Context, req SummaryRequest) (string, *providers.Usag
 		// Code, which then fails, sxh keeps a reply that still has no
 		// block (owner decision, docs/differences-from-cc.md §8).
 		again := withSummaryBlockNote(*preq)
-		if t2, u2, err := Complete(ctx, req.Provider, again, req.OnDelta); err == nil {
+		if t2, u2, err := completeSummary(ctx, req.Provider, again, req.OnDelta); err == nil {
 			usage = addUsage(usage, u2)
 			if t2 = strings.TrimSpace(t2); t2 != "" {
 				text = t2
@@ -306,14 +314,21 @@ func addUsage(a, b *providers.Usage) *providers.Usage {
 // Text deltas go to onDelta when it is set. Tool calls in the response are
 // ignored.
 func Complete(ctx context.Context, prov providers.Provider, req providers.Request, onDelta func(string)) (string, *providers.Usage, error) {
+	text, _, usage, err := CompleteStop(ctx, prov, req, onDelta)
+	return text, usage, err
+}
+
+// CompleteStop is Complete that also returns the response's stop reason.
+func CompleteStop(ctx context.Context, prov providers.Provider, req providers.Request, onDelta func(string)) (string, string, *providers.Usage, error) {
 	stream, err := prov.CreateResponse(ctx, req)
 	if err != nil {
-		return "", nil, fmt.Errorf("history: provider %s: %w", prov.Name(), err)
+		return "", "", nil, fmt.Errorf("history: provider %s: %w", prov.Name(), err)
 	}
 	defer stream.Close()
 	var (
 		streamed strings.Builder
 		final    string
+		stop     string
 		gotFinal bool
 		usage    *providers.Usage
 	)
@@ -323,7 +338,7 @@ func Complete(ctx context.Context, prov providers.Provider, req providers.Reques
 			if errors.Is(err, providers.ErrStreamClosed) {
 				break
 			}
-			return "", usage, fmt.Errorf("history: stream: %w", err)
+			return "", "", usage, fmt.Errorf("history: stream: %w", err)
 		}
 		switch ev.Kind {
 		case providers.EventDelta:
@@ -333,22 +348,22 @@ func Complete(ctx context.Context, prov providers.Provider, req providers.Reques
 			}
 		case providers.EventMessageComplete:
 			if ev.Message != nil {
-				final, gotFinal = ev.Message.Text(), true
+				final, gotFinal, stop = ev.Message.Text(), true, ev.Message.StopReason
 			}
 			if ev.Usage != nil {
 				usage = ev.Usage
 			}
 		case providers.EventError:
 			if ev.Err != nil {
-				return "", usage, fmt.Errorf("history: stream: %w", ev.Err)
+				return "", "", usage, fmt.Errorf("history: stream: %w", ev.Err)
 			}
-			return "", usage, errors.New("history: stream failed")
+			return "", "", usage, errors.New("history: stream failed")
 		}
 	}
 	if gotFinal && final != "" {
-		return final, usage, nil
+		return final, stop, usage, nil
 	}
-	return streamed.String(), usage, nil
+	return streamed.String(), stop, usage, nil
 }
 
 // RenderTranscript renders provider messages as a plain-text transcript.
@@ -455,3 +470,68 @@ func tailValid(s string, n int) string {
 }
 
 func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
+
+// Output-limit recovery of a compaction (Claude Code runs /compact
+// through its query loop, querySource "compact": a summary cut at the
+// output limit is continued, at most 3 times, the third time with $Ao
+// when every cut so far produced text; then the compaction fails with
+// the output-limit error, never with a summary cut short).
+const (
+	summaryCutResume = "Output token limit hit. Resume directly \u2014 no apology, no recap of what you were doing. " +
+		"Pick up mid-thought if that is where the cut happened. Break remaining work into smaller pieces."
+	// SummaryRestate is Claude Code's $Ao.
+	SummaryRestate     = "Output token limit hit again, so this summary is too long to finish. Give the whole summary again from the start in one <summary> block of at most about 2,000 words. Think only briefly and leave out the <analysis> block. Keep every section, above all the user's requests and who each came from, pending tasks, current work and next step. Keep security-relevant instructions and limits verbatim, and what any additional instructions ask to keep. Cut other code, quotes and detail."
+	summaryCutAttempts = 3
+)
+
+// completeSummary runs a compaction call with Claude Code's output-limit
+// recovery and returns the whole summary: the pieces of a continued
+// summary joined, or the summary restated after SummaryRestate.
+func completeSummary(ctx context.Context, prov providers.Provider, req providers.Request, onDelta func(string)) (string, *providers.Usage, error) {
+	var usage *providers.Usage
+	var pieces []string
+	allText := true
+	for cuts := 0; ; cuts++ {
+		text, stop, u, err := CompleteStop(ctx, prov, req, onDelta)
+		usage = addUsage(usage, u)
+		if err != nil {
+			return "", usage, err
+		}
+		pieces = append(pieces, text)
+		if stop != providers.StopMaxTokens {
+			return strings.Join(pieces, ""), usage, nil
+		}
+		if cuts >= summaryCutAttempts {
+			return "", usage, fmt.Errorf("history: API Error: Claude's response exceeded the %d output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.", req.MaxTokens)
+		}
+		allText = allText && strings.TrimSpace(text) != ""
+		nudge := summaryCutResume
+		if cuts+1 == summaryCutAttempts && allText {
+			nudge = SummaryRestate
+		}
+		msgs := append([]providers.Message(nil), req.Messages...)
+		if strings.TrimSpace(text) != "" {
+			msgs = append(msgs, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
+			msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: nudge}}})
+		} else if n := len(msgs) - 1; n >= 0 && msgs[n].Role == providers.RoleUser {
+			msgs[n].Blocks = append(append([]providers.ContentBlock(nil), msgs[n].Blocks...), providers.TextBlock{Text: nudge})
+		} else {
+			msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: nudge}}})
+		}
+		req.Messages = msgs
+		if nudge == SummaryRestate {
+			pieces = nil // the summary is given again from the start
+		}
+	}
+}
+
+// envMaxOutput is CLAUDE_CODE_MAX_OUTPUT_TOKENS (SXH_MAX_OUTPUT_TOKENS)
+// of the request's environment.
+func envMaxOutput(ctx context.Context) string {
+	lookup := netx.Aliased(nil)
+	if e := netx.EnvFrom(ctx); e != nil && e.Key() != "" && e.Lookup() != nil {
+		lookup = netx.Aliased(e.Lookup())
+	}
+	v, _ := lookup("CLAUDE_CODE_MAX_OUTPUT_TOKENS")
+	return v
+}

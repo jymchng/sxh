@@ -59,6 +59,21 @@ type ModelSettings struct {
 	// OutputStyle: a non-default output style is active (the prompt's
 	// opening line follows).
 	OutputStyle bool
+	// MaxTokens is the output limit of the call (providers.OutputLimit:
+	// the model's default, or CLAUDE_CODE_MAX_OUTPUT_TOKENS capped at the
+	// model's upper limit); 0 = providers.ModelOutputLimit of Model. A
+	// TurnRequest.MaxTokens wins.
+	MaxTokens int
+	// OutputLimitAssumed: neither Claude Code's table nor the provider
+	// knows the model's limit and no variable sets it; a continuation
+	// of a response cut at the limit is sent with Claude Code's assumed
+	// upper limit (its ceiling for a continued cut reply).
+	OutputLimitAssumed bool
+	// ChildAgent: the session is a subagent (Claude Code's "subagent"
+	// query source), whose caller only gets its final answer: a response
+	// cut at the output limit is answered with Claude Code's subagent
+	// continuation texts.
+	ChildAgent bool
 }
 
 // Resolver returns the settings for the next model call. The loop calls it

@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.47, output limit and recovery, cloud tools, Workflow
+
+- **Merged:**
+  - **`worktree-agent-outlimit`** (OUT-01..14): per-model output limits on every provider, Claude Code's output-limit recovery, Claude Code's input validation texts, and every model call site audited.
+  - **`worktree-agent-cloudtools`** (PUSH, ART, DSYNC, BUNDLED-01): PushNotification (ntfy, webhook or desktop), Artifact (the daemon's HTTP server or a static directory), DesignSync (a local store), the companion skills, and the ctrl+] key.
+  - **`worktree-agent-workflow`** (WF-01..15): the Workflow tool (goja runtime), /workflows with Claude Code's controls, and multi-block turn input.
+- **Integration fixes:**
+  - SXH_ aliases for CLAUDE_CODE_DISABLE_ARTIFACT and CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK;
+  - Skill's legacy `name` accepted by the input check;
+  - slash-menu goldens.
+- **Full suite** (TMPDIR=/var/tmp, because /tmp is full of other projects' files): four failures, all passing alone. runtimedir fails only because of the long TMPDIR path; the others are load (around 66) and the known TestLiveTUI5CtrlBPromotes flake.
+- **Next:** tasktools (with ReportFindings, /code-review, /simplify, /security-review), parity2 (owner follow-ups under way), and the command groups A–F.
+
 ## 2026-12-08 CET: v0.1.46, output limit stopgap
 
 - **Hotfix on main** (ff24e97f): the Anthropic default max_tokens goes from 4,096 to 32,000.

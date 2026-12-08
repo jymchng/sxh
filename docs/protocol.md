@@ -122,6 +122,8 @@ session resolved from the params with at least the listed role.
 | `monitor.stop` | — | controller (session of `monitor_id`) |
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
 | `schedule.wakeups.cancel` | — | controller (`session_id`) |
+| `workflow.list/get/named` ([workflows](protocol/workflows.md)) | — | — (reads) |
+| `workflow.stop/save/pause/resume`, `workflow.agent.skip/retry` | — | controller (session of `task_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel`, `agent.background`, `agent.foreground` | — | controller (`session_id`, a subagent session) |
@@ -132,6 +134,9 @@ session resolved from the params with at least the listed role.
 | `profiles.save`, `profiles.delete` | — | approver (`session_id`) |
 | `session.create` with `profile` or `settings` (the flag scope) | approver | — |
 | `session.configure` with `profile` or `settings` | — | approver (`session_id`) |
+| `session.presence`, `page.list/get/comment.list/comment.add` ([cloud tools](protocol/cloudtools.md)) | controller | — |
+| `page.delete` | admin | — |
+| `design.project.list` | — | — (read) |
 | `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
 
 **Subagent descendants** (`hub_child_decisions`): an attachment on a session
@@ -156,7 +161,7 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
-[the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
+[the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md), [dynamic workflows](protocol/workflows.md),
 [agents and hub](protocol/agents.md), [messaging](protocol/messaging.md),
 [the home store](protocol/storage.md) (the `~/.sxh` files, retention).
 
@@ -265,6 +270,8 @@ with `kind ∈ primary | fork | subagent`.
 - `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
   without `queue` a busy session answers -32002; with `queue: true` the
   turn is stored `QUEUED` and starts when the session is free (FIFO).
+  `input` may be an array of text blocks (feature `input_blocks`,
+  [turns.md §8](protocol/turns.md#8-input-blocks)); a string still works.
   `command: {name, args?, prompt}` makes it a **command turn** (feature
   `command_invocation`): `input` is the line the user typed (`/name args`)
   and stays the user message, `prompt` is the command's expanded prompt,

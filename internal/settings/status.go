@@ -24,7 +24,6 @@ const (
 	whyCloudAuth = "sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper."
 	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
 	byTUI        = "For clients: the TUI acts on it (the daemon serves it with settings.get)."
-	whyWorkflows = "sxh has no dynamic workflows."
 	whyVoice     = "sxh has no voice input."
 	whyPolicy    = "sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry."
 	whyHostOnly  = "Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host."
@@ -103,7 +102,7 @@ var statusTable = map[string]keyStatus{
 	"maxEffortLevel":         applied("Ceiling of the reasoning effort of every model call, the session's own choice included; the lowest value of any source wins; modelSettings.<model>.maxEffortLevel replaces it for that model."),
 	"modelSettings":          applied("Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored."),
 	"modelSettings.<model>.autoCompactWindow": applied("The auto-compact window of one model, merged as Claude Code merges it (\"auto\" is the model's own window)."),
-	"ultracode":               stored(whyWorkflows),
+	"ultracode":               applied("User turns get the ultracode notices (on, still on, off) and the first loads the workflow-authoring reference (docs/protocol/workflows.md)."),
 	"autoCompactWindow":       applied("Lowers the window of the auto-compact threshold (window - min(max output, 20000) - 13000); CLAUDE_CODE_AUTO_COMPACT_WINDOW wins; below 100000 counts as 100000."),
 	"advisorModel":            stored("sxh has no advisor tool."),
 	"fastMode":                applied("Fast mode at the start of a session (docs/protocol/models.md, Fast mode); /fast saves it."),
@@ -128,7 +127,7 @@ var statusTable = map[string]keyStatus{
 
 	// Skills, hooks, tools.
 	"skillOverrides":                  applied("Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override)."),
-	"disableBundledSkills":            stored("sxh ships no bundled skills or workflows, and its built-in slash commands are never offered to the model: there is nothing to remove."),
+	"disableBundledSkills":            applied("Removes the skills sxh bundles (artifact-design, artifact-diagramming, design-sync), as CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does."),
 	"disableDirectMcpSkills":          stored("sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off."),
 	"hooks":                           applied("Hook commands by event; the hooks of every source run."),
 	"disableAllHooks":                 applied("true in the managed settings runs no hook; true in another file runs only the managed settings' hooks (hooks.list lists the hooks that run). The TUI's status line command does not honour it yet."),
@@ -141,13 +140,13 @@ var statusTable = map[string]keyStatus{
 	"disableReplyCheck":               stored("sxh has no reply check."),
 	"disableAgentView":                applied("The TUI keeps the hub closed (/hub, double ←) and `sxh agents` and --bg exit with the reason; SXH_DISABLE_AGENT_VIEW does the same."),
 	"disableRemoteControl":            stored(whyRemote),
-	"disableWorkflows":                stored(whyWorkflows),
-	"enableWorkflows":                 stored(whyWorkflows),
-	"workflowSizeGuideline":           stored(whyWorkflows),
-	"workflowKeywordTriggerEnabled":   stored(whyWorkflows),
-	"skipWorkflowUsageWarning":        stored(whyWorkflows),
-	"disableArtifact":                 stored(whyAccount),
-	"enableArtifact":                  stored(whyAccount),
+	"disableWorkflows":                applied("true removes the Workflow tool, /workflows commands and the authoring skill (managed scope: \"disabled by managed settings\")."),
+	"enableWorkflows":                 applied("false removes the Workflow tool, /workflows commands and the authoring skill (default true)."),
+	"workflowSizeGuideline":           applied("The size guideline at the end of the Workflow tool's description: small, medium (default), large or unrestricted."),
+	"workflowKeywordTriggerEnabled":   applied("false: the ultracode keyword adds no workflow reminder."),
+	"skipWorkflowUsageWarning":        stored("sxh's auto mode has no multi-agent workflow usage warning to skip: a workflow call goes through the auto-mode classifier like other writes."),
+	"disableArtifact":                 applied("true turns the Artifact tool off."),
+	"enableArtifact":                  applied("false turns the Artifact tool off; it is offered when the daemon's HTTP server is on or artifacts.publishDir is set."),
 	"disableSkillShellExecution":      applied("Shell expansions of skills and custom commands are not run; each becomes [shell command execution disabled by policy]."),
 	"disableWindowsBashCommandSplit":  stored("sxh does not run on Windows."),
 	"defaultShell":                    stored("sxh's shell tool runs bash; it has no PowerShell tool."),
@@ -281,14 +280,17 @@ var statusTable = map[string]keyStatus{
 	"crossSessionInbound":               stored(whyRemote),
 	"remoteMessageReceipts":             stored(whyRemote),
 	"autoUploadSessions":                stored(whyAccount),
-	"inputNeededNotifEnabled":           stored(whyAccount),
-	"agentPushNotifEnabled":             stored(whyAccount),
+	"inputNeededNotifEnabled":           applied("A waiting approval or question is pushed to the pushNotifications channels when the user is away from the terminal."),
+	"agentPushNotifEnabled":             applied("PushNotification sends to the pushNotifications channels (ntfy, a webhook); off, it answers that push is disabled in /config."),
 	"disableDeepLinkRegistration":       stored("sxh registers no URL protocol handler."),
 
 	// sxh's own keys.
 	KeyDefaultProf: applied("Profile of new sessions whose client names none (user and managed settings)."),
 	KeyProviders:   applied(whyDaemon),
 	KeyDaemon:      applied(whyDaemon),
+	KeyPush:        applied("PushNotification and input-needed pushes go to these channels."),
+	KeyArtifacts:   applied("The Artifact tool's static publish directory and its URL."),
+	KeyDesignSync:  applied("Turns on DesignSync and names its local design store."),
 }
 
 // applyStatus fills Status and Note of a key that was registered without

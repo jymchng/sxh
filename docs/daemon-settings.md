@@ -228,6 +228,7 @@ spaces, no `/`). Keys of one provider:
 | `cacheControl` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send Claude Code's `cache_control` breakpoints on the chat content parts; `"auto"` for model ids that contain `claude`. A `models` entry's own `cacheControl` overrides it ([prompt caching](configuration.md#prompt-caching-over-openai-compatible-providers)) |
 | `promptCacheKey` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send OpenAI's `prompt_cache_key` (the session's id); `"auto"` on api.openai.com, Azure OpenAI, OpenRouter, xAI, Moonshot and Fireworks |
 | `promptCacheRetention` | `"in_memory"`, `"24h"` | — | `openai` only: OpenAI's `prompt_cache_retention`, sent with the key |
+| `maxTokensField` | `"auto"`, `"max_tokens"`, `"max_completion_tokens"` | `"auto"` | `openai` only: the request field of the output limit. `auto` sends `max_completion_tokens` to OpenAI's reasoning models (o-series, gpt-5 and later) on api.openai.com and Azure OpenAI, `max_tokens` elsewhere; a 400 refusing the field is sent again once with the other, which the provider keeps for that model |
 | `timeout` | duration | `10m` | limit for the response headers of one request |
 
 A provider must be able to authenticate: `apiKeyEnv`, `apiKeyHelper` or
@@ -254,6 +255,35 @@ Environment overrides target the default provider: `SXH_PROVIDER_TYPE`,
 `SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`,
 `SXH_PROVIDER_CUSTOM_HEADERS` (see below); `SXH_PROVIDER_DEFAULT` names
 it.
+
+### Output limit
+
+Every model call sends an explicit output limit (`max_tokens`, or
+`max_completion_tokens` per `maxTokensField`), as Claude Code 2.1.337
+does: the model's default output limit, capped at its upper limit.
+
+- Claude models: Claude Code's table (for example `claude-sonnet-5-5`
+  128000, `claude-sonnet-5` 64000/128000, `claude-sonnet-4-5` 32000/64000,
+  `claude-opus-4-1` 32000), also when served through a gateway.
+- Other models: the limit the model catalog states (a model's
+  `max_output` in the configuration, or discovery's `max_output_tokens` /
+  `max_tokens`) becomes the upper limit and the default; with none,
+  32000 (upper limit 128000).
+- `SXH_MAX_OUTPUT_TOKENS` / `CLAUDE_CODE_MAX_OUTPUT_TOKENS` (the SXH_
+  name wins; a project's settings `env` applies) replaces the default,
+  capped at the upper limit.
+- A provider that refuses the limit and states its own (Anthropic's
+  "max_tokens: N > M", OpenAI's "supports at most M") gets the request
+  again once with M, which later requests for the model keep.
+
+A response that stops at the limit is not the turn's answer: what it
+said is kept, its tool calls do not run, and the model is asked to go
+on with Claude Code's continuation text, at most 3 times in a row.
+Then the turn ends with "API Error: Claude's response exceeded the N
+output token maximum. To configure this behavior, set the
+CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable." A compaction
+summary cut at the limit is continued the same way, or the compaction
+fails; it is never kept cut.
 
 ### API key helper
 
@@ -494,6 +524,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | reads | API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env) |
 | `SXH_ANTHROPIC_BASE_URL` | `ANTHROPIC_BASE_URL` | reads | base URL of an anthropic provider that configures none |
 | `SXH_ANTHROPIC_CUSTOM_HEADERS` | `ANTHROPIC_CUSTOM_HEADERS` | reads | extra request headers ("Name: Value" lines) of an anthropic provider that configures none |
+| `SXH_MAX_OUTPUT_TOKENS` | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | reads | max_tokens of every model call on every provider (default: the model's default output limit; capped at the model's upper limit; see "Output limit") |
 | `SXH_MAX_RETRIES` | `CLAUDE_CODE_MAX_RETRIES` | reads | retries of a failed model request (default 10, at most 15) |
 | `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` | reads | base backoff of overloaded (529/503) retries, milliseconds |
 | `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` | reads | backoff cap of overloaded retries, milliseconds |
@@ -523,6 +554,13 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
 | `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
 | `SXH_DISABLE_FAST_MODE` | `CLAUDE_CODE_DISABLE_FAST_MODE` | reads | no fast mode: /fast is refused and requests never ask for fast output |
+| `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills or built-in workflows (deep-research, the workflow-authoring skill) |
+| `SXH_DISABLE_ARTIFACT` | `CLAUDE_CODE_DISABLE_ARTIFACT` | reads | turns the Artifact tool off |
+| `SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK` | `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK` | reads | PushNotification skips the terminal focus and recent-keypress check |
+| `SXH_DISABLE_WORKFLOWS` | `CLAUDE_CODE_DISABLE_WORKFLOWS` | reads | remove the Workflow tool and /workflows (settings.disableWorkflows) |
+| `SXH_WORKFLOWS` | `CLAUDE_CODE_WORKFLOWS` | reads | 0 or false turns dynamic workflows off |
+| `SXH_WORKFLOW_MAX_CONCURRENT_AGENTS` | `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` | reads | agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2))) |
+| `SXH_WORKFLOW_SUBAGENT_MODEL` | `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` | reads | model of workflow agents that name none |
 | `SXH_REMOTE` | `CLAUDE_CODE_REMOTE` | reads | the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH) |
 | `SXH_DISABLE_AGENT_PROGRESS_SUMMARIES` | `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` | reads | no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s) |
 | `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the WebFetch tool |
@@ -852,7 +890,7 @@ rationale: [protocol/transport.md](protocol/transport.md).
 
 | Key | Meaning |
 |---|---|
-| `enabled` | Serve `POST /rpc`, `GET /ws`, `/healthz` and `/metrics`. |
+| `enabled` | Serve `POST /rpc`, `GET /ws`, `/healthz` and `/metrics`, and the Artifact tool's pages at `/artifact/<id>/` (no bearer token: the page's random id is the key; the Host check applies; [configuration.md](configuration.md#artifacts)). |
 | `listen` | `host:port`. A non-loopback address (`0.0.0.0:7600`, `:7600`, a LAN address) requires `daemon.auth.tokens`; otherwise the daemon refuses to start. |
 | `allowedHosts` | `Host` header values accepted besides loopback names (`localhost`, `127.0.0.0/8`, `::1`) and the host of `listen`. An entry is `name` (any port) or `name:port`. Needed when clients reach the daemon under another name, for example behind a reverse proxy or on a wildcard listen address. Other hosts get `403`. Env: comma-separated. |
 | `allowedOrigins` | Exact `Origin` values (`scheme://host[:port]`, no path, no wildcard) of web applications allowed to call the daemon. Every other request that carries an `Origin` header gets `403`, including WebSocket upgrades. Env: comma-separated. |

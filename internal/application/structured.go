@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -50,6 +51,30 @@ type structuredModule struct {
 	// turns tracks the turns of sessions with a schema: done once the
 	// tool succeeded, the number of reminders sent so far otherwise.
 	turns map[string]*structuredTurn
+	// outputs keep each turn's validated output for takeStructured (a
+	// workflow agent's result), for a while after the turn.
+	outputs map[string]structuredOutput
+}
+
+type structuredOutput struct {
+	v  any
+	at time.Time
+}
+
+// structuredKeep is how long an output waits for takeStructured.
+const structuredKeep = 10 * time.Minute
+
+// takeStructured returns and forgets the structured output of a turn.
+func (s *Services) takeStructured(turnID string) (any, bool) {
+	m, _ := s.Module(StructuredModuleName).(*structuredModule)
+	if m == nil {
+		return nil, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o, ok := m.outputs[turnID]
+	delete(m.outputs, turnID)
+	return o.v, ok
 }
 
 type structuredTurn struct {
@@ -150,6 +175,15 @@ func (t *structuredTool) Execute(_ context.Context, input json.RawMessage) (tool
 		return tools.Result{Output: "Output does not match required schema: " + strings.Join(errs, ", "), IsError: true}, nil
 	}
 	t.m.mu.Lock()
+	if t.m.outputs == nil {
+		t.m.outputs = map[string]structuredOutput{}
+	}
+	for id, o := range t.m.outputs {
+		if time.Since(o.at) > structuredKeep {
+			delete(t.m.outputs, id)
+		}
+	}
+	t.m.outputs[t.turnID] = structuredOutput{v: v, at: time.Now()}
 	if tr := t.m.turns[t.turnID]; tr != nil {
 		tr.done = true
 	} else {

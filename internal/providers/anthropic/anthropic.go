@@ -254,9 +254,6 @@ type anthropicRequest struct {
 	Stream            bool               `json:"stream"`
 }
 
-// defaultMaxTokens is the output limit sent when a request sets none.
-const defaultMaxTokens = 32000
-
 // CreateResponse implements providers.Provider.
 func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
 	model := req.Model
@@ -265,11 +262,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
-		// Claude Code's default output limit for current Claude models
-		// (32000). Stopgap until per-model limits and output-limit
-		// recovery land (worktree-agent-outlimit): 4096 cut thinking,
-		// long answers and large tool calls.
-		maxTokens = defaultMaxTokens
+		// The model's default output limit (Claude Code's table), never
+		// a fixed 4096 that cuts every long answer.
+		maxTokens = providers.ModelOutputLimit(model, 0).Default
 	}
 	body := anthropicRequest{
 		Model: model, MaxTokens: maxTokens,
@@ -859,13 +854,15 @@ func (s *responseStream) finish() {
 		if !ok {
 			continue
 		}
-		raw := "{}"
+		raw := json.RawMessage("{}")
 		if b := s.st.inputs[i]; b != nil && b.Len() > 0 {
-			if json.Valid([]byte(b.String())) {
-				raw = b.String()
+			raw = json.RawMessage(b.String())
+			if !json.Valid(raw) {
+				// Not run: Claude Code's InputValidationError.
+				raw = providers.UnparsedInput(b.String())
 			}
 		}
-		s.st.blocks = append(s.st.blocks, providers.ToolUseBlock{CallID: meta.id, Name: meta.name, Input: json.RawMessage(raw)})
+		s.st.blocks = append(s.st.blocks, providers.ToolUseBlock{CallID: meta.id, Name: meta.name, Input: raw})
 	}
 	s.rememberThinking(maxIdx)
 	var usage *providers.Usage

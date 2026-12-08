@@ -1,0 +1,29 @@
+{
+  "rules": [
+    {
+      "name": "launch",
+      "match": "^run the demo workflow",
+      "steps": [
+        {
+          "text": ["Launching."],
+          "tool_calls": [
+            {"id": "call_wf", "name": "Workflow", "args": {"script": "export const meta = {name: 'demo', description: 'Demo run', phases: [{title: 'Ask'}]}\nphase('Ask')\nconst a = await agent('TASK-A say hi', {label: 'greeter'})\nreturn a"}}
+          ]
+        },
+        {"text": ["Workflow-launched-marker."]}
+      ]
+    },
+    {
+      "name": "agent",
+      "match": "(?s)computed task.*TASK-A",
+      "steps": [{"text": ["hello"], "usage": {"input": 1200, "output": 30}}]
+    },
+    {
+      "name": "notice",
+      "match": "task-notification",
+      "steps": [{"text": ["Workflow-done-marker."]}],
+      "then": "repeat_last"
+    }
+  ],
+  "on_exhausted": "echo"
+}

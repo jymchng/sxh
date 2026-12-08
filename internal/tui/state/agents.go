@@ -394,8 +394,12 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 		Depth       int    `json:"depth"`
 		Run         int    `json:"run"`
 		Prompt      string `json:"prompt"`
+		// WorkflowRunID marks an agent() of a dynamic workflow: the
+		// /workflows dialog shows it, not the agents panel (as Claude
+		// Code's workflow agents).
+		WorkflowRunID string `json:"workflow_run_id"`
 	}
-	if e.Decode(&p) != nil || p.ChildID == "" {
+	if e.Decode(&p) != nil || p.ChildID == "" || p.WorkflowRunID != "" {
 		return Change{}
 	}
 	a := s.Agents()

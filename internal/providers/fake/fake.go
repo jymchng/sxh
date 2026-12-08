@@ -24,6 +24,9 @@ type Step interface{ step() }
 type TextStep struct {
 	Chunks []string
 	Usage  providers.Usage // zero value: no usage reported
+	// StopReason replaces end_turn (e.g. providers.StopMaxTokens for a
+	// response cut at the output limit).
+	StopReason string
 }
 
 func (TextStep) step() {}
@@ -50,6 +53,9 @@ type MultiToolCallStep struct {
 	Reasoning string
 	Text      string
 	Usage     providers.Usage // zero value: no usage reported
+	// StopReason replaces end_turn / tool_use (e.g.
+	// providers.StopMaxTokens: the last call was cut).
+	StopReason string
 }
 
 func (MultiToolCallStep) step() {}
@@ -330,10 +336,16 @@ func (f *Fake) legacyActions(step Step, sel selection, req providers.Request) ([
 		for _, c := range st.Chunks {
 			acts = append(acts, emit(providers.StreamEvent{Kind: providers.EventDelta, Delta: c}))
 		}
+		stop := providers.StopEndTurn
+		if st.StopReason != "" {
+			stop = st.StopReason
+		}
+		var blocks []providers.ContentBlock
+		if text := strings.Join(st.Chunks, ""); text != "" || st.StopReason == "" {
+			blocks = []providers.ContentBlock{providers.TextBlock{Text: text}}
+		}
 		return append(acts, complete(&providers.Message{
-			Role:       providers.RoleAssistant,
-			Blocks:     []providers.ContentBlock{providers.TextBlock{Text: strings.Join(st.Chunks, "")}},
-			StopReason: providers.StopEndTurn,
+			Role: providers.RoleAssistant, Blocks: blocks, StopReason: stop,
 		}, st.Usage)), nil
 	case ToolCallStep:
 		var acts []action
@@ -360,6 +372,9 @@ func (f *Fake) legacyActions(step Step, sel selection, req providers.Request) ([
 		if len(st.Calls) > 0 {
 			msg.Blocks = append(msg.Blocks, toolUses(st.Calls, sel.index)...)
 			msg.StopReason = providers.StopToolUse
+		}
+		if st.StopReason != "" {
+			msg.StopReason = st.StopReason
 		}
 		return append(acts, complete(msg, st.Usage)), nil
 	case ErrorStep:
