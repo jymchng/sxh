@@ -484,16 +484,16 @@
     "notes": "Owner report 2026-12-07: Claude Code reads `◯ Goal not yet met… continuing`, sxh read `◯ Goal not met yet: <reason>`. Study and captures: docs/cc-parity/goal-deferral.md (Status rows), docs/cc-parity/captures/goal-rows/. Not in sxh: Claude Code's failed state (`✘ Goal couldn't be achieved (…)` with the reason under it, when its evaluator answers impossible); the sxh evaluator has no such verdict. The /goal status dialog still formats the duration as `1m 1s`. The goal indicator (BG-26) was checked against 2.1.337: unchanged."
   },
   "CFG-01": {
-    "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh config.go",
-    "notes": "TUI-only settings in tui.json; session behaviour stays with sxh-daemon. Daemon layered settings (CFG-1 phase A): Gaps. (1) Keys stored but not acted on: includeCoAuthoredBy (git_commit adds no trailer), cleanupPeriodDays (no retention job), enableAllProjectMcpServers / enabledMcpjsonServers / disabledMcpjsonServers (MCP approval stays in the daemon database, mcp.approve); impact: setting them changes nothing, settings.get says so (status stored + note); remaining: wire each into its area. (2) The `--settings` scope exists in the daemon (CFG-12, session.create {settings}); the launcher flag is phase B (CFG-15). (3) `sxh config get|set|list|add|remove` and the TUI surfaces are CFG-1 phase B (waiting for REL-1, SEC-1, TUI-4 on main). (4) The TUI still keeps client-only preferences in tui.json (unchanged, by design).",
-    "status": "partial",
-    "tests": "dialogs/config TestStoreKeepsUnknownKeysAndOrder, TestStoreRefusesBrokenFiles, TestConfigStartupSettings, cmd/sxh TestLoadTUIConfig, TestTUIConfigEditorMode | internal/settings/settings_test.go:TestPrecedenceOfScalars, TestArraysMergeAcrossScopes, TestTrustGating, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues, TestUpdatePreservesUnknownKeys, TestUpdateRefusals, TestLocalFileIsGitIgnored; internal/settings/l3_test.go:TestL3SettingsGet, TestL3RulesApplyAndHotReload, TestL3ProjectScopeNeedsTrust, TestL3UpdateAuthorizationAndRefusals, TestL3DefaultsReachTheSession, TestL3SettingsGetRedactsEnvForObservers"
+    "impl": "Daemon: internal/settings (scopes managed > flag > local > project > user > global, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload); settings.get/settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); docs/config.md | TUI: internal/tui/prefs (Store: user settings through settings.get/settings.update, ~/.sxh.json globals, local scope; never writes daemon or project files directly), cmd/sxh/config.go configFrom; keybindings.json and themes/ under ~/.sxh; tui.json is no longer read (cmd/sxh/config.go); invalid settings: internal/tui/app/settings_errors.go dialog, /doctor (CONF-80)",
+    "notes": "Refreshed 2026-12-08: partial -> done. Interface preferences now live where Claude Code keeps them (user settings.json, ~/.sxh.json, sxhTui object for sxh's own: differences-from-cc.md §4b, storage owner decision 2026-12-07); the TUI edits them only through sxh-daemon. Keys that are stored but not acted on are listed per key in docs/config.md and knowledge 09 (not this requirement).",
+    "status": "done",
+    "tests": "internal/tui/prefs: TestEachPlaceWritesItsFile, TestMergedValueWins, TestFailures, TestOptimisticOverride; cmd/sxh: TestConfigFromSettings, TestLoadTUIConfig; internal/tui/app: TestConfigStartupSettings, TestSettingsErrorDialogAtStart, TestDoctorInvalidSettings; internal/settings: TestDiagnosticsWithLocation, TestUpdatePreservesUnknownKeys, TestL3SettingsGet; tests/tui: TestConfigWritesTheUserSettings"
   },
   "CFG-02": {
-    "impl": "Daemon side only: settings.get returns every key with type, enum, description, effective value and the scope/file that stores it; settings.update writes a key at a scope (docs/protocol/settings.md) | internal/tui (TUI-4): dialogs/config Settings tab",
-    "notes": "search has focus, typing filters, Esc clears, Down enters, Space toggles, ←/→ enums; each row says where it is stored. Gap: /config lists the client settings (tui.json) only; daemon settings (settings.get/settings.update) are not shown or edited yet. Impact: daemon settings are edited by hand or over the protocol. Remaining: CFG-1 phase B adds scoped rows that write through settings.update.",
-    "status": "partial",
-    "tests": "TestGoldenConfig, TestGoldenConfigSearch, TestConfigSearchListAndKeys, TestConfigSearchTakesKeysBoundElsewhere, TestConfigAppliesEverySettingLive, dialogs/config TestSettingsChangeIntents | internal/settings/l3_test.go:TestL3SettingsGet, TestL3UpdateAuthorizationAndRefusals"
+    "impl": "internal/tui/dialogs/config (search line, Bool/Enum/Menu/Text rows, tab bar, Claude Code's hints); internal/tui/app/cmd_config.go (rows from internal/tui/prefs over settings.get/settings.update; each row's scope; higher scopes lock a row; /config key=value)",
+    "notes": "Refreshed 2026-12-08: partial -> done. /config now reads and writes the daemon settings (CONF-125..128). In flight: worktree-agent-commands records /config outcomes as Claude Code's local-command records (TestConfigKeyValueAsClaudeCode).",
+    "status": "done",
+    "tests": "internal/tui/dialogs/config: TestSettingsFocusAndHintsAsClaudeCode, TestSettingsChangeIntents; internal/tui/app: TestConfigRowsAndKeysAsClaudeCode, TestGoldenConfig, TestGoldenConfigSearch, TestConfigSubmenusAndText, TestConfigSearchTakesKeysBoundElsewhere; internal/settings: TestL3SettingsGet, TestL3UpdateAuthorizationAndRefusals"
   },
   "CFG-03": {
     "impl": "internal/tui (TUI-6): built-ins dark, light, dark-daltonized, light-daltonized, ansi16 (16-colour terminals follow the palette); custom themes/<name>.json {base, overrides} with validation and token-name suggestions; hot reload on focus; NO_COLOR; high-contrast overlay | internal/tui (TUI-4): dialogs/themepick (/theme picker with live preview, New custom theme…)",
@@ -503,7 +503,7 @@
   },
   "CFG-04": {
     "impl": "internal/tui (TUI-4): dialogs/themepick, app/cmd_theme.go",
-    "notes": "rows with live diff preview and New custom theme…. Gap: no separate syntax theme (no 'Syntax theme' line or ctrl+t)",
+    "notes": "Rows with live diff preview and New custom theme…; Esc cancels. Missing: the `Syntax theme: <name> (ctrl+t to disable)` line in the picker; ctrl+t toggles syntax highlighting elsewhere (`Syntax highlighting on (ctrl+t to disable)`, partr_display_test) but there is no separate syntax theme. In flight: worktree-agent-commands records the /theme outcome (`Theme set to <name>`, TestThemeRecords).",
     "status": "partial",
     "tests": "TestGoldenTheme, TestThemePickerPreviewSaveAndCancel, dialogs/themepick TestViewShowsThePreviewInTheHighlightedTheme, TestViewFitsEverySize"
   },
@@ -520,10 +520,10 @@
     "tests": "TestKeybindingsWarningReloadAndCommand"
   },
   "CFG-07": {
-    "impl": "Daemon side only: the `statusLine` settings key is validated ({type: command, command, padding, refreshInterval}), merged across scopes and served by settings.get (internal/settings/keys.go) | internal/tui (TUI-4): app/cmd_statusline.go, statusline/command.go",
-    "notes": "statusLine.command with session JSON on stdin, 300 ms debounce, sanitised output. Gap: the command is configured with /statusline in tui.json; the daemon's layered `statusLine` settings key (settings.get, CFG-1 phase A) is not read yet. Impact: a statusLine in settings.json has no effect in sxh. Remaining: read statusLine from settings.get (CFG-1 phase B), keeping tui.json as the client fallback.",
+    "impl": "internal/tui/app/cmd_statusline.go (statusLine setting from the user/project settings through internal/tui/prefs, under the hook policy (CONF-161); session JSON on stdin; 300 ms debounce; refreshInterval; one run at a time); internal/tui/statusline/command.go (config validation, sanitised output, timeout)",
+    "notes": "The statusLine key of settings.json is read now (the old tui.json gap is gone). Placement: sxh draws the output on the right of the footer row instead of its own row (deviation, plan A2, knowledge 14). Missing: a newer update does not cancel a running script (sxh reruns after it, statuslineRun.dirty); no refresh when a rate-limit window reaches resets_at or a warm cache reaches expires_at (needs SESS-26 and SESS-20 data); triggers are any session change rather than Claude Code's list (Qts).",
     "status": "partial",
-    "tests": "TestGoldenStatuslineFooter, TestStatuslineCommandGetsSessionJSON, TestStatuslineDebounceAndRefresh, TestStatuslineRunsOneAtATime, TestStatuslineFailureIsShownDim, TestStatuslineOutputIsSanitised, statusline TestRunCommand, TestSanitizeOutput | internal/settings/settings_test.go:TestHooksMergeAndObjects, TestUpdateRefusals"
+    "tests": "TestGoldenStatuslineFooter, TestStatuslineCommandGetsSessionJSON, TestStatuslineDebounceAndRefresh, TestStatuslineRunsOneAtATime, TestStatuslineFailureIsShownDim, TestStatuslineOutputIsSanitised, TestStatuslineUnderTheHookPolicy, statusline TestRunCommand, TestSanitizeOutput, TestParseCommandConfig"
   },
   "CFG-08": {
     "impl": "internal/tui (TUI-4): statusline/command.go input",
@@ -538,10 +538,10 @@
     "tests": "TestFooterContextPercentFromUsage, TestEffectiveModelOnAttach, TestNoModelShownWhenUnknown, statusline TestRightStatusRealDataOnly, statusline TestFooterRightOverride"
   },
   "CFG-10": {
-    "impl": "internal/usage/module.go (session effort from session.configure {effort}, per-turn override turn.submit {effort} as turn metadata, effortFor: cleared for models without effort, provider effort_map); model.list {session_id} reports the session's effort and effort_applies (internal/usage/routes.go; docs/protocol/models.md)",
-    "notes": "Daemon resolves the session pick and reports the effective session effort. The saved global default `effortLevel` of the settings files (all scopes, profiles) applies to sessions without their own effort (CFG-1; internal/application/settings.go settingsDefault). Gap: model.list does not report that default as the session's effort; no per-model saved default (modelSettings.<model>.effortLevel), no maxEffortLevel cap (top-level or per model), no environment override, no source of the effective level in the report; the precedence chain cap > env > session > saved per-model > saved global > model default is not implemented.",
+    "impl": "internal/settings/policy.go Snapshot.Effort (session pick, else modelSettings.<model>.effortLevel, else effortLevel; clamped to maxEffortLevel, the per-model maxEffortLevel replacing the top-level one, `max` exempting; MergeLowest across files); internal/application/settings_policy.go settingsEffort, execution.go (every model call); internal/usage/module.go (session effort from session.configure, per-turn override); model.list {session_id} reports the session's effort",
+    "notes": "Saved defaults (effortLevel, modelSettings.<model>.effortLevel) and the cap (maxEffortLevel top-level and per model, lowest wins) are applied by the daemon. Missing: (1) the environment override (Claude Code's CLAUDE_CODE_EFFORT_LEVEL; sxh name SXH_EFFORT_LEVEL) is not read; (2) model.list/session.context do not report the effective level and its source (cap, env, session, per-model, global, model default). /effort and the model picker save modelSettings.<model>.effortLevel (internal/tui/app/cmd_model.go, internal/tui/prefs ModelEffort; TestModelSettingsMember).",
     "status": "partial",
-    "tests": "internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/settings/l3_test.go:TestL3DefaultsReachTheSession (effortLevel)"
+    "tests": "internal/settings: TestModelPolicy (effort resolution and caps), schema_test (maxEffortLevel lowest wins); internal/settings/l3_test.go: TestL3DefaultsReachTheSession; internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/agents: TestSubagentEffortPrecedence"
   },
   "CFG-11": {
     "impl": "internal/settings/profiles.go (profile files in the user and project profile directories, name rule, description, shadowing, trust gating, validation, listing); internal/settings/file.go (parseAs: a project profile is restricted like the project scope); docs/config.md (Profiles)",
@@ -1192,15 +1192,15 @@
     "tests": "cmd/sxh: TestParseFlags (-p -r), TestSelectSession (continue, resume by id, prefix and name)"
   },
   "HEAD-05": {
-    "impl": "cmd/sxh/headless.go headlessRun.run: an approval for the run's turn leaves it pending in sxh-daemon, prints `approval needed: <tool>` and `approve it with: sxh --resume <id>`, exits 11 (D15); with --output-format json/stream-json the result object lists it under pending_approvals (subtype error_approval_needed); rules and modes still allow calls without asking",
-    "notes": "sxh's unattended answer is a delegated approver: the approval stays pending for another client. Gaps: no approval wait with a timeout, no --permission-prompt-tool equivalent, and calls are not denied so there is no permission_denials list.",
+    "impl": "cmd/sxh/headless.go headlessRun.run: --permission-prompts host (default) leaves an approval pending in sxh-daemon, prints `approval needed: <tool>` and `approve it with: sxh --resume <id>`, exits 11 (D15), result lists pending_approvals (subtype error_approval_needed); --permission-prompts none denies every prompt; --permission-prompt-tool has an MCP tool answer (internal/extensions/module/prompt_tool.go); permissions.denyInsteadOfPrompting (internal/application/permissions_settings.go)",
+    "notes": "Delegated approver (host), denial (none) and the prompt tool exist. Missing: the result's permission_denials list (calls denied by rules, by none or by the prompt tool are not reported); no approval wait with a timeout; no test of --permission-prompts none.",
     "status": "partial",
-    "tests": "cmd/sxh: TestHeadlessLeavesApprovalPending, TestHeadlessJSONErrors"
+    "tests": "cmd/sxh: TestHeadlessLeavesApprovalPending, TestHeadlessJSONErrors; internal/extensions/module: TestPermissionPromptTool, TestNonInteractiveQuestionsAndPlans; internal/server: TestApproveUpdatedInput"
   },
   "HEAD-06": {
     "impl": "cmd/sxh/headless.go returns at the turn end without waiting for background work (D15: it stays daemon-owned); cmd/sxh/headless_bg.go backgroundNote (stderr: `sxh: N processes and M agents keep running in sxh-daemon: <names> · sxh --resume <id>`)",
-    "notes": "Deliberate (D15): print mode never waits; background shells, agents and monitors keep running in sxh-daemon, and the exit names them on stderr (stdout keeps only the reply or JSON). Gap: no option to wait for them (CC's 5 s notice).",
-    "status": "partial",
+    "notes": "Refreshed 2026-12-08: partial -> done (owner deviation). D15 (docs/cc-parity/knowledge/20-owner-decisions.md, tui/plan.md): print mode never waits; background shells, agents and monitors keep running in sxh-daemon and the exit names them on stderr. Claude Code waits (CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, `Waiting for background work to finish … Press Ctrl+C to exit now.`); a wait option would be new work only if the owner revisits D15.",
+    "status": "done",
     "tests": "cmd/sxh: TestHeadlessPrintsReply, TestBackgroundNote; internal/server: TestE1ProcessesSurviveClientExit"
   },
   "HEAD-07": {
@@ -1216,10 +1216,10 @@
     "tests": "internal/usage: TestModelListFromConfig, TestModelListFromDiscovery, TestConfigureValidation, TestLiveDaemonTurnUsageAndModels (opt-in, run against the local gateway); internal/providers/openai: TestLiveOpenAIStreamingToolCallsAndUsage (opt-in)"
   },
   "HEAD-13": {
-    "impl": "models[].aliases; providers.registry.<name>.fallback_model; providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind}",
-    "notes": "Aliases and overload fallback done (switch after 2 consecutive overloads, for the rest of the turn; usage is attributed to the fallback model). Gap: plan/execute model split (opusplan analogue) not implemented; it needs plan-mode state from the plan area.",
+    "impl": "models[].aliases; providers.registry.<name>.fallback_model; settings fallbackModel and --fallback-model chain (internal/usage/fallback_chain.go, CONF-70); providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind}",
+    "notes": "Aliases and the fallback chain are done. Missing: the plan/execute split (Claude Code's `opusplan`: the plan model while in plan mode, the execution model otherwise); sxh only lists opusplan among aliases ignored by availableModels (internal/settings/policy.go releaseAliases).",
     "status": "partial",
-    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors, TestWithFallbackSuccessResetsCount"
+    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackUnavailableModel"
   },
   "HEAD-14": {
     "impl": "session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters | internal/tui (TUI-4): app/cmd_model.go ultrathink submit hook (xhigh) and composer rainbow (composer.AddMarker), both under ultrathinkApplies; gate turn_effort opens on sxh-daemon's effort feature",
@@ -1235,7 +1235,7 @@
   },
   "HEAD-22": {
     "impl": "",
-    "notes": "`/metrics` exists without token or cost series (from research/usage.md §5, 2026-12-03)",
+    "notes": "Missing. /metrics (internal/server/http.go handleMetrics -> internal/observability Registry.RenderText) serves only actor series (sxh_actor_messages_total, sxh_actor_message_latency_seconds). Remaining: counters per request from usage.recorded: tokens by type (input, output, cache_read, cache_write) and cost, labelled model, provider, session kind (main/child); documented in docs/protocol or docs/daemon-settings.md. Claude Code's equivalent is OTel claude_code.token.usage and claude_code.cost.usage (push); sxh pulls (adapted).",
     "status": "gap",
     "tests": ""
   },
@@ -1582,10 +1582,10 @@
     "tests": "TestTrustDialog; golden trust; internal/trust tests | internal/extensions/module/TestUntrustedWorkspace | internal/trust/l3_test.go:TestL3TrustGatesSessionCreate; internal/trust/trust_test.go"
   },
   "LAUNCH-07": {
-    "impl": "cmd/sxh/trust.go workspaceTrust (non-interactive: prints `<path> is not trusted yet; run sxh there once…`, exits 1, no dialog), headless.go (-p never shows the dialog), main.go (interactive only with a TTY stdout and not linear); daemon: workspace.require_trust refuses session.create with -32006; project commands, skills, hooks, MCP servers and plugins are not loaded in an untrusted workspace",
-    "notes": "TOOL-83: -p and non-TTY stdout create the session with untrusted \"allow\"; the workspace stays untrusted. Gap: no explicit flag trusts a workspace for one headless run.",
-    "status": "partial",
-    "tests": "cmd/sxh: TestWorkspaceTrustGate, TestSelectSessionUntrustedWorkspace; internal/trust: TestL3TrustGatesSessionCreate, TestL3TrustUntrustedAllow; internal/extensions/module: TestUntrustedWorkspace"
+    "impl": "cmd/sxh/headless.go (-p creates the session with untrustedOK, no dialog; LAUNCH-07); cmd/sxh/launchflags.go (session config mcp_non_interactive, entrypoint sdk-cli; --ignore-persisted-trust -> ignore_persisted_trust); internal/application/agents.go RunTrust (a non-interactive session reads its folder as trusted for the run, nothing recorded; ignore_persisted_trust reads it as untrusted), internal/application/profiles.go ConfigIgnoreTrust; internal/extensions/module/mcp_scopes.go (project hooks, commands, skills, plugins, agents and .mcp.json servers load under RunTrust); interactive runs keep the dialog (cmd/sxh/trust.go workspaceTrust)",
+    "notes": "Refreshed 2026-12-08: partial -> done. Claude Code 2.1.337's print mode (Sg, uve, J_) is implemented as PROMPT-24: an undecided workspace is trusted for a -p run and --ignore-persisted-trust reads it as untrusted.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestNonInteractiveSessionTrustsFolder, TestRunTrustIgnoresPersisted, TestMCPNonInteractiveSession; internal/server: TestIgnorePersistedTrust; cmd/sxh: TestSelectSessionUntrustedWorkspace, TestWorkspaceTrustGate; internal/trust: TestL3TrustUntrustedAllow"
   },
   "LAUNCH-08": {
     "impl": "internal/extensions/module/ops.go (mcp.approve); migration 0013 | internal/tui (TUI-3)",
@@ -1600,10 +1600,10 @@
     "tests": "TestPermissionModeFlags; internal/permissions TestL3DefaultModeFromConfig | internal/permissions/l3_test.go:TestL3DefaultModeFromConfig"
   },
   "LAUNCH-10": {
-    "impl": "internal/extensions/module/module.go (session config extensions=off, config extensions.disabled)",
-    "notes": "Session config extensions=off disables custom commands, skills, hooks, MCP and plugins (and their agents/styles/themes); daemon-wide extensions.disabled. Instruction files, memory, keybindings and --restricted belong to other areas. The client flag sets the key after session.create. TUI side pending (TUI-2/TUI-4).",
+    "impl": "cmd/sxh/launchflags.go (--safe-mode: session config extensions=off and SXH_SAFE_MODE=1; --bare: flag settings disableAllHooks, autoMemoryEnabled=false, env SXH_SIMPLE=1; --restricted: deny rules for Bash, Monitor, WebFetch unless --tools names them, permissions.disableBypassPermissionsMode=disable, refusal with bypass), cmd/sxh/profile.go (--restricted: setting_sources none); internal/extensions/module/module.go (extensions=off disables custom commands, skills, hooks, MCP, plugins and their agents/styles/themes)",
+    "notes": "Missing vs Claude Code 2.1.337 (to, Ds, sVe; docs: --bare skips hooks, skills, commands, subagents, plugins, MCP, auto memory and CLAUDE.md discovery): (1) --bare does not skip skills, commands, subagents, plugins, MCP or SXH.md/CLAUDE.md instruction discovery, and does not drop the user/project/local settings files its help text promises (profile.go only does that for --restricted); its runtime limits (only --mcp-config servers, no system reminders, no background commands or subagents) are absent. (2) --safe-mode does not disable instruction files, custom themes or keybindings in the TUI. (3) Nothing in sxh reads SXH_SIMPLE/CLAUDE_CODE_SIMPLE or SXH_SAFE_MODE/CLAUDE_CODE_SAFE_MODE/CLAUDE_CODE_RESTRICTED, so the environment forms do nothing and the \"restart without --bare\" hints do not exist. (4) No test of the --bare/--safe-mode/--restricted flag mapping in cmd/sxh.",
     "status": "partial",
-    "tests": "internal/extensions/module/TestExtensionsOff"
+    "tests": "internal/extensions/module: TestExtensionsOff; cmd/sxh: TestCLIPermissionRules (rule source of --restricted's denials); internal/tui/app: tui4_ext_test (\"Extensions are off for this session (--bare)\")"
   },
   "LAUNCH-11": {
     "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go) | internal/tui (TUI-4): cmd/sxh -w/--worktree [name] (session.create_worktree, gate worktree_sessions)",
@@ -1624,14 +1624,14 @@
     "tests": "internal/tui/app: TestExitInfoCountsBackgroundWork, TestL2DoubleCtrlCRestoresTerminal; cmd/sxh: TestPrintExitLine; internal/server: TestE1ProcessesSurviveClientExit"
   },
   "LAUNCH-15": {
-    "impl": "process.list/monitor.list statuses after Recover (lost, with ids)",
-    "notes": "Daemon side done: running work is listed running; work lost to a restart is listed lost/failed with its id; one held notice, no generic count. TUI side pending (TUI-5).",
-    "status": "partial",
-    "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
+    "impl": "process.list/monitor.list statuses after Recover (lost, with ids); internal/tui/state/bg.go (ProcLost, MonReasonLost); internal/tui/dialogs/tasks.go procStatus/monStatus (`interrupted` with the item's id), internal/tui/hub/rows.go",
+    "notes": "Refreshed 2026-12-08: partial -> done. TUI side now shows work lost to a daemon restart as `interrupted` per item, with its id; running work stays running; no generic count notice (adapted).",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI5DaemonRestart; internal/tui/state: tui5_test (lost -> failed); internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit; tests/tui: TestDaemonRestartReconnect"
   },
   "LAUNCH-17": {
     "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxh-daemon versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach)",
-    "notes": "The header names the session model and provider at attach (model.list session entry; TUI-4 model-at-launch) and follows session swaps. Gap: effort is not shown.",
+    "notes": "The header names the session model and provider at attach (model.list session entry; TUI-4 model-at-launch) and follows session swaps. Missing: the effort (Claude Code: `<model> with <effort> effort · API Usage Billing`); internal/tui/transcript/transcript.go Header has no effort field, although model.list reports the session's effort.",
     "status": "partial",
     "tests": "transcript TestGolden header_only, TestViewShape, TestEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach"
   },
@@ -1642,10 +1642,10 @@
     "tests": "internal/tui/app: TestStartupWarningsFooterRow (persists past 11 s, footer hints kept, cut with … at 60 columns), TestTmuxWarnings"
   },
   "LAUNCH-19": {
-    "impl": "internal/tui (TUI-4): cmd/sxh --model, --effort, --add-dir, --permission-mode",
-    "notes": "--model and --effort through session.configure, --add-dir through session.add_dir. Gap: --agent, --append-system-prompt/--system-prompt, --allowedTools/--disallowedTools (no session keys in sxh-daemon yet)",
-    "status": "partial",
-    "tests": "cmd/sxh TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags"
+    "impl": "cmd/sxh/flags.go rootOptions; cmd/sxh/launchflags.go: --model, --effort (session.configure), --add-dir (session.add_dir), --agent (flag setting agent), --append-system-prompt[-file]/--system-prompt[-file] (system_prompt_replace, append_system_prompt), --allowedTools/--disallowedTools (cli_permission_rules), --tools (tools), --settings/--setting-sources (cmd/sxh/profile.go), --debug/--debug-file (cmd/sxh/debug.go), --verbose (flag setting verbose), --session-id (UUID check, used by session.create)",
+    "notes": "Refreshed 2026-12-08: partial -> done. Every listed flag is wired (CONF-40, CONF-42, CONF-53, CONF-54, CONF-146, CONF-157). The debug log itself is HEAD-11 (partial).",
+    "status": "done",
+    "tests": "cmd/sxh: TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags, TestImplementedFlagsConfig, TestCLIPermissionRules, TestSettingsFlagValues, TestLaunchValidationErrors; internal/server: TestLaunchFlagSessionConfig; internal/agents: TestSessionAgents"
   },
   "LAUNCH-20": {
     "impl": "cmd/sxh/dispatch.go (first argument selects a subcommand), internal/cli (the former cmd/sxh), cmd/sxh-daemon (the former cmd/sxhd); internal/tui/daemonlink/autostart.go FindDaemon looks for sxh-daemon; `sxh --config <file>|--socket <path> <command>` applies the flags to the command (cmd/sxh/dispatch.go leadingDaemonFlags sets SXH_CONFIG/SXH_SOCKET_PATH) instead of starting the TUI with the command as its prompt; sxh-daemon writes its pid beside its socket (<socket>.pid, config.PIDPath) and `sxh daemon stop` signals it only when it is a live sxh-daemon (internal/cli stopDaemon/daemonPID), else runtime.shutdown on the socket; after signalling the pid, stop waits for the process to end (it still holds the database lock after closing its socket), so a start right after succeeds",
@@ -2333,13 +2333,13 @@
   },
   "SESS-01": {
     "impl": "session.snapshot (cursor first), durable steering inputs, compaction and snapshots survive restart | internal/tui (TUI-4): app/cmd_resume.go resumeSession over the hub's switchTo (/resume reattach replays from the snapshot; the previous session is parked and detached)",
-    "notes": "reattach through /resume and -r | daemon: Daemon side done for the BE-B state.",
-    "status": "partial",
-    "tests": "TestResumePickerListsWorkspaceAndAttaches, TestDaemonResumeListsSessions | internal/history (L3, daemontest over the Unix socket): TestL3SnapshotRestoreAfterRestart, TestL3CompactionRoundTrip (restart), TestL3LongHistoryResume"
+    "notes": "Refreshed 2026-12-08: partial -> done. Reattach through -r, -c, /resume and the hub replays from session.snapshot; a pending approval survives a daemon restart and shows again (E2E).",
+    "status": "done",
+    "tests": "TestResumePickerListsWorkspaceAndAttaches, TestDaemonResumeListsSessions | internal/history (L3, daemontest over the Unix socket): TestL3SnapshotRestoreAfterRestart, TestL3CompactionRoundTrip (restart), TestL3LongHistoryResume | tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect, TestPendingApprovalSurvivesDaemonRestart"
   },
   "SESS-02": {
     "impl": "Daemon: attachments with editor/controller, observer and approver roles (internal/domain/attachment); every attached client receives the same durable event stream; turn.submit is queued FIFO by the daemon; approvals are authorised by role | TUI: every client renders the shared stream; a decision made elsewhere closes the open prompt and reads `Approved by <client>` (internal/tui/daemonlink/link.go, internal/tui/dialogs/permission.go)",
-    "notes": "Two TUIs on one session converge and an approval decided by one closes on the other with the decider named. Gap: a user message submitted by another client is not marked with that client in the transcript. Gap: sxh always attaches as approver (no `--role` flag), so the observer UI cannot be chosen from the command line; E2E TestObserverCannotSubmit skips as a todo until it can.",
+    "notes": "Two TUIs on one session converge and an approval decided by one closes on the other with the decider named. `--role observer|controller|approver` now exists (cmd/sxh/flags.go; TestParseRoleFlag), so E2E TestObserverCannotSubmit runs. Missing: a user message submitted by another client is not marked with that client in the transcript (no client field on user items in internal/tui/state or transcript).",
     "status": "partial",
     "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole; internal/application: TestTurnQueueFIFOAndRejectedSubmitLeavesNoTrace; internal/tui/daemonlink: TestAlreadyDecidedMessage; E2E tests/tui: TestTwoClientsApprovalDecidedByOther"
   },
@@ -2380,10 +2380,10 @@
     "tests": "TestRewindActionsSummarizeAndCancel | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestViewRangedCompactions"
   },
   "SESS-10": {
-    "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact | internal/tui (TUI-4): app/cmd_compact.go compaction item and footer warning | PART-D daemon: session key auto_compact_ratio (number in (0, 1] or \"75%\", \"\" = daemon default) sets the session's own threshold; session.context reports it (internal/history/module.go ratioFor; docs/protocol/history.md; feature session_auto_compact_ratio)",
-    "notes": "Daemon side done: per-daemon and per-session switch and threshold, marker, hooks. TUI side pending (internal/tui/app commands and cmd/sxh flags): `/autocompact` and `--autocompact` to set the session keys auto_compact / auto_compact_ratio through session.configure.",
+    "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact | internal/tui (TUI-4): app/cmd_compact.go compaction item and footer warning | PART-D daemon: session key auto_compact_ratio; session.context reports it | cmd/sxh/flags.go --autocompact <auto|tokens> (flag setting autoCompactWindow, at least 100k); internal/settings/compact.go autoCompactWindow, autoCompactEnabled",
+    "notes": "Daemon side, --autocompact and the settings keys are done. Missing on main: the /autocompact command (Claude Code: `Set how full the context gets before auto-summarizing`, argumentHint [auto|<tokens>]). In flight: worktree-agent-commands adds internal/tui/app/cmd_autocompact.go (/autocompact with Claude Code's records, tested in cmd_e_test.go).",
     "status": "partial",
-    "tests": "TestCompactionItemAndAutoFooter, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage; internal/history (L3): TestL3SessionAutoCompactRatio"
+    "tests": "TestCompactionItemAndAutoFooter, TestGoldenCompactionItem | internal/history (L3): TestL3AutoCompactionFromUsage, TestL3SessionAutoCompactRatio, TestL3AutoCompactWindowSettings, TestL3AutoCompactEnabledSetting; internal/settings: TestAutoCompactWindowMerge, TestParseAutoCompactWindow; cmd/sxh: TestLaunchValidationErrors"
   },
   "SESS-11": {
     "impl": "session.compact; compaction turn (turn.started kind compaction); session.compacting for automatic runs | internal/tui (TUI-4): app/cmd_compact.go",
@@ -2399,25 +2399,25 @@
   },
   "SESS-13": {
     "impl": "session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008) | internal/tui (TUI-4): app/cmd_usage.go, dialogs/usageview",
-    "notes": "cost or 'unpriced', API vs wall time, lines, per-model tokens; nothing shown that sxh-daemon does not report | daemon: Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported.",
+    "notes": "Daemon and TUI: cost or 'unpriced' (with `configured rates ×N` and per-model unpriced marks), API vs wall time, lines (partial flag), per-model tokens, child-session roll-up; nothing shown that sxh-daemon does not report. Missing: the `Prompt cache (main):` line (SESS-20), which needs daemon cache-state fields; attribution is SESS-25. In flight: worktree-agent-commands adds the Stats tab (SESS-24).",
     "status": "partial",
     "tests": "TestGoldenUsage, TestUsageTabsAndAliases, TestUsageOmitsAbsentLines | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations)"
   },
   "SESS-16": {
-    "impl": "internal/tui (TUI-4): sxh -w/--worktree; resume picker worktree filter (Ctrl+W) and branch column",
-    "notes": "-w creates the session in a new worktree (session.create_worktree). Gap: worktree choice in a new-session form and hub dispatch (no such TUI surface yet)",
+    "impl": "cmd/sxh -w/--worktree (session.create_worktree), --tmux; internal/tui/hub (/isolate worktree|shared|ask, /new Isolation; session.create_worktree on dispatch); child agents isolation worktree (internal/application/agents_isolation.go, CONF-96); resume picker worktree filter (Ctrl+W) and branch column; internal/cli/bg.go `sxh rm` refuses to drop a worktree with unpushed commits or changes unless --discard-unpushed/--force-remove-worktree",
+    "notes": "Missing: archiving or deleting a session in the TUI (hub ctrl+x) does not ask whether to remove its worktree and does not check unpushed commits (only `sxh rm` does); the branch is not shown in the session title area.",
     "status": "partial",
-    "tests": "cmd/sxh TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon, TestResumePickerListsWorkspaceAndAttaches"
+    "tests": "cmd/sxh: TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon, TestResumePickerListsWorkspaceAndAttaches; internal/tui/app: TestTUI5HubDispatchDefaultsWorktreeAndShell; internal/application/settingskeys: TestSettingsWorktreeBgIsolation, TestSettingsWorktreeSparseAndSymlinks; internal/cli: TestBackgroundSessionCommands"
   },
   "SESS-17": {
     "impl": "session.context estimated_tokens and window",
-    "notes": "Reason: not built. Impact: resuming a long session shows no size notice. Remaining: on resume, read session.context estimated_tokens and show the notice before the first turn | daemon: The daemon provides the context estimate; a cost estimate before the first turn is not computed here.",
+    "notes": "Daemon provides the context estimate (session.context estimated_tokens, window). Missing: Claude Code's `Resume this conversation?` dialog (warning colour; `This conversation has been inactive for <dur>` / `… tokens long`, `Resuming it will use about N% of your 5-hour usage limit.`, options resume / `Start a new conversation`) shown before the first turn of a long or idle resumed session. The 5-hour-limit line is n.a. (subscription); sxh can show the size and a cost estimate from the price table (SESS-27) and the cache state (SESS-20). Nothing on main or in flight.",
     "status": "gap",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip"
   },
   "SESS-20": {
     "impl": "",
-    "notes": "Reason: sxh-daemon reports no cache warmth or TTL (SESS-13 daemon gap). Impact: no prompt-cache indicator. Remaining: daemon fields, then a /usage line and a footer segment",
+    "notes": "Missing (daemon and TUI). Claude Code 2.1.337 r6s/s6s builds `Prompt cache (main):   N requests · X% of input tokens from cache · no misses | N misses (last <dur> ago — likely cause: <causes>, N tokens re-cached) · N expected rebuilds (compaction or tool-result clearing) · warm (<ttl> TTL, last activity <dur> ago) | cold — idle <dur>, next turn re-caches ~N tokens | no prompt caching reported by the API`; causes include system prompt changed (+N chars) and tools changed (+a/-r). sxh: usage_records (migration 0008) store cache_read/cache_write tokens per request but no per-request miss detection, cause attribution, TTL or last-activity; the TTL is known per provider (internal/providers PromptCache, internal/history/idle.go mainCacheTTL). Remaining: daemon cache-state report in session.usage (and the status line prompt_cache object), the /usage line, a footer/status-line segment.",
     "status": "gap",
     "tests": ""
   },
@@ -2428,26 +2428,26 @@
     "tests": "internal/tui/app: TestTUI5HubAttachKeepsDraft; internal/tui/composer: TestStashToggleSwapAndPersist"
   },
   "SESS-23": {
-    "impl": "",
-    "notes": "Data exists (`session.context` threshold, `last_input_tokens`); footer shows only `ctx N%` (from research/usage.md §5, 2026-12-03)",
-    "status": "gap",
-    "tests": ""
+    "impl": "internal/tui/statusline/contextwarn.go (`N% until auto-compact`, `N% context used` when not enforced, `auto-compact next`, error-coloured `Context low (N% remaining) · /compact to free up space`, without the hint when compaction is disabled); internal/tui/app/cmd_contextwarn.go (session.context read at attach, after usage, after compaction and /clear)",
+    "notes": "Refreshed 2026-12-08: gap -> partial. The notice matches Claude Code's Tte. Missing: the requirement's verbose option adding the last call's context size (Claude Code's Tte appends a key hint, not a size, so the owner may drop that clause); no app-level test of the refresh after compaction or /clear (COMPACT-05).",
+    "status": "partial",
+    "tests": "internal/tui/statusline: TestContextWarning"
   },
   "SESS-24": {
     "impl": "Daemon: runtime.usage {since?} aggregates usage_records across sessions: totals (input, output, cache read, cache write, cost, requests), by_model and the number of sessions (internal/usage; docs/protocol/models.md) | PART-D: runtime.usage {stats: true, timezone?} adds stats: per-day buckets with tokens per model, favourite model, longest session, current and longest streaks, active days, most active day and peak hour (internal/usage/stats.go; feature usage_stats; client RuntimeStats)",
-    "notes": "Daemon side done (per-day buckets, streaks, peak hour, favourite model, longest session). TUI side pending (internal/tui/dialogs/usageview: Stats tab and heatmap). The aggregate still covers every session on the daemon.",
+    "notes": "Daemon side done (runtime.usage {stats:true}: per-day buckets, streaks, peak hour, favourite model, longest session). Missing on main: the Stats tab (main's /stats is an alias of /usage, which shows Session and All sessions tabs only). In flight: worktree-agent-commands adds the Stats tab (internal/tui/dialogs/usageview/stats.go: Favorite model, Total tokens, `No stats yet` / `Stats appear after your first conversation`; TestStatsTab). The aggregate covers every session on the daemon.",
     "status": "partial",
     "tests": "internal/usage: TestRuntimeReport; internal/usage: TestStatsDaysStreaksAndPeaks; internal/server: TestRuntimeStatsOverSocket"
   },
   "SESS-25": {
     "impl": "",
-    "notes": "No attribution by skill, MCP server or agent type in usage records (from research/usage.md §5, 2026-12-03)",
+    "notes": "Missing (daemon and TUI). usage_records (internal/storage/sqlite/migrations/0008_usage.sql) carry session, turn, provider, model, tokens and cost but no skill, MCP server, agent type or schedule tag, so no share can be computed. Claude Code 2.1.337 shows `What's contributing to your usage?` / `Approximate · sessions on this machine only · shares overlap` with `Last 24h` and `Last 7d` blocks and recommendations. Remaining: tag each usage record (or each tool call whose result entered the request) with skill, MCP server, child-agent type and schedule; a daemon aggregate over 24 h and 7 d; the Usage-tab block with at most five recommendations.",
     "status": "gap",
     "tests": ""
   },
   "SESS-26": {
     "impl": "",
-    "notes": "Adapters ignore rate-limit headers (from research/usage.md §5, 2026-12-03)",
+    "notes": "Missing (daemon and TUI). The adapters ignore rate-limit headers (internal/providers: only HTTP 429 maps to ErrRateLimit); no per-provider limit state, no `Limits` block, no warning notice, no status line rate_limits object. Remaining: parse x-ratelimit-remaining-*/x-ratelimit-reset-* (OpenAI-compatible) and anthropic-ratelimit-* headers into a per-provider, per-limit record; expose it (session.usage or runtime.usage, an event when it changes); TUI block, warning above a threshold, status line rate_limits.<limit> {used_percentage, resets_at}.",
     "status": "gap",
     "tests": ""
   },
@@ -3345,10 +3345,10 @@
     "notes": "docs/cc-parity/footer-parity.md: widths captured on Claude Code 2.1.337 from 120 down to 24 columns. sxh's minimum width is 40 columns."
   },
   "STORE-01": {
-    "status": "done",
     "impl": "internal/sxhhome/home.go (Dir, Layout, ProjectSlug); resolvers: internal/config (Default data dir, DefaultPath), internal/settings/paths.go (UserConfigDir), internal/agents/discover.go, internal/extensions/module, internal/application/workspace.go, cmd/sxh (config.go, tui.go), pkg/client/token.go; envx.Counterparts (CLAUDE_CONFIG_DIR is not an alias); sandbox: internal/application/sandbox.go daemonStatePaths; write protection: internal/runtimedir/config.go ProtectedPaths",
-    "tests": "internal/sxhhome: TestDirAndGlobalFile, TestProjectSlugIsClaudeCodes; internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile; internal/settings: TestResolvePathsUnderTest; internal/envx: TestSourceNamesHaveAliases, TestDocumented; internal/application: TestDaemonStatePathsKeepUserConfigVisible; cmd/sxh: TestFirstRunDetection; tests/tui: TestFirstRunWithoutProvider",
-    "notes": "Owner 2026-12-07 (~/.claude -> ~/.sxh). SXH_CONFIG_DIR changed meaning (was an alias of CLAUDE_CONFIG_DIR)."
+    "notes": "Owner 2026-12-07 (~/.claude -> ~/.sxh). SXH_CONFIG_DIR changed meaning (was an alias of CLAUDE_CONFIG_DIR).",
+    "status": "done",
+    "tests": "internal/sxhhome: TestDirAndGlobalFile, TestProjectSlugIsClaudeCodes; internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile; internal/settings: TestResolvePathsUnderTest; internal/envx: TestSourceNamesHaveAliases, TestDocumented; internal/application: TestDaemonStatePathsKeepUserConfigVisible; cmd/sxh: TestFirstRunDetection; tests/tui: TestFirstRunWithoutProvider"
   },
   "STORE-02": {
     "status": "done",
@@ -3363,16 +3363,16 @@
     "notes": "Owner decision 2026-12-07: the new places are enforced; the files are moved by hand."
   },
   "STORE-04": {
-    "status": "done",
     "impl": "internal/sxhhome/global.go (Global, Project, UpdateGlobal, RecordStartup, RecordReleaseNotesSeen); cmd/sxh/config.go recordStartup; internal/tui/app/cmd_release_notes.go",
-    "tests": "internal/sxhhome: TestGlobalFile",
-    "notes": "tipsHistory and the hint counters are kept when present; sxh shows no tips, so it never writes them."
+    "notes": "tipsHistory and the hint counters are kept when present; sxh shows no tips, so it never writes them.",
+    "status": "done",
+    "tests": "internal/sxhhome: TestGlobalFile"
   },
   "STORE-05": {
-    "status": "done",
     "impl": "internal/homestore/transcript.go (rowFor, syncSession, writeSubagentMeta, writeCustomTitle), module.go (event listener, backfill); migration 0040 home_transcripts; features home_store, session_transcript_file; docs/protocol/storage.md",
-    "tests": "internal/homestore: TestTranscriptFileHasClaudeCodeRows, TestSubagentTranscriptAndMeta, TestTitleTodosAndJobState, TestBackfillAtStart",
-    "notes": "The database stays the source of truth; a removed file is written again."
+    "notes": "The database stays the source of truth; a removed file is written again.",
+    "status": "done",
+    "tests": "internal/homestore: TestTranscriptFileHasClaudeCodeRows, TestSubagentTranscriptAndMeta, TestTitleTodosAndJobState, TestBackfillAtStart"
   },
   "STORE-06": {
     "status": "done",
@@ -3405,10 +3405,10 @@
     "notes": ""
   },
   "STORE-11": {
-    "status": "done",
     "impl": "internal/homestore/cleanup.go (RetentionDays, Cleanup, sweepSessions, sweepFiles), routes.go (storage.status, storage.cleanup); internal/settings/keys.go (cleanupPeriodDays applied, at least 1); feature retention; docs/protocol/storage.md",
-    "tests": "internal/homestore: TestRetentionSweep, TestRetentionDefaultAndPause",
-    "notes": "Owner decision 2026-12-07: the default is 30 days, as Claude Code (homestore.DefaultCleanupPeriodDays)."
+    "notes": "Owner decision 2026-12-07: the default is 30 days, as Claude Code (homestore.DefaultCleanupPeriodDays).",
+    "status": "done",
+    "tests": "internal/homestore: TestRetentionSweep, TestRetentionDefaultAndPause"
   },
   "STORE-12": {
     "status": "done",
@@ -3710,6 +3710,7 @@
   },
   "CONF-42": {
     "impl": "cmd/sxh/launchflags.go, profile.go (--settings, --setting-sources)",
+    "notes": "",
     "status": "done",
     "tests": "cmd/sxh: TestSettingsFlagValues, TestSettingsFlagsParseAndEnv, TestApplySettingsFlags, TestLaunchValidationErrors"
   },
@@ -3755,6 +3756,7 @@
   },
   "CONF-51": {
     "impl": "cmd/sxh/background.go; internal/cli/bg.go (agents --json, logs, stop, rm, respawn, ResolveSession)",
+    "notes": "",
     "status": "done",
     "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey; internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
   },
@@ -3775,6 +3777,7 @@
   },
   "CONF-55": {
     "impl": "internal/cli/doctor.go; cmd/sxh-daemon/doctor.go (doctor-settings)",
+    "notes": "",
     "status": "done",
     "tests": "internal/cli: TestDoctorListsInvalidSettings"
   },
@@ -3988,6 +3991,7 @@
   },
   "CONF-120": {
     "impl": "internal/tui/prefs (Store, Values: user settings via settings.get/settings.update, local scope, ~/.sxh.json globals); internal/settings/keys_client.go (client keys, sxhTui object); cmd/sxh/config.go (configFrom, autostartPref, prefStore); cmd/sxh/tui.go; internal/tui/app/prefs.go. tui.json is not read",
+    "notes": "",
     "status": "done",
     "tests": "internal/tui/prefs: TestEachPlaceWritesItsFile; cmd/sxh: TestConfigFromSettings; internal/tui/app: TestConfigStartupSettings, TestConfigWithoutStore"
   },
@@ -4023,6 +4027,7 @@
   },
   "CONF-127": {
     "impl": "internal/tui/app/cmd_config.go (write targets: user settings, ~/.sxh.json globals, local settings; close summary one line per row)",
+    "notes": "",
     "status": "done",
     "tests": "internal/tui/app: TestConfigWritesWhereClaudeCodeWrites, TestConfigRecords; tests/tui: TestConfigWritesTheUserSettings"
   },
@@ -5224,6 +5229,126 @@
   "KEY-15": {
     "impl": "",
     "notes": "Not implemented: no chat:increaseEffort / chat:decreaseEffort actions in internal/tui/keymap (shift+up/shift+down are unbound in the composer). Claude Code 2.1.337 Chat bindings: `ctrl+x ctrl+=`, `ctrl+x =`, `shift+up` increase; `ctrl+x ctrl+-`, `ctrl+x ctrl+_`, `ctrl+x -`, `shift+down` decrease. Each step changes the session effort one supported level (from the explicit session level or the model default), skipping max unless the key is held (gate tengu_polished_mountain, default off: then the notice `shift+up stops below max · /effort max to set it`); a step that would lose a warm prompt cache asks first (`Change effort level?`, same JIe dialog as /effort); reaching max flashes an animated `max`. Shift+Up/Down are ignored in vim VISUAL modes, bash mode or with a selection. ModelPicker (left/right, s) and EffortSlider (left/right, tab Ultracode, s) contexts are CMD-06/CMD-55. Not in any in-flight branch.",
+    "status": "gap",
+    "tests": ""
+  },
+  "LAUNCH-12": {
+    "impl": "cmd/sxh/background.go (--bg/--background: background session, prompt submitted, Claude Code's `backgrounded · <short>` block, exit without the TUI); internal/cli/bg.go (agents --json, attach, logs, stop, rm, respawn)",
+    "notes": "New entry 2026-12-08 (was MISSING). Same implementation as CONF-51.",
+    "status": "done",
+    "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey, TestLaunchValidationErrors (--bg with -p refused); internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
+  },
+  "LAUNCH-16": {
+    "impl": "internal/tui/dialogs/themepick (the picker with `Choose the text style that looks best with your terminal`, live preview) exists for /theme; cmd/sxh/tui.go falls back to theme dark; cmd/sxh/config.go recordStartup sets hasCompletedOnboarding",
+    "notes": "New entry 2026-12-08 (was MISSING). Missing: no first-run step opens the theme picker when no theme is configured (Claude Code's onboarding shows it with `To change this later, run /theme`); sxh starts in dark. Work: on the first start (hasCompletedOnboarding false and no theme in the settings) push themepick in onboarding mode and save the choice through settings.update.",
+    "status": "gap",
+    "tests": ""
+  },
+  "SESS-04": {
+    "impl": "internal/tui/hub/hub.go newForm (/new in the hub: Model, Effort, Permission mode, Isolation shared/worktree/ask, Workspace; defaults are the hub's current defaults)",
+    "notes": "New entry 2026-12-08 (was MISSING). Missing: the form has no title field and no execution mode (foreground or background); its defaults come from the hub's own /model, /effort, /mode, /isolate choices, not from the settings (model, effortLevel, permissions.defaultMode); there is no form from the sessions overlay.",
+    "status": "partial",
+    "tests": "internal/tui/hub: TestHubNewForm; internal/tui/app: TestTUI5HubDispatchDefaultsWorktreeAndShell"
+  },
+  "SESS-14": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). Anthropic subscription plan limits and credits; sxh has no Anthropic account. Provider-reported limits are SESS-26, prices SESS-27, 429 retries REND-17.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "SESS-15": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). Anthropic subscription usage-limit wait; sxh has no subscription.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "SESS-18": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). claude.ai account and cloud features (Remote Control, cloud sessions, teleport, desktop/mobile hand-off, share links); sxh's multi-client protocol over its socket and HTTP/WebSocket transport is the equivalent (`sxh attach`, cmd/sxh/flags.go noService lines).",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "SESS-19": {
+    "impl": "internal/tui/app/suggest.go (away recap: session.side_query purpose away_summary, `※ recap:` line via transcript recapLine, awaySummaryEnabled); internal/history/sidepurpose.go",
+    "notes": "New entry 2026-12-08 (was MISSING). The away recap exists (CONF-168). Missing on main: the /recap command (one-line recap on demand; `Nothing to recap yet — send a message first.`, `Recap cancelled.`). In flight: worktree-agent-commands adds internal/tui/app/cmd_recap.go.",
+    "status": "partial",
+    "tests": "internal/tui/app: TestAwayRecap; internal/history: TestL3SideQueryPurposes"
+  },
+  "SESS-22": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). Missing: Claude Code's JIe confirmation before changing model or effort while the prompt cache may be warm (`Switch model?` / `Change effort level?`, `This conversation is cached for the current <model|effort level>. Switching to <x> means the full history gets re-read.`, `Your next response will be slower and use more tokens`, `Yes, switch to <x>` / `No, go back`), which needs the daemon's cache-warm state (SESS-20). In flight: worktree-agent-parity2 adds the PreModelSwitch hook confirmation (session.configure confirm_model_switch, `A PreModelSwitch hook asked you to confirm`), not the warm-cache one.",
+    "status": "gap",
+    "tests": ""
+  },
+  "HEAD-03": {
+    "impl": "cmd/sxh/launchflags.go (--json-schema -> session config json_schema; --max-budget-usd, --max-turns; --allowedTools/--disallowedTools -> cli_permission_rules; --tools -> tools); cmd/sxh/headless.go limitHit; internal/application/structured.go (StructuredOutput tool)",
+    "notes": "New entry 2026-12-08 (was MISSING). Same implementation as CONF-52, CONF-54, CONF-145, CONF-157. Small differences left: an invalid --json-schema is only checked to be a JSON object, with sxh's text (`Error: Invalid JSON schema provided to --json-schema`) instead of Claude Code's schema validation and `Error: --json-schema is not a valid JSON Schema: <reason>`; --max-budget-usd counts only the main session's spend (Claude Code counts subagents).",
+    "status": "done",
+    "tests": "cmd/sxh: TestJSONSchemaResult, TestPrintLimits, TestCLIPermissionRules, TestLaunchValidationErrors; internal/server: TestStructuredOutput, TestLaunchFlagSessionConfig"
+  },
+  "HEAD-04": {
+    "impl": "cmd/sxh/headless_output.go (stream-json: system/init, each daemon event as {type:event, event}, result; message.delta only with --include-partial-messages, hook.* only with --include-hook-events), cmd/sxh/headless.go (runStream: --input-format stream-json, --replay-user-messages; --forward-subagent-text); events documented in docs/protocol.md and docs/protocol/*.md",
+    "notes": "New entry 2026-12-08 (was MISSING). sxh event names over the daemon stream (adapted). Missing: (1) system/init carries only session_id and turn_id (Claude Code: model, tools, permissionMode, mcp_servers, plugins, cwd, …); (2) the result has no permission_denials (denied calls are not listed; sxh lists pending_approvals); (3) assistant/user messages are not emitted in Claude Code's message shape for the main thread (only forwarded subagents); (4) hook events are not streamed before init and SessionStart/Setup hooks are not always streamed; (5) no prompt_suggestion or permission_denied messages.",
+    "status": "partial",
+    "tests": "cmd/sxh: TestHeadlessStreamJSON, TestHeadlessJSONResult, TestStreamJSONUserText, TestForwardSubagentText, TestLaunchValidationErrors"
+  },
+  "HEAD-08": {
+    "impl": "internal/cli/doctor.go (`sxh doctor`: installation, versions and commit, daemon binary, daemon settings loaded as sxh-daemon loads them, session settings validated by the running daemon, providers, Claude Code's Invalid settings list; works without a running daemon); cmd/sxh-daemon/doctor.go (doctor-settings); TUI /doctor (CONF-135, CONF-136)",
+    "notes": "New entry 2026-12-08 (was MISSING). Same implementation as CONF-55. Claude Code's doctor has no terminal check either; terminal setup is /terminal-setup.",
+    "status": "done",
+    "tests": "internal/cli: TestDoctorListsInvalidSettings; internal/tui/app: TestDoctorInvalidSettings"
+  },
+  "HEAD-09": {
+    "impl": "internal/cli/install.go (`sxh install [target] [--force]`), updater.go (`sxh update|upgrade`, checksum-verified), purge.go (`sxh purge`), doctor.go (`sxh auth status`: each provider's key source); cmd/sxh/flags.go noService for Anthropic sign-in commands",
+    "notes": "New entry 2026-12-08 (was MISSING). CONF-46, CONF-47, CONF-158. Login/logout and setup-token answer with the reason (no Anthropic account).",
+    "status": "done",
+    "tests": "internal/cli: TestInstallAndUpdate, TestPurgeProject, TestUpdaterSettings, TestTreeHasClaudeCodeCommands, TestUnavailableCommands; cmd/sxh: TestDispatchRouting (auth status)"
+  },
+  "HEAD-10": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). sxh has no shell completion command. Claude Code 2.1.337 has none either (no `completion` command in the bundle), so this is an sxh addition: implementing it adds a command Claude Code lacks; owner decision whether to keep the requirement.",
+    "status": "gap",
+    "tests": ""
+  },
+  "HEAD-11": {
+    "impl": "cmd/sxh/debug.go (debugLog: -d/--debug [filter], --debug-file <path>, --debug-to-stderr; ~/.sxh/debug/<time>-<pid>.txt with a latest link; category filter `a,b` / `!a`); launcher categories cli, daemon, session, settings, events",
+    "notes": "New entry 2026-12-08 (was MISSING). The launcher writes a debug log to a file, never to the TUI's terminal. Missing: no test of the filter parser or the file; only the launcher's own categories are logged (Claude Code also logs api, hooks, mcp, tools…: the daemon's activity for the session does not reach the file).",
+    "status": "partial",
+    "tests": ""
+  },
+  "HEAD-15": {
+    "impl": "internal/providers/fastmode.go, internal/application/fastmode.go, internal/usage/fastmode.go (session.fast_mode; Anthropic speed, OpenAI service tier); internal/tui/app/cmd_fast.go (/fast panel); cmd/sxh/headless.go fastCommand (-p /fast)",
+    "notes": "New entry 2026-12-08 (was MISSING). The requirement row says n.a., but fast mode is implemented on providers that offer it (PROMPT-27).",
+    "status": "done",
+    "tests": "internal/usage: TestFastModeSameModel, TestFastModeSwitchesAnthropicModel; internal/providers/anthropic: TestFastModeSpeed; internal/providers/openai: TestFastModeServiceTier; internal/tui/app: TestFastCommandSavesChoice, TestFastPanel; cmd/sxh: TestHeadlessFastCommand"
+  },
+  "HEAD-16": {
+    "impl": "internal/application/brief_advisor.go (--advisor: the Advisor tool backed by another model)",
+    "notes": "New entry 2026-12-08 (was MISSING). The requirement row says n.a., but --advisor is implemented (CONF-153).",
+    "status": "done",
+    "tests": "internal/server: TestBriefAndAdvisor"
+  },
+  "HEAD-17": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). Anthropic cloud and app integrations (/autofix-pr, GitHub app, Slack app); not registered in sxh.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "HEAD-18": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). Anthropic cloud execution (web sessions); remote agents on a remote sxh daemon are covered elsewhere (differences-from-cc.md §6).",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "HEAD-19": {
+    "impl": "No telemetry code; docs/daemon-settings.md (DISABLE_TELEMETRY, DO_NOT_TRACK, … are accepted: `sxh sends no telemetry, error reports, update checks or feedback`); internal/sxhhome/account.go (telemetry/ and statsig/ kept, never written or sent); updates only on `sxh install`/`sxh update`",
+    "notes": "New entry 2026-12-08 (was MISSING). The docs state that nothing is sent; they do not yet list every outbound destination in one place (model provider, MCP servers, WebFetch/WebSearch backends, push/artifact backends when configured).",
+    "status": "done",
+    "tests": "internal/sxhhome: TestAccountStorageIsUnwired, TestTelemetryStatsigAndServedSettings"
+  },
+  "HEAD-21": {
+    "impl": "",
+    "notes": "New entry 2026-12-08 (was MISSING). Missing: internal/runtime/agent/loop.go ends a spent output-limit recovery with OutputLimitError only. Claude Code 2.1.337 (BR, [output-limit-recovery] exhausted_thinking_discarded) appends ` Lower the effort level to leave room for a reply.` or ` Lower the effort level with <key> to leave room for a reply.` when the cut reply was thinking only, the model supports effort and the effort is not already the lowest.",
     "status": "gap",
     "tests": ""
   }
