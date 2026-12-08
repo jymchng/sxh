@@ -275,24 +275,45 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.PromptCacheKey = req.Cache.Key
 		body.PromptCacheRetention = a.retention
 	}
-	field := a.maxTokensField(baseURL, model)
-	resp, err := a.send(ctx, &body, req, field, baseURL, apiKey, header, markers, hopts)
-	if err != nil {
-		return nil, err
+	if req.MaxTokens <= 0 {
+		// Every request states its output limit: the model's default
+		// (providers.ModelOutputLimit), never the endpoint's own, which
+		// gateways of Claude models set to 4096.
+		req.MaxTokens = providers.ModelOutputLimit(model, 0).Default
 	}
-	if resp.StatusCode == http.StatusBadRequest && req.MaxTokens > 0 {
+	if lw := providers.LoweredMaxTokens(model); lw > 0 && req.MaxTokens > lw {
+		req.MaxTokens = lw
+	}
+	field := a.maxTokensField(baseURL, model)
+	var resp *http.Response
+	fieldTried, lowered := false, false
+	for {
+		var err error
+		if resp, err = a.send(ctx, &body, req, field, baseURL, apiKey, header, markers, hopts); err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusBadRequest {
+			break
+		}
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
-		if other, ok := refusedField(string(b), field); ok {
+		perr := providers.ClassifyResponse(a.name, resp, b)
+		if other, ok := refusedField(string(b), field); ok && !fieldTried {
 			// The endpoint refused the field: the request is sent again
 			// once with the other, which this model then keeps.
+			fieldTried, field = true, other
 			a.fieldFor.Store(model, other)
-			if resp, err = a.send(ctx, &body, req, other, baseURL, apiKey, header, markers, hopts); err != nil {
-				return nil, err
-			}
-		} else {
-			return nil, providers.ClassifyResponse(a.name, resp, b)
+			continue
 		}
+		if limit, ok := providers.RefusedMaxTokens(perr); ok && !lowered && limit >= 1024 && limit < req.MaxTokens {
+			// The endpoint refused the limit and stated its own (Claude
+			// Code's api_max_tokens_refusal): sent again once with it,
+			// which later requests for the model keep.
+			lowered, req.MaxTokens = true, limit
+			providers.RememberMaxTokens(model, limit)
+			continue
+		}
+		return nil, perr
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
