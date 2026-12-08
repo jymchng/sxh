@@ -252,7 +252,7 @@ func toProviderDefs(defs []tools.Definition) []providers.ToolDef {
 	out := make([]providers.ToolDef, 0, len(defs))
 	for _, d := range defs {
 		out = append(out, providers.ToolDef{
-			Name: d.Name, Description: d.Description, InputSchema: d.InputSchema,
+			Name: d.Name, Description: d.Description, InputSchema: d.InputSchema, Deferred: d.Deferred,
 		})
 	}
 	return out

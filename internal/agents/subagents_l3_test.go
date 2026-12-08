@@ -33,7 +33,7 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 			{Text: []string{"the answer is 42"}, Usage: &fake.UsageSpec{Input: 10, Output: 5}},
 		}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "delegate")
 	h.waitTurn(sid, tid, "COMPLETED")
 
@@ -124,7 +124,7 @@ func TestForegroundChildrenDoNotDeadlockWorkers(t *testing.T) {
 	type pt struct{ sid, tid string }
 	var all []pt
 	for i := 0; i < parents; i++ {
-		sid := h.session(fmt.Sprintf("p%d", i), "controller")
+		sid := h.headlessSession(fmt.Sprintf("p%d", i), "controller")
 		all = append(all, pt{sid, h.submit(sid, fmt.Sprintf("delegate %d", i))})
 	}
 	for _, p := range all {
@@ -203,7 +203,7 @@ func TestCancelCascadesToForegroundDescendants(t *testing.T) {
 		{Name: "middle", Match: "^MIDDLE$", Steps: []fake.ScriptStep{calls(taskCall("c2", "leaf", "LEAF", false)), text("y")}},
 		{Name: "leaf", Match: "^LEAF$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "leaf-hold"}}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "top")
 	ctx, cancel := context.WithTimeout(h.ctx, 15*time.Second)
 	defer cancel()
@@ -504,7 +504,7 @@ func TestRestartReportsInterruptedAndStartsNothing(t *testing.T) {
 		{Name: "parent", Match: "^fg$", Steps: []fake.ScriptStep{calls(taskCall("c1", "long", "LONG", false)), text("x")}},
 		{Name: "child", Match: "^LONG$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "restart-hold"}}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "fg")
 	ctx, cancel := context.WithTimeout(h.ctx, 15*time.Second)
 	defer cancel()
@@ -514,7 +514,7 @@ func TestRestartReportsInterruptedAndStartsNothing(t *testing.T) {
 	child := h.children(sid)[0]
 	// A queued message for the parent, with wake, must not start a turn
 	// after the restart either.
-	other := h.session("other", "controller")
+	other := h.headlessSession("other", "controller")
 	if _, err := h.c.SendMessage(h.ctx, sid, "hello", client.SendMessageOptions{Wake: boolp(true)}); err != nil {
 		t.Fatal(err)
 	}
@@ -697,7 +697,7 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 		{Name: "unknown", Match: "^@agent-nobody", Steps: []fake.ScriptStep{text("plain")}},
 		{Name: "relay", Match: "relay-mention", Steps: []fake.ScriptStep{text("noted")}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "@agent-reviewer check the diff"), "COMPLETED")
 
 	reqs := h.d.Fake().RequestsFor("mention")

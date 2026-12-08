@@ -758,6 +758,35 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 	return parent, fmt.Sprintf("permissionMode %q would widen the parent's mode %q; the parent's mode is kept", def, parent)
 }
 
+// subagentRunsInBackground decides where an Agent call runs, as Claude
+// Code 2.1.337 does (bundle `dr`: shouldRunAsync, with forceAsync and
+// callerIsHeadlessSubagent):
+//
+//   - an interactive session offers no run_in_background (the fork
+//     subagent is on, so `LMn()` is true): every subagent runs in the
+//     background, whatever the call says;
+//   - a headless session (-p, sdk-cli) offers it: background unless the
+//     call passes run_in_background: false;
+//   - a subagent of a headless session runs its own subagents in the
+//     foreground unless the call passes run_in_background: true;
+//   - an agent defined with `background: true` always runs in the
+//     background.
+//
+// agents.disable_background_tasks (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS)
+// overrides all of these; the caller applies it.
+func subagentRunsInBackground(parent *session.Session, def agents.Definition, asked *bool) bool {
+	if def.Background {
+		return true
+	}
+	if parent.Config[ConfigEntrypoint] != EntrypointHeadless {
+		return true
+	}
+	if parent.Kind == session.KindSubagent {
+		return asked != nil && *asked
+	}
+	return asked == nil || *asked
+}
+
 // runTask implements the `task` tool.
 func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
 	if m.s.cfg.Agents.DisableBackgroundTasks {
@@ -789,6 +818,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
 	} else if d, ok := set.Get(typ); ok {
 		def = d
+		req.Background = subagentRunsInBackground(parent, def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
 	} else {
 		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
 	}

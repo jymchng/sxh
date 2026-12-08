@@ -105,7 +105,7 @@ const (
 // API refuses a global-scope system block after them.
 func InlineMCPTools(tools []ToolDef) bool {
 	for _, t := range tools {
-		if strings.HasPrefix(t.Name, MCPToolPrefix) {
+		if strings.HasPrefix(t.Name, MCPToolPrefix) && !t.Deferred {
 			return true
 		}
 	}

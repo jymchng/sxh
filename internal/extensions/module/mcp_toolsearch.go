@@ -312,6 +312,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 				unloaded[d.Name] = d
 				continue
 			}
+			d.Deferred = true // loaded, still a deferred tool (CACHE-18)
 		}
 		out = append(out, d)
 	}

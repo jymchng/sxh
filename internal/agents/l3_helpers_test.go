@@ -61,6 +61,19 @@ func (h *harness) session(name, role string) string {
 	return id
 }
 
+// headlessSession creates a session driven as by -p (entrypoint
+// sdk-cli): Claude Code 2.1.337 offers run_in_background there, and a
+// call may run a subagent in the foreground. In an interactive session
+// every subagent runs in the background.
+func (h *harness) headlessSession(name, role string) string {
+	h.t.Helper()
+	id := h.session(name, role)
+	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": id, "entrypoint": "sdk-cli"}, nil); err != nil {
+		h.t.Fatal(err)
+	}
+	return id
+}
+
 func (h *harness) submit(sessionID, input string) string {
 	h.t.Helper()
 	tr, err := h.c.TurnSubmitWith(h.ctx, sessionID, input, client.SubmitOptions{})

@@ -18,7 +18,7 @@ import (
 func TestClaudeCodeBuiltinAgents(t *testing.T) {
 	h := start(t)
 	writeDef(t, h.userDir, "reviewer", "Reviews diffs.", "", "REVIEWER PROMPT")
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	spawn := func(id, typ, prompt string) json.RawMessage {
 		args, _ := json.Marshal(map[string]any{"description": typ, "prompt": prompt, "subagent_type": typ, "run_in_background": false})
 		return args
