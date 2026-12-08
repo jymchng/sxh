@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — prompts as Claude Code's, part 2 (PROMPT)
+## v0.1.40 — 2026-12-08 — prompts as Claude Code's, part 2 (PROMPT)
 
 ### Changed
 - **Tool search** is on by default as in Claude Code 2.1.337: `ENABLE_TOOL_SEARCH`
