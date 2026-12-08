@@ -3458,6 +3458,36 @@
     "status": "done",
     "tests": "internal/runtime/agent: TestNoticesAsMidConversationSystemMessages; internal/application: TestNoticeTexts; internal/providers: TestAcceptsMidConversationSystem, TestSystemAsReminders; internal/providers/openai: TestMidConversationSystemAsReminder; internal/providers/anthropic: TestPromptCacheGoldens/main_turn, tool_loop, next_prompt, notice_after_compaction, older_model, experimental_betas_disabled_first_request; internal/history: TestL3PromptCacheConversation; internal/extensions/module: TestBuiltinDeferral, TestMCPToolSearch"
   },
+  "CACHE-13": {
+    "impl": "internal/providers/cachemarks.go (SystemBreakpoints, MessageBreakpoints, RequestBreakpoints shared with the anthropic adapter; CacheControlPolicy, NeedsCacheControl), internal/providers/openai/cache.go (chatMessages, stampChat, cacheBeta, CacheBreakpointsFor), internal/providers/cache.go (SendsCacheBreakpoints per model), internal/application/daemon.go, internal/history/idle.go, internal/application/automode.go",
+    "notes": "Owner 2026-12-08. Gemini left out of auto (implicit caching; LiteLLM explicit caching of the first marked run; OpenRouter last mark only).",
+    "status": "done",
+    "tests": "internal/providers/openai: TestCacheControlClaudeThroughGateway, TestCacheControlAutoLeavesOtherModels, TestCacheControlSettings, TestCacheControlOffAndHelpers, TestCacheControlOneHourAndBetas, TestCacheControlSkipWrite, TestCacheControlCallerBreakpoints, TestCacheControlStablePrefix, TestCacheControlMediaResult; internal/providers: TestNeedsCacheControl; internal/providers/anthropic: TestPromptCacheGoldens; internal/history: TestL3GatewayPromptCache"
+  },
+  "CACHE-14": {
+    "impl": "internal/providers/cache.go (PromptCache.Key), internal/application/promptcache.go (rootSession), internal/providers/cachemarks.go (AcceptsPromptCacheKey), internal/providers/openai (prompt_cache_key, prompt_cache_retention)",
+    "notes": "Owner 2026-12-08. Subagents share the root session's key: OpenAI routes on prefix plus key.",
+    "status": "done",
+    "tests": "internal/providers/openai: TestPromptCacheKey; internal/providers: TestAcceptsPromptCacheKey; internal/history: TestL3PromptCacheConversation, TestL3PromptCacheSettings, TestL3GatewayPromptCache; internal/agents: TestSubagentPromptCache"
+  },
+  "CACHE-15": {
+    "impl": "internal/providers/openai/openai.go (chunkUsage.neutral)",
+    "notes": "Owner 2026-12-08.",
+    "status": "done",
+    "tests": "internal/providers/openai: TestGatewayCacheUsage; internal/history: TestL3GatewayPromptCache"
+  },
+  "CACHE-16": {
+    "impl": "internal/config/autobool.go (AutoBool, validatePromptCache), internal/config/providers.go, models.go",
+    "notes": "Owner 2026-12-08.",
+    "status": "done",
+    "tests": "internal/config: TestPromptCacheSettings, TestPromptCacheSettingsErrors; internal/settings: TestDaemonKeysValidated"
+  },
+  "CACHE-17": {
+    "impl": "internal/usage/catalog.go (priceClass)",
+    "notes": "Owner 2026-12-08.",
+    "status": "done",
+    "tests": "internal/usage: TestGatewayClaudeCachePrices; internal/history: TestL3GatewayPromptCache"
+  },
   "CONF-01": {
     "impl": "internal/config/settingsfile.go (RuntimeSources, applySources, UserSettingsPath, ManagedSettingsPath, ManagedDropIns, FlagSettings), discovery.go (LoadRuntime, ResolvePath, DefaultPath); cmd/sxh-daemon/main.go (-settings); cmd/sxh/tui.go, dispatch.go (--daemon-settings); internal/cli/main.go (daemon start --settings); internal/tui/daemonlink/autostart.go",
     "status": "done",
