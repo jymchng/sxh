@@ -795,8 +795,8 @@ sxh's own files take the slots Claude Code keeps for extra names:
    `~/.claude/rules/`.
 3. For every directory from the top of the filesystem (`/` itself
    excluded) down to the workspace root, in this order:
-   1. `CLAUDE.md`, `.claude/CLAUDE.md`, then `AGENTS.md`,
-      `.sxh/instructions.md`, `.sxh/AGENTS.md`;
+   1. `CLAUDE.md`, `.claude/CLAUDE.md`, then `.sxh/instructions.md`,
+      `.sxh/AGENTS.md`;
    2. the rules in `.claude/rules/`, then in `.sxh/rules/`, that have no
       `paths:` frontmatter;
    3. the local files `CLAUDE.local.md` and `.sxh/instructions.local.md`.
@@ -807,7 +807,21 @@ sxh's own files take the slots Claude Code keeps for extra names:
    `<repo>/.claude/worktrees/<name>`), the main repository's directories
    above the worktree contribute their local files only, not their project
    files and rules. All files that exist are loaded.
-4. On-demand files activated for the session, in activation order (see
+
+   `AGENTS.md` and `.claude/AGENTS.md` load as Claude Code 2.1.337's
+   built-in plugin `cc-plugin-agents-md` loads them. Its option
+   `instructionFiles` (settings `pluginConfigs["cc-plugin-agents-md@builtin"].options`;
+   the legacy `projectInstructions` `none`, `claude`, `agents-fallback`,
+   `both` is read when it is unset) chooses:
+   `claude-md-or-agents-md` (default) loads them only in a project with no
+   `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the workspace
+   root or any directory above it; `claude-md-and-agents-md` loads them
+   beside the CLAUDE files; `claude-md` leaves them out (also when
+   `enabledPlugins` disables the plugin); `managed-only` drops every
+   project and user file (only the managed files and the memory load). A
+   directory's AGENTS files go before the first project or local file of a
+   deeper directory, else after the last project or local file; a file
+   whose content repeats a loaded file is skipped.4. On-demand files activated for the session, in activation order (see
    below).
 
 A rules folder is read in the directory's own order (Claude Code does not
@@ -839,10 +853,12 @@ activates, in this order:
    path relative to the workspace root;
 2. for each directory between the workspace root (excluded) and the touched
    file, shallowest first: its `CLAUDE.md`, `.claude/CLAUDE.md`,
-   `AGENTS.md`, `.sxh/instructions.md`, `.sxh/AGENTS.md`, `CLAUDE.local.md`
+   `.sxh/instructions.md`, `.sxh/AGENTS.md`, `CLAUDE.local.md`
    and `.sxh/instructions.local.md`; then the rules of its `.claude/rules/`
    and `.sxh/rules/` without `paths:`; then those whose `paths:` match the
-   path relative to that directory;
+   path relative to that directory; then its `AGENTS.md` and
+   `.claude/AGENTS.md` when the mode allows them (not in a CLAUDE.md
+   project under the default mode);
 3. for each directory of the walk in point 3 above, top down: the rules of
    its rule folders whose `paths:` match the path relative to that
    directory.
