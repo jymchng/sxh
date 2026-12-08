@@ -58,60 +58,49 @@ func (h host) NewSession() tea.Cmd      { return h.m.newSession() }
 func (h host) StatusLines() [][2]string { return h.m.statusLines() }
 
 // statusLines is the /status report from what the TUI already knows, in
-// Claude Code's Status order and wording (version, session name and id,
-// cwd, model, permission mode, features), then sxh's own daemon rows.
-// statusReport adds the facts /status fetches (roots, settings sources,
-// MCP, instruction and memory files).
+// Claude Code 2.1.337's Status order and wording (VNs, qNs).
+// statusReport adds the facts /status fetches (roots, base URL, setting
+// sources, MCP servers).
 func (m *Model) statusLines() [][2]string {
 	return m.statusRows(&statusExtra{})
 }
 
+// statusRows are Claude Code's Status rows: Version, Session name,
+// Session ID, Session kind, cwd (and sxh's additional directories), the
+// base URL; after a gap Model, MCP servers, Setting sources and Auto mode
+// server.
 func (m *Model) statusRows(x *statusExtra) [][2]string {
 	info := m.s.Info()
 	name := kit.Clean(info.Name)
 	if name == "" {
 		name = "/rename to add a name"
 	}
-	version := "sxh " + m.o.Version + " (daemon " + nonEmpty(m.o.Caps.Version, "unknown") + ")"
 	rows := [][2]string{
-		{"Version", version},
+		{"Version", m.o.Version},
 		{"Session name", name},
 		{"Session ID", info.ID},
+		{"Session kind", "interactive"},
 		{"cwd", info.WorkspacePath},
 	}
 	if len(x.roots) > 0 {
 		rows = append(rows, [2]string{"Additional directories", strings.Join(x.roots, ", ")})
 	}
-	provider, model := state.EffectiveModel(m.s)
-	if provider != "" {
-		// The provider's base URL would follow (Claude Code's "Anthropic
-		// base URL" row); sxh-daemon does not report it (CMD-05 gap).
-		rows = append(rows, [2]string{"Provider", kit.Clean(provider)})
+	if x.baseURL != "" {
+		rows = append(rows, [2]string{x.baseLabel, kit.Clean(x.baseURL)})
 	}
 	rows = append(rows, [2]string{"", ""})
-	if model != "" {
-		rows = append(rows, [2]string{"Model", kit.Clean(model)})
+	if name := m.currentModelLabel(); name != "" {
+		rows = append(rows, [2]string{"Model", kit.Clean(name)})
 	}
-	if mode := m.s.PermissionMode(); mode != "" {
-		rows = append(rows, [2]string{"Permission mode", permissionModeName(mode)})
-	}
+	rows = append(rows, statusExtraRows(x)...)
 	if len(x.sources) > 0 {
 		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
 	}
-	if x.profile != "" {
-		rows = append(rows, [2]string{"Profile", x.profile})
+	auto := "Disabled"
+	if m.gate(string(daemonlink.GateAutoMode)) {
+		auto = "Enabled"
 	}
-	rows = append(rows, statusExtraRows(x)...)
-	if f := m.unavailableFeatures(); f != "" {
-		rows = append(rows, [2]string{"Features", f})
-	}
-	rows = append(rows, [2]string{"", ""},
-		[2]string{"Daemon", m.s.Conn().State.String() + " · " + nonEmpty(m.o.Socket, "unknown socket")},
-		[2]string{"Attached as", string(m.o.Role)})
-	if m.verbose {
-		rows = append(rows, [2]string{"Client ID", m.o.Link.ClientID()},
-			[2]string{"Capabilities", strings.Join(m.o.Caps.FeatureList(), ", ")})
-	}
+	rows = append(rows, [2]string{"Auto mode server", auto})
 	return rows
 }
 

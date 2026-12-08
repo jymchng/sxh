@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -452,24 +453,29 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 func TestVimCommandPersistsAndLabels(t *testing.T) {
 	f := newFixtureWith(t, fixtureOpts{})
 	d := withPrefStore(t, f, t.TempDir())
+	// Claude Code's /vim stub: Settings on Config under the redirect line.
 	f.typeText("/vim")
+	f.key("enter")
+	if top := f.m.dlg.Top(); top == nil || top.ID() != cfgdlg.ID || !strings.Contains(f.screen(), "/vim moved → Editor mode in /config") {
+		t.Fatalf("/vim:\n%s", f.screen())
+	}
+	if f.m.comp.VimEnabled() {
+		t.Fatal("/vim toggled vim mode")
+	}
+	f.key("esc")
+	// Editor mode is set in /config; Claude Code keeps editorMode in the
+	// user settings.
+	f.typeText("/config editor=vim")
 	f.key("enter")
 	if !f.m.comp.VimEnabled() || !strings.Contains(f.screen(), "-- INSERT --") {
 		t.Fatalf("vim on:\n%s", f.screen())
 	}
-	// Claude Code keeps editorMode in the user settings.
 	if got := prefstest.ReadJSON(t, d.UserFile()); got["editorMode"] != "vim" {
 		t.Fatalf("settings.json = %v", got)
 	}
 	f.key("esc")
 	if !strings.Contains(f.screen(), "-- NORMAL --") {
 		t.Fatalf("normal label:\n%s", f.screen())
-	}
-	f.typeText("i")
-	f.typeText("/vim")
-	f.key("enter")
-	if f.m.comp.VimEnabled() {
-		t.Fatal("vim still on")
 	}
 	// editorMode "vim" at start.
 	v := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.EditorMode = "vim" }})

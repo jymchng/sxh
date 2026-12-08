@@ -62,8 +62,11 @@ type LocalCommandOptions struct {
 	Args      string
 	Stdout    *string
 	Stderr    *string
-	// Display is "user" (the default) or "system".
-	Display        string
+	// Display is "user" (the default), "system" or "displayOnly".
+	Display string
+	// Meta is what the model reads for a "displayOnly" record (Claude
+	// Code's metaMessages; "" = nothing).
+	Meta           string
 	IdempotencyKey string
 	// Retry makes the record a retry grant of /permissions (internal:
 	// no protocol method sets it; PermissionBlockedRetry does).
@@ -94,8 +97,10 @@ type localCommandContent struct {
 	Args    string  `json:"args"`
 	Stdout  *string `json:"stdout,omitempty"`
 	Stderr  *string `json:"stderr,omitempty"`
-	// Display "system": sent to the model without the caveat.
+	// Display "system": sent to the model without the caveat;
+	// "displayOnly": shown only, the model reads Meta.
 	Display string `json:"display,omitempty"`
+	Meta    string `json:"meta,omitempty"`
 	// Retry: a retry grant (RetryGrant); the model reads its text only.
 	Retry *RetryGrant `json:"retry,omitempty"`
 }
@@ -103,6 +108,12 @@ type localCommandContent struct {
 // LocalCommandDisplaySystem is the display of a record Claude Code keeps
 // as system local_command messages.
 const LocalCommandDisplaySystem = "system"
+
+// LocalCommandDisplayOnly is Claude Code's onDone({display:
+// "displayOnly", metaMessages}) (/context): the command and its output
+// are shown in the transcript only; the model reads the meta text, as a
+// user message, in their place (feature local_command_display_only).
+const LocalCommandDisplayOnly = "displayOnly"
 
 // SessionRecordLocalCommand records a slash command that ran in a client
 // and its output. When a turn is active the item waits, as a deferred
@@ -125,8 +136,14 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		return nil, invalidParams("args exceeds %d bytes", maxLocalCommandArgs)
 	case (opts.Stdout == nil) == (opts.Stderr == nil):
 		return nil, invalidParams("exactly one of stdout and stderr is required")
-	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem:
-		return nil, invalidParams(`display must be "user" or "system"`)
+	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem && opts.Display != LocalCommandDisplayOnly:
+		return nil, invalidParams(`display must be "user", "system" or "displayOnly"`)
+	case opts.Meta != "" && opts.Display != LocalCommandDisplayOnly:
+		return nil, invalidParams(`meta needs display "displayOnly"`)
+	case len(opts.Meta) > maxLocalCommandOutput:
+		return nil, invalidParams("meta exceeds %d bytes", maxLocalCommandOutput)
+	case strings.ContainsRune(opts.Meta, 0):
+		return nil, invalidParams("the record contains a NUL byte")
 	}
 	out := opts.Stdout
 	if out == nil {
@@ -159,8 +176,12 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	}
 
 	content := localCommandContent{Command: name, Args: strings.ToValidUTF8(opts.Args, "�")}
-	if opts.Display == LocalCommandDisplaySystem {
+	switch opts.Display {
+	case LocalCommandDisplaySystem:
 		content.Display = LocalCommandDisplaySystem
+	case LocalCommandDisplayOnly:
+		content.Display = LocalCommandDisplayOnly
+		content.Meta = strings.ToValidUTF8(opts.Meta, "�")
 	}
 	content.Retry = opts.Retry
 	v := strings.ToValidUTF8(*out, "�")
@@ -236,6 +257,13 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 	}
 	if c.Retry != nil && c.Retry.Text != "" {
 		return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: c.Retry.Text}}}}, true
+	}
+	if c.Display == LocalCommandDisplayOnly {
+		// Shown only: the model reads the meta text, if any.
+		if c.Meta == "" {
+			return nil, false
+		}
+		return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: c.Meta}}}}, true
 	}
 	texts := LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr)
 	if c.Display == LocalCommandDisplaySystem {

@@ -1,12 +1,12 @@
 ────────────────────────────────────────
   Settings  Status   Config   Usage
-  Version:            sxh 0.1.0 (daemon
-                      0.1.0)
+  Version:            0.1.0
   Session name:       calc-mod
   Session ID:         ses-1
+  Session kind:       interactive
   cwd:                /home/dev/src/calc
   Additional director…~/src/shared
-  Provider:           gateway
-  ↓ 30 more
+
+  ↓ 8 more
 
   ←/→ · Esc

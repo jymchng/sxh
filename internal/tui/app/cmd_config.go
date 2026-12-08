@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -571,14 +573,20 @@ func (m *Model) setRow(r configRow, v string) tea.Cmd {
 }
 
 // OpenConfig opens the /config dialog on the tab called tab.
-func (m *Model) OpenConfig(tab string) tea.Cmd {
+func (m *Model) OpenConfig(tab string) tea.Cmd { return m.openConfigWith(tab, "") }
+
+// openConfigWith is OpenConfig with a suggestion line above the tabs
+// (/vim's redirect).
+func (m *Model) openConfigWith(tab, notice string) tea.Cmd {
 	var tabs []cfgdlg.Tab
 	for _, t := range configTabs {
 		if v := t.build(m); v != nil {
 			tabs = append(tabs, cfgdlg.Tab{Name: t.name, Order: t.order, View: v})
 		}
 	}
-	open := m.Push(cfgdlg.New(tabs, tab))
+	d := cfgdlg.New(tabs, tab)
+	d.Notice = notice
+	open := tea.Batch(m.Push(d), d.Activate())
 	if !m.gate(string(daemonlink.GateOutputStyles)) {
 		return open
 	}
@@ -614,19 +622,122 @@ func parseBool(v string) (bool, bool) {
 	return false, false
 }
 
-// setSettings handles `/config key=value …` with Claude Code's messages:
-// each pair is set or refused on its own line.
-func (m *Model) setSettings(args string) tea.Cmd {
-	var lines []string
-	var cmds []tea.Cmd
-	for _, p := range strings.Fields(args) {
-		k, v, ok := strings.Cut(p, "=")
-		if !ok {
-			lines = append(lines, `Expected key=value, got "`+kit.Clean(p)+`". Run /config to open settings.`)
+// configPair is one key=value of `/config key=value …`.
+type configPair struct{ key, raw string }
+
+// parseConfigPairs is Claude Code's FGo: with one "=" token the whole
+// rest after the first "=" is the value (spaces allowed); with several,
+// every token must be key=value. nil means the input is not key=value.
+func parseConfigPairs(args string) []configPair {
+	s := strings.TrimSpace(args)
+	if !strings.Contains(s, "=") {
+		return nil
+	}
+	toks := strings.Fields(s)
+	n := 0
+	for _, t := range toks {
+		if strings.Contains(t, "=") {
+			n++
+		}
+	}
+	if n == 1 {
+		i := strings.Index(s, "=")
+		k := s[:i]
+		if k == "" || strings.IndexFunc(k, unicode.IsSpace) >= 0 {
+			return nil
+		}
+		return []configPair{{k, s[i+1:]}}
+	}
+	var out []configPair
+	for _, t := range toks {
+		i := strings.Index(t, "=")
+		if i <= 0 {
+			return nil
+		}
+		out = append(out, configPair{t[:i], t[i+1:]})
+	}
+	return out
+}
+
+// matchRow is Claude Code's xe: the row with id k, else the one row whose
+// id matches k case-insensitively. matches lists every case-insensitive
+// match (for the ambiguity message).
+func (m *Model) matchRow(k string) (r configRow, ok bool, matches []string) {
+	var ci []configRow
+	for _, r := range configRows() {
+		if r.hidden != nil && r.hidden(m) {
 			continue
 		}
-		r, ok := findRow(k)
-		if !ok || (r.hidden != nil && r.hidden(m)) {
+		if r.id == k {
+			return r, true, nil
+		}
+		if strings.EqualFold(r.id, k) {
+			ci = append(ci, r)
+			matches = append(matches, r.id)
+		}
+	}
+	if len(ci) == 1 {
+		return ci[0], true, nil
+	}
+	return configRow{}, false, matches
+}
+
+// configHelp is Claude Code's /config help: the usage line and the keys
+// with their values ("  verbose=true|false"), sorted.
+func (m *Model) configHelp() string {
+	var keys []string
+	for _, r := range configRows() {
+		if (r.hidden != nil && r.hidden(m)) || r.panelOnly {
+			continue
+		}
+		kind := r.kind
+		if r.kindOf != nil {
+			kind = r.kindOf(m)
+		}
+		var vals string
+		switch kind {
+		case cfgdlg.Bool:
+			vals = "true|false"
+		case cfgdlg.Enum, cfgdlg.Menu:
+			var vs []string
+			for _, o := range m.rowOptions(r) {
+				vs = append(vs, o.Value)
+			}
+			vals = strings.Join(vs, "|")
+		}
+		if vals != "" {
+			keys = append(keys, "  "+r.id+"="+vals)
+		}
+	}
+	sort.Strings(keys)
+	return "Run /config to open settings, or /config key=value to set one directly.\n" + strings.Join(keys, "\n")
+}
+
+// setSettings handles `/config key=value …` with Claude Code's messages:
+// each pair is set or refused on its own line, all of it one system
+// record (Claude Code 2.1.337).
+func (m *Model) setSettings(args string) tea.Cmd {
+	args = strings.TrimSpace(args)
+	rec := func(text string) tea.Cmd {
+		return m.record("config", args, text, recSystem, toastFallback(text, 5*time.Second))
+	}
+	if low := strings.ToLower(args); slices.Contains(helpWords, low) || slices.Contains(listWords, low) {
+		return rec(m.configHelp())
+	}
+	pairs := parseConfigPairs(args)
+	if pairs == nil {
+		return rec(`Expected key=value, got "` + kit.Clean(args) + `". Run /config to open settings.`)
+	}
+	var lines []string
+	var cmds []tea.Cmd
+	for _, p := range pairs {
+		k, v := p.key, p.raw
+		r, ok, matches := m.matchRow(k)
+		if !ok {
+			if len(matches) > 1 {
+				lines = append(lines, kit.Clean(k)+" matches "+strings.Join(matches, " and ")+"; type one exactly.")
+				continue
+			}
 			lines = append(lines, kit.Clean(k)+" isn't a /config setting. Run /config to see what's available.")
 			continue
 		}
@@ -660,13 +771,7 @@ func (m *Model) setSettings(args string) tea.Cmd {
 		lines = append(lines, "Set "+r.label+" to "+kit.Clean(shown))
 	}
 	m.refreshSettings()
-	text := strings.Join(lines, "\n")
-	// Claude Code shows refusals alone as a system line.
-	o := recUser
-	if len(cmds) == 0 {
-		o = recSystem
-	}
-	return tea.Batch(append(cmds, m.record("config", args, text, o, toastFallback(text, 5*time.Second)))...)
+	return tea.Batch(append(cmds, rec(strings.Join(lines, "\n")))...)
 }
 
 // checkEnum is Claude Code's refusal of a value an Enum or Menu row does
@@ -704,6 +809,11 @@ func (m *Model) checkTheme(v string) string {
 // dismissed" is dropped in Claude Code's fullscreen presentation).
 func init() {
 	recordOnClose(cfgdlg.ID, func(_ *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
+		if o.command == "vim" {
+			// Claude Code's /vim stub records its redirect line on close
+			// (onClose: () => n(a)), whatever changed.
+			return vimMoved, recUser, true
+		}
 		return strings.Join(o.changes, "\n"), recUser, len(o.changes) > 0
 	})
 }

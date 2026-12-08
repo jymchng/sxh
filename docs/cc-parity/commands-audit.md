@@ -113,6 +113,8 @@ Differences to fix:
 4. Add the picker's `Using X for this session only (base model: Y). Picking a model here replaces both.` line and `Effort not supported for X`.
 5. Check the footer: Claude Code's hint list has no `↑/↓ to navigate` (modelpick.go:608).
 
+Fixed: 62f16b0d. All five points. Help/list words, `default` reset, system refusals and failures (`Couldn't switch model: <err>`), the session-only line and `Effort not supported for X`, no `↑/↓ to navigate`. The session-only state is tracked by the client.
+
 #### /output-style
 CC (chunk at 39683019):
 - No arguments, or any of the help/list words (same sets as /model): `Output style: X\n\nAvailable styles:\n- name (current): desc\n…\n\nUsage: /output-style <style>`.
@@ -125,6 +127,8 @@ sxh (`cmd_output_style.go:30-75`): matches, except for the points below.
 Differences to fix:
 1. `help`/`-h`/`--help`/`list`/`show`/`current`/… must print the listing; today they give "Unknown output style".
 2. The failure text must be `Couldn't save output style: <msg>`; today it is `errText(err)` (:72).
+
+Fixed: 62f16b0d. Help/list words print the listing; `Couldn't save output style: <msg>`.
 
 #### /permissions (/allowed-tools)
 CC (module 63976502):
@@ -552,6 +556,8 @@ Differences to fix:
 4. Case-insensitive key match with the ambiguity message (findRow :363).
 5. Record `Config dialog dismissed` on an unchanged close outside fullscreen (:704).
 
+Fixed: 68bccdff. Points 1-4 (help text and sorted key list, FGo parsing, one system record, case-insensitive keys with the ambiguity message). Point 5: owner decision (fullscreen-only), "Config dialog dismissed" is dropped like every " dismissed" text. The Settings dialog gained a suggestion line (`Notice`, for /vim) and tabs that load when shown (`Activator`, for Usage and Stats).
+
 #### /context
 CC (module @65139596, `vn`):
 - The output is not a dialog. It renders to text and is recorded inline as `display:"displayOnly"`, with a meta message for the model (`Ujr`).
@@ -568,6 +574,8 @@ Differences to fix:
 2. Label `Estimated tokens by category`, and the header as model name plus dim id plus `X/Y tokens (P%)`.
 3. CC category set and order; drop `Last request…`, `Estimates…4 bytes per token`, `Auto-compacts at…`.
 4. The sections, Suggestions, and the fullscreen collapse with `/context all to expand`.
+
+Fixed: 526d8bc6. Recorded inline with the new `display: "displayOnly"` + `meta` of session.record_local_command (feature `local_command_display_only`, docs/protocol/workspace.md): the transcript shows the coloured output (SGR kept), the model reads Claude Code's `## Context Usage` markdown. Title `Context usage`; header model name, dim id when it differs, dim `X/Y tokens (P%)`, `Estimated tokens by category`; Claude Code's categories from the breakdown: System prompt, System tools, Memory files (sxh's instruction files and memory: Claude Code's CLAUDE.md and auto memory), Messages (compaction summary included), Free space, Autocompact buffer (Compact buffer 3k with auto-compact off); grid 10×10 (5×5 under 80 columns, 20×10 for 1M windows) with ⛀ partial squares; S_n percentages. `Auto-compact window` row for a non-auto window; collapsed `N memory files` + `/context all to expand` (sxh is fullscreen), the Memory files tree with `/context all`; Suggestions (`Context is N% full`, `Memory files using …`, `Auto-compact is off`). The extra lines are gone. A daemon without the feature shows the lines in a pane. Data limit: session.context has no MCP tool, custom agent, skill or per-tool breakdown, so those sections and tool suggestions have nothing to show.
 
 #### /copy
 CC (module @65185061):
@@ -701,6 +709,8 @@ Differences to fix:
 6. Add the Stats tab (see /usage).
 7. Closing /status, /usage or /stats records "Settings dialog dismissed" as a system record, treated like the other system dismissals sxh keeps.
 
+Fixed: 526d8bc6. Version only; Session kind `interactive`; base URL row named after the provider (`Anthropic base URL` for an Anthropic provider, `OpenAI base URL` for an OpenAI-compatible one; vendor default URLs hidden, as Claude Code shows it only when set); MCP `N connected, N need auth, N pending, N disabled, N failed · /mcp`; `Auto mode server: Enabled|Disabled`; the Provider, Permission mode, Instruction/Memory files, Features, Daemon, Attached as, Client ID and Capabilities rows removed; `System diagnostics` with Claude Code's instruction-file warnings (and sxh's missing-profile line); Stats tab added. Point 7: owner decision, "Settings dialog dismissed" dropped in fullscreen.
+
 #### /statusline
 CC: a prompt command (@nfd i8n): progressMessage "setting up statusLine"; allowedTools Agent, Read(~/**), Edit(~/.claude/settings.json); disableModelInvocation. The prompt sent is `Create an Agent with subagent_type "statusline-setup" and the prompt "<args or 'Configure my statusLine from my shell PS1 configuration'>"`. In safe mode the prompt is "Tell the user: /statusline is unavailable in safe mode. … To set up a status line, <unset CLAUDE_CODE_SAFE_MODE|restart without --safe-mode>, then run /statusline again.\n\nDo not run the statusline-setup agent and do not edit any settings files. Simply inform the user."
 sxh: cmd_statusline.go:56-73 is a local command `[command|off]`: a "Status line" info pane, and records "Status line command saved to …" / "…removed from …". sxh already has the statusline-setup agent (internal/application/agents_builtin.go).
@@ -744,6 +754,8 @@ Differences to fix:
 5. Ignore arguments (drop ArgHint and "Unknown theme").
 6. ctrl+e edits a custom theme. Replace the template file with CC's in-app editor and its records.
 
+Fixed: 2df82ee0. Points 2-6. Point 1: owner decision, "Theme picker dismissed" dropped in fullscreen. Preview text keeps "Hello, sxh!" (substitution); a custom theme's setting value is its file slug.
+
 #### /usage (aliases /cost, /stats)
 CC (call @62372281):
 - Opens the Settings dialog: /usage and /cost on the Usage tab (/cost with openedForCost), /stats on the Stats tab.
@@ -763,6 +775,8 @@ Differences to fix:
 3. Add the Stats tab with its loading and error texts, and the "Stats dialog dismissed" record.
 4. Remove the separate pane, the "All sessions" tab, and the summary lines from cmd_status_tabs.go.
 
+Fixed: 526d8bc6. /usage and /cost open Settings on Usage, /stats on Stats. Usage: bold `Session` over the dim block with Claude Code's labels and padding (`Estimated cost:` with W6 format and "costs may be inaccurate due to usage of unknown models" / "at your organization's configured rates", `Usage by model:` padded to 21, `Usage:  0 input…` when empty, `Prompt cache (main):` with requests and cache share, or "no prompt caching reported by the API"), then `Spend limit · Shown once your gateway reports one`. Stats (runtime.usage {stats: true}): heatmap, `All time · Last 7 days · Last 30 days` cycled with r, Favorite model / Total tokens, Sessions / Longest session, Active days / Longest streak, Most active day / Current streak, token line, fun fact, then Models (Tokens per day chart and per-model shares) in the same scrolling page; `Loading your sxh stats…`, `Couldn't load stats`, `No stats yet`. Separate pane, All sessions tab and summary removed. "Stats dialog dismissed": owner decision (fullscreen). Plan usage: n/a (Anthropic). Data limit: the daemon keeps no per-request cache misses or TTL, so the prompt cache line stops at requests and hit share; ctrl+s screenshot copy (PNG) is n/a.
+
 #### /vim
 CC:
 - The only /vim is the stub F2n("vim","Editor mode"), enabled only when gate tengu_maple_sundial is on (default false, `S("tengu_maple_sundial",!1)` @14261721).
@@ -773,6 +787,8 @@ CC:
 sxh: cmd_vim.go:16-29 toggles vim and shows a toast "Editor mode set to vim · Esc for NORMAL, i for INSERT", saving editorMode.
 Differences to fix:
 1. Replace the toggle with CC's behaviour: the redirect `/vim moved → Editor mode in /config` and open /config on Config (gate on), or unknown command (gate off). Pick one; the default-gate build gives "Unknown command: /vim". This needs an owner decision on which gate state to mirror.
+
+Fixed: 9c912557. Owner question: which gate state to mirror. Implemented meanwhile: the gate-on stub, hidden, description `Editor mode moved to /config`, Settings on Config under the suggestion line `/vim moved → Editor mode in /config`, recorded on close. Editor mode stays the Config row `editor`.
 
 #### /agents
 CC (@14663599): local, hidden. It prints a text result (`⎿` under `❯ /agents`, kept as local-command-stdout):
@@ -830,6 +846,8 @@ Differences to fix:
 5. Replace `modelpick.Effort` with CC's slider: Faster/Smarter header, ─ track with ▲, coloured labels, max warning, no Default cell, bindings `Enter to save` (or `use this session only`) · `←/→ to adjust` · `s to use this session only`.
 6. Slider Esc records "user" `Cancelled` (not the toast `Kept effort as …`). Enter on an unchanged level applies and records like any other.
 
+Fixed: 62f16b0d. All six points. Effort is saved per model (modelSettings.<id>.effortLevel); max is never saved (session only), as in Claude Code.
+
 #### /exit (alias /quit)
 CC:
 - Calls `onDone(<random "Goodbye!"|"See ya!"|"Bye!"|"Catch you later!">, {display: ITa()?"user":"skip"})`. Normally that is "skip", so nothing is recorded.
@@ -869,6 +887,8 @@ Differences to fix:
 2. The panel row (`:141-147`) lacks the dim `2x <model> standard price` after ON/OFF.
 3. There is no `Applying fast mode…` / `Turning fast mode on|off…` progress, and no `Fast mode unchanged (cancelled)`.
 4. A failed session.fast_mode becomes a toast (`:100`). CC records "sys" `Couldn't change fast mode. Try again.`
+
+Fixed: 37358869. All four points.
 
 #### /feedback and /bug (share)
 CC:

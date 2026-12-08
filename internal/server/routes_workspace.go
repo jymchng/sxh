@@ -36,6 +36,10 @@ func init() {
 	// "system"} records what Claude Code keeps as system local_command
 	// messages (sent to the model without the caveat).
 	RegisterFeatures(FeatureLocalCommandDisplay)
+	// local_command_display_only: session.record_local_command {display:
+	// "displayOnly", meta} records output shown only; the model reads meta
+	// (Claude Code's /context).
+	RegisterFeatures(FeatureLocalCommandDisplayOnly)
 	// shell_async: session.shell {async: true} returns once the command
 	// has started and runs it as the session's shell job (Claude Code's
 	// `!` job of the agents view). overview_shell: session.overview
@@ -87,6 +91,10 @@ const FeatureLocalCommands = "local_commands"
 // FeatureLocalCommandDisplay advertises session.record_local_command
 // {display}.
 const FeatureLocalCommandDisplay = "local_command_display"
+
+// FeatureLocalCommandDisplayOnly advertises session.record_local_command
+// {display: "displayOnly", meta}.
+const FeatureLocalCommandDisplayOnly = "local_command_display_only"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {
@@ -366,6 +374,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				Stdout         *string `json:"stdout"`
 				Stderr         *string `json:"stderr"`
 				Display        string  `json:"display"`
+				Meta           string  `json:"meta"`
 				IdempotencyKey string  `json:"idempotency_key"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
@@ -373,7 +382,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
-				Display: p.Display, IdempotencyKey: p.IdempotencyKey,
+				Display: p.Display, Meta: p.Meta, IdempotencyKey: p.IdempotencyKey,
 			})
 			if err != nil {
 				return nil, MapError(err)

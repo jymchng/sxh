@@ -144,5 +144,5 @@ func TestStatusNamesTheProfile(t *testing.T) {
 	g := newTUI4Fixture(t, scopes(), "settings")
 	g.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	g.command("/status")
-	g.mustContain("Profile:", "review (missing: it applies nothing)")
+	g.mustContain("System diagnostics", "Profile review (missing: it applies nothing)")
 }

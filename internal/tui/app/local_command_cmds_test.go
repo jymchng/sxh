@@ -61,17 +61,27 @@ func wantRecord(t *testing.T, f *fixture, command, args, out, display string, st
 
 func TestThemeRecords(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
-	f.command("/theme light")
-	wantRecord(t, f, "theme", "light", "Theme set to light", "", false)
-	f.mustContain("❯ /theme light", "⎿  Theme set to light")
-	// Esc keeps "Theme set to <the theme in use>", as Claude Code does.
+	f.command("/theme")
+	f.key("3")
+	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
+	f.mustContain("❯ /theme", "⎿  Theme set to light")
+	// The ANSI theme's value is dark-ansi.
+	f.command("/theme")
+	f.key("6")
+	wantRecord(t, f, "theme", "", "Theme set to dark-ansi", "", false)
+	// Esc is Claude Code's "Theme picker dismissed", dropped in
+	// fullscreen: nothing is kept.
+	n := recordCount(f)
 	f.command("/theme")
 	f.key("down")
 	f.key("esc")
-	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
+	if recordCount(f) != n {
+		t.Fatal("Esc recorded")
+	}
 
 	g := cfgFixture(t, nil, nil)
-	g.command("/theme light")
+	g.command("/theme")
+	g.key("3")
 	if !strings.Contains(g.toastText(), "Theme set to") || recordCount(g) != 0 {
 		t.Fatalf("toast %q records %d", g.toastText(), recordCount(g))
 	}
@@ -165,7 +175,7 @@ func TestPluginRecords(t *testing.T) {
 func TestConfigRecords(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config motion=reduced")
-	wantRecord(t, f, "config", "motion=reduced", "Set Motion to reduced", "", false)
+	wantRecord(t, f, "config", "motion=reduced", "Set Motion to reduced", "system", false)
 	// Claude Code: "x isn't a /config setting…" is a system record.
 	f.command("/config nope=1")
 	var p recParams
@@ -369,6 +379,16 @@ func TestOutputStyleRecords(t *testing.T) {
 	}
 	f.command("/output-style default")
 	wantRecord(t, f, "output-style", "default", "Output style set to default", "", false)
+	// The help and list words print the listing (Claude Code 2.1.337).
+	listing := "Output style: explanatory\n\nAvailable styles:\n- default: The standard sxh voice\n" +
+		"- explanatory (current): Explains its choices\n\nUsage: /output-style <style>"
+	for _, w := range []string{"help", "--help", "list", "current", "?"} {
+		f.command("/output-style " + w)
+		wantRecord(t, f, "output-style", w, listing, "", false)
+	}
+	f.link.ConfigureErr = &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: "disk full"}
+	f.command("/output-style default")
+	wantRecord(t, f, "output-style", "default", "Couldn't save output style: disk full", "", false)
 }
 
 // TOOL-66: /add-dir without a path opens Claude Code's dialog; Esc keeps

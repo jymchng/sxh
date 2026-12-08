@@ -389,5 +389,6 @@ func (m *Model) runCommand(name, args string) tea.Cmd {
 	if c.Run == nil {
 		return nil
 	}
+	m.setInvoked(name)
 	return c.Run(host{m}, args)
 }

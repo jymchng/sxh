@@ -45,6 +45,8 @@ type modelList struct {
 	Providers    []struct {
 		Name         string `json:"name"`
 		DefaultModel string `json:"default_model"`
+		Kind         string `json:"type"`
+		BaseURL      string `json:"base_url"`
 		Discovery    *struct {
 			State string `json:"state"`
 			Error string `json:"error"`
@@ -94,9 +96,22 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			if strings.TrimSpace(args) == "" {
+			args = strings.TrimSpace(args)
+			if args == "" {
 				feature[modelPickState](m, "modelpick").from = pickFromCommand
 				return m.openModelPicker()
+			}
+			// Claude Code 2.1.337 (Pr): the list words record the model in
+			// use, the help words the usage line.
+			if slices.Contains(listWords, args) {
+				return m.loadModels(func(m *Model, l modelList) tea.Cmd {
+					text := m.currentModelText(l)
+					return m.record("model", args, text, recUser, noticeFallback(text))
+				})
+			}
+			if slices.Contains(helpWords, args) {
+				text := "Run /model to pick a model, or /model [modelName] to set one."
+				return m.record("model", args, text, recSystem, noticeFallback(text))
 			}
 			return m.switchModelArgs(args)
 		},
@@ -119,14 +134,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			args = strings.ToLower(strings.TrimSpace(args))
-			if args == "" {
-				return m.openEffort()
-			}
-			if args == "auto" || args == "default" {
-				args = ""
-			}
-			return m.configure(map[string]any{"effort": args}, effortDone(args))
+			return m.effortCommand(strings.TrimSpace(args))
 		},
 	})
 	RegisterActionHandler(keymap.AppModelPicker, func(m *Model, _ string) tea.Cmd {
@@ -145,6 +153,11 @@ func init() {
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.applyModelChoice(msg.(modelpick.Chosen)) }
 		case modelpick.Refresh:
 			return func(m *Model, _ tea.Msg) tea.Cmd { return m.refreshModels() }
+		case modelpick.EffortChosen:
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				c := msg.(modelpick.EffortChosen)
+				return m.setEffortLevel("", c.Level, c.SessionOnly, feature[effortTarget](m, "effort"))
+			}
 		}
 		return nil
 	})
@@ -167,6 +180,13 @@ func init() {
 		}
 		return m.record("model", "", rec, o, toastFallback(toast, 4*time.Second))
 	}
+	// Esc in the effort slider: Claude Code's "Cancelled" (user).
+	closeRecorders[modelpick.EffortID] = func(m *Model, toast string) tea.Cmd {
+		if toast == "" {
+			return nil
+		}
+		return m.record("effort", "", toast, recUser, toastFallback(toast, 4*time.Second))
+	}
 	// The catalogue feeds the footer's ctx N% (context window per model).
 	RegisterAttachHook(func(m *Model) tea.Cmd {
 		if !m.gate(string(daemonlink.GateModelSwitch)) {
@@ -188,6 +208,62 @@ func init() {
 	})
 }
 
+// helpWords and listWords are Claude Code's argument words that ask for
+// help and for the current value (yG and DOe, shared by /model and
+// /output-style).
+var (
+	helpWords = []string{"help", "-h", "--help"}
+	listWords = []string{"list", "show", "display", "current", "view", "get", "check", "describe", "print", "version", "about", "status", "?"}
+)
+
+// currentModelText is Claude Code's gzo: "Current model: `X` (effort:
+// high)", or with a model picked for this session only "Current model:
+// `X` (this session only) (effort: high)\nBase model: `Y`".
+func (m *Model) currentModelText(l modelList) string {
+	p, mod := state.EffectiveModel(m.s)
+	effort := state.Effort(m.s)
+	if l.Session != nil {
+		if l.Session.Model != "" {
+			p, mod = l.Session.Provider, l.Session.Model
+		}
+		effort = l.Session.Effort
+	}
+	name := mod
+	info, known := state.FindModel(l.Models, p, mod)
+	if known {
+		name = displayName(info)
+	}
+	eff := ""
+	if !known || info.SupportsEffort {
+		if effort == "" && known {
+			effort = info.DefaultEffort
+		}
+		if effort != "" {
+			eff = " (effort: " + effort + ")"
+		}
+	}
+	if feature[modelPickState](m, "modelpick").sessionOnly {
+		return "Current model: " + codeSpan(name) + " (this session only)" + eff + "\nBase model: " + codeSpan(m.baseModelName(l))
+	}
+	return "Current model: " + codeSpan(name) + eff
+}
+
+// baseModelName names the model new sessions use: the model setting,
+// else the daemon's default.
+func (m *Model) baseModelName(l modelList) string {
+	ref := m.prefs.String(prefs.Model)
+	if ref == "" {
+		if info, ok := state.FindModel(l.Models, l.Default.Provider, l.Default.Model); ok {
+			return displayName(info)
+		}
+		return l.Default.Model
+	}
+	if info, ok := findModelRef(l, ref); ok {
+		return displayName(info)
+	}
+	return ref
+}
+
 // modelPickState says where the open model picker came from: /model (its
 // outcome is recorded), Alt+P (a toast) or the /config Model row (the
 // outcome joins /config's record).
@@ -195,6 +271,9 @@ type modelPickState struct {
 	from pickFrom
 	// picker is the open picker (refresh updates it).
 	picker *modelpick.Picker
+	// sessionOnly: the session's model was picked for this session only
+	// (Claude Code's mainLoopModelForSession); a saved pick clears it.
+	sessionOnly bool
 }
 
 type pickFrom uint8
@@ -286,7 +365,16 @@ func (m *Model) pickerOptions(l modelList) modelpick.Options {
 			models = append(models, mi)
 		}
 	}
+	sessionModel, base := "", ""
+	if feature[modelPickState](m, "modelpick").sessionOnly && model != "" {
+		sessionModel = model
+		if info, ok := state.FindModel(l.Models, provider, model); ok {
+			sessionModel = displayName(info)
+		}
+		base = m.baseModelName(l)
+	}
 	return modelpick.Options{
+		SessionModel: sessionModel, BaseModel: base,
 		Models: models, Providers: l.pickerProviders(),
 		DefaultProvider: l.Default.Provider, DefaultModel: l.Default.Model,
 		Provider: provider, Model: model, Configured: configured,
@@ -320,31 +408,75 @@ func (m *Model) refreshModels() tea.Cmd {
 	})
 }
 
-func (m *Model) openEffort() tea.Cmd {
-	current := state.Effort(m.s)
-	open := func(m *Model, levels []string, model string) tea.Cmd {
-		if len(levels) == 0 {
-			m.toast("sxh-daemon reports no effort levels for this model", 4*time.Second)
-			return nil
+// defaultEffortLevels are Claude Code's levels (Kt), used when the
+// daemon does not list the model's.
+var defaultEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+
+// effortDescriptions are Claude Code's $9a, the tail of "Set effort
+// level to X: …" and "Current effort level: X (…)".
+var effortDescriptions = map[string]string{
+	"low":    "Quick, straightforward implementation with minimal overhead",
+	"medium": "Balanced approach with standard implementation and testing",
+	"high":   "Comprehensive implementation with extensive testing and documentation",
+	"xhigh":  "Deeper reasoning than high, just below maximum (on supported models)",
+	"max":    "Maximum capability with deepest reasoning. " + modelpick.MaxWarning,
+}
+
+// effortUsageLines are Claude Code's rUr level lines of /effort help.
+var effortUsageLines = map[string]string{
+	"low":    "Quick, straightforward implementation",
+	"medium": "Balanced approach with standard testing",
+	"high":   "Comprehensive implementation with extensive testing",
+	"xhigh":  "Extended reasoning with thorough analysis (on supported models)",
+	"max":    "Maximum capability with deepest reasoning (on supported models)",
+}
+
+func effortDescription(l string) string {
+	if d, ok := effortDescriptions[l]; ok {
+		return d
+	}
+	return effortDescriptions["medium"]
+}
+
+// effortTarget is the session's model as /effort sees it.
+type effortTarget struct {
+	id, name string
+	// current is the session's effort ("" = auto).
+	current string
+	known   bool
+	info    state.ModelInfo
+	levels  []string
+}
+
+// effortModel resolves the session's model and its effort levels.
+func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd {
+	resolve := func(m *Model, l *modelList, levels []string) tea.Cmd {
+		p, name := state.EffectiveModel(m.s)
+		models := state.ModelCatalog(m.s)
+		if l != nil {
+			models = l.Models
+			if l.Session != nil && l.Session.Model != "" {
+				p, name = l.Session.Provider, l.Session.Model
+			}
 		}
-		return m.Push(modelpick.NewEffort(levels, current, model))
+		t := effortTarget{id: name, name: name, levels: levels, current: state.Effort(m.s)}
+		if l != nil && l.Session != nil {
+			t.current = l.Session.Effort
+		}
+		if info, ok := state.FindModel(models, p, name); ok {
+			t.known, t.info, t.name, t.id = true, info, displayName(info), info.Model
+			if len(info.EffortLevels) > 0 {
+				t.levels = info.EffortLevels
+			}
+		}
+		if len(t.levels) == 0 {
+			t.levels = defaultEffortLevels
+		}
+		return then(m, t)
 	}
 	if m.gate(string(daemonlink.GateModelSwitch)) {
 		return m.loadModels(func(m *Model, l modelList) tea.Cmd {
-			p, name := state.EffectiveModel(m.s)
-			if l.Session != nil {
-				current = l.Session.Effort
-			}
-			if info, ok := state.FindModel(l.Models, p, name); ok {
-				if !info.SupportsEffort {
-					m.toast(name+" does not support effort levels", 4*time.Second)
-					return nil
-				}
-				if len(info.EffortLevels) > 0 {
-					return open(m, info.EffortLevels, name)
-				}
-			}
-			return open(m, l.EffortLevels, name)
+			return resolve(m, &l, l.EffortLevels)
 		})
 	}
 	// Older daemons list their effort levels in runtime.capabilities.
@@ -354,8 +486,82 @@ func (m *Model) openEffort() tea.Cmd {
 		if err != nil {
 			return m.failed("runtime.capabilities", err)
 		}
-		_, name := state.EffectiveModel(m.s)
-		return open(m, c.EffortLevels, name)
+		return resolve(m, nil, c.EffortLevels)
+	})
+}
+
+// effortCommand is /effort as Claude Code 2.1.337 (vl): help, current,
+// auto, a level, or the slider.
+func (m *Model) effortCommand(args string) tea.Cmd {
+	rec := func(text string) tea.Cmd {
+		return m.record("effort", args, text, recUser, noticeFallback(text))
+	}
+	return m.effortModel(func(m *Model, t effortTarget) tea.Cmd {
+		if slices.Contains(helpWords, args) {
+			text := "Usage: /effort [" + strings.Join(t.levels, "|") + "|auto]\n\nEffort levels:\n"
+			for _, l := range t.levels {
+				text += "- " + l + ": " + effortUsageLines[l] + "\n"
+			}
+			return rec(text + "- auto: Use the default effort level for your model")
+		}
+		if t.known && !t.info.SupportsEffort {
+			return rec("Effort is fixed on " + t.name)
+		}
+		lower := strings.ToLower(args)
+		switch lower {
+		case "current", "status":
+			if cur := t.current; cur != "" {
+				return rec("Current effort level: " + cur + " (" + effortDescription(cur) + ")")
+			}
+			if d := t.info.DefaultEffort; d != "" {
+				return rec("Effort level: auto (currently " + d + ")")
+			}
+			return rec("Effort level: auto")
+		case "":
+			*feature[effortTarget](m, "effort") = t
+			return m.Push(modelpick.NewEffort(t.levels, t.current, t.info.DefaultEffort))
+		case "auto", "unset":
+			return m.setEffortLevel(args, "", false, &t)
+		}
+		if lower == "med" {
+			lower = "medium"
+		}
+		if !slices.Contains(defaultEffortLevels, lower) {
+			return rec("Unknown option: " + args + ". Options: " + strings.Join(t.levels, ", ") + ", auto")
+		}
+		return m.setEffortLevel(args, lower, false, &t)
+	})
+}
+
+// setEffortLevel applies level ("" = auto) to the session and, unless
+// sessionOnly (or a level Claude Code never saves, max), saves it as the
+// model's effort for new sessions; the outcome is Claude Code's record:
+// "Set effort level to X (saved as your default for new sessions): …",
+// "Effort level set to auto", or "Couldn't set effort level: …".
+func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTarget) tea.Cmd {
+	if level == "max" || m.o.Prefs == nil {
+		sessionOnly = true
+	}
+	return m.configureThen(map[string]any{"effort": level}, func(m *Model) tea.Cmd {
+		var save tea.Cmd
+		if !sessionOnly && t.id != "" {
+			save = m.setPrefs(effortChange(t.id, level))
+		}
+		var text string
+		switch {
+		case level == "" && sessionOnly:
+			text = "Effort level set to auto (this session only)"
+		case level == "":
+			text = "Effort level set to auto"
+		case sessionOnly:
+			text = "Set effort level to " + level + " (this session only): " + effortDescription(level)
+		default:
+			text = "Set effort level to " + level + " (saved as your default for new sessions): " + effortDescription(level)
+		}
+		return tea.Batch(save, m.record("effort", args, text, recUser, toastFallback(text, 5*time.Second)))
+	}, func(m *Model, err error) tea.Cmd {
+		text := "Couldn't set effort level: " + errText(err)
+		return m.record("effort", args, text, recUser, toastFallback(text, 6*time.Second))
 	})
 }
 
@@ -393,10 +599,13 @@ func modelNotAvailable(name string) string {
 func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 	f := strings.Fields(args)
 	name := f[0]
+	if name == "default" {
+		return m.resetModel(args, l)
+	}
 	allow := m.availableModels()
 	if !allow.allowsName(name, l) {
 		text := modelNotAvailable(name)
-		return m.record("model", args, text, recUser, toastFallback(text, 6*time.Second))
+		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
 	}
 	changes := map[string]any{"model": name}
 	if !m.gate(string(daemonlink.GateModelRef)) {
@@ -423,6 +632,7 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		if info, ok := findModelRef(l, name); ok && withEffort {
 			save = append(save, effortChange(info.Model, effort))
 		}
+		feature[modelPickState](m, "modelpick").sessionOnly = false
 		if m.o.Prefs == nil {
 			// Nowhere to save: the switch is this session's.
 			tail, save = " for this session only", nil
@@ -434,7 +644,34 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
 		text := modelNotChanged(err)
-		return m.record("model", args, text, recUser, toastFallback(text, 6*time.Second))
+		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
+	})
+}
+
+// resetModel is `/model default`: the session goes back to the daemon's
+// default model and the model setting is removed, as Claude Code's
+// default (model null) does.
+func (m *Model) resetModel(args string, l modelList) tea.Cmd {
+	changes := map[string]any{"provider": l.Default.Provider, "model": l.Default.Model}
+	shown := l.Default.Model
+	if info, ok := state.FindModel(l.Models, l.Default.Provider, l.Default.Model); ok {
+		shown = displayName(info)
+	}
+	shown += " (default)"
+	return m.configureThen(changes, func(m *Model) tea.Cmd {
+		feature[modelPickState](m, "modelpick").sessionOnly = false
+		tail := " and saved as your default for new sessions"
+		var save []prefs.Change
+		if m.o.Prefs == nil {
+			tail = " for this session only"
+		} else {
+			save = []prefs.Change{{Pref: prefs.Model}}
+		}
+		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
+		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
+	}, func(m *Model, err error) tea.Cmd {
+		text := modelNotChanged(err)
+		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
 	})
 }
 
@@ -496,15 +733,15 @@ func effortChange(modelID, effort string) prefs.Change {
 // configureRefusal is the daemon's reason for refusing a switch.
 func configureRefusal(err error) string { return errText(err) }
 
-// modelNotChanged is the line of a refused switch: "<reason> · model not
-// changed", or Claude Code's policy refusal alone ("Model 'x' is not
-// available. Your organization restricts model selection.").
+// modelNotChanged is the line of a refused switch: Claude Code's
+// "Couldn't switch model: <reason>", or its policy refusal alone ("Model
+// 'x' is not available. Your organization restricts model selection.").
 func modelNotChanged(err error) string {
 	t := configureRefusal(err)
 	if strings.HasSuffix(t, "Your organization restricts model selection.") {
 		return t
 	}
-	return t + " · model not changed"
+	return "Couldn't switch model: " + t
 }
 
 // modelRef is how a pick is saved in the model setting: the id, with
@@ -557,6 +794,9 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 	text, rec := "Set model to "+c.Name+tail, "Set model to "+codeSpan(c.Name)+tail
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
 		saved := m.setPrefs(save...)
+		if c.ModelChanged || !c.SessionOnly {
+			feature[modelPickState](m, "modelpick").sessionOnly = c.SessionOnly && m.o.Prefs != nil
+		}
 		switch from {
 		case pickFromConfig:
 			line := "Set model to " + c.Name
@@ -580,7 +820,7 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 			m.toast(text, 6*time.Second)
 			return nil
 		}
-		return m.record("model", "", text, recUser, toastFallback(text, 6*time.Second))
+		return m.record("model", "", text, recSystem, toastFallback(text, 6*time.Second))
 	})
 }
 
@@ -597,12 +837,6 @@ func (m *Model) saveModelSetting(name string) tea.Cmd {
 }
 
 func effortWord(e string) string { return strings.ToLower(modelpick.EffortLabel(e)) }
-
-func effortDone(e string) func(m *Model) {
-	return func(m *Model) {
-		m.toast("Set effort to "+effortWord(e)+" · applies from the next turn", 5*time.Second)
-	}
-}
 
 // configure sends session.configure; the mirror follows from the
 // session.config_changed event.

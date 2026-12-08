@@ -220,6 +220,40 @@ func TestRecordLocalCommandSystemDisplay(t *testing.T) {
 	}
 }
 
+// Display "displayOnly" (feature local_command_display_only): Claude
+// Code's /context output is shown only; the model reads the meta text.
+func TestRecordLocalCommandDisplayOnly(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	caps, err := c.Capabilities(ctx)
+	if err != nil || !hasString(caps.Features, "local_command_display_only") {
+		t.Fatalf("capabilities lack local_command_display_only: %v %v", err, caps.Features)
+	}
+	if err := c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "context", "stdout": "GRID", "display": "displayOnly",
+		"meta": "## Context Usage\n\n**Tokens:** 1k / 200k (1%)",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	err = c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "model", "stdout": "x", "meta": "y",
+	}, nil)
+	wantCode(t, err, -32602, "meta without displayOnly")
+	waitFor(t, "the item", func() bool { return len(itemsOfType(listItems(t, c, sid), "local_command")) == 1 })
+	var content map[string]any
+	_ = json.Unmarshal(itemsOfType(listItems(t, c, sid), "local_command")[0].Content, &content)
+	if content["display"] != "displayOnly" || content["stdout"] != "GRID" {
+		t.Fatalf("item content: %v", content)
+	}
+	submitAndWait(t, d, c, sid, "go on", "COMPLETED")
+	all := strings.Join(userTexts(withoutUserContext(lastRequest(t, d))), "\n")
+	if !strings.Contains(all, "## Context Usage") || strings.Contains(all, "GRID") || strings.Contains(all, "<command-name>/context") {
+		t.Fatalf("model texts:\n%s", all)
+	}
+}
+
 func hasString(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {

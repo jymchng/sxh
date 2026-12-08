@@ -1,9 +1,8 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,20 +11,24 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/themepick"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// /theme: the theme picker with a live preview (CMD-31, CFG-03, CFG-04).
-// Moving the highlight shows the whole screen in that theme, Enter saves
-// it as "theme" in the user settings, Esc restores the theme in use before.
+// /theme as Claude Code 2.1.337: the theme picker with a live preview
+// (CMD-31, CFG-03, CFG-04); arguments are ignored. Moving the highlight
+// shows the whole screen in that theme, Enter saves it as "theme" in the
+// user settings, Esc restores the theme in use before.
 //
-// Outcomes (Claude Code 2.1.336, docs/cc-parity/local-command-records.md):
-// a theme set is recorded as "❯ /theme" "⎿  Theme set to <name>", and
-// so is Esc (with the theme in use); a failure as a system record.
+// Records (docs/cc-parity/local-command-records.md): "Theme set to
+// <value>", `Using custom theme "<name>"`, or (system) "Couldn't save
+// Theme: <reason>". Esc gives Claude Code's "Theme picker dismissed",
+// which its fullscreen presentation drops: nothing is kept. "New custom
+// theme…" and ctrl+e open Claude Code's in-app editor (themepick.Editor),
+// which ends with `Using custom theme "<name>"` or `Saved custom theme
+// "<name>", not in use: <reason>`.
 
 func init() {
 	commands.Register(&commands.Command{
@@ -36,25 +39,47 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			if name := strings.TrimSpace(args); name != "" {
-				if theme.IsPluginName(name) {
-					return m.fetchPluginThemes(func(m *Model) tea.Cmd { return m.chooseTheme(name, name) })
-				}
-				return m.chooseTheme(name, name)
-			}
 			// Plugin themes come from plugin.list (EXT-13).
 			return m.fetchPluginThemes((*Model).openThemePicker)
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case themepick.Preview, themepick.Chosen, themepick.Cancelled, themepick.NewCustom:
+		case themepick.Preview, themepick.Chosen, themepick.Cancelled, themepick.NewCustom,
+			themepick.EditCustom, themepick.Save, themepick.Done, themepick.Back:
 			return (*Model).themeIntent
 		case themepick.ToggleSyntax:
 			return func(m *Model, _ tea.Msg) tea.Cmd { return m.toggleSyntax() }
 		}
 		return nil
 	})
+}
+
+// customThemeFile is a custom theme file as the editor reads and writes
+// it: Claude Code's {name, base, overrides}.
+type customThemeFile struct {
+	Name      string                     `json:"name,omitempty"`
+	Base      string                     `json:"base"`
+	Overrides map[string]json.RawMessage `json:"overrides,omitempty"`
+}
+
+func readCustomTheme(path string) (customThemeFile, error) {
+	var f customThemeFile
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return f, err
+	}
+	err = json.Unmarshal(raw, &f)
+	return f, err
+}
+
+// customThemeName is a custom theme's name: the file's "name", else its
+// file name.
+func (m *Model) customThemeName(slug string) string {
+	if f, err := readCustomTheme(filepath.Join(m.themesDir(), slug+".json")); err == nil && f.Name != "" {
+		return f.Name
+	}
+	return slug
 }
 
 func (m *Model) openThemePicker() tea.Cmd {
@@ -65,7 +90,7 @@ func (m *Model) openThemePicker() tea.Cmd {
 	}
 	for _, name := range m.customThemes() {
 		t, err := m.resolveTheme(name)
-		e := themepick.Entry{Name: name, Label: name + " (custom)", Theme: t, Custom: true}
+		e := themepick.Entry{Name: name, Label: m.customThemeName(name) + " (custom)", Theme: t, Custom: true}
 		if err != nil {
 			e.Problem = strings.TrimPrefix(m.themeProblem(err), "theme "+name+".json: ")
 		}
@@ -73,7 +98,7 @@ func (m *Model) openThemePicker() tea.Cmd {
 	}
 	for _, pt := range pluginThemes(m).list {
 		t, err := m.loadPluginTheme(pt)
-		e := themepick.Entry{Name: pt.Name, Label: pt.Label, Theme: t}
+		e := themepick.Entry{Name: pt.Name, Label: pt.Label, Theme: t, Custom: m.themesDir() != ""}
 		if err != nil {
 			e.Problem = strings.TrimPrefix(err.Error(), "plugin theme "+pt.Name+": ")
 		}
@@ -82,6 +107,7 @@ func (m *Model) openThemePicker() tea.Cmd {
 	m.cfg.picker = m.th
 	p := themepick.New(entries, m.themeName(), m.themesDir() != "")
 	p.SetSyntax(!m.o.NoSyntax)
+	p.SetSyntaxTheme(themepick.SyntaxThemeName(m.th))
 	return m.Push(p)
 }
 
@@ -120,20 +146,140 @@ func (m *Model) themeIntent(msg tea.Msg) tea.Cmd {
 		return m.chooseTheme(c.Name, "")
 	case themepick.Cancelled:
 		m.restoreTheme()
-		if m.cfg.themeFromConfig {
-			// Back to /config: nothing changed.
-			m.cfg.themeFromConfig = false
-			return nil
-		}
-		// Claude Code's picker answers Esc with "Theme set to <the theme
-		// in use>", kept like a choice.
-		name := m.themeName()
-		return m.record("theme", "", "Theme set to "+name, recUser, toastFallback("Kept theme as "+themepick.Label(name), 4*time.Second))
+		// Back to /config, or Claude Code's "Theme picker dismissed",
+		// dropped in its fullscreen presentation: nothing is kept.
+		m.cfg.themeFromConfig = false
+		return nil
 	case themepick.NewCustom:
 		m.restoreTheme()
-		return m.newCustomTheme()
+		return m.openThemeEditor(nil, "")
+	case themepick.EditCustom:
+		m.restoreTheme()
+		if p, ok := m.findPluginTheme(c.Name); ok {
+			f, _ := readCustomTheme(p.Path)
+			ct := m.toCustomTheme("", f)
+			ct.Name = strings.TrimSuffix(p.Label, " plugin)")
+			if i := strings.Index(ct.Name, " ("); i > 0 {
+				ct.Name = ct.Name[:i]
+			}
+			return m.openThemeEditor(&ct, p.Label)
+		}
+		f, err := readCustomTheme(filepath.Join(m.themesDir(), c.Name+".json"))
+		if err != nil {
+			text := "Couldn't save Theme: " + err.Error()
+			return m.record("theme", "", text, recSystem, toastFallback(text, 6*time.Second))
+		}
+		ct := m.toCustomTheme(c.Name, f)
+		return m.openThemeEditor(&ct, "")
+	case themepick.Save:
+		if err := m.writeCustomTheme(c.Theme); err == nil {
+			if t, _ := m.resolveTheme(c.Theme.Slug); t != nil {
+				m.showTheme(t)
+			}
+		}
+	case themepick.Back:
+		m.restoreTheme()
+		return m.fetchPluginThemes((*Model).openThemePicker)
+	case themepick.Done:
+		return m.finishCustomTheme(c.Theme)
 	}
 	return nil
+}
+
+// toCustomTheme turns a theme file into the editor's theme (colour
+// string overrides only; the others are kept in the file).
+func (m *Model) toCustomTheme(slug string, f customThemeFile) themepick.CustomTheme {
+	ct := themepick.CustomTheme{Slug: slug, Name: f.Name, Base: f.Base, Overrides: map[string]string{}}
+	if ct.Name == "" {
+		ct.Name = slug
+	}
+	for k, raw := range f.Overrides {
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			ct.Overrides[k] = s
+		}
+	}
+	return ct
+}
+
+// openThemeEditor opens Claude Code's custom theme editor; initial is the
+// theme to edit (nil: a new one), fork the plugin theme it starts from.
+func (m *Model) openThemeEditor(initial *themepick.CustomTheme, fork string) tea.Cmd {
+	dir := m.themesDir()
+	if dir == "" {
+		return nil
+	}
+	m.cfg.picker = m.th
+	base := m.th.Name
+	if _, ok := theme.Builtin(base); !ok || base == "ansi16" {
+		base = "dark"
+		if !m.th.Dark {
+			base = "light"
+		}
+	}
+	taken := func(slug string) bool {
+		_, err := os.Stat(filepath.Join(dir, slug+".json"))
+		return err == nil
+	}
+	return m.Push(themepick.NewEditor(initial, fork, base, term.HomeRel(dir, m.o.Term.Home), taken))
+}
+
+// writeCustomTheme writes the editor's theme to <themes>/<slug>.json,
+// keeping the file's style overrides the editor does not show.
+func (m *Model) writeCustomTheme(t themepick.CustomTheme) error {
+	dir := m.themesDir()
+	if dir == "" || t.Slug == "" {
+		return errors.New("no config directory")
+	}
+	path := filepath.Join(dir, t.Slug+".json")
+	f := customThemeFile{Name: t.Name, Base: t.Base, Overrides: map[string]json.RawMessage{}}
+	if old, err := readCustomTheme(path); err == nil {
+		for k, raw := range old.Overrides {
+			var s string
+			if json.Unmarshal(raw, &s) != nil {
+				f.Overrides[k] = raw // a style object
+			}
+		}
+	}
+	for k, v := range t.Overrides {
+		raw, _ := json.Marshal(v)
+		f.Overrides[k] = raw
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(raw, '\n'), 0o644)
+}
+
+// finishCustomTheme ends the editor as Claude Code does: the theme is
+// saved and used (`Using custom theme "<name>"`), or, when it cannot be,
+// `Saved custom theme "<name>", not in use: <reason>` (system).
+func (m *Model) finishCustomTheme(t themepick.CustomTheme) tea.Cmd {
+	m.restoreTheme()
+	notInUse := `Saved custom theme "` + t.Name + `", not in use`
+	if err := m.writeCustomTheme(t); err != nil {
+		text := notInUse + ": " + err.Error()
+		return m.record("theme", "", text, recSystem, toastFallback(text, 6*time.Second))
+	}
+	if m.o.Prefs == nil {
+		text := notInUse + ": no settings store"
+		return m.record("theme", "", text, recSystem, toastFallback(text, 6*time.Second))
+	}
+	t2, _ := m.resolveTheme(t.Slug)
+	m.showTheme(t2)
+	m.cfg.themeName = t.Slug
+	return m.setPrefsThen(func(m *Model, err error) tea.Cmd {
+		if err != nil {
+			text := notInUse + ": " + prefError(err)
+			return m.record("theme", "", text, recSystem, toastFallback(text, 6*time.Second))
+		}
+		text := `Using custom theme "` + t.Name + `"`
+		return m.record("theme", "", text, recUser, toastFallback(text, 4*time.Second))
+	}, prefs.Change{Pref: prefs.Theme, Value: t.Slug})
 }
 
 // chooseTheme applies and saves a theme by name; args are the /theme
@@ -144,7 +290,13 @@ func (m *Model) chooseTheme(name, args string) tea.Cmd {
 		text := "Unknown theme " + name + ": " + strings.Join(themeValues(m.themeChoices()), ", ")
 		return m.record("theme", args, text, recSystem, toastFallback(text, 6*time.Second))
 	}
-	note, save := m.setTheme(name)
+	t, err := m.resolveTheme(name)
+	m.showTheme(t)
+	m.cfg.themeName = name
+	note := ""
+	if err != nil {
+		note = m.themeProblem(err)
+	}
 	if m.cfg.themeFromConfig {
 		m.cfg.themeFromConfig = false
 		m.noteConfigChange("theme", "Set Theme to "+themepick.Label(name))
@@ -152,13 +304,42 @@ func (m *Model) chooseTheme(name, args string) tea.Cmd {
 		if note != "" {
 			m.toast(note, 6*time.Second)
 		}
-		return save
+		return m.setPref(prefs.Theme, name)
+	}
+	// Claude Code: "Theme set to <value>", or `Using custom theme
+	// "<name>"` for a custom theme; a failed save is "Couldn't save
+	// Theme: <reason>" (system).
+	text := "Theme set to " + name
+	toast := "Theme set to " + themepick.Label(name) + " · saved to " + m.settingsSource()
+	if m.isCustomTheme(name) {
+		text = `Using custom theme "` + m.customThemeName(name) + `"`
+		toast = text
 	}
 	if note != "" {
-		return tea.Batch(save, m.record("theme", args, "Theme set to "+name+"\n"+note, recUser, toastFallback(note, 6*time.Second)))
+		text += "\n" + note
+		toast = note
 	}
-	return tea.Batch(save, m.record("theme", args, "Theme set to "+name,
-		recUser, toastFallback("Theme set to "+themepick.Label(name)+" · saved to "+m.settingsSource(), 4*time.Second)))
+	if m.o.Prefs == nil {
+		fail := "Couldn't save Theme: no settings store"
+		return m.record("theme", args, fail, recSystem, toastFallback(themepick.Label(name)+" applied for this session, not saved: no settings store", 6*time.Second))
+	}
+	return m.setPrefsThen(func(m *Model, err error) tea.Cmd {
+		if err != nil {
+			fail := "Couldn't save Theme: " + prefError(err)
+			return m.record("theme", args, fail, recSystem, toastFallback(fail, 6*time.Second))
+		}
+		return m.record("theme", args, text, recUser, toastFallback(toast, 4*time.Second))
+	}, prefs.Change{Pref: prefs.Theme, Value: name})
+}
+
+// isCustomTheme reports a custom theme file's name.
+func (m *Model) isCustomTheme(name string) bool {
+	for _, c := range m.customThemes() {
+		if c == name {
+			return true
+		}
+	}
+	return false
 }
 
 // themeValues are the theme names /theme takes: the built-in ones, then
@@ -183,51 +364,4 @@ func (m *Model) themeAllowed(name string) bool {
 		}
 	}
 	return false
-}
-
-// newCustomTheme writes the template to themes/custom.json (custom-2.json
-// … when taken) and tells the user where it is.
-func (m *Model) newCustomTheme() tea.Cmd {
-	dir := m.themesDir()
-	if dir == "" {
-		const text = "No config directory: custom themes cannot be saved"
-		return m.record("theme", "", text, recSystem, toastFallback(text, 5*time.Second))
-	}
-	path, err := writeThemeTemplate(dir)
-	if err != nil {
-		text := "New custom theme failed: " + err.Error()
-		return m.record("theme", "", text, recSystem, toastFallback(text, 6*time.Second))
-	}
-	name := strings.TrimSuffix(filepath.Base(path), ".json")
-	lines := []string{"Created " + term.HomeRel(path, m.o.Term.Home),
-		"Choose it with /theme " + name + ` after editing its "base" and "overrides" (token colours).`}
-	return m.record("theme", "", strings.Join(lines, "\n"), recUser, func(m *Model) tea.Cmd {
-		return m.Push(kit.NewNotice("theme-created", theme.Text, lines...))
-	})
-}
-
-func writeThemeTemplate(dir string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	for i := 1; i < 100; i++ {
-		name := "custom.json"
-		if i > 1 {
-			name = fmt.Sprintf("custom-%d.json", i)
-		}
-		path := filepath.Join(dir, name)
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if errors.Is(err, fs.ErrExist) {
-			continue
-		}
-		if err != nil {
-			return "", err
-		}
-		_, werr := f.WriteString(themepick.Template)
-		if cerr := f.Close(); werr == nil {
-			werr = cerr
-		}
-		return path, werr
-	}
-	return "", errors.New("too many custom theme files")
 }

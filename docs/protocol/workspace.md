@@ -36,6 +36,8 @@ Conventions used below:
 | `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
 | `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
+| `local_command_display` | `session.record_local_command {display: "system"}` |
+| `local_command_display_only` | `session.record_local_command {display: "displayOnly", meta}`: shown only, the model reads `meta` (`/context`) |
 | `todos` | tool `TodoWrite`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
@@ -721,7 +723,7 @@ model sees it with its next request. Feature `local_commands`.
 
 Records a command that ran in the client. Role: controller.
 
-Params: `{session_id, command, args?, stdout? | stderr?, display?, idempotency_key?}`.
+Params: `{session_id, command, args?, stdout? | stderr?, display?, meta?, idempotency_key?}`.
 `command` is the name, with or without the leading `/` (no spaces or angle
 brackets, at most 256 bytes); `args` at most 64 KiB; exactly one of
 `stdout` and `stderr` (at most 256 KiB). A repeated `idempotency_key`
@@ -730,11 +732,17 @@ returns the first result. `display` (feature `local_command_display`) is
 "system"})`, which keeps the command and its output as system
 `local_command` messages (cancellations, dismissals and some errors, such
 as `Kept model as …` or `Resume cancelled`); the model sees such a record
-without the caveat. Both are drawn the same way.
+without the caveat. Both are drawn the same way. `display:
+"displayOnly"` (feature `local_command_display_only`) is Claude Code's
+`onDone(…, {display: "displayOnly", metaMessages})` (`/context`): the
+command and its output are shown in the transcript only (the output may
+carry SGR colour escapes, which the TUI keeps), and the model reads `meta`
+(at most 256 KiB; only with `displayOnly`) as one user text message in
+their place, or nothing when `meta` is empty.
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
-`{command, args, stdout | stderr, display?}` (`display` only when
-`"system"`) appended with `message.created` (no
+`{command, args, stdout | stderr, display?, meta?}` (`display` only when
+`"system"` or `"displayOnly"`, `meta` only with `"displayOnly"`) appended with `message.created` (no
 turn). While a turn is active it waits (`deferred: true`, event
 `local_command.deferred`) and is appended, in order with deferred `!`
 outcomes, when the turn is over, so it never lands between a tool call and
@@ -759,7 +767,8 @@ record: `> /export notes` then `  ⎿  <output>` in text, a `## Command`
 section in markdown.
 
 Errors: `-32602` for a missing or invalid command, oversized fields, a NUL
-byte, not exactly one of `stdout`/`stderr`, or another `display`; `-32002` (conflict) for an
+byte, not exactly one of `stdout`/`stderr`, another `display`, or `meta`
+without `displayOnly`; `-32002` (conflict) for an
 archived or deleted session; `-32004` below controller.
 
 ### Event `local_command.deferred` (durable)

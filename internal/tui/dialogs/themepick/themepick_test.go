@@ -1,8 +1,6 @@
 package themepick
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -206,17 +204,69 @@ func TestViewFitsEverySize(t *testing.T) {
 	}
 }
 
-func TestTemplateIsAValidThemeFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "custom.json")
-	if err := os.WriteFile(path, []byte(Template), 0o644); err != nil {
-		t.Fatal(err)
+// The editor as Claude Code 2.1.337: name step, colour list, colour step,
+// with its texts; Done carries the theme.
+func TestEditorSteps(t *testing.T) {
+	e := env()
+	ed := NewEditor(nil, "", "dark", "~/.sxh/themes", func(s string) bool { return s == "ocean" })
+	plain := func() string { return ansi.Strip(strings.Join(ed.View(e, 80, 30), "\n")) }
+	for _, want := range []string{"New custom theme", "Name: ▏my-theme", "based on dark · saved to ~/.sxh/themes/theme.json", "Esc to cancel"} {
+		if !strings.Contains(plain(), want) {
+			t.Fatalf("name step lacks %q:\n%s", want, plain())
+		}
 	}
-	th, err := theme.Load(path)
-	if err != nil || th == nil || th.Name != "custom" {
-		t.Fatalf("template: %v", err)
+	for _, r := range "Ocean" {
+		ed.HandleKey(e, tea.KeyPressMsg{Text: string(r)})
 	}
-	dark, _ := theme.Builtin("dark")
-	if th.Spec(theme.Accent) == dark.Spec(theme.Accent) && th.Spec(theme.Suggestion) == dark.Spec(theme.Suggestion) {
-		t.Fatal("the template overrides nothing")
+	if !strings.Contains(plain(), "saved to ~/.sxh/themes/ocean-2.json") || !strings.Contains(plain(), "Enter to continue · Esc to cancel") {
+		t.Fatalf("slug:\n%s", plain())
+	}
+	_, cmd := ed.HandleAction(e, keymap.SelectAccept, "enter")
+	if sv, ok := has[Save](msgs(cmd)); !ok || sv.Theme.Slug != "ocean-2" || sv.Theme.Name != "Ocean" || sv.Theme.Base != "dark" {
+		t.Fatalf("save %v", msgs(cmd))
+	}
+	for _, want := range []string{"Ocean · based on dark", "editing ocean-2.json", "Filter color tokens…", "accent", "current: ██ "} {
+		if !strings.Contains(plain(), want) {
+			t.Fatalf("colors step lacks %q:\n%s", want, plain())
+		}
+	}
+	// k types into the filter.
+	for _, k := range []string{"z", "z", "k"} {
+		ed.HandleAction(e, keymap.SelectPrev, k)
+	}
+	if !strings.Contains(plain(), `No colors match "zzk"`) {
+		t.Fatalf("filter:\n%s", plain())
+	}
+	ed.HandleAction(e, keymap.SelectCancel, "esc") // clears the filter
+	for _, r := range "accent" {
+		ed.HandleKey(e, tea.KeyPressMsg{Text: string(r)})
+	}
+	ed.HandleAction(e, keymap.SelectAccept, "enter")
+	if !strings.Contains(plain(), "preset: ") || !strings.Contains(plain(), "Accepts rgb(r,g,b), #rrggbb, ansi256(n), or ansi:name") {
+		t.Fatalf("color step:\n%s", plain())
+	}
+	for range 20 {
+		ed.HandleKey(e, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+	for _, r := range "#ff00ff" {
+		ed.HandleKey(e, tea.KeyPressMsg{Text: string(r)})
+	}
+	ed.HandleAction(e, keymap.SelectAccept, "enter")
+	if !strings.Contains(plain(), "1 color customized · ocean-2.json") || !strings.Contains(plain(), "accent custom") {
+		t.Fatalf("customized:\n%s", plain())
+	}
+	_, cmd = ed.HandleAction(e, keymap.SelectCancel, "esc") // filter "accent" cleared
+	_, cmd = ed.HandleAction(e, keymap.SelectCancel, "esc")
+	if d, ok := has[Done](msgs(cmd)); !ok || d.Theme.Overrides["accent"] != "#ff00ff" {
+		t.Fatalf("done %v", msgs(cmd))
+	}
+}
+
+func TestFormatColor(t *testing.T) {
+	for in, want := range map[string]string{"#AF87FF": "#af87ff", "ansi256(42)": "ansi256(42)", "ansi:brightRed": "ansi:brightRed"} {
+		c, err := theme.ParseColor(in)
+		if err != nil || FormatColor(c) != want {
+			t.Fatalf("%s: %v %q", in, err, FormatColor(c))
+		}
 	}
 }
