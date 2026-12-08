@@ -29,6 +29,10 @@ func TestCheckInputGolden(t *testing.T) {
 	if got := CheckInput("Write", schema, json.RawMessage(`{"file_path":"a","content":"b","extra":1}`)); got != "" {
 		t.Errorf("non-strict check refused an extra parameter: %q", got)
 	}
+	monitor := json.RawMessage(`{"type":"object","properties":{"description":{"type":"string"},"timeout_ms":{"type":"number","default":300000}},"required":["description","timeout_ms"]}`)
+	if got := CheckInput("Monitor", monitor, json.RawMessage(`{"description":"x"}`)); got != "" {
+		t.Errorf("a required property with a default was refused: %q", got)
+	}
 	want := "InputValidationError: Write was called with input that could not be parsed as JSON.\nCommon causes: unescaped backslashes in file paths (use / or \\\\), unescaped control characters, or truncated output. Retry with valid JSON."
 	if got := CheckInput("Write", schema, providers.UnparsedInput(`{"file_path":"a","content":"cut`)); got != want {
 		t.Errorf("unparsed = %q", got)

@@ -73,6 +73,12 @@ func checkInput(tool string, schema, input json.RawMessage, strict bool) string 
 				legacyUsed[old] = true
 				continue
 			}
+			// A property with a default is optional (Claude Code's zod
+			// .default(): its JSON schema lists it as required, its
+			// parser fills it in).
+			if hasDefault(s.Properties[r]) {
+				continue
+			}
 			missing = append(missing, "The required parameter `"+r+"` is missing")
 		}
 	}
@@ -187,4 +193,12 @@ func kindFits(want, got string, v json.RawMessage) bool {
 		return want == got
 	}
 	return true
+}
+
+// hasDefault reports a property schema that states a default.
+func hasDefault(prop json.RawMessage) bool {
+	var p struct {
+		Default json.RawMessage `json:"default"`
+	}
+	return len(prop) > 0 && json.Unmarshal(prop, &p) == nil && len(p.Default) > 0
 }
