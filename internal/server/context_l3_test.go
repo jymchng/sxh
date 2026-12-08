@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -436,4 +437,58 @@ func TestSessionDeleteWithActivationsAndHeldShellItems(t *testing.T) {
 	}
 	_, err := c.SessionGet(ctx, sid)
 	wantCode(t, err, -32001, "deleted session")
+}
+
+// TOOL-96: Claude Code 2.1.337 offers the task tools (deferred) to the
+// models of its uKi list (Claude models before claude-opus-4-8) and not
+// to later ones; CLAUDE_CODE_ENABLE_TASKS=false offers TodoWrite in their
+// place. The session's model decides, as in Claude Code.
+func TestTodoToolsGatedByModel(t *testing.T) {
+	cases := []struct {
+		model, env string
+		want, not  []string
+	}{
+		{"claude-sonnet-4-5", "", []string{"TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}, []string{"TodoWrite"}},
+		{"claude-opus-4-7", "false", []string{"TodoWrite"}, []string{"TaskCreate", "TaskUpdate"}},
+		{"claude-opus-4-8", "", nil, []string{"TaskCreate", "TaskUpdate", "TodoWrite"}},
+		{"fake-1", "", nil, []string{"TaskCreate", "TaskUpdate", "TodoWrite"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.model, func(t *testing.T) {
+			if tc.env != "" {
+				t.Setenv("CLAUDE_CODE_ENABLE_TASKS", tc.env)
+			}
+			d, _ := startWS(t)
+			c := d.Client(t)
+			sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+			m := tc.model
+			if _, err := c.SessionConfigure(context.Background(), sid, client.ConfigureOptions{Model: &m}); err != nil {
+				t.Fatal(err)
+			}
+			d.Fake().SetScript(&fakeScript{Steps: []fakeStep{{Text: []string{"ok"}}}})
+			submitAndWait(t, d, c, sid, "hi", "COMPLETED")
+			reqs := d.Fake().Requests()
+			if len(reqs) == 0 {
+				t.Fatal("no request")
+			}
+			r := reqs[0]
+			if r.Model != tc.model {
+				t.Fatalf("model %q, want %q", r.Model, tc.model)
+			}
+			offered := fmt.Sprint(r.Messages)
+			for _, tl := range r.Tools {
+				offered += " " + tl.Name
+			}
+			for _, n := range tc.want {
+				if !regexp.MustCompile(`\b` + n + `\b`).MatchString(offered) {
+					t.Errorf("%s not offered", n)
+				}
+			}
+			for _, n := range tc.not {
+				if regexp.MustCompile(`\b` + n + `\b`).MatchString(offered) {
+					t.Errorf("%s offered", n)
+				}
+			}
+		})
+	}
 }
