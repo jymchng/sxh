@@ -417,8 +417,12 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 	f.typeText("/keybindings")
 	f.key("enter")
 	raw, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(raw), "//") {
+	if err != nil || !strings.Contains(string(raw), `"$schema": "https://www.schemastore.org/claude-code-keybindings.json"`) {
 		t.Fatalf("template not created: %v\n%s", err, raw)
+	}
+	// Without the local_commands feature the outcome is a toast.
+	if !strings.Contains(f.toast(), "Created "+path+" with template. Opened in your editor.") {
+		t.Fatalf("toast %q", f.toast())
 	}
 	// A broken binding shows a warning after a focus reload.
 	if err := os.WriteFile(path, []byte(`{"bindings": [{"context": "Global", "bindings": {"ctrl+q": "no:such"}}]}`), 0o644); err != nil {
@@ -429,13 +433,13 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 	if !strings.Contains(scr, "keybindings.json: 1 problem") {
 		t.Fatalf("no warning:\n%s", scr)
 	}
-	// /keybindings now lists the problems first.
+	// /keybindings opens the file straight away (no problems pane, as
+	// Claude Code).
 	f.typeText("/keybindings")
 	f.key("enter")
-	if !strings.Contains(f.screen(), "no:such") {
-		t.Fatalf("problems pane:\n%s", f.screen())
+	if f.topID() != "" || !strings.Contains(f.toast(), "Opened "+path+" in your editor.") {
+		t.Fatalf("after /keybindings (%q):\n%s", f.toast(), f.screen())
 	}
-	f.key("esc")
 	// Fixing the file clears the warning (key-press reload after 2s).
 	if err := os.WriteFile(path, []byte(`{"bindings": [{"context": "Global", "bindings": {"ctrl+q": "app:toggleTranscript"}}]}`), 0o644); err != nil {
 		t.Fatal(err)

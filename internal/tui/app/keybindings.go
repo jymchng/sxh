@@ -12,11 +12,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
-	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // keybindings.json (CFG-05/06, KEY-12, design §5.9). The file reloads
@@ -24,9 +21,9 @@ import (
 // editor exits, and on the first key press after it changed on disk
 // (checked at most every keysCheckEvery). Deleting the file restores the
 // defaults. Problems never fail silently: they show in the warning row
-// (`keybindings.json: N problems · /keybindings to fix`), as a toast on
-// reload, and in /keybindings, which lists them before opening the file
-// in $EDITOR (creating it from the commented template when missing).
+// (`keybindings.json: N problems · /keybindings to fix`) and as a toast on
+// reload. /keybindings opens the file in $EDITOR (creating it from
+// Claude Code's template when missing).
 
 // keysCheckEvery bounds how often a key press stats the file.
 var keysCheckEvery = 2 * time.Second
@@ -36,6 +33,7 @@ type keysState struct {
 	stamp     string // size and mtime of the loaded file ("" = missing)
 	diags     []keymap.Diagnostic
 	lastCheck time.Time
+	created   bool // /keybindings created the file it opened
 }
 
 func init() {
@@ -130,92 +128,59 @@ func (m *Model) reloadKeys(announce bool) {
 	m.toasts.Show("keybindings reloaded", m.now, 3*time.Second)
 }
 
-// keybindingsCommand is /keybindings: list the problems first (Enter
-// opens the file), else open the file straight away.
+// keybindingsCommand is /keybindings as Claude Code 2.1.337's: create
+// keybindings.json from the template when it does not exist, open it in
+// the editor and record what happened ("Created <path> with template.
+// Opened in your editor." / "Opened <path> in your editor.", or the
+// editor's error after "Created <path>." / "Your keybindings are in
+// <path>."). Problems in the file are not listed here (the warning row
+// shows them).
 func (m *Model) keybindingsCommand() tea.Cmd {
 	st := feature[keysState](m, "keys")
 	if st.path == "" {
-		m.toasts.Show("keybindings.json has no location (no config directory)", m.now, 5*time.Second)
-		return nil
+		const text = "Custom keybindings are turned off in this environment."
+		return m.record("keybindings", "", text, recUser, toastFallback(text, 5*time.Second))
 	}
-	if len(st.diags) > 0 {
-		return m.Push(&keysPane{path: st.path, diags: st.diags})
-	}
-	return m.editKeybindings()
-}
-
-// editKeybindings opens keybindings.json in the editor, creating it from
-// the commented template when it does not exist.
-func (m *Model) editKeybindings() tea.Cmd {
-	path := feature[keysState](m, "keys").path
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			m.toasts.Show("cannot create "+path+": "+err.Error(), m.now, 6*time.Second)
-			return nil
+	created := false
+	if _, err := os.Stat(st.path); errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(st.path), 0o755); err != nil {
+			return m.recordLocalCommand("keybindings", "", err.Error(), true, toastFallback(err.Error(), 6*time.Second))
 		}
-		if err := os.WriteFile(path, keymap.Template(), 0o644); err != nil {
-			m.toasts.Show("cannot create "+path+": "+err.Error(), m.now, 6*time.Second)
-			return nil
+		f, err := os.OpenFile(st.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		switch {
+		case err == nil:
+			_, werr := f.Write(keymap.Template())
+			if cerr := f.Close(); werr == nil {
+				werr = cerr
+			}
+			if werr != nil {
+				return m.recordLocalCommand("keybindings", "", werr.Error(), true, toastFallback(werr.Error(), 6*time.Second))
+			}
+			created = true
+		case !errors.Is(err, fs.ErrExist):
+			return m.recordLocalCommand("keybindings", "", err.Error(), true, toastFallback(err.Error(), 6*time.Second))
 		}
 	}
-	return m.openEditor(path, "keybindings", "")
+	st.created = created
+	return m.openEditor(st.path, "keybindings", "")
 }
 
-// keysPane lists keybindings.json problems (Pane, modal).
-type keysPane struct {
-	path  string
-	diags []keymap.Diagnostic
-}
-
-const keysPaneID = "keybindings"
-
-var keysFrame = dialogs.Frame{RuleTok: theme.Warning, Margin: 2, Hint: "Enter to open the file in $EDITOR · Esc to close"}
-
-func (p *keysPane) ID() string                   { return keysPaneID }
-func (p *keysPane) Placement() dialogs.Placement { return dialogs.Pane }
-func (p *keysPane) Modal() bool                  { return true }
-func (p *keysPane) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
-func (p *keysPane) Sync(dialogs.Env, state.Change) tea.Cmd {
-	return nil
-}
-
-func (p *keysPane) HandleAction(_ dialogs.Env, a keymap.Action, _ string) (bool, tea.Cmd) {
-	switch a {
-	case keymap.SelectAccept:
-		return true, tea.Batch(dialogs.Close(keysPaneID, ""), func() tea.Msg { return openKeysMsg{} })
-	case keymap.SelectCancel:
-		return true, dialogs.Close(keysPaneID, "")
+// keybindingsEdited records /keybindings once the editor exits and
+// reloads the file.
+func (m *Model) keybindingsEdited(err error) tea.Cmd {
+	st := feature[keysState](m, "keys")
+	path, created := st.path, st.created
+	m.reloadKeys(true)
+	var text string
+	switch {
+	case err != nil && created:
+		text = "Created " + path + ". " + err.Error()
+	case err != nil:
+		text = "Your keybindings are in " + path + ". " + err.Error()
+	case created:
+		text = "Created " + path + " with template. Opened in your editor."
+	default:
+		text = "Opened " + path + " in your editor."
 	}
-	return false, nil
-}
-
-func (p *keysPane) HandleKey(dialogs.Env, tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
-
-func (p *keysPane) body(env dialogs.Env, w int) []string {
-	th := env.Theme
-	out := []string{"  " + th.Render(theme.TextStrong, "Keybindings"), ""}
-	out = append(out, dialogs.Indent(p.path, w, 2)...)
-	out = append(out, "", "  "+th.Render(theme.Warning, fmt.Sprintf("%d %s (those entries are skipped; the defaults stay):", len(p.diags), plural(len(p.diags), "problem"))))
-	for _, d := range p.diags {
-		out = append(out, dialogs.Indent("• "+d.String(), w, 4)...)
-	}
-	return out
-}
-
-func (p *keysPane) View(env dialogs.Env, w, h int) []string {
-	return keysFrame.Render(env, p.body(env, w), w, h)
-}
-
-func (p *keysPane) Height(env dialogs.Env, w int) int { return keysFrame.Height(len(p.body(env, w))) }
-
-// openKeysMsg asks the app to open keybindings.json after the pane closed.
-type openKeysMsg struct{}
-
-func init() {
-	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
-		if _, ok := msg.(openKeysMsg); !ok {
-			return nil
-		}
-		return func(m *Model, _ tea.Msg) tea.Cmd { return m.editKeybindings() }
-	})
+	return m.record("keybindings", "", text, recUser, toastFallback(text, 5*time.Second))
 }

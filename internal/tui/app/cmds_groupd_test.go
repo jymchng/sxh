@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -110,4 +111,28 @@ func TestPlanCommandAsClaudeCode(t *testing.T) {
 	if o, _ = subs[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Prompt != "<local-command-stdout>Already in plan mode.</local-command-stdout>" {
 		t.Fatalf("command %+v", o.Command)
 	}
+}
+
+// TestKeybindingsRecords: /keybindings' outcomes are Claude Code
+// 2.1.337's records.
+func TestKeybindingsRecords(t *testing.T) {
+	syncExec(t)
+	path := filepath.Join(t.TempDir(), "keybindings.json")
+	t.Setenv("VISUAL", "true")
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	feature[keysState](f.m, "keys").path = path
+	f.command("/keybindings")
+	wantRecord(t, f, "keybindings", "", "Created "+path+" with template. Opened in your editor.", "", false)
+	f.command("/keybindings")
+	wantRecord(t, f, "keybindings", "", "Opened "+path+" in your editor.", "", false)
+	t.Setenv("VISUAL", "false")
+	f.command("/keybindings")
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if !strings.HasPrefix(p.out(), "Your keybindings are in "+path+". ") {
+		t.Fatalf("editor error record %q", p.out())
+	}
+	feature[keysState](f.m, "keys").path = ""
+	f.command("/keybindings")
+	wantRecord(t, f, "keybindings", "", "Custom keybindings are turned off in this environment.", "", false)
 }
