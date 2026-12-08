@@ -3,6 +3,7 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -301,5 +302,44 @@ func TestMessageDisplayHook(t *testing.T) {
 	})
 	if evs[0]["display_content"] != "SHOWN" || evs[0]["item_id"] != p["message_id"] {
 		t.Fatalf("hook.message_display %v", evs[0])
+	}
+}
+
+// PreModelSwitch "ask": an interactive session is refused with -32004
+// data reason confirm_required (Claude Code's "(run /model to confirm)"
+// text); sent again with confirm_model_switch the switch is made and the
+// hooks do not run again. A block wins over an ask.
+func TestModelSwitchHookAsk(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	askOut := `echo '{"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"ask","permissionDecisionReason":"costly model"}}'`
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.PreModelSwitch = hookList(log.spec("Ask", "costly|both", askOut), log.spec("Deny", "both", "echo nope >&2; exit 2"))
+	})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "model": "costly"}, nil)
+	var re *client.RPCError
+	if !errors.As(err, &re) || re.Code != -32004 ||
+		re.Message != "Model switch to costly was blocked by a PreModelSwitch hook: costly model (run /model to confirm)" {
+		t.Fatalf("ask: %v", err)
+	}
+	if d, _ := re.Data.(map[string]any); d["reason"] != "confirm_required" || d["message"] != "costly model" || d["model"] != "costly" {
+		t.Fatalf("ask data %v", re.Data)
+	}
+	runs := len(log.read("Ask"))
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "model": "costly", "confirm_model_switch": true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(log.read("Ask")) != runs {
+		t.Fatal("the hooks ran again for a confirmed switch")
+	}
+	s, err := e.c.SessionGet(ctx, sid)
+	if err != nil || s.Config["model"] != "costly" {
+		t.Fatalf("model not switched: %v %v", s.Config, err)
+	}
+	err = e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "model": "both"}, nil)
+	if !errors.As(err, &re) || re.Message != "Model switch to both was blocked by a PreModelSwitch hook: nope" {
+		t.Fatalf("block over ask: %v", err)
 	}
 }

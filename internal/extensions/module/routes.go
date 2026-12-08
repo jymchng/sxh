@@ -24,6 +24,9 @@ var Features = []string{
 	// hook_events_cc35: Claude Code 2.1.337's 35 hook events and matcher
 	// rules; hook.message_display (MessageDisplay hooks).
 	"hook_events_cc35",
+	// model_switch_confirm: session.configure confirm_model_switch after
+	// a PreModelSwitch hook's ask.
+	"model_switch_confirm",
 	// mcp_oauth: mcp.authenticate/complete_auth/clear_auth and the auth
 	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
 	// local-scope servers (projects[<path>].mcpServers of ~/.sxh.json).

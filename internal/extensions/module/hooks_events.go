@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/interactions"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -309,11 +310,15 @@ func (m *Module) modelSwitchSource(sess *session.Session) string {
 }
 
 // preModelSwitch runs PreModelSwitch hooks before session.configure
-// changes the session's model (a ConfigModel validator): exit 2,
-// "block" or permissionDecision deny refuse the change with Claude
-// Code's text; "ask" is refused as Claude Code refuses it where it
-// cannot ask. The model before the change is remembered for the
-// PostModelSwitch hooks.
+// changes the session's model (a ConfigModel validator), as Claude Code
+// 2.1.337's hka: a block (exit 2, "block", permissionDecision deny or a
+// timeout) refuses the change with Claude Code's text and wins over
+// "ask"; "ask" refuses it with -32004 data {reason: "confirm_required",
+// hook_event, model, message} so an interactive client can show Claude
+// Code's confirmation and send the switch again with
+// confirm_model_switch (the hooks then do not run again); a headless
+// session cannot ask. The model before the change is remembered for
+// the PostModelSwitch hooks.
 func (m *Module) preModelSwitch(ctx context.Context, c application.ConfigCheck) error {
 	if c.Session == nil {
 		return nil
@@ -341,6 +346,9 @@ func (m *Module) preModelSwitch(ctx context.Context, c application.ConfigCheck) 
 	}
 	m.modelBefore[c.Session.ID] = from
 	m.mu.Unlock()
+	if c.ConfirmModelSwitch {
+		return nil
+	}
 	snap := m.sessionView(ctx, c.Session.ID)
 	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PreModelSwitch, to)) == 0 {
 		return nil
@@ -357,19 +365,40 @@ func (m *Module) preModelSwitch(ctx context.Context, c application.ConfigCheck) 
 		SessionID: c.Session.ID, FromModel: from, ToModel: to, RequestedModel: requested, Source: m.modelSwitchSource(c.Session),
 	})
 	headless := c.Session.Config[application.ConfigEntrypoint] == application.EntrypointHeadless
+	var block, askReason string
+	ask := false
 	for _, o := range res.Outcomes {
 		switch {
-		case o.Blocked:
-			reason := nonEmpty(o.Message, "Blocked by hook")
-			if headless {
-				return errors.New("Model switch blocked by a PreModelSwitch hook: " + reason)
-			}
-			return errors.New("Model switch to " + to + " was blocked by a PreModelSwitch hook: " + reason)
-		case o.Decision == "ask":
-			return errors.New("Model switch blocked by a PreModelSwitch hook: confirmation required, and this session cannot ask")
 		case o.TimedOut:
-			return errors.New("PreModelSwitch hook " + o.Hook.Command + " did not respond before its timeout")
+			if block == "" {
+				block = "PreModelSwitch hook " + o.Hook.Command + " did not respond before its timeout"
+			}
+		case o.Blocked:
+			if block == "" {
+				block = nonEmpty(o.Message, "Blocked by hook")
+			}
+		case o.Decision == "ask":
+			if !ask {
+				ask, askReason = true, o.Message
+			}
 		}
+	}
+	denied := func(msg string, data map[string]any) error {
+		return application.NewCodedError(jsonrpc.CodeDenied, msg, data)
+	}
+	switch {
+	case block != "" && headless:
+		return denied("Model switch blocked by a PreModelSwitch hook: "+block,
+			map[string]any{"reason": "blocked_by_hook", "hook_event": hooks.PreModelSwitch, "model": to, "message": block})
+	case block != "":
+		return denied("Model switch to "+to+" was blocked by a PreModelSwitch hook: "+block,
+			map[string]any{"reason": "blocked_by_hook", "hook_event": hooks.PreModelSwitch, "model": to, "message": block})
+	case ask && headless:
+		return denied("Model switch blocked by a PreModelSwitch hook: confirmation required, and this session cannot ask",
+			map[string]any{"reason": "blocked_by_hook", "hook_event": hooks.PreModelSwitch, "model": to})
+	case ask:
+		return denied("Model switch to "+to+" was blocked by a PreModelSwitch hook: "+nonEmpty(askReason, "confirmation required")+" (run /model to confirm)",
+			map[string]any{"reason": "confirm_required", "hook_event": hooks.PreModelSwitch, "model": to, "message": askReason})
 	}
 	return nil
 }

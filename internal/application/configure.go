@@ -92,6 +92,16 @@ type ConfigCheck struct {
 	Pending map[string]string
 	// Current is the session configuration before the call.
 	Current map[string]string
+	// ConfirmModelSwitch: the user confirmed this model switch after a
+	// PreModelSwitch hook asked (session.configure confirm_model_switch);
+	// the hooks do not run again.
+	ConfirmModelSwitch bool
+}
+
+// ConfigureOptions are the options of SessionConfigureWith.
+type ConfigureOptions struct {
+	// ConfirmModelSwitch: see ConfigCheck.ConfirmModelSwitch.
+	ConfirmModelSwitch bool
 }
 
 // Effective returns the value key will have after the call: the pending
@@ -307,6 +317,11 @@ func (s *Services) registerCoreValidators() {
 // from the next model call. Unchanged values are ignored; when nothing
 // changes no event is written.
 func (s *Services) SessionConfigure(ctx context.Context, sessionID string, changes map[string]string, by string) (*session.Session, error) {
+	return s.SessionConfigureWith(ctx, sessionID, changes, by, ConfigureOptions{})
+}
+
+// SessionConfigureWith is SessionConfigure with options.
+func (s *Services) SessionConfigureWith(ctx context.Context, sessionID string, changes map[string]string, by string, opts ConfigureOptions) (*session.Session, error) {
 	if len(changes) == 0 {
 		return nil, fmt.Errorf("session.configure: no changes")
 	}
@@ -324,7 +339,7 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 		return nil, err
 	}
 	changes = s.rewriteConfig(ctx, before, changes)
-	cmd := cmdConfigure{changes: changes, by: by}
+	cmd := cmdConfigure{changes: changes, by: by, confirm: opts.ConfirmModelSwitch}
 	cmd.caller, cmd.hasCaller = CallerFrom(ctx)
 	if _, err := s.askActor(ctx, sessionID, cmd); err != nil {
 		return nil, err
@@ -388,6 +403,7 @@ var ErrInvalidConfig = errors.New("application: invalid configuration")
 type cmdConfigure struct {
 	changes map[string]string
 	by      string
+	confirm bool
 	// caller travels with the command: validators run on the session
 	// actor, whose context does not carry the request's values.
 	caller    Caller
@@ -434,7 +450,7 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 		if len(vs) == 0 {
 			return nil, fmt.Errorf("%w: unknown configuration key %q", ErrInvalidConfig, k)
 		}
-		check := ConfigCheck{Session: sess, Key: k, Value: c.changes[k], Pending: pending, Current: current}
+		check := ConfigCheck{Session: sess, Key: k, Value: c.changes[k], Pending: pending, Current: current, ConfirmModelSwitch: c.confirm}
 		for _, v := range vs {
 			if err := v(ctx, check); err != nil {
 				// %w twice: callers detect ErrInvalidConfig, and a

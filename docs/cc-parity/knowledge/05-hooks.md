@@ -58,7 +58,7 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Hook exit 2 blocks; shows `⎿ Error: PreToolUse:<Tool> hook error: [<command>]: <stderr>` without permission prompt; progress `<status>… n/m`<br>source: [tui/research/requirements.md#EXT-01, R#REND-14](../../tui/research/requirements.md)<br>sxh: req
 - Handler types http, prompt, agent, mcp_tool; async; onFailure<br>source: [tui/research/requirements.md#EXT-02](../../tui/research/requirements.md)<br>sxh: req
 - `/hooks` dialog `N hooks on M events`, rows `[User]`, `[Project]`, `[Plugin]`, read-only<br>source: [tui/research/requirements.md#EXT-03](../../tui/research/requirements.md)<br>sxh: req
-- `Notification` hook fired on permission prompts; `PreModelSwitch` can require confirmation<br>source: [tui/research/requirements.md#PERM-19, R#SESS-22](../../tui/research/requirements.md)<br>sxh: matching for Notification; PreModelSwitch `ask` is refused, not confirmed (owner question)
+- `Notification` hook fired on permission prompts; `PreModelSwitch` can require confirmation<br>source: [tui/research/requirements.md#PERM-19, R#SESS-22](../../tui/research/requirements.md)<br>sxh: matching (PreModelSwitch ask: the picker's "Switch model?" confirmation, session.configure confirm_model_switch; 2026-12-08)
 - `--init`, `--init-only`, `--maintenance` run `Setup` hooks<br>source: [tui/research/requirements.md#CONF-149](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle

@@ -583,7 +583,7 @@ next request as in the bundle).
 | UserPromptExpansion | a typed slash command expands; `expansion_type`, `command_name`, `command_args`, `command_source`, `prompt` | exit 2: "UserPromptExpansion operation blocked by hook:\n<err>\n\nOriginal prompt: /cmd args"; continue:false "Operation stopped by hook: <stopReason>" | same |
 | StopFailure | instead of Stop on an API error; `error`, `error_details`, `last_assistant_message` | ignored | same |
 | Interrupt | the user stopped the turn; `source`, `reason`, `via` | ignored | same (`via` left out: sxh's clients are not told apart) |
-| PreModelSwitch | before /model; `from_model`, `to_model`, `requested_model`, `source`, `context_tokens`, … | deny/exit 2: "Model switch to <m> was blocked by a PreModelSwitch hook: <reason>"; ask: confirmation | same; `ask` is refused (owner question) |
+| PreModelSwitch | before /model; `from_model`, `to_model`, `requested_model`, `source`, `context_tokens`, … | deny/exit 2: "Model switch to <m> was blocked by a PreModelSwitch hook: <reason>"; ask: confirmation | same; `ask`: the picker's "Switch model?" confirmation (2026-12-08) |
 | PostModelSwitch | after any model change | stdout and additionalContext with the next request | same |
 | PermissionDenied | auto-mode classifier denial; `reason` | `retry: true` → "The PermissionDenied hook indicated you may retry this tool call." | same |
 | Elicitation / ElicitationResult | MCP elicitation before / after | action+content answer; exit 2 declines | same |

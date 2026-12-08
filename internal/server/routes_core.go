@@ -215,10 +215,18 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			var sessionID string
 			_ = json.Unmarshal(raw["session_id"], &sessionID)
+			// confirm_model_switch is not a key: the user confirmed a
+			// switch a PreModelSwitch hook asked about.
+			var opts application.ConfigureOptions
+			if v, ok := raw["confirm_model_switch"]; ok {
+				if err := json.Unmarshal(v, &opts.ConfirmModelSwitch); err != nil {
+					return nil, jsonrpc.InvalidParams("confirm_model_switch: " + err.Error())
+				}
+			}
 			known := app.ConfigKeys()
 			changes := map[string]string{}
 			for key, v := range raw {
-				if key == "session_id" || len(v) == 0 || string(v) == "null" {
+				if key == "session_id" || key == "confirm_model_switch" || len(v) == 0 || string(v) == "null" {
 					continue
 				}
 				if !slices.Contains(known, key) {
@@ -238,7 +246,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			if len(changes) == 0 {
 				return nil, jsonrpc.InvalidParams("no configuration field given")
 			}
-			sess, err := app.SessionConfigure(ctx, sessionID, changes, clientOf(ctx))
+			sess, err := app.SessionConfigureWith(ctx, sessionID, changes, clientOf(ctx), opts)
 			if err != nil {
 				return nil, appErr(err)
 			}

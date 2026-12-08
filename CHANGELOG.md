@@ -30,7 +30,10 @@
   Code's matcher rules (name lists, regular expressions), payloads and
   answers; `CLAUDE_ENV_FILE` for Setup, CwdChanged and FileChanged too;
   default hook timeout 10 minutes (Interrupt and PreModelSwitch: 30 s).
-  New durable event `hook.message_display`.
+  New durable event `hook.message_display`. A `PreModelSwitch` hook that
+  answers `ask` gets Claude Code's "Switch model?" confirmation in the
+  model picker (`session.configure {confirm_model_switch}`, feature
+  `model_switch_confirm`).
 - **AGENTS.md as cc-plugin-agents-md loads it**: by default only in a
   project without CLAUDE.md (`claude-md-or-agents-md`); the plugin option
   `instructionFiles` (in `pluginConfigs["cc-plugin-agents-md@builtin"]`,
