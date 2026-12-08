@@ -825,6 +825,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			cfg[k] = v
 		}
 	}
+	if def.Source == agents.SourceBuiltin {
+		def = m.builtinAgent(ctx, parent, cfg, def)
+	}
 	if def.Model != "" {
 		cfg[ConfigModel] = def.Model
 	}
@@ -862,9 +865,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		if len(p) > maxSystemPrompt {
 			p = p[:maxSystemPrompt]
 		}
-		cfg[ConfigSystemPrompt] = p
+		if def.AppendPrompt {
+			// Claude Code's appendSystemPrompt: the main prompt, then
+			// the agent's text.
+			cfg[ConfigAppendSystemPrompt] = p
+		} else {
+			cfg[ConfigSystemPrompt] = p
+		}
 	}
-	if !fork {
+	if !fork && !def.AppendPrompt {
 		cfg[ConfigAgentPrompt] = AgentPromptSubagent
 	}
 	if len(def.Tools) > 0 {

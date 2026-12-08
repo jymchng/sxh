@@ -428,9 +428,10 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				names = append(names, d.Name+"/"+d.Source)
 			}
 			slices.Sort(names)
-			want := []string{"Explore/builtin", "Plan/builtin", "general-purpose/builtin", "helper/user"}
+			want := []string{"Explore/builtin", "Plan/builtin", "claude-code-guide/builtin", "claude/builtin", "general-purpose/builtin", "helper/user", "statusline-setup/builtin"}
 			if trusted {
 				want = append(want, "reviewer/project")
+				slices.Sort(want)
 			}
 			if !slices.Equal(names, want) || defs.WorkspaceTrusted != trusted || defs.ProjectSkipped == trusted {
 				t.Fatalf("definitions %v trusted=%v skipped=%v", names, defs.WorkspaceTrusted, defs.ProjectSkipped)
@@ -649,7 +650,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	for _, d := range defs.Definitions {
 		got = append(got, d.Name+"/"+d.Source)
 	}
-	if !slices.Equal(got, []string{"Explore/builtin", "general-purpose/user", "Plan/builtin", "zeta/user"}) {
+	if !slices.Equal(got, []string{"claude/builtin", "claude-code-guide/builtin", "Explore/builtin", "general-purpose/user", "Plan/builtin", "statusline-setup/builtin", "zeta/user"}) {
 		t.Fatalf("definitions %v", got)
 	}
 	if len(defs.Shadowed) != 1 || defs.Shadowed[0].Name != "general-purpose" || defs.Shadowed[0].Source != "builtin" {
@@ -658,7 +659,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	if len(defs.Diagnostics) != 1 || filepath.Base(defs.Diagnostics[0].Path) != "broken.md" || defs.Diagnostics[0].Reason == "" {
 		t.Fatalf("diagnostics %+v", defs.Diagnostics)
 	}
-	if z := defs.Definitions[3]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"Read"}) || z.Path == "" {
+	if z := defs.Definitions[6]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"Read"}) || z.Path == "" {
 		t.Fatalf("zeta %+v", z)
 	}
 
@@ -667,7 +668,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(defs.Definitions) != 5 || defs.Definitions[0].Name != "alpha" {
+	if len(defs.Definitions) != 8 || defs.Definitions[0].Name != "alpha" {
 		t.Fatalf("after adding a file: %+v", defs.Definitions)
 	}
 

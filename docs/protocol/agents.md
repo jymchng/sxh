@@ -773,7 +773,16 @@ Sources, highest precedence first:
 1. `<workspace>/.sxh/agents/*.md` (project)
 2. `<workspace>/.claude/agents/*.md` (project)
 3. `~/.sxh/agents/*.md` (user; `$SXH_CONFIG_DIR/agents` when that is set)
-4. built-in `general-purpose`
+4. the built-ins, Claude Code 2.1.337's (PROMPT-28): `general-purpose`,
+   `Explore`, `Plan`, `claude` (its text appended to the main system prompt,
+   all tools), `claude-code-guide` (Claude Code's guide prompt with the user's
+   skills, custom agents, MCP servers and settings keys; Glob, Grep, Read,
+   WebFetch, WebSearch, or Bash, Read, WebFetch, WebSearch when Glob and Grep
+   are off; model `haiku`, mode `dontAsk`) and `statusline-setup` (Read, Edit;
+   model `sonnet`; sxh's settings folder and status line input). `haiku` is the
+   small, fast model and `sonnet` `claude-sonnet-5-5` on an anthropic provider;
+   elsewhere both inherit the parent's model. The guide leaves out Claude
+   Code's `claude plugin eval` / `/skill-doctor` domain (sxh has neither).
 
 **Project files are read only when the workspace is trusted.** Trust is asked
 of the runtime module `trust` (`Trusted(ctx, path) (bool, error)`, decided
