@@ -27,6 +27,9 @@ type ModelConfig struct {
 	Pricing *ModelPricing `json:"pricing,omitempty"`
 	// Aliases are alternative names accepted wherever a model is named.
 	Aliases []string `json:"aliases,omitempty"`
+	// CacheControl overrides the provider's cacheControl for this model
+	// (openai providers): "auto", true or false.
+	CacheControl AutoBool `json:"cache_control,omitempty"`
 }
 
 // ModelPricing is a price list in USD per million tokens. Omitted cache

@@ -47,6 +47,11 @@ type PromptCache struct {
 	// the single message breakpoint goes on the message before it, which
 	// the conversation already cached.
 	SkipWrite bool
+	// Key identifies the conversation for providers that route requests
+	// to a prompt cache by key (OpenAI's prompt_cache_key): the id of the
+	// session's main conversation, shared by its subagents and forks.
+	// "" sends none. It is never user-identifying data.
+	Key string
 	// NoBetas: CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS. As Claude Code
 	// then does, the one-hour lifetime is still written but its beta
 	// header is not sent, and only one message breakpoint is placed.
