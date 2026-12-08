@@ -1,7 +1,7 @@
 package dialogs
 
 import (
-	"strconv"
+	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,8 +17,9 @@ type HelpCommand struct {
 	Name, ArgHint, Description, Unavailable string
 }
 
-// HelpIntro is the General tab's first paragraph.
-const HelpIntro = "sxh runs coding sessions in the sxh-daemon daemon. Sessions keep running after you quit; any number of clients can attach."
+// HelpIntro is the General tab's first paragraph (Claude Code 2.1.337,
+// "Claude" → "sxh").
+const HelpIntro = "sxh understands your codebase, makes edits with your permission, and runs commands \u2014 right from your terminal."
 
 // ShortcutEntries returns the `?` panel entries ("<keys> <text>") from the
 // keymap (so rebinding updates them) filtered by daemon gates.
@@ -37,24 +38,51 @@ func ShortcutEntries(env Env) []string {
 // `For more help: https://code.claude.com/docs/en/overview`).
 const HelpDocs = "https://github.com/jymchng/sxh/tree/main/docs"
 
+// HelpCommandsDocs is the `Docs:` line of `/help <command>` for a
+// built-in command (Claude Code: https://code.claude.com/docs/en/commands).
+const HelpCommandsDocs = "https://github.com/jymchng/sxh/blob/main/docs/tui/README.md"
+
+// Claude Code's row thresholds: with at least helpTallRows terminal rows
+// the General tab shows the /powerup line and the footer the /feedback
+// line; below it the General tab is compact, with no gap before
+// Shortcuts under helpGapRows rows or 80 columns.
+const (
+	helpTallRows = 44
+	helpGapRows  = 30
+)
+
 // Help is the /help pane: tabs General, Commands and Custom commands
-// (design §2.4.6; Claude Code tui/23).
+// (Claude Code 2.1.337). The list tabs open in search mode: typing
+// filters by name, ↓ moves into the list, ↑ on its first row returns to
+// the search field.
 type Help struct {
 	tabs     Tabs
 	commands []HelpCommand
 	custom   []HelpCommand
-	offset   int // list tab scroll (entries)
-	lastRows int
+	// Rows is the terminal height (Claude Code's thresholds read it);
+	// 0 uses the pane height.
+	Rows   func() int
+	query  [3]string
+	inList [3]bool // focus in the list rather than the search field
+	cursor [3]int
+	offset int
 }
 
 // NewHelp builds the help pane: the built-in commands, then the custom
 // commands, skills and MCP prompts (Description carries the source).
+// Both lists are sorted by name, as Claude Code sorts them.
 func NewHelp(cmds, custom []HelpCommand) *Help {
+	sortHelp(cmds)
+	sortHelp(custom)
 	return &Help{tabs: Tabs{Title: "Help", Labels: []string{"General", "Commands", "Custom commands"}}, commands: cmds, custom: custom}
 }
 
-// list is the entries of the current list tab (nil on General).
-func (d *Help) list() []HelpCommand {
+func sortHelp(l []HelpCommand) {
+	sort.SliceStable(l, func(i, j int) bool { return l[i].Name < l[j].Name })
+}
+
+// all is the entries of the current list tab (nil on General).
+func (d *Help) all() []HelpCommand {
 	switch d.tabs.Index {
 	case 1:
 		return d.commands
@@ -64,6 +92,27 @@ func (d *Help) list() []HelpCommand {
 	return nil
 }
 
+// list is the current tab's entries whose `/name` contains the query.
+func (d *Help) list() []HelpCommand {
+	q := strings.ToLower(d.query[d.tabs.Index])
+	var out []HelpCommand
+	for _, c := range d.all() {
+		if strings.Contains(strings.ToLower("/"+c.Name), q) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// searching reports whether the search field has the focus.
+func (d *Help) searching() bool {
+	i := d.tabs.Index
+	return i > 0 && len(d.all()) > 0 && !d.inList[i]
+}
+
+// SearchOwnsEsc: Esc clears a non-empty query instead of closing.
+func (d *Help) searchOwnsEsc() bool { return d.searching() && d.query[d.tabs.Index] != "" }
+
 func (d *Help) ID() string           { return "help" }
 func (d *Help) Placement() Placement { return Pane }
 func (d *Help) Modal() bool          { return true }
@@ -72,80 +121,221 @@ func (d *Help) Contexts() []keymap.Context {
 }
 
 func (d *Help) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	i := d.tabs.Index
+	// While the search field has the focus, printable keys bound to list
+	// actions (j, k, digits) are typed.
+	if d.searching() && len([]rune(key)) == 1 && a != keymap.SelectCancel && a != keymap.AppEscape {
+		d.typeText(key)
+		return true, nil
+	}
+	if (a == keymap.TabsPrev || a == keymap.TabsNext) && d.searching() && d.query[i] != "" {
+		return true, nil // the cursor stays in the field
+	}
 	if d.tabs.Action(a) {
 		d.offset = 0
 		return true, nil
 	}
 	switch a {
 	case keymap.SelectCancel, keymap.AppEscape:
-		return true, Close(d.ID(), "")
+		if d.searchOwnsEsc() {
+			d.query[i], d.cursor[i] = "", 0
+			return true, nil
+		}
+		return true, Close(d.ID(), "") // "Help dialog dismissed": dropped in fullscreen
 	case keymap.SelectPrev:
-		if d.offset > 0 {
-			d.offset--
+		if i == 0 {
+			return true, nil
+		}
+		if d.inList[i] {
+			if d.cursor[i] == 0 {
+				d.inList[i] = false
+			} else {
+				d.cursor[i]--
+			}
 		}
 		return true, nil
 	case keymap.SelectNext:
-		if d.offset+max(d.lastRows, 1) < len(d.list()) {
-			d.offset++
+		if i == 0 {
+			return true, nil
+		}
+		n := len(d.list())
+		if !d.inList[i] {
+			if n > 0 {
+				d.inList[i], d.cursor[i] = true, 0
+			}
+		} else if d.cursor[i] < n-1 {
+			d.cursor[i]++
 		}
 		return true, nil
 	}
 	return true, nil // modal: swallow everything else
 }
 
-func (d *Help) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
-func (d *Help) Sync(env Env, ch state.Change) tea.Cmd                  { return nil }
-func (d *Help) Height(env Env, w int) int                              { return len(d.View(env, w, 1<<20)) }
+func (d *Help) typeText(s string) {
+	i := d.tabs.Index
+	d.query[i] += term.Sanitize(s, term.Inline)
+	d.cursor[i], d.offset = 0, 0
+}
+
+func (d *Help) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	i := d.tabs.Index
+	switch {
+	case msg.String() == "tab":
+		d.tabs.Action(keymap.TabsNext)
+		return true, nil
+	case msg.String() == "shift+tab":
+		d.tabs.Action(keymap.TabsPrev)
+		return true, nil
+	case i == 0 || len(d.all()) == 0:
+		return true, nil
+	case msg.Code == tea.KeyBackspace:
+		if r := []rune(d.query[i]); len(r) > 0 {
+			d.query[i] = string(r[:len(r)-1])
+			d.cursor[i] = 0
+		}
+		d.inList[i] = false
+		return true, nil
+	case msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt) == 0:
+		d.inList[i] = false
+		d.typeText(msg.Text)
+		return true, nil
+	}
+	return true, nil
+}
+
+// Paste types pasted text into the search field.
+func (d *Help) Paste(text string) bool {
+	if d.tabs.Index == 0 || len(d.all()) == 0 {
+		return false
+	}
+	d.inList[d.tabs.Index] = false
+	d.typeText(strings.ReplaceAll(text, "\n", " "))
+	return true
+}
+
+func (d *Help) Sync(env Env, ch state.Change) tea.Cmd { return nil }
+func (d *Help) Height(env Env, w int) int             { return len(d.View(env, w, 1<<20)) }
+
+func (d *Help) rows(h int) int {
+	if d.Rows != nil {
+		if r := d.Rows(); r > 0 {
+			return r
+		}
+	}
+	return h
+}
 
 func (d *Help) View(env Env, w, h int) []string {
 	th := env.Theme
+	rows := d.rows(h)
+	tall := rows >= helpTallRows
 	body := []string{d.tabs.View(th, w), ""}
-	footer := []string{"", "  " + th.Render(theme.Subtle, "For more help: "+HelpDocs)}
+	footer := []string{"", "  For more help: " + HelpDocs}
+	if tall {
+		footer = append(footer, "", "  "+th.Render(theme.Subtle, "Something else? Use /feedback to report bugs or request features."))
+	}
 	hint := "←/→ to switch · Esc to close"
-	list := d.list()
+	if d.searchOwnsEsc() {
+		hint = "Esc to clear"
+	}
+	i := d.tabs.Index
 	switch {
-	case d.tabs.Index == 0:
+	case i == 0:
 		body = append(body, Indent(HelpIntro, w-2, 2)...)
-		body = append(body, "", "  "+th.Render(theme.TextStrong, "Shortcuts"))
+		if tall {
+			body = append(body, "  "+th.Render(theme.Subtle, "New here? Run ")+th.Render(theme.Suggestion, "/powerup")+th.Render(theme.Subtle, " to learn the features most people miss."))
+		}
+		if tall || (rows >= helpGapRows && w >= 80) {
+			body = append(body, "")
+		}
+		body = append(body, "  "+th.Render(theme.TextStrong, "Shortcuts"))
 		body = append(body, Columns(ShortcutEntries(env), w, 2)...)
-	case len(list) == 0:
-		body = append(body, "    "+th.Render(theme.Subtle, "No custom commands or skills in this workspace"))
+	case len(d.all()) == 0:
+		body = append(body, "  No custom commands yet")
+		body = append(body, "  "+th.Render(theme.Subtle, "Add a command as a SKILL.md file in .sxh/skills/<name>/"))
 	default:
-		hint = "↑/↓ to navigate · " + hint
-		room := h - 1 - len(body) - len(footer) - 2
-		if room > 2*len(list) {
-			room = 2 * len(list)
+		body = append(body, d.searchView(env, w)...)
+		body = append(body, "")
+		list := d.list()
+		if len(list) == 0 {
+			body = append(body, "  "+th.Render(theme.Subtle, "No commands match \""+d.query[i]+"\""))
+			break
 		}
-		rows := max(room/2, 1)
-		d.lastRows = rows
-		if d.offset > len(list)-rows {
-			d.offset = max(len(list)-rows, 0)
+		nameW := 0
+		for _, c := range list {
+			nameW = max(nameW, term.Width("/"+c.Name))
 		}
-		if d.offset > 0 {
-			body = append(body, "    "+th.Render(theme.Subtle, "↑ "+strconv.Itoa(d.offset)+" more"))
+		nameW = min(nameW+2, max(w/2, 12))
+		room := max(h-1-len(body)-len(footer)-2, 1)
+		cur := d.cursor[i]
+		if cur < d.offset {
+			d.offset = cur
 		}
-		end := min(d.offset+rows, len(list))
-		for _, c := range list[d.offset:end] {
-			name := "/" + c.Name
-			if c.ArgHint != "" {
-				name += " " + c.ArgHint
+		if cur >= d.offset+room {
+			d.offset = cur - room + 1
+		}
+		if d.offset > max(len(list)-room, 0) {
+			d.offset = max(len(list)-room, 0)
+		}
+		end := min(d.offset+room, len(list))
+		for k, c := range list[d.offset:end] {
+			sel := d.inList[i] && d.offset+k == cur
+			mark := "  "
+			if sel {
+				mark = env.Glyphs.Prompt + " "
 			}
-			desc := c.Description
-			if c.Unavailable != "" {
-				body = append(body, "    "+th.Render(theme.Subtle, term.Truncate(name, w-4)))
-				desc = c.Unavailable
-				body = append(body, "    "+th.Render(theme.Subtle, term.Truncate(desc, w-4)))
-				continue
+			name := term.PadRight("/"+c.Name, nameW)
+			desc := term.Truncate(kitClean(c.Description), max(w-4-nameW, 1))
+			if sel {
+				body = append(body, "  "+th.Render(theme.Suggestion, mark+name+desc))
+			} else {
+				body = append(body, "  "+mark+name+th.Render(theme.Subtle, desc))
 			}
-			body = append(body, "    "+term.Truncate(name, w-4))
-			body = append(body, "    "+th.Render(theme.Subtle, term.Truncate(desc, w-4)))
-		}
-		if rest := len(list) - end; rest > 0 {
-			body = append(body, "    "+th.Render(theme.Subtle, "↓ "+strconv.Itoa(rest)+" more"))
 		}
 	}
 	body = append(body, footer...)
 	return Frame{RuleTok: theme.Rule, Margin: 2, Hint: hint}.Render(env, body, w, h)
+}
+
+// searchView is the search field of the list tabs.
+func (d *Help) searchView(env Env, w int) []string {
+	q := d.query[d.tabs.Index]
+	text := env.Glyphs.Search + " "
+	if q == "" {
+		text += env.Theme.Render(theme.Subtle, "Search"+env.Glyphs.Ellipsis)
+	} else {
+		text += q
+	}
+	if d.searching() {
+		text += "▏"
+	}
+	return []string{"  " + term.Truncate(text, w-2)}
+}
+
+func kitClean(s string) string { return term.Sanitize(s, term.Inline) }
+
+// HelpUsage is `/help <command>`'s output (Claude Code commandUsage):
+// "/name <hint>", the description, "Also: /alias, …" and, for a
+// built-in command, "Docs: <url>"; empty lines dropped, spaces folded.
+func HelpUsage(name, argHint, description string, aliases []string, builtin bool) string {
+	var al []string
+	for _, a := range aliases {
+		al = append(al, "/"+a)
+	}
+	lines := []string{"/" + name + " " + argHint, description}
+	if len(al) > 0 {
+		lines = append(lines, "Also: "+strings.Join(al, ", "))
+	}
+	if builtin {
+		lines = append(lines, "Docs: "+HelpCommandsDocs)
+	}
+	var out []string
+	for _, l := range lines {
+		if l = strings.Join(strings.Fields(l), " "); l != "" {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // Shortcuts is the `?` panel under the footer (Below, non-modal). The app

@@ -1,5 +1,7 @@
 package dto
 
+import "encoding/json"
+
 // Extension DTOs (BE-D2): see docs/protocol/extensions.md. Every list
 // result carries the session's extension state (Trusted, Off) so a
 // client can explain an empty list.
@@ -156,6 +158,10 @@ type HookInfo struct {
 	// key or plugin that declared it.
 	Scope  string `json:"scope"`
 	Source string `json:"source"`
+	// Type is the hook type ("command": sxh's hooks are commands);
+	// StatusMessage the hook's statusMessage (feature hooks_state).
+	Type          string `json:"type,omitempty"`
+	StatusMessage string `json:"status_message,omitempty"`
 }
 
 // HooksListResult is the result of hooks.list.
@@ -165,6 +171,13 @@ type HooksListResult struct {
 	// Events lists every supported event name.
 	Events   []string     `json:"events"`
 	Problems []ExtProblem `json:"problems"`
+	// Disabled says which settings set disableAllHooks ("settings",
+	// "managed"; "" = none), ManagedOnly is allowManagedHooksOnly of the
+	// managed settings, Configured counts the hooks the settings declare
+	// before those filters (feature hooks_state).
+	Disabled    string `json:"disabled,omitempty"`
+	ManagedOnly bool   `json:"managed_only,omitempty"`
+	Configured  int    `json:"configured"`
 }
 
 // ExtCounts counts what a workspace loads (extensions.reload).
@@ -178,6 +191,14 @@ type ExtCounts struct {
 	OutputStyles int `json:"output_styles"`
 	Themes       int `json:"themes"`
 	Problems     int `json:"problems"`
+	// The enabled plugins' components (feature reload_plugin_counts):
+	// Claude Code's /reload-plugins line. PluginSkills counts commands
+	// and skills; PluginErrors the plugin load problems.
+	PluginSkills     int `json:"plugin_skills"`
+	PluginHooks      int `json:"plugin_hooks"`
+	PluginMCPServers int `json:"plugin_mcp_servers"`
+	PluginLSPServers int `json:"plugin_lsp_servers"`
+	PluginErrors     int `json:"plugin_errors"`
 }
 
 // ExtReloadResult is the result of extensions.reload.
@@ -217,6 +238,11 @@ type MCPToolInfo struct {
 	Title        string `json:"title,omitempty"`
 	Description  string `json:"description,omitempty"`
 	ReadOnlyHint bool   `json:"read_only_hint,omitempty"`
+	// DestructiveHint and OpenWorldHint are the server's annotations;
+	// InputSchema its JSON Schema of the arguments (the /mcp tool view).
+	DestructiveHint bool            `json:"destructive_hint,omitempty"`
+	OpenWorldHint   bool            `json:"open_world_hint,omitempty"`
+	InputSchema     json.RawMessage `json:"input_schema,omitempty"`
 }
 
 // MCPPromptInfo is one prompt of an MCP server.
@@ -340,6 +366,13 @@ type PluginHost struct {
 	Host     string   `json:"host"`
 	Declared bool     `json:"declared"`
 	Where    []string `json:"where"`
+}
+
+// PluginUninstallResult is the result of plugin.uninstall.
+type PluginUninstallResult struct {
+	Name  string `json:"name"`
+	Scope string `json:"scope"`
+	Dir   string `json:"dir"`
 }
 
 // PluginInfo is one plugin with everything it provides.

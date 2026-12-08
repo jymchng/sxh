@@ -746,8 +746,9 @@ Code's `onDone(…, {display: "displayOnly", metaMessages})` (`/context`):
 the command and its output are shown in the transcript only (the output
 may carry SGR colour escapes, which the TUI keeps), and the model reads
 `meta` (with `displayOnly`, each message at most 256 KiB) as user text in
-their place, or nothing when `meta` is empty. `meta` is an array of
-strings (one string is read as one message).
+their place, or nothing when `meta` is empty (`/help <command>`: drawn,
+never sent to the model). `meta` is an array of strings (one string is
+read as one message).
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
 `{command, args, stdout | stderr, display?, meta?}` (`display` only when

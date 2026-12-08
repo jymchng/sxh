@@ -5,16 +5,16 @@
 
 
 
-
-
 ────────────────────────────────────────────────────────────
-  Plugins · 3 plugins
+  Plugins  Installed   Errors (3)
 
-  Project plugins
-    ✔ lint 0.3.0     enabled · 1 skill
+  ⌕ Search installed items…
 
-  User plugins
-  ❯ ◯ toolkit 1.2.0  disabled · 1 command · 1 hook · 1 MCP …
-    ⚠ notes          changed since enabled · not loaded · 2…
+  Needs attention
+    ⚠ lint     Plugin  project · partly loaded · 1 skill
+  ❯ ⚠ notes    Plugin  user · changed since enabled · not l…
 
-  Enter for details · Esc to close
+  User
+    ◯ toolkit  Plugin  user · disabled · 1 command · 1 hook…
+
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · / to s

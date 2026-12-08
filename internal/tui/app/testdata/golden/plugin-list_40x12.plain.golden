@@ -1,12 +1,12 @@
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ────────────────────────────────────────
-  Plugins · 3 plugins
+  Plugins  Installed   Errors (3)
 
-  Project plugins
-    ✔ lint 0.3.0     enabled · 1 skill
+  ⌕ Search installed items…
+  Needs attention
+    ⚠ lint     Plugin  project · partly…
+  ❯ ⚠ notes    Plugin  user · changed s…
+  User
+    ◯ toolkit  Plugin  user · disabled …
 
-  User plugins
-  ❯ ◯ toolkit 1.2.0  disabled · 1 comma…
-    ⚠ notes          changed since enab…
-
-  Enter details · Esc close
+  ↑/↓ to navigate · ←/→ to switch · Spac

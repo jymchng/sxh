@@ -23,11 +23,11 @@
 
 
 
+
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mHelp[m [38;5;231;48;5;24m General [m  Commands   Custom commands  
 
-  sxh runs coding sessions in the sxh-daemon daemon. Sessions keep running after you quit; any number of clients can
-  attach.
+  sxh understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
 
   [38;5;231mShortcuts[m
   / for commands                         esc esc to clear input                 ctrl+shift+_ to undo
@@ -35,6 +35,6 @@
   ctrl+r to search prompts               \ then enter for newline               ctrl+g to edit in $EDITOR
   ctrl+end to jump to bottom             ctrl+s to stash prompt                 /keybindings to customize
 
-  [38;5;246mFor more help: https://github.com/jymchng/sxh/tree/main/docs[m
+  For more help: https://github.com/jymchng/sxh/tree/main/docs
 
   [38;5;246m←/→ to switch · Esc to close[m

@@ -200,6 +200,27 @@ func TestProjectPlugin(t *testing.T) {
 	if names := commandMap(cl); len(names) != 2 || names["pp:go"].Scope != "project" {
 		t.Fatalf("project plugin commands = %+v", cl.Commands)
 	}
+	// plugin.uninstall removes the directory and the plugin's state.
+	var out struct{ Name, Scope, Dir string }
+	if err := e.c.Do(ctx, "plugin.uninstall", map[string]any{"session_id": sid, "name": "../pp", "scope": "project"}, &out); rpcCode(err) != -32602 {
+		t.Fatalf("uninstall with a bad name: %v", err)
+	}
+	if err := e.c.Do(ctx, "plugin.uninstall", map[string]any{"session_id": sid, "name": "pp", "scope": "project"}, &out); err != nil || out.Name != "pp" {
+		t.Fatalf("uninstall = %+v %v", out, err)
+	}
+	if _, err := os.Stat(out.Dir); !os.IsNotExist(err) {
+		t.Fatalf("plugin directory still there: %v", err)
+	}
+	if cl, _ := e.c.CommandsList(ctx, sid); cl != nil {
+		for _, c := range cl.Commands {
+			if c.Plugin != "" || c.Scope != "bundled" {
+				t.Fatalf("uninstalled plugin still loaded: %+v", cl.Commands)
+			}
+		}
+	}
+	if err := e.c.Do(ctx, "plugin.uninstall", map[string]any{"session_id": sid, "name": "pp", "scope": "project"}, &out); rpcCode(err) != -32001 {
+		t.Fatalf("second uninstall: %v", err)
+	}
 }
 
 // TestPluginRoles: plugin enablement and validation need an admin

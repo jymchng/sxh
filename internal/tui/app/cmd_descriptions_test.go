@@ -39,7 +39,7 @@ var ccCommands = map[string][3]string{
 	"keybindings":    {"Open your keyboard shortcuts file", "", ""},
 	"list-agents":    {"List subagents, teammates, and other sxh sessions you can message", "", "peers"},
 	"mcp":            {"Manage MCP servers", "[reconnect|enable|disable (<server>|all)]", ""},
-	"memory":         {"Edit CLAUDE.md files and memory settings", "", ""},
+	"memory":         {"Edit AGENTS.md files and memory settings", "", ""},
 	"model":          {"Switch model (currently gpt-6-luna)", "[model]", ""},
 	"output-style":   {"List output styles or switch to one", "[style]", ""},
 	"permissions":    {"Manage allow and deny tool permission rules", "", "allowed-tools"},

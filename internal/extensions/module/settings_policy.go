@@ -70,6 +70,18 @@ func hookPolicy(s *settings.Snapshot) string {
 	return hooksAll
 }
 
+// hooksOffBy says which settings set disableAllHooks: "managed", or
+// "settings" for any other, or "" when none does.
+func hooksOffBy(s *settings.Snapshot) string {
+	if e := s.Entry(keyDisableAllHooks); e != nil && e.ByScope[settings.ScopeManaged] == true {
+		return "managed"
+	}
+	if v, _ := s.Bool(keyDisableAllHooks); v {
+		return "settings"
+	}
+	return ""
+}
+
 // filterHooks keeps the hooks a policy lets run.
 func filterHooks(list []hooks.Hook, policy string) []hooks.Hook {
 	switch policy {
@@ -138,6 +150,11 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 		all = append(append([]hooks.Hook(nil), snap.hooks...), flagHooks...)
 	}
 	cp.hooks = filterHooks(all, policy)
+	cp.hooksConfigured = len(all)
+	cp.hooksOff = hooksOffBy(s)
+	if e := s.Entry(keyAllowManagedHooksOnly); e != nil && e.ByScope[settings.ScopeManaged] == true {
+		cp.hooksManagedOnly = true
+	}
 	cp.noShell = noShell
 	if len(overrides) > 0 {
 		cp.skills = make([]extensions.Skill, len(snap.skills))

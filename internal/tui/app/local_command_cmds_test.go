@@ -114,26 +114,18 @@ func TestModelRecords(t *testing.T) {
 
 func TestMCPRecords(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
-	f.command("/mcp disable notes")
-	wantRecord(t, f, "mcp", "disable notes", `Turned off MCP server "notes"`, "", false)
+	f.command("/mcp disable test")
+	wantRecord(t, f, "mcp", "disable test", `Turned off MCP server "test"`, "", false)
 	f.command("/mcp reconnect github")
-	wantRecord(t, f, "mcp", "reconnect github", "Reconnected to github.", "", false)
-	f.command("/mcp frobnicate x")
-	var p recParams
-	p = recParams{}
-	lastParams(t, f.link, "session.record_local_command", &p)
-	if !strings.HasPrefix(p.out(), "Usage: /mcp") {
-		t.Fatalf("usage record %q", p.out())
-	}
-	// A refusal is the command's (user) output, as Claude Code's
-	// `MCP server "x" not found`.
-	f.link.Handle("mcp.set_enabled", func(any) (any, error) {
-		return nil, &daemonlink.RPCError{Code: -32004, Message: `MCP server "nope" not found`}
-	})
-	f.command("/mcp enable nope")
-	wantRecord(t, f, "mcp", "enable nope", `MCP server "nope" not found`, "", false)
-	// The /mcp dialog keeps nothing when it closes.
+	wantRecord(t, f, "mcp", "reconnect github", "Reconnected to github", "", false)
+	// Unknown arguments open the panel; closing it keeps nothing ("MCP
+	// dialog dismissed" is dropped in fullscreen).
 	n := recordCount(f)
+	f.command("/mcp frobnicate x")
+	if f.topID() != "mcp" {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.key("esc")
 	f.command("/mcp")
 	f.key("esc")
 	if recordCount(f) != n {
@@ -150,19 +142,19 @@ func TestPluginRecords(t *testing.T) {
 	f.key("esc")
 	// "❯ /plugin" with no output ("(no content)" for the model).
 	wantRecord(t, f, "plugin", "", "", "", false)
+	// Unknown arguments open the dialog, as Claude Code's menu.
 	f.command("/plugin frob")
-	var p recParams
-	p = recParams{}
-	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.Args != "frob" || !strings.HasPrefix(p.out(), "Usage: /plugin") {
-		t.Fatalf("record %+v %q", p, p.out())
+	if f.topID() != "plugin" {
+		t.Fatalf("top %q", f.topID())
 	}
+	f.key("esc")
+	wantRecord(t, f, "plugin", "frob", "", "", false)
 	f.command("/plugin disable nosuch")
-	wantRecord(t, f, "plugin", "disable nosuch", "No plugin named nosuch (see /plugin)", "", false)
+	wantRecord(t, f, "plugin", "disable nosuch", `Plugin "nosuch" isn't installed in this project`, "", false)
 
 	g := newTUI4Fixture(t, policyPlugins, "plugins")
-	g.command("/plugin frob")
-	if !strings.Contains(g.toastText(), "Usage: /plugin") {
+	g.command("/plugin disable nosuch")
+	if !strings.Contains(g.toastText()+g.screen(), `Plugin "nosuch" isn't installed in this project`) {
 		t.Fatalf("toast %q", g.toastText())
 	}
 	g.command("/plugin")

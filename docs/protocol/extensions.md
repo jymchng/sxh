@@ -20,6 +20,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_prompts` | MCP prompts listed and rendered as commands |
 | `mcp_resources` | `mcp.resources`, `mcp.read_resource` |
 | `plugins` | `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.validate` |
+| `plugin_uninstall` | `plugin.uninstall` |
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
 | `hook_progress` | the ephemeral `hook.progress` event |
@@ -32,6 +33,8 @@ Methods, events, tools and capability strings of the extensions area
 | `bundled_skills` | the skills that ship with sxh (scope `bundled`): `CommandInfo.aliases`, `SkillInfo.menu_description` and `aliases`, `commands.render` `notice`; see [Bundled skills](#bundled-skills) |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
+| `hooks_state` | `hooks.list` `disabled`, `managed_only`, `configured`; `HookInfo` `type`, `status_message` |
+| `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
 | `mcp_local` | local-scope MCP servers (`projects["<project>"].mcpServers` of `~/.sxh.json`, scope `local`) |
@@ -83,7 +86,7 @@ rescans now. Unreadable or shadowed files are reported in `problems`
 | `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource`, `mcp.task_stop` | observer | controller | `session_id` param |
 | `mcp.approve`, `mcp.set_enabled`, `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth` | observer | approver | `session_id` param |
 | `extensions.preview` | controller | — | `session_id` or `workspace_path` |
-| `plugin.enable`, `plugin.disable`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
+| `plugin.enable`, `plugin.disable`, `plugin.uninstall`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
 
 Plugin enablement is an operator decision (a plugin runs code with the
 daemon user's rights), so it needs an **admin connection** rather than a
@@ -458,8 +461,14 @@ Code), and the `/auto-mode-setup` recommendation (no such daemon command).
 Controller. Rescans the workspace now (`/reload-skills`, `/reload-plugins`)
 and emits `extensions.reloaded` to the sessions of the workspace. Result:
 `{workspace, trusted, off, counts: {commands, skills, hooks, mcp_servers,
-plugins, agents, output_styles, themes, problems}, problems}` (`plugins` and
-the three plugin-only kinds count **enabled** plugins).
+plugins, agents, output_styles, themes, problems, plugin_skills, plugin_hooks,
+plugin_mcp_servers, plugin_lsp_servers, plugin_errors}, problems}` (`plugins` and
+the three plugin-only kinds count **enabled** plugins). The `plugin_*`
+counts (feature `reload_plugin_counts`) are the enabled plugins' own
+components, Claude Code's `/reload-plugins` line: `plugin_skills` counts
+their commands and skills, `plugin_lsp_servers` is always 0 (sxh plugins
+have no LSP servers), `plugin_errors` the plugin load problems (discovery,
+managed policy, an enabled plugin's invalid components).
 
 ### `extensions.preview {session_id | workspace_path}`
 
@@ -542,12 +551,21 @@ skills are listed by name only.
 
 ### `hooks.list {session_id}`
 
-Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
+Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems,
+disabled, managed_only, configured}`.
 
 ```json
 {"event": "PreToolUse", "matcher": "Bash", "command": "~/.sxh/hooks/check.sh",
- "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
+ "timeout_ms": 5000, "scope": "user", "source": "config:hooks",
+ "type": "command", "status_message": "Checking…"}
 ```
+
+With feature `hooks_state`: `type` (`command`) and `status_message` in
+each hook; `disabled` names the settings that set `disableAllHooks`
+(`settings`, or `managed` for the managed settings; absent when none
+does), `managed_only` is `allowManagedHooksOnly` of the managed
+settings, and `configured` counts the hooks the settings declare before
+those filters (Claude Code's "off · N hooks not running").
 
 `scope`: `user` (daemon config or user settings), `project`
 (`.sxh/settings.json`), `local`, `managed`, `plugin`. The list holds the
@@ -650,6 +668,10 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
 - `approval`: `approved`, `pending`, `denied` (project servers) or
   `not_required` (the other scopes).
 - `enabled`: false when switched off with `mcp.set_enabled`.
+- `tools[]` also carries the server's `destructive_hint` and
+  `open_world_hint` annotations and its `input_schema` (the JSON Schema
+  of the arguments) when the server gives them: the `/mcp` tool view
+  shows them as Claude Code does (Behavior, Parameters).
 
 ### `mcp.restart {session_id, name}`
 
@@ -921,6 +943,17 @@ model call.
 
 Admin connection. Same shape; switches every component off.
 
+### `plugin.uninstall {name, scope, session_id?}`
+
+Feature `plugin_uninstall`. Role: admin. Removes the plugin's directory
+(`<user dir>/plugins/<name>` for `user`, `<workspace>/.sxh/plugins/<name>`
+for `project`, which needs `session_id` and a trusted workspace) and its
+stored enablement, as Claude Code's `/plugin uninstall`. Result
+`{name, scope, dir}`; the session gets `plugin.state_changed` with
+`uninstalled: true` and the workspace `extensions.reloaded` (reason
+`plugin_uninstalled`). Errors: `-32602` invalid name or scope, `-32001`
+no such plugin in that scope.
+
 ### `plugin.validate {path}`
 
 Admin connection (it reads any directory of the daemon host). Inspects an
@@ -950,7 +983,7 @@ guide.
 | `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources}` (counts) to every session of the workspace; re-read `mcp.list` |
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
-| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled` |
+| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled` |
 
 ## Session configuration
 

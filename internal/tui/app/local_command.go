@@ -174,16 +174,19 @@ func (m *Model) recordFull(command, args, output string, o recOpts, meta []strin
 	st.recs = append(st.recs, rec)
 	link, ctx := m.o.Link, m.ctx
 	params := map[string]any{"session_id": m.sid(), "command": command, "args": c.Args, stream: output, "idempotency_key": rec.key}
-	if o&recSystem != 0 && m.gate(string(GateLocalCommandDisplay)) {
-		params["display"] = "system"
-	}
-	if o&recDisplayOnly != 0 {
+	switch {
+	case o&recDisplayOnly != 0 && m.gate(string(GateLocalCommandDisplayOnly)):
+		// Shown only; the model reads meta, if any (/context), or nothing
+		// (/help <command>).
 		params["display"] = "displayOnly"
 		if len(meta) > 0 {
 			params["meta"] = meta
 		}
 		rec.cmd.Display = "displayOnly"
-	} else if len(meta) > 0 && m.gate(gateLocalCommandMeta) {
+	case o&(recSystem|recDisplayOnly) != 0 && m.gate(string(GateLocalCommandDisplay)):
+		params["display"] = "system"
+	}
+	if o&recDisplayOnly == 0 && len(meta) > 0 && m.gate(gateLocalCommandMeta) {
 		params["meta"] = meta
 	}
 	return func() tea.Msg {

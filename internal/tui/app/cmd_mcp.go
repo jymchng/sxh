@@ -3,8 +3,8 @@ package app
 import (
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -64,7 +64,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			return m.mcpCommand(strings.Fields(args))
+			return m.mcpCommand(strings.TrimSpace(args))
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
@@ -83,6 +83,12 @@ func init() {
 			return state.Change{Session: true}
 		})
 	}
+	// The panel closes with Claude Code's outcome as the command's user
+	// record ("Reconnected to x."); closed otherwise, "MCP dialog
+	// dismissed" is dropped in fullscreen: nothing is kept.
+	recordOnClose(mcpdlg.ID, func(_ *Model, _ *dialogOpener, toast string) (string, recOpts, bool) {
+		return toast, recUser, toast != ""
+	})
 }
 
 func (m *Model) mcpDialog() *mcpdlg.Dialog {
@@ -90,121 +96,263 @@ func (m *Model) mcpDialog() *mcpdlg.Dialog {
 	return d
 }
 
-func (m *Model) mcpCommand(f []string) tea.Cmd {
-	const usage = "Usage: /mcp [reconnect|enable|disable|auth <name>]; /mcp auth <name> <redirect URL> finishes a sign-in"
-	if len(f) == 0 {
-		// Claude Code keeps nothing when the /mcp dialog closes.
-		return extOpen(m, "mcp.list", mcpdlg.New)
-	}
-	// /mcp <args> outcomes, refusals included, are user records, as in
-	// Claude Code (`Turned off MCP server "x"`, `MCP server "x" not found`).
-	args := strings.Join(f, " ")
-	user := func(text string, tok theme.Token) tea.Cmd {
-		return m.record("mcp", args, text, recUser, noticeLines(tok, text))
-	}
-	// result keeps text; a daemon without records gets legacy (sxh's own
-	// wording, as before).
-	result := func(text, legacy string, tok theme.Token) tea.Cmd {
-		return m.record("mcp", args, text, recUser, noticeLines(tok, legacy))
-	}
-	refused := func(method string) func(m *Model, err error) tea.Cmd {
-		return func(m *Model, err error) tea.Cmd {
-			return m.record("mcp", args, errText(err), recUser, func(m *Model) tea.Cmd { return m.failed(method, err) })
-		}
-	}
-	if strings.EqualFold(f[0], "auth") && len(f) == 3 {
-		p := map[string]any{"session_id": m.sid(), "name": f[1], "callback_url": f[2]}
-		return call(m, "mcp.complete_auth", p, func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
-			if err != nil {
-				return refused("mcp.complete_auth")(m, err)
-			}
-			text, _ := mcpdlg.Outcome(s)
-			return user("Authentication successful. MCP server "+text, theme.Success)
-		})
-	}
-	if strings.EqualFold(f[0], "auth") && len(f) == 2 {
-		return m.mcpAuthenticate(f[1], false)
-	}
-	if len(f) != 2 {
-		return m.record("mcp", args, usage, recUser, toastFallback(usage, 5*time.Second))
-	}
-	method, params := "", map[string]any{"session_id": m.sid(), "name": f[1]}
-	switch strings.ToLower(f[0]) {
-	case "reconnect", "restart":
-		method = "mcp.restart"
-	case "enable":
-		method, params["enabled"] = "mcp.set_enabled", true
-	case "disable":
-		method, params["enabled"] = "mcp.set_enabled", false
-	default:
-		return m.record("mcp", args, usage, recUser, toastFallback(usage, 5*time.Second))
-	}
-	verb := strings.ToLower(f[0])
-	return call(m, method, params, func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
+// mcpOpen opens the panel (Claude Code: /mcp, and /mcp with arguments it
+// does not recognise). With no server it keeps Claude Code's "No MCP
+// servers loaded. …" record instead.
+func (m *Model) mcpOpen(args string) tea.Cmd {
+	return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
 		if err != nil {
-			return refused(method)(m, err)
+			return m.failed("mcp.list", err)
 		}
-		legacy, ok := mcpdlg.Outcome(s)
-		if s.Name == "" {
-			s.Name = f[1]
+		if len(l.Servers) == 0 && !l.Off && l.Trusted {
+			return m.record("mcp", args, mcpdlg.EmptyText, recUser, noticeFallback(mcpdlg.EmptyText))
 		}
-		text, tok := mcpArgOutcome(verb, s)
-		if !ok {
-			tok = theme.Error
-		}
-		return result(text, "MCP server "+legacy, tok)
+		m.openedBy(mcpdlg.ID, "mcp", args)
+		d := mcpdlg.New(l)
+		d.Baseline(m.s.Ext(kit.ExtRevKey))
+		return m.Push(d)
 	})
 }
 
-// mcpIntent runs an action chosen in the dialog; the outcome (or the
-// daemon's error) is shown in the dialog, then the list is read again.
+// mcpCommand is /mcp [reconnect|enable|disable (<server>|all)], with
+// Claude Code 2.1.337's outcomes as user records. Anything else opens
+// the panel.
+func (m *Model) mcpCommand(args string) tea.Cmd {
+	verb, target, _ := strings.Cut(args, " ")
+	target = strings.TrimSpace(target)
+	user := func(text string) tea.Cmd { return m.record("mcp", args, text, recUser, noticeFallback(text)) }
+	switch {
+	case verb == "reconnect" && target != "":
+		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+			if err != nil {
+				return user("Error: " + errText(err))
+			}
+			if target == "all" {
+				return m.mcpReconnectAll(args, l)
+			}
+			s, ok := mcpFind(l, target)
+			switch {
+			case !ok:
+				return user(`MCP server "` + kit.Clean(target) + `" not found`)
+			case s.Status == "disabled" || !s.Enabled:
+				return user(`"` + kit.Clean(target) + `" is disabled — enable it in /mcp first`)
+			}
+			return call(m, "mcp.restart", map[string]any{"session_id": m.sid(), "name": s.Name}, func(m *Model, r mcpdlg.Server, err error) tea.Cmd {
+				if err != nil {
+					return user("Error: " + errText(err))
+				}
+				return user(mcpReconnectText(s.Name, r))
+			})
+		})
+	case (verb == "enable" || verb == "disable") && target != "":
+		on := verb == "enable"
+		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+			if err != nil {
+				return user("Error: " + errText(err))
+			}
+			return m.mcpToggle(args, l, target, on)
+		})
+	}
+	return m.mcpOpen(args)
+}
+
+func mcpFind(l mcpdlg.List, name string) (mcpdlg.Server, bool) {
+	for _, s := range l.Servers {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return mcpdlg.Server{}, false
+}
+
+// onOff is Claude Code's word for a server's state.
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+// mcpReconnectText is the outcome of /mcp reconnect <name>.
+func mcpReconnectText(name string, r mcpdlg.Server) string {
+	n := kit.Clean(name)
+	switch r.Status {
+	case "connected":
+		return "Reconnected to " + n
+	case "needs_auth":
+		return n + " needs sign-in. Use /mcp to sign in."
+	}
+	return "Couldn't reconnect to " + n
+}
+
+// mcpToggle is /mcp enable|disable <name|all>.
+func (m *Model) mcpToggle(args string, l mcpdlg.List, target string, on bool) tea.Cmd {
+	user := func(text string) tea.Cmd { return m.record("mcp", args, text, recUser, noticeFallback(text)) }
+	var todo []mcpdlg.Server
+	for _, s := range l.Servers {
+		if target != "all" && s.Name != target {
+			continue
+		}
+		if (s.Enabled && s.Status != "disabled") != on {
+			todo = append(todo, s)
+		}
+	}
+	if len(todo) == 0 {
+		switch {
+		case target == "all":
+			return user("All MCP servers are already " + onOff(on))
+		default:
+			if _, ok := mcpFind(l, target); !ok {
+				return user(`MCP server "` + kit.Clean(target) + `" not found`)
+			}
+			return user(`MCP server "` + kit.Clean(target) + `" is already ` + onOff(on))
+		}
+	}
+	turned := "Turned off"
+	if on {
+		turned = "Turned on"
+	}
+	if target != "all" {
+		return call(m, "mcp.set_enabled", map[string]any{"session_id": m.sid(), "name": target, "enabled": on}, func(m *Model, _ mcpdlg.Server, err error) tea.Cmd {
+			if err != nil {
+				return user(errText(err))
+			}
+			return user(turned + ` MCP server "` + kit.Clean(target) + `"`)
+		})
+	}
+	ok, failed := 0, 0
+	var step func(i int) tea.Cmd
+	step = func(i int) tea.Cmd {
+		if i == len(todo) {
+			text := turned + " " + kit.Plural(ok, "MCP server")
+			if ok != 1 {
+				text = turned + " " + strconv.Itoa(ok) + " MCP servers"
+			}
+			if failed > 0 {
+				text += " (" + strconv.Itoa(failed) + " couldn't be changed · run /mcp to check)"
+			}
+			return user(text)
+		}
+		return call(m, "mcp.set_enabled", map[string]any{"session_id": m.sid(), "name": todo[i].Name, "enabled": on}, func(m *Model, _ mcpdlg.Server, err error) tea.Cmd {
+			if err != nil {
+				failed++
+			} else {
+				ok++
+			}
+			return step(i + 1)
+		})
+	}
+	return step(0)
+}
+
+// mcpReconnectAll is /mcp reconnect all: every enabled server that is not
+// connected (and not waiting for a sign-in or an approval) is restarted.
+func (m *Model) mcpReconnectAll(args string, l mcpdlg.List) tea.Cmd {
+	user := func(text string) tea.Cmd { return m.record("mcp", args, text, recUser, noticeFallback(text)) }
+	var todo []mcpdlg.Server
+	for _, s := range l.Servers {
+		if s.Enabled && (s.Status == "failed" || s.Status == "connecting") {
+			todo = append(todo, s)
+		}
+	}
+	if len(todo) == 0 {
+		return user("No MCP servers need reconnecting")
+	}
+	connected := 0
+	var step func(i int) tea.Cmd
+	step = func(i int) tea.Cmd {
+		if i == len(todo) {
+			text := "Reconnected " + strconv.Itoa(connected) + " of " + kit.Plural(len(todo), "MCP server")
+			if rest := len(todo) - connected; rest > 0 {
+				text += " (" + strconv.Itoa(rest) + " still not connected · run /mcp to check)"
+			}
+			return user(text)
+		}
+		return call(m, "mcp.restart", map[string]any{"session_id": m.sid(), "name": todo[i].Name}, func(m *Model, r mcpdlg.Server, err error) tea.Cmd {
+			if err == nil && r.Status == "connected" {
+				connected++
+			}
+			return step(i + 1)
+		})
+	}
+	return step(0)
+}
+
+// mcpIntent runs an action chosen in the panel. Reconnect closes the
+// panel with "Reconnected to x." when the server connects (Claude Code's
+// record) and shows the failure in the panel otherwise; Enable and
+// Disable go back to the list.
 func (m *Model) mcpIntent(msg tea.Msg) tea.Cmd {
 	d := m.mcpDialog()
 	if d == nil {
 		return nil
 	}
-	done := func(method string) func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
-		return func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
-			d := m.mcpDialog()
-			if d == nil {
-				if err != nil {
-					return m.failed(method, err)
-				}
-				return nil
-			}
-			if err != nil {
-				d.Flash(method+" failed: "+err.Error(), theme.Error)
-				return nil
-			}
-			text, ok := mcpdlg.Outcome(s)
-			tok := theme.Success
-			if !ok {
-				tok = theme.Error
-			}
-			return m.mcpReload(text, tok)
+	fail := func(m *Model, err error) tea.Cmd {
+		if d := m.mcpDialog(); d != nil {
+			d.Flash(m.o.Term.Glyphs.Cross+" "+errText(err), theme.Error)
 		}
+		return nil
 	}
 	base := func(name string) map[string]any { return map[string]any{"session_id": m.sid(), "name": name} }
 	switch v := msg.(type) {
 	case mcpdlg.Refresh:
-		return m.mcpReload("", theme.Text)
+		// A sign-in the daemon finished closes the sign-in pane.
+		name := feature[mcpAuthState](m, "mcp_auth").name
+		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+			d := m.mcpDialog()
+			if err != nil || d == nil {
+				return nil
+			}
+			d.Set(l)
+			if s, ok := mcpFind(l, name); ok && s.Auth == "authenticated" && m.dlg.Get(mcpAuthID) != nil {
+				return dialogs.Close(mcpAuthID, "")
+			}
+			return nil
+		})
 	case mcpdlg.Restart:
-		d.Flash("Restarting "+v.Name+"…", theme.Subtle)
-		return call(m, "mcp.restart", base(v.Name), done("mcp.restart"))
+		d.Flash("Reconnecting "+v.Name+"…", theme.Subtle)
+		return call(m, "mcp.restart", base(v.Name), func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
+			if err != nil {
+				return fail(m, err)
+			}
+			n := kit.Clean(v.Name)
+			switch s.Status {
+			case "connected":
+				return dialogs.Close(mcpdlg.ID, "Reconnected to "+n+".")
+			case "needs_auth":
+				return m.mcpReload(n+" requires authentication. Use the 'Authenticate' option.", theme.Warning)
+			}
+			text := "Couldn't reconnect to " + n + "."
+			if e := kit.FirstLine(s.Error); e != "" {
+				text = "Couldn't reconnect to " + n + ": " + kit.Clean(e)
+			}
+			return m.mcpReload(m.o.Term.Glyphs.Cross+" "+text, theme.Error)
+		})
 	case mcpdlg.Authenticate:
-		d.Flash("Starting the sign-in to "+v.Name+"…", theme.Subtle)
-		return m.mcpAuthenticate(v.Name, true)
+		return m.mcpAuthenticate(v.Name)
 	case mcpdlg.ClearAuth:
+		d.Flash("Clearing authentication for "+v.Name+"…", theme.Subtle)
 		return call(m, "mcp.clear_auth", base(v.Name), func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
 			if err != nil {
-				return done("mcp.clear_auth")(m, s, err)
+				return fail(m, err)
 			}
-			return m.mcpReload("Authentication cleared", theme.Success)
+			return m.mcpReload("", theme.Text)
 		})
 	case mcpdlg.SetEnabled:
 		p := base(v.Name)
 		p["enabled"] = v.Enabled
-		return call(m, "mcp.set_enabled", p, done("mcp.set_enabled"))
+		if v.Enabled {
+			d.Flash("Turning on "+v.Name+"…", theme.Subtle)
+		}
+		return call(m, "mcp.set_enabled", p, func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
+			if err != nil {
+				return fail(m, err)
+			}
+			if d := m.mcpDialog(); d != nil {
+				d.ShowList(m.env(), v.Name)
+			}
+			return m.mcpReload("", theme.Text)
+		})
 	case mcpdlg.Approve:
 		p := base(v.Name)
 		p["approved"] = v.Approved
@@ -212,36 +360,65 @@ func (m *Model) mcpIntent(msg tea.Msg) tea.Cmd {
 			p["all"] = true
 		}
 		return call(m, "mcp.approve", p, func(m *Model, r mcpApproval, err error) tea.Cmd {
-			if err == nil && r.State.Name == "" {
-				r.State.Name = v.Name
+			if err != nil {
+				return fail(m, err)
 			}
-			return done("mcp.approve")(m, r.State, err)
+			return m.mcpReload("", theme.Text)
 		})
 	}
 	return nil
 }
 
-// mcpAuthenticate starts an OAuth sign-in: it opens the page in the
-// browser and shows the URL (in the open /mcp dialog, or as a notice).
-// The daemon finishes the sign-in; mcp.status_changed updates the
-// dialog.
-func (m *Model) mcpAuthenticate(name string, inDialog bool) tea.Cmd {
+// mcpAuthID is the id of the sign-in pane over the /mcp panel.
+const mcpAuthID = "mcp-auth"
+
+// mcpAuthState is the server of the open sign-in pane.
+type mcpAuthState struct{ name string }
+
+// mcpAuthenticate starts an OAuth sign-in from the panel: it opens the
+// page in the browser and shows Claude Code's "Authenticate with <name>"
+// view: "Waiting for you to sign in with your browser…", the URL, and a
+// field for the redirect URL when the browser cannot reach the daemon
+// (mcp.complete_auth). The daemon finishes a normal sign-in itself;
+// mcp.status_changed updates the panel.
+func (m *Model) mcpAuthenticate(name string) tea.Cmd {
 	p := map[string]any{"session_id": m.sid(), "name": name}
 	return call(m, "mcp.authenticate", p, func(m *Model, r mcpAuthStart, err error) tea.Cmd {
-		d := m.mcpDialog()
 		if err != nil {
-			if inDialog && d != nil {
-				d.Flash("mcp.authenticate failed: "+err.Error(), theme.Error)
+			if d := m.mcpDialog(); d != nil {
+				d.Flash(m.o.Term.Glyphs.Cross+" "+errText(err), theme.Error)
 				return nil
 			}
-			return m.record("mcp", "auth "+name, errText(err), recUser, func(m *Model) tea.Cmd { return m.failed("mcp.authenticate", err) })
+			return m.failed("mcp.authenticate", err)
 		}
 		openURL(r.AuthorizeURL)
-		if inDialog && d != nil {
-			return m.mcpReload("Opening your browser to sign in to "+name+"…", theme.Subtle)
+		feature[mcpAuthState](m, "mcp_auth").name = name
+		env := m.env()
+		in := &kit.Input{
+			InputID: mcpAuthID,
+			Heading: "Authenticate with " + kit.Clean(name),
+			Help: []string{"", "  Waiting for you to sign in with your browser…", "",
+				"  " + kit.Dim(env, "Browser didn't open? Use the URL below to sign in"), "  " + kit.Clean(r.AuthorizeURL), "",
+				"  If the redirect page shows a connection error, paste the URL from your browser's address bar"},
+			Hint: "Enter to continue · Esc to go back",
+			Stay: true,
 		}
-		text := "Authenticating with " + name + "… Opening your browser. If it does not open, open this URL: " + r.AuthorizeURL
-		return m.record("mcp", "auth "+name, text, recUser, noticeFallback(text))
+		in.Submit = func(v string) tea.Cmd {
+			if r.RedirectURI != "" && !strings.HasPrefix(v, r.RedirectURI) {
+				in.Err = "That isn't this sign-in's redirect URL — paste the address from the browser page this sign-in opened."
+				in.Field = ""
+				return nil
+			}
+			cp := map[string]any{"session_id": m.sid(), "name": name, "callback_url": v}
+			return call(m, "mcp.complete_auth", cp, func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
+				if err != nil {
+					in.Err, in.Field = errText(err), ""
+					return nil
+				}
+				return tea.Batch(dialogs.Close(mcpAuthID, ""), m.mcpReload("", theme.Text))
+			})
+		}
+		return m.Push(in)
 	})
 }
 
@@ -289,27 +466,4 @@ func extReload[L any, D extDialog[L]](m *Model, id, method, flash string, tok th
 		}
 		return nil
 	})
-}
-
-// mcpArgOutcome is the outcome of /mcp enable|disable|reconnect <name>,
-// in Claude Code's words where it has them.
-func mcpArgOutcome(verb string, s mcpdlg.Server) (string, theme.Token) {
-	text, ok := mcpdlg.Outcome(s)
-	name := kit.Clean(s.Name)
-	switch verb {
-	case "enable":
-		if ok {
-			return `Turned on MCP server "` + name + `"`, theme.Text
-		}
-		return `Turned on MCP server "` + name + `" · ` + text, theme.Error
-	case "disable":
-		return `Turned off MCP server "` + name + `"`, theme.Text
-	}
-	if ok && s.Status == "connected" {
-		return "Reconnected to " + name + ".", theme.Text
-	}
-	if ok {
-		return "MCP server " + text, theme.Text
-	}
-	return "Couldn't reconnect to " + name + " · " + text, theme.Error
 }

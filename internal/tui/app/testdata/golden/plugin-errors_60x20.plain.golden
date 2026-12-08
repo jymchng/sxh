@@ -5,16 +5,16 @@
 
 
 
+
+
+
 ────────────────────────────────────────────────────────────
-  docs/style.md
+  Plugins  Installed   Errors (3)
 
-  Path:        ~/src/calc/docs/style.md
-  Scope:       project
-  Size:        64KB (truncated: over the per-file limit)
-  Status:      loaded
-  Imported by: ~/src/calc/AGENTS.md
+  ❯ ✘ lint   project
+    ✘ lint   project
+    ⚠ notes  user
 
-  ❯ 1. Open in $EDITOR
-    2. Back to the list
+  skills/old/SKILL.md: missing description
 
-  Enter to select · Esc to go back
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to

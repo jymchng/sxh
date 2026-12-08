@@ -72,6 +72,7 @@ Differences to fix:
 4. Add `MCP server "x" is already on|off` and `MCP server "x" not found`.
 5. Remove the trailing `.` from `Reconnected to X`. `Couldn't reconnect to X` has no ` · detail` suffix (`mcpArgOutcome`).
 6. Match the panel's group labels and paths, the detail rows and the action labels to the lists above.
+Fixed: a4b260e8, c914ae3e (worktree-agent-cmd-c). Item 1 follows the owner decision: sxh is fullscreen-only, so `MCP dialog dismissed` is not kept.
 
 #### /memory
 CC (`es`/`Cn`, module ~64281993):
@@ -90,6 +91,7 @@ Differences to fix:
 1. Use one list in Claude Code's layout: toggle rows, then files with the labels and descriptions above (`User instructions`/`Project instructions`/`L file`/`Open auto-memory folder`).
 2. Enter opens the editor and closes the dialog. The record becomes `Opened <p>` plus the `> Using $EDITOR=…` hint paragraph.
 3. Use Claude Code's error texts above.
+Fixed: 5be31580 (worktree-agent-cmd-c).
 
 #### /model
 CC (`Pr`, module 63851714; `Aoa`):
@@ -157,6 +159,7 @@ Differences to fix:
 4. Workspace tab → additional directories (list, Add directory…, remove confirmation).
 5. Use the add dialog and the "Where should this rule be saved?" picker, and the delete confirmation.
 6. On close, record the joined change lines (user), or `Permissions dialog dismissed` (system). Drop the per-change toasts and records.
+Fixed: 377e2e9d, 1648f152 (worktree-agent-cmd-c). `Permissions dialog dismissed` is not kept (owner decision: fullscreen-only).
 
 #### /plan
 CC (`_e`, module 64088432):
@@ -189,6 +192,7 @@ Differences to fix:
 3. Show the tab structure (at least Installed / Errors (N)).
 4. Use the validate texts `✓ Validation passed` / `✗ Validation failed`.
 5. Unknown arguments should open the dialog, not print usage.
+Fixed: 01e51a0b (plugin.uninstall), a4fe3084 (worktree-agent-cmd-c). Discover, Marketplaces and Stats wait for the owner's decision on a marketplace backend.
 Discover, Marketplaces and Stats depend on a marketplace backend that sxh lacks. Flag this to the owner as a decision.
 
 #### /release-notes
@@ -214,12 +218,14 @@ Differences to fix:
 1. Keep the output as a user record.
 2. Use Claude Code's list and wording (`plugin MCP server`, `plugin LSP server`, skills = skills + commands, no output style/theme counts) and `N errors during load. Run /plugin for details.`
 3. Implement the `--force` cache-warning gate (or ask the owner).
+Fixed: 39101860 (worktree-agent-cmd-c). Item 3: `--force` is accepted and no cache-warning gate is shown, as sxh-daemon applies plugin MCP server changes at once (owner question).
 
 #### /reload-skills
 CC: a user record `Reloaded skills: N skills available (A added, B removed).` or `… (none added or removed).`; in safe mode it adds `; custom skills are disabled in safe mode`.
 sxh (`cmd_skills.go:62-75`): a Notice `Reloaded: N skills · M commands`, not recorded.
 Differences to fix:
 1. Record Claude Code's sentence, with added/removed computed by comparing the skill list before and after the reload.
+Fixed: 39101860 (worktree-agent-cmd-c).
 
 #### /rename (/name)
 CC (`u4s`/`jxc`, chunk-8zzbpstf): every outcome is a system record.
@@ -743,6 +749,7 @@ Differences to fix:
 3. Add the empty state "No skills yet" / "Create skills in .sxh/skills/ or ~/.sxh/skills/" → "Skills dialog dismissed".
 4. Add the footer notes (MCP beta, plugin, reserved names).
 5. Drop the Commands tab, the detail page and the summary line (not in CC).
+Fixed: 415b7b49 (worktree-agent-cmd-c). `Skills dialog dismissed` is not kept (owner decision: fullscreen-only).
 
 #### /status
 CC: the Settings dialog (xlt @62328839), title "Settings", tabs Status · Config · Usage · Stats, height max(15,min(rows*0.8,30)). Esc records "Settings dialog dismissed" (system).
@@ -1039,6 +1046,7 @@ Differences to fix:
 3. Commands tab: search-first list, `/name` with the description, `No commands match "<q>"`.
 4. Custom empty text: `No custom commands yet` + `Add a command as a SKILL.md file in .sxh/skills/<name>/`.
 5. Add the `Something else? Use /feedback…` line when there are at least 44 rows. HelpDocs is an allowed substitution.
+Fixed: 86283a3b (worktree-agent-cmd-c).
 
 #### /hooks
 CC:
@@ -1056,6 +1064,7 @@ Differences to fix:
 1. List: add the read-only line with `Learn more`, the dim event summary, the `All events` screen and the `[Local]`/`[Session]` labels. Drop the `(all)` meta for an empty matcher.
 2. Detail: title `<Type> hook`, subtitle `<event> · <matcher|matches everything>`, `Source:` row with CC's description, `Command` section, CC's "To change or remove this hook, edit ~/.sxh/settings.json or ask the model." Remove Scope / Type / Timeout and the "Back to the hook list" option.
 3. Add the disableAllHooks state.
+Fixed: 2efa0498, 0d7c6490 (worktree-agent-cmd-c).
 
 #### /init
 CC: a prompt command (progress "analyzing your codebase"). The prompt is Zps: "Please analyze this codebase and create a CLAUDE.md file, which will be given to future instances of Claude Code to operate in this repository. What to add: 1. Commands… 2. High-level code architecture… Usage notes: …". It ends by requiring the prefix ``` # CLAUDE.md\n\nThis file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. ```. There are no toasts.

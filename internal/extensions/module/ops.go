@@ -395,6 +395,10 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 	res := dto.HooksListResult{
 		ExtState: stateOf(snap), Hooks: []dto.HookInfo{},
 		Events: append([]string(nil), config.HookEvents...), Problems: problemsOf(snap.problems),
+		Disabled: snap.hooksOff, ManagedOnly: snap.hooksManagedOnly, Configured: len(snap.hooks),
+	}
+	if snap.hooksConfigured > res.Configured {
+		res.Configured = snap.hooksConfigured
 	}
 	for _, h := range snap.hooks {
 		t := h.Timeout
@@ -403,7 +407,7 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 		}
 		res.Hooks = append(res.Hooks, dto.HookInfo{
 			Event: h.Event, Matcher: h.Matcher, Command: h.Command, TimeoutMS: t.Milliseconds(),
-			Scope: h.Scope, Source: h.Source,
+			Scope: h.Scope, Source: h.Source, Type: "command", StatusMessage: h.StatusMessage,
 		})
 	}
 	return res, nil
@@ -414,7 +418,9 @@ func countsOf(s *snapshot) dto.ExtCounts {
 	return dto.ExtCounts{
 		Commands: c["commands"], Skills: c["skills"], Hooks: c["hooks"], MCPServers: c["mcp_servers"],
 		Plugins: c["plugins"], Agents: c["agents"], OutputStyles: c["output_styles"], Themes: c["themes"],
-		Problems: c["problems"],
+		Problems:     c["problems"],
+		PluginSkills: c["plugin_skills"], PluginHooks: c["plugin_hooks"], PluginMCPServers: c["plugin_mcp_servers"],
+		PluginLSPServers: c["plugin_lsp_servers"], PluginErrors: c["plugin_errors"],
 	}
 }
 
@@ -532,9 +538,10 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 		info.NextRetryAt = st.NextRetry.UTC().Format(time.RFC3339)
 	}
 	for _, t := range st.Tools {
-		ti := dto.MCPToolInfo{Name: t.Name, ToolName: MCPName(st.Name, t.Name), Title: t.Title, Description: t.Description}
+		ti := dto.MCPToolInfo{Name: t.Name, ToolName: MCPName(st.Name, t.Name), Title: t.Title, Description: t.Description, InputSchema: t.InputSchema}
 		if t.Annotations != nil {
 			ti.ReadOnlyHint = t.Annotations.ReadOnlyHint
+			ti.DestructiveHint, ti.OpenWorldHint = t.Annotations.DestructiveHint, t.Annotations.OpenWorldHint
 			if ti.Title == "" {
 				ti.Title = t.Annotations.Title
 			}
@@ -942,6 +949,44 @@ func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, d
 	}
 	m.notifyWorkspace(ctx, workspace, reason)
 	return m.pluginInfo(p, st, true), nil
+}
+
+// PluginUninstall implements plugin.uninstall: the plugin's directory
+// (<scope>/plugins/<name>) is removed with its stored state, as Claude
+// Code's /plugin uninstall removes an installed plugin.
+func (m *Module) PluginUninstall(ctx context.Context, sessionID, name, scope string) (dto.PluginUninstallResult, error) {
+	if !plugins.ValidName(name) {
+		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
+	}
+	parent, key, workspace, err := m.pluginScope(ctx, sessionID, scope)
+	if err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	dir := filepath.Join(parent, name)
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return dto.PluginUninstallResult{}, notFound("plugin %q in the %s scope", name, scope)
+	}
+	if filepath.Dir(dir) != filepath.Clean(parent) {
+		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	write := func(r sqlite.Runner) error { return store.DeletePluginState(ctx, r, key, name) }
+	if sessionID != "" {
+		_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error { return write(tx) },
+			application.NewEvent(EventPluginStateChanged, map[string]any{
+				"plugin": name, "scope": scope, "enabled": false, "uninstalled": true, "by": by(ctx),
+			}))
+	} else {
+		err = write(m.app.DB().SQL())
+	}
+	if err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	m.invalidate(workspace)
+	m.notifyWorkspace(ctx, workspace, "plugin_uninstalled")
+	return dto.PluginUninstallResult{Name: name, Scope: scope, Dir: dir}, nil
 }
 
 // PluginValidate implements plugin.validate.

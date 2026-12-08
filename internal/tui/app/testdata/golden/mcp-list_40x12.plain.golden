@@ -1,12 +1,12 @@
 ────────────────────────────────────────
-  MCP servers · 5 servers
+  MCP servers
+  5 servers
 
-  Project MCPs (/home/dev/src/calc/.mcp…
-    ✔ test               2 tools · conn…
-  ❯ ⚠ db                 pending approv…
-  User MCPs (config:mcp.servers)
-    ✘ github             failed · conne…
-    ◯ notes              disabled
-    ↓ 4 more
+    Project MCPs (/home/dev/src/calc/.m…
+    ⚠ db                 needs approval
+  ❯ ✔ test               2 tools
+    User MCPs (config:mcp.servers)
+    ↓ 6 more
+  Learn more: https://github.com/jymchng
 
-  Enter details · Esc close
+  ↑/↓ to navigate · Enter to view · Esc

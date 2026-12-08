@@ -391,9 +391,19 @@ type snapshot struct {
 	commands []extensions.Command
 	skills   []extensions.Skill
 	hooks    []hooks.Hook
-	servers  []serverEntry
-	plugins  []pluginEntry
-	problems []extensions.Problem
+	// hooksOff is why the session's settings stop hooks ("" = they do
+	// not; "settings" = disableAllHooks, "managed" = disableAllHooks of
+	// the managed settings); hooksManagedOnly is allowManagedHooksOnly;
+	// hooksConfigured counts the hooks before that filtering.
+	hooksOff         string
+	hooksManagedOnly bool
+	hooksConfigured  int
+	servers          []serverEntry
+	plugins          []pluginEntry
+	problems         []extensions.Problem
+	// pluginErrors counts the plugin load problems (discovery, policy):
+	// Claude Code's "N errors during load" of /reload-plugins.
+	pluginErrors int
 
 	// noShell is set in a session's view when disableSkillShellExecution
 	// is on (settings_policy.go).
@@ -631,6 +641,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		for _, p := range probs {
 			problem(p.Path, p.Message)
 		}
+		snap.pluginErrors += len(probs)
 		states, err := store.PluginStates(ctx, db, d.key)
 		if err != nil {
 			log.Warn("extensions: plugin states", "err", err)
@@ -650,6 +661,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 				if ok, reason := policy.Check(p.Name, p.Digest); !ok {
 					e.status = "blocked"
 					problem(p.Dir, reason)
+					snap.pluginErrors++
 				}
 			}
 			if seenPlugin[p.Name] && e.status == "enabled" {
@@ -732,10 +744,19 @@ func (s *snapshot) counts() map[string]int {
 		"mcp_servers": len(s.servers), "plugins": 0, "agents": 0,
 		"output_styles": 0, "themes": 0, "problems": len(s.problems),
 	}
+	// Claude Code's /reload-plugins counts the enabled plugins'
+	// components: skills (commands and skills), hooks, MCP servers, LSP
+	// servers (sxh plugins have none), and the plugin load errors.
+	out["plugin_skills"], out["plugin_hooks"], out["plugin_mcp_servers"], out["plugin_lsp_servers"] = 0, 0, 0, 0
+	out["plugin_errors"] = s.pluginErrors
 	for _, e := range s.plugins {
 		if e.status != "enabled" {
 			continue
 		}
+		out["plugin_skills"] += len(e.p.Commands) + len(e.p.Skills)
+		out["plugin_hooks"] += len(e.p.Hooks)
+		out["plugin_mcp_servers"] += len(e.p.MCPServers)
+		out["plugin_errors"] += len(e.p.Problems)
 		out["plugins"]++
 		out["agents"] += len(e.p.Agents)
 		out["output_styles"] += len(e.p.OutputStyles)
