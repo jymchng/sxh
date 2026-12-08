@@ -115,6 +115,56 @@ Anthropic are accepted by name and answer with one line that says so
 (claude.ai connectors and cross-app access) are not offered, and
 `sxh mcp serve` serves sxh's own tools under sxh's names.
 
+### Self-hosted backends for claude.ai tools (owner decision, 2026-12-08)
+
+`PushNotification`, `Artifact` and `DesignSync` keep Claude Code
+2.1.337's names, descriptions, schemas and result texts, edited only
+where the service differs; nothing goes to Anthropic.
+
+- **PushNotification** pushes to an ntfy topic or a webhook
+  (`pushNotifications`), not through Remote Control; it is offered when
+  that setting exists. "Mobile push requested." and "Mobile push not
+  sent (...)" replace Claude Code's Remote Control outcomes. The desktop
+  notification is the attached terminal's.
+- **Artifact** is gated as Claude Code gates it: Claude Code offers it
+  once the feature is available (a claude.ai login on a surface that has
+  it, its rollout flag, the organization's policy) and then defaults it
+  on (`enableArtifact` unset = on). sxh's "feature available" is "sxh can
+  serve a page" (the daemon's HTTP server is on, or
+  `artifacts.publishDir` is set), so it is on by default wherever that
+  holds; `enableArtifact: false` in any scope, `disableArtifact: true`
+  and `CLAUDE_CODE_DISABLE_ARTIFACT` turn it off, as in Claude Code.
+  It publishes to sxh's page store: the daemon's HTTP server
+  (`/artifact/<id>/`) or a static folder (`artifacts.publishDir`,
+  `baseUrl`). Links hold an unguessable id; there is one user, so
+  sharing levels, "shared with me", artifact types, watches, live
+  comment replies, endpoints, uploads and pins are not offered (the
+  tool answers with Claude Code's "not available" texts). The page's
+  database is reached at its relative `_db/` path instead of a runtime
+  capability; comments come from `_comments` or `page.comment.add`.
+  `/artifacts` lists pages and has `open [n]` / `copy [n]` in place of
+  the picker's o and c keys; ctrl+] (`app:openArtifact`) reopens the
+  session's most recent artifact, as in Claude Code. The /config Artifacts row
+  shows only when sxh can serve the session's pages, as Claude Code's
+  shows only once the feature is available.
+- **DesignSync** reads and writes design-system projects in a local
+  folder (`designSync.dir`, default `<data_dir>/design`) instead of
+  claude.ai/design: no login, consent or moved-project notices.
+  `get_project` also returns the project's folder (`dir`), which stands
+  in for the claude.ai/design project URL.
+- **Bundled skills**: sxh ships Claude Code's `artifact-design`,
+  `artifact-diagramming` (offered with Artifact) and `/design-sync`
+  (offered with DesignSync, user-invoked only, with its converter
+  scripts), copied from Claude Code 2.1.337 and edited only where the
+  backend differs: the page database replaces the `artifact-capabilities`
+  skill (a claude.ai capability roster sxh cannot serve, not shipped),
+  and the local design store replaces claude.ai/design (no sign-in, no
+  moved-project section, the project folder instead of its URL).
+  `disableBundledSkills` and `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` remove
+  them. Stored DesignSync names are not Unicode-normalized: Claude Code
+  only makes the name well-formed UTF-16, which Go's UTF-8 strings
+  already are.
+
 ### Remote agents run on a remote sxh daemon (owner decision)
 
 Claude Code's Agent tool with `isolation: "remote"` runs the agent in

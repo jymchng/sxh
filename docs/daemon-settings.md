@@ -880,7 +880,7 @@ rationale: [protocol/transport.md](protocol/transport.md).
 
 | Key | Meaning |
 |---|---|
-| `enabled` | Serve `POST /rpc`, `GET /ws`, `/healthz` and `/metrics`. |
+| `enabled` | Serve `POST /rpc`, `GET /ws`, `/healthz` and `/metrics`, and the Artifact tool's pages at `/artifact/<id>/` (no bearer token: the page's random id is the key; the Host check applies; [configuration.md](configuration.md#artifacts)). |
 | `listen` | `host:port`. A non-loopback address (`0.0.0.0:7600`, `:7600`, a LAN address) requires `daemon.auth.tokens`; otherwise the daemon refuses to start. |
 | `allowedHosts` | `Host` header values accepted besides loopback names (`localhost`, `127.0.0.0/8`, `::1`) and the host of `listen`. An entry is `name` (any port) or `name:port`. Needed when clients reach the daemon under another name, for example behind a reverse proxy or on a wildcard listen address. Other hosts get `403`. Env: comma-separated. |
 | `allowedOrigins` | Exact `Origin` values (`scheme://host[:port]`, no path, no wildcard) of web applications allowed to call the daemon. Every other request that carries an `Origin` header gets `403`, including WebSocket upgrades. Env: comma-separated. |

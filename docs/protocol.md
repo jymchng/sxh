@@ -132,6 +132,9 @@ session resolved from the params with at least the listed role.
 | `profiles.save`, `profiles.delete` | — | approver (`session_id`) |
 | `session.create` with `profile` or `settings` (the flag scope) | approver | — |
 | `session.configure` with `profile` or `settings` | — | approver (`session_id`) |
+| `session.presence`, `page.list/get/comment.list/comment.add` ([cloud tools](protocol/cloudtools.md)) | controller | — |
+| `page.delete` | admin | — |
+| `design.project.list` | — | — (read) |
 | `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
 
 **Subagent descendants** (`hub_child_decisions`): an attachment on a session

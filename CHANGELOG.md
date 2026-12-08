@@ -27,6 +27,37 @@
 | Auto mode critique | 4,096 | 4,096 (auto_mode_critique) | 4,096 |
 | Auto mode classifier | 2,112 / 10,240 | 2,112 / 10,240 | unchanged |
 | Goal evaluator | 512 | — (sxh's own) | unchanged |
+## Unreleased — PushNotification, artifacts, DesignSync
+
+### Added
+- **PushNotification** (Claude Code 2.1.337's tool, deferred): a desktop
+  notification through the attached terminal and a push to ntfy or a
+  webhook from the new `pushNotifications` setting; Claude Code's
+  presence check (terminal focus, or a key in the last 60 s) from the new
+  `session.presence`. `/config` gains "Push when actions required" and
+  "Push when Claude decides"; the first pushes a permission prompt or a
+  question left waiting (PUSH-01 to PUSH-05).
+- **Artifact**: Claude Code's tool publishing to sxh's own page store:
+  pages served by the daemon's HTTP server at `/artifact/<id>/`
+  (unguessable ids, Claude Code's skeleton and sandboxing CSP) or copied
+  to `artifacts.publishDir` for a static host at `artifacts.baseUrl`;
+  read, edits, supporting files, comments, the page database (`_db/`).
+  `/config` "Artifacts", `/artifacts`, and `page.*` methods
+  (ART-01 to ART-12).
+- **DesignSync**: Claude Code's tool on a local design store
+  (`designSync` setting): the same methods, plans, reserved paths and
+  limits; `design.project.list` (DSYNC-01 to DSYNC-06).
+- **Bundled skills**: Claude Code's `artifact-design` and
+  `artifact-diagramming` (with Artifact) and `/design-sync` with its
+  converter (with DesignSync), adapted to sxh's backends;
+  `disableBundledSkills` and `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` remove
+  them (ART-13, DSYNC-07, BUNDLED-01).
+- ctrl+] opens this session's most recent artifact (ART-14); DesignSync
+  rows are titled "Design: <summary>" (DSYNC-06).
+- Artifact follows Claude Code's gate: on by default once sxh can serve
+  a page; `enableArtifact: false` in any settings scope turns it off.
+- Tools can declare per-call effects (`tools.CallEffecter`): an
+  Artifact database write or a DesignSync plan asks; reads do not.
 
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 

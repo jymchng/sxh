@@ -43,7 +43,7 @@ required fields and the first line of every description):
 | Glob / Grep | opt-in | same | none; `tools.opt_in` |
 | TodoWrite | opt-in | `TodoWrite` | none; `tools.opt_in` |
 | ReportFindings, Workflow | yes | **not offered** | owner decision pending |
-| DesignSync, Artifact*, PushNotification | product/flag-gated | not offered | claude.ai products |
+| DesignSync, Artifact, PushNotification | product/flag-gated | same, deferred DesignSync and PushNotification | self-hosted backends: settings `designSync`, `artifacts` (or the daemon HTTP server), `pushNotifications` ([differences](../differences-from-cc.md)) |
 | TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | not offered | sxh keeps TodoWrite as the opt-in todo tool (owner decision pending) |
 
 **Removed sxh tools** (no Claude Code counterpart): `list_directory`,

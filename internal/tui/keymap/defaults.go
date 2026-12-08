@@ -57,6 +57,7 @@ var defaultBindings = []defaultBinding{
 		help: "to suspend", order: 120},
 	{ctx: Global, action: CommandPrefix + "help", keys: []string{"f1"}, desc: "Open help"},
 	{ctx: Global, action: AppShortcuts, keys: []string{"?"}, desc: "Toggle the shortcuts panel (empty composer)"},
+	{ctx: Global, action: AppOpenArtifact, keys: []string{"ctrl+]"}, desc: "Open the most recent artifact from this session"},
 	{ctx: Global, action: AgentsStopAll, keys: []string{"ctrl+x ctrl+k"}, desc: "Stop background agents (press twice)"},
 	{ctx: Global, action: ComposerSendNow, keys: []string{"ctrl+x ctrl+s", "alt+s"}, desc: "Send the queued messages (or the draft) to the running turn now"},
 	{ctx: Global, action: ScrollTop, keys: []string{"ctrl+home"}, desc: "Scroll to the top"},
