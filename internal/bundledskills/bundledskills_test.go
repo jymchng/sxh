@@ -301,3 +301,13 @@ func TestExtract(t *testing.T) {
 		t.Fatal("a changed file was accepted")
 	}
 }
+
+// /doctor prompt-audit hands off to claude-api, which sxh does not ship:
+// Claude Code's text for an unavailable claude-api skill.
+func TestDoctorPromptAudit(t *testing.T) {
+	s, _ := Lookup("doctor")
+	got := s.Render("prompt-audit src/prompts", nil)
+	if !strings.HasPrefix(got, "I ran `/doctor prompt-audit`, which hands off to the bundled claude-api skill's prompt audit. That skill is not available in this session") {
+		t.Fatalf("%q", got)
+	}
+}
