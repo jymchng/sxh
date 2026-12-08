@@ -20,7 +20,8 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
 `agent.remote_start` and `agent.remote_finish`), `remote_approvals`
 (§2.5, a remote agent's prompts relayed here) and
-`subagent_no_small_models` (§2).
+`subagent_no_small_models` (§2) and `agent_fork_directive` (§3,
+`agent.fork`).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -430,10 +431,24 @@ handlers (git over the network may take minutes).
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
+| `agent.fork` | `{session_id, directive, extra_messages?: [{role: "user"\|"assistant", text}], origin?}` | `{child_session_id, child_turn_id, name}` | controller (`session_id`) |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped}` | observer |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
 | `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |
 | `events.unsubscribe_all` | `{subscription_id}` | `{unsubscribed: true}` (not found when unknown) | the subscribing connection |
+
+`agent.fork` (feature `agent_fork_directive`) is Claude Code 2.1.337's
+`spawnForkFromDirective` for a client (`/btw`'s `f`): it starts a forked
+subagent of the session (`subagent_type: "fork"`, §2) without a tool call.
+The child gets a copy of the session's conversation (calls without results
+left out), then `extra_messages` in order (`/btw` sends the side question
+and its answer), then the fork directive built from `directive`; it runs in
+the background and reports to the session like any background subagent
+(`subagent.started` with an empty `call_id`, the completion notification).
+`name` is the directive on one line, cut at 60 characters. An empty
+`directive` or another role is -32602; a fork the module refuses (depth or
+parallel limits, no fork support) is -32002 `conflict` with the reason as
+`data`. `origin` is informational (`"btw"`).
 
 `session.list` accepts `parent_session_id` and `kind` (Phase 0). "observer"
 means the method needs at least the transport's observer role; no session

@@ -276,7 +276,14 @@ func (m *Model) btwFork(q, a string) tea.Cmd {
 	}, err error) tea.Cmd {
 		closePanel(m)
 		if err != nil {
-			return sys(m, "Couldn't fork: "+errText(err), recUser)
+			msg := errText(err)
+			var re *daemonlink.RPCError
+			if errors.As(err, &re) {
+				if d, ok := re.Data.(string); ok && strings.TrimSpace(d) != "" {
+					msg = d
+				}
+			}
+			return sys(m, "Couldn't fork: "+msg, recUser)
 		}
 		id4 := r.ChildSessionID
 		if len(id4) > 4 {
