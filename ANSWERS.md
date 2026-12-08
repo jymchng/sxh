@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (wave 1 started)
+
+**Owner:** Sure, let's do wave 1.
+
+- **Started:** wave 1 ("measure"), an Opus agent in `.claude/worktrees/agent-measure`, on branch `worktree-agent-measure`. It is docs only and does not run test suites. Its three parts:
+  - **A:** refresh the status of every requirement and knowledge-base fact against the current code and tests.
+  - **B:** diff the Claude Code 2.1.337 and 2.1.339 bundles (prompts, tools, commands, settings, env vars, hooks, gates, TUI strings), written to docs/cc-parity/diff-2.1.337-2.1.339.md.
+  - **C:** docs/cc-parity/remaining.md: every remaining item with its source, size and dependencies, the proposed wave 2–4 groups (at most four parallel implementers), the owner questions, and a recomputed parity figure.
+
 ## 2026-12-08 CET (plan to reach 100% parity)
 
 **Owner:** Do you have a plan on how to get to 100% parity?
