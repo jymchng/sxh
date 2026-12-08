@@ -173,7 +173,7 @@ func (m *Model) rowsFor(t token) []menuRow {
 		out := make([]menuRow, len(items))
 		for i := range items {
 			it := items[i]
-			out[i] = menuRow{label: "/" + it.Name, desc: menuDesc(it), unavailable: it.Unavailable, insert: "/" + it.Name + " ", slash: &it}
+			out[i] = menuRow{label: "/" + it.Name + matchedAliases(it, t.query), desc: menuDesc(it), unavailable: it.Unavailable, insert: "/" + it.Name + " ", slash: &it}
 		}
 		return out
 	case menuMention:
@@ -221,6 +221,25 @@ func (m *Model) menuMatches(q string) []MenuItem {
 	byName(fuzzy)
 	out := append(prefix, sub...)
 	return append(out, fuzzy...)
+}
+
+// matchedAliases is " (alias, ...)" for the aliases the query starts,
+// as Claude Code 2.1.337 labels a row found through them ("/rese" shows
+// "/clear (reset)", "/rev" "/code-review (review)").
+func matchedAliases(it MenuItem, q string) string {
+	if q == "" {
+		return ""
+	}
+	var hit []string
+	for _, a := range it.Aliases {
+		if strings.HasPrefix(strings.ToLower(a), q) {
+			hit = append(hit, a)
+		}
+	}
+	if len(hit) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(hit, ", ") + ")"
 }
 
 func isSubsequence(q, s string) bool {

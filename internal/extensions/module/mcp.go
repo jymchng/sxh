@@ -192,7 +192,9 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 		return nil, nil
 	}
 	var out []tools.Tool
-	if len(snap.skills) > 0 || len(pluginCommandSkills(snap)) > 0 {
+	// The bundled skills make the tool always present, as in Claude
+	// Code, unless something shadows every one of them.
+	if len(snap.skills) > 0 || len(pluginCommandSkills(snap)) > 0 || len(bundledSkills(snap)) > 0 {
 		out = append(out, builtin.NewSkillTool(&skillLoader{m: m, sessionID: info.SessionID, snap: snap}))
 	}
 	m.connectAll(ctx, snap)

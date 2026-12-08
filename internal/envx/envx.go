@@ -75,6 +75,7 @@ var Aliases = []Alias{
 	{"SXH_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", Read, "default model of subagents (agents.subagent_model): an alias sonnet, opus, haiku or fable, a model id, or inherit"},
 	{"SXH_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", Read, "the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force)"},
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
+	{"SXH_REPORT_FINDINGS", "CLAUDE_CODE_REPORT_FINDINGS", Read, "/code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply"},
 	// Compaction and context (internal/history, internal/application).
 	{"SXH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Read, "auto-compact window in tokens (\"400k\", \"1m\"; at least 100000); wins over the autoCompactWindow settings"},
 	{"SXH_DISABLE_COMPACT", "DISABLE_COMPACT", Read, "turn automatic and manual compaction off (session.compact answers compact_disabled)"},

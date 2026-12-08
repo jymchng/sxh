@@ -26,6 +26,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
+| `bundled_skills` | the bundled skills `code-review` (alias `review`) and `simplify` (Claude Code 2.1.337): `commands.list` `aliases` and `menu_description`, `commands.render` `notice`, `turn.submit command.notice`, `session.record_local_command {notice}`, `skills.run` `result` and names `<skill>-2`, …; the `ReportFindings` tool (below) |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
@@ -137,6 +138,12 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
 - One namespace: commands, then skills, then MCP prompts; a later entry
   whose name is taken is not listed and is reported in `problems`.
 - MCP prompts appear only once their server is connected.
+- Bundled skills (feature `bundled_skills`): `scope` and `source`
+  `bundled`, listed after the other skills and shadowed by a command or
+  skill of the same name. `aliases` are other names the entry answers to
+  (`code-review` is also `review`: the menu shows `/code-review (review)`
+  and `commands.render`/`skills.run` take either) and `menu_description`
+  is the line the `/` menu shows in place of the description.
 
 ### `commands.render {session_id, name, arguments, run_shell?, invocation?}`
 
@@ -196,6 +203,20 @@ connection decides). Result:
   `skills.run`. Without `run_shell` a fork skill renders like any skill.
 - Rendering does not submit anything: the client submits the turn
   (below) and may apply `model` / `allowed_tools`.
+- Bundled skills build their prompt for each run
+  ([study](../cc-parity/code-review.md)). `code-review` forks (`fork:
+  true` with `run_shell`) unless `SXH_REPORT_FINDINGS`
+  (`CLAUDE_CODE_REPORT_FINDINGS`) is set, when it runs in the
+  conversation and reports with `ReportFindings`; `effort` is the level's
+  reasoning effort (the typed level, else the one typed last). With
+  `invocation: true` the render is the user's run: the level and
+  `--max-findings` typed are kept in `~/.sxh.json`
+  (`codeReviewLastEffort`, `codeReviewLastMaxFindings`) and `notice` is
+  what to show the user under the command line ("Reusing low effort, the
+  level you typed last time. …"). The client passes it on with
+  `turn.submit {command: {notice}}` or, for a forked run, with
+  `session.record_local_command {notice}`; it is never sent to the
+  model. `simplify` runs in the conversation.
 
 ### Running a command (command turns)
 
@@ -212,6 +233,11 @@ turn.submit {"session_id": "ses_…", "input": "/my-skill Blackbeard the Great",
   "command": {"name": "my-skill", "args": "Blackbeard the Great",
               "prompt": "Base directory for this skill: /…/skills/my-skill\n\n# My Skill\n…"}}
 ```
+
+`command.notice` (feature `bundled_skills`, optional): the render's
+`notice`; the turn's `user_message` item carries it as `notice` and
+clients draw it under the command line (Claude Code's `∷` notice). The
+model never gets it.
 
 - `input` is the line as typed. It is `Turn.input` (the queue view, what
   `turn.queue.remove` gives back to the composer, what UserPromptSubmit
@@ -297,7 +323,16 @@ session starts with the rendered skill as its prompt (the limits of the
 The subagent is named after the skill (the child session's `name`, so
 `@<skill>` addresses it) and described by the line the user typed
 (`/research coffee`), as in Claude Code ("Running in the background as
-@research"; feature `command_invocation`).
+@research"; feature `command_invocation`). A bundled skill's subagent
+takes the first free name of `<skill>`, `<skill>-2`, `<skill>-3`, … among
+the session's subagents (Claude Code's `@code-review-2`); `name` in the
+result is the one it got.
+
+When background tasks are disabled (`agents.disable_background_tasks`)
+the subagent runs in the foreground and the result has `result`: its
+final text (for `code-review`, a JSON array of findings becomes Claude
+Code's numbered list, `formatForegroundForkResult`), which the client
+records as the command's output in place of "Running in the background".
 
 `subagent.started` / `subagent.completed` and `skill.loaded {context:
 "fork", child_session_id}` are emitted on the session; the result reaches
@@ -871,3 +906,17 @@ The module is the application module `"extensions"`
   namespaced name `<plugin>:<theme>` as the `theme` setting.)
 - Skill usage counts are not tracked (`skill.loaded` events are the raw
   record).
+
+## ReportFindings
+
+Feature `bundled_skills`. Claude Code 2.1.337's `ReportFindings` tool
+([study](../cc-parity/code-review.md)) is in every main session's tool
+set (never a subagent's): the model reports a code review's findings as
+a typed list, `{level?, findings: [{file, line?, summary, short_summary?,
+failure_scenario, category?, severity?, verdict?, outcome?}]}` (at most
+32). It is read-only and asks no permission. The result is
+`"N findings reported."` (`"No findings reported."`) with `data {count,
+level, findings}`; an input that does not match the schema is Claude
+Code's `InputValidationError`. Clients draw the call as Claude Code's
+code review card: `● Code review(<level> · N findings)`, the findings
+grouped by file.

@@ -55,7 +55,8 @@ func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapsh
 		}
 	}
 	m.mu.Unlock()
-	return append(out, pluginCommandSkills(snap)...)
+	out = append(out, pluginCommandSkills(snap)...)
+	return append(out, bundledSkills(snap)...)
 }
 
 // pluginCommandSkills lists the commands of enabled plugins as skills:
@@ -89,6 +90,11 @@ func (m *Module) loadable(sessionID string, snap *snapshot, name string) (sk ext
 	for _, c := range pluginCommandSkills(snap) {
 		if c.Name == name {
 			return c, true, true
+		}
+	}
+	for _, b := range bundledSkills(snap) {
+		if b.Name == name {
+			return b, false, true
 		}
 	}
 	return extensions.Skill{}, false, false
@@ -273,6 +279,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if !ok {
 		return builtin.LoadedSkill{}, false
 	}
+	if isBundled(sk) {
+		return l.loadBundled(ctx, sk, arguments), true
+	}
 	if l.sessionID != "" {
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
@@ -386,6 +395,11 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		return dto.SkillRun{}, notFound("skill %q (extensions are off for this session)", name)
 	}
 	sk, ok := snap.skill(name)
+	if !ok {
+		if b, isB := bundledSkill(snap, name); isB {
+			return m.runBundledFork(ctx, sessionID, b, arguments)
+		}
+	}
 	if !ok || !sk.UserInvocable {
 		return dto.SkillRun{}, notFound("skill %q", name)
 	}
@@ -418,6 +432,9 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 	}
 	out.ChildSessionID, _ = res.Data["child_session_id"].(string)
 	out.ChildTurnID, _ = res.Data["child_turn_id"].(string)
+	if bg, _ := res.Data["background"].(bool); !bg {
+		out.Result = foregroundText(res.Output)
+	}
 	if err := m.app.Events().Durable(context.WithoutCancel(ctx), sessionID, EventSkillLoaded, map[string]any{
 		"name": sk.Name, "path": sk.Path, "context": "fork", "child_session_id": out.ChildSessionID,
 	}); err != nil {

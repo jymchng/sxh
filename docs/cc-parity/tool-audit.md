@@ -42,7 +42,8 @@ required fields and the first line of every description):
 | WebFetch / WebSearch | deferred | same | WebFetch's cache time follows `web.fetch.cache_ttl` |
 | Glob / Grep | opt-in | same | none; `tools.opt_in` |
 | TodoWrite | with todoToolsOptIn and `CLAUDE_CODE_ENABLE_TASKS=false` | `TodoWrite` | none (Claude Code's gates, `internal/application/tasklist.go`) |
-| ReportFindings, Workflow | yes | **not offered** | owner decision pending |
+| ReportFindings | yes | `ReportFindings` (main sessions; never a subagent's) | none ([code-review.md](code-review.md); owner decision 2026-12-08) |
+| Workflow | yes | **not offered** | owner decision pending |
 | DesignSync, Artifact*, PushNotification | product/flag-gated | not offered | claude.ai products |
 | TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | same, deferred | none (owner decision 2026-12-08); teammates do not apply (sxh has no agent teams) |
 

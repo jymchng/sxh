@@ -367,13 +367,14 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				Stderr         *string `json:"stderr"`
 				Display        string  `json:"display"`
 				IdempotencyKey string  `json:"idempotency_key"`
+				Notice         string  `json:"notice"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
-				Display: p.Display, IdempotencyKey: p.IdempotencyKey,
+				Display: p.Display, IdempotencyKey: p.IdempotencyKey, Notice: p.Notice,
 			})
 			if err != nil {
 				return nil, MapError(err)

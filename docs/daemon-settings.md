@@ -511,6 +511,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SUBAGENT_MODEL` | `CLAUDE_CODE_SUBAGENT_MODEL` | reads | default model of subagents (agents.subagent_model): an alias sonnet, opus, haiku or fable, a model id, or inherit |
 | `SXH_SUBAGENT_MODEL_FORCE` | `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | reads | the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force) |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
+| `SXH_REPORT_FINDINGS` | `CLAUDE_CODE_REPORT_FINDINGS` | reads | /code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply |
 | `SXH_AUTO_COMPACT_WINDOW` | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | reads | auto-compact window in tokens ("400k", "1m"; at least 100000); wins over the autoCompactWindow settings |
 | `SXH_DISABLE_COMPACT` | `DISABLE_COMPACT` | reads | turn automatic and manual compaction off (session.compact answers compact_disabled) |
 | `SXH_DISABLE_AUTO_COMPACT` | `DISABLE_AUTO_COMPACT` | reads | turn automatic compaction off |
