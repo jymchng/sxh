@@ -43,6 +43,15 @@ type Options struct {
 	// a request whose context carries a session environment
 	// (providers.HTTPOptions.FromEnv; nil = never).
 	FromEnv func(netx.Lookup) (providers.EnvConfig, error)
+	// CacheControl decides which models get Claude Code's cache_control
+	// breakpoints (providers.<name>.cacheControl; the zero value is
+	// "auto": the Claude models).
+	CacheControl providers.CacheControlPolicy
+	// PromptCacheKey is providers.<name>.promptCacheKey: nil for "auto"
+	// (the endpoints providers.AcceptsPromptCacheKey knows), else forced.
+	// PromptCacheRetention is sent with the key when set.
+	PromptCacheKey       *bool
+	PromptCacheRetention string
 }
 
 // Adapter is the OpenAI-compatible provider.
@@ -55,6 +64,10 @@ type Adapter struct {
 	http    providers.HTTPOptions
 	effort  map[string]string
 	header  http.Header
+
+	cacheControl   providers.CacheControlPolicy
+	promptCacheKey *bool
+	retention      string
 }
 
 // New builds an adapter.
@@ -68,7 +81,8 @@ func New(opts Options) *Adapter {
 		base = "https://api.openai.com/v1"
 	}
 	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone()}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone(),
+		cacheControl: opts.CacheControl, promptCacheKey: opts.PromptCacheKey, retention: opts.PromptCacheRetention}
 }
 
 // Name implements providers.Provider.
@@ -113,6 +127,9 @@ type openToolCall struct {
 		Name      string `json:"name,omitempty"`
 		Arguments string `json:"arguments,omitempty"`
 	} `json:"function"`
+	// CacheControl is a breakpoint on the tool call (LiteLLM puts it on
+	// the Anthropic tool_use block; cache.go).
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
 }
 
 type chatRequest struct {
@@ -127,6 +144,10 @@ type chatRequest struct {
 	Temperature float64 `json:"temperature,omitempty"`
 	// ReasoningEffort is sent only when the session sets an effort.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// PromptCacheKey and PromptCacheRetention: OpenAI's prompt cache
+	// routing (cache.go).
+	PromptCacheKey       string `json:"prompt_cache_key,omitempty"`
+	PromptCacheRetention string `json:"prompt_cache_retention,omitempty"`
 }
 
 // reasoningEffort maps the neutral effort onto OpenAI's reasoning_effort:
@@ -192,57 +213,8 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	body.StreamOptions = &struct {
 		IncludeUsage bool `json:"include_usage"`
 	}{IncludeUsage: true}
-	if req.System != "" {
-		body.Messages = append(body.Messages, chatMessage{Role: "system", Content: req.System})
-	}
-	toolNames := providers.ToolNames(req.Messages)
-	// Mid-conversation system messages go as system reminders in the
-	// user messages, as Claude Code gives them to a model that does not
-	// take system messages inside the conversation: OpenAI-compatible
-	// servers differ (many chat templates refuse a system message after
-	// the first), and the reminder keeps the request prefix stable.
-	for _, m := range providers.SystemAsReminders(req.Messages) {
-		switch m.Role {
-		case providers.RoleUser, providers.RoleSystem:
-			body.Messages = append(body.Messages, chatMessage{Role: string(m.Role), Content: m.Text()})
-		case providers.RoleAssistant:
-			cm := chatMessage{Role: "assistant"}
-			if txt := m.Text(); txt != "" {
-				cm.Content = txt
-			}
-			for _, tu := range m.ToolUses() {
-				cm.ToolCalls = append(cm.ToolCalls, openToolCall{ID: tu.CallID, Type: "function",
-					Function: struct {
-						Name      string `json:"name,omitempty"`
-						Arguments string `json:"arguments,omitempty"`
-					}{Name: tu.Name, Arguments: string(tu.Input)},
-				})
-			}
-			body.Messages = append(body.Messages, cm)
-		case providers.RoleTool:
-			var media []any
-			for _, b := range m.Blocks {
-				tr, ok := b.(providers.ToolResultBlock)
-				if !ok {
-					continue
-				}
-				// Never an empty result (a tool message has no error
-				// flag: the text alone says that the call failed).
-				body.Messages = append(body.Messages, chatMessage{
-					Role: "tool", ToolCallID: tr.CallID, Content: tr.ModelText(toolNames[tr.CallID]),
-				})
-				if tr.HasMedia() {
-					media = append(media, mediaParts(tr)...)
-				}
-			}
-			if len(media) > 0 {
-				// A tool message holds text only: the images and
-				// documents of the results follow in one user message,
-				// after every result of the response.
-				body.Messages = append(body.Messages, chatMessage{Role: "user", Content: media})
-			}
-		}
-	}
+	markers := req.Cache.On && a.cacheControl.For(model)
+	body.Messages = chatMessages(req, markers)
 	for _, t := range req.Tools {
 		var ot openTool
 		ot.Type = "function"
@@ -252,10 +224,6 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.Tools = append(body.Tools, ot)
 	}
 
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return nil, fmt.Errorf("openai: encode request: %w", err)
-	}
 	hopts, envCfg, err := a.http.ForContext(ctx)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
@@ -267,6 +235,14 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
+	if req.Cache.Key != "" && a.sendsPromptCacheKey(baseURL) {
+		body.PromptCacheKey = req.Cache.Key
+		body.PromptCacheRetention = a.retention
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("openai: encode request: %w", err)
+	}
 	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(payload))
 		if err != nil {
@@ -277,6 +253,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			httpReq.Header.Set("Authorization", "Bearer "+apiKey)
 		}
 		providers.ApplyHeaders(httpReq, header, "Authorization", "Authorization")
+		if markers {
+			cacheBeta(httpReq.Header, req.Cache)
+		}
 		return httpReq, nil
 	})
 	if err != nil {
@@ -331,34 +310,89 @@ type chunk struct {
 	Usage *chunkUsage `json:"usage"`
 }
 
+// chunkUsage is the usage of an OpenAI-compatible response, with the
+// cache fields of the endpoints that report them:
+//
+//   - OpenAI: prompt_tokens_details.cached_tokens (reads) and, for
+//     explicit caching, prompt_tokens_details.cache_write_tokens;
+//   - OpenRouter: prompt_tokens_details.cached_tokens and cache_write_tokens;
+//   - LiteLLM (Anthropic, Bedrock, Vertex Claude): the same two, plus
+//     cache_creation_tokens and cache_creation_token_details
+//     {ephemeral_5m_input_tokens, ephemeral_1h_input_tokens} in
+//     prompt_tokens_details, and Anthropic's cache_read_input_tokens and
+//     cache_creation_input_tokens at the top level;
+//   - DeepSeek: prompt_cache_hit_tokens.
+//
+// Every one of them counts the cached tokens in prompt_tokens.
 type chunkUsage struct {
 	PromptTokens        int64 `json:"prompt_tokens"`
 	CompletionTokens    int64 `json:"completion_tokens"`
 	PromptTokensDetails *struct {
-		CachedTokens int64 `json:"cached_tokens"`
+		CachedTokens             *int64 `json:"cached_tokens"`
+		CacheWriteTokens         *int64 `json:"cache_write_tokens"`
+		CacheCreationTokens      *int64 `json:"cache_creation_tokens"`
+		CacheCreationTokenDetail *struct {
+			Ephemeral1h int64 `json:"ephemeral_1h_input_tokens"`
+		} `json:"cache_creation_token_details"`
 	} `json:"prompt_tokens_details"`
-	// DeepSeek-style cache accounting (used when prompt_tokens_details
-	// is absent).
+	// Anthropic's names, passed through by LiteLLM.
+	CacheReadInputTokens     *int64 `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens *int64 `json:"cache_creation_input_tokens"`
+	CacheCreation            *struct {
+		Ephemeral1h int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
+	// DeepSeek-style cache accounting.
 	PromptCacheHitTokens int64 `json:"prompt_cache_hit_tokens"`
 }
 
+// first returns the first value that is set.
+func first(vals ...*int64) int64 {
+	for _, v := range vals {
+		if v != nil {
+			return *v
+		}
+	}
+	return 0
+}
+
 // neutral converts wire usage to the neutral form: prompt_tokens includes
-// cached tokens on the wire, InputTokens excludes them.
+// the tokens read from and written to the cache on the wire; InputTokens
+// excludes them.
 func (u *chunkUsage) neutral() *providers.Usage {
-	cached := u.PromptCacheHitTokens
-	if u.PromptTokensDetails != nil {
-		cached = u.PromptTokensDetails.CachedTokens
+	var read, write, write1h *int64
+	if d := u.PromptTokensDetails; d != nil {
+		read, write = d.CachedTokens, d.CacheWriteTokens
+		if write == nil {
+			write = d.CacheCreationTokens
+		}
+		if d.CacheCreationTokenDetail != nil {
+			write1h = &d.CacheCreationTokenDetail.Ephemeral1h
+		}
 	}
-	if cached < 0 {
-		cached = 0
+	if u.CacheCreation != nil && write1h == nil {
+		write1h = &u.CacheCreation.Ephemeral1h
 	}
-	if cached > u.PromptTokens {
-		cached = u.PromptTokens
+	hit := u.PromptCacheHitTokens
+	cached := first(read, u.CacheReadInputTokens, &hit)
+	written := first(write, u.CacheCreationInputTokens)
+	w1h := first(write1h)
+	clamp := func(v, max int64) int64 {
+		if v < 0 {
+			return 0
+		}
+		if v > max {
+			return max
+		}
+		return v
 	}
+	cached = clamp(cached, u.PromptTokens)
+	written = clamp(written, u.PromptTokens-cached)
 	return &providers.Usage{
-		InputTokens:     u.PromptTokens - cached,
-		OutputTokens:    u.CompletionTokens,
-		CacheReadTokens: cached,
+		InputTokens:        u.PromptTokens - cached - written,
+		OutputTokens:       u.CompletionTokens,
+		CacheReadTokens:    cached,
+		CacheWriteTokens:   written,
+		CacheWrite1hTokens: clamp(w1h, written),
 	}
 }
 

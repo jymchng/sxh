@@ -1,5 +1,10 @@
 package providers
 
+import (
+	"net/url"
+	"strings"
+)
+
 // Breakpoint placement shared by the adapters that send explicit cache
 // breakpoints: the Anthropic Messages API (internal/providers/anthropic)
 // and, for the models that need them, OpenAI-compatible gateways
@@ -115,4 +120,66 @@ func SystemBreakpoints(req Request, scope bool) []CachedSystemBlock {
 		out = append(out, b)
 	}
 	return out
+}
+
+// Beyond Claude Code: prompt caching over OpenAI-compatible endpoints
+// (docs/cc-parity/prompt-caching.md "Beyond Claude Code").
+
+// CacheControlPolicy decides which models of an OpenAI-compatible
+// provider get cache_control breakpoints (providers.<name>.cacheControl
+// and the cacheControl of its models).
+type CacheControlPolicy struct {
+	// Force is the provider's setting: nil for "auto", else true or false.
+	Force *bool
+	// Models holds the models' own forced settings, by id and alias.
+	Models map[string]bool
+}
+
+// For reports whether requests for model carry breakpoints: the model's
+// own setting, else the provider's, else NeedsCacheControl.
+func (p CacheControlPolicy) For(model string) bool {
+	if v, ok := p.Models[model]; ok {
+		return v
+	}
+	if p.Force != nil {
+		return *p.Force
+	}
+	return NeedsCacheControl(model)
+}
+
+// NeedsCacheControl reports whether a model id names a model that caches
+// only what cache_control marks and whose gateways take the marks on
+// OpenAI chat content parts: the Claude models, under any gateway prefix
+// (claude-…, anthropic/claude-…, bedrock/…anthropic.claude…,
+// vertex_ai/claude-…, us.anthropic.claude-…). Gemini models are left
+// out: they cache implicitly, LiteLLM turns a mark into explicit
+// (storage-billed) context caching of the first marked run only, and
+// OpenRouter keeps only the last mark.
+func NeedsCacheControl(model string) bool {
+	return strings.Contains(strings.ToLower(model), "claude")
+}
+
+// PromptCacheKeyHosts are the endpoints documented to take OpenAI's
+// prompt_cache_key on chat completions: OpenAI, Azure OpenAI, OpenRouter
+// (sticky routing), xAI, Moonshot and Fireworks.
+var PromptCacheKeyHosts = []string{
+	"api.openai.com", ".openai.azure.com", ".cognitiveservices.azure.com",
+	"openrouter.ai", "api.x.ai", "api.moonshot.ai", "api.moonshot.cn", "api.fireworks.ai",
+}
+
+// AcceptsPromptCacheKey reports whether the endpoint at baseURL is known
+// to take prompt_cache_key ("auto"). A gateway such as LiteLLM refuses it
+// for the models that do not take it, so it is not in the list.
+func AcceptsPromptCacheKey(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, h := range PromptCacheKeyHosts {
+		if host == strings.TrimPrefix(h, ".") || strings.HasPrefix(h, ".") && strings.HasSuffix(host, h) {
+			return true
+		}
+	}
+	return false
 }
