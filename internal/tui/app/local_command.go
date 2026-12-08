@@ -35,6 +35,10 @@ const GateLocalCommands daemonlink.Gate = "local_commands"
 // GateLocalCommandDisplay opens session.record_local_command {display}.
 const GateLocalCommandDisplay daemonlink.Gate = "local_command_display"
 
+// GateLocalCommandDisplayOnly opens session.record_local_command
+// {display: "displayOnly", meta}.
+const GateLocalCommandDisplayOnly daemonlink.Gate = "local_command_display_only"
+
 // ItemLocalCommand is the item type of a local command record.
 const ItemLocalCommand = "local_command"
 
@@ -104,6 +108,8 @@ const (
 	// messages, sent to the model without the caveat (feature
 	// local_command_display; an older daemon records it as recUser).
 	recSystem
+	// recDisplayOnly is onDone({display: "displayOnly"}) (recordDisplayOnly).
+	recDisplayOnly
 )
 
 // record keeps "/command args" and its outcome in the conversation as
@@ -111,6 +117,24 @@ const (
 // Without the local_commands feature, or when the daemon refuses the
 // record, fallback reports the outcome the old way (a toast or a notice).
 func (m *Model) record(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	return m.recordFull(command, args, output, o, "", fallback)
+}
+
+// recordDisplayOnly is Claude Code's onDone(output, {display:
+// "displayOnly", metaMessages: [meta]}) (/context): the output is shown
+// only and the model reads meta (feature local_command_display_only);
+// without the feature, fallback.
+func (m *Model) recordDisplayOnly(command, args, output, meta string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	if !m.gate(string(GateLocalCommandDisplayOnly)) {
+		if fallback == nil {
+			return nil
+		}
+		return fallback(m)
+	}
+	return m.recordFull(command, args, output, recDisplayOnly, meta, fallback)
+}
+
+func (m *Model) recordFull(command, args, output string, o recOpts, meta string, fallback func(m *Model) tea.Cmd) tea.Cmd {
 	if !m.gate(string(GateLocalCommands)) {
 		if fallback == nil {
 			return nil
@@ -134,6 +158,10 @@ func (m *Model) record(command, args, output string, o recOpts, fallback func(m 
 	params := map[string]any{"session_id": m.sid(), "command": command, "args": c.Args, stream: output, "idempotency_key": rec.key}
 	if o&recSystem != 0 && m.gate(string(GateLocalCommandDisplay)) {
 		params["display"] = "system"
+	}
+	if o&recDisplayOnly != 0 {
+		params["display"], params["meta"] = "displayOnly", meta
+		rec.cmd.Display = "displayOnly"
 	}
 	return func() tea.Msg {
 		var res struct {
@@ -335,7 +363,12 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 	case lc.Stderr != nil:
 		text, failed = *lc.Stderr, true
 	}
-	text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
+	if lc.Display == "displayOnly" {
+		// A display-only record (/context) keeps its colours.
+		text = strings.TrimRight(sanitizeKeepSGR(text), "\n")
+	} else {
+		text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
+	}
 	if strings.TrimSpace(text) == "" {
 		return out
 	}

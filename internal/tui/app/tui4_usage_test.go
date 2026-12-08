@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -51,6 +52,7 @@ func TestGoldenContextGrid(t *testing.T) {
 	goldens(t, "context-grid", contextFixture, func(f *fixture) { f.command("/context") })
 }
 
+// Without display-only records the /context lines show in a pane.
 func TestContextShowsEstimatesFilesAndBuffer(t *testing.T) {
 	f := contextFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -58,12 +60,43 @@ func TestContextShowsEstimatesFilesAndBuffer(t *testing.T) {
 	if f.topID() != "context" {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Context usage", "gpt-6-luna · 42k/200k tokens (21%)", "Estimated usage by category",
-		"System prompt: 3k tokens", "Messages: 28k tokens", "Autocompact buffer: 20k (10%)",
-		"Last request: 40.1k input tokens (reported by the provider)", "Estimates of the next request",
-		"Instruction files", "AGENTS.md (project)", "Memory files", "MEMORY.md (project)")
-	if strings.Contains(f.screen(), "Compaction summary") {
-		t.Fatal("an empty compaction summary must be left out")
+	f.mustContain("Context usage", "gpt-6-luna", "42k/200k tokens (21%)", "Estimated tokens by category",
+		"System prompt: 3k (2%)", "System tools: 9k (5%)", "Memory files: 2k (1%)", "Messages: 28k (14%)",
+		"Free space: 138k (69%)", "Autocompact buffer: 20k (10%)", "3 memory files", "/context all to expand")
+	f.mustNotContain("Last request", "4 bytes per token", "Auto-compacts at", "Estimated usage by category", "Compaction summary")
+	f.key("esc")
+	f.command("/context all")
+	f.mustContain("Memory files · /memory", "├ ~/src/calc/AGENTS.md: 512 tokens", "└ MEMORY.md: 128 tokens")
+}
+
+// Claude Code 2.1.337 records /context inline, shown only; the model
+// reads the "## Context Usage" markdown (feature local_command_display_only).
+func TestContextDisplayOnlyRecord(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptContext), append([]string{"context_accounting", "instructions", "memory", "model_list",
+		"local_command_display_only"}, recFeatures...)...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	f.command("/context")
+	var p struct {
+		recParams
+		Meta string `json:"meta"`
+	}
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if p.Command != "context" || p.Display != "displayOnly" || !strings.Contains(p.out(), "Estimated tokens by category") {
+		t.Fatalf("record %+v", p.recParams)
+	}
+	for _, want := range []string{"## Context Usage", "**Model:** gpt-6-luna", "**Tokens:** 42k / 200k (21%)",
+		"| System prompt | 3k | 1.5% |", "| Messages | 28k | 14.0% |", "| Free space | 138k | 69.0% |",
+		"| Autocompact buffer | 20k | 10.0% |", "### Memory Files", "| Project | ~/src/calc/AGENTS.md | 512 |"} {
+		if !strings.Contains(p.Meta, want) {
+			t.Errorf("meta lacks %q:\n%s", want, p.Meta)
+		}
+	}
+	if f.topID() == "context" {
+		t.Fatal("a pane opened beside the record")
+	}
+	// The record keeps its colours (SGR only).
+	if got := sanitizeKeepSGR("\x1b[31mred\x1b[m\x1b[2Jx"); got != "\x1b[31mred\x1b[mx" {
+		t.Fatalf("sanitizeKeepSGR %q", got)
 	}
 }
 
@@ -87,11 +120,20 @@ func TestGoldenUsage(t *testing.T) {
 	goldens(t, "usage", contextFixture, func(f *fixture) { f.command("/usage") })
 }
 
+// /usage, /cost and /stats open the Settings dialog on Usage, Usage and
+// Stats (Claude Code 2.1.337); Usage is Claude Code's Session block.
 func TestUsageTabsAndAliases(t *testing.T) {
 	f := contextFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/cost")
-	f.mustContain("Session", "All sessions", "Total cost:", "$0.0092", "Total duration (API):", "4s",
-		"Total code changes:", "12 lines added, 3 lines removed", "gateway/gpt-6-luna: 1.2k input")
+	if f.topID() != cfgdlg.ID || f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog).Current() != "Usage" {
+		t.Fatalf("/cost top %q", f.topID())
+	}
+	f.mustContain("Session", "Estimated cost:        $0.0092", "Total duration (API):  4s",
+		"Total duration (wall): 9s", "Total code changes:    12 lines added, 3 lines removed",
+		"Usage by model:", "         gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)",
+		"Prompt cache (main):   3 requests · 81% of input tokens from cache",
+		"Spend limit · Shown once your gateway reports one")
 	var p struct {
 		IncludeChildren bool `json:"include_children"`
 	}
@@ -99,15 +141,11 @@ func TestUsageTabsAndAliases(t *testing.T) {
 	if !p.IncludeChildren {
 		t.Fatal("include_children not requested")
 	}
-	f.key("right")
-	f.mustContain("Sessions:", "4", "unpriced (no price list for these models)")
-	if strings.Contains(f.screen(), "$0.0000") {
-		t.Fatal("unpriced usage shown as $0")
-	}
+	f.mustNotContain("All sessions", "Total cost:")
 	f.key("esc")
-	f.command("/stats")
-	if f.topID() != "usage" {
-		t.Fatalf("/stats top %q", f.topID())
+	f.command("/usage")
+	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() != "Usage" {
+		t.Fatalf("/usage tab %q", d.Current())
 	}
 }
 
@@ -115,11 +153,67 @@ func TestUsageOmitsAbsentLines(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("session.usage", map[string]any{"session_id": "ses-1", "totals": map[string]any{"priced": false, "requests": 0}})
 	}, "usage")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/usage")
-	f.mustContain("no model calls yet", "Total code changes:", "not reported")
-	if f.topID() != "usage" || strings.Contains(f.screen(), "All sessions") {
-		t.Fatalf("runtime tab without its gate:\n%s", f.screen())
+	f.mustContain("Estimated cost:        $0.0000", "Total code changes:    not reported",
+		"Usage:                 0 input, 0 output, 0 cache read, 0 cache write")
+	f.mustNotContain("Prompt cache", "Stats")
+}
+
+// The Stats tab: runtime.usage {stats: true}, Claude Code's Overview and
+// Models, "r" cycling the date range.
+func TestStatsTab(t *testing.T) {
+	stats := map[string]any{
+		"totals":   map[string]any{"input": 90000, "output": 12000, "cache_read": 3000, "priced": false, "api_ms": 61000, "requests": 40},
+		"by_model": []map[string]any{{"provider": "gateway", "model": "gpt-6-luna", "input": 90000, "output": 12000, "cache_read": 3000, "priced": false, "requests": 40}},
+		"sessions": 4,
+		"stats": map[string]any{"timezone": "UTC",
+			"days": []map[string]any{
+				{"date": "2026-12-01", "input": 40000, "output": 5000, "cache_read": 1000, "tokens": 46000, "requests": 10, "sessions": 2,
+					"by_model": []map[string]any{{"provider": "gateway", "model": "gpt-6-luna", "tokens": 46000}}},
+				{"date": "2026-12-02", "input": 50000, "output": 7000, "cache_read": 2000, "tokens": 59000, "requests": 30, "sessions": 2,
+					"by_model": []map[string]any{{"provider": "gateway", "model": "gpt-6-luna", "tokens": 59000}}},
+			},
+			"hours": make([]int, 24), "total_tokens": 105000, "sessions": 4, "active_days": 2, "range_days": 7,
+			"current_streak": 0, "longest_streak": 2,
+			"favorite_model":  map[string]any{"provider": "gateway", "model": "gpt-6-luna", "tokens": 105000},
+			"most_active_day": map[string]any{"date": "2026-12-02", "tokens": 59000},
+			"longest_session": map[string]any{"session_id": "ses-1", "duration_ms": 5400000},
+		},
 	}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("runtime.usage", stats) }, "usage", "runtime_usage", "usage_stats")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 60})
+	f.command("/stats")
+	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() != "Stats" {
+		t.Fatalf("/stats tab %q", d.Current())
+	}
+	f.mustContain("All time", "Last 7 days", "Last 30 days", "Favorite model: gpt-6-luna", "Total tokens: 105k",
+		"Sessions: 4", "Longest session: 1h 30m", "Active days: 2/7", "Longest streak: 2 days",
+		"Most active day: Dec 2", "Current streak: 0 days",
+		"Input 90k · Output 12k · Cache read 3k · Cache write 0", "Less", "More", "Models", "Tokens per day",
+		"In: 90k · Out: 12k", "Cache: 3k read · 0 write")
+	var p map[string]any
+	lastParams(t, f.link, "runtime.usage", &p)
+	if p["stats"] != true || p["since"] != nil {
+		t.Fatalf("params %v", p)
+	}
+	f.typeText("r")
+	lastParams(t, f.link, "runtime.usage", &p)
+	if p["since"] != "7d" {
+		t.Fatalf("r: params %v", p)
+	}
+	// No sessions yet.
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("runtime.usage", map[string]any{"totals": map[string]any{}, "sessions": 0, "stats": map[string]any{"sessions": 0}})
+	}, "usage", "runtime_usage", "usage_stats")
+	g.command("/stats")
+	g.mustContain("No stats yet", "Stats appear after your first conversation")
+	// A failure.
+	h := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Handle("runtime.usage", func(any) (any, error) { return nil, errors.New("database locked") })
+	}, "usage", "runtime_usage", "usage_stats")
+	h.command("/stats")
+	h.mustContain("Couldn't load stats", "database locked")
 }
 
 func TestCompactCommand(t *testing.T) {
@@ -190,30 +284,22 @@ func TestStatusExpanded(t *testing.T) {
 	f := statusFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/status")
-	f.mustContain("Version:", "sxh 0.1.0 (daemon 0.1.0)", "Session name:", "calc-mod", "Session ID:", "ses-1",
-		"cwd:", "/home/dev/src/calc", "Additional directories:", "~/src/shared", "Provider:", "gateway",
-		"Model:", "gpt-6-luna", "Permission mode:", "Accept edits",
+	f.mustContain("Version:", "0.1.0", "Session name:", "calc-mod", "Session ID:", "ses-1", "Session kind:", "interactive",
+		"cwd:", "/home/dev/src/calc", "Additional directories:", "~/src/shared",
+		"Model:", "gpt-6-luna",
 		// The project file exists but is not loaded (untrusted): not a source.
 		"Setting sources:", "User settings, Project local settings",
-		"MCP servers", "3 server(s) · 1 connected · 1 failed · 1 awaiting approval", "Instruction files", "2 loaded of 2",
-		"Memory files", "1 · /memory",
-		"Features:", "background shells", "aren't available on",
-		"Daemon:", "connected · /tmp/sxh.sock", "Attached as:", "approver")
+		"MCP servers:", "1 connected, 1 pending, 1 failed · /mcp", "Auto mode server:", "Disabled")
 	scr := f.screen()
-	for _, gone := range []string{"Status:", "Tokens", "Turns", "Workspace:", "sxh-daemon:", "Socket:", "Role:", "Client ID", "Connection:", "durable_events"} {
+	for _, gone := range []string{"sxh 0.1.0 (daemon", "Provider:", "Permission mode:", "Instruction files", "Memory files", "Features:",
+		"Daemon:", "Attached as:", "Client ID", "Capabilities:", "server(s)"} {
 		if strings.Contains(scr, gone) {
 			t.Errorf("/status still shows %q:\n%s", gone, scr)
 		}
 	}
-	if strings.Index(scr, "Session name:") > strings.Index(scr, "Model:") || strings.Index(scr, "Model:") > strings.Index(scr, "Daemon:") {
+	if strings.Index(scr, "Session name:") > strings.Index(scr, "Model:") || strings.Index(scr, "Model:") > strings.Index(scr, "Auto mode server:") {
 		t.Fatalf("rows out of order:\n%s", scr)
 	}
-	// Verbose (Ctrl+O) adds the client id and every capability string.
-	v := statusFixture(t)
-	v.send(tea.WindowSizeMsg{Width: 120, Height: 50})
-	v.m.verbose = true
-	v.command("/status")
-	v.mustContain("Client ID:", "fake-client", "Capabilities:", "durable_events")
 
 	g := newTUI4Fixture(t, nil)
 	g.command("/status")
@@ -226,6 +312,36 @@ func TestStatusExpanded(t *testing.T) {
 		}
 	}
 	g.mustContain("Session name:", "calc-mod")
+}
+
+// Claude Code's System diagnostics: instruction files past the limits;
+// the base URL row names the provider.
+func TestStatusDiagnosticsAndBaseURL(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Respond("instructions.list", map[string]any{"files": []map[string]any{
+			{"path": "/home/dev/src/calc/AGENTS.md", "scope": "project", "bytes": 210000, "loaded": true},
+			{"path": "/home/dev/src/calc/a/AGENTS.md", "scope": "project", "bytes": 55000, "loaded": true},
+			{"path": "/home/dev/src/calc/b/AGENTS.md", "scope": "project", "bytes": 55000, "loaded": true},
+			{"path": "/home/dev/src/calc/c/AGENTS.md", "scope": "project", "bytes": 55000, "loaded": true},
+			{"path": "/home/dev/src/calc/d/AGENTS.md", "scope": "project", "bytes": 55000, "loaded": true},
+		}})
+	}, "instructions", "model_list")
+	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
+	f.command("/status")
+	// A 1M-token window: files past 200,000 chars (5% in tokens), all
+	// of them past 200,000.
+	f.mustContain("System diagnostics", "Instruction files will impact performance: 5 files, 220,000 chars in total > 200,000",
+		"Large ~/src/calc/AGENTS.md will impact performance (210,000 chars > 200,000)")
+	if got := statusExtraRows(&statusExtra{mcp: &mcpCount{total: 3, connected: 2, needsAuth: 1}}); got[0][1] != "2 connected, 1 need auth · /mcp" {
+		t.Fatalf("mcp row %q", got[0][1])
+	}
+	if v, l := baseURLRow("gateway", "openai", "http://localhost:4000/v1"); v != "http://localhost:4000/v1" || l != "OpenAI base URL" {
+		t.Fatalf("base url %q %q", v, l)
+	}
+	if v, _ := baseURLRow("anthropic", "anthropic", "https://api.anthropic.com"); v != "" {
+		t.Fatal("default base URL shown")
+	}
 }
 
 // The Features row names what the daemon lacks, in words, and is left
@@ -259,21 +375,14 @@ func TestStatusFeaturesSentenceAndModeNames(t *testing.T) {
 // CMD-05: /status opens the settings dialog on Status; Usage is a tab.
 func TestStatusUsageTab(t *testing.T) {
 	f := statusFixture(t)
-	f.command("/status")
-	f.key("right")
-	// On Config the search line has the focus: ↑ reaches the tab bar.
-	f.key("up")
-	f.key("right")
-	f.mustContain("No usage reported for this session yet.")
-	f.key("esc")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
 		"input_tokens": 900, "output_tokens": 40, "session_totals": map[string]any{"input": 900, "output": 40, "priced": false, "requests": 1}}))
 	f.command("/config")
 	f.key("tab")
-	f.mustContain("Cost:", "unpriced", "Input tokens:", "900", "Requests:", "1")
-	if strings.Contains(f.screen(), "$0") {
-		t.Fatal("unpriced usage shown as $0")
-	}
+	// Without the usage gate: the totals usage.recorded carries.
+	f.mustContain("Session", "Estimated cost:        $0.0000 (costs may be inaccurate due to usage of unknown models)",
+		"Prompt cache (main):   1 request · no prompt caching reported by the API")
 }
 
 func compactionItem(automatic bool) *state.Item {
@@ -315,5 +424,5 @@ func TestUsageShowsPriceMultiplier(t *testing.T) {
 				"priced": true, "requests": 1, "cost_basis": "configured", "multiplier": 0.8}}})
 	}, "usage")
 	f.command("/usage")
-	f.mustContain("gw/m1: 1k input", "configured rates ×0.8")
+	f.mustContain("m1:  1k input", "($0.0008, configured rates ×0.8)", "at your organization's configured rates")
 }

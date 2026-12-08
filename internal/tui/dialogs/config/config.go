@@ -176,7 +176,6 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 		// A key bound elsewhere (such as ?) is still text for the tab.
 		return false, nil
 	}
-	return true, nil
 }
 
 func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {

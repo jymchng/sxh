@@ -227,9 +227,9 @@ func TestDaemonStatus(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
 	f.command("/status")
-	f.wait("the Status tab", func() bool { return strings.Contains(f.screen(), "Daemon:") })
+	f.wait("the Status tab", func() bool { return strings.Contains(f.screen(), "Auto mode server:") })
 	scr := f.screen()
-	for _, want := range []string{"Version:", "Session name:", "Session ID:", "cwd:", "Model:", "Attached as:"} {
+	for _, want := range []string{"Version:", "Session name:", "Session ID:", "Session kind:", "cwd:", "Model:", "Auto mode server:"} {
 		if !strings.Contains(scr, want) {
 			t.Errorf("no %q:\n%s", want, scr)
 		}
