@@ -562,6 +562,29 @@ of such a Claude model are Anthropic's (a read 0.1, a write 1.25, a
 one-hour write 2 times the input price). Details and sources:
 [cc-parity/prompt-caching.md](cc-parity/prompt-caching.md#beyond-claude-code).
 
+### Output limit
+
+sxh sends every model call with an explicit output limit: the model's
+default, as Claude Code does (its table for Claude models, else the
+`max_output` the model catalog knows, else 32000). Set
+`SXH_MAX_OUTPUT_TOKENS` (or Claude Code's `CLAUDE_CODE_MAX_OUTPUT_TOKENS`)
+in the daemon's environment or a settings file's `env` to choose another
+limit; it is capped at the model's maximum. On an OpenAI-compatible
+provider, `maxTokensField` picks the request field:
+
+```json
+{
+  "providers": {
+    "openai": {"type": "openai", "apiKeyEnv": "OPENAI_API_KEY", "model": "gpt-5.1", "maxTokensField": "max_completion_tokens"}
+  }
+}
+```
+
+The default, `auto`, needs no setting: OpenAI's reasoning models on
+api.openai.com and Azure get `max_completion_tokens`, other endpoints
+`max_tokens`, and an endpoint that refuses the field gets the other one.
+See [daemon-settings.md](daemon-settings.md#output-limit).
+
 ### Authentication
 
 Never write a key in a settings file. A provider gets its credentials

@@ -114,6 +114,11 @@ func validatePromptCache(name string, p ProviderConfig) error {
 			return fmt.Errorf("config: provider %q: promptCacheRetention must be \"in_memory\" or \"24h\", not %q", name, r)
 		}
 	}
+	switch p.MaxTokensField {
+	case "", "auto", "max_tokens", "max_completion_tokens":
+	default:
+		return fmt.Errorf("config: provider %q: maxTokensField must be \"auto\", \"max_tokens\" or \"max_completion_tokens\", not %q", name, p.MaxTokensField)
+	}
 	if p.Type != "openai" && p.Type != "" {
 		for _, k := range []struct {
 			key string
@@ -122,6 +127,7 @@ func validatePromptCache(name string, p ProviderConfig) error {
 			{"cacheControl", !p.CacheControl.IsAuto()},
 			{"promptCacheKey", !p.PromptCacheKey.IsAuto()},
 			{"promptCacheRetention", p.PromptCacheRetention != ""},
+			{"maxTokensField", p.MaxTokensField != "" && p.MaxTokensField != "auto"},
 		} {
 			if k.set {
 				return fmt.Errorf("config: provider %q: %s needs an openai provider", name, k.key)

@@ -4677,5 +4677,89 @@
     "notes": "As Claude Code 2.1.337 (owner decision 2026-12-08).",
     "status": "done",
     "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules"
+  },
+  "OUT-01": {
+    "impl": "internal/providers/outputlimit.go ModelOutputLimit: Claude Code 2.1.337's per-model default and upper output limits (kv, baked catalog max_output_tokens), claude-3 opus/haiku 4096, claude-3 sonnet 8192, unknown models 32000/128000 (assumed); a served limit (catalog: config or discovery max_output_tokens/max_tokens) from 4096 up is the upper limit",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModelOutputLimit"
+  },
+  "OUT-02": {
+    "impl": "CLAUDE_CODE_MAX_OUTPUT_TOKENS / SXH_MAX_OUTPUT_TOKENS (envx; session settings env first) replace the default, capped at the upper limit; invalid or non-positive values keep the default (Hvo); application/outputlimit.go sets ModelSettings.MaxTokens for every main and subagent call",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModelOutputLimit, TestOutputLimitEnvNames, TestSourceNamesHaveAliases, TestDocumented"
+  },
+  "OUT-03": {
+    "impl": "a 400 refusing max_tokens with a stated limit (Anthropic cHi, OpenAI-compatible texts) is sent again once with that limit, kept per model (Claude Code's api_max_tokens_refusal / lowerAfter): agent loop and openai adapter",
+    "notes": "",
+    "status": "done",
+    "tests": "TestRefusedMaxTokens, TestOutputLimitLoweredOnRefusal, TestOpenAIMaxTokensTooLarge"
+  },
+  "OUT-04": {
+    "impl": "every provider gets an explicit limit: anthropic default = model default (no fixed 4096), openai sends max_tokens always (finish_reason length = max_tokens stop)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpenAILengthIsMaxTokens, TestOpenAIMaxTokensField"
+  },
+  "OUT-05": {
+    "impl": "openai maxTokensField (auto | max_tokens | max_completion_tokens): auto picks max_completion_tokens for OpenAI reasoning models (o-series, gpt-5+) on api.openai.com and Azure; a 400 refusing the field is sent again with the other, kept per model",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpenAIMaxTokensField, TestOpenAIMaxTokensFieldFallback"
+  },
+  "OUT-06": {
+    "impl": "agent loop output-limit recovery (Claude Code oS/NR/li=3): a response stopped at max_tokens is not the turn's answer: its text is kept, its tool calls never run, a continuation joins the conversation (context item source output_limit), up to 3 in a row, reset when tools run",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoveryMain, TestOutputLimitRecoverySubagent"
+  },
+  "OUT-07": {
+    "impl": "continuation of a model whose limit is assumed is sent with the assumed upper limit 128000 (Claude Code's ceiling for a continued cut reply)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoveryMain"
+  },
+  "OUT-08": {
+    "impl": "subagent continuation texts: iEs (restate the whole answer more briefly), sIi after iEs, before the last attempt; UYt otherwise",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoverySubagent, TestOutputLimitRestateShorter"
+  },
+  "OUT-09": {
+    "impl": "continuations spent: the turn completes with Claude Code's error \"API Error: Claude's response exceeded the N output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.\" (system item, not replayed), which is the turn's result and the subagent's <result>",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoveryExhausted"
+  },
+  "OUT-10": {
+    "impl": "agent loop lowers max_tokens on a refusal stating a limit (see OUT-03)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitLoweredOnRefusal"
+  },
+  "OUT-11": {
+    "impl": "a turn's result is its last assistant text when the last response has none (Claude Code's subagent result)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTurnResultIsLastText"
+  },
+  "OUT-12": {
+    "impl": "tool input checked against the tool's schema before anything else, Claude Code's InputValidationError texts (bW, Cui): missing and wrong-type parameters (unexpected ones only for a strict check: sxh tools take extra parameters their schema omits); input that is no JSON is recorded unparsed and never runs; sxh's older parameter spellings still accepted",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCheckInputGolden"
+  },
+  "OUT-13": {
+    "impl": "a response cut while still reasoning (no text, no tool call) is continued with Claude Code's sEs text instead of completing empty",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitWhileReasoning"
+  },
+  "OUT-14": {
+    "impl": "compaction and side calls (title, /btw, WebFetch, brief advisor) take the model's default output limit (Claude Code sends no override); a compaction summary cut at the limit is continued (UYt, then $Ao on the third attempt) or fails with the output-limit error, never kept cut",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSummaryOutputLimitRecovery"
   }
 }

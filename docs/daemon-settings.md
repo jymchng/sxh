@@ -228,6 +228,7 @@ spaces, no `/`). Keys of one provider:
 | `cacheControl` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send Claude Code's `cache_control` breakpoints on the chat content parts; `"auto"` for model ids that contain `claude`. A `models` entry's own `cacheControl` overrides it ([prompt caching](configuration.md#prompt-caching-over-openai-compatible-providers)) |
 | `promptCacheKey` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send OpenAI's `prompt_cache_key` (the session's id); `"auto"` on api.openai.com, Azure OpenAI, OpenRouter, xAI, Moonshot and Fireworks |
 | `promptCacheRetention` | `"in_memory"`, `"24h"` | — | `openai` only: OpenAI's `prompt_cache_retention`, sent with the key |
+| `maxTokensField` | `"auto"`, `"max_tokens"`, `"max_completion_tokens"` | `"auto"` | `openai` only: the request field of the output limit. `auto` sends `max_completion_tokens` to OpenAI's reasoning models (o-series, gpt-5 and later) on api.openai.com and Azure OpenAI, `max_tokens` elsewhere; a 400 refusing the field is sent again once with the other, which the provider keeps for that model |
 | `timeout` | duration | `10m` | limit for the response headers of one request |
 
 A provider must be able to authenticate: `apiKeyEnv`, `apiKeyHelper` or
@@ -254,6 +255,35 @@ Environment overrides target the default provider: `SXH_PROVIDER_TYPE`,
 `SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`,
 `SXH_PROVIDER_CUSTOM_HEADERS` (see below); `SXH_PROVIDER_DEFAULT` names
 it.
+
+### Output limit
+
+Every model call sends an explicit output limit (`max_tokens`, or
+`max_completion_tokens` per `maxTokensField`), as Claude Code 2.1.337
+does: the model's default output limit, capped at its upper limit.
+
+- Claude models: Claude Code's table (for example `claude-sonnet-5-5`
+  128000, `claude-sonnet-5` 64000/128000, `claude-sonnet-4-5` 32000/64000,
+  `claude-opus-4-1` 32000), also when served through a gateway.
+- Other models: the limit the model catalog states (a model's
+  `max_output` in the configuration, or discovery's `max_output_tokens` /
+  `max_tokens`) becomes the upper limit and the default; with none,
+  32000 (upper limit 128000).
+- `SXH_MAX_OUTPUT_TOKENS` / `CLAUDE_CODE_MAX_OUTPUT_TOKENS` (the SXH_
+  name wins; a project's settings `env` applies) replaces the default,
+  capped at the upper limit.
+- A provider that refuses the limit and states its own (Anthropic's
+  "max_tokens: N > M", OpenAI's "supports at most M") gets the request
+  again once with M, which later requests for the model keep.
+
+A response that stops at the limit is not the turn's answer: what it
+said is kept, its tool calls do not run, and the model is asked to go
+on with Claude Code's continuation text, at most 3 times in a row.
+Then the turn ends with "API Error: Claude's response exceeded the N
+output token maximum. To configure this behavior, set the
+CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable." A compaction
+summary cut at the limit is continued the same way, or the compaction
+fails; it is never kept cut.
 
 ### API key helper
 
@@ -494,6 +524,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | reads | API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env) |
 | `SXH_ANTHROPIC_BASE_URL` | `ANTHROPIC_BASE_URL` | reads | base URL of an anthropic provider that configures none |
 | `SXH_ANTHROPIC_CUSTOM_HEADERS` | `ANTHROPIC_CUSTOM_HEADERS` | reads | extra request headers ("Name: Value" lines) of an anthropic provider that configures none |
+| `SXH_MAX_OUTPUT_TOKENS` | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | reads | max_tokens of every model call on every provider (default: the model's default output limit; capped at the model's upper limit; see "Output limit") |
 | `SXH_MAX_RETRIES` | `CLAUDE_CODE_MAX_RETRIES` | reads | retries of a failed model request (default 10, at most 15) |
 | `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` | reads | base backoff of overloaded (529/503) retries, milliseconds |
 | `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` | reads | backoff cap of overloaded retries, milliseconds |

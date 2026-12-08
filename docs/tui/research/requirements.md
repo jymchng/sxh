@@ -574,6 +574,25 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | REMOTE-17 | A prompt answered or cancelled on the remote daemon withdraws the local one; a new one is shown at least 1.2 s after a withdrawal; at most 8 relayed at once. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
 | REMOTE-18 | Not relayed, as Claude Code: escalated asks (an ask rule the user wrote, a protected path, a path outside the working directories, a sandbox escape), questions and other interactions, MCP tools, Skill, plan mode tools, unknown tools, invalid input; the task is reported blocked only when nobody here can answer (not relayed, relay failed, or relayed and unanswered for 10 minutes) for `remotes.blockedAfter`. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
 
+### 1.13c OUT — output limit and recovery
+
+| ID | Requirement | Evidence | Class | Applicability | Priority | Side |
+|---|---|---|---|---|---|---|
+| OUT-01 | Every model call states an output limit: the model's default (Claude Code's per-model table for Claude models, the catalog's served limit else, 32000 assumed), capped at its upper limit. | bundle 2.1.337 kv, KNe, tfr, baked catalog max_output_tokens | binary | applicable | P0 | daemon |
+| OUT-02 | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` / `SXH_MAX_OUTPUT_TOKENS` replaces the default, capped at the model's upper limit; invalid values keep the default. | bundle 2.1.337 Hvo, tfr | binary | applicable | P0 | daemon |
+| OUT-03 | A request refused for its max_tokens with a stated limit is sent again once with that limit, which later calls for the model keep. | bundle 2.1.337 Gqt, cHi, lowerAfter | binary | applicable | P0 | daemon |
+| OUT-04 | Every provider sends the limit: anthropic and openai; openai's finish_reason `length` is a max_tokens stop. | owner instruction 2026-12-08 | binary | applicable | P0 | daemon |
+| OUT-05 | openai `maxTokensField` (auto, max_tokens, max_completion_tokens) with a fallback on a 400 refusing the field. | owner instruction 2026-12-08 | binary | applicable | P0 | daemon |
+| OUT-06 | A response stopped at the output limit is continued (at most 3 in a row): its text is kept, its tool calls never run. | bundle 2.1.337 oS, NR, li, iS | binary | applicable | P0 | daemon |
+| OUT-07 | The continuation of a model whose limit is assumed is sent with 128000. | bundle 2.1.337 qqt.ceiling, axi | binary | applicable | P0 | daemon |
+| OUT-08 | A subagent cut in its text is asked to restate its whole answer (iEs, then sIi) before the last attempt. | bundle 2.1.337 NR, iEs, sIi, qR | binary | applicable | P0 | daemon |
+| OUT-09 | Continuations spent: the turn completes with Claude Code's output-limit error, which is its result. | bundle 2.1.337 S1o, BR | binary | applicable | P0 | daemon |
+| OUT-10 | The agent loop lowers max_tokens on a refusal stating a limit. | bundle 2.1.337 lowerAfter | binary | applicable | P0 | daemon |
+| OUT-11 | A turn's result is its last assistant text when the last response has none. | Claude Code subagent result | binary | applicable | P0 | daemon |
+| OUT-12 | Tool input is checked against the tool's schema with Claude Code's InputValidationError texts; input that is no JSON never runs. | bundle 2.1.337 zZn, bW, Cui | binary | applicable | P0 | daemon |
+| OUT-13 | A response cut while still reasoning is continued with Claude Code's sEs text. | bundle 2.1.337 sEs | binary | applicable | P0 | daemon |
+| OUT-14 | Compaction and side calls take the model's default limit; a summary cut at the limit is continued (UYt, $Ao) or fails, never kept cut. | bundle 2.1.337 NR ($Ao), HR | binary | applicable | P0 | daemon |
+
 ### 1.14 HUB — agent hub (all sessions)
 
 CC behaviour comes from `agent-hub-research.md` §2–9 and §13 (observed); the sxh hub rows follow its §10 design. Hub rows are sxh's form of matrix row PM2.7/16 ("Overview of all sessions grouped by state; peek and reply without attaching", P1).

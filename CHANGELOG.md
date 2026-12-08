@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — output limit and recovery (fixes empty subagent reports)
+
+### Fixed
+- **Every model call states its output limit, per model, on every provider.** The fixed 4,096 (anthropic) and the endpoint's default (openai, 4,096 on gateways of Claude models) cut long answers, thinking and large tool calls. The limit is now Claude Code 2.1.337's: its per-model table for Claude models (also through a gateway), the catalog's `max_output` for other models, else 32,000 (OUT-01, OUT-04).
+- **`SXH_MAX_OUTPUT_TOKENS` / `CLAUDE_CODE_MAX_OUTPUT_TOKENS`** set the limit, capped at the model's maximum (OUT-02).
+- **A response cut at the limit is continued, not dropped.** Its text is kept, its tool calls never run (no more Write with `{}` and "path is required"), and Claude Code's continuation follows, at most 3 times in a row (OUT-06):
+  - the resume text in a main conversation;
+  - "give the whole answer again, more briefly" (then "at most half the length") for a subagent cut in its answer (OUT-08);
+  - "reasoning was not kept" for a response cut while still thinking, which ended turns silently (OUT-13).
+- **Continuations spent: the turn ends with Claude Code's error**, "API Error: Claude's response exceeded the N output token maximum. …", which is also the subagent's `<result>` (OUT-09). A subagent no longer completes with an empty report.
+- **A turn's result is its last assistant text** when the last response has none (OUT-11).
+- **A refused limit is lowered**: a 400 stating the model's maximum is sent again once with it, remembered per model (OUT-03, OUT-10).
+- **openai `maxTokensField`**: `max_completion_tokens` for OpenAI's reasoning models on api.openai.com and Azure, `max_tokens` elsewhere, and a fallback when the endpoint refuses the field (OUT-05).
+- **Tool input is checked against the tool's schema** with Claude Code's InputValidationError texts ("Write failed due to the following issue:\nThe required parameter `file_path` is missing"); arguments that are no JSON never run (OUT-12).
+- **Compaction and side calls** (titles, /btw, WebFetch, brief advisor) take the model's default limit, as Claude Code; a compaction summary cut at the limit is continued or the compaction fails, never kept cut (OUT-14).
+
+| Call site | Old limit | Claude Code 2.1.337 | New limit |
+|---|---|---|---|
+| Main and subagent turns (agent loop) | 4,096 (anthropic), endpoint default (openai) | model default (getMaxOutputTokens) | model default / env, recovery |
+| Compaction and precompute (`summary_max_tokens` 0) | 4,096 / endpoint default | model default (querySource compact, no override) | model default / env, recovery |
+| /btw side question | 4,096 / endpoint default | model default | model default |
+| Session title, session name | 4,096 / endpoint default | model default (generate_session_title, no override) | model default |
+| WebFetch summarizer | 4,096 | model default (web_fetch_apply, no override) | model default |
+| Brief advisor | 4,096 | model default | model default |
+| Auto mode critique | 4,096 | 4,096 (auto_mode_critique) | 4,096 |
+| Auto mode classifier | 2,112 / 10,240 | 2,112 / 10,240 | unchanged |
+| Goal evaluator | 512 | — (sxh's own) | unchanged |
+
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 
 ### Fixed
