@@ -142,13 +142,6 @@ func (m *Model) rewindAction(a rewind.Action) tea.Cmd {
 	return run(m)
 }
 
-func gateDetail(open bool, gate string) string {
-	if open {
-		return ""
-	}
-	return "needs daemon " + gate + " support"
-}
-
 func uniq(in []string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -157,14 +150,6 @@ func uniq(in []string) []string {
 			seen[s] = true
 			out = append(out, s)
 		}
-	}
-	return out
-}
-
-func cleanAll(in []string) []string {
-	out := make([]string, len(in))
-	for i, s := range in {
-		out[i] = kit.Clean(s)
 	}
 	return out
 }

@@ -249,7 +249,7 @@ func TestFeedbackAndCdRecords(t *testing.T) {
 	}), recFeatures...)
 	f.command("/feedback")
 	f.key("esc")
-	wantRecord(t, f, "feedback", "", "", "", false)
+	wantRecord(t, f, "feedback", "", "Feedback cancelled", "system", false)
 	f.command("/cd")
 	var p recParams
 	p = recParams{}
