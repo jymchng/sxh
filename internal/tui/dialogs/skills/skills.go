@@ -1,14 +1,15 @@
-// Package skills is the /skills dialog (requirements CMD-37, EXT-05, and
-// the listing half of EXT-07): the session's skills with their source and
-// estimated context cost, and a second tab with every custom command,
-// user-invocable skill and MCP prompt under its one name. Usage is shown
-// only from what sxh-daemon reported (skill.loaded events seen by this client);
-// nothing is invented. Data: skills.list and commands.list
+// Package skills is the /skills dialog (requirements CMD-37, EXT-05) as
+// Claude Code 2.1.337 draws it: "Skills", "N skills" (" · sorted by
+// tokens"), a search box ("⌕ Search skills…") and one flat list, each
+// skill with its state, source and listing cost ("~N tokens", "< 20
+// tokens"). Space (or Enter) cycles on → name-only → user-only → off;
+// t sorts by tokens. Esc returns the changes (Save) for the app to write
+// to the local settings' skillOverrides. Data: skills.list
 // (docs/protocol/extensions.md).
 package skills
 
 import (
-	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -16,16 +17,12 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
-	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // ID is the dialog id.
 const ID = "skills"
-
-// UsesKey is the session Ext key holding map[string]int: how often each
-// skill was loaded, counted from the skill.loaded events this client saw.
-const UsesKey = "tui4x.skill_uses"
 
 // Skill is the protocol's SkillInfo.
 type Skill struct {
@@ -41,6 +38,8 @@ type Skill struct {
 	ModelInvocable  bool   `json:"model_invocable"`
 	UserInvocable   bool   `json:"user_invocable"`
 	EstimatedTokens int64  `json:"estimated_tokens"`
+	// Override is the skillOverrides value that applies ("" = on).
+	Override string `json:"override"`
 }
 
 // SkillList is the skills.list result.
@@ -80,8 +79,8 @@ type CommandList struct {
 	Problems []kit.Problem `json:"problems"`
 }
 
-// Data is what the dialog shows. Commands is nil when the list could not
-// be read; CommandsNote then says why.
+// Data is what the dialog shows. Commands (commands.list) serves
+// /reload-skills; the dialog lists the skills.
 type Data struct {
 	Skills       SkillList
 	Commands     *CommandList
@@ -91,292 +90,313 @@ type Data struct {
 // Refresh asks the app to read the lists again.
 type Refresh struct{}
 
+// Save is the dialog's close: the skillOverrides values changed (skill
+// name → "on", "name-only", "user-invocable-only" or "off"), and the
+// value each had before.
+type Save struct {
+	Changes map[string]string
+	Before  map[string]string
+}
+
+// States is Claude Code's cycle.
+var States = []string{"on", "name-only", "user-invocable-only", "off"}
+
 // Dialog is the /skills pane.
 type Dialog struct {
 	*kit.Browser
-	data Data
+	data     Data
+	values   map[string]string
+	byTokens bool
+	saving   bool
+	env      dialogs.Env
 }
+
+const searchHint = "Search skills…"
 
 // New builds the dialog.
 func New(data Data) *Dialog {
-	d := &Dialog{data: data}
+	d := &Dialog{data: data, values: map[string]string{}}
 	d.Browser = &kit.Browser{
-		PaneID:  ID,
-		Tabs:    &dialogs.Tabs{Labels: []string{"Skills", "Commands"}},
-		Summary: d.summary,
-		Rows:    d.rows,
-		Notes:   d.notes,
-		Detail:  d.detail,
-		Watch:   kit.ExtRevKey,
-		Changed: func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
+		PaneID:   ID,
+		Heading:  func() string { return "Skills" },
+		Subtitle: d.subtitle,
+		Rows:     d.rows,
+		Notes:    d.notes,
+		Hint:     d.hint,
+		Watch:    kit.ExtRevKey,
+		Changed:  func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
 	}
+	d.sync()
 	return d
 }
 
-// Set replaces the data.
-func (d *Dialog) Set(data Data) { d.data = data }
+// Set replaces the data (changes made in the dialog are kept).
+func (d *Dialog) Set(data Data) { d.data = data; d.sync() }
 
-func (d *Dialog) commandsTab() bool { return d.Tabs.Index == 1 }
+// Saving shows "Saving…" while the app writes the settings.
+func (d *Dialog) Saving() { d.saving = true; d.Flash("Saving…", theme.Subtle) }
 
-func (d *Dialog) summary(env dialogs.Env, w int) []string {
-	text := ""
-	if d.commandsTab() {
-		if d.data.Commands == nil {
-			return nil
-		}
-		text = kit.Plural(len(d.data.Commands.Commands), "command")
+func (d *Dialog) sync() {
+	if len(d.data.Skills.Skills) == 0 {
+		d.Search = ""
 	} else {
-		var total int64
-		for _, s := range d.data.Skills.Skills {
-			total += s.EstimatedTokens
-		}
-		text = kit.Plural(len(d.data.Skills.Skills), "skill")
-		if total > 0 {
-			text += " · ~" + kit.Tokens(total) + " tokens if all were loaded (estimate)"
-		}
+		d.Search = searchHint
 	}
-	return []string{"  " + kit.Dim(env, term.Truncate(text, max(w-2, 4)))}
 }
 
-func origin(scope, source, plugin, server string) string {
+func current(s Skill) string {
+	if s.Override == "" {
+		return "on"
+	}
+	return s.Override
+}
+
+// value is the skill's state in the dialog.
+func (d *Dialog) value(s Skill) string {
+	if v, ok := d.values[s.Name]; ok {
+		return v
+	}
+	return current(s)
+}
+
+// Changes returns the skills whose state changed, and their old values.
+func (d *Dialog) Changes() (changes, before map[string]string) {
+	changes, before = map[string]string{}, map[string]string{}
+	for _, s := range d.data.Skills.Skills {
+		if v, ok := d.values[s.Name]; ok && v != current(s) {
+			changes[s.Name], before[s.Name] = v, current(s)
+		}
+	}
+	return changes, before
+}
+
+// Source is the skill's source as Claude Code words it: "plugin",
+// "mcp", "built-in", "user", "project".
+func Source(s Skill) string {
 	switch {
-	case plugin != "":
-		return "plugin " + kit.Clean(plugin)
-	case server != "":
-		return "MCP " + kit.Clean(server)
-	case scope == "":
-		return kit.Clean(source)
+	case s.Plugin != "" || strings.HasPrefix(s.Source, "plugin"):
+		return "plugin"
+	case s.Source == "mcp" || s.Scope == "mcp":
+		return "mcp"
+	case s.Scope == "builtin" || s.Scope == "bundled" || s.Source == "builtin" || s.Source == "bundled":
+		return "built-in"
+	case s.Scope != "":
+		return kit.Clean(s.Scope)
 	}
-	return kit.Clean(scope)
+	return kit.Clean(s.Source)
 }
 
-func capital(s string) string {
-	if s == "" {
-		return "Other"
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
+// locked: sxh-daemon applies skillOverrides to the skills of the user and
+// project directories; a plugin's skills follow the plugin (/plugin).
+func locked(s Skill) bool { return Source(s) == "plugin" }
+
+// ListingTokens is Claude Code's estimate of a skill's cost in the
+// listing the model sees: its name, description and when-to-use text,
+// four characters a token.
+func ListingTokens(s Skill) int {
+	text := strings.Join(nonEmpty(s.Name, s.Description, s.WhenToUse), " ")
+	return (len(text) + 3) / 4
 }
 
-// sourceOf joins the origin and the daemon's source string when they
-// differ.
-func sourceOf(scope, source, plugin, server string) string {
-	o := origin(scope, source, plugin, server)
-	if s := kit.Clean(source); s != o {
-		return kit.Join(o, s)
+func nonEmpty(xs ...string) []string {
+	var out []string
+	for _, x := range xs {
+		if x != "" {
+			out = append(out, x)
+		}
 	}
-	return o
+	return out
 }
 
-func uses(env dialogs.Env, name string) int {
-	if env.Session == nil {
-		return 0
+// TokenText is Claude Code's "< 20" / "~N" (rounded to tens).
+func TokenText(n int) string {
+	if n < 20 {
+		return "< 20"
 	}
-	m, _ := env.Session.Ext(UsesKey).(map[string]int)
-	return m[name]
+	return "~" + kit.Tokens(int64((n+5)/10*10))
 }
 
-// usage words a real count; no count means sxh-daemon reported nothing, which
-// is not the same as "never used", so nothing is said.
-func usage(n int) string {
-	if n <= 0 {
+// list is the skills in display order, filtered by the search.
+func (d *Dialog) list() []Skill {
+	all := append([]Skill(nil), d.data.Skills.Skills...)
+	if d.byTokens {
+		sort.SliceStable(all, func(i, j int) bool {
+			ti, tj := ListingTokens(all[i]), ListingTokens(all[j])
+			if ti != tj {
+				return ti > tj
+			}
+			return all[i].Name < all[j].Name
+		})
+	} else {
+		sort.SliceStable(all, func(i, j int) bool {
+			si, sj := Source(all[i]), Source(all[j])
+			if si != sj {
+				return si < sj
+			}
+			return all[i].Name < all[j].Name
+		})
+	}
+	q := strings.ToLower(d.Query())
+	if q == "" {
+		return all
+	}
+	var out []Skill
+	for _, s := range all {
+		if strings.Contains(strings.ToLower(s.Name), q) || strings.Contains(strings.ToLower(s.Description), q) ||
+			strings.Contains(strings.ToLower(Source(s)), q) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (d *Dialog) subtitle() string {
+	n := len(d.data.Skills.Skills)
+	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("loaded %d× since attach", n)
+	text := kit.Plural(n, "skill")
+	if d.Query() != "" {
+		text = strconv.Itoa(len(d.list())) + " of " + text
+	}
+	if d.byTokens {
+		text += " · sorted by tokens"
+	}
+	return text
 }
 
-func invocation(s Skill) string {
-	switch {
-	case s.ModelInvocable && s.UserInvocable:
-		return ""
-	case s.ModelInvocable:
-		return "model only"
-	case s.UserInvocable:
-		return "user only"
+func word(v string) string {
+	switch v {
+	case "name-only":
+		return "name-only"
+	case "user-invocable-only":
+		return "user-only"
 	}
-	return "not invocable"
+	return ""
 }
 
 func (d *Dialog) rows(env dialogs.Env) []kit.Row {
-	if d.commandsTab() {
-		return d.commandRows(env)
-	}
+	d.env = env
 	var out []kit.Row
-	seen := map[string]bool{}
-	for _, g := range d.data.Skills.Skills {
-		k := g.Scope + "\x00" + g.Source
-		if seen[k] {
-			continue
+	for _, s := range d.list() {
+		v := d.value(s)
+		g, tok := env.Glyphs.Check, theme.Success
+		if v == "off" {
+			g, tok = env.Glyphs.RadioOff, theme.Subtle
 		}
-		seen[k] = true
-		head := kit.Row{Text: capital(origin(g.Scope, g.Source, g.Plugin, "")) + " skills"}
-		if g.Plugin == "" && g.Source != "" && g.Source != g.Scope {
-			head.Detail = "(" + kit.Clean(g.Source) + ")"
-		}
-		out = append(out, head)
-		for i, s := range d.data.Skills.Skills {
-			if s.Scope != g.Scope || s.Source != g.Source {
-				continue
-			}
-			out = append(out, kit.Row{Key: "s" + strconv.Itoa(i), Text: kit.Clean(s.Name),
-				Detail: kit.Join("~"+kit.Tokens(s.EstimatedTokens)+" tok", usage(uses(env, s.Name)), invocation(s), kit.FirstLine(s.Description))})
-		}
+		meta := nonEmpty(word(v), Source(s), TokenText(ListingTokens(s))+" tokens")
+		out = append(out, kit.Row{Key: "s:" + s.Name, Glyph: g, Tok: tok, Text: kit.Clean(s.Name), Detail: strings.Join(meta, " · ")})
 	}
-	return append(out, kit.ProblemsRow(env, d.data.Skills.Problems)...)
-}
-
-var kinds = []struct{ kind, title string }{
-	{"command", "Custom commands"}, {"skill", "Skills"}, {"mcp_prompt", "MCP prompts"},
-}
-
-func kindTitle(kind string) string {
-	for _, k := range kinds {
-		if k.kind == kind {
-			return k.title
-		}
-	}
-	return kit.Clean(kind)
-}
-
-func (c Command) label() string {
-	l := "/" + kit.Clean(c.Name)
-	if c.ArgumentHint != "" {
-		return l + " " + kit.Clean(c.ArgumentHint)
-	}
-	for _, a := range c.Arguments {
-		if a.Required {
-			l += " <" + kit.Clean(a.Name) + ">"
-		} else {
-			l += " [" + kit.Clean(a.Name) + "]"
-		}
-	}
-	return l
-}
-
-func (d *Dialog) commandRows(env dialogs.Env) []kit.Row {
-	if d.data.Commands == nil {
-		return nil
-	}
-	var out []kit.Row
-	order := []string{}
-	seen := map[string]bool{}
-	for _, k := range kinds {
-		order = append(order, k.kind)
-		seen[k.kind] = true
-	}
-	for _, c := range d.data.Commands.Commands {
-		if !seen[c.Kind] {
-			seen[c.Kind] = true
-			order = append(order, c.Kind)
-		}
-	}
-	for _, kind := range order {
-		first := true
-		for i, c := range d.data.Commands.Commands {
-			if c.Kind != kind {
-				continue
-			}
-			if first {
-				out = append(out, kit.Row{Text: kindTitle(kind)})
-				first = false
-			}
-			out = append(out, kit.Row{Key: "c" + strconv.Itoa(i), Text: c.label(),
-				Detail: strings.TrimSpace(kit.FirstLine(c.Description) + " (" + origin(c.Scope, c.Source, c.Plugin, c.Server) + ")")})
-		}
-	}
-	return append(out, kit.ProblemsRow(env, d.data.Commands.Problems)...)
+	return out
 }
 
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
-	if d.commandsTab() {
-		if d.data.Commands == nil {
-			return kit.Para(env, d.data.CommandsNote, w, 2, theme.Warning)
-		}
-		empty := ""
-		if len(d.data.Commands.Commands) == 0 {
-			empty = "No custom commands. Add .sxh/commands/<name>.md in the workspace or commands/<name>.md in the user extension directory."
-		}
-		return kit.StateNotes(env, w, d.data.Commands.State, "project commands (.sxh/commands, .claude/commands)", empty)
+	skills := d.data.Skills.Skills
+	state := kit.StateNotes(env, w, d.data.Skills.State, "project skills", "")
+	if len(skills) == 0 {
+		return append([]string{"  No skills yet", "  " + kit.Dim(env, "Create skills in .sxh/skills/ or ~/.sxh/skills/")}, state...)
 	}
-	empty := ""
-	if len(d.data.Skills.Skills) == 0 {
-		empty = "No skills. Add .sxh/skills/<name>/SKILL.md in the workspace or skills/<name>/SKILL.md in the user extension directory."
+	out := state
+	if q := d.Query(); q != "" && len(d.list()) == 0 {
+		out = append(out, "  No skills match \""+kit.Clean(q)+"\"")
 	}
-	return kit.StateNotes(env, w, d.data.Skills.State, "project skills (.sxh/skills, .claude/skills)", empty)
+	mcp, plugin := false, false
+	for _, s := range skills {
+		mcp = mcp || Source(s) == "mcp"
+		plugin = plugin || Source(s) == "plugin"
+	}
+	note := func(t string) {
+		if len(out) > 0 {
+			out = append(out, "")
+		}
+		out = append(out, kit.Para(env, t, w, 2, theme.Subtle)...)
+	}
+	if mcp {
+		note("Skills from MCP servers are in beta")
+	}
+	if plugin {
+		note("Plugin skills are managed via /plugin")
+	}
+	return out
 }
 
-func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
-	back := []dialogs.Option{kit.Back("Back to the list")}
-	if key == kit.ProblemsKey {
-		p := d.data.Skills.Problems
-		if d.commandsTab() && d.data.Commands != nil {
-			p = d.data.Commands.Problems
-		}
-		return kit.ProblemsDoc(env, w, p), len(p) > 0
+func (d *Dialog) hint(w int, detail bool) string {
+	if len(d.data.Skills.Skills) == 0 {
+		return "Esc to close"
 	}
-	if len(key) < 2 {
-		return kit.Doc{}, false
+	if len(d.list()) == 0 {
+		return "/ to search · Esc to close"
 	}
-	i, err := strconv.Atoi(key[1:])
-	if err != nil || i < 0 {
-		return kit.Doc{}, false
+	return "Space to change · / to search · t to sort · Esc to close"
+}
+
+func (d *Dialog) focused(env dialogs.Env) (Skill, bool) {
+	k := strings.TrimPrefix(d.Current(env), "s:")
+	for _, s := range d.data.Skills.Skills {
+		if s.Name == k {
+			return s, true
+		}
 	}
-	path := func(p string) string { return term.ElidePath(kit.Clean(p), max(w-16, 10)) }
-	switch key[0] {
-	case 's':
-		if i >= len(d.data.Skills.Skills) {
-			return kit.Doc{}, false
-		}
-		s := d.data.Skills.Skills[i]
-		rows := [][2]string{
-			{"Source", sourceOf(s.Scope, s.Source, s.Plugin, "")},
-			{"Context cost", "~" + kit.Tokens(s.EstimatedTokens) + " tokens when loaded (estimate)"},
-		}
-		if u := usage(uses(env, s.Name)); u != "" {
-			rows = append(rows, [2]string{"Usage", u})
-		}
-		inv := invocation(s)
-		if inv == "" {
-			inv = "model and user"
-		}
-		rows = append(rows, [2]string{"Invocable by", inv})
-		if s.ArgumentHint != "" {
-			rows = append(rows, [2]string{"Arguments", kit.Clean(s.ArgumentHint)})
-		}
-		if s.Path != "" {
-			rows = append(rows, [2]string{"File", path(s.Path)})
-		}
-		head := kit.Columns(env, rows, w, 2)
-		for _, t := range []string{s.Description, s.WhenToUse} {
-			if strings.TrimSpace(t) != "" {
-				head = append(head, "")
-				head = append(head, kit.Para(env, t, w, 2, theme.Text)...)
-			}
-		}
-		return kit.Doc{Title: s.Name, Head: head, Actions: back, Top: true}, true
-	case 'c':
-		if d.data.Commands == nil || i >= len(d.data.Commands.Commands) {
-			return kit.Doc{}, false
-		}
-		c := d.data.Commands.Commands[i]
-		rows := [][2]string{
-			{"Kind", strings.TrimSuffix(strings.ToLower(kindTitle(c.Kind)), "s")},
-			{"Source", sourceOf(c.Scope, c.Source, c.Plugin, c.Server)},
-		}
-		if c.Path != "" {
-			rows = append(rows, [2]string{"File", path(c.Path)})
-		}
-		if c.Model != "" {
-			rows = append(rows, [2]string{"Model", kit.Clean(c.Model)})
-		}
-		if len(c.AllowedTools) > 0 {
-			rows = append(rows, [2]string{"Allowed tools", kit.Clean(strings.Join(c.AllowedTools, ", "))})
-		}
-		head := kit.Columns(env, rows, w, 2)
-		if strings.TrimSpace(c.Description) != "" {
-			head = append(head, "")
-			head = append(head, kit.Para(env, c.Description, w, 2, theme.Text)...)
-		}
-		return kit.Doc{Title: c.label(), Head: head, Actions: back, Top: true}, true
+	return Skill{}, false
+}
+
+// cycle moves the focused skill to its next state.
+func (d *Dialog) cycle(env dialogs.Env) {
+	s, ok := d.focused(env)
+	if !ok || locked(s) {
+		return
 	}
-	return kit.Doc{}, false
+	v := d.value(s)
+	for i, x := range States {
+		if x == v {
+			d.values[s.Name] = States[(i+1)%len(States)]
+			return
+		}
+	}
+	d.values[s.Name] = "on"
+}
+
+func (d *Dialog) save() tea.Cmd {
+	if len(d.data.Skills.Skills) == 0 {
+		return dialogs.Close(ID, "")
+	}
+	if d.saving {
+		return nil
+	}
+	changes, before := d.Changes()
+	return func() tea.Msg { return Save{Changes: changes, Before: before} }
+}
+
+// HandleAction: Enter cycles like Space; Esc clears the search, then
+// saves and closes.
+func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool, tea.Cmd) {
+	d.env = env
+	switch a {
+	case keymap.SelectAccept:
+		d.cycle(env)
+		return true, nil
+	case keymap.SelectCancel, keymap.AppEscape:
+		if d.Query() != "" {
+			d.SetQuery("")
+			return true, nil
+		}
+		return true, d.save()
+	}
+	return d.Browser.HandleAction(env, a, k)
+}
+
+// HandleKey: Space cycles, t sorts by tokens, other keys search.
+func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	d.env = env
+	switch msg.String() {
+	case "space":
+		d.cycle(env)
+		return true, nil
+	case "t":
+		if d.Query() == "" && len(d.data.Skills.Skills) > 0 {
+			d.byTokens = !d.byTokens
+			return true, nil
+		}
+	}
+	return d.Browser.HandleKey(env, msg)
 }

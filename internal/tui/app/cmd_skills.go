@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -8,15 +10,15 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	skillsdlg "github.com/sxh-io/sxh/internal/tui/dialogs/skills"
-	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /skills and /reload-skills (CMD-37, EXT-05; the listing of EXT-07).
-// Data: skills.list, commands.list and extensions.reload (BE-D2). Usage
-// comes only from the skill.loaded events this client saw.
+// Data: skills.list, commands.list and extensions.reload (BE-D2); the
+// skills' states are the local settings' skillOverrides (settings.update).
 
 // reloadResult is the extensions.reload result.
 type reloadResult struct {
@@ -65,10 +67,10 @@ func init() {
 			})
 		},
 	})
-	// Claude Code 2.1.336 keeps "No changes" as a system record when
-	// /skills closes untouched; sxh's /skills only lists, so it always is.
+	// /skills records its own close (saveSkills); with no skills Claude
+	// Code keeps "Skills dialog dismissed", dropped in fullscreen.
 	recordOnClose(skillsdlg.ID, func(*Model, *dialogOpener, string) (string, recOpts, bool) {
-		return "No changes", recSystem, true
+		return "", recSystem, false
 	})
 	commands.Register(&commands.Command{
 		Name:        "reload-skills",
@@ -83,6 +85,9 @@ func init() {
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if v, ok := msg.(skillsdlg.Save); ok {
+			return func(m *Model, _ tea.Msg) tea.Cmd { return m.saveSkills(v) }
+		}
 		if _, ok := msg.(skillsdlg.Refresh); !ok {
 			return nil
 		}
@@ -101,24 +106,54 @@ func init() {
 			})
 		}
 	})
-	state.Register("skill.loaded", func(s *state.Session, e state.Event) state.Change {
-		var p struct {
-			Name string `json:"name"`
+}
+
+// saveSkills is the close of /skills, as Claude Code 2.1.337: the changed
+// states are written to the local settings' skillOverrides (one
+// settings.update per skill), then a system record: "Updated N skills in this
+// project", "No changes", or "Couldn't save skill settings: <msg>".
+// "on" is written too, so a state set in another settings file is
+// overridden.
+func (m *Model) saveSkills(v skillsdlg.Save) tea.Cmd {
+	d, _ := m.dlg.Get(skillsdlg.ID).(*skillsdlg.Dialog)
+	finish := func(m *Model, text string) tea.Cmd {
+		opener := m.takeOpener(skillsdlg.ID)
+		closeCmd := dialogs.Close(skillsdlg.ID, "")
+		if opener == nil {
+			return tea.Batch(closeCmd, noticeFallback(text)(m))
 		}
-		if e.Decode(&p) != nil || p.Name == "" {
-			return state.Change{}
+		return tea.Batch(closeCmd, m.record(opener.command, opener.args, text, recSystem, noticeFallback(text)))
+	}
+	names := make([]string, 0, len(v.Changes))
+	for n := range v.Changes {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		return finish(m, "No changes")
+	}
+	if !m.gate(string(daemonlink.GateSettings)) {
+		return finish(m, "Couldn't save skill settings: saving needs daemon support (settings)")
+	}
+	if d != nil {
+		d.Saving()
+	}
+	var step func(m *Model, i int) tea.Cmd
+	step = func(m *Model, i int) tea.Cmd {
+		if i == len(names) {
+			text := "Updated " + kit.Plural(len(names), "skill") + " in this project"
+			return tea.Batch(finish(m, text), m.loadSkills(func(*Model, skillsdlg.Data, error) tea.Cmd { return nil }))
 		}
-		old, _ := s.Ext(skillsdlg.UsesKey).(map[string]int)
-		uses := make(map[string]int, len(old)+1)
-		for k, v := range old {
-			uses[k] = v
-		}
-		uses[p.Name]++
-		s.SetExt(skillsdlg.UsesKey, uses)
-		return state.Change{Session: true}
-	})
-	// Another session (or a fresh snapshot) starts counting again.
-	state.RegisterLoadHook(func(s *state.Session, _ state.Snapshot) { s.SetExt(skillsdlg.UsesKey, map[string]int(nil)) })
+		name, val := names[i], v.Changes[names[i]]
+		params := map[string]any{"session_id": m.sid(), "scope": "local", "key": "skillOverrides." + name, "op": "set", "value": val}
+		return call(m, "settings.update", params, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+			if err != nil {
+				return finish(m, "Couldn't save skill settings: "+errText(err))
+			}
+			return step(m, i+1)
+		})
+	}
+	return step(m, 0)
 }
 
 // loadSkills reads skills.list and, when sxh-daemon serves it, commands.list.

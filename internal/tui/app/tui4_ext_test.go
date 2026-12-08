@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -564,86 +565,81 @@ func TestGoldenSkillsList(t *testing.T) {
 	})
 }
 
-func TestGoldenSkillsCommands(t *testing.T) {
-	goldens(t, "skills-commands", skillsFixture, func(f *fixture) {
-		f.command("/skills")
-		f.key("right")
-	})
-}
-
-func TestGoldenSkillsDetail(t *testing.T) {
-	goldens(t, "skills-detail", skillsFixture, func(f *fixture) {
-		f.command("/skills")
-		f.key("enter")
-	})
-}
-
-func TestSkillsListSourceCostAndRealUsage(t *testing.T) {
-	f := skillsFixture(t)
+// /skills as Claude Code 2.1.337: "Skills", "N skills", "⌕ Search
+// skills…", one flat list with state, source and listing cost; Space
+// (or Enter) cycles on → name-only → user-only → off, t sorts by tokens,
+// and the close writes the local settings' skillOverrides and records
+// "Updated N skills in this project" (system).
+func TestSkillsListCycleSortSearchAndSave(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		scriptSkills(l)
+		l.Respond("settings.update", obj{"changed": true})
+	}), append([]string{"skills", "custom_commands", "settings"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/skills")
 	if f.topID() != "skills" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Skills", "Commands", "3 skills · ~2.2k tokens if all were loaded (estimate)",
-		"Project skills (.sxh)", "release-notes", "~1.8k tok · Draft release notes from the git log",
-		"User skills", "pdf-tools", "~312 tok · user only · Extract text from PDFs",
-		"Plugin toolkit skills", "toolkit:deploy-check", "~95 tok", "1 problem")
-	// Usage is never invented: nothing is said until sxh-daemon reports a load.
-	if s := f.screen(); strings.Contains(s, "used") || strings.Contains(s, "loaded 1") {
-		t.Fatalf("usage shown without data:\n%s", s)
+	f.mustContain("Skills", "3 skills", "⌕ Search skills…", "❯ ✔ toolkit:deploy-check", "plugin · < 20 tokens",
+		"✔ release-notes", "project · ~20 tokens", "✔ pdf-tools", "user · < 20 tokens",
+		"Plugin skills are managed via /plugin", "Space to change · / to search · t to sort · Esc to close")
+	if s := f.screen(); strings.Contains(s, "Commands") || strings.Contains(s, "if all were loaded") {
+		t.Fatalf("Commands tab or summary:\n%s", s)
 	}
-	f.emit(f.ev("skill.loaded", obj{"name": "pdf-tools", "path": "/x", "turn_id": "t1", "call_id": "c1"}))
-	f.emit(f.ev("skill.loaded", obj{"name": "pdf-tools", "path": "/x", "turn_id": "t2", "call_id": "c2"}))
-	f.mustContain("~312 tok · loaded 2× since attach · user only")
+	f.key("space") // a plugin's skill follows the plugin
+	f.mustContain("❯ ✔ toolkit:deploy-check  plugin · < 20 tokens")
+	f.key("t")
+	f.mustContain("3 skills · sorted by tokens", "❯ ✔ release-notes")
+	f.key("space")
+	f.mustContain("name-only · project · ~20 tokens")
+	f.key("enter")
+	f.mustContain("user-only · project · ~20 tokens")
 	f.key("down")
-	f.key("enter")
-	f.mustContain("pdf-tools", "Context cost:", "~312 tokens when loaded (estimate)", "Usage:", "loaded 2× since attach",
-		"Invocable by:", "user only", "Arguments:", "<file>", "File:", "skills/pdf/SKILL.md", "Extract text from PDFs")
-	f.key("1") // Back
-	f.mustContain("3 skills")
-	for i := 0; i < 5; i++ {
-		f.key("down")
+	f.key("down") // pdf-tools
+	f.key("space")
+	f.key("space")
+	f.key("space")
+	f.mustContain("◯ pdf-tools", "user · < 20 tokens")
+	f.typeText("pdf")
+	f.mustContain("1 of 3 skills · sorted by tokens", "⌕ pdf▏")
+	f.typeText("x")
+	f.mustContain(`No skills match "pdfx"`, "/ to search · Esc to close")
+	f.key("esc") // clears the search
+	f.mustContain("3 skills · sorted by tokens")
+	if len(f.link.CallsTo("settings.update")) != 0 {
+		t.Fatal("saved before the dialog closed")
 	}
-	f.key("enter") // problems
-	f.mustContain("1 problem", ".sxh/skills/broken/SKILL.md", "missing description")
-}
-
-func TestSkillsCommandsTabListsOneName(t *testing.T) {
-	f := skillsFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.command("/skills")
-	f.key("right")
-	f.mustContain("4 commands", "Custom commands", "/git:commit [message]", "Commit staged changes (project)", "/hello", "Say hello (user)",
-		"Skills", "/pdf-tools <file>", "MCP prompts", "/mcp__test__greet <who>", "Greet someone (MCP test)")
-	f.key("enter")
-	f.mustContain("/git:commit [message]", "Kind:", "custom command", "Source:", "project · .sxh", "File:", "commands/git/commit.md",
-		"Model:", "big-model", "Allowed tools:", "Bash")
 	f.key("esc")
-	f.key("left")
-	f.mustContain("3 skills")
-	f.key("left") // wraps to Commands
-	f.mustContain("4 commands")
-}
-
-func TestSkillsCommandsTabUnavailableOrFailing(t *testing.T) {
-	// commands gate closed: the tab says so, the skills still list.
-	f := newTUI4Fixture(t, scriptSkills, "skills")
-	f.command("/skills")
-	f.mustContain("3 skills")
-	f.key("right")
-	f.mustContain("Listing custom commands needs daemon support (commands).")
-	if len(f.link.CallsTo("commands.list")) != 0 {
-		t.Fatal("commands.list called behind a closed gate")
+	if f.topID() != "" {
+		t.Fatalf("top %q", f.topID())
 	}
-	// commands.list failing is shown, not hidden.
-	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		scriptSkills(l)
-		l.Handle("commands.list", func(any) (any, error) { return nil, errors.New("internal error") })
-	}, "skills", "custom_commands")
+	got := map[string]any{}
+	for i := 0; i < 2; i++ {
+		p := rpcParams(t, f, "settings.update", i)
+		if p["scope"] != "local" || p["op"] != "set" {
+			t.Fatalf("settings.update = %v", p)
+		}
+		got[p["key"].(string)] = p["value"]
+	}
+	if !reflect.DeepEqual(got, map[string]any{"skillOverrides.pdf-tools": "off", "skillOverrides.release-notes": "user-invocable-only"}) {
+		t.Fatalf("overrides = %v", got)
+	}
+	wantRecord(t, f, "skills", "", "Updated 2 skills in this project", "system", false)
+
+	// A skill back to on writes "on"; a failed write is the record.
+	g := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("skills.list", obj{"trusted": true, "skills": []obj{{"name": "x", "scope": "user", "source": "user", "override": "off"}}})
+		l.Handle("settings.update", func(any) (any, error) { return nil, errors.New("settings file is broken") })
+	}), append([]string{"skills", "settings"}, recFeatures...)...)
 	g.command("/skills")
-	g.key("right")
-	g.mustContain("commands.list failed: internal error")
+	g.mustContain("◯ x")
+	g.key("space")
+	g.mustContain("✔ x")
+	g.key("esc")
+	if p := rpcParams(t, g, "settings.update", 0); p["key"] != "skillOverrides.x" || p["value"] != "on" {
+		t.Fatalf("settings.update = %v", p)
+	}
+	wantRecord(t, g, "skills", "", "Couldn't save skill settings: settings file is broken", "system", false)
 }
 
 func TestSkillsGateEmptyAndError(t *testing.T) {
@@ -663,7 +659,14 @@ func TestSkillsGateEmptyAndError(t *testing.T) {
 		l.Respond("skills.list", obj{"trusted": true, "off": true})
 	}, "skills")
 	e.command("/skills")
-	e.mustContain("0 skills", "Extensions are off for this session (--bare): nothing is loaded.")
+	e.mustContain("No skills yet", "Create skills in .sxh/skills/ or ~/.sxh/skills/", "Extensions are off for this session (--bare): nothing is loaded.")
+	if s := e.screen(); strings.Contains(s, "Search skills") {
+		t.Fatalf("search box with no skills:\n%s", s)
+	}
+	e.key("esc")
+	if e.topID() != "" {
+		t.Fatalf("top %q", e.topID())
+	}
 
 	x := newTUI4Fixture(t, nil, "skills")
 	x.command("/skills")
