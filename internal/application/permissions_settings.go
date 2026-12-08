@@ -120,12 +120,20 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 	var v permissions.SettingsView
 	permissionSettings(sm.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath), &v)
 	writes := s.perms.WritesBlocked(ctx, info.SessionID, v.BlockOutsideWrites)
-	if !v.DenyInsteadOfPrompting && !writes {
+	// A headless session (-p) asks nobody: Claude Code's sdk-cli
+	// entrypoint offers neither the question tool nor EnterPlanMode.
+	noPrompt := v.DenyInsteadOfPrompting
+	headless := false
+	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil && sess.Config[ConfigEntrypoint] == EntrypointHeadless {
+		headless = true
+	}
+	if !noPrompt && !writes && !headless {
 		return defs
 	}
 	out := make([]tools.Definition, 0, len(defs))
 	for _, d := range defs {
-		if (v.DenyInsteadOfPrompting && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) {
+		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) ||
+			(headless && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) {
 			continue
 		}
 		out = append(out, d)
