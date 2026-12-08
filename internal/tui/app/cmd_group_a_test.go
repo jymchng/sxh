@@ -6,6 +6,8 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Session-flow commands with Claude Code 2.1.337's outcomes (group A of
@@ -95,5 +97,26 @@ func TestClearCarriesLoopsOver(t *testing.T) {
 	}
 	if d := f.link.CallsTo("schedule.delete"); len(d) != 2 {
 		t.Fatalf("schedule.delete %+v", d)
+	}
+}
+
+func TestCompactFailureAndDimSuccess(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.compact", map[string]any{"id": "turn-c1", "session_id": "ses-1", "status": "RUNNING"})
+	}), append([]string{"compaction"}, recFeatures...)...)
+	f.command("/compact")
+	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "turn-c1", "error": "model overloaded"}))
+	wantRecord(t, f, "compact", "", "Error during compaction: model overloaded", "", true)
+	f.command("/compact")
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-c1"}))
+	wantRecord(t, f, "compact", "", "API Error: Request was aborted.", "", true)
+
+	// The success output is drawn dim.
+	out := compactedText
+	lc := localCommand{Command: "compact", Stdout: &out}
+	rows := localCommandBlock(lc, transcript.RenderCtx{S: f.m.s, W: 80, O: f.m.trOptions()})
+	dim := f.m.th.Render(theme.Subtle, compactedText)
+	if !strings.Contains(strings.Join(rows, "\n"), dim) {
+		t.Fatalf("not dim: %q", rows)
 	}
 }

@@ -135,7 +135,8 @@ func TestCompactCommand(t *testing.T) {
 	if p.SessionID != "ses-1" || p.Instructions != "keep the API notes" || p.IdempotencyKey == "" {
 		t.Fatalf("params %+v", p)
 	}
-	if !strings.Contains(f.toastText(), "Compacting conversation") {
+	// Claude Code shows no notice when /compact starts.
+	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
@@ -143,8 +144,8 @@ func TestCompactCommand(t *testing.T) {
 func TestCompactBusyAndNothing(t *testing.T) {
 	for msg, want := range map[string]string{
 		"session_busy":       "Can't compact while a turn is running",
-		"nothing_to_compact": "Nothing to compact yet",
-		"boom":               "Compaction failed: boom",
+		"nothing_to_compact": "messages to compact",
+		"boom":               "Error during compaction: boom",
 	} {
 		f := contextFixture(t)
 		f.link.Handle("session.compact", func(any) (any, error) {
@@ -298,7 +299,7 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	ev := f.ev("message.created", map[string]any{"item_id": "it-c", "turn_id": "turn-c", "type": "compaction"})
 	ev.Item = compactionItem(true)
 	f.emit(ev, f.ev("session.compacted", map[string]any{"session_id": "ses-1", "automatic": true, "tokens_before": 91000, "tokens_after": 2100}))
-	f.mustContain("✻ Conversation compacted automatically · 91k → 2.1k tokens", "ctrl+o to see the summary")
+	f.mustContain("✻ Conversation compacted (ctrl+o for the summary)")
 	if strings.Contains(f.screen(), "Auto-compacting") {
 		t.Fatal("footer line stayed after session.compacted")
 	}

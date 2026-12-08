@@ -287,6 +287,9 @@ func TestCompactRecords(t *testing.T) {
 	}
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "turn-c1"}))
 	wantRecord(t, f, "compact", "keep the tests", compactedText, "", false)
+	if f.toastText() != "Conversation compacted (ctrl+o for the summary)" {
+		t.Fatalf("toast %q", f.toastText())
+	}
 	// Another turn's end is not the compaction's.
 	n := recordCount(f)
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "turn-c1"}))
@@ -298,13 +301,17 @@ func TestCompactRecords(t *testing.T) {
 		return nil, &daemonlink.RPCError{Code: daemonlink.CodeConflict, Message: "nothing_to_compact"}
 	})
 	f.command("/compact")
-	wantRecord(t, f, "compact", "", "Nothing to compact yet", "", true)
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if o := p.out(); (o != "No messages to compact" && o != "Not enough messages to compact.") || p.Stderr == nil {
+		t.Fatalf("refusal %q", o)
+	}
 
 	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("session.compact", func(any) (any, error) { return nil, errors.New("boom") })
 	}, "compaction")
 	g.command("/compact")
-	if !strings.Contains(g.toastText(), "Compaction failed: ") {
+	if !strings.Contains(g.toastText(), "Error during compaction: boom") {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }

@@ -319,6 +319,10 @@ func renderLocalCommand(it *state.Item, c transcript.RenderCtx) []string {
 	return localCommandBlock(localCommandOf(it), c)
 }
 
+// dimRecords says which outputs of a command Claude Code draws dim
+// (its Fe.dim output; the record keeps the plain text).
+var dimRecords = map[string]func(text string) bool{}
+
 // localCommandBlock renders a record as Claude Code 2.1.336 does: the
 // command on the user-message band ("❯ /export notes"), then the output
 // under "⎿" in the text colour (stderr in the error colour), wrapped.
@@ -340,11 +344,14 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 		return out
 	}
 	avail := max(c.W-transcript.ResultIndent, 1)
+	dim := !failed && dimRecords[lc.Command] != nil && dimRecords[lc.Command](text)
 	var rows []string
 	for _, ln := range strings.Split(text, "\n") {
 		for _, wl := range term.Wrap(ln, avail) {
 			if failed {
 				wl = th.Render(theme.Error, wl)
+			} else if dim {
+				wl = th.Render(theme.Subtle, wl)
 			}
 			rows = append(rows, wl)
 		}
