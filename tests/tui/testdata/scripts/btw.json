@@ -2,7 +2,7 @@
   "rules": [
     {
       "name": "btw-long",
-      "match": "side question while the main task continues",
+      "match": "^Side question \\(answer only this",
       "steps": [
         {
           "text": [

@@ -118,6 +118,18 @@ func (h *keysHarness) firstRequest(before int) providers.Request {
 	return reqs[before]
 }
 
+// reqText is the system prompt and every message of a request: the
+// instruction files and the memory index reach the model in the user
+// context (the first user message), as in Claude Code 2.1.337.
+func reqText(r providers.Request) string {
+	var b strings.Builder
+	b.WriteString(r.System)
+	for _, m := range r.Messages {
+		b.WriteString("\n" + m.Text())
+	}
+	return b.String()
+}
+
 func toolNames(r providers.Request) map[string]bool {
 	out := map[string]bool{}
 	for _, d := range r.Tools {
@@ -134,17 +146,17 @@ func TestSettingsClaudeMdAndExcludes(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := h.turn(h.session(nil), "hi")
-	if !strings.Contains(r.System, "Always answer in French.") || !strings.Contains(r.System, "organization-managed policy instructions") {
-		t.Fatalf("managed claudeMd missing from the prompt:\n%s", r.System)
+	if !strings.Contains(reqText(r), "Always answer in French.") || !strings.Contains(reqText(r), "organization-managed policy instructions") {
+		t.Fatalf("managed claudeMd missing from the prompt:\n%s", reqText(r))
 	}
-	if !strings.Contains(r.System, "project rule XYZ") {
+	if !strings.Contains(reqText(r), "project rule XYZ") {
 		t.Fatal("project CLAUDE.md missing")
 	}
 	r = h.turn(h.session(map[string]any{"claudeMdExcludes": []any{"**/ws/CLAUDE.md"}}), "hi")
-	if strings.Contains(r.System, "project rule XYZ") {
+	if strings.Contains(reqText(r), "project rule XYZ") {
 		t.Fatal("excluded CLAUDE.md still loaded")
 	}
-	if !strings.Contains(r.System, "Always answer in French.") {
+	if !strings.Contains(reqText(r), "Always answer in French.") {
 		t.Fatal("the managed text cannot be excluded")
 	}
 }
@@ -155,11 +167,11 @@ func TestSettingsClaudeMdAndExcludes(t *testing.T) {
 func TestSettingsAutoMemory(t *testing.T) {
 	h := startKeys(t, "")
 	r := h.turn(h.session(nil), "hi")
-	if !strings.Contains(r.System, "# Memory") {
+	if !strings.Contains(reqText(r), "# Memory") {
 		t.Fatal("memory missing by default")
 	}
 	r = h.turn(h.session(map[string]any{"autoMemoryEnabled": false}), "hi")
-	if strings.Contains(r.System, "# Memory") {
+	if strings.Contains(reqText(r), "# Memory") {
 		t.Fatal("memory still offered with autoMemoryEnabled false")
 	}
 
@@ -171,8 +183,8 @@ func TestSettingsAutoMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = h.turn(h.session(map[string]any{"autoMemoryDirectory": custom}), "hi")
-	if !strings.Contains(r.System, "custom index line") {
-		t.Fatalf("custom memory directory not used:\n%s", r.System)
+	if !strings.Contains(reqText(r), "custom index line") {
+		t.Fatalf("custom memory directory not used:\n%s", reqText(r))
 	}
 	if err := os.MkdirAll(filepath.Join(h.ws, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
@@ -181,7 +193,7 @@ func TestSettingsAutoMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = h.turn(h.session(nil), "hi")
-	if strings.Contains(r.System, "custom index line") {
+	if strings.Contains(reqText(r), "custom index line") {
 		t.Fatal("autoMemoryDirectory from the project settings must be ignored")
 	}
 }

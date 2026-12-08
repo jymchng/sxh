@@ -539,7 +539,7 @@ func TestMatchToolResultAlternatives(t *testing.T) {
 	f := New("m1")
 	f.SetScript(mustScript(t, `{"rules": [{"name": "shell", "match": "run echo", "steps": [
 		{"text": ["I'll run it."], "tool_calls": [{"id": "c1", "name": "Bash", "args": {"command": "echo hi"}}]},
-		{"match_tool_result": "denied", "text": ["OK, I won't run it."]},
+		{"match_tool_result": "denied|rejected", "text": ["OK, I won't run it."]},
 		{"match_tool_result": "is_error", "text": ["It failed."]},
 		{"match_tool_result": "^exit 3", "text": ["Exit three."]},
 		{"text": ["It printed hi."]},

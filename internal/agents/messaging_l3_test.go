@@ -673,8 +673,14 @@ func TestMessageIsNeverConsent(t *testing.T) {
 	if _, err := h.c.Deny(h.ctx, aps[0].ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	h.waitTurn(s, tid, "COMPLETED", "FAILED")
-	// The message is delivered as data at the next boundary.
+	// A plain denial ends the turn as Claude Code does
+	// ("[Request interrupted by user for tool use]").
+	h.waitTurn(s, tid, "CANCELLED", "COMPLETED", "FAILED")
+	// A turn the user interrupted does not wake for messages: the
+	// message waits for the next prompt and is delivered as data then.
+	if tr, _ := h.d.App.TurnGet(h.ctx, s, tid); tr.Status.String() == "CANCELLED" {
+		h.waitTurn(s, h.submit(s, "go on"), "COMPLETED", "FAILED")
+	}
 	h.eventually("delivered", func() bool {
 		m, err := h.c.SessionMessages(h.ctx, s, client.MessagesOptions{})
 		return err == nil && len(m.Messages) == 1 && m.Messages[0].State == "delivered"

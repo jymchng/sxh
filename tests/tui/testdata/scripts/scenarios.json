@@ -59,7 +59,7 @@
           ]
         },
         {
-          "match_tool_result": "denied",
+          "match_tool_result": "denied|rejected",
           "text": ["Understood, ", "I will not run it. ", "Denied-follow-up-marker."]
         },
         {
@@ -82,7 +82,7 @@
           "text": ["Thanks for the note, ", "Note-follow-up-marker."]
         },
         {
-          "match_tool_result": "denied",
+          "match_tool_result": "denied|rejected",
           "text": ["Denied-without-note-chunk. ", "never-shown-after-cancel."],
           "hold": "deny-follow-up",
           "hold_at": 0
