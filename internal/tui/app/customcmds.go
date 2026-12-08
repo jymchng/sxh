@@ -56,6 +56,7 @@ type customCmd struct {
 	Source       string `json:"source"`
 	Kind         string `json:"kind"`
 	Scope        string `json:"scope"`
+	Plugin       string `json:"plugin"`
 }
 
 type renderedMsg struct {
@@ -186,19 +187,43 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			continue
 		}
 		st.kinds[key] = c.Kind
-		// The label is where the entry comes from, a skill's too, as in
-		// Claude Code ("/my-skill  Greets a target (project)").
-		src := c.Source
-		switch {
-		case c.Kind == "skill" && src == "" && c.Scope == "":
-			src = "skill" // an older daemon that does not say
-		case c.Kind == "mcp_prompt":
-			src = "MCP"
-		case src == "":
-			src = c.Scope
-		}
-		st.items = append(st.items, composer.MenuItem{Name: name, ArgHint: c.ArgumentHint, Description: firstLine(c.Description), Source: src})
+		st.items = append(st.items, composer.MenuItem{
+			Name: name, ArgHint: c.ArgumentHint, Description: customLabel(c),
+			Scope: c.Scope, Prompt: true,
+		})
 	}
+}
+
+// customLabel is the menu description of a custom command or skill as
+// Claude Code 2.1.337 writes it: "desc (user)", "desc (project)",
+// "desc (project, gitignored)", "desc (managed)", "(plugin) desc" for a
+// plugin's, the description alone for MCP prompts and bundled skills.
+func customLabel(c customCmd) string {
+	d := firstLine(c.Description)
+	with := func(l string) string {
+		if d == "" {
+			return "(" + l + ")"
+		}
+		return d + " (" + l + ")"
+	}
+	switch {
+	case c.Kind == "mcp_prompt" || c.Scope == "mcp" || c.Scope == "bundled":
+		return d
+	case c.Plugin != "":
+		if d == "" {
+			return "(" + c.Plugin + ")"
+		}
+		return "(" + c.Plugin + ") " + d
+	case c.Scope == "plugin":
+		return with("plugin")
+	case c.Scope == "local":
+		return with("project, gitignored")
+	case c.Scope == "managed" || c.Scope == "policy":
+		return with("managed")
+	case c.Scope == "user" || c.Scope == "project":
+		return with(c.Scope)
+	}
+	return d
 }
 
 // Features of sxh-daemon behind the skill frontmatter (EXT-04).

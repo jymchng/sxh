@@ -90,10 +90,13 @@ func TestMidTurnImmediateCommandRunsAtOnce(t *testing.T) {
 	if len(f.m.queue) != 0 {
 		t.Fatalf("queued: %+v", f.m.queue)
 	}
-	// /config without arguments opens a dialog: not immediate in Claude
-	// Code's inline screen; with arguments it is.
-	if c, _ := commands.Lookup("config"); runsMidTurn(c, "") || !runsMidTurn(c, "theme=dark") {
-		t.Fatal("config: immediate only with arguments")
+	// Claude Code's fullscreen renderer runs /config at once with or
+	// without arguments, /help only without.
+	if c, _ := commands.Lookup("config"); !runsMidTurn(c, "") || !runsMidTurn(c, "theme=dark") {
+		t.Fatal("config: immediate")
+	}
+	if c, _ := commands.Lookup("help"); !runsMidTurn(c, "") || runsMidTurn(c, "model") {
+		t.Fatal("help: immediate without arguments only")
 	}
 	for _, name := range []string{"model", "status", "btw", "tasks", "interrupt", "unqueue", "steer"} {
 		if c, ok := commands.Lookup(name); ok && !runsMidTurn(c, "") {

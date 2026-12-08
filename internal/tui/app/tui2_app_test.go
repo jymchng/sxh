@@ -310,7 +310,7 @@ func TestCustomCommands(t *testing.T) {
 	link := newScriptLink("commands")
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{
-			{"name": "deploy", "description": "Deploy the app\nmore", "argument_hint": "<env>", "source": "project", "kind": "command"},
+			{"name": "deploy", "description": "Deploy the app\nmore", "argument_hint": "<env>", "source": ".sxh", "scope": "project", "kind": "command"},
 			{"name": "help", "description": "shadowed by the built-in", "kind": "command"},
 		}}, nil
 	})

@@ -416,3 +416,577 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - If sxh wants it anyway, the Claude Code text would be `<VERSION> (built <BUILD_TIME>)`, for example "2.1.337 (built 2026-12-04T04:46:11Z)". To match Claude Code, leave it unregistered.
 
 **Needs an Anthropic service:** /auto-mode-setup (feature flag) and the share step of /team-onboarding are n/a. /radio and /stickers depend on a Claude Code built-in plugin, so print the "isn't running" text. Everything else can be built locally.
+
+## 5. Behaviour, group 1 (research findings)
+
+**One gap affects several commands:** Claude Code prints paths in bold in these messages (`Fe.bold`). sxh records show plain text (add-dir, cd, color, config).
+
+#### /add-dir
+CC (module @65611702; dialog @63975430; messages `dQe` @18796720):
+- Success: `${g} ${Fe.dim("· /permissions to manage")}`, so `Added X as a working directory for this session · /permissions to manage`. The remember case reads `Added X as a working directory and saved to local settings · /permissions to manage`.
+- Dialog help text: `Claude Code will be able to read files in this directory and make edits when auto-accept edits is on.`
+- The input label is `Directory path`, the placeholder is `../other-project`, the Enter action is "add", and the up/down/tab hints show only when there are suggestions. The confirm dialog title takes the `permission` colour.
+- In the no-path dialog, Enter on a valid path adds it for this session at once (no Yes/No step). An empty field shows the in-field error `Give a directory path.`
+- An `alreadyInWorkingDirectory` result that is not an exact match closes the dialog with an `e2o` text only when it is inside the original working directory, e.g. `X is inside the current working directory W; loading its skills, commands, and agents for this session.` or `…; its … are already included for this session.` Otherwise `dQe` is shown as an in-field error.
+- `notADirectory` reads `<typed path> is not a directory. Did you mean to add the parent directory <parent>?`, using the path as typed.
+- An untrusted folder (`Koo`→`C5s`) gets a workspace-trust prompt (`EJt`) first; declining gives `Did not add X as a working directory.`
+- DirectoryAdded hooks queue `DirectoryAdded hook: <msg>` and `N DirectoryAdded hook(s) failed; output is in the debug log, not shown here`.
+
+sxh: cmd_add_dir.go:180 uses the suffix `· /remove-dir to remove it`; :147 and :246 say `accept edits`; :159–164 close and record any non-exact "already accessible"; :283/:285 lack the `/permissions` suffix.
+
+Differences to fix:
+1. Success text: replace `· /remove-dir to remove it` (cmd_add_dir.go:180) with dim `· /permissions to manage`, and append it to both "saved to local settings" texts (:283, :285).
+2. Help text: write `…make edits when auto-accept edits is on.` (:147, :246).
+3. Dialog submit (:159): an empty path shows the in-field error `Give a directory path.` A non-exact match inside an additional directory stays in the dialog as an error. A non-exact match inside the original cwd closes with the e2o "is inside the current working directory W; loading its skills, commands, and agents for this session." text.
+4. The same e2o text for `/add-dir <path>` (addDirAsk :224), instead of `is already accessible within the current working directory`.
+5. Trust prompt before adding an untrusted folder.
+6. DirectoryAdded hook notices (needs daemon support).
+7. Input label `Directory path` (no `: `); confirm title in the permission colour.
+8. `/remove-dir` does not exist in CC 2.1.337 (sxh-only; owner decision).
+
+#### /branch
+CC (module @33605297, `uGo`):
+- `u=h?` "${A}"`:""`: the name is quoted only when the user passed one.
+- `U=y?` ("${y}")`:""` adds the original session's title after its id.
+- Full text: `Branched session${u}. You're now in the new one (${m}). Back to the original: /resume ${o}${U}, or \`claude -r ${o}\` in a new terminal.` It is recorded with `display:"system"`.
+- Failure: `Couldn't branch the session: ${msg}`. An empty conversation gives `No messages to branch`; a vetoed branch gives `Not branched · <reason>`.
+- Default title: `<first prompt> (Branch)`, then `(Branch 2)`, `(Branch 3)`, …
+
+sxh: cmd_branch.go:89 always quotes the label and has no original title and no backticks; :65/:68 record `branch failed: …` as stderr. The daemon names the fork `<name> (fork)` (internal/history/rewind.go ~L501).
+
+Differences to fix:
+1. Quote the name only when `/branch <name>` was given; otherwise `Branched session. You're now…`.
+2. Add ` ("<original title>")` after the original id when it has a title.
+3. Write `` `sxh -r <id>` `` with backticks.
+4. Failure text `Couldn't branch the session: <msg>` (plain record, not `branch failed:`).
+5. Daemon default fork name `<first prompt> (Branch)` / `(Branch N)` instead of `(fork)`.
+
+#### /btw
+CC (module @65410967):
+- Bare `/btw` with no history records `Usage: /btw <your question>` as `display:"system"`.
+- `f` (fork) outside coordinator mode spawns a forked subagent (`spawnForkFromDirective(question, {extraMessages:[question, answer], forkOrigin:"btw"})`). It reports system lines: `⑂ forked <name> (<last4 of agentId>)`, `Nothing to fork yet. Send a message first.`, `<who> declined the fork: <reason>`, `Couldn't fork: <err>`.
+- In coordinator mode it branches instead, titled `btw: <q>` (cut to 80) with the Q and A appended; a failure gives `Couldn't branch the session: …`.
+- The retry line shows ` · retrying in Ns` and ` · attempt N/M`.
+
+sxh: cmd_btw.go:165 shows the toast `Usage: /btw <question> · answers from…`; :217 forks a background session and re-submits the question as a prompt, with notices `session running · …` / `The fork works in the background…`.
+
+Differences to fix:
+1. Usage becomes the system record `Usage: /btw <your question>` (:165).
+2. `f` forks with the Q and A as context (not a new prompt) and reports `⑂ forked <name> (<id4>)` and the failure texts above (:217, forkBackground).
+3. Retry countdown in the panel (already noted as a gap in KNOWLEDGE).
+
+#### /cd
+CC (module @56361139, `rCc`, `zXn`):
+- `Usage: /cd <path>` / `Couldn't find a directory at X.` / `X isn't a directory. Did you mean P?` / `Already in X.` are records under a dim `❯ /cd <args>` row.
+- Blocked by a rule: `PUs(...)`. Settings it cannot check: `Couldn't move to X: its settings can't be checked from here. Run claude there to review them.`
+- Trust prompt `Moving to a new directory:`: bold path; when the git root differs from the directory, `This directory is part of the repository at <root>. Trusting it trusts that whole repository, including its other worktrees and subdirectories.`; `This session hasn't worked here before. Is this a directory you created or one you trust?` and `Claude Code'll be able to read, edit, and execute files here.`
+- After that come the disclosures of pre-approved permission rules, ending `These will apply to this session as soon as you move. Only proceed if you trust this configuration.`, the settings files, and a dim `Security guide` link.
+- The Select has `hideIndexes`, cancel first and focused; the hint is `Enter to confirm · Esc to cancel`. Cancel records `Staying in X`.
+- Success is a system record, `Moved to X`, plus optional lines `Permission to edit the previous directory's .claude files ended with the move` and `MCP servers here that aren't approved yet stayed off · run claude here without bypass permissions to approve them`. It carries `metaMessages:[modelMessage]` to the model.
+- Pending project MCP servers then get an approval dialog. A gated project gets the backstop prompt `Now in a new directory:` with `Yes, trust it and apply them` / `No, keep them off`.
+
+sxh: cmd_cd.go:138–149 has the prompt without the repository line, disclosures or `Security guide`, and with indexes (:145 `NewSelect` without HideIndexes).
+
+Differences to fix:
+1. Set `HideIndexes` on the trust Select (:145).
+2. Add the "part of the repository at …" line, the settings disclosures and the dim `Security guide` line (:139–144).
+3. Add the extra `Moved to` lines and the model meta message (verify the daemon tells the model).
+4. Add the project-MCP approval after the move and the backstop `Now in a new directory:` prompt.
+5. Add the `can't be checked from here` refusal.
+
+#### /clear (aliases reset, new)
+CC (module @39944868):
+- `/clear [name]` names the new session (`clearedSessionTitle`); loops carry over.
+- Output is empty: nothing is recorded and there is no toast.
+- When vetoed: `Not cleared · <reason>`.
+
+sxh: cmd_clear.go:14–16 ignores the argument; host.go:274 shows the toast `New session · the previous one stays in sxh-daemon`; a failure toast says `new session failed: …`.
+
+Differences to fix:
+1. Pass `[name]` to CreateSession (cmd_clear.go:14, host.go:215).
+2. Drop the toast after `/clear` (host.go:274; keep it only where other callers need it).
+3. Carry `/loop` loops into the new session (verify; the description promises it).
+
+#### /color
+CC (`B4s` @39947027):
+- Every result is a `display:"system"` record.
+- No argument picks a random colour: `Session color set to: <c>`.
+- `default`, `reset`, `none`, `gray`, `grey` give `Session color reset to default`.
+- Unknown: `"<x>" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default`.
+
+sxh: cmd_color.go:59–67 and :92–98 use toasts; there is a usage toast when no argument is given; `gray`/`grey` are not accepted.
+
+Differences to fix:
+1. Results become system records, not toasts (:65, :67, :98).
+2. No argument picks a random colour (:92).
+3. Accept `gray`/`grey` as reset (:95).
+4. Unknown-colour text and order exactly as above (:98).
+
+#### /compact
+CC (module @38311711):
+- Success: dim `Compacted (ctrl+o to see full summary)`, followed by hook and summary display lines and a tip.
+- Errors: `Not compacted · <reason>`; `Not enough messages to compact.`; `No messages to compact`; `Error during compaction: <msg>`; `Compaction failed · conversation could not be reduced below the context limit`; `Compaction failed · attached media exceeds size limits`; `Compaction blocked by PreCompact hook: <x>` (error level).
+- The boundary row is italic dim `✻ Conversation compacted (ctrl+o for history)`, or `… (ctrl+o for the summary)`, with an optional `Earlier messages are saved in <file>`. An 8 s notice reads `Conversation compacted (ctrl+o for the summary)`.
+
+sxh: cmd_compact.go:151 `Nothing to compact yet`; :154 `Compaction failed: X`; :163–182 boundary `Conversation compacted · A → B tokens · …` plus `ctrl+o to see the summary`.
+
+Differences to fix:
+1. Error texts as above (:151, :154).
+2. Boundary row `Conversation compacted (ctrl+o for history|for the summary)` with no token counts (:163–182), plus the 8 s notice.
+3. The success record is dim.
+
+#### /config (settings)
+CC (jsx call @65093831; shorthand `qno` @~33792000; dialog @62240658):
+- `/config help|-h|--help` gives `Run /config to open settings, or /config key=value to set one directly.\n<key list>` (system).
+- Parsing (`FGo`): with a single `=` the whole rest is the value (spaces allowed). With several pairs, every token needs `=`, or the whole input gets one `Expected key=value, got "<all>". Run /config to open settings.`
+- Keys match case-insensitively; ambiguity gives `<k> matches A and B; type one exactly.`
+- All key=value results are recorded with `display:"system"`.
+- Closing the dialog with no change records `Config dialog dismissed` (system); changes record `Set <label> to <bold v>` lines.
+
+sxh: cmd_config.go:622 splits on whitespace per token; :665–667 uses recUser when anything was set; the close recorder at :704 records nothing when unchanged.
+
+Differences to fix:
+1. Help words give the help text and key list.
+2. The parsing rules above (:622).
+3. Always a system record (:665).
+4. Case-insensitive key match with the ambiguity message (findRow :363).
+5. Record `Config dialog dismissed` on an unchanged close outside fullscreen (:704).
+
+#### /context
+CC (module @65139596, `vn`):
+- The output is not a dialog. It renders to text and is recorded inline as `display:"displayOnly"`, with a meta message for the model (`Ujr`).
+- Layout: `Context usage` title; the grid; a right column with the model display name and dim model id, dim `X/Y tokens (P%)`, blank, dim `Estimated tokens by category`; then `⛁ Name: N (P%)` rows, `⛶ Free space`, and `⛝ Autocompact buffer` (name dimmed).
+- An `Auto-compact window` row shows when the window is not auto.
+- Sections: `MCP tools` (/mcp), `Custom agents` (.claude/agents/, grouped Project/User/…), `Memory files` (/memory), `Skills` (/skills).
+- A `Suggestions` box: `Context is N% full`, `Read results using …`, `Memory files using …`, `Auto-compact is off`.
+- In fullscreen the details collapse to `N MCP tools · N agents …` and `/context all to expand`.
+
+sxh: cmd_context.go:47 pushes a TextPane; usageview.go:130 says `Estimated usage by category`; it has extra lines (:175, :178, :184) and different categories (Tools, Compaction summary).
+
+Differences to fix:
+1. Record inline (displayOnly) plus a model meta message instead of a pane (cmd_context.go:47).
+2. Label `Estimated tokens by category`, and the header as model name plus dim id plus `X/Y tokens (P%)`.
+3. CC category set and order; drop `Last request…`, `Estimates…4 bytes per token`, `Auto-compacts at…`.
+4. The sections, Suggestions, and the fullscreen collapse with `/context all to expand`.
+
+#### /copy
+CC (module @65185061):
+- `No assistant message to copy`; `Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: X`; `Only N assistant message(s) available to copy` (latest 20 only).
+- Result record: `<Copied to clipboard|Copied to tmux buffer|Sent to your terminal's clipboard|Not copied to clipboard> (N characters, L lines)\n<Also written to|Paste with prefix + ], or use|If paste fails, use|Written to> <tmp>/response.md` (`copy.md` for a quote, `copy.<lang>` for a block).
+- Picker:
+  - title `Copy response`, Enter action `copy`;
+  - rows: `Full response` (meta `N chars`, `L lines`), one row per code block or blockquote labelled with its first line (cut at 120 chars, `(code block)` if empty; meta lang or `quote`, plus `N lines`), and `Always copy full response` with the description `Skip this picker in the future (revert via /config)`;
+  - `w` writes to a file (`Written to <path>` / `Couldn't write the file: …`).
+- Esc records `Copy cancelled` (system). Choosing Always adds `\n/copy now skips this picker. Change it in /config`. Tables are normalised.
+
+sxh: cmd_export.go:406/:413/:417 are toasts with different texts; :438 heading `Copy to clipboard` with `Code block N` rows; :69 toast `Reply copied to clipboard`.
+
+Differences to fix:
+1. All outcomes become records with the CC texts above (:406–417, :69).
+2. Write the file to the temp dir and add the second line.
+3. Picker title, rows, meta and `w` action as CC, including blockquotes (:426–450).
+4. Esc records `Copy cancelled`.
+
+#### /diff
+CC (diff plugin module @44441380):
+- Title `Uncommitted changes` plus dim subtitle `(git diff HEAD)`. Other titles: `Staged and new files (no commits yet)`, `Branch changes (vs <base>)`, `Turn N "<preview>"`.
+- Stats line: bold `N files changed` plus `+A -R` (add ` · N read-denied` / ` · N not shown` when applicable). A source Select: `Current`, `T1`…
+- Rows: `❯`/space, path, and an italic dim note `untracked` / `Binary file`; scroll rows ` ↑ N more files`.
+- Footer `↑/↓ to select · Enter to view · Esc to close`; detail view `↑/↓ to scroll · Esc to back`.
+- Empty states: `No uncommitted changes`, `No commits yet` + `Nothing to diff against until the repo's first commit`, `No file changes in this turn`, `Diff unavailable` + `Couldn't read the git diff — it will retry on the next change`.
+- Outside a repository: `The diff panel shows git changes — the current directory isn't in a git repository`.
+- Detail-view texts: `New file not yet staged.` + ``Run `git add :/<path>` to see line counts.``; `Binary file - cannot display diff`; `Large file - diff exceeds 1 MB limit`; `No diff content`; `… diff truncated (exceeded 400 line limit)`.
+- Closing records `Diff dialog dismissed`. In fullscreen it toggles `Diff panel shown` / `Diff panel hidden`; under 110 columns: `Resize your terminal to at least 110 columns to show the diff panel`.
+- Untracked files are listed, so the KNOWLEDGE note saying they are hidden is outdated: sxh already matches here.
+
+sxh: diffview.go:253–267 footer `Enter to view · Tab to change source · a to attach · Esc to close`; :354 `No changes`; :405/:407/:411 other texts; cmd_diff.go:98–104 title in one string / `Not a git repository`; cmd_diff.go:134 `Changes made in turn N`; no dismissed record.
+
+Differences to fix:
+1. Footer texts (:256–267).
+2. Title plus dim subtitle; turn sources titled `Turn N` with a quoted preview (cmd_diff.go:98, :134).
+3. Empty and error texts as above (:354, :405–411, cmd_diff.go:101–104).
+4. Record `Diff dialog dismissed` on close.
+5. Untracked rows: note `untracked` and the `New file not yet staged.` detail.
+6. The fullscreen panel toggle texts.
+
+## 6. Behaviour, group 4 (research findings)
+
+#### /resume (alias /continue)
+CC (chunk @63292993, picker kLo @63277193):
+- With no argument it opens the picker, titled "Resume session". While loading it shows "Loading sessions…", and after a choice "Resuming session…".
+- Esc records `Resume cancelled` (display system). If loading fails: "Couldn't load sessions. Run /resume to try again". If the resume fails: "Couldn't resume the session. Run /resume to pick another" or "…to try again", or `Failed to resume: <err>`. A skipped resume gives `Not resumed · <reason>` (system).
+- A session from another directory gives a user record with these lines: "", "This session is from a different directory.", "", "To resume, run:", "  <cmd>", "", "(Command copied to clipboard)", "".
+- A session that is live in the background gives `Opening <title>, running in the background (<id>)` (system).
+- With an argument, it matches a session ID or an exact title. No match: `Session **<arg>** was not found.` Several matches: `Found N sessions matching <arg>. Run /resume to pick one.` Both are shown under a dim `❯ /resume <args>` line.
+- Picker hints: ctrl+a "show all projects"/"only show current repo"; ctrl+b "only show current branch"/"show all branches"; ctrl+w "show all worktrees"/"only show current worktree"; space "preview"; ctrl+r "rename"; ctrl+e "archive"/"unarchive"; ctrl+s "show archived"/"hide archived"; ←/→ "expand"/"collapse"; esc "close".
+- Picker empty states: `No sessions match "<q>".` / "Searching older sessions…" / "Archived sessions are hidden." / "No sessions in this project yet" (with ctrl+a: "No sessions yet"). The rename field is labelled "New session name", and an error reads "Couldn't rename the session. Try again."
+
+sxh:
+- cmd_resume.go:131-140 matches on an ID prefix as well as the ID and name; on several matches it opens the picker filtered.
+- cmd_resume.go:148 records "Already in this session"; :164 shows a toast "Resumed … · the previous session stays in sxh-daemon".
+- resume.go:420-431 has the hints "Ctrl+A to show all workspaces / this workspace", "Ctrl+W for worktrees", "Type to search", "Enter to resume".
+- resume.go:475 says "No sessions in this workspace yet"; :478 has no trailing period; :505 shows "Rename: ".
+
+Differences to fix:
+1. Several matches must record `Found N sessions matching <arg>. Run /resume to pick one.` and not open a filtered picker. Matching must be on an exact ID or exact title, not an ID prefix (cmd_resume.go:131-157).
+2. Empty state: "No sessions in this project yet". No-match text: `No sessions match "<q>".` with the period (resume.go:475-482).
+3. Hint wording and set, as listed above: "show all projects"/"only show current repo", plus archive (ctrl+e) and show archived (ctrl+s), and expand/collapse for forks (resume.go:415-441).
+4. The rename label is "New session name" (resume.go:505).
+5. Add the loading states "Loading sessions…" and "Resuming session…", and the load error "Couldn't load sessions. Run /resume to try again" (today it goes through m.failed).
+6. "Already in this session" has no CC equivalent: CC resumes or does nothing. Remove it (cmd_resume.go:148, resume.go:224).
+
+#### /rewind (aliases /checkpoint, /undo)
+CC (MessageSelector gve @~34430000, strings at @34435043..34450155):
+- The dialog title is "Rewind". Its subtitle is "Restore the code and/or conversation to the point before…", or "Restore the conversation to the point before…" when there is no file history.
+- Rows carry "(current)" / "(no prompt)" / "(empty message)" and "No code changes" / "N files changed" / "Code changes unknown". The only hint is esc "go back" (or "cancel"). Empty: "Nothing to rewind to yet.". Cancel records nothing (onClose only).
+- The action list shows the 3 code options only when code can be restored; otherwise only "Restore conversation" (`fs?[both,conversation,code]:[conversation]`). Then "Summarize from here" and "Summarize up to here", each an inline input with placeholder "add context (optional)". Then "Never mind".
+- The confirm text is "Restore [the conversation ]to the point before you sent this message:", followed by the quoted message and "(<age>)".
+- Per-option descriptions: "The conversation goes back to before this message.", "The code will be unchanged.", "The code has not changed (nothing will be restored).", "The code will be restored +A -R in <f> and N other files.", "Messages after this point will be summarized.", "Earlier messages will be summarized. This message and later ones stay as they are.", "The conversation will be unchanged.".
+- Warning text: "Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone." (gCl @152409), or "Files that changed while commands ran can't be restored.".
+- Errors: "Failed to restore the code:\n…", "Failed to restore the conversation:\n…", "Failed to restore the conversation and code:\n…\n…", "Message not found.", and `Restored the code, but skipped N files: <reason>. Skipped files were left untouched — run with --debug for the paths.`. While summarizing it shows "Summarizing…".
+- On restore it cancels a running turn (onPreRestore → turn.cancel).
+
+sxh:
+- cmd_rewind.go:61-63 refuses while busy, with a toast.
+- :105-109 shows the code options disabled with the detail "no code changes since".
+- :113-117 shows "Files changed since:" and "Not undone by a code restore:".
+- :125/:133 record "Rewind cancelled".
+- rewind.go:135 hint "Enter to choose · Esc to cancel"; :174 "Nothing to rewind yet: no prompts or file changes in this session.".
+
+Differences to fix:
+1. Hide the code options when there are no code changes; do not show them disabled (cmd_rewind.go:97-110).
+2. Add the confirm block and the per-option description texts above, and the gCl warning text (in place of :113-117).
+3. Give the summarize options the input "add context (optional)" (label shown as `label: value`).
+4. Esc and "Never mind" record nothing; drop "Rewind cancelled" (:125, :133).
+5. The empty text is "Nothing to rewind to yet." (rewind.go:174). The hint is "esc to go back" (rewind.go:135).
+6. While a turn runs, CC interrupts it and restores; sxh refuses (:61-63).
+7. Use the error texts above (doRewind :217-258).
+
+#### /skills
+CC (skills.js; call `nn`):
+- Title "Skills"; subtitle "N skills" or "M of N skills", plus " · sorted by tokens".
+- Hints: "/ search", "<esc> close", and when rows exist "<key> sort" (settings:sortByTokens) and "space change". Search field "Search skills…".
+- Each row is the name, a status icon, and meta [`locked by <source>` | "reserved name", "name-only"/"user-only", source, `~N tokens` or `< 20 tokens`].
+- Space cycles on → name-only → user-invocable-only → off. On close the overrides are written to localSettings `skillOverrides`, and it records `Updated N skills in this project`, "No changes", or `Couldn't save skill settings: <msg>` (all system). While saving, "Saving…".
+- Notes: "Skills from MCP servers are in beta", "Plugin skills are managed via /plugin", and the reserved-name note "Settings can't store an entry named …".
+- Empty: "No skills yet" with the hint "Create skills in .claude/skills/ or ~/.claude/skills/"; closing then records "Skills dialog dismissed" (system).
+
+sxh:
+- dialogs/skills/skills.go:105 has tabs "Skills"/"Commands" with groups and a detail page. :135 summary "N skills · ~X tokens if all were loaded (estimate)".
+- No toggling. cmd_skills.go:57-61 always records "No changes".
+
+Differences to fix:
+1. Replace the browser with CC's flat searchable list: subtitle, hints, "Search skills…", the meta columns, `~N tokens` / `< 20 tokens`.
+2. Add the space cycle (4 states), sort by tokens, and saving `skillOverrides` to the local settings with the records above.
+3. Add the empty state "No skills yet" / "Create skills in .sxh/skills/ or ~/.sxh/skills/" → "Skills dialog dismissed".
+4. Add the footer notes (MCP beta, plugin, reserved names).
+5. Drop the Commands tab, the detail page and the summary line (not in CC).
+
+#### /status
+CC: the Settings dialog (xlt @62328839), title "Settings", tabs Status · Config · Usage · Stats, height max(15,min(rows*0.8,30)). Esc records "Settings dialog dismissed" (system).
+- Status rows (VNs/qNs @62187237, helpers @29845000-29862000): Version "2.1.337" (version only), Session name (dim "/rename to add a name"), Session ID, Session kind ("interactive"), [tmux session], [Peer address], cwd, then auth rows: "Auth token", "API key" (with " · not in use"), "Anthropic base URL"/"API provider".
+- After a gap: Model (with " · <m> in plan mode" when set), IDE, MCP servers as `N connected, N need auth, N pending, N disabled, N failed · /mcp` (comma-separated, coloured), "Setting sources" (names such as "User settings", "Project local settings", "Enterprise managed settings (file)"), "Auto mode server" ("Enabled"/"Disabled"). Then diagnostic warnings, e.g. "Instruction files will impact performance: …".
+
+sxh:
+- host.go:75 Version "sxh X (daemon Y)"; :86-89 "Provider"; :95-96 "Permission mode"; :105-106 "Features"; :108-113 "Daemon", "Attached as", "Client ID", "Capabilities".
+- cmd_status.go:159-195 MCP "N server(s) · N connected · … · /mcp", "Instruction files N loaded of M", "Memory files N · /memory".
+- cmd_status_tabs.go has no Stats tab. cmd_config.go:704-708 records nothing on close.
+
+Differences to fix:
+1. The Version value is the version only (host.go:75).
+2. Add a "Session kind: interactive" row after Session ID.
+3. Remove the Permission mode, Instruction files, Memory files, Daemon, Attached as, Client ID and Capabilities rows. Use CC's diagnostics list format for warnings (e.g. "Instruction files will impact performance: N files, X chars in total > …").
+4. MCP value: `N connected, N need auth, N pending, N disabled, N failed · /mcp`. Drop the "N server(s)" lead-in and use commas (cmd_status.go:163-180).
+5. Add "Auto mode server: Enabled|Disabled". Show the base URL row ("Anthropic base URL") when it is known.
+6. Add the Stats tab (see /usage).
+7. Closing /status, /usage or /stats records "Settings dialog dismissed" as a system record, treated like the other system dismissals sxh keeps.
+
+#### /statusline
+CC: a prompt command (@nfd i8n): progressMessage "setting up statusLine"; allowedTools Agent, Read(~/**), Edit(~/.claude/settings.json); disableModelInvocation. The prompt sent is `Create an Agent with subagent_type "statusline-setup" and the prompt "<args or 'Configure my statusLine from my shell PS1 configuration'>"`. In safe mode the prompt is "Tell the user: /statusline is unavailable in safe mode. … To set up a status line, <unset CLAUDE_CODE_SAFE_MODE|restart without --safe-mode>, then run /statusline again.\n\nDo not run the statusline-setup agent and do not edit any settings files. Simply inform the user."
+sxh: cmd_statusline.go:56-73 is a local command `[command|off]`: a "Status line" info pane, and records "Status line command saved to …" / "…removed from …". sxh already has the statusline-setup agent (internal/application/agents_builtin.go).
+Differences to fix:
+1. Make /statusline a prompt command that sends the prompt above (Agent tool, subagent_type statusline-setup), with the same allowed tools (Edit(~/.sxh/settings.json)), the progress message, and the safe-mode text. Remove the pane and the `<command>|off` handling.
+
+#### /terminal-setup
+CC: local-jsx; onDone(text) prints the result under the command (sCc @26930350; module termmod.js).
+- iTerm2 (macOS): turns on clipboard access (`Turned on "Applications in terminal may access clipboard" in iTerm2` or "iTerm2 clipboard access is already on"), then "Shift+Enter is natively supported in iTerm2.\n\n<h>".
+- Native terminals (ghostty, kitty, iTerm2, WezTerm, Warp, Windows Terminal): "Shift+Enter is natively supported in <T>.\n\n<h>". <h> is "No configuration needed. Just use Shift+Enter to add newlines." Inside tmux, <h> is instead the extended-keys block "Inside tmux, Shift+Enter also needs these lines in ~/.tmux.conf:\n  set -s extended-keys on\n  set -as terminal-features 'xterm*:extkeys'\nThen run tmux source-file ~/.tmux.conf, detach and reattach, and restart Claude Code."
+- Old Windows Terminal: "Shift+Enter needs Windows Terminal 1.25 or later…".
+- Unsupported terminals: "Terminal setup can't run from <T>.\n\nThis command sets up Shift+Enter for multi-line prompts.\nYou can already use backslash (\\) + return to add newlines.\n\nTo set up the shortcut (optional):\n1. Exit tmux/screen temporarily\n2. Run /terminal-setup directly in one of these terminals:\n   • IDE: VSCode, Cursor, Devin Desktop, Zed\n   • Other: Alacritty\n3. Return to tmux/screen - settings will persist\n\niTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively." followed by the tmux block.
+- It installs settings in VSCode/Cursor/Devin keybindings.json (with a .bak backup: "Installed <IDE> terminal Shift+Enter key binding", "…already configured", "See <path>"), plus scroll sensitivity 3 and gpuAcceleration off. Also Alacritty (`[[keyboard.bindings]]`), Zed keymap, and Apple Terminal (Option as Meta, bell off). Results go to `shiftEnterKeyBindingInstalled`.
+
+sxh: cmd_terminal_setup.go:24-80 is an info pane ("Terminal setup"), with its own texts and "sxh does not change terminal or tmux settings itself."
+Differences to fix:
+1. Replace the pane with CC's onDone text flow and exact texts (above; "Claude Code" → "sxh").
+2. Implement the installers (VSCode/Cursor/Devin keybindings, scroll sensitivity and GPU settings, Alacritty, Zed, Apple Terminal, iTerm2 clipboard) with their messages and backups.
+
+#### /theme
+CC (picker y$t @56613544, call @62582512; arguments are ignored):
+- Title "Theme", subtitle "Choose the text style that looks best with your terminal".
+- Options: Auto (match terminal) / Dark mode / Light mode / Dark mode (colorblind-friendly) / Light mode (colorblind-friendly) / Dark mode (ANSI colors only) [value dark-ansi] / Light mode (ANSI colors only), then custom themes (meta "custom" or "from <plugin>"), then "New custom theme…". The current theme is marked with a success icon.
+- Preview diff: demo.js, "Hello, World!" → "Hello, Claude!".
+- Syntax line: `Syntax theme: <name>[ (from <src>)] (ctrl+t to disable)`, or "Syntax highlighting disabled (ctrl+t to enable)", or "Syntax highlighting enabled". ctrl+e "edit" on a custom theme.
+- Records: `Theme set to <value>`, `Using custom theme "<name>"`, or `Couldn't save Theme: <reason>` (system). Esc with nothing saved records "Theme picker dismissed" (system).
+- "New custom theme…" opens an in-app editor (name step "New custom theme" or "Fork <name> to your themes", then a colours step), which ends with `Saved custom theme "<n>", not in use` or `Using custom theme "<n>"`.
+
+sxh:
+- cmd_theme.go:33-44 accepts `[name]`; :144 "Unknown theme …".
+- :131 Esc records "Theme set to <current>".
+- themepick.go:47 uses the value "ansi16"; :318-320 "Syntax highlighting on (ctrl+t to disable)".
+- cmd_theme.go:193-204 "New custom theme" writes a template file: "Created …".
+- No ctrl+e.
+
+Differences to fix:
+1. Esc must record "Theme picker dismissed" as a system record (cmd_theme.go:128-131).
+2. The ANSI value is "dark-ansi", so the record reads "Theme set to dark-ansi" (themepick.go:47).
+3. Custom theme choice records `Using custom theme "<name>"`; save failure records `Couldn't save Theme: <reason>`.
+4. Syntax line `Syntax theme: <name> (ctrl+t to disable)` (themepick.go:316-320).
+5. Ignore arguments (drop ArgHint and "Unknown theme").
+6. ctrl+e edits a custom theme. Replace the template file with CC's in-app editor and its records.
+
+#### /usage (aliases /cost, /stats)
+CC (call @62372281):
+- Opens the Settings dialog: /usage and /cost on the Usage tab (/cost with openedForCost), /stats on the Stats tab.
+- The Usage tab has a "Session" section. It is a dim text block (But @15971508): "Estimated cost:        $X", optionally "Mods' model calls: …", "Total duration (API):  …", "Total duration (wall): …", "Total code changes:    N lines added, N lines removed", then "Usage by model:" with lines `<model>:` padded to 21 + `  N input, N output, N cache read, N cache write ($x)` (or "Usage:                 0 input, …"), then "Prompt cache (main):   …".
+- Then plan usage (n/a, Anthropic service), or "Spend limit · Shown once your gateway reports one". Hints ←/→ tabs, esc close.
+- The Stats tab: "Loading your Claude Code stats…" / "Couldn't load stats"; Esc records "Stats dialog dismissed" (system).
+
+sxh:
+- cmd_usage.go:50-62 is a separate "Usage" pane with tabs Session / All sessions.
+- usageview.go:332 "Total cost"; a table layout.
+- The Settings Usage tab (cmd_status_tabs.go:30-35) is a short summary ("Cost", "Input tokens", …, "/usage shows the full report").
+- No Stats tab; /stats opens the same pane.
+
+Differences to fix:
+1. /usage, /cost and /stats open the Settings dialog on Usage / Usage / Stats.
+2. The Usage tab shows CC's "Session" block with the exact labels and padding: "Estimated cost:" (not "Total cost"), "Usage by model:", "Prompt cache (main):"; and "Spend limit · Shown once your gateway reports one".
+3. Add the Stats tab with its loading and error texts, and the "Stats dialog dismissed" record.
+4. Remove the separate pane, the "All sessions" tab, and the summary lines from cmd_status_tabs.go.
+
+#### /vim
+CC:
+- The only /vim is the stub F2n("vim","Editor mode"), enabled only when gate tengu_maple_sundial is on (default false, `S("tengu_maple_sundial",!1)` @14261721).
+- Gate on: it opens the Settings dialog on Config with the suggestion line `/vim moved → Editor mode in /config` above it. On close it records that same text (call @63953241).
+- Gate off: no command, so the generic `Unknown command: /vim` (@33557916).
+- Editor mode lives in /config: "Editor mode", options normal/vim.
+
+sxh: cmd_vim.go:16-29 toggles vim and shows a toast "Editor mode set to vim · Esc for NORMAL, i for INSERT", saving editorMode.
+Differences to fix:
+1. Replace the toggle with CC's behaviour: the redirect `/vim moved → Editor mode in /config` and open /config on Config (gate on), or unknown command (gate off). Pick one; the default-gate build gives "Unknown command: /vim". This needs an owner decision on which gate state to mirror.
+
+#### /agents
+CC (@14663599): local, hidden. It prints a text result (`⎿` under `❯ /agents`, kept as local-command-stdout):
+"The /agents wizard has been removed.\n\nAsk Claude to create or update subagents for you (e.g. \"create a code-reviewer subagent that ...\"),\nor edit the files directly:\n  • .claude/agents/       (this project)\n  • ~/.claude/agents/     (all projects)\n\nDocs: https://code.claude.com/docs/en/sub-agents"
+sxh: cmd_agents.go:52-56 opens an Agents dialog (session tree and definitions), with its own description.
+Differences to fix:
+1. Make /agents hidden and print that text, with "Claude" → "sxh"/"the model", `.sxh/agents/` and `~/.sxh/agents/`, and the docs line adapted or dropped. The Agents dialog has no CC equivalent.
+
+#### /exit (alias /quit)
+CC (call @65051589):
+- In a background session it detaches.
+- Otherwise, an active worktree shows the "Exiting worktree session" dialog. Background work shows "Background work is running" / "The following will stop when you exit:" with Exit and stop tasks / Move to background and exit / Stay. Unsent feedback drafts show a nudge.
+- Then it records a random goodbye from ["Goodbye!","See ya!","Bye!","Catch you later!"] as `⎿  <msg>` and exits.
+- After exit, stderr shows a dim block: "", "Resume this session with:", "claude --resume <id>", "" (the hint and the command on separate lines).
+
+sxh:
+- cmd_exit.go:14-16 / host.go:36 quit at once, with no goodbye line (the detach design is the owner's STANCE-02).
+- cmd/sxh/tui.go:620 prints one line, `Resume this session with: sxh --resume <id>` plus " (still running)", and a "keeps running" line.
+
+Differences to fix:
+1. Record the random goodbye (`⎿  Goodbye!` etc.) under `❯ /exit` before quitting (cmd_exit.go:14).
+2. Resume hint format: dim, a blank line, "Resume this session with:" and the command on its own line, then a blank line (cmd/sxh/tui.go:613-627). The " (still running)" and "keeps running" lines are sxh additions under the detach design; keep them only if the owner confirms.
+3. The guard dialogs (worktree, background work) are not applicable while sxh detaches (owner decision STANCE-02).
+
+
+## 7. Behaviour, group 2 (research findings)
+
+#### /effort
+CC:
+- Typed `/effort <level>` calls LJe and records "user": ``Set effort level to ${l}${suffix}: ${desc}``.
+  - Typed levels are saved as the default, so the suffix is ` (saved as your default for new sessions)`. ` (this session only)` and the organisation variant also exist.
+  - desc comes from $9a: low "Quick, straightforward implementation with minimal overhead"; medium "Balanced approach with standard implementation and testing"; high "Comprehensive implementation with extensive testing and documentation"; xhigh "Deeper reasoning than high, just below maximum (on supported models)"; max "Maximum capability with deepest reasoning. May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks."
+- `auto` (or `unset`): `Effort level set to auto`. `med` is an alias of medium.
+- An unknown argument gives `Unknown option: X. Options: low, medium, high, xhigh, max, auto`.
+- `current` / `status` gives `Current effort level: high (<desc>)`, `Effort level: auto (currently high)` or `Effort level: auto`.
+- `help`, `-h`, `--help` print the rUr text: `Usage: /effort [low|medium|high|xhigh|max|auto]\n\nEffort levels:\n- low: Quick, straightforward implementation\n- medium: Balanced approach with standard testing\n- high: Comprehensive implementation with extensive testing\n- xhigh: Extended reasoning with thorough analysis (on supported models)\n- max: Maximum capability with deepest reasoning (on supported models)\n- auto: Use the default effort level for your model`.
+- Errors: `Couldn't set effort level: …`; `Not applied: CLAUDE_CODE_EFFORT_LEVEL=…`; `Effort is fixed on <model>`.
+- No argument opens the slider (vo). Title `Effort`. A header row `Faster … Smarter`, a 42-column `─` track with a bold `▲` under the chosen level, then the labels `low medium high xhigh max`.
+  - The chosen label is bold in its colour (low warning, medium success, high permission, xhigh shimmer, max rainbow); the others are dim.
+  - With max selected, the dim max warning shows below.
+  - Bindings: Enter `save` (or `use this session only` when the level is unchanged), ←/→ `adjust`, `s` `use this session only`.
+  - The slider has no "Default" cell; it opens on the current level, else the model default.
+  - Enter always applies and records the Set… message. Esc records "user" `Cancelled`. `Kept effort level as X` only appears when the cache-warning confirm is cancelled.
+
+sxh:
+- Typed level calls session.configure and shows a toast `Set effort to X · applies from the next turn`. It is not saved as a default and not recorded (`cmd_model.go:96-111`, `:560`). It also accepts `default`.
+- The dialog (`modelpick.go:676-755`) has a "Default" cell, a subtitle "How hard the model thinks…", a `◉ X effort ←/→ to adjust` line and the hint `Enter to apply · Esc to cancel`. Esc and Enter-on-same give the toast `Kept effort as x`.
+- It also shows its own toasts: "…does not support effort levels" and "sxh-daemon reports no effort levels".
+
+Differences to fix:
+1. Typed level: record "user" ``Set effort level to <l> (saved as your default for new sessions): <$9a desc>`` and persist `effortLevel`. Drop the toast (`cmd_model.go:111,560`).
+2. `auto` / `unset` → `Effort level set to auto` (saved). `med` is an alias. Drop the `default` alias.
+3. Unknown argument → `Unknown option: X. Options: low, medium, high, xhigh, max, auto`.
+4. Add `current`/`status` and `help`/`-h`/`--help` with the exact texts above.
+5. Replace `modelpick.Effort` with CC's slider: Faster/Smarter header, ─ track with ▲, coloured labels, max warning, no Default cell, bindings `Enter to save` (or `use this session only`) · `←/→ to adjust` · `s to use this session only`.
+6. Slider Esc records "user" `Cancelled` (not the toast `Kept effort as …`). Enter on an unchanged level applies and records like any other.
+
+#### /exit (alias /quit)
+CC:
+- Calls `onDone(<random "Goodbye!"|"See ya!"|"Bye!"|"Catch you later!">, {display: ITa()?"user":"skip"})`. Normally that is "skip", so nothing is recorded.
+- With background tasks or a worktree it first shows a dialog: "Background work is running" / "The following will stop when you exit:" with options "Exit and stop tasks" / "Move to background and exit" / "Stay". A worktree dialog and a session-drafts dialog also exist.
+- In a background session it detaches without text, and the description becomes "Detach from this background session (it keeps running)".
+
+sxh: `cmd_exit.go:14` just exits (detach). The session keeps running in sxh-daemon, which is the same as CC's background-session detach.
+
+Differences to fix: matches. The tasks, worktree and drafts dialogs do not apply, because sxh's daemon keeps tasks running.
+
+#### /export
+CC:
+- The menu is titled `Export conversation`, with `Copy to clipboard` ("Copy the conversation to your system clipboard") and `Save to file` ("Save the conversation to a file in the current directory").
+- The file-name input is labelled `File name`; Esc goes back. Overwrite: `Overwrite this file?` (warning colour), "A file with this name is already there." plus the dim path, `No, change the name` focused first, `Yes, overwrite`.
+- Results are "user": `Conversation exported to <path>`; `Couldn't export conversation: …`; Esc `Export cancelled`.
+- Clipboard results are ``Conversation ${how}${hint}`` with: native "copied to clipboard"; tmux "copied to tmux buffer · paste with prefix + ]"; osc52 "sent to your terminal's clipboard · if paste fails, /export to a file"; none "not copied to clipboard · /export to a file instead".
+- The content is always the plain-text render (JXt), whatever the file extension.
+
+sxh: `cmd_export.go` matches the texts and the flow.
+
+Differences to fix:
+1. `exportFormat` (`cmd_export.go:97`) writes markdown or jsonl for `.md` / `.jsonl`. CC always writes the plain text.
+2. `exportClipboardText` (`:252`) lacks the "none" case `Conversation not copied to clipboard · /export to a file instead`.
+
+#### /fast
+CC:
+- The panel is titled `↯ Fast mode`, with the subtitle `High-speed mode for <model>. Billed at a higher rate. Separate rate limits apply.`
+- The row reads bold `Fast mode`, then `ON ` / `OFF`, then dim `2x <model> standard price` (A6s), followed by the docs link.
+- Esc records "sys" `↯ Kept Fast mode ON` / `Kept Fast mode OFF`. Apply records "user" ``↯ Fast mode ON[ · model set to `X`] · 2x … standard price[ (this session only)]`` or `Fast mode OFF`.
+- While working it shows dim `Applying fast mode…`. Typed `on`/`off` first shows `Turning fast mode on…` / `Turning fast mode off…`; cancelling gives `Fast mode unchanged (cancelled)` ("sys").
+- Errors are "sys": `Couldn't change fast mode. Try again.`
+
+sxh: `cmd_fast.go` matches the texts.
+
+Differences to fix:
+1. The Esc record (`cmd_fast.go:183`) must be recSystem, not recUser.
+2. The panel row (`:141-147`) lacks the dim `2x <model> standard price` after ON/OFF.
+3. There is no `Applying fast mode…` / `Turning fast mode on|off…` progress, and no `Fast mode unchanged (cancelled)`.
+4. A failed session.fast_mode becomes a toast (`:100`). CC records "sys" `Couldn't change fast mode. Try again.`
+
+#### /feedback and /bug (share)
+CC:
+- /feedback: ZUe picks a mode. With a gateway, no Anthropic credentials or a third-party provider (sxh's case) it uses **bundle** mode, which writes a local archive.
+- The dialog is titled `Submit feedback / bug report`.
+  1. Multiline input `Describe the issue`. Empty input gives "Describe the issue first."
+  2. Scope: `How much session history should we include?` with "This session only" / "This session + the last 24 hours" / "This session + the last 7 days".
+  3. Consent: `An archive will be saved to disk containing:` listing the description, `- Environment info: <platform>, <terminal>, v<ver>`, git metadata, `- Session transcript: …`, and `- Recent error messages: up to the last 100 since you launched Claude Code (may include file paths)`. Footer "Nothing leaves this machine until you send the bundle file. Secrets (API keys, tokens, credentials) are redacted before writing." Options `No, edit the report` / `Yes, save it`.
+  4. `Saving bundle…`, then `✓ Feedback bundle saved`, `Bundle: <path>`, `Reference ID: <id>`, "Send this file to your Anthropic account representative or attach it to your support request.", and a Close option.
+- Records "sys" ``Feedback bundle saved to `<path>` ``. Esc records "sys" `Feedback cancelled`.
+- /bug (alias /share, "Report a bug or share your session") is a separate command: a queue of drafted reports (Anthropic service), otherwise the same report flow.
+
+sxh: `cmd_feedback.go:52-87` is its own "Feedback" menu (issues URL, "Write a diagnostics bundle" with no conversation content, Close). /bug is an alias. Closing records "(no content)" as a user record (`:49`).
+
+Differences to fix (owner decision: CC's bundle includes the transcript):
+1. Adopt CC's bundle-mode flow and texts above, with "Anthropic account representative" adapted.
+2. Esc should record "sys" `Feedback cancelled`, not an empty user record.
+3. Success should record "sys" ``Feedback bundle saved to `<path>` ``.
+4. /bug: the drafts queue and share upload are n/a (Anthropic service).
+
+#### /focus
+CC (fullscreen branch): toggles `briefTranscript` and records "sys" `Focus view enabled` / `Focus view disabled` (confirmed in capture: `⎿ Focus view enabled`).
+
+sxh: `cmd_focus.go:53` shows a toast only.
+
+Differences to fix:
+1. Replace the toast with `m.record("focus", "", "Focus view enabled|disabled", recSystem, toastFallback(...))`.
+
+#### /fork
+CC (fleet variant A9n, "Copy this conversation into a new background session…", `[prompt]`):
+- Shows dim `Forking…`, then records one "sys" line ``hNs: [state, name, short-id, chips].join(" · ")``.
+  - state: `session running` (with a prompt) or `session waiting for a prompt`.
+  - short-id: 8 hex characters.
+  - chips: `edits this checkout` / `runs in the origin tree`.
+- Errors: `Nothing to fork yet. Send a message first.`; ``Couldn't fork: ${err}. This session is unaffected; try again.``
+- The non-fleet variant C9n (`<directive>`) records "sys" `Usage: /fork <directive>` or ``${tP} forked <name> (<id4>)``.
+
+sxh: `cmd_branch.go:94-150` pushes a two-line notice (`session idle · fork · <12 chars>` plus `Forked this conversation. Continue it with /resume <id>.`, or `session <status> · …` plus `The fork works in the background…`). It records nothing; errors are toasts or notices.
+
+Differences to fix:
+1. Record a single "sys" line `session waiting for a prompt · <name> · <8-char id>` or `session running · <name> · <8-char id>`. Drop the second line and "session idle".
+2. Show dim `Forking…` while working.
+3. With an empty conversation, record `Nothing to fork yet. Send a message first.`
+4. Failures record ``Couldn't fork: <err>. This session is unaffected; try again.``
+
+#### /goal
+CC:
+- No argument opens a panel; closing it is "skip".
+  - Active goal: title `Goal active` or `Goal paused`. Subtitle `running <largest unit only> · N turns · X tokens`; turns and tokens appear only when greater than 0.
+  - Rows `Goal: <cond>`, `Claude's reason: …` (when paused) and `Last check: …`. Footer dim `/goal clear to stop this goal early`, or when paused `Your next message continues the goal, and /goal clear ends it.`
+  - After an achieved goal: title `Goal`, the stats subtitle, `✔ Goal achieved` with the condition, then `/goal <condition> to set another goal`.
+  - Otherwise: `No goal set` with the hint `/goal <condition> to set one`.
+- `clear|stop|off|reset|none|cancel` records "sys" `Goal cleared: <cond>` or `No goal set`.
+- More than 4000 characters records "sys" `Goal condition is limited to 4000 characters (got N)`. Hook or trust gate errors are "sys". Set gives `Goal set: X` and starts a query.
+
+sxh: `cmd_loop.go:138-180` and `dialogs/goal.go:57-115`.
+
+Differences to fix:
+1. Panel title `Goal active`/`Goal paused`, subtitle starting `running <largest unit only>`, rows `Goal:` / `Claude's reason:` / `Last check:`, CC's footers. Drop `○ Working toward the goal` and `/goal clear to stop · /goal <condition> to replace it`.
+2. Show no cleared or failed last-goal state (only achieved). The empty hint is `/goal <condition> to set one`.
+3. Elapsed time shows its largest unit only (not `1m 20s`).
+4. Accept all six clear words. Record "sys" `No goal set` instead of the toast `No goal is set`.
+5. Length and other set errors are "sys" records with CC's text, not `/goal failed:` toasts.
+
+#### /help
+CC:
+- `/help <cmd>` records displayOnly: `/name <argHint>`, the description, `Also: /alias`, `Docs: https://code.claude.com/docs/en/commands`.
+- Tabs General / Commands / Custom commands.
+- General: "Claude understands your codebase, makes edits with your permission, and runs commands — right from your terminal.", then (when there are at least 44 rows) dim `New here? Run /powerup to learn the features most people miss.`, then bold `Shortcuts`.
+- Commands: a search field focused on open, items `/name` with the description (no argument hint), sorted, `No commands match "<q>"`.
+- Custom, when empty: `No custom commands yet` with the hint `Add a command as a SKILL.md file in .claude/skills/<name>/`.
+- Footer `For more help: https://code.claude.com/docs/en/overview`, and with at least 44 rows dim `Something else? Use /feedback to report bugs or request features.` Esc reads `Esc to close` (`Esc to clear` while searching). The close text is dropped in fullscreen.
+
+sxh: `cmd_help.go:17` ignores the argument. `dialogs/help.go:21,103-145` has its own intro, no search, `name argHint` plus the description on two lines, and the empty text "No custom commands or skills in this workspace".
+
+Differences to fix:
+1. Implement `/help <cmd>` usage output (displayOnly record).
+2. General text → "sxh understands your codebase, …". Add the `/powerup` line only if sxh has /powerup.
+3. Commands tab: search-first list, `/name` with the description, `No commands match "<q>"`.
+4. Custom empty text: `No custom commands yet` + `Add a command as a SKILL.md file in .sxh/skills/<name>/`.
+5. Add the `Something else? Use /feedback…` line when there are at least 44 rows. HelpDocs is an allowed substitution.
+
+#### /hooks
+CC:
+- List: title `Hooks`, subtitle `N hooks on M events` (or `no hooks yet`). Dim `This menu is read-only. To add or change a hook, edit settings.json or ask Claude. Learn more` (link to the hooks docs).
+- Event headings: bold event plus dim lowercased summary.
+- Rows `[User]` (or `[Project]`, `[Local]`, `[Plugin]`, `[Session]`, …) with the command and meta of plugin name, matcher (omitted when empty) and type.
+- A last item `All events` opens `Hook events`: `N events · K with hooks`, rows `N hooks` with the description.
+- Detail: title `Command hook` (or Prompt / Agent / HTTP / MCP tool / Script hook), subtitle ``${event} · ${matcher|"matches everything"}``, rows `Source: User settings (~/.claude/settings.json)`, `Plugin`, `Status message`. Then a dim `Command` label with the command, and dim `To change or remove this hook, edit ~/.claude/settings.json or ask Claude.` (plugin, session and policy variants exist).
+- Esc gives `Hooks dialog dismissed` (dropped in fullscreen).
+- With `disableAllHooks`: subtitle `off · N hooks not running`, plus "While hooks are off, no hook command runs, the status line isn't shown, and tools run without hook checks." and `To turn hooks back on, remove "disableAllHooks" from settings.json or ask Claude.`
+
+sxh: `dialogs/hooks/hooks.go` (golden files `hooks-list_120x40`, `hooks-detail_120x40`).
+
+Differences to fix:
+1. List: add the read-only line with `Learn more`, the dim event summary, the `All events` screen and the `[Local]`/`[Session]` labels. Drop the `(all)` meta for an empty matcher.
+2. Detail: title `<Type> hook`, subtitle `<event> · <matcher|matches everything>`, `Source:` row with CC's description, `Command` section, CC's "To change or remove this hook, edit ~/.sxh/settings.json or ask the model." Remove Scope / Type / Timeout and the "Back to the hook list" option.
+3. Add the disableAllHooks state.
+
+#### /init
+CC: a prompt command (progress "analyzing your codebase"). The prompt is Zps: "Please analyze this codebase and create a CLAUDE.md file, which will be given to future instances of Claude Code to operate in this repository. What to add: 1. Commands… 2. High-level code architecture… Usage notes: …". It ends by requiring the prefix ``` # CLAUDE.md\n\nThis file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. ```. There are no toasts.
+
+sxh: `cmd_init.go:41-48` shows toasts `Asking the model to write <target>` / `<target> exists: …`. The daemon prompt (`internal/instructions/init_prompt.go`) is its own wording, targets AGENTS.md and has no fixed prefix.
+
+Differences to fix:
+1. Remove the two toasts.
+2. The prompt text should be CC's Zps with the substitutions (file name as the owner decides, "Claude Code" → "sxh"), including the required file prefix.
+
+#### /keybindings
+CC (local):
+- Creates `~/.claude/keybindings.json` if absent, as plain JSON `{"$schema": "https://www.schemastore.org/claude-code-keybindings.json", "$docs": "https://code.claude.com/docs/en/keybindings", "bindings": [<defaults>]}`, and opens the editor.
+- Records `Created <path> with template. Opened in your editor.` or `Opened <path> in your editor.`. With an editor error: `Created <path>. <err>` / `Your keybindings are in <path>. <err>`.
+- When disabled: `Custom keybindings are turned off in this environment.`
+- It has no problems pane; warnings go to the debug log.
+
+sxh: `keybindings.go:131-160` shows a problems pane first (an extra), writes a commented JSONC template with `"version": 1` (`keymap/template.go:100`), records nothing, and reports errors as toasts.
+
+Differences to fix:
+1. Record the CC result lines.
+2. Template as CC's JSON with `$schema`, `$docs` and the full default `bindings` (owner decision if comments are kept).
+3. Open the file directly. The problems pane is not in CC.
