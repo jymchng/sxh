@@ -68,10 +68,13 @@ func TestResolverFullOrder(t *testing.T) {
 	add(ScopeAncestor, filepath.Join(tr.base, "CLAUDE.md"))
 	add(ScopeRule, filepath.Join(tr.base, ".claude", "rules", "above.md"))
 	add(ScopeAncestor, filepath.Join(tr.repo, "CLAUDE.md"), filepath.Join(tr.repo, ".claude", "CLAUDE.md"),
-		filepath.Join(tr.repo, "AGENTS.md"), filepath.Join(tr.repo, ".sxh", "instructions.md"))
+		filepath.Join(tr.repo, ".sxh", "instructions.md"))
 	add(ScopeRule, dirOrder(t, filepath.Join(tr.repo, ".claude", "rules"))...)
 	add(ScopeRule, dirOrder(t, filepath.Join(tr.repo, ".sxh", "rules"))...)
 	add(ScopeLocal, filepath.Join(tr.repo, "CLAUDE.local.md"), filepath.Join(tr.repo, ".sxh", "instructions.local.md"))
+	// cc-plugin-agents-md: a directory's AGENTS.md goes before the first
+	// file of a deeper directory.
+	add(ScopeAncestor, filepath.Join(tr.repo, "AGENTS.md"))
 	add(ScopeProject, filepath.Join(tr.ws, "CLAUDE.md"), filepath.Join(tr.ws, ".claude", "CLAUDE.md"), filepath.Join(tr.ws, ".sxh", "instructions.md"))
 	add(ScopeRule, filepath.Join(tr.ws, ".claude", "rules", "ws.md"))
 	add(ScopeLocal, filepath.Join(tr.ws, ".sxh", "instructions.local.md"))

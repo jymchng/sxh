@@ -38,7 +38,7 @@ func TestToolFailureAndBatchHooks(t *testing.T) {
 	}
 	f := log.wait("Failure", 1)[0]
 	if f["hook_event_name"] != "PostToolUseFailure" || f["tool_name"] != "Read" || f["tool_use_id"] != "r1" ||
-		f["is_interrupt"] != false || !strings.Contains(f["error"].(string), "missing.txt") {
+		f["is_interrupt"] != false || !strings.Contains(f["error"].(string), "does not exist") {
 		t.Fatalf("PostToolUseFailure payload %v", f)
 	}
 	if got := log.read("Post"); len(got) != 0 {
@@ -148,7 +148,7 @@ func TestPreSkillShellCommandHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	sid := e.session(e.c, "admin")
-	r, err := e.c.CommandsRenderWith(ctx, sid, "sh", "", client.RenderOptions{Invocation: true})
+	r, err := e.c.CommandsRenderWith(ctx, sid, "sh", "", client.RenderOptions{Invocation: true, RunShell: true})
 	if err != nil {
 		t.Fatal(err)
 	}

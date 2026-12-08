@@ -1232,6 +1232,17 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 		// claudeMd is managed-only (the merge drops it elsewhere).
 		opts.ManagedText, _ = snap.String("claudeMd")
 		opts.ExcludeFiles = snap.Strings("claudeMdExcludes")
+		// cc-plugin-agents-md: enabled unless enabledPlugins turns it
+		// off; its options in pluginConfigs.
+		enabled := true
+		if v, ok := snap.Lookup("enabledPlugins", instructions.AgentsPluginID); ok {
+			if b, isBool := v.(bool); isBool {
+				enabled = b
+			}
+		}
+		files, _ := snap.Lookup("pluginConfigs", instructions.AgentsPluginID, "options", "instructionFiles")
+		legacy, _ := snap.Lookup("pluginConfigs", instructions.AgentsPluginID, "options", "projectInstructions")
+		opts.AgentsMode = instructions.AgentsMode(enabled, files, legacy)
 	}
 	if opts.MaxTotalBytes <= 0 {
 		opts.ContextWindow = s.instructionWindow(ctx, sess, provider, model)
