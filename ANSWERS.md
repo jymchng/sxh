@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (SXH_ counterpart for CLAUDE_CODE_MAX_OUTPUT_TOKENS)
+
+**Owner:** CLAUDE_CODE_MAX_OUTPUT_TOKENS: also, we agreed there will be a corresponding env var for sxh too.
+
+- **Yes.** The output-limit agent is told to add `SXH_MAX_OUTPUT_TOKENS` next to `CLAUDE_CODE_MAX_OUTPUT_TOKENS`:
+  - registered in internal/envx, so the alias test enforces it;
+  - the SXH_ name takes precedence;
+  - both names are documented and tested.
+- The same applies to any other Claude Code variable it adds.
+
 ## 2026-12-08 CET (does the max output bug hit OpenAI providers?)
 
 **Owner:** Will OpenAI providers hit the same max output tokens bug? If yes, fix it too.
