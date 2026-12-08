@@ -166,6 +166,7 @@ Differences to fix:
 1. Record `Turned on plan mode`, `Already in plan mode.` and `Already in plan mode. No plan written yet.`
 2. Send the description as the command's own query turn.
 3. Add the `Current plan` view and `/plan open` (this needs a way to read the plan from the daemon).
+Fixed: ba3242e3 (plan.get/plan.update read and save the plan file; the query turn is a command turn whose prompt is the `<local-command-stdout>` output). Notes: the `{shouldQuery}` turn is shown as `❯ /plan <desc>` with `⎿  Turned on plan mode` under it; the editor name in the panel is sxh's editor's display name.
 
 #### /plugin (/plugins, /marketplace)
 CC (module 62838484):
@@ -193,6 +194,7 @@ CC (module 63749272):
 sxh (`cmd_release_notes.go:30-47`): a TextPane showing the 3 newest CHANGELOG sections, with nothing added to the transcript.
 Differences to fix:
 1. Replace it with the version picker and the notice output, formatted `Version X:` / `· item`, and the fallback `See the full changelog at: <sxh changelog url>`.
+Fixed: c8a2a8f7. Substitution: the fallback URL is sxh's CHANGELOG.md on GitHub. The parser also reads sxh's `## vX.Y.Z — date` headings and joins wrapped bullet lines.
 
 #### /reload-plugins
 CC (`xoa`):
@@ -225,6 +227,7 @@ Differences to fix:
 1. Record `Session renamed to: <name>` as a system record, and send the meta message to the model.
 2. With no argument, generate the name (or record the "Couldn't generate a name…" text) instead of the input dialog.
 3. Use Claude Code's empty-name and collision texts.
+Fixed: 0e3f8049 (daemon `session.generate_name` and `session.record_local_command {meta}`), 3369d6d1 (daemon `session.update {unique}`), ee12ab17 (TUI). Notes: a live session is a non-archived session with a connected client (Claude Code: a live process on this machine); the suffix is `-<adjective>-<noun>` from Claude Code's word lists. Claude Code's transcript/registry write-failure texts are n/a (the daemon renames atomically). A daemon without `session_generate_name` still gets a `New session name:` field for `/rename` without a name. Teammate sessions: n/a.
 
 ## 4. Commands Claude Code has and sxh lacked (research findings)
 
@@ -608,6 +611,7 @@ Differences to fix:
 4. Record `Diff dialog dismissed` on close.
 5. Untracked rows: note `untracked` and the `New file not yet staged.` detail.
 6. The fullscreen panel toggle texts.
+Fixed: 6094daf6. Notes: owner decision (fullscreen only): `/diff` toggles the panel and records `Diff panel shown` / `Diff panel hidden` / the 110-column and not-a-repository refusals as system records; `Diff dialog dismissed` is dropped. sxh keeps Tab (source) and `a` (attach to the prompt) without footer hints. Large-file (1 MB) and 400-line texts: n/a (the daemon reports truncation; shown as `… diff truncated`). Read-denied counts: n/a (the daemon does not withhold files).
 
 ## 6. Behaviour, group 4 (research findings)
 
@@ -634,6 +638,7 @@ Differences to fix:
 4. The rename label is "New session name" (resume.go:505).
 5. Add the loading states "Loading sessions…" and "Resuming session…", and the load error "Couldn't load sessions. Run /resume to try again" (today it goes through m.failed).
 6. "Already in this session" has no CC equivalent: CC resumes or does nothing. Remove it (cmd_resume.go:148, resume.go:224).
+Fixed: ee12ab17. Notes: "This session is from a different directory" is n/a (sxh resumes any workspace's session through the daemon); `Not resumed · <reason>` and the live-background text are n/a (sessions keep running in sxh-daemon; the toast says so). Ctrl+E archives (session.archive is final in sxh, so `unarchive` is n/a); Ctrl+S shows archived sessions; forks are grouped under the session they came from (→ expand, ← collapse). Ctrl+W keeps sxh's worktree filter with Claude Code's hint words. "Searching older sessions…" is n/a (the list is loaded whole).
 
 #### /rewind (aliases /checkpoint, /undo)
 CC (MessageSelector gve @~34430000, strings at @34435043..34450155):
@@ -661,6 +666,7 @@ Differences to fix:
 5. The empty text is "Nothing to rewind to yet." (rewind.go:174). The hint is "esc to go back" (rewind.go:135).
 6. While a turn runs, CC interrupts it and restores; sxh refuses (:61-63).
 7. Use the error texts above (doRewind :217-258).
+Fixed: 0cc408e4. Notes: the code description lists the files (`The code will be restored in a and N other files.`) without the `+A -R` counts (session.checkpoints has no line counts). The list's hint is `Esc to cancel` and the action stage's `Esc to go back` (Esc returns to the list there). A running turn is cancelled (turn.cancel) and the rewind runs once it ended. Skipped files keep Claude Code's sentence and list the paths (no --debug log in sxh). `Summarizing…` is the compaction's progress toast.
 
 #### /skills
 CC (skills.js; call `nn`):
@@ -706,6 +712,7 @@ CC: a prompt command (@nfd i8n): progressMessage "setting up statusLine"; allowe
 sxh: cmd_statusline.go:56-73 is a local command `[command|off]`: a "Status line" info pane, and records "Status line command saved to …" / "…removed from …". sxh already has the statusline-setup agent (internal/application/agents_builtin.go).
 Differences to fix:
 1. Make /statusline a prompt command that sends the prompt above (Agent tool, subagent_type statusline-setup), with the same allowed tools (Edit(~/.sxh/settings.json)), the progress message, and the safe-mode text. Remove the pane and the `<command>|off` handling.
+Fixed: 48b57c76. Substitutions: `Edit(~/.sxh/settings.json)`; safe mode says "restart without --safe-mode". The allowed tools ride on turn.submit `{command: {allowed_tools}}` (daemon feature `command_allowed_tools`, turn-scoped allow rules inherited by the turn's subagents). The progress message is not shown (sxh shows `❯ /statusline` like other prompt commands).
 
 #### /terminal-setup
 CC: local-jsx; onDone(text) prints the result under the command (sCc @26930350; module termmod.js).
@@ -719,6 +726,7 @@ sxh: cmd_terminal_setup.go:24-80 is an info pane ("Terminal setup"), with its ow
 Differences to fix:
 1. Replace the pane with CC's onDone text flow and exact texts (above; "Claude Code" → "sxh").
 2. Implement the installers (VSCode/Cursor/Devin keybindings, scroll sensitivity and GPU settings, Alacritty, Zed, Apple Terminal, iTerm2 clipboard) with their messages and backups.
+Fixed: ccf84b34. Substitution: "Claude Code" → "sxh" (tmux block). The description is a getter (`Describe`), as Claude Code's. Results are kept in ~/.sxh.json (`shiftEnterKeyBindingInstalled`, `optionAsMetaKeyInstalled`). Zed: a new keymap block is appended (Claude Code edits the Terminal block in place when present).
 
 #### /theme
 CC (picker y$t @56613544, call @62582512; arguments are ignored):
@@ -780,6 +788,7 @@ CC (@14663599): local, hidden. It prints a text result (`⎿` under `❯ /agents
 sxh: cmd_agents.go:52-56 opens an Agents dialog (session tree and definitions), with its own description.
 Differences to fix:
 1. Make /agents hidden and print that text, with "Claude" → "sxh"/"the model", `.sxh/agents/` and `~/.sxh/agents/`, and the docs line adapted or dropped. The Agents dialog has no CC equivalent.
+Fixed: 9f30e8e0. Substitutions: "Ask Claude" → "Ask the model", `.sxh/agents/`, `~/.sxh/agents/`; the docs line is dropped (no sxh page). The Agents dialog was removed (no other command used it; the hub has its own views).
 
 #### /exit (alias /quit)
 CC (call @65051589):
@@ -888,6 +897,7 @@ Differences to fix (owner decision: CC's bundle includes the transcript):
 2. Esc should record "sys" `Feedback cancelled`, not an empty user record.
 3. Success should record "sys" ``Feedback bundle saved to `<path>` ``.
 4. /bug: the drafts queue and share upload are n/a (Anthropic service).
+Fixed: 2ee0157f. Substitutions: ~/.claude → ~/.sxh (`~/.sxh/feedback-bundles/`), "Claude Code" → "sxh" (recent errors line, and the `sxh-` bundle prefix for Claude Code's `cc-`); "Send this file to your Anthropic account representative or attach it to your support request." becomes "Attach this file to your issue at https://github.com/jymchng/sxh/issues." The archive is a zip with feedback.json `{"content": "<report JSON>"}`: description, platform, terminal, versions, git metadata, this session's conversation (and the project's other sessions of the last 24 h / 7 days), and recent turn errors, secrets redacted. /bug's drafts queue and /share's upload: n/a (Anthropic services); /bug (alias /share) runs the same report.
 
 #### /focus
 CC (fullscreen branch): toggles `briefTranscript` and records "sys" `Focus view enabled` / `Focus view disabled` (confirmed in capture: `⎿ Focus view enabled`).
@@ -976,6 +986,7 @@ sxh: `cmd_init.go:41-48` shows toasts `Asking the model to write <target>` / `<t
 Differences to fix:
 1. Remove the two toasts.
 2. The prompt text should be CC's Zps with the substitutions (file name as the owner decides, "Claude Code" → "sxh"), including the required file prefix.
+Fixed: 9f30e8e0. Substitutions: owner decision AGENTS.md ("a CLAUDE.md" → "an AGENTS.md"), "Claude Code" → "sxh"; the required prefix is "# AGENTS.md\n\nThis file provides guidance to sxh when working with code in this repository." (the `(claude.ai/code)` aside is dropped). The progress message is not shown.
 
 #### /keybindings
 CC (local):
@@ -990,3 +1001,4 @@ Differences to fix:
 1. Record the CC result lines.
 2. Template as CC's JSON with `$schema`, `$docs` and the full default `bindings` (owner decision if comments are kept).
 3. Open the file directly. The problems pane is not in CC.
+Fixed: bbf7e85b. Notes: the template keeps Claude Code's `$schema`/`$docs` URLs (sxh reads Claude Code's keybindings format). The file is ~/.sxh/keybindings.json. A file that fails to load still shows the warning row; the problems pane is gone.
