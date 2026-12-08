@@ -3,6 +3,43 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (agent stops while thinking; artifacts decisions)
+
+**Owner:** It looks like the agent suddenly stops because its thinking tokens exceed the limit too. (Pasted: "can you organize the work in waves?" → 30 s of thinking, then nothing.)
+
+- **Confirmed** (owner's database, read only):
+  - That turn made one model call, which stopped at exactly 4,096 output tokens, all of it thinking, with no text and no tool call. sxh then ended the turn as "completed" with nothing shown.
+  - It is the same 4,096 cap: thinking counts against the output limit.
+- **Stopgap:** the Anthropic default limit goes from 4,096 to 32,000 (Claude Code's default), released as soon as the short suite passes.
+- **Full fix:** on `worktree-agent-outlimit`:
+  - per-model limits;
+  - Claude Code's recovery for a cut while still reasoning ("Output token limit hit while you were still reasoning… reason much more briefly and produce your answer");
+  - the cut mid-text and mid-tool-call cases;
+  - every side call.
+
+**Owner (answers on the cloud tools):**
+- **When Artifact is offered:** follow what Claude Code does.
+- **Companion skills:** bundle Claude Code's companion skills (/design-sync, artifact-design), adapted to the self-hosted backends.
+
+- **PushNotification, Artifact and DesignSync** (`worktree-agent-cloudtools`) are otherwise done. The agent is applying these two decisions, the ctrl+] key and the "Design: <summary>" title.
+
+## 2026-12-08 CET (what else does the 4,096 cap affect?)
+
+**Owner:** Can you also investigate whether other aspects of sxh might be affected by this?
+
+- **Yes. Every sxh model call was audited** (the owner's database read only):
+  - **Main and subagent turns:** 20 of 272 Anthropic model calls (7%), in 6 sessions, stopped at exactly 4,096 tokens. Results: empty subagent reports, Write calls run with empty input, and long answers cut off.
+  - **Compaction summaries:** no limit set, so 4,096 on Anthropic. A long conversation's summary would be cut, losing context; the summary-block retry then accepts a truncated summary. No compaction has happened in the current database yet, so this is latent, but serious.
+  - **`/btw` side questions and session titles:** no limit set, so 4,096 (harmless for titles, which are short).
+  - **Fixed limits** (WebFetch summarizer and brief advisor 4,096, auto-mode critique 4,096, goal check 512, the classifier): to be checked against Claude Code's values.
+  - **The auto-mode classifier:** 149 calls, none cut.
+  - **OpenAI-compatible providers:** the gateway's default applies to all of the above.
+- **Fix:** added to the output-limit agent (`worktree-agent-outlimit`):
+  - Claude Code's value for every call site;
+  - compaction handling a cut summary as Claude Code does, never accepting it silently;
+  - cut text responses kept or continued as Claude Code does;
+  - a table of every call site in the knowledge base.
+
 ## 2026-12-08 CET (bug: "tool Write failed: path is required")
 
 **Owner:** Why does the sxh foreground agent consistently face "Error: tool Write failed: path is required"? Study the cause, align with Claude Code and fix it.
