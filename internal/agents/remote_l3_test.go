@@ -297,7 +297,6 @@ func TestRemoteAgentCancel(t *testing.T) {
 	}
 }
 
-
 // REMOTE-18: a remote prompt nobody here may answer (escalated: a
 // protected path) is not relayed; the task is reported blocked.
 func TestRemoteAgentEscalatedPromptBlocks(t *testing.T) {
