@@ -92,11 +92,12 @@ func (l *Loop) maxTokens(tr TurnRequest, s ModelSettings, continuing bool) int {
 	if tr.MaxTokens > 0 {
 		return tr.MaxTokens
 	}
-	n := s.MaxTokens
+	n, assumed := s.MaxTokens, s.OutputLimitAssumed
 	if n <= 0 {
-		n = providers.ModelOutputLimit(s.Model, 0).MaxTokens("")
+		lim := providers.ModelOutputLimit(s.Model, 0)
+		n, assumed = lim.Default, lim.Assumed
 	}
-	if continuing && s.OutputLimitAssumed {
+	if continuing && assumed {
 		n = max(n, providers.AssumedMaxOutputUpper)
 	}
 	if lw := providers.LoweredMaxTokens(s.Model); lw > 0 {

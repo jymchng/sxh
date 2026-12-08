@@ -13,6 +13,10 @@ import (
 // before anything else (bundle zZn, bW, Cui; jJo = 20 parameters
 // listed): the call is not run and its result is an InputValidationError.
 
+// legacyNames are sxh's older spellings of Claude Code parameters
+// (sxh 0.1.34 and before), which the tools still take.
+var legacyNames = map[string]string{"file_path": "path", "notebook_path": "path", "pattern": "query"}
+
 // maxListedParams is Claude Code's jJo.
 const maxListedParams = 20
 
@@ -50,8 +54,15 @@ func CheckInput(tool string, schema, input json.RawMessage) string {
 		return "InputValidationError: " + tool + " failed due to the following issue:\nThe input is invalid: expected object, received " + jsonKind(input)
 	}
 	var missing, unexpected, wrong []string
+	legacyUsed := map[string]bool{}
 	for _, r := range s.Required {
 		if v, ok := in[r]; !ok || string(v) == "null" {
+			// sxh's older spelling of the parameter still counts (old
+			// sessions replay calls made with it).
+			if old, ok := legacyNames[r]; ok && len(in[old]) > 0 && string(in[old]) != "null" {
+				legacyUsed[old] = true
+				continue
+			}
 			missing = append(missing, "The required parameter `"+r+"` is missing")
 		}
 	}
@@ -62,8 +73,13 @@ func CheckInput(tool string, schema, input json.RawMessage) string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		prop, known := s.Properties[k]
+		if !known && legacyUsed[k] {
+			continue
+		}
 		if !known {
-			if s.AdditionalProperties != nil && !*s.AdditionalProperties {
+			// A call in sxh's older spelling may carry its older
+			// parameters too.
+			if s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
 				unexpected = append(unexpected, "An unexpected parameter `"+k+"` was provided")
 			}
 			continue

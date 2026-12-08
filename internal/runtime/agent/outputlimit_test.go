@@ -94,7 +94,9 @@ func TestOutputLimitRecoverySubagent(t *testing.T) {
 	if len(reqs) != 5 {
 		t.Fatalf("%d requests", len(reqs))
 	}
-	want := []string{"", "", OutputLimitResume, OutputLimitRestate, OutputLimitRestateShorter}
+	// The third continuation in a row is the resume text (Claude Code
+	// asks a subagent to restate only before its last attempt).
+	want := []string{"", "", OutputLimitResume, OutputLimitRestate, OutputLimitResume}
 	for i := 2; i < 5; i++ {
 		if got := lastUserText(reqs[i]); got != want[i] {
 			t.Errorf("request %d continuation = %q, want %q", i+1, got, want[i])
@@ -187,5 +189,25 @@ func TestTurnResultIsLastText(t *testing.T) {
 	env.store.addUser(t, "trn_o6", "go")
 	if final, err := loop.Run(context.Background(), env.turn("trn_o6")); err != nil || final != "the report" {
 		t.Fatalf("run: %q %v", final, err)
+	}
+}
+
+// OUT-08: a subagent's answer cut twice is restated, then more briefly.
+func TestOutputLimitRestateShorter(t *testing.T) {
+	providers.ForgetMaxTokens()
+	env := newP0Env(t)
+	f := fake.New("fake-1",
+		fake.TextStep{Chunks: []string{"long"}, StopReason: providers.StopMaxTokens},
+		fake.TextStep{Chunks: []string{"long again"}, StopReason: providers.StopMaxTokens},
+		fake.TextStep{Chunks: []string{"short"}},
+	)
+	loop := env.loop(f, Config{Resolve: resolveWith(ModelSettings{Model: "claude-sonnet-5-5", MaxTokens: 128000, ChildAgent: true})})
+	env.store.addUser(t, "trn_o7", "review")
+	if final, err := loop.Run(context.Background(), env.turn("trn_o7")); err != nil || final != "short" {
+		t.Fatalf("run: %q %v", final, err)
+	}
+	reqs := f.Requests()
+	if lastUserText(reqs[1]) != OutputLimitRestate || lastUserText(reqs[2]) != OutputLimitRestateShorter {
+		t.Fatalf("continuations = %q / %q", lastUserText(reqs[1]), lastUserText(reqs[2]))
 	}
 }
