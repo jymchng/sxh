@@ -4786,5 +4786,319 @@
     "impl": "internal/codereview/security.go; internal/extensions/module/bundled.go (securityReview); internal/permissions/grants.go (WithCommandGrants)",
     "tests": "go test ./internal/codereview -run Security; go test ./internal/extensions/module -run TestBundledSecurityReview; go test ./internal/tui/app -run TestSecurityReviewMenuAndRun (golden security-review-menu_80x24)",
     "notes": "Template golden: internal/codereview/testdata/security-review.cc2.1.337.md (copied from the bundle)."
+  },
+  "OUT-01": {
+    "impl": "internal/providers/outputlimit.go ModelOutputLimit: Claude Code 2.1.337's per-model default and upper output limits (kv, baked catalog max_output_tokens), claude-3 opus/haiku 4096, claude-3 sonnet 8192, unknown models 32000/128000 (assumed); a served limit (catalog: config or discovery max_output_tokens/max_tokens) from 4096 up is the upper limit",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModelOutputLimit"
+  },
+  "OUT-02": {
+    "impl": "CLAUDE_CODE_MAX_OUTPUT_TOKENS / SXH_MAX_OUTPUT_TOKENS (envx; session settings env first) replace the default, capped at the upper limit; invalid or non-positive values keep the default (Hvo); application/outputlimit.go sets ModelSettings.MaxTokens for every main and subagent call",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModelOutputLimit, TestOutputLimitEnvNames, TestSourceNamesHaveAliases, TestDocumented"
+  },
+  "OUT-03": {
+    "impl": "a 400 refusing max_tokens with a stated limit (Anthropic cHi, OpenAI-compatible texts) is sent again once with that limit, kept per model (Claude Code's api_max_tokens_refusal / lowerAfter): agent loop and openai adapter",
+    "notes": "",
+    "status": "done",
+    "tests": "TestRefusedMaxTokens, TestOutputLimitLoweredOnRefusal, TestOpenAIMaxTokensTooLarge"
+  },
+  "OUT-04": {
+    "impl": "every provider gets an explicit limit: anthropic default = model default (no fixed 4096), openai sends max_tokens always (finish_reason length = max_tokens stop)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpenAILengthIsMaxTokens, TestOpenAIMaxTokensField"
+  },
+  "OUT-05": {
+    "impl": "openai maxTokensField (auto | max_tokens | max_completion_tokens): auto picks max_completion_tokens for OpenAI reasoning models (o-series, gpt-5+) on api.openai.com and Azure; a 400 refusing the field is sent again with the other, kept per model",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpenAIMaxTokensField, TestOpenAIMaxTokensFieldFallback"
+  },
+  "OUT-06": {
+    "impl": "agent loop output-limit recovery (Claude Code oS/NR/li=3): a response stopped at max_tokens is not the turn's answer: its text is kept, its tool calls never run, a continuation joins the conversation (context item source output_limit), up to 3 in a row, reset when tools run",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoveryMain, TestOutputLimitRecoverySubagent"
+  },
+  "OUT-07": {
+    "impl": "continuation of a model whose limit is assumed is sent with the assumed upper limit 128000 (Claude Code's ceiling for a continued cut reply)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoveryMain"
+  },
+  "OUT-08": {
+    "impl": "subagent continuation texts: iEs (restate the whole answer more briefly), sIi after iEs, before the last attempt; UYt otherwise",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoverySubagent, TestOutputLimitRestateShorter"
+  },
+  "OUT-09": {
+    "impl": "continuations spent: the turn completes with Claude Code's error \"API Error: Claude's response exceeded the N output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.\" (system item, not replayed), which is the turn's result and the subagent's <result>",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitRecoveryExhausted"
+  },
+  "OUT-10": {
+    "impl": "agent loop lowers max_tokens on a refusal stating a limit (see OUT-03)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitLoweredOnRefusal"
+  },
+  "OUT-11": {
+    "impl": "a turn's result is its last assistant text when the last response has none (Claude Code's subagent result)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTurnResultIsLastText"
+  },
+  "OUT-12": {
+    "impl": "tool input checked against the tool's schema before anything else, Claude Code's InputValidationError texts (bW, Cui): missing and wrong-type parameters (unexpected ones only for a strict check: sxh tools take extra parameters their schema omits); input that is no JSON is recorded unparsed and never runs; sxh's older parameter spellings still accepted",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCheckInputGolden"
+  },
+  "OUT-13": {
+    "impl": "a response cut while still reasoning (no text, no tool call) is continued with Claude Code's sEs text instead of completing empty",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutputLimitWhileReasoning"
+  },
+  "OUT-14": {
+    "impl": "compaction and side calls (title, /btw, WebFetch, brief advisor) take the model's default output limit (Claude Code sends no override); a compaction summary cut at the limit is continued (UYt, then $Ao on the third attempt) or fails with the output-limit error, never kept cut",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSummaryOutputLimitRecovery"
+  },
+  "PUSH-01": {
+    "impl": "internal/push/tool.go, internal/application/push.go (PushNotification, offered when pushNotifications is set)",
+    "status": "done",
+    "tests": "internal/push: TestToolDefinitionIsClaudeCodes; internal/application: TestCloudToolsOffered"
+  },
+  "PUSH-02": {
+    "impl": "internal/push/push.go (ntfy and webhook channels; secrets from env)",
+    "status": "done",
+    "tests": "internal/push: TestSendNtfy, TestSendWebhook, TestSendReportsFailures, TestParseValidates"
+  },
+  "PUSH-03": {
+    "impl": "internal/push/tool.go (Claude Code's outcomes and texts; the presence check)",
+    "status": "done",
+    "tests": "internal/push: TestToolOutcomes, TestPresenceCheckCanBeDisabled"
+  },
+  "PUSH-04": {
+    "impl": "internal/server/routes_push.go (session.presence), internal/tui/app/push.go (presence reports, desktop notification, result rows), /config rows",
+    "status": "done",
+    "tests": "internal/tui/app: Config tests and goldens"
+  },
+  "PUSH-05": {
+    "impl": "internal/application/push.go (Push when actions required: permission prompts and questions left waiting)",
+    "status": "done",
+    "tests": "internal/application: TestInputNeededPush"
+  },
+  "ART-01": {
+    "impl": "internal/pages/tool.go (Claude Code's definition, edited for the local store), internal/tools/ccdefs/cloudtools.json",
+    "status": "done",
+    "tests": "internal/pages: TestDefinitionIsClaudeCodes"
+  },
+  "ART-02": {
+    "impl": "internal/pages/store.go, render.go (store under <data_dir>/pages, skeleton, Markdown, Mermaid)",
+    "status": "done",
+    "tests": "internal/pages: TestPublishReadServe, TestMarkdownAndMirror"
+  },
+  "ART-03": {
+    "impl": "internal/application/pages.go (Claude Code's gate: on once sxh can serve a page; enableArtifact false in any scope, disableArtifact, CLAUDE_CODE_DISABLE_ARTIFACT)",
+    "status": "done",
+    "tests": "internal/application: TestCloudToolsOffered"
+  },
+  "ART-04": {
+    "impl": "internal/pages/http.go, internal/server/http.go (pages ahead of the token, Host check kept, CSP sandbox)",
+    "status": "done",
+    "tests": "internal/pages: TestPublishReadServe; internal/server: TestL3ArtifactRoundTripThroughDaemonHTTP"
+  },
+  "ART-05": {
+    "impl": "internal/pages/tool.go (edits, all or none, saved to the source)",
+    "status": "done",
+    "tests": "internal/pages: TestPublishEdits"
+  },
+  "ART-06": {
+    "impl": "internal/pages/tool.go (publish needs a read; version conflicts; force)",
+    "status": "done",
+    "tests": "internal/pages: TestPublishNeedsReadAndConflicts"
+  },
+  "ART-07": {
+    "impl": "internal/pages/tool.go (files, list_files, read_file, unread overwrite check)",
+    "status": "done",
+    "tests": "internal/pages: TestFiles"
+  },
+  "ART-08": {
+    "impl": "internal/pages/comments.go, tool.go (comments, reply, resolve, activation)",
+    "status": "done",
+    "tests": "internal/pages: TestComments"
+  },
+  "ART-09": {
+    "impl": "internal/pages/db.go, http.go (read_db, write_db, batch all or nothing, _db REST)",
+    "status": "done",
+    "tests": "internal/pages: TestDatabase"
+  },
+  "ART-10": {
+    "impl": "internal/server/routes_pages.go (page.* methods, artifact_pages feature)",
+    "status": "done",
+    "tests": "internal/server: TestL3ArtifactRoundTripThroughDaemonHTTP"
+  },
+  "ART-11": {
+    "impl": "internal/tui/app/cmd_artifacts.go (/artifacts, open, copy)",
+    "status": "done",
+    "tests": "internal/tui/app: TestPickArtifact"
+  },
+  "ART-12": {
+    "impl": "internal/tui/app/cloudtools_render.go, internal/tools/executor.go (CallEffecter)",
+    "status": "done",
+    "tests": "internal/tui/app: TestCloudToolArgs; internal/pages: TestPublishEdits, TestDatabase"
+  },
+  "DSYNC-01": {
+    "impl": "internal/design/tool.go (Claude Code's definition without claude.ai)",
+    "status": "done",
+    "tests": "internal/design: TestDefinition"
+  },
+  "DSYNC-02": {
+    "impl": "internal/application/design.go (designSync setting, store folder)",
+    "status": "done",
+    "tests": "internal/application: TestCloudToolsOffered"
+  },
+  "DSYNC-03": {
+    "impl": "internal/design/tool.go (methods, plans, reserved paths, localDir checks)",
+    "status": "done",
+    "tests": "internal/design: TestRoundTrip"
+  },
+  "DSYNC-04": {
+    "impl": "internal/design/store.go (stored names, globs, limits)",
+    "status": "done",
+    "tests": "internal/design: TestNames"
+  },
+  "DSYNC-05": {
+    "impl": "internal/server/routes_design.go (design.project.list, design_sync_local)",
+    "status": "done",
+    "tests": "internal/server build; docs/protocol/cloudtools.md"
+  },
+  "DSYNC-06": {
+    "impl": "internal/tui/transcript (TitleFor), internal/tui/app/cloudtools_render.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestCloudToolArgs"
+  },
+  "ART-13": {
+    "impl": "internal/bundledskills (artifact-design, artifact-diagramming), internal/application/pages.go (gate)",
+    "status": "done",
+    "tests": "internal/application: TestCloudToolsOffered"
+  },
+  "ART-14": {
+    "impl": "internal/tui/keymap (app:openArtifact ctrl+]), internal/tui/app/cmd_artifacts.go",
+    "status": "done",
+    "tests": "internal/tui/keymap tests"
+  },
+  "DSYNC-07": {
+    "impl": "internal/bundledskills (design-sync and its files), internal/application/design.go (gate), internal/design/tool.go (get_project dir)",
+    "status": "done",
+    "tests": "internal/application: TestCloudToolsOffered; internal/design: TestRoundTrip"
+  },
+  "BUNDLED-01": {
+    "impl": "internal/extensions/bundled.go, internal/extensions/module/bundled.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestBundledSkills"
+  },
+  "ART-15": {
+    "impl": "internal/server/routes_pages.go (page.list available), internal/tui/app/cmd_config.go, cmd_artifacts.go",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigRowsAndKeysAsClaudeCode; internal/server: TestL3ArtifactRoundTripThroughDaemonHTTP"
+  },
+  "WF-01": {
+    "impl": "internal/application/workflows.go workflowTool, workflowDescription, workflowSchema; internal/workflow/texts.go SizeGuideline",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestTexts; TestWorkflowRunsAgentsAndNotifies"
+  },
+  "WF-02": {
+    "impl": "internal/workflow/runtime.go, prelude.go, meta.go, syntax.go (goja)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow runtime_test.go: text agent, parallel, pipeline, schema, determinism shims, sync timeout, phases/logs, child workflow, meta"
+  },
+  "WF-03": {
+    "impl": "internal/application/workflows.go Execute; internal/workflow/syntax.go CheckSyntax, UsesNondeterminism",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowValidation"
+  },
+  "WF-04": {
+    "impl": "internal/workflow/texts.go LaunchText; internal/application/workflows.go Execute",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowRunsAgentsAndNotifies"
+  },
+  "WF-05": {
+    "impl": "internal/application/workflows_agents.go runWorkflowAgent; internal/workflow/texts.go SubagentPrompt, FrameTask, FrameUserRequest; SubmitOptions.Blocks, turn.MetaInputBlocks, agent.userBlocks (feature input_blocks)",
+    "notes": "The relay frame and the computed task are two text blocks of one user message, as Claude Code sends them.",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowRunsAgentsAndNotifies; internal/runtime/agent: TestHistoryInputBlocks; internal/server: TestTurnInputForms"
+  },
+  "WF-06": {
+    "impl": "internal/application/structured.go takeStructured; internal/workflow/runtime.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowRunsAgentsAndNotifies"
+  },
+  "WF-07": {
+    "impl": "internal/application/workflows.go workflowNotification, writeOutputs",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowRunsAgentsAndNotifies, TestWorkflowStopAndRPCs"
+  },
+  "WF-08": {
+    "impl": "internal/workflow/journal.go CacheKey, Replay",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestCacheKeysMatchClaudeCode, resume tests, TestWorkflowRunsAgentsAndNotifies (resume)"
+  },
+  "WF-09": {
+    "impl": "internal/application/workflows.go Definition (Effects agent+write, ResourceKey name); internal/permissions/service.go; internal/tui/dialogs/permission.go describeWorkflow",
+    "notes": "auto mode: no multi-agent usage warning (skipWorkflowUsageWarning); the classifier decides.",
+    "status": "done",
+    "tests": "tests/tui: TestWorkflowsDialog (default allow); daemon rules via permissions engine"
+  },
+  "WF-10": {
+    "impl": "internal/server/routes_workflow.go; internal/domain/event/workflows.go; pkg/client/workflows.go; docs/protocol/workflows.md",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowStopAndRPCs; internal/tui/state: TestHandledEventTypes"
+  },
+  "WF-11": {
+    "impl": "internal/workflow/named.go Discover, Builtins; internal/extensions/module/workflows.go; internal/workflow/texts.go CommandPrompt",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestNamedDiscovery, TestWorkflowCommandsSkillAndKeyword"
+  },
+  "WF-12": {
+    "impl": "internal/application/workflows.go onTurnStart, WorkflowExtras; internal/extensions/module/workflows.go; internal/settings/status.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowCommandsSkillAndKeyword, TestTexts"
+  },
+  "WF-13": {
+    "impl": "internal/tui/app/workflows.go workflowRows; internal/tui/state/workflows.go",
+    "notes": "",
+    "status": "done",
+    "tests": "tests/tui: TestWorkflowsDialog"
+  },
+  "WF-14": {
+    "impl": "internal/tui/dialogs/workflows.go (two-column layout, f filter, x/r/p controls, card); internal/tui/app/workflows.go; internal/workflow/control.go; internal/application/workflows.go Pause, Resume, SkipAgent, RetryAgent; workflow.pause/resume/agent.skip/agent.retry (feature workflow_controls)",
+    "notes": "The card's Activity shows the last tool call, not the transcript's tool-call list.",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestWorkflowsDialogControls; internal/workflow: TestWorkflowControls; tests/tui: TestWorkflowsDialog"
+  },
+  "WF-15": {
+    "impl": "internal/application/workflows.go Save; internal/server/routes_workflow.go workflow.save; internal/tui/dialogs/workflows.go viewSave",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/workflow: TestWorkflowStopAndRPCs (workflow.save: project file, conflict text, overwrite, bad scope); tests/tui: TestWorkflowsDialog"
   }
 }

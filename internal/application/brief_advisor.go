@@ -188,7 +188,7 @@ func (t *advisorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	ctx = s.WithSessionEnv(ctx, sess)
 	start := time.Now()
 	text, usage, err := completeTextUsage(ctx, prov, providers.Request{
-		Model: model, System: advisorSystem, MaxTokens: 4096,
+		Model: model, System: advisorSystem, // max_tokens: the model's default output limit
 		Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
 	})
 	if usage != nil && !usage.IsZero() {

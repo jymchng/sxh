@@ -168,3 +168,7 @@ func (t *todoWrite) Summary(input json.RawMessage) string {
 	}
 	return fmt.Sprintf("update todo list (%d items)", len(a.Todos))
 }
+
+// OwnInputCheck: TodoWrite checks its items as Claude Code's validator
+// does (parseTodoWrite).
+func (*todoWrite) OwnInputCheck() {}

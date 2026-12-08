@@ -3,7 +3,9 @@ package extmodule
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -15,86 +17,126 @@ import (
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
-// Bundled skills: Claude Code 2.1.337's /code-review (alias /review),
-// /simplify (docs/cc-parity/code-review.md) and its built-in prompt
-// command /security-review, built into sxh. They are
-// listed to the model after the user's, project's and plugins' skills,
-// in Claude Code's order, and a skill or command of the same name
-// shadows them. Their prompts are built for each run (internal/
-// codereview): /code-review's depends on the session's model and
-// effort, on how it reports (a forked subagent's reply, or the
-// ReportFindings call in the conversation with SXH_REPORT_FINDINGS), on
-// the level and findings limit typed last and on the repository's
-// origin remote.
+const keyDisableBundledSkills = "disableBundledSkills"
 
-// ScopeBundled and SourceBundled mark a bundled skill.
-const (
-	ScopeBundled  extensions.Scope = "bundled"
-	SourceBundled                  = "bundled"
-)
+// withBundledSkills adds the bundled skills a session is offered
+// (extensions/bundled.go) to its snapshot, after the user's and the
+// project's skills: a skill of the same name there wins, except over a
+// bundled skill closed to repositories, which a project skill cannot
+// take. disableBundledSkills and CLAUDE_CODE_DISABLE_BUNDLED_SKILLS
+// remove them all, as in Claude Code 2.1.337.
+func (m *Module) withBundledSkills(ctx context.Context, sessionID string, snap *snapshot) *snapshot {
+	if snap == nil || snap.off || sessionID == "" || bundledOff() {
+		return snap
+	}
+	if s := m.sessionSettings(ctx, sessionID); s != nil {
+		if off, _ := s.Bool(keyDisableBundledSkills); off {
+			return snap
+		}
+	}
+	list := extensions.OfferedBundledSkills(ctx, sessionID)
+	if len(list) == 0 {
+		return snap
+	}
+	cp := *snap
+	cp.skills = nil
+	closed := map[string]bool{}
+	for _, b := range list {
+		if b.ClosedToRepositories {
+			closed[b.Name] = true
+		}
+	}
+	taken := map[string]bool{}
+	for _, sk := range snap.skills {
+		if closed[sk.Name] && sk.Scope == extensions.ScopeProject {
+			continue
+		}
+		taken[sk.Name] = true
+		cp.skills = append(cp.skills, sk)
+	}
+	for _, b := range list {
+		if !taken[b.Name] {
+			cp.skills = append(cp.skills, b)
+		}
+	}
+	sort.SliceStable(cp.skills, func(i, j int) bool { return cp.skills[i].Name < cp.skills[j].Name })
+	return &cp
+}
 
-// bundledInfo is what the "/" menu shows of a bundled skill.
+func bundledOff() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// Claude Code 2.1.337's /code-review (alias /review), /simplify
+// (docs/cc-parity/code-review.md) and its built-in prompt command
+// /security-review are bundled skills of the registry whose prompt is
+// built for each run (internal/codereview): /code-review's depends on
+// the session's model and effort, on how it reports (a forked subagent's
+// reply, or the ReportFindings call in the conversation with
+// SXH_REPORT_FINDINGS), on the level and findings limit typed last and on
+// the repository's origin remote. None has a gate in Claude Code.
+func init() {
+	for _, sk := range []extensions.Skill{
+		{
+			Name: codereview.Name, Description: codereview.Description, WhenToUse: codereview.WhenToUse,
+			ArgumentHint: codereview.ArgumentHint, UserInvocable: true,
+		},
+		{
+			Name: codereview.SimplifyName, Description: codereview.SimplifyDescription,
+			ArgumentHint: codereview.SimplifyArgumentHint, UserInvocable: true,
+		},
+		{
+			// Claude Code's built-in prompt command /security-review.
+			Name: codereview.SecurityName, Description: codereview.SecurityDescription,
+			AllowedTools: codereview.SecurityAllowedTools, UserInvocable: true,
+		},
+	} {
+		extensions.RegisterBundledSkill(extensions.BundledSkill{Skill: sk})
+	}
+}
+
+// bundledInfo is what the "/" menu shows of a run-built bundled skill.
 type bundledInfo struct {
 	aliases []string
 	menu    string
 }
 
-var bundled = []extensions.Skill{
-	{
-		Name: codereview.Name, Description: codereview.Description, WhenToUse: codereview.WhenToUse,
-		ArgumentHint: codereview.ArgumentHint, UserInvocable: true, Scope: ScopeBundled, Source: SourceBundled,
-	},
-	{
-		Name: codereview.SimplifyName, Description: codereview.SimplifyDescription,
-		ArgumentHint: codereview.SimplifyArgumentHint, UserInvocable: true, Scope: ScopeBundled, Source: SourceBundled,
-	},
-	{
-		// Claude Code's built-in prompt command /security-review.
-		Name: codereview.SecurityName, Description: codereview.SecurityDescription,
-		AllowedTools: codereview.SecurityAllowedTools, UserInvocable: true, Scope: ScopeBundled, Source: SourceBundled,
-	},
-}
-
 var bundledMenu = map[string]bundledInfo{
 	codereview.Name:         {aliases: []string{codereview.Alias}, menu: codereview.MenuDescription},
 	codereview.SimplifyName: {menu: codereview.SimplifyMenuDescription},
+	codereview.SecurityName: {},
 }
 
-// taken reports whether a skill or command of the snapshot has name.
-func (s *snapshot) taken(name string) bool {
-	if _, ok := s.skill(name); ok {
-		return true
-	}
-	_, ok := s.command(name)
-	return ok
+// isBundled reports whether sk is a bundled skill whose prompt is built
+// for each run (runBundled).
+func isBundled(sk extensions.Skill) bool {
+	_, ok := bundledMenu[sk.Name]
+	return ok && sk.Scope == extensions.ScopeBundled
 }
 
-// bundledSkills are the bundled skills no skill or command of the
-// snapshot shadows.
-func bundledSkills(snap *snapshot) []extensions.Skill {
-	if snap.noSlash {
-		return nil
-	}
-	var out []extensions.Skill
-	for _, b := range bundled {
-		if !snap.taken(b.Name) {
-			out = append(out, b)
-		}
-	}
-	return out
-}
-
-// bundledSkill finds a bundled skill by its name or alias.
+// bundledSkill finds a run-built bundled skill of the snapshot by its
+// name or alias (/review is /code-review unless something else has that
+// name).
 func bundledSkill(snap *snapshot, name string) (extensions.Skill, bool) {
-	for _, b := range bundledSkills(snap) {
-		if b.Name == name || (!snap.taken(name) && slices.Contains(bundledMenu[b.Name].aliases, name)) {
-			return b, true
+	if sk, ok := snap.skill(name); ok {
+		return sk, isBundled(sk)
+	}
+	if _, ok := snap.command(name); ok {
+		return extensions.Skill{}, false
+	}
+	for b, info := range bundledMenu {
+		if slices.Contains(info.aliases, name) {
+			if sk, ok := snap.skill(b); ok && isBundled(sk) {
+				return sk, true
+			}
 		}
 	}
 	return extensions.Skill{}, false
 }
-
-func isBundled(sk extensions.Skill) bool { return sk.Scope == ScopeBundled }
 
 // bundledRun is how a bundled skill runs now.
 type bundledRun struct {
@@ -137,7 +179,7 @@ func bundledInvocable(sk *extensions.Skill) invocable {
 	info := bundledMenu[sk.Name]
 	return invocable{skill: sk, info: dto.CommandInfo{
 		Name: sk.Name, Kind: string(extensions.KindSkill), Description: sk.Description,
-		ArgumentHint: sk.ArgumentHint, Scope: string(ScopeBundled), Source: SourceBundled,
+		ArgumentHint: sk.ArgumentHint, Scope: string(extensions.ScopeBundled), Source: extensions.SourceBundled,
 		Aliases: info.aliases, MenuDescription: info.menu,
 	}}
 }

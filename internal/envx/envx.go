@@ -56,6 +56,7 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL", Read, "base URL of an anthropic provider that configures none"},
 	{"SXH_ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_CUSTOM_HEADERS", Read, "extra request headers (\"Name: Value\" lines) of an anthropic provider that configures none"},
 	// Model request behaviour.
+	{"SXH_MAX_OUTPUT_TOKENS", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", Read, "max_tokens of every model call (default: the model's default output limit; capped at the model's upper limit)"},
 	{"SXH_MAX_RETRIES", "CLAUDE_CODE_MAX_RETRIES", Read, "retries of a failed model request (default 10, at most 15)"},
 	{"SXH_OVERLOADED_RETRY_BASE_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS", Read, "base backoff of overloaded (529/503) retries, milliseconds"},
 	{"SXH_OVERLOADED_RETRY_MAX_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS", Read, "backoff cap of overloaded retries, milliseconds"},
@@ -89,6 +90,14 @@ var Aliases = []Alias{
 	{"SXH_TOTAL_TOKENS_REMINDER_BUDGET", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET", Read, "starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget"},
 	{"SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", Read, "reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn"},
 	{"SXH_DISABLE_FAST_MODE", "CLAUDE_CODE_DISABLE_FAST_MODE", Read, "no fast mode: /fast is refused and requests never ask for fast output"},
+	// Dynamic workflows (docs/protocol/workflows.md).
+	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills or built-in workflows (deep-research, the workflow-authoring skill)"},
+	{"SXH_DISABLE_ARTIFACT", "CLAUDE_CODE_DISABLE_ARTIFACT", Read, "turns the Artifact tool off"},
+	{"SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK", "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK", Read, "PushNotification skips the terminal focus and recent-keypress check"},
+	{"SXH_DISABLE_WORKFLOWS", "CLAUDE_CODE_DISABLE_WORKFLOWS", Read, "remove the Workflow tool and /workflows (settings.disableWorkflows)"},
+	{"SXH_WORKFLOWS", "CLAUDE_CODE_WORKFLOWS", Read, "0 or false turns dynamic workflows off"},
+	{"SXH_WORKFLOW_MAX_CONCURRENT_AGENTS", "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS", Read, "agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2)))"},
+	{"SXH_WORKFLOW_SUBAGENT_MODEL", "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL", Read, "model of workflow agents that name none"},
 	{"SXH_REMOTE", "CLAUDE_CODE_REMOTE", Read, "the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH)"},
 	{"SXH_DISABLE_AGENT_PROGRESS_SUMMARIES", "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES", Read, "no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s)"},
 	// Web tools (WebFetch, WebSearch).

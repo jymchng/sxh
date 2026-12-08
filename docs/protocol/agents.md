@@ -1043,3 +1043,23 @@ Session config keys written by the daemon on a child: `agent_tools` and
 `agent_disallowed_tools` (the definition's tool restrictions, not settable
 through `session.configure`),
 `system_prompt`, `permission_mode`, `provider`, `model`, `effort`.
+
+## Output limit
+
+Feature `output_limit_recovery` (OUT-01..14). Every model call states the
+model's output limit (docs/daemon-settings.md "Output limit"). A response
+that stops at it is continued as Claude Code 2.1.337 does:
+
+- the turn publishes `agent.progress` (ephemeral) with
+  `{phase: "output_limit_recovery", turn_id, attempt, limit}` (limit 3);
+- the continuation is a `context` item `{text, source: "output_limit"}`;
+  the cut response's text stays as its `assistant_message`, its tool
+  calls are not recorded and never run;
+- after 3 continuations in a row the turn completes with a `system` item
+  `{text: "API Error: Claude's response exceeded the N output token
+  maximum. …", level: "error", kind: "api_error", error:
+  "max_output_tokens"}`, and that text is the turn's result (a
+  subagent's `<result>`).
+
+A tool call whose input is not valid for its tool gets Claude Code's
+`InputValidationError: …` result without running.

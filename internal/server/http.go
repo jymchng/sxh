@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/pages"
 	"github.com/sxh-io/sxh/internal/version"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -51,8 +53,28 @@ func NewHTTPTransport(srv *Server, addr string) (*HTTPTransport, error) {
 	mux.HandleFunc("/healthz", t.handleHealth)
 	mux.HandleFunc("/metrics", t.handleMetrics)
 	mux.HandleFunc("/", t.handleRoot)
-	t.http = &http.Server{Addr: addr, Handler: guard.wrap(mux), ReadHeaderTimeout: 10 * time.Second}
+	t.http = &http.Server{Addr: addr, Handler: t.withPages(guard.wrap(mux)), ReadHeaderTimeout: 10 * time.Second}
 	return t, nil
+}
+
+// withPages serves the Artifact tool's pages (/artifact/<id>/...) ahead
+// of the protocol's guard: a page's unguessable id is its access key,
+// and a browser opening it carries no bearer token. The Host check
+// still applies (DNS rebinding).
+func (t *HTTPTransport) withPages(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, pages.RoutePrefix) {
+			if pm := application.PagesOf(t.srv.App()); pm != nil {
+				if !t.guard.hostAllowed(r.Host) {
+					t.guard.refuse(w, r, http.StatusForbidden, "host not allowed")
+					return
+				}
+				pm.Handler().ServeHTTP(w, r)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // TokenFile is the path of the generated bearer token, or "" when
@@ -66,6 +88,9 @@ func (t *HTTPTransport) Start() error {
 		return fmt.Errorf("http listen %s: %w", t.http.Addr, err)
 	}
 	t.addr = ln.Addr().String()
+	if pm := application.PagesOf(t.srv.App()); pm != nil {
+		pm.SetHTTPAddr(t.addr)
+	}
 	t.wg.Add(1)
 	go func() {
 		defer t.wg.Done()

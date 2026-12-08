@@ -123,6 +123,10 @@ type ItemRenderer func(it *state.Item, c RenderCtx) []string
 type ToolRenderer struct {
 	// Title is the header name, for example "Bash" in "● Bash(make test)".
 	Title string
+	// TitleFor, when set, builds the header name from the call's
+	// arguments (Claude Code's userFacingName(input)); Title stays the
+	// name used where there are no arguments (the spinner).
+	TitleFor func(args json.RawMessage) string
 	// Arg summarises the arguments for the parentheses ("" = no
 	// parentheses). The result is sanitised by the caller.
 	Arg func(args json.RawMessage) string

@@ -57,6 +57,13 @@ type UserWaiter interface {
 	WaitsForUser() bool
 }
 
+// CallEffecter is optionally implemented by tools whose calls differ in
+// their effects (a read-only action and a write of the same tool): the
+// permission gate sees the call's effects instead of the definition's.
+type CallEffecter interface {
+	CallEffects(input json.RawMessage) []Effect
+}
+
 // CallTimeouter is optionally implemented by tools whose calls carry
 // their own timeout (Bash's timeout parameter). A positive
 // value replaces the executor's timeout for that call.
@@ -158,6 +165,16 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		scope = ps.PathScope(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name}), c.Input)
 	}
 
+	// The input must fit the tool's schema (Claude Code's
+	// InputValidationError, before anything else). MCP tools pass their
+	// input as it is.
+	if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
+		if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
+			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
+			return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+		}
+	}
+
 	// A Validator refuses a call before the gate asks anything.
 	if v, ok := tool.(Validator); ok {
 		vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
@@ -181,12 +198,16 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
+	effects := def.Effects
+	if ce, ok := tool.(CallEffecter); ok {
+		effects = ce.CallEffects(c.Input)
+	}
 	if e.gate != nil {
 		cctx, held := withInputHolder(ctx)
 		approved, reason, err := e.gate.Check(cctx, CheckRequest{
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: def.Effects,
+			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: effects,
 			WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 		})
 		if err != nil {

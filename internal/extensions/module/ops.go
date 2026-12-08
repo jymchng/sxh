@@ -126,15 +126,15 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		if !s.UserInvocable {
 			continue
 		}
+		if isBundled(*s) {
+			add(bundledInvocable(s), "bundled:"+s.Name)
+			continue
+		}
 		add(invocable{skill: s, info: dto.CommandInfo{
 			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
 			ArgumentHint: s.ArgumentHint, Scope: string(s.Scope), Source: s.Source, Path: s.Path,
 			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model,
 		}}, s.Path)
-	}
-	for _, b := range bundledSkills(snap) {
-		b := b
-		add(bundledInvocable(&b), "bundled:"+b.Name)
 	}
 	for _, e := range snap.servers {
 		if e.gate != "" {
@@ -261,6 +261,8 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	}
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {
+	case e.command != nil && e.command.Prompt != nil:
+		out.Prompt = e.command.Prompt(arguments)
 	case e.command != nil:
 		out.ShellExpansion = extensions.HasShellExpansion(e.command.Body)
 		var run extensions.ShellFunc

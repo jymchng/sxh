@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/providers"
 	"strings"
@@ -47,6 +48,11 @@ type SubmitOptions struct {
 	// line the user typed, "/name args"; the command's prompt reaches
 	// the model after the command tags and stays out of the transcript.
 	Command *CommandInvocation
+	// Blocks, when set, is the input as several text blocks: the model
+	// gets one text block each, in one user message (Claude Code's
+	// multi-block user messages). Input defaults to the blocks joined by
+	// a blank line.
+	Blocks []string
 }
 
 // TurnSubmit creates and starts a turn; a busy session rejects it with a
@@ -67,6 +73,29 @@ func (s *Services) EnqueueInput(ctx context.Context, sessionID, input string, so
 // and rejecting is made inside the session actor, so concurrent submits
 // are serialized and a rejected submission leaves no trace (B5).
 func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*turn.Turn, error) {
+	if len(opts.Blocks) > 0 {
+		if opts.Command != nil {
+			return nil, invalidParams("a command turn takes a single input")
+		}
+		var keep []string
+		for _, b := range opts.Blocks {
+			if strings.TrimSpace(b) != "" {
+				keep = append(keep, b)
+			}
+		}
+		if opts.Input == "" {
+			opts.Input = strings.Join(keep, "\n\n")
+		}
+		if len(keep) > 1 {
+			raw, _ := json.Marshal(keep)
+			meta := make(map[string]string, len(opts.Meta)+1)
+			for k, v := range opts.Meta {
+				meta[k] = v
+			}
+			meta[turn.MetaInputBlocks] = string(raw)
+			opts.Meta = meta
+		}
+	}
 	if strings.TrimSpace(opts.Input) == "" {
 		return nil, fmt.Errorf("turn: input is required")
 	}

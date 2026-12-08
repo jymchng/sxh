@@ -249,6 +249,9 @@ func (v toolView) ticks() bool {
 func toolTitle(name string, args json.RawMessage) (string, string) {
 	if r, ok := toolRenderer(name); ok {
 		title := r.Title
+		if r.TitleFor != nil {
+			title = r.TitleFor(args)
+		}
 		if title == "" {
 			title = name
 		}

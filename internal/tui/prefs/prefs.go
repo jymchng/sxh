@@ -139,6 +139,10 @@ var (
 	DialogExpiry         = U("dialogExpiry")
 	CrossSession         = U("crossSessionInbound")
 	RemoteReceipts       = U("remoteMessageReceipts")
+	InputNeededPush      = U("inputNeededNotifEnabled")
+	AgentPush            = U("agentPushNotifEnabled")
+	EnableArtifact       = U("enableArtifact")
+	DisableArtifact      = U("disableArtifact")
 	// AutoUpdatesChannel and MinimumVersion are followed by sxh update.
 	AutoUpdatesChannel = U("autoUpdatesChannel")
 	MinimumVersion     = U("minimumVersion")

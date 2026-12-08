@@ -55,8 +55,7 @@ func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapsh
 		}
 	}
 	m.mu.Unlock()
-	out = append(out, pluginCommandSkills(snap)...)
-	return append(out, bundledSkills(snap)...)
+	return append(out, pluginCommandSkills(snap)...)
 }
 
 // pluginCommandSkills lists the commands of enabled plugins as skills:
@@ -90,11 +89,6 @@ func (m *Module) loadable(sessionID string, snap *snapshot, name string) (sk ext
 	for _, c := range pluginCommandSkills(snap) {
 		if c.Name == name {
 			return c, true, true
-		}
-	}
-	for _, b := range bundledSkills(snap) {
-		if b.Name == name {
-			return b, false, true
 		}
 	}
 	return extensions.Skill{}, false, false
@@ -450,6 +444,8 @@ func skillSourceLabel(sk extensions.Skill) string {
 		return "userSettings:" + sk.Name
 	case extensions.ScopeProject:
 		return "projectSettings:" + sk.Name
+	case extensions.ScopeBundled:
+		return "bundled:" + sk.Name
 	}
 	return "plugin:" + sk.Name
 }

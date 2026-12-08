@@ -462,6 +462,17 @@ Where studies disagree, this table gives the answer and the evidence.
 "Bundle" means the 2.1.337 bundle, searched on 2026-12-08 (offsets are
 those of that extraction). Rows marked **open** could not be settled.
 
+
+### 21. Output limits and output-limit recovery
+
+All facts: [knowledge/21-output-limits.md](knowledge/21-output-limits.md).
+
+- Every call sends the model's default output limit (per-model table,
+  `CLAUDE_CODE_MAX_OUTPUT_TOKENS` capped at the model maximum).
+- A response cut at the limit is continued up to 3 times with a nudge
+  chosen by context (UYt, iEs/sIi for subagents, $Ao for compaction),
+  then ends with "API Error: Claude's response exceeded …".
+
 ### Settled by the bundle
 
 | # | Topic | Sources that disagree | Answer |

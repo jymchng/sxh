@@ -706,3 +706,10 @@ func taskCreateSteer(input json.RawMessage) string {
 	}
 	return ""
 }
+
+// The task tools check their input themselves, after Claude Code's
+// repairs (Pao, sDn) and with its steering (tools.OwnInputCheck).
+func (*taskCreate) OwnInputCheck() {}
+func (*taskGet) OwnInputCheck()    {}
+func (*taskList) OwnInputCheck()   {}
+func (*taskUpdate) OwnInputCheck() {}

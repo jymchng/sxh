@@ -316,13 +316,6 @@ func TasksPayload(list []tasks.Task) []map[string]any {
 	return out
 }
 
-func nonNil(l []string) []string {
-	if l == nil {
-		return []string{}
-	}
-	return l
-}
-
 // sessionMode is the todo tool mode of a session (todoFeatureEnabled,
 // "the todo / task tracking panel", hides only the client's panel): an
 // agent that runs in the background

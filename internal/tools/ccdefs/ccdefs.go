@@ -24,6 +24,19 @@ import (
 //go:embed tools.json
 var claudeCodeToolsJSON []byte
 
+// cloudtools.json holds three Claude Code 2.1.337 tools the captured
+// default set leaves out because they need a claude.ai account or a
+// feature gate: PushNotification and DesignSync, captured from a request
+// with their gates on (both deferred), and Artifact, generated from the
+// 2.1.337 bundle's own definition (its zod schema converted as Claude
+// Code converts it, and its prompt) for the actions a local page store
+// supports. sxh backs them with self-hosted services
+// (docs/differences-from-cc.md). Names leaves them out: they are not in
+// the default set.
+//
+//go:embed cloudtools.json
+var cloudToolsJSON []byte
+
 type ccToolDef struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
@@ -33,16 +46,24 @@ type ccToolDef struct {
 var (
 	ccOnce  sync.Once
 	ccTools map[string]ccToolDef
+	ccNames []string
 )
 
 func ccTool(name string) ccToolDef {
 	ccOnce.Do(func() {
-		var list []ccToolDef
+		var list, cloud []ccToolDef
 		if err := json.Unmarshal(claudeCodeToolsJSON, &list); err != nil {
-			panic("ccdefs: claudecode_tools.json: " + err.Error())
+			panic("ccdefs: tools.json: " + err.Error())
 		}
-		ccTools = make(map[string]ccToolDef, len(list))
+		if err := json.Unmarshal(cloudToolsJSON, &cloud); err != nil {
+			panic("ccdefs: cloudtools.json: " + err.Error())
+		}
 		for _, t := range list {
+			ccNames = append(ccNames, t.Name)
+		}
+		sort.Strings(ccNames)
+		ccTools = make(map[string]ccToolDef, len(list)+len(cloud))
+		for _, t := range append(list, cloud...) {
 			// Compact, so that schema edits name exact JSON text.
 			var buf bytes.Buffer
 			if err := json.Compact(&buf, t.InputSchema); err == nil {
@@ -58,15 +79,10 @@ func ccTool(name string) ccToolDef {
 	return t
 }
 
-// Names lists the captured tools, sorted.
+// Names lists the tools of the captured default set, sorted.
 func Names() []string {
 	ccTool("Bash") // load
-	out := make([]string, 0, len(ccTools))
-	for n := range ccTools {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return out
+	return append([]string(nil), ccNames...)
 }
 
 // Description returns Claude Code 2.1.337's description of a
