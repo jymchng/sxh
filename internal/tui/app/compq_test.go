@@ -324,7 +324,7 @@ func TestQueuedNoticeIsNotAQueuedPrompt(t *testing.T) {
 		link.on("turn.queue.remove", ok(nil))
 		link.on("turn.steer", ok(nil))
 		f := newFixtureWith(t, fixtureOpts{link: link})
-			queueUI(f.m).enterSends = true
+		queueUI(f.m).enterSends = true
 		f.turnStarted("t1", "work")
 		queuedNotice(f, "n1", 1)
 		scr := f.screen()
