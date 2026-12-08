@@ -50,7 +50,29 @@ func (m *workspaceModule) notices() []agent.Notice {
 		{Kind: NoticeStyleReminder, Order: agent.NoticeOrderStyleReminder, Build: m.styleReminderNotice},
 		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
 		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: dateNotice},
+		{Kind: NoticePastedContent, Order: agent.NoticeOrderHookPrompt - 1, Build: m.pastedContentNotice},
 	}
+}
+
+// NoticePastedContent is Claude Code's pasted-content note (bundle qS):
+// when the system prompt does not carry the <pasted_content> bullet (a
+// replaced system prompt) and a prompt holds a tagged paste, the note is
+// sent once as a reminder.
+const NoticePastedContent = "pasted_content_note"
+
+func (m *workspaceModule) pastedContentNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if announced != "" || info.TurnID == "" {
+		return "", announced, nil
+	}
+	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID)
+	if err != nil || sess.Config[ConfigSystemPromptReplace] != "true" || strings.Contains(sess.Config[ConfigSystemPrompt], ccprompt.PastedContentNote) {
+		return "", "", nil
+	}
+	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), info.TurnID)
+	if err != nil || !strings.Contains(tr.Input, strings.TrimSuffix(ccprompt.PasteOpen(ccprompt.PasteID(info.SessionID)), "\n")) {
+		return "", "", nil
+	}
+	return ccprompt.PastedContentNote, "1", nil
 }
 
 // environmentNotice is Claude Code's "# Environment" attachment: the

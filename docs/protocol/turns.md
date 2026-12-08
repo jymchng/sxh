@@ -549,5 +549,9 @@ review
   `<\/pasted_content`).
 - Slash commands and `!` commands are sent as typed.
 
+With a replaced system prompt (`system_prompt_replace`) that lacks the bullet,
+the first prompt holding a tagged paste brings Claude Code's note once as a
+reminder (notice `pasted_content_note`, bundle `qS`).
+
 The daemon stores and replays the input as sent; clients show a user message
 or a turn's input without the tags (the TUI's `Item.Text`).
