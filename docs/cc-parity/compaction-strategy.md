@@ -74,11 +74,11 @@ What Claude Code 2.1.337 does by default (flags at their defaults):
 | Auto-compact window | `Ag(e,o)`: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (source `env`), else `autoCompactWindow` / per-model settings (`settings`), else `oon(e)`: client data, experiment, model default (`model-default`), `unknown-model` (unrecognized model, unless `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT`), else `auto`. `window = min(modelWindow, configured)` | `policyFor`: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, then the settings; same min |
 | Output reserve | `F4r = 20000`: `min(maxOutputTokens, 20000)` | same (`outputReserveCap`) |
 | Effective window | `xme = window − reserve` | same |
-| Threshold | `sH(eff, cfg) = min(eff − xKe(13000), compactAtMost)`; with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (`MSe`: `0 < p ≤ 100`) `min(floor(eff × p / 100), eff − 13000)` | same buffer; this branch reads `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (before: only sxh's `auto_compact_ratio`, which stays as sxh's own share setting) |
+| Threshold | `sH(eff, cfg) = min(eff − xKe(13000), compactAtMost)`; with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (`MSe`: `0 < p ≤ 100`) `min(floor(eff × p / 100), eff − 13000)` | same buffer; reads `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (before: only sxh's `auto_compact_ratio`, which stays as sxh's own share setting) |
 | For a 200k model | `200000 − 20000 − 13000 = 167000` | same |
-| Warning level | `gDt`: `warn` at `E − gUs(20000)` where `E` is the threshold when auto-compact is on, the effective window when off | this branch: `warn_at` in `session.context` |
-| Blocking level | `blocked` at `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE` or `OAt(e) − N4r(3000)` where `OAt = modelWindow − reserve` (the model's whole window, not the auto-compact window) | this branch: `blocking_limit` |
-| Percent left | `round((E − tokens) / E × 100)` | this branch: `percent_left` |
+| Warning level | `gDt`: `warn` at `E − gUs(20000)` where `E` is the threshold when auto-compact is on, the effective window when off | sxh: `warn_at` in `session.context` |
+| Blocking level | `blocked` at `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE` or `OAt(e) − N4r(3000)` where `OAt = modelWindow − reserve` (the model's whole window, not the auto-compact window) | sxh: `blocking_limit` |
+| Percent left | `round((E − tokens) / E × 100)` | sxh: `percent_left` |
 
 The `compact` level is `tokens ≥ threshold` when auto-compact is on.
 `$5` also folds two hosted-only experiments into the threshold
@@ -89,9 +89,9 @@ The `compact` level is `tokens ≥ threshold` when auto-compact is on.
 | Gate | Claude Code | sxh |
 |---|---|---|
 | `autoCompactEnabled` setting (default true) | `Cg()` | `autoCompactOn`: session key `auto_compact`, settings `autoCompactEnabled`, `history.auto_compact` |
-| `DISABLE_AUTO_COMPACT` | `mr()`: auto-compact off | this branch: same |
-| `DISABLE_COMPACT` | `mr()`: auto-compact off **and** manual `/compact` refused; the hints drop "/compact" | this branch: same (`session.compact` answers `-32002 compact_disabled`) |
-| Reactive compaction | `pba`: `!DISABLE_COMPACT && Cg()` | this branch: same |
+| `DISABLE_AUTO_COMPACT` | `mr()`: auto-compact off | sxh: same |
+| `DISABLE_COMPACT` | `mr()`: auto-compact off **and** manual `/compact` refused; the hints drop "/compact" | sxh: same (`session.compact` answers `-32002 compact_disabled`) |
+| Reactive compaction | `pba`: `!DISABLE_COMPACT && Cg()` | sxh: same |
 
 ### 2.3 Enforcement: compacting before the API refuses (COMPACT-02)
 
@@ -110,7 +110,7 @@ compacts at 167k: it compacts when the API refuses the request
 compaction on the 400). With an unrecognized model or a configured
 window it compacts at the threshold (experiments 2 and 3).
 
-sxh (this branch): the same rule, the window source mapped as follows.
+sxh: the same rule, the window source mapped as follows.
 
 | sxh window source | Claude Code source | Enforced |
 |---|---|---|
@@ -172,9 +172,9 @@ Then the summary message ("This session is being continued…") with the
 note that "the messages after this summary are the most recent messages
 from before compaction, kept verbatim".
 
-sxh before this branch: everything before the running turn was
+sxh before sxh: everything before the running turn was
 summarized and the running turn kept (or, with nothing before it, the
-whole turn once it had a tool round). sxh now (this branch): the
+whole turn once it had a tool round). sxh now: the
 rounds of Claude Code, over the conversation items (an assistant
 message item and the tool calls of the same `response_id` are one
 response); the summary request as in the table.
@@ -183,11 +183,11 @@ response); the summary request as in the table.
 
 | Item | Claude Code | sxh |
 |---|---|---|
-| `/compact [instructions]` | `W6r`/`uba`/`W4o` with `compactionRequestKind: "manual"`; instructions appended as "Additional Instructions:"; PreCompact hooks (trigger `manual`) may add instructions or block | `session.compact` (`instructions`), compaction turn; PreCompact/PostCompact hooks; this branch keeps the last round |
+| `/compact [instructions]` | `W6r`/`uba`/`W4o` with `compactionRequestKind: "manual"`; instructions appended as "Additional Instructions:"; PreCompact hooks (trigger `manual`) may add instructions or block | `session.compact` (`instructions`), compaction turn; PreCompact/PostCompact hooks; keeps the last round |
 | Summarize up to here | `Fld(direction "up_to")`: summarize `messages[0:i]`, keep `messages[i:]`; the request forks only the summarized part | `up_to_turn_id` (scope `up_to`): same range; fork when the range opens the conversation |
-| Summarize from here | `Fld(direction "from")`: summarize `messages[i:]`, keep `messages[0:i]` (`keepsCachedPrefix`); the request forks the **whole** conversation with the "from" prompt (`zEd`: `JV` instead of `QV`, "Additional Instructions:" for the user's note) | `from_turn_id` (scope `from`): this branch forks the whole conversation as Claude Code does |
+| Summarize from here | `Fld(direction "from")`: summarize `messages[i:]`, keep `messages[0:i]` (`keepsCachedPrefix`); the request forks the **whole** conversation with the "from" prompt (`zEd`: `JV` instead of `QV`, "Additional Instructions:" for the user's note) | `from_turn_id` (scope `from`): forks the whole conversation as Claude Code does |
 | Prompt-too-long on the summary | partial: up to `Yne` head truncations (`Gyo`) | the transcript request drops its oldest part (`RenderTranscript`) |
-| `DISABLE_COMPACT` | `/compact` refused | this branch: refused |
+| `DISABLE_COMPACT` | `/compact` refused | sxh: refused |
 
 ## 5. Reactive compaction (COMPACT-12, COMPACT-13)
 
@@ -211,7 +211,7 @@ When a main-loop request fails with prompt-too-long (Anthropic
 A precomputed summary (section 7) ready at that moment is used instead
 of a new request (`statusAtPTL`), the rows after it kept.
 
-sxh before this branch: none (a prompt-too-long ended the turn). sxh
+sxh before sxh: none (a prompt-too-long ended the turn). sxh
 now: `agent.Hooks.OnPromptTooLong`, run by the loop when a provider
 call fails with an error `providers.PromptTooLong` recognizes; the
 history module compacts as above and the loop sends the request again
@@ -238,9 +238,9 @@ sxh clears none either (no change).
 
 | Item | Claude Code | sxh |
 |---|---|---|
-| Beta `context-management-2025-06-27` | Added when `firstPartyCapabilityBetas` and the model supports it (`t0`: every model but `claude-3-*`); sent through a gateway too (captured) | this branch: on the Anthropic adapter, with thinking on |
-| Body `context_management` | `wBo`: `{edits: [{type: "clear_thinking_20251015", keep: "all"}]}` when thinking is on, plus the clearing edit of 6.1 when it runs | this branch: the same edit when thinking is on |
-| Refusal | "context_management: Extra inputs are not permitted": the beta is dropped (`sLt`) and the request sent again | this branch: same |
+| Beta `context-management-2025-06-27` | Added when `firstPartyCapabilityBetas` and the model supports it (`t0`: every model but `claude-3-*`); sent through a gateway too (captured) | sxh: on the Anthropic adapter, with thinking on |
+| Body `context_management` | `wBo`: `{edits: [{type: "clear_thinking_20251015", keep: "all"}]}` when thinking is on, plus the clearing edit of 6.1 when it runs | sxh: the same edit when thinking is on |
+| Refusal | "context_management: Extra inputs are not permitted": the beta is dropped (`sLt`) and the request sent again | sxh: same |
 | OpenAI-compatible providers | (none) | nothing to send: the edit keeps thinking blocks, which these providers do not take back; the client-side equivalent of the clearing edits is the summary compaction of sections 2 to 5 |
 
 ## 7. Precomputed and idle compaction (COMPACT-16, COMPACT-17)
@@ -249,7 +249,7 @@ sxh clears none either (no change).
 |---|---|---|
 | Setting | `precomputeCompactionEnabled` (default true) | same key |
 | Arm point | `nro(eff) = min(eff − round(eff × 0.2), threshold)` (`OKe = 0.2`, `tengu_amber_rokovoko`), main thread also capped by `precomputeArmTokens` (flag settings); not armed when a configured window is below 200000 (`_ro`) | same, including the window rule |
-| Not enforced (`auto`) | `_ro` still arms (`e ≥ U`); the summary is taken at the prompt-too-long (`statusAtPTL`) | this branch: the reactive path takes it |
+| Not enforced (`auto`) | `_ro` still arms (`e ≥ U`); the summary is taken at the prompt-too-long (`statusAtPTL`) | sxh: the reactive path takes it |
 | Idle | `idleCompaction` (default true), 1h cache, ≥ max(100000, `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` or 200000) | same (unchanged) |
 
 ## 8. After a compaction (COMPACT-18 to COMPACT-20)
@@ -258,9 +258,9 @@ sxh clears none either (no change).
 
 | Attachment | Claude Code | sxh |
 |---|---|---|
-| Files read | `Bzs`: the most recently read files (`readFileState` before the compaction), at most `hNt = 5`, each at most `J5 = 5000` tokens, `Azs = 50000` tokens in all; files whose content is in the kept messages, plan and memory files are skipped | this branch: the same, as `<system-reminder>` file attachments (Claude Code's post-compact file reference) |
-| Read state | cleared (`clearForCompaction`); restored files count as read again | `ForgetFileReads`; this branch re-records the restored files |
-| Invoked skills | `Uzs`/`jzs`: skills loaded before, `KVe = 25000` tokens in all, `Pzs = 5000` each | invoked-skills notice; this branch applies the budgets |
+| Files read | `Bzs`: the most recently read files (`readFileState` before the compaction), at most `hNt = 5`, each at most `J5 = 5000` tokens, `Azs = 50000` tokens in all; files whose content is in the kept messages, plan and memory files are skipped | sxh: the same, as `<system-reminder>` file attachments (Claude Code's post-compact file reference) |
+| Read state | cleared (`clearForCompaction`); restored files count as read again | `ForgetFileReads`; re-records the restored files |
+| Invoked skills | `Uzs`/`jzs`: skills loaded before, `KVe = 25000` tokens in all, `Pzs = 5000` each | invoked-skills notice; applies the budgets |
 | Plan | `plan_file_reference`, `plan_mode` reminder in plan mode | plan reference notice (unchanged) |
 | Background tasks | `task_status` of running agents and shells | unchanged (task notices) |
 | Tool, agent, skill listings; environment; model | re-announced | prompt area (`worktree-agent-prompts2`) |
@@ -273,17 +273,17 @@ sxh clears none either (no change).
 | Model | the conversation's model (`g.model ?? loopModel`), fallback model on overload (`YVe`) | the session's model |
 | Fork | `forkContextMessages`, `skipCacheWrite`, `skipTranscript`, `maxTurns: 1`, tools denied (`_Nt`) | `BuildForkSummaryRequest` (`Cache.SkipWrite`) when the range opens the conversation; else a plain transcript request |
 | Max tokens | the model's output limit (32000 in the captures) | `history.summary_max_tokens` |
-| No `<summary>` block | asked once more (`_gd` flag), else an error | the text is used as it is |
+| No `<summary>` block | asked once more (`tengu_dapper_fountain`, default on) with the `JDa` paragraph, else an error "Failed to generate conversation summary - the model's reply has no <summary> block" | the text is used as it is (owner question: OpenAI-compatible models often answer without the tags, so the retry would cost a second call per compaction there) |
 | Empty answer | error `empty_summary` | `ErrEmptySummary` |
 
 ## 10. Failures, breakers and the blocking limit (COMPACT-22, COMPACT-23)
 
 | Item | Claude Code | sxh |
 |---|---|---|
-| Failure breaker | `G6r = 3` consecutive failed auto-compactions: no more attempts below the blocking limit for the query chain | this branch: per session, reset by a successful compaction or a new turn |
-| Rapid refill breaker | `$io`: 3 consecutive compactions each within `< 3` turns of the previous one trip it | this branch: same |
-| Blocking limit | when auto-compact is off or enforced compaction did not happen, a request at or over the blocking level is not sent: "Prompt is too long" (`K6`), "Context limit reached · /compact or /clear to continue" | this branch: the turn fails with "Prompt is too long"; the TUI shows Claude Code's line |
-| Fixed prefix over the threshold | `nKs`: logged ("compaction cannot help"), compaction still runs | skipped when the system prompt and tools alone exceed the threshold (unchanged) |
+| Failure breaker | `G6r = 3` consecutive failed auto-compactions: no more attempts below the blocking limit for the query chain | same, per turn: reset by a successful compaction; a new turn starts afresh |
+| Rapid refill breaker | `$io`: 3 consecutive compactions each within `< 3` turns of the previous one trip it | sxh: same |
+| Blocking limit | when auto-compact is off or enforced compaction did not happen, a request at or over the blocking level is not sent: "Prompt is too long" (`K6`), "Context limit reached · /compact or /clear to continue" | sxh: the turn fails with "Prompt is too long"; the TUI shows Claude Code's line |
+| Fixed prefix over the threshold | `nKs`: logged ("compaction cannot help"), compaction still runs | same: logged, the compaction runs |
 
 ## 11. Subagents (COMPACT-24)
 
@@ -308,6 +308,6 @@ When the level is not `ok`:
 - auto-compact off: "Context low (N% remaining) · /compact to free up
   space" (error colour; without the hint under `DISABLE_COMPACT`).
 
-sxh (this branch): `session.context` gives `level`, `percent_left`,
+sxh: `session.context` gives `level`, `percent_left`,
 `enforced`, `warn_at`, `blocking_limit`; the TUI shows the same line
 in the footer.
