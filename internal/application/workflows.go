@@ -951,3 +951,18 @@ func (m *workflowsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnSta
 func xmlEscapeText(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
+
+// NamedFor lists the saved and built-in workflows of a session
+// (workflow.named; the /workflows dialog's saved list).
+func (m *workflowsModule) NamedFor(ctx context.Context, sessionID string) ([]map[string]any, error) {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, n := range m.named(ctx, sess.ID, sess.WorkspacePath) {
+		out = append(out, map[string]any{"name": n.Name, "description": n.Description, "when_to_use": n.WhenToUse,
+			"phases": n.Phases, "source": n.Source, "file_path": n.FilePath, "model_invocable": !n.DisableModelInvocation})
+	}
+	return out, nil
+}

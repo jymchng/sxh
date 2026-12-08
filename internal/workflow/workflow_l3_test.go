@@ -220,3 +220,59 @@ func TestWorkflowValidation(t *testing.T) {
 		}
 	}
 }
+
+// WF-10: workflow.list, workflow.named and workflow.stop; a stopped run
+// reports "was stopped" with its recovery line, and its agent is
+// skipped.
+func TestWorkflowStopAndRPCs(t *testing.T) {
+	h := startWF(t)
+	script := "export const meta = {name: 'slow', description: 'Slow run'}\n" +
+		"const a = await agent('TASK-SLOW wait', {label: 'waiter'})\n" +
+		"return a"
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w1", map[string]any{"script": script})}},
+			{Text: []string{"launched"}},
+		}},
+		{Name: "slow", Match: "(?s)computed task.*TASK-SLOW", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "g"}}},
+		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "go", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	var task string
+	h.eventually("a running agent", func() bool {
+		list, err := h.c.WorkflowList(h.ctx, sid)
+		if err != nil || len(list) != 1 {
+			return false
+		}
+		task = list[0].TaskID
+		for _, r := range list[0].Progress {
+			if r.Type == "workflow_agent" && r.State == "start" {
+				return true
+			}
+		}
+		return false
+	})
+	named, err := h.c.WorkflowNamed(h.ctx, sid)
+	if err != nil || len(named) == 0 || named[0].Name != "deep-research" || named[0].ModelInvocable {
+		t.Fatalf("named %+v %v", named, err)
+	}
+	stopped, err := h.c.WorkflowStop(h.ctx, task)
+	if err != nil || !stopped {
+		t.Fatalf("stop %v %v", stopped, err)
+	}
+	h.eventually("the stop notification", func() bool { return len(h.d.Fake().RequestsFor("notice")) > 0 })
+	note := allText(h.d.Fake().RequestsFor("notice"))
+	for _, want := range []string{"<status>killed</status>", `<summary>Dynamic workflow "Slow run" was stopped</summary>`,
+		"<recovery>To resume after editing the script, call: Workflow({scriptPath: '", "Agent transcripts: "} {
+		if !strings.Contains(note, want) {
+			t.Fatalf("notification lacks %q:\n%s", want, note)
+		}
+	}
+	w, err := h.c.WorkflowGet(h.ctx, task)
+	if err != nil || w.Status != "killed" || w.Script == "" {
+		t.Fatalf("get %+v %v", w, err)
+	}
+}
