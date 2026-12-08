@@ -84,6 +84,22 @@ var sxhKeys = []*Key{
 	{Name: KeyDaemon, Origin: "sxh", Sources: SourceTrusted, schema: obj().pass().checked(daemonKeyCheck(KeyDaemon)),
 		SourceNote:  "Daemon-level: read from the user, flag and managed settings only.",
 		Description: "The daemon's own configuration: data directory, socket, limits (docs/daemon-settings.md)."},
+	{Name: KeyPush, Origin: "sxh", Sources: SourceTrusted,
+		SourceNote: "Read from the user, flag and managed settings only.",
+		schema: obj(
+			opt("ntfy", obj(req("url", str().url()), req("topic", str().minLength(1)), opt("tokenEnv", envName()))),
+			opt("webhook", obj(req("url", str().url()), opt("headerName", str().minLength(1)), opt("headerEnv", envName()))),
+		),
+		Description: "Channels of PushNotification and of \"Push when actions required\": an ntfy server and topic, a webhook URL; the token and the header value come from the environment variables tokenEnv and headerEnv name. Setting it turns PushNotification on (docs/configuration.md, \"Push notifications\")."},
+	{Name: KeyArtifacts, Origin: "sxh", Sources: SourceTrusted,
+		SourceNote: "Read from the user, flag and managed settings only.",
+		schema: obj(opt("publishDir", str().minLength(1)), opt("baseUrl", str().url())),
+		Description: "Where the Artifact tool publishes pages: publishDir, a directory a static web server serves at baseUrl, instead of the daemon's HTTP server (docs/configuration.md, \"Artifacts\")."},
+}
+
+// envName is the name of an environment variable.
+func envName() *node {
+	return str().pattern(`^[A-Za-z_][A-Za-z0-9_]*$`, "not an environment variable name")
 }
 
 // daemonKeyCheck validates sxh's daemon-level keys ("providers",

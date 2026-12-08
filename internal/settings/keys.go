@@ -253,6 +253,11 @@ const (
 	// sxh's daemon-level keys (docs/daemon-settings.md).
 	KeyProviders = "providers"
 	KeyDaemon    = "daemon"
+	// KeyPush holds the push notification channels (internal/push).
+	KeyPush = "pushNotifications"
+	// KeyArtifacts configures the Artifact tool's page store
+	// (internal/pages).
+	KeyArtifacts = "artifacts"
 	KeySandbox   = "sandbox"
 )
 

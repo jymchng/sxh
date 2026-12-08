@@ -146,8 +146,8 @@ var statusTable = map[string]keyStatus{
 	"workflowSizeGuideline":           stored(whyWorkflows),
 	"workflowKeywordTriggerEnabled":   stored(whyWorkflows),
 	"skipWorkflowUsageWarning":        stored(whyWorkflows),
-	"disableArtifact":                 stored(whyAccount),
-	"enableArtifact":                  stored(whyAccount),
+	"disableArtifact":                 applied("true turns the Artifact tool off."),
+	"enableArtifact":                  applied("false turns the Artifact tool off; it is offered when the daemon's HTTP server is on or artifacts.publishDir is set."),
 	"disableSkillShellExecution":      applied("Shell expansions of skills and custom commands are not run; each becomes [shell command execution disabled by policy]."),
 	"disableWindowsBashCommandSplit":  stored("sxh does not run on Windows."),
 	"defaultShell":                    stored("sxh's shell tool runs bash; it has no PowerShell tool."),
@@ -281,14 +281,16 @@ var statusTable = map[string]keyStatus{
 	"crossSessionInbound":               stored(whyRemote),
 	"remoteMessageReceipts":             stored(whyRemote),
 	"autoUploadSessions":                stored(whyAccount),
-	"inputNeededNotifEnabled":           stored(whyAccount),
-	"agentPushNotifEnabled":             stored(whyAccount),
+	"inputNeededNotifEnabled":           applied("A waiting approval or question is pushed to the pushNotifications channels when the user is away from the terminal."),
+	"agentPushNotifEnabled":             applied("PushNotification sends to the pushNotifications channels (ntfy, a webhook); off, it answers that push is disabled in /config."),
 	"disableDeepLinkRegistration":       stored("sxh registers no URL protocol handler."),
 
 	// sxh's own keys.
 	KeyDefaultProf: applied("Profile of new sessions whose client names none (user and managed settings)."),
 	KeyProviders:   applied(whyDaemon),
 	KeyDaemon:      applied(whyDaemon),
+	KeyPush:        applied("PushNotification and input-needed pushes go to these channels."),
+	KeyArtifacts:   applied("The Artifact tool's static publish directory and its URL."),
 }
 
 // applyStatus fills Status and Note of a key that was registered without

@@ -399,7 +399,7 @@ type monitorTool struct{ procTool }
 func (t *monitorTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "Monitor",
-		Description: ClaudeCodeDescription("Monitor"),
+		Description: ClaudeCodeDescription("Monitor") + monitorPromptSuffix(t.sessionID),
 		InputSchema: ClaudeCodeSchema("Monitor"),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
