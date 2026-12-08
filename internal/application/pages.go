@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/bundledskills"
+	extpkg "github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/pages"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -75,7 +77,18 @@ func (m *PagesModule) Init(s *Services) error {
 	}
 	m.store = &pages.Store{Dir: dir}
 	s.RegisterToolProvider(m.toolProvider)
+	// Claude Code's Artifact companions, offered with the tool (their
+	// isEnabled is the Artifact gate).
+	for _, sk := range []extpkg.Skill{bundledskills.ArtifactDesign(), bundledskills.ArtifactDiagramming()} {
+		extpkg.RegisterBundledSkill(extpkg.BundledSkill{Skill: sk, Enabled: m.Offered})
+	}
 	return nil
+}
+
+// Offered reports whether a session is offered the Artifact tool.
+func (m *PagesModule) Offered(ctx context.Context, sessionID string) bool {
+	ps := m.settings(ctx, sessionID)
+	return !ps.Disabled && m.Linker(ps) != nil
 }
 
 // Recover implements Module.

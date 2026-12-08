@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
+	extpkg "github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -57,10 +58,24 @@ func TestCloudToolsOffered(t *testing.T) {
 	if got := names(sid, ws); got != "" {
 		t.Fatalf("offered without settings (HTTP off): %s", got)
 	}
+	if sks := extpkg.OfferedBundledSkills(context.Background(), sid); len(sks) != 0 {
+		t.Fatalf("bundled skills without the tools: %v", sks)
+	}
 	pub := filepath.Join(t.TempDir(), "pub")
 	sid, ws = cloudSession(t, s, `{"pushNotifications": {}, "artifacts": {"publishDir": "`+pub+`"}, "designSync": {}}`)
 	if got := names(sid, ws); got != "PushNotification,Artifact,DesignSync" {
 		t.Fatalf("with settings: %s", got)
+	}
+	// The companions follow the tools' gates (ART-13, DSYNC-07).
+	bundled := func(sid string) string {
+		var out []string
+		for _, sk := range extpkg.OfferedBundledSkills(context.Background(), sid) {
+			out = append(out, sk.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	if got := bundled(sid); got != "artifact-design,artifact-diagramming,design-sync" {
+		t.Fatalf("bundled skills: %s", got)
 	}
 	sid, ws = cloudSession(t, s, `{"artifacts": {"publishDir": "`+pub+`"}, "disableArtifact": true}`)
 	if got := names(sid, ws); got != "" {

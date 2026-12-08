@@ -128,7 +128,7 @@ var statusTable = map[string]keyStatus{
 
 	// Skills, hooks, tools.
 	"skillOverrides":                  applied("Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override)."),
-	"disableBundledSkills":            stored("sxh ships no bundled skills or workflows, and its built-in slash commands are never offered to the model: there is nothing to remove."),
+	"disableBundledSkills":            applied("Removes the skills sxh bundles (artifact-design, artifact-diagramming, design-sync), as CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does."),
 	"disableDirectMcpSkills":          stored("sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off."),
 	"hooks":                           applied("Hook commands by event; the hooks of every source run."),
 	"disableAllHooks":                 applied("true in the managed settings runs no hook; true in another file runs only the managed settings' hooks (hooks.list lists the hooks that run). The TUI's status line command does not honour it yet."),

@@ -70,7 +70,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(lp)
 	}
 	gp, _ := call(t, tl, map[string]any{"method": "get_project", "projectId": pid})
-	if gp["type"] != ProjectType {
+	if gp["type"] != ProjectType || !strings.HasSuffix(gp["dir"].(string), "/files") {
 		t.Fatal(gp)
 	}
 	if _, r := call(t, tl, map[string]any{"method": "write_files", "projectId": pid, "planId": "plan_x_000000000000", "files": []any{map[string]any{"path": "a", "localPath": "a"}}}); !strings.Contains(r.Output, "Plan token is missing") {

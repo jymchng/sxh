@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/bundledskills"
 	"github.com/sxh-io/sxh/internal/design"
+	extpkg "github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -39,6 +41,12 @@ func (m *DesignModule) Init(s *Services) error {
 	m.s = s
 	m.plans = map[string]*design.Plans{}
 	s.RegisterToolProvider(m.toolProvider)
+	// Claude Code's /design-sync, offered with the tool (its isEnabled
+	// is the DesignSync gate).
+	extpkg.RegisterBundledSkill(extpkg.BundledSkill{
+		Skill: bundledskills.DesignSync(), Files: bundledskills.DesignSyncFiles(),
+		Enabled: func(ctx context.Context, sessionID string) bool { return m.StoreDir(ctx, sessionID) != "" },
+	})
 	return nil
 }
 

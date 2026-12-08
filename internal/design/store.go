@@ -143,6 +143,15 @@ func (s *Store) List() ([]*Project, error) {
 	return out, nil
 }
 
+// FilesDir is the folder holding a project's files.
+func (s *Store) FilesDir(id string) string {
+	dir, err := s.projectDir(id)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "files")
+}
+
 // Files lists a project's stored paths, sorted.
 func (s *Store) Files(id string) ([]string, error) {
 	if _, err := s.Get(id); err != nil {

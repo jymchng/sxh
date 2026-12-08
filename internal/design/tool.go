@@ -410,7 +410,9 @@ func (t *Tool) call(ctx context.Context, in Input) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"method": "get_project", "projectId": p.ProjectID, "name": p.Name, "type": p.Type, "ownerDisplayName": p.OwnerDisplayName, "isOwned": true, "canEdit": true}, nil
+		// dir: the project's folder (sxh; it stands in for Claude Code's
+		// project URL, which the bundled /design-sync hands to the user).
+		return map[string]any{"method": "get_project", "projectId": p.ProjectID, "name": p.Name, "type": p.Type, "ownerDisplayName": p.OwnerDisplayName, "isOwned": true, "canEdit": true, "dir": t.Store.FilesDir(p.ProjectID)}, nil
 	case "list_files":
 		ps, err := t.Store.Files(in.ProjectID)
 		if err != nil {

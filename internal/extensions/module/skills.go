@@ -433,6 +433,8 @@ func skillSourceLabel(sk extensions.Skill) string {
 		return "userSettings:" + sk.Name
 	case extensions.ScopeProject:
 		return "projectSettings:" + sk.Name
+	case extensions.ScopeBundled:
+		return "bundled:" + sk.Name
 	}
 	return "plugin:" + sk.Name
 }

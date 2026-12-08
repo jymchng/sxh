@@ -29,8 +29,6 @@ var descriptionEdits = []string{
 	"a web page that sxh hosts itself (the daemon's HTTP server, or the static host the artifacts setting names) and that is private by default: its link holds an unguessable id.",
 	"takes `url` (any claude.ai artifact link: claude.ai/artifact/{id} or claude.ai/code/artifact/{uuid})",
 	"takes `url` (any artifact link: <base>/artifact/{id}/, or the bare id)",
-	"**Before writing the file, Claude must load the `artifact-design` skill**,",
-	"**Before writing the file, Claude must load the `artifact-design` skill** when it is installed (sxh bundles none; without it Claude follows the page rules below),",
 	"in the Claude Code terminal, `/artifacts` lists the artifacts they own or were shared (o opens one in the browser, c copies its link) and ctrl+] (by default) reopens the most recent artifact from this session; on the web, the gallery at claude.ai/code/artifacts lists them.",
 	"in the sxh terminal, `/artifacts` lists the artifacts with their links, `/artifacts open [n]` opens one in the browser (by default the most recent artifact from this session) and `/artifacts copy [n]` copies its link.",
 	"belongs in a runtime capability when this person has one, with the `artifact-capabilities` skill loaded before writing the page.",
