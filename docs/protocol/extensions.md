@@ -511,6 +511,10 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
 - `approval`: `approved`, `pending`, `denied` (project servers) or
   `not_required` (the other scopes).
 - `enabled`: false when switched off with `mcp.set_enabled`.
+- `tools[]` also carries the server's `destructive_hint` and
+  `open_world_hint` annotations and its `input_schema` (the JSON Schema
+  of the arguments) when the server gives them: the `/mcp` tool view
+  shows them as Claude Code does (Behavior, Parameters).
 
 ### `mcp.restart {session_id, name}`
 

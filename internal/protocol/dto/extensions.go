@@ -1,5 +1,7 @@
 package dto
 
+import "encoding/json"
+
 // Extension DTOs (BE-D2): see docs/protocol/extensions.md. Every list
 // result carries the session's extension state (Trusted, Off) so a
 // client can explain an empty list.
@@ -214,6 +216,11 @@ type MCPToolInfo struct {
 	Title        string `json:"title,omitempty"`
 	Description  string `json:"description,omitempty"`
 	ReadOnlyHint bool   `json:"read_only_hint,omitempty"`
+	// DestructiveHint and OpenWorldHint are the server's annotations;
+	// InputSchema its JSON Schema of the arguments (the /mcp tool view).
+	DestructiveHint bool            `json:"destructive_hint,omitempty"`
+	OpenWorldHint   bool            `json:"open_world_hint,omitempty"`
+	InputSchema     json.RawMessage `json:"input_schema,omitempty"`
 }
 
 // MCPPromptInfo is one prompt of an MCP server.

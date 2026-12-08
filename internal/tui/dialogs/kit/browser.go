@@ -38,7 +38,13 @@ type Row struct {
 // then pre-styled Tail lines. The whole document scrolls when it does not
 // fit.
 type Doc struct {
-	Title   string
+	Title string
+	// Subtitle is a dim line right under the title (Claude Code's pane
+	// subtitle, e.g. "MCP server").
+	Subtitle string
+	// HideIndexes drops the "1. " numbers of the actions (Claude Code's
+	// hideIndexes lists).
+	HideIndexes bool
 	Head    []string
 	Actions []dialogs.Option
 	Default int // action focused when the view opens
@@ -64,6 +70,12 @@ type Browser struct {
 	// cursor (Rows and Summary read Tabs.Index).
 	Tabs    *dialogs.Tabs
 	Heading func() string
+	// Subtitle, when set, is a dim line under the heading (Claude Code's
+	// pane subtitle, e.g. "3 servers").
+	Subtitle func() string
+	// Parent, when set, names the view Esc and Back return to from a
+	// detail view ("" = the list): nested views (a server's tools).
+	Parent func(key string) string
 	// Summary returns pre-styled rows under the heading.
 	Summary func(env dialogs.Env, w int) []string
 	Rows    func(env dialogs.Env) []Row
@@ -266,6 +278,12 @@ func (b *Browser) leave() tea.Cmd {
 	if b.DocOnly {
 		return dialogs.Close(b.PaneID, "")
 	}
+	if b.Parent != nil {
+		if p := b.Parent(b.open); p != "" {
+			b.Open(p)
+			return nil
+		}
+	}
 	b.open = ""
 	return nil
 }
@@ -356,6 +374,11 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		head = append(head, b.Tabs.View(th, w))
 	} else if b.Heading != nil {
 		head = append(head, Title(env, term.Truncate(Clean(b.Heading()), max(w-2, 4))))
+	}
+	if b.Subtitle != nil {
+		if st := b.Subtitle(); st != "" {
+			head = append(head, "  "+Dim(env, term.Truncate(Clean(st), max(w-2, 4))))
+		}
 	}
 	if b.Summary != nil {
 		head = append(head, b.Summary(env, w)...)
@@ -510,9 +533,13 @@ func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []strin
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: b.hint(w, true)}
 	flash := b.flashLines(env, w)
 	title := []string{Title(env, term.Truncate(Clean(d.Title), max(w-2, 4)))}
+	if d.Subtitle != "" {
+		title = append(title, "  "+Dim(env, term.Truncate(Clean(d.Subtitle), max(w-2, 4))))
+	}
 
 	sel := dialogs.NewSelect(d.Actions)
 	sel.Cursor = b.act
+	sel.HideIndexes = d.HideIndexes
 	lines := append([]string(nil), d.Head...)
 	if len(lines) > 0 && len(d.Actions) > 0 {
 		lines = append(lines, "")
@@ -520,7 +547,9 @@ func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []strin
 	actStart := len(lines)
 	actLines := make([]int, len(d.Actions))
 	for i := range d.Actions {
-		actLines[i] = actStart + len(dialogs.NewSelect(d.Actions[:i]).View(env.Theme, env.Glyphs, w-1))
+		pre := dialogs.NewSelect(d.Actions[:i])
+		pre.HideIndexes = d.HideIndexes
+		actLines[i] = actStart + len(pre.View(env.Theme, env.Glyphs, w-1))
 	}
 	for _, l := range sel.View(env.Theme, env.Glyphs, w-1) {
 		lines = append(lines, " "+l)

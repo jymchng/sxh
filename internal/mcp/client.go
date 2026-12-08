@@ -85,8 +85,10 @@ type Tool struct {
 
 // ToolAnnotation carries the server's (untrusted) hints about a tool.
 type ToolAnnotation struct {
-	Title        string `json:"title,omitempty"`
-	ReadOnlyHint bool   `json:"readOnlyHint,omitempty"`
+	Title           string `json:"title,omitempty"`
+	ReadOnlyHint    bool   `json:"readOnlyHint,omitempty"`
+	DestructiveHint bool   `json:"destructiveHint,omitempty"`
+	OpenWorldHint   bool   `json:"openWorldHint,omitempty"`
 }
 
 // Prompt is a server prompt template.

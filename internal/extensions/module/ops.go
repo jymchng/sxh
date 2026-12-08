@@ -511,9 +511,10 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 		info.NextRetryAt = st.NextRetry.UTC().Format(time.RFC3339)
 	}
 	for _, t := range st.Tools {
-		ti := dto.MCPToolInfo{Name: t.Name, ToolName: MCPName(st.Name, t.Name), Title: t.Title, Description: t.Description}
+		ti := dto.MCPToolInfo{Name: t.Name, ToolName: MCPName(st.Name, t.Name), Title: t.Title, Description: t.Description, InputSchema: t.InputSchema}
 		if t.Annotations != nil {
 			ti.ReadOnlyHint = t.Annotations.ReadOnlyHint
+			ti.DestructiveHint, ti.OpenWorldHint = t.Annotations.DestructiveHint, t.Annotations.OpenWorldHint
 			if ti.Title == "" {
 				ti.Title = t.Annotations.Title
 			}
