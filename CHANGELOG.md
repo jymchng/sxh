@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — remote approvals, no small models
+
+### Added
+- **Remote approvals**: a remote agent's permission prompts appear in the
+  local session as the subagent's prompts, and the local answer goes back
+  to the remote daemon, as Claude Code relays a cloud session's prompts.
+  Relayed prompts are decided in the parent's mode (acceptEdits and
+  bypassPermissions ask), offer "Yes" once only and run no
+  PermissionRequest hook. Escalated prompts (user ask rules, protected
+  paths, paths outside the working directories), questions, MCP, Skill
+  and plan mode tools stay on the remote daemon. A task is reported
+  blocked only when nobody here can answer (REMOTE-15..18).
+  `permission.requested` carries `escalated`; the local daemon attaches
+  to the remote session as `approver` (remote token role `approver`).
+  Feature `remote_approvals`.
+- **`CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS`** (`SXH_SUBAGENT_NO_SMALL_MODELS`,
+  `agents.subagent_no_small_models`): no subagent runs on a sonnet or
+  haiku model; the provider's opus, else the parent's model, replaces it,
+  else the subagent is not started with Claude Code's text. On every
+  provider (Claude Code: host-managed providers only; owner decision)
+  (AGENT-34). Feature `subagent_no_small_models`.
+
 ## Unreleased — Agent model and remote isolation
 
 ### Changed

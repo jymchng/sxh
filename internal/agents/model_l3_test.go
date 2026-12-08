@@ -38,3 +38,28 @@ func TestAgentModelAliasL3(t *testing.T) {
 		t.Fatalf("models %v, want %v", models, want)
 	}
 }
+
+// AGENT-34: with agents.subagent_no_small_models a subagent asking for a
+// small model (here by its display name) runs on the provider's opus.
+func TestSubagentNoSmallModelsL3(t *testing.T) {
+	h := start(t, func(c *config.Config) {
+		p := c.Providers.Registry["fake"]
+		p.Models = []config.ModelConfig{{ID: "sxh-fake-1"}, {ID: "fake-big", Aliases: []string{"opus"}},
+			{ID: "fake-small", Display: "Fake Haiku", Aliases: []string{"haiku"}}}
+		c.Providers.Registry["fake"] = p
+		c.Agents.SubagentNoSmallModels = true
+	})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(toolCall("a1", "Agent", map[string]any{"description": "one", "prompt": "ONE", "model": "haiku", "run_in_background": false})),
+			text("done"),
+		}},
+		{Name: "kids", Match: "^ONE$", Steps: []fake.ScriptStep{text("ok")}},
+	}})
+	sid := h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	envs := h.events(sid, event.SubagentStarted)
+	if len(envs) != 1 || payload(envs[0])["model"] != "fake-big" {
+		t.Fatalf("subagent.started: %v", envs)
+	}
+}

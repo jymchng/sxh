@@ -18,7 +18,9 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
-`agent.remote_start` and `agent.remote_finish`).
+`agent.remote_start` and `agent.remote_finish`), `remote_approvals`
+(§2.5, a remote agent's prompts relayed here) and
+`subagent_no_small_models` (§2).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -74,6 +76,18 @@ With `agents.subagent_model_force` (env `SXH_SUBAGENT_MODEL_FORCE`;
 Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`) the configured model wins
 over the call's and the definition's; a call's `inherit` still means the
 parent's.
+
+With `agents.subagent_no_small_models` (env
+`SXH_SUBAGENT_NO_SMALL_MODELS`; Claude Code's
+`CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS`, AGENT-34) no subagent runs on a
+small model, one whose id or configured display name says `sonnet` or
+`haiku` (Claude Code's test): the model chosen above is replaced by the
+provider's `opus` (the alias mapping below), else the parent's model,
+whichever is not small. With neither the call is a tool error with
+Claude Code's text `The subagent was not started: no model larger than
+Sonnet is available for it.` A fork may run small. Claude Code honours
+the variable only for a provider a host manages (Claude Desktop); sxh
+honours it on every provider (owner decision 2026-12-08).
 A fork always runs on its parent's model. An alias is mapped onto the
 session's provider (AGENT-31..33, `internal/application/agents_model.go`):
 
@@ -351,8 +365,34 @@ Flow (REMOTE-03..09, `internal/application/agents_remote.go`, host side
    turn gives `failed` and `Remote task "…" failed: <error>`; a stopped
    one `killed` and `… was stopped`.
 
-Blocked: when the remote session waits on an approval or a question that
-nobody answers for `daemon.remotes.blockedAfter` (2 minutes), the task
+Approvals (REMOTE-15..17, `agents_remote_relay.go`): as Claude Code
+relays a cloud session's permission prompts, a permission prompt of the
+remote session is asked again in the local daemon, on the local child
+session, so the parent's clients show it as a subagent's prompt
+(`subagent.attention`, `permission.list`); the answer goes back to the
+remote daemon (`permission.approve` with `updated_input`, or
+`permission.deny` with the user's words). The local daemon attaches to
+the remote session as `approver` for that (token role `approver` or
+`admin`; with a `controller` token prompts are answered on the remote
+daemon only). The relayed prompt (`requested_by: "remote_agent"`,
+`call_id` `remote_` + 32 hex digits) is decided by the local policy in the
+parent's mode, as Claude Code's `forRemoteExecution`: `acceptEdits` and
+`bypassPermissions` ask as `default` does, the working-directory blocks
+do not apply (the files are the remote machine's), only "Yes" (once) is
+offered, and no PermissionRequest hook or permission prompt tool answers
+it. A prompt answered or cancelled on the remote daemon withdraws the
+local one (it ends `CANCELLED`). Not relayed, as in Claude Code: an
+escalated prompt (`permission.requested` `escalated: true`: an ask rule
+the user wrote, a protected path, a path outside the working
+directories, a sandbox escape), a question or other interaction, MCP
+tools, `Skill`, `EnterPlanMode`/`ExitPlanMode`, a tool this daemon does
+not know, an input that is not an object, and more than 8 prompts at
+once. A new prompt is shown at least 1.2 s after a withdrawn one.
+
+Blocked (REMOTE-18): when the remote session waits on an approval or a
+question nobody here can answer (not relayed, its relay failed, or
+relayed and unanswered for 10 minutes) for `daemon.remotes.blockedAfter`
+(2 minutes), the task
 ends `blocked`, as Claude Code's does for a cloud session waiting on
 input: `Remote task "…" is blocked: the remote session is waiting on input
 (…). Answer it on the remote sxh daemon "box" (session ses_…), or relaunch
@@ -991,6 +1031,7 @@ is read before every model call.
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
+| `agents.subagent_no_small_models` | `false` | no subagent runs on a small model (§2, env `SXH_SUBAGENT_NO_SMALL_MODELS`) |
 | `agents.subagent_model_force` | `false` | `agents.subagent_model` wins over the call's and the definition's model (env `SXH_SUBAGENT_MODEL_FORCE`) |
 | `agents.subagent_model` | `""` | default model of subagents without their own (env `SXH_SUBAGENT_MODEL`, Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL`; an alias, a model id, or `""`/`inherit` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
