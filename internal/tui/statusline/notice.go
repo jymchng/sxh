@@ -29,7 +29,13 @@ func NoticeRows(c Ctx, toast string, w int) []string {
 	}
 	goal, _ := goalSegment(c)
 	t := term.Sanitize(toast, term.Inline)
-	if t == "" && goal == "" {
+	warn := ""
+	if t == "" {
+		// The context warning is a lasting notice: a toast shows over
+		// it (Claude Code queues it at medium priority).
+		warn = ContextWarning(c)
+	}
+	if t == "" && goal == "" && warn == "" {
 		return nil
 	}
 	gw := term.Width(goal)
@@ -37,7 +43,17 @@ func NoticeRows(c Ctx, toast string, w int) []string {
 		goal, gw = term.Truncate(goal, avail), min(gw, avail)
 	}
 	if t == "" {
-		return []string{right(goal, w)}
+		if warn == "" {
+			return []string{right(goal, w)}
+		}
+		room := avail
+		if goal != "" {
+			room -= gw + term.Width(sep)
+		}
+		if room < 1 {
+			return []string{right(goal, w)}
+		}
+		return []string{right(term.Truncate(warn, room)+withGoal(c, goal), w)}
 	}
 	sepw := 0
 	if goal != "" {

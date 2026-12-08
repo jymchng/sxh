@@ -273,3 +273,37 @@ func TestL3RestoredFiles(t *testing.T) {
 		t.Fatalf("small.txt = %q: the edit needed a new read", data)
 	}
 }
+
+// Three failed automatic compactions in a row stop the attempts for the
+// rest of the turn (Claude Code's breaker, COMPACT-10); below the
+// blocking limit the turn goes on uncompacted.
+func TestL3CompactionFailureBreaker(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+		c.SystemSettings = []byte(`{"precomputeCompactionEnabled": false}`)
+	}})
+	if err := os.WriteFile(filepath.Join(e.ws, "a.txt"), []byte("A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := e.d.Fake()
+	fail := fake.ErrorStep{Err: &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400, Msg: "summary refused"}}
+	read := func(id string) fake.ToolCallStep {
+		return fake.ToolCallStep{CallID: id, Tool: "Read", Args: json.RawMessage(`{"file_path":"a.txt"}`), Usage: providers.Usage{InputTokens: 20000}}
+	}
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 1000}},
+		read("r1"), fail, read("r2"), fail, read("r3"), fail, read("r4"),
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	e.run(t, "first question")
+	e.run(t, "read it four times")
+	n := 0
+	for _, r := range f.Requests() {
+		if strings.Contains(requestText(r), history.ForkSummaryMarker) {
+			n++
+		}
+	}
+	if n != 3 || len(e.compacted(t)) != 0 {
+		t.Fatalf("summary requests = %d, compactions = %d", n, len(e.compacted(t)))
+	}
+}

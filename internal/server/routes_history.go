@@ -20,6 +20,7 @@ func init() {
 	RegisterFeatures(
 		"compaction", "auto_compaction", "context_accounting", "session_auto_compact_ratio",
 		"auto_compact_window", "precomputed_compaction", "idle_compaction", "total_tokens_reminder",
+		"reactive_compaction", "context_level", "post_compact_files",
 		"session_fork", "session_rewind", "rewind_to_item", "file_snapshots", "session_changes", "session_export",
 		"side_query",
 		"side_query_purpose",

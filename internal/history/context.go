@@ -115,10 +115,13 @@ type ContextReport struct {
 	Enforced        bool   `json:"enforced"`
 	ThresholdSource string `json:"threshold_source"`
 	// CompactDisabled: DISABLE_COMPACT refuses session.compact.
-	CompactDisabled bool      `json:"compact_disabled,omitempty"`
-	Breakdown       Breakdown `json:"breakdown"`
-	Items           int       `json:"items"`
-	Compactions     int       `json:"compactions"`
+	CompactDisabled bool `json:"compact_disabled,omitempty"`
+	// ContextTokens is the size Level is computed from: the last call's
+	// reported size plus the estimate of what followed it.
+	ContextTokens int64     `json:"context_tokens"`
+	Breakdown     Breakdown `json:"breakdown"`
+	Items         int       `json:"items"`
+	Compactions   int       `json:"compactions"`
 }
 
 // Context reports the session's context accounting: an estimate of the
@@ -156,6 +159,7 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 	}
 	cur, _ := m.contextSize(ctx, sessionID)
 	rep.Level, rep.PercentLeft = pol.Level(cur)
+	rep.ContextTokens = cur
 	return rep, nil
 }
 
