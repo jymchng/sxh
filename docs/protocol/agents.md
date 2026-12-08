@@ -70,6 +70,10 @@ an input validation error. The child's model is, by precedence, the call's
 `model`, the definition's `model`, `agents.subagent_model` (env
 `SXH_SUBAGENT_MODEL`; Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL`), then the
 parent's (`inherit` or `default` anywhere in the chain means the parent's).
+With `agents.subagent_model_force` (env `SXH_SUBAGENT_MODEL_FORCE`;
+Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`) the configured model wins
+over the call's and the definition's; a call's `inherit` still means the
+parent's.
 A fork always runs on its parent's model. An alias is mapped onto the
 session's provider (AGENT-31..33, `internal/application/agents_model.go`):
 
@@ -987,6 +991,7 @@ is read before every model call.
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
+| `agents.subagent_model_force` | `false` | `agents.subagent_model` wins over the call's and the definition's model (env `SXH_SUBAGENT_MODEL_FORCE`) |
 | `agents.subagent_model` | `""` | default model of subagents without their own (env `SXH_SUBAGENT_MODEL`, Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL`; an alias, a model id, or `""`/`inherit` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |

@@ -4547,7 +4547,7 @@
     "tests": "internal/agents/model_l3_test.go: TestAgentModelAliasL3; internal/application: TestAgentModelAliases; internal/tools/builtin: TestAgentSchemaIsClaudeCodes, TestTaskIsolationInput"
   },
   "AGENT-31": {
-    "impl": "internal/application/agents_model.go subagentModelChoice; config agents.subagent_model, SXH_SUBAGENT_MODEL (envx alias CLAUDE_CODE_SUBAGENT_MODEL); docs/protocol/agents.md §2; feature agent_model_aliases",
+    "impl": "internal/application/agents_model.go subagentModelChoice; config agents.subagent_model, SXH_SUBAGENT_MODEL (envx alias CLAUDE_CODE_SUBAGENT_MODEL); docs/protocol/agents.md §2; feature agent_model_aliases; agents.subagent_model_force / SXH_SUBAGENT_MODEL_FORCE (CLAUDE_CODE_SUBAGENT_MODEL_FORCE)",
     "notes": "As Claude Code 2.1.337; the mapping onto non-anthropic providers is the owner's rule (docs/differences-from-cc.md §1).",
     "status": "done",
     "tests": "internal/agents/model_l3_test.go: TestAgentModelAliasL3; internal/application: TestAgentModelAliases; internal/tools/builtin: TestAgentSchemaIsClaudeCodes, TestTaskIsolationInput"

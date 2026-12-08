@@ -52,9 +52,18 @@ func TestAgentModelAliases(t *testing.T) {
 		{"", "inherit", "sonnet", ""},
 		{"", "", "inherit", ""},
 	} {
-		cfg.Agents.SubagentModel = c.conf
+		cfg.Agents.SubagentModel, cfg.Agents.SubagentModelForce = c.conf, false
 		if got := m.subagentModelChoice(c.call, c.def); got != c.want {
 			t.Errorf("choice(%q,%q,%q) = %q, want %q", c.call, c.def, c.conf, got, c.want)
+		}
+	}
+	// CLAUDE_CODE_SUBAGENT_MODEL_FORCE: the configured model wins.
+	cfg.Agents.SubagentModel, cfg.Agents.SubagentModelForce = "haiku", true
+	for _, c := range []struct{ call, def, want string }{
+		{"opus", "sonnet", "haiku"}, {"", "sonnet", "haiku"}, {"inherit", "sonnet", ""},
+	} {
+		if got := m.subagentModelChoice(c.call, c.def); got != c.want {
+			t.Errorf("forced choice(%q,%q) = %q, want %q", c.call, c.def, got, c.want)
 		}
 	}
 }

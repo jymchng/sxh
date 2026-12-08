@@ -59,8 +59,16 @@ func inheritsModel(name string) bool {
 
 // subagentModelChoice picks the model a child asks for, by precedence:
 // the call's, the definition's, the configured default subagent model.
-// "" means the parent's model.
+// "" means the parent's model. With agents.subagent_model_force (Claude
+// Code's CLAUDE_CODE_SUBAGENT_MODEL_FORCE) the call's and the
+// definition's models are ignored, except a call's "inherit".
 func (m *AgentsModule) subagentModelChoice(call, def string) string {
+	if m.s.cfg.Agents.SubagentModelForce {
+		if strings.EqualFold(strings.TrimSpace(call), "inherit") {
+			return ""
+		}
+		call, def = "", ""
+	}
 	for _, c := range []string{call, def, m.s.cfg.Agents.SubagentModel} {
 		c = strings.TrimSpace(c)
 		if c == "" {

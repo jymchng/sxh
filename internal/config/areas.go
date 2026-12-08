@@ -27,6 +27,11 @@ type Agents struct {
 	// provider; env SXH_SUBAGENT_MODEL; Claude Code
 	// CLAUDE_CODE_SUBAGENT_MODEL).
 	SubagentModel string `json:"subagent_model,omitempty"`
+	// SubagentModelForce makes SubagentModel win over the task call's
+	// model and the agent definition's (a call's "inherit" still means
+	// the parent's; env SXH_SUBAGENT_MODEL_FORCE; Claude Code
+	// CLAUDE_CODE_SUBAGENT_MODEL_FORCE).
+	SubagentModelForce bool `json:"subagent_model_force,omitempty"`
 	// DisableBackgroundTasks runs every subagent in the foreground
 	// (run_in_background is ignored; env SXH_DISABLE_BACKGROUND_TASKS;
 	// Claude Code CLAUDE_CODE_DISABLE_BACKGROUND_TASKS). By default
