@@ -400,6 +400,17 @@ type snapshot struct {
 	noShell bool
 }
 
+// loadedSkills counts the skills read from disk (not the bundled ones).
+func (s *snapshot) loadedSkills() int {
+	n := 0
+	for _, sk := range s.skills {
+		if !sk.Bundled() {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *snapshot) skill(name string) (extensions.Skill, bool) {
 	for _, sk := range s.skills {
 		if sk.Name == name {
@@ -715,7 +726,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 // counts summarises a snapshot (extensions.reload result).
 func (s *snapshot) counts() map[string]int {
 	out := map[string]int{
-		"commands": len(s.commands), "skills": len(s.skills), "hooks": len(s.hooks),
+		"commands": len(s.commands), "skills": s.loadedSkills(), "hooks": len(s.hooks),
 		"mcp_servers": len(s.servers), "plugins": 0, "agents": 0,
 		"output_styles": 0, "themes": 0, "problems": len(s.problems),
 	}

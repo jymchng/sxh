@@ -28,6 +28,7 @@ Methods, events, tools and capability strings of the extensions area
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
+| `bundled_skills` | the skills that ship with sxh (scope `bundled`): `CommandInfo.aliases`, `SkillInfo.menu_description` and `aliases`, `commands.render` `notice`; see [Bundled skills](#bundled-skills) |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
@@ -127,7 +128,9 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
 
 - `kind`: `command` (custom command), `skill` (a user-invocable skill),
   `mcp_prompt` (a prompt of a connected MCP server).
-- `scope`: `user`, `project`, or `mcp`. `source`: `.sxh`, `.claude`,
+- `scope`: `user`, `project`, `mcp`, or `bundled` (a skill that ships
+  with sxh, `source: "bundled"`, no `path`; see
+  [Bundled skills](#bundled-skills)). `source`: `.sxh`, `.claude`,
   `user`, `plugin:<name>` (then `plugin` is set too), or `mcp:<server>`
   (then `server` and `arguments: [{name, description, required}]` are set).
 - `name` is the **only** name: the menu label, the text completion inserts
@@ -137,6 +140,9 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
 - One namespace: commands, then skills, then MCP prompts; a later entry
   whose name is taken is not listed and is reported in `problems`.
 - MCP prompts appear only once their server is connected.
+- `aliases` (feature `bundled_skills`): other names of the entry
+  (`/checkup` for `/doctor`, `/proactive` for `/loop`); `commands.render`
+  accepts them.
 
 ### `commands.render {session_id, name, arguments, run_shell?, invocation?}`
 
@@ -196,6 +202,58 @@ connection decides). Result:
   `skills.run`. Without `run_shell` a fork skill renders like any skill.
 - Rendering does not submit anything: the client submits the turn
   (below) and may apply `model` / `allowed_tools`.
+- `notice` (feature `bundled_skills`): a line to show the user when they
+  run the command, before the turn (Claude Code's `onUserTypedArgs`):
+  `/status checks your setup if the model can't be reached` for
+  `/doctor`.
+
+### Bundled skills
+
+Feature `bundled_skills`. The skills Claude Code 2.1.337 ships, with its
+texts (substitutions: "Claude Code" → "sxh", `~/.claude` → `~/.sxh`,
+`.claude/` → `.sxh/`, "Claude" the assistant → "the model"), in its
+registration order after the user, project and plugin skills:
+
+| Name | Aliases | Argument hint | Offered to the model |
+|---|---|---|---|
+| `dataviz` | | | yes |
+| `update-config` | | | yes (allowed tools `Read`) |
+| `verify` | | | no |
+| `debug` | | `[issue description]` | no (allowed tools `Read`, `Grep`, `Glob`) |
+| `simplify` | | `[<target>]` | yes |
+| `batch` | | `<instruction>` | no |
+| `fewer-permission-prompts` | | | yes |
+| `doctor` | `checkup` | `[prompt-audit [<path>]]` | no |
+| `loop` | `proactive` | `[interval] [prompt]` | yes |
+| `run` | | | yes |
+| `run-skill-generator` | | | no |
+
+- `commands.list` lists them with `kind: "skill"`, `scope: "bundled"`,
+  `source: "bundled"` and the short menu text as `description`;
+  `skills.list` gives the model's `description` and `when_to_use`, and
+  `menu_description`. The model's skill listing and the `Skill` tool
+  have those not marked "no" (`skill.loaded` source `bundled:<name>`).
+- The prompt is generated per invocation. A skill with reference files
+  (`dataviz`, `verify`, `run`, `run-skill-generator`) has them written
+  once per daemon run under `<tmp>/sxh-<uid>/bundled-skills/<version>/<random>/<name>`
+  (directories 0700, files 0600) and its prompt starts with
+  `Base directory for this skill: <dir>`.
+- A bundled skill wins over a user, project or plugin skill of the same
+  name; that one is reported in `problems` as shadowed.
+- `disableBundledSkills: true` (settings) or
+  `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` / `SXH_DISABLE_BUNDLED_SKILLS`
+  (the session's settings `env`, then the daemon's environment) removes
+  them all but `doctor`. `skillOverrides` does not apply to them.
+- `/debug` turns on the session's debug log,
+  `~/.sxh/debug/<session_id>.txt`: from then on every daemon log record
+  that names the session is appended to it (any level), until the
+  session ends.
+- `/loop` with no prompt schedules `<<autonomous-loop>>`,
+  `<<autonomous-loop-dynamic>>`, `<<loop.md>>` or `<<loop.md-dynamic>>`
+  (via `CronCreate` / `ScheduleWakeup`); when such a schedule fires, the
+  scheduler delivers the autonomous-loop instructions or the tasks of
+  `loop.md` (the workspace's `.sxh/loop.md`, else `~/.sxh/loop.md`, read
+  at fire time, cut at 25000 characters) instead, as Claude Code does.
 
 ### Running a command (command turns)
 

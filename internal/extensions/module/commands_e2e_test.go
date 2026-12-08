@@ -39,7 +39,7 @@ func TestCustomCommands(t *testing.T) {
 	ctx := context.Background()
 	sid := e.session(e.c, "controller")
 
-	list, err := e.c.CommandsList(ctx, sid)
+	list, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestSkillTool(t *testing.T) {
 		t.Fatalf("internal = %+v", i)
 	}
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,15 +211,15 @@ func TestUntrustedWorkspace(t *testing.T) {
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cl.Trusted || len(cl.Commands) != 1 || cl.Commands[0].Name != "mine" {
 		t.Fatalf("untrusted commands = %+v", cl)
 	}
-	if sl, _ := e.c.SkillsList(ctx, sid); len(sl.Skills) != 0 {
-		t.Fatalf("untrusted skills = %+v", sl.Skills)
+	if sl, _ := e.c.SkillsList(ctx, sid); len(ownSkills(sl.Skills)) != 0 {
+		t.Fatalf("untrusted skills = %+v", ownSkills(sl.Skills))
 	}
 	if hl, _ := e.c.HooksList(ctx, sid); len(hl.Hooks) != 0 {
 		t.Fatalf("untrusted hooks = %+v", hl.Hooks)
@@ -272,7 +272,7 @@ func TestUntrustedWorkspace(t *testing.T) {
 	if _, err := e.c.ExtensionsReload(ctx, sid); err != nil {
 		t.Fatal(err)
 	}
-	cl, _ = e.c.CommandsList(ctx, sid)
+	cl, _ = ownCommands(e.c.CommandsList(ctx, sid))
 	if !cl.Trusted || len(cl.Commands) != 3 {
 		t.Fatalf("trusted commands = %+v", cl.Commands)
 	}
@@ -290,7 +290,7 @@ func TestNoTrustModuleMeansUntrusted(t *testing.T) {
 		".sxh/commands/proj.md": "project command\n",
 	}})
 	sid := e.session(e.c, "controller")
-	cl, err := e.c.CommandsList(context.Background(), sid)
+	cl, err := ownCommands(e.c.CommandsList(context.Background(), sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func TestExtensionsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestExtensionsOff(t *testing.T) {
 	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "extensions": "on"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); cl.Off || len(cl.Commands) == 0 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); cl.Off || len(cl.Commands) == 0 {
 		t.Fatalf("commands when on = %+v", cl)
 	}
 }

@@ -35,7 +35,7 @@ func TestSessionPluginDirs(t *testing.T) {
 		"plugin_dirs": filepath.Join(dir, "one") + "\n" + filepath.Join(dir, "many")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	list, err := e.c.CommandsList(ctx, sid)
+	list, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestSessionPluginDirs(t *testing.T) {
 		t.Fatalf("agents: %+v", defs.Definitions)
 	}
 	other := e.session(e.c, "controller")
-	if l, _ := e.c.CommandsList(ctx, other); len(l.Commands) != 0 {
+	if l, _ := ownCommands(e.c.CommandsList(ctx, other)); len(l.Commands) != 0 {
 		t.Fatalf("another session sees %+v", l.Commands)
 	}
 	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "plugin_dirs": "relative/dir"}, nil); err == nil {

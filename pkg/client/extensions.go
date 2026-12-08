@@ -40,8 +40,8 @@ type CommandInfo struct {
 	Kind         string `json:"kind"`
 	Description  string `json:"description,omitempty"`
 	ArgumentHint string `json:"argument_hint,omitempty"`
-	// Scope is "user", "project" or "mcp"; Source ".sxh", ".claude",
-	// "user", "plugin:<name>" or "mcp:<server>".
+	// Scope is "user", "project", "mcp" or "bundled"; Source ".sxh",
+	// ".claude", "user", "plugin:<name>", "mcp:<server>" or "bundled".
 	Scope        string           `json:"scope"`
 	Source       string           `json:"source"`
 	Path         string           `json:"path,omitempty"`
@@ -50,6 +50,9 @@ type CommandInfo struct {
 	Arguments    []PromptArgument `json:"arguments,omitempty"`
 	AllowedTools []string         `json:"allowed_tools,omitempty"`
 	Model        string           `json:"model,omitempty"`
+	// Aliases are other names CommandsRender accepts (feature
+	// bundled_skills).
+	Aliases []string `json:"aliases,omitempty"`
 }
 
 // CommandList is the result of commands.list.
@@ -78,6 +81,9 @@ type RenderedCommand struct {
 	// rendered with RunShell; ShellRan then lists the commands that ran.
 	ShellExpansion bool             `json:"shell_expansion,omitempty"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// Notice is a line to show the user when they run the command
+	// (feature bundled_skills).
+	Notice string `json:"notice,omitempty"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it
@@ -132,6 +138,10 @@ type SkillInfo struct {
 	UserInvocable   bool     `json:"user_invocable"`
 	EstimatedTokens int      `json:"estimated_tokens"`
 	Override        string   `json:"override,omitempty"`
+	// MenuDescription and Aliases: a bundled skill's (feature
+	// bundled_skills).
+	MenuDescription string   `json:"menu_description,omitempty"`
+	Aliases         []string `json:"aliases,omitempty"`
 }
 
 // SkillList is the result of skills.list.

@@ -21,6 +21,9 @@ var Features = []string{
 	// run_shell. skill_fork: context: fork skills and skills.run.
 	// skill_paths, skill_effort: the frontmatter fields.
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_paths", "skill_effort",
+	// bundled_skills: the skills that ship with sxh (scope "bundled",
+	// CommandInfo.aliases, CommandsRenderResult.notice).
+	"bundled_skills",
 	// mcp_oauth: mcp.authenticate/complete_auth/clear_auth and the auth
 	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
 	// local-scope servers (projects[<path>].mcpServers of ~/.sxh.json).
