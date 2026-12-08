@@ -79,7 +79,7 @@ runtime directory refused: '/tmp/sxh-1000' is owned by another user (owner 0:0, 
 
 When every candidate fails the daemon exits with all the reasons.
 `runtime.capabilities` reports the directory in use and the refused ones
-(`runtime`), and `/doctor` shows them.
+(`runtime`), and `sxh doctor` shows them.
 
 An explicit socket path (`daemon.socket.path`, `SXH_SOCKET_PATH`, `--socket`)
 bypasses the resolution. If it points into one of the candidate

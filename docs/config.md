@@ -120,7 +120,7 @@ Where the problems are shown:
 | Where | What |
 |---|---|
 | interactive start of `sxh` | the **Settings Error** dialog (a file is skipped) or **Settings Warning** (only rules were dropped): the files and their problems, the suggestions, and `Fix with sxh` (sends a prompt asking the model to fix them), `Exit and fix manually`, `Continue without these settings`. Esc exits after an error and continues after a warning. |
-| `/doctor` | the "Invalid settings" check of the Configuration section: `- <file> › <key>: <message>`, with `  Suggested fix: …` |
+| `sxh doctor` | the "Invalid settings" list: `- <file> › <key>: <message>`, with `  Suggested fix: …` |
 | `sxh -p` | nothing, as Claude Code (the files are skipped silently) |
 | `settings.get` | `validation_errors` (Claude Code's list) and `diagnostics` (with line and column, and sxh's notes) |
 

@@ -1,8 +1,10 @@
 # Troubleshooting sxh
 
 Start with `sxh --help` for the available commands. If the terminal client
-opens, enter `/doctor` to inspect the connection, configuration, terminal
-capabilities and runtime directory. The checks can suggest fixes. For daemon
+opens, enter `/doctor` to have the model health-check the setup and propose
+fixes (the bundled skill, as in Claude Code). `sxh doctor` prints the local
+checks: binaries, daemon connection and version, runtime directory,
+providers, settings files and keybindings. For daemon
 startup problems, look at `<data_dir>/daemon.log` (normally
 `~/.sxh/daemon.log`). Versions up to 0.1.27 kept their files in the XDG
 directories, which sxh no longer reads: if settings or sessions seem to
@@ -23,7 +25,7 @@ be gone after an upgrade, move them by hand
 If the log reports a refused runtime directory, it includes the path and
 reason. sxh tries other candidates; if all fail, check their ownership,
 permissions and path lengths as described in the runtime directory reference.
-`/doctor` also reports runtime directory refusals when the client can connect.
+`sxh doctor` also reports runtime directory refusals when the daemon is running.
 
 ## The agent cannot answer a prompt
 
@@ -71,6 +73,6 @@ visibility flags and how to inspect discovery problems.
 ## Collect useful details
 
 When reporting a problem, include the sxh version, operating system, the
-command or action, the observed error, and the relevant `/doctor` output or
+command or action, the observed error, and the relevant `sxh doctor` output or
 daemon log excerpt. Review the excerpt before sharing it and remove API keys,
 tokens, private paths or other sensitive information.
