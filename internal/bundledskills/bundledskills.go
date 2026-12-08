@@ -11,6 +11,10 @@
 // written once per daemon to a private directory, and its prompt then
 // starts with "Base directory for this skill: <dir>", as in Claude Code.
 //
+// artifacts.go holds the Artifact and DesignSync companions
+// (artifact-design, artifact-diagramming, design-sync), registered by the
+// application with their gates.
+//
 // Claude Code's bundled skills that are not here: claude-api and
 // plugin-authoring (Anthropic-specific references), keybindings-help,
 // schedule (cloud scheduled tasks), the claude-in-chrome and Claude
@@ -145,6 +149,27 @@ type LoopFile struct {
 // (which is also the order of the model's skill listing).
 func All() []Skill {
 	return []Skill{dataviz(), updateConfig(), verify(), debug(), simplify(), batch(), fewerPermissionPrompts(), doctor(), loop(), run(), runSkillGenerator()}
+}
+
+// registrationOrder is Claude Code 2.1.337's registration order of its
+// bundled skills, sxh's own included (workflow-authoring and code-review
+// come from other packages; Claude Code's that sxh does not ship are
+// kept so the ranks stay its).
+var registrationOrder = []string{
+	"dataviz", "update-config", "keybindings-help", "code-review", "verify", "debug", "simplify", "batch",
+	"fewer-permission-prompts", "doctor", "loop", "claude-api", "workflow-authoring", "run", "plugin-authoring", "run-skill-generator",
+}
+
+// Rank is a bundled skill's place in Claude Code's registration order
+// (which is the order of the model's skill listing); a name Claude
+// Code does not register ranks after all of them.
+func Rank(name string) int {
+	for i, n := range registrationOrder {
+		if n == name {
+			return i
+		}
+	}
+	return len(registrationOrder)
 }
 
 // Lookup returns the bundled skill with this name or alias.

@@ -317,6 +317,7 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
 				CacheControl:   providers.CacheControlPolicy{Force: pc.CacheControl.Ptr(), Models: pc.ModelCacheControl()},
 				PromptCacheKey: pc.PromptCacheKey.Ptr(), PromptCacheRetention: pc.PromptCacheRetention,
+				MaxTokensField: pc.MaxTokensField,
 			}))
 		case "anthropic":
 			hdr, err := pc.RequestHeaders()

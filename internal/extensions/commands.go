@@ -16,9 +16,7 @@ type Scope string
 const (
 	ScopeUser    Scope = "user"    // the user's sxh config directory
 	ScopeProject Scope = "project" // inside the workspace (trusted workspaces only)
-	// ScopeBundled is a skill that ships with sxh, as Claude Code's
-	// bundled skills do (internal/bundledskills).
-	ScopeBundled Scope = "bundled"
+	ScopeBundled Scope = "bundled" // shipped with sxh (bundled.go)
 )
 
 // Kind classifies an invocable entry of the command list.
@@ -36,7 +34,7 @@ const (
 	SourceSxh    = ".sxh"
 	SourceClaude = ".claude"
 	SourceUser   = "user"
-	// SourceBundled is the source of the skills that ship with sxh.
+	// SourceBundled marks the skills sxh ships (bundled.go).
 	SourceBundled = "bundled"
 )
 
@@ -68,6 +66,10 @@ type Command struct {
 	// DisableModelInvocation keeps a plugin command out of the model's
 	// skill list (frontmatter disable-model-invocation).
 	DisableModelInvocation bool
+	// Prompt, when set, renders the command's prompt from its arguments
+	// instead of Body (a named workflow, Claude Code's
+	// getPromptForCommand).
+	Prompt func(arguments string) string `json:"-"`
 }
 
 // Problem reports a file that could not be loaded or was shadowed.

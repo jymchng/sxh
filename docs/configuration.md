@@ -372,6 +372,84 @@ pick to the current session only; `r` fetches the providers' model
 lists again. The daemon socket is chosen by `--socket` or
 `daemon.socket`, never by an interface preference.
 
+## Push notifications
+
+Claude Code's `PushNotification` tool and its "Push when actions
+required" pushes, on channels you configure. Off until the
+`pushNotifications` setting exists (user, flag or managed settings):
+
+```json
+{ "pushNotifications": {
+    "ntfy":    { "url": "https://ntfy.sh", "topic": "my-sxh-7f3a", "tokenEnv": "NTFY_TOKEN" },
+    "webhook": { "url": "https://hooks.example/sxh", "headerName": "Authorization", "headerEnv": "SXH_PUSH_AUTH" }
+} }
+```
+
+- `ntfy`: POST to `<url>/<topic>` (plain-text body, `Title` and `Tags`
+  headers); `tokenEnv` names the variable holding a bearer token.
+- `webhook`: POST of a JSON message (`title`, `message`, `kind`,
+  `session_id`, `session_name`, `workspace`, `sent_at`); the header
+  `headerName` (default `Authorization`) gets the value of the variable
+  `headerEnv` names. Secrets never go in the file.
+- With `{}` (no channel) the tool only raises a desktop notification
+  through the attached terminal (OSC 9/777, per `preferredNotifChannel`).
+
+`/config` has Claude Code's two rows: "Push when Claude decides"
+(`agentPushNotifEnabled`, the tool) and "Push when actions required"
+(`inputNeededNotifEnabled`: a permission prompt or question left 1.5 s
+without an answer). Nothing is pushed while you are at the terminal
+(focus, or a key in the last 60 s;
+`CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK=1` skips the check).
+No traffic leaves the machine unless a channel is set.
+
+## Artifacts
+
+Claude Code's `Artifact` tool publishes pages to sxh's own store,
+`<data_dir>/pages`, not to claude.ai. A page's link holds a random
+UUID: it is private to whoever has the link. Two ways to serve them:
+
+- the daemon's HTTP server (`daemon.http.enabled`), at
+  `http://<listen>/artifact/<id>/`, loopback unless you configure
+  otherwise. The protocol's token is not needed to open a page; the
+  Host check still applies.
+- a static host: `artifacts.publishDir` receives a copy of each page at
+  `<publishDir>/<id>/`, linked as `<baseUrl>/<id>/` (or `file://` when
+  `baseUrl` is unset).
+
+```json
+{ "artifacts": { "publishDir": "~/public_html/pages", "baseUrl": "https://me.example/pages" } }
+```
+
+The tool is offered when one of the two can serve a page. `/config`
+"Artifacts" (`enableArtifact`), `disableArtifact: true` and
+`CLAUDE_CODE_DISABLE_ARTIFACT=1` turn it off. Pages get Claude Code's
+document skeleton and sandboxing CSP; a page keeps data with its
+relative `_db/` endpoints and takes comments at `_comments`. Publishing
+asks nothing (pages start private); a database write, edits written
+back to the source file and saves outside the session's artifact folder
+ask as writes do. With the tool come Claude Code's `artifact-design`
+and `artifact-diagramming` skills, and ctrl+] opens the session's most
+recent artifact. Protocol: [protocol/cloudtools.md](protocol/cloudtools.md).
+
+## DesignSync
+
+Claude Code's `DesignSync` tool (used by a `/design-sync` skill) syncs
+a component library with a design-system project. sxh keeps the
+projects in a local folder instead of claude.ai/design: the same
+methods, plans, reserved paths and limits, without a login. Off until
+the `designSync` setting exists:
+
+```json
+{ "designSync": { "dir": "~/design-systems" } }
+```
+
+`dir` defaults to `<data_dir>/design`; point it at a shared or
+git-tracked folder to share projects. `finalize_plan` and
+`create_project` ask; writes and deletes within an approved plan do
+not. Uploads read only from the plan's `localDir`, inside the session's
+working directories. `/design-sync`, Claude Code's skill with its
+converter scripts (Node.js), comes with the tool.
+
 ## Providers
 
 Claude Code talks to one API. sxh talks to as many providers as you
@@ -561,6 +639,29 @@ id saying so, it needs `"cacheControl": true`. The breakpoints follow
 of such a Claude model are Anthropic's (a read 0.1, a write 1.25, a
 one-hour write 2 times the input price). Details and sources:
 [cc-parity/prompt-caching.md](cc-parity/prompt-caching.md#beyond-claude-code).
+
+### Output limit
+
+sxh sends every model call with an explicit output limit: the model's
+default, as Claude Code does (its table for Claude models, else the
+`max_output` the model catalog knows, else 32000). Set
+`SXH_MAX_OUTPUT_TOKENS` (or Claude Code's `CLAUDE_CODE_MAX_OUTPUT_TOKENS`)
+in the daemon's environment or a settings file's `env` to choose another
+limit; it is capped at the model's maximum. On an OpenAI-compatible
+provider, `maxTokensField` picks the request field:
+
+```json
+{
+  "providers": {
+    "openai": {"type": "openai", "apiKeyEnv": "OPENAI_API_KEY", "model": "gpt-5.1", "maxTokensField": "max_completion_tokens"}
+  }
+}
+```
+
+The default, `auto`, needs no setting: OpenAI's reasoning models on
+api.openai.com and Azure get `max_completion_tokens`, other endpoints
+`max_tokens`, and an endpoint that refuses the field gets the other one.
+See [daemon-settings.md](daemon-settings.md#output-limit).
 
 ### Authentication
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -292,7 +293,7 @@ func (m *Model) pillText() string {
 			agents++
 		}
 	}
-	return hub.PillText(shells, b.ActiveMonitors(), agents)
+	return hub.PillText(shells, b.ActiveMonitors(), agents, s.RunningWorkflows())
 }
 
 // panelRowOf is the focus row of a child ("" = main).
@@ -469,6 +470,10 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 		// Enter opens the row in the conversation view; the focus stays
 		// in the panel on the opened row (AGENT-07).
 		switch {
+		case f.Pill == hub.PillTasks && strings.Contains(m.pillText(), "dynamic workflow"):
+			// Only workflows run: the pill opens /workflows.
+			m.unfocusFooter()
+			return true, tea.Batch(seedWorkflows(m), m.Push(dialogs.NewWorkflows()))
 		case f.Pill == hub.PillTasks:
 			m.unfocusFooter()
 			return true, m.Push(dialogs.NewTasks())

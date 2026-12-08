@@ -305,7 +305,7 @@ func ownCommands(list *client.CommandList, err error) (*client.CommandList, erro
 	cp := *list
 	cp.Commands = nil
 	for _, c := range list.Commands {
-		if c.Scope != "bundled" {
+		if c.Scope != "bundled" && c.Source != "workflow" && c.Source != "bundled" {
 			cp.Commands = append(cp.Commands, c)
 		}
 	}

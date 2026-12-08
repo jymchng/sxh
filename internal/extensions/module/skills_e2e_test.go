@@ -15,7 +15,7 @@ import (
 )
 
 func skillCall(id, name, arguments string) fake.ToolCall {
-	args, _ := json.Marshal(map[string]any{"name": name, "arguments": arguments})
+	args, _ := json.Marshal(map[string]any{"skill": name, "args": arguments})
 	return fake.ToolCall{ID: id, Name: "Skill", Args: args}
 }
 

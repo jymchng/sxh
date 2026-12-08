@@ -250,6 +250,8 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	}
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {
+	case e.command != nil && e.command.Prompt != nil:
+		out.Prompt = e.command.Prompt(arguments)
 	case e.command != nil:
 		out.ShellExpansion = extensions.HasShellExpansion(e.command.Body)
 		var run extensions.ShellFunc
@@ -264,7 +266,7 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		if out.Prompt, err = extensions.Render(e.command.Body, arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
-	case e.skill != nil && e.skill.Bundled():
+	case e.skill != nil && generated(*e.skill):
 		prompt, _ := m.renderBundled(ctx, sessionID, snap, *e.skill, arguments)
 		if !o.Invocation {
 			prompt = "Skill: " + e.skill.Name + "\n" + prompt
@@ -377,7 +379,7 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			UserInvocable: s.UserInvocable, EstimatedTokens: s.EstimatedTokens(), Override: s.Override,
 			MenuDescription: s.MenuDescription, Aliases: s.Aliases,
 		})
-		if s.Bundled() {
+		if generated(s) {
 			res.Skills[len(res.Skills)-1].EstimatedTokens = bundledTokens(s.Name)
 		}
 	}

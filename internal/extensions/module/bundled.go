@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/bundledskills"
@@ -102,7 +103,78 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 		cp.skills = append(cp.skills, s)
 	}
 	cp.skills = append(cp.skills, add...)
+	// Every bundled skill (these and those of withBundledSkills and
+	// withWorkflows) after the others, in Claude Code's registration
+	// order, then by name.
+	sort.SliceStable(cp.skills, func(i, j int) bool {
+		a, b := cp.skills[i], cp.skills[j]
+		if shipped(a) != shipped(b) {
+			return !shipped(a)
+		}
+		if !shipped(a) {
+			return false
+		}
+		if ra, rb := bundledskills.Rank(a.Name), bundledskills.Rank(b.Name); ra != rb {
+			return ra < rb
+		}
+		return a.Name < b.Name
+	})
 	return &cp
+}
+
+// withBundledSkills adds the bundled skills registered with
+// extensions.RegisterBundledSkill that a session is offered (the
+// Artifact and DesignSync companions, extensions/bundled.go), after the
+// user's and the project's skills: a skill of the same name there wins,
+// except over a bundled skill closed to repositories, which a project
+// skill cannot take. The kill switch removes them all.
+func (m *Module) withBundledSkills(ctx context.Context, sessionID string, snap *snapshot) *snapshot {
+	if snap == nil || snap.off || sessionID == "" || bundledOff(m.sessionSettings(ctx, sessionID)) {
+		return snap
+	}
+	list := extensions.OfferedBundledSkills(ctx, sessionID)
+	if len(list) == 0 {
+		return snap
+	}
+	cp := *snap
+	cp.skills = nil
+	closed := map[string]bool{}
+	for _, b := range list {
+		if b.ClosedToRepositories {
+			closed[b.Name] = true
+		}
+	}
+	taken := map[string]bool{}
+	for _, sk := range snap.skills {
+		if closed[sk.Name] && sk.Scope == extensions.ScopeProject {
+			continue
+		}
+		taken[sk.Name] = true
+		cp.skills = append(cp.skills, sk)
+	}
+	for _, b := range list {
+		if !taken[b.Name] {
+			cp.skills = append(cp.skills, b)
+		}
+	}
+	sort.SliceStable(cp.skills, func(i, j int) bool { return cp.skills[i].Name < cp.skills[j].Name })
+	return &cp
+}
+
+// shipped reports a skill sxh ships (scope or source bundled: the
+// workflow-authoring skill is listed with scope user).
+func shipped(sk extensions.Skill) bool {
+	return sk.Scope == extensions.ScopeBundled || sk.Source == extensions.SourceBundled
+}
+
+// generated reports a skill of internal/bundledskills, whose prompt is
+// rendered per session (renderBundled), not from a body or Prompt.
+func generated(sk extensions.Skill) bool {
+	if !sk.Bundled() || sk.Prompt != nil || sk.Body != "" {
+		return false
+	}
+	_, ok := bundledskills.Lookup(sk.Name)
+	return ok
 }
 
 // renderBundled renders a bundled skill's prompt for a session.

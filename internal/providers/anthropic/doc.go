@@ -22,8 +22,9 @@
 // # Wire behaviour
 //
 // CreateResponse POSTs to {BaseURL}/v1/messages with stream:true.
-// MaxTokens defaults to 32000 (Claude Code's default) when the request leaves it unset (the API
-// requires it). The system prompt goes in the top-level "system" field and
+// MaxTokens defaults to the model's default output limit
+// (providers.ModelOutputLimit) when the request leaves it unset (the API
+// requires it; the agent loop always sets it). The system prompt goes in the top-level "system" field and
 // system-role messages are skipped; text, tool_use and tool_result blocks
 // map one-to-one, a message holding a ToolResultBlock is sent with role
 // "user" (Anthropic carries tool results in user turns), nil tool input

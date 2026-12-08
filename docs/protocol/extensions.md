@@ -240,6 +240,11 @@ registration order after the user, project and plugin skills:
   `Base directory for this skill: <dir>`.
 - A bundled skill wins over a user, project or plugin skill of the same
   name; that one is reported in `problems` as shadowed.
+- The Artifact and DesignSync companions (`artifact-design`,
+  `artifact-diagramming`, `design-sync`) and `workflow-authoring` are
+  bundled skills too, offered per their gates and listed by name with the
+  others; a user or project skill of their name wins, except over a name
+  closed to repositories.
 - `disableBundledSkills: true` (settings) or
   `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` / `SXH_DISABLE_BUNDLED_SKILLS`
   (the session's settings `env`, then the daemon's environment) removes

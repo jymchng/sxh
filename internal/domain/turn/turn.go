@@ -1,6 +1,7 @@
 package turn
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -89,6 +90,25 @@ const (
 // submission until the turn starts, when it becomes a context item
 // (source "command") after the user_message. The prompt is never part
 // of the public Turn.
+// MetaInputBlocks holds a turn's input as several text blocks (a JSON
+// array of strings; turn.submit with an array input, workflow agents):
+// Input is the blocks joined by a blank line, and the model gets one
+// text block each, in one user message.
+const MetaInputBlocks = "input_blocks"
+
+// InputBlocks returns the text blocks of a turn's input (nil for a plain
+// input).
+func (t *Turn) InputBlocks() []string {
+	if t == nil || t.Metadata == nil || t.Metadata[MetaInputBlocks] == "" {
+		return nil
+	}
+	var out []string
+	if json.Unmarshal([]byte(t.Metadata[MetaInputBlocks]), &out) != nil {
+		return nil
+	}
+	return out
+}
+
 const (
 	MetaCommandName   = "command_name"
 	MetaCommandArgs   = "command_args"

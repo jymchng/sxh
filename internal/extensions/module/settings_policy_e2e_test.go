@@ -242,10 +242,10 @@ func TestSkillListingBudget(t *testing.T) {
 	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
 		t.Fatal(err)
 	}
-	// 100000 tokens * 4 * 0.00103 = 412 characters. Every name is kept
-	// (with the bundled skills': 91 characters with the newlines), then
-	// aa's line fits, bb's description no longer does, cc's still does.
-	e.write(".sxh/settings.json", `{"skillListingBudgetFraction": 0.00103}`)
+	// 100000 tokens * 4 * 0.001 = 400 characters: aa's line fits, bb's
+	// description no longer does, cc's still does. (No bundled skill: the
+	// model is offered none with the kill switch.)
+	e.write(".sxh/settings.json", `{"skillListingBudgetFraction": 0.001, "disableBundledSkills": true}`)
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	waitFor(t, "the budgeted listing", func() bool {

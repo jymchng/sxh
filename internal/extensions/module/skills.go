@@ -289,7 +289,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if isCommand {
 		// A command has no skill directory: its prompt is the template.
 		prompt, err = extensions.Render(sk.Body, arguments, run)
-	} else if sk.Bundled() {
+	} else if generated(sk) {
 		// A bundled skill's prompt is generated for this invocation.
 		prompt, _ = l.m.renderBundled(ctx, l.sessionID, l.snap, sk, arguments)
 		if !inCall {

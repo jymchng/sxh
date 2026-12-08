@@ -3,6 +3,49 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (hooks, model switch, auto-dream decisions)
+
+**Owner (answers to the parity agent's questions):**
+- **A PreModelSwitch hook answering `ask`:** shows Claude Code's confirmation instead of refusing.
+- **FileChanged hooks:** use a file watcher as Claude Code does, with polling only as a fallback.
+- **Auto-dream:** add Claude Code's permission-rule pre-check and its prompt notes. The organization sign-in check stays out because there is no Anthropic account.
+- **Hook matchers:** drop sxh's regex fallback and match exactly as Claude Code.
+
+- **Status:**
+  - **Parity fixes** (`worktree-agent-parity2`), all 14 items done:
+    - background-only subagents;
+    - all 35 hook events;
+    - deferred tools in Claude Code's wire shape;
+    - Glob and Grep off by default, Monitor deferred;
+    - the root bypass refusal;
+    - the stream idle timeout;
+    - the 2.0 s spinner;
+    - the "v to open in <editor>" footer;
+    - the hub details;
+    - AGENTS.md through the built-in plugin;
+    - auto-dream, off by default.
+  - **Task tools, memory, ReportFindings, /code-review, /simplify and /security-review** (`worktree-agent-tasktools`): done.
+  - **Being tested for v0.1.47:** output limit and recovery, the cloud tools, and Workflow with its controls.
+
+## 2026-12-08 CET (new decisions: tasks, workflows, reviews, Claude Code 2.1.339)
+
+**Owner (answers):**
+- **Task tools:**
+  - TodoWrite is strict, as Claude Code.
+  - `todoFeatureEnabled: false` hides only the panel, as Claude Code.
+  - The ◼ keeps sxh's amber (a deviation).
+- **/workflows:** build all four of Claude Code's dialog controls (two columns, the `f` filter, pause/resume, restart/skip an agent).
+- **Turn input:** turns take several text blocks, as Claude Code; workflow agents get two blocks.
+- **/security-review:** added, copied from Claude Code.
+- **Claude Code 2.1.339:** the machine's `claude` auto-updated from 2.1.337 to 2.1.339. Retarget sxh to it, but with no separate study now: align batch by batch as the work goes along.
+
+- **Status:**
+  - **Workflow tool:** merged into integration; the full suite is running.
+  - **Follow-ups under way:**
+    - the Workflow agent: the dialog controls, the text blocks, a save test;
+    - the task tools agent: merging ReportFindings, /code-review, /simplify and REVIEW.md, fixing the three failing tests, applying the decisions above, adding /security-review.
+  - **2.1.339:** each new agent brief will compare against the 2.1.339 bundle for its area.
+
 ## 2026-12-08 CET (agent stops while thinking; artifacts decisions)
 
 **Owner:** It looks like the agent suddenly stops because its thinking tokens exceed the limit too. (Pasted: "can you organize the work in waves?" → 30 s of thinking, then nothing.)

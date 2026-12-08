@@ -105,6 +105,8 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Source     string          `json:"source"`
 			Parts      []tools.Part    `json:"parts"`
 			Command    *CommandRef     `json:"slash_command"`
+			// Blocks: an input of several text blocks (turn.MetaInputBlocks).
+			Blocks []string `json:"blocks"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
@@ -131,7 +133,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			}
 			flush()
 			if last := len(out) - 1; last >= 0 && (out[last].Role == providers.RoleUser ||
-				(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup) && out[last].Role == providers.RoleTool) {
+				(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup || content.Source == ContextSourceOutputLimit) && out[last].Role == providers.RoleTool) {
 				if content.Source == ContextSourceCommand {
 					// Claude Code joins the command message and its prompt
 					// message with a newline after the tags.
@@ -160,10 +162,9 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				// The prompt after a refusal that ended the turn, and a
 				// fork's directive after the forking call's results, join
 				// the message before them, as in Claude Code's requests.
-				out[last].Blocks = append(out[last].Blocks, providers.TextBlock{Text: noticeText(content.Source, content.Text)})
+				out[last].Blocks = append(out[last].Blocks, userBlocks(content.Source, content.Text, content.Blocks)...)
 			} else {
-				out = append(out, providers.Message{Role: providers.RoleUser,
-					Blocks: []providers.ContentBlock{providers.TextBlock{Text: noticeText(content.Source, content.Text)}}})
+				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: userBlocks(content.Source, content.Text, content.Blocks)})
 			}
 			closeAssistant()
 		case conversation.AssistantMessage:
@@ -266,4 +267,17 @@ func endsInterrupted(m providers.Message) bool {
 	}
 	tb, ok := m.Blocks[len(m.Blocks)-1].(providers.TextBlock)
 	return ok && tb.Text == tools.InterruptedForToolUse
+}
+
+// userBlocks is a user message's content: one text block, or one per
+// block of a multi-block input.
+func userBlocks(source, text string, blocks []string) []providers.ContentBlock {
+	if len(blocks) < 2 {
+		return []providers.ContentBlock{providers.TextBlock{Text: noticeText(source, text)}}
+	}
+	out := make([]providers.ContentBlock, 0, len(blocks))
+	for _, b := range blocks {
+		out = append(out, providers.TextBlock{Text: b})
+	}
+	return out
 }

@@ -100,7 +100,8 @@ func TestBundledSkills(t *testing.T) {
 			order = append(order, name)
 		}
 	}
-	if got := strings.Join(order, ","); !strings.Contains(got, "mine,dataviz,update-config,simplify,fewer-permission-prompts,loop,run") {
+	if got := strings.Join(order, ","); !strings.Contains(got, "mine,dataviz,update-config,simplify,fewer-permission-prompts,loop,workflow-authoring,run") &&
+		!strings.Contains(got, "mine,dataviz,update-config,simplify,fewer-permission-prompts,loop,run") {
 		t.Errorf("listing order %s\n%s", got, sys)
 	}
 	for _, hidden := range []string{"- debug:", "- doctor:", "- batch:", "- verify:", "- run-skill-generator:", "MY-SIMPLIFY"} {

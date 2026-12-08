@@ -43,15 +43,23 @@ type Skill struct {
 	// Override is the skillOverrides value applied to the skill ("" when
 	// none).
 	Override string
-	Source   string
-	Scope    Scope
-	Path     string // the SKILL.md file
-	Dir      string // the skill directory (scripts and references live here)
-	Body     string
+	// Prompt, when set, renders the skill's text instead of Body (a
+	// bundled skill composes its text as Claude Code does; no shell
+	// expansion).
+	Prompt func(arguments string) string
+	// ClosedToRepositories: a skill of a repository (the project scope)
+	// cannot take this bundled skill's name (Claude Code's
+	// isNameClosedToRepositories).
+	ClosedToRepositories bool
+	Source               string
+	Scope                Scope
+	Path                 string // the SKILL.md file
+	Dir                  string // the skill directory (scripts and references live here)
+	Body                 string
 	// MenuDescription is the "/" menu's text of a bundled skill when it
 	// differs from Description (what the model reads); Aliases are its
-	// other names. A bundled skill (Scope ScopeBundled) has no file: its
-	// prompt is generated (internal/bundledskills) and Body is empty.
+	// other names. A skill of internal/bundledskills has neither file nor
+	// Prompt: its prompt is generated per session (extensions module).
 	MenuDescription string
 	Aliases         []string
 }
@@ -175,11 +183,22 @@ func SkillPrompt(s Skill, arguments string) string {
 // SkillPromptWith is SkillPrompt with the skill's shell expansions run
 // by run (see Render).
 func SkillPromptWith(s Skill, arguments string, run ShellFunc) (string, error) {
-	body, err := Render(s.Body, arguments, run)
+	body, err := renderSkill(s, arguments, run)
 	if err != nil {
 		return "", err
 	}
+	if s.Dir == "" { // a bundled skill without files
+		return fmt.Sprintf("Skill: %s\n\n", s.Name) + body, nil
+	}
 	return fmt.Sprintf("Skill: %s\nBase directory for this skill: %s\n\n", s.Name, s.Dir) + body, nil
+}
+
+// renderSkill is the skill's text: its own Prompt, or the rendered Body.
+func renderSkill(s Skill, arguments string, run ShellFunc) (string, error) {
+	if s.Prompt != nil {
+		return s.Prompt(arguments), nil
+	}
+	return Render(s.Body, arguments, run)
 }
 
 // SkillInvocationPrompt is the prompt of a skill the user ran as
@@ -188,9 +207,12 @@ func SkillPromptWith(s Skill, arguments string, run ShellFunc) (string, error) {
 // it reaches the model in the command tags of the turn (turn.submit
 // {command}).
 func SkillInvocationPrompt(s Skill, arguments string, run ShellFunc) (string, error) {
-	body, err := Render(s.Body, arguments, run)
+	body, err := renderSkill(s, arguments, run)
 	if err != nil {
 		return "", err
+	}
+	if s.Dir == "" {
+		return body, nil
 	}
 	return "Base directory for this skill: " + s.Dir + "\n\n" + body, nil
 }

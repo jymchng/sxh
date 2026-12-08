@@ -249,7 +249,7 @@ func (m *WebModule) summarizer(sessionID string) web.Summarizer {
 			model = m.s.smallFastModel(ctx, prov, provName, model)
 		}
 		return completeText(ctx, prov, providers.Request{
-			Model: model, MaxTokens: 4096,
+			Model:    model, // max_tokens: the model's default output limit (Claude Code: no override)
 			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
 		})
 	}
