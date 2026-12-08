@@ -102,6 +102,33 @@ Anthropic are accepted by name and answer with one line that says so
 (claude.ai connectors and cross-app access) are not offered, and
 `sxh mcp serve` serves sxh's own tools under sxh's names.
 
+### Self-hosted backends for claude.ai tools (owner decision, 2026-12-08)
+
+`PushNotification`, `Artifact` and `DesignSync` keep Claude Code
+2.1.337's names, descriptions, schemas and result texts, edited only
+where the service differs; nothing goes to Anthropic.
+
+- **PushNotification** pushes to an ntfy topic or a webhook
+  (`pushNotifications`), not through Remote Control; it is offered when
+  that setting exists. "Mobile push requested." and "Mobile push not
+  sent (...)" replace Claude Code's Remote Control outcomes. The desktop
+  notification is the attached terminal's.
+- **Artifact** publishes to sxh's page store: the daemon's HTTP server
+  (`/artifact/<id>/`) or a static folder (`artifacts.publishDir`,
+  `baseUrl`). Links hold an unguessable id; there is one user, so
+  sharing levels, "shared with me", artifact types, watches, live
+  comment replies, endpoints, uploads and pins are not offered (the
+  tool answers with Claude Code's "not available" texts). The page's
+  database is reached at its relative `_db/` path instead of a runtime
+  capability; comments come from `_comments` or `page.comment.add`.
+  `/artifacts` lists pages and has `open [n]` / `copy [n]` in place of
+  the picker's o and c keys and of ctrl+].
+- **DesignSync** reads and writes design-system projects in a local
+  folder (`designSync.dir`, default `<data_dir>/design`) instead of
+  claude.ai/design: no login, consent or moved-project notices. sxh
+  ships no `/design-sync` skill; one installed by the user drives the
+  tool as in Claude Code.
+
 ## 7. Releases
 
 `sxh install` and `sxh update` take sxh's releases on GitHub. sxh

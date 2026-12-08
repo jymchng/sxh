@@ -998,6 +998,29 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | COMPACT-22 | Breakers: 3 failed automatic compactions; 3 rapid refills (thrashing text). | bundle G6r, KXs | observed | applicable | P1 | daemon |
 | COMPACT-23 | Blocking limit: a request at the limit is not sent (Prompt is too long). | bundle K6, IZd | observed | applicable | P1 | daemon |
 | COMPACT-24 | Subagents compact the same way. | bundle es | observed | applicable | P1 | daemon |
+| PUSH-01 | PushNotification with Claude Code's definition, offered when the pushNotifications setting exists. | bundle PushNotification tool | observed | applicable | P1 | daemon |
+| PUSH-02 | Push channels from settings: ntfy and a webhook, secrets from environment variables; no outbound traffic unless configured. | owner decision 2026-12-08 | observed | applicable | P1 | daemon |
+| PUSH-03 | Claude Code's PushNotification outcomes and texts (config off, user present, sent) and presence check (focus, 60 s keypress, CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK). | bundle Qkl, PushNotification call | observed | applicable | P1 | daemon |
+| PUSH-04 | The terminal reports presence (session.presence), raises the desktop notification and shows Claude Code's result rows; /config push rows. | bundle render, /config | observed | applicable | P1 | tui |
+| PUSH-05 | Push when actions required: a permission prompt or question still waiting is pushed when the user is away. | bundle inputNeededNotifEnabled | observed | applicable | P1 | daemon |
+| ART-01 | Artifact with Claude Code's name, description and schema, edited only where sxh's store differs. | bundle Artifact tool | observed | applicable | P1 | daemon |
+| ART-02 | Pages are stored under the data dir with Claude Code's document skeleton, Markdown style and title rules. | bundle publish | observed | applicable | P1 | daemon |
+| ART-03 | Artifact is offered when the daemon's HTTP server or artifacts.publishDir can serve a page; enableArtifact, disableArtifact and CLAUDE_CODE_DISABLE_ARTIFACT turn it off. | bundle gates; owner decision | observed | applicable | P1 | daemon |
+| ART-04 | Pages are served at /artifact/<id>/ with unguessable ids, the Host check and Claude Code's sandboxing CSP, without the protocol token. | owner decision 2026-12-08 | observed | applicable | P1 | daemon |
+| ART-05 | Publish edits apply all or none and are saved to the source file. | bundle edits | observed | applicable | P1 | daemon |
+| ART-06 | A publish needs a read or an earlier publish of the artifact; stale versions conflict unless forced. | bundle publish | observed | applicable | P1 | daemon |
+| ART-07 | Supporting files, list_files and read_file, with the unread-overwrite check. | bundle files | observed | applicable | P1 | daemon |
+| ART-08 | Comment threads: comments, reply, resolve; only activated threads take Claude's replies. | bundle comments | observed | applicable | P1 | daemon |
+| ART-09 | The page database: read_db, write_db, batches all or nothing; the page's _db endpoint. | bundle db | observed | applicable | P1 | daemon |
+| ART-10 | page.* protocol methods and the artifact_pages capability. | sxh | observed | applicable | P1 | daemon |
+| ART-11 | /artifacts lists pages; open and copy a page's link. | bundle /artifacts | observed | applicable | P1 | tui |
+| ART-12 | Artifact transcript rows and per-call effects (database writes and source edits ask). | bundle Artifact | observed | applicable | P1 | tui |
+| DSYNC-01 | DesignSync with Claude Code's definition, without claude.ai. | bundle DesignSync tool | observed | applicable | P1 | daemon |
+| DSYNC-02 | DesignSync is offered when the designSync setting exists, on a local store folder. | owner decision 2026-12-08 | observed | applicable | P1 | daemon |
+| DSYNC-03 | Claude Code's methods, plan tokens, reserved paths and localDir checks. | bundle DesignSync call | observed | applicable | P1 | daemon |
+| DSYNC-04 | Stored names, plan globs and limits as Claude Code's. | bundle HAe, g2r | observed | applicable | P1 | daemon |
+| DSYNC-05 | design.project.list and the design_sync_local capability. | sxh | observed | applicable | P1 | daemon |
+| DSYNC-06 | DesignSync transcript rows with Claude Code's summaries. | bundle ge | observed | applicable | P1 | tui |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
