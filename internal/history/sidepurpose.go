@@ -21,7 +21,7 @@ const (
 )
 
 // promptSuggestionPrompt is Claude Code 2.1.337's suggestion prompt.
-const promptSuggestionPrompt = `[SUGGESTION MODE: Suggest what the user might naturally type next into Claude Code.]
+const promptSuggestionPrompt = `[SUGGESTION MODE: Suggest what the user might naturally type next into sxh.]
 
 FIRST: Look at the user's recent messages and original request.
 
