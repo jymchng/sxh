@@ -3,6 +3,28 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (prompt alignment status)
+
+**Owner:** In terms of system prompts, prompts, tool descriptions are we aligned with claude code?
+
+- **Yes, apart from the deliberate differences listed below.** v0.1.39 and v0.1.40 made the system prompt, user context, notices, tool descriptions and schemas, subagent and built-in agent prompts and side prompts (compaction, titles, plan names, progress summaries, suggestions) Claude Code 2.1.337's word for word.
+  - The only substitutions are "Claude Code" → "sxh" and `~/.claude` → `~/.sxh`.
+  - About 74 golden tests compare them to captured Claude Code requests (26 captures).
+- **Deliberate differences:**
+  - The identity line: "You are sxh, a CLI for Claude."
+  - No attribution guidance.
+  - The statusline-setup agent describes sxh's real status line input.
+  - claude-code-guide leaves out the plugin-eval topic.
+  - The fast-mode Vertex variant does not apply.
+- **Tools still not offered** (the five open decisions):
+  - ReportFindings and Workflow;
+  - TaskCreate, TaskGet, TaskList and TaskUpdate (TodoWrite is offered);
+  - the Agent model and remote isolation;
+  - DesignSync, the artifact tools and PushNotification;
+  - user memory hidden from the model.
+- **Caveat:** the captures were made through the local gateway, so the first-party (api.anthropic.com) variants were checked against the bundle, not captured live.
+- **Coming in v0.1.42:** the compaction strategy, which may add notices such as the restored-files notice and the context warnings, also from Claude Code.
+
 ## 2026-12-08 CET (compaction decisions)
 
 **Owner (answers):**
