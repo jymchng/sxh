@@ -18,7 +18,7 @@ import (
 func TestClaudeCodeBuiltinAgents(t *testing.T) {
 	h := start(t)
 	writeDef(t, h.userDir, "reviewer", "Reviews diffs.", "", "REVIEWER PROMPT")
-	sid := h.headlessSession("p", "controller")
+	sid := h.session("p", "controller")
 	spawn := func(id, typ, prompt string) json.RawMessage {
 		args, _ := json.Marshal(map[string]any{"description": typ, "prompt": prompt, "subagent_type": typ, "run_in_background": false})
 		return args
@@ -37,11 +37,9 @@ func TestClaudeCodeBuiltinAgents(t *testing.T) {
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
 	one := func(name string) providers.Request {
 		t.Helper()
-		reqs := h.d.Fake().RequestsFor(name)
-		if len(reqs) == 0 {
-			t.Fatalf("no %s request", name)
-		}
-		return reqs[0]
+		// Subagents of an interactive session run in the background.
+		h.eventually(name+" request", func() bool { return len(h.d.Fake().RequestsFor(name)) > 0 })
+		return h.d.Fake().RequestsFor(name)[0]
 	}
 	g := one("guide")
 	if !strings.Contains(g.System, "\nYou are the Claude guide agent.") || !strings.Contains(g.System, "**Available custom agents configured:**\n- reviewer: Reviews diffs.") {

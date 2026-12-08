@@ -165,7 +165,8 @@ func (m *Module) loopHooks() *agent.Hooks {
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse, m.permissionDenied},
+		AfterToolBatch:  []func(context.Context, agent.TurnInfo, []agent.ToolBatchCall) agent.ToolBatchOutcome{m.postToolBatch},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
 	}
 }
@@ -252,12 +253,17 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 // cannot undo it: the reason (and any additional context) is appended
 // to the result the model sees.
 func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, result *tools.Result) {
-	snap := m.sessionView(ctx, call.SessionID)
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostToolUse, call.Name)) == 0 {
+	// A call that never ran (refused, denied, or blocked by a
+	// PreToolUse hook) has neither hook, as in Claude Code.
+	if result.NotRun || result.Data != nil && result.Data["blocked_by"] == "hook" {
 		return
 	}
-	// A result produced by a blocking PreToolUse hook is not a tool run.
-	if result.Data != nil && result.Data["blocked_by"] == "hook" {
+	if result.IsError {
+		m.postToolUseFailure(ctx, call, result)
+		return
+	}
+	snap := m.sessionView(ctx, call.SessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostToolUse, call.Name)) == 0 {
 		return
 	}
 	response := map[string]any{"output": clipText(result.Output, 64<<10), "is_error": result.IsError}
@@ -305,6 +311,17 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 				AgentID: end.SessionID, AgentType: agentType,
 			})
 		m.afterSubagentStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
+		return
+	}
+	switch {
+	case end.Err != nil && turnInterrupted(end.Err):
+		// Claude Code runs Interrupt hooks, not Stop hooks, when the
+		// turn was interrupted.
+		m.interrupt(ctx, snap, end)
+		return
+	case end.Err != nil:
+		// An API error ended the turn: StopFailure instead of Stop.
+		m.stopFailure(ctx, snap, end)
 		return
 	}
 	if len(hooks.Select(snap.hooks, hooks.Stop, "")) == 0 {
@@ -381,6 +398,11 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	// or end, a process-exit or agent-completion notice, a scheduled
 	// prompt, a peer message), once per input; "source" tells it from a
 	// typed prompt.
+	if d := m.userPromptExpansion(ctx, snap, t); d.Block {
+		return d, nil
+	} else if d.AdditionalContext != "" {
+		prompt = append(prompt, d.AdditionalContext)
+	}
 	{
 		d := m.userPromptSubmit(ctx, snap, t)
 		if d.Block {

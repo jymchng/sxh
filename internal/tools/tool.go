@@ -45,6 +45,10 @@ type Result struct {
 	// response, in the same message (Claude Code's meta user message
 	// after a tool result, such as a skill's instructions).
 	Followup string `json:"followup,omitempty"`
+	// NotRun: the tool never ran (unknown tool, invalid input, a
+	// permission denial). Claude Code fires no PostToolUse or
+	// PostToolUseFailure hook for such a call.
+	NotRun bool `json:"-"`
 }
 
 // Part kinds (Part.Type).

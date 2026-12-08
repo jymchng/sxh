@@ -123,3 +123,15 @@ func RetryNotice(n int, atNextPrompt bool) (lead, tail string) {
 	}
 	return lead, tail
 }
+
+// AutoModeDecision returns the auto mode decision recorded in a result
+// (DataAutoMode) and its reason ("" when there is none).
+func AutoModeDecision(r Result) (decision, reason string) {
+	m, ok := r.Data[DataAutoMode].(map[string]any)
+	if !ok {
+		return "", ""
+	}
+	decision, _ = m[autoModeDecision].(string)
+	reason, _ = m[autoModeReason].(string)
+	return decision, reason
+}

@@ -127,7 +127,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	c.Name, c.Input = name, input
 	tool, err := e.reg.Get(name)
 	if err != nil {
-		return Result{Output: fmt.Sprintf("unknown tool %s", name), IsError: true}, nil
+		return Result{Output: fmt.Sprintf("unknown tool %s", name), IsError: true, NotRun: true}, nil
 	}
 	def := tool.Definition()
 	resource := ResourceOf(def, c.Input)
@@ -157,7 +157,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
 		if refusal := v.Validate(vctx, c.Input); refusal != "" {
 			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-			return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+			return Result{Output: refusal, IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 		}
 	}
 
@@ -185,7 +185,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		})
 		if err != nil {
 			audit("tool.execution.failed", map[string]any{"reason": err.Error(), "is_error": true})
-			return Result{Output: "permission check failed: " + err.Error(), IsError: true}, nil
+			return Result{Output: "permission check failed: " + err.Error(), IsError: true, NotRun: true}, nil
 		}
 		if !approved {
 			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
@@ -206,7 +206,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				}
 				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeUnavailable}
 			}
-			return Result{Output: out, IsError: true, Data: data}, nil
+			return Result{Output: out, IsError: true, NotRun: true, Data: data}, nil
 		}
 		autoAllowed = reason == AutoAllowReason
 		if upd := held.get(); upd != nil {
@@ -219,7 +219,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
 				if refusal := v.Validate(vctx, c.Input); refusal != "" {
 					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-					return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+					return Result{Output: refusal, IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 				}
 			}
 		}

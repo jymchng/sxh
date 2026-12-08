@@ -275,6 +275,10 @@ type Hooks struct {
 	// AfterToolCall observes (and may modify) each tool result before it
 	// is persisted and fed back to the model.
 	AfterToolCall []func(ctx context.Context, call *ToolCallInfo, res *tools.Result)
+	// AfterToolBatch runs once every call of a model response has its
+	// result, before the next model call (Claude Code's PostToolBatch).
+	// Context texts follow the results; Stop ends the turn there.
+	AfterToolBatch []func(ctx context.Context, info TurnInfo, batch []ToolBatchCall) ToolBatchOutcome
 	// OnTurnEnd runs once when Run returns, on every path. Its context is
 	// not cancelled even when the turn was.
 	OnTurnEnd []func(ctx context.Context, end TurnEnd)
@@ -331,6 +335,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.OnPromptTooLong = append(out.OnPromptTooLong, x.OnPromptTooLong...)
 		out.BeforeToolCall = append(out.BeforeToolCall, x.BeforeToolCall...)
 		out.AfterToolCall = append(out.AfterToolCall, x.AfterToolCall...)
+		out.AfterToolBatch = append(out.AfterToolBatch, x.AfterToolBatch...)
 		out.OnTurnEnd = append(out.OnTurnEnd, x.OnTurnEnd...)
 		out.BeforeFinish = append(out.BeforeFinish, x.BeforeFinish...)
 		out.ToolFilters = append(out.ToolFilters, x.ToolFilters...)
@@ -597,6 +602,40 @@ func (h *Hooks) afterTool(ctx context.Context, call *ToolCallInfo, res *tools.Re
 			f(ctx, call, res)
 		}
 	}
+}
+
+// ToolBatchCall is one call of a resolved batch (AfterToolBatch).
+type ToolBatchCall struct {
+	Name    string
+	CallID  string
+	Input   json.RawMessage
+	Output  string
+	IsError bool
+}
+
+// ToolBatchOutcome is what AfterToolBatch hooks answer.
+type ToolBatchOutcome struct {
+	Context []string
+	Stop    bool
+	Message string
+}
+
+func (h *Hooks) afterBatch(ctx context.Context, info TurnInfo, batch []ToolBatchCall) ToolBatchOutcome {
+	var out ToolBatchOutcome
+	if h == nil {
+		return out
+	}
+	for _, f := range h.AfterToolBatch {
+		if f == nil {
+			continue
+		}
+		o := f(ctx, info, batch)
+		out.Context = append(out.Context, o.Context...)
+		if o.Stop && !out.Stop {
+			out.Stop, out.Message = true, o.Message
+		}
+	}
+	return out
 }
 
 func (h *Hooks) turnEnd(ctx context.Context, end TurnEnd) {

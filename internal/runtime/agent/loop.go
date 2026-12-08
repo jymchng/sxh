@@ -421,6 +421,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 
 		results := make([]providers.ContentBlock, 0, len(uses))
 		var followups []string
+		var batch []ToolBatchCall
 		rejected := false
 		for i, use := range uses {
 			if rejected {
@@ -484,9 +485,22 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}
 			}
 			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
+			batch = append(batch, ToolBatchCall{Name: use.Name, CallID: use.CallID, Input: use.Input, Output: output, IsError: out.IsError})
 			rejected = rejected || out.Output == tools.UserRejected
 			if out.Followup != "" {
 				followups = append(followups, out.Followup)
+			}
+		}
+		var batchStop *ToolBatchOutcome
+		if !rejected && ctx.Err() == nil && len(batch) > 0 {
+			// Claude Code's PostToolBatch point: every call of the
+			// response resolved, before the next model request.
+			if o := hooks.afterBatch(ctx, info, batch); o.Stop || len(o.Context) > 0 {
+				followups = append(followups, o.Context...)
+				if o.Stop {
+					batchStop = &o
+					followups = append(followups, o.Message)
+				}
 			}
 		}
 		for _, f := range followups {
@@ -516,6 +530,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// The turn ends interrupted, as Claude Code's does.
 			return "", ErrInterrupted
 		}
+		if batchStop != nil {
+			// A PostToolBatch hook stopped the loop: the turn ends here
+			// (Claude Code's hook_stopped; Stop hooks still run).
+			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
+				"phase": "hook_stopped", "turn_id": tr.TurnID, "hook_event": "PostToolBatch", "message": batchStop.Message,
+			})
+			break
+		}
 	}
 
 	if err := l.store.Durable(ctx, tr.SessionID, event.AgentCompleted, map[string]any{
@@ -534,7 +556,7 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 	var res tools.Result
 	switch {
 	case !ok:
-		res = tools.Result{Output: hooks.unavailableText(ctx, info, use.Name), IsError: true}
+		res = tools.Result{Output: hooks.unavailableText(ctx, info, use.Name), IsError: true, NotRun: true}
 	default:
 		pre, err := hooks.beforeTool(ctx, call)
 		if err != nil {

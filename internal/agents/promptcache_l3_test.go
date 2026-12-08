@@ -31,6 +31,7 @@ func TestSubagentPromptCache(t *testing.T) {
 		{Name: "child", Match: "^CHILD$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
+	h.eventually("child request", func() bool { return len(h.d.Fake().RequestsFor("child")) > 0 })
 	child := h.d.Fake().RequestsFor("child")
 	if len(child) == 0 {
 		t.Fatal("no child request")
