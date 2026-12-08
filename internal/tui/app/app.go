@@ -296,7 +296,7 @@ var clientGates = map[string]func(m *Model) bool{}
 // menuItems feeds the composer's slash menu from the command registry.
 func (m *Model) menuItems() []composer.MenuItem {
 	var out []composer.MenuItem
-	for _, e := range commands.Entries(m.gate) {
+	for _, e := range m.commandEntries() {
 		out = append(out, composer.MenuItem{
 			Name: e.Name, Aliases: e.Aliases, ArgHint: e.ArgHint,
 			Description: e.Description, Unavailable: e.Unavailable,

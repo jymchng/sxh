@@ -62,6 +62,18 @@ func TestFastModeSwitchesAnthropicModel(t *testing.T) {
 	if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Model: client.String("claude/claude-sonnet-5-5")}); err != nil {
 		t.Fatal(err)
 	}
+	var list struct {
+		Session struct {
+			FastModel   string `json:"fast_model"`
+			FastPreview bool   `json:"fast_preview"`
+		} `json:"session"`
+	}
+	if err := e.c.Do(ctx, "model.list", map[string]any{"session_id": e.sid}, &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.Session.FastModel != "Opus 5.5" || list.Session.FastPreview {
+		t.Fatalf("model.list fast model %+v", list.Session)
+	}
 	res := e.fast(t, "on")
 	want := "↯ Fast mode ON · model set to Opus 5.5 · 2x Opus 5.5 standard price"
 	if !res.ModelSwitched || res.Provider != "claude" || res.Model != "claude-opus-5-5" || res.Text != want {

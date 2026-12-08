@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -146,3 +147,25 @@ func fastModeRoute(s *server.Server, mod func() (*Module, *jsonrpc.Error)) serve
 		return res, nil
 	}}
 }
+
+// fastTarget is the model fast mode uses for a session on provider and
+// model (Claude Code's r5t): its display name, else "Opus", and whether
+// Claude Code calls it a research preview (Opus 4.8, Opus 5).
+func (m *Module) fastTarget(ctx context.Context, provider, model string) (display string, preview bool) {
+	spec, _ := m.catalog.Spec(provider)
+	target := model
+	if !providers.FastModeSupported(spec.Type, model) {
+		target = providers.FastModeModel
+	}
+	display = "Opus"
+	if info, _, _ := m.catalog.Resolve(ctx, provider, target); info.Display != "" {
+		display = info.Display
+	} else if target == model && model != "" {
+		display = model
+	}
+	id := dateSuffix.ReplaceAllString(target, "")
+	return display, id == "claude-opus-4-8" || id == "claude-opus-5"
+}
+
+// dateSuffix is a dated model id's date ("-20260101").
+var dateSuffix = regexp.MustCompile(`-\d{8}$`)

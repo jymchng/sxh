@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -23,6 +24,22 @@ import (
 // gateFastMode is the daemon feature of session.fast_mode.
 const gateFastMode = "fast_mode"
 
+// fastState is what model.list says of the model /fast uses.
+type fastState struct {
+	model   string
+	preview bool
+	seen    string // the provider/model model.list was last asked for
+}
+
+// fastModelName is the model /fast uses (Claude Code's r5t), "Opus"
+// until model.list told.
+func (m *Model) fastModelName() string {
+	if fs := feature[fastState](m, "fast"); fs.model != "" {
+		return fs.model
+	}
+	return "Opus"
+}
+
 // fastModeResult is the session.fast_mode result.
 type fastModeResult struct {
 	Enabled bool   `json:"enabled"`
@@ -33,8 +50,14 @@ type fastModeResult struct {
 func init() {
 	commands.Register(&commands.Command{
 		Name: "fast", ArgHint: "[on|off]",
-		Description: "Toggle fast mode",
-		Gate:        gateFastMode,
+		Description: "Toggle fast mode (Opus)",
+		Describe: func(h commands.Host) string {
+			if m := modelOf(h); m != nil {
+				return "Toggle fast mode (" + m.fastModelName() + ")"
+			}
+			return "Toggle fast mode (Opus)"
+		},
+		Gate: gateFastMode,
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -45,6 +68,24 @@ func init() {
 			}
 			return m.fastMode(args)
 		},
+	})
+}
+
+func init() {
+	// The model /fast names follows the session's model: model.list
+	// again when the session's provider or model changes.
+	RegisterChangeHook(func(m *Model, ch state.Change) tea.Cmd {
+		if !ch.Session || !m.gate(gateFastMode) || !m.gate(string(daemonlink.GateModelSwitch)) {
+			return nil
+		}
+		fs := feature[fastState](m, "fast")
+		cfg := m.s.Info().Config
+		key := cfg["provider"] + "/" + cfg["model"]
+		if key == fs.seen {
+			return nil
+		}
+		fs.seen = key
+		return m.loadModels(nil)
 	})
 }
 
@@ -67,7 +108,7 @@ func (m *Model) fastMode(args string) tea.Cmd {
 					save = m.setPref(prefs.FastMode, res.Enabled)
 				}
 			}
-			return tea.Batch(save, m.record("fast", args, text, recUser, toastFallback(text, 5*time.Second)))
+			return tea.Batch(save, m.record("fast", args, text, recUser, toastFallback(text, 5*time.Second)), m.loadModels(nil))
 		})
 	}
 }
@@ -87,14 +128,15 @@ func (m *Model) fastModeOn() bool {
 
 // openFastPanel is /fast without an argument: Claude Code's fast mode
 // panel (title, the "High-speed mode for <model>" subtitle, the ON/OFF
-// row, its docs link). Tab, Space or the arrows turn the row over, Enter
+// row, its docs link). Up, Down, Tab, Shift+Tab or Space turn the row over, Enter
 // applies it (session.fast_mode), Esc keeps the mode ("Kept Fast mode
 // ON|OFF").
 func (m *Model) openFastPanel() tea.Cmd {
 	on := m.fastModeOn()
-	_, model := state.EffectiveModel(m.s)
-	if model == "" {
-		model = "Opus"
+	model := m.fastModelName()
+	title := "\u21af Fast mode"
+	if feature[fastState](m, "fast").preview {
+		title += " (research preview)"
 	}
 	row := func() dialogs.Option {
 		v := "OFF"
@@ -104,23 +146,28 @@ func (m *Model) openFastPanel() tea.Cmd {
 		return dialogs.Option{Label: "Fast mode", Value: v, Detail: v}
 	}
 	sel := dialogs.NewSelect([]dialogs.Option{row()})
+	// Claude Code's Confirmation keys: up, down, tab, space and shift+tab
+	// (confirm:previous, next, nextField, toggle, cycleMode) all turn
+	// the row over.
+	toggle := func(key string) bool {
+		switch key {
+		case "tab", "space", " ", "up", "down", "shift+tab":
+			on = !on
+			sel.Options[0] = row()
+			return true
+		}
+		return false
+	}
 	sel.HideIndexes, sel.DetailColumn = true, true
 	const id = "fast"
 	was := on
 	return m.Push(&kit.Menu{
-		PaneID: id, Heading: "\u21af Fast mode",
-		Subtitle: []string{"  " + kit.Dim(m.env(), "High-speed mode for "+model+". Billed at a higher rate. Separate rate limits apply.")},
-		Footer:   []string{"  " + kit.Dim(m.env(), "https://code.claude.com/docs/en/fast-mode")},
-		Sel:      sel,
-		Keys: func(msg tea.KeyPressMsg) (bool, tea.Cmd) {
-			switch msg.String() {
-			case "tab", "space", " ", "left", "right", "up", "down", "shift+tab":
-				on = !on
-				sel.Options[0] = row()
-				return true, nil
-			}
-			return false, nil
-		},
+		PaneID: id, Heading: title,
+		Subtitle:  []string{"  " + kit.Dim(m.env(), "High-speed mode for "+model+". Billed at a higher rate. Separate rate limits apply.")},
+		Footer:    []string{"  " + kit.Dim(m.env(), "https://code.claude.com/docs/en/fast-mode")},
+		Sel:       sel,
+		Keys:      func(msg tea.KeyPressMsg) (bool, tea.Cmd) { return toggle(msg.String()), nil },
+		BoundKeys: func(key string) (bool, tea.Cmd) { return toggle(key), nil },
 		Choose: func(dialogs.Option) tea.Cmd {
 			mode := "off"
 			if on {

@@ -202,6 +202,7 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 	}
 	if sessCfg != nil {
 		sm := m.SessionModel(ctx, sessCfg)
+		sm.FastModel, sm.FastPreview = m.fastTarget(ctx, sm.Provider, sm.Model)
 		out.Session = &sm
 		if snap, err := m.app.SettingsForSession(ctx, sessionID); err == nil && snap != nil {
 			m.applyPickerSettings(ctx, out, snap)

@@ -71,3 +71,35 @@ func TestFastPanel(t *testing.T) {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
+
+// Claude Code's dynamic description: the model fast mode uses, from
+// model.list; the panel's title says "(research preview)" when Claude
+// Code's does; Up and Down turn the row over as in Claude Code's panel.
+func TestFastDescriptionAndPanelKeys(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptFast(l)
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "anthropic", "model": "claude-opus-5"},
+			"models":  []map[string]any{{"provider": "anthropic", "model": "claude-opus-5", "display": "Opus 5"}},
+			"session": map[string]any{"provider": "anthropic", "model": "claude-opus-5", "fast_model": "Opus 5", "fast_preview": true},
+		})
+	}, "fast_mode", "model_switch")
+	var desc string
+	for _, e := range f.m.commandEntries() {
+		if e.Name == "fast" {
+			desc = e.Description
+		}
+	}
+	if desc != "Toggle fast mode (Opus 5)" {
+		t.Fatalf("description %q", desc)
+	}
+	f.command("/fast")
+	if v := f.screen(); !strings.Contains(v, "Fast mode (research preview)") || !strings.Contains(v, "High-speed mode for Opus 5.") {
+		t.Fatalf("panel:\n%s", v)
+	}
+	f.key("down")
+	f.key("enter")
+	if calls := f.link.CallsTo("session.fast_mode"); len(calls) != 1 || calls[0].Args[0].(map[string]any)["mode"] != "on" {
+		t.Fatalf("calls %+v", calls)
+	}
+}

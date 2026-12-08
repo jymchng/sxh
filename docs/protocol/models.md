@@ -431,9 +431,12 @@ Claude Code's message:
   `Fast mode unavailable: <reason>`.
 
 The client adds ` (this session only)` when it does not save the choice. In the
-TUI, `/fast` alone opens Claude Code's panel (`↯ Fast mode`, "High-speed mode
+TUI, `/fast` is described as Claude Code's "Toggle fast mode (<model>)", the model
+from `model.list` `session.fast_model` (the session's, or the one /fast switches
+to; `fast_preview` adds "(research preview)" to the panel title for Opus 4.8 and
+Opus 5, as Claude Code), and alone opens Claude Code's panel (`↯ Fast mode`, "High-speed mode
 for <model>. Billed at a higher rate. Separate rate limits apply.", the ON/OFF
-row; Tab or Space turns it over, Enter applies it, Esc answers `Kept Fast mode
+row; Up, Down, Tab, Shift+Tab or Space turn it over, Enter applies it, Esc answers `Kept Fast mode
 ON|OFF`). The TUI saves it as the user setting `fastMode` unless `fastModePerSessionOptIn` is
 true; `sxh -p "/fast on"` runs it as a local command (no turn) for the session
 only, as Claude Code's print mode does.
