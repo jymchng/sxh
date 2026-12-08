@@ -451,9 +451,37 @@ func (m *AgentsModule) userDir() string {
 
 // Definitions discovers the agent definitions visible in a workspace.
 func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) agents.Set {
+	return m.definitions(ctx, workspaceRoot, m.trusted(ctx, workspaceRoot))
+}
+
+func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, trusted bool) agents.Set {
 	return m.s.withPluginAgents(ctx, workspaceRoot, agents.Discover(agents.Locations{
-		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: m.trusted(ctx, workspaceRoot),
+		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
 	}))
+}
+
+// ConfigNonInteractive marks a session nobody watches ("sxh -p", the
+// extensions module's mcp_non_interactive).
+const ConfigNonInteractive = "mcp_non_interactive"
+
+// RunTrust reports how a session's folder trust is read apart from the
+// recorded decision, as Claude Code 2.1.337 reads it: a non-interactive
+// session (print mode) treats its folder as trusted (Sg), unless
+// --ignore-persisted-trust is given, which makes it read the folder as
+// untrusted whatever was recorded (uve, J_). A subagent reads its
+// nearest ancestor's keys.
+func (s *Services) RunTrust(ctx context.Context, sessionID string) (trusted, ignored bool) {
+	nonInteractive, ignore := false, false
+	for depth, id := 0, sessionID; id != "" && depth < 16; depth++ {
+		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), id)
+		if err != nil {
+			break
+		}
+		nonInteractive = nonInteractive || sess.Config[ConfigNonInteractive] == "true"
+		ignore = ignore || sess.Config[ConfigIgnoreTrust] == "true"
+		id = sess.ParentSessionID
+	}
+	return nonInteractive && !ignore, nonInteractive && ignore
 }
 
 // DefinitionsFor lists the definitions a session's task tool can select.
@@ -470,7 +498,9 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 // precedence over the files with the same name. A subagent sees the
 // agents of its nearest ancestor that has some.
 func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, workspaceRoot string) agents.Set {
-	set := m.s.withSessionAgents(ctx, sessionID, workspaceRoot, m.Definitions(ctx, workspaceRoot))
+	runTrusted, ignored := m.s.RunTrust(ctx, sessionID)
+	trusted := !ignored && (runTrusted || m.trusted(ctx, workspaceRoot))
+	set := m.s.withSessionAgents(ctx, sessionID, workspaceRoot, m.definitions(ctx, workspaceRoot, trusted))
 	raw := m.sessionAgents(ctx, sessionID)
 	if raw == "" {
 		return set

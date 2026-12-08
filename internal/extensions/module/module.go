@@ -568,7 +568,12 @@ func (m *Module) skillsChanged(ctx context.Context, workspace string, files []st
 // configuration and the stored decisions.
 func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapshot {
 	snap := &snapshot{workspace: workspace, key: workspace, loadedAt: time.Now()}
-	snap.trusted = workspace != "" && m.trusted(ctx, workspace)
+	// Claude Code 2.1.337 trusts the folder of a non-interactive run
+	// (Sg: print mode skips the trust dialog), so its project hooks,
+	// skills, commands, plugins and .mcp.json load; with
+	// --ignore-persisted-trust it reads the folder as untrusted whatever
+	// was recorded (uve, J_).
+	snap.trusted = workspace != "" && !sel.trustIgnored() && (sel.runTrusted() || m.trusted(ctx, workspace))
 	log := m.app.Logger()
 	db := m.app.DB().SQL()
 	_ = log

@@ -900,9 +900,8 @@ explicitly set to `trusted: false` is refused the same way.
 
 **A client that cannot ask.** `session.create` and `session.create_worktree`
 accept `untrusted: "allow"` (feature `session_create_untrusted`): a workspace
-nobody has decided about is accepted, **and stays untrusted**, so no project
-hooks, MCP servers, commands, skills or permission rules are loaded for the
-session. A workspace somebody set to `trusted: false` is still refused. The
+nobody has decided about is accepted, **and stays untrusted**: nothing is
+recorded (a `-p` session still loads the project configuration, see below). A workspace somebody set to `trusted: false` is still refused. The
 parameter counts only on an **admin** connection, the role that may call
 `workspace.trust.set`; on any other connection it is ignored and the call
 fails with `-32006` as without it. Any other value is `-32602`.
@@ -910,10 +909,18 @@ fails with `-32006` as without it. Any other value is `-32602`.
 `sxh -p`, and `sxh` with its output piped or redirected, use it: they show no
 trust dialog, as Claude Code ("The workspace trust dialog is skipped when
 Claude is run in non-interactive mode (via -p, or when stdout is not a TTY)").
-The difference: Claude Code then runs the folder's project hooks and
-settings without a decision (2.1.337, live 2026-12-07); sxh works in the
-folder with user-scope configuration only, until somebody trusts it in an
-interactive `sxh`. The linear interface on a terminal (`--linear`, a screen
+As Claude Code 2.1.337's print mode (which reads the folder of a
+non-interactive run as trusted, bundle `Sg`), a `-p` session (session config
+`mcp_non_interactive`, inherited by its subagents) loads the folder's project
+hooks, commands, skills, plugins, agent definitions and `.mcp.json` servers
+(pending ones used without asking) without a recorded decision; nothing is
+recorded, and the next interactive `sxh` still asks (PROMPT-24). With
+`--ignore-persisted-trust` (`ignore_persisted_trust`) a `-p` session reads the
+folder as untrusted whatever was recorded, and pending `.mcp.json` servers
+stay pending (bundle `uve`, `J_`). Project settings files load without their
+`permissions.allow` entries until the folder is trusted. `sxh` with its output
+piped or redirected (not `-p`) works with user-scope configuration only until
+somebody trusts the folder in an interactive `sxh`. The linear interface on a terminal (`--linear`, a screen
 reader) is not a non-interactive run and has no dialogs: it prints the same
 text and asks on a line, `Trust this folder? Type yes to trust it, or press
 Enter to exit:`; only `y` or `yes` trusts. When nobody can answer (standard
