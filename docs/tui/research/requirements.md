@@ -960,6 +960,20 @@ Owner 2026-12-07: cache control as Claude Code 2.1.337 does it.
 | PROMPT-13 | The Skill tool answers "Launching skill: <name>" with the skill content after it; an identical second load says it is already loaded. | docs/cc-parity/captures/prompts 079, 130 | observed | applicable | P1 | daemon |
 | PROMPT-14 | After a compaction the plan file, the skills loaded before it and the tools ToolSearch had loaded come back as Claude Code's plan_file_reference, invoked_skills and unloaded tools texts. | docs/cc-parity/captures/prompts 125 | observed | applicable | P1 | daemon |
 | PROMPT-15 | A -p session gets Claude Code's sdk-cli Agent text with run_in_background and its Bash text. | capture 142 | observed | applicable | P2 | daemon |
+| PROMPT-16 | Tool search is on by default as Claude Code's: ENABLE_TOOL_SEARCH values, unsupported models, the declared latch. | bundle pge | observed | applicable | P1 | daemon |
+| PROMPT-17 | An MCP server waiting for OAuth offers Claude Code's mcp__<server>__authenticate and complete_authentication tools with its texts. | bundle JCe, Gan | observed | applicable | P1 | daemon |
+| PROMPT-18 | ListAgents has Claude Code's description word for word and cursor pages. | bundle | observed | applicable | P1 | daemon |
+| PROMPT-19 | Sessions are titled with Claude Code's generate_session_title request (prompt, small fast model, JSON schema output). | bundle | observed | applicable | P1 | daemon |
+| PROMPT-20 | Plan files use Claude Code's plan slug; an approved plan names the session with its rename_generate_name request. | bundle | observed | applicable | P1 | daemon |
+| PROMPT-21 | Background subagents get Claude Code's agent_summary progress labels every 30 s. | bundle | observed | applicable | P1 | daemon |
+| PROMPT-22 | After a compaction the summary carries the transcript path line and everything is announced again in Claude Code's order. | bundle | observed | applicable | P1 | daemon |
+| PROMPT-23 | Agent messages use Claude Code's coordinator text and cross-session-message envelope with its heading, rule and reply hint. | capture 101; bundle mds, ijn | observed | applicable | P1 | daemon |
+| PROMPT-24 | With -p the workspace is trusted for the run (project hooks, commands, skills, plugins, agents, .mcp.json); --ignore-persisted-trust reads it as untrusted. | bundle Sg, uve, J_, y0t | observed | applicable | P1 | daemon |
+| PROMPT-25 | With -p, AskUserQuestion, EnterPlanMode and ExitPlanMode are offered only with a permission prompt tool, which answers them. | bundle qtr, t3 | observed | applicable | P1 | daemon |
+| PROMPT-26 | Pastes are sent between Claude Code's <pasted_content> tags; the harness bullet (or its one-time note) explains them; the transcript hides the tags. | bundle FQ, NQ, Z0e, qS | observed | applicable | P1 | daemon |
+| PROMPT-27 | /fast as Claude Code's: faster output per provider (anthropic speed and beta, OpenAI priority tier) or a switch to Opus; its messages; fastMode saved; the Environment bullet. | bundle uzo, czo, A6s, sUs | observed | applicable | P1 | daemon |
+| PROMPT-28 | Claude Code's claude, claude-code-guide and statusline-setup built-in agents with its texts, adapted to sxh. | bundle Nct, v7n, C7n | observed | applicable | P1 | daemon |
+| PROMPT-29 | No attribution guidance in the Bash description or the context (owner decision 2026-12-08). | owner | observed | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

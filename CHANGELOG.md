@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased — prompts as Claude Code's, part 2 (PROMPT)
+
+### Changed
+- **Tool search** is on by default as in Claude Code 2.1.337: `ENABLE_TOOL_SEARCH`
+  values, unsupported models, the declared latch (PROMPT-16).
+- **MCP sign-in tools**: a server waiting for OAuth offers Claude Code's
+  `mcp__<server>__authenticate` and `complete_authentication` (PROMPT-17).
+- **ListAgents** has Claude Code's description and cursor pages (PROMPT-18).
+- **Session titles** come from Claude Code's title request (its prompt, the
+  small, fast model, a JSON schema answer) (PROMPT-19). Plan files use Claude
+  Code's plan slug, and an approved plan names the session with Claude Code's
+  request (PROMPT-20).
+- **Background subagents** get Claude Code's progress labels every 30 s
+  (PROMPT-21).
+- **After a compaction**, the summary names the transcript path and everything
+  is announced again in Claude Code's order (PROMPT-22).
+- **Agent messages** use Claude Code's coordinator text and
+  `<cross-session-message>` envelope (PROMPT-23).
+- **`sxh -p`** trusts the folder for the run as Claude Code's print mode does;
+  `--ignore-persisted-trust` reads it as untrusted (PROMPT-24). AskUserQuestion,
+  EnterPlanMode and ExitPlanMode are offered in `-p` only with a permission
+  prompt tool, which answers them (PROMPT-25).
+- **No attribution guidance**: the Bash description and the context no longer
+  ask for attribution lines (owner decision, PROMPT-29).
+
+### Added
+- **Pasted text** is sent between Claude Code's `<pasted_content>` tags, with
+  its harness bullet (or a one-time note with a replaced system prompt); the
+  transcript shows the text without the tags (PROMPT-26).
+- **`/fast [on|off]`** and `session.fast_mode`: fast output on the session's
+  model (`speed: "fast"` with the fast-mode beta on Anthropic, the `priority`
+  service tier on OpenAI-compatible providers) or a switch to Opus where the
+  model has none, with Claude Code's messages; saved as `fastMode`;
+  `CLAUDE_CODE_DISABLE_FAST_MODE`; the system prompt's fast mode bullet
+  (PROMPT-27, docs/protocol/models.md).
+- **Built-in agents** `claude`, `claude-code-guide` and `statusline-setup` with
+  Claude Code's texts, adapted to sxh's settings folder and status line input
+  (PROMPT-28).
+
+### Fixed
+- Tests that script fake provider steps turn the session title request off, so
+  it no longer takes their first step.
+
 ## v0.1.39 — 2026-12-08 — fixes: global cache scope with MCP tools; total tokens reminder
 
 ### Fixed
