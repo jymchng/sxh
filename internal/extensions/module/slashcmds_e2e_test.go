@@ -27,7 +27,7 @@ func TestDisableSlashCommands(t *testing.T) {
 		t.Fatalf("slash_commands off: %+v", list.Commands)
 	}
 	on := e.session(e.c, "controller")
-	if list, _ := e.c.CommandsList(ctx, on); len(list.Commands) != 2 {
+	if list, _ := e.c.CommandsList(ctx, on); len(own(list)) != 2 {
 		t.Fatalf("other session: %+v", list.Commands)
 	}
 	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": off, "slash_commands": "maybe"}, nil); err == nil {

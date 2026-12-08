@@ -96,7 +96,7 @@ func TestPlugins(t *testing.T) {
 	if !strings.Contains(mustJSON(pl.Problems), "broken") {
 		t.Fatalf("broken plugin not reported: %+v", pl.Problems)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(cl.Commands) != 0 {
+	if cl, _ := e.c.CommandsList(ctx, sid); len(own(cl)) != 0 {
 		t.Fatalf("disabled plugin contributes commands: %+v", cl.Commands)
 	}
 
@@ -160,7 +160,7 @@ func TestPlugins(t *testing.T) {
 	if pl.Plugins[0].Status != "changed" || pl.Plugins[0].EnabledDigest != rep.Digest {
 		t.Fatalf("changed plugin = %+v", pl.Plugins[0])
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(cl.Commands) != 0 {
+	if cl, _ := e.c.CommandsList(ctx, sid); len(own(cl)) != 0 {
 		t.Fatalf("changed plugin still loaded: %+v", cl.Commands)
 	}
 	if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{Name: "toolkit", Scope: "user"}); err != nil {
@@ -174,7 +174,7 @@ func TestPlugins(t *testing.T) {
 	if err != nil || p.Status != "disabled" {
 		t.Fatalf("disable = %+v %v", p, err)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(cl.Commands) != 0 {
+	if cl, _ := e.c.CommandsList(ctx, sid); len(own(cl)) != 0 {
 		t.Fatalf("disabled plugin still loaded: %+v", cl.Commands)
 	}
 }
@@ -197,7 +197,7 @@ func TestProjectPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	cl, _ := e.c.CommandsList(ctx, sid)
-	if names := commandMap(cl); len(names) != 2 || names["pp:go"].Scope != "project" {
+	if names := commandMap(cl); len(own(cl)) != 2 || names["pp:go"].Scope != "project" {
 		t.Fatalf("project plugin commands = %+v", cl.Commands)
 	}
 }

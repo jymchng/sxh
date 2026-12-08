@@ -64,6 +64,9 @@ func (s *snapshot) taken(name string) bool {
 // bundledSkills are the bundled skills no skill or command of the
 // snapshot shadows.
 func bundledSkills(snap *snapshot) []extensions.Skill {
+	if snap.noSlash {
+		return nil
+	}
 	var out []extensions.Skill
 	for _, b := range bundled {
 		if !snap.taken(b.Name) {

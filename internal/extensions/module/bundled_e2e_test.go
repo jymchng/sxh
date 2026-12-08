@@ -178,3 +178,18 @@ func TestBundledCodeReviewReportFindings(t *testing.T) {
 		t.Fatal("the notice reached the model")
 	}
 }
+
+// own is a command list without the bundled skills, which every session
+// lists.
+func own(l *client.CommandList) []client.CommandInfo {
+	if l == nil {
+		return nil
+	}
+	var out []client.CommandInfo
+	for _, c := range l.Commands {
+		if c.Source != "bundled" {
+			out = append(out, c)
+		}
+	}
+	return out
+}

@@ -48,7 +48,7 @@ func TestCustomCommands(t *testing.T) {
 	}
 	cmds := commandMap(list)
 	var names []string
-	for _, c := range list.Commands {
+	for _, c := range own(list) {
 		names = append(names, c.Name)
 	}
 	if strings.Join(names, ",") != "fix,git:commit,notes:today,review,standup" {
@@ -215,7 +215,7 @@ func TestUntrustedWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cl.Trusted || len(cl.Commands) != 1 || cl.Commands[0].Name != "mine" {
+	if cl.Trusted || len(own(cl)) != 1 || own(cl)[0].Name != "mine" {
 		t.Fatalf("untrusted commands = %+v", cl)
 	}
 	if sl, _ := e.c.SkillsList(ctx, sid); len(sl.Skills) != 0 {
@@ -273,7 +273,7 @@ func TestUntrustedWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	cl, _ = e.c.CommandsList(ctx, sid)
-	if !cl.Trusted || len(cl.Commands) != 3 {
+	if !cl.Trusted || len(own(cl)) != 3 {
 		t.Fatalf("trusted commands = %+v", cl.Commands)
 	}
 	tr := e.run(e.c, sid, "hello again")
@@ -294,7 +294,7 @@ func TestNoTrustModuleMeansUntrusted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cl.Trusted || len(cl.Commands) != 0 {
+	if cl.Trusted || len(own(cl)) != 0 {
 		t.Fatalf("commands without a trust module = %+v", cl)
 	}
 }
