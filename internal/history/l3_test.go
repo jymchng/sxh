@@ -1113,3 +1113,20 @@ func TestL3SideQueryPurposes(t *testing.T) {
 		t.Fatal("unknown purpose accepted")
 	}
 }
+
+// Claude Code 2.1.337's default branch title: "<first prompt> (Branch)",
+// then "(Branch 2)", "(Branch 3)", … (/branch without a name).
+func TestL3ForkDefaultBranchName(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	e.run(t, "fix   the\nparser")
+	for _, want := range []string{"fix the parser (Branch)", "fix the parser (Branch 2)", "fix the parser (Branch 3)"} {
+		fork, err := e.c.SessionFork(ctx(t), e.sid, client.ForkOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fork.Name != want {
+			t.Fatalf("name %q, want %q", fork.Name, want)
+		}
+	}
+}

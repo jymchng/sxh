@@ -327,6 +327,7 @@ func TestSystemRecordWithoutDisplayFeature(t *testing.T) {
 
 func TestBranchAndStatuslineRecords(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(scriptSessions), append([]string{"session_list", "session_rename", "fork"}, recFeatures...)...)
+	conversation(f, 1)
 	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch", "workspace_path": "/home/dev/src/calc", "status": "ACTIVE"})
 	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
 	f.command("/branch trybranch")

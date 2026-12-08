@@ -158,19 +158,18 @@ func (m *Model) sideQuery(q string) tea.Cmd {
 		// Claude Code reopens the last exchange.
 		if hist := m.btwHistory(); len(hist) > 0 {
 			last := hist[len(hist)-1]
-			p := btw.New("", last.Question, m.o.Caps.Gate(daemonlink.GateFork) && m.o.Role.CanSubmit())
+			p := btw.New("", last.Question, m.gate(string(GateAgentFork)) && m.o.Role.CanSubmit())
 			p.Finish(last.Answer, "", "")
 			return m.openBtw(p, hist[:len(hist)-1])
 		}
-		m.toast("Usage: /btw <question> · answers from this session's context without adding to it", 5*time.Second)
-		return nil
+		return m.record("btw", "", "Usage: /btw <your question>", recSystem, toastFallback("Usage: /btw <your question>", 5*time.Second))
 	}
 	if !m.o.Role.CanSubmit() {
 		m.toast("Side questions need a controller or approver attachment", 5*time.Second)
 		return nil
 	}
 	id := newQueryID()
-	p := btw.New(id, q, m.o.Caps.Gate(daemonlink.GateFork) && m.o.Role.CanSubmit())
+	p := btw.New(id, q, m.gate(string(GateAgentFork)) && m.o.Role.CanSubmit())
 	open := m.openBtw(p, m.btwHistory())
 	m.s.SetExt(extBtwRunning, id)
 	params := map[string]any{"session_id": m.sid(), "question": q, "query_id": id}
@@ -213,12 +212,8 @@ func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 			return nil
 		})
 	case btw.Fork:
-		// The panel says Forking… until session.fork answers.
-		return m.forkBackground(r.Question, func(m *Model) {
-			if p, _ := m.dlg.Get(btw.ID).(*btw.Panel); p != nil && p.Forking() {
-				m.dlg.Remove(btw.ID)
-			}
-		})
+		// The panel says Forking… until the fork answers.
+		return m.btwFork(r.Question, r.Answer)
 	case btw.ClearHistory:
 		hist := m.btwHistory()
 		n := 0
@@ -242,4 +237,51 @@ func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 		return m.compResult(m.comp.HandleKey(r.Key))
 	}
 	return nil
+}
+
+// GateAgentFork opens agent.fork (a forked subagent started by a client).
+const GateAgentFork daemonlink.Gate = "agent_fork_directive"
+
+func init() { daemonlink.RegisterGate(GateAgentFork, []string{"agent.fork"}) }
+
+// btwFork is the panel's f, as Claude Code 2.1.337 outside coordinator
+// mode: a forked subagent gets the conversation, the side question and
+// its answer, and the question as its directive. Its outcome is a system
+// line: `⑂ forked <name> (<id4>)`, `Nothing to fork yet. Send a message
+// first.`, or `Couldn't fork: <error>`.
+func (m *Model) btwFork(q, a string) tea.Cmd {
+	closePanel := func(m *Model) {
+		if p, _ := m.dlg.Get(btw.ID).(*btw.Panel); p != nil && p.Forking() {
+			m.dlg.Remove(btw.ID)
+		}
+	}
+	sys := func(m *Model, text string, o recOpts) tea.Cmd {
+		return m.record("btw", "", text, o, toastFallback(text, 6*time.Second))
+	}
+	if !m.hasConversation() {
+		closePanel(m)
+		return sys(m, "Nothing to fork yet. Send a message first.", recSystem)
+	}
+	if !m.gate(string(GateAgentFork)) {
+		closePanel(m)
+		return sys(m, "Couldn't fork: sxh-daemon cannot start a forked agent (agent.fork)", recUser)
+	}
+	params := map[string]any{
+		"session_id": m.sid(), "directive": q, "origin": "btw",
+		"extra_messages": []map[string]string{{"role": "user", "text": q}, {"role": "assistant", "text": a}},
+	}
+	return call(m, "agent.fork", params, func(m *Model, r struct {
+		ChildSessionID string `json:"child_session_id"`
+		Name           string `json:"name"`
+	}, err error) tea.Cmd {
+		closePanel(m)
+		if err != nil {
+			return sys(m, "Couldn't fork: "+errText(err), recUser)
+		}
+		id4 := r.ChildSessionID
+		if len(id4) > 4 {
+			id4 = id4[len(id4)-4:]
+		}
+		return sys(m, m.g.Fork+" forked "+r.Name+" ("+id4+")", recSystem)
+	})
 }

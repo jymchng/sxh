@@ -100,9 +100,10 @@ type Exchange struct {
 type (
 	// Copy asks the app to copy the answer.
 	Copy struct{ Text string }
-	// Fork asks the app to fork the session and ask the question there;
-	// the app closes the panel when the fork is done (Forked).
-	Fork struct{ Question string }
+	// Fork asks the app to fork the session with the question and its
+	// answer as context (Claude Code's forked subagent, forkOrigin
+	// "btw"); the app closes the panel when the fork is done.
+	Fork struct{ Question, Answer string }
 	// Closed reports that the panel closed (cancel a running query).
 	Closed struct{ QueryID string }
 	// Forward hands a key back to the app (composer or app action).
@@ -307,8 +308,8 @@ func (p *Panel) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 	case ActFork:
 		if p.canFork() {
 			p.forking = true
-			q := p.Question
-			return true, func() tea.Msg { return Fork{Question: q} }
+			q, a := p.Question, p.shown()
+			return true, func() tea.Msg { return Fork{Question: q, Answer: a} }
 		}
 		return true, nil
 	default:
