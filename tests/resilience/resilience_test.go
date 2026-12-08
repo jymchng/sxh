@@ -89,6 +89,8 @@ func TestCrashRecoveryInterruptsSafelyAndFlushesOutbox(t *testing.T) {
 	seedCrashedState(t, dir)
 
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "crash.db")
@@ -207,6 +209,8 @@ func waitFor(t *testing.T, timeout time.Duration, what string, fn func() bool) {
 func startDaemon(t *testing.T, dir string) *application.Services {
 	t.Helper()
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "daemon.db")
@@ -232,6 +236,8 @@ func TestRestartCancelsOrphanedApprovals(t *testing.T) {
 	ctx := context.Background()
 
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "daemon.db")

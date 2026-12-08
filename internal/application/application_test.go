@@ -33,6 +33,8 @@ func newServices(t *testing.T) *application.Services {
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "app.db")
 	cfg.Socket.Path = filepath.Join(dir, "app.sock")

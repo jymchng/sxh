@@ -29,6 +29,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
 | `model_refresh` | `model.list {refresh, provider}` fetches the endpoint listings again; `providers[].discovery`, `allowed_models`, `auth` |
 | `model_ref` | `session.configure {model}` takes `provider/model`, `provider/`, and an id or alias of any provider |
+| `fast_mode` | `session.fast_mode`, the `fast_mode` session key and Request speed per provider (below, "Fast mode") |
 | `cost_basis` | `by_model[].cost_basis` / `multiplier` in `session.usage` and `runtime.usage`; `pricing.multiplier` in `model.list` |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
@@ -406,6 +407,48 @@ daemon's settings: [daemon-settings.md, providers](../daemon-settings.md#provide
 Reasoning text streams as the core ephemeral `agent.thinking` event
 (OpenAI-compatible `reasoning_content`/`reasoning`, Anthropic
 `thinking_delta`).
+
+## Fast mode
+
+Claude Code 2.1.337's `/fast` (PROMPT-27; bundle `uzo`, `czo`, `A6s`, `d8`,
+`Jrt`): faster output on the session's model when its provider gives it,
+otherwise a switch to a model that does. The system prompt's `# Environment`
+carries Claude Code's bullet ("Fast mode for sxh gives faster output on this
+session's model if it supports fast mode, and otherwise switches the session to
+Claude Opus. It can be toggled with /fast.").
+
+### `session.fast_mode` (controller)
+
+Params `{session_id, mode}`: `mode` is `"on"`, `"off"` or `""` (toggle).
+Result `{enabled, changed, provider?, model?, model_switched?, text}`; `text` is
+Claude Code's message:
+
+- `↯ Fast mode ON · <price>` or, after a switch,
+  `↯ Fast mode ON · model set to <display> · <price>`;
+- `Fast mode OFF`;
+- refusals (`changed: false`): `Fast mode is not available`
+  (`CLAUDE_CODE_DISABLE_FAST_MODE`), `Unknown argument "x". Use: /fast [on|off]`,
+  `Fast mode unavailable: <reason>`.
+
+The client adds ` (this session only)` when it does not save the choice. The
+TUI saves it as the user setting `fastMode` unless `fastModePerSessionOptIn` is
+true; `sxh -p "/fast on"` runs it as a local command (no turn) for the session
+only, as Claude Code's print mode does.
+
+### Session key and settings
+
+`session.configure {fast_mode: "true" | "false" | ""}`; `""` follows the
+settings' `fastMode`, ignored under `fastModePerSessionOptIn`.
+`CLAUDE_CODE_DISABLE_FAST_MODE` (`SXH_DISABLE_FAST_MODE`) turns it off and
+refuses `"true"`.
+
+### Mapping per provider type
+
+| Provider type | Fast output | Without it | Price text |
+|---|---|---|---|
+| `anthropic` | `"speed": "fast"` after `output_config`, beta `fast-mode-2026-02-01`, on Opus 4.8, the Opus 5 family, Fable 5.2 and Mythos 5.2 (Claude Code's list) | turning fast mode on switches the session to `claude-opus-5-5` (Claude Code's `opus`), same provider | `2x <display> standard price` |
+| `openai` (OpenAI-compatible) | `"service_tier": "priority"` on the same model | — | `priority service tier` |
+| `fake` and others | the same model; `Request.Speed` is `"fast"` | — | `faster output` |
 
 ## Setting `doneMeansMerged`
 

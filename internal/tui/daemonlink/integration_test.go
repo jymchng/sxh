@@ -47,6 +47,8 @@ func startDaemon(t *testing.T) *daemon {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "tui.db")

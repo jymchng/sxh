@@ -144,6 +144,10 @@ var (
 	SyntaxOff          = U("syntaxHighlightingDisabled")
 	Timestamps         = U("showMessageTimestamps")
 	Model              = U("model")
+	// FastMode is /fast's saved choice; FastModePerSession (read only)
+	// keeps it to the session.
+	FastMode           = U("fastMode")
+	FastModePerSession = U("fastModePerSessionOptIn")
 	ModelSettings      = U("modelSettings")
 	StatusLine         = U("statusLine")
 	// DisableAllHooks and AllowManagedHooksOnly gate the status line.

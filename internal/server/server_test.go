@@ -49,6 +49,8 @@ func newTestDaemon(t *testing.T) *testDaemon {
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Default()
+	noTitle := false // no session title request taking a scripted step (daemontest does the same)
+	cfg.Agents.AutoName = &noTitle
 	cfg.Workspace.RequireTrust = false // sessions in temporary folders nobody trusted
 	cfg.DataDir = dir
 	cfg.Database.Path = filepath.Join(dir, "test.db")
