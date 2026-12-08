@@ -28,7 +28,7 @@ var Features = []string{
 	// reload_plugin_counts: extensions.reload counts the enabled plugins'
 	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
 	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
-	"reload_plugin_counts", "hooks_state",
+	"reload_plugin_counts", "hooks_state", "plugin_uninstall",
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",
@@ -309,6 +309,13 @@ func routes(s *server.Server) []server.RouteSpec {
 			Scope     string `json:"scope"`
 		}) (any, error) {
 			return m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, "", false)
+		})},
+		{Method: methods.PluginUninstall, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Scope     string `json:"scope"`
+		}) (any, error) {
+			return m.PluginUninstall(ctx, p.SessionID, p.Name, p.Scope)
 		})},
 		{Method: methods.PluginValidate, Transport: adm, Handler: handler(s, func(_ context.Context, m *Module, p struct {
 			Path string `json:"path"`

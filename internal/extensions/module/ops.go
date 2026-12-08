@@ -928,6 +928,44 @@ func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, d
 	return m.pluginInfo(p, st, true), nil
 }
 
+// PluginUninstall implements plugin.uninstall: the plugin's directory
+// (<scope>/plugins/<name>) is removed with its stored state, as Claude
+// Code's /plugin uninstall removes an installed plugin.
+func (m *Module) PluginUninstall(ctx context.Context, sessionID, name, scope string) (dto.PluginUninstallResult, error) {
+	if !plugins.ValidName(name) {
+		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
+	}
+	parent, key, workspace, err := m.pluginScope(ctx, sessionID, scope)
+	if err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	dir := filepath.Join(parent, name)
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return dto.PluginUninstallResult{}, notFound("plugin %q in the %s scope", name, scope)
+	}
+	if filepath.Dir(dir) != filepath.Clean(parent) {
+		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	write := func(r sqlite.Runner) error { return store.DeletePluginState(ctx, r, key, name) }
+	if sessionID != "" {
+		_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error { return write(tx) },
+			application.NewEvent(EventPluginStateChanged, map[string]any{
+				"plugin": name, "scope": scope, "enabled": false, "uninstalled": true, "by": by(ctx),
+			}))
+	} else {
+		err = write(m.app.DB().SQL())
+	}
+	if err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	m.invalidate(workspace)
+	m.notifyWorkspace(ctx, workspace, "plugin_uninstalled")
+	return dto.PluginUninstallResult{Name: name, Scope: scope, Dir: dir}, nil
+}
+
 // PluginValidate implements plugin.validate.
 func (m *Module) PluginValidate(path string) (dto.PluginValidateResult, error) {
 	if path == "" || !filepath.IsAbs(path) {

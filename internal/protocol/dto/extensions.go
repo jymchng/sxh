@@ -357,6 +357,13 @@ type PluginHost struct {
 	Where    []string `json:"where"`
 }
 
+// PluginUninstallResult is the result of plugin.uninstall.
+type PluginUninstallResult struct {
+	Name  string `json:"name"`
+	Scope string `json:"scope"`
+	Dir   string `json:"dir"`
+}
+
 // PluginInfo is one plugin with everything it provides.
 type PluginInfo struct {
 	Name        string `json:"name"`

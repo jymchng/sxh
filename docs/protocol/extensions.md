@@ -20,6 +20,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_prompts` | MCP prompts listed and rendered as commands |
 | `mcp_resources` | `mcp.resources`, `mcp.read_resource` |
 | `plugins` | `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.validate` |
+| `plugin_uninstall` | `plugin.uninstall` |
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
 | `hook_progress` | the ephemeral `hook.progress` event |
@@ -82,7 +83,7 @@ rescans now. Unreadable or shadowed files are reported in `problems`
 | `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource`, `mcp.task_stop` | observer | controller | `session_id` param |
 | `mcp.approve`, `mcp.set_enabled`, `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth` | observer | approver | `session_id` param |
 | `extensions.preview` | controller | — | `session_id` or `workspace_path` |
-| `plugin.enable`, `plugin.disable`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
+| `plugin.enable`, `plugin.disable`, `plugin.uninstall`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
 
 Plugin enablement is an operator decision (a plugin runs code with the
 daemon user's rights), so it needs an **admin connection** rather than a
@@ -796,6 +797,17 @@ model call.
 
 Admin connection. Same shape; switches every component off.
 
+### `plugin.uninstall {name, scope, session_id?}`
+
+Feature `plugin_uninstall`. Role: admin. Removes the plugin's directory
+(`<user dir>/plugins/<name>` for `user`, `<workspace>/.sxh/plugins/<name>`
+for `project`, which needs `session_id` and a trusted workspace) and its
+stored enablement, as Claude Code's `/plugin uninstall`. Result
+`{name, scope, dir}`; the session gets `plugin.state_changed` with
+`uninstalled: true` and the workspace `extensions.reloaded` (reason
+`plugin_uninstalled`). Errors: `-32602` invalid name or scope, `-32001`
+no such plugin in that scope.
+
 ### `plugin.validate {path}`
 
 Admin connection (it reads any directory of the daemon host). Inspects an
@@ -825,7 +837,7 @@ guide.
 | `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources}` (counts) to every session of the workspace; re-read `mcp.list` |
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
-| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled` |
+| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled` |
 
 ## Session configuration
 
