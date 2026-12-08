@@ -59,7 +59,7 @@ var Aliases = []Alias{
 	{"SXH_MAX_RETRIES", "CLAUDE_CODE_MAX_RETRIES", Read, "retries of a failed model request (default 10, at most 15)"},
 	{"SXH_OVERLOADED_RETRY_BASE_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS", Read, "base backoff of overloaded (529/503) retries, milliseconds"},
 	{"SXH_OVERLOADED_RETRY_MAX_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS", Read, "backoff cap of overloaded retries, milliseconds"},
-	{"SXH_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_STREAM_IDLE_TIMEOUT_MS", Read, "stream idle timeout in milliseconds (raised to 5 min, at most 30); SXH_STREAM_IDLE_TIMEOUT (a duration) wins over both"},
+	{"SXH_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_STREAM_IDLE_TIMEOUT_MS", Read, "stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both"},
 	{"SXH_DISABLE_RESPONSE_COMPRESSION", "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION", Read, "ask servers for uncompressed responses"},
 	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic"},
 	// Proxy and TLS.
@@ -105,6 +105,8 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", Read, "the opus model DISABLE_PROMPT_CACHING_OPUS names (default claude-opus-5-5)"},
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", Read, "the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too)"},
 	// Permissions (sxh-daemon).
+	{"SXH_IS_SANDBOX", "IS_SANDBOX", Read, "1 says the machine is a sandbox: the superuser may use --dangerously-skip-permissions"},
+	{"SXH_BUBBLEWRAP", "CLAUDE_CODE_BUBBLEWRAP", Read, "set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions"},
 	{"SXH_DISABLE_DANGEROUS_RM_TIMEOUT", "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT", Read, "the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes"},
 	// Terminal client (sxh).
 	{"SXH_AFK_TIMEOUT_MS", "CLAUDE_AFK_TIMEOUT_MS", Read, "idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json"},
