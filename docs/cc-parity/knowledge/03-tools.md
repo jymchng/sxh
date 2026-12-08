@@ -4,14 +4,10 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### tools
-
 - MCP tools are deferred by default: `ENABLE_TOOL_SEARCH` unset means "tst", always on.<br>bundle: `tst`<br>source: [prompt-caching.md#First party with MCP tools inline](../prompt-caching.md)<br>sxh: differs (`mcp.tool_search` = auto: defer when MCP definitions take 10% of the window)
 - The Agent tool takes `effort`, "Either a named level or an integer". A fork "runs at your own effort". (2.1.335)<br>source: [research/effort.md#9](../research/effort.md)<br>sxh: gap (the task tool has no effort)
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
-
-### tools
 
 #### Default tool set
 
@@ -169,8 +165,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### tools
-
 - 2.1.337 default interactive set: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ScheduleWakeup, Skill, ToolSearch, Write loaded; CronCreate/Delete/List, EnterPlanMode, ExitPlanMode, EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch deferred<br>source: [tui/research/requirements.md#TOOL-88](../../tui/research/requirements.md)<br>sxh: matching (owner 2026-12-07)
 - Glob, Grep, TodoWrite are opt-in in 2.1.337<br>bundle: `searchToolsOptIn, todoToolsOptIn`<br>source: [tui/research/requirements.md#TOOL-93](../../tui/research/requirements.md)<br>sxh: req
 - No LS tool in 2.1.336<br>source: [tui/research/requirements.md#TOOL-27](../../tui/research/requirements.md)<br>sxh: deviation (list_directory kept; later removed per TOOL-88)
@@ -216,8 +210,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Tool name aliases: Bash, TodoWrite, AskUserQuestion, …, TaskStop; rule names TaskOutput, Cron*, EnterWorktree, ExitWorktree<br>source: [tui/research/requirements.md#TOOL-40](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### tools
 
 - Tool definitions are captured from the "tools" array of a 2.1.337 interactive request with default settings, taken through a logging proxy. Deferred tools carry defer_loading. The capture lists Agent, AskUserQuestion, Bash, Edit, Glob, Grep, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow and Write loaded, and CronCreate/Delete/List, EnterPlanMode, ExitPlanMode, EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch and WebSearch deferred<br>source: [internal/tools/ccdefs/ccdefs.go:L15-25 (tools.json)](../../../internal/tools/ccdefs/ccdefs.go)<br>sxh: matching, except ReportFindings/Workflow (in flight, owner 2026-12-08)
 - Glob, Grep and TodoWrite are offered only when --tools or --allowedTools names them<br>source: [internal/config/shell.go:L44-49](../../../internal/config/shell.go); [internal/tools/builtin/builtin.go:L40](../../../internal/tools/builtin/builtin.go); [internal/application/execution.go:L282](../../../internal/application/execution.go)<br>sxh: matching (`tools.opt_in`); see CONTRADICTIONS

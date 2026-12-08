@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### env vars
-
 - Effort: `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_SUBAGENT_EFFORT`, `CLAUDE_CODE_DISABLE_ULTRATHINK`, `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT` (meaning unverified), `CLAUDE_CODE_MAX_EFFORT_REMINDER` (meaning unverified). `CLAUDE_EFFORT` is exported to hooks and Bash. (2.1.335)<br>source: [research/effort.md#5](../research/effort.md)<br>sxh: gap
 - Context and window: `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, `CLAUDE_CODE_DISABLE_1M_CONTEXT`, `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD`, `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES`, `DISABLE_COST_WARNINGS`, `DISABLE_EXTRA_USAGE_COMMAND`.<br>source: [research/usage.md#2.12](../research/usage.md)<br>sxh: ?
 - Telemetry: `CLAUDE_CODE_ENABLE_TELEMETRY` turns on OTel counters `claude_code.cost.usage` and `claude_code.token.usage` (type input/output/cacheRead/cacheCreation) and the event `claude_code.api_request`.<br>source: [research/usage.md#2.11](../research/usage.md)<br>sxh: deviation (Prometheus `/metrics`)
@@ -16,13 +14,9 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
 
-### env vars
-
 - CLAUDE_CODE_GOAL_CHECKIN_MINUTES, CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, ENABLE_TOOL_SEARCH, CLAUDE_CODE_WEBFETCH_DEADLINE_MS, CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS, CLAUDE_CODE_DISABLE_WEB_FETCH, CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION, CLAUDE_CODE_SESSION_KIND=bg, CLAUDE_CODE_NO_FLICKER=1, ANTHROPIC_DEFAULT_HAIKU_MODEL / ANTHROPIC_SMALL_FAST_MODEL (sxh fetch model selection)<br>source: sections above<br>sxh: see sections
 
 ## From configuration.md, source-notes/configuration-2.1.337.md, claude-storage.md, runtime-dirs.md, claude-code-memory.md and the round-2 source notes
-
-### env vars
 
 - Known-meaning variables: CLAUDE_CONFIG_DIR (replaces ~/.claude; .claude.json goes inside; not settable from project env), CLAUDE_CODE_SIMPLE, CLAUDE_CODE_SAFE_MODE, CLAUDE_CODE_MANAGED_SETTINGS_PATH, CLAUDE_CODE_PROCESS_WRAPPER, CLAUDE_CODE_IGNORE_PERSISTED_TRUST, CLAUDE_CODE_EFFORT_LEVEL (clamped by maxEffortLevel), CLAUDE_CODE_SUBAGENT_EFFORT, CLAUDE_CODE_ALWAYS_ENABLE_EFFORT.<br>source: [source-notes/configuration-2.1.337.md#11.1](../source-notes/configuration-2.1.337.md)<br>sxh: CLAUDE_CONFIG_DIR → SXH_CONFIG_DIR (changed meaning since 0.1.28, STO#7)
 - Thinking and tokens: MAX_THINKING_TOKENS, CLAUDE_CODE_DISABLE_THINKING, CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING, DISABLE_INTERLEAVED_THINKING, CLAUDE_CODE_MAX_OUTPUT_TOKENS, CLAUDE_CODE_MAX_CONTEXT_TOKENS.<br>source: [source-notes/configuration-2.1.337.md#11.1](../source-notes/configuration-2.1.337.md)<br>sxh: ?
@@ -87,8 +81,6 @@ Names found only in the CFG#7.2/7.3 lists, not in 11.2's filtered prefixes: VERT
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### env vars
-
 - Network: https_proxy/HTTPS_PROXY/http_proxy/HTTP_PROXY (first non-empty), NO_PROXY+no_proxy joined; SOCKS refused; NODE_EXTRA_CA_CERTS, CLAUDE_CODE_CERT_STORE, NODE_TLS_REJECT_UNAUTHORIZED=0; CLAUDE_CODE_CLIENT_CERT/KEY/KEY_PASSPHRASE<br>bundle: `lhn, o7d, Cnl, s7d, dhn`<br>source: [tui/research/requirements.md#NET-01..06](../../tui/research/requirements.md)<br>sxh: req
 - Retry 500 ms doubling to 32 s, ≤25% jitter, Retry-After / retry-after-ms honoured, wait &gt;60 s fails; CLAUDE_CODE_MAX_RETRIES default 10 clamp 15; x-should-retry; 408/409/429/5xx retryable<br>source: [tui/research/requirements.md#NET-07..09](../../tui/research/requirements.md)<br>sxh: req
 - API_TIMEOUT_MS default 10 min; X-Client-Request-Id; CLAUDE_STREAM_IDLE_TIMEOUT_MS 5–30 min default 5; API_FORCE_IDLE_TIMEOUT=0<br>source: [tui/research/requirements.md#NET-11, R#NET-12](../../tui/research/requirements.md)<br>sxh: req
@@ -99,14 +91,10 @@ Names found only in the CFG#7.2/7.3 lists, not in 11.2's filtered prefixes: VERT
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
 
-### env vars
-
 - Seen in this slice: CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM, CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS, _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL, DISABLE_PROMPT_CACHING[_&lt;FAMILY&gt;], CLAUDE_CODE_PROMPT_CACHE_TTL, ENABLE_PROMPT_CACHING_1H, CLAUDE_CODE_AUTO_COMPACT_WINDOW, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE, CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT, DISABLE_COMPACT, DISABLE_AUTO_COMPACT, CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS, ENABLE_TOOL_SEARCH, CLAUDE_CODE_TOTAL_TOKENS_REMINDER(_BUDGET, _AFTER_USER_TURN), CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, CLAUDE_CODE_DISABLE_FAST_MODE, CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT, CLAUDE_CODE_KB_COHESION_FIXES, CLAUDE_CODE_BASH_EDIT_DIFF, CLAUDE_CODE_WEBFETCH_DEADLINE_MS, CLAUDE_CODE_API_KEY_HELPER_TTL_MS, CLAUDE_CODE_MAX_RETRIES, CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS / _MAX_DELAY_MS, API_TIMEOUT_MS, API_FORCE_IDLE_TIMEOUT, CLAUDE_STREAM_IDLE_TIMEOUT_MS, CLAUDE_CODE_CLIENT_CERT / KEY / KEY_PASSPHRASE, NODE_EXTRA_CA_CERTS, NODE_TLS_REJECT_UNAUTHORIZED, CLAUDE_CODE_CERT_STORE, ANTHROPIC_CUSTOM_HEADERS, ANTHROPIC_DEFAULT_&lt;FAMILY&gt;_MODEL, ANTHROPIC_SMALL_FAST_MODEL, CLAUDE_ENV_FILE, CLAUDE_CONFIG_DIR, CLAUDE_CODE_DISABLE_BUNDLED_SKILLS<br>source: files cited above<br>sxh: matching, each with an SXH_ twin where SXH_ wins (internal/envx, NET-22)
 - The bundle's env registry also has EMBEDDED_SEARCH_TOOLS (bool)<br>bundle: `iA (bundle @619233)`<br>source: bundle 2.1.337, checked 2026-12-08 for this knowledge base<br>sxh: ?
 
 ## From the documentation digests in handoff/ (Claude Code docs, 2.1.333)
-
-### Env vars (selected, from docs)
 
 - [docs] Bash: `BASH_DEFAULT_TIMEOUT_MS` 120000; `BASH_MAX_TIMEOUT_MS` 600000; `BASH_MAX_OUTPUT_LENGTH` 30000 (max 150000); `bashOutputMaxChars` max 128,000<br>source: [handoff/digest-platform-partial.md#Env](../handoff/digest-platform-partial.md); [handoff/digest-extensions-partial.md#12](../handoff/digest-extensions-partial.md)<br>sxh: ?
 - [docs] Read: `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` 25000; files over 256 KB are refused unless `allow_large` (v2.1.296). WebSearch cap is 200 per session (`CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION`)<br>source: [handoff/digest-platform-partial.md#Env](../handoff/digest-platform-partial.md); [handoff/digest-extensions-partial.md#12](../handoff/digest-extensions-partial.md)<br>sxh: ?

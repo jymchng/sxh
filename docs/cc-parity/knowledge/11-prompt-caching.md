@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### prompt caching
-
 - Tools never take a breakpoint; the first system breakpoint covers them.<br>source: [prompt-caching.md#The rules](../prompt-caching.md); [captures/prompt-caching (tools with cache_control: \[\])](../captures/prompt-caching)<br>sxh: matching
 - Message breakpoints go on the last block of the last message that can take one, and on the one before it. Every user message can. An assistant message can unless its last block is thinking or redacted_thinking, or empty or blank text.<br>bundle: `Q$o`, `xqt`, `tUo`<br>source: [prompt-caching.md](../prompt-caching.md)<br>sxh: matching (`cacheMarkers`, `stampable`)
 - When an assistant message ends in text after thinking, the breakpoint goes on that text.<br>source: [prompt-caching.md#Subagent](../prompt-caching.md); [captures/prompt-caching/subagent.txt#req-006](../captures/prompt-caching/subagent.txt)<br>sxh: matching
@@ -36,8 +34,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### prompt caching
-
 - System prompt as array of text blocks each ending a breakpoint; tool definitions none; message breakpoints on last two messages that can take one<br>bundle: `tUo, Q$o`<br>source: [tui/research/requirements.md#CACHE-01, R#CACHE-02](../../tui/research/requirements.md)<br>sxh: req
 - Forked requests (/btw, compaction) one breakpoint on message before last; one-prompt helpers none<br>bundle: `k4`<br>source: [tui/research/requirements.md#CACHE-03, R#CACHE-04](../../tui/research/requirements.md)<br>sxh: req
 - TTL env: FORCE_PROMPT_CACHING_5M, CLAUDE_CODE_(SUBAGENT_)PROMPT_CACHE_TTL, promptCacheTtl, ENABLE_PROMPT_CACHING_1H, CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL; default 5m; 1h writes `ttl:"1h"` + extended-cache-ttl beta<br>bundle: `_6n, qye`<br>source: [tui/research/requirements.md#CACHE-06](../../tui/research/requirements.md)<br>sxh: req
@@ -49,8 +45,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Mid-cache model/effort switch dialog `Switch model?` / `Change effort level?`, `This conversation is cached for the current …`<br>source: [tui/research/requirements.md#SESS-22](../../tui/research/requirements.md)<br>sxh: adapted
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### prompt caching
 
 - system is always an array of blocks. Tools carry no breakpoint (the first system breakpoint covers them). At most 4 breakpoints. Messages get breakpoints on the last two cacheable messages, or a trailing system message with text<br>bundle: `tUo`<br>source: [internal/providers/anthropic/cache.go:L13-22](../../../internal/providers/anthropic/cache.go); [internal/providers/cachemarks.go:L12,L28-32](../../../internal/providers/cachemarks.go)<br>sxh: matching
 - First-party (api.anthropic.com, or _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL; not when CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS): identity line with no breakpoint, the static part with scope global, then the session part. Betas prompt-caching-scope-2026-01-05 and cache-diagnosis-2026-04-07<br>bundle: `Que, lb, Zi; BRa, KUi`<br>source: [internal/providers/anthropic/cache.go:L99-104](../../../internal/providers/anthropic/cache.go); [internal/providers/cachemarks.go:L82](../../../internal/providers/cachemarks.go); [PROGRESS.md#2026-12-07 21:00](../../../PROGRESS.md)<br>sxh: matching

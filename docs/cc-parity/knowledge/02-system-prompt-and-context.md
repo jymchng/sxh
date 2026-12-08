@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### system prompt and context assembly
-
 - System layout off first party: billing header (no breakpoint), identity (breakpoint), then `"\n"` + the rest (breakpoint). Always an array of blocks, even with caching off.<br>source: [prompt-caching.md#The rules](../prompt-caching.md); [captures/prompt-caching/disabled.txt](../captures/prompt-caching/disabled.txt)<br>sxh: matching (no billing header)
 - First-party layout: billing header (none), identity (none), `"\n"` + static part (`{"type":"ephemeral","scope":"global"}`), dynamic part (`E`). The captured static part is 2025 chars; the dynamic part starts "When you use a pronoun for someone — the user or…" (5295).<br>bundle: `Que`<br>source: [captures/prompt-caching/first-party.txt](../captures/prompt-caching/first-party.txt); [prompt-caching.md](../prompt-caching.md)<br>sxh: matching
 - Static/dynamic split marker. Static: intro, system, doing tasks, actions, tools, tone. Dynamic: memory, environment, language, output style, and so on.<br>bundle: `wY`, `tUs`, `__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__`<br>source: [prompt-caching.md#The rules](../prompt-caching.md)<br>sxh: matching in spirit
@@ -23,8 +21,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - WebFetch summary: no prompt system block (billing header and identity only). User content starts `\nWeb page content:\n---\n…`.<br>source: [captures/prompts/122](../captures/prompts)<br>sxh: ?
 
 ## From configuration.md, source-notes/configuration-2.1.337.md, claude-storage.md, runtime-dirs.md, claude-code-memory.md and the round-2 source notes
-
-### system prompt and context assembly (CLAUDE.md and memory)
 
 - Two memory systems. Instruction memory: CLAUDE.md family and rules, human-written. Auto memory: model-written via plain Write/Edit into projects/&lt;slug&gt;/memory with a MEMORY.md index. Neither is a dedicated tool; memory_20250818 is not used.<br>source: [research/claude-code-memory.md#0, D26, D30](../research/claude-code-memory.md)<br>sxh: deviation: daemon DB memory tool planned (MEM#4.15)
 - Documented scope order: managed (/etc/claude-code/CLAUDE.md) → user (~/.claude/CLAUDE.md) → project (./CLAUDE.md or ./.claude/CLAUDE.md) → local (./CLAUDE.local.md). Concatenated, not overridden.<br>source: [research/claude-code-memory.md D1,D2](../research/claude-code-memory.md)<br>sxh: matching (MEM#7.5)
@@ -68,8 +64,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### system prompt and context assembly
-
 - Instruction order (2.1.335): managed, user, then each dir from filesystem top to cwd (`CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/`, `CLAUDE.local.md`); does not stop at git root; nested worktree skips main repo's files; `@path` imports depth 4, first wins<br>source: [tui/plan.md#D11](../../tui/plan.md); [tui/research/requirements.md#MEM-01, R#MEM-02](../../tui/research/requirements.md)<br>sxh: matching (owner 2026-12-03) + adds AGENTS.md always
 - CC reads AGENTS.md only when no CLAUDE.md exists<br>source: [tui/research/requirements.md#MEM-01](../../tui/research/requirements.md)<br>sxh: deviation (all files loaded)
 - On-demand nested CLAUDE.md and `paths:` rules activate on file access; `⎿ Loaded .claude/rules/python.md`; activation lost on compaction<br>source: [tui/research/requirements.md#MEM-03, R#MEM-04](../../tui/research/requirements.md)<br>sxh: adapted (durable)
@@ -88,8 +82,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - `--exclude-dynamic-system-prompt-sections` moves per-user sections to the first user message<br>source: [tui/research/requirements.md#CONF-140](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### system prompt and context assembly
 
 - The main system prompt is the identity line, then a static part (the same bytes in every session), then the session sections. CC's cut point is `__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__`. Block texts add up to identity + "\n" + static + "\n\n" + dynamic<br>bundle: `tUs, V$s (lean body), U`<br>source: [internal/ccprompt/system_text.go:L3-6](../../../internal/ccprompt/system_text.go); [internal/providers/cache.go:L118-125](../../../internal/providers/cache.go)<br>sxh: matching
 - Identity lines: interactive is "You are Claude Code, Anthropic's official CLI for Claude." Headless (-p) and every subagent get "You are a Claude agent, built on Anthropic's Claude Agent SDK."<br>source: [internal/ccprompt/system_text.go:L8-17](../../../internal/ccprompt/system_text.go)<br>sxh: deviation, owner decision 2026-12-08 04:15 ("You are sxh, a CLI for Claude.")

@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### known quirks
-
 - Effort levels are `low, medium, high, xhigh, max` plus `auto`. Unsupported levels are silently downgraded per model, and the level is clamped when thinking is off.<br>source: [research/effort.md#1](../research/effort.md)<br>sxh: gap (HEAD-14)
 - `ultrathink` (regex `\bultrathink\b`) runs the turn at xhigh, and does nothing when the session is already at xhigh or max.<br>source: [research/effort.md#6](../research/effort.md)<br>sxh: differs (sxh maps it to max: wrong)
 - `/effort` messages: "Set effort level to &lt;l&gt;" + " (saved as your default for new sessions)" | " (this session only)"; "Not applied: CLAUDE_CODE_EFFORT_LEVEL=&lt;v&gt; overrides effort this session"; "Your organization limits effort for &lt;model&gt; to '&lt;level&gt;'…".<br>source: [research/effort.md#2](../research/effort.md)<br>sxh: partial
@@ -16,14 +14,10 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the subagent, background, wake-up, mid-turn queue, agent panel, agents hub and messaging studies
 
-### known quirks
-
 - The hub row lags 5–20 s after a permission prompt appears (stays Working/Completed first). A row's activity keeps a stale question after it is answered in the attached view<br>source: [agent-hub-research.md#13.2,#13.8](../agent-hub-research.md)<br>sxh: deviation (event-driven)
 - A record goes stale when the hub closes during a turn (state.json stays `working`)<br>source: [agent-hub-research.md#13.9](../agent-hub-research.md)<br>sxh: -
 
 ## From configuration.md, source-notes/configuration-2.1.337.md, claude-storage.md, runtime-dirs.md, claude-code-memory.md and the round-2 source notes
-
-### known quirks
 
 - -p silently ignores broken settings. A broken --settings FILE is silently ignored, but broken inline JSON is fatal.<br>source: [source-notes/configuration-2.1.337.md#2.1,#6](../source-notes/configuration-2.1.337.md)<br>sxh: ?
 - enabledPlugins false in user settings is overridden by project true. You must use settings.local.json.<br>source: [source-notes/configuration-2.1.337.md#5](../source-notes/configuration-2.1.337.md)<br>sxh: ?
@@ -34,8 +28,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the TUI studies (footer-parity, composer-parity, composer-keys, ux-research, animation-research, claude-code-tui-features, btw, side-by-side, craft-exchange, hands-on journal, parity matrix, lessons-learned)
 
-### Known quirks (CC weaknesses)
-
 - MCP prompt menu label `/toy:greet (MCP)` is not accepted: Enter gives `Unknown command`. The real name is `/mcp__toy__greet`.<br>source: [claude-code-hands-on-journal.md T-MCP-02](../claude-code-hands-on-journal.md)<br>sxh: n.a.
 - Every Monitor batch costs a model turn even when the model is told to stay silent.<br>source: [claude-code-hands-on-journal.md T-MON-02](../claude-code-hands-on-journal.md)<br>sxh: ?
 - Typing `q` after leaving transcript mode lands in the composer and gets submitted (`q/focus`).<br>source: [claude-code-hands-on-journal.md T-FS-01](../claude-code-hands-on-journal.md)<br>sxh: -
@@ -43,8 +35,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - A background shell survived 150 s after its turn, contradicting the claim of a 30–90 s kill. A subagent waiting on its shell stays alive (`◯ line-counter  waiting on 1 shell · … · since <time>`).<br>source: [claude-code-hands-on-journal.md T-BG-03/04](../claude-code-hands-on-journal.md)<br>sxh: -
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
-
-### known quirks
 
 - Two terminals on one session: "messages can go missing" / transcript corrupts<br>source: [tui/research/requirements.md#SESS-02, R#STANCE-03](../../tui/research/requirements.md)<br>sxh: deviation
 - Every Monitor batch costs a model turn even when told to stay silent; bursts collapse to first line, truncate ~200 lines<br>source: [tui/research/requirements.md#STANCE-04, R#STANCE-05](../../tui/research/requirements.md)<br>sxh: adapted
@@ -57,8 +47,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - CC tolerates unknown settings keys<br>source: [tui/research/requirements.md#CONF-04, R#CONF-61](../../tui/research/requirements.md)<br>sxh: deviation for daemon keys
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### known quirks
 
 - CC's Bash killing its own shell (`pkill -f` or `pgrep -f … | xargs kill` matching its own command line) gives exit 143 and no output. An empty is_error result then breaks the session on Anthropic<br>source: [CHANGELOG.md#v0.1.30](../../../CHANGELOG.md); [ANSWERS.md#2026-12-07 15:00](../../../ANSWERS.md)<br>sxh: fixed
 - CC refused `sleep 25` in the foreground during a live test, with no hooks configured<br>source: [ANSWERS.md#2026-12-04 18:10](../../../ANSWERS.md)<br>sxh: matching

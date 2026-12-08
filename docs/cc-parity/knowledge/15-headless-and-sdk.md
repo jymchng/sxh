@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### headless -p and SDK
-
 - `-p --output-format json` has `result, session_id, duration_ms, duration_api_ms, num_turns, is_error, total_cost_usd, usage, modelUsage, permission_denials, fast_mode_state`. `modelUsage[m]` has `inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens, webSearchRequests, costUSD, contextWindow, maxOutputTokens, costBasis` (list/managed/unknown). `usage` excludes subagents.<br>source: [research/usage.md#2.11](../research/usage.md)<br>sxh: gap (HEAD-01)
 - SDK stream messages: `rate_limit_event`; control requests `get_context_usage` and `get_session_cost`. `--max-budget-usd` ends with `error_max_budget_usd`.<br>source: [research/usage.md#2.11](../research/usage.md)<br>sxh: not applicable / HEAD-03
 - `-p` uses `cc_entrypoint=sdk-cli` and the Agent SDK identity line.<br>source: [captures/prompts/143](../captures/prompts); [captures/prompt-caching lens](../captures/prompt-caching)<br>sxh: ?
@@ -30,8 +28,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From configuration.md, source-notes/configuration-2.1.337.md, claude-storage.md, runtime-dirs.md, claude-code-memory.md and the round-2 source notes
 
-### headless -p and SDK
-
 - -p skips the trust dialog (also when stdout is not a TTY) and silently ignores invalid settings. An API error prints "API Error: 400 ..." on stdout and exits 1.<br>source: [source-notes/configuration-2.1.337.md#2.2](../source-notes/configuration-2.1.337.md)<br>sxh: ?
 - --output-format json keys: api_error_status, duration_api_ms, duration_ms, fast_mode_disabled_reason, fast_mode_state, first_content_frame_ms, is_error, modelUsage, num_turns, permission_denials, queued_turn_count, result, result_index, safety_stops, session_id, stop_reason, subagent_stats, subtype, terminal_reason, time_to_request_ms, total_cost_usd, ttft_ms, ttft_stream_ms, type, usage, uuid.<br>source: [source-notes/configuration-2.1.337.md#2.2](../source-notes/configuration-2.1.337.md)<br>sxh: ?
 - stream-json needs --verbose with -p. Order: system/hook_started and hook_response pairs, then system/init, then messages, then result. An API error is subtype "success" with is_error true and terminal_reason "api_error".<br>source: [source-notes/configuration-2.1.337.md#2.2](../source-notes/configuration-2.1.337.md)<br>sxh: ?
@@ -44,14 +40,10 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the TUI studies (footer-parity, composer-parity, composer-keys, ux-research, animation-research, claude-code-tui-features, btw, side-by-side, craft-exchange, hands-on journal, parity matrix, lessons-learned)
 
-### Headless -p and SDK
-
 - `-p --output-format json` object keys include `result`, `duration_ms`, `duration_api_ms`, `is_error`, `modelUsage`, `fast_mode_state`, `session_id`. stream-json emits `system/hook_started`, `system/hook_response`, `system/init`, `system/status`, `system/api_retry`, `stream_event/*` (with `--include-partial-messages`), `assistant`, `user`, `result` with `permission_denials`.<br>source: [claude-code-hands-on-journal.md T-HEAD-01](../claude-code-hands-on-journal.md); [research/claude-code-tui-features.md#2.19](../research/claude-code-tui-features.md)<br>sxh: matching (no hook lines)
 - `-p` skips the trust dialog and waits at exit for background work (notice after 5 s). Monitor max is 10 min in `-p` versus 30 min interactive (default 5).<br>source: [research/claude-code-tui-features.md#2.19, #2.15](../research/claude-code-tui-features.md)<br>sxh: gap
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
-
-### headless -p and SDK
 
 - `-p "<prompt>"` (or stdin) runs non-interactively; `--output-format text|json|stream-json`<br>source: [tui/research/requirements.md#HEAD-01](../../tui/research/requirements.md)<br>sxh: matching (P D15)
 - json result fields: `result`, `session_id`, `is_error`, `num_turns`, `duration_ms`, `duration_api_ms`, `total_cost_usd`, `usage` (input, output, cache read, cache write), `modelUsage` per model (incl. context window, cost) including children<br>bundle: `modelUsage`<br>source: [tui/research/requirements.md#HEAD-01](../../tui/research/requirements.md)<br>sxh: adapted (snake_case `model_usage`; cost omitted when unpriced)
@@ -77,16 +69,12 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
 
-### headless -p and SDK
-
 - -p runs as sdk-cli: the identity is "a Claude agent" and the Agent text is sdk-cli's (with run_in_background). With no --permission-prompt-tool, AskUserQuestion, EnterPlanMode and ExitPlanMode are not offered (also not with --channels). With one, the tool answers them ({tool_name, input, tool_use_id}; ExitPlanMode input {plan, planFilePath}; allow/deny)<br>bundle: `qtr, t3`<br>source: [internal/extensions/module/headless_interactions.go:L15-27](../../../internal/extensions/module/headless_interactions.go); [CHANGELOG.md#v0.1.40](../../../CHANGELOG.md)<br>sxh: matching
 - Interactive mode has no tool-loop iteration limit<br>source: [CHANGELOG.md#v0.1.1 no iteration limits](../../../CHANGELOG.md)<br>sxh: matching
 - CLI subcommands: agents, logs, stop, rm, respawn, attach, doctor, install/update, accept-program; `--bg`<br>source: [internal/cli/cccmds.go:L13-19](../../../internal/cli/cccmds.go); [internal/cli/bg.go:L20-35](../../../internal/cli/bg.go); [CHANGELOG.md#v0.1.36](../../../CHANGELOG.md)<br>sxh: matching (services sxh lacks answer with one line and exit 1)
 - `claude doctor` exits 0 and ignores extra operands<br>source: [internal/cli/doctor.go:L24-38](../../../internal/cli/doctor.go)<br>sxh: matching
 
 ## From the documentation digests in handoff/ (Claude Code docs, 2.1.333)
-
-### headless -p and SDK
 
 - [docs] `-p` runs a query through the SDK path, prints the result and exits. It rejects `--bg`, and it rejects `--cloud` when given task text. `--cloud <session-id> -p` queues one message into that cloud session<br>source: [handoff/digest-platform-partial.md#Headless / print mode](../handoff/digest-platform-partial.md)<br>sxh: ?
 - [docs] Exit codes: 0 on success, non-zero on failure. An invalid flag is reported on stderr before the run; a failure during the run is printed as the result on stdout. SIGTERM exits 143, leaves the turn unfinished, kills Bash process trees and runs only SessionEnd hooks. Use SIGINT or SDK `interrupt()` to end the turn cleanly<br>source: [handoff/digest-platform-partial.md#Headless](../handoff/digest-platform-partial.md)<br>sxh: ?

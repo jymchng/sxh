@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### architecture and wire
-
 - The main model call is `POST /v1/messages?beta=true`.<br>source: [captures/prompt-caching/main-turn.txt#c1/req-002](../captures/prompt-caching/main-turn.txt)<br>sxh: ?
 - Body field order is `model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream`. First party adds `diagnostics` before `stream`. Some interactive main calls add `safeguards` before `output_config`.<br>source: [prompt-caching.md#The rules](../prompt-caching.md); [captures/prompt-caching/first-party.txt](../captures/prompt-caching/first-party.txt); [captures/prompt-caching/interactive.txt#req-005](../captures/prompt-caching/interactive.txt)<br>sxh: matching for the fields sxh sends (no diagnostics/safeguards stated)
 - Default third-party beta header on a -p main call: `claude-code-20250219, interleaved-thinking-2025-05-14, context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01, inline-tools-2026-09-15, advisor-tool-2026-03-01, thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20, effort-2025-11-24`.<br>source: [captures/prompt-caching/main-turn.txt](../captures/prompt-caching/main-turn.txt)<br>sxh: ?
@@ -78,15 +76,11 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### architecture and wire
-
 - CC sends `<bash-input>cmd</bash-input><bash-stdout>…</bash-stdout>` for `!` output<br>source: [tui/research/backend-audit.md#6.1 D6](../../tui/research/backend-audit.md)<br>sxh: req
 - CC does not track shell side effects for rewind<br>source: [tui/research/backend-audit.md#6.1 D11](../../tui/research/backend-audit.md)<br>sxh: matching
 - CC session sockets belong to per-session processes that outlive the daemon; turns and background shells survive restart<br>source: [tui/research/requirements.md#ARCH-15..19](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### architecture and wire
 
 - CC (2.1.336) runs one daemon per user with a shared `/tmp/cc-daemon-<uid>/<hash>/control.sock`. Each session has its own sockets: `pty/<job>.sock` (terminal stream), `rv/<job>.sock` (session process) and the messaging socket `cc-socks/<pid>.sock`. They are listed in `~/.claude/sessions/<pid>.json` with a `<pid>.<hash>.key` token file<br>source: [ANSWERS.md#2026-12-05 (one socket per session)](../../../ANSWERS.md)<br>sxh: matching (ARCH-15, a socket per open session); deviation: no control.key, and no session token exported to child commands
 - Messaging socket path is `$XDG_RUNTIME_DIR/cc-socks/<pid>.sock`. If that is too long (&gt;103 bytes) or the dir fails owner/mode checks, CC falls back to `/tmp/cc-socks-<uid>/<pid>.sock`. If a live session holds the path, CC binds `<pid>-<8hex>.sock`<br>source: [ANSWERS.md#2026-12-05 (one socket per session)](../../../ANSWERS.md)<br>sxh: matching

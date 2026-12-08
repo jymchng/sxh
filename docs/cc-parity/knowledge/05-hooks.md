@@ -4,15 +4,11 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
 
-### hooks
-
 - Elicitation hooks: `Elicitation` hooks run first ("Elicitation resolved by hook"), then the dialog, then `ElicitationResult` hooks<br>bundle: `registerElicitationHandler`<br>source: [research/mcp-advanced.md#1](../research/mcp-advanced.md)<br>sxh: ?
 - A slash command fires UserPromptSubmit with the raw line (`"prompt": "/my-skill some args"`), then `UserPromptExpansion {expansion_type:"slash_command", command_name, command_args, command_source}`; no Pre/PostToolUse<br>source: [skill-invocation.md#1.7](../skill-invocation.md)<br>sxh: gap (no UserPromptExpansion)
 - The goal is evaluated through a Stop hook; it is removed for a pass while background work runs<br>bundle: `sessionHooksRegistry.remove(…,"Stop",…)`<br>source: [goal-deferral.md#rules](../goal-deferral.md)<br>sxh: differs (post-turn evaluator)
 
 ## From permission-modes.md, hooks-lifecycle-study.md, docs/permissions.md and the permission code comments
-
-### hooks
 
 - Hook events listed in HL from the bundle (28): SessionStart, Setup, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest, PermissionDenied, Notification, Stop, StopFailure, SubagentStart, SubagentStop, PreCompact, PostCompact, SessionEnd, InstructionsLoaded, CwdChanged, FileChanged, ConfigChange, TaskCreated, TaskCompleted, TeammateIdle, WorktreeCreate, WorktreeRemove, Elicitation, ElicitationResult.<br>source: [hooks-lifecycle-study.md intro](../hooks-lifecycle-study.md)<br>sxh: gap. internal/hooks has only PreToolUse, PostToolUse, UserPromptSubmit, Stop, SessionStart, SessionEnd, Notification, SubagentStart/Stop, PreCompact, PostCompact, InstructionsLoaded, ConfigChange, PermissionRequest and Setup.
 - The full 2.1.337 bundle array has 35 events. The 7 not in HL's list are PostToolBatch, Interrupt, PreModelSwitch, PostModelSwitch, DirectoryAdded, MessageDisplay and PreSkillShellCommand. Bundle order: PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Notification, UserPromptSubmit, UserPromptExpansion, SessionStart, SessionEnd, Stop, StopFailure, Interrupt, SubagentStart, SubagentStop, PreCompact, PostCompact, PreModelSwitch, PostModelSwitch, PermissionRequest, PermissionDenied, Setup, TeammateIdle, TaskCreated, TaskCompleted, Elicitation, ElicitationResult, ConfigChange, WorktreeCreate, WorktreeRemove, InstructionsLoaded, CwdChanged, FileChanged, DirectoryAdded, MessageDisplay, PreSkillShellCommand.<br>bundle: `var zc=[...]` (bundle @861155)<br>source: bundle 2.1.337, checked 2026-12-08 for this knowledge base<br>sxh: gap
@@ -59,8 +55,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### hooks
-
 - Hook exit 2 blocks; shows `⎿ Error: PreToolUse:<Tool> hook error: [<command>]: <stderr>` without permission prompt; progress `<status>… n/m`<br>source: [tui/research/requirements.md#EXT-01, R#REND-14](../../tui/research/requirements.md)<br>sxh: req
 - Handler types http, prompt, agent, mcp_tool; async; onFailure<br>source: [tui/research/requirements.md#EXT-02](../../tui/research/requirements.md)<br>sxh: req
 - `/hooks` dialog `N hooks on M events`, rows `[User]`, `[Project]`, `[Plugin]`, read-only<br>source: [tui/research/requirements.md#EXT-03](../../tui/research/requirements.md)<br>sxh: req
@@ -69,16 +63,12 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
 
-### hooks
-
 - Hook policy: disableAllHooks true in managed settings means no hook runs. allowManagedHooksOnly runs managed hooks (and those of managed-enabled plugins). disableAllHooks in user, project, local or --settings turns off user hooks only<br>source: [internal/extensions/module/settings_policy.go:L48-57](../../../internal/extensions/module/settings_policy.go)<br>sxh: matching
 - Hooks receive transcript_path. A SessionStart hook gets CLAUDE_ENV_FILE, and what it exports reaches later shell commands<br>source: [CHANGELOG.md#v0.1.29 Added](../../../CHANGELOG.md)<br>sxh: matching
 - An instructions-loaded hook fires when a file first enters the context, and again after a compaction with load_reason "compact"<br>source: [internal/extensions/module/hooks.go:L674-676](../../../internal/extensions/module/hooks.go)<br>sxh: matching
 - UserPromptSubmit fires once per automatic input; the payload `source` names the trigger<br>source: [CHANGELOG.md#v0.1.1 background tasks](../../../CHANGELOG.md)<br>sxh: ? (sxh behaviour; no CC citation)
 
 ## From the documentation digests in handoff/ (Claude Code docs, 2.1.333)
-
-### Hooks
 
 - [docs] Structure is event → matcher group → handlers. Matching handlers run in parallel; identical handlers deduplicate across files. At most 12 prompt/agent hooks run concurrently<br>source: [handoff/digest-extensions-partial.md#1.1](../handoff/digest-extensions-partial.md)<br>sxh: ?
 - [docs] Hook locations: user, project, local, managed, plugin `hooks/hooks.json`, skill frontmatter, and subagent frontmatter (only while that subagent runs). Cloud sessions do not read local `~/.claude/settings.json`<br>source: [handoff/digest-extensions-partial.md#1.1](../handoff/digest-extensions-partial.md)<br>sxh: ?

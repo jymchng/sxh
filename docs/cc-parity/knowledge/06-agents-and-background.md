@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
 
-### subagents, agents, background tasks and notifications
-
 - Goal check-in constants: Q = 30 min (CLAUDE_CODE_GOAL_CHECKIN_MINUTES), b = 60000, j = 2, B = 3 (idle cap), X = 120 (line cut)<br>bundle: `tengu_saffron_wren`<br>source: [goal-deferral.md#Claude Code's rules](../goal-deferral.md)<br>sxh: matching
 - Background work: unfinished tasks that are agents (local_agent, remote_agent, in_process_teammate, local_workflow; not idle teammates, long-running remote agents or the main session) or local_bash (shells and command Monitors kind:"monitor"); monitor_mcp/monitor_ws do not count<br>bundle: `Ch`<br>source: [goal-deferral.md#rules 1](../goal-deferral.md)<br>sxh: matching
 - Turn end, main session only: with background work running there is no evaluation; debug `[goal] evaluation deferred — background work still running`<br>bundle: `mLl, zLo`<br>source: [goal-deferral.md#rules 2](../goal-deferral.md)<br>sxh: subagents too
@@ -27,8 +25,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - MCP task completion queues a task-notification (fallback `MCP task <id> <status>; the result could not be rendered.`); footer `1 MCP task` / `N MCP tasks`<br>bundle: `buildMcpTaskNotification`<br>source: [research/mcp-advanced.md#3](../research/mcp-advanced.md)<br>sxh: matching
 
 ## From the subagent, background, wake-up, mid-turn queue, agent panel, agents hub and messaging studies
-
-### subagents, agents, background tasks and notifications
 
 #### Background shell: texts given to the model
 
@@ -254,8 +250,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### subagents, agents, background tasks and notifications
-
 - Completions are `mode:"task-notification"`, `priority:"next"`, drained mid-turn by `getCommandsByMaxPriority("next")`; queued of same mode run together (`dequeueAllMatching`); not editable<br>bundle: `MKo, e7e`<br>source: [tui/research/requirements.md#BG-29](../../tui/research/requirements.md)<br>sxh: req
 - `<task-notification>` for monitors: `<summary>Monitor event: "<d>"</summary>`, `<event>`, `<status>killed</status>`<br>bundle: `Hoi, ltt, eui, fxd, aOe, enqueueAgentNotification`<br>source: [tui/research/requirements.md#BG-33](../../tui/research/requirements.md)<br>sxh: req
 - Background agent launch result `Async agent launched successfully. …`; notification with task-id, tool-use-id, status, `<summary>Agent "<d>" finished</summary>`, `<result>`, `<usage>`, `<worktree>`<br>bundle: `async_launched`<br>source: [tui/research/requirements.md#BG-34](../../tui/research/requirements.md)<br>sxh: req
@@ -270,8 +264,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Coordinator text and cross-session-message envelope<br>bundle: `mds, ijn`<br>source: [tui/research/requirements.md#PROMPT-23](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### subagents, agents, background tasks and notifications
 
 - Subagents run in the background by default: "Subagents run in the background by default; you'll be notified when one completes. Pass `run_in_background: false` only when…". The main turn ends and the line reads `✻ Waiting for N background agents to finish`. CLAUDE_CODE_DISABLE_BACKGROUND_TASKS turns this off. Observed on 2.1.335; the turn line is driven by `pendingBackgroundAgentCount`<br>source: [ANSWERS.md#2026-12-03 18:30 and 20:30](../../../ANSWERS.md)<br>sxh: matching
 - Background command notice (2.1.336): `<task-notification><task-id>…<tool-use-id>…<output-file>…/tasks/<id>.output<status>completed|failed<summary>Background command "<desc>" completed (exit code N[: note])` or `failed with exit code N`. Empty fields are omitted. The summary is cut to 500+300 characters past 1000 and XML-escaped<br>bundle: `ogn→gat→mat; MKo, qi; Tpe; mn`<br>source: [internal/procs/notification.go:L11-35](../../../internal/procs/notification.go)<br>sxh: matching
@@ -298,8 +290,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - MCP calls move to the background after 2 min (CC waits ~28 h)<br>source: [ANSWERS.md#2026-12-05 16:40](../../../ANSWERS.md)<br>sxh: deviation (by design)
 
 ## From the documentation digests in handoff/ (Claude Code docs, 2.1.333)
-
-### Subagents, agents, background tasks
 
 - [docs] Built-in subagents: Explore (read-only; skips CLAUDE.md and git status), Plan, general-purpose (fallback; otherwise error `subagent_type is required`), claude, statusline-setup (Sonnet), claude-code-guide (Haiku), web-fetch (Haiku, always foreground). `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1`, `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1`<br>source: [handoff/digest-extensions-partial.md#6](../handoff/digest-extensions-partial.md)<br>sxh: ?
 - [docs] Definition precedence: managed `.claude/agents/` &gt; `--agents` &gt; project &gt; user &gt; plugin. Directories are scanned recursively; plugin subfolders become part of the ID (`p:review:security`). Files hot-reload<br>source: [handoff/digest-extensions-partial.md#6](../handoff/digest-extensions-partial.md)<br>sxh: ?

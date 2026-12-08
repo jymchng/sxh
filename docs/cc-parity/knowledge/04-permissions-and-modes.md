@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
 
-### permissions and modes
-
 - Working directories: the start dir + `additionalDirectories` + `--add-dir` + `/add-dir`; checks cover every spelling (as written plus symlink landing)<br>bundle: `kf, ei().spellings, landing, additionalWorkingDirectories`<br>source: [tool-scope.md#1.1](../tool-scope.md)<br>sxh: matching
 - File tools take any absolute path; an outside path is not refused, the permission system decides: ask in default/acceptEdits/plan, allow in bypassPermissions<br>source: [tool-scope.md#1](../tool-scope.md)<br>sxh: matching (PERM-22)
 - Read permission order: (1) read deny rules `Permission to read <p> has been denied.`; (2) never-read files (transcripts); (3) blockReadsOutsideWorkingDirectories; (4) network paths (UNC, /net, /Network, /.vol) ask; (5) read ask rules; (6) edit permission would allow → allow; (7) inside a WD → allow; (8) own files (tool results, task output) → allow; (9) read allow rules on every spelling; (10) else ask `Claude requested permissions to read from <p>, but you haven't granted it yet.`, reason type workingDir<br>bundle: `iP, dln, $l`<br>source: [tool-scope.md#1.2](../tool-scope.md)<br>sxh: matching except (2)/(3)/(4)
@@ -19,8 +17,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Plan mode allows WebFetch (read-only)<br>source: [web-tools.md#1](../web-tools.md)<br>sxh: matching
 
 ## From permission-modes.md, hooks-lifecycle-study.md, docs/permissions.md and the permission code comments
-
-### permissions and modes (auto mode, classifier)
 
 #### Modes, labels, start mode, cycle
 
@@ -239,8 +235,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### permissions and modes (auto mode, classifier)
-
 - Modes: default (shown `manual`), acceptEdits, plan, dontAsk (ask→deny), bypassPermissions, auto<br>source: [tui/research/requirements.md#PERM-07, R#LAUNCH-09](../../tui/research/requirements.md)<br>sxh: req
 - 2.1.337 cycle: `default → acceptEdits → plan → [bypassPermissions after launch flag] → [auto when available] → default`; dontAsk never in cycle; refused auto skipped silently<br>bundle: `cycle function`<br>source: [tui/research/requirements.md#PERM-27, R#PERM-08](../../tui/research/requirements.md)<br>sxh: matching since 2026-12-07 (P D5 owner decision of 2026-12-03, bypass always in cycle, superseded)
 - Interactive sessions start in `auto` unless default mode configured / auto disabled / `--permission-mode`; headless and API start in `default`<br>source: [tui/research/requirements.md#PERM-27](../../tui/research/requirements.md)<br>sxh: req
@@ -273,8 +267,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
 
-### permissions and modes (auto mode, classifier)
-
 - Mode indicators: default `⏸ manual mode on` (inactive grey); acceptEdits `⏵⏵ accept edits on`; plan `⏸ plan mode on`; dontAsk `⏵⏵ don't ask on` (error colour); auto `⏵⏵ auto mode on` (warning); bypassPermissions `⏵⏵ bypass permissions on` (error). The indicator always shows, default mode included<br>source: [internal/tui/statusline/segments.go:L97-107](../../../internal/tui/statusline/segments.go)<br>sxh: matching
 - Shift+Tab cycle: default → accept edits → plan → [bypass] → [auto] → default. Bypass is in the cycle only when started with --dangerously-skip-permissions, --allow-dangerously-skip-permissions or --permission-mode bypassPermissions. auto and dontAsk leave to default<br>source: [internal/tui/app/modes.go:L25-35](../../../internal/tui/app/modes.go)<br>sxh: deviation, owner decision 2026-12-08 (bypass always in the cycle; docs/differences-from-cc.md §8; v0.1.41)
 - Interactive sessions start in auto mode: `⏵⏵ auto mode on (shift+tab to cycle)`<br>source: [PROGRESS.md#2026-12-07 16:30](../../../PROGRESS.md); [ANSWERS.md#2026-12-07 05:30](../../../ANSWERS.md)<br>sxh: matching since v0.1.29
@@ -306,8 +298,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - The home folder's trust "Yes" lasts one run<br>source: [ANSWERS.md#2026-12-07 05:30](../../../ANSWERS.md)<br>sxh: matching
 
 ## From the documentation digests in handoff/ (Claude Code docs, 2.1.333)
-
-### Permissions and modes
 
 - [docs] Rules are evaluated deny → ask → allow; first match wins. A bare-tool deny removes the tool from context. Mode cycle default→acceptEdits→plan→[bypass]→[auto]; dontAsk is never in the cycle. Built-in default is auto in the terminal (v2.1.283+) and default for `-p`/SDK<br>source: [handoff/digest-extensions-partial.md#13](../handoff/digest-extensions-partial.md); [handoff/digest-extensions-partial.md#14](../handoff/digest-extensions-partial.md)<br>sxh: ?
 - [docs] Status bar texts: `⏸ manual mode on`, `⏵⏵ accept edits on`, `⏸ plan mode on`, `⏵⏵ auto mode on`, `⏵⏵ don't ask on`<br>source: [handoff/digest-extensions-partial.md#14](../handoff/digest-extensions-partial.md)<br>sxh: ?

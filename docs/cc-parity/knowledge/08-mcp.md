@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
 
-### MCP
-
 - Client capability: `roots:{listChanged:true}, elicitation:{}`; some builds `elicitation:{form:{},url:{}}` (2.1.335)<br>source: [research/mcp-advanced.md#1](../research/mcp-advanced.md)<br>sxh: form mode
 - Elicitation request is `{mode?:"form", message, requestedSchema:{type:"object", properties, required?}}` or `{mode:"url", message, elicitationId, url}`; result `{action: accept|decline|cancel, content?}`; flat primitive properties only<br>source: [research/mcp-advanced.md#1](../research/mcp-advanced.md)<br>sxh: matching
 - Any handler error, or a dialog shown during an abort, answers cancel<br>source: [research/mcp-advanced.md#1](../research/mcp-advanced.md)<br>sxh: matching
@@ -19,8 +17,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### MCP
-
 - MCP prompt shown `/toy:greet (MCP)` but only `/mcp__toy__greet` runs<br>source: [tui/research/requirements.md#EXT-11](../../tui/research/requirements.md)<br>sxh: deviation (STANCE-10)
 - `/mcp`: `MCP servers · N servers`, `Project MCPs (<path>)`, `✔ <name>  N tool(s)`<br>source: [tui/research/requirements.md#EXT-09](../../tui/research/requirements.md)<br>sxh: req
 - `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT`; start-up default 30 s; calls &gt;2 min auto-background; `MCP_OAUTH_CALLBACK_PORT`<br>source: [tui/research/requirements.md#NET-15, R#NET-16, R#EXT-10](../../tui/research/requirements.md)<br>sxh: adapted
@@ -31,8 +27,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
 
-### MCP
-
 - MCP scope order: plugin &lt; user &lt; project (.mcp.json, approved) &lt; local &lt; managed &lt; dynamic. managed-mcp.json takes exclusive control<br>source: [internal/extensions/module/mcp_scopes.go:L24-32](../../../internal/extensions/module/mcp_scopes.go)<br>sxh: matching
 - `claude mcp` subcommands: add, add-json, add-from-claude-desktop, get, list, login, logout, remove, reset-project-choices, serve<br>source: [internal/mcp/mcpcli/cli.go:L2-6](../../../internal/mcp/mcpcli/cli.go)<br>sxh: matching
 - A server waiting for OAuth is represented by the tools mcp__&lt;server&gt;__authenticate and mcp__&lt;server&gt;__complete_authentication: deferred, no permission needed<br>bundle: `isAuthStub; JCe, Gan`<br>source: [internal/extensions/module/mcp_authtool.go:L19-30](../../../internal/extensions/module/mcp_authtool.go)<br>sxh: matching (v0.1.40)
@@ -40,8 +34,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - `mcp list` shows "Needs authentication"; state in mcp-needs-auth-cache.json<br>source: [ANSWERS.md#2026-12-08 (update settings.json)](../../../ANSWERS.md); [CHANGELOG.md#v0.1.29](../../../CHANGELOG.md)<br>sxh: matching
 
 ## From the documentation digests in handoff/ (Claude Code docs, 2.1.333)
-
-### MCP
 
 - [docs] Transports: http (streamable, recommended for OAuth), sse, stdio (`claude mcp add <n> -- cmd`), and ws (only via `add-json` or `.mcp.json`; header-only auth). Flags `-t`, `-H`, `-e`, `-s`<br>source: [handoff/digest-extensions-partial.md#5](../handoff/digest-extensions-partial.md)<br>sxh: ?
 - [docs] Scopes: local (default; `~/.claude.json` per project, private), project (`.mcp.json` at repo root), user (`~/.claude.json`)<br>source: [handoff/digest-extensions-partial.md#5](../handoff/digest-extensions-partial.md)<br>sxh: ?

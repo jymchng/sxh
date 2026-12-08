@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### compaction
-
 - Window comes from `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (source env), else settings `autoCompactWindow` or per-model settings, else client data, experiment, model default, `unknown-model`, else `auto`. `window = min(modelWindow, configured)`.<br>bundle: `Ag`, `oon`, `wb`, `Xoo`<br>source: [compaction-strategy.md#2.1](../compaction-strategy.md)<br>sxh: matching
 - Threshold = `effective − 13000`, where effective = `window − min(maxOutput, 20000)`. For 200k that is 167000. With `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (0&lt;p≤100) it is `min(floor(eff×p/100), eff−13000)`.<br>bundle: `F4r=20000`, `xKe=13000`, `sH`, `MSe`<br>source: [compaction-strategy.md#2.1](../compaction-strategy.md)<br>sxh: matching
 - Warn level = `E − 20000`. Blocking = `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE`, else `modelWindow − reserve − 3000`. Percent left = `round((E − tokens)/E×100)`.<br>bundle: `gDt`, `gUs`, `OAt`, `N4r=3000`<br>source: [compaction-strategy.md#2.1](../compaction-strategy.md)<br>sxh: matching
@@ -37,8 +35,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### compaction
-
 - Threshold = window − min(max output, 20000) − 13000; `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`; `CLAUDE_CODE_AUTO_COMPACT_WINDOW`; floor 100000<br>bundle: `sH, xme, MSe`<br>source: [tui/research/requirements.md#COMPACT-01, R#CONF-83](../../tui/research/requirements.md)<br>sxh: req
 - Enforced only when the window is configured or unknown; otherwise reactive on prompt-too-long<br>bundle: `G4o, kU, oon`<br>source: [tui/research/requirements.md#COMPACT-02](../../tui/research/requirements.md)<br>sxh: req
 - `DISABLE_COMPACT`, `DISABLE_AUTO_COMPACT`; warn 20000 below threshold; blocking limit = window − reserve − 3000 (`CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE`)<br>bundle: `gDt, gUs, N4r`<br>source: [tui/research/requirements.md#COMPACT-03, R#COMPACT-04](../../tui/research/requirements.md)<br>sxh: req
@@ -49,8 +45,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Unknown-model windows enforced (`CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT`)<br>bundle: `TUs`<br>source: [tui/research/requirements.md#COMPACT-06](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### compaction
 
 - Policy: window = the model's context window, lowered by CLAUDE_CODE_AUTO_COMPACT_WINDOW or autoCompactWindow / modelSettings.&lt;m&gt;.autoCompactWindow. Effective window = window − min(max output, 20000). Trigger = effective − 13000; for 200k that is 167,000. CLAUDE_AUTOCOMPACT_PCT_OVERRIDE sets a share. precomputeCompactionEnabled starts the background summary at 80% of effective (configured window &lt;200000: none)<br>bundle: `Ag, xme, sH, nro, _ro`<br>source: [internal/history/policy.go:L14-55](../../../internal/history/policy.go); [CHANGELOG.md#v0.1.36](../../../CHANGELOG.md)<br>sxh: matching
 - Warning level = threshold − 20000. Blocking = window − answer room − 3000 ("Prompt is too long"; CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE)<br>bundle: `gUs, N4r`<br>source: [internal/history/policy.go:L45-50](../../../internal/history/policy.go); [CHANGELOG.md#v0.1.42](../../../CHANGELOG.md)<br>sxh: matching

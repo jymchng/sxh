@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### settings and configuration precedence
-
 - Settings `env` is applied to the process at start-up, in order user &lt; project &lt; local &lt; command line &lt; managed. Organization rules can ignore provider, proxy and certificate variables from repository files ("Ignoring … from .claude/settings.json: your organization's settings apply…").<br>bundle: `ALt`<br>source: [networking.md#S1](../networking.md)<br>sxh: matching per session; org rules not implemented
 - Effort keys: `effortLevel`; `modelSettings.<model>.effortLevel`; `maxEffortLevel` (clamps everything and combines with the org cap by taking the lower); `modelSettings.<model>.maxEffortLevel` (replaces the top-level value within one file, "max" exempts; across files the lowest wins); `ultracode` (interactive toggles never persist it). (2.1.335)<br>source: [research/effort.md#5](../research/effort.md)<br>sxh: gap (CFG-10)
 - Effort precedence (inferred): caps, then `CLAUDE_CODE_EFFORT_LEVEL`, then `--effort` and session-only picks (not saved), then saved per-model, then global, then the model default.<br>source: [research/effort.md#5](../research/effort.md)<br>sxh: gap
@@ -15,8 +13,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Providers and models are deliberately different: CC has one endpoint from env vars; sxh has a `providers` key and model discovery.<br>source: [differences-from-cc.md#1](../../differences-from-cc.md)<br>sxh: deviation (owner decision)
 
 ## From configuration.md, source-notes/configuration-2.1.337.md, claude-storage.md, runtime-dirs.md, claude-code-memory.md and the round-2 source notes
-
-### settings and configuration precedence
 
 - Ordered source list is a constant: userSettings &lt; projectSettings &lt; localSettings &lt; flagSettings &lt; policySettings. Schema text says "Settings precedence is user &lt; project &lt; local &lt; flag &lt; policy".<br>bundle: `["userSettings","projectSettings","localSettings","flagSettings","policySettings"]`<br>source: [source-notes/configuration-2.1.337.md#3.1](../source-notes/configuration-2.1.337.md)<br>sxh: matching (CONF#3)
 - Below the user layer: a plugin base (settings contributed by plugins), then `store.userBase`; contents unverified.<br>bundle: `store.userBase`<br>source: [source-notes/configuration-2.1.337.md#3.1](../source-notes/configuration-2.1.337.md)<br>sxh: ?
@@ -154,8 +150,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### settings and configuration precedence
-
 - Settings merge: objects deep, arrays concatenated lower→higher deduped, scalars from highest<br>source: [tui/research/requirements.md#CONF-02, R#CONF-63](../../tui/research/requirements.md)<br>sxh: req
 - Scope precedence managed &gt; flag &gt; local &gt; project &gt; user; deny of any scope wins<br>source: [tui/research/requirements.md#CFG-12](../../tui/research/requirements.md)<br>sxh: adapted (profiles inside flag scope)
 - Validation: invalid JSON or schema error skips the whole file; unknown keys tolerated; malformed rule drops only that rule; `.catch` keys treated unset<br>source: [tui/research/requirements.md#CONF-61](../../tui/research/requirements.md)<br>sxh: req
@@ -184,8 +178,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Profiles: CC 2.1.335 has none<br>source: [tui/research/requirements.md#CFG-11](../../tui/research/requirements.md)<br>sxh: sxh addition
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### settings and configuration precedence
 
 - Settings files: ~/.claude/settings.json, project .claude/settings.json, .claude/settings.local.json, --settings, and the managed file. Lists add up, objects merge, the highest file sets single values. ~/.claude.json holds MCP user/local servers and per-project figures<br>source: [CHANGELOG.md#v0.1.36](../../../CHANGELOG.md)<br>sxh: matching (`~/.sxh`, `/etc/sxh/managed-settings.json`)
 - Precedence: managed &gt; flag (--settings/cli) &gt; local &gt; project &gt; user<br>source: [PROGRESS.md#2026-12-03 07:15](../../../PROGRESS.md)<br>sxh: matching (sxh profiles sit in the flag tier)
@@ -242,8 +234,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - [docs] Fast mode: up to 2.5x faster at a higher per-token price on Fable 5.2, Opus 5.5 and Opus 5. The `↯` icon goes grey during cooldown. Not available on Bedrock, Foundry or Claude Platform on AWS; on Agent Platform only Fable 5.2 (v2.1.322). In `-p` it works only via `--settings '{"fastMode":true}'`<br>bundle: `fastMode`<br>source: [handoff/digest-platform-partial.md#Model](../handoff/digest-platform-partial.md)<br>sxh: ?
 - [docs] `MAX_THINKING_TOKENS` is capped at max output − 1 and is never below 1,024. `CLAUDE_CODE_DISABLE_THINKING=1` omits the thinking param in the main loop, subagents and compaction<br>source: [handoff/digest-platform-partial.md#Env](../handoff/digest-platform-partial.md)<br>sxh: ?
 - [docs] `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT=1` sends effort even for unrecognised model IDs (for gateways)<br>source: [handoff/digest-platform-partial.md#Env](../handoff/digest-platform-partial.md)<br>sxh: ?
-
-### settings and configuration precedence
 
 - [docs] Settings scopes: "Any file" (user, project, local, managed), "User or managed", "Managed" only, and "Global config" (`~/.claude.json` keys: autoConnectIde, autoInstallIdeExtension, claudeInChromeDefaultEnabled, copyFullResponse, copyOnSelect, defaultToAgentsView, diffTool, externalEditorContext, leftArrowOpensAgents, prStatusFooterEnabled)<br>source: [handoff/digest-platform-partial.md#Settings](../handoff/digest-platform-partial.md)<br>sxh: ?
 - [docs] Removed settings: `permissionExplainerEnabled` (v2.1.257), `teammateDefaultModel` (v2.1.234), `taskOutputMaxChars` (v2.1.277). `keybindingFlavor` is deprecated and has no effect<br>source: [handoff/digest-platform-partial.md#Settings](../handoff/digest-platform-partial.md)<br>sxh: ?

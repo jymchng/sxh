@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
 
-### ToolSearch and deferral
-
 - Deferral rule: `L(e,o){if(e.isMcp===!0&&!HM(e))return!0;…return e.shouldDefer===!0}`, so every MCP tool is deferred unless always-load (2.1.335)<br>bundle: `L, HM`<br>source: [research/mcp-advanced.md#2](../research/mcp-advanced.md)<br>sxh: matching
 - ENABLE_TOOL_SEARCH: unset/true = on (tst); false = off (standard); auto / auto:N = on when deferred tools are big (tst-auto); auto:0 on, auto:100 off; invalid value logs `Invalid ENABLE_TOOL_SEARCH value "…": expected auto:N where N is a number.`<br>bundle: `kpe`<br>source: [research/mcp-advanced.md#2](../research/mcp-advanced.md)<br>sxh: mcp.tool_search, default auto
 - Auto threshold is 10 % of the context window (SPt=10); character fallback 2.5 chars/token over name+description+schema; debug `Auto tool search enabled: N chars (threshold: F, 10% of context) (char fallback)`<br>bundle: `SPt, wPt, c3n, Jbs, Qbs, nTs`<br>source: [research/mcp-advanced.md#2](../research/mcp-advanced.md)<br>sxh: matching
@@ -18,15 +16,11 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### ToolSearch and deferral
-
 - Deferred tools left out and announced with CC's deferred-tools text; ToolSearch offered while anything deferred; `select:a,b` returns `<functions>` block; loaded for rest of session<br>bundle: `shouldDefer`<br>source: [tui/research/requirements.md#TOOL-55, R#TOOL-56](../../tui/research/requirements.md)<br>sxh: req
 - Unloaded deferred tool call refused: `This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. … call ToolSearch with query "select:<name>", then retry`<br>source: [tui/research/requirements.md#TOOL-57](../../tui/research/requirements.md)<br>sxh: req
 - Tool search on by default: ENABLE_TOOL_SEARCH, unsupported models, declared latch<br>bundle: `pge`<br>source: [tui/research/requirements.md#PROMPT-16](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### ToolSearch and deferral
 
 - ENABLE_TOOL_SEARCH: unset, force, 1, true, yes or on mean on (default). 0, false, no or off mean off ("standard"). "auto" means 10%; "auto:N" clamps N to 0..100 (0 = on, 100 = off). CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS turns it off unless "force"<br>bundle: `pge; tst, tst-auto`<br>source: [internal/config/extensions.go:L280-292](../../../internal/config/extensions.go)<br>sxh: matching
 - Decision: the model must support tool search, then the latch applies (a conversation that declared ToolSearch keeps it; one that ran without it on api.anthropic.com with the env unset stays without until compacted), then the mode. Auto counts 2.5 characters per token. MCP tools (except alwaysLoad servers) and shouldDefer built-ins are deferred together<br>bundle: `tyc`<br>source: [internal/extensions/module/mcp_toolsearch.go:L38-48,L197-205](../../../internal/extensions/module/mcp_toolsearch.go)<br>sxh: matching (v0.1.40)

@@ -4,14 +4,10 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### storage layout (~/.claude)
-
 - Files seen: `~/.claude/daemon/control.key` (0600); `~/.claude/sessions/<pid>.json` (0664); `<pid>.<sha256>.key` (0600); `~/.claude/stats-cache.json` (Stats tab); `~/.claude/usage-data/report.html` (`/insights`).<br>source: [session-sockets.md#1](../session-sockets.md); [research/usage.md#2.2, §1](../research/usage.md)<br>sxh: renamed to ~/.sxh, see DIFF#3
 - Name mapping: `~/.claude.json` → `~/.sxh.json`; `/etc/claude-code/` → `/etc/sxh/`; macOS `/Library/Application Support/ClaudeCode/` → `.../sxh/`; `managed-mcp.json` beside the managed settings.<br>source: [differences-from-cc.md#3](../../differences-from-cc.md)<br>sxh: deviation (names)
 
 ## From configuration.md, source-notes/configuration-2.1.337.md, claude-storage.md, runtime-dirs.md, claude-code-memory.md and the round-2 source notes
-
-### storage layout (~/.claude)
 
 - CC keeps three places: ~/.claude (or $CLAUDE_CONFIG_DIR), ~/.claude.json (moves INSIDE the dir when CLAUDE_CONFIG_DIR is set), and &lt;project&gt;/.claude/.<br>source: [claude-storage.md#1](../claude-storage.md); [source-notes/configuration-2.1.337.md#4](../source-notes/configuration-2.1.337.md)<br>sxh: deviation: ~/.sxh, ~/.sxh.json, SXH_CONFIG_DIR (owner 2026-12-07)
 - Transcript path: projects/&lt;slug&gt;/&lt;session&gt;.jsonl. slug = cwd with every non-alphanumeric char replaced by "-" (/home/u/app → -home-u-app).<br>source: [claude-storage.md#1.1](../claude-storage.md)<br>sxh: matching (database + file mirror)
@@ -49,8 +45,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### storage layout (~/.claude)
-
 - `~/.claude` + `~/.claude.json`; `history.jsonl` lines `display`, `pastedContents`, `timestamp` (ms), `project`, `sessionId`; long paste in `paste-cache/<hash>.txt` (0600) by `contentHash`<br>source: [tui/research/requirements.md#STORE-01, R#STORE-02](../../tui/research/requirements.md)<br>sxh: adapted (~/.sxh)
 - `~/.claude.json` keys numStartups, firstStartTime, firstStartVersion, hasCompletedOnboarding, lastOnboardingVersion, lastReleaseNotesSeen, projects; 5 backups<br>source: [tui/research/requirements.md#STORE-04](../../tui/research/requirements.md)<br>sxh: req
 - `projects.<path>`: hasTrustDialogAccepted, lastSessionId, lastCost, lastAPIDuration, lastDuration, lastLinesAdded/Removed, lastTotal*Tokens, lastModelUsage, lastGracefulShutdown, lastSessionFirstPrompt<br>source: [tui/research/requirements.md#STORE-09](../../tui/research/requirements.md)<br>sxh: adapted
@@ -67,8 +61,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - MCP scopes: local `~/.claude.json projects["<root>"].mcpServers` (default of `mcp add`), user `mcpServers`, project `.mcp.json`; merge plugin &lt; user &lt; approved project &lt; local &lt; managed &lt; dynamic<br>source: [tui/research/requirements.md#CONF-100, R#CONF-102, R#CONF-06](../../tui/research/requirements.md)<br>sxh: req
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### storage layout (~/.claude)
 
 - Transcript at projects/&lt;slug&gt;/&lt;session&gt;.jsonl, plus subagent transcripts, todos, tasks, file-history/, jobs/&lt;short&gt;/timeline.jsonl, scheduled_tasks.json, stats-cache.json (shape version 5), usage-data/session-meta/, teams/session-&lt;id8&gt;/config.json, image-cache/&lt;session&gt;/, mcp-needs-auth-cache.json, sessions/&lt;short&gt;.json, cache/changelog.md, history.jsonl, paste-cache/<br>source: [CHANGELOG.md#v0.1.29](../../../CHANGELOG.md); [internal/homestore/mirror.go:L525-528](../../../internal/homestore/mirror.go)<br>sxh: matching (written from the DB)
 - Project memory lives in projects/&lt;slug&gt;/memory/<br>source: [CHANGELOG.md#v0.1.29](../../../CHANGELOG.md)<br>sxh: matching

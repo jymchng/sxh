@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From prompt-caching.md, compaction-strategy.md, networking.md, session-sockets.md, research/effort.md, research/usage.md, differences-from-cc.md and the prompt captures
 
-### TUI behaviours
-
 - `/usage` (aliases `/cost`, `/stats`) is immediate. It opens a Settings dialog with tabs `Status · Config · Usage · Stats`, ←/→ to switch, Esc to close. Height is `max(15, min(floor(rows×0.8), 30))`, or rows+1 in fullscreen. (2.1.335)<br>bundle: `{type:"local-jsx",name:"usage",aliases:["cost","stats"],...immediate:!0}`<br>source: [research/usage.md#1](../research/usage.md)<br>sxh: partial
 - `/context` is not immediate. `/autocompact` and `/status` are immediate.<br>bundle: `eLt`<br>source: [research/usage.md#1](../research/usage.md)<br>sxh: ?
 - Session block lines: `Estimated cost:` ($ with 2 decimals above $0.50, else 4), `Total duration (API):`, `Total duration (wall):`, `Total code changes:`, `Usage by model:` (model name padded to 21: `N input, N output, N cache read, N cache write ($x)`), and the prompt cache line. Notes: "costs may be inaccurate due to usage of unknown models". With no usage it shows `Usage:                 0 input, 0 output, 0 cache read, 0 cache write`.<br>bundle: `acs`, `xqa`, `Pqa`, `Oqa`<br>source: [research/usage.md#2.1.1](../research/usage.md)<br>sxh: partial
@@ -22,8 +20,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Shift+Tab includes bypassPermissions only when started with `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions` or `--permission-mode bypassPermissions`.<br>source: [differences-from-cc.md#8](../../differences-from-cc.md)<br>sxh: deviation (always offered, owner 2026-12-08)
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
-
-### TUI behaviours
 
 - Collapsed groups: fold `zra` produces `collapsed_read_search` {searchCount, readCount, listCount, memory*, readFilePaths, bashCount, gitOpBashCount, commits, pushes, branches, prs, mcpCallCount, hookCount, thoughtForMs…}; render key ToolGroup → CollapsedReadSearchContent (2.1.335)<br>bundle: `zra, a8i, _nt, BM`<br>source: [research/tool-groups.md#1](../research/tool-groups.md)<br>sxh: matching
 - Collapsible: Read (read), Grep/Glob (search), read-only Bash (search/read/list), MCP, memory-file ops; other Bash only in fullscreen; Edit, Write, Agent, TaskStop, Monitor, WebFetch are not<br>bundle: `X8e, vd`<br>source: [research/tool-groups.md#2](../research/tool-groups.md)<br>sxh: matching
@@ -48,8 +44,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From permission-modes.md, hooks-lifecycle-study.md, docs/permissions.md and the permission code comments
 
-### TUI behaviours (AskUserQuestion, trust)
-
 - AskUserQuestion screens: rows `☐ header`, the options, `Type something.`, a rule line, `Chat about this`. Footers: `Enter to select · ↑/↓ to navigate · Esc to cancel` for one question; with several, `Tab/Arrow keys to navigate` and a tab bar `←  ☐ Color  ☐ Fruits  ✔ Submit  →`. The review tab shows "Review your answers" and "⚠ Some questions are unanswered".<br>source: [hooks-lifecycle-study.md#2.2](../hooks-lifecycle-study.md)<br>sxh: ?
 - AskUserQuestion results:
   - all answers are labels: `Your questions have been answered: "Q"="A". You can now continue with these answers in mind.`
@@ -65,8 +59,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Order of the api_system attachments folded into one system message: environment, model, deferred tools, skills, date. The user context (instruction files, git status) ends with "\n".<br>bundle: `api_system`<br>source: [internal/runtime/agent/hooks.go L181–197, L448](../../../internal/runtime/agent/hooks.go)<br>sxh: matching
 
 ## From the subagent, background, wake-up, mid-turn queue, agent panel, agents hub and messaging studies
-
-### TUI behaviours (footer, keys, spinners, dialogs)
 
 #### Mid-turn queue (2.1.336)
 
@@ -153,8 +145,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Sample of the 26 call sites: 10 immediate, 11 medium, 14 use the 8 s default<br>source: [research/agents-panel-live.md#7.1](../research/agents-panel-live.md)<br>sxh: gap (129-site sweep open)
 
 ## From configuration.md, source-notes/configuration-2.1.337.md, claude-storage.md, runtime-dirs.md, claude-code-memory.md and the round-2 source notes
-
-### TUI behaviours (related to configuration)
 
 - (2.1.333) The Shift+Tab cycle is auto → manual → accept edits → plan → auto. Footer texts: "manual mode on", "accept edits on (shift+tab to cycle)", "plan mode on (shift+tab to cycle)", "auto mode on (shift+tab to cycle)".<br>source: [source-notes/round2-trial-notes-scratch.md T-MODE-02](../source-notes/round2-trial-notes-scratch.md)<br>sxh: ?
 - (2.1.333) /theme list: Auto, Dark, Light, Dark/Light colorblind-friendly, Dark/Light ANSI, New custom theme…. Ctrl+T toggles syntax highlighting in the preview.<br>source: [source-notes/round2-trial-notes-scratch.md T-THEME-01](../source-notes/round2-trial-notes-scratch.md)<br>sxh: ?
@@ -352,8 +342,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### TUI behaviours (footer, keys, spinners, dialogs)
-
 - Fullscreen renderer: composer and footer fixed at bottom, transcript virtualised (only visible rows rendered), app-owned scrolling<br>source: [tui/research/requirements.md#TERM-01](../../tui/research/requirements.md)<br>sxh: req
 - Classic renderer: one repaint ~310 ms after a resize, 3.6–4.0 kB, each row cleared and repainted; each resize leaves a stale frame in scrollback (closed "not planned")<br>source: [tui/research/tui-design.md#1.2](../../tui/research/tui-design.md)<br>sxh: deviation (alt screen only, P A5; STANCE-15)
 - Classic renderer: Ctrl+O and entering a subagent view re-print the transcript, so scrollback holds duplicate headers<br>source: [tui/research/tui-design.md#1.2](../../tui/research/tui-design.md)<br>sxh: not applicable
@@ -549,8 +537,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Exiting transcript: CC tables wider than measure → sxh falls back to `Header: value`<br>source: [tui/research/tui-design.md#3.2](../../tui/research/tui-design.md)<br>sxh: ?
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
-
-### TUI behaviours (footer, keys, spinners, dialogs)
 
 - Footer layout: state segments never shrink. The cycle hint shows from 43 columns, plus "esc to interrupt" from 63. Hints are joined with " · " and cut with "…". Hint order: esc to interrupt, ctrl+t to hide tasks, ? for shortcuts, agents hint, then `↓ to manage` last. `? for shortcuts` appears only with no other hint, no pill and the default mode<br>bundle: `XEe`<br>source: [internal/tui/statusline/statusline.go:L298-309](../../../internal/tui/statusline/statusline.go); [internal/tui/statusline/segments.go:L14-52](../../../internal/tui/statusline/segments.go)<br>sxh: matching
 - Background-tasks pill (`1 shell`, `N background tasks`) is never shrunk and sits right after the mode. Example: `⏵⏵ auto mode on · 6 background tasks · ← 3 agents · ↓ to manage`<br>source: [internal/tui/hub/footer.go:L55-62](../../../internal/tui/hub/footer.go)<br>sxh: matching

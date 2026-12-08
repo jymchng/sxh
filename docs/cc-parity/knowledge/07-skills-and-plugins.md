@@ -4,8 +4,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From the tool studies (tool-audit, tool-scope, edit-grep, read-glob-notebook, web-tools, tool-groups, goal-deferral, skill-invocation, local-command-records, mcp-advanced)
 
-### skills and plugins
-
 - Slash menu row: `/my-skill  <description> (project)`; the source label is the same for skills and commands<br>source: [skill-invocation.md#1.1](../skill-invocation.md)<br>sxh: matching
 - Tab completes `/my-skill ` (trailing space) and runs nothing; Enter on a partly typed name runs the highlighted entry at once without arguments, even with argument-hint<br>source: [skill-invocation.md#1.1](../skill-invocation.md)<br>sxh: matching
 - Transcript shows `❯ /my-skill args` on the user band; the body, the base-directory line and the tags are never drawn, also in Ctrl+O; /export and Up history keep the line (history.jsonl `display`)<br>source: [skill-invocation.md#1.2](../skill-invocation.md)<br>sxh: matching
@@ -26,8 +24,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From permission-modes.md, hooks-lifecycle-study.md, docs/permissions.md and the permission code comments
 
-### skills and plugins (incidental, from HL)
-
 - Slash menu: Enter on a partially typed name runs the selected entry, even with argument-hint. Tab only completes. Row: `/name  <desc> (project)`.<br>source: [hooks-lifecycle-study.md#1.1](../hooks-lifecycle-study.md)<br>sxh: ?
 - Skill wire: three user text blocks: attribution reminder (first message only); `<command-message>name</command-message>\n<command-name>/name</command-name>\n[<command-args>…</command-args>\n]`; `Base directory for this skill: <dir>\n\n<body>`. Custom commands have no Base-directory line.<br>source: [hooks-lifecycle-study.md#1.4](../hooks-lifecycle-study.md)<br>sxh: ?
 - Argument substitution: `$ARGUMENTS` with no args becomes ""; `$0`/`$1` with no args stay literal; no placeholder plus args appends `\n\nARGUMENTS: <args>`.<br>source: [hooks-lifecycle-study.md#1.4](../hooks-lifecycle-study.md)<br>sxh: ?
@@ -38,8 +34,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From docs/tui/plan.md and docs/tui/research/ (requirements, backend audit, TUI design, test plan)
 
-### skills and plugins
-
 - SKILL.md frontmatter: name, description, when_to_use, argument-hint, disable-model-invocation, user-invocable, allowed-tools, model, effort, context: fork, paths; up to six stacked skills `/a /b text`<br>source: [tui/research/requirements.md#EXT-04, R#EXT-06](../../tui/research/requirements.md)<br>sxh: adapted
 - `/skills` shows `~N tok · never used`; `/reload-plugins` reports `Reloaded: N plugin · N skills · N agents · N hooks · N plugin MCP servers · N plugin LSP servers`<br>source: [tui/research/requirements.md#EXT-05, R#EXT-17](../../tui/research/requirements.md)<br>sxh: req
 - Plugin uninstall leaves an `.orphaned_at` copy; plugin detail omits monitors and output styles; `plugin validate` lists undeclared hosts<br>source: [tui/research/requirements.md#EXT-15, R#EXT-16, R#EXT-18](../../tui/research/requirements.md)<br>sxh: adapted (STANCE-09)
@@ -49,8 +43,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 ## From CHANGELOG.md, PROGRESS.md, ANSWERS.md and the code comments that cite the bundle
 
-### skills and plugins
-
 - Skill listing: "The following skills are available for use with the Skill tool:\n\n" then "- &lt;name&gt;: &lt;description&gt;". Each description is capped at 1536 characters (skillListingMaxDescChars). The whole listing is held to 1% of the context window at 4 characters a token (skillListingBudgetFraction); the window defaults to 200000. Over budget, the rest are listed by name only<br>source: [internal/extensions/skills.go:L204-220,L274-280,L353](../../../internal/extensions/skills.go)<br>sxh: matching
 - Command templates: $ARGUMENTS is the raw string; $ARGUMENTS[N] and $N count from 0. With no placeholder the arguments are appended as "ARGUMENTS: …". disableSkillShellExecution yields "[shell command execution disabled by policy]"<br>source: [internal/extensions/commands.go:L277-285,L447](../../../internal/extensions/commands.go)<br>sxh: matching
 - After a compaction skills are cut to 5000 tokens each and 25000 in all, ending "[... skill content truncated for compaction; use Read on the skill path if you need the full text]"<br>bundle: `Pzs, KVe, Kzs, NAt`<br>source: [internal/extensions/module/skills.go:L483-490](../../../internal/extensions/module/skills.go)<br>sxh: matching
@@ -58,8 +50,6 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Plugin monitors: `monitors/monitors.json` entries with when=always or on-skill-invoke:&lt;skill&gt;<br>source: [CHANGELOG.md#v0.1.1 background tasks](../../../CHANGELOG.md)<br>sxh: ?
 
 ## From the documentation digests in handoff/ (Claude Code docs, 2.1.333)
-
-### Skills and plugins
 
 - [docs] Skills are `SKILL.md` files with optional YAML frontmatter. `.claude/commands/<n>.md` still works as `/<n>` (subdirectories become `dir:name`) and supports no supporting files<br>source: [handoff/digest-extensions-partial.md#2](../handoff/digest-extensions-partial.md)<br>sxh: ?
 - [docs] Skill locations: Enterprise (`/etc/claude-code/.claude/skills/` on Linux), personal `~/.claude/skills/`, project `.claude/skills/` (cwd up to repo root), nested (loaded on first touch), `--add-dir`, plugin `<plugin>/skills/` → `/plugin:skill`, synced claude.ai `~/.claude/skills/synced/` (v2.1.273, rechecked about every 10 min active / 40 min idle)<br>source: [handoff/digest-extensions-partial.md#2](../handoff/digest-extensions-partial.md)<br>sxh: ?
