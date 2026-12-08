@@ -4,58 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 )
-
-func TestNormalizeTodos(t *testing.T) {
-	in := []TodoItem{
-		{Content: " Read the code ", Status: TodoCompleted},
-		{ID: "1", Content: "Write the fix", ActiveForm: "Writing the fix", Status: TodoInProgress},
-		{Content: "Run the tests", Status: TodoPending},
-	}
-	out, err := NormalizeTodos(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out[0].ID != "2" || out[1].ID != "1" || out[2].ID != "3" {
-		t.Fatalf("ids: %+v", out)
-	}
-	if out[0].Content != "Read the code" || out[0].ActiveForm != "Read the code" || out[1].ActiveForm != "Writing the fix" {
-		t.Fatalf("defaults: %+v", out)
-	}
-	if in[0].ID != "" || in[0].Content != " Read the code " {
-		t.Fatal("input was modified")
-	}
-	if out, err := NormalizeTodos(nil); err != nil || len(out) != 0 || out == nil {
-		t.Fatalf("empty list: %v %v", err, out)
-	}
-
-	long := strings.Repeat("x", maxTodoContent+1)
-	many := make([]TodoItem, MaxTodos+1)
-	for i := range many {
-		many[i] = TodoItem{Content: "c", Status: TodoPending}
-	}
-	bad := map[string][]TodoItem{
-		"empty content":  {{Content: "  ", Status: TodoPending}},
-		"no status":      {{Content: "a"}},
-		"unknown status": {{Content: "a", Status: "done"}},
-		"duplicate id":   {{ID: "x", Content: "a", Status: TodoPending}, {ID: "x", Content: "b", Status: TodoPending}},
-		"long content":   {{Content: long, Status: TodoPending}},
-		"long id":        {{ID: strings.Repeat("i", maxTodoID+1), Content: "a", Status: TodoPending}},
-		"multi-line":     {{Content: "a\nb", Status: TodoPending}},
-		"too many":       many,
-	}
-	for name, list := range bad {
-		if _, err := NormalizeTodos(list); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-	// Exactly one in_progress is fine, and so is none.
-	if _, err := NormalizeTodos([]TodoItem{{Content: "a", Status: TodoInProgress}, {Content: "b", Status: TodoCompleted}}); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestTodoWriteTool(t *testing.T) {
 	var saved [][]TodoItem
@@ -69,11 +19,11 @@ func TestTodoWriteTool(t *testing.T) {
 	}
 
 	res, err := tool.Execute(context.Background(), json.RawMessage(
-		`{"todos":[{"content":"Read","status":"completed"},{"content":"Fix","activeForm":"Fixing","status":"in_progress","extra":1},{"content":"Test","active_form":"Testing","status":"pending"}]}`))
+		`{"todos":[{"content":"Read","activeForm":"Reading","status":"completed"},{"content":"Fix","activeForm":"Fixing","status":"in_progress","id":"x","extra":1},{"content":"Test","activeForm":"Testing","status":"pending"}]}`))
 	if err != nil || res.IsError {
 		t.Fatalf("execute: %v %+v", err, res)
 	}
-	if len(saved) != 1 || len(saved[0]) != 3 || saved[0][1].ActiveForm != "Fixing" || saved[0][2].ActiveForm != "Testing" || saved[0][2].ID != "3" {
+	if len(saved) != 1 || len(saved[0]) != 3 || saved[0][1].ActiveForm != "Fixing" || saved[0][1].ID != "2" || saved[0][2].ActiveForm != "Testing" || saved[0][2].ID != "3" {
 		t.Fatalf("saved: %+v", saved)
 	}
 	// Claude Code's result text, alone.
@@ -92,7 +42,9 @@ func TestTodoWriteTool(t *testing.T) {
 
 	// Rejections change nothing and tell the model why.
 	for _, in := range []string{
-		`{"todos":[{"content":"","status":"pending"}]}`,
+		`{"todos":[{"content":"","activeForm":"a","status":"pending"}]}`,
+		`{"todos":[{"content":"a","status":"pending"}]}`,
+		`{"todos":[{"content":"a","active_form":"A","status":"pending"}]}`,
 		`{}`,
 		`{"todos":"nope"}`,
 		`not json`,
@@ -115,8 +67,64 @@ func TestTodoWriteTool(t *testing.T) {
 			t.Errorf("%s: %q", in, res.Output)
 		}
 	}
+	// Claude Code's item checks (2.1.337, bundle bW and its validator):
+	// value issues alone are the validator's JSON; with a missing or
+	// mistyped parameter, the listed form.
+	for in, want := range map[string]string{
+		`{"todos":[{"content":"a","active_form":"A","status":"pending"}]}`: "InputValidationError: TodoWrite failed due to the following issue:\nThe required parameter `todos[0].activeForm` is missing",
+		`{"todos":[{"content":1,"activeForm":"A","status":"pending"},{"status":"done"}],"x":1}`: "InputValidationError: TodoWrite failed due to the following issues:\n" +
+			"The required parameter `todos[1].content` is missing\nThe required parameter `todos[1].activeForm` is missing\n" +
+			"An unexpected parameter `x` was provided\nThe parameter `todos[0].content` type is expected as `string` but provided as `number`\n" +
+			"The parameter `todos[1].status` is invalid: Invalid option: expected one of \"pending\"|\"in_progress\"|\"completed\"",
+		`{"todos":[{"content":"","activeForm":"A","status":"pending"}]}`: `InputValidationError: [
+  {
+    "origin": "string",
+    "code": "too_small",
+    "minimum": 1,
+    "inclusive": true,
+    "path": [
+      "todos",
+      0,
+      "content"
+    ],
+    "message": "Content cannot be empty"
+  }
+]`,
+		`{"todos":[{"content":"a","activeForm":"","status":"later"}]}`: `InputValidationError: [
+  {
+    "code": "invalid_value",
+    "values": [
+      "pending",
+      "in_progress",
+      "completed"
+    ],
+    "path": [
+      "todos",
+      0,
+      "status"
+    ],
+    "message": "Invalid option: expected one of \"pending\"|\"in_progress\"|\"completed\""
+  },
+  {
+    "origin": "string",
+    "code": "too_small",
+    "minimum": 1,
+    "inclusive": true,
+    "path": [
+      "todos",
+      0,
+      "activeForm"
+    ],
+    "message": "Active form cannot be empty"
+  }
+]`,
+	} {
+		if res, _ := tool.Execute(context.Background(), json.RawMessage(in)); res.Output != want {
+			t.Errorf("%s:\n%s\nwant\n%s", in, res.Output, want)
+		}
+	}
 	// Claude Code takes several items in progress at once.
-	res, _ = tool.Execute(context.Background(), json.RawMessage(`{"todos":[{"content":"a","status":"in_progress"},{"content":"b","status":"in_progress"}]}`))
+	res, _ = tool.Execute(context.Background(), json.RawMessage(`{"todos":[{"content":"a","activeForm":"A","status":"in_progress"},{"content":"b","activeForm":"B","status":"in_progress"}]}`))
 	if res.IsError {
 		t.Fatalf("two in progress: %s", res.Output)
 	}
@@ -130,7 +138,7 @@ func TestTodoWriteTool(t *testing.T) {
 	if res, _ := NewTodoWrite(nil).Execute(context.Background(), json.RawMessage(`{"todos":[]}`)); !res.IsError {
 		t.Fatal("nil sink must be an error result")
 	}
-	if s := tool.(interface{ Summary(json.RawMessage) string }).Summary(json.RawMessage(`{"todos":[{"content":"a","status":"pending"}]}`)); s != "update todo list (1 items)" {
+	if s := tool.(interface{ Summary(json.RawMessage) string }).Summary(json.RawMessage(`{"todos":[{"content":"a","activeForm":"A","status":"pending"}]}`)); s != "update todo list (1 items)" {
 		t.Fatalf("summary: %q", s)
 	}
 }

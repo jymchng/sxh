@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -17,87 +17,17 @@ const (
 	TodoCompleted  = "completed"
 )
 
-// Todo list bounds.
-const (
-	MaxTodos       = 100
-	maxTodoContent = 1000
-	maxTodoID      = 64
-)
-
 // TodoItem is one entry of a session's todo list.
 type TodoItem struct {
-	// ID is stable across updates when the model sends it back; the
-	// daemon assigns one when it is missing.
+	// ID is the item's position ("1".."n"); Claude Code's items have
+	// none, the clients key rows on it.
 	ID string `json:"id"`
 	// Content is the imperative form ("Run the tests").
 	Content string `json:"content"`
 	// ActiveForm is the present-continuous form shown while the item is
-	// in progress ("Running the tests"); it defaults to Content.
+	// in progress ("Running the tests").
 	ActiveForm string `json:"active_form"`
 	Status     string `json:"status"`
-}
-
-// NormalizeTodos validates a full todo list and fills in defaults: every
-// status must be pending, in_progress or completed; at most one item may
-// be in_progress; content must be non-empty; ids must be unique. Missing
-// ids are assigned ("1", "2", ... skipping ids already in use). The
-// input is not modified.
-func NormalizeTodos(in []TodoItem) ([]TodoItem, error) {
-	if len(in) > MaxTodos {
-		return nil, fmt.Errorf("a todo list holds at most %d items (got %d)", MaxTodos, len(in))
-	}
-	out := make([]TodoItem, len(in))
-	used := map[string]bool{}
-	inProgress := 0
-	for i, t := range in {
-		t.ID = strings.TrimSpace(t.ID)
-		t.Content = strings.TrimSpace(t.Content)
-		t.ActiveForm = strings.TrimSpace(t.ActiveForm)
-		n := i + 1
-		if t.Content == "" {
-			return nil, fmt.Errorf("todo %d: content is required", n)
-		}
-		if len(t.Content) > maxTodoContent || len(t.ActiveForm) > maxTodoContent {
-			return nil, fmt.Errorf("todo %d: content and active_form are limited to %d bytes", n, maxTodoContent)
-		}
-		if strings.ContainsAny(t.Content+t.ActiveForm, "\n\r") {
-			return nil, fmt.Errorf("todo %d: content and active_form must be single lines", n)
-		}
-		if t.ActiveForm == "" {
-			t.ActiveForm = t.Content
-		}
-		switch t.Status {
-		case TodoPending, TodoCompleted:
-		case TodoInProgress:
-			inProgress++
-		case "":
-			return nil, fmt.Errorf("todo %d: status is required (pending, in_progress or completed)", n)
-		default:
-			return nil, fmt.Errorf("todo %d: unknown status %q (use pending, in_progress or completed)", n, t.Status)
-		}
-		if len(t.ID) > maxTodoID {
-			return nil, fmt.Errorf("todo %d: id is limited to %d bytes", n, maxTodoID)
-		}
-		if t.ID != "" {
-			if used[t.ID] {
-				return nil, fmt.Errorf("todo %d: duplicate id %q", n, t.ID)
-			}
-			used[t.ID] = true
-		}
-		out[i] = t
-	}
-	next := 1
-	for i := range out {
-		if out[i].ID != "" {
-			continue
-		}
-		for used[strconv.Itoa(next)] {
-			next++
-		}
-		out[i].ID = strconv.Itoa(next)
-		used[out[i].ID] = true
-	}
-	return out, nil
 }
 
 // CurrentTodos is the session's list after a write: Claude Code clears it
@@ -136,42 +66,81 @@ func (t *todoWrite) Definition() tools.Definition {
 	}
 }
 
-// todoInput decodes leniently: unknown fields are ignored and the
-// camelCase "activeForm" spelling other harnesses use is accepted.
-type todoInput struct {
-	Todos *[]struct {
-		ID          string `json:"id"`
-		Content     string `json:"content"`
-		ActiveForm  string `json:"active_form"`
-		ActiveForm2 string `json:"activeForm"`
-		Status      string `json:"status"`
-	} `json:"todos"`
+// todoStatuses are the values of Claude Code's status enum.
+var todoStatuses = []string{TodoPending, TodoInProgress, TodoCompleted}
+
+// parseTodoWrite is Claude Code 2.1.337's TodoWrite schema check: a
+// strict top level ({todos}), items {content: string min 1 "Content
+// cannot be empty", status: enum, activeForm: string min 1 "Active form
+// cannot be empty"} whose other keys are dropped, as its validator
+// strips them (the API's strict mode keeps the model from sending them).
+// Items get ids "1".."n" in order.
+func parseTodoWrite(input json.RawMessage) ([]TodoItem, string) {
+	keys, top, ok := ccObject(input)
+	if !ok {
+		return nil, ccValidationError("TodoWrite", []ccIssue{{Code: "invalid_type", Expected: "object", Received: jsonType(input)}})
+	}
+	var issues []ccIssue
+	var items []json.RawMessage
+	raw, present := top["todos"]
+	if !present || jsonType(raw) != "array" {
+		issues = append(issues, ccTypeIssue([]any{"todos"}, "array", raw, present))
+	} else {
+		_ = json.Unmarshal(raw, &items)
+	}
+	todos := make([]TodoItem, 0, len(items))
+	for i, it := range items {
+		at := func(k string) []any { return []any{"todos", i, k} }
+		var fields map[string]json.RawMessage
+		if jsonType(it) != "object" || json.Unmarshal(it, &fields) != nil {
+			issues = append(issues, ccIssue{Code: "invalid_type", Path: []any{"todos", i}, Expected: "object", Received: jsonType(it)})
+			continue
+		}
+		var item TodoItem
+		str := func(k, empty string, dst *string) {
+			v, ok := fields[k]
+			if !ok || jsonType(v) != "string" {
+				issues = append(issues, ccTypeIssue(at(k), "string", v, ok))
+				return
+			}
+			_ = json.Unmarshal(v, dst)
+			if *dst == "" {
+				issues = append(issues, ccIssue{Code: "too_small", Path: at(k), Minimum: 1, Message: empty})
+			}
+		}
+		str("content", "Content cannot be empty", &item.Content)
+		var status string
+		if v, ok := fields["status"]; ok && jsonType(v) == "string" {
+			_ = json.Unmarshal(v, &status)
+		}
+		if !slices.Contains(todoStatuses, status) {
+			issues = append(issues, ccIssue{Code: "invalid_value", Path: at("status"), Values: todoStatuses,
+				Message: `Invalid option: expected one of "pending"|"in_progress"|"completed"`})
+		}
+		item.Status = status
+		str("activeForm", "Active form cannot be empty", &item.ActiveForm)
+		item.ID = strconv.Itoa(i + 1)
+		todos = append(todos, item)
+	}
+	var extra []string
+	for _, k := range keys {
+		if k != "todos" {
+			extra = append(extra, k)
+		}
+	}
+	if len(extra) > 0 {
+		issues = append(issues, ccIssue{Code: "unrecognized_keys", Keys: extra})
+	}
+	if len(issues) > 0 {
+		return nil, ccValidationError("TodoWrite", issues)
+	}
+	return todos, ""
 }
 
 func (t *todoWrite) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	// Claude Code's InputValidationError for the top level (a missing
-	// or mistyped todos, an unexpected parameter).
-	if msg, bad := taskInputError("TodoWrite", input, []string{"todos"}, map[string]string{"todos": "array"}); bad {
+	todos, msg := parseTodoWrite(input)
+	if msg != "" {
 		return tools.Result{Output: msg, IsError: true}, nil
-	}
-	var a todoInput
-	if err := json.Unmarshal(input, &a); err != nil {
-		return tools.Result{Output: "invalid TodoWrite input: " + err.Error(), IsError: true}, nil
-	}
-	if a.Todos == nil {
-		return tools.Result{Output: "todos is required (send an empty list to clear the todo list)", IsError: true}, nil
-	}
-	raw := make([]TodoItem, 0, len(*a.Todos))
-	for _, it := range *a.Todos {
-		item := TodoItem{ID: it.ID, Content: it.Content, ActiveForm: it.ActiveForm, Status: it.Status}
-		if item.ActiveForm == "" {
-			item.ActiveForm = it.ActiveForm2
-		}
-		raw = append(raw, item)
-	}
-	todos, err := NormalizeTodos(raw)
-	if err != nil {
-		return tools.Result{Output: "todo list rejected: " + err.Error() + ". Nothing was changed.", IsError: true}, nil
 	}
 	if t.sink == nil {
 		return tools.Result{Output: "the todo list is not available in this session", IsError: true}, nil

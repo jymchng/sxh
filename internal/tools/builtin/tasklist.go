@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tasks"
@@ -53,45 +53,62 @@ func NewTaskTools(env TaskEnv) []tools.Tool {
 	return []tools.Tool{&taskCreate{env}, &taskGet{env}, &taskList{env}, &taskUpdate{env}}
 }
 
-// taskInputError is Claude Code's InputValidationError text (bundle bW):
-// missing, unexpected and mistyped parameters.
+// taskInputError is Claude Code's InputValidationError text (bundle bW)
+// for missing, unexpected and mistyped parameters: fields are checked in
+// the order of the tool's schema, unknown keys in the input's order.
 func taskInputError(tool string, input json.RawMessage, required []string, types map[string]string) (string, bool) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(input, &raw); err != nil {
+	keys, raw, ok := ccObject(input)
+	if !ok {
 		return fmt.Sprintf("InputValidationError: %s failed due to the following issue:\nThe input is invalid", tool), true
 	}
-	var issues []string
-	for _, r := range required {
-		if _, ok := raw[r]; !ok {
-			issues = append(issues, "The required parameter `"+r+"` is missing")
+	order, _ := ccSchemaProperties(tool)
+	for k := range types {
+		if !slices.Contains(order, k) {
+			order = append(order, k)
 		}
 	}
-	var unexpected, mistyped []string
-	keys := make([]string, 0, len(raw))
-	for k := range raw {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		want, ok := types[k]
-		if !ok {
-			unexpected = append(unexpected, "An unexpected parameter `"+k+"` was provided")
+	var issues []ccIssue
+	for _, k := range order {
+		want, typed := types[k]
+		if !typed {
 			continue
 		}
-		if got := jsonType(raw[k]); got != want {
-			mistyped = append(mistyped, "The parameter `"+k+"` type is expected as `"+want+"` but provided as `"+got+"`")
+		v, present := raw[k]
+		if !present {
+			if slices.Contains(required, k) {
+				issues = append(issues, ccTypeIssue([]any{k}, want, nil, false))
+			}
+			continue
+		}
+		if got := jsonType(v); got != want {
+			issues = append(issues, ccTypeIssue([]any{k}, want, v, true))
 		}
 	}
-	issues = append(issues, unexpected...)
-	issues = append(issues, mistyped...)
+	var extra []string
+	for _, k := range keys {
+		if _, ok := types[k]; !ok {
+			extra = append(extra, k)
+		}
+	}
+	if len(extra) > 0 {
+		issues = append(issues, ccIssue{Code: "unrecognized_keys", Keys: extra})
+	}
 	if len(issues) == 0 {
 		return "", false
 	}
-	word := "issue"
-	if len(issues) > 1 {
-		word = "issues"
+	return ccValidationError(tool, issues), true
+}
+
+// ccSchemaProperties is the order of a Claude Code tool's parameters.
+func ccSchemaProperties(tool string) ([]string, bool) {
+	var sch struct {
+		Properties json.RawMessage `json:"properties"`
 	}
-	return fmt.Sprintf("InputValidationError: %s failed due to the following %s:\n%s", tool, word, strings.Join(issues, "\n")), true
+	if json.Unmarshal(ClaudeCodeSchema(tool), &sch) != nil || len(sch.Properties) == 0 {
+		return nil, false
+	}
+	keys, _, ok := ccObject(sch.Properties)
+	return keys, ok
 }
 
 func jsonType(v json.RawMessage) string {
