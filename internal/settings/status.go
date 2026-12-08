@@ -291,6 +291,7 @@ var statusTable = map[string]keyStatus{
 	KeyDaemon:      applied(whyDaemon),
 	KeyPush:        applied("PushNotification and input-needed pushes go to these channels."),
 	KeyArtifacts:   applied("The Artifact tool's static publish directory and its URL."),
+	KeyDesignSync:  applied("Turns on DesignSync and names its local design store."),
 }
 
 // applyStatus fills Status and Note of a key that was registered without

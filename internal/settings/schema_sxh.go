@@ -95,6 +95,10 @@ var sxhKeys = []*Key{
 		SourceNote:  "Read from the user, flag and managed settings only.",
 		schema:      obj(opt("publishDir", str().minLength(1)), opt("baseUrl", str().url())),
 		Description: "Where the Artifact tool publishes pages: publishDir, a directory a static web server serves at baseUrl, instead of the daemon's HTTP server (docs/configuration.md, \"Artifacts\")."},
+	{Name: KeyDesignSync, Origin: "sxh", Sources: SourceTrusted,
+		SourceNote:  "Read from the user, flag and managed settings only.",
+		schema:      obj(opt("dir", str().minLength(1))),
+		Description: "Turns on the DesignSync tool, on a local design store: dir, the folder of its design-system projects (default <data_dir>/design) (docs/configuration.md, \"DesignSync\")."},
 }
 
 // envName is the name of an environment variable.

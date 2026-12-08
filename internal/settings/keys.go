@@ -258,7 +258,10 @@ const (
 	// KeyArtifacts configures the Artifact tool's page store
 	// (internal/pages).
 	KeyArtifacts = "artifacts"
-	KeySandbox   = "sandbox"
+	// KeyDesignSync turns on the DesignSync tool and names its local
+	// design store (sxh).
+	KeyDesignSync = "designSync"
+	KeySandbox    = "sandbox"
 )
 
 // keys and keyIndex hold the registered keys. Other files of the package
