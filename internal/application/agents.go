@@ -114,6 +114,10 @@ type AgentsModule struct {
 	// spawnMu serialises the depth/parallelism checks with the run insert.
 	spawnMu sync.Mutex
 
+	// wfTracks follow the running workflow agents (workflows_agents.go).
+	wfMu     sync.Mutex
+	wfTracks map[string]*wfTrack
+
 	mu sync.Mutex
 	// waiters are signalled when a child's run is finished.
 	waiters map[string][]chan struct{}
