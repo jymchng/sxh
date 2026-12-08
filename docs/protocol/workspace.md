@@ -38,6 +38,9 @@ Conventions used below:
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
 | `local_command_display` | `session.record_local_command {display: "system"}` |
 | `local_command_display_only` | `session.record_local_command {display: "displayOnly", meta}`: shown only, the model reads `meta` (`/context`) |
+| `local_command_meta` | `session.record_local_command {meta}`: the outcome's meta messages for the model |
+| `session_generate_name` | `session.generate_name` |
+| `session_name_unique` | `session.update {unique}` (see `docs/protocol.md`) |
 | `todos` | tool `TodoWrite`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
@@ -737,8 +740,15 @@ without the caveat. Both are drawn the same way. `display:
 `onDone(…, {display: "displayOnly", metaMessages})` (`/context`): the
 command and its output are shown in the transcript only (the output may
 carry SGR colour escapes, which the TUI keeps), and the model reads `meta`
-(at most 256 KiB; only with `displayOnly`) as one user text message in
-their place, or nothing when `meta` is empty.
+(with `displayOnly`, each message at most 256 KiB) as user text in their
+place, or nothing when `meta` is empty. `meta` is an array of strings (one
+string is read as one message).
+without the caveat. Both are drawn the same way. `meta` (feature
+`local_command_meta`, at most 8 non-empty strings of at most 16 KiB) are
+Claude Code's `metaMessages` of the outcome, such as /rename's `The user
+named this session "X". This may indicate the session's focus or intent.`:
+not shown, sent to the model after the record's blocks, each one wrapped in
+`<system-reminder>\n…\n</system-reminder>`.
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
 `{command, args, stdout | stderr, display?, meta?}` (`display` only when
@@ -770,6 +780,20 @@ Errors: `-32602` for a missing or invalid command, oversized fields, a NUL
 byte, not exactly one of `stdout`/`stderr`, another `display`, or `meta`
 without `displayOnly`; `-32002` (conflict) for an
 archived or deleted session; `-32004` below controller.
+
+### `session.generate_name`
+
+Names a session from its conversation, as Claude Code 2.1.337's `/rename`
+without a name (query source `rename_generate_name`). Role: controller.
+Feature `session_generate_name`.
+
+Params: `{session_id}`. Result: `{name}`. The daemon joins the text of the
+session's user and assistant messages with newlines, keeps the last 1000
+characters, and asks the session's small, fast model for a short kebab-case
+name (Claude Code's prompt and JSON schema `{name}`, the conversation inside
+`<conversation>` tags). `name` is `""` when the session has no conversation
+yet or the request gives no name. The session is not renamed: the client
+calls `session.update {name}`.
 
 ### Event `local_command.deferred` (durable)
 

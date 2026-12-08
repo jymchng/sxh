@@ -24,7 +24,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			return m.openDiff()
+			return m.toggleDiff()
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
@@ -92,22 +92,42 @@ type turnChanges struct {
 	} `json:"turns"`
 }
 
+// Claude Code 2.1.337's fullscreen /diff texts (sxh is fullscreen only,
+// owner decision): the command toggles the diff panel and keeps the
+// outcome as a system record.
+const (
+	diffShown    = "Diff panel shown"
+	diffHidden   = "Diff panel hidden"
+	diffNoGit    = "The diff panel shows git changes — the current directory isn't in a git repository"
+	diffNarrow   = "Resize your terminal to at least 110 columns to show the diff panel"
+	diffMinWidth = 110
+)
+
+// toggleDiff is Claude Code's toggleDiffPanel: an open panel is hidden;
+// a terminal under 110 columns or a directory outside git refuses.
+func (m *Model) toggleDiff() tea.Cmd {
+	if m.dlg.Get(diffview.ID) != nil {
+		m.dlg.Remove(diffview.ID)
+		return m.record("diff", "", diffHidden, recSystem, nil)
+	}
+	if m.w > 0 && m.w < diffMinWidth {
+		return m.record("diff", "", diffNarrow, recSystem, noticeFallback(diffNarrow))
+	}
+	return m.openDiff()
+}
+
 func (m *Model) openDiff() tea.Cmd {
 	p := map[string]any{"session_id": m.sid(), "stat_only": true}
 	return call(m, "workspace.git_diff", p, func(m *Model, r gitDiff, err error) tea.Cmd {
-		cur := diffview.Source{Label: "Current", Title: "Uncommitted changes (git diff HEAD)", Loaded: true}
+		cur := diffview.Source{Label: "Current", Title: "Uncommitted changes", Sub: "(git diff HEAD)", Loaded: true}
 		switch {
 		case err != nil:
 			cur.Err = "git diff failed: " + err.Error()
 		case !r.IsRepo:
-			cur.Title = "Uncommitted changes"
-			cur.Reason = "Not a git repository"
-			if r.Reason != "" {
-				cur.Reason += ": " + kit.Clean(r.Reason)
-			}
+			return m.record("diff", "", diffNoGit, recSystem, noticeFallback(diffNoGit))
 		default:
 			if r.Base != "" && r.Base != "HEAD" {
-				cur.Title = "Uncommitted changes (git diff " + kit.Clean(r.Base) + ")"
+				cur.Sub = "(git diff " + kit.Clean(r.Base) + ")"
 			}
 			cur.Trunc = r.Truncated
 			for _, f := range r.Files {
@@ -116,8 +136,11 @@ func (m *Model) openDiff() tea.Cmd {
 			}
 		}
 		sources := []diffview.Source{cur}
+		show := func(m *Model) tea.Cmd {
+			return tea.Batch(m.Push(diffview.New(sources)), m.record("diff", "", diffShown, recSystem, nil))
+		}
 		if !m.o.Caps.Gate(daemonlink.GateChanges) {
-			return m.Push(diffview.New(sources))
+			return show(m)
 		}
 		return call(m, "session.changes", map[string]any{"session_id": m.sid()}, func(m *Model, c turnChanges, err error) tea.Cmd {
 			if err == nil {
@@ -130,11 +153,16 @@ func (m *Model) openDiff() tea.Cmd {
 					if tr := m.s.Turn(t.TurnID); tr != nil {
 						prompt = kit.FirstLine(tr.Input)
 					}
-					sources = append(sources, diffview.Source{Label: label, TurnID: t.TurnID, Prompt: prompt,
-						Title: "Changes made in turn " + label, Changes: len(t.Files)})
+					// Claude Code's turn title: Turn N "<preview>".
+					sub := ""
+					if prompt != "" {
+						sub = `"` + prompt + `"`
+					}
+					sources = append(sources, diffview.Source{Label: label, TurnID: t.TurnID,
+						Title: fmt.Sprintf("Turn %d", i+1), Sub: sub, Changes: len(t.Files)})
 				}
 			}
-			return m.Push(diffview.New(sources))
+			return show(m)
 		})
 	})
 }

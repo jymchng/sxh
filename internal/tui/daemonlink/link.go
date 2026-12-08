@@ -94,6 +94,9 @@ type SubmitCommand struct {
 	Name   string `json:"name"`
 	Args   string `json:"args,omitempty"`
 	Prompt string `json:"prompt"`
+	// AllowedTools: the command's allowedTools rules (daemon feature
+	// command_allowed_tools).
+	AllowedTools []string `json:"allowed_tools,omitempty"`
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it

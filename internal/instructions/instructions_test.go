@@ -417,18 +417,24 @@ func TestRender(t *testing.T) {
 }
 
 func TestInitPrompt(t *testing.T) {
-	p, target := InitPrompt("/ws", nil)
-	if target != "AGENTS.md" || !strings.Contains(p, "create an `AGENTS.md` file") || strings.Contains(p, "already exist") {
-		t.Fatalf("fresh: %q %q", target, p)
-	}
-	p, target = InitPrompt("/ws", []string{"/home/u/.config/sxh/AGENTS.md", "/ws/.sxh/rules/a.md", "/ws/CLAUDE.md"})
-	if target != "CLAUDE.md" || !strings.Contains(p, "improve the existing instruction file `CLAUDE.md`") ||
-		!strings.Contains(p, "do not overwrite") || strings.Contains(p, ".config/sxh") {
-		t.Fatalf("existing: %q %q", target, p)
-	}
-	p, target = InitPrompt("/ws", []string{"/ws/.sxh/rules/a.md"})
-	if target != "AGENTS.md" || !strings.Contains(p, "create an `AGENTS.md` file") || !strings.Contains(p, ".sxh/rules/a.md") {
-		t.Fatalf("rules only: %q %q", target, p)
+	// Claude Code 2.1.337's Zps with AGENTS.md and "sxh" substituted.
+	for _, existing := range [][]string{nil, {"/ws/CLAUDE.md"}, {"/ws/.sxh/rules/a.md"}} {
+		p, target := InitPrompt("/ws", existing)
+		if target != "AGENTS.md" {
+			t.Fatalf("target %q", target)
+		}
+		for _, want := range []string{
+			"Please analyze this codebase and create an AGENTS.md file, which will be given to future instances of sxh to operate in this repository.\n\nWhat to add:\n1. Commands that will be commonly used",
+			"- If there's already an AGENTS.md, suggest improvements to it.\n",
+			"- Be sure to prefix the file with the following text:\n\n```\n# AGENTS.md\n\nThis file provides guidance to sxh when working with code in this repository.\n```",
+		} {
+			if !strings.Contains(p, want) {
+				t.Fatalf("prompt lacks %q:\n%s", want, p)
+			}
+		}
+		if strings.Contains(p, "CLAUDE") || strings.Contains(p, "Claude") {
+			t.Fatalf("unsubstituted: %s", p)
+		}
 	}
 }
 

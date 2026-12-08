@@ -494,7 +494,7 @@ func TestInitSubmitsTheDaemonPrompt(t *testing.T) {
 	if got := submitted(f.link); len(got) != 1 || got[0] != "Please analyze this codebase and write AGENTS.md." {
 		t.Fatalf("submitted %q", got)
 	}
-	if f.toastText() != "Asking the model to write AGENTS.md" {
+	if f.toastText() != "" { // Claude Code 2.1.337 shows no toast
 		t.Fatalf("toast %q", f.toastText())
 	}
 	var p struct {
@@ -509,7 +509,7 @@ func TestInitSubmitsTheDaemonPrompt(t *testing.T) {
 func TestInitSaysWhenTheFileExists(t *testing.T) {
 	f := newTUI4Fixture(t, scriptInit(true), "instructions")
 	f.command("/init")
-	if f.toastText() != "AGENTS.md exists: the model will suggest changes to it" {
+	if f.toastText() != "" { // Claude Code 2.1.337 shows no toast
 		t.Fatalf("toast %q", f.toastText())
 	}
 	if got := submitted(f.link); len(got) != 1 {

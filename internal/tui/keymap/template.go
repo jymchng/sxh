@@ -2,7 +2,6 @@ package keymap
 
 import (
 	"bytes"
-	"fmt"
 	"strings"
 )
 
@@ -94,62 +93,14 @@ func stripTrailingCommas(data []byte) []byte {
 	return out
 }
 
-// Template is the commented keybindings.json that /keybindings creates
-// when the file does not exist: an empty override list (so it changes
-// nothing), the grammar, and the default table as comments.
+// Template is the keybindings.json that /keybindings creates when the
+// file does not exist, as Claude Code 2.1.337 writes it: plain JSON with
+// "$schema", "$docs" and every default binding, by context (sxh's file
+// is Claude Code's shape, so both links are Claude Code's). Applying it
+// to the defaults changes nothing.
 func Template() []byte {
-	var b strings.Builder
-	b.WriteString(`// sxh keybindings, in Claude Code's keybindings.json shape.
-//
-// Each block binds keys in one context; the innermost active context
-// wins, then its parents, then "global":
-//   "key": "<namespace>:<action>"   bind an action
-//   "key": "command:<name>"         run a slash command
-//   "key": null                     unbind a default key
-// A chord is two keystrokes, the first non-printing: "ctrl+x ctrl+e".
-// ctrl+c, ctrl+d, ctrl+m, ctrl+[, ctrl+i and ctrl+h are reserved.
-// sxh reloads this file when it changes; problems show in
-// /keybindings and in the status area. Comments are allowed.
-// ` + "`sxh --print-keybindings`" + ` prints the effective table.
-{
-  "version": 1,
-  "bindings": [
-    // { "context": "global", "bindings": { "alt+h": "command:status" } },
-    // { "context": "composer", "bindings": { "ctrl+g": null, "alt+e": "composer:externalEditor" } }
-  ]
-}
-
-// Default bindings, by context (parent in brackets):
-`)
-	k := Default()
-	for _, c := range k.Contexts() {
-		list := k.Bindings(c)
-		if len(list) == 0 {
-			continue
-		}
-		b.WriteString("//\n// ")
-		b.WriteString(string(c))
-		if p := k.Parent(c); p != "" {
-			fmt.Fprintf(&b, " [%s]", p)
-		}
-		b.WriteByte('\n')
-		w := 0
-		for _, bd := range list {
-			w = max(w, len(bd.Keys))
-		}
-		aw := 0
-		for _, bd := range list {
-			aw = max(aw, len(bd.Action))
-		}
-		for _, bd := range list {
-			desc := ""
-			if info, ok := k.Action(bd.Action); ok {
-				desc = info.Description
-			}
-			line := fmt.Sprintf("//   %-*s  %-*s  %s", w, bd.Keys, aw, bd.Action, desc)
-			b.WriteString(strings.TrimRight(line, " "))
-			b.WriteByte('\n')
-		}
-	}
-	return []byte(b.String())
+	def := string(Default().JSON())
+	return []byte(strings.Replace(def, "{\n  \"version\": 1,\n", "{\n"+
+		"  \"$schema\": \"https://www.schemastore.org/claude-code-keybindings.json\",\n"+
+		"  \"$docs\": \"https://code.claude.com/docs/en/keybindings\",\n", 1))
 }

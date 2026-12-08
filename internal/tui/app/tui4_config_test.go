@@ -1,10 +1,13 @@
 package app
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -608,12 +611,6 @@ func TestGoldenStatuslineFooter(t *testing.T) {
 	goldens(t, "statusline-footer", slFixture(`echo "calc ⎇ main"`), func(f *fixture) {})
 }
 
-func TestGoldenStatuslineInfo(t *testing.T) {
-	goldens(t, "statusline-info", slFixture("echo hi"), func(f *fixture) {
-		f.command("/statusline")
-	})
-}
-
 func TestStatuslineCommandGetsSessionJSON(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "in.json")
 	f := slFixture("cat > " + out + "; echo ready")(t)
@@ -693,7 +690,6 @@ func TestStatuslineDebounceAndRefresh(t *testing.T) {
 	}
 
 	// refreshInterval re-arms after each run.
-	f.command("/statusline off")
 	v, err := f.m.o.Prefs.Set(context.Background(), prefs.StatusLine, statusline.CommandConfig{Type: "command", Command: "echo n", RefreshInterval: 7, Padding: 2})
 	if err != nil {
 		t.Fatal(err)
@@ -734,15 +730,17 @@ func TestStatuslineRunsOneAtATime(t *testing.T) {
 func TestStatuslineFailureIsShownDim(t *testing.T) {
 	f := slFixture("echo boom >&2; exit 3")(t)
 	f.mustContain("statusline: exit status 3: boom")
-	f.command("/statusline")
-	f.mustContain("Last run", "failed: exit status 3: boom")
-	f.key("esc")
 
 	// A timeout is an error too, and the TUI keeps running.
 	old := statuslineTimeout
 	statuslineTimeout = 150 * time.Millisecond
 	t.Cleanup(func() { statuslineTimeout = old })
-	f.command("/statusline sleep 5")
+	v, err := f.m.o.Prefs.Set(context.Background(), prefs.StatusLine, statusline.CommandConfig{Type: "command", Command: "sleep 5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.m.prefs = v
+	f.run(f.m.statuslineReload(), 0)
 	f.advance(7 * time.Second)
 	f.mustContain("statusline: timed out after 150ms")
 }
@@ -760,46 +758,12 @@ func TestStatuslineOutputIsSanitised(t *testing.T) {
 	f.checkFrame()
 }
 
-func TestStatuslineSetShowAndRemove(t *testing.T) {
-	f := cfgFixture(t, map[string]string{"settings.json": `{"theme": "dark"}`}, nil)
-	f.command("/statusline")
-	f.mustContain("Status line", "Command:", "none (the footer shows the model and context)", `~/.sxh/settings.json "statusLine"`, "/statusline <command>", `"session_id": "ses-1"`)
-	f.key("esc")
-
-	f.command("/statusline echo from-cmd")
-	if !strings.Contains(f.toastText(), "Status line command saved to ~/.sxh/settings.json") {
-		t.Fatalf("toast %q", f.toastText())
-	}
-	sl, _ := settingsJSON(t, f)["statusLine"].(map[string]any)
-	if sl["type"] != "command" || sl["command"] != "echo from-cmd" || settingsJSON(t, f)["theme"] != "dark" {
-		t.Fatalf("settings.json %v", settingsJSON(t, f))
-	}
-	f.advance(7 * time.Second)
-	f.mustContain("from-cmd")
-	f.command("/statusline")
-	f.mustContain("echo from-cmd", "on session changes (300 ms debounce)", "Last output:", "from-cmd")
-	f.key("esc")
-
-	f.command("/statusline off")
-	if _, ok := settingsJSON(t, f)["statusLine"]; ok {
-		t.Fatal("statusLine not removed")
-	}
-	f.advance(7 * time.Second)
-	f.mustContain("gpt-6-luna") // the built-in right side is back
-}
-
 func TestStatuslineInvalidConfigAndNoConfigDir(t *testing.T) {
 	// The daemon refuses an invalid statusLine with the whole file (its
 	// diagnostic is /doctor's): no command runs.
 	f := cfgFixture(t, map[string]string{"settings.json": `{"statusLine": {"type": "http", "command": "x"}}`}, nil)
 	if f.m.cfg.sl.runs != 0 {
 		t.Fatal("an invalid statusLine ran a command")
-	}
-
-	g := newTUI4Fixture(t, nil)
-	g.command("/statusline echo x")
-	if !strings.Contains(g.toastText(), "No settings store") {
-		t.Fatalf("toast %q", g.toastText())
 	}
 }
 
@@ -837,6 +801,7 @@ func TestGoldenReleaseNotes(t *testing.T) {
 	goldens(t, "release-notes", plainCfg, func(f *fixture) { f.command("/release-notes") })
 }
 
+// TestReleaseNotes: Claude Code 2.1.337's picker and notices.
 func TestReleaseNotes(t *testing.T) {
 	old := releaseNotes
 	releaseNotes = sampleChangelog
@@ -844,40 +809,46 @@ func TestReleaseNotes(t *testing.T) {
 	f := plainCfg(t)
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 40})
 	f.command("/release-notes")
-	f.mustContain("Release notes", "Unreleased", "Added",
-		"- The terminal client sxh: sessions, model picker, settings and themes.",
-		"0.1.0", "First release.", "0.0.2", "1 earlier section in CHANGELOG.md")
-	if strings.Contains(f.screen(), "0.0.1") {
-		t.Fatal("more than the recent sections are shown")
-	}
-	// It scrolls on a short screen.
-	f.key("esc")
-	f.send(tea.WindowSizeMsg{Width: 80, Height: 14})
-	f.command("/release-notes")
-	f.mustContain("more")
-	before := f.screen()
-	f.key("down")
-	f.key("down")
-	if f.screen() == before {
-		t.Fatal("Down did not scroll")
-	}
-	f.key("esc")
+	// "Unreleased" and "0.1.0" (no "- " items) are not versions with notes.
+	f.mustContain("Release notes", "All versions", "2 versions", "Version 0.0.2", "1 item", "Version 0.0.1", "Enter to view · Esc to close")
+	f.lacks("Unreleased")
+	f.lacks("Version 0.1.0")
+	f.key("down") // Version 0.0.2
+	f.key("enter")
 	if f.topID() != "" {
-		t.Fatal("Esc did not close")
+		t.Fatal("the picker stayed open")
 	}
+	f.mustContain("Version 0.0.2:", "· Second.")
+	f.command("/release-notes")
+	f.key("enter") // All versions, oldest first
+	scr := f.screen()
+	if i, j := strings.LastIndex(scr, "Version 0.0.1:"), strings.LastIndex(scr, "Version 0.0.2:"); i < 0 || j < i {
+		t.Fatalf("All versions:\n%s", scr)
+	}
+	// Esc adds nothing.
+	n := len(f.m.s.Items())
+	f.command("/release-notes")
+	f.key("esc")
+	if f.topID() != "" || len(f.m.s.Items()) != n {
+		t.Fatal("Esc added a notice or left the picker open")
+	}
+	// No notes: the changelog link.
+	releaseNotes = "# Changelog\n"
+	f.command("/release-notes")
+	f.mustContain("See the full changelog at:", "https://github.com/jymchng/sxh/blob/main/CHANGELOG.md")
 }
 
-func TestReleaseNotesEmbedTheRepositoryChangelog(t *testing.T) {
-	if !strings.Contains(sxh.Changelog, "# Changelog") {
-		t.Fatal("CHANGELOG.md is not embedded")
+func TestReleaseNotesParseTheRepositoryChangelog(t *testing.T) {
+	notes := parseReleaseNotes(sxh.Changelog)
+	if len(notes) < 3 || !versionLike(notes[0].version) || !versionLess(notes[1].version, notes[0].version) {
+		t.Fatalf("embedded changelog: %+v", notes[:min(len(notes), 3)])
 	}
-	f := plainCfg(t)
-	lines := releaseNoteLines(f.m.env(), sxh.Changelog, 80)
-	if len(lines) < 3 {
-		t.Fatalf("embedded changelog renders %d lines", len(lines))
+	got := parseReleaseNotes("## v1.2.0 — 2026-01-01 — x\n\n### Added\n- **A** first\n  wrapped.\n- B\n\n## v1.10.0 — y\n- C\n")
+	if len(got) != 2 || got[0].version != "1.10.0" || strings.Join(got[1].items, "|") != "**A** first wrapped.|B" {
+		t.Fatalf("parse: %+v", got)
 	}
-	if got := releaseNoteLines(f.m.env(), "", 80); len(got) != 1 || !strings.Contains(got[0], "no release notes") {
-		t.Fatalf("empty changelog: %q", got)
+	if releaseVersionText(got[1]) != "Version 1.2.0:\n· **A** first wrapped.\n· B" {
+		t.Fatalf("text %q", releaseVersionText(got[1]))
 	}
 }
 
@@ -888,71 +859,117 @@ func TestGoldenFeedback(t *testing.T) {
 }
 
 func TestFeedbackWritesALocalBundle(t *testing.T) {
-	f := cfgFixture(t, nil, func(l *daemonlink.FakeLink) {
-		l.Respond("events.replay", map[string]any{"cursor": 2, "events": []map[string]any{
-			{"sequence": 1, "type": "turn.started", "payload": map[string]any{"input": "SECRET PROMPT"}},
-			{"sequence": 2, "type": "message.completed", "payload": map[string]any{"text": "SECRET REPLY"}},
+	prev := gitRun
+	gitRun = func(dir string, args ...string) (string, error) {
+		switch strings.Join(args, " ") {
+		case "rev-parse --abbrev-ref HEAD":
+			return "main", nil
+		case "rev-parse HEAD":
+			return "0123456789abcdef", nil
+		case "remote get-url origin":
+			return "https://user:hunter2@example.com/calc.git", nil
+		case "status --porcelain":
+			return " M calc.go", nil
+		}
+		return "", nil
+	}
+	t.Cleanup(func() { gitRun = prev })
+	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("conversation.list", map[string]any{"items": []map[string]any{
+			{"id": "i1", "seq": 1, "type": "user_message", "content": map[string]any{"text": "my key is sk-ant-abcdefghijklmnop1234 ok"}},
+			{"id": "i2", "seq": 2, "type": "assistant_message", "content": map[string]any{"text": "noted", "api_key": "plain"}},
 		}})
-	})
+	}), recFeatures...)
 	f.command("/bug")
 	if f.topID() != "feedback" {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Feedback", "sxh has no feedback service", issuesURL, "No prompts", "❯ 1. Write a diagnostics bundle", "2. Close")
+	f.mustContain("Submit feedback / bug report", "Describe the issue", "Enter to continue · Esc to cancel")
 	f.key("enter")
-	path := filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-bundles", "feedback-20261202-120000.json")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	f.mustContain("Describe the issue first.")
+	f.typeText("the parser hangs")
+	f.key("enter")
+	f.mustContain("How much session history should we include?", "1. This session only", "2. This session + the last 24 hours", "3. This session + the last 7 days")
+	f.key("enter")
+	f.mustContain("An archive will be saved to disk containing:", "- Your feedback / bug description: the parser hangs",
+		"- Environment info: "+runtime.GOOS+",", ", v0.1.0",
+		"- Git repo metadata: main, 0123456 @", "https://[REDACTED]@example.com/calc.git, not synced, has local changes",
+		"- Session transcript: this session only",
+		"- Recent error messages: up to the last 100 since you launched sxh (may", "include file paths)",
+		"Nothing leaves this machine until you send the bundle file.", "No, edit the report", "Yes, save it", "← to go back")
+	f.key("down")
+	f.key("enter")
+	f.mustContain("Feedback bundle saved", "Bundle: ", "Reference ID: sxh-20261202-120000-", "Attach this file to your issue at "+issuesURL+".")
+	dir := filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-bundles")
+	ents, err := os.ReadDir(dir)
+	if err != nil || len(ents) != 1 || !strings.HasSuffix(ents[0].Name(), ".zip") {
+		t.Fatalf("bundles %v %v", ents, err)
 	}
-	f.mustContain("Wrote ~/.sxh/feedback-bundles/feedback-20261202-120000.json", "Attach it to an issue at "+issuesURL)
-	var b feedbackBundle
-	if err := json.Unmarshal(raw, &b); err != nil {
-		t.Fatal(err)
-	}
-	if b.TUIVersion != "0.1.0" || b.Daemon["version"] != "0.1.0" || b.Session["id"] != "ses-1" || len(b.RecentEvents) != 2 || b.RecentEvents[1].Type != "message.completed" {
-		t.Fatalf("bundle: %s", raw)
-	}
-	if strings.Contains(string(raw), "SECRET") {
-		t.Fatalf("the bundle leaks event payloads: %s", raw)
-	}
+	path := filepath.Join(dir, ents[0].Name())
 	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
 		t.Fatalf("bundle mode %v", st.Mode().Perm())
 	}
-}
-
-func TestFeedbackCloseAndReplayError(t *testing.T) {
-	f := plainCfg(t)
-	f.command("/feedback")
-	f.key("2")
-	if f.topID() != "" {
-		t.Fatal("Close did not close")
+	zr, err := zip.OpenReader(path)
+	if err != nil || len(zr.File) != 1 || zr.File[0].Name != "feedback.json" {
+		t.Fatalf("zip %v", err)
 	}
-	f.command("/feedback")
-	f.key("esc")
-	if f.topID() != "" {
-		t.Fatal("Esc did not close")
+	rc, _ := zr.File[0].Open()
+	raw, _ := io.ReadAll(rc)
+	rc.Close()
+	zr.Close()
+	var doc struct {
+		Content string `json:"content"`
 	}
-	ents, _ := os.ReadDir(filepath.Dir(f.m.o.HistoryPath))
-	if len(ents) != 0 {
-		t.Fatalf("closing wrote %d files", len(ents))
-	}
-	// Without events.replay the bundle says so instead of inventing
-	// events.
-	f.command("/feedback")
-	f.key("1")
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-bundles", "feedback-20261202-120000.json"))
-	if err != nil {
+	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"recent_events_error": "`) || !strings.Contains(string(raw), `"recent_events": []`) {
-		t.Fatalf("bundle: %s", raw)
+	for _, want := range []string{`"description":"the parser hangs"`, `"scope":"session"`, `my key is [REDACTED] ok`, `"api_key":"[REDACTED]"`, `"text":"noted"`} {
+		if !strings.Contains(doc.Content, want) {
+			t.Fatalf("bundle lacks %s: %s", want, doc.Content)
+		}
 	}
-	// A second bundle in the same second is refused, not overwritten.
-	f.command("/feedback")
-	f.key("1")
-	if !strings.Contains(f.toastText(), "Diagnostics bundle not written") {
-		t.Fatalf("toast %q", f.toastText())
+	if strings.Contains(doc.Content, "sk-ant-") || strings.Contains(doc.Content, "hunter2") {
+		t.Fatalf("the bundle leaks a secret: %s", doc.Content)
+	}
+	f.key("esc")
+	wantRecord(t, f, "bug", "", "Feedback bundle saved to `"+path+"`", "system", false)
+}
+
+func TestFeedbackCancelAndEdit(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	f.command("/feedback slow startup")
+	f.mustContain("slow startup")
+	f.key("enter")
+	f.key("enter")
+	f.key("left") // back to the scope
+	f.mustContain("How much session history should we include?")
+	f.key("enter")
+	f.key("enter") // "No, edit the report"
+	f.mustContain("Describe the issue")
+	f.key("esc")
+	wantRecord(t, f, "feedback", "slow startup", "Feedback cancelled", "system", false)
+	ents, _ := os.ReadDir(filepath.Join(filepath.Dir(f.m.o.HistoryPath), "feedback-bundles"))
+	if len(ents) != 0 {
+		t.Fatalf("cancel wrote %d files", len(ents))
+	}
+	// /share is /bug's alias.
+	f.command("/share")
+	if f.topID() != "feedback" {
+		t.Fatalf("top %q", f.topID())
+	}
+}
+
+func TestRedactSecrets(t *testing.T) {
+	for in, want := range map[string]string{
+		"token ghp_abcdefghijklmnopqrstuvwxyz":   "token [REDACTED]",
+		"export OPENAI_API_KEY=abcdef123456":     "export OPENAI_API_KEY=[REDACTED]",
+		"Authorization: Bearer abc.def.ghi-1234": "Authorization: [REDACTED]",
+		"AKIAABCDEFGHIJKLMNOP here":              "[REDACTED] here",
+		"plain text":                             "plain text",
+	} {
+		if got := redactSecrets(in); got != want {
+			t.Errorf("redactSecrets(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

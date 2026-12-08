@@ -97,6 +97,9 @@ func (m *Model) recordLocalCommand(command, args, output string, isErr bool, fal
 // recOpts says how a record is kept.
 type recOpts uint8
 
+// gateLocalCommandMeta: session.record_local_command {meta}.
+const gateLocalCommandMeta = "local_command_meta"
+
 const (
 	// recUser is Claude Code's default onDone display: the caveat, the
 	// command and the output as user messages.
@@ -117,7 +120,14 @@ const (
 // Without the local_commands feature, or when the daemon refuses the
 // record, fallback reports the outcome the old way (a toast or a notice).
 func (m *Model) record(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
-	return m.recordFull(command, args, output, o, "", fallback)
+	return m.recordFull(command, args, output, o, nil, fallback)
+}
+
+// recordMeta is record with Claude Code's metaMessages: texts the model
+// reads after the record, not shown (feature local_command_meta; an
+// older daemon gets the record without them).
+func (m *Model) recordMeta(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd, meta []string) tea.Cmd {
+	return m.recordFull(command, args, output, o, meta, fallback)
 }
 
 // recordDisplayOnly is Claude Code's onDone(output, {display:
@@ -131,10 +141,14 @@ func (m *Model) recordDisplayOnly(command, args, output, meta string, fallback f
 		}
 		return fallback(m)
 	}
-	return m.recordFull(command, args, output, recDisplayOnly, meta, fallback)
+	var ms []string
+	if strings.TrimSpace(meta) != "" {
+		ms = []string{meta}
+	}
+	return m.recordFull(command, args, output, recDisplayOnly, ms, fallback)
 }
 
-func (m *Model) recordFull(command, args, output string, o recOpts, meta string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+func (m *Model) recordFull(command, args, output string, o recOpts, meta []string, fallback func(m *Model) tea.Cmd) tea.Cmd {
 	if !m.gate(string(GateLocalCommands)) {
 		if fallback == nil {
 			return nil
@@ -160,8 +174,13 @@ func (m *Model) recordFull(command, args, output string, o recOpts, meta string,
 		params["display"] = "system"
 	}
 	if o&recDisplayOnly != 0 {
-		params["display"], params["meta"] = "displayOnly", meta
+		params["display"] = "displayOnly"
+		if len(meta) > 0 {
+			params["meta"] = meta
+		}
 		rec.cmd.Display = "displayOnly"
+	} else if len(meta) > 0 && m.gate(gateLocalCommandMeta) {
+		params["meta"] = meta
 	}
 	return func() tea.Msg {
 		var res struct {

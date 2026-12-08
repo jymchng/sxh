@@ -469,15 +469,6 @@ func TestTUI5GoldenChildApproval(t *testing.T) {
 	})
 }
 
-func TestTUI5GoldenAgentsPane(t *testing.T) {
-	tui5Golden(t, "agents", func(f *fixture) {
-		subagents(f)
-		f.route(agentsRouter())
-		f.typeText("/agents")
-		f.key("enter")
-	})
-}
-
 func TestTUI5GoldenGoal(t *testing.T) {
 	tui5Golden(t, "goal", func(f *fixture) {
 		// Daemon order: goal.set, the turn and its usage, the evaluator
@@ -684,7 +675,7 @@ func TestTUI5CommandsClosedGates(t *testing.T) {
 	// The slash menu leaves the commands out (Claude Code does not list
 	// the commands it turned off); a typed command line says why it
 	// cannot run and calls nothing.
-	for _, c := range []string{"/tasks", "/agents", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
+	for _, c := range []string{"/tasks", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
 		f.typeText(c)
 		f.lacks("needs")
 		f.m.comp.SetValue("")
@@ -1169,20 +1160,6 @@ func TestTUI5ChildApprovalUsesTUI3Pane(t *testing.T) {
 	}
 	if len(f.link.CallsTo("turn.cancel")) != 0 {
 		t.Fatal("the parent's turn was cancelled")
-	}
-}
-
-func TestTUI5AgentsPane(t *testing.T) {
-	f := tui5Fixture(t)
-	f.route(agentsRouter())
-	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
-	subagents(f)
-	f.typeText("/agents")
-	f.key("enter")
-	f.has("In this session", "Inspect long file boundaries", "needs approval", "Definitions", "reviewer", "missing description")
-	f.key("enter")
-	if f.m.s.ID() != "ses-c1" {
-		t.Fatalf("enter did not open the child: %s", f.m.s.ID())
 	}
 }
 

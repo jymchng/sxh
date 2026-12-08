@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
@@ -373,6 +374,16 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 // prompt. A daemon without command_invocation gets the prompt as the
 // turn's input.
 func (m *Model) sendCommandTurn(name, args, prompt, effort string) tea.Cmd {
+	return m.sendCommandTurnWith(name, args, prompt, effort, nil)
+}
+
+// gateCommandAllowedTools: turn.submit {command: {allowed_tools}}.
+const gateCommandAllowedTools = "command_allowed_tools"
+
+// sendCommandTurnWith is sendCommandTurn with the command's allowedTools
+// rules (Claude Code's command permissions), sent when the daemon takes
+// them.
+func (m *Model) sendCommandTurnWith(name, args, prompt, effort string, allowed []string) tea.Cmd {
 	if !m.gate(gateCommandInvocation) {
 		return m.sendCommandPrompt(prompt)
 	}
@@ -381,6 +392,9 @@ func (m *Model) sendCommandTurn(name, args, prompt, effort string) tea.Cmd {
 		st.invocations = map[string]*daemonlink.SubmitCommand{}
 	}
 	st.invocations[line] = &daemonlink.SubmitCommand{Name: name, Args: strings.TrimSpace(args), Prompt: prompt}
+	if len(allowed) > 0 && m.gate(gateCommandAllowedTools) {
+		st.invocations[line].AllowedTools = allowed
+	}
 	if effort != "" {
 		if st.efforts == nil {
 			st.efforts = map[string]string{}
@@ -417,12 +431,27 @@ func renderCommandLine(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 // hideCommandPrompt keeps the prompt of a command turn (a context item
 // of source "command") out of the transcript, in the detailed view too:
 // Claude Code never shows the expanded prompt of a command or skill.
-func hideCommandPrompt(it *state.Item, _ transcript.RenderCtx) ([]string, bool) {
+func hideCommandPrompt(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	var v struct {
 		Source string `json:"source"`
+		Text   string `json:"text"`
 	}
 	if json.Unmarshal(it.Content, &v) != nil || v.Source != "command" {
 		return nil, false
+	}
+	// A built-in command that queries the model with its output (Claude
+	// Code's onDone(text, {shouldQuery: true}), e.g. /plan <description>)
+	// sends that output as its prompt: it is shown under the command line
+	// as Claude Code shows it.
+	if out, ok := strings.CutPrefix(v.Text, "<local-command-stdout>"); ok {
+		if out, ok = strings.CutSuffix(out, "</local-command-stdout>"); ok && !strings.Contains(out, "<") {
+			avail := max(c.W-transcript.ResultIndent, 1)
+			var rows []string
+			for _, ln := range strings.Split(term.Sanitize(out, term.ToolOutput), "\n") {
+				rows = append(rows, term.Wrap(ln, avail)...)
+			}
+			return transcript.ResultRows(c, rows), true
+		}
 	}
 	return nil, true
 }

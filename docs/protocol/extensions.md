@@ -25,6 +25,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_progress` | the ephemeral `hook.progress` event |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
+| `command_allowed_tools` | `turn.submit {command: {allowed_tools}}`: the command's allowedTools rules allow matching calls while its turn runs, in the subagents it starts too |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
@@ -283,6 +284,15 @@ turn.submit {"session_id": "ses_…", "input": "/my-skill Blackbeard the Great",
   or angle brackets, at most 256 bytes); `command.args` the raw argument
   text (at most 64 KiB); `command.prompt` the expanded prompt (required,
   at most 4 MiB). Invalid values are -32602.
+- `command.allowed_tools` (feature `command_allowed_tools`, optional):
+  rules in the settings syntax (`"Read(~/**)"`, `"Edit(~/.sxh/settings.json)"`,
+  at most 64, one line of at most 1024 bytes each; an unparsable rule is
+  -32602). As Claude Code 2.1.337's command permissions (e.g. its
+  `/statusline`), while the turn runs they allow the calls they match, the
+  calls of the subagents the turn starts included (sessions whose
+  `parent_turn_id` is the turn, at any depth). They are session rules of
+  those evaluations only: no grant is stored, and they end with the turn.
+  `Turn.metadata.command_allowed_tools` lists them, one per line.
 - `Turn.metadata` carries `command_name` and `command_args`. The prompt is
   not part of the public `Turn`.
 - When the turn starts it writes two items:

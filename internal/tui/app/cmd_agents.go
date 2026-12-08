@@ -49,10 +49,16 @@ func setChildView(m *Model, cv *childViewState) {
 }
 
 func init() {
+	// /agents is hidden in Claude Code 2.1.337 (local, isHidden): the
+	// wizard is gone and the command prints where agents live. Kept as a
+	// local command record, as Claude Code keeps it.
 	commands.Register(&commands.Command{
-		Name: "agents", Description: "Show subagents and agent definitions",
-		Gate: string(daemonlink.GateSubAgents),
-		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.openAgents() },
+		Name: "agents", Description: "(removed) Ask the model to create/manage subagents, or edit .sxh/agents/",
+		Hidden: true,
+		Run: func(h commands.Host, args string) tea.Cmd {
+			m := h.(host).m
+			return m.record("agents", args, agentsRemovedText, recUser, noticeFallback(agentsRemovedText))
+		},
 	})
 	commands.Register(&commands.Command{
 		Name: "subtask", ArgHint: "<task>", Description: "Send a subagent off with your full context; its result comes back here",
@@ -69,7 +75,6 @@ func init() {
 		return func(m *Model, msg tea.Msg) tea.Cmd {
 			r := msg.(dialogs.TaskViewAgentIntent)
 			m.dlg.Remove(dialogs.TasksID)
-			m.dlg.Remove(dialogs.AgentsID)
 			view := m.viewChild(r.ChildID)
 			if !r.Foreground || !m.gate(string(daemonlink.GateAgentForeground)) || !m.o.Role.CanSubmit() {
 				return view
@@ -133,51 +138,14 @@ func init() {
 	})
 }
 
-// openAgents opens /agents and loads its lists.
-func (m *Model) openAgents() tea.Cmd {
-	treeGate, defsGate := m.gate(string(daemonlink.GateSessionTree)), m.gate(string(daemonlink.GateAgentDefinitions))
-	d := dialogs.NewAgents(treeGate, defsGate)
-	cmds := []tea.Cmd{m.Push(d)}
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	if treeGate {
-		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
-			var r struct {
-				Root state.TreeNode `json:"root"`
-			}
-			err := link.Call(ctx, "session.tree", map[string]any{"session_id": sid}, &r)
-			return func(m *Model) tea.Cmd {
-				if d, ok := m.dlg.Get(dialogs.AgentsID).(*dialogs.Agents); ok {
-					if err != nil {
-						d.SetTree(nil, rpcErrText(err))
-					} else {
-						d.SetTree(&r.Root, "")
-					}
-				}
-				if err == nil && m.s.ID() == sid {
-					m.s.SeedTree(r.Root)
-				}
-				return nil
-			}
-		}))
-	}
-	if defsGate {
-		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
-			var r dialogs.AgentDefinitions
-			err := link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": sid}, &r)
-			return func(m *Model) tea.Cmd {
-				if d, ok := m.dlg.Get(dialogs.AgentsID).(*dialogs.Agents); ok {
-					if err != nil {
-						d.SetDefinitions(nil, rpcErrText(err))
-					} else {
-						d.SetDefinitions(&r, "")
-					}
-				}
-				return nil
-			}
-		}))
-	}
-	return tea.Batch(cmds...)
-}
+// agentsRemovedText is Claude Code 2.1.337's /agents output with sxh's
+// paths ("Claude" -> "the model"; the docs line, a Claude Code page, is
+// dropped).
+const agentsRemovedText = "The /agents wizard has been removed.\n\n" +
+	"Ask the model to create or update subagents for you (e.g. \"create a code-reviewer subagent that ...\"),\n" +
+	"or edit the files directly:\n" +
+	"  • .sxh/agents/          (this project)\n" +
+	"  • ~/.sxh/agents/        (all projects)"
 
 // viewChild shows a child's transcript (AGENT-07); Esc returns.
 func (m *Model) viewChild(childID string) tea.Cmd { return m.openChild(childID, false) }

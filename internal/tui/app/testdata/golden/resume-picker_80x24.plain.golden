@@ -6,6 +6,7 @@
 
 
 
+
 ────────────────────────────────────────────────────────────────────────────────
   Resume session
   ╭────────────────────────────────────────────────────────────────────────────╮
@@ -20,5 +21,4 @@
     explore parser
     yesterday · paused · fork
 
-  Ctrl+A to show all workspaces · Ctrl+W for worktrees · Space to preview ·
-  Ctrl+R to rename · Type to search · Enter to resume · Esc to close
+  Ctrl+A to show all projects · Esc to close

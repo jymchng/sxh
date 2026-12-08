@@ -219,8 +219,9 @@ func TestResumeRecords(t *testing.T) {
 
 	g := resumeFixture(t)
 	g.command("/resume zzzz-nomatch")
-	if !strings.Contains(g.toastText(), "No session matches") || recordCount(g) != 0 {
-		t.Fatalf("toast %q", g.toastText())
+	g.mustContain("Session zzzz-nomatch was not found.")
+	if recordCount(g) != 0 {
+		t.Fatalf("records %d", recordCount(g))
 	}
 }
 
@@ -258,7 +259,7 @@ func TestFeedbackAndCdRecords(t *testing.T) {
 	}), recFeatures...)
 	f.command("/feedback")
 	f.key("esc")
-	wantRecord(t, f, "feedback", "", "", "", false)
+	wantRecord(t, f, "feedback", "", "Feedback cancelled", "system", false)
 	f.command("/cd")
 	var p recParams
 	p = recParams{}
@@ -343,12 +344,6 @@ func TestBranchAndStatuslineRecords(t *testing.T) {
 		!strings.HasPrefix(p.out(), `Branched session "trybranch". You're now in the new one (ses-fork).`) {
 		t.Fatalf("record %+v %q", p, p.out())
 	}
-
-	g := cfgFixture(t, nil, withRecords(nil), recFeatures...)
-	g.command("/statusline echo hi")
-	wantRecord(t, g, "statusline", "echo hi", "Status line command saved to "+g.m.settingsSource(), "", false)
-	g.command("/statusline off")
-	wantRecord(t, g, "statusline", "off", "Status line command removed from "+g.m.settingsSource(), "", false)
 }
 
 // TOOL-65: /output-style without an argument prints Claude Code's list;

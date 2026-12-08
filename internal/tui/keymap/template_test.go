@@ -1,6 +1,7 @@
 package keymap
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,7 +42,16 @@ func TestTemplateIsValidNoop(t *testing.T) {
 		t.Error("template changed the table")
 	}
 	s := string(tpl)
-	for _, want := range []string{"// composer [global]", "composer:externalEditor", "ctrl+x ctrl+e", "// historySearch [composer]", "vim:normal", `"version": 1`} {
+	// Claude Code 2.1.337's template: JSON.stringify({$schema, $docs,
+	// bindings}, null, 2).
+	if !strings.HasPrefix(s, "{\n  \"$schema\": \"https://www.schemastore.org/claude-code-keybindings.json\",\n  \"$docs\": \"https://code.claude.com/docs/en/keybindings\",\n  \"bindings\": [\n    {\n      \"context\": ") {
+		t.Errorf("template head:\n%s", s[:min(len(s), 300)])
+	}
+	var v map[string]any
+	if err := json.Unmarshal(tpl, &v); err != nil || strings.Contains(s, "//") && strings.Contains(s, "\n//") {
+		t.Errorf("not plain JSON: %v", err)
+	}
+	for _, want := range []string{`"composer"`, `"ctrl+x ctrl+e": "composer:externalEditor"`, `"historySearch"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("template lacks %q", want)
 		}
