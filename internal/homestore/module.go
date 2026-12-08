@@ -7,8 +7,8 @@
 //	projects/<slug>/<session>.jsonl                 transcript
 //	projects/<slug>/<session>/subagents/agent-*.jsonl  subagent transcripts (+ .meta.json)
 //	projects/<slug>/<session>/custom-title.json     the name a user gave the session
-//	todos/<session>-agent-<session>.json            the todo list
-//	tasks/<session>/<n>.json                        one file per todo
+//	todos/<session>-agent-<session>.json            the TodoWrite list
+//	tasks/<list>/<n>.json   (written by internal/tasks: the task list tools' store)
 //	file-history/<session>/<hash>@v<n>              file versions kept for rewind
 //	jobs/<short>/state.json                         state of a session
 //	~/.sxh.json                                     per-project state (trust, last session figures)

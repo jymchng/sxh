@@ -54,6 +54,11 @@ const (
 	// (matcher: the source, "slash_command"); a hook's systemMessage is
 	// shown to the user.
 	DirectoryAdded = "DirectoryAdded"
+	// TaskCreated and TaskCompleted run when TaskCreate adds a task and
+	// when TaskUpdate marks one completed; a block (exit code 2) stops
+	// the change and its stderr goes to the model.
+	TaskCreated   = "TaskCreated"
+	TaskCompleted = "TaskCompleted"
 )
 
 // MatcherSubject says what the matcher of an event is compared with
@@ -272,6 +277,12 @@ type Payload struct {
 	Globs           []string `json:"globs,omitempty"`
 	TriggerFilePath string   `json:"trigger_file_path,omitempty"`
 	ParentFilePath  string   `json:"parent_file_path,omitempty"`
+	// TaskCreated and TaskCompleted.
+	TaskID          string `json:"task_id,omitempty"`
+	TaskSubject     string `json:"task_subject,omitempty"`
+	TaskDescription string `json:"task_description,omitempty"`
+	TeammateName    string `json:"teammate_name,omitempty"`
+	TeamName        string `json:"team_name,omitempty"`
 }
 
 // NullableString marshals as its text, or as JSON null when empty.

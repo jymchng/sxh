@@ -3,6 +3,110 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (plan to reach 100% parity)
+
+**Owner:** Do you have a plan on how to get to 100% parity?
+
+**What 100% means:**
+- every requirement is done or not applicable;
+- every fact in the knowledge base matches Claude Code or is an owner-approved deviation;
+- an automated side-by-side comparison with Claude Code shows no other difference.
+
+**Waves:**
+
+0. **In flight:**
+   - the command groups A–F;
+   - the parity2 follow-ups;
+   - the v0.1.48 release rerun.
+
+1. **Measure** (one agent, docs only):
+   - Refresh the status of all 889 requirements and the knowledge-base facts against today's code, with tests as evidence. Some entries predate today's merges.
+   - Diff the 2.1.337 and 2.1.339 bundles (prompts, tools, commands, settings, env vars).
+   - Output: one exact gap list, grouped by area.
+
+2. **Large gaps** (four agents, separate areas):
+   - **A. Hooks:** http, prompt, agent and mcp_tool handlers; async; onFailure; usage fields.
+   - **B. Input:**
+     - image paste;
+     - amending a tool call before approving it;
+     - the thinking toggle;
+     - prompt suggestions;
+     - `@` session handles;
+     - several skills in one message.
+   - **C. Usage and sessions:**
+     - attribution by skill, MCP server and agent;
+     - rate-limit headers;
+     - the cache indicator;
+     - the size notice on resume;
+     - the context footer;
+     - /metrics series.
+   - **D. Agents and rendering:**
+     - agent colours;
+     - /subtask;
+     - the "Loaded <path>" line;
+     - the response-width cap;
+     - session-less shell jobs;
+     - the tmux mode.
+
+3. **The partials** (about 77, grouped from the wave-1 list), three or four agents at a time.
+
+4. **Owner decisions:** plugin install and marketplace (security), the spell check, stale-memory claims.
+
+5. **Verification:**
+   - A harness runs the same scripted sessions in Claude Code and in sxh through the capture proxy and tmux. It diffs the requests (system prompt, tools, reminders) and the screens.
+   - Anything left is either fixed or recorded as a deviation.
+   - The harness becomes a regression gate, so future Claude Code updates show up as diffs.
+
+**How each wave works:**
+- every agent compares its area with Claude Code 2.1.339 (the owner's batch-by-batch rule);
+- every agent follows the existing rules (push often, test only what changed);
+- one release per merged branch.
+
+**Machine load:** the load is 50–90, so at most four implementers run at once.
+
+## 2026-12-08 CET (does Claude Code tell its model to chain bash commands?)
+
+**Owner:** Does Claude Code tell its LLM to chain many bash commands together?
+
+- **No.** In Claude Code 2.1.337 (bundle: the Bash description builder `AHo` and its lean variant `WLi`), the Bash tool's description has no "chain with &&" rule.
+- **What the model is told instead:**
+  - The system prompt says "Independent tool calls can run in parallel in one response."
+  - The Bash description says "Prefer absolute paths — `cd` in a compound command can trigger a permission prompt", "Do not sleep between commands that can run immediately — just run them", and "Do not retry failing commands in a sleep loop". It also tells the model to use Monitor or `run_in_background` instead of polling, and to prefer the dedicated tools to cat, grep and sed.
+  - The only "do not chain" line is about sleeps: "Do not chain shorter sleeps to work around the block."
+  - The old "If the commands depend on each other … use && to chain them" guidance survives only in the PowerShell tool's description ("chain them in a single PowerShell call … Use `;` only when … DO NOT use newlines to separate commands").
+- **sxh** sends the same Bash description, word for word (internal/tools/ccdefs/tools.json, golden-tested). So any chaining a model does is its own habit, not prompted.
+
+## 2026-12-08 CET (how far from 100% Claude Code parity?)
+
+**Owner:** So far are we from 100% Claude Code parity?
+
+- **Estimate: about 87% of the tracked requirements are done.**
+  - Of 889 requirements: 772 done, 77 partial, 26 gaps, 4 planned, 10 not applicable.
+  - The facts in the knowledge base say the same: about 800 matching, about 100 deliberate deviations (owner decisions), and about 110 gap, partial or differs.
+- **Prompts, tool descriptions and schemas:** close to 100% against 2.1.337, checked by golden tests. Not yet compared with 2.1.339.
+- **The largest remaining gaps:**
+  - hooks of the http, prompt, agent and mcp_tool types;
+  - several skills at the start of one message;
+  - plugin install and marketplace;
+  - image paste;
+  - amending input before approving;
+  - the thinking toggle keys;
+  - prompt suggestions;
+  - session-less shell jobs;
+  - the `@` session handle;
+  - usage attribution, rate-limit headers and the cache indicator;
+  - the size notice on resume;
+  - the response-width cap;
+  - the "Loaded <path>" line;
+  - agent colours.
+  - The 77 partials are spread across commands (being fixed by the command groups A–F), agents, rendering, sessions and launch.
+- **Caveat:** some traceability notes are older than today's merges (for example, worktree isolation for subagents now exists), so the real figure is probably a little higher.
+- **Under way:** command groups A–F, parity2's follow-ups, and v0.1.48 (task tools and the review commands) in test.
+- **Proposed next wave:**
+  - refresh every requirement's status;
+  - close the 26 gaps and 77 partials;
+  - a 2.1.339 comparison for each area.
+
 ## 2026-12-08 CET (hooks, model switch, auto-dream decisions)
 
 **Owner (answers to the parity agent's questions):**

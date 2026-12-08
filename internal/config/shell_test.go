@@ -81,4 +81,10 @@ func TestToolsOptIn(t *testing.T) {
 	if !c.Tools.SearchToolsOn() || !c.Tools.TodoToolOn() {
 		t.Fatalf("SXH_TOOLS_OPT_IN: %v", c.Tools.OptIn)
 	}
+	// Any task list tool turns them on (Claude Code's todoToolsOptIn).
+	for _, n := range []string{"TaskCreate", "taskget", "TaskList", "TaskUpdate"} {
+		if !(ShellTools{OptIn: []string{n}}).TodoToolOn() {
+			t.Errorf("%s does not opt in", n)
+		}
+	}
 }

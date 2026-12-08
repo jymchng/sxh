@@ -40,7 +40,7 @@ func init() {
 				}
 				// As in Claude Code the transcript keeps "❯ /init", not
 				// the prompt (customcmds.go).
-				return m.sendCommandTurn("init", args, r.Prompt, "")
+				return m.sendCommandTurn("init", args, r.Prompt, "", "")
 			})
 		},
 	})

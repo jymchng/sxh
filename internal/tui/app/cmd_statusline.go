@@ -61,7 +61,7 @@ func init() {
 				return nil
 			}
 			safe := m.s.Info().Config["extensions"] == "off"
-			return m.sendCommandTurnWith("statusline", args, statuslinePrompt(args, safe), "", statuslineAllowedTools)
+			return m.sendCommandTurnWith("statusline", args, statuslinePrompt(args, safe), "", "", statuslineAllowedTools)
 		},
 	})
 	RegisterAttachHook(func(m *Model) tea.Cmd {

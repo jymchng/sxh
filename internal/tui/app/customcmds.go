@@ -34,6 +34,9 @@ type customCmds struct {
 	loading bool
 	items   []composer.MenuItem
 	kinds   map[string]string // lowercased name → kind
+	// aliases maps a lowercased alias to its command's name (/review
+	// is /code-review).
+	aliases map[string]string
 	// efforts holds the effort of rendered skill prompts not yet
 	// submitted (prompt → effort): the turn carries it (turn.submit
 	// effort).
@@ -58,27 +61,35 @@ type customCmd struct {
 	Kind         string `json:"kind"`
 	Scope        string `json:"scope"`
 	Plugin       string `json:"plugin"`
-	// Aliases are other names (a bundled skill's: /checkup for /doctor).
-	Aliases []string `json:"aliases"`
+	// Aliases and MenuDescription: a bundled skill's other names
+	// (/checkup for /doctor, /review for /code-review) and its "/" menu
+	// line.
+	Aliases         []string `json:"aliases"`
+	MenuDescription string   `json:"menu_description"`
 }
 
 type renderedMsg struct {
 	name, args string
 	prompt     string
-	shellExp   bool   // the template has !`cmd`
-	ranShell   bool   // the render was asked to run them (run_shell)
-	shellRan   int    // commands the daemon ran
-	effort     string // the skill's effort
-	notice     string // shown when the user runs it (a bundled skill's)
-	fork       bool   // context: fork skill: run it with skills.run
-	invocation bool   // rendered for a command turn (command_invocation)
+	shellExp   bool     // the template has !`cmd`
+	ranShell   bool     // the render was asked to run them (run_shell)
+	shellRan   int      // commands the daemon ran
+	effort     string   // the skill's effort
+	fork       bool     // context: fork skill: run it with skills.run
+	invocation bool     // rendered for a command turn (command_invocation)
+	notice     string   // shown under the command line (commands.render notice)
+	allowed    []string // the command's allowed tools, granted while its turn runs
 	err        error
 }
 
 // skillRunMsg is the result of skills.run (a forked skill).
 type skillRunMsg struct {
 	name, args string
-	err        error
+	notice     string
+	// agent is the subagent's name (code-review-2 when code-review is
+	// taken); result the skill's output when it ran in the foreground.
+	agent, result string
+	err           error
 }
 
 func init() {
@@ -100,6 +111,9 @@ func init() {
 			return nil, false
 		}
 		st := feature[customCmds](m, "custom")
+		if name, ok := st.aliases[strings.ToLower(sub.Command)]; ok {
+			sub.Command = name
+		}
 		if _, ok := st.kinds[sub.Command]; !ok {
 			return nil, false
 		}
@@ -180,7 +194,7 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 		m.toasts.Show("custom commands unavailable: "+r.err.Error(), m.now, 5*time.Second)
 		return
 	}
-	st.kinds = map[string]string{}
+	st.kinds, st.aliases = map[string]string{}, map[string]string{}
 	for _, c := range r.items {
 		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
 		if name == "" {
@@ -193,11 +207,9 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 		st.kinds[key] = c.Kind
 		var aliases []string
 		for _, a := range c.Aliases {
-			if k := strings.ToLower(strings.TrimSpace(a)); k != "" {
-				if _, dup := st.kinds[k]; !dup {
-					st.kinds[k] = c.Kind
-					aliases = append(aliases, a)
-				}
+			if k := strings.ToLower(strings.TrimSpace(a)); k != "" && st.kinds[k] == "" && st.aliases[k] == "" {
+				st.aliases[k] = key
+				aliases = append(aliases, a)
 			}
 		}
 		st.items = append(st.items, composer.MenuItem{
@@ -213,6 +225,9 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 // plugin's, the description alone for MCP prompts and bundled skills.
 func customLabel(c customCmd) string {
 	d := firstLine(c.Description)
+	if c.MenuDescription != "" {
+		d = c.MenuDescription // a bundled skill's shorter menu line
+	}
 	with := func(l string) string {
 		if d == "" {
 			return "(" + l + ")"
@@ -254,7 +269,11 @@ func (m *Model) isCustom(name string) bool {
 	if _, builtin := commands.Lookup(name); builtin {
 		return false
 	}
-	_, ok := feature[customCmds](m, "custom").kinds[name]
+	st := feature[customCmds](m, "custom")
+	_, ok := st.kinds[name]
+	if !ok {
+		_, ok = st.aliases[strings.ToLower(name)]
+	}
 	return ok
 }
 
@@ -273,6 +292,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			Effort         string            `json:"effort"`
 			Fork           bool              `json:"fork"`
 			Notice         string            `json:"notice"`
+			AllowedTools   []string          `json:"allowed_tools"`
 		}
 		params := map[string]any{"session_id": sid, "name": name, "arguments": args}
 		if runShell {
@@ -284,17 +304,24 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 		err := link.Call(ctx, "commands.render", params, &res)
 		return renderedMsg{name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
-			invocation: invocation, notice: res.Notice, err: err}
+			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, err: err}
 	}
 }
 
 // runSkill starts a "context: fork" skill in a subagent (skills.run).
-func (m *Model) runSkill(name, args string) tea.Cmd {
+func (m *Model) runSkill(name, args, notice string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return func() tea.Msg {
-		var raw json.RawMessage
-		err := link.Call(ctx, "skills.run", map[string]any{"session_id": sid, "name": name, "arguments": args}, &raw)
-		return skillRunMsg{name: name, args: args, err: err}
+		var res struct {
+			Name   string `json:"name"`
+			Result string `json:"result"`
+		}
+		err := link.Call(ctx, "skills.run", map[string]any{"session_id": sid, "name": name, "arguments": args}, &res)
+		agent := res.Name
+		if agent == "" {
+			agent = name
+		}
+		return skillRunMsg{name: name, args: args, notice: notice, agent: agent, result: res.Result, err: err}
 	}
 }
 
@@ -313,7 +340,12 @@ func (m *Model) skillRan(r skillRunMsg) tea.Cmd {
 	// Claude Code keeps the command and this line in the conversation:
 	//   ❯ /research tea
 	//     ⎿  Running in the background as @research
-	return m.recordLocalCommand(r.name, r.args, "Running in the background as @"+r.name, false, toast)
+	// or, when background tasks are disabled, the skill's result.
+	out := "Running in the background as @" + r.agent
+	if r.result != "" {
+		out = r.result
+	}
+	return m.recordWithNotice(r.name, r.args, out, r.notice, toast)
 }
 
 // customFailed reports a failed command and puts its line back.
@@ -334,7 +366,7 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 		return nil
 	}
 	if r.fork && m.gate(gateSkillFork) {
-		return m.runSkill(r.name, r.args)
+		return m.runSkill(r.name, r.args, r.notice)
 	}
 	if strings.TrimSpace(r.prompt) == "" {
 		m.toasts.Show("/"+r.name+" rendered an empty prompt", m.now, 4*time.Second)
@@ -349,13 +381,10 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 		m.toasts.Show(fmt.Sprintf("/%s ran %d shell commands", r.name, r.shellRan), m.now, 4*time.Second)
 	}
 	if r.invocation {
-		if r.notice != "" {
-			// Claude Code's onUserTypedArgs notice (/doctor's "/status
-			// checks your setup if the model can't be reached").
-			return tea.Batch(m.record(r.name, r.args, r.notice, recSystem, toastFallback(r.notice, 4*time.Second)),
-				m.sendCommandTurn(r.name, r.args, r.prompt, r.effort))
-		}
-		return m.sendCommandTurn(r.name, r.args, r.prompt, r.effort)
+		// The notice (Claude Code's onUserTypedArgs: /doctor's "/status
+		// checks your setup if the model can't be reached", /code-review
+		// reusing the level typed last) shows under the command line.
+		return m.sendCommandTurnWith(r.name, r.args, r.prompt, r.effort, r.notice, r.allowed)
 	}
 	// An older daemon: the prompt itself is the turn's input.
 	if r.effort != "" {
@@ -373,8 +402,8 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 // typed, "/name args", and the model gets the command followed by the
 // prompt. A daemon without command_invocation gets the prompt as the
 // turn's input.
-func (m *Model) sendCommandTurn(name, args, prompt, effort string) tea.Cmd {
-	return m.sendCommandTurnWith(name, args, prompt, effort, nil)
+func (m *Model) sendCommandTurn(name, args, prompt, effort, notice string) tea.Cmd {
+	return m.sendCommandTurnWith(name, args, prompt, effort, notice, nil)
 }
 
 // gateCommandAllowedTools: turn.submit {command: {allowed_tools}}.
@@ -383,7 +412,7 @@ const gateCommandAllowedTools = "command_allowed_tools"
 // sendCommandTurnWith is sendCommandTurn with the command's allowedTools
 // rules (Claude Code's command permissions), sent when the daemon takes
 // them.
-func (m *Model) sendCommandTurnWith(name, args, prompt, effort string, allowed []string) tea.Cmd {
+func (m *Model) sendCommandTurnWith(name, args, prompt, effort, notice string, allowed []string) tea.Cmd {
 	if !m.gate(gateCommandInvocation) {
 		return m.sendCommandPrompt(prompt)
 	}
@@ -391,7 +420,7 @@ func (m *Model) sendCommandTurnWith(name, args, prompt, effort string, allowed [
 	if st.invocations == nil {
 		st.invocations = map[string]*daemonlink.SubmitCommand{}
 	}
-	st.invocations[line] = &daemonlink.SubmitCommand{Name: name, Args: strings.TrimSpace(args), Prompt: prompt}
+	st.invocations[line] = &daemonlink.SubmitCommand{Name: name, Args: strings.TrimSpace(args), Prompt: prompt, Notice: notice}
 	if len(allowed) > 0 && m.gate(gateCommandAllowedTools) {
 		st.invocations[line].AllowedTools = allowed
 	}
@@ -417,6 +446,7 @@ func renderCommandLine(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 			Name string `json:"name"`
 			Args string `json:"args"`
 		} `json:"slash_command"`
+		Notice string `json:"notice"`
 	}
 	if json.Unmarshal(it.Content, &v) != nil || v.Command == nil || v.Command.Name == "" {
 		return nil, false
@@ -425,7 +455,11 @@ func renderCommandLine(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 	if strings.TrimSpace(text) == "" {
 		text = commandLine(v.Command.Name, v.Command.Args)
 	}
-	return transcript.UserPrompt(text, c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true}), true
+	out := transcript.UserPrompt(text, c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true})
+	if v.Notice != "" {
+		out = append(out, transcript.NoticeRow(v.Notice, c)...)
+	}
+	return out, true
 }
 
 // hideCommandPrompt keeps the prompt of a command turn (a context item

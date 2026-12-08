@@ -52,6 +52,9 @@ type CommandInvocation struct {
 	// turn runs, in its subagents too (Claude Code 2.1.337's command
 	// permissions).
 	AllowedTools []string
+	// Notice is shown under the command line and never sent to the
+	// model (commands.render's notice).
+	Notice string
 }
 
 // commandMeta validates c and returns the turn metadata of its turn.
@@ -70,6 +73,8 @@ func commandMeta(c *CommandInvocation) (map[string]string, error) {
 		return nil, invalidParams("command.prompt is required")
 	case len(c.Prompt) > maxCommandPrompt:
 		return nil, invalidParams("command.prompt exceeds %d bytes", maxCommandPrompt)
+	case len(c.Notice) > maxCommandArgs:
+		return nil, invalidParams("command.notice exceeds %d bytes", maxCommandArgs)
 	}
 	if len(c.AllowedTools) > maxCommandRules {
 		return nil, invalidParams("command.allowed_tools has more than %d rules", maxCommandRules)
@@ -95,6 +100,9 @@ func commandMeta(c *CommandInvocation) (map[string]string, error) {
 	if args := strings.TrimSpace(c.Args); args != "" {
 		meta[turn.MetaCommandArgs] = args
 	}
+	if n := strings.TrimSpace(c.Notice); n != "" {
+		meta[turn.MetaCommandNotice] = n
+	}
 	return meta, nil
 }
 
@@ -114,7 +122,11 @@ func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, err error)
 	if strings.TrimSpace(text) == "" {
 		text = agent.CommandLine(name, args)
 	}
-	raw, _ := json.Marshal(map[string]any{"text": text, "slash_command": agent.CommandRef{Name: name, Args: args}})
+	content := map[string]any{"text": text, "slash_command": agent.CommandRef{Name: name, Args: args}}
+	if n := tr.Metadata[turn.MetaCommandNotice]; n != "" {
+		content["notice"] = n
+	}
+	raw, _ := json.Marshal(content)
 	if user, err = conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw); err != nil {
 		return nil, nil, err
 	}

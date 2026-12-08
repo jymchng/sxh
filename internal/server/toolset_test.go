@@ -28,11 +28,15 @@ func TestToolsListIsClaudeCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	notInSxh := map[string]string{
-		"Glob":           "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
-		"Grep":           "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
-		"ToolSearch":     "offered when tools are deferred (a session request), not in tools.list",
-		"ReportFindings": "owner decision: not implemented",
-		"Workflow":       "owner decision: not implemented",
+		"Glob":       "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
+		"Grep":       "opt-in (tools.opt_in), as Claude Code's searchToolsOptIn",
+		"ToolSearch": "offered when tools are deferred (a session request), not in tools.list",
+		"Workflow":   "owner decision: not implemented",
+		// Claude Code's todo tools: its gates (cwe/SQ) offer them per
+		// session, by model; TestTodoToolsGatedByModel checks them.
+		"TaskCreate": "gated per session", "TaskGet": "gated per session",
+		"TaskList": "gated per session", "TaskUpdate": "gated per session",
+		"TodoWrite": "gated per session",
 	}
 	// Claude Code tools gated off in the captured default set (setting
 	// modelProposedGoals): sxh lists them

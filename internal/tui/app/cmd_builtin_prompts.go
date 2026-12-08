@@ -16,8 +16,9 @@ import (
 )
 
 // Claude Code 2.1.337's built-in prompt commands whose prompt is
-// computed on the machine: /security-review, /team-onboarding and
-// /insights. sxh-daemon renders the prompt (commands.builtin_prompt,
+// computed on the machine: /team-onboarding and /insights
+// (/security-review is a bundled skill of the daemon's, listed by
+// commands.list). sxh-daemon renders the prompt (commands.builtin_prompt,
 // feature builtin_prompts, docs/protocol/extensions.md); the client
 // submits it as a command turn, so the transcript keeps "❯ /name args"
 // and the model gets the prompt, as for /init.
@@ -28,7 +29,6 @@ const GateBuiltinPrompts daemonlink.Gate = "builtin_prompts"
 func init() {
 	daemonlink.RegisterGate(GateBuiltinPrompts, []string{"commands.builtin_prompt"})
 	for _, c := range []struct{ name, desc string }{
-		{"security-review", "Complete a security review of the pending changes on the current branch"},
 		{"team-onboarding", "Help teammates ramp on sxh with a guide from your usage"},
 		{"insights", "Generate a report analyzing your sxh sessions"},
 	} {
@@ -138,5 +138,5 @@ func (m *Model) builtinPromptDone(name, args string, r builtinPrompt, err error)
 		m.toast("/"+name+" rendered an empty prompt", 4*time.Second)
 		return nil
 	}
-	return m.sendCommandTurn(name, args, r.Prompt, r.Effort)
+	return m.sendCommandTurnWith(name, args, r.Prompt, r.Effort, "", r.AllowedTools)
 }

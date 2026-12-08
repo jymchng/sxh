@@ -65,6 +65,8 @@ type localCommand struct {
 	Display string  `json:"display,omitempty"`
 	// Retry: a retry grant of /permissions (permission.blocked.retry).
 	Retry *transcript.RetryGrant `json:"retry,omitempty"`
+	// Notice is shown under the command line, above the output.
+	Notice string `json:"notice,omitempty"`
 }
 
 func localCommandOf(it *state.Item) localCommand {
@@ -124,14 +126,14 @@ const (
 // Without the local_commands feature, or when the daemon refuses the
 // record, fallback reports the outcome the old way (a toast or a notice).
 func (m *Model) record(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
-	return m.recordFull(command, args, output, o, nil, fallback)
+	return m.recordFull(command, args, output, "", o, nil, fallback)
 }
 
 // recordMeta is record with Claude Code's metaMessages: texts the model
 // reads after the record, not shown (feature local_command_meta; an
 // older daemon gets the record without them).
 func (m *Model) recordMeta(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd, meta []string) tea.Cmd {
-	return m.recordFull(command, args, output, o, meta, fallback)
+	return m.recordFull(command, args, output, "", o, meta, fallback)
 }
 
 // recordDisplayOnly is Claude Code's onDone(output, {display:
@@ -149,10 +151,17 @@ func (m *Model) recordDisplayOnly(command, args, output, meta string, fallback f
 	if strings.TrimSpace(meta) != "" {
 		ms = []string{meta}
 	}
-	return m.recordFull(command, args, output, recDisplayOnly, ms, fallback)
+	return m.recordFull(command, args, output, "", recDisplayOnly, ms, fallback)
 }
 
-func (m *Model) recordFull(command, args, output string, o recOpts, meta []string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+// recordWithNotice records a command whose run told the user something
+// (the notice, under the command line): a forked /code-review that
+// reuses the level typed last.
+func (m *Model) recordWithNotice(command, args, output, notice string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	return m.recordFull(command, args, output, notice, recUser, nil, fallback)
+}
+
+func (m *Model) recordFull(command, args, output, notice string, o recOpts, meta []string, fallback func(m *Model) tea.Cmd) tea.Cmd {
 	if !m.gate(string(GateLocalCommands)) {
 		if fallback == nil {
 			return nil
@@ -162,7 +171,7 @@ func (m *Model) recordFull(command, args, output string, o recOpts, meta []strin
 	if fallback == nil {
 		fallback = func(*Model) tea.Cmd { return nil }
 	}
-	c := localCommand{Command: command, Args: strings.TrimSpace(args)}
+	c := localCommand{Command: command, Args: strings.TrimSpace(args), Notice: notice}
 	stream := "stdout"
 	if o&recStderr != 0 {
 		c.Stderr, stream = &output, "stderr"
@@ -188,6 +197,9 @@ func (m *Model) recordFull(command, args, output string, o recOpts, meta []strin
 	}
 	if o&recDisplayOnly == 0 && len(meta) > 0 && m.gate(gateLocalCommandMeta) {
 		params["meta"] = meta
+	}
+	if notice != "" {
+		params["notice"] = notice
 	}
 	return func() tea.Msg {
 		var res struct {
@@ -412,6 +424,9 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 	}
 	th := c.O.Theme
 	out := transcript.UserPrompt(lc.line(), c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true})
+	if lc.Notice != "" {
+		out = append(out, transcript.NoticeRow(lc.Notice, c)...)
+	}
 	text, failed := "", false
 	switch {
 	case lc.Stdout != nil:

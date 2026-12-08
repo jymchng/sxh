@@ -45,7 +45,8 @@ func setup(t *testing.T, opts daemontest.Options) *env {
 		// messages). Dynamic workflows (on by default, as in Claude
 		// Code) add the Workflow tool and the bundled workflow-authoring
 		// skill to every request; they are turned off here so the
-		// overhead stays the one the tests were sized for.
+		// overhead stays the one the tests were sized for (no Workflow tool,
+		// no bundled skills).
 		sys := map[string]any{}
 		if len(c.SystemSettings) > 0 {
 			if err := json.Unmarshal(c.SystemSettings, &sys); err != nil {
@@ -54,6 +55,9 @@ func setup(t *testing.T, opts daemontest.Options) *env {
 		}
 		if _, set := sys["enableWorkflows"]; !set {
 			sys["enableWorkflows"] = false
+		}
+		if _, set := sys["disableBundledSkills"]; !set {
+			sys["disableBundledSkills"] = true
 		}
 		c.SystemSettings, _ = json.Marshal(sys)
 	}

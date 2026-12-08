@@ -19,7 +19,14 @@ const FeatureCommandInvocation = "command_invocation"
 // while its turn runs, in its subagents too (docs/protocol/extensions.md).
 const FeatureCommandAllowedTools = "command_allowed_tools"
 
-func init() { RegisterFeatures(FeatureCommandInvocation, FeatureCommandAllowedTools) }
+// FeatureBundledSkills advertises the bundled skills (/code-review,
+// /simplify, /loop, ...), their aliases, menu lines and notices, and the
+// ReportFindings tool (docs/protocol/extensions.md).
+const FeatureBundledSkills = "bundled_skills"
+
+func init() {
+	RegisterFeatures(FeatureCommandInvocation, FeatureCommandAllowedTools, FeatureBundledSkills)
+}
 
 // commandParam is turn.submit's command.
 type commandParam struct {
@@ -29,6 +36,7 @@ type commandParam struct {
 	// AllowedTools: rules in the settings syntax (feature
 	// command_allowed_tools).
 	AllowedTools []string `json:"allowed_tools"`
+	Notice       string   `json:"notice"`
 }
 
 // line is the command line used as the turn's input when the client
@@ -41,5 +49,5 @@ func (c *commandParam) invocation() *application.CommandInvocation {
 	if c == nil {
 		return nil
 	}
-	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, AllowedTools: c.AllowedTools}
+	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, AllowedTools: c.AllowedTools, Notice: c.Notice}
 }

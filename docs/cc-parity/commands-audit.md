@@ -445,6 +445,7 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - Outside a git repository: "Tell the user: /security-review needs to run inside a git repository, but the current working directory (`<cwd>`) is not one.…"
 
 - **Fixed: a2cb5021 (`commands.builtin_prompt`), 04bcc175 (progress row).** Prompt, allowed tools and texts as above.
+- Merge with v0.1.48: one implementation, main's run-built bundled skill (`internal/codereview/security.go`); see section 8, "Merge with main v0.1.48".
 
 #### /team-onboarding (prompt)
 - Progress "scanning usage data", effort low, policy gate `allow_team_onboarding`, allowedTools `Bash(ls *)` and `Edit(ONBOARDING.md)`.
@@ -1116,7 +1117,7 @@ available).
 | /update-config | Change settings: hooks, permissions, environment variables | | | yes | allowed tools Read; `[hooks-only]` variant; full settings JSON schema inline, as Claude Code sends it |
 | /verify | Try your change and report if it works | | | no | files (examples) |
 | /debug | Turn on debug logging and investigate problems | [issue description] | | no | turns on `~/.sxh/debug/<session>.txt` (daemon log records of the session); daemon section names sxh-daemon's lock and `daemon.log` |
-| /simplify | as Claude Code | [<target>] | | yes | Agent-tool variant (sxh models have Agent) |
+| /simplify | as Claude Code | [<target>] | | yes | Agent-tool variant, or the single-pass one when the session's model has no Agent tool |
 | /batch | as Claude Code | <instruction> | | no | usage text without arguments; non-git text outside a repository |
 | /fewer-permission-prompts | Pre-approve safe read-only commands based on your usage | | | yes | `.sxh/settings.json` |
 | /doctor | as Claude Code | [prompt-audit [<path>]] | checkup | no | survives the kill switch; notice `/status checks your setup if the model can't be reached`; replaces the TUI's local /doctor pane and turn (`cmd_doctor.go`, `dialogs/doctor` removed); the local health checks are `sxh doctor`'s, which the prompt has the model replicate from local data |
@@ -1133,4 +1134,34 @@ n/a (Anthropic services or Anthropic-specific references): /claude-api,
 /plugin-authoring, /schedule (cloud scheduled tasks), /claude-in-chrome,
 the Claude Design skills, /keybindings-help. /workflow-authoring,
 /deep-research and /code-review belong to other work areas.
+
+Merge with main v0.1.48 (task tools, /code-review, /simplify,
+/security-review), 2026-12-08:
+
+- **/simplify**: both sides had it, with the same text (main's
+  `internal/codereview` prompt and this branch's capture are
+  byte-identical, both variants). One skill remains, the
+  `internal/bundledskills` entry (registration order, kill switch,
+  golden `testdata/cc/simplify_*.txt`); its prompt and texts now come
+  from `codereview.SimplifyPrompt` and its constants, which share
+  /code-review's review angles, so both goldens test one
+  implementation. main's registry entry for it is removed. The
+  Agent-tool variant follows the session's tools (`CodeReviewEnv`).
+- **/security-review**: main's run-built bundled skill is kept
+  (`internal/codereview/security.go`, golden template, git commands run
+  with the command's allowed tools as grants, offered to the model, hidden
+  from it by the kill switch, as Claude Code's built-in prompt command);
+  group E's `commands.builtin_prompt` entry (TUI registration,
+  `security_review.md`) is removed, so the `/` menu shows the command
+  once, with Claude Code's description "Complete a security review of the
+  pending changes on the current branch". Its `allowed_tools` now reach
+  the command turn (`command_allowed_tools`), as for every rendered
+  command. Not kept from group E: the "analyzing code changes for
+  security risks…" progress row while the prompt renders.
+- **Notices**: main's mechanism (the notice travels with the command turn
+  and shows under the command line) replaces this branch's separate
+  system record before the turn (/doctor's notice).
+- **Aliases**: typing an alias runs the command under its own name
+  (`/review` → `❯ /code-review`, `/checkup` → `❯ /doctor`), as Claude
+  Code's command message uses the command's name.
 Fixed: bbf7e85b. Notes: the template keeps Claude Code's `$schema`/`$docs` URLs (sxh reads Claude Code's keybindings format). The file is ~/.sxh/keybindings.json. A file that fails to load still shows the warning row; the problems pane is gone.

@@ -71,7 +71,8 @@ every definition with Claude Code's (`TestDefinitionsAreClaudeCodes` in
 | `TaskStop` | deferred | stops a background shell, monitor, subagent or MCP task |
 | `WebFetch` / `WebSearch` | deferred | ([web-tools](cc-parity/web-tools.md)); WebSearch is absent without a search backend |
 | `Glob` / `Grep` | opt-in | Claude Code's search tools, off by default as in Claude Code (search goes through `Bash`); `daemon.tools.optIn: ["Glob", "Grep"]` (either name turns on both) or `SXH_TOOLS_OPT_IN=Glob,Grep` |
-| `TodoWrite` | opt-in, deferred | `daemon.tools.optIn: ["TodoWrite"]` or `SXH_TOOLS_OPT_IN=TodoWrite` |
+| `TaskCreate` / `TaskGet` / `TaskList` / `TaskUpdate` | gated, deferred | Claude Code's task list, kept in `~/.sxh/tasks/<list id>/`; offered to a session by Claude Code's gates: `daemon.tools.optIn` naming one of them (or `TodoWrite`), a background session, a Claude model before `claude-opus-4-8`, or `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` ([workspace](protocol/workspace.md#task-list)) |
+| `TodoWrite` | gated, deferred | in place of the task tools when `CLAUDE_CODE_ENABLE_TASKS=false` |
 
 Memory has no tool: as in Claude Code, the model writes files in the
 memory directory (`~/.sxh/projects/<slug>/memory/`, index `MEMORY.md`)
@@ -97,7 +98,7 @@ not know matches nothing, as in Claude Code.
 | `search_files` | `Glob` (opt-in) |
 | `search_text` | `Grep` (opt-in) |
 | `web_fetch` / `web_search` | `WebFetch` / `WebSearch` |
-| `todo_write` | `TodoWrite` (opt-in) |
+| `todo_write` | `TaskCreate`/`TaskUpdate` (gated), or `TodoWrite` with `CLAUDE_CODE_ENABLE_TASKS=false` |
 | `ask_user_question` | `AskUserQuestion` |
 | `enter_plan_mode` / `exit_plan_mode` (`plan`) | `EnterPlanMode` / `ExitPlanMode` (the plan file) |
 | `cron_create` / `cron_list` / `cron_delete` | `CronCreate` / `CronList` / `CronDelete` |

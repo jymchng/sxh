@@ -127,14 +127,17 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		if !s.UserInvocable {
 			continue
 		}
-		desc := s.Description
-		if s.MenuDescription != "" {
-			desc = s.MenuDescription // the "/" menu's text
+		if isBundled(*s) {
+			add(bundledInvocable(s), "bundled:"+s.Name)
+			continue
 		}
+		// MenuDescription is the "/" menu's shorter text (a bundled
+		// skill's).
 		add(invocable{skill: s, info: dto.CommandInfo{
-			Name: s.Name, Kind: string(extensions.KindSkill), Description: desc,
+			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
 			ArgumentHint: s.ArgumentHint, Scope: string(s.Scope), Source: s.Source, Path: s.Path,
 			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model, Aliases: s.Aliases,
+			MenuDescription: s.MenuDescription,
 		}}, s.Path)
 	}
 	for _, e := range snap.servers {
@@ -246,7 +249,24 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		}
 	}
 	if e == nil {
+		// A bundled skill's alias (/review is /code-review).
+		if b, ok := runBuiltSkill(snap, name); ok {
+			for i := range list {
+				if list[i].skill != nil && isBundled(*list[i].skill) && list[i].info.Name == b.Name {
+					e = &list[i]
+				}
+			}
+		}
+	}
+	if e == nil {
 		return dto.CommandRender{}, notFound("command %q", name)
+	}
+	if e.skill != nil && isBundled(*e.skill) {
+		out := dto.CommandRender{Kind: e.info.Kind}
+		if err := m.renderRunBuilt(ctx, sessionID, snap, *e.skill, arguments, o, &out); err != nil {
+			return dto.CommandRender{}, err
+		}
+		return out, nil
 	}
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {

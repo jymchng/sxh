@@ -75,6 +75,10 @@ type LocalCommandOptions struct {
 	// (feature local_command_display_only, /context) the model reads them
 	// in place of the record, as plain text.
 	Meta []string
+	// Notice is shown under the command line, above the output, and
+	// never sent to the model (/code-review reusing the level typed
+	// last, Claude Code's system notice).
+	Notice string
 }
 
 // RetryGrant is the grant a /permissions record carries when the user
@@ -108,6 +112,8 @@ type localCommandContent struct {
 	Retry *RetryGrant `json:"retry,omitempty"`
 	// Meta: the outcome's meta messages for the model.
 	Meta []string `json:"meta,omitempty"`
+	// Notice: shown to the user only.
+	Notice string `json:"notice,omitempty"`
 }
 
 // Limits of a record's meta messages.
@@ -145,6 +151,8 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		return nil, invalidParams("command must be a command name without spaces or angle brackets")
 	case len(opts.Args) > maxLocalCommandArgs:
 		return nil, invalidParams("args exceeds %d bytes", maxLocalCommandArgs)
+	case len(opts.Notice) > maxLocalCommandArgs:
+		return nil, invalidParams("notice exceeds %d bytes", maxLocalCommandArgs)
 	case (opts.Stdout == nil) == (opts.Stderr == nil):
 		return nil, invalidParams("exactly one of stdout and stderr is required")
 	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem && opts.Display != LocalCommandDisplayOnly:
@@ -206,6 +214,7 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		}
 		content.Meta = append(content.Meta, strings.ToValidUTF8(m, "�"))
 	}
+	content.Notice = strings.ToValidUTF8(opts.Notice, "�")
 	v := strings.ToValidUTF8(*out, "�")
 	if opts.Stdout != nil {
 		content.Stdout = &v

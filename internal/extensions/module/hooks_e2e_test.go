@@ -3,6 +3,7 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,10 @@ func TestHookBlocksToolCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hl.Hooks) != 3 || len(hl.Events) != 16 { // DirectoryAdded since /add-dir
+	// Events are names from Claude Code 2.1.337's list (35); sxh fires
+	// those it has, DirectoryAdded (since /add-dir), TaskCreated and
+	// TaskCompleted among them.
+	if len(hl.Hooks) != 3 || len(hl.Events) < 18 || !slices.Contains(hl.Events, "DirectoryAdded") || !slices.Contains(hl.Events, "TaskCreated") || !slices.Contains(hl.Events, "TaskCompleted") {
 		t.Fatalf("hooks.list = %+v", hl)
 	}
 	if h := hl.Hooks[0]; h.Event != "PreToolUse" || h.Matcher != "Read" || h.Scope != "user" || h.Source != "config:hooks" || h.TimeoutMS != 60000 {

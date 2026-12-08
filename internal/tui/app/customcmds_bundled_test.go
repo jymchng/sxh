@@ -8,8 +8,9 @@ import (
 
 // TestBundledSkillCommands: the daemon's bundled skills (/doctor, /loop)
 // are the "/" menu's entries now, with their aliases; /checkup runs
-// /doctor's skill and its notice "/status checks your setup if the model
-// can't be reached" shows before the turn, as Claude Code 2.1.337's.
+// /doctor's skill under its name, and its notice "/status checks your
+// setup if the model can't be reached" travels with the command turn
+// (shown under the command line), as Claude Code 2.1.337's.
 func TestBundledSkillCommands(t *testing.T) {
 	link := newScriptLink("commands", gateCommandInvocation)
 	link.on("commands.list", func(map[string]any) (any, error) {
@@ -21,7 +22,7 @@ func TestBundledSkillCommands(t *testing.T) {
 		}}, nil
 	})
 	link.on("commands.render", func(p map[string]any) (any, error) {
-		if p["name"] == "checkup" {
+		if p["name"] == "doctor" {
 			return map[string]any{"name": "doctor", "prompt": "# sxh Doctor\n", "notice": "/status checks your setup if the model can't be reached"}, nil
 		}
 		return map[string]any{"name": "loop", "prompt": "# /loop\n"}, nil
@@ -43,19 +44,19 @@ func TestBundledSkillCommands(t *testing.T) {
 	f.typeText("/checkup")
 	f.key("enter")
 	calls := f.link.CallsTo("turn.submit")
-	if len(calls) != 1 || calls[0].Args[1] != "/checkup" {
+	if len(calls) != 1 || calls[0].Args[1] != "/doctor" {
 		t.Fatalf("turn.submit = %+v", calls)
 	}
-	if o, _ := calls[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Prompt != "# sxh Doctor\n" {
+	if o, _ := calls[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Prompt != "# sxh Doctor\n" ||
+		o.Command.Notice != "/status checks your setup if the model can't be reached" {
 		t.Fatalf("command = %+v", o.Command)
 	}
-	f.has("/status checks your setup if the model can't be reached")
 
 	f.m.pending = nil
 	f.typeText("/proactive 5m check CI")
 	f.key("enter")
 	calls = f.link.CallsTo("turn.submit")
-	if o, _ := calls[len(calls)-1].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Prompt != "# /loop\n" || o.Command.Args != "5m check CI" {
+	if o, _ := calls[len(calls)-1].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Prompt != "# /loop\n" || o.Command.Name != "loop" || o.Command.Args != "5m check CI" {
 		t.Fatalf("command = %+v", o.Command)
 	}
 	if n := len(f.link.CallsTo("schedule.create")); n != 0 {

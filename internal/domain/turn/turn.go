@@ -118,6 +118,10 @@ const (
 	// turn runs they allow matching calls of the turn and of the
 	// subagents it starts.
 	MetaCommandAllowedTools = "command_allowed_tools"
+	// MetaCommandNotice is what the user is told about the run, shown
+	// under the command line and never sent to the model (/code-review
+	// reusing the level typed last).
+	MetaCommandNotice = "command_notice"
 )
 
 // CommandAllowedTools returns the command's allowedTools rules.

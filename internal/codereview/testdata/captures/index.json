@@ -1,0 +1,92 @@
+[
+ {
+  "file": "code-review-high-reportfindings.txt",
+  "args": "high",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-high-text.txt",
+  "args": "high",
+  "mode": ""
+ },
+ {
+  "file": "code-review-low-reportfindings.txt",
+  "args": "low",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-low-text.txt",
+  "args": "low",
+  "mode": ""
+ },
+ {
+  "file": "code-review-max-reportfindings.txt",
+  "args": "max",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-max-text.txt",
+  "args": "max",
+  "mode": ""
+ },
+ {
+  "file": "code-review-medium-reportfindings.txt",
+  "args": "medium",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-medium-text.txt",
+  "args": "medium",
+  "mode": ""
+ },
+ {
+  "file": "code-review-rf-high-fix-max2.txt",
+  "args": "high --fix --max-findings 2",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-rf-low-comment.txt",
+  "args": "low --comment",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-rf-low-fix.txt",
+  "args": "low --fix",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-rf-low-pr.txt",
+  "args": "low 12",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-rf-medium-fix.txt",
+  "args": "medium --fix",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-xhigh-reportfindings.txt",
+  "args": "xhigh",
+  "mode": "spawn"
+ },
+ {
+  "file": "code-review-xhigh-text.txt",
+  "args": "xhigh",
+  "mode": ""
+ },
+ {
+  "file": "simplify.txt",
+  "args": null,
+  "mode": ""
+ },
+ {
+  "file": "text-low-fix.txt",
+  "args": "low --fix",
+  "mode": ""
+ },
+ {
+  "file": "text-nolevel-branch.txt",
+  "args": "feature-x --max-findings all",
+  "mode": ""
+ }
+]

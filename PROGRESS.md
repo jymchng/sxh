@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.48, task tools, user memory, reviews
+
+- **Merged `worktree-agent-tasktools`** (TOOL-94..111, MEM-19):
+  - TaskCreate, TaskGet, TaskList and TaskUpdate, with Claude Code's gates (TodoWrite in tasks=false mode), the panel, reminders and hooks;
+  - `~/.sxh/CLAUDE.md` and the user memory index shown to the model;
+  - ReportFindings, `/code-review` (`/review`), `/simplify`, `/security-review` and REVIEW.md, all on main's bundled-skill registry.
+- **Full suite:** two history tests were over their threshold because of the extra bundled skills; their setup now disables bundled skills, and the package passes. Everything else is clean.
+- **Next:**
+  - parity2 (0bb764f1): owner decisions 1–4 done;
+  - the command groups A–F;
+  - the gap-closing wave proposed to the owner (87% of 889 requirements done).
+
 ## 2026-12-08 CET: v0.1.47, output limit and recovery, cloud tools, Workflow
 
 - **Merged:**

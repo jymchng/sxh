@@ -110,7 +110,7 @@ func (m *Model) planFinish(args string, entered bool) tea.Cmd {
 			// An older daemon: the description goes as a prompt.
 			return tea.Batch(m.record("plan", args, text, recUser, nil), m.sendCommandPrompt(args))
 		}
-		return m.sendCommandTurn("plan", args, "<local-command-stdout>"+text+"</local-command-stdout>", "")
+		return m.sendCommandTurn("plan", args, "<local-command-stdout>"+text+"</local-command-stdout>", "", "")
 	}
 	empty := planAlreadyEmpty
 	if entered {

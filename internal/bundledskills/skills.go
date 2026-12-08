@@ -3,6 +3,8 @@ package bundledskills
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/codereview"
 )
 
 // The skills whose prompt is a fixed text, as Claude Code 2.1.337
@@ -54,23 +56,15 @@ func runSkillGenerator() Skill {
 
 func simplify() Skill {
 	return Skill{
-		Name:            "simplify",
-		MenuDescription: "Clean up the changed code without changing behavior",
-		Description:     "Review the changed code for reuse, simplification, efficiency, and altitude cleanups, then apply the fixes. Quality only — it does not hunt for bugs; use /code-review for that.",
-		ArgumentHint:    "[<target>]",
+		Name:            codereview.SimplifyName,
+		MenuDescription: codereview.SimplifyMenuDescription,
+		Description:     codereview.SimplifyDescription,
+		ArgumentHint:    codereview.SimplifyArgumentHint,
+		// The prompt is internal/codereview's (its templates share
+		// /code-review's review angles): the 4-agent fan-out needs the
+		// Agent tool; without it the single-pass inline text.
 		Prompt: func(e Env) string {
-			target := strings.TrimSpace(e.Args)
-			head := ""
-			if target != "" {
-				head = "Review target: `" + target + "`\n\n"
-			}
-			// The 4-agent fan-out needs the Agent tool; without it the
-			// single-pass inline text.
-			body := text("simplify/prompt.md")
-			if e.Facts != nil && !e.Facts.AgentTool() {
-				body = text("simplify/inline.md")
-			}
-			return head + body
+			return codereview.SimplifyPrompt(e.Args, e.Facts == nil || e.Facts.AgentTool())
 		},
 	}
 }

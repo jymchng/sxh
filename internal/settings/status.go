@@ -127,7 +127,7 @@ var statusTable = map[string]keyStatus{
 
 	// Skills, hooks, tools.
 	"skillOverrides":                  applied("Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override)."),
-	"disableBundledSkills":            applied("true removes the bundled skills (dataviz, update-config, verify, debug, simplify, batch, fewer-permission-prompts, loop, run, run-skill-generator, artifact-design, artifact-diagramming, design-sync) from the \"/\" menu and the model's listing; /doctor stays. CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does the same."),
+	"disableBundledSkills":            applied("true removes the bundled skills (dataviz, update-config, verify, debug, simplify, batch, fewer-permission-prompts, loop, run, run-skill-generator, code-review, artifact-design, artifact-diagramming, design-sync) from the \"/\" menu and the model's listing; /doctor stays, /security-review stays typable but hidden from the model. CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does the same."),
 	"disableDirectMcpSkills":          stored("sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off."),
 	"hooks":                           applied("Hook commands by event; the hooks of every source run."),
 	"disableAllHooks":                 applied("true in the managed settings runs no hook; true in another file runs only the managed settings' hooks (hooks.list lists the hooks that run). The TUI's status line command does not honour it yet."),
@@ -248,7 +248,7 @@ var statusTable = map[string]keyStatus{
 	"switchModelsOnFlag":          stored(whyAccount),
 	"autoContinueAtUsageLimit":    stored(whyAccount),
 	"fileCheckpointingEnabled":    applied("false: no file pre-images, so rewind cannot restore files; a non-interactive session honours only the managed value."),
-	"todoFeatureEnabled":          applied("false: TodoWrite is not offered to the model."),
+	"todoFeatureEnabled":          applied("false: the terminal client does not draw the task panel; the model keeps its tools."),
 	"autoMemoryEnabled":           applied("false at any scope withholds the memory tools and the memory system-prompt section."),
 	"autoMemoryDirectory":         applied("The auto-memory directory (~ expanded); ignored in project settings; relative and UNC paths are rejected."),
 	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),

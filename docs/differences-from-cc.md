@@ -230,6 +230,17 @@ mirror).
   fails the compaction ("Failed to generate conversation summary - the
   model's reply has no <summary> block"); sxh keeps that reply as the
   summary, since OpenAI-compatible models often leave the tags out.
+- **The task list's in-progress mark is amber** (owner decision,
+  2026-12-08: a deliberate deviation). Claude Code draws the `◼` of the
+  task in progress in its orange; sxh uses its accent colour (plan A1),
+  as its spinner does.
+- **sxh's user memory shows as auto-memory** (owner decision,
+  2026-12-08). Besides Claude Code's places (`~/.sxh/CLAUDE.md`, the
+  project's `MEMORY.md`), sxh keeps a user-wide memory directory
+  (`~/.sxh/memory/user/`, `sxh memory`). Its `MEMORY.md` index is shown
+  to the model like the project's, labelled as Claude Code labels
+  auto-memory ("user's auto-memory, persists across conversations"),
+  before the project's index.
 
 ## 9. Slash commands
 

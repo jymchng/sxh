@@ -20,14 +20,14 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
-	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/server"
 )
 
 // Built-in prompt commands (Claude Code 2.1.337's `type: "prompt"`
-// built-ins whose prompt is computed on the machine: /security-review,
-// /team-onboarding, /insights). commands.builtin_prompt renders one; the
+// built-ins whose prompt is computed on the machine: /team-onboarding,
+// /insights; /security-review is a run-built bundled skill, bundled.go).
+// commands.builtin_prompt renders one; the
 // client submits the prompt as a command turn (turn.submit {command}),
 // as it does for /init. Documented in docs/protocol/extensions.md
 // ("Built-in prompt commands").
@@ -86,54 +86,12 @@ func (m *Module) BuiltinPrompt(ctx context.Context, sessionID, name, arguments s
 	}
 	cwd := sess.WorkspacePath
 	switch strings.TrimPrefix(strings.TrimSpace(name), "/") {
-	case "security-review":
-		return m.securityReviewPrompt(ctx, sessionID, cwd)
 	case "team-onboarding":
 		return m.teamOnboardingPrompt(ctx, cwd, time.Now())
 	case "insights":
 		return m.insightsPrompt(ctx, sess, arguments)
 	}
 	return BuiltinPrompt{}, notFound("built-in prompt command %q", name)
-}
-
-// securityReviewTools are /security-review's allowed tools (Claude
-// Code's Ugs, each as Bash and PowerShell, then Read, Glob, Grep, LS,
-// Task).
-var securityReviewTools = func() []string {
-	var out []string
-	for _, c := range []string{"git diff *", "git status *", "git log *", "git show *", "git remote show *"} {
-		out = append(out, "Bash("+c+")", "PowerShell("+c+")")
-	}
-	return append(out, "Read", "Glob", "Grep", "LS", "Task")
-}()
-
-// securityReviewFinal is appended to the rendered prompt (Claude Code's
-// zgs; its closing-tip variant is an Anthropic service).
-const securityReviewFinal = "Your final reply must contain the markdown report and nothing else."
-
-func (m *Module) securityReviewPrompt(ctx context.Context, sessionID, cwd string) (BuiltinPrompt, error) {
-	out := BuiltinPrompt{Name: "security-review", AllowedTools: securityReviewTools}
-	if !insideGitRepo(ctx, cwd) {
-		out.Prompt = "Tell the user: /security-review needs to run inside a git repository, but the current working directory (`" + cwd + "`) is not one.\n\n" +
-			"If the repository is in a subdirectory, `cd` into it first and then re-run /security-review.\n\n" +
-			"If this is a self-hosted runner session created without a `git_repository` source, either add one at session creation so the runner clones it and sets the working directory, or `cd` into the cloned repo before running the review."
-		return out, nil
-	}
-	run := m.shellRunner(ctx, sessionID, "", "", "command:security-review", &out.ShellRan)
-	body, err := extensions.Render(builtinPromptText("security_review.md"), "", run)
-	if err != nil {
-		return BuiltinPrompt{}, renderError(ctx, err)
-	}
-	out.Prompt = body + securityReviewFinal
-	return out, nil
-}
-
-// insideGitRepo reports whether dir is in a git work tree.
-func insideGitRepo(ctx context.Context, dir string) bool {
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--is-inside-work-tree")
-	cmd.Dir = dir
-	b, err := cmd.Output()
-	return err == nil && strings.TrimSpace(string(b)) == "true"
 }
 
 // gitOut runs git in dir and returns its trimmed output ("" on error).

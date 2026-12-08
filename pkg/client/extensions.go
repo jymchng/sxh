@@ -50,9 +50,10 @@ type CommandInfo struct {
 	Arguments    []PromptArgument `json:"arguments,omitempty"`
 	AllowedTools []string         `json:"allowed_tools,omitempty"`
 	Model        string           `json:"model,omitempty"`
-	// Aliases are other names CommandsRender accepts (feature
-	// bundled_skills).
-	Aliases []string `json:"aliases,omitempty"`
+	// Aliases are other names the command answers to (a bundled skill:
+	// /review is /code-review); MenuDescription is the menu's line.
+	Aliases         []string `json:"aliases,omitempty"`
+	MenuDescription string   `json:"menu_description,omitempty"`
 }
 
 // CommandList is the result of commands.list.
@@ -81,8 +82,8 @@ type RenderedCommand struct {
 	// rendered with RunShell; ShellRan then lists the commands that ran.
 	ShellExpansion bool             `json:"shell_expansion,omitempty"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
-	// Notice is a line to show the user when they run the command
-	// (feature bundled_skills).
+	// Notice is what to show the user under the command line; pass it
+	// on with SubmitCommand.Notice, or with the record of a forked run.
 	Notice string `json:"notice,omitempty"`
 }
 
@@ -114,6 +115,9 @@ type SkillRun struct {
 	ChildSessionID string           `json:"child_session_id"`
 	ChildTurnID    string           `json:"child_turn_id"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// Result is the skill's output when it ran in the foreground
+	// (background tasks disabled).
+	Result string `json:"result,omitempty"`
 }
 
 // SkillInfo is one skill.
