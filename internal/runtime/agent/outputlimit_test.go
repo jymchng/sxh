@@ -3,14 +3,20 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/providers/openai"
 )
 
 func lastUserText(req providers.Request) string {
@@ -234,5 +240,45 @@ func TestOutputLimitWhileReasoning(t *testing.T) {
 	// It joins the prompt: no two user messages in a row.
 	if n := len(reqs[1].Messages); n != 1 {
 		t.Fatalf("messages = %+v", reqs[1].Messages)
+	}
+}
+
+// OUT-04, OUT-06 (openai path): an OpenAI-compatible response cut with
+// finish_reason "length" is continued and the subagent's result is the
+// whole answer; every request states max_tokens.
+func TestOutputLimitRecoveryOpenAI(t *testing.T) {
+	providers.ForgetMaxTokens()
+	var mu sync.Mutex
+	var bodies []map[string]any
+	answers := []string{
+		`data: {"choices":[{"delta":{"content":"half a rep"},"finish_reason":"length"}]}` + "\n\ndata: [DONE]\n\n",
+		`data: {"choices":[{"delta":{"content":"whole report"},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n",
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		n := len(bodies)
+		bodies = append(bodies, b)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, answers[min(n, len(answers)-1)])
+	}))
+	defer srv.Close()
+	prov := openai.New(openai.Options{Name: "gw", BaseURL: srv.URL, Model: "claude-sonnet-5-5", Client: srv.Client()})
+	env := newP0Env(t)
+	loop := env.loop(prov, Config{Resolve: resolveWith(ModelSettings{Model: "claude-sonnet-5-5", ChildAgent: true})})
+	env.store.addUser(t, "trn_oai", "review")
+	final, err := loop.Run(context.Background(), env.turn("trn_oai"))
+	if err != nil || final != "whole report" {
+		t.Fatalf("run: %q %v", final, err)
+	}
+	if len(bodies) != 2 || bodies[0]["max_tokens"] != float64(128000) {
+		t.Fatalf("bodies %v", bodies)
+	}
+	msgs, _ := bodies[1]["messages"].([]any)
+	last, _ := msgs[len(msgs)-1].(map[string]any)
+	if !strings.Contains(fmt.Sprint(last["content"]), "Your caller does not receive an answer in pieces") {
+		t.Fatalf("continuation %v", last)
 	}
 }
