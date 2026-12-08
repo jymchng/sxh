@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -59,7 +60,10 @@ func (permissionsModule) Init(s *Services) error {
 		}
 		return fmt.Errorf(`plan_mode_required must be "true" or "false"`)
 	})
-	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticePlanMode, Order: agent.NoticeOrderPlanMode, Build: s.planModeNotice}}})
+	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{
+		{Kind: NoticePlanMode, Order: agent.NoticeOrderPlanMode, Build: s.planModeNotice},
+		{Kind: NoticePlanReference, Order: agent.NoticeOrderPlanReference, Build: s.planReferenceNotice},
+	}})
 	s.wirePermissionSettings()
 	return nil
 }
@@ -91,6 +95,29 @@ func (s *Services) validatePermissionMode(ctx context.Context, c ConfigCheck) er
 	}
 	return NewCodedError(codeDenied, "denied",
 		"bypassPermissions requires an admin attachment or the permissions.allow_bypass configuration")
+}
+
+// NoticePlanReference is the kind of the plan file reference given after
+// a compaction (Claude Code's plan_file_reference).
+const NoticePlanReference = "plan_file_reference"
+
+// planReferenceNotice gives the session's plan file after a compaction,
+// as Claude Code does, once per compaction (the state is its id).
+func (s *Services) planReferenceNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	path, exists := s.planFileOf(info.SessionID)
+	if !exists || path == "" {
+		return "", announced, nil
+	}
+	id, _ := s.LatestCompaction(ctx, info.SessionID)
+	if id == "" || id == announced {
+		return "", announced, nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || strings.TrimSpace(string(content)) == "" {
+		return "", announced, nil
+	}
+	return "A plan file exists from plan mode at: " + path + "\n\nPlan contents:\n\n" + string(content) +
+		"\n\nIf this plan is relevant to the current work and not already complete, continue working on it.", id, nil
 }
 
 // NoticePlanMode is the kind of the plan-mode reminders (Claude Code's

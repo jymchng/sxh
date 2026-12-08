@@ -468,3 +468,42 @@ func TestSkillToolResultAsClaudeCode(t *testing.T) {
 		t.Fatalf("second call: %+v", m.Blocks)
 	}
 }
+
+// PROMPT: after a compaction the skills loaded before it come back as
+// Claude Code's invoked_skills reminder.
+func TestInvokedSkillsAfterCompaction(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/greet/SKILL.md": "---\ndescription: Greets.\n---\nGREET-BODY\n",
+	}, nil)
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "one", Match: "^greet one$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("g1", "greet", "")}},
+			{Text: []string{"hi"}},
+		}},
+		{Name: "sum", Match: "CRITICAL: Respond with TEXT ONLY", Steps: []fake.ScriptStep{{Text: []string{"<summary>greeted</summary>"}}}},
+		{Name: "after", Match: "^after$", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}},
+	}})
+	if tr := e.run(e.c, sid, "greet one"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	ct, err := e.c.SessionCompact(ctx, sid, client.CompactOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the compaction", func() bool {
+		tr, err := e.c.TurnGet(ctx, sid, ct.ID)
+		return err == nil && tr.Status == "COMPLETED"
+	})
+	if tr := e.run(e.c, sid, "after"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	reqs := e.d.Fake().RequestsFor("after")
+	got := modelContext(reqs[0])
+	if !strings.Contains(got, "The following skills were invoked EARLIER in this session") ||
+		!strings.Contains(got, "### Skill: greet\nPath: userSettings:greet\n\nBase directory for this skill: ") {
+		t.Fatalf("no invoked skills reminder:\n%s", got)
+	}
+}

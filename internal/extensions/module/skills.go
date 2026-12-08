@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/providers"
 	"os"
 	"path/filepath"
@@ -274,7 +275,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if l.sessionID != "" {
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
-	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path}
+	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path, Source: skillSourceLabel(sk)}
 	cc, inCall := tools.CallFrom(ctx)
 	run := extensions.ShellFunc(nil)
 	if inCall && l.sessionID != "" {
@@ -422,4 +423,50 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		m.app.Logger().Warn("extensions: skill.loaded not recorded", "err", err)
 	}
 	return out, nil
+}
+
+// skillSourceLabel is Claude Code's "<source>:<name>" of a skill.
+func skillSourceLabel(sk extensions.Skill) string {
+	switch sk.Scope {
+	case extensions.ScopeUser:
+		return "userSettings:" + sk.Name
+	case extensions.ScopeProject:
+		return "projectSettings:" + sk.Name
+	}
+	return "plugin:" + sk.Name
+}
+
+// invokedSkillsNotice gives, after a compaction, the skills the model
+// loaded before it, as Claude Code's invoked_skills does (once per
+// compaction; the state is its id).
+func (m *Module) invokedSkillsNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if info.SessionID == "" || m.app == nil {
+		return "", announced, nil
+	}
+	id, at := m.app.LatestCompaction(ctx, info.SessionID)
+	if id == "" || id == announced {
+		return "", announced, nil
+	}
+	evs, err := m.app.EventsReplay(ctx, info.SessionID, 0, 0, []string{EventSkillLoaded})
+	if err != nil {
+		return "", announced, nil
+	}
+	seen := map[string]bool{}
+	var blocks []string
+	for i := len(evs) - 1; i >= 0; i-- {
+		ev := evs[i]
+		if ev.OccurredAt.After(at) {
+			continue
+		}
+		var p struct{ Name, Source, Content string }
+		if json.Unmarshal(ev.Payload, &p) != nil || p.Content == "" || seen[p.Name] {
+			continue
+		}
+		seen[p.Name] = true
+		blocks = append([]string{"### Skill: " + p.Name + "\nPath: " + p.Source + "\n\n" + p.Content}, blocks...)
+	}
+	if len(blocks) == 0 {
+		return "", id, nil
+	}
+	return ccprompt.InvokedSkills(blocks), id, nil
 }

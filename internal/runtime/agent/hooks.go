@@ -199,6 +199,8 @@ const (
 	NoticeOrderModel           = 20
 	NoticeOrderOutputStyle     = 22
 	NoticeOrderLanguage        = 24
+	NoticeOrderPlanReference   = 26
+	NoticeOrderInvokedSkills   = 27
 	NoticeOrderDeferred        = 30
 	NoticeOrderAgents          = 40
 	NoticeOrderMCPInstructions = 42

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -139,4 +140,21 @@ func (m *Module) copyForAgentFork(ctx context.Context, src, dst, callID string) 
 		}
 		return m.hist.SetItemSequenceTx(ctx, tx, dst, last)
 	})
+}
+
+// latestCompaction is the latest compaction of a session
+// (application.CompactionLookup): one indexed query, as notices ask for
+// it on every model call.
+func (m *Module) latestCompaction(ctx context.Context, sessionID string) (string, time.Time) {
+	db := m.svc.DB().SQL()
+	var id string
+	if err := db.QueryRowContext(ctx, `SELECT id FROM conversation_items WHERE session_id=? AND type=? ORDER BY seq DESC LIMIT 1`,
+		sessionID, string(ItemCompaction)).Scan(&id); err != nil {
+		return "", time.Time{}
+	}
+	it, err := m.svc.Repos().Items.GetTx(ctx, db, id)
+	if err != nil {
+		return "", time.Time{}
+	}
+	return it.ID, it.CreatedAt
 }

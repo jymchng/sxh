@@ -32,6 +32,9 @@ type LoadedSkill struct {
 	// (Claude Code's skill content message); Prompt is the result
 	// otherwise.
 	Followup string
+	// Source is the skill's origin as Claude Code labels it
+	// ("projectSettings:<name>").
+	Source string
 }
 
 // SkillLoader resolves skills for one session. Load returns ok=false

@@ -283,6 +283,12 @@ func (l *skillLoader) Loaded(ctx context.Context, sk builtin.LoadedSkill) {
 		return
 	}
 	payload := map[string]any{"name": sk.Name, "path": sk.Path}
+	if sk.Followup != "" && sk.Result == nil {
+		// What the model read, for the skills reminder after a
+		// compaction.
+		content := sk.Prompt
+		payload["content"], payload["source"] = content, sk.Source
+	}
 	if sk.Result != nil {
 		payload["context"] = "fork"
 		if id, _ := sk.Result.Data["child_session_id"].(string); id != "" {
