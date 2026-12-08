@@ -1,0 +1,538 @@
+package builtin
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tasks"
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// TaskCreate, TaskGet, TaskList and TaskUpdate: Claude Code 2.1.337's
+// task list tools (bundle is/us/gs/hs), with its names, descriptions,
+// schemas, results and errors. The tasks are files under the tasks
+// directory (internal/tasks); the list a call works on is the one its
+// session shares (TaskEnv.ListID).
+
+// Tool names.
+const (
+	TaskCreateName = "TaskCreate"
+	TaskGetName    = "TaskGet"
+	TaskListName   = "TaskList"
+	TaskUpdateName = "TaskUpdate"
+)
+
+// TaskToolNames are the task list tools, in Claude Code's order.
+var TaskToolNames = []string{TaskCreateName, TaskGetName, TaskListName, TaskUpdateName}
+
+// Task hook events (Claude Code's TaskCreated and TaskCompleted).
+const (
+	TaskCreatedHook   = "TaskCreated"
+	TaskCompletedHook = "TaskCompleted"
+)
+
+// TaskEnv is what the task tools need from the daemon.
+type TaskEnv struct {
+	Store *tasks.Store
+	// ListID names the task list of the calling session.
+	ListID func(ctx context.Context) string
+	// Hooks runs the TaskCreated or TaskCompleted hooks of the calling
+	// session and returns the messages of the hooks that blocked (nil:
+	// no hooks).
+	Hooks func(ctx context.Context, event string, t tasks.Task) []string
+	// Used records that the calling session used the task list (the
+	// task reminder counts turns from there; nil: nothing).
+	Used func(ctx context.Context)
+}
+
+func (e TaskEnv) list(ctx context.Context) string { return e.ListID(ctx) }
+
+func (e TaskEnv) used(ctx context.Context) {
+	if e.Used != nil {
+		e.Used(ctx)
+	}
+}
+
+// NewTaskTools builds the four task tools.
+func NewTaskTools(env TaskEnv) []tools.Tool {
+	return []tools.Tool{&taskCreate{env}, &taskGet{env}, &taskList{env}, &taskUpdate{env}}
+}
+
+// taskInputError is Claude Code's InputValidationError text (bundle bW):
+// missing, unexpected and mistyped parameters.
+func taskInputError(tool string, input json.RawMessage, required []string, types map[string]string) (string, bool) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(input, &raw); err != nil {
+		return fmt.Sprintf("InputValidationError: %s failed due to the following issue:\nThe input is invalid", tool), true
+	}
+	var issues []string
+	for _, r := range required {
+		if _, ok := raw[r]; !ok {
+			issues = append(issues, "The required parameter `"+r+"` is missing")
+		}
+	}
+	var unexpected, mistyped []string
+	keys := make([]string, 0, len(raw))
+	for k := range raw {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		want, ok := types[k]
+		if !ok {
+			unexpected = append(unexpected, "An unexpected parameter `"+k+"` was provided")
+			continue
+		}
+		if got := jsonType(raw[k]); got != want {
+			mistyped = append(mistyped, "The parameter `"+k+"` type is expected as `"+want+"` but provided as `"+got+"`")
+		}
+	}
+	issues = append(issues, mistyped...)
+	issues = append(issues, unexpected...)
+	if len(issues) == 0 {
+		return "", false
+	}
+	word := "issue"
+	if len(issues) > 1 {
+		word = "issues"
+	}
+	return fmt.Sprintf("InputValidationError: %s failed due to the following %s:\n%s", tool, word, strings.Join(issues, "\n")), true
+}
+
+func jsonType(v json.RawMessage) string {
+	v = bytes.TrimSpace(v)
+	if len(v) == 0 {
+		return "undefined"
+	}
+	switch v[0] {
+	case '"':
+		return "string"
+	case '{':
+		return "object"
+	case '[':
+		return "array"
+	case 't', 'f':
+		return "boolean"
+	case 'n':
+		return "null"
+	}
+	return "number"
+}
+
+func taskErr(text string) (tools.Result, error) {
+	return tools.Result{Output: text, IsError: true}, nil
+}
+
+// ---- TaskCreate ----
+
+type taskCreate struct{ env TaskEnv }
+
+func (t *taskCreate) Definition() tools.Definition {
+	return tools.Definition{
+		Name:        TaskCreateName,
+		Description: ClaudeCodeDescription(TaskCreateName),
+		InputSchema: ClaudeCodeSchema(TaskCreateName),
+		// The tools change the daemon's task files only, never the
+		// workspace: offered and allowed in every permission mode.
+		Effects: []tools.Effect{tools.EffectRead},
+	}
+}
+
+func (t *taskCreate) Summary(input json.RawMessage) string {
+	var a struct {
+		Subject string `json:"subject"`
+	}
+	_ = json.Unmarshal(input, &a)
+	return a.Subject
+}
+
+func (t *taskCreate) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	if msg, bad := taskInputError(TaskCreateName, input, []string{"subject", "description"},
+		map[string]string{"subject": "string", "description": "string", "activeForm": "string", "metadata": "object"}); bad {
+		return taskErr(msg)
+	}
+	var a struct {
+		Subject     string         `json:"subject"`
+		Description *string        `json:"description"`
+		ActiveForm  string         `json:"activeForm"`
+		Metadata    map[string]any `json:"metadata"`
+	}
+	_ = json.Unmarshal(input, &a)
+	if a.Description == nil && strings.TrimSpace(a.Subject) == "" {
+		return taskErr("The subject is blank. Call TaskCreate again with a short title in `subject`.")
+	}
+	desc := a.Subject
+	if a.Description != nil {
+		desc = *a.Description
+	}
+	list := t.env.list(ctx)
+	task := tasks.Task{Subject: a.Subject, Description: desc, ActiveForm: a.ActiveForm, Status: tasks.Pending,
+		Blocks: []string{}, BlockedBy: []string{}, Metadata: a.Metadata}
+	id, err := t.env.Store.Create(list, task)
+	if err != nil {
+		return tools.Result{}, fmt.Errorf("create task: %w", err)
+	}
+	task.ID = id
+	if t.env.Hooks != nil {
+		if blocked := t.env.Hooks(ctx, TaskCreatedHook, task); len(blocked) > 0 {
+			_, _ = t.env.Store.Delete(list, id)
+			return taskErr(strings.Join(blocked, "\n"))
+		}
+	}
+	if ctx.Err() != nil {
+		_, _ = t.env.Store.Delete(list, id)
+		return taskErr("Interrupted by user")
+	}
+	return tools.Result{
+		Output: fmt.Sprintf("Task #%s created successfully: %s", id, a.Subject),
+		Data:   map[string]any{"task": map[string]any{"id": id, "subject": a.Subject, "description": desc}, "task_list_id": list, "expanded_view": "tasks"},
+	}, nil
+}
+
+// ---- TaskGet ----
+
+type taskGet struct{ env TaskEnv }
+
+func (t *taskGet) Definition() tools.Definition {
+	return tools.Definition{
+		Name:        TaskGetName,
+		Description: ClaudeCodeDescription(TaskGetName),
+		InputSchema: ClaudeCodeSchema(TaskGetName),
+		Effects:     []tools.Effect{tools.EffectRead},
+	}
+}
+
+func (t *taskGet) Summary(input json.RawMessage) string {
+	var a struct {
+		TaskID string `json:"taskId"`
+	}
+	_ = json.Unmarshal(input, &a)
+	return a.TaskID
+}
+
+func (t *taskGet) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	if msg, bad := taskInputError(TaskGetName, input, []string{"taskId"}, map[string]string{"taskId": "string"}); bad {
+		return taskErr(msg)
+	}
+	var a struct {
+		TaskID string `json:"taskId"`
+	}
+	_ = json.Unmarshal(input, &a)
+	list := t.env.list(ctx)
+	task := t.env.Store.Get(list, a.TaskID)
+	if task == nil {
+		return tools.Result{Output: "Task not found", Data: map[string]any{"task": nil}}, nil
+	}
+	t.env.used(ctx)
+	// Blockers that are completed are left out (missing ones stay).
+	var open []string
+	for _, b := range task.BlockedBy {
+		if bt := t.env.Store.Get(list, b); bt == nil || bt.Status != tasks.Completed {
+			open = append(open, b)
+		}
+	}
+	lines := []string{"Task #" + task.ID + ": " + task.Subject, "Status: " + task.Status, "Description: " + task.Description}
+	if len(open) > 0 {
+		lines = append(lines, "Blocked by: "+hashList(open))
+	}
+	if len(task.Blocks) > 0 {
+		lines = append(lines, "Blocks: "+hashList(task.Blocks))
+	}
+	return tools.Result{Output: strings.Join(lines, "\n"), Data: map[string]any{"task": task}}, nil
+}
+
+func hashList(ids []string) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = "#" + id
+	}
+	return strings.Join(out, ", ")
+}
+
+// ---- TaskList ----
+
+type taskList struct{ env TaskEnv }
+
+func (t *taskList) Definition() tools.Definition {
+	return tools.Definition{
+		Name:        TaskListName,
+		Description: ClaudeCodeDescription(TaskListName),
+		InputSchema: ClaudeCodeSchema(TaskListName),
+		Effects:     []tools.Effect{tools.EffectRead},
+	}
+}
+
+func (t *taskList) Summary(json.RawMessage) string { return "" }
+
+func (t *taskList) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	if msg, bad := taskInputError(TaskListName, input, nil, map[string]string{}); bad {
+		return taskErr(msg)
+	}
+	var shown []tasks.Task
+	for _, task := range t.env.Store.List(t.env.list(ctx)) {
+		if internal, _ := task.Metadata["_internal"].(bool); internal {
+			continue
+		}
+		if v, ok := task.Metadata["_internal"]; ok && v != nil && v != false && v != "" && v != float64(0) {
+			continue
+		}
+		shown = append(shown, task)
+	}
+	if len(shown) == 0 {
+		return tools.Result{Output: "No tasks found", Data: map[string]any{"tasks": []any{}}}, nil
+	}
+	t.env.used(ctx)
+	done := map[string]bool{}
+	for _, task := range shown {
+		if task.Status == tasks.Completed {
+			done[task.ID] = true
+		}
+	}
+	var lines []string
+	for _, task := range shown {
+		line := "#" + task.ID + " [" + task.Status + "] " + task.Subject
+		if task.Owner != "" {
+			line += " (" + task.Owner + ")"
+		}
+		var open []string
+		for _, b := range task.BlockedBy {
+			if !done[b] {
+				open = append(open, b)
+			}
+		}
+		if len(open) > 0 {
+			line += " [blocked by " + hashList(open) + "]"
+		}
+		lines = append(lines, line)
+	}
+	return tools.Result{Output: strings.Join(lines, "\n"), Data: map[string]any{"tasks": shown}}, nil
+}
+
+// ---- TaskUpdate ----
+
+type taskUpdate struct{ env TaskEnv }
+
+func (t *taskUpdate) Definition() tools.Definition {
+	return tools.Definition{
+		Name:        TaskUpdateName,
+		Description: ClaudeCodeDescription(TaskUpdateName),
+		InputSchema: ClaudeCodeSchema(TaskUpdateName),
+		Effects:     []tools.Effect{tools.EffectRead},
+	}
+}
+
+func (t *taskUpdate) Summary(input json.RawMessage) string {
+	var a struct {
+		TaskID  string `json:"taskId"`
+		Status  string `json:"status"`
+		Subject string `json:"subject"`
+	}
+	_ = json.Unmarshal(input, &a)
+	parts := []string{a.TaskID}
+	if a.Status != "" {
+		parts = append(parts, a.Status)
+	}
+	if a.Subject != "" {
+		parts = append(parts, a.Subject)
+	}
+	return strings.Join(parts, " ")
+}
+
+func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	if msg, bad := taskInputError(TaskUpdateName, input, []string{"taskId"}, map[string]string{
+		"taskId": "string", "subject": "string", "description": "string", "activeForm": "string", "status": "string",
+		"addBlocks": "array", "addBlockedBy": "array", "owner": "string", "metadata": "object"}); bad {
+		return taskErr(msg)
+	}
+	var a struct {
+		TaskID       string         `json:"taskId"`
+		Subject      *string        `json:"subject"`
+		Description  *string        `json:"description"`
+		ActiveForm   *string        `json:"activeForm"`
+		Status       *string        `json:"status"`
+		AddBlocks    []string       `json:"addBlocks"`
+		AddBlockedBy []string       `json:"addBlockedBy"`
+		Owner        *string        `json:"owner"`
+		Metadata     map[string]any `json:"metadata"`
+	}
+	if err := json.Unmarshal(input, &a); err != nil {
+		return taskErr(fmt.Sprintf("InputValidationError: %s failed due to the following issue:\nThe input is invalid", TaskUpdateName))
+	}
+	if a.Status != nil {
+		switch *a.Status {
+		case tasks.Pending, tasks.InProgress, tasks.Completed, tasks.Deleted:
+		default:
+			return taskErr(fmt.Sprintf("InputValidationError: %s failed due to the following issue:\nThe parameter `status` matches none of the accepted forms", TaskUpdateName))
+		}
+	}
+	list := t.env.list(ctx)
+	cur := t.env.Store.Get(list, a.TaskID)
+	data := map[string]any{"taskId": a.TaskID, "task_list_id": list, "expanded_view": "tasks"}
+	if cur == nil {
+		data["success"], data["updatedFields"], data["error"] = false, []string{}, "Task not found"
+		return tools.Result{Output: "Task not found", Data: data}, nil
+	}
+	t.env.used(ctx)
+	var fields []string
+	change := tasks.Task{}
+	set := map[string]bool{}
+	if a.Subject != nil && *a.Subject != cur.Subject {
+		change.Subject, set["subject"] = *a.Subject, true
+		fields = append(fields, "subject")
+	}
+	if a.Description != nil && *a.Description != cur.Description {
+		change.Description, set["description"] = *a.Description, true
+		fields = append(fields, "description")
+	}
+	if a.ActiveForm != nil && *a.ActiveForm != cur.ActiveForm {
+		change.ActiveForm, set["activeForm"] = *a.ActiveForm, true
+		fields = append(fields, "activeForm")
+	}
+	if a.Owner != nil && *a.Owner != cur.Owner {
+		change.Owner, set["owner"] = *a.Owner, true
+		fields = append(fields, "owner")
+	}
+	if a.Metadata != nil {
+		fields = append(fields, "metadata")
+	}
+	var statusChange map[string]string
+	if a.Status != nil {
+		if *a.Status == tasks.Deleted {
+			ok, err := t.env.Store.Delete(list, a.TaskID)
+			if err != nil {
+				ok = false
+			}
+			data["success"] = ok
+			if !ok {
+				data["updatedFields"], data["error"] = []string{}, "Failed to delete task"
+				return tools.Result{Output: "Failed to delete task", Data: data}, nil
+			}
+			data["updatedFields"], data["statusChange"] = []string{"deleted"}, map[string]string{"from": cur.Status, "to": tasks.Deleted}
+			return tools.Result{Output: "Updated task #" + a.TaskID + " deleted", Data: data}, nil
+		}
+		if *a.Status != cur.Status {
+			if *a.Status == tasks.Completed && t.env.Hooks != nil {
+				hookTask := *cur
+				if set["subject"] {
+					hookTask.Subject = change.Subject
+				}
+				if set["description"] {
+					hookTask.Description = change.Description
+				}
+				if blocked := t.env.Hooks(ctx, TaskCompletedHook, hookTask); len(blocked) > 0 {
+					msg := strings.Join(blocked, "\n")
+					data["success"], data["updatedFields"], data["error"] = false, []string{}, msg
+					return tools.Result{Output: msg, Data: data}, nil
+				}
+				if ctx.Err() != nil {
+					msg := "Interrupted: the task was not changed."
+					data["success"], data["updatedFields"], data["error"] = false, []string{}, msg
+					return tools.Result{Output: msg, Data: data}, nil
+				}
+			}
+			change.Status, set["status"] = *a.Status, true
+			fields = append(fields, "status")
+			statusChange = map[string]string{"from": cur.Status, "to": *a.Status}
+		}
+	}
+	if len(fields) > 0 {
+		_, err := t.env.Store.Update(list, a.TaskID, func(task *tasks.Task) {
+			if set["subject"] {
+				task.Subject = change.Subject
+			}
+			if set["description"] {
+				task.Description = change.Description
+			}
+			if set["activeForm"] {
+				task.ActiveForm = change.ActiveForm
+			}
+			if set["owner"] {
+				task.Owner = change.Owner
+			}
+			if set["status"] {
+				task.Status = change.Status
+			}
+			if a.Metadata != nil {
+				task.Metadata = mergeMetadata(task.Metadata, a.Metadata)
+			}
+		})
+		if err != nil && err != tasks.ErrNotFound {
+			return tools.Result{}, fmt.Errorf("update task: %w", err)
+		}
+	}
+	missing := map[string]bool{}
+	var missingOrder []string
+	note := func(id string) {
+		if !missing[id] {
+			missing[id] = true
+			missingOrder = append(missingOrder, id)
+		}
+	}
+	for _, b := range a.AddBlocks {
+		if containsString(cur.Blocks, b) {
+			continue
+		}
+		if ok, _ := t.env.Store.Block(list, a.TaskID, b); !ok {
+			note(b)
+		} else if !containsString(fields, "blocks") {
+			fields = append(fields, "blocks")
+		}
+	}
+	for _, b := range a.AddBlockedBy {
+		if containsString(cur.BlockedBy, b) {
+			continue
+		}
+		if ok, _ := t.env.Store.Block(list, b, a.TaskID); !ok {
+			note(b)
+		} else if !containsString(fields, "blockedBy") {
+			fields = append(fields, "blockedBy")
+		}
+	}
+	if fields == nil {
+		fields = []string{}
+	}
+	out := "Updated task #" + a.TaskID + " " + strings.Join(fields, ", ")
+	data["success"], data["updatedFields"] = true, fields
+	if statusChange != nil {
+		data["statusChange"] = statusChange
+	}
+	if len(missingOrder) > 0 {
+		msg := "No dependency added between #" + a.TaskID + " and " + hashList(missingOrder) + ": one of the tasks is missing or could not be read"
+		data["error"] = msg
+		out += "\n\n" + msg
+	}
+	return tools.Result{Output: out, Data: data}, nil
+}
+
+// mergeMetadata merges keys into metadata; a null value deletes its key
+// (Claude Code's HFn).
+func mergeMetadata(cur, add map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range cur {
+		out[k] = v
+	}
+	for k, v := range add {
+		if v == nil {
+			delete(out, k)
+		} else {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func containsString(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
