@@ -15,6 +15,7 @@ func TestAgentForkSubtask(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "first", Match: "^remember SUBMARK-9$", Steps: []fake.ScriptStep{text("noted SUBMARK")}},
 		{Name: "child", Match: "Your directive: check the parser tests now$", Steps: []fake.ScriptStep{text("subtask report")}},
+		{Name: "child2", Match: "Your directive: check the parser again$", Steps: []fake.ScriptStep{text("second report")}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
@@ -35,8 +36,8 @@ func TestAgentForkSubtask(t *testing.T) {
 	if !res.Started || res.Name != "check-the-parser" || res.Description != "check the parser tests now" || res.ChildSessionID == "" {
 		t.Fatalf("agent.fork: %+v", res)
 	}
-	h.eventually("the fork's request", func() bool { return len(h.d.Fake().RequestsFor("child")) == 1 })
-	if all := requestText(h.d.Fake().RequestsFor("child")[0]); !strings.Contains(all, "remember SUBMARK-9") || !strings.Contains(all, "noted SUBMARK") {
+	// The fork runs as a background subagent (Claude Code 2.1.337).
+	if all := requestText(h.req("child", 0)); !strings.Contains(all, "remember SUBMARK-9") || !strings.Contains(all, "noted SUBMARK") {
 		t.Fatalf("the fork lacks the conversation:\n%s", all)
 	}
 	h.eventually("notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) == 1 })
@@ -47,4 +48,6 @@ func TestAgentForkSubtask(t *testing.T) {
 	if err := h.c.Do(h.ctx, "agent.fork", map[string]any{"session_id": sid, "task": "check the parser again"}, &res2); err != nil || res2.Name != "check-the-parser-2" {
 		t.Fatalf("second fork: %+v %v", res2, err)
 	}
+	// Wait for the second background fork to report before the daemon stops.
+	h.req("notice", 1)
 }

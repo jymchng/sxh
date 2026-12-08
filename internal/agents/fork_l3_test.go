@@ -88,13 +88,15 @@ func TestClientForkDirective(t *testing.T) {
 	if err != nil || res.ChildSessionID == "" || res.Name != "why BTWQ?" {
 		t.Fatalf("agent.fork %+v %v", res, err)
 	}
-	h.eventually("the fork's request", func() bool { return len(h.d.Fake().RequestsFor("child")) == 1 })
-	all := requestText(h.d.Fake().RequestsFor("child")[0])
+	// The fork runs as a background subagent (Claude Code 2.1.337): wait
+	// for its request, then for the notification turn it reports with.
+	all := requestText(h.req("child", 0))
 	for _, want := range []string{"remember BTWMARK-5", "noted BTWMARK", "because BTWA"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("the fork lacks %q:\n%s", want, all)
 		}
 	}
+	h.req("notice", 0)
 	if err := h.c.Do(h.ctx, "agent.fork", map[string]any{"session_id": sid, "directive": " "}, nil); err == nil {
 		t.Fatal("an empty directive was accepted")
 	}
