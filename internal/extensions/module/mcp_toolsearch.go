@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/events"
 	"regexp"
 	"sort"
 	"strings"
@@ -89,6 +90,9 @@ type toolSearchState struct {
 	// (what ToolSearch searches), unloaded the ones it left out.
 	defs     map[string][]tools.Definition
 	unloaded map[string]map[string]tools.Definition
+	// dropped are the tools a compaction unloaded, to be named once
+	// (Claude Code's note after a compaction).
+	dropped map[string][]string
 }
 
 func (s *toolSearchState) init() {
@@ -629,4 +633,41 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 		matched = append(matched, list[i].d)
 	}
 	return matched, nil
+}
+
+// onSessionCompacted unloads the tools ToolSearch loaded: as in Claude
+// Code their schemas leave the context with the compacted messages, and
+// the next request names them (unloadedToolsNotice).
+func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
+	m.search.mu.Lock()
+	defer m.search.mu.Unlock()
+	m.search.init()
+	var names []string
+	for n := range m.search.loaded[env.SessionID] {
+		names = append(names, n)
+	}
+	if len(names) == 0 {
+		return
+	}
+	sort.Strings(names)
+	delete(m.search.loaded, env.SessionID)
+	m.search.scanned[env.SessionID] = true
+	if m.search.dropped == nil {
+		m.search.dropped = map[string][]string{}
+	}
+	m.search.dropped[env.SessionID] = names
+}
+
+// unloadedToolsNotice names, once, the tools a compaction unloaded
+// (Claude Code's text).
+func (m *Module) unloadedToolsNotice(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	m.search.mu.Lock()
+	names := m.search.dropped[info.SessionID]
+	delete(m.search.dropped, info.SessionID)
+	m.search.mu.Unlock()
+	if len(names) == 0 {
+		return "", announced, nil
+	}
+	return "The following tools were loaded earlier in this conversation, but their schemas are no longer in your context. A call without the schema can have wrong or missing input. Before you call one of them, use " + ToolSearchName + " with query \"select:<name>[,<name>...]\" to load its schema. Load only the tools that you need. The tools are:\n" +
+		strings.Join(names, "\n"), strings.Join(names, ","), nil
 }

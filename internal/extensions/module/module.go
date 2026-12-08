@@ -258,6 +258,7 @@ func (m *Module) Init(s *application.Services) error {
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
 			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},
 			{Kind: "invoked_skills", Order: agent.NoticeOrderInvokedSkills, Build: m.invokedSkillsNotice},
+			{Kind: "unloaded_tools", Order: agent.NoticeOrderUnloadedTools, Build: m.unloadedToolsNotice},
 		},
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
@@ -269,6 +270,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.RegisterConfigChangeObserver(m.onConfigChange)
 	s.RegisterConfigChangeGate(m.gateConfigChange)

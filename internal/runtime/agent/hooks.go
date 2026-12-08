@@ -201,6 +201,7 @@ const (
 	NoticeOrderLanguage        = 24
 	NoticeOrderPlanReference   = 26
 	NoticeOrderInvokedSkills   = 27
+	NoticeOrderUnloadedTools   = 28
 	NoticeOrderDeferred        = 30
 	NoticeOrderAgents          = 40
 	NoticeOrderMCPInstructions = 42

@@ -1,7 +1,10 @@
 package extmodule
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"reflect"
 	"strings"
 	"testing"
@@ -135,5 +138,25 @@ func TestMCPSelectionAutoApproval(t *testing.T) {
 		if got := sel.autoApprove(c.skip); got != c.want {
 			t.Errorf("%v skip=%v: %v, want %v", c.cfg, c.skip, got, c.want)
 		}
+	}
+}
+
+// PROMPT: a compaction unloads the tools ToolSearch loaded, and the next
+// request names them with Claude Code's text, once.
+func TestCompactionUnloadsSearchedTools(t *testing.T) {
+	m := &Module{}
+	m.search.init()
+	m.search.markLoaded("s1", []string{"WebFetch", "mcp__demo__echo", "ExitPlanMode"})
+	m.onSessionCompacted(context.Background(), events.Envelope{SessionID: "s1"})
+	if len(m.search.loaded["s1"]) != 0 {
+		t.Fatalf("still loaded: %v", m.search.loaded["s1"])
+	}
+	text, _, _ := m.unloadedToolsNotice(context.Background(), agent.TurnInfo{SessionID: "s1"}, "")
+	want := "The following tools were loaded earlier in this conversation, but their schemas are no longer in your context. A call without the schema can have wrong or missing input. Before you call one of them, use ToolSearch with query \"select:<name>[,<name>...]\" to load its schema. Load only the tools that you need. The tools are:\nExitPlanMode\nWebFetch\nmcp__demo__echo"
+	if text != want {
+		t.Fatalf("got %q", text)
+	}
+	if again, _, _ := m.unloadedToolsNotice(context.Background(), agent.TurnInfo{SessionID: "s1"}, ""); again != "" {
+		t.Fatalf("named twice: %q", again)
 	}
 }
