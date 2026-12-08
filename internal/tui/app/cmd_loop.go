@@ -51,7 +51,7 @@ func init() {
 	commands.Register(&commands.Command{
 		Name: "list-agents", Aliases: []string{"peers"}, Description: "List subagents, teammates, and other sxh sessions you can message",
 		Gate: string(daemonlink.GatePeers),
-		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.openPeers() },
+		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.listAgents(args) },
 	})
 	commands.Register(&commands.Command{
 		Name: "msg", ArgHint: "<session> <text>", Description: "Send a message to another session",
@@ -197,24 +197,22 @@ func (m *Model) goal(args string) tea.Cmd {
 	})
 }
 
-// openPeers opens /peers.
-func (m *Model) openPeers() tea.Cmd {
-	d := dialogs.NewPeers(true)
+// listAgents is /list-agents (/peers), as Claude Code 2.1.337: the
+// listing is the command's output, kept as a user record.
+func (m *Model) listAgents(args string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	return tea.Batch(m.Push(d), async(func() func(*Model) tea.Cmd {
+	return async(func() func(*Model) tea.Cmd {
 		var r dialogs.PeersResult
 		err := link.Call(ctx, "session.peers", map[string]any{"session_id": sid}, &r)
 		return func(m *Model) tea.Cmd {
-			if d, ok := m.dlg.Get(dialogs.PeersID).(*dialogs.Peers); ok {
-				if err != nil {
-					d.Set(nil, rpcErrText(err))
-				} else {
-					d.Set(&r, "")
-				}
+			res := &r
+			if err != nil {
+				res = nil
 			}
-			return nil
+			text := dialogs.ListAgentsText(res, m.now)
+			return m.record("list-agents", args, text, recUser, noticeFallback(text))
 		}
-	}))
+	})
 }
 
 // msgCommand runs `/msg <session> <text>`: the target is a session id, or

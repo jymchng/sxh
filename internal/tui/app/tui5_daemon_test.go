@@ -338,5 +338,6 @@ func TestLiveTUI5Subagents(t *testing.T) {
 	// /peers lists the child.
 	l.typeText("/peers")
 	l.key("enter")
-	l.waitText("Inspect long file")
+	l.waitText("Subagents (1):")
+	l.waitText("inspect-long-file")
 }

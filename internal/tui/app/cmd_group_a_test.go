@@ -138,3 +138,14 @@ func TestGoalRecordsAsClaudeCode(t *testing.T) {
 	f.command("/goal tests pass")
 	wantRecord(t, f, "goal", "tests pass", "Goals are turned off in this workspace", "system", false)
 }
+
+func TestListAgentsIsARecord(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.peers", map[string]any{
+			"self":  map[string]any{"session_id": "ses-1", "name": "calc", "handle": "calc"},
+			"peers": []any{map[string]any{"session_id": "ses-9", "name": "docs", "handle": "docs", "relation": "other", "status": "idle", "workspace": "/src/docs"}},
+		})
+	}), append([]string{"peers"}, recFeatures...)...)
+	f.command("/list-agents")
+	wantRecord(t, f, "list-agents", "", "This session: calc (the name other sessions use to message it)\n\nOther sxh sessions (1):\n  [idle]  ·  docs  ·  /src/docs", "", false)
+}

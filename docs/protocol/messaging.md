@@ -9,7 +9,8 @@ Capability strings (`runtime.capabilities.features`): `messaging`; the second
 pass (PART-X) adds `message_handles` (handles, prefixes, `children`,
 `session.peers` scope), `message_replies` (`@reply`, `in_reply_to`, `kind`,
 `summary`), `message_cancel` (`session.cancel_message`), `message_expiry` and
-`message_idle_notice` (`notify_when_idle`). `message_any_session` (2026-12-03):
+`message_idle_notice` (`notify_when_idle`), `peers_started` (`session.peers`
+`created_at` and `subagent_type`, §7). `message_any_session` (2026-12-03):
 every live session of the daemon is addressable and listed, unrelated ones
 with relation `other` (Claude Code's cross-session messaging, §3.2).
 
@@ -430,7 +431,9 @@ subagent whose last run a human stopped: agents' sends are refused with
 
 `session.peers` returns the sessions the `SendMessage` tool of `session_id`
 can address, each as `{session_id, name, handle?, ref?, workspace, relation,
-kind, status, description?, queued_messages, last_activity_at}` (`relation` as
+kind, status, description?, queued_messages, last_activity_at, created_at,
+subagent_type?}` (feature `peers_started`: `created_at` is when the session
+started, `subagent_type` a subagent's type; /list-agents prints them) (`relation` as
 seen by `session_id`; `self` has relation `self`; `status` is the agent status
 of `agents.md` §3.1; `ref` is set when another listed session shares the
 handle, or the title when there is no handle). `siblings` repeats the `tree`
