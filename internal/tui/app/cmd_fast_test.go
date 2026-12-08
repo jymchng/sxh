@@ -103,3 +103,32 @@ func TestFastDescriptionAndPanelKeys(t *testing.T) {
 		t.Fatalf("calls %+v", calls)
 	}
 }
+
+// /fast as Claude Code 2.1.337: the price after ON/OFF, Esc and failures
+// as system records, the progress lines and the cancelled typed change.
+func TestFastRecords(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptFast), append([]string{"fast_mode"}, recFeatures...)...)
+	f.command("/fast")
+	f.mustContain("Fast mode  OFF  2x Opus standard price")
+	f.key("esc")
+	wantRecord(t, f, "fast", "", "Kept Fast mode OFF", "system", false)
+
+	f.link.Handle("session.fast_mode", func(any) (any, error) {
+		return nil, &daemonlink.RPCError{Code: -32000, Message: "boom"}
+	})
+	f.command("/fast on")
+	wantRecord(t, f, "fast", "on", "Couldn't change fast mode. Try again.", "system", false)
+	if f.topID() != "" {
+		t.Fatalf("progress left open: %q", f.topID())
+	}
+
+	// A change under way shows "Turning fast mode on…"; Esc cancels it.
+	p := &fastProgress{text: "Turning fast mode on…", cancellable: true}
+	f.m.Push(p)
+	f.mustContain("Turning fast mode on…")
+	f.key("esc")
+	if !p.cancelled {
+		t.Fatal("Esc did not cancel")
+	}
+	wantRecord(t, f, "fast", "", "Fast mode unchanged (cancelled)", "system", false)
+}
