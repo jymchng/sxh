@@ -4716,9 +4716,9 @@
   },
   "EXT-25": {
     "impl": "internal/hooks (Events, MatchEvent, MatcherSubject, TimeoutOf); internal/extensions/module hooks*.go, hooks_files.go; homestore envFileEvents; feature hook_events_cc35; docs/protocol/extensions.md",
-    "notes": "TaskCreated/TaskCompleted from worktree-agent-tasktools; TeammateIdle never runs. Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "notes": "TaskCreated/TaskCompleted from worktree-agent-tasktools; TeammateIdle never runs; FileChanged through fsnotify (polling fallback). Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
     "status": "done",
-    "tests": "internal/extensions/module/hooks_cc35_e2e_test.go: TestToolFailureAndBatchHooks, TestPostToolBatchStops, TestUserPromptExpansionHook, TestModelSwitchHooks, TestPreSkillShellCommandHook, TestInterruptHook, TestCwdAndFileChangedHooks, TestDirectoryAddedHook, TestMessageDisplayHook; internal/hooks"
+    "tests": "internal/extensions/module/hooks_cc35_e2e_test.go: TestToolFailureAndBatchHooks, TestPostToolBatchStops, TestUserPromptExpansionHook, TestModelSwitchHooks, TestPreSkillShellCommandHook, TestInterruptHook, TestCwdAndFileChangedHooks, TestFileChangedWatchesTrees, TestModelSwitchHookAsk, TestDirectoryAddedHook, TestMessageDisplayHook; internal/hooks"
   },
   "MEM-19": {
     "impl": "internal/instructions/agentsmd.go; internal/application/workspace.go instructionOptions",

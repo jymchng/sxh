@@ -712,7 +712,7 @@ Owner decision in the memory study: every session of a project gets the same ins
 | EXT-22 | Chrome browser integration (`/chrome`, `--chrome`). | PM2.9/25 | documented | n.a.: Anthropic browser-extension product | P3 | — |
 | EXT-23 | LSP code-intelligence tool. | PM2.9/26; FI §2.20 | documented | applicable | P3 | daemon |
 | EXT-24 | Hook inputs carry usage context: `SessionStart` on resume or attach gives the context size (`context_tokens`), seconds since the last response and whether the prompt cache has likely expired; `Stop` gives the turn's usage when reported. | USG §2.10; T-BG-01; T-FS-01 | observed | adapted: only fields the daemon reports; no USD estimate unless priced (SESS-27) | P3* | daemon |
-| EXT-25 | All 35 hook events of Claude Code 2.1.337 with its matcher rules and subjects, payloads, answers, `CLAUDE_ENV_FILE` events and default timeouts (600 s; 30 s UserPromptSubmit, Interrupt, Pre/PostModelSwitch; 10 s MessageDisplay; SessionEnd budget); `hook.message_display`. | bundle 2.1.337 zc, Ccn, g1n, ng | binary | FileChanged polled; TeammateIdle never runs (no teams) | P1 | daemon |
+| EXT-25 | All 35 hook events of Claude Code 2.1.337 with its matcher rules and subjects, payloads, answers, `CLAUDE_ENV_FILE` events and default timeouts (600 s; 30 s UserPromptSubmit, Interrupt, Pre/PostModelSwitch; 10 s MessageDisplay; SessionEnd budget); `hook.message_display`. | bundle 2.1.337 zc, Ccn, g1n, ng | binary | TeammateIdle never runs (no teams) | P1 | daemon |
 
 ### 1.18 CFG — configuration, themes, keybinding file, status line
 

@@ -589,7 +589,7 @@ next request as in the bundle).
 | Elicitation / ElicitationResult | MCP elicitation before / after | action+content answer; exit 2 declines | same |
 | WorktreeCreate / WorktreeRemove | replace git worktree add / remove | path = last stdout line; Claude Code's errors | same |
 | CwdChanged | `old_cwd`, `new_cwd` | watchPaths; systemMessage to the user | same |
-| FileChanged | watcher (chokidar) on matcher names and watchPaths; `file_path`, `event` | systemMessage to the user | same, polled every 500 ms |
+| FileChanged | watcher (chokidar) on matcher names and watchPaths; `file_path`, `event` | systemMessage to the user | same (fsnotify with chokidar's ignoreInitial and awaitWriteFinish 500/200 ms; polling only when notifications fail) |
 | DirectoryAdded | /add-dir; `directory`, `source` | systemMessage → "DirectoryAdded hook: <msg>" to the model | same |
 | MessageDisplay | assistant text (headless: once per message); `message_id`, `index`, `final`, `delta` | displayContent replaces the text on screen only | once per message (`hook.message_display`) |
 | PreSkillShellCommand | before each `` !`cmd` ``; `tool_input.command`, `command_name`, `invoked_by` | exit 2/deny/ask/updatedInput: "[not run: blocked by hook: <reason>]" | same |

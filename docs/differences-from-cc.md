@@ -169,10 +169,6 @@ mirror).
   Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
   (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
   refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
-- **FileChanged hooks** watch their files by polling every 500 ms;
-  Claude Code uses a file watcher that waits for writes to settle. The
-  events (`change`, `add`, `unlink`), the payload and the matcher are
-  Claude Code's.
 - **TeammateIdle hooks** are accepted and listed but never run: sxh has
   no agent teams.
 - **Auto-dream is off by default** (owner decision, 2026-12-08). Claude

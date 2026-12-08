@@ -3,12 +3,15 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -20,12 +23,26 @@ import (
 // CwdChanged, FileChanged and DirectoryAdded hooks (Claude Code
 // 2.1.337). FileChanged watches the files its matchers name (relative
 // to the session's working directory) plus the paths CwdChanged and
-// FileChanged hooks return in hookSpecificOutput.watchPaths; sxh polls
-// them (Claude Code uses a file watcher that waits for writes to
-// settle).
+// FileChanged hooks return in hookSpecificOutput.watchPaths, as Claude
+// Code's chokidar watcher does (ignoreInitial, awaitWriteFinish
+// {stabilityThreshold: 500, pollInterval: 200}, events add, change and
+// unlink, a directory watched with its whole tree): sxh uses the
+// system's file notifications (fsnotify) and polls only when they
+// cannot be had (no inotify watch left, an unsupported file system).
 
-// fileWatchInterval is how often the watched files are checked.
+// fileWatchInterval is how often the polling fallback checks the
+// watched files.
 var fileWatchInterval = 500 * time.Millisecond
+
+// The watcher's timings: the watch list is recomputed every
+// fileWatchResync (a hook change, a new working directory); a written
+// file is reported once its size held for fileStableFor, checked every
+// fileStablePoll (Claude Code's awaitWriteFinish).
+var (
+	fileWatchResync = time.Second
+	fileStableFor   = 500 * time.Millisecond
+	fileStablePoll  = 200 * time.Millisecond
+)
 
 // fileWatch is the FileChanged watcher of one session.
 type fileWatch struct {
@@ -213,10 +230,263 @@ func (m *Module) watchedPaths(ctx context.Context, sessionID string, w *fileWatc
 	return out, snap, cwd
 }
 
-// watchFiles polls the watched files and runs FileChanged hooks on a
-// change, an addition or a removal (event change|add|unlink; matcher:
-// the file's base name).
+// watchFiles is the session's FileChanged watcher (see the top of the
+// file); it falls back to pollFiles when notifications fail.
 func (m *Module) watchFiles(sessionID string, w *fileWatch) {
+	fw, err := fsnotify.NewWatcher()
+	if err != nil {
+		m.pollFiles(sessionID, w)
+		return
+	}
+	nw := &notifyWatch{m: m, sid: sessionID, fw: fw, known: map[string]bool{}, dirs: map[string]bool{}, pending: map[string]*pendingWrite{}}
+	defer fw.Close()
+	if !nw.sync() {
+		fw.Close()
+		m.pollFiles(sessionID, w)
+		return
+	}
+	resync := time.NewTicker(fileWatchResync)
+	defer resync.Stop()
+	stable := time.NewTicker(fileStablePoll)
+	defer stable.Stop()
+	for {
+		select {
+		case <-w.stop:
+			return
+		case <-resync.C:
+			if !nw.sync() {
+				if nw.snap == nil {
+					m.stopFileWatch(sessionID)
+					return
+				}
+				fw.Close()
+				m.pollFiles(sessionID, w)
+				return
+			}
+		case <-stable.C:
+			nw.settle(time.Now())
+		case ev, ok := <-fw.Events:
+			if !ok {
+				return
+			}
+			nw.event(ev, time.Now())
+		case _, ok := <-fw.Errors:
+			if !ok {
+				return
+			}
+		}
+	}
+}
+
+// notifyWatch is the state of one session's notification watcher.
+type notifyWatch struct {
+	m       *Module
+	sid     string
+	fw      *fsnotify.Watcher
+	targets map[string]bool // the watch list (files or directories)
+	snap    *snapshot
+	cwd     string
+	known   map[string]bool // files seen to exist (add vs change)
+	dirs    map[string]bool // directories given to fsnotify
+	pending map[string]*pendingWrite
+}
+
+// pendingWrite is a written file waiting for its size to settle.
+type pendingWrite struct {
+	kind  string
+	size  int64
+	since time.Time
+}
+
+// sync recomputes the watch list and the directories watched; false
+// when the session is gone or a directory cannot be watched.
+func (n *notifyWatch) sync() bool {
+	paths, snap, cwd := n.m.watchedPaths(context.Background(), n.sid, n.m.fileWatch(n.sid))
+	if snap == nil {
+		n.snap = nil
+		return false
+	}
+	n.snap, n.cwd = snap, cwd
+	want := map[string]bool{}
+	for p := range paths {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			_ = filepath.WalkDir(p, func(q string, d os.DirEntry, err error) error {
+				if err != nil {
+					return nil
+				}
+				if d.IsDir() {
+					want[q] = true
+				} else if !n.targets[p] {
+					n.known[q] = true // ignoreInitial
+				}
+				return nil
+			})
+			continue
+		}
+		if !n.targets[p] {
+			n.known[p] = statFile(p).exists
+		}
+		// A file is watched through the nearest directory that exists:
+		// a save by rename and a later creation are both seen.
+		for d := filepath.Dir(p); ; d = filepath.Dir(d) {
+			if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+				want[d] = true
+				break
+			}
+			if filepath.Dir(d) == d {
+				break
+			}
+		}
+	}
+	for d := range want {
+		if n.dirs[d] {
+			continue
+		}
+		if err := n.fw.Add(d); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return false
+		}
+		n.dirs[d] = true
+	}
+	for d := range n.dirs {
+		if !want[d] {
+			_ = n.fw.Remove(d)
+			delete(n.dirs, d)
+		}
+	}
+	n.targets = paths
+	return true
+}
+
+// covered reports whether p is a watched file or lies in a watched
+// directory's tree.
+func (n *notifyWatch) covered(p string) bool {
+	if n.targets[p] {
+		return true
+	}
+	for t := range n.targets {
+		if strings.HasPrefix(p, t+string(filepath.Separator)) {
+			if fi, err := os.Stat(t); err == nil && fi.IsDir() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// event handles one notification.
+func (n *notifyWatch) event(ev fsnotify.Event, now time.Time) {
+	p := filepath.Clean(ev.Name)
+	fi, err := os.Stat(p)
+	exists := err == nil
+	if exists && fi.IsDir() {
+		if ev.Has(fsnotify.Create) {
+			// A new directory: inside a watched tree its files are
+			// additions; above a watched file it may hold it.
+			if n.covered(p) {
+				_ = filepath.WalkDir(p, func(q string, d os.DirEntry, err error) error {
+					if err == nil && !d.IsDir() {
+						n.wrote(q, d, now)
+					}
+					return nil
+				})
+			}
+			n.sync()
+		}
+		return
+	}
+	if !n.covered(p) {
+		return
+	}
+	if !exists {
+		delete(n.pending, p)
+		if n.known[p] {
+			n.known[p] = false
+			n.fire(p, "unlink")
+		}
+		return
+	}
+	if ev.Has(fsnotify.Create) || ev.Has(fsnotify.Write) || ev.Has(fsnotify.Rename) {
+		n.wrote(p, nil, now)
+	}
+}
+
+// wrote starts (or restarts) the wait for p's size to settle.
+func (n *notifyWatch) wrote(p string, _ os.DirEntry, now time.Time) {
+	size := int64(-1)
+	if fi, err := os.Stat(p); err == nil {
+		size = fi.Size()
+	}
+	if pw := n.pending[p]; pw != nil {
+		if pw.size != size {
+			pw.size, pw.since = size, now
+		}
+		return
+	}
+	kind := "add"
+	if n.known[p] {
+		kind = "change"
+	}
+	n.pending[p] = &pendingWrite{kind: kind, size: size, since: now}
+}
+
+// settle reports the written files whose size held for fileStableFor.
+func (n *notifyWatch) settle(now time.Time) {
+	for p, pw := range n.pending {
+		fi, err := os.Stat(p)
+		if err != nil {
+			delete(n.pending, p)
+			continue
+		}
+		if fi.Size() != pw.size {
+			pw.size, pw.since = fi.Size(), now
+			continue
+		}
+		if now.Sub(pw.since) < fileStableFor {
+			continue
+		}
+		delete(n.pending, p)
+		n.known[p] = true
+		n.fire(p, pw.kind)
+	}
+}
+
+func (n *notifyWatch) fire(p, kind string) {
+	if n.snap == nil {
+		return
+	}
+	n.m.fileChanged(context.Background(), n.sid, n.snap, n.cwd, p, kind)
+}
+
+// fileWatch returns a session's watcher state.
+func (m *Module) fileWatch(sessionID string) *fileWatch {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if w := m.fileWatches[sessionID]; w != nil {
+		return w
+	}
+	return &fileWatch{}
+}
+
+// fileChanged runs the FileChanged hooks of one change (matcher: the
+// file's base name).
+func (m *Module) fileChanged(ctx context.Context, sessionID string, snap *snapshot, cwd, p, kind string) {
+	base := filepath.Base(p)
+	if len(hooks.Select(snap.hooks, hooks.FileChanged, p)) == 0 && len(hooks.Select(snap.hooks, hooks.FileChanged, base)) == 0 {
+		return
+	}
+	res := m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "FileChanged hooks cannot block"}, hooks.FileChanged, base, cwd, hooks.Payload{
+		SessionID: sessionID, Cwd: cwd, FilePath: p, Event: kind,
+	})
+	m.takeWatchPaths(sessionID, res)
+	m.hookSystemMessages(sessionID, hooks.FileChanged, res)
+}
+
+// pollFiles is the fallback watcher: it polls the watched files and
+// runs FileChanged hooks on a change, an addition or a removal.
+func (m *Module) pollFiles(sessionID string, w *fileWatch) {
 	ctx := context.Background()
 	seen := map[string]fileState{}
 	first := true
@@ -247,15 +517,7 @@ func (m *Module) watchFiles(sessionID string, w *fileWatch) {
 			if kind == "" {
 				continue
 			}
-			base := filepath.Base(p)
-			if len(hooks.Select(snap.hooks, hooks.FileChanged, p)) == 0 && len(hooks.Select(snap.hooks, hooks.FileChanged, base)) == 0 {
-				continue
-			}
-			res := m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "FileChanged hooks cannot block"}, hooks.FileChanged, base, cwd, hooks.Payload{
-				SessionID: sessionID, Cwd: cwd, FilePath: p, Event: kind,
-			})
-			m.takeWatchPaths(sessionID, res)
-			m.hookSystemMessages(sessionID, hooks.FileChanged, res)
+			m.fileChanged(ctx, sessionID, snap, cwd, p, kind)
 		}
 		for p := range seen {
 			if !paths[p] {

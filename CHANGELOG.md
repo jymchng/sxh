@@ -30,7 +30,11 @@
   Code's matcher rules (name lists, regular expressions), payloads and
   answers; `CLAUDE_ENV_FILE` for Setup, CwdChanged and FileChanged too;
   default hook timeout 10 minutes (Interrupt and PreModelSwitch: 30 s).
-  New durable event `hook.message_display`. A `PreModelSwitch` hook that
+  FileChanged watches through the system's file notifications
+  (fsnotify) with chokidar's semantics (initial state ignored, writes
+  reported once settled for 500 ms, directories with their tree), and
+  polls only when notifications fail. New durable event
+  `hook.message_display`. A `PreModelSwitch` hook that
   answers `ask` gets Claude Code's "Switch model?" confirmation in the
   model picker (`session.configure {confirm_model_switch}`, feature
   `model_switch_confirm`).

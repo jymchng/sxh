@@ -250,6 +250,73 @@ func TestCwdAndFileChangedHooks(t *testing.T) {
 	if seen[filepath.Join(ws, "sub", ".envrc")] != "change" || seen[filepath.Join(ws, "sub", "watched.txt")] != "add" {
 		t.Fatalf("FileChanged payloads %v", got)
 	}
+	if err := os.Remove(filepath.Join(ws, "sub", "watched.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if u := log.wait("File", 3)[2]; u["event"] != "unlink" || u["file_path"] != filepath.Join(ws, "sub", "watched.txt") {
+		t.Fatalf("unlink payload %v", u)
+	}
+}
+
+// FileChanged as Claude Code's chokidar watcher: a watchPaths directory
+// is watched with its tree; a file written in two parts is reported
+// once, after its size held (awaitWriteFinish); a removal is "unlink".
+func TestFileChangedWatchesTrees(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	e := fullEnv(t, map[string]string{"sub/tree/keep.txt": "x\n"}, func(c *config.Config) {
+		c.Hooks.CwdChanged = hookList(log.spec("Cwd", "", `printf '{"hookSpecificOutput":{"hookEventName":"CwdChanged","watchPaths":["%s"]}}' "$(pwd)/tree"`))
+		c.Hooks.FileChanged = hookList(log.spec("File", "", ""))
+	})
+	ws := e.ws
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "settings": `{"permissions":{"allow":["Bash"]}}`}, nil); err != nil {
+		t.Fatal(err)
+	}
+	cd, _ := json.Marshal(map[string]any{"command": "cd sub"})
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "p", Match: "^move$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "b1", Name: "Bash", Args: cd}}},
+			{Text: []string{"moved"}},
+		}},
+	}})
+	if tr := e.run(e.c, sid, "move"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	log.wait("Cwd", 1)
+	time.Sleep(1500 * time.Millisecond)
+	tree := filepath.Join(ws, "sub", "tree")
+	if err := os.MkdirAll(filepath.Join(tree, "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	f, err := os.Create(filepath.Join(tree, "deep", "b.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString("part one\n")
+	time.Sleep(300 * time.Millisecond)
+	_, _ = f.WriteString("part two\n")
+	f.Close()
+	got := log.wait("File", 1)
+	if got[0]["event"] != "add" || got[0]["file_path"] != filepath.Join(tree, "deep", "b.txt") {
+		t.Fatalf("add payload %v", got[0])
+	}
+	if err := os.Remove(filepath.Join(tree, "keep.txt")); err != nil {
+		t.Fatal(err)
+	}
+	got = log.wait("File", 2)
+	if got[1]["event"] != "unlink" || got[1]["file_path"] != filepath.Join(tree, "keep.txt") {
+		t.Fatalf("payloads %v", got)
+	}
+	time.Sleep(time.Second)
+	if n := len(log.read("File")); n != 2 {
+		t.Fatalf("%d FileChanged runs, want 2 (one per settled write): %v", n, log.read("File"))
+	}
 }
 
 // DirectoryAdded runs after /add-dir (source slash_command); its
