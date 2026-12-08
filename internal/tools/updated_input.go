@@ -39,6 +39,14 @@ func SetUpdatedInput(ctx context.Context, input json.RawMessage) {
 	h.mu.Unlock()
 }
 
+// WithUpdatedInputHolder returns ctx with an empty holder and a function
+// that reads the input an approval replaced (nil when none): for a
+// permission check made outside the executor.
+func WithUpdatedInputHolder(ctx context.Context) (context.Context, func() json.RawMessage) {
+	ctx, h := withInputHolder(ctx)
+	return ctx, h.get
+}
+
 func (h *inputHolder) get() json.RawMessage {
 	h.mu.Lock()
 	defer h.mu.Unlock()

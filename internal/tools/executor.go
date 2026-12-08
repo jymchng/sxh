@@ -41,6 +41,12 @@ type CheckRequest struct {
 	// touches (nil for tools without one).
 	WorkingDirs []string
 	Path        *PathInfo
+	// ForRemote marks a permission prompt of a remote agent relayed to
+	// this daemon (Claude Code's forRemoteExecution): the parent's mode
+	// decides (acceptEdits and bypassPermissions ask as default does),
+	// the working-directory blocks do not apply, no grant is offered
+	// beyond "once", and no PermissionRequest hook answers it.
+	ForRemote bool
 }
 
 // UserWaiter is optionally implemented by tools that block until a human
