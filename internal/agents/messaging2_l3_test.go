@@ -145,7 +145,7 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 	// @reply with nothing received yet.
 	tn := h.submit(a, "reply to nobody")
 	h.waitTurn(a, tn, "COMPLETED")
-	if got := toolResultText(conversationOf(h.d.Fake().RequestsFor("noone")[1])[2]); !strings.HasPrefix(got, "message refused: no_reply_target") {
+	if got := toolResultText(conversationOf(h.req("noone", 1))[2]); !strings.HasPrefix(got, "message refused: no_reply_target") {
 		t.Fatalf("@reply with nothing to answer: %q", got)
 	}
 
@@ -168,13 +168,13 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 	if raw[0]["kind"] != "task" || raw[0]["summary"] != "build it" || raw[0]["delivered_round"].(float64) < 1 {
 		t.Fatalf("stored fields %+v", raw[0])
 	}
-	bReq := conversationOf(h.d.Fake().RequestsFor("b-reply")[0])
+	bReq := conversationOf(h.req("b-reply", 0))
 	// PROMPT-23: Claude Code's peer envelope (kind and in_reply_to stay
 	// in the store, not in the model's text).
 	if last := bReq[len(bReq)-1].Text(); !strings.Contains(last, "Another Claude session sent a message:\n<cross-session-message from=\""+a+"\" from-name=\"ay\">\nplease-build\n</cross-session-message>") || strings.Contains(last, orig.MessageID) {
 		t.Fatalf("b framing %q", last)
 	}
-	aReq := h.d.Fake().RequestsFor("a-got")[0]
+	aReq := h.req("a-got", 0)
 	if last := aReq.Messages[len(aReq.Messages)-1].Text(); !strings.Contains(last, `<cross-session-message from="`+b+`"`) || !strings.Contains(last, "This came from another Claude session") {
 		t.Fatalf("reply framing %q", last)
 	}
@@ -198,7 +198,7 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 		return false
 	})
 	h.eventually("relay turn's second call", func() bool { return len(h.d.Fake().RequestsFor("relay")) == 2 })
-	rr := h.d.Fake().RequestsFor("relay")[1]
+	rr := h.req("relay", 1)
 	if got := toolResultText(rr.Messages[len(rr.Messages)-1]); !strings.HasPrefix(got, "Answered owner") {
 		t.Fatalf("relay reply result %q", got)
 	}
@@ -251,7 +251,7 @@ func TestChildrenTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitTurn(p, tr.ID, "COMPLETED")
-	got := toolResultText(h.d.Fake().RequestsFor("all")[1].Messages[len(h.d.Fake().RequestsFor("all")[1].Messages)-1])
+	got := toolResultText(h.req("all", 1).Messages[len(h.req("all", 1).Messages)-1])
 	if !strings.HasPrefix(got, "Sent to 2 of 2 subagents:") || !strings.Contains(got, "@alpha: Queued for @alpha") {
 		t.Fatalf("children result %q", got)
 	}
@@ -363,7 +363,7 @@ func TestCancelAndExpiry(t *testing.T) {
 	// An expired message is never delivered.
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "any", Match: "anything", Steps: []fake.ScriptStep{text("ok")}}}})
 	h.waitTurn(b, h.submit(b, "anything"), "COMPLETED")
-	req := h.d.Fake().RequestsFor("any")[0]
+	req := h.req("any", 0)
 	for _, m := range req.Messages {
 		if strings.Contains(m.Text(), "expire me") || strings.Contains(m.Text(), "withdraw me") {
 			t.Fatal("an expired or cancelled message was delivered")
@@ -389,7 +389,7 @@ func TestNotifyWhenIdle(t *testing.T) {
 	}
 	h.submit(a, "delegate")
 	h.eventually("a gets the idle notice", func() bool { return len(h.d.Fake().RequestsFor("a-notice")) == 1 })
-	nr := h.d.Fake().RequestsFor("a-notice")[0]
+	nr := h.req("a-notice", 0)
 	last := nr.Messages[len(nr.Messages)-1].Text()
 	if !strings.Contains(last, "@bee is idle (last turn completed): job finished fine") || !strings.Contains(last, "<cross-session-message from=") {
 		t.Fatalf("notice framing %q", last)
@@ -427,7 +427,7 @@ func TestToolOutputIsNeutralised(t *testing.T) {
 		{Name: "read", Match: "^read$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "r1", Name: "Read", Args: args}), text("read")}},
 	}})
 	h.waitTurn(a, h.submit(a, "read"), "COMPLETED")
-	r := h.d.Fake().RequestsFor("read")[1]
+	r := h.req("read", 1)
 	got := toolResultText(r.Messages[len(r.Messages)-1])
 	if strings.Contains(got, "<agent_message") || !strings.Contains(got, "&lt;agent_message") || !strings.Contains(got, "neutralised") {
 		t.Fatalf("tool output %q", got)

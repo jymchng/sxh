@@ -49,8 +49,8 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 	// first user message; the memory guidance in the main conversation's
 	// system prompt only; an agent with memory gets its own section after
 	// its prompt (captured 143).
-	parentReq := h.d.Fake().RequestsFor("parent")[0]
-	plainReq := h.d.Fake().RequestsFor("plain")[0]
+	parentReq := h.req("parent", 0)
+	plainReq := h.req("plain", 0)
 	scribeReqs := h.d.Fake().RequestsFor("scribe")
 	for name, req := range map[string]providers.Request{"parent": parentReq, "plain child": plainReq, "scribe child": scribeReqs[0]} {
 		if !strings.Contains(req.Messages[0].Text(), "PROJECT-RULE-XYZ") {
@@ -82,7 +82,7 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 		{Name: "scribe2", Match: "^SCRIBE-2$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(p, h.submit(p, "again"), "COMPLETED")
-	if sys := h.d.Fake().RequestsFor("scribe2")[0].System; !strings.Contains(sys, "AGENT-FACT-42") {
+	if sys := h.req("scribe2", 0).System; !strings.Contains(sys, "AGENT-FACT-42") {
 		t.Fatalf("second scribe run does not see the agent scope's files:\n%s", sys)
 	}
 	// The definition lists its memory mode.

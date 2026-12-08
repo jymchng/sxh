@@ -80,7 +80,7 @@ func TestUnrelatedRootSessionsTalk(t *testing.T) {
 	}
 	orig := in.Messages[0].MessageID
 	h.eventually("alpha receives the reply", func() bool { return len(h.d.Fake().RequestsFor("a-pong")) > 0 })
-	reply := h.d.Fake().RequestsFor("a-pong")[0]
+	reply := h.req("a-pong", 0)
 	last := reply.Messages[len(reply.Messages)-1].Text()
 	if !strings.Contains(last, `<cross-session-message from="`+b+`"`) || strings.Contains(last, orig) {
 		t.Fatalf("reply framing: %s", last)
