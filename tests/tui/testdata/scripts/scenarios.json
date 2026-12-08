@@ -12,6 +12,17 @@
       "then": "repeat_last"
     },
     {
+      "name": "titler",
+      "match": "^<session>\\n",
+      "steps": [
+        {
+          "text": ["{\"title\": \"Greeting check\"}"],
+          "usage": {"input": 80, "output": 8}
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
       "name": "hello",
       "match": "^e2e hello",
       "steps": [
