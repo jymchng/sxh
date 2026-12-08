@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — task tools, user memory, ReportFindings
+
+- **ReportFindings** (owner decision 2026-12-08): Claude Code 2.1.337's tool
+  with its description, schema and validation errors, in every main
+  session (never a subagent's), read-only; the TUI draws its code review
+  card (findings by file, verdict, line, severity, category, ctrl+o for the
+  failure scenario) (TOOL-100, TOOL-106).
+- **/code-review** (alias **/review**) and **/simplify** are bundled skills,
+  as in Claude Code: Claude Code's prompts for every model family, level
+  and flag, the level and `--max-findings` kept in `~/.sxh.json` and reused
+  with Claude Code's notice under the command line, a forked background
+  review named `@code-review`, `@code-review-2`, …, or the ReportFindings
+  call in the conversation with `SXH_REPORT_FINDINGS`
+  (`CLAUDE_CODE_REPORT_FINDINGS`); REVIEW.md from the default branch is
+  followed as Claude Code does. Feature `bundled_skills` (TOOL-101 to
+  TOOL-105, TOOL-107, TOOL-108).
+- The Skill tool is in every session, as in Claude Code (the bundled
+  skills are always there); the `/` menu labels a row found through an
+  alias (`/code-review (review)`, `/clear (reset)`).
+
 ## v0.1.42 — 2026-12-08 — compaction strategy as Claude Code's (COMPACT)
 
 ### Changed

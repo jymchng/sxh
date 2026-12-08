@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 80 | 15 | 0 | 0 | 0 | 95 |
-| P1 | 413 | 32 | 2 | 5 | 1 | 453 |
-| P2 | 156 | 25 | 7 | 9 | 3 | 200 |
+| P1 | 421 | 32 | 2 | 5 | 1 | 461 |
+| P2 | 157 | 25 | 7 | 9 | 3 | 201 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 673 | 77 | 26 | 28 | 25 | 829 |
+| all | 682 | 77 | 26 | 28 | 25 | 838 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -387,6 +387,15 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-62 | P1 | client | The TUI question pane shows previews as Claude Code does: a 30-column option list with the focused option's p… | done | internal/tui/dialogs/question.go (previewView, previewBox, notesLine); internal/tui/app/interactions.go | go test ./internal/tui/dialogs -run TestQuestionPreview; go test ./internal/tui/app -run 'TestGoldenQuestionPreview\|TestQuestionPreviewAnswer' | Preview text is drawn verbatim (monospace), not re-rendered as Markdown. |
 | TOOL-63 | P1 | daemon | `web_fetch` runs Claude Code's domain safety check before a fetch: `GET …/api/web/domain_info?domain=<host>` … | done | internal/web/preflight.go; internal/web/fetch.go (Fetcher.Preflight); internal/application/web.go | go test ./internal/web -run 'TestDomainPreflight\|TestDomainCheckCacheBounds' | Tests use an httptest stand-in; docs/cc-parity/web-tools.md. |
 | TOOL-64 | P1 | daemon | `web.fetch.skip_preflight` (Claude Code's `skipWebFetchPreflight`) or `SXH_SKIP_WEBFETCH_PREFLIGHT` turns the… | done | internal/config/web.go (skip_preflight, preflight_url); internal/application/web.go; docs/configuration.md | go test ./internal/web -run TestDomainPreflight; go test ./internal/config |  |
+| TOOL-100 | P1 | daemon | ReportFindings as Claude Code 2.1.337: Claude Code's name, description and input schema (`level?`, `findings[… | done | internal/tools/builtin/reportfindings.go; internal/tools/ccdefs/tools.json; internal/application/reportfindings.go (provider) | go test ./internal/tools/builtin -run ReportFindings; go test ./internal/server -run TestToolsListIsClaudeCodes; go test ./internal/extensions/module -run TestBundledCodeReview |  |
+| TOOL-101 | P1 | daemon | /code-review reports with the ReportFindings call in the conversation when `SXH_REPORT_FINDINGS` (`CLAUDE_COD… | done | internal/application/reportfindings.go (CodeReviewEnv, SXH_REPORT_FINDINGS); internal/envx/envx.go; internal/extensions/module/bundled.go | go test ./internal/extensions/module -run TestBundledCodeReviewReportFindings; go test ./internal/codereview |  |
+| TOOL-102 | P1 | daemon | The /code-review prompt is Claude Code's `Ri`, built per run from the arguments (level, `--fix`, `--comment`,… | done | internal/codereview/codereview.go, templates.go, target.go | go test ./internal/codereview -run 'TestPrompt\|TestCaptured' |  |
+| TOOL-103 | P1 | both | /code-review keeps the level and `--max-findings` the user typed (`codeReviewLastEffort`, `codeReviewLastMaxF… | done | internal/codereview/codereview.go (Notice, Effort, Remember); internal/application/reportfindings.go (CodeReviewRemember); command notice: internal/application/command_turn.go, local_command.go; internal/tui/app/customcmds.go | go test ./internal/codereview; go test ./internal/extensions/module -run TestBundledCodeReview; go test ./internal/tui/app -run TestCodeReview |  |
+| TOOL-104 | P1 | both | The bundled skills /code-review (alias /review) and /simplify are listed in the `/` menu with Claude Code's m… | done | internal/extensions/module/bundled.go, ops.go, skills.go, mcp.go; internal/tui/app/customcmds.go; docs/protocol/extensions.md | go test ./internal/extensions/module -run 'TestBundledCodeReview\|TestDisableSlashCommands'; go test ./internal/tui/app -run TestCodeReviewMenuAndAlias |  |
+| TOOL-105 | P1 | both | A forked /code-review started by the user runs as a background subagent named `code-review`, `code-review-2`,… | done | internal/extensions/module/bundled.go (runBundledFork); internal/application/reportfindings.go (FreeSubagentName); internal/codereview/forkresult.go | go test ./internal/extensions/module -run TestBundledCodeReview; go test ./internal/codereview -run ForkResult; go test ./internal/tui/app -run 'TestCodeReviewMenuAndAlias\|TestCodeReviewForegroundResult' |  |
+| TOOL-106 | P1 | tui | The TUI draws a ReportFindings call as Claude Code's code review card: `Code review(<level> · N findings)`, f… | done | internal/tui/transcript/tool_reportfindings.go | go test ./internal/tui/transcript -run ReportFindings |  |
+| TOOL-107 | P1 | daemon | /code-review follows the maintainers' REVIEW.md as Claude Code does: the root REVIEW.md of origin/HEAD and up… | done | internal/codereview/reviewmd.go, birthtime_*.go; internal/application/reportfindings.go (reviewMDEnv) | go test ./internal/codereview -run 'TestReviewMD\|TestAtLines' | sxh's session creation time stands for Claude Code's process start in the repository-age check. |
+| TOOL-108 | P2 | both | /simplify as Claude Code 2.1.337: its description, menu line and argument hint; it runs in the conversation w… | done | internal/codereview/simplify.go; internal/extensions/module/bundled.go | go test ./internal/codereview -run Simplify; go test ./internal/extensions/module -run TestBundledCodeReview |  |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 

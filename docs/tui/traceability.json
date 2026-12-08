@@ -4539,5 +4539,59 @@
     "impl": "internal/history/module.go (the same hooks for subagent sessions)",
     "status": "done",
     "tests": "existing subagent compaction tests"
+  },
+  "TOOL-100": {
+    "status": "done",
+    "impl": "internal/tools/builtin/reportfindings.go; internal/tools/ccdefs/tools.json; internal/application/reportfindings.go (provider)",
+    "tests": "go test ./internal/tools/builtin -run ReportFindings; go test ./internal/server -run TestToolsListIsClaudeCodes; go test ./internal/extensions/module -run TestBundledCodeReview",
+    "notes": ""
+  },
+  "TOOL-101": {
+    "status": "done",
+    "impl": "internal/application/reportfindings.go (CodeReviewEnv, SXH_REPORT_FINDINGS); internal/envx/envx.go; internal/extensions/module/bundled.go",
+    "tests": "go test ./internal/extensions/module -run TestBundledCodeReviewReportFindings; go test ./internal/codereview",
+    "notes": ""
+  },
+  "TOOL-102": {
+    "status": "done",
+    "impl": "internal/codereview/codereview.go, templates.go, target.go",
+    "tests": "go test ./internal/codereview -run 'TestPrompt|TestCaptured'",
+    "notes": ""
+  },
+  "TOOL-103": {
+    "status": "done",
+    "impl": "internal/codereview/codereview.go (Notice, Effort, Remember); internal/application/reportfindings.go (CodeReviewRemember); command notice: internal/application/command_turn.go, local_command.go; internal/tui/app/customcmds.go",
+    "tests": "go test ./internal/codereview; go test ./internal/extensions/module -run TestBundledCodeReview; go test ./internal/tui/app -run TestCodeReview",
+    "notes": ""
+  },
+  "TOOL-104": {
+    "status": "done",
+    "impl": "internal/extensions/module/bundled.go, ops.go, skills.go, mcp.go; internal/tui/app/customcmds.go; docs/protocol/extensions.md",
+    "tests": "go test ./internal/extensions/module -run 'TestBundledCodeReview|TestDisableSlashCommands'; go test ./internal/tui/app -run TestCodeReviewMenuAndAlias",
+    "notes": ""
+  },
+  "TOOL-105": {
+    "status": "done",
+    "impl": "internal/extensions/module/bundled.go (runBundledFork); internal/application/reportfindings.go (FreeSubagentName); internal/codereview/forkresult.go",
+    "tests": "go test ./internal/extensions/module -run TestBundledCodeReview; go test ./internal/codereview -run ForkResult; go test ./internal/tui/app -run 'TestCodeReviewMenuAndAlias|TestCodeReviewForegroundResult'",
+    "notes": ""
+  },
+  "TOOL-106": {
+    "status": "done",
+    "impl": "internal/tui/transcript/tool_reportfindings.go",
+    "tests": "go test ./internal/tui/transcript -run ReportFindings",
+    "notes": ""
+  },
+  "TOOL-107": {
+    "status": "done",
+    "impl": "internal/codereview/reviewmd.go, birthtime_*.go; internal/application/reportfindings.go (reviewMDEnv)",
+    "tests": "go test ./internal/codereview -run 'TestReviewMD|TestAtLines'",
+    "notes": "sxh's session creation time stands for Claude Code's process start in the repository-age check."
+  },
+  "TOOL-108": {
+    "status": "done",
+    "impl": "internal/codereview/simplify.go; internal/extensions/module/bundled.go",
+    "tests": "go test ./internal/codereview -run Simplify; go test ./internal/extensions/module -run TestBundledCodeReview",
+    "notes": ""
   }
 }

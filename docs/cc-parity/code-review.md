@@ -91,6 +91,45 @@ the model never sees it.
 
 ## REVIEW.md
 
-Claude Code reads a REVIEW.md from the default branch (`findReviewMd`,
-`reviewMdSection`, gated by `tengu_floating_flame`, default on). sxh's
-`codereview.ReviewMDSection` is called at the same place of the prompt.
+Claude Code reads the maintainers' REVIEW.md from the default branch
+(`findReviewMd` nxc and `reviewMdSection` oxc, the chunk Ri imports when
+`tengu_floating_flame` is on, its default). sxh's
+`codereview.ReviewMDSection` (`internal/codereview/reviewmd.go`) does the
+same at the same place of the prompt:
+
+- Not followed, with the reason, when the session does not load the
+  project's settings, the folder is untrusted, git cannot say where the
+  repository keeps its data, the session started in another repository,
+  or the repository is younger than the session (birth time of the common
+  git directory; sxh compares it with the session's creation time, Claude
+  Code with its process start), but only when the work tree has a
+  REVIEW.md file.
+- `origin/HEAD` must be known; the root REVIEW.md (or its first case
+  variant) of that commit is read with `git cat-file --batch`; a symbolic
+  link or a Read deny rule of the user's, managed or command line settings
+  stops it; a copy only on HEAD is reported as not merged.
+- Up to 8 "@" files directly beside it (names of letters, digits, `.`,
+  `_`, `-`), under 150,000 bytes in all plus 150,000 shared with folder
+  files; past the limit they only add checks.
+- Folder REVIEW.md files (`git diff --raw` of the empty tree against the
+  default branch, `:(top,glob)*/**/REVIEW.md`, skipping vendor, test,
+  fixture and similar folders) count for the folders a range changes, at
+  most 64, ranked by changed files; a target that is no range reads none.
+- The section lists the `git show` commands (cut into `head -c`/`tail -c`
+  pieces of the shell output limit less 2000) and Claude Code's rules for
+  the finders and for the final choice, with the line the review must
+  print ("Followed REVIEW.md from the default branch at <commit>." or
+  "REVIEW.md wasn't followed: …").
+- A PR URL target counts only when it names the origin repository.
+
+Goldens: 28 scenarios (`testdata/reviewmd_golden.json`) produced by
+running Claude Code's own nxc and oxc over fixture repositories that
+`reviewmd_test.go` rebuilds with fixed dates.
+
+The `/` menu labels a row found through an alias, as Claude Code does:
+`/rev` lists `/code-review (review)`, `/rese` lists `/clear (reset)`.
+
+## Not in scope
+
+`/security-review`, also bundled in Claude Code 2.1.337, is not part of
+this decision.

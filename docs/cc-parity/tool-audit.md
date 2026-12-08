@@ -42,7 +42,8 @@ required fields and the first line of every description):
 | WebFetch / WebSearch | deferred | same | WebFetch's cache time follows `web.fetch.cache_ttl` |
 | Glob / Grep | opt-in | same | none; `tools.opt_in` |
 | TodoWrite | opt-in | `TodoWrite` | none; `tools.opt_in` |
-| ReportFindings, Workflow | yes | **not offered** | owner decision pending |
+| ReportFindings | yes | `ReportFindings` (main sessions; never a subagent's) | none ([code-review.md](code-review.md); owner decision 2026-12-08) |
+| Workflow | yes | **not offered** | owner decision pending |
 | DesignSync, Artifact*, PushNotification | product/flag-gated | not offered | claude.ai products |
 | TaskCreate / TaskGet / TaskList / TaskUpdate | with todoToolsOptIn | not offered | sxh keeps TodoWrite as the opt-in todo tool (owner decision pending) |
 
