@@ -1,20 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
-────────────────────────────────────────────────────────────
-  PreToolUse hook
 
-  Scope:   User
-  Source:  config:hooks
-  Matcher: Bash
-  Type:    command
-  Timeout: 5s
+
+────────────────────────────────────────────────────────────
+  Command hook
+  PreToolUse · Bash
+
+  Source: User settings (config:hooks)
 
   Command
-    ~/.config/sxh/hooks/check.sh
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   ~/.config/sxh/hooks/check.sh
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
-  Hooks are read-only here. To change or remove this hook,
-  edit the sxh-daemon configuration (hooks.PreToolUse).
+  To change or remove this hook, edit the sxh-daemon
+  configuration (hooks.PreToolUse) or ask the model.
 
-  ❯ 1. Back to the hook list
-
-  Enter to select · Esc to go back
+  Esc to go back

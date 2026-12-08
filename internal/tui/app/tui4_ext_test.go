@@ -377,33 +377,48 @@ func TestGoldenHooksDetail(t *testing.T) {
 	})
 }
 
+// /hooks as Claude Code 2.1.337: "Hooks", "N hooks on M events", the
+// read-only line, event headings with their summary, rows "[Source]
+// command  matcher · type", "All events"; a hook's view "Command hook".
 func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	f := hooksFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/hooks")
 	if f.topID() != "hooks" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Hooks", "3 hooks on 2 events", "PreToolUse", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command",
-		"[Project] ./scripts/guard.sh --strict", "(all) · command", "UserPromptSubmit", "[Plugin] echo prompt >> log.txt")
-	if strings.Contains(f.screen(), "[2J") {
-		t.Fatalf("command not sanitised:\n%s", f.screen())
+	f.mustContain("Hooks", "3 hooks on 2 events",
+		"This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more:",
+		"PreToolUse before tool execution", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command",
+		"[Project] ./scripts/guard.sh --strict", "UserPromptSubmit when the user submits a prompt",
+		"[Plugin] echo prompt >> log.txt", "All events", "↑/↓ to navigate · Enter to view · Esc to close")
+	if strings.Contains(f.screen(), "[2J") || strings.Contains(f.screen(), "(all)") {
+		t.Fatalf("command not sanitised or matcher shown:\n%s", f.screen())
 	}
 	f.key("down")
 	f.key("enter")
-	f.mustContain("PreToolUse hook", "Scope:", "Project", "Source:", ".sxh/settings.json", "Matcher:", "(all)", "Timeout:", "1m 0s",
-		"Command", "./scripts/guard.sh --strict", "To change or remove this hook, edit .sxh/settings.json in this",
-		"1. Back to the hook list")
-	f.key("enter") // Back
+	f.mustContain("Command hook", "PreToolUse · matches everything", "Source:", "Project settings (.sxh/settings.json)",
+		"Command", "./scripts/guard.sh --strict", "To change or remove this hook, edit .sxh/settings.json or ask the model.",
+		"Esc to go back")
+	for _, gone := range []string{"Scope:", "Timeout:", "Back to the hook list"} {
+		if strings.Contains(f.screen(), gone) {
+			t.Fatalf("%q shown:\n%s", gone, f.screen())
+		}
+	}
+	f.key("esc")
 	f.mustContain("3 hooks on 2 events")
 	f.key("down")
 	f.key("enter")
-	f.mustContain("UserPromptSubmit hook", "edit the plugin that provides it")
+	f.mustContain("UserPromptSubmit", "Plugin hooks (~/.sxh/plugins/*/hooks/hooks.json)", "Plugin:", "toolkit",
+		"This hook comes from the toolkit plugin and stops running when that plugin is off (/plugin).")
+	if strings.Contains(f.screen(), "UserPromptSubmit · ") {
+		t.Fatalf("matcher shown for an event without matchers:\n%s", f.screen())
+	}
 	f.key("esc")
 	f.key("up")
 	f.key("up")
 	f.key("enter")
-	f.mustContain("edit the sxh-daemon configuration", "Timeout:", "5s")
+	f.mustContain("PreToolUse · Bash", "User settings (config:hooks)", "edit the sxh-daemon configuration (hooks.PreToolUse) or ask the model.")
 	f.key("esc")
 	f.key("esc")
 	if f.topID() != "" {
@@ -416,13 +431,71 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	}
 }
 
+// "All events": every event with its hook count and summary; an event
+// lists its matchers ("[User] Bash  1 hook"), a matcher its hooks.
+func TestHooksAllEvents(t *testing.T) {
+	f := hooksFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 60})
+	f.command("/hooks")
+	for i := 0; i < 3; i++ {
+		f.key("down")
+	}
+	f.key("enter")
+	f.mustContain("Hook events", "7 events · 2 with hooks", "❯ PreToolUse", "2 hooks", "Before tool execution",
+		"UserPromptSubmit", "1 hook", "When the user submits a prompt", "Stop", "Right before the model concludes its response")
+	f.key("enter") // PreToolUse
+	f.mustContain("PreToolUse", "Input to command is JSON of tool call arguments.", "Exit code 2 - show stderr to model and block tool call",
+		"[User] Bash", "1 hook", "[Project] (all)")
+	f.key("enter") // Bash
+	f.mustContain("PreToolUse - Matcher: Bash", "❯ ~/.config/sxh/hooks/check.sh", "command", "User settings", "Enter to view · Esc to go back")
+	f.key("enter")
+	f.mustContain("Command hook", "PreToolUse · Bash")
+	f.key("esc")
+	f.mustContain("PreToolUse - Matcher: Bash")
+	f.key("esc")
+	f.mustContain("[Project] (all)")
+	f.key("esc")
+	f.mustContain("Hook events")
+	f.key("down")
+	f.key("down") // Notification: no hooks
+	f.key("enter")
+	f.mustContain("Notification", "No hooks for this event yet", "To add hooks, edit settings.json directly or ask the model")
+	f.key("esc")
+	f.key("esc")
+	f.mustContain("3 hooks on 2 events")
+}
+
+// disableAllHooks: "off · N hooks not running" and how to turn them on.
+func TestHooksDisabledBySettings(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("hooks.list", obj{"trusted": true, "disabled": "settings", "configured": 2, "events": []string{"PreToolUse"}})
+	}, "hooks")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/hooks")
+	f.mustContain("Hooks", "off · 2 hooks not running",
+		"While hooks are off, no hook command runs, the status line isn't shown, and tools run without hook checks.",
+		`To turn hooks back on, remove "disableAllHooks" from settings.json or ask the model.`, "Esc to close")
+	if strings.Contains(f.screen(), "All events") {
+		t.Fatalf("list shown while hooks are off:\n%s", f.screen())
+	}
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("hooks.list", obj{"trusted": true, "disabled": "managed", "configured": 0})
+	}, "hooks")
+	g.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	g.command("/hooks")
+	g.mustContain("turned off by your organization")
+	if strings.Contains(g.screen(), "To turn hooks back on") || strings.Contains(g.screen(), "not running") {
+		t.Fatalf("managed off view:\n%s", g.screen())
+	}
+}
+
 func TestHooksEmptyGateAndError(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("hooks.list", obj{"trusted": false, "events": []string{"PreToolUse", "Stop"}})
 	}, "hooks")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/hooks")
-	f.mustContain("0 hooks on 0 events", "This workspace is not trusted: project hooks (.sxh/settings.json) are not",
-		"No hooks are configured. Events: PreToolUse, Stop.")
+	f.mustContain("no hooks yet", "This workspace is not trusted: project hooks (.sxh/settings.json) are not", "All events")
 
 	g := newTUI4Fixture(t, nil)
 	g.command("/hooks")
@@ -436,6 +509,14 @@ func TestHooksEmptyGateAndError(t *testing.T) {
 	e.command("/hooks")
 	if e.topID() != "" || !strings.Contains(e.toastText(), "hooks.list failed: not found: unknown session") {
 		t.Fatalf("error: top %q toast %q", e.topID(), e.toastText())
+	}
+	// Closing records nothing ("Hooks dialog dismissed" is dropped in
+	// fullscreen).
+	h := newTUI4Fixture(t, withRecords(scriptHooks), append([]string{"hooks"}, recFeatures...)...)
+	h.command("/hooks")
+	h.key("esc")
+	if recordCount(h) != 0 {
+		t.Fatal("closing /hooks recorded")
 	}
 }
 

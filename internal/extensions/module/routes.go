@@ -28,7 +28,7 @@ var Features = []string{
 	// reload_plugin_counts: extensions.reload counts the enabled plugins'
 	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
 	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
-	"reload_plugin_counts",
+	"reload_plugin_counts", "hooks_state",
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",

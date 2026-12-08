@@ -45,3 +45,14 @@ var Events = []EventInfo{
 	{"MessageDisplay", "While assistant message text is displayed", "Input to command is JSON with turn_id, message_id, index, final, and delta (the newly completed lines).\nOutput JSON with hookSpecificOutput containing displayContent to replace the delta on screen.\nDisplay-only: the stored message and what the model sees are untouched.\nExit code 0 - use hook response if provided\nOther exit codes - display the original delta"},
 	{"PreSkillShellCommand", "Before a skill's inline shell command runs", "Input to command is JSON with tool_name, tool_input, command_name, command_source, and invoked_by.\nExit code 0 - the command runs or goes to the model, unless JSON output denies, asks, defers or changes it\nExit code 2 - the command doesn't run; show stderr to model and user\nOther exit codes - show stderr to user only; the command runs or goes to the model"},
 }
+
+// matcherEvents are the events whose hooks take a matcher (the events
+// with matcherMetadata in Claude Code 2.1.337).
+var matcherEvents = map[string]bool{
+	"PreToolUse": true, "PostToolUse": true, "PostToolUseFailure": true, "PermissionDenied": true,
+	"Notification": true, "UserPromptExpansion": true, "SessionStart": true, "StopFailure": true,
+	"Interrupt": true, "SubagentStart": true, "SubagentStop": true, "PreCompact": true,
+	"PostCompact": true, "PreModelSwitch": true, "PostModelSwitch": true, "SessionEnd": true,
+	"PermissionRequest": true, "Setup": true, "Elicitation": true, "ElicitationResult": true,
+	"ConfigChange": true, "InstructionsLoaded": true, "DirectoryAdded": true, "PreSkillShellCommand": true,
+}

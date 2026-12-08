@@ -30,6 +30,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_effort` | skill frontmatter `effort` |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
+| `hooks_state` | `hooks.list` `disabled`, `managed_only`, `configured`; `HookInfo` `type`, `status_message` |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
@@ -404,12 +405,21 @@ skills are listed by name only.
 
 ### `hooks.list {session_id}`
 
-Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
+Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems,
+disabled, managed_only, configured}`.
 
 ```json
 {"event": "PreToolUse", "matcher": "Bash", "command": "~/.sxh/hooks/check.sh",
- "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
+ "timeout_ms": 5000, "scope": "user", "source": "config:hooks",
+ "type": "command", "status_message": "Checking…"}
 ```
+
+With feature `hooks_state`: `type` (`command`) and `status_message` in
+each hook; `disabled` names the settings that set `disableAllHooks`
+(`settings`, or `managed` for the managed settings; absent when none
+does), `managed_only` is `allowManagedHooksOnly` of the managed
+settings, and `configured` counts the hooks the settings declare before
+those filters (Claude Code's "off · N hooks not running").
 
 `scope`: `user` (daemon config or user settings), `project`
 (`.sxh/settings.json`), `local`, `managed`, `plugin`. The list holds the

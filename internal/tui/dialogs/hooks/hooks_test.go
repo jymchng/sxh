@@ -22,12 +22,12 @@ func TestDecodeOrderAndLabels(t *testing.T) {
 	}
 	d := New(l)
 	// Events in the daemon's order, unknown ones last.
-	if got := strings.Join(d.events(), ","); got != "PreToolUse,Stop,Custom" {
+	if got := strings.Join(d.events(), ","); got != "PreToolUse,Stop,Custom" { // Claude Code's order, then others
 		t.Fatalf("events %s", got)
 	}
 	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
 	s := term.StripANSI(strings.Join(d.View(env, 100, 40), "\n"))
-	for _, want := range []string{"3 hooks on 3 events", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command", "[Plugin] b", "(all) · command", "[other] c"} {
+	for _, want := range []string{"3 hooks on 3 events", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command", "[Plugin] b", "[other] c", "All events"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("lacks %q:\n%s", want, s)
 		}
@@ -35,9 +35,13 @@ func TestDecodeOrderAndLabels(t *testing.T) {
 	if l.Hooks[2].TimeoutMS != 5000 || (Hook{Type: "http"}).kind() != "http" {
 		t.Fatal("timeout or type")
 	}
-	// The dialog offers no action besides going back.
+	// A hook's view has no action: Enter does nothing, Esc goes back.
 	d.HandleAction(env, keymap.SelectAccept, "enter")
-	if _, cmd := d.HandleAction(env, keymap.SelectAccept, "enter"); cmd != nil || d.Opened() != "" {
-		t.Fatal("the only action must be Back")
+	if _, cmd := d.HandleAction(env, keymap.SelectAccept, "enter"); cmd != nil || d.Opened() != "2" {
+		t.Fatalf("hook view: opened %q", d.Opened())
+	}
+	d.HandleAction(env, keymap.SelectCancel, "esc")
+	if d.Opened() != "" {
+		t.Fatal("Esc did not go back")
 	}
 }

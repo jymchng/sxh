@@ -311,7 +311,9 @@ func TestHelpAndShortcuts(t *testing.T) {
 	}
 	act(t, e, h, tea.KeyPressMsg{Code: tea.KeyRight})
 	got = plain(h.View(e, 80, 30))
-	if !strings.Contains(got, "/model") || !strings.Contains(got, "needs daemon support (model_switch)") {
+	// Rows are "/name  description", searchable (Claude Code 2.1.337); the
+	// app leaves unavailable commands out.
+	if !strings.Contains(got, "/model  Switch") || !strings.Contains(got, "⌕ Search…") {
 		t.Fatalf("commands tab:\n%s", got)
 	}
 	if m, ok := act(t, e, h, key("esc")).(CloseMsg); !ok || m.ID != "help" || m.Toast != "" {

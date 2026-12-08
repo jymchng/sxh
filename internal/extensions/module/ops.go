@@ -372,6 +372,10 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 	res := dto.HooksListResult{
 		ExtState: stateOf(snap), Hooks: []dto.HookInfo{},
 		Events: append([]string(nil), config.HookEvents...), Problems: problemsOf(snap.problems),
+		Disabled: snap.hooksOff, ManagedOnly: snap.hooksManagedOnly, Configured: len(snap.hooks),
+	}
+	if snap.hooksConfigured > res.Configured {
+		res.Configured = snap.hooksConfigured
 	}
 	for _, h := range snap.hooks {
 		t := h.Timeout
@@ -380,7 +384,7 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 		}
 		res.Hooks = append(res.Hooks, dto.HookInfo{
 			Event: h.Event, Matcher: h.Matcher, Command: h.Command, TimeoutMS: t.Milliseconds(),
-			Scope: h.Scope, Source: h.Source,
+			Scope: h.Scope, Source: h.Source, Type: "command", StatusMessage: h.StatusMessage,
 		})
 	}
 	return res, nil

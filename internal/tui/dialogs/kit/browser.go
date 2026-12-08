@@ -45,9 +45,11 @@ type Doc struct {
 	// HideIndexes drops the "1. " numbers of the actions (Claude Code's
 	// hideIndexes lists).
 	HideIndexes bool
-	Head        []string
-	Actions     []dialogs.Option
-	Default     int // action focused when the view opens
+	// DetailColumn puts the actions' Detail in a column after the labels.
+	DetailColumn bool
+	Head         []string
+	Actions      []dialogs.Option
+	Default      int // action focused when the view opens
 	// Top keeps a long document at its first line when it opens (text to
 	// read before choosing); otherwise it opens at the actions.
 	Top  bool
@@ -540,6 +542,7 @@ func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []strin
 	sel := dialogs.NewSelect(d.Actions)
 	sel.Cursor = b.act
 	sel.HideIndexes = d.HideIndexes
+	sel.DetailColumn = d.DetailColumn
 	lines := append([]string(nil), d.Head...)
 	if len(lines) > 0 && len(d.Actions) > 0 {
 		lines = append(lines, "")
@@ -549,6 +552,7 @@ func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []strin
 	for i := range d.Actions {
 		pre := dialogs.NewSelect(d.Actions[:i])
 		pre.HideIndexes = d.HideIndexes
+		pre.DetailColumn = d.DetailColumn
 		actLines[i] = actStart + len(pre.View(env.Theme, env.Glyphs, w-1))
 	}
 	for _, l := range sel.View(env.Theme, env.Glyphs, w-1) {

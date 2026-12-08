@@ -385,6 +385,13 @@ type snapshot struct {
 	commands []extensions.Command
 	skills   []extensions.Skill
 	hooks    []hooks.Hook
+	// hooksOff is why the session's settings stop hooks ("" = they do
+	// not; "settings" = disableAllHooks, "managed" = disableAllHooks of
+	// the managed settings); hooksManagedOnly is allowManagedHooksOnly;
+	// hooksConfigured counts the hooks before that filtering.
+	hooksOff         string
+	hooksManagedOnly bool
+	hooksConfigured  int
 	servers  []serverEntry
 	plugins  []pluginEntry
 	problems []extensions.Problem

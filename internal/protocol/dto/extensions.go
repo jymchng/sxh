@@ -147,6 +147,10 @@ type HookInfo struct {
 	// key or plugin that declared it.
 	Scope  string `json:"scope"`
 	Source string `json:"source"`
+	// Type is the hook type ("command": sxh's hooks are commands);
+	// StatusMessage the hook's statusMessage (feature hooks_state).
+	Type          string `json:"type,omitempty"`
+	StatusMessage string `json:"status_message,omitempty"`
 }
 
 // HooksListResult is the result of hooks.list.
@@ -156,6 +160,13 @@ type HooksListResult struct {
 	// Events lists every supported event name.
 	Events   []string     `json:"events"`
 	Problems []ExtProblem `json:"problems"`
+	// Disabled says which settings set disableAllHooks ("settings",
+	// "managed"; "" = none), ManagedOnly is allowManagedHooksOnly of the
+	// managed settings, Configured counts the hooks the settings declare
+	// before those filters (feature hooks_state).
+	Disabled    string `json:"disabled,omitempty"`
+	ManagedOnly bool   `json:"managed_only,omitempty"`
+	Configured  int    `json:"configured"`
 }
 
 // ExtCounts counts what a workspace loads (extensions.reload).

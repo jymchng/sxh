@@ -149,6 +149,9 @@ type HookInfo struct {
 	TimeoutMS int64  `json:"timeout_ms"`
 	Scope     string `json:"scope"` // local | project | user | managed | enterprise | dynamic | plugin
 	Source    string `json:"source"`
+	// Type and StatusMessage: feature hooks_state.
+	Type          string `json:"type,omitempty"`
+	StatusMessage string `json:"status_message,omitempty"`
 }
 
 // HookList is the result of hooks.list.
@@ -157,6 +160,11 @@ type HookList struct {
 	Hooks    []HookInfo         `json:"hooks"`
 	Events   []string           `json:"events"`
 	Problems []ExtensionProblem `json:"problems"`
+	// Disabled ("settings", "managed"), ManagedOnly and Configured:
+	// feature hooks_state.
+	Disabled    string `json:"disabled,omitempty"`
+	ManagedOnly bool   `json:"managed_only,omitempty"`
+	Configured  int    `json:"configured"`
 }
 
 // ExtensionCounts counts what a workspace loads.
