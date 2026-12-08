@@ -120,7 +120,13 @@ func Discover(loc Locations) Set {
 		seen[d.Name] = true
 		set.Definitions = append(set.Definitions, d)
 	}
+	// Claude Code lists the agent types by name, case ignored
+	// (Explore, general-purpose, Plan).
 	sort.SliceStable(set.Definitions, func(i, j int) bool {
+		a, b := strings.ToLower(set.Definitions[i].Name), strings.ToLower(set.Definitions[j].Name)
+		if a != b {
+			return a < b
+		}
 		return set.Definitions[i].Name < set.Definitions[j].Name
 	})
 	return set

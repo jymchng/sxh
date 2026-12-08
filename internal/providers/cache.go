@@ -86,6 +86,11 @@ type SystemBlock struct {
 const (
 	SystemIdentity = "identity"
 	SystemStatic   = "static"
+	// SystemGap is the blank line between the static part and the
+	// session's part: sent inside the one block that follows the
+	// identity line, dropped where the static part is a block of its own
+	// (Claude Code's first-party layout).
+	SystemGap = "gap"
 )
 
 // IdentityBlocks cuts a conversation's system prompt the way Claude
@@ -108,8 +113,10 @@ func IdentityBlocks(system string) []SystemBlock {
 // Claude Code 2.1.337 cuts its own at its dynamic boundary
 // (__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__): the identity line; the static
 // part ("\n" + static), the same bytes in every session and project; the
-// session's own part (dynamic). The blocks add up to identity + "\n" +
-// static + dynamic. Without a static part it is IdentityBlocks.
+// blank line between the parts (SystemGap); the session's own part
+// (dynamic). The blocks add up to identity + "\n" + static + "\n\n" +
+// dynamic. Without a static part it is IdentityBlocks of identity +
+// "\n" + dynamic.
 func ConversationBlocks(identity, static, dynamic string) []SystemBlock {
 	if static == "" {
 		return IdentityBlocks(identity + "\n" + dynamic)
@@ -119,7 +126,7 @@ func ConversationBlocks(identity, static, dynamic string) []SystemBlock {
 		{Text: "\n" + static, Cache: true, Kind: SystemStatic},
 	}
 	if dynamic != "" {
-		out = append(out, SystemBlock{Text: dynamic, Cache: true})
+		out = append(out, SystemBlock{Text: "\n\n", Kind: SystemGap}, SystemBlock{Text: dynamic, Cache: true})
 	}
 	return out
 }

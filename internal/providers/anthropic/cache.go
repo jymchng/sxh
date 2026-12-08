@@ -79,7 +79,7 @@ func systemBlocks(req providers.Request, scope bool) []systemBlock {
 	}
 	out := make([]systemBlock, 0, len(parts))
 	for _, p := range parts {
-		if p.Text == "" {
+		if p.Text == "" || p.Kind == providers.SystemGap {
 			continue
 		}
 		b := systemBlock{Type: "text", Text: p.Text}

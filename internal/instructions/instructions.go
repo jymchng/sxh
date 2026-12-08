@@ -948,6 +948,23 @@ func OnDemandFor(opts Options, touched string) []string {
 	return out
 }
 
+// ClaudeKind is the kind Claude Code gives a file of the scope in its
+// instructions block (ccprompt.Instructions*): "" for an on-demand file,
+// which it shows without a label.
+func ClaudeKind(s Scope) string {
+	switch s {
+	case ScopeManaged:
+		return "Managed"
+	case ScopeUser, ScopeUserRule:
+		return "User"
+	case ScopeProject, ScopeAncestor, ScopeRule:
+		return "Project"
+	case ScopeLocal:
+		return "Local"
+	}
+	return ""
+}
+
 // scopeLabel describes a scope for the model.
 func scopeLabel(f File) string {
 	switch f.Scope {

@@ -1,0 +1,9 @@
+<system-reminder>
+Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.
+
+Contents of /root/.cache/sxhcap/proj/CLAUDE.md (project instructions, checked into the codebase):
+
+# Test project
+
+Use tabs for indentation.
+</system-reminder>

@@ -821,6 +821,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 		cfg[ConfigSystemPrompt] = p
 	}
+	if !fork {
+		cfg[ConfigAgentPrompt] = AgentPromptSubagent
+	}
 	if len(def.Tools) > 0 {
 		cfg[ConfigAgentTools] = strings.Join(def.Tools, ",")
 	}

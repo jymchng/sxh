@@ -868,3 +868,11 @@ func addBetas(r *http.Request, betas []string) {
 	}
 	r.Header.Set("anthropic-beta", strings.Join(all, ","))
 }
+
+// SystemTurns implements providers.SystemTurner.
+func (a *Adapter) SystemTurns(ctx context.Context, model string) bool {
+	if model == "" {
+		model = a.model
+	}
+	return providers.AcceptsMidConversationSystem(model, netx.LookupFor(ctx))
+}
