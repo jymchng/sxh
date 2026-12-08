@@ -1,4 +1,4 @@
-# Protocol: workspace, user shell, instructions, todos, output styles
+# Protocol: workspace, user shell, instructions, tasks and todos, output styles
 
 This page documents the workspace area of the sxh protocol: file listing,
 git status and diff, additional workspace roots, session worktrees, the
@@ -36,7 +36,8 @@ Conventions used below:
 | `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
 | `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
-| `todos` | tool `TodoWrite`, `session.todos`, item type `todo_list`, event `todo.updated` |
+| `todos` | tool `TodoWrite` (Claude Code's `CLAUDE_CODE_ENABLE_TASKS=false` mode), `session.todos`, item type `todo_list`, event `todo.updated` |
+| `tasks` | tools `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `session.tasks`, event `tasks.updated`, the task reminder, hooks `TaskCreated` and `TaskCompleted` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
 | `instructions_budget` | `budget_bytes` and `budget_source` in `instructions.list`; the bundle cap is 20% of the context window; on-demand files cut at 40,000 characters |
@@ -47,7 +48,7 @@ Conventions used below:
 | Method | Transport | Attachment on the session |
 |---|---|---|
 | `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
-| `session.todos`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
+| `session.todos`, `session.tasks`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
 | `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_input`, `session.record_local_command` | — | controller (`session_id`) |
 | `session.shell_output` | — | — (read) |
 | `session.create_worktree` | controller | — (like `session.create`) |
@@ -68,6 +69,7 @@ and `-32001` (not found) for an unknown session.
 | `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` or `local_command` (no turn), or `todo_list` |
 | `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes}], touched?}` |
 | `todo.updated` | durable | `{turn_id, item_id, todos}` |
+| `tasks.updated` | durable | `{task_list_id, tasks}`, to every session working on the list |
 
 `by` is the client id of the caller.
 
@@ -939,15 +941,70 @@ on-demand file activates:
 newly activated files, with `touched` naming the path that matched). A turn
 with no instruction files emits no event.
 
-## Todo list
+## Task list
 
-The model keeps the session's task list with the `TodoWrite` tool. Every
-call replaces the whole list.
+As in Claude Code 2.1.337 the model keeps its task list with the tools
+`TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate` (Claude Code's
+definitions, results and errors, `internal/tools/ccdefs/tools.json`).
+
+**When they are offered** (Claude Code's gates): not in the default
+set. A session gets them when `tools.opt_in` names one of them (or
+`TodoWrite`), when it runs in the background (`sxh --bg`), when its model
+is a Claude model Claude Code offers them to by default (before
+`claude-opus-4-8`, or an application inference profile), or with
+`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`SXH_ENABLE_TODO_TOOLS`).
+`CLAUDE_CODE_ENABLE_TASKS=false` (`SXH_ENABLE_TASKS`) offers `TodoWrite`
+in their place (below). The settings key `todoFeatureEnabled` set to
+`false` offers neither. They are deferred tools (`ToolSearch`). An agent
+started in the background does not get them (Claude Code's async agent
+allowlist); a foreground agent works on its main session's list.
+
+**Storage.** The tasks are files, as Claude Code keeps them under
+`~/.claude/tasks/`: `~/.sxh/tasks/<list id>/<id>.json` (pretty-printed
+with two spaces: `id`, `subject`, `description`, `activeForm`?, `owner`?,
+`status`, `blocks`, `blockedBy`, `metadata`?), an empty `.lock` and a
+`.highwatermark` holding the highest id handed out, so a deleted task's
+id never comes back. The list id is `CLAUDE_CODE_TASK_LIST_ID`
+(`SXH_TASK_LIST_ID`) when set, else the main session's id. Deleting a
+session removes its list; `cleanupPeriodDays` sweeps lists of sessions
+that are gone.
+
+**Events.** Every change emits **`tasks.updated`**
+`{task_list_id, tasks: [{id, subject, description, active_form?, owner?,
+status, blocks, blocked_by, metadata?}]}` to the sessions working on the
+list. When a client has asked `session.tasks` for a list (it shows it,
+like Claude Code's task panel) and every task is completed, the daemon
+empties the list 5 s later if it still is; the high-water mark stays.
+
+**Hooks.** `TaskCreated` runs after `TaskCreate` writes a task and
+`TaskCompleted` before `TaskUpdate` sets `completed`; the payload carries
+`task_id`, `task_subject` and `task_description`. A hook that blocks
+(exit code 2) undoes the creation (error result `TaskCreated hook
+feedback:\n<stderr>`) or keeps the task open (result `TaskCompleted hook
+feedback:\n<stderr>`).
+
+**Reminder.** When the model has not called `TaskCreate` or `TaskUpdate`
+for 10 of its messages and 10 have passed since the last reminder, the
+next model call carries Claude Code's reminder ("The task tools haven't
+been used recently. …") with the open list (`#1. [pending] …`).
+`CLAUDE_CODE_TODO_REMINDER_MODE=off` (`SXH_TODO_REMINDER_MODE`) turns it
+off. In the `TodoWrite` mode the reminder is Claude Code's TodoWrite one.
+
+### `session.tasks`
+
+Role: observer. Params: `{session_id}`. Returns
+`{"task_list_id": "…", "tasks": […]}` (`[]` for an empty list).
+
+## Todo list (`TodoWrite`)
+
+With `CLAUDE_CODE_ENABLE_TASKS=false` the model keeps the session's task
+list with Claude Code's `TodoWrite` tool instead. Every call replaces
+the whole list.
 
 Tool input: `{"todos": [{"id"?, "content", "active_form"?, "status"}]}` with
 `status` one of `pending`, `in_progress`, `completed`. Rules enforced by the
-daemon: at most one item is `in_progress`; `content` is a non-empty single
-line of at most 1000 bytes; ids are unique; at most 100 items. A missing
+daemon: `content` is a non-empty single line of at most 1000 bytes; ids
+are unique; at most 100 items. A missing
 `id` is assigned (`"1"`, `"2"`, …); a missing `active_form` defaults to
 `content`. A list that breaks a rule is rejected as a whole with an error
 result and the stored list does not change. The tool needs no approval and
@@ -955,7 +1012,7 @@ is available in plan mode: it changes session state only.
 
 The settings key `todoFeatureEnabled` (Claude Code's "Enable the todo / task
 tracking panel") set to `false` turns the feature off for the session: the
-model is not offered `TodoWrite`, so no new list is
+model is not offered `TodoWrite` (nor the task tools), so no new list is
 kept. `session.todos` still returns the last stored list.
 
 Each accepted call persists an item of type `todo_list` with content

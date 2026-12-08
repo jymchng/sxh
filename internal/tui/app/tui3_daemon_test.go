@@ -159,6 +159,7 @@ func toolStep(id, tool string, args any) fake.ToolCallStep {
 // drives the checklist (PLAN-08); AskUserQuestion opens the question
 // pane and the answer reaches the model (PLAN-06).
 func TestLiveModesTodosQuestion(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENABLE_TASKS", "false") // TodoWrite's mode
 	l := startLive(t, func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
 	l.open(filepath.Join(l.d.Dir, "ws"))
 	for _, g := range []daemonlink.Gate{daemonlink.GatePermissionModes, daemonlink.GateTodos, daemonlink.GateQuestions, daemonlink.GatePlanMode} {
