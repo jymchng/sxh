@@ -173,7 +173,15 @@ type Request struct {
 	// places no breakpoint. Adapters without explicit breakpoints ignore
 	// it.
 	Cache PromptCache
+	// OutputSchema asks for a JSON answer that fits this JSON schema
+	// (Claude Code's outputFormat {type: "json_schema"}): the Anthropic
+	// adapter sends output_config.format with the structured-outputs
+	// beta, the OpenAI-compatible one response_format.
+	OutputSchema json.RawMessage
 }
+
+// BetaStructuredOutputs is the Anthropic beta of OutputSchema.
+const BetaStructuredOutputs = "structured-outputs-2025-12-15"
 
 // ThinkingOmitted asks for reasoning without its summary text.
 const ThinkingOmitted = "omitted"

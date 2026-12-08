@@ -355,7 +355,6 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 		}
 		facts = append(facts, m.factsOf(ctx, s, d))
 	}
-	m.nameListed(facts)
 	return agents.BuildOverview(facts), nil
 }
 

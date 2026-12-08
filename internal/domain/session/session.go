@@ -105,8 +105,7 @@ const (
 	// has no session of its own.
 	MetaHubHolder = "hub_holder"
 	// NameSourceAuto: the daemon generated the name with the model
-	// (feature session_auto_name), as Claude Code names a job of its
-	// agents view.
+	// (feature session_auto_name), as Claude Code titles a session.
 	NameSourceAuto = "auto"
 	// MetaShellJob marks ("1") a session created for one shell job
 	// (session.shell {async, job}; Claude Code's `!` job of the agents

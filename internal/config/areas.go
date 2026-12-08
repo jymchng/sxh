@@ -59,8 +59,8 @@ type Agents struct {
 	// progress) before session.overview marks it stalled and
 	// session.stalled is recorded (0 = default 120; negative = off).
 	StallAfterSeconds int `json:"stall_after_seconds,omitempty"`
-	// AutoName lets the daemon name the sessions a hub lists with one
-	// short model call each (Claude Code's generated job names; feature
+	// AutoName lets the daemon title each session at its first prompt
+	// with Claude Code's session title request (feature
 	// session_auto_name). Default true; false keeps the names as given.
 	AutoName *bool `json:"auto_name,omitempty"`
 }

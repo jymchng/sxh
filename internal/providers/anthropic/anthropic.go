@@ -208,7 +208,14 @@ type thinkingParam struct {
 }
 
 type outputConfig struct {
-	Effort string `json:"effort,omitempty"`
+	Effort string        `json:"effort,omitempty"`
+	Format *outputFormat `json:"format,omitempty"`
+}
+
+// outputFormat is a structured output (Request.OutputSchema).
+type outputFormat struct {
+	Type   string          `json:"type"`
+	Schema json.RawMessage `json:"schema"`
 }
 
 type anthropicTool struct {
@@ -323,6 +330,13 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 
 	a.applyEffort(&body, req, budgetMode)
+	if len(req.OutputSchema) > 0 {
+		if body.OutputConfig == nil {
+			body.OutputConfig = &outputConfig{}
+		}
+		body.OutputConfig.Format = &outputFormat{Type: "json_schema", Schema: req.OutputSchema}
+		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaStructuredOutputs)
+	}
 	layout := a.systemLayout(firstParty, req.Tools)
 	applyPromptCache(&body, req, marked, layout)
 

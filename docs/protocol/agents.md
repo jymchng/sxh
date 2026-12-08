@@ -612,39 +612,40 @@ The agents module contributes to `session.snapshot` (see
 
 ### 3.8 Generated session names
 
-Feature `session_auto_name` (HUB-31). Claude Code names a job of its
-agents view with a model call (`agent_namer`): the row reads the first
-three words of the prompt, then the generated title is typed over it.
-sxh-daemon does the same for the sessions a hub lists:
+Feature `session_auto_name` (HUB-31, PROMPT-19). As Claude Code 2.1.337
+titles a session (`generate_session_title`), sxh-daemon titles each
+primary session at its first user prompt:
 
-- **Which sessions.** A primary session that `session.overview` has
-  listed, that has an `intent`, whose name is not a real one
-  (`name_source` neither `user` nor `auto`), that is not archived, not a
-  hub holder and not a shell job session.
-- **When.** At a `session.overview` call and at the end of a turn of a
-  listed session, once the session's latest turn has said or done
-  something (an assistant text or a tool call) or is over. One pass per
-  session at a time.
-- **How.** One model call on the session's provider and model, without
-  system prompt and tools, at most 32 output tokens, with Claude Code's
-  request: `2-4 word lowercase label for this job.`, the intent and the
-  agent's first words (its first text, else `[calling Tool×N, …]`) as
-  quoted data of at most 300 characters each, its instructions, and the
-  names already taken by other sessions. The answer is lower-cased, its
-  white space collapsed, surrounding quotes removed and it is cut at 40
-  characters; an empty answer, a placeholder (`untitled`, `unknown
-  task`), an answer to the quoted text (`i cannot …`, `sorry …`), markup
-  (a tag), more than five words or a taken name is asked again, three
-  calls per pass at most. A session gets at most
-  three failed passes per daemon run.
-- **Result.** The name is stored with metadata `name_source: "auto"`
-  (`session.updated` is emitted as for a rename); a name the user set
-  meanwhile wins. A later `session.update {name}` records `user`.
+- **Which sessions.** A primary session whose name is not a real one
+  (`name_source` neither `user` nor `auto`), that is not a hub holder
+  and not a shell job session; subagents are not titled.
+- **When.** At the start of a user turn whose prompt has at least 10
+  characters (trimmed). A slash command gives no text. A request that
+  fails is tried again at the next prompt with that prompt's text, or
+  with the earlier text when the new prompt is too short; a text whose
+  answer is not a title is tried twice at most. Once titled, a session
+  is not asked again.
+- **How.** One request without tools and without thinking, on the small,
+  fast model of Claude Code (an `anthropic` provider:
+  `ANTHROPIC_SMALL_FAST_MODEL`, else `ANTHROPIC_DEFAULT_HAIKU_MODEL`,
+  else `claude-haiku-5-5` on api.anthropic.com; otherwise the session's
+  model, as Claude Code with another base URL), with Claude Code's system
+  prompt ("You are naming a coding session …"), the prompt as
+  `<session>\n…\n</session>` followed by the language line (the
+  `language` setting, else "the predominant language of the session"),
+  and the JSON schema `{"title": string}` as structured output
+  (`output_config.format` with the `structured-outputs-2025-12-15` beta;
+  `response_format` on OpenAI-compatible providers).
+- **Result.** The title (trimmed, at most 200 characters, control
+  characters as spaces) is stored as the name with metadata
+  `name_source: "auto"` (`session.updated` is emitted as for a rename);
+  a name the user set meanwhile wins. A later `session.update {name}`
+  records `user`.
 - **Switch.** `agents.auto_name` (default `true`); `false` makes no
-  naming call: rows keep the three-word label.
+  title request.
 
 Tests: `internal/server/agents_namer_l3_test.go`,
-`internal/application/agents_namer_test.go`.
+`internal/ccprompt/title_test.go`.
 
 ## 4. Events
 
@@ -809,7 +810,7 @@ is read before every model call.
 |---|---|---|
 | `agents.max_depth` | `1` | how deep `Agent` may nest. 1: a primary session may spawn children, children may not spawn |
 | `agents.max_parallel` | `8` | running children per session tree |
-| `agents.auto_name` | `true` | generate a title for the sessions a hub lists with one model call each (§3.8); `false`: no naming calls |
+| `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |

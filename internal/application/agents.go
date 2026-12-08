@@ -136,9 +136,8 @@ type AgentsModule struct {
 	results map[string]string
 	// prompts caches the input of turns, by turn id (turnPrompt).
 	prompts map[string]string
-	// namer is the state of the generated session names
-	// (agents_namer.go).
-	namer namerState
+	// titles is the state of the session titles (session_title.go).
+	titles titleState
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
 	// waitNoticed maps a child waiting on its background work to the
@@ -257,6 +256,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		s.Events().RegisterCommitHook(typ, m.stampDecider)
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
+	s.OnEvent(event.TurnStarted, m.onTurnStartedTitle)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.ProcessStarted, m.onChildShells)
 	s.OnEvent(event.ProcessExited, m.onChildShells)
@@ -1437,7 +1437,6 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	delete(m.activity, env.SessionID)
 	delete(m.turnTokens, p.TurnID)
 	m.mu.Unlock()
-	m.nameAfterTurn(env.SessionID)
 	if m.subagentParent(ctx, env.SessionID) != "" {
 		m.finishRun(ctx, env.SessionID, p.TurnID, false)
 	}
