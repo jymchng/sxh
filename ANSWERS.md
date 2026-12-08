@@ -3,6 +3,21 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (update my ~/.sxh/settings.json)
+
+**Owner:** Can you quickly update my config at /root/.sxh/settings.json?
+
+- **Rewritten** in the new layout:
+  - the providers now sit directly under `providers` with camelCase keys;
+  - the default became `"model": "anthropic/claude-opus-5-5"`;
+  - each provider's model is in its `models` list;
+  - `gpt-6-luna` is marked `"cacheControl": true`, because the local gateway runs it on a Claude backend;
+  - `http`, `permissions.allowBypass`, `workspace.requireTrust` and the MCP timeouts moved under `daemon`.
+- **MCP:** the `linkedin` server moved to `mcpServers` in `~/.sxh.json`, the user scope.
+- **Backups:** `~/.sxh/settings.json.bak-20261208` and `~/.sxh.json.bak-20261208`.
+- **Checked:** v0.1.38's `sxh doctor`, run on a copy of the files, found no problems. `sxh mcp list` shows linkedin with "Needs authentication".
+- **Next for the owner:** run `sxh daemon restart` after installing v0.1.38.
+
 ## 2026-12-08 01:05 CET (fill the caching gaps)
 
 **Owner:** Yes please fill those 2 gaps thoroughly.
