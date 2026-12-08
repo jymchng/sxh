@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — prompt caching over OpenAI-compatible providers (CACHE-13..17)
+## v0.1.37 — 2026-12-08 — prompt caching over OpenAI-compatible providers (CACHE-13..17)
 
 ### Added
 - **Claude through a gateway caches.** LiteLLM and OpenRouter cache a

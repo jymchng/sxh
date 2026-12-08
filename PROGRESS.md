@@ -4,6 +4,21 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.37, prompt caching over OpenAI-compatible providers (CACHE-13..17)
+
+- **Merged:** `worktree-agent-cachegaps` (head bd7a603e).
+- **Settings added:**
+  - `providers.<name>.cacheControl` (auto/true/false; a model entry can override it): `cache_control` marks over gateways. Under `"auto"`, ids containing `claude` get them.
+  - `promptCacheKey` (auto/true/false): the session id, shared with subagents. Under `"auto"` it goes to OpenAI, Azure, OpenRouter, xAI, Moonshot and Fireworks.
+  - `promptCacheRetention` (`"in_memory"` or `"24h"`).
+- **Usage and prices:** cache read and write tokens parsed from the gateway usage fields; Claude cache prices behind gateways.
+- **Full suite:** TestLiveTUI5CtrlBPromotes and TestConfigWritesTheUserSettings failed under load; both pass alone (flakes).
+- **In flight:** `worktree-agent-prompts`, the prompts aligned with Claude Code 2.1.337 (owner goal).
+- **Owner questions:**
+  - Should the classifier keep its breakpoints?
+  - OpenAI `prompt_cache_breakpoint`/`prompt_cache_options` settings?
+  - Per-session or fixed `prompt_cache_key`?
+
 ## 2026-12-08 00:20 CET: v0.1.36, configuration as Claude Code's (CONF)
 
 - **Merged:** `worktree-agent-config` (head 260b5c65), which includes its four sub-branches:
