@@ -132,6 +132,10 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model,
 		}}, s.Path)
 	}
+	for _, b := range bundledSkills(snap) {
+		b := b
+		add(bundledInvocable(&b), "bundled:"+b.Name)
+	}
 	for _, e := range snap.servers {
 		if e.gate != "" {
 			continue
@@ -236,7 +240,22 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		}
 	}
 	if e == nil {
+		// A bundled skill's alias (/review is /code-review).
+		if b, ok := bundledSkill(snap, name); ok {
+			for i := range list {
+				if list[i].skill != nil && isBundled(*list[i].skill) && list[i].info.Name == b.Name {
+					e = &list[i]
+				}
+			}
+		}
+	}
+	if e == nil {
 		return dto.CommandRender{}, notFound("command %q", name)
+	}
+	if e.skill != nil && isBundled(*e.skill) {
+		out := dto.CommandRender{Kind: e.info.Kind}
+		m.renderBundled(ctx, sessionID, *e.skill, arguments, o, &out)
+		return out, nil
 	}
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {

@@ -21,6 +21,7 @@ type commandParam struct {
 	Name   string `json:"name"`
 	Args   string `json:"args"`
 	Prompt string `json:"prompt"`
+	Notice string `json:"notice"`
 }
 
 // line is the command line used as the turn's input when the client
@@ -33,5 +34,5 @@ func (c *commandParam) invocation() *application.CommandInvocation {
 	if c == nil {
 		return nil
 	}
-	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt}
+	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, Notice: c.Notice}
 }
