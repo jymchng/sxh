@@ -251,9 +251,9 @@ the changed code. Flag new code that re-implements something the codebase
 already has — Grep shared/utility modules and files adjacent to the change,
 and name the existing helper to call instead.
 `
-	tDe = tYs + "\n" + tVs + "\n" + tKs
+	tDe   = tYs + "\n" + tVs + "\n" + tKs
 	tLoDE = tZs + "\n" + tXs
-	tDo = x(`Take one more pass (same context — no subagent) as a fresh reviewer who has the deduplicated list. Re-read
+	tDo   = x(`Take one more pass (same context — no subagent) as a fresh reviewer who has the deduplicated list. Re-read
 the diff and enclosing functions looking ONLY for defects not already listed.
 Do not re-derive or re-confirm anything already there — the job is gaps. Focus
 on what the first pass tends to miss: moved/extracted code that dropped a guard
