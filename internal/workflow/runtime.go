@@ -1,0 +1,1115 @@
+package workflow
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/dop251/goja"
+)
+
+// Limits of Claude Code 2.1.337.
+const (
+	// MaxAgents is the agent() calls of one run (roa).
+	MaxAgents = 1000
+	// SyncTimeout is how long a script may run without yielding (co).
+	SyncTimeout = 30 * time.Second
+	// maxPhases is the phases a run announces (ya).
+	maxPhases = 1000
+	// maxLogs is the log lines a run keeps for its output.
+	maxLogs = 1000
+)
+
+// ErrAborted is the error of a stopped run.
+const ErrAborted = "Workflow aborted"
+
+// Concurrency is Claude Code's J$r: CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS,
+// else min(16, max(2, CPUs-2)).
+func Concurrency() int {
+	if v := strings.TrimSpace(os.Getenv("CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 256 {
+			return n
+		}
+	}
+	return min(16, max(2, runtime.NumCPU()-2))
+}
+
+// AgentRequest is one agent() call the runtime hands to the spawner.
+type AgentRequest struct {
+	RunID            string
+	Index            int
+	Label            string
+	Phase            string
+	PhaseIndex       int
+	Prompt           string
+	Schema           json.RawMessage
+	Model            string
+	Effort           string
+	AgentType        string
+	Isolation        string
+	DisallowedTools  []string
+	BashCommandClamp []string
+	SharedHeadLength int
+	StallMs          int
+}
+
+// AgentEvents are the spawner's reports while an agent runs.
+type AgentEvents struct {
+	// Started: the agent has its id (journal "started").
+	Started func(agentID, model string)
+	// Progress: the agent's running totals and its last tool.
+	Progress func(tokens int64, toolCalls int, lastTool, lastToolSummary string)
+}
+
+// AgentOutcome is how an agent ended.
+type AgentOutcome struct {
+	AgentID    string
+	Text       string
+	Structured json.RawMessage
+	Tokens     int64
+	ToolCalls  int
+	DurationMs int64
+	ToolsUsed  []string
+	// Skipped: the agent was skipped (agent() returns null).
+	Skipped bool
+	// APIError: the agent ended on an API error (agent() returns null and
+	// the run logs "[label] failed: <APIError>").
+	APIError string
+	// Err is thrown into the script.
+	Err error
+}
+
+// Spawner runs workflow agents.
+type Spawner interface {
+	RunAgent(ctx context.Context, req AgentRequest, ev AgentEvents) AgentOutcome
+}
+
+// Child is a workflow() target resolved by the host.
+type Child struct {
+	Name   string
+	Script string
+}
+
+// Options configure a run.
+type Options struct {
+	RunID string
+	// Args is the args JSON (nil: undefined).
+	Args    json.RawMessage
+	Spawner Spawner
+	// OnProgress receives every progress row (called from the run's
+	// goroutines, serially).
+	OnProgress func(Progress)
+	Journal    *Journal
+	// SessionID is recorded in the journal's results.
+	SessionID   string
+	Concurrency int
+	// BudgetTotal is budget.total (nil: null); Spent its spent().
+	BudgetTotal *float64
+	Spent       func() float64
+	// SeedPhases are announced at the start (meta.phases).
+	SeedPhases []string
+	// DefaultModel is the model shown for agents without opts.model.
+	DefaultModel string
+	// Resolve looks up workflow(name) and workflow({scriptPath}).
+	Resolve func(ctx context.Context, name, scriptPath string) (Child, error)
+	// WithholdScript labels agents "agent N" (a run that does not share
+	// its script).
+	WithholdScript bool
+	SyncTimeout    time.Duration
+}
+
+// Result is the end of a run (Claude Code's D$r result).
+type Result struct {
+	// Value is the script's return value as JSON (nil: undefined).
+	Value json.RawMessage
+	// Error is set when the script threw ("Name: message").
+	Error         string
+	Logs          []string
+	AgentCount    int
+	Failures      []string
+	JournalReplay string
+	ToolsUsed     []string
+	DurationMs    int64
+}
+
+// Progress is one progress row of a run (Claude Code's
+// workflow_agent, workflow_phase and workflow_log data).
+type Progress struct {
+	Type            string `json:"type"`
+	Index           int    `json:"index,omitempty"`
+	Label           string `json:"label,omitempty"`
+	PhaseIndex      int    `json:"phaseIndex,omitempty"`
+	PhaseTitle      string `json:"phaseTitle,omitempty"`
+	AgentID         string `json:"agentId,omitempty"`
+	AgentType       string `json:"agentType,omitempty"`
+	Isolation       string `json:"isolation,omitempty"`
+	Model           string `json:"model,omitempty"`
+	State           string `json:"state,omitempty"`
+	StartedAt       int64  `json:"startedAt,omitempty"`
+	QueuedAt        int64  `json:"queuedAt,omitempty"`
+	Attempt         int    `json:"attempt,omitempty"`
+	LastToolName    string `json:"lastToolName,omitempty"`
+	LastToolSummary string `json:"lastToolSummary,omitempty"`
+	PromptPreview   string `json:"promptPreview,omitempty"`
+	PromptFramed    bool   `json:"promptFramed,omitempty"`
+	LastProgressAt  int64  `json:"lastProgressAt,omitempty"`
+	Tokens          int64  `json:"tokens,omitempty"`
+	ToolCalls       int    `json:"toolCalls,omitempty"`
+	DurationMs      int64  `json:"durationMs,omitempty"`
+	ResultPreview   string `json:"resultPreview,omitempty"`
+	Cached          bool   `json:"cached,omitempty"`
+	Skipped         bool   `json:"skipped,omitempty"`
+	Blocked         bool   `json:"blocked,omitempty"`
+	Error           string `json:"error,omitempty"`
+	// workflow_phase
+	Title string `json:"title,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	// workflow_log
+	Message string `json:"message,omitempty"`
+}
+
+// slot is the cache-key chain of the code running now (Claude Code's
+// AsyncLocalStorage store): the root, or a parallel/pipeline slot.
+type slot struct{ prev string }
+
+type phaseInfo struct {
+	index     int
+	kind      string
+	announced bool
+	title     string
+}
+
+// realm is one run: the VM, its event loop and the run's state. Every
+// field is touched on the loop goroutine only, except where noted.
+type realm struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	opts   Options
+	vm     *goja.Runtime
+	jobs   chan func()
+	start  time.Time
+
+	root *slot
+	cur  *slot
+
+	replay   *Replay
+	live     bool
+	hits     int
+	miss     *FirstMiss
+	agents   int
+	capHit   bool
+	phases   map[string]*phaseInfo
+	phaseN   int
+	phaseCur string
+	lastSeed string
+
+	mu        sync.Mutex // guards logs, failures, tools, progress emission
+	logs      []string
+	failures  []string
+	toolsUsed map[string]bool
+	toolOrder []string
+
+	childN    int
+	childSeen map[string]int
+	// jobErr is an uncatchable error of a job (the watchdog).
+	jobErr error
+
+	sem      chan struct{}
+	timers   map[int64]*time.Timer
+	timerSeq int64
+	pending  sync.WaitGroup
+	syncTO   time.Duration
+}
+
+type tracker struct{ r *realm }
+
+func (t tracker) Grab() any { return t.r.cur }
+func (t tracker) Resumed(o any) {
+	s, _ := o.(*slot)
+	t.r.cur = s
+}
+func (t tracker) Exited() { t.r.cur = nil }
+
+func (r *realm) store() *slot {
+	if r.cur != nil {
+		return r.cur
+	}
+	return r.root
+}
+
+// Run runs a script body (the text after its meta statement).
+func Run(ctx context.Context, body string, opts Options) Result {
+	r := &realm{opts: opts, jobs: make(chan func(), 256), start: time.Now(), root: &slot{},
+		phases: map[string]*phaseInfo{}, toolsUsed: map[string]bool{}, timers: map[int64]*time.Timer{}}
+	r.ctx, r.cancel = context.WithCancel(ctx)
+	defer r.cancel()
+	n := opts.Concurrency
+	if n <= 0 {
+		n = Concurrency()
+	}
+	r.sem = make(chan struct{}, n)
+	r.syncTO = opts.SyncTimeout
+	if r.syncTO <= 0 {
+		r.syncTO = SyncTimeout
+	}
+	if opts.Journal != nil {
+		rep, err := opts.Journal.Load()
+		if err == nil {
+			r.replay = rep
+		}
+	}
+	res := r.run(body)
+	r.cancel()
+	r.pending.Wait()
+	res.DurationMs = time.Since(r.start).Milliseconds()
+	r.mu.Lock()
+	res.Logs = append([]string(nil), r.logs...)
+	res.Failures = append([]string(nil), r.failures...)
+	res.ToolsUsed = append([]string(nil), r.toolOrder...)
+	r.mu.Unlock()
+	res.AgentCount = r.agents
+	res.JournalReplay = r.replaySummary()
+	return res
+}
+
+func (r *realm) replaySummary() string {
+	recorded := 0
+	if r.replay != nil {
+		recorded = len(r.replay.Results)
+	}
+	return ResumeSummary(r.hits, recorded, r.miss)
+}
+
+var errTimeout = errors.New("timeout")
+
+// call runs f on the VM under the sync-timeout watchdog.
+func (r *realm) guard(f func() error) error {
+	t := time.AfterFunc(r.syncTO, func() { r.vm.Interrupt(errTimeout) })
+	err := f()
+	t.Stop()
+	return err
+}
+
+func (r *realm) timeoutMessage() string {
+	return fmt.Sprintf("Error: Script execution timed out after %dms without yielding", r.syncTO.Milliseconds())
+}
+
+func (r *realm) run(body string) Result {
+	vm := goja.New()
+	r.vm = vm
+	vm.SetAsyncContextTracker(tracker{r})
+	vm.SetMaxCallStackSize(10000)
+	if _, err := vm.RunString(dateShim); err != nil {
+		return Result{Error: "Error: " + err.Error()}
+	}
+	h := r.hooks()
+	pf, err := vm.RunString(prelude)
+	if err != nil {
+		return Result{Error: "Error: " + err.Error()}
+	}
+	fn, _ := goja.AssertFunction(pf)
+	if _, err := fn(goja.Undefined(), h); err != nil {
+		return Result{Error: "Error: " + err.Error()}
+	}
+	for _, p := range r.opts.SeedPhases {
+		r.announce(p, "")
+	}
+	prg, err := goja.Compile("workflow.js", wrapBody(body), true)
+	if err != nil {
+		return Result{Error: "SyntaxError: " + syntaxMessage(err)}
+	}
+	var pv goja.Value
+	err = r.guard(func() error {
+		var e error
+		pv, e = vm.RunProgram(prg)
+		return e
+	})
+	if err != nil {
+		return r.failed(err)
+	}
+	p, ok := pv.Export().(*goja.Promise)
+	if !ok {
+		return Result{Error: "Error: the script did not start"}
+	}
+	for p.State() == goja.PromiseStatePending {
+		select {
+		case <-r.ctx.Done():
+			return Result{Error: "Error: " + ErrAborted}
+		case job := <-r.jobs:
+			var jerr error
+			func() {
+				defer func() {
+					if x := recover(); x != nil {
+						jerr = fmt.Errorf("%v", x)
+					}
+				}()
+				jerr = r.guard(func() error { job(); return nil })
+			}()
+			if jerr == nil {
+				jerr = r.jobErr
+			}
+			if jerr != nil {
+				return r.failed(jerr)
+			}
+		}
+	}
+	if p.State() == goja.PromiseStateRejected {
+		return Result{Error: r.errorText(p.Result())}
+	}
+	v := p.Result()
+	if v == nil || goja.IsUndefined(v) {
+		return Result{}
+	}
+	if _, isFn := goja.AssertFunction(v); isFn {
+		return Result{Error: "Error: workflow result cannot be a function"}
+	}
+	s, err := r.stringify(v)
+	if err != nil {
+		return Result{Error: r.errorText(errValue(vm, err))}
+	}
+	if s == "" {
+		return Result{}
+	}
+	return Result{Value: json.RawMessage(s)}
+}
+
+func errValue(vm *goja.Runtime, err error) goja.Value {
+	var ex *goja.Exception
+	if errors.As(err, &ex) {
+		return ex.Value()
+	}
+	return vm.ToValue(err.Error())
+}
+
+func (r *realm) failed(err error) Result {
+	var ie *goja.InterruptedError
+	if errors.As(err, &ie) {
+		return Result{Error: r.timeoutMessage()}
+	}
+	var ex *goja.Exception
+	if errors.As(err, &ex) {
+		return Result{Error: r.errorText(ex.Value())}
+	}
+	return Result{Error: "Error: " + err.Error()}
+}
+
+// errorText is Claude Code's ir: "Name: message" and up to five stack
+// lines.
+func (r *realm) errorText(v goja.Value) string {
+	name, msg := "Error", ""
+	stack := ""
+	if o, ok := v.(*goja.Object); ok && o != nil {
+		if n := o.Get("name"); n != nil && !goja.IsUndefined(n) {
+			name = n.String()
+		}
+		if m := o.Get("message"); m != nil && !goja.IsUndefined(m) {
+			msg = m.String()
+		}
+		if s := o.Get("stack"); s != nil && !goja.IsUndefined(s) {
+			stack = s.String()
+		}
+	} else if v != nil {
+		msg = v.String()
+	}
+	out := name
+	if msg != "" {
+		out = name + ": " + msg
+	}
+	n := 0
+	for _, line := range strings.Split(stack, "\n") {
+		if n >= 5 {
+			break
+		}
+		if strings.HasPrefix(strings.TrimLeft(line, " \t"), "at ") {
+			out += "\n" + line
+			n++
+		}
+	}
+	return strings.TrimSpace(out)
+}
+
+func syntaxMessage(err error) string {
+	var ce *goja.CompilerSyntaxError
+	if errors.As(err, &ce) {
+		return ce.Message
+	}
+	return err.Error()
+}
+
+func (r *realm) stringify(v goja.Value) (string, error) {
+	js, _ := goja.AssertFunction(r.vm.Get("JSON").ToObject(r.vm).Get("stringify"))
+	var out goja.Value
+	err := r.guard(func() error {
+		var e error
+		out, e = js(goja.Undefined(), v)
+		return e
+	})
+	if err != nil {
+		return "", err
+	}
+	if out == nil || goja.IsUndefined(out) {
+		return "", nil
+	}
+	return out.String(), nil
+}
+
+func (r *realm) parse(s string) (goja.Value, error) {
+	js, _ := goja.AssertFunction(r.vm.Get("JSON").ToObject(r.vm).Get("parse"))
+	return js(goja.Undefined(), r.vm.ToValue(s))
+}
+
+// post queues fn on the loop (from any goroutine).
+func (r *realm) post(fn func()) {
+	select {
+	case r.jobs <- fn:
+	case <-r.ctx.Done():
+	}
+}
+
+// emit sends a progress row.
+func (r *realm) emit(p Progress) {
+	if p.Type == "workflow_log" {
+		r.mu.Lock()
+		if len(r.logs) < maxLogs {
+			r.logs = append(r.logs, p.Message)
+		}
+		r.mu.Unlock()
+	}
+	if r.opts.OnProgress != nil {
+		r.mu.Lock()
+		r.opts.OnProgress(p)
+		r.mu.Unlock()
+	}
+}
+
+func (r *realm) log(msg string) { r.emit(Progress{Type: "workflow_log", Message: msg}) }
+
+// fail records a failure (Claude Code's xt), logging it when log.
+func (r *realm) fail(msg string, log bool) {
+	r.mu.Lock()
+	r.failures = append(r.failures, msg)
+	r.mu.Unlock()
+	if log {
+		r.log(msg)
+	}
+}
+
+// do settles a promise, keeping an uncatchable error for the loop.
+func (r *realm) do(f func(any) error, v any) {
+	if err := f(v); err != nil && r.jobErr == nil {
+		r.jobErr = err
+	}
+}
+
+func (r *realm) jsError(name, msg string) *goja.Object {
+	ctor := r.vm.Get("Error")
+	o, err := r.vm.New(ctor, r.vm.ToValue(msg))
+	if err != nil {
+		o = r.vm.NewObject()
+		_ = o.Set("message", msg)
+	}
+	if name != "" && name != "Error" {
+		_ = o.Set("name", name)
+	}
+	return o
+}
+
+func (r *realm) throw(name, msg string) {
+	panic(r.vm.ToValue(r.jsError(name, msg)))
+}
+
+const capMessage = "Workflow agent() call cap reached (1000). This usually means a loop using budget.remaining() never terminates because no token budget was set — remaining() returns Infinity when budget.total is null. Add a hard iteration cap to the loop, or pass a token budget."
+
+// checkCaps is Claude Code's No() and ro(): it returns the error to
+// throw, if any.
+func (r *realm) checkCaps() *goja.Object {
+	if r.agents >= MaxAgents {
+		r.capHit = true
+		return r.jsError("WorkflowAgentCapError", capMessage)
+	}
+	if t := r.opts.BudgetTotal; t != nil && *t > 0 && r.opts.Spent != nil {
+		if s := r.opts.Spent(); s >= *t {
+			return r.jsError("WorkflowBudgetExceededError", fmt.Sprintf("Workflow token budget exceeded (%s / %s output tokens). Stopping further agent() calls. In-flight agents will complete; their results are preserved.", groupThousands(s), groupThousands(*t)))
+		}
+	}
+	return nil
+}
+
+func groupThousands(f float64) string {
+	s := strconv.FormatFloat(f, 'f', -1, 64)
+	intPart, frac, _ := strings.Cut(s, ".")
+	neg := strings.HasPrefix(intPart, "-")
+	intPart = strings.TrimPrefix(intPart, "-")
+	var b strings.Builder
+	for i, c := range intPart {
+		if i > 0 && (len(intPart)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(c)
+	}
+	out := b.String()
+	if frac != "" {
+		if len(frac) > 3 {
+			frac = frac[:3]
+		}
+		out += "." + frac
+	}
+	if neg {
+		out = "-" + out
+	}
+	return out
+}
+
+// announce gives a phase its index and emits it once (Claude Code's Ho).
+func (r *realm) announce(title, kind string) int {
+	p := r.phases[title]
+	if p == nil {
+		r.phaseN++
+		p = &phaseInfo{index: r.phaseN, kind: kind, title: title}
+		r.phases[title] = p
+	}
+	if !p.announced {
+		p.announced = true
+		r.emit(Progress{Type: "workflow_phase", Index: p.index, Title: title, Kind: p.kind})
+	}
+	return p.index
+}
+
+func (r *realm) hooks() *goja.Object {
+	vm := r.vm
+	h := vm.NewObject()
+	set := func(k string, v any) { _ = h.Set(k, v) }
+	set("log", func(m string) { r.log(m) })
+	set("phase", func(t string) {
+		r.phaseCur = t
+		if _, ok := r.phases[t]; !ok && r.phaseN >= maxPhases {
+			if r.lastSeed != "" {
+				delete(r.phases, r.lastSeed)
+				r.phaseN--
+			}
+			r.announce(t, "")
+			r.lastSeed = t
+			return
+		}
+		r.announce(t, "")
+	})
+	set("fail", func(msg string, log bool) { r.fail(msg, log) })
+	set("checkCaps", func() {
+		if e := r.checkCaps(); e != nil {
+			panic(vm.ToValue(e))
+		}
+	})
+	if r.opts.BudgetTotal != nil {
+		set("budgetTotal", *r.opts.BudgetTotal)
+	} else {
+		set("budgetTotal", goja.Null())
+	}
+	set("spent", func() float64 {
+		if r.opts.Spent == nil {
+			return 0
+		}
+		return r.opts.Spent()
+	})
+	if len(r.opts.Args) > 0 {
+		set("args", string(r.opts.Args))
+	} else {
+		set("args", goja.Undefined())
+	}
+	set("fork", func(kind string) *goja.Object { return r.fork(kind) })
+	set("agent", func(call goja.FunctionCall) goja.Value { return r.agentCall(call) })
+	set("setTimeout", func(call goja.FunctionCall) goja.Value {
+		fn, ok := goja.AssertFunction(call.Argument(0))
+		ms := call.Argument(1).ToInteger()
+		if ms < 1 {
+			ms = 1
+		}
+		r.timerSeq++
+		id := r.timerSeq
+		if !ok || r.ctx.Err() != nil {
+			return vm.ToValue(0)
+		}
+		ctxSlot := r.cur
+		r.timers[id] = time.AfterFunc(time.Duration(ms)*time.Millisecond, func() {
+			r.post(func() {
+				if _, live := r.timers[id]; !live {
+					return
+				}
+				delete(r.timers, id)
+				saved := r.cur
+				r.cur = ctxSlot
+				if _, err := fn(goja.Undefined()); err != nil {
+					var ie *goja.InterruptedError
+					if errors.As(err, &ie) {
+						r.jobErr = err
+					}
+				}
+				r.cur = saved
+			})
+		})
+		return vm.ToValue(id)
+	})
+	set("clearTimeout", func(id int64) {
+		if t, ok := r.timers[id]; ok {
+			t.Stop()
+			delete(r.timers, id)
+		}
+	})
+	set("reservePhase", func(name string) string {
+		r.childN++
+		if r.childSeen == nil {
+			r.childSeen = map[string]int{}
+		}
+		r.childSeen[name]++
+		g := "▸ " + name
+		if n := r.childSeen[name]; n > 1 {
+			g += fmt.Sprintf(" #%d", n)
+		}
+		p := r.phases[g]
+		if p == nil {
+			r.phaseN++
+			r.phases[g] = &phaseInfo{index: r.phaseN, kind: "child", title: g}
+		}
+		return g
+	})
+	set("loadChild", func(call goja.FunctionCall) goja.Value { return r.loadChild(call.Argument(0)) })
+	return h
+}
+
+// fork is Claude Code's ho: the cache-key fork of parallel() and
+// pipeline().
+func (r *realm) fork(kind string) *goja.Object {
+	vm := r.vm
+	b := r.store()
+	j := b.prev
+	b.prev = forkHash(j, kind)
+	var slots []*slot
+	o := vm.NewObject()
+	_ = o.Set("inSlot", func(call goja.FunctionCall) goja.Value {
+		i := int(call.Argument(0).ToInteger())
+		fn, _ := goja.AssertFunction(call.Argument(1))
+		s := &slot{prev: slotHash(j, kind, i)}
+		for len(slots) <= i {
+			slots = append(slots, nil)
+		}
+		slots[i] = s
+		saved := r.cur
+		r.cur = s
+		defer func() { r.cur = saved }()
+		v, err := fn(goja.Undefined())
+		if err != nil {
+			panic(err)
+		}
+		return v
+	})
+	_ = o.Set("join", func() {
+		prevs := make([]string, len(slots))
+		for i, s := range slots {
+			if s != nil {
+				prevs[i] = s.prev
+			}
+		}
+		b.prev = joinHash(b.prev, kind, prevs)
+	})
+	return o
+}
+
+// truncateJS cuts s to n characters.
+func truncateJS(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+func collapseSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// LabelOf is Claude Code's Xna: s cut to n characters, its whitespace
+// runs collapsed.
+func LabelOf(s string, n int) string { return collapseSpaces(truncateJS(s, n)) }
+
+// Preview is Claude Code's Gt and Qna: the trimmed text, cut to 400
+// characters with an ellipsis.
+func Preview(s string) string {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > 400 {
+		return string([]rune(s)[:400]) + "…"
+	}
+	return s
+}
+
+func previewJSON(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return Preview(s)
+	}
+	return Preview(string(raw))
+}
+
+func optString(o *goja.Object, k string) string {
+	if o == nil {
+		return ""
+	}
+	v := o.Get(k)
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return ""
+	}
+	return v.String()
+}
+
+func optStrings(vm *goja.Runtime, o *goja.Object, k string) []string {
+	if o == nil {
+		return nil
+	}
+	v := o.Get(k)
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return nil
+	}
+	var out []string
+	_ = vm.ExportTo(v, &out)
+	return out
+}
+
+func (r *realm) model(m string) string {
+	if m != "" {
+		return m
+	}
+	if v := os.Getenv("CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL"); v != "" {
+		return v
+	}
+	return r.opts.DefaultModel
+}
+
+// agentCall is agent() (Claude Code's ai): the cache key, the journal
+// and the spawn.
+func (r *realm) agentCall(call goja.FunctionCall) goja.Value {
+	vm := r.vm
+	prompt := call.Argument(0).String()
+	canonOpts := call.Argument(1).String()
+	o, _ := call.Argument(2).(*goja.Object)
+	p, resolve, reject := vm.NewPromise()
+	ret := vm.ToValue(p)
+	ctxSlot := r.store()
+	if e := r.checkCaps(); e != nil {
+		r.do(reject, e)
+		return ret
+	}
+	req := AgentRequest{RunID: r.opts.RunID, Prompt: prompt,
+		Model: optString(o, "model"), Effort: optString(o, "effort"), AgentType: optString(o, "agentType"),
+		Isolation:       optString(o, "isolation"),
+		DisallowedTools: optStrings(vm, o, "disallowedTools"), BashCommandClamp: optStrings(vm, o, "bashCommandClamp")}
+	if s := optString(o, "schema"); s != "" {
+		req.Schema = json.RawMessage(s)
+	}
+	if o != nil {
+		if v := o.Get("sharedHeadLength"); v != nil && !goja.IsUndefined(v) {
+			req.SharedHeadLength = int(v.ToInteger())
+		}
+		if v := o.Get("stallMs"); v != nil && !goja.IsUndefined(v) {
+			req.StallMs = int(v.ToInteger())
+		}
+	}
+	if req.Isolation == "remote" {
+		r.do(reject, r.jsError("Error", "agent({isolation:'remote'}) is not available in this build"))
+		return ret
+	}
+	r.agents++
+	idx := r.agents
+	req.Index = idx
+	head := []rune(prompt)
+	body := prompt
+	if req.SharedHeadLength > 0 && req.SharedHeadLength < len(head) {
+		if t := string(head[req.SharedHeadLength:]); strings.TrimSpace(t) != "" {
+			body = t
+		}
+	}
+	switch label := optString(o, "label"); {
+	case label != "":
+		req.Label = LabelOf(label, 400)
+	case r.opts.WithholdScript:
+		req.Label = fmt.Sprintf("agent %d", idx)
+	default:
+		req.Label = LabelOf(body, 60)
+	}
+	req.Phase = optString(o, "phase")
+	if req.Phase == "" {
+		req.Phase = r.phaseCur
+	}
+	if req.Phase != "" {
+		req.PhaseIndex = r.announce(req.Phase, "")
+	}
+	preview := Preview(body)
+	model := r.model(req.Model)
+
+	key := CacheKey(prompt, canonOpts, ctxSlot.prev)
+	ctxSlot.prev = key
+	rep := r.replay
+	if !r.live && rep != nil {
+		if e, ok := rep.Results[key]; ok {
+			r.hits++
+			agentID := ""
+			if e.AgentID != nil {
+				agentID = *e.AgentID
+			}
+			if rep.Replaced[key] {
+				ctxSlot.prev = replacedHash(key, agentID)
+			}
+			r.addTools(e.ToolsUsed)
+			now := time.Now().UnixMilli()
+			r.emit(Progress{Type: "workflow_agent", Index: idx, Label: req.Label, PhaseIndex: req.PhaseIndex, PhaseTitle: req.Phase,
+				AgentID: agentID, Model: model, State: "done", StartedAt: now, LastProgressAt: now, Cached: true,
+				ResultPreview: previewJSON(e.Result), PromptPreview: preview})
+			v, err := r.parse(string(e.Result))
+			if err != nil {
+				v = goja.Null()
+			}
+			r.do(resolve, v)
+			return ret
+		}
+	}
+	replaced := false
+	if rep != nil {
+		started := rep.Started[key]
+		keep := !r.live && len(started) > 0 && !rep.Failed[key] && !rep.Demoted[key]
+		if !keep && !r.live {
+			r.live = true
+			r.miss = &FirstMiss{Index: idx, Failed: rep.Failed[key]}
+			if s := r.replaySummary(); s != "" {
+				r.log(s)
+			}
+		}
+		_, had := rep.Results[key]
+		replaced = had || rep.Demoted[key] || rep.Failed[key]
+	} else if !r.live {
+		r.live = true
+	}
+	queuedAt := time.Now().UnixMilli()
+	r.emit(Progress{Type: "workflow_agent", Index: idx, Label: req.Label, PhaseIndex: req.PhaseIndex, PhaseTitle: req.Phase,
+		AgentType: req.AgentType, Isolation: isolationShown(req.Isolation), Model: model, State: "start",
+		QueuedAt: queuedAt, PromptPreview: preview, LastProgressAt: queuedAt})
+
+	r.pending.Add(1)
+	go func() {
+		defer r.pending.Done()
+		out, agentID, startedOK := r.runAgent(req, model, preview, queuedAt, key)
+		r.post(func() { r.settle(req, out, agentID, startedOK, key, replaced, ctxSlot, resolve, reject, model, preview, queuedAt) })
+	}()
+	return ret
+}
+
+func isolationShown(s string) string {
+	if s == "worktree" || s == "remote" {
+		return s
+	}
+	return ""
+}
+
+func (r *realm) addTools(names []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range names {
+		if n != "" && !r.toolsUsed[n] {
+			r.toolsUsed[n] = true
+			r.toolOrder = append(r.toolOrder, n)
+		}
+	}
+}
+
+// runAgent waits for a concurrency slot and runs the agent (off the
+// loop).
+func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64, key string) (AgentOutcome, string, bool) {
+	select {
+	case r.sem <- struct{}{}:
+	case <-r.ctx.Done():
+		return AgentOutcome{Err: errors.New(ErrAborted)}, "", false
+	}
+	defer func() { <-r.sem }()
+	startedAt := time.Now().UnixMilli()
+	var agentID string
+	var mu sync.Mutex
+	var tokens int64
+	var calls int
+	var lastTool, lastSummary string
+	started := false
+	row := func(state string) Progress {
+		mu.Lock()
+		defer mu.Unlock()
+		return Progress{Type: "workflow_agent", Index: req.Index, Label: req.Label, PhaseIndex: req.PhaseIndex, PhaseTitle: req.Phase,
+			AgentID: agentID, AgentType: req.AgentType, Isolation: isolationShown(req.Isolation), Model: model, State: state,
+			StartedAt: startedAt, QueuedAt: queuedAt, Attempt: 1, LastToolName: lastTool, LastToolSummary: lastSummary,
+			PromptPreview: preview, PromptFramed: true, LastProgressAt: time.Now().UnixMilli(), Tokens: tokens, ToolCalls: calls}
+	}
+	ev := AgentEvents{
+		Started: func(id, m string) {
+			mu.Lock()
+			agentID, started = id, true
+			if m != "" {
+				model = m
+			}
+			mu.Unlock()
+			_ = r.opts.Journal.Append(JournalEntry{Type: "started", Key: key, AgentID: strp(id), Label: req.Label, Phase: req.Phase})
+			r.emit(row("start"))
+		},
+		Progress: func(t int64, c int, tool, summary string) {
+			mu.Lock()
+			tokens, calls = t, c
+			if tool != "" {
+				lastTool, lastSummary = tool, summary
+			}
+			mu.Unlock()
+			r.emit(row("progress"))
+		},
+	}
+	out := r.opts.Spawner.RunAgent(r.ctx, req, ev)
+	mu.Lock()
+	if out.AgentID == "" {
+		out.AgentID = agentID
+	}
+	if out.Tokens == 0 {
+		out.Tokens = tokens
+	}
+	if out.ToolCalls == 0 {
+		out.ToolCalls = calls
+	}
+	agentID = out.AgentID
+	tokens, calls = out.Tokens, out.ToolCalls
+	mu.Unlock()
+	if out.DurationMs == 0 {
+		out.DurationMs = time.Now().UnixMilli() - startedAt
+	}
+	p := row("done")
+	p.DurationMs = out.DurationMs
+	switch {
+	case r.ctx.Err() != nil:
+		return out, agentID, started
+	case out.Skipped:
+		p.State, p.Error, p.Skipped = "error", "skipped", true
+	case out.Err != nil:
+		p.State, p.Error = "error", out.Err.Error()
+	case out.APIError != "":
+		p.State, p.Error = "error", out.APIError
+	case len(req.Schema) > 0:
+		p.ResultPreview = previewJSON(out.Structured)
+	default:
+		p.ResultPreview = Preview(out.Text)
+	}
+	r.emit(p)
+	return out, agentID, started
+}
+
+// settle ends an agent() call on the loop (Claude Code's Kt and the
+// schema check).
+func (r *realm) settle(req AgentRequest, out AgentOutcome, agentID string, started bool, key string, replaced bool,
+	ctxSlot *slot, resolve, reject func(any) error, model, preview string, queuedAt int64) {
+	if r.ctx.Err() != nil {
+		return
+	}
+	r.addTools(out.ToolsUsed)
+	failed := func() {
+		_ = r.opts.Journal.Append(JournalEntry{Type: "failed", Key: key, AgentID: strp(agentID)})
+	}
+	if out.Err != nil {
+		failed()
+		r.do(reject, r.jsError("Error", out.Err.Error()))
+		return
+	}
+	if out.Skipped {
+		failed()
+		r.do(resolve, goja.Null())
+		return
+	}
+	if out.APIError != "" {
+		r.fail(fmt.Sprintf("[%s] failed: %s", req.Label, out.APIError), true)
+		failed()
+		r.do(resolve, goja.Null())
+		return
+	}
+	var raw string
+	if len(req.Schema) > 0 {
+		if len(out.Structured) == 0 {
+			failed()
+			r.do(reject, r.jsError("Error", "agent({schema}): subagent completed without calling StructuredOutput (after in-conversation nudge)"))
+			return
+		}
+		raw = string(out.Structured)
+	} else {
+		b, _ := marshalJS(out.Text)
+		raw = string(b)
+	}
+	v, err := r.parse(raw)
+	if err != nil {
+		failed()
+		r.do(reject, r.jsError("Error", err.Error()))
+		return
+	}
+	f := false
+	_ = r.opts.Journal.Append(JournalEntry{Type: "result", Key: key, AgentID: strp(agentID), Result: json.RawMessage(raw),
+		RemoteControlDeviceReport: &f, ToolsUsed: out.ToolsUsed, SessionID: r.opts.SessionID})
+	if replaced && ctxSlot.prev == key {
+		ctxSlot.prev = replacedHash(key, agentID)
+	}
+	r.do(resolve, v)
+}
+
+// loadChild is workflow(): it resolves the child off the loop, then
+// compiles it on the loop.
+func (r *realm) loadChild(ref goja.Value) goja.Value {
+	vm := r.vm
+	p, resolve, reject := vm.NewPromise()
+	name, path := "", ""
+	switch {
+	case ref != nil && ref.ExportType() != nil && ref.ExportType().Kind().String() == "string":
+		name = ref.String()
+	default:
+		if o, ok := ref.(*goja.Object); ok {
+			if v := o.Get("scriptPath"); v != nil {
+				if _, isStr := v.Export().(string); isStr {
+					path = v.String()
+				}
+			}
+		}
+		if path == "" {
+			r.do(reject, vm.NewTypeError("workflow() expects a workflow name (string) or {scriptPath: string}"))
+			return vm.ToValue(p)
+		}
+	}
+	if r.opts.Resolve == nil {
+		r.do(reject, r.jsError("Error", "workflow() can't be used in this session. Start the agents with agent()."))
+		return vm.ToValue(p)
+	}
+	r.pending.Add(1)
+	go func() {
+		defer r.pending.Done()
+		c, err := r.opts.Resolve(r.ctx, name, path)
+		r.post(func() {
+			if err != nil {
+				r.do(reject, r.jsError("Error", err.Error()))
+				return
+			}
+			fn, cerr := vm.RunString(wrapChild(c.Script))
+			if cerr != nil {
+				what := fmt.Sprintf("workflow('%s')", name)
+				if path != "" {
+					what = fmt.Sprintf("workflow({scriptPath: '%s'})", path)
+				}
+				r.do(reject, r.jsError("Error", what+": SyntaxError: "+syntaxMessage(cerr)))
+				return
+			}
+			o := vm.NewObject()
+			_ = o.Set("name", c.Name)
+			_ = o.Set("fn", fn)
+			r.do(resolve, o)
+		})
+	}()
+	return vm.ToValue(p)
+}
