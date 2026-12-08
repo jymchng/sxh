@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/powerup"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -298,4 +299,28 @@ func TestInsightsProgressAndCancel(t *testing.T) {
 	if o, _ := calls[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Name != "insights" || o.Command.Prompt != "INSIGHTS-PROMPT" {
 		t.Fatalf("submit command = %+v", o.Command)
 	}
+}
+
+func TestPowerup(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	f.command("/powerup")
+	f.mustContain("Power-ups", "0/10 done", "Each power-up teaches one thing sxh can do", "Talk to your codebase", "@ files, line refs", "Dial the model")
+	f.key("enter")
+	f.mustContain("Talk to your codebase", "The model reads it", "◐ demo", "what does", "Enter to mark done · Esc to go back")
+	f.advance(powerup.FrameEvery)
+	f.mustContain("src/auth.ts")
+	f.key("enter")
+	f.mustContain("1/10 done")
+	if raw, ok := f.m.prefs.Raw(powerupsUnlocked); !ok || !strings.Contains(string(raw), "at-mentions") {
+		t.Fatalf("powerupsUnlocked %s %v", raw, ok)
+	}
+	f.key("down")
+	f.key("enter")
+	f.mustContain("Steer with modes", "Press shift+tab now", "default")
+	f.key("shift+tab")
+	f.mustContain("accept edits on")
+	f.key("esc")
+	f.mustContain("1/10 done")
+	f.key("esc")
+	wantRecord(t, f, "powerup", "", "Power-ups closed", "system", false)
 }
