@@ -68,6 +68,74 @@
   that refuses memory writes (or asks for each) skips it and the session
   is told once ("Claude isn't saving memories to … in the background").
 
+## v0.1.48 — 2026-12-08 — task tools, user memory, ReportFindings, /code-review, /simplify, /security-review
+
+### Added
+- **Claude Code's task list in place of TodoWrite** (owner decision
+  2026-12-08): `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate` with
+  Claude Code 2.1.337's definitions, results, errors, validation steering
+  and input repairs (TOOL-94). Tasks are files as in Claude Code:
+  `~/.sxh/tasks/<list id>/<id>.json`, `.lock`, `.highwatermark`; the list
+  is the main session's (a foreground agent shares it) or
+  `CLAUDE_CODE_TASK_LIST_ID` (TOOL-95).
+- Claude Code's gates: the task tools are offered when `tools.opt_in`
+  names one of them (or `TodoWrite`), in a background session, to older
+  Claude models, or with `CLAUDE_CODE_ENABLE_TODO_TOOLS`;
+  `CLAUDE_CODE_ENABLE_TASKS=false` offers `TodoWrite` with Claude Code's
+  text instead; background agents get neither. `session.tasks`, event
+  `tasks.updated`, feature `tasks`; a shown list whose tasks are all
+  completed is emptied after 5 s (TOOL-96).
+- The task panel: under the spinner and on its own when idle, Claude
+  Code's glyphs, blocked marks, row limit and overflow line; the spinner
+  shows the task in progress; ctrl+t hides it and the row under the
+  spinner names the next task; the task tool calls draw nothing outside
+  the detailed view (TOOL-97).
+- Hooks `TaskCreated` and `TaskCompleted` (TOOL-98); Claude Code's task
+  reminder after 10 responses without the tools,
+  `CLAUDE_CODE_TODO_REMINDER_MODE=off` (TOOL-99).
+- `SXH_` aliases: `SXH_ENABLE_TODO_TOOLS`, `SXH_ENABLE_TASKS`,
+  `SXH_TASK_LIST_ID`, `SXH_TODO_REMINDER_MODE`.
+- **ReportFindings** (owner decision 2026-12-08): Claude Code 2.1.337's tool
+  with its description, schema and validation errors, in every main
+  session (never a subagent's), read-only; the TUI draws its code review
+  card (findings by file, verdict, line, severity, category, ctrl+o for the
+  failure scenario) (TOOL-100, TOOL-106).
+- **/code-review** (alias **/review**) and **/simplify** are bundled skills,
+  as in Claude Code: Claude Code's prompts for every model family, level
+  and flag, the level and `--max-findings` kept in `~/.sxh.json` and reused
+  with Claude Code's notice under the command line, a forked background
+  review named `@code-review`, `@code-review-2`, …, or the ReportFindings
+  call in the conversation with `SXH_REPORT_FINDINGS`
+  (`CLAUDE_CODE_REPORT_FINDINGS`); REVIEW.md from the default branch is
+  followed as Claude Code does. Feature `bundled_skills` (TOOL-101 to
+  TOOL-105, TOOL-107, TOOL-108).
+- **/security-review**, Claude Code 2.1.337's built-in command (owner
+  decision 2026-12-08): its description and prompt, unedited; it runs in
+  the conversation, its `git status`, `git diff` and `git log` against
+  `origin/HEAD` run first, allowed by the command's allowed-tools as in
+  Claude Code, and the prompt ends with its reply rule; outside a git
+  repository the model is told what to tell the user. The model may run it
+  with the Skill tool (TOOL-111).
+- The Skill tool is in every session, as in Claude Code (the bundled
+  skills are always there); the `/` menu labels a row found through an
+  alias (`/code-review (review)`, `/clear (reset)`).
+
+### Changed
+- **User memory is shown to the model** (owner decision 2026-12-08, over
+  D12): `~/.sxh/CLAUDE.md` is loaded as the user's instructions with
+  Claude Code's label, and the user memory index comes before the
+  project's, labelled as auto-memory (MEM-19).
+- `TodoWrite` takes Claude Code's description and schema and no longer
+  limits the list to one task in progress; its result is Claude Code's.
+  Its input is checked as Claude Code's (owner decision 2026-12-08):
+  `content`, `status` and `activeForm` are required (no `active_form`, no
+  default), other item keys are dropped, and errors are Claude Code's
+  InputValidationError texts (TOOL-110).
+- `todoFeatureEnabled: false` hides the task panel only; the model keeps
+  its tools (owner decision 2026-12-08, CONF-94).
+- `homestore` no longer mirrors the todo list into `tasks/`: that
+  directory is the task store.
+
 ## v0.1.47 — 2026-12-08 — output limit and recovery (fixes empty subagent reports)
 
 ### Fixed

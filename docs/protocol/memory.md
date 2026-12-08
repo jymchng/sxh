@@ -63,8 +63,14 @@ directory (`You have a persistent file-based memory at
 `Contents of <dir>/MEMORY.md (user's auto-memory, persists across
 conversations):` and the index (cut at 200 lines or 25 KiB, with a note
 asking the model to shorten it). An agent with its own memory gets its
-guidance and index too. The `user` scope is not shown to the model (Claude
-Code has none); clients still read and write it. The section is rebuilt
+guidance and index too. The `user` scope's index (`<data_dir>/memory/user/MEMORY.md`,
+sxh's memory shared by every project) comes first, with the same label
+(owner decision 2026-12-08: user memory is shown to the model; Claude
+Code has no such scope), and `Read`, `Write` and `Edit` below it need no
+approval, as for the project scope. The user's `CLAUDE.md`
+(`~/.sxh/CLAUDE.md`, and Claude Code's `~/.claude/CLAUDE.md`) is loaded
+as an instruction file in Claude Code's place and text ("Contents of …
+(user's private global instructions for all projects):"). The section is rebuilt
 from disk on every call, so it is never stale and compaction cannot lose
 it. Memory content is context only: it cannot grant a permission.
 

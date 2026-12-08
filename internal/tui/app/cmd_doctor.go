@@ -179,7 +179,7 @@ func (m *Model) runDoctor(args string) tea.Cmd {
 				prompt += "\nThe user asks to focus on: " + focus + "\n"
 			}
 			return tea.Batch(m.record("doctor", args, doctorNotice, recSystem, toastFallback(doctorNotice, 4*time.Second)),
-				m.sendCommandTurn("doctor", args, prompt, ""))
+				m.sendCommandTurn("doctor", args, prompt, "", ""))
 		})
 	}
 }

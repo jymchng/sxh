@@ -85,10 +85,13 @@ type IndexEntry struct {
 }
 
 // Indexes returns the non-empty MEMORY.md indexes of the instructions
-// block: the project's (the agent's is in AgentSection).
+// block: the user's (sxh's memory shared by every project, where
+// /remember user notes go), then the project's, both labelled as Claude
+// Code labels its auto-memory index (owner decision 2026-12-08: user
+// memory is shown to the model). The agent's index is in AgentSection.
 func (s *Store) Indexes() []IndexEntry {
 	var out []IndexEntry
-	for _, scope := range []string{ScopeProject} {
+	for _, scope := range []string{ScopeUser, ScopeProject} {
 		if s.Root(scope) == "" {
 			continue
 		}

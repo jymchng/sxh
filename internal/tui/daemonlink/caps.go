@@ -56,6 +56,7 @@ const (
 	GateFork             Gate = "fork"              // feature fork | method session.fork
 	GateExport           Gate = "export"            // feature export | method session.export
 	GateTodos            Gate = "todos"             // feature todos | method session.todos
+	GateTasks            Gate = "tasks"             // feature tasks | method session.tasks
 	GateSubAgents        Gate = "subagents"         // feature subagents | method session.tree
 	GateProcesses        Gate = "processes"         // feature processes | method process.list
 	GateShell            Gate = "user_shell"        // feature user_shell | method session.shell
@@ -88,6 +89,7 @@ var gateMethods = map[Gate]string{
 	GateFork:             "session.fork",
 	GateExport:           "session.export",
 	GateTodos:            "session.todos",
+	GateTasks:            "session.tasks",
 	GateSubAgents:        "session.tree",
 	GateProcesses:        "process.list",
 	GateShell:            "session.shell",

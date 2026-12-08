@@ -113,6 +113,10 @@ const (
 	MetaCommandName   = "command_name"
 	MetaCommandArgs   = "command_args"
 	MetaCommandPrompt = "command_prompt"
+	// MetaCommandNotice is what the user is told about the run, shown
+	// under the command line and never sent to the model (/code-review
+	// reusing the level typed last).
+	MetaCommandNotice = "command_notice"
 )
 
 // Command reports the command a turn runs (ok false for a plain prompt).

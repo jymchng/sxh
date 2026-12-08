@@ -168,7 +168,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	// The input must fit the tool's schema (Claude Code's
 	// InputValidationError, before anything else). MCP tools pass their
 	// input as it is.
-	if !strings.HasPrefix(name, "mcp__") {
+	if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
 		if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
 			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
 			return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil

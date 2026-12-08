@@ -439,8 +439,11 @@ names (`Bash`, `Read`, `Agent`, ...), input schemas and descriptions; tool
 events, approvals, grants and rules name them so. Stored items of older
 sessions keep the snake_case names of sxh 0.1.34 and earlier (`execute_shell`,
 `read_file`, ...); a client maps them with the table in
-[tools.md](tools.md#names-before-the-claude-code-names). Glob, Grep and
-TodoWrite are listed only when `daemon.tools.optIn` names them. Feature
+[tools.md](tools.md#names-before-the-claude-code-names). Glob and Grep
+are listed only when `daemon.tools.optIn` names them; the task tools
+(`TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`) and `TodoWrite` are
+offered per session by Claude Code's gates and are not in `tools.list`
+(feature `tasks`, [workspace](protocol/workspace.md#task-list)). Feature
 `agent_fork`: the `Agent` tool takes `subagent_type: "fork"` (the child
 starts with a copy of the caller's conversation;
 [agents](protocol/agents.md#2-tool-agent)).

@@ -404,8 +404,12 @@ func init() {
 	// Under the spinner, unless the task list takes that place (as in
 	// Claude Code).
 	RegisterLiveSection(LiveSection{Name: "tip", Priority: 10, Render: func(m *Model, w int, o LiveOpts) []string {
-		if !o.Spinner || o.PaneOpen || m.todoShown(o.Spinner) {
+		if !o.Spinner || o.PaneOpen || m.todoShown(o.Spinner) || m.taskPanelShown() {
 			return nil
+		}
+		// A pending task takes the tip's place (Claude Code's "Next:").
+		if l := m.nextTaskLine(w); l != "" {
+			return []string{l}
 		}
 		if l := m.tipLine(w); l != "" {
 			return []string{l}

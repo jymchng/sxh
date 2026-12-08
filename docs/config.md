@@ -308,7 +308,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `disabledMcpjsonServers` | list of string | List of rejected MCP servers from .mcp.json |  |  | stored: Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted. |
 | `disableClaudeAiConnectors` | boolean | When true in any settings source, claude.ai MCP cloud connectors are not auto-fetched or connected, and a claudeai-proxy server passed explicitly (e.g. |  | true wins | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
 | `skillOverrides` | object of `on`, `name-only`, `user-invocable-only`, `off` | Per-skill listing overrides keyed by skill name. |  |  | applied: Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override). |
-| `disableBundledSkills` | boolean | Disable the skills and workflows that ship with Claude Code: bundled skills and workflows are removed entirely; built-in slash commands stay typable but are hidden from the model. |  |  | applied: Removes the skills sxh bundles (artifact-design, artifact-diagramming, design-sync), as CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does. |
+| `disableBundledSkills` | boolean | Disable the skills and workflows that ship with Claude Code: bundled skills and workflows are removed entirely; built-in slash commands stay typable but are hidden from the model. |  |  | applied: Removes the skills sxh bundles (artifact-design, artifact-diagramming, design-sync, code-review, simplify; /security-review stays typable but hidden from the model), as CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does. |
 | `disableDirectMcpSkills` | boolean | When true in managed settings, Claude Code lists and loads no skill of an MCP server that it connects to directly, reads no listed file of a loaded one, and lists no directory of the server. |  |  | stored: sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off. |
 | `managedMcpServers` | object of object | MCP servers the organization provides to every user, keyed by server name, each with the .mcp.json entry shape; only "http" and "sse" servers are accepted (nothing that names a program to run, no ${VA… | managed | one level deep | applied: MCP servers the organization delivers (http and sse only, no ${VAR} reference), merged one level deep from the managed sources; they need no allow-list entry. |
 | `allowedMcpServers` | list of object | Enterprise allowlist of the MCP servers users may use. |  |  | applied: The MCP allow list (serverName, serverCommand or serverUrl entries), joined across sources; a set empty list allows no server outside the organization's own. |
@@ -543,7 +543,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `showTurnDuration` | boolean | Show "Cooked for Nm Ns" after each assistant turn |  |  | applied: For clients: the TUI acts on it (the daemon serves it with settings.get). |
 | `showMessageTimestamps` | boolean | Stamp each message with its arrival time |  |  | applied: For clients: the TUI acts on it (the daemon serves it with settings.get). |
 | `terminalProgressBarEnabled` | boolean | Emit OSC 9;4 progress sequences during long operations |  |  | applied: For clients: the TUI acts on it (the daemon serves it with settings.get). |
-| `todoFeatureEnabled` | boolean | Enable the todo / task tracking panel |  |  | applied: false: TodoWrite is not offered to the model. |
+| `todoFeatureEnabled` | boolean | Enable the todo / task tracking panel |  |  | applied: false: the terminal client does not draw the task panel; the model keeps its tools. |
 | `teammateMode` | `auto`, `tmux`, `iterm2`, `in-process` | How spawned teammates execute (tmux, iterm2, in-process, auto) |  |  | stored: Selects how agent teams' teammates run (tmux, iTerm2, in-process); agent teams are an experimental Claude Code feature (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS) that sxh does not have. Lenient: an invalid value is treated as unset. |
 | `remoteControlAtStartup` | boolean | Start Remote Control bridge automatically each session |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
 | `remoteControl` | object | Remote Control (`claude remote-control`) options |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
@@ -628,7 +628,7 @@ everything below it.
 | `MultiEdit` | `Edit` |
 | `Glob`, `Grep` | `Glob`, `Grep` (opt-in tools) |
 | `Agent`, `Task` | `Agent` |
-| `Skill`, `TodoWrite`, `SendMessage`, `ListAgents`, `Monitor` | the tool of that name |
+| `Skill`, `TodoWrite`, `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `SendMessage`, `ListAgents`, `Monitor` | the tool of that name |
 | `TaskStop`, `KillShell`, `KillBash` | `TaskStop` |
 | `WebFetch`, `WebSearch` | `WebFetch`, `WebSearch` ([cc-parity/web-tools.md](cc-parity/web-tools.md)) |
 

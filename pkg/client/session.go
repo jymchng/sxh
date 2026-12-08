@@ -142,6 +142,9 @@ type SubmitCommand struct {
 	Name   string `json:"name"`
 	Args   string `json:"args,omitempty"`
 	Prompt string `json:"prompt"`
+	// Notice is shown under the command line, never sent to the model
+	// (RenderedCommand.Notice).
+	Notice string `json:"notice,omitempty"`
 }
 
 // TurnSubmitWith submits one user request and returns the typed turn

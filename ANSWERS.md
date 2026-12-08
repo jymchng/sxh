@@ -3,6 +3,37 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (how far from 100% Claude Code parity?)
+
+**Owner:** So far are we from 100% Claude Code parity?
+
+- **Estimate: about 87% of the tracked requirements are done.**
+  - Of 889 requirements: 772 done, 77 partial, 26 gaps, 4 planned, 10 not applicable.
+  - The facts in the knowledge base say the same: about 800 matching, about 100 deliberate deviations (owner decisions), and about 110 gap, partial or differs.
+- **Prompts, tool descriptions and schemas:** close to 100% against 2.1.337, checked by golden tests. Not yet compared with 2.1.339.
+- **The largest remaining gaps:**
+  - hooks of the http, prompt, agent and mcp_tool types;
+  - several skills at the start of one message;
+  - plugin install and marketplace;
+  - image paste;
+  - amending input before approving;
+  - the thinking toggle keys;
+  - prompt suggestions;
+  - session-less shell jobs;
+  - the `@` session handle;
+  - usage attribution, rate-limit headers and the cache indicator;
+  - the size notice on resume;
+  - the response-width cap;
+  - the "Loaded <path>" line;
+  - agent colours.
+  - The 77 partials are spread across commands (being fixed by the command groups A–F), agents, rendering, sessions and launch.
+- **Caveat:** some traceability notes are older than today's merges (for example, worktree isolation for subagents now exists), so the real figure is probably a little higher.
+- **Under way:** command groups A–F, parity2's follow-ups, and v0.1.48 (task tools and the review commands) in test.
+- **Proposed next wave:**
+  - refresh every requirement's status;
+  - close the 26 gaps and 77 partials;
+  - a 2.1.339 comparison for each area.
+
 ## 2026-12-08 CET (hooks, model switch, auto-dream decisions)
 
 **Owner (answers to the parity agent's questions):**

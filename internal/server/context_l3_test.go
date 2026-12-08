@@ -6,9 +6,12 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
@@ -18,7 +21,10 @@ import (
 
 // ---- todos ----
 
+// TodoWrite is Claude Code's tool in its CLAUDE_CODE_ENABLE_TASKS=false
+// mode.
 func TestTodoWriteValidationEventAndRestart(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENABLE_TASKS", "false")
 	d, _ := startWS(t, func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
 	ctx := context.Background()
 	c := d.Client(t)
@@ -29,7 +35,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 		t.Fatalf("no list yet: %v %+v", err, empty)
 	}
 
-	good := json.RawMessage(`{"todos":[{"content":"Run the tests","active_form":"Running the tests","status":"in_progress"},{"content":"Fix the bug","status":"pending"}]}`)
+	good := json.RawMessage(`{"todos":[{"content":"Run the tests","activeForm":"Running the tests","status":"in_progress"},{"content":"Fix the bug","activeForm":"Fixing the bug","status":"pending"}]}`)
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
 		{ToolCalls: []fakeCall{{ID: "t1", Name: "TodoWrite", Args: good}}},
 		{Text: []string{"planned"}},
@@ -47,7 +53,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 		t.Fatalf("todos: %+v", got)
 	}
 	if got.Todos[0].ID != "1" || got.Todos[0].Status != "in_progress" || got.Todos[0].ActiveForm != "Running the tests" ||
-		got.Todos[1].ID != "2" || got.Todos[1].ActiveForm != "Fix the bug" {
+		got.Todos[1].ID != "2" || got.Todos[1].ActiveForm != "Fixing the bug" {
 		t.Fatalf("normalized todos: %+v", got.Todos)
 	}
 	ev := replay(t, c, sid, "todo.updated")
@@ -56,21 +62,6 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	}
 	if todos, _ := ev[0].Payload["todos"].([]any); len(todos) != 2 {
 		t.Fatalf("todo.updated payload: %+v", ev[0].Payload)
-	}
-
-	// Two items in progress: rejected as a whole, the stored list stays.
-	bad := json.RawMessage(`{"todos":[{"content":"A","status":"in_progress"},{"content":"B","status":"in_progress"}]}`)
-	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
-		{ToolCalls: []fakeCall{{ID: "t2", Name: "TodoWrite", Args: bad}}},
-		{Text: []string{"oops"}},
-	}})
-	submitAndWait(t, d, c, sid, "break it", "COMPLETED")
-	if res := toolResult(t, lastRequest(t, d), "t2"); !res.IsError || !strings.Contains(res.Content, "in_progress") {
-		t.Fatalf("two in_progress items must be rejected: %+v", res)
-	}
-	after, err := c.SessionTodos(ctx, sid)
-	if err != nil || after.ItemID != got.ItemID || len(after.Todos) != 2 {
-		t.Fatalf("a rejected list must not change the stored one: %v %+v", err, after)
 	}
 
 	d.Restart(t)
@@ -85,7 +76,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	if _, err := c.SessionAttach(ctx, sid, "controller"); err != nil {
 		t.Fatal(err)
 	}
-	done := json.RawMessage(`{"todos":[{"id":"1","content":"Run the tests","status":"completed"},{"id":"2","content":"Fix the bug","status":"completed"}]}`)
+	done := json.RawMessage(`{"todos":[{"content":"Run the tests","activeForm":"Running the tests","status":"completed"},{"content":"Fix the bug","activeForm":"Fixing the bug","status":"completed"}]}`)
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
 		{ToolCalls: []fakeCall{{ID: "t3", Name: "TodoWrite", Args: done}}},
 		{Text: []string{"all done"}},
@@ -98,6 +89,77 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	ev = replay(t, c, sid, "todo.updated")
 	if last, _ := ev[len(ev)-1].Payload["todos"].([]any); len(ev) != 2 || len(last) != 0 {
 		t.Fatalf("the last todo.updated must carry an empty list: %+v", ev)
+	}
+}
+
+// ---- task list ----
+
+// TOOL-94..97: the task tools write the session's list, session.tasks
+// returns it and tasks.updated reports every change; the reminder comes
+// after 10 assistant messages without TaskCreate/TaskUpdate.
+func TestTaskListEventsAndReminder(t *testing.T) {
+	d, _ := startWS(t, func(c *config.Config) { c.Tools.OptIn = []string{"TaskCreate"} })
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	steps := []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "c1", Name: "TaskCreate", Args: json.RawMessage(`{"subject":"Run the tests","description":"Run them.","activeForm":"Running the tests"}`)}}},
+		{ToolCalls: []fakeCall{{ID: "u1", Name: "TaskUpdate", Args: json.RawMessage(`{"taskId":"1","status":"in_progress"}`)}}},
+	}
+	// Ten assistant messages without a task tool, then the reminder.
+	for i := 0; i < 10; i++ {
+		steps = append(steps, fakeStep{ToolCalls: []fakeCall{{ID: fmt.Sprintf("g%d", i), Name: "TaskGet", Args: json.RawMessage(`{"taskId":"1"}`)}}})
+	}
+	steps = append(steps, fakeStep{Text: []string{"done"}})
+	d.Fake().SetScript(&fakeScript{Steps: steps})
+	submitAndWait(t, d, c, sid, "work", "COMPLETED")
+
+	got, err := c.SessionTasks(ctx, sid)
+	if err != nil || got.TaskListID != sid || len(got.Tasks) != 1 || got.Tasks[0].Status != "in_progress" || got.Tasks[0].ActiveForm != "Running the tests" {
+		t.Fatalf("session.tasks: %v %+v", err, got)
+	}
+	ev := replay(t, c, sid, "tasks.updated")
+	if len(ev) != 2 {
+		t.Fatalf("tasks.updated: %+v", ev)
+	}
+	reqs := d.Fake().Requests()
+	reminder := "The task tools haven't been used recently."
+	for i, r := range reqs {
+		has := strings.Contains(fmt.Sprint(r.Messages), reminder)
+		// Request 12 follows the 2 task messages and 10 others.
+		if want := i >= 12; has != want {
+			t.Fatalf("request %d: reminder %v, want %v", i, has, want)
+		}
+	}
+	if last := fmt.Sprint(reqs[len(reqs)-1].Messages); !strings.Contains(last, "Here are the existing tasks:\n\n#1. [in_progress] Run the tests") {
+		t.Fatalf("reminder list missing: %s", last)
+	}
+
+	// TOOL-96: a list a client shows (session.tasks above) is emptied 5 s
+	// after its tasks are all completed; ids keep growing.
+	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "u2", Name: "TaskUpdate", Args: json.RawMessage(`{"taskId":"1","status":"completed"}`)}}},
+		{Text: []string{"finished"}},
+	}})
+	submitAndWait(t, d, c, sid, "finish", "COMPLETED")
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		got, err = c.SessionTasks(ctx, sid)
+		if err == nil && len(got.Tasks) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the finished list was not reset: %v %+v", err, got)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "c2", Name: "TaskCreate", Args: json.RawMessage(`{"subject":"Next","description":"Next."}`)}}},
+		{Text: []string{"ok"}},
+	}})
+	submitAndWait(t, d, c, sid, "more", "COMPLETED")
+	if res := toolResult(t, lastRequest(t, d), "c2"); res.Content != "Task #2 created successfully: Next" {
+		t.Fatalf("id after reset: %+v", res)
 	}
 }
 
@@ -378,4 +440,58 @@ func TestSessionDeleteWithActivationsAndHeldShellItems(t *testing.T) {
 	}
 	_, err := c.SessionGet(ctx, sid)
 	wantCode(t, err, -32001, "deleted session")
+}
+
+// TOOL-96: Claude Code 2.1.337 offers the task tools (deferred) to the
+// models of its uKi list (Claude models before claude-opus-4-8) and not
+// to later ones; CLAUDE_CODE_ENABLE_TASKS=false offers TodoWrite in their
+// place. The session's model decides, as in Claude Code.
+func TestTodoToolsGatedByModel(t *testing.T) {
+	cases := []struct {
+		model, env string
+		want, not  []string
+	}{
+		{"claude-sonnet-4-5", "", []string{"TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}, []string{"TodoWrite"}},
+		{"claude-opus-4-7", "false", []string{"TodoWrite"}, []string{"TaskCreate", "TaskUpdate"}},
+		{"claude-opus-4-8", "", nil, []string{"TaskCreate", "TaskUpdate", "TodoWrite"}},
+		{"fake-1", "", nil, []string{"TaskCreate", "TaskUpdate", "TodoWrite"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.model, func(t *testing.T) {
+			if tc.env != "" {
+				t.Setenv("CLAUDE_CODE_ENABLE_TASKS", tc.env)
+			}
+			d, _ := startWS(t)
+			c := d.Client(t)
+			sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+			m := tc.model
+			if _, err := c.SessionConfigure(context.Background(), sid, client.ConfigureOptions{Model: &m}); err != nil {
+				t.Fatal(err)
+			}
+			d.Fake().SetScript(&fakeScript{Steps: []fakeStep{{Text: []string{"ok"}}}})
+			submitAndWait(t, d, c, sid, "hi", "COMPLETED")
+			reqs := d.Fake().Requests()
+			if len(reqs) == 0 {
+				t.Fatal("no request")
+			}
+			r := reqs[0]
+			if r.Model != tc.model {
+				t.Fatalf("model %q, want %q", r.Model, tc.model)
+			}
+			offered := fmt.Sprint(r.Messages)
+			for _, tl := range r.Tools {
+				offered += " " + tl.Name
+			}
+			for _, n := range tc.want {
+				if !regexp.MustCompile(`\b` + n + `\b`).MatchString(offered) {
+					t.Errorf("%s not offered", n)
+				}
+			}
+			for _, n := range tc.not {
+				if regexp.MustCompile(`\b` + n + `\b`).MatchString(offered) {
+					t.Errorf("%s offered", n)
+				}
+			}
+		})
+	}
 }

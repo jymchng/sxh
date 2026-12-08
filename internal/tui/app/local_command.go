@@ -57,6 +57,8 @@ type localCommand struct {
 	Display string  `json:"display,omitempty"`
 	// Retry: a retry grant of /permissions (permission.blocked.retry).
 	Retry *transcript.RetryGrant `json:"retry,omitempty"`
+	// Notice is shown under the command line, above the output.
+	Notice string `json:"notice,omitempty"`
 }
 
 func localCommandOf(it *state.Item) localCommand {
@@ -111,6 +113,17 @@ const (
 // Without the local_commands feature, or when the daemon refuses the
 // record, fallback reports the outcome the old way (a toast or a notice).
 func (m *Model) record(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	return m.recordNotice(command, args, output, "", o, fallback)
+}
+
+// recordWithNotice records a command whose run told the user something
+// (the notice, under the command line): a forked /code-review that
+// reuses the level typed last.
+func (m *Model) recordWithNotice(command, args, output, notice string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	return m.recordNotice(command, args, output, notice, recUser, fallback)
+}
+
+func (m *Model) recordNotice(command, args, output, notice string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
 	if !m.gate(string(GateLocalCommands)) {
 		if fallback == nil {
 			return nil
@@ -120,7 +133,7 @@ func (m *Model) record(command, args, output string, o recOpts, fallback func(m 
 	if fallback == nil {
 		fallback = func(*Model) tea.Cmd { return nil }
 	}
-	c := localCommand{Command: command, Args: strings.TrimSpace(args)}
+	c := localCommand{Command: command, Args: strings.TrimSpace(args), Notice: notice}
 	stream := "stdout"
 	if o&recStderr != 0 {
 		c.Stderr, stream = &output, "stderr"
@@ -134,6 +147,9 @@ func (m *Model) record(command, args, output string, o recOpts, fallback func(m 
 	params := map[string]any{"session_id": m.sid(), "command": command, "args": c.Args, stream: output, "idempotency_key": rec.key}
 	if o&recSystem != 0 && m.gate(string(GateLocalCommandDisplay)) {
 		params["display"] = "system"
+	}
+	if notice != "" {
+		params["notice"] = notice
 	}
 	return func() tea.Msg {
 		var res struct {
@@ -328,6 +344,9 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 	}
 	th := c.O.Theme
 	out := transcript.UserPrompt(lc.line(), c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true})
+	if lc.Notice != "" {
+		out = append(out, transcript.NoticeRow(lc.Notice, c)...)
+	}
 	text, failed := "", false
 	switch {
 	case lc.Stdout != nil:

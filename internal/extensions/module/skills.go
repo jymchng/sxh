@@ -281,6 +281,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if !ok {
 		return builtin.LoadedSkill{}, false
 	}
+	if isBundled(sk) {
+		return l.loadBundled(ctx, sk, arguments), true
+	}
 	if l.sessionID != "" {
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
@@ -393,6 +396,9 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 	if snap.off {
 		return dto.SkillRun{}, notFound("skill %q (extensions are off for this session)", name)
 	}
+	if b, isB := bundledSkill(snap, name); isB {
+		return m.runBundledFork(ctx, sessionID, b, arguments)
+	}
 	sk, ok := snap.skill(name)
 	if !ok || !sk.UserInvocable {
 		return dto.SkillRun{}, notFound("skill %q", name)
@@ -426,6 +432,9 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 	}
 	out.ChildSessionID, _ = res.Data["child_session_id"].(string)
 	out.ChildTurnID, _ = res.Data["child_turn_id"].(string)
+	if bg, _ := res.Data["background"].(bool); !bg {
+		out.Result = foregroundText(res.Output)
+	}
 	if err := m.app.Events().Durable(context.WithoutCancel(ctx), sessionID, EventSkillLoaded, map[string]any{
 		"name": sk.Name, "path": sk.Path, "context": "fork", "child_session_id": out.ChildSessionID,
 	}); err != nil {

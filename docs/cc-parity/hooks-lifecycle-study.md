@@ -593,7 +593,7 @@ next request as in the bundle).
 | DirectoryAdded | /add-dir; `directory`, `source` | systemMessage → "DirectoryAdded hook: <msg>" to the model | same |
 | MessageDisplay | assistant text (headless: once per message); `message_id`, `index`, `final`, `delta` | displayContent replaces the text on screen only | once per message (`hook.message_display`) |
 | PreSkillShellCommand | before each `` !`cmd` ``; `tool_input.command`, `command_name`, `invoked_by` | exit 2/deny/ask/updatedInput: "[not run: blocked by hook: <reason>]" | same |
-| TaskCreated / TaskCompleted | TaskCreate / TaskUpdate→completed | exit 2: "TaskCreated hook feedback:\n<stderr>" | worktree-agent-tasktools |
+| TaskCreated / TaskCompleted | TaskCreate / TaskUpdate→completed | exit 2: "TaskCreated hook feedback:\n<stderr>" | same (TaskCreate, TaskUpdate; TOOL-98) |
 | TeammateIdle | agent teams | | accepted, never runs (no teams) |
 
 ## Appendix: other captured facts

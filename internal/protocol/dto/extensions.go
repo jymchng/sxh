@@ -46,6 +46,11 @@ type CommandInfo struct {
 	Arguments    []PromptArgument `json:"arguments,omitempty"`
 	AllowedTools []string         `json:"allowed_tools,omitempty"`
 	Model        string           `json:"model,omitempty"`
+	// Aliases are other names the command answers to, and
+	// MenuDescription the shorter line the "/" menu shows (bundled
+	// skills: /code-review is also /review).
+	Aliases         []string `json:"aliases,omitempty"`
+	MenuDescription string   `json:"menu_description,omitempty"`
 }
 
 // CommandsListResult is the result of commands.list.
@@ -76,6 +81,12 @@ type CommandRender struct {
 	// written.
 	ShellExpansion bool             `json:"shell_expansion,omitempty"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// Notice is what the user is told about the run, shown under the
+	// command line (/code-review reusing the level typed last). The
+	// client passes it on with the command turn (turn.submit command
+	// .notice) or the record of a forked run (session
+	// .record_local_command notice).
+	Notice string `json:"notice,omitempty"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it
@@ -92,6 +103,11 @@ type SkillRun struct {
 	ChildSessionID string           `json:"child_session_id"`
 	ChildTurnID    string           `json:"child_turn_id"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// Result is set when the skill ran in the foreground (background
+	// tasks are disabled): its final text, which the client records as
+	// the command's output in place of "Running in the background".
+	// Name is the subagent's name ("code-review-2" when one is taken).
+	Result string `json:"result,omitempty"`
 }
 
 // SkillInfo is one skill.

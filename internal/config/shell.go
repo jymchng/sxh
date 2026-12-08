@@ -43,10 +43,13 @@ type ShellTools struct {
 	DeferBuiltins *bool `json:"defer_builtins,omitempty"`
 	// OptIn names the tools Claude Code 2.1.337 offers only when its
 	// --tools or --allowedTools list names them: "Glob" or "Grep" turns
-	// on both search tools, "TodoWrite" the todo list. Default none, as
-	// Claude Code's default set (SXH_TOOLS_OPT_IN, comma-separated). A
-	// session also opts in as in Claude Code: its --tools list or an
-	// --allowedTools rule naming Glob or Grep (application.searchToolsOn).
+	// on both search tools; "TodoWrite", "TaskCreate", "TaskGet",
+	// "TaskList" or "TaskUpdate" the task list tools (TodoWrite with
+	// CLAUDE_CODE_ENABLE_TASKS=false), as Claude Code's todoToolsOptIn.
+	// Default none, as Claude Code's default set (SXH_TOOLS_OPT_IN,
+	// comma-separated). A session also opts in as in Claude Code: its
+	// --tools list or an --allowedTools rule naming Glob or Grep
+	// (application.searchToolsOn).
 	OptIn []string `json:"opt_in,omitempty"`
 }
 
@@ -54,8 +57,17 @@ type ShellTools struct {
 // names either, as Claude Code's searchToolsOptIn).
 func (t ShellTools) SearchToolsOn() bool { return t.optedIn("Glob") || t.optedIn("Grep") }
 
-// TodoToolOn reports whether TodoWrite is offered (tools.opt_in).
-func (t ShellTools) TodoToolOn() bool { return t.optedIn("TodoWrite") }
+// TodoToolOn reports whether tools.opt_in names one of the todo tools
+// (Claude Code's todoToolsOptIn: TodoWrite, TaskCreate, TaskGet,
+// TaskList or TaskUpdate).
+func (t ShellTools) TodoToolOn() bool {
+	for _, n := range []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"} {
+		if t.optedIn(n) {
+			return true
+		}
+	}
+	return false
+}
 
 func (t ShellTools) optedIn(name string) bool {
 	for _, n := range t.OptIn {
