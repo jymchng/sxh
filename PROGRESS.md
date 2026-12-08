@@ -4,6 +4,27 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.42, compaction strategy as Claude Code 2.1.337 (COMPACT-01..24)
+
+- **Merged `worktree-agent-compaction`** (1978db55). The study is docs/cc-parity/compaction-strategy.md. Changes:
+  - reactive compaction on prompt-too-long (Anthropic, OpenAI-compatible, 413), with a retry;
+  - waiting for the refusal for known windows on all providers (owner decision); unknown models at 1M (owner decision);
+  - the warn, compact and blocked levels and the TUI warnings;
+  - DISABLE_COMPACT and DISABLE_AUTO_COMPACT, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE and the blocking limit override;
+  - the round-based cut point;
+  - partial compaction with Claude Code's prompts;
+  - restored files and skill budgets after a compaction;
+  - `clear_thinking` context_management;
+  - the failure and thrash breakers;
+  - the summary-block retry, which then accepts the reply (owner decision, a deviation).
+- **Full suite:** clean.
+- **In flight** (owner decisions of 2026-12-08), all on Opus:
+  - `worktree-agent-tasktools`: Task tools in place of TodoWrite, user memory shown, ReportFindings.
+  - `worktree-agent-workflow`: the Workflow tool.
+  - `worktree-agent-agentremote`: the Agent `model` parameter, and `isolation: "remote"` on a remote sxh daemon.
+  - `worktree-agent-cloudtools`: PushNotification, the artifact tools and DesignSync on self-hosted backends.
+  - `worktree-agent-ccnotes`: docs/cc-parity/KNOWLEDGE.md, everything learned about Claude Code.
+
 ## 2026-12-08 CET: v0.1.41, bypass permissions in the Shift+Tab cycle (owner decision)
 
 - `cmd/sxh/tui.go` sets `BypassInCycle: true` for every launch. The deviation is recorded in docs/differences-from-cc.md §8.

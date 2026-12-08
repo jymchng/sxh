@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (the five tool decisions; research notes)
+
+**Owner (answers):**
+- **Tools to build:** ReportFindings and Workflow.
+- **Task tools:** Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate in place of TodoWrite.
+- **User memory:** shown to the model, as Claude Code does.
+- **Agent tool:** the model choice and remote isolation; remote runs on a remote sxh daemon (the differences between the daemon and SSH runners were explained, and the owner chose the daemon).
+- **Cloud tools:** PushNotification, the artifact tools and DesignSync, on self-hosted backends.
+
+**Owner:** Also, remember to note down all that you have learned from your research on claude code.
+
+- **Under way:** five Opus agents in separate worktrees:
+  - the Task tools, memory and ReportFindings;
+  - Workflow;
+  - the Agent model parameter and remote runs;
+  - Push, artifacts and DesignSync;
+  - the knowledge base, docs/cc-parity/KNOWLEDGE.md: every finding with its bundle source and sxh's status, plus how to research Claude Code.
+- **v0.1.42 (compaction strategy) released.**
+
 ## 2026-12-08 CET (prompt alignment status)
 
 **Owner:** In terms of system prompts, prompts, tool descriptions are we aligned with claude code?

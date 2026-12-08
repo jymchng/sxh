@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — compaction strategy as Claude Code's (COMPACT)
+## v0.1.42 — 2026-12-08 — compaction strategy as Claude Code's (COMPACT)
 
 ### Changed
 - **Cut point**: a compaction keeps the last round (the last model response,
