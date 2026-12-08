@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -31,11 +32,26 @@ func todosHidden(s *state.Session) bool {
 	return h
 }
 
+// todoPanelOff is todoFeatureEnabled false (Claude Code's "Enable the
+// todo / task tracking panel"): the panel, its "Next:" row and its ctrl+t
+// hint are not drawn; the model keeps its tools (owner decision
+// 2026-12-08).
+func (m *Model) todoPanelOff() bool { return !m.prefs.Bool(prefs.TodoFeature, true) }
+
+func init() {
+	RegisterStatusValue("todo_panel_off", func(m *Model) string {
+		if m.todoPanelOff() {
+			return "1"
+		}
+		return ""
+	})
+}
+
 // todoShown reports whether the live area shows the checklist now: under
 // the spinner while a turn runs, above the composer while some item is
 // still open.
 func (m *Model) todoShown(spinner bool) bool {
-	if !m.gate(string(daemonlink.GateTodos)) || todosHidden(m.s) {
+	if !m.gate(string(daemonlink.GateTodos)) || todosHidden(m.s) || m.todoPanelOff() {
 		return false
 	}
 	l := state.Todos(m.s)
@@ -137,7 +153,7 @@ func init() {
 	// After `esc to interrupt`, before `? for shortcuts` and the agents
 	// hint, as in Claude Code (`esc to interrupt · ctrl+t to hide tasks`).
 	statusline.RegisterSegment(statusline.Segment{Name: "todos", Priority: 25, Render: func(c statusline.Ctx) (string, string) {
-		if c.S == nil || c.Gate == nil || !c.Gate(string(daemonlink.GateTodos)) {
+		if c.S == nil || c.Gate == nil || !c.Gate(string(daemonlink.GateTodos)) || c.Val("todo_panel_off") != "" {
 			return "", ""
 		}
 		l := state.Todos(c.S)

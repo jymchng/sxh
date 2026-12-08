@@ -297,7 +297,7 @@ func TestTitleTodosAndJobState(t *testing.T) {
 	e := setup(t, nil)
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "td1", Tool: "TodoWrite", Args: json.RawMessage(
-			`{"todos":[{"content":"Run the tests","active_form":"Running the tests","status":"in_progress"},{"content":"Ship","status":"pending"}]}`)},
+			`{"todos":[{"content":"Run the tests","activeForm":"Running the tests","status":"in_progress"},{"content":"Ship","activeForm":"Shipping","status":"pending"}]}`)},
 		fake.TextStep{Chunks: []string{"planned"}},
 	)
 	e.turn(t, "plan it")

@@ -67,3 +67,17 @@ func TestTaskPanelIdleSeed(t *testing.T) {
 		t.Fatalf("cap04:\n%s", s)
 	}
 }
+
+// TOOL-97, owner decision 2026-12-08: todoFeatureEnabled false ("Enable
+// the todo / task tracking panel") hides the panel, its Next row and its
+// ctrl+t hint; the spinner still names the task in progress.
+func TestTaskPanelFeatureOff(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"settings.json": `{"todoFeatureEnabled": false}`}, nil, append(tui3Features, "tasks")...)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	runningTurn(f)
+	f.emit(f.ev("tasks.updated", map[string]any{"task_list_id": "ses-1", "tasks": capTaskList("in_progress", "pending", "pending")}))
+	s := f.screen()
+	if !strings.Contains(s, "Writing alpha file…") || strings.Contains(s, "◻ Write beta file") || strings.Contains(s, "Next:") || strings.Contains(s, "ctrl+t to") {
+		t.Fatalf("panel drawn with todoFeatureEnabled false:\n%s", s)
+	}
+}

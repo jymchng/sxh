@@ -30,7 +30,7 @@ const (
 
 // taskPanelShown reports whether the live area shows the task panel.
 func (m *Model) taskPanelShown() bool {
-	if !m.gate(string(daemonlink.GateTasks)) || todosHidden(m.s) {
+	if !m.gate(string(daemonlink.GateTasks)) || todosHidden(m.s) || m.todoPanelOff() {
 		return false
 	}
 	return len(state.Tasks(m.s).Visible()) > 0
@@ -60,7 +60,7 @@ func (m *Model) taskSpinnerVerb() string {
 // nextTaskLine is the row under the spinner when the panel is hidden:
 // "  ⎿  Next: <subject>".
 func (m *Model) nextTaskLine(w int) string {
-	if !m.gate(string(daemonlink.GateTasks)) {
+	if !m.gate(string(daemonlink.GateTasks)) || m.todoPanelOff() {
 		return ""
 	}
 	t, ok := dialogs.NextTask(state.Tasks(m.s))

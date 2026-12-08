@@ -249,7 +249,7 @@ var statusTable = map[string]keyStatus{
 	"switchModelsOnFlag":          stored(whyAccount),
 	"autoContinueAtUsageLimit":    stored(whyAccount),
 	"fileCheckpointingEnabled":    applied("false: no file pre-images, so rewind cannot restore files; a non-interactive session honours only the managed value."),
-	"todoFeatureEnabled":          applied("false: neither the task tools nor TodoWrite is offered to the model."),
+	"todoFeatureEnabled":          applied("false: the terminal client does not draw the task panel; the model keeps its tools."),
 	"autoMemoryEnabled":           applied("false at any scope withholds the memory tools and the memory system-prompt section."),
 	"autoMemoryDirectory":         applied("The auto-memory directory (~ expanded); ignored in project settings; relative and UNC paths are rejected."),
 	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),

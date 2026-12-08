@@ -543,7 +543,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `showTurnDuration` | boolean | Show "Cooked for Nm Ns" after each assistant turn |  |  | applied: For clients: the TUI acts on it (the daemon serves it with settings.get). |
 | `showMessageTimestamps` | boolean | Stamp each message with its arrival time |  |  | applied: For clients: the TUI acts on it (the daemon serves it with settings.get). |
 | `terminalProgressBarEnabled` | boolean | Emit OSC 9;4 progress sequences during long operations |  |  | applied: For clients: the TUI acts on it (the daemon serves it with settings.get). |
-| `todoFeatureEnabled` | boolean | Enable the todo / task tracking panel |  |  | applied: false: neither the task tools nor TodoWrite is offered to the model. |
+| `todoFeatureEnabled` | boolean | Enable the todo / task tracking panel |  |  | applied: false: the terminal client does not draw the task panel; the model keeps its tools. |
 | `teammateMode` | `auto`, `tmux`, `iterm2`, `in-process` | How spawned teammates execute (tmux, iterm2, in-process, auto) |  |  | stored: Selects how agent teams' teammates run (tmux, iTerm2, in-process); agent teams are an experimental Claude Code feature (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS) that sxh does not have. Lenient: an invalid value is treated as unset. |
 | `remoteControlAtStartup` | boolean | Start Remote Control bridge automatically each session |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |
 | `remoteControl` | object | Remote Control (`claude remote-control`) options |  |  | stored: Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have. |

@@ -52,6 +52,12 @@
   project's, labelled as auto-memory (MEM-19).
 - `TodoWrite` takes Claude Code's description and schema and no longer
   limits the list to one task in progress; its result is Claude Code's.
+  Its input is checked as Claude Code's (owner decision 2026-12-08):
+  `content`, `status` and `activeForm` are required (no `active_form`, no
+  default), other item keys are dropped, and errors are Claude Code's
+  InputValidationError texts (TOOL-110).
+- `todoFeatureEnabled: false` hides the task panel only; the model keeps
+  its tools (owner decision 2026-12-08, CONF-94).
 - `homestore` no longer mirrors the todo list into `tasks/`: that
   directory is the task store.
 

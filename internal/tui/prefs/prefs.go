@@ -101,6 +101,7 @@ var (
 	WorkflowKeyword = U("workflowKeywordTriggerEnabled")
 	ProgressBar     = U("terminalProgressBarEnabled")
 	TurnDuration    = U("showTurnDuration")
+	TodoFeature     = U("todoFeatureEnabled")
 	TimeFormat      = U("timeFormat")
 	TimeZone        = U("timeZone")
 	// Client keys of Claude Code the TUI reads (CONF-160..179).

@@ -35,7 +35,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 		t.Fatalf("no list yet: %v %+v", err, empty)
 	}
 
-	good := json.RawMessage(`{"todos":[{"content":"Run the tests","active_form":"Running the tests","status":"in_progress"},{"content":"Fix the bug","status":"pending"}]}`)
+	good := json.RawMessage(`{"todos":[{"content":"Run the tests","activeForm":"Running the tests","status":"in_progress"},{"content":"Fix the bug","activeForm":"Fixing the bug","status":"pending"}]}`)
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
 		{ToolCalls: []fakeCall{{ID: "t1", Name: "TodoWrite", Args: good}}},
 		{Text: []string{"planned"}},
@@ -53,7 +53,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 		t.Fatalf("todos: %+v", got)
 	}
 	if got.Todos[0].ID != "1" || got.Todos[0].Status != "in_progress" || got.Todos[0].ActiveForm != "Running the tests" ||
-		got.Todos[1].ID != "2" || got.Todos[1].ActiveForm != "Fix the bug" {
+		got.Todos[1].ID != "2" || got.Todos[1].ActiveForm != "Fixing the bug" {
 		t.Fatalf("normalized todos: %+v", got.Todos)
 	}
 	ev := replay(t, c, sid, "todo.updated")
@@ -76,7 +76,7 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	if _, err := c.SessionAttach(ctx, sid, "controller"); err != nil {
 		t.Fatal(err)
 	}
-	done := json.RawMessage(`{"todos":[{"id":"1","content":"Run the tests","status":"completed"},{"id":"2","content":"Fix the bug","status":"completed"}]}`)
+	done := json.RawMessage(`{"todos":[{"content":"Run the tests","activeForm":"Running the tests","status":"completed"},{"content":"Fix the bug","activeForm":"Fixing the bug","status":"completed"}]}`)
 	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
 		{ToolCalls: []fakeCall{{ID: "t3", Name: "TodoWrite", Args: done}}},
 		{Text: []string{"all done"}},

@@ -3305,13 +3305,13 @@
   "TOOL-96": {
     "status": "done",
     "impl": "internal/application/tasklist.go (todoToolsMode, sessionMode, publish, armReset); internal/config/shell.go (TodoToolOn); internal/server/routes_workspace.go (session.tasks, feature tasks); internal/envx (SXH_ENABLE_TODO_TOOLS, SXH_ENABLE_TASKS, SXH_TASK_LIST_ID); docs/protocol/workspace.md",
-    "tests": "go test ./internal/server -run 'TestTaskListEventsAndReminder|TestTodoWriteValidationEventAndRestart|TestToolsListIsClaudeCodes'; go test ./internal/application/settingskeys -run TestSettingsTodoFeatureEnabled",
+    "tests": "go test ./internal/server -run 'TestTaskListEventsAndReminder|TestTodoWriteValidationEventAndRestart|TestToolsListIsClaudeCodes|TestTodoToolsGatedByModel'; go test ./internal/application/settingskeys -run TestSettingsTodoFeatureEnabled",
     "notes": "TodoWrite capture: docs/cc-parity/captures/tasks/002-todowrite-enable-tasks-0.json."
   },
   "TOOL-97": {
     "status": "done",
     "impl": "internal/tui/dialogs/tasklist.go (TaskPanel, TaskLine, NextTask, ActiveTask); internal/tui/app/tasklist.go; internal/tui/state/tasks.go; internal/tui/transcript (ToolRenderer.BriefHidden)",
-    "tests": "go test ./internal/tui/dialogs -run TestTaskPanelAsClaudeCode; go test ./internal/tui/app -run TestTaskPanel; go test ./tests/tui -run TestTaskListPanel",
+    "tests": "go test ./internal/tui/dialogs -run TestTaskPanelAsClaudeCode; go test ./internal/tui/app -run TestTaskPanel; go test ./tests/tui -run TestTaskListPanel; go test ./internal/tui/app -run TestTaskPanelFeatureOff",
     "notes": "The in-progress mark uses sxh's accent colour (differences-from-cc.md)."
   },
   "TOOL-98": {
@@ -4287,9 +4287,10 @@
     "tests": "internal/application/settingskeys: TestSettingsFileCheckpointingEnabled"
   },
   "CONF-94": {
-    "impl": "internal/application/workspace.go",
+    "impl": "internal/tui/prefs (TodoFeature); internal/tui/app/todos.go (todoPanelOff), tasklist.go; internal/application/tasklist.go (sessionMode leaves the tools)",
     "status": "done",
-    "tests": "internal/application/settingskeys: TestSettingsTodoFeatureEnabled"
+    "tests": "internal/application/settingskeys: TestSettingsTodoFeatureEnabled; internal/tui/app: TestTaskPanelFeatureOff",
+    "notes": "Owner decision 2026-12-08. Claude Code 2.1.337 keeps the key (schema, /config list) but its bundle reads it nowhere else."
   },
   "CONF-95": {
     "impl": "internal/application/agents_main.go, execution.go, agents.go; docs/protocol/agents.md",
@@ -4773,5 +4774,11 @@
     "impl": "internal/codereview/simplify.go; internal/extensions/module/bundled.go",
     "tests": "go test ./internal/codereview -run Simplify; go test ./internal/extensions/module -run TestBundledCodeReview",
     "notes": ""
+  },
+  "TOOL-110": {
+    "status": "done",
+    "impl": "internal/tools/builtin/ccvalidate.go (ccValidationError, ccIssuesJSON, ccPath); internal/tools/builtin/todo.go (parseTodoWrite); internal/tools/builtin/tasklist.go (taskInputError)",
+    "tests": "go test ./internal/tools/builtin -run 'TestTodoWriteTool|TestTask'",
+    "notes": "Owner decision 2026-12-08 asked for unknown item keys such as id to be rejected; Claude Code 2.1.337 drops them (items are a non-strict object; only the top level is strict, and the API's strict tool mode keeps the model from sending them), so they are dropped."
   }
 }

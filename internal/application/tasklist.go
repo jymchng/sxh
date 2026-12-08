@@ -323,16 +323,14 @@ func nonNil(l []string) []string {
 	return l
 }
 
-// sessionMode is the todo tool mode of a session: todoFeatureEnabled
-// false turns the feature off, and an agent that runs in the background
+// sessionMode is the todo tool mode of a session (todoFeatureEnabled,
+// "the todo / task tracking panel", hides only the client's panel): an
+// agent that runs in the background
 // gets only Claude Code's async allowlist, which leaves the task tools
 // out (bundle Tu, UFn); a foreground one works on its main session's
 // list.
 func (m *tasksModule) sessionMode(ctx context.Context, sess *session.Session, wsPath string) string {
 	s := m.s
-	if on, set := s.sessionSettings(ctx, sess.ID, wsPath).Bool("todoFeatureEnabled"); set && !on {
-		return todoToolsOff
-	}
 	if sess.Kind == session.KindSubagent {
 		if run, err := (sqlite.AgentRepo{}).GetRunTx(ctx, s.db.SQL(), sess.ID); err != nil || run == nil || run.Background {
 			return todoToolsOff

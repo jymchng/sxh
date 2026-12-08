@@ -959,8 +959,9 @@ is a Claude model Claude Code offers them to by default (before
 `claude-opus-4-8`, or an application inference profile), or with
 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`SXH_ENABLE_TODO_TOOLS`).
 `CLAUDE_CODE_ENABLE_TASKS=false` (`SXH_ENABLE_TASKS`) offers `TodoWrite`
-in their place (below). The settings key `todoFeatureEnabled` set to
-`false` offers neither. They are deferred tools (`ToolSearch`). An agent
+in their place (below). The settings key `todoFeatureEnabled` does not
+change the tools: set to `false` it hides the terminal client's task
+panel only. They are deferred tools (`ToolSearch`). An agent
 started in the background does not get them (Claude Code's async agent
 allowlist); a foreground agent works on its main session's list.
 
@@ -1006,19 +1007,47 @@ With `CLAUDE_CODE_ENABLE_TASKS=false` the model keeps the session's task
 list with Claude Code's `TodoWrite` tool instead. Every call replaces
 the whole list.
 
-Tool input: `{"todos": [{"id"?, "content", "active_form"?, "status"}]}` with
-`status` one of `pending`, `in_progress`, `completed`. Rules enforced by the
-daemon: `content` is a non-empty single line of at most 1000 bytes; ids
-are unique; at most 100 items. A missing
-`id` is assigned (`"1"`, `"2"`, …); a missing `active_form` defaults to
-`content`. A list that breaks a rule is rejected as a whole with an error
-result and the stored list does not change. The tool needs no approval and
-is available in plan mode: it changes session state only.
+Tool input, as Claude Code 2.1.337 checks it:
+`{"todos": [{"content", "status", "activeForm"}]}`. The top level takes
+no other key; `content` and `activeForm` are non-empty strings, `status`
+one of `pending`, `in_progress`, `completed`; other keys of an item are
+dropped, as Claude Code's validator strips them. Items get the ids `"1"`,
+`"2"`, … by position. Several items may be in progress. A list that fails
+the check is rejected as a whole with Claude Code's error text and the
+stored list does not change:
+
+```text
+InputValidationError: TodoWrite failed due to the following issue:
+The required parameter `todos[0].activeForm` is missing
+```
+
+When only values are wrong (an empty `content`, an unknown `status`) the
+text is the validator's issue list as JSON, as in Claude Code:
+
+```text
+InputValidationError: [
+  {
+    "origin": "string",
+    "code": "too_small",
+    "minimum": 1,
+    "inclusive": true,
+    "path": [
+      "todos",
+      0,
+      "content"
+    ],
+    "message": "Content cannot be empty"
+  }
+]
+```
+
+The tool needs no approval and is available in plan mode: it changes
+session state only.
 
 The settings key `todoFeatureEnabled` (Claude Code's "Enable the todo / task
-tracking panel") set to `false` turns the feature off for the session: the
-model is not offered `TodoWrite` (nor the task tools), so no new list is
-kept. `session.todos` still returns the last stored list.
+tracking panel") set to `false` hides the panel in the terminal client;
+the model keeps `TodoWrite` and the task tools (owner decision
+2026-12-08).
 
 Each accepted call persists an item of type `todo_list` with content
 `{todos: […]}` and, in the same transaction, the durable events
