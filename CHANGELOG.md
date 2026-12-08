@@ -22,6 +22,34 @@
   `/help` without arguments.
 - The audit of every command is in
   `docs/cc-parity/commands-audit.md`.
+- **Every command behaves as Claude Code's**: outputs, records under
+  `❯ /cmd`, dialogs and errors (worktree-agent-cmd-a..f). Highlights:
+  `/model help|list|default`, `/effort` slider and texts, `/config
+  key=value` parsing, `/status`/`/usage`/`/stats` as the Settings tabs,
+  `/context` recorded inline (the model reads its markdown), `/copy`
+  picker, `/fork` and `/btw f` forks, `/goal` panel, `/list-agents` as a
+  record, `/add-dir` and `/cd` trust prompts, `/rename` generated names,
+  `/rewind` actions, `/resume` matching, `/diff` panel, `/plan open`,
+  `/release-notes` picker, `/keybindings` template, `/terminal-setup`
+  installers, `/feedback` bundle, `/memory`, `/permissions`, `/hooks`,
+  `/plugin` tabs and subcommands, `/skills` toggles, `/help <command>`.
+  `/statusline` and `/init` are prompt commands; `/agents` prints Claude
+  Code's removal note; `/vim` (hidden) points to Editor mode in `/config`.
+
+### Added
+- **Claude Code's commands sxh lacked**: `/autocompact`, `/background`
+  (`/bg`), `/recap`, `/tui`, `/sandbox`, `/scroll-speed`, `/subtask`,
+  `/ide`, `/powerup`, `/security-review`, `/insights`,
+  `/team-onboarding`, and `/radio`/`/stickers` (hidden, "isn't running").
+- **Claude Code's bundled skills**: `/batch`, `/debug`, `/simplify`,
+  `/doctor` (`/checkup`), `/fewer-permission-prompts`, `/update-config`,
+  `/verify`, `/run`, `/run-skill-generator`, `/dataviz`, `/loop`
+  (`/proactive`), served by sxh-daemon; they replace the TUI's local
+  `/doctor` and `/loop`. `disableBundledSkills` turns them off.
+- Daemon: `agent.fork`, `plugin.uninstall`, `sandbox.update`,
+  `session.generate_name`, `session.update {unique}`,
+  `session.record_local_command {display: "displayOnly", meta}`,
+  `hooks.run_directory_added`, features documented in `docs/protocol/`.
 ## v0.1.47 — 2026-12-08 — output limit and recovery (fixes empty subagent reports)
 
 ### Fixed
