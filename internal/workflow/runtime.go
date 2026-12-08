@@ -902,7 +902,9 @@ func (r *realm) agentCall(call goja.FunctionCall) goja.Value {
 	go func() {
 		defer r.pending.Done()
 		out, agentID, startedOK := r.runAgent(req, model, preview, queuedAt, key)
-		r.post(func() { r.settle(req, out, agentID, startedOK, key, replaced, ctxSlot, resolve, reject, model, preview, queuedAt) })
+		r.post(func() {
+			r.settle(req, out, agentID, startedOK, key, replaced, ctxSlot, resolve, reject, model, preview, queuedAt)
+		})
 	}()
 	return ret
 }
