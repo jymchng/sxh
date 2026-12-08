@@ -430,8 +430,11 @@ Claude Code's message:
   (`CLAUDE_CODE_DISABLE_FAST_MODE`), `Unknown argument "x". Use: /fast [on|off]`,
   `Fast mode unavailable: <reason>`.
 
-The client adds ` (this session only)` when it does not save the choice. The
-TUI saves it as the user setting `fastMode` unless `fastModePerSessionOptIn` is
+The client adds ` (this session only)` when it does not save the choice. In the
+TUI, `/fast` alone opens Claude Code's panel (`↯ Fast mode`, "High-speed mode
+for <model>. Billed at a higher rate. Separate rate limits apply.", the ON/OFF
+row; Tab or Space turns it over, Enter applies it, Esc answers `Kept Fast mode
+ON|OFF`). The TUI saves it as the user setting `fastMode` unless `fastModePerSessionOptIn` is
 true; `sxh -p "/fast on"` runs it as a local command (no turn) for the session
 only, as Claude Code's print mode does.
 
