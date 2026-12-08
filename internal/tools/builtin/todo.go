@@ -149,6 +149,11 @@ type todoInput struct {
 }
 
 func (t *todoWrite) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	// Claude Code's InputValidationError for the top level (a missing
+	// or mistyped todos, an unexpected parameter).
+	if msg, bad := taskInputError("TodoWrite", input, []string{"todos"}, map[string]string{"todos": "array"}); bad {
+		return tools.Result{Output: msg, IsError: true}, nil
+	}
 	var a todoInput
 	if err := json.Unmarshal(input, &a); err != nil {
 		return tools.Result{Output: "invalid TodoWrite input: " + err.Error(), IsError: true}, nil

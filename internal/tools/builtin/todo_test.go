@@ -105,6 +105,16 @@ func TestTodoWriteTool(t *testing.T) {
 	if len(saved) != 2 {
 		t.Fatalf("a rejected list reached the sink: %+v", saved)
 	}
+	// Claude Code's InputValidationError at the top level.
+	for in, want := range map[string]string{
+		`{}`:                 "InputValidationError: TodoWrite failed due to the following issue:\nThe required parameter `todos` is missing",
+		`{"todos":"nope"}`:   "InputValidationError: TodoWrite failed due to the following issue:\nThe parameter `todos` type is expected as `array` but provided as `string`",
+		`{"todos":[],"x":1}`: "InputValidationError: TodoWrite failed due to the following issue:\nAn unexpected parameter `x` was provided",
+	} {
+		if res, _ := tool.Execute(context.Background(), json.RawMessage(in)); res.Output != want {
+			t.Errorf("%s: %q", in, res.Output)
+		}
+	}
 	// Claude Code takes several items in progress at once.
 	res, _ = tool.Execute(context.Background(), json.RawMessage(`{"todos":[{"content":"a","status":"in_progress"},{"content":"b","status":"in_progress"}]}`))
 	if res.IsError {
