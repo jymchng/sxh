@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -60,4 +61,88 @@ func TestRecapCommand(t *testing.T) {
 	f.link.Respond("session.side_query", map[string]any{"answer": ""})
 	f.command("/recap")
 	wantRecord(t, f, "recap", "", "Couldn't generate a recap. Run with --debug for details.", "", false)
+}
+
+func TestCCTokens(t *testing.T) {
+	for n, want := range map[int64]string{999: "999", 100000: "100k", 200000: "200k", 150000: "150k",
+		1000000: "1m", 1500000: "1.5m", 10000000: "10m", 1234567: "1.2m"} {
+		if got := ccTokens(n); got != want {
+			t.Errorf("ccTokens(%d) = %q, want %q", n, got, want)
+		}
+	}
+	for in, want := range map[string]int64{"200k": 200000, "1m": 1000000, "200": 200000, "250000": 250000} {
+		if auto, n, ok := parseACWindow(in); auto || !ok || n != want {
+			t.Errorf("parseACWindow(%q) = %v %d %v", in, auto, n, ok)
+		}
+	}
+	for _, in := range []string{"50", "99k", "x", ""} {
+		if _, _, ok := parseACWindow(in); ok {
+			t.Errorf("parseACWindow(%q) accepted", in)
+		}
+	}
+	if got := acEnvWarning("abc", true); got != `CLAUDE_CODE_AUTO_COMPACT_WINDOW="abc" isn't a usable size, so sxh ignores it. Set it to a size of at least 100k, such as 200k or 200000, or unset it.` {
+		t.Errorf("env warning %q", got)
+	}
+	if got := acEnvWarning("50k", true); got != `CLAUDE_CODE_AUTO_COMPACT_WINDOW="50k" reads as 50,000 tokens, so sxh treats it as the 100k minimum. Set it to a size of at least 100k, such as 200k or 200000, or unset it.` {
+		t.Errorf("env warning %q", got)
+	}
+}
+
+// acFixture answers session.context from the window in the settings
+// file the command writes.
+func acFixture(t *testing.T) *fixture {
+	t.Helper()
+	var f *fixture
+	f = cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.context", func(any) (any, error) {
+			res := map[string]any{"model": "gpt-6-luna", "context_window": 400000, "context_window_source": "catalog", "auto_compact": true}
+			if f != nil {
+				raw, _ := os.ReadFile(filepath.Join(f.m.o.ConfigDir, "settings.json"))
+				if i := strings.Index(string(raw), `"autoCompactWindow": `); i >= 0 {
+					v := strings.TrimSpace(strings.SplitN(string(raw)[i+len(`"autoCompactWindow": `):], "\n", 2)[0])
+					if n, err := strconv.ParseInt(strings.TrimSuffix(v, ","), 10, 64); err == nil {
+						res["auto_compact_window"], res["auto_compact_window_source"] = n, "settings"
+					}
+				}
+			}
+			return res, nil
+		})
+	}), append([]string{"context_accounting"}, recFeatures...)...)
+	return f
+}
+
+func TestAutocompactArgs(t *testing.T) {
+	f := acFixture(t)
+	f.command("/autocompact 200k")
+	wantRecord(t, f, "autocompact", "200k", "Auto-compact window for gpt-6-luna set to 200k tokens", "", false)
+	raw, _ := os.ReadFile(filepath.Join(f.m.o.ConfigDir, "settings.json"))
+	if !strings.Contains(string(raw), `"gpt-6-luna"`) || !strings.Contains(string(raw), `"autoCompactWindow": 200000`) {
+		t.Fatalf("settings.json: %s", raw)
+	}
+	f.command("/autocompact 600k")
+	wantRecord(t, f, "autocompact", "600k", "Auto-compact window for gpt-6-luna set to 600k tokens (capped to model limit of 400k)", "", false)
+	f.command("/autocompact reset")
+	wantRecord(t, f, "autocompact", "reset", "Auto-compact window for gpt-6-luna set to auto", "", false)
+	f.command("/autocompact 50")
+	wantRecord(t, f, "autocompact", "50", "Couldn't parse '50'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)", "", false)
+	f.command("/autocompact not now")
+	wantRecord(t, f, "autocompact", "not now", "Autocompact unchanged · /autocompact to set a size", "", false)
+}
+
+func TestAutocompactDialog(t *testing.T) {
+	f := acFixture(t)
+	f.command("/autocompact")
+	f.mustContain("Auto-compact window", "Current setting for gpt-6-luna: auto", "strongly", "Window: auto")
+	f.key("esc")
+	wantRecord(t, f, "autocompact", "", "Auto-compact window for gpt-6-luna unchanged: auto", "", false)
+	f.command("/autocompact")
+	f.key("right")
+	f.key("right")
+	f.mustContain("Window: 200k tokens")
+	f.key("enter")
+	wantRecord(t, f, "autocompact", "", "Auto-compact window for gpt-6-luna set to 200k tokens", "", false)
+	f.command("/autocompact")
+	f.mustContain("Current setting for gpt-6-luna: 200k tokens (from settings)", "Window: 200k tokens")
+	f.key("enter")
+	wantRecord(t, f, "autocompact", "", "Auto-compact window for gpt-6-luna unchanged: 200k tokens (from settings)", "", false)
 }
