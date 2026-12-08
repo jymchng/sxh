@@ -599,15 +599,15 @@
   },
   "CMD-05": {
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}; settings.get scopes; workspace.roots | internal/tui (TUI-4): app/host.go statusRows (Claude Code order and names, Features sentence, daemon rows), cmd_status.go (fetches roots, setting sources, MCP, instruction and memory files), cmd_status_tabs.go (Settings · Status · Config · Usage tabs)",
-    "notes": "/status in Claude Code's wording: Version (sxh and daemon), Session name, Session ID, cwd, Additional directories, Provider, Model, Permission mode (CC display names), Setting sources (settings.get loaded scopes), MCP servers, instruction and memory files, Features (only what is unavailable, in words), then Daemon (connection · socket) and Attached as; Client ID and capability IDs in verbose mode. Gaps: (1) provider base URL: sxh-daemon does not expose it; impact: the Provider row has no URL; remaining: a daemon field. (2) No Stats tab (CC's per-day stats); impact: /stats opens /usage; remaining: SESS-13 history data. | daemon: Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas.",
+    "notes": "/status in Claude Code's wording: Version (sxh and daemon), Session name, Session ID, cwd, Additional directories, Provider, Model, Permission mode (CC display names), Setting sources (settings.get loaded scopes), MCP servers, instruction and memory files, Features (only what is unavailable, in words), then Daemon (connection · socket) and Attached as; Client ID and capability IDs in verbose mode. Gaps: (1) provider base URL: sxh-daemon does not expose it; impact: the Provider row has no URL; remaining: a daemon field. (2) No Stats tab (CC's per-day stats); impact: /stats opens /usage; remaining: SESS-13 history data. | daemon: Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. | In flight: origin/worktree-agent-commands (526d8bc6) reworks /status to Claude Code 2.1.337: Version only, Session kind, provider base URL row (`Anthropic base URL`/`OpenAI base URL`), MCP counts `N connected, N need auth, …`, Auto mode server, System diagnostics, the Provider/Permission mode/Features/Daemon/Attached as rows removed, and a Stats tab. Note: that contradicts this requirement's wording (Permission mode, Daemon, Attached as rows), which predates the 2.1.337 capture; the requirement text needs updating when the branch merges.",
     "status": "partial",
     "tests": "TestGoldenStatusExpanded, TestStatusExpanded, TestStatusFeaturesSentenceAndModeNames, TestStatusUsageTab, TestDaemonStatus | internal/usage: TestModelListFromConfig, TestConfigureAppliesFromNextModelCall"
   },
   "CMD-06": {
     "impl": "model.list {session_id?} (catalog: config + GET /models discovery + default); session.configure provider/model validators; aliases resolved before each model call | internal/tui (TUI-4): app/cmd_model.go, dialogs/modelpick; Alt+P (keymap AppModelPicker)",
-    "notes": "picker over model.list (provider, context window, prices, current marked), effort with ←/→, session.configure {provider, model, effort}, 'applies from the next turn'; /model [provider/]model [effort] direct. Gap: saving a user default for new sessions (no daemon store) | daemon: Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even mid-turn. Gap: 'Enter to save' as the user default for new sessions has no daemon store yet (needs a user-defaults area). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /model: \"Set model to `x` for this session only\" (user), Esc \"Kept model as `x`\" and refusals (system) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "picker over model.list (provider, context window, prices, current marked), effort with ←/→, session.configure {provider, model, effort}; /model [provider/]model [effort] direct; Enter saves the user default for new sessions in settings `model` (and modelSettings.<id>.effortLevel), `s` this session only (internal/tui/app/cmd_model.go applyModelChoice, prefs.Model). Refreshed 2026-12-08 (save-default gap closed). Missing on main vs Claude Code 2.1.337: `/model help|list|current|…` words and `/model default`; refusals recorded as user records with `… · model not changed` instead of system `Couldn't switch model: <err>`; the picker's `Using X for this session only (base model: Y)…` line and `Effort not supported for X`; the cache-miss confirmation before a mid-conversation switch (`Switch model?` / `Your next response will be slower and use more tokens` / `This conversation is cached for the current model. Switching to X means the full history gets re-read.` / `Yes, switch to X` · `No, go back`, bundle JIe). In flight: origin/worktree-agent-commands (62f16b0d) fixes all but the cache-miss confirmation; origin/worktree-agent-parity2 adds the PreModelSwitch-hook variant of that dialog only.",
     "status": "partial",
-    "tests": "TestGoldenModelPicker, TestModelPickerSwitchesModelAndEffort, TestModelPickerEscKeepsModel, TestModelPickerNoEffortRowWithoutSupport, TestAltPOpensModelPicker, TestModelCommandWithArgs, TestModelCommandGateClosedIsListedDimmed, TestDaemonOpensEveryTUI4Gate | internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches, TestModelRecords"
+    "tests": "TestGoldenModelPicker, TestModelPickerSwitchesModelAndEffort, TestModelPickerEscKeepsModel, TestModelPickerDefaultEffort, TestModelPickerNoEffortRowWithoutSupport, TestAltPOpensModelPicker, TestModelCommandWithArgs, TestModelCommandGateClosedIsListedDimmed, TestDaemonOpensEveryTUI4Gate | internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches, TestModelRecords"
   },
   "CMD-07": {
     "impl": "session.configure effort (registered levels low|medium|high|xhigh|max); model.list effort_levels/supports_effort; OpenAI reasoning_effort, Anthropic adaptive thinking + output_config.effort or thinking budget | internal/tui (TUI-4): app/cmd_model.go /effort, dialogs/modelpick effort slider",
@@ -641,7 +641,7 @@
   },
   "CMD-14": {
     "impl": "session.usage, runtime.usage | internal/tui (TUI-4): app/cmd_usage.go (aliases /cost, /stats), dialogs/usageview",
-    "notes": "/usage: totals, per model, API vs wall time, lines when reported, 'unpriced' labelling | daemon: Daemon side done (see SESS-13).",
+    "notes": "/usage: totals, per model, API vs wall time, lines when reported, 'unpriced' labelling | daemon: Daemon side done (see SESS-13). | Sampled 2026-12-08: done on main for the sxh pane. In flight: origin/worktree-agent-commands (526d8bc6) moves /usage and /cost to the Settings dialog's Usage tab with Claude Code's `Session` block labels and /stats to a Stats tab (heatmap, ranges, models), removing the separate pane.",
     "status": "done",
     "tests": "TestGoldenUsage, TestUsageTabsAndAliases, TestUsageOmitsAbsentLines | internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren"
   },
@@ -665,7 +665,7 @@
   },
   "CMD-19": {
     "impl": "session.update {name}; session.updated carries name (and metadata on rename) | internal/tui (TUI-4): app/cmd_resume.go /rename, resume picker Ctrl+R",
-    "notes": "/rename <name> → session.update {name}; without an argument an input asks for the name. Gap: no generated title (no daemon method); impact: the user types the name | daemon: Rename reaches every client. Gap: no daemon method generates a name when /rename has no argument (remaining work: a one-shot model call like session.side_query).",
+    "notes": "/rename <name> → session.update {name}; without an argument an input asks for the name. Gap: no generated title (no daemon method); impact: the user types the name | daemon: Rename reaches every client. Gap: no daemon method generates a name when /rename has no argument (remaining work: a one-shot model call like session.side_query). | Checked 2026-12-08: unchanged on main (no-argument /rename opens an input; success is a notice, not a system record; no meta message to the model). In flight: origin/worktree-agent-commands (0e3f8049 daemon session.generate_name and record_local_command {meta}, 3369d6d1 session.update {unique}, ee12ab17 TUI) closes it with Claude Code's texts.",
     "status": "partial",
     "tests": "TestRenameCommand, TestRenameUpdatesMirror, TestSessionUpdatedRefreshesName, TestResumePickerRenameAndPreview | internal/history (L3, daemontest over the Unix socket): TestL3RenameBroadcast"
   },
@@ -695,25 +695,25 @@
   },
   "CMD-24": {
     "impl": "daemon data: session.tree, agent.definitions.list (with source), session.peers; TUI (TUI-5): /agents (session.tree children with state, agent.definitions.list with source; closed gates shown dimmed) and /list-agents (/peers) from session.peers",
-    "notes": "TUI (TUI-5): done.",
+    "notes": "TUI (TUI-5): done. | Sampled 2026-12-08: done on main. In flight: origin/worktree-agent-commands (1ab28254) turns /list-agents into Claude Code's text record (`This session: …`, `Subagents (N):`, `Other sxh sessions (N):`).",
     "status": "done",
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker; internal/tui/dialogs: TestAgentsPane, TestPeersPane; internal/tui/app: TestTUI5AgentsPane, TestTUI5GoldenAgentsPane, TestTUI5GoldenPeers, TestLiveTUI5Subagents"
   },
   "CMD-25": {
     "impl": "TUI (TUI-5): listed dimmed: `needs an sxh-daemon method to start subagents`",
-    "notes": "Not implemented: /subtask (a child that starts from the full conversation). Impact: task children start from their prompt only, so /subtask cannot be offered. Remaining: spawn the child from a session.fork of the parent (BE-B) with kind=subagent lineage, then run it as a task child. TUI (TUI-5): unavailable until the daemon gap above is closed.",
+    "notes": "Not implemented: /subtask (a child that starts from the full conversation). Impact: task children start from their prompt only, so /subtask cannot be offered. Remaining: spawn the child from a session.fork of the parent (BE-B) with kind=subagent lineage, then run it as a task child. TUI (TUI-5): unavailable until the daemon gap above is closed. | Checked 2026-12-08: still Planned on main (internal/tui/app/cmd_agents.go:58). In flight: origin/worktree-agent-commands (8d792d32) adds daemon agent.fork {session_id, task} (feature agent_fork) and /subtask with Claude Code's description `Send a subagent off with your full context; its result comes back here` and replies (`Usage: /subtask <task>`, `Can't start a subtask yet. Send a message first.`, `⑂ forked <name> (<id4>)`).",
     "status": "gap",
     "tests": "internal/tui/app: TestTUI5CommandsClosedGates"
   },
   "CMD-26": {
     "impl": "session.side_query, session.side_query.cancel; ephemeral side_query.delta; concurrent route dispatch | internal/tui (TUI-4): app/cmd_btw.go (client-side per-session exchange history, wheel routing), dialogs/btw (scroll box, browse, clear, footer)",
-    "notes": "/btw panel as Claude Code 2.1.335 (docs/cc-parity/research/btw.md): earlier questions listed (last 5, +N earlier), answer in a scroll box max(5, rows-11-history); up/down/ctrl+p/n scroll 3, PgUp/PgDn a box, Home/End, wheel; [ ] shift+arrows tab browse, x clears, c copies (Copied to clipboard 2 s), f forks the current answer (Forking...), Esc/Enter/Space/Ctrl+C/Ctrl+D close; /btw alone reopens the last exchange; not stored. Gaps: no API retry countdown (the daemon streams no retry progress for side queries); a started fork cannot be aborted; the history lives in the TUI process only. | daemon: Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals.",
+    "notes": "/btw panel as Claude Code 2.1.335 (docs/cc-parity/research/btw.md): earlier questions listed (last 5, +N earlier), answer in a scroll box max(5, rows-11-history); up/down/ctrl+p/n scroll 3, PgUp/PgDn a box, Home/End, wheel; [ ] shift+arrows tab browse, x clears, c copies (Copied to clipboard 2 s), f forks the current answer (Forking...), Esc/Enter/Space/Ctrl+C/Ctrl+D close; /btw alone reopens the last exchange; not stored. Gaps: no API retry countdown (the daemon streams no retry progress for side queries); a started fork cannot be aborted; the history lives in the TUI process only. | daemon: Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals. | Checked 2026-12-08: unchanged on main. In flight: origin/worktree-agent-commands closes the gaps: bare /btw records `Usage: /btw <your question>` (system); `f` forks with the question and answer as context via agent.fork (feature agent_fork_directive) and reports `⑂ forked <name> (<id4>)`; the retry countdown `API overloaded · retrying in 3s · attempt 1/10` (side_query.retrying, feature side_query_retry) (2b8c010f, 3e93a4c1, d4bceeda).",
     "status": "partial",
     "tests": "TestGoldenBtwAnswer, TestGoldenBtwLongAnswer, TestGoldenBtwLongAnswerScrolled, TestGoldenBtwHistory, TestBtwLongAnswerScrolls, TestBtwHistoryBrowseClearAndReopen, TestBtwForkShowsForking, TestBtwAnswerCopyAndClose, TestBtwComposerStaysUsable, TestBtwStreamsAndCancelsOnEsc, TestBtwCancelsWhenEscClosesWithDraft, TestBtwForkAndGates; internal/tui/dialogs/btw: TestBoxHeightFollowsClaudeCode, TestScrollKeys, TestFooterVariants, TestBrowseAndClear, TestCloseKeysAndShortScreen; tests/tui: TestBtwPanelScrolls | internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted"
   },
   "CMD-27": {
     "impl": "session.goal.set/get/clear (BG-25); TUI (TUI-5): /goal [condition|clear]",
-    "notes": "Daemon methods done. TUI (TUI-5): done.",
+    "notes": "Daemon methods done. TUI (TUI-5): done. | Sampled 2026-12-08: tests exist on main; In flight: origin/worktree-agent-commands aligns the /goal records with Claude Code (TestGoalRecordsAsClaudeCode).",
     "status": "done",
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalClearByUser; internal/tui/app: TestTUI5LoopGoalCommands, TestLiveTUI5Goal, TestLiveTUI5Loop"
   },
@@ -724,14 +724,14 @@
     "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestLiveTUI5Loop"
   },
   "CMD-30": {
-    "impl": "internal/tui (TUI-4): app/cmd_config.go, dialogs/config (store writes tui.json only)",
-    "notes": "/config [key=value …] (alias /settings) 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /config: key=value as a user record, an unknown or invalid one as a system record, settings changed in the dialog as one record when it closes (none: nothing) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "impl": "internal/tui (TUI-4): app/cmd_config.go, dialogs/config (writes Claude Code's settings files: TestConfigWritesWhereClaudeCodeWrites)",
+    "notes": "/config [key=value …] (alias /settings) 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /config: key=value as a user record, an unknown or invalid one as a system record, settings changed in the dialog as one record when it closes (none: nothing) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Sampled 2026-12-08: four listed test names no longer existed (TestConfigSearchListAndKeys, TestConfigAppliesEverySettingLive, TestConfigRejectsBadValues, TestConfigBrokenFileIsNotOverwritten); replaced with the current ones.",
     "status": "done",
-    "tests": "TestGoldenConfig, TestGoldenConfigSearch, TestConfigSearchListAndKeys, TestConfigAppliesEverySettingLive, TestConfigRejectsBadValues, TestConfigBrokenFileIsNotOverwritten, dialogs/config tests, TestConfigRecords"
+    "tests": "TestGoldenConfig, TestGoldenConfigSearch, TestConfigRowsAndKeysAsClaudeCode, TestConfigKeyValueAsClaudeCode, TestConfigWritesWhereClaudeCodeWrites, TestConfigBrokenSettingsFileIsNotOverwritten, TestConfigSearchTakesKeysBoundElsewhere, dialogs/config tests, TestConfigRecords"
   },
   "CMD-31": {
     "impl": "internal/tui (TUI-4): app/cmd_theme.go, dialogs/themepick",
-    "notes": "/theme opens CFG-04 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /theme: \"Theme set to <name>\", also on Esc (the theme in use) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "/theme opens CFG-04 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /theme: \"Theme set to <name>\", also on Esc (the theme in use) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Sampled 2026-12-08: tests exist; In flight: origin/worktree-agent-commands adds TestThemeIgnoresArguments.",
     "status": "done",
     "tests": "TestGoldenTheme, TestThemePickerPreviewSaveAndCancel, TestThemeByName, TestThemeNewCustom, TestThemeRecords"
   },
@@ -767,7 +767,7 @@
   },
   "CMD-37": {
     "impl": "internal/extensions/module/ops.go (skills.list, extensions.reload) | internal/tui (TUI-4): app/cmd_skills.go (/skills, /reload-skills), dialogs/skills",
-    "notes": "/skills and /reload-skills | daemon: Backend for /skills and /reload-skills done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /skills: \"No changes\" (system) when it closes kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "/skills and /reload-skills | daemon: Backend for /skills and /reload-skills done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /skills: \"No changes\" (system) when it closes kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Sampled 2026-12-08: tests exist; In flight: origin/worktree-agent-commands adds TestSkillsAndMemoryRecords.",
     "status": "done",
     "tests": "TestGoldenSkillsList, TestSkillsListSourceCostAndRealUsage, TestReloadSkillsReportsReturnedCounts | internal/extensions/module/TestSkillTool, TestSkillsAndMemoryRecords"
   },
@@ -785,27 +785,27 @@
   },
   "CMD-40": {
     "impl": "sandbox.status (internal/server/routes_shell.go, internal/application/sandbox.go SandboxStatus): backend, availability, dependencies with install hints (bwrap required, socat informational), errors and warnings, policy (auto_allow, excluded commands, domains, writable/protected/hidden paths), recently blocked hosts, per-session writable dirs and TMPDIR; runtime.capabilities sandbox {enabled, available, probed, missing}; shell.status for the shell backend",
-    "notes": "Daemon side of /sandbox done (Sandbox and Dependencies tabs have their data). Gap: the TUI /sandbox view and its live command description are not built (TUI work, after REL-1); the view is read-only (no daemon method changes sandbox settings at runtime).",
+    "notes": "Daemon side of /sandbox done (Sandbox and Dependencies tabs have their data). Gap: the TUI /sandbox view and its live command description are not built (TUI work, after REL-1); the view is read-only (no daemon method changes sandbox settings at runtime). | Checked 2026-12-08: TUI /sandbox still absent on main. In flight: origin/worktree-agent-commands (b191ca10 daemon sandbox.update, feature sandbox_update, docs/protocol/sandbox.md; ad66e4cf TUI) adds the dialog (Mode / Overrides / Config / Dependencies), `exclude \"pattern\"`, the live description `<icon> <state> (⏎ to configure)` and the errors; settings are written to ~/.sxh/settings.json (daemon-wide sandbox; owner question recorded in the audit).",
     "status": "partial",
     "tests": "internal/server: TestSandboxConfinesAutoAllowedShellCommands, TestSandboxDisabledAdvertisesDependencies, TestSandboxUnavailable, TestShellStatusSnapshotAndCapabilities"
   },
   "CMD-41": {
     "impl": "session.add_dir / session.remove_dir / workspace.roots; session.cwd.set (internal/application/shell.go SessionSetCwd) | internal/tui/app/cmd_add_dir.go (/add-dir, its dialog without a path (TOOL-66), /remove-dir); internal/tui/app/cmd_cd.go (/cd <path> over session.cwd.set: ~ expanded, relative paths left to the daemon, `Moved to <cwd>` system record (TOOL-69), errors shown); sxh --add-dir",
-    "notes": "TUI: /add-dir, /remove-dir and /cd done. Remaining (daemon): /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /add-dir and /cd: every outcome, refusals included, as a user record kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "TUI: /add-dir, /remove-dir and /cd done. Remaining (daemon): /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /add-dir and /cd: every outcome, refusals included, as a user record kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Checked 2026-12-08: main unchanged. In flight: origin/worktree-agent-commands (732f59f4) adds /add-dir trust prompt and DirectoryAdded hooks, /cd repository line, disclosures, `Security guide`, model meta message and project MCP approval. Still open after it: /cd does not move the primary root; no Cd(path)-style permission rule.",
     "status": "partial",
     "tests": "TestGoldenAddDir, TestAddDirResolvesThePath, TestAddDirShowsTheOutcome, TestAddDirDialogRecords, TestRemoveDir, TestAddDirErrorsAndGate, TestDaemonAddDir, TestCdCommand, cmd/sxh TestLaunchFlagsAgainstDaemon | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart, TestShellUserCommandsShareTheWorkingDirectory, TestDaemonAddDir, TestFeedbackAndCdRecords"
   },
   "CMD-43": {
     "impl": "internal/tui (TUI-4): app/cmd_doctor.go (dialogs/doctor), cmd_release_notes.go (CHANGELOG.md embedded), cmd_feedback.go",
-    "notes": "/doctor (daemon, capabilities, socket, config validation, terminal caps, fixes), /release-notes, /feedback (issue URL and a local bundle, nothing uploaded). Gap: /debug (no debug log toggle in sxh) 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /feedback: \"❯ /feedback\" with no output when it closes, the bundle path when one is written kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "notes": "/doctor (daemon, capabilities, socket, config validation, terminal caps, fixes), /release-notes, /feedback (issue URL and a local bundle, nothing uploaded). Gap: /debug (no debug log toggle in sxh) 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /feedback: \"❯ /feedback\" with no output when it closes, the bundle path when one is written kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Checked 2026-12-08: still no /debug and no /heapdump on main. Claude Code 2.1.337: /debug is a bundled skill (`Turn on debug logging and investigate problems`), /heapdump is hidden (`Dump the JS heap to the Desktop; on Linux with no Desktop folder, the home directory`, policy allow_heap_dump). In flight: origin/worktree-agent-commands adds /debug as a bundled skill (session debug log ~/.sxh/debug/<session>.txt), replaces the local /doctor pane with Claude Code's /doctor prompt skill (alias checkup), and the bundle-mode /feedback (2ee0157f). Remaining after it: /heapdump (a Go heap profile).",
     "status": "partial",
     "tests": "TestGoldenDoctor, TestDoctorReportsProblemsWithFixes, TestDoctorVersionMismatch, TestReleaseNotes, TestReleaseNotesEmbedTheRepositoryChangelog, TestFeedbackWritesALocalBundle, TestFeedbackAndCdRecords"
   },
   "CMD-46": {
-    "impl": "internal/extensions/module/ops.go (commands.list, commands.render)",
-    "notes": "Backend for custom command files done. TUI side pending (TUI-2/TUI-4).",
-    "status": "partial",
-    "tests": "internal/extensions/module/TestCustomCommands"
+    "impl": "internal/extensions/module/ops.go (commands.list, commands.render); internal/tui/app/customcmds.go",
+    "notes": "Refreshed 2026-12-08: custom command files run end to end: daemon commands.list/commands.render (EXT-07, done) and the TUI's custom commands in the / menu with source labels, $ARGUMENTS rendering and command turns (internal/tui/app/customcmds.go, CMD-57).",
+    "status": "done",
+    "tests": "internal/extensions/module: TestCustomCommands; internal/tui/app: TestCustomCommands, TestSkillInvocationIsACommandTurn"
   },
   "CMD-47": {
     "impl": "internal/extensions/module/ops.go (commands.list / commands.render expose MCP prompts as mcp__<server>__<prompt>); internal/tui/app/customcmds.go (loadCustomCmds: kind mcp_prompt listed in the / menu labelled `(MCP)`, run through commands.render); /help Custom commands tab",
@@ -815,7 +815,7 @@
   },
   "CMD-48": {
     "impl": "",
-    "notes": "Covered by EXT-06, which is a gap: commands.render renders one name, so several skills at the start of one message are not applied together. Remaining: a multi-name render or client-side composition (EXT-06).",
+    "notes": "Covered by EXT-06, which is a gap: commands.render renders one name, so several skills at the start of one message are not applied together. Remaining: a multi-name render or client-side composition (EXT-06). | Checked 2026-12-08: still one name per commands.render on main and on the in-flight branches. Claude Code docs: the terminal expands the first skill plus up to 5 more at the start of a message; -p/SDK load only the first; a /name later in the message only permits the model to run it (docs/cc-parity/knowledge/07-skills-and-plugins.md). The bundle mechanism was not located (unknown).",
     "status": "gap",
     "tests": ""
   },
@@ -827,15 +827,15 @@
   },
   "CMD-51": {
     "impl": "internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.336 immediate commands plus sxh's steering commands run at once; others are queued and run after the turn); keys.go, shell.go (queueWhileBusy)",
-    "notes": "Commands wait for the turn end unless Claude Code marks them immediate (list in docs/cc-parity/midturn-queue.md); /context now waits as in CC. Gap: /usage (/cost, /stats), /effort and /autocompact are not built (planned or absent). | owner decision 2026-12-04: sxh-only commands (steer, msg, approvals, interrupt, unqueue, stop-agents, agents, todos, hub, back, profile) run at once mid-turn",
+    "notes": "Commands wait for the turn end unless Claude Code marks them immediate (list in docs/cc-parity/midturn-queue.md); /context waits as in CC. /usage (aliases /cost, /stats) and /effort exist now and run at once (internal/tui/app/midturn.go). Refreshed 2026-12-08: remaining gap: /autocompact does not exist on main (CMD-12). In flight: origin/worktree-agent-commands adds /autocompact and Claude Code 2.1.337's fullscreen immediates (add-dir, config, theme, diff always; help and background without arguments; CMD-65). | owner decision 2026-12-04: sxh-only commands (steer, msg, approvals, interrupt, unqueue, stop-agents, agents, todos, hub, back, profile) run at once mid-turn",
     "status": "partial",
     "tests": "internal/tui/app: TestTUI5GoldenTasksPane (/tasks opens while turn-1 runs); internal/tui/app: TestMidTurnImmediateCommandRunsAtOnce, TestMidTurnCommandIsQueuedUntilTurnEnd; tests/tui (pty): TestQueuedCommandAndShellRunAfterTurn, internal/tui/app: TestSxhOnlyCommandsRunMidTurn"
   },
   "CMD-53": {
     "impl": "internal/tui/commands/commands.go (Command: Name, Aliases, ArgHint, Description, Gate/Requires/Planned availability, Hidden, Run; Register rejects duplicates; Lookup, Entries, Availability, Suggest); the registry feeds the / menu (internal/tui/app/app.go menu items from commands.Entries), /help (cmd_help.go) and key bindings (`command:<name>` actions, internal/tui/keymap/config.go, internal/tui/app/keys.go); internal/tui/app/customcmds.go (daemon commands, skills and MCP prompts labelled `(project)`, `(user)`, `(skill)`, `(MCP)`)",
-    "notes": "Gap: no per-command completion provider; availability is a daemon-gate check only (no state predicate); commands from other sources keep their bare name (no `/<source>:<name>` namespacing; a built-in shadows a same-named custom command); no command palette (CMD-50); no `--disable-slash-commands`.",
+    "notes": "Refreshed 2026-12-08: `--disable-slash-commands` now exists (cmd/sxh/launchflags.go, session config slash_commands; internal/extensions/module: TestDisableSlashCommands). Still missing: a per-command argument completion provider; availability is a daemon-gate check only (no state predicate); commands from other sources keep their bare name (Claude Code namespaces plugin commands `/<plugin>:<name>`; a built-in shadows a same-named custom command); no command palette (CMD-50). In flight: origin/worktree-agent-commands (CMD-63/64) aligns descriptions, hints, aliases and the source labels `(user)`, `(project)`, `(project, gitignored)`, `(managed)`, `(plugin)`.",
     "status": "partial",
-    "tests": "internal/tui/commands: TestLookupByNameAndAlias, TestAvailability, TestAvailabilityPlannedGated, TestRegisterRejectsDuplicates, TestParse, TestSuggest; internal/tui/keymap: TestApplyJSONRebindUnbindCommand; internal/tui/app: TestCustomCommands"
+    "tests": "internal/tui/commands: TestLookupByNameAndAlias, TestAvailability, TestAvailabilityPlannedGated, TestRegisterRejectsDuplicates, TestParse, TestSuggest; internal/tui/keymap: TestApplyJSONRebindUnbindCommand; internal/tui/app: TestCustomCommands; internal/extensions/module: TestDisableSlashCommands"
   },
   "CMD-54": {
     "impl": "internal/tui (TUI-3)",
@@ -899,7 +899,7 @@
   },
   "COMP-10": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "Image paste: no daemon image input on turn.submit; the TUI gates it on image_input and explains. Remaining: image content parts in turn.submit and providers.",
+    "notes": "Image paste: no daemon image input on turn.submit; the TUI gates it on image_input and explains. Remaining: image content parts in turn.submit and providers. | Checked 2026-12-08: still no image input on main (turn.submit carries text only; keymap FeaturePasteImages and GateImageInput wait for a daemon feature image_input; no branch adds it). The providers already map tool-result media (internal/providers/provider.go Parts, openai mediaParts, anthropic media blocks), so user-message images can reuse them. Claude Code 2.1.337: Chat binds ctrl+v (alt+v on Windows/WSL, plus ctrl+v on WSL) to chat:imagePaste; failures `No image found in clipboard`, `No image read. Install <tool> to paste images`, `Couldn't read an image from the clipboard`; Attachments context right/left/backspace/delete/down/escape (attachments:next/previous/remove/exit).",
     "status": "gap",
     "tests": "TestUnqueueAndImagePasteGate"
   },
@@ -941,13 +941,13 @@
   },
   "COMP-17": {
     "impl": "workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md | internal/tui (TUI-2)",
-    "notes": "@ file mentions from workspace.files with paging; sent as plain text (no structured file reference in turn.submit) | daemon: Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn.submit is not part of this area. | TUIALIGN (2026-12-05): accepting a directory row (Tab or Enter) inserts `@dir/ ` with a space and closes the menu, rows read `+ dir/`; Tab first completes the listed paths' common prefix (no space, menu open) when the listing is complete and holds only files and directories, as Claude Code 2.1.336 (Gbe isComplete, wna).",
+    "notes": "@ file mentions from workspace.files with paging; sent as plain text (no structured file reference in turn.submit) | daemon: Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn.submit is not part of this area. | TUIALIGN (2026-12-05): accepting a directory row (Tab or Enter) inserts `@dir/ ` with a space and closes the menu, rows read `+ dir/`; Tab first completes the listed paths' common prefix (no space, menu open) when the listing is complete and holds only files and directories, as Claude Code 2.1.336 (Gbe isComplete, wna). | Checked 2026-12-08: the TUI side is done (mentions.go, menu, Tab/Enter, paging); still missing vs Claude Code: the mention is sent as plain `@path` text, the daemon attaches no file content (Claude Code reads the mentioned file into the turn as an at_mention attachment, input_file_at_mention, first lines / ranges under a token budget), so the model must call Read itself. No in-flight branch adds it.",
     "status": "partial",
     "tests": "TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk, TestMentionTabCommonPrefix, TestMentionsDirectoryAcceptAddsSpace, TestGoldenTUI2Screens/mentions"
   },
   "COMP-18": {
     "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2) | BE-E2: agent.definitions.list, session.peers; @agent mentions (internal/agents/mention.go, AgentsModule.mentionContext: a user turn naming @agent-<name> or @\"<name> (agent)\" gets a system section asking the model to delegate with task; capability agent_mentions; docs/protocol/agents.md §5.1)",
-    "notes": "@ MCP resources done; @ agents gated on the agent_definitions capability (advertised by BE-E2) | daemon: MCP resources with @server:uri mentions, listing and reading; BE-E2: agent definitions for @agent completion (agent.definitions.list, with descriptions), the mention delegates (the model is told to call task with that subagent_type; user input only), messaging targets (session.peers ids/names). Gaps: session handles as @ targets (MSG-13); scoped plugin agent names (no plugin agent source).",
+    "notes": "@ MCP resources done; @ agents gated on the agent_definitions capability (advertised by BE-E2) | daemon: MCP resources with @server:uri mentions, listing and reading; BE-E2: agent definitions for @agent completion (agent.definitions.list, with descriptions), the mention delegates (the model is told to call task with that subagent_type; user input only), messaging targets (session.peers ids/names). Gaps: session handles as @ targets (MSG-13); scoped plugin agent names (no plugin agent source). | Checked 2026-12-08: @agent delegation and @server:uri completion done; still missing: (1) an @server:uri mention is inserted as text only and the daemon does not read the resource into the turn (Claude Code attaches the resource content); (2) session handles as @ targets (MSG-13, gap); (3) scoped plugin agent names.",
     "status": "partial",
     "tests": "TestMentionsAgentsAndMCP, internal/extensions/module/TestMCPPromptsAndResources, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker, internal/agents/agents_test.go:TestMentionedAgents, internal/agents/subagents_l3_test.go:TestAgentMentionAsksForDelegation"
   },
@@ -965,9 +965,9 @@
   },
   "COMP-22": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "? shortcuts panel generated from the keymap registry",
+    "notes": "? shortcuts panel generated from the keymap registry | Sampled 2026-12-08: concrete test names added.",
     "status": "done",
-    "tests": "shortcuts goldens; keymap hint tests"
+    "tests": "internal/tui/app: TestGoldenScreens/shortcuts, TestShortcutPanelShiftDragHint; internal/tui/dialogs: TestHelpAndShortcuts"
   },
   "COMP-23": {
     "impl": "internal/tui (TUI-2)",
@@ -976,14 +976,14 @@
     "tests": "TestExternalEditorDraft"
   },
   "COMP-24": {
-    "impl": "internal/tui (TUI-2)",
-    "notes": "Prompt suggestions (P3): not implemented; needs a model call.",
-    "status": "gap",
-    "tests": ""
+    "impl": "internal/tui/app/suggest.go (session.side_query purpose prompt_suggestion, feature side_query_purpose; placeholder ghost text after a completed turn; Tab takes it, Enter sends it; dropped on typing or a new turn; skipped in plan mode, with pending approvals, while blurred); internal/history/sidepurpose.go (prompt, CleanSuggestion); settings promptSuggestionEnabled (prefs.PromptSuggest)",
+    "notes": "Refreshed 2026-12-08: next-prompt suggestions landed on main (commit 2d140209, CONF-167..169). Missing vs Claude Code 2.1.337: (1) the session-start example placeholder `Try \"<example>\"` (built-in plugin cc-plugin-example-prompts: one of `fix lint errors`, `fix typecheck errors`, `how does <file> work?`, `refactor <file>`, `how do I log an error?`, `edit <file> to…`, `write a test for <file>`, `create a util logging.py that…`, picked by a hash of the session id) is not shown; (2) enablement: Claude Code's default comes from gate tengu_chomp_inflection (default false, so off without the flag service) and CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION overrides it, sxh is on by default and does not read the env (owner decision needed); (3) Claude Code's suppression rules not all mirrored: fewer than 2 assistant messages (early_conversation), last response an API error, cold cache, unattended turns (>8 without the user, not_user_started), MCP elicitation pending, rate limit. Right-arrow acceptance not verified in the bundle.",
+    "status": "partial",
+    "tests": "internal/tui/app: TestPromptSuggestion, TestAwayRecap; internal/history: TestCleanSuggestion"
   },
   "COMP-25": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "Spell check (P3): not implemented; needs a system spell checker.",
+    "notes": "Spell check (P3): not implemented; needs a system spell checker. | Checked 2026-12-08: still not implemented; the settings schema already lists spellcheck, spellcheck.enabled, spellcheck.checker (internal/settings/schema_table.go:436-440) but nothing reads them. Claude Code 2.1.337: setting spellcheck {enabled (default false), checker aspell|hunspell|ispell|auto (first on PATH), language (aspell --lang, hunspell -d, ispell -d), color (default theme error colour)}, read from user/flag/managed settings only; the checker runs in pipe mode (-a) and misspelled words are underlined in the prompt input.",
     "status": "gap",
     "tests": ""
   },
@@ -1007,7 +1007,7 @@
   },
   "COMP-30": {
     "impl": "daemon: turn.send_now (internal/application/sendnow.go: raised queued prompts, 200 ms checks, running execute_shell promoted to a managed process, foreground task child moved to the background, else turn.cancel; loop-phase hooks; ephemeral turn.send_now; feature turn_send_now; internal/server/sendnow.go) with mid-turn delivery at the boundary (COMP-31) | turn.steer kept (internal/application/steer.go) | internal/tui/app/sendnow.go (Ctrl+X Ctrl+S / Alt+S queue the draft, then turn.send_now), queue.go (turn.steer fallback for daemons without turn_send_now) | midturn-queue: internal/application/sendnow.go (sendNowCancel marks metadata.interrupted_by=send_now; feature send_now_cut); internal/tui/transcript (interruptedRows without the question for a send-now cut; no turn row); the moved notice is removed (Claude Code shows none)",
-    "notes": "Claude Code study: docs/cc-parity/research/composer-keys.md §9.7 (uGt/deliverWithoutCancel under tengu_velvet_panda, default on; _Yt decision ie()). The turn is not cancelled when running work can move: the queued prompt reaches the model within the same turn at once; a model call in flight or an unmovable tool call interrupts the turn and the queue runs next, as in Claude Code. Not done: Ctrl+Enter binding; forked skills (sxh has none to move). | midturn-queue (docs/cc-parity/midturn-queue.md, Claude Code 2.1.336): send now during a shell moves it to the background with no notice; during streaming the text is cut and no Interrupted row shows; a cut tool call shows `⎿ Interrupted` alone (Fn({isBySendNow})). Queued commands stay queued on send now",
+    "notes": "Claude Code study: docs/cc-parity/research/composer-keys.md §9.7 (uGt/deliverWithoutCancel under tengu_velvet_panda, default on; _Yt decision ie()). The turn is not cancelled when running work can move: the queued prompt reaches the model within the same turn at once; a model call in flight or an unmovable tool call interrupts the turn and the queue runs next, as in Claude Code. Not done: Ctrl+Enter binding; forked skills (sxh has none to move). | midturn-queue (docs/cc-parity/midturn-queue.md, Claude Code 2.1.336): send now during a shell moves it to the background with no notice; during streaming the text is cut and no Interrupted row shows; a cut tool call shows `⎿ Interrupted` alone (Fn({isBySendNow})). Queued commands stay queued on send now | Checked 2026-12-08: still missing Ctrl+Enter (Claude Code 2.1.337 Chat binds both `ctrl+x ctrl+s` and `ctrl+enter` to chat:sendNow; sxh binds ctrl+x ctrl+s and alt+s, internal/tui/keymap/defaults.go:62).",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SendNowMovesShellToBackground (delivered in well under 1 s while a 60 s shell keeps running as a managed process), TestL3SendNowFallsBackToCancel, TestL3SendNowInterrupt, TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/tui/app: TestSendNowUsesTurnSendNow, TestLiveSendNowMovesShell, TestSendNowGatedAndSteer; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement; tests/tui (pty): TestSendNowMovesRunningShell; internal/history (L3): TestL3SendNowCutMarksTurn; internal/tui/app: TestSendNowCutRows, TestSendNowLeavesQueuedCommands, TestSendNowUsesTurnSendNow"
   },
@@ -1037,7 +1037,7 @@
   },
   "COMP-35": {
     "impl": "internal/tui (TUI-2); internal/tui/statusline/segments.go (`? for shortcuts` only without the cycle hint), statusline/notice.go and app/view.go (notices on the notifications row above the composer; exit hint replaces the footer)",
-    "notes": "footer hints for busy, shell and search states; notices moved above the composer and `? for shortcuts` beside the cycle hint dropped (Claude Code 2.1.336, 2026-12-04); right-edge move while typing not checked | 2026-12-07: mode indicator, hint order, draft rule and narrow layout aligned with Claude Code 2.1.337 (COMP-38 to COMP-40, docs/cc-parity/footer-parity.md)",
+    "notes": "footer hints for busy, shell and search states; notices moved above the composer and `? for shortcuts` beside the cycle hint dropped (Claude Code 2.1.336, 2026-12-04); right-edge move while typing not checked | 2026-12-07: mode indicator, hint order, draft rule and narrow layout aligned with Claude Code 2.1.337 (COMP-38 to COMP-40, docs/cc-parity/footer-parity.md) | Sampled 2026-12-08: no change found; still partial for the right-edge move while typing.",
     "status": "partial",
     "tests": "TestFooterWhileBusy, TestFlowSubmitStreamToolApprove, TestFooterModeOnlyFromDaemon, TestGoalIndicatorNoticeRow, TestExitHintReplacesFooter"
   },
@@ -1480,10 +1480,10 @@
     "tests": "TestTodosSeedToggle"
   },
   "KEY-05": {
-    "impl": "internal/tui/keymap/defaults.go: alt+t app:toggleThinking and alt+p app:modelPicker are bound; internal/tui/app/keys.go (tryAction) answers both with an unavailable toast (`thinking toggles needs daemon support (thinking)`, `switching models needs daemon support (model_switch)`)",
-    "notes": "Gap: neither key does its job yet. Reason: the daemon has no session setting to toggle extended thinking (only effort), and the TUI model picker (CMD-06 TUI side) is not built (/model is a planned command). Impact: the keys only report the missing support (ARCH-05). Remaining: a daemon thinking session key, then the toggle; the /model picker, then Alt+P opens it.",
-    "status": "gap",
-    "tests": "internal/tui/keymap: TestResolvePerContext (alt+p resolves to app:modelPicker), TestDefaultTables"
+    "impl": "internal/tui/keymap/defaults.go (alt+t app:toggleThinking, alt+p app:modelPicker); internal/tui/app/cmd_model.go (AppModelPicker opens the model picker); internal/tui/app/keys.go:187 (alt+t answers `thinking toggles needs daemon support (thinking)`)",
+    "notes": "Refreshed 2026-12-08: Alt+P opens the model picker (CMD-06). Alt+T still only reports missing support. Claude Code 2.1.337 (Chat meta+t chat:thinkingToggle): when the model cannot turn thinking off, a notice `Thinking can't be turned off for <model>` (row hint `thinking always on for this model`); otherwise a `Thinking mode` dialog (`Turn thinking on or off for this session.`; `On` `Claude will think before responding` / `Off` `Claude will respond without extended thinking`), mid-conversation a second confirm `Change thinking mode?` (`Changing thinking mode mid-conversation slows responses and may lower quality.` / `For best results, set it at the start of a session.`), then the session's thinking changes (not persisted) and a notice `Thinking on|off`. The daemon has alwaysThinkingEnabled as a setting (providers ThinkingAlways) but no session-only thinking key in session.configure. Alt+O (fast mode) n.a. per the applicability, though /fast exists (CMD-08).",
+    "status": "partial",
+    "tests": "internal/tui/keymap: TestResolvePerContext, TestDefaultTables; internal/tui/app: TestAltPOpensModelPicker"
   },
   "KEY-06": {
     "impl": "tool.background (BG-06); agent.background (AGENT-02, PART-D); TUI (TUI-5): Ctrl+B / Ctrl+X Ctrl+B on the running shell call, else on the foreground child agent (app/cmd_tasks.go promoteShell)",
@@ -1499,21 +1499,21 @@
   },
   "KEY-08": {
     "impl": "TUI (TUI-5): footer focus (app/cmd_footer.go): ↓ from an empty composer focuses the pill, then the panel rows; ↑ back; ←/→ between pills; Enter opens; x stops; Esc returns; any other key goes back to the composer | COMP-Q: footerIntercept takes Down on the last row outside history, with or without text (composer-keys.md row D5); vim NORMAL `j` reaches it too",
-    "notes": "Gap: `f` (foreground a running child) has no daemon operation (AGENT-07). Remaining: a daemon foreground method, then the key. | COMP-Q: `ctrl+n` on the last row does not reach the footer (Down and vim `j` do)",
+    "notes": "Refreshed note 2026-12-08: Claude Code 2.1.337's Footer context binds up/ctrl+p footer:up, down/ctrl+n footer:down, right/left next/previous, enter openSelected, escape clearSelection, x close, and no `f` (foregrounding an agent is `f` in the tasks dialog, which sxh has: internal/tui/dialogs/tasks.go TaskForeground -> agent.foreground). Missing in sxh: ctrl+p/ctrl+n inside the focused footer fall through to the composer (internal/tui/app/cmd_footer.go handles the literal keys up/down/left/right/enter/space/x only), and the footer keys are not keymap actions, so keybindings.json `Footer` cannot rebind them (the alias maps Footer to the tasks context). The requirement's `f` on an agent row is not Claude Code 2.1.337 behaviour (requirement text to fix). | COMP-Q: ctrl+n on the last composer row does not reach the footer (Down and vim j do).",
     "status": "partial",
     "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5AgentPanelSelectAndStop; internal/tui/app: TestFooterRowD5DownWithDraft, TestFooterRowD6NothingToFocus; tests/tui (pty): TestComposerDownToFooterPill"
   },
   "KEY-09": {
     "impl": "internal/tui/keymap/keymap.go (Context, Action `namespace:action` ids), defaults.go (contexts global, composer, autocomplete, historySearch, transcript, select, confirm, plan, tabs, tasks, agents, diff, question, hub, vimInsert/vimNormal/vimVisual with parents), resolve.go (innermost context first, then parents, then Global); config.go contextAliases (CC names Chat, Scroll, Confirmation, ModelPicker, EffortSlider, MessageSelector, Settings, Help, Task, Footer, Pane, DiffDialog, DiffPanel, AbovePromptSelect); feature contexts registered by dialogs/permissions_rules.go, hub/hub.go, app/cmd_footer.go",
-    "notes": "Gap: several CC contexts are folded into coarser sxh ones (ModelPicker, EffortSlider -> select; Settings, Help -> tabs; Footer -> tasks; Scroll -> transcript), so a binding cannot target them separately, and ThemePicker and Attachments have no context or alias (those screens do not exist yet).",
+    "notes": "Gap: several CC contexts are folded into coarser sxh ones (ModelPicker, EffortSlider -> select; Settings, Help -> tabs; Footer -> tasks; Scroll -> transcript), so a binding cannot target them separately, and ThemePicker and Attachments have no context or alias (those screens do not exist yet). | Checked 2026-12-08: Claude Code 2.1.337 contexts (keybinding table g8): Global, Chat, Autocomplete, Settings, Confirmation, Tabs, Transcript, HistorySearch, Task, ThemePicker, Scroll, Help, Attachments, Footer, AbovePrompt, AbovePromptInput, AbovePromptSelect, Pane, PaneField, DiffDialog, DiffPanel, ModelPicker, EffortSlider, Select, Plugin, PermissionPrompt, HeldMessage, FeedbackSurvey, Agents. sxh's alias table (internal/tui/keymap/config.go contextAliases) has no entry for ThemePicker, Attachments, AbovePrompt, AbovePromptInput, PaneField, Plugin, PermissionPrompt, HeldMessage or FeedbackSurvey, and folds ModelPicker/EffortSlider/Settings/Help/Footer/Scroll into coarser contexts.",
     "status": "partial",
     "tests": "internal/tui/keymap: TestDefaultTables, TestResolvePerContext, TestResolveInnermostWins, TestHintsComposerShadowsGlobal, TestApplyJSONClaudeCodeContextNames, TestRegistrationSeam"
   },
   "KEY-10": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "chords",
+    "notes": "chords | Sampled 2026-12-08: concrete test names added.",
     "status": "done",
-    "tests": "keymap tests"
+    "tests": "internal/tui/keymap: TestChordPendingAndComplete, TestChordTimeout, TestChordNonMatchingSecondKeyFallsThrough, TestChordOnlyFromContextsThatHaveIt"
   },
   "KEY-11": {
     "impl": "internal/tui (TUI-2)",
@@ -1529,15 +1529,15 @@
   },
   "KEY-13": {
     "impl": "internal/tui/keymap/defaults.go: select context up/down, ctrl+p/ctrl+n, k/j, digits 1-9 (select:choose), enter, esc; tabs context left/right; internal/tui/dialogs/question.go (tab/shift+tab between questions, space toggles a multi-select option); dialogs/tasks.go (pgup/pgdown); hub/hub.go (home/end, pgup/pgdown); key hint rows in the dialog frames (`←/→ to switch · Esc to close` in help.go, `↑/↓ to navigate · … · Esc to close` in agents.go, schedules.go)",
-    "notes": "Gap: Tab/Shift+Tab switch tabs only in the question dialog (the tabs context binds Left/Right only); PgUp/PgDn and Home/End are bound only in the tasks pane and the hub, not in the shared select context; Space toggles only where a dialog handles it (question multi-select, schedules pause).",
+    "notes": "Gap: Tab/Shift+Tab switch tabs only in the question dialog (the tabs context binds Left/Right only); PgUp/PgDn and Home/End are bound only in the tasks pane and the hub, not in the shared select context; Space toggles only where a dialog handles it (question multi-select, schedules pause). | Checked 2026-12-08 against Claude Code 2.1.337: Tabs context binds tab/shift+tab and right/left; Select binds up/down, j/k, ctrl+n/ctrl+p, pageup/pagedown (select:pageUp/pageDown), home/end (select:first/last), enter, escape. sxh's select context lacks pageup/pagedown/home/end and its tabs context lacks tab/shift+tab (internal/tui/keymap/defaults.go:133-139).",
     "status": "partial",
     "tests": "internal/tui/keymap: TestResolvePerContext, TestResolveSelectChooseDigit; internal/tui/dialogs: TestHelpAndShortcuts, TestQuestionPaneTabsMultiSelectReview, TestTasksPaneSizesAndKeys, TestSchedulesPane, TestAgentsPane"
   },
   "KEY-14": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "? panel lists the live bindings",
+    "notes": "? panel lists the live bindings | Sampled 2026-12-08: concrete test names added; `ctrl+v to paste images` is listed only when the daemon advertises image_input (COMP-10).",
     "status": "done",
-    "tests": "shortcuts goldens; keymap hint tests"
+    "tests": "internal/tui/app: TestGoldenScreens/shortcuts, TestShortcutPanelShiftDragHint; internal/tui/dialogs: TestHelpAndShortcuts"
   },
   "KEY-16": {
     "impl": "internal/tui/composer/edges.go (vimEdge, vimEdgeKey), vim.go (vimHandle)",
@@ -5142,5 +5142,89 @@
     "notes": "Refreshed 2026-12-08 (new entry): only the model picker clause is built. Missing vs Claude Code 2.1.337 (research/effort.md §7): (1) spinner statistics `thinking with <level> effort` (sxh's spinner shows only the thinking phrase, anim.ThinkingPhrase); (2) the welcome header `<model> with <level> effort` (app/tui4_header.go shows model and provider; LAUNCH-17 partial); (3) the narrow footer's second row `◉ <level> · /effort`. Not in flight on parity2 or commands.",
     "status": "partial",
     "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelPickerDefaultEffort; goldens model-picker_*, effort-slider_*"
+  },
+  "COMP-20": {
+    "impl": "",
+    "notes": "Removed upstream: Claude Code 2.1.337 sends `# …` as an ordinary prompt. sxh offers /remember (MEM-14) instead. Checked 2026-12-08.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "COMP-26": {
+    "impl": "",
+    "notes": "Voice dictation (/voice, Space push-to-talk: Chat binding space voice:pushToTalk in 2.1.337) needs a claude.ai account and Anthropic's speech service. Checked 2026-12-08.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "CMD-08": {
+    "impl": "internal/tui/app/cmd_fast.go (/fast [on|off], panel); internal/application/fastmode.go (session.fast_mode, feature fast_mode)",
+    "notes": "Refreshed 2026-12-08: the applicability says n.a. (Anthropic pricing mode) but sxh implements /fast (PROMPT-27) for providers with a fast output. Differences on main: the Esc record is a user record (Claude Code: system `Kept Fast mode ON|OFF`); the panel row lacks the dim `2x <model> standard price`; no `Applying fast mode…` / `Turning fast mode on|off…` progress or `Fast mode unchanged (cancelled)`; a failed session.fast_mode is a toast (Claude Code: system `Couldn't change fast mode. Try again.`). In flight: origin/worktree-agent-commands (37358869) fixes all four. Alt+O (chat:fastMode) is unbound in sxh (KEY-05 says n.a.); the requirement's applicability should become applicable.",
+    "status": "partial",
+    "tests": "internal/tui/app: TestFastCommandSavesChoice, TestFastCommandThisSessionOnly, TestFastPanel, TestFastDescriptionAndPanelKeys"
+  },
+  "CMD-12": {
+    "impl": "daemon: session keys auto_compact / auto_compact_ratio (SESS-10)",
+    "notes": "No /autocompact command on main (SESS-10: TUI side pending). In flight: origin/worktree-agent-commands (eb23ebe5, internal/tui/app/cmd_autocompact.go, dialogs/ccdlg) adds it as Claude Code 2.1.337: `auto|reset|unset|default|<n>|200k|1m`, bare 100-1000 read as thousands, minimum 100k, `Couldn't parse …`, writes modelSettings.<model>.autoCompactWindow, every reply text, CLAUDE_CODE_AUTO_COMPACT_WINDOW precedence, and the `Auto-compact window` dialog with its slider.",
+    "status": "gap",
+    "tests": ""
+  },
+  "CMD-18": {
+    "impl": "sxh --bg (cmd/sxh) and session metadata background",
+    "notes": "No /background (/bg) on main. In flight: origin/worktree-agent-commands (655364f6, internal/tui/app/cmd_background.go) adds it: session.configure background, optional prompt, exit with the `backgrounded · <short>` block; texts `Nothing to background yet. Send a message first.`, `Moving to the background…`, `Couldn't start a background session: <why>.`; Claude Code's stop-confirmation, unsaved-session, piped-text and worktree hand-off cases are n.a. (the daemon keeps everything running).",
+    "status": "gap",
+    "tests": ""
+  },
+  "CMD-29": {
+    "impl": "daemon: session.side_query purpose away_summary (internal/history/sidepurpose.go); the automatic away recap (internal/tui/app/suggest.go)",
+    "notes": "The automatic `※ recap:` after 3 minutes away is on main, but no /recap command. In flight: origin/worktree-agent-commands (46375c64, internal/tui/app/cmd_recap.go) adds it with Claude Code's texts (`Nothing to recap yet — send a message first.`, `Recap cancelled.`, `Couldn't generate a recap. Run with --debug for details.`); the relayed-message refusal is n.a.",
+    "status": "gap",
+    "tests": "internal/tui/app: TestAwayRecap"
+  },
+  "CMD-42": {
+    "impl": "",
+    "notes": "No /scroll-speed on main (wheel speed is fixed). In flight: origin/worktree-agent-commands (5f1fe4c6, internal/tui/app/cmd_scroll_speed.go) adds Claude Code 2.1.337's dialog (`Scroll speed`, stops 0.25..10, `N line(s) per notch`, `Terminal` row, r reset, Enter save to env.CLAUDE_CODE_SCROLL_SPEED in ~/.sxh/settings.json, auto 3 for xterm.js/Windows Terminal, 2 JetBrains, else 1, cap 20; SXH_SCROLL_SPEED alias).",
+    "status": "gap",
+    "tests": ""
+  },
+  "CMD-44": {
+    "impl": "internal/codereview (/code-review alias /review, /security-review, /simplify); internal/bundledskills + internal/extensions/module/bundled.go (bundled skills artifact-design, artifact-diagramming, design-sync); internal/workflow (built-in deep-research workflow, /workflows)",
+    "notes": "Main ships /code-review (/review), /security-review, /simplify, /workflows and the deep-research workflow. Missing on main: /batch, /run, /verify, /insights, /team-onboarding, /update-config, /fewer-permission-prompts, /dataviz, /debug, /loop and /doctor as skills, /run-skill-generator. In flight: origin/worktree-agent-commands (worktree-agent-cmd-f bbf7e85b; /insights 131544f6..04bcc175; /team-onboarding a2cb5021) adds every one of them with prompts golden-tested against Claude Code 2.1.337 (internal/bundledskills/testdata/cc). n/a: /claude-api, /plugin-authoring, /schedule, /claude-in-chrome, Claude Design skills, /keybindings-help.",
+    "status": "partial",
+    "tests": "internal/extensions/module: TestBundledCodeReview, TestBundledCodeReviewReportFindings, TestBundledSecurityReview, TestBundledSkills, TestBundledSkillsDisabled; internal/workflow: TestWorkflowCommandsSkillAndKeyword"
+  },
+  "CMD-45": {
+    "impl": "",
+    "notes": "Anthropic account, cloud and product commands. Checked 2026-12-08. In flight: origin/worktree-agent-commands nevertheless implements the locally buildable ones from this list: /ide (abfb8510, lock-file discovery and the ide MCP server), /powerup (a46f3f76), /radio and /stickers (hidden stubs with `/radio comes from Extras, which isn't running in this session.`); /auto-mode-setup stays n.a. (flag envOnboarding).",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "CMD-50": {
+    "impl": "",
+    "notes": "No command palette on main or in flight. sxh's own requirement (Claude Code 2.1.337 has none: its `/` menu is the only command list). The registry (internal/tui/commands) already has names, aliases, descriptions, availability and key bindings (`command:<name>` actions) to feed it.",
+    "status": "gap",
+    "tests": ""
+  },
+  "CMD-52": {
+    "impl": "",
+    "notes": "Owner decision D17 (docs/tui/plan.md, docs/cc-parity/knowledge/20-owner-decisions.md): no `… dismissed` lines; Claude Code 2.1.337's fullscreen renderer does not keep them either (commands audit: `MCP dialog dismissed`, `Settings dialog dismissed`, `Stats dialog dismissed` dropped). Outcome lines that are not dismissals (`Kept model as …`, `Kept effort level as …`, `Cancelled`) are recorded through session.record_local_command (local-command-records). Checked 2026-12-08.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "CMD-55": {
+    "impl": "internal/tui/app/cmd_model.go (/effort, openEffort); internal/tui/dialogs/modelpick (Effort pane)",
+    "notes": "Main has an effort pane: cells `Default low … max` with the current level checked, `◉ <level> effort ←/→ to adjust`, hint `Enter to apply · Esc to cancel`, Enter applies to the session only, Esc toasts `Kept effort as x`. Missing vs Claude Code 2.1.337 slider (bundle near `Higher effort levels are capped by your settings or organization.`): `Faster … Smarter` header over a 42-column ─ track with ▲ under the chosen level and coloured labels (low warning, medium success, high permission, xhigh shimmer, max rainbow); no `Default` cell; the per-level line (`The default effort for this model`, or `N× the estimated cost of <default> (the default)` when prices are known); the cap note; `s` this session only and Enter saves the default (modelSettings.<model>.effortLevel; max never saved); Esc records `Cancelled`; the cache-miss confirm (`Change effort level?`, `Yes, switch to <level>` / `No, go back`, then `Kept effort level as X` on cancel); Tab toggles Ultracode (CMD-56). In flight: origin/worktree-agent-commands (62f16b0d) rewrites the slider and /effort arguments (help, current, auto, Unknown option) as Claude Code; the cache-miss confirm and Ultracode Tab stay open.",
+    "status": "partial",
+    "tests": "internal/tui/app: TestEffortCommand, TestGoldenEffortSlider, TestEffortFromCapabilitiesWithoutModelList"
+  },
+  "CMD-56": {
+    "impl": "daemon: settings key ultracode (internal/settings/schema_table.go), ultracode notices and the workflow keyword in internal/application/workflows.go (onTurnStart), internal/workflow/texts.go",
+    "notes": "Refreshed 2026-12-08: the applicability (n.a., no dynamic-workflow tool) is outdated: main has the Workflow tool (internal/workflow) and the daemon honours the `ultracode` setting (on/still-on/off notices, workflow-authoring reference) and the `ultracode` keyword. Missing: the TUI toggle (`/effort ultracode [on|off]`, Tab in the effort slider (EffortSlider effortSlider:toggleUltracode), ` · Ultracode on (/effort)` in the model picker), a session-only (not persisted) ultracode value through session.configure, and Claude Code's refusals (`Ultracode needs dynamic workflows turned on (see /config)`, `Ultracode isn't available on <model>`). Also unbound: Chat meta+w chat:workflowKeywordToggle. Not in any in-flight branch.",
+    "status": "partial",
+    "tests": "internal/workflow: TestWorkflowCommandsSkillAndKeyword"
+  },
+  "KEY-15": {
+    "impl": "",
+    "notes": "Not implemented: no chat:increaseEffort / chat:decreaseEffort actions in internal/tui/keymap (shift+up/shift+down are unbound in the composer). Claude Code 2.1.337 Chat bindings: `ctrl+x ctrl+=`, `ctrl+x =`, `shift+up` increase; `ctrl+x ctrl+-`, `ctrl+x ctrl+_`, `ctrl+x -`, `shift+down` decrease. Each step changes the session effort one supported level (from the explicit session level or the model default), skipping max unless the key is held (gate tengu_polished_mountain, default off: then the notice `shift+up stops below max · /effort max to set it`); a step that would lose a warm prompt cache asks first (`Change effort level?`, same JIe dialog as /effort); reaching max flashes an animated `max`. Shift+Up/Down are ignored in vim VISUAL modes, bash mode or with a selection. ModelPicker (left/right, s) and EffortSlider (left/right, tab Ultracode, s) contexts are CMD-06/CMD-55. Not in any in-flight branch.",
+    "status": "gap",
+    "tests": ""
   }
 }
