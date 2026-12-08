@@ -173,7 +173,7 @@ func (p *fastProgress) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, te
 	return true, nil
 }
 func (p *fastProgress) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
-func (p *fastProgress) Height(env dialogs.Env, w int) int           { return 1 }
+func (p *fastProgress) Height(env dialogs.Env, w int) int             { return 1 }
 func (p *fastProgress) View(env dialogs.Env, w, h int) []string {
 	return []string{"  " + kit.Dim(env, p.text)}
 }

@@ -165,7 +165,7 @@ func TestPluginRecords(t *testing.T) {
 func TestConfigRecords(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config motion=reduced")
-	wantRecord(t, f, "config", "motion=reduced", "Set Motion to reduced", "", false)
+	wantRecord(t, f, "config", "motion=reduced", "Set Motion to reduced", "system", false)
 	// Claude Code: "x isn't a /config setting…" is a system record.
 	f.command("/config nope=1")
 	var p recParams

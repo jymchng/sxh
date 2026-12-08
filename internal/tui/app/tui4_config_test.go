@@ -299,7 +299,7 @@ func TestConfigSubmenusAndText(t *testing.T) {
 // with its words, one line per pair.
 func TestConfigKeyValueAsClaudeCode(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
-	f.command("/config verbose=yes editor=vim foo=bar tips=maybe notifChannel=x dialogExpiry=5m theme=nope verbose timeFormat=24-hour")
+	f.command("/config verbose=yes editor=vim foo=bar tips=maybe notifChannel=x dialogExpiry=5m theme=nope timeFormat=24-hour")
 	want := []string{
 		"Set Verbose output to true",
 		"Set Editor mode to vim",
@@ -308,21 +308,33 @@ func TestConfigKeyValueAsClaudeCode(t *testing.T) {
 		"Local notifications takes one of: auto, iterm2, terminal_bell, iterm2_with_bell, kitty, ghostty, notifications_disabled.",
 		"Dialog expiry can't be enabled with key=value — open /config to change it from the panel.",
 		"Theme takes one of: auto, dark, light, light-daltonized, dark-daltonized, light-ansi, dark-ansi. For custom themes, use /theme.",
-		`Expected key=value, got "verbose". Run /config to open settings.`,
 		"Set Time format to 24-hour",
 	}
 	var p recParams
 	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.out() != strings.Join(want, "\n") || p.Display != "" {
+	if p.out() != strings.Join(want, "\n") || p.Display != "system" {
 		t.Fatalf("record %q (display %q)", p.out(), p.Display)
 	}
-	// Refusals alone are a system line.
-	f.command("/config nope=1")
+	// Claude Code's FGo: with several pairs every token needs "=".
+	f.command("/config verbose=yes tips verbose=no")
+	wantRecord(t, f, "config", "verbose=yes tips verbose=no", `Expected key=value, got "verbose=yes tips verbose=no". Run /config to open settings.`, "system", false)
+	f.command("/config verbose")
+	wantRecord(t, f, "config", "verbose", `Expected key=value, got "verbose". Run /config to open settings.`, "system", false)
+	// One pair: the value is the whole rest, spaces included.
+	f.command("/config timeFormat=24 hour")
+	wantRecord(t, f, "config", "timeFormat=24 hour", "Time format takes one of: auto, 12-hour, 24-hour, 24-hour-utc.", "system", false)
+	// Keys match case-insensitively.
+	f.command("/config VERBOSE=false")
+	wantRecord(t, f, "config", "VERBOSE=false", "Set Verbose output to false", "system", false)
+	// The help and list words give the key list.
+	f.command("/config help")
 	p = recParams{}
 	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.Display != "system" {
-		t.Fatalf("refusal display %q", p.Display)
+	if !strings.HasPrefix(p.out(), "Run /config to open settings, or /config key=value to set one directly.\n  ") ||
+		!strings.Contains(p.out(), "\n  verbose=true|false") || p.Display != "system" {
+		t.Fatalf("help %q (display %q)", p.out(), p.Display)
 	}
+	f.command("/config verbose=true")
 	got := settingsJSON(t, f)
 	if got["verbose"] != true || got["editorMode"] != "vim" || got["timeFormat"] != "24-hour" || !f.m.comp.VimEnabled() {
 		t.Fatalf("settings %v vim %v", got, f.m.comp.VimEnabled())
