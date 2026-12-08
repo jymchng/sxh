@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (knowledge base done; subagents background-only)
+
+- **The research notes are released in v0.1.43:** docs/cc-parity/KNOWLEDGE.md plus 20 area files, about 2,380 facts, each with its bundle source and sxh's status, plus "How to research Claude Code". AGENTS.md and CLAUDE.md link to it.
+- **Checking against the bundle resolved 40 contradictions between earlier notes,** and exposed parity gaps:
+  - Glob order;
+  - the classifier failing closed;
+  - 35 hook events;
+  - the deferred-tool wire format;
+  - the default tool set;
+  - the stream idle timeout;
+  - the Stop-hook cap;
+  - the root bypass refusal;
+  - the spinner cadence;
+  - small TUI texts.
+
+**Owner (answer):** subagents run in the background only, as in Claude Code (superseding plan D7).
+
+- **Under way:** an Opus agent (branch `worktree-agent-parity2`) is fixing all of these.
+
 ## 2026-12-08 CET (the five tool decisions; research notes)
 
 **Owner (answers):**
