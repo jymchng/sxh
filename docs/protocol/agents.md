@@ -15,7 +15,10 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
 `hub_holder`, `overview_intent`, `overview_shell_waiting` (§3.5),
-`session_auto_name` (§3.8) and `subagent_shells` (`subagent.shells`, §4).
+`session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
+`agent_model_aliases` (§2, the model enum), `remote_agents` (§2.5, the
+Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
+`agent.remote_start` and `agent.remote_finish`).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -56,11 +59,29 @@ The schema and description are Claude Code 2.1.337's Agent tool
   "description": "short (3-5 word) description of the task",
   "prompt": "the task for the agent to perform",
   "subagent_type": "general-purpose",
-  "model": "optional model override (any model the daemon knows)",
+  "model": "sonnet | opus | haiku | fable (optional)",
   "effort": "optional effort: low, medium, high, xhigh or max",
-  "isolation": "worktree"
+  "isolation": "worktree | remote"
 }
 ```
+
+`model` is Claude Code's enum and description (AGENT-30); another value is
+an input validation error. The child's model is, by precedence, the call's
+`model`, the definition's `model`, `agents.subagent_model` (env
+`SXH_SUBAGENT_MODEL`; Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL`), then the
+parent's (`inherit` or `default` anywhere in the chain means the parent's).
+A fork always runs on its parent's model. An alias is mapped onto the
+session's provider (AGENT-31..33, `internal/application/agents_model.go`):
+
+1. a model of the provider whose `models[].aliases` lists the alias, on any
+   provider kind;
+2. on an `anthropic` provider, `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` (or its
+   `SXH_` name), else Claude Code 2.1.337's alias table: `opus` =
+   `claude-opus-5-5`, `sonnet` = `claude-sonnet-5-5`, `haiku` =
+   `claude-haiku-5-5`, `fable` = `claude-fable-5-2`;
+3. on any other provider, nothing: the child keeps the parent's model.
+
+A definition's `model` that is not an alias (a model id) is used as it is.
 
 `description` and `prompt` are required. The agent types available to the
 session (§5) are not in the tool description: they are announced in a
@@ -79,8 +100,9 @@ and memory; it always runs in the background.
 its own new git worktree of the parent's repository; the worktree is removed
 when the run ends unchanged, and otherwise named in the result
 (`worktreePath: …`, `worktreeBranch: …`). The call fails when the parent's
-workspace is not in a git repository; `isolation: "remote"` is refused
-(sxh has no cloud agents). Details: [workspace.md](workspace.md#isolated-subagents).
+workspace is not in a git repository. Details: [workspace.md](workspace.md#isolated-subagents).
+`isolation: "remote"` runs the agent on a configured remote sxh daemon,
+always in the background (§2.5).
 
 Subagents run in the **background** (Claude Code parity, AGENT-02): the
 description says "Subagents run in the background; you'll be notified when
@@ -102,8 +124,8 @@ What happens:
    states the limit; nothing is created.
 3. A child session (`kind = "subagent"`, named after `description`) is created
    on the parent's workspace. It inherits the parent's `permission_mode`,
-   `provider`, `model` and `effort`. The definition's `model` and then the
-   call's `model` override the model. The **effort** (AGENT-19, feature
+   `provider`, `model` and `effort`. The model follows the precedence and
+   alias mapping above (AGENT-30..33). The **effort** (AGENT-19, feature
    `subagent_effort`) is the call's `effort`, else the definition's `effort`,
    else `agents.subagent_effort` (env `SXH_SUBAGENT_EFFORT`; Claude Code's
    `CLAUDE_CODE_SUBAGENT_EFFORT`), else the parent's. A level that is not an
@@ -242,6 +264,120 @@ too. **No turn starts automatically** after a restart: no completion notice is
 sent for these runs, and pending messages stay pending until the recipient's
 next turn. Resuming is an explicit act (a message with `wake`, or input to the
 child).
+
+### 2.5 Remote agents (`isolation: "remote"`)
+
+Claude Code runs such an agent in a cloud session. sxh runs it on another
+sxh daemon, configured in `daemon.remotes` ([daemon-settings.md,
+remotes](../daemon-settings.md#remotes)); without one the call is refused
+(REMOTE-14):
+
+```text
+Cannot launch remote agent:
+Remote agents require a remote sxh daemon, and none is configured (remotes in the daemon configuration; see docs/configuration.md "Remote agents"). Set isolation to "worktree" instead, or leave isolation out.
+```
+
+Flow (REMOTE-03..09, `internal/application/agents_remote.go`, host side
+`remote_host.go`):
+
+1. The parent's repository state is pushed to a new branch
+   `worktree-agent-<hex>` of the remote's `gitRemote` (default `origin`):
+   HEAD when the checkout is clean, otherwise a commit of the uncommitted
+   and untracked (not ignored) files whose parent is HEAD, built in a
+   temporary index. The parent's checkout, index and branches are not
+   touched.
+2. `agent.remote_start` on the remote daemon fetches the branch into its
+   checkout (`workspace`), makes a worktree `.sxh-worktrees/agent-<hex>`
+   on that branch at the pushed commit, creates a primary session in it
+   (metadata `remote_agent_host: agent`) with the model (an alias is
+   mapped onto the remote's provider, §2), the effort and the permission
+   mode (the parent's, narrowed by the definition; `bypassPermissions`
+   is handed over as `auto`, as Claude Code does), and submits the prompt.
+   The agent definition's prompt and tools are not sent: as in Claude
+   Code, the remote agent is a full session.
+3. The local daemon creates a child session (`kind = "subagent"`,
+   metadata `worktree_isolation: remote`, `remote_name`,
+   `remote_session_id`, `remote_turn_id`, `worktree_branch`) that stands
+   for the agent in `session.tree` and the agents view, records the run and
+   `subagent.started {isolation: "remote", remote, remote_session_id,
+   worktree_branch}`, and answers the call with Claude Code's
+   `remote_launched` text:
+
+   ```text
+   Remote agent launched. (This tool result is internal metadata — never quote or paste any part of it, including the ID below, into a user-facing reply.)
+   taskId: ses_…
+   session_url: ws://127.0.0.1:7601/ws#session=ses_… (session ses_… on the remote sxh daemon "box")
+   branch: worktree-agent-1a2b3c4d
+   output_file: ~/.sxh/remote-agents/ses_….output (final results land here only after the completion notification; until then it holds a partial, still-growing event log)
+   The agent is running on the remote sxh daemon "box". You will be notified automatically when it completes. Do not report or predict its results before that notification arrives.
+   In your own words, briefly tell the user what you launched — do not echo this tool result — and end your response.
+   ```
+
+4. The local daemon follows the remote session over the client protocol
+   (`pkg/client`, WebSocket, attached as controller): each durable event is
+   appended to the output file as a JSON line, and the remote activity
+   (thinking, responding, running a tool, waiting for approval) becomes
+   the child's `subagent.progress`.
+5. When the remote turn ends, `agent.remote_finish` commits what the agent
+   left uncommitted (message `Remote agent: work left uncommitted`),
+   pushes the branch to the git remote and removes the remote worktree.
+   The local daemon fetches the branch into
+   `refs/remotes/<gitRemote>/<branch>` of the parent's repository,
+   appends `{"type":"result",…}` to the output file, writes
+   `subagent.completed {isolation: "remote", worktree_branch}` and
+   notifies the parent with Claude Code's remote task notice
+   (REMOTE-10):
+
+   ```text
+   <task-notification>
+   <task-id>ses_…</task-id>
+   <tool-use-id>call_…</tool-use-id>
+   <task-type>remote_agent</task-type>
+   <output-file>…/remote-agents/ses_….output</output-file>
+   <status>completed</status>
+   <summary>Remote task "<description>" completed successfully</summary>
+   <result>…final text…</result>
+   <worktree><worktreeBranch>worktree-agent-…</worktreeBranch></worktree>
+   <note>The agent's work is on branch worktree-agent-… of the git remote origin (fetched as origin/worktree-agent-…). …</note>
+   </task-notification>
+   ```
+
+   Claude Code's notice stops after the summary (the model reads the
+   output file); sxh adds the result, the branch and the note. A failed
+   turn gives `failed` and `Remote task "…" failed: <error>`; a stopped
+   one `killed` and `… was stopped`.
+
+Blocked: when the remote session waits on an approval or a question that
+nobody answers for `daemon.remotes.blockedAfter` (2 minutes), the task
+ends `blocked`, as Claude Code's does for a cloud session waiting on
+input: `Remote task "…" is blocked: the remote session is waiting on input
+(…). Answer it on the remote sxh daemon "box" (session ses_…), or relaunch
+with an agent whose permission mode doesn't prompt.` The remote session
+keeps running; its branch is not pushed. A remote daemon unreachable for
+`daemon.remotes.lostAfter` (30 minutes) fails the task.
+
+Cancellation (REMOTE-12): `agent.cancel` or `TaskStop` on the child
+cancels the remote turn; the run ends `cancelled` and its branch is still
+pushed. Restart (REMOTE-11): after a local daemon restart, running remote
+runs are followed again (not finished as interrupted). A remote agent
+cannot be continued (REMOTE-13): a turn on its local child is blocked
+(`… cannot be continued here; launch a new agent instead`), and
+`SendMessage` to it starts no work.
+
+Remote side methods (transport role `controller` or above; feature
+`remote_agent_host`):
+
+| Method | Params | Result |
+|---|---|---|
+| `agent.remote_start` | `{workspace_path, git_remote, branch, commit, name?, prompt, model?, effort?, permission_mode?, idempotency_key?}` | `{session_id, turn_id, worktree_path, branch, base, model}` |
+| `agent.remote_finish` | `{session_id, remove_worktree?}` | `{branch, head, committed, commits, pushed, removed}` |
+
+`branch` must be `worktree-agent-<hex>` (a client cannot make the host
+check out or push another branch), `commit` a full commit id on that
+branch, `workspace_path` an absolute path of a trusted checkout of the
+host (the session-create trust check applies). `agent.remote_finish`
+refuses (`conflict`) while the session runs a turn. Both are concurrent
+handlers (git over the network may take minutes).
 
 ## 3. Methods
 
@@ -851,6 +987,7 @@ is read before every model call.
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
+| `agents.subagent_model` | `""` | default model of subagents without their own (env `SXH_SUBAGENT_MODEL`, Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL`; an alias, a model id, or `""`/`inherit` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |
 | `agents.message_queue_cap` | `50` | undelivered messages per recipient (see `messaging.md`) |
