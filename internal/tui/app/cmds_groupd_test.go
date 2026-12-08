@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -135,4 +137,104 @@ func TestKeybindingsRecords(t *testing.T) {
 	feature[keysState](f.m, "keys").path = ""
 	f.command("/keybindings")
 	wantRecord(t, f, "keybindings", "", "Custom keybindings are turned off in this environment.", "", false)
+}
+
+// tsFixture is a fixture whose environment is env, with a temporary home.
+func tsFixture(t *testing.T, env map[string]string) (*fixture, string) {
+	t.Helper()
+	home := t.TempDir()
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	f.m.o.Term.Home = home
+	f.m.o.Term.Env = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+	old := tsGOOS
+	tsGOOS = "linux"
+	t.Cleanup(func() { tsGOOS = old })
+	return f, home
+}
+
+// TestTerminalSetupAsClaudeCode: Claude Code 2.1.337's /terminal-setup
+// texts and installers ("Claude Code" -> "sxh").
+func TestTerminalSetupAsClaudeCode(t *testing.T) {
+	f, _ := tsFixture(t, map[string]string{"TERM_PROGRAM": "ghostty"})
+	f.command("/terminal-setup")
+	wantRecord(t, f, "terminal-setup", "", "Shift+Enter is natively supported in Ghostty.\n\nNo configuration needed. Just use Shift+Enter to add newlines.", "", false)
+	if d := terminalSetupDescription(f.m.tsEnv()); d != "Check terminal setup (Shift+Enter already works in Ghostty)" {
+		t.Fatalf("description %q", d)
+	}
+
+	f, _ = tsFixture(t, map[string]string{"TERM_PROGRAM": "tmux", "TERM": "tmux-256color"})
+	f.command("/terminal-setup")
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	for _, want := range []string{
+		"Terminal setup can't run from tmux.\n\nThis command sets up Shift+Enter for multi-line prompts.\nYou can already use backslash (\\\\) + return to add newlines.\n\nTo set up the shortcut (optional):\n1. Exit tmux/screen temporarily\n2. Run /terminal-setup directly in one of these terminals:\n   • IDE: VSCode, Cursor, Devin Desktop, Zed\n   • Other: Alacritty\n3. Return to tmux/screen - settings will persist\n\niTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.",
+		"\n\nInside tmux, Shift+Enter also needs these lines in ~/.tmux.conf:\n  set -s extended-keys on\n  set -as terminal-features 'xterm*:extkeys'\nThen run tmux source-file ~/.tmux.conf, detach and reattach, and restart sxh.",
+	} {
+		if !strings.Contains(p.out(), want) {
+			t.Fatalf("tmux text lacks %q:\n%s", want, p.out())
+		}
+	}
+
+	f, _ = tsFixture(t, map[string]string{"WT_SESSION": "x"})
+	f.command("/terminal-setup")
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if !strings.HasPrefix(p.out(), "Shift+Enter needs Windows Terminal 1.25 or later, and this looks like an older version.") {
+		t.Fatalf("old Windows Terminal: %q", p.out())
+	}
+
+	// VS Code: key binding, scroll sensitivity, GPU acceleration.
+	f, home := tsFixture(t, map[string]string{"TERM_PROGRAM": "vscode"})
+	if d := terminalSetupDescription(f.m.tsEnv()); d != "Set up Shift+Enter for newlines and faster scrolling, and turn off GPU acceleration to prevent garbled text" {
+		t.Fatalf("description %q", d)
+	}
+	user := filepath.Join(home, ".config", "Code", "User")
+	if err := os.MkdirAll(user, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(user, "settings.json"), []byte("{\n    // mine\n    \"editor.fontSize\": 14\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.command("/terminal-setup")
+	kb, sp := filepath.Join(user, "keybindings.json"), filepath.Join(user, "settings.json")
+	wantRecord(t, f, "terminal-setup", "", "Installed VSCode terminal Shift+Enter key binding\nSee "+kb+"\n"+
+		"Set VSCode terminal scroll sensitivity to 3\nSee "+sp+"\n"+
+		"Turned off VSCode GPU acceleration to fix garbled text\nReload the VSCode window to apply. Undo: set \"terminal.integrated.gpuAcceleration\" back to \"auto\".\nSee "+sp+"\n", "", false)
+	var binds []map[string]any
+	raw, _ := os.ReadFile(kb)
+	if err := json.Unmarshal(raw, &binds); err != nil || len(binds) != 1 || binds[0]["key"] != "shift+enter" {
+		t.Fatalf("keybindings.json %v %s", err, raw)
+	}
+	raw, _ = os.ReadFile(sp)
+	if !strings.Contains(string(raw), "// mine") || !strings.Contains(string(raw), `"terminal.integrated.mouseWheelScrollSensitivity": 3`) ||
+		!strings.Contains(string(raw), `"terminal.integrated.gpuAcceleration": "off"`) {
+		t.Fatalf("settings.json:\n%s", raw)
+	}
+	if baks, _ := filepath.Glob(sp + ".*.bak"); len(baks) != 2 {
+		t.Fatalf("settings backups %v", baks)
+	}
+	f.command("/terminal-setup")
+	wantRecord(t, f, "terminal-setup", "", "VSCode terminal Shift+Enter key binding already configured\nSee "+kb+"\n"+
+		"VSCode terminal.integrated.mouseWheelScrollSensitivity already set; leaving as-is\nSee "+sp+"\n"+
+		"VSCode GPU acceleration already off; leaving as-is\nSee "+sp+"\n", "", false)
+
+	// Alacritty and Zed.
+	f, home = tsFixture(t, map[string]string{"TERM": "alacritty"})
+	f.command("/terminal-setup")
+	at := filepath.Join(home, ".config", "alacritty", "alacritty.toml")
+	wantRecord(t, f, "terminal-setup", "", "Installed Alacritty Shift+Enter key binding\nRestart Alacritty if Shift+Enter doesn't work yet\nSee "+at+"\n", "", false)
+	if raw, _ := os.ReadFile(at); !strings.Contains(string(raw), "[[keyboard.bindings]]\nkey = \"Return\"\nmods = \"Shift\"\nchars = \"\\u001B\\r\"\n") {
+		t.Fatalf("alacritty.toml:\n%s", raw)
+	}
+	f, home = tsFixture(t, map[string]string{"TERM_PROGRAM": "zed"})
+	zk := filepath.Join(home, ".config", "zed", "keymap.json")
+	if err := os.MkdirAll(filepath.Dir(zk), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(zk, []byte("[\n  // mine\n  { \"context\": \"Editor\", \"bindings\": { \"ctrl-k\": \"editor::Cut\" } }\n]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.command("/terminal-setup")
+	wantRecord(t, f, "terminal-setup", "", "Installed Zed Shift+Enter key binding\nSee "+zk+"\n", "", false)
+	f.command("/terminal-setup")
+	wantRecord(t, f, "terminal-setup", "", "Zed Shift+Enter key binding already configured\nSee "+zk+"\n", "", false)
 }
