@@ -4757,10 +4757,10 @@
     "tests": "tests/tui: TestWorkflowsDialog"
   },
   "WF-14": {
-    "impl": "internal/tui/dialogs/workflows.go; internal/tui/app/workflows.go",
-    "notes": "Simplified layout: one column (Claude Code also has a two-column phases/agents view on wide terminals), no agent filter, pause, restart or retry keys.",
-    "status": "partial",
-    "tests": "tests/tui: TestWorkflowsDialog"
+    "impl": "internal/tui/dialogs/workflows.go (two-column layout, f filter, x/r/p controls, card); internal/tui/app/workflows.go; internal/workflow/control.go; internal/application/workflows.go Pause, Resume, SkipAgent, RetryAgent; workflow.pause/resume/agent.skip/agent.retry (feature workflow_controls)",
+    "notes": "The card's Activity shows the last tool call, not the transcript's tool-call list.",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestWorkflowsDialogControls; internal/workflow: TestWorkflowControls; tests/tui: TestWorkflowsDialog"
   },
   "WF-15": {
     "impl": "internal/application/workflows.go Save; internal/server/routes_workflow.go workflow.save; internal/tui/dialogs/workflows.go viewSave",

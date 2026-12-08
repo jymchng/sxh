@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 80 | 15 | 0 | 0 | 0 | 95 |
-| P1 | 449 | 33 | 2 | 5 | 1 | 490 |
+| P1 | 450 | 32 | 2 | 5 | 1 | 490 |
 | P2 | 157 | 25 | 7 | 9 | 3 | 201 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 710 | 78 | 26 | 28 | 25 | 867 |
+| all | 711 | 77 | 26 | 28 | 25 | 867 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -544,7 +544,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | WF-11 | P1 | daemon | Named workflows: saved `.js` files from `~/.sxh/workflows`, `.claude/workflows` and `.sxh/workflows` (nearest… | done | internal/workflow/named.go Discover, Builtins; internal/extensions/module/workflows.go; internal/workflow/texts.go CommandPrompt | internal/workflow: TestNamedDiscovery, TestWorkflowCommandsSkillAndKeyword |  |
 | WF-12 | P1 | daemon | The bundled `workflow-authoring` skill; the `ultracode` keyword reminder, the ultracode setting notices, the … | done | internal/application/workflows.go onTurnStart, WorkflowExtras; internal/extensions/module/workflows.go; internal/settings/status.go | internal/workflow: TestWorkflowCommandsSkillAndKeyword, TestTexts |  |
 | WF-13 | P1 | tui | The Workflow tool row: `Running in background · /workflows to monitor and save` (with ` · medium size (/confi… | done | internal/tui/app/workflows.go workflowRows; internal/tui/state/workflows.go | tests/tui: TestWorkflowsDialog |  |
-| WF-14 | P1 | tui | `/workflows`: Claude Code's list (title, running/completed counts, icon, duration, agents, tokens; x stop, s … | partial | internal/tui/dialogs/workflows.go; internal/tui/app/workflows.go | tests/tui: TestWorkflowsDialog | Simplified layout: one column (Claude Code also has a two-column phases/agents view on wide terminals), no agent filter, pause, restart or retry keys. |
+| WF-14 | P1 | tui | `/workflows`: Claude Code's list (title, running/completed counts, icon, duration, agents, tokens; x stop, s … | done | internal/tui/dialogs/workflows.go (two-column layout, f filter, x/r/p controls, card); internal/tui/app/workflows.go; internal/workflow/control.go; internal/application/workflows.go Pause, Resume, SkipAgent, RetryAgent; workflow.pause/resume/agent.skip/agent.retry (feature workflow_controls) | internal/tui/dialogs: TestWorkflowsDialogControls; internal/workflow: TestWorkflowControls; tests/tui: TestWorkflowsDialog | The card's Activity shows the last tool call, not the transcript's tool-call list. |
 | WF-15 | P1 | both | Saving a run's script as a named workflow (project or user scope) with Claude Code's messages. | done | internal/application/workflows.go Save; internal/server/routes_workflow.go workflow.save; internal/tui/dialogs/workflows.go viewSave | internal/workflow: TestWorkflowStopAndRPCs (workflow.save: project file, conflict text, overwrite, bad scope); tests/tui: TestWorkflowsDialog |  |
 
 ## 1.14 HUB — agent hub (all sessions)

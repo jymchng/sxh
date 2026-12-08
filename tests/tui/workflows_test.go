@@ -38,7 +38,7 @@ func TestWorkflowsDialog(t *testing.T) {
 		term.Checkpoint("workflows-detail")
 		term.Send(harness.KeyEnter)
 		term.Send(harness.KeyEnter)
-		s = term.WaitFor("Result")
+		s = term.WaitFor("Outcome")
 		if !s.Contains("hello") || !s.Contains("TASK-A say hi") {
 			t.Fatalf("agent card:\n%s", s.Framed())
 		}
