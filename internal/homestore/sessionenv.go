@@ -23,7 +23,7 @@ import (
 // the session's later shell commands, as in Claude Code.
 
 // envFileEvents are the hook events that get an environment file.
-var envFileEvents = map[string]bool{hooks.SessionStart: true}
+var envFileEvents = map[string]bool{hooks.SessionStart: true, hooks.Setup: true, hooks.CwdChanged: true, hooks.FileChanged: true}
 
 // HookEnvFile returns the environment file of the n-th hook of an event
 // for a session ("" for an event without one). The directory is made;

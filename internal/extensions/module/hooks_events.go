@@ -408,14 +408,7 @@ func (m *Module) postModelSwitch(ctx context.Context, env events.Envelope) {
 	res := m.run(ctx, snap, hookRun{log: env.SessionID, cannotBlock: "PostModelSwitch hooks cannot block"}, hooks.PostModelSwitch, to, snap.workspace, hooks.Payload{
 		SessionID: env.SessionID, FromModel: from, ToModel: to, Source: m.modelSwitchSource(sess),
 	})
-	if texts := hookTexts(hooks.PostModelSwitch, "", res); len(texts) > 0 {
-		m.mu.Lock()
-		if m.modelNotes == nil {
-			m.modelNotes = map[string][]string{}
-		}
-		m.modelNotes[env.SessionID] = append(m.modelNotes[env.SessionID], texts...)
-		m.mu.Unlock()
-	}
+	m.addHookNotes(env.SessionID, hookTexts(hooks.PostModelSwitch, "", res)...)
 }
 
 // modelSwitchNotice gives the PostModelSwitch hooks' output to the next

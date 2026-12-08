@@ -168,7 +168,7 @@ func (m *Module) loopHooks() *agent.Hooks {
 			{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice},
 			{Kind: noticeHookStart, Order: agent.NoticeOrderHookStart, Build: m.hookNotice(func(n hookNotes) []string { return n.start })},
 			{Kind: noticeHookPrompt, Order: agent.NoticeOrderHookPrompt, Build: m.hookNotice(func(n hookNotes) []string { return n.prompt })},
-			{Kind: "hook_post_model_switch", Order: agent.NoticeOrderHookPrompt, Build: m.modelSwitchNotice},
+			{Kind: "hook_notes", Order: agent.NoticeOrderHookPrompt, Build: m.modelSwitchNotice},
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
@@ -364,6 +364,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		// Plugin monitors start with the session (BG-20), off the session
 		// actor (starting one commits records and spawns a process).
 		go m.armPluginMonitors(context.WithoutCancel(ctx), t.SessionID, snap, "")
+		m.ensureFileWatch(t.SessionID, snap) // FileChanged hooks
 	}
 	parent, agentType, isSubagent := "", "", false
 	if first {
@@ -659,6 +660,7 @@ func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
 	if !m.firstSeen(env.ID) {
 		return
 	}
+	m.stopFileWatch(env.SessionID)
 	var p struct {
 		Reason string `json:"reason"`
 	}

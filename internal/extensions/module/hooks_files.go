@@ -1,0 +1,325 @@
+package extmodule
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/hooks"
+)
+
+// CwdChanged, FileChanged and DirectoryAdded hooks (Claude Code
+// 2.1.337). FileChanged watches the files its matchers name (relative
+// to the session's working directory) plus the paths CwdChanged and
+// FileChanged hooks return in hookSpecificOutput.watchPaths; sxh polls
+// them (Claude Code uses a file watcher that waits for writes to
+// settle).
+
+// fileWatchInterval is how often the watched files are checked.
+var fileWatchInterval = 500 * time.Millisecond
+
+// fileWatch is the FileChanged watcher of one session.
+type fileWatch struct {
+	mu      sync.Mutex
+	dynamic []string // watchPaths returned by hooks
+	stop    chan struct{}
+}
+
+// onShellCwdChanged runs CwdChanged hooks when the session's working
+// directory changes; their watchPaths replace the FileChanged watch
+// list.
+func (m *Module) onShellCwdChanged(ctx context.Context, env events.Envelope) {
+	var p struct {
+		Cwd      string `json:"cwd"`
+		Previous string `json:"previous"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || p.Cwd == p.Previous {
+		return
+	}
+	snap := m.sessionView(ctx, env.SessionID)
+	if snap == nil || snap.off {
+		return
+	}
+	if len(hooks.Select(snap.hooks, hooks.CwdChanged, "")) > 0 {
+		old := p.Previous
+		if old == "" {
+			old = snap.workspace
+		}
+		res := m.run(ctx, snap, hookRun{log: env.SessionID, cannotBlock: "CwdChanged hooks cannot block"}, hooks.CwdChanged, "", p.Cwd, hooks.Payload{
+			SessionID: env.SessionID, Cwd: p.Cwd, OldCwd: old, NewCwd: p.Cwd,
+		})
+		m.takeWatchPaths(env.SessionID, res)
+		m.hookSystemMessages(env.SessionID, hooks.CwdChanged, res)
+	}
+	m.ensureFileWatch(env.SessionID, snap)
+}
+
+// takeWatchPaths replaces the dynamic watch list with the watchPaths of
+// a dispatch, when a hook returned some.
+func (m *Module) takeWatchPaths(sessionID string, res hooks.Result) {
+	var paths []string
+	set := false
+	for _, o := range res.Outcomes {
+		if o.WatchPaths != nil {
+			set = true
+			paths = append(paths, o.WatchPaths...)
+		}
+	}
+	if !set {
+		return
+	}
+	m.mu.Lock()
+	w := m.fileWatches[sessionID]
+	m.mu.Unlock()
+	if w == nil {
+		w = m.newFileWatch(sessionID)
+	}
+	w.mu.Lock()
+	w.dynamic = paths
+	w.mu.Unlock()
+}
+
+// hookSystemMessages shows the systemMessages and failures of non-tool
+// hooks to the user (Claude Code's "<Event> hook error: ...").
+func (m *Module) hookSystemMessages(sessionID, ev string, res hooks.Result) {
+	var errs []string
+	for _, o := range res.Outcomes {
+		if o.SystemMessage != "" {
+			m.app.Events().Ephemeral(context.Background(), sessionID, EventHookProgress, map[string]any{
+				"event": ev, "state": "message", "status": o.SystemMessage,
+			})
+		}
+		if o.ExitCode != 0 && o.Message != "" {
+			errs = append(errs, o.Message)
+		}
+	}
+	if len(errs) > 0 {
+		m.app.Events().Ephemeral(context.Background(), sessionID, EventHookProgress, map[string]any{
+			"event": ev, "state": "error", "status": ev + " hook error: " + strings.Join(errs, " · "),
+		})
+	}
+}
+
+// ensureFileWatch starts the session's FileChanged watcher when it has
+// FileChanged hooks.
+func (m *Module) ensureFileWatch(sessionID string, snap *snapshot) {
+	if snap == nil || snap.off || !hasEvent(snap.hooks, hooks.FileChanged) {
+		return
+	}
+	m.mu.Lock()
+	w := m.fileWatches[sessionID]
+	m.mu.Unlock()
+	if w == nil {
+		m.newFileWatch(sessionID)
+	}
+}
+
+func hasEvent(list []hooks.Hook, ev string) bool {
+	for _, h := range list {
+		if h.Event == ev {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Module) newFileWatch(sessionID string) *fileWatch {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if w := m.fileWatches[sessionID]; w != nil {
+		return w
+	}
+	if m.fileWatches == nil {
+		m.fileWatches = map[string]*fileWatch{}
+	}
+	w := &fileWatch{stop: make(chan struct{})}
+	m.fileWatches[sessionID] = w
+	go m.watchFiles(sessionID, w)
+	return w
+}
+
+// stopFileWatch ends a session's watcher.
+func (m *Module) stopFileWatch(sessionID string) {
+	m.mu.Lock()
+	w := m.fileWatches[sessionID]
+	delete(m.fileWatches, sessionID)
+	m.mu.Unlock()
+	if w != nil {
+		close(w.stop)
+	}
+}
+
+// fileState is what the watcher compares.
+type fileState struct {
+	exists bool
+	mod    time.Time
+	size   int64
+}
+
+func statFile(p string) fileState {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return fileState{}
+	}
+	return fileState{exists: true, mod: fi.ModTime(), size: fi.Size()}
+}
+
+// watchedPaths is the watch list of a session: each FileChanged
+// matcher alternative (split on "|"; a relative name is taken from the
+// working directory), and the hooks' watchPaths.
+func (m *Module) watchedPaths(ctx context.Context, sessionID string, w *fileWatch) (map[string]bool, *snapshot, string) {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return nil, nil, ""
+	}
+	cwd := snap.workspace
+	if sess, err := m.app.SessionGet(ctx, sessionID); err == nil {
+		if c := sess.Config["shell.cwd"]; c != "" {
+			cwd = c
+		}
+	}
+	out := map[string]bool{}
+	for _, h := range snap.hooks {
+		if h.Event != hooks.FileChanged {
+			continue
+		}
+		for _, alt := range strings.Split(h.Matcher, "|") {
+			alt = strings.TrimSpace(alt)
+			if alt == "" || alt == "*" {
+				continue
+			}
+			if !filepath.IsAbs(alt) {
+				alt = filepath.Join(cwd, alt)
+			}
+			out[filepath.Clean(alt)] = true
+		}
+	}
+	w.mu.Lock()
+	for _, p := range w.dynamic {
+		if filepath.IsAbs(p) {
+			out[filepath.Clean(p)] = true
+		}
+	}
+	w.mu.Unlock()
+	return out, snap, cwd
+}
+
+// watchFiles polls the watched files and runs FileChanged hooks on a
+// change, an addition or a removal (event change|add|unlink; matcher:
+// the file's base name).
+func (m *Module) watchFiles(sessionID string, w *fileWatch) {
+	ctx := context.Background()
+	seen := map[string]fileState{}
+	first := true
+	t := time.NewTicker(fileWatchInterval)
+	defer t.Stop()
+	for {
+		paths, snap, cwd := m.watchedPaths(ctx, sessionID, w)
+		if snap == nil {
+			m.stopFileWatch(sessionID)
+			return
+		}
+		for p := range paths {
+			now := statFile(p)
+			before, known := seen[p]
+			seen[p] = now
+			if first || !known {
+				continue // ignoreInitial: the state when watching starts
+			}
+			kind := ""
+			switch {
+			case !before.exists && now.exists:
+				kind = "add"
+			case before.exists && !now.exists:
+				kind = "unlink"
+			case now.exists && (!now.mod.Equal(before.mod) || now.size != before.size):
+				kind = "change"
+			}
+			if kind == "" {
+				continue
+			}
+			base := filepath.Base(p)
+			if len(hooks.Select(snap.hooks, hooks.FileChanged, p)) == 0 && len(hooks.Select(snap.hooks, hooks.FileChanged, base)) == 0 {
+				continue
+			}
+			res := m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "FileChanged hooks cannot block"}, hooks.FileChanged, base, cwd, hooks.Payload{
+				SessionID: sessionID, Cwd: cwd, FilePath: p, Event: kind,
+			})
+			m.takeWatchPaths(sessionID, res)
+			m.hookSystemMessages(sessionID, hooks.FileChanged, res)
+		}
+		for p := range seen {
+			if !paths[p] {
+				delete(seen, p)
+			}
+		}
+		first = false
+		select {
+		case <-w.stop:
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// onRootsChanged runs DirectoryAdded hooks after /add-dir (source
+// "slash_command"): their systemMessages reach the model as context,
+// and failures are counted for it.
+func (m *Module) onRootsChanged(ctx context.Context, env events.Envelope) {
+	var p struct {
+		Added string `json:"added"`
+		By    string `json:"by"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || p.Added == "" {
+		return
+	}
+	snap := m.sessionView(ctx, env.SessionID)
+	source := "slash_command"
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.DirectoryAdded, source)) == 0 {
+		return
+	}
+	res := m.run(ctx, snap, hookRun{log: env.SessionID, cannotBlock: "DirectoryAdded hooks cannot block"}, hooks.DirectoryAdded, source, snap.workspace, hooks.Payload{
+		SessionID: env.SessionID, Directory: p.Added, Source: source,
+	})
+	var notes []string
+	failed := 0
+	for _, o := range res.Outcomes {
+		if o.SystemMessage != "" {
+			notes = append(notes, "DirectoryAdded hook: "+clipText(o.SystemMessage, 2000))
+		}
+		if o.ExitCode != 0 {
+			failed++
+		}
+	}
+	if failed > 0 {
+		notes = append(notes, strconv.Itoa(failed)+" DirectoryAdded hook(s) failed; output is in the debug log, not shown here")
+	}
+	m.addHookNotes(env.SessionID, notes...)
+}
+
+// addHookNotes queues texts for the session's next model call.
+func (m *Module) addHookNotes(sessionID string, texts ...string) {
+	if len(texts) == 0 {
+		return
+	}
+	m.mu.Lock()
+	if m.modelNotes == nil {
+		m.modelNotes = map[string][]string{}
+	}
+	m.modelNotes[sessionID] = append(m.modelNotes[sessionID], texts...)
+	m.mu.Unlock()
+}
+
+// registerFileHooks wires the events of this file.
+func (m *Module) registerFileHooks(on func(string, application.EventListener)) {
+	on(event.ShellCwdChanged, m.onShellCwdChanged)
+	on(event.WorkspaceRootsChanged, m.onRootsChanged)
+}

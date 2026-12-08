@@ -831,7 +831,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
 	} else if d, ok := set.Get(typ); ok {
 		def = d
-		req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
+		if req.AgentTool {
+			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
+		}
 	} else {
 		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
 	}

@@ -80,11 +80,13 @@ type Module struct {
 	modelNotes  map[string][]string
 	// hookWorktrees are the worktrees WorktreeCreate hooks made.
 	hookWorktrees map[string]bool
-	app           *application.Services
-	cfg           *config.Config
-	userDir       string
-	runner        *hooks.Runner
-	pool          *mcp.Pool
+	// fileWatches are the FileChanged watchers by session.
+	fileWatches map[string]*fileWatch
+	app         *application.Services
+	cfg         *config.Config
+	userDir     string
+	runner      *hooks.Runner
+	pool        *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -284,6 +286,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.OnEvent(event.SessionConfigChanged, m.postModelSwitch)
 	s.RegisterWorktreeHookProvider(m.worktreeHookFor)
+	m.registerFileHooks(s.OnEvent)
 	s.RegisterConfigValidator(application.ConfigModel, m.preModelSwitch)
 	s.RegisterConfigChangeObserver(m.onConfigChange)
 	s.RegisterConfigChangeGate(m.gateConfigChange)
