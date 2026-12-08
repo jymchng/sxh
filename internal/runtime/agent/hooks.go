@@ -237,7 +237,7 @@ type Hooks struct {
 	ContextBuilders []ContextBuilder
 	// UserContext builders give the blocks Claude Code puts at the start
 	// of the first user message on every call (its user context: the
-	// instruction files, the git status, the attribution reminder), each
+	// instruction files, the git status), each
 	// a whole text block ("" contributes nothing). They are not stored in
 	// the history.
 	UserContext []ContextBuilder

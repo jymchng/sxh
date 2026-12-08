@@ -95,11 +95,11 @@ func (m *workspaceModule) Init(s *Services) error {
 	s.AddHooks(&agent.Hooks{
 		// Claude Code's layout: the memory section among the system
 		// prompt's session sections; the instruction files, the git
-		// status and the attribution at the start of the first user
+		// status (no attribution: an owner decision) at the start of the first user
 		// message; the output style and the language in notices.
 		Sections:        []agent.Section{{Kind: "memory", Build: agent.DynamicSection(m.memorySection)}},
 		ContextBuilders: []agent.ContextBuilder{s.doneMeansMergedSection},
-		UserContext:     []agent.ContextBuilder{m.instructionsContext, m.gitStatusContext, m.attributionContext},
+		UserContext:     []agent.ContextBuilder{m.instructionsContext, m.gitStatusContext},
 		Notices:         m.notices(),
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
