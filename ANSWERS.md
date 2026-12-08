@@ -3,6 +3,67 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (plan to reach 100% parity)
+
+**Owner:** Do you have a plan on how to get to 100% parity?
+
+**What 100% means:**
+- every requirement is done or not applicable;
+- every fact in the knowledge base matches Claude Code or is an owner-approved deviation;
+- an automated side-by-side comparison with Claude Code shows no other difference.
+
+**Waves:**
+
+0. **In flight:**
+   - the command groups A–F;
+   - the parity2 follow-ups;
+   - the v0.1.48 release rerun.
+
+1. **Measure** (one agent, docs only):
+   - Refresh the status of all 889 requirements and the knowledge-base facts against today's code, with tests as evidence. Some entries predate today's merges.
+   - Diff the 2.1.337 and 2.1.339 bundles (prompts, tools, commands, settings, env vars).
+   - Output: one exact gap list, grouped by area.
+
+2. **Large gaps** (four agents, separate areas):
+   - **A. Hooks:** http, prompt, agent and mcp_tool handlers; async; onFailure; usage fields.
+   - **B. Input:**
+     - image paste;
+     - amending a tool call before approving it;
+     - the thinking toggle;
+     - prompt suggestions;
+     - `@` session handles;
+     - several skills in one message.
+   - **C. Usage and sessions:**
+     - attribution by skill, MCP server and agent;
+     - rate-limit headers;
+     - the cache indicator;
+     - the size notice on resume;
+     - the context footer;
+     - /metrics series.
+   - **D. Agents and rendering:**
+     - agent colours;
+     - /subtask;
+     - the "Loaded <path>" line;
+     - the response-width cap;
+     - session-less shell jobs;
+     - the tmux mode.
+
+3. **The partials** (about 77, grouped from the wave-1 list), three or four agents at a time.
+
+4. **Owner decisions:** plugin install and marketplace (security), the spell check, stale-memory claims.
+
+5. **Verification:**
+   - A harness runs the same scripted sessions in Claude Code and in sxh through the capture proxy and tmux. It diffs the requests (system prompt, tools, reminders) and the screens.
+   - Anything left is either fixed or recorded as a deviation.
+   - The harness becomes a regression gate, so future Claude Code updates show up as diffs.
+
+**How each wave works:**
+- every agent compares its area with Claude Code 2.1.339 (the owner's batch-by-batch rule);
+- every agent follows the existing rules (push often, test only what changed);
+- one release per merged branch.
+
+**Machine load:** the load is 50–90, so at most four implementers run at once.
+
 ## 2026-12-08 CET (does Claude Code tell its model to chain bash commands?)
 
 **Owner:** Does Claude Code tell its LLM to chain many bash commands together?
