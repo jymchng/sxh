@@ -783,3 +783,25 @@ func TestPauseWaitsForARunInFlight(t *testing.T) {
 		t.Fatalf("a paused schedule fired: tick=%d total=%d", n, h.firedCount())
 	}
 }
+
+// TestExpandAtFire: Deps.Expand turns the fired prompt into the input
+// (the bundled /loop's sentinels), for a wake-up after its prefix.
+func TestExpandAtFire(t *testing.T) {
+	h := newHarness(t, nil)
+	h.svc.deps.Expand = func(_ context.Context, sessionID, prompt string) string {
+		if prompt == "<<autonomous-loop>>" {
+			return "EXPANDED for " + sessionID
+		}
+		return prompt
+	}
+	ctx := context.Background()
+	if _, err := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "<<autonomous-loop>>", IntervalMS: 60_000}); err != nil {
+		t.Fatal(err)
+	}
+	if n := h.advance(time.Minute); n != 1 {
+		t.Fatalf("fired %d", n)
+	}
+	if got := h.fired[0].input; got != "EXPANDED for ses_1" {
+		t.Fatalf("input %q", got)
+	}
+}
