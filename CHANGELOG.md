@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.1.38 — 2026-12-08 — daemon shutdown waits for the event dispatcher
+
+### Fixed
+- Shutdown now stops the outbox dispatcher and waits for it before closing
+  the database. A query still in flight used to keep a connection open past
+  the close, so SQLite's final checkpoint wrote `sxh.db` after shutdown had
+  returned. This failed the v0.1.37 release build
+  (`TestPermissionSettingsSources`: "directory not empty"). v0.1.37 was
+  never published; v0.1.38 carries its changes.
+
+## v0.1.37 — 2026-12-08 — prompt caching over OpenAI-compatible providers (CACHE-13..17)
+
+### Added
+- **Claude through a gateway caches.** LiteLLM and OpenRouter cache a
+  Claude model only when the request marks it with `cache_control`. An
+  `openai` provider now sends Claude Code's breakpoints for such models,
+  on the chat content parts, the system parts and the last tool call.
+  The positions, the count (at most four), the lifetimes and the disable
+  switches are the Anthropic adapter's, from the same code. The new
+  setting `providers.<name>.cacheControl` (`"auto"`, `true` or `false`;
+  also per model in `models`) controls it. `"auto"`, the default, marks
+  ids that contain `claude` (`anthropic/claude-…`, `bedrock/…`,
+  `vertex_ai/…`). Plain OpenAI and other models get the same request as
+  before, byte for byte.
+- **OpenAI's `prompt_cache_key`.** It keeps a conversation on the same
+  prompt cache. sxh sends the session's id, shared by its subagents and
+  forks; it is never user data. The new setting
+  `providers.<name>.promptCacheKey` (`"auto"`, `true` or `false`)
+  controls it. `"auto"` sends it to api.openai.com, Azure OpenAI,
+  OpenRouter, xAI, Moonshot and Fireworks.
+  `providers.<name>.promptCacheRetention` (`"in_memory"` or `"24h"`) is
+  sent with it.
+- **Gateway cache usage.** `/cost`, the status line and usage accounting
+  now count cache writes as well as reads from `prompt_tokens_details`
+  (`cached_tokens`, `cache_write_tokens`, `cache_creation_tokens`, the
+  one-hour split) and from Anthropic's names that LiteLLM passes through.
+  Such a Claude model's unset cache prices are Anthropic's (a read 0.1, a
+  write 1.25, a one-hour write 2 times the input price).
+- Sources and wire format: `docs/cc-parity/prompt-caching.md`, "Beyond
+  Claude Code". Examples: `docs/configuration.md`, "Prompt caching over
+  OpenAI-compatible providers".
+
 ## v0.1.36 — 2026-12-08 — configuration as Claude Code's, with any number of providers (CONF)
 
 ### Changed

@@ -117,8 +117,10 @@ Every Claude Code name has an `SXH_` alias: `SXH_PROMPT_CACHE_TTL`,
   `cache_creation.ephemeral_1h_input_tokens` part becomes
   `cache_write_1h_tokens` (in `usage.recorded`).
 - OpenAI-compatible providers: `prompt_tokens_details.cached_tokens` (and
-  DeepSeek's `prompt_cache_hit_tokens`) become cache reads and are taken
-  out of the input count.
+  DeepSeek's `prompt_cache_hit_tokens`) become cache reads, and
+  `prompt_tokens_details.cache_write_tokens` (OpenAI, OpenRouter, LiteLLM)
+  becomes cache writes; both are taken out of the input count. The
+  gateway fields are listed under [Beyond Claude Code](#beyond-claude-code).
 - Price on an anthropic provider, unless the model's `pricing` says
   otherwise:
 
@@ -128,7 +130,9 @@ Every Claude Code name has an `SXH_` alias: `SXH_PROMPT_CACHE_TTL`,
   | Five-minute cache write | 1.25 |
   | One-hour cache write | 2 |
 
-  Other providers charge unset cache prices at the input price.
+  Other providers charge unset cache prices at the input price, except a
+  Claude model that an openai provider sends breakpoints for (a gateway
+  in front of Anthropic, Bedrock or Vertex), which gets the factors above.
 - `/usage` and `/cost` show input, output, cache read and cache write per
   model, as Claude Code's `/cost` does.
 
@@ -308,3 +312,142 @@ prompt stays the only `system` message.
   notices are announced again (c8/req-010). `/btw` and the compaction
   fork take their one breakpoint on the message before the last, never on
   a system message.
+
+## Beyond Claude Code
+
+Claude Code talks only to the Anthropic API. sxh also reaches models through
+OpenAI-compatible endpoints, where caching works differently. Owner request
+(2026-12-08): carry Claude Code's caching over to them.
+
+- Claude models behind a gateway (LiteLLM, OpenRouter) cache only what
+  `cache_control` marks.
+- OpenAI routes a conversation to its prompt cache by `prompt_cache_key`.
+
+### Sources
+
+All read on 2026-12-08. LiteLLM is cited from BerriAI/litellm `main` at
+commit e4cc6ce8 (2026-12-07); paths are relative to the repository.
+
+| Source | What it says |
+|---|---|
+| LiteLLM `litellm/litellm_core_utils/prompt_templates/factory.py`: `anthropic_messages_pt`, `add_cache_control_to_content`, `convert_to_anthropic_tool_result`, `convert_to_anthropic_tool_invoke` | `cache_control` on a content part (text, `image_url`, `file`) of a user, assistant or tool message is copied to the Anthropic block. `tool_calls[i].cache_control` goes to the `tool_use` block. A message-level `cache_control` also works, but OpenRouter's schema has none, so sxh does not use it. |
+| LiteLLM `litellm/llms/anthropic/chat/transformation.py`: `translate_system_message`, `_map_tool_helper`, `calculate_usage` | A system message given as parts keeps the marks of its parts. Tools take `tools[i].cache_control`. `prompt_tokens` includes cache reads and writes. The usage carries `cache_read_input_tokens`, `cache_creation_input_tokens`, and `prompt_tokens_details.{cached_tokens, cache_write_tokens, cache_creation_tokens, cache_creation_token_details.{ephemeral_5m_input_tokens, ephemeral_1h_input_tokens}}`, streaming included. |
+| LiteLLM `litellm/types/llms/openai.py` (`ChatCompletionCachedContent`), `get_cache_control_headers`, `litellm/anthropic_beta_headers_config.json` | `ttl` `"5m"`/`"1h"` is forwarded. LiteLLM never adds a beta header itself; it forwards `extended-cache-ttl-2025-04-11` when the client sends it (anthropic, azure_ai, vertex_ai as a header). Bedrock turns marks into `cachePoint`. No flag is needed for marks the client sends. |
+| LiteLLM `litellm/llms/openai/chat/gpt_transformation.py` (`remove_cache_control_flag_from_messages_and_tools`) | For api.openai.com, `cache_control` is stripped. `prompt_cache_key` and `prompt_cache_retention` are forwarded to OpenAI. For an Anthropic model, LiteLLM refuses them with `UnsupportedParamsError` unless `drop_params` is set; the local gateway answered exactly that. |
+| LiteLLM `litellm/llms/vertex_ai/context_caching/transformation.py` (`separate_cached_messages`), docs.litellm.ai/docs/completion/prompt_caching | On Gemini, a mark turns on explicit context caching, billed for storage, and caches only the prefix up to the first contiguous run of marked messages. It also turns off Gemini 2.5's implicit caching. |
+| openrouter.ai/docs/guides/best-practices/prompt-caching.md, openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion.md, openrouter.ai/docs/cookbook/administration/usage-accounting.md | For Anthropic models: `cache_control` `{"type":"ephemeral"[,"ttl":"1h"]}` on content parts, at most four breakpoints. For Gemini, only the last breakpoint is used. Tools take `tools[i].cache_control`. Usage: `prompt_tokens_details.cached_tokens` and `cache_write_tokens`. `prompt_cache_key` is accepted and serves as the sticky-routing key. |
+| developers.openai.com/api/docs/guides/prompt-caching.md, the chat completions reference, `openai-python` `completion_create_params.py` | `prompt_cache_key` (string, no documented length limit) improves routing on models before GPT-5.6. The guidance is about 15 requests per minute per prefix and key. On GPT-5.6 and later, routing is automatic and the key separates cache accounting. `prompt_cache_retention`: `"in_memory"` or `"24h"`, on Chat Completions and Responses; it is now marked deprecated in favour of `prompt_cache_options.ttl`. Usage: `prompt_tokens_details.{cached_tokens, cache_write_tokens}`, both counted in `prompt_tokens`. |
+| learn.microsoft.com Azure OpenAI prompt caching; docs.grok.com; platform.moonshot.ai; docs.fireworks.ai | Azure OpenAI, xAI, Moonshot and Fireworks take `prompt_cache_key`. DeepSeek and vLLM chat do not document it. |
+| docs.claude.com/en/api/openai-sdk | Anthropic's own OpenAI-compatible endpoint does not support prompt caching and silently ignores unknown fields. |
+
+### Breakpoints over OpenAI-compatible gateways (CACHE-13)
+
+`providers.<name>.cacheControl` selects the models that get breakpoints;
+a model's own `cacheControl` in `models` overrides it. It takes three
+values:
+
+- `"auto"` (the default) selects ids that contain `claude`, under any
+  gateway prefix: `anthropic/claude-…`, `bedrock/…anthropic.claude…`,
+  `vertex_ai/claude…`, `openrouter/anthropic/…`.
+- `true` selects every model.
+- `false` selects none.
+
+`"auto"` leaves Gemini out. Gemini caches implicitly; LiteLLM would turn
+the marks into storage-billed context caching of the system prompt only,
+and OpenRouter keeps only the last mark. Plain OpenAI and every other id
+get the plain request, byte for byte. Unknown fields would be refused
+there: LiteLLM strips `cache_control` for api.openai.com for that reason.
+
+The placement is the Anthropic adapter's: the same code
+(`providers.SystemBreakpoints`, `providers.RequestBreakpoints`), the same
+positions, the same count (at most four), the same switches
+(`DISABLE_PROMPT_CACHING` and the per-model variants, the lifetime
+settings, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`, `SkipWrite` forks,
+caller-placed breakpoints). On the wire:
+
+| Anthropic adapter | OpenAI chat request (`internal/providers/openai/cache.go`) |
+|---|---|
+| `system` blocks, the marked ones with `cache_control` | The system message's `content` is an array of text parts, the marked ones with `cache_control`. The global scope is first-party only and is never sent. |
+| Last block of a user message | Its last text part. A one-text message becomes `[{"type":"text","text":…,"cache_control":…}]`. A message of several text blocks is always sent as one part per block, so its bytes do not change when the mark moves on. |
+| Last block of a `tool_result` turn | The last `tool` message's content as one text part with the mark. When the results had images, the mark goes on the last part of the user message that carries them. |
+| Assistant message ending with `tool_use` | `tool_calls[last].cache_control` (LiteLLM copies it to the `tool_use` block) |
+| Assistant message ending with text | Its content as one text part with the mark |
+| Tools | No mark: the first system breakpoint covers them, as on the Anthropic API |
+| `{"type":"ephemeral"}`, `"ttl":"1h"`, beta `extended-cache-ttl-2025-04-11` | Same, the beta header sent to the gateway (LiteLLM forwards it to Anthropic and Vertex) |
+
+Requests without caching send the plain request, strings only. These are
+the one-prompt helpers (titles, summaries, web page reading, web search),
+whose `Request.Cache` is zero, and every request under
+`DISABLE_PROMPT_CACHING`. The auto mode classifier caches with its own
+breakpoints, as Claude Code's does.
+
+Mid-conversation system messages still go as `<system-reminder>` text in
+the user message (see above). A trailing system message therefore never
+takes the last breakpoint on this path.
+
+**The local gateway.** `http://localhost:4000/v1` is a LiteLLM proxy;
+its `gpt-6-luna` routes to an Anthropic backend. It accepted
+`cache_control` parts, `ttl: "1h"` and the beta header. Its usage
+carried every LiteLLM field (`cache_creation_input_tokens`,
+`cache_read_input_tokens`, `prompt_tokens_details.{cached_tokens,
+cache_write_tokens, cache_creation_tokens}`), all zero: that backend does
+not cache. It refused `prompt_cache_key` and `prompt_cache_retention`
+(`UnsupportedParamsError`). The id `gpt-6-luna` does not say Claude, so
+`"auto"` sends it no marks. A model like it needs `"cacheControl": true`
+in its `models` entry.
+
+### `prompt_cache_key` (CACHE-14)
+
+Each request of a conversation that caches carries its key,
+`Request.Cache.Key`:
+
+- **Value.** The id of the session's main conversation (`ses_` and 24
+  random hex characters). It is never user data.
+- **Subagents** and the conversation's forks (compaction, `/btw`, the
+  classifier) share the main conversation's key. OpenAI routes on the
+  request prefix together with the key, so the main conversation and a
+  subagent, whose prefixes differ, do not compete for one cache entry.
+  Sibling subagents of one definition share their long prefix, and with
+  one key they land on the same cache.
+- **When it is sent.** `providers.<name>.promptCacheKey` decides:
+  - `"auto"` (the default) sends it on the endpoints documented to take
+    it: api.openai.com, Azure OpenAI (`*.openai.azure.com`,
+    `*.cognitiveservices.azure.com`), openrouter.ai (sticky routing),
+    api.x.ai, api.moonshot.ai/.cn and api.fireworks.ai. It leaves LiteLLM
+    out: LiteLLM refuses the field for the models that do not take it;
+  - `true` sends it everywhere;
+  - `false` sends it nowhere.
+- **Retention.** `promptCacheRetention` (`"in_memory"` or `"24h"`) is
+  sent with the key as `prompt_cache_retention`. OpenAI now lists it as
+  deprecated in favour of `prompt_cache_options.ttl`.
+- **No key** is sent without caching: by the one-prompt helpers, under
+  `DISABLE_PROMPT_CACHING`, or for a session-less request.
+
+sxh has no Responses API path: every OpenAI-compatible request is a chat
+completion, the web search included. The web search is a one-prompt
+request and sends no key.
+
+### Usage over gateways (CACHE-15, CACHE-17)
+
+Every one of these endpoints counts cached tokens in `prompt_tokens`.
+sxh reads the figures in this order and takes both counts out of the
+input count:
+
+- **Reads:** `prompt_tokens_details.cached_tokens`, then
+  `cache_read_input_tokens`, then `prompt_cache_hit_tokens`.
+- **Writes:** `prompt_tokens_details.cache_write_tokens`, then
+  `prompt_tokens_details.cache_creation_tokens`, then
+  `cache_creation_input_tokens`.
+- **One-hour writes:**
+  `prompt_tokens_details.cache_creation_token_details.ephemeral_1h_input_tokens`,
+  or `cache_creation.ephemeral_1h_input_tokens`.
+
+`/cost`, the status line and `usage.recorded` therefore show gateway cache
+reads and writes. A Claude model that gets breakpoints has unset cache
+prices at the Anthropic factors (read 0.1, write 1.25, one-hour write 2).
+
+The tests are in `internal/providers/openai/cache_test.go`,
+`internal/providers/cachemarks_test.go`,
+`internal/config/autobool_test.go`,
+`internal/usage/cachepricing_test.go` and
+`internal/history/gatewaycache_l3_test.go`.

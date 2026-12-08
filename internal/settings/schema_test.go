@@ -309,6 +309,15 @@ func TestDaemonKeysValidated(t *testing.T) {
 	if f.Rejected {
 		t.Fatalf("valid providers: %v", f.Diagnostics)
 	}
+	// CACHE-16: the prompt caching keys of a provider.
+	f = Parse(ScopeUser, "/u/settings.json", []byte(`{"providers": {"work": {"type": "openai", "apiKeyEnv": "WORK_KEY", "model": "m", "cacheControl": "always"}}}`))
+	if !f.Rejected || !strings.Contains(f.Diagnostics[0].Message, `cacheControl must be "auto", true or false`) {
+		t.Fatalf("cacheControl: %v", f.Diagnostics)
+	}
+	f = Parse(ScopeUser, "/u/settings.json", []byte(`{"providers": {"work": {"type": "openai", "apiKeyEnv": "WORK_KEY", "model": "anthropic/claude-opus-5-5", "cacheControl": "auto", "promptCacheKey": true, "promptCacheRetention": "in_memory", "models": [{"id": "gemini-2.5-pro", "cacheControl": true}]}}}`))
+	if f.Rejected {
+		t.Fatalf("valid prompt cache keys: %v", f.Diagnostics)
+	}
 }
 
 // CONF-69: the report API: Claude Code's error order, the doctor lines

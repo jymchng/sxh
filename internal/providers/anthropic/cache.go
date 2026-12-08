@@ -60,38 +60,21 @@ type systemBlock struct {
 }
 
 // systemBlocks is the system array of a request (nil when it has no
-// system prompt). scope: the global-scope layout applies.
+// system prompt). scope: the global-scope layout applies
+// (providers.SystemBreakpoints).
 func systemBlocks(req providers.Request, scope bool) []systemBlock {
-	if req.System == "" {
+	parts := providers.SystemBreakpoints(req, scope)
+	if parts == nil {
 		return nil
-	}
-	parts := req.SystemBlocks
-	if len(parts) == 0 || providers.JoinSystem(parts) != req.System {
-		parts = []providers.SystemBlock{{Text: req.System, Cache: true}}
-	}
-	static := false
-	for _, p := range parts {
-		static = static || p.Kind == providers.SystemStatic
-	}
-	if static && !scope {
-		// No shared prefix: the identity line, then the rest.
-		parts, static = providers.IdentityBlocks(req.System), false
 	}
 	out := make([]systemBlock, 0, len(parts))
 	for _, p := range parts {
-		if p.Text == "" || p.Kind == providers.SystemGap {
-			continue
-		}
 		b := systemBlock{Type: "text", Text: p.Text}
-		switch {
-		case !p.Cache || !req.Cache.On:
-		case static && p.Kind == providers.SystemIdentity:
-			// The identity line before a shared static part has none.
-		case static && p.Kind == providers.SystemStatic:
-			b.CacheControl = breakpoint(req.Cache.SystemTTL())
-			b.CacheControl.Scope = "global"
-		default:
-			b.CacheControl = breakpoint(req.Cache.SystemTTL())
+		if p.Mark {
+			b.CacheControl = breakpoint(p.TTL)
+			if p.Global {
+				b.CacheControl.Scope = "global"
+			}
 		}
 		out = append(out, b)
 	}
@@ -147,36 +130,22 @@ func blockStampable(b block) bool {
 }
 
 // cacheMarkers returns the indexes of the messages whose last block
-// carries a breakpoint (bundle tUo): the last message that can take one
-// (under skipWrite the one before it), or in its place a trailing
-// system message with text when canMarkSystem; then, when pin is set and
-// not under skipWrite, the message that can take one before the former.
+// carries a breakpoint (providers.MessageBreakpoints, bundle tUo).
 func cacheMarkers(msgs []anthropicMessage, skipWrite, pin, canMarkSystem bool) []int {
-	back := func(i int) int {
-		for i >= 0 && !stampable(msgs[i]) {
-			i--
-		}
-		return i
-	}
-	last := back(len(msgs) - 1)
-	if skipWrite {
-		last = back(last - 1)
-	}
-	if last < 0 {
-		return nil
-	}
-	tail := last
-	if n := len(msgs) - 1; canMarkSystem && !skipWrite && msgs[n].Role == "system" && len(msgs[n].Content) > 0 &&
-		strings.TrimSpace(msgs[n].Content[0].Text) != "" {
-		tail = n
-	}
-	out := []int{tail}
-	if pin && !skipWrite {
-		if prev := back(last - 1); prev >= 0 {
-			out = append(out, prev)
+	return providers.MessageBreakpoints(cacheSlots(msgs), skipWrite, pin, canMarkSystem)
+}
+
+// cacheSlots describes msgs for providers.MessageBreakpoints.
+func cacheSlots(msgs []anthropicMessage) []providers.CacheSlot {
+	slots := make([]providers.CacheSlot, len(msgs))
+	for i, m := range msgs {
+		slots[i] = providers.CacheSlot{
+			System:     m.Role == "system",
+			SystemText: m.Role == "system" && len(m.Content) > 0 && strings.TrimSpace(m.Content[0].Text) != "",
+			Stampable:  stampable(m),
 		}
 	}
-	return out
+	return slots
 }
 
 // stampMessages puts the message breakpoints of a request. marked holds
@@ -193,7 +162,7 @@ func stampMessages(msgs []anthropicMessage, cache providers.PromptCache, marked 
 		}
 		return
 	}
-	for _, i := range cacheMarkers(msgs, cache.SkipWrite, !cache.NoBetas, !cache.NoBetas) {
+	for _, i := range providers.RequestBreakpoints(cacheSlots(msgs), cache) {
 		content := msgs[i].Content
 		content[len(content)-1].CacheControl = breakpoint(ttl)
 	}

@@ -201,7 +201,10 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	}
 
 	// Outbox dispatcher: publishes committed events to live subscribers.
-	go disp.Run(ctx)
+	// Close stops it before closing the database.
+	dispCtx, dispCancel := context.WithCancel(ctx)
+	s.dispCancel = dispCancel
+	go disp.Run(dispCtx)
 
 	// Modules register their seams before recovery.
 	if err := s.initModules(opts); err != nil {
@@ -312,6 +315,8 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			reg.Register(openai.New(openai.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(pc), Model: pc.Model,
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
+				CacheControl:   providers.CacheControlPolicy{Force: pc.CacheControl.Ptr(), Models: pc.ModelCacheControl()},
+				PromptCacheKey: pc.PromptCacheKey.Ptr(), PromptCacheRetention: pc.PromptCacheRetention,
 			}))
 		case "anthropic":
 			hdr, err := pc.RequestHeaders()
@@ -374,6 +379,18 @@ func (s *Services) Close(ctx context.Context) error {
 			select {
 			case <-ctx.Done():
 			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}
+	// Stop the dispatcher and wait for it: a query still in flight would
+	// otherwise hold a connection past db.Close, and SQLite's final
+	// checkpoint would write the database after Close returned.
+	if s.dispCancel != nil {
+		s.dispCancel()
+		if s.dispatch.Running() {
+			select {
+			case <-s.dispatch.Done():
+			case <-ctx.Done():
 			}
 		}
 	}

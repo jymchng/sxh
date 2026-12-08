@@ -62,6 +62,26 @@ type ProviderConfig struct {
 	// mapped to "" sends no effort.
 	EffortMap map[string]string `json:"effort_map,omitempty"`
 
+	// Prompt caching on an openai provider (docs/daemon-settings.md,
+	// docs/cc-parity/prompt-caching.md "Beyond Claude Code").
+	//
+	// CacheControl sends Claude Code's cache_control breakpoints on the
+	// content parts of the chat messages, for the Claude (and Gemini)
+	// models of gateways such as LiteLLM and OpenRouter, which cache only
+	// what is marked: "auto" (default) for the model ids known to need
+	// and take them, true for every model, false never. A model's own
+	// cacheControl (models[]) overrides it.
+	CacheControl AutoBool `json:"cache_control,omitempty"`
+	// PromptCacheKey sends OpenAI's prompt_cache_key (the session's
+	// conversation id), which routes a conversation's requests to the
+	// same prompt cache: "auto" (default) on api.openai.com and the
+	// endpoints known to take it, true everywhere, false never.
+	PromptCacheKey AutoBool `json:"prompt_cache_key,omitempty"`
+	// PromptCacheRetention is OpenAI's prompt_cache_retention, sent with
+	// the prompt cache key: "in_memory" or "24h" ("" sends none, the
+	// endpoint's default).
+	PromptCacheRetention string `json:"prompt_cache_retention,omitempty"`
+
 	// Headers are extra request headers with literal values (not for
 	// secrets). HeaderEnv maps a header to the environment variable that
 	// holds its value. CustomHeadersEnv names an environment variable of
@@ -128,6 +148,9 @@ func validateProviders(c *Config) error {
 		}
 		if p.DiscoverModels && p.Type == "fake" {
 			return fmt.Errorf("config: provider %q: discoverModels needs an openai or anthropic provider", name)
+		}
+		if err := validatePromptCache(name, p); err != nil {
+			return err
 		}
 		for k := range p.EffortMap {
 			if k == "" {

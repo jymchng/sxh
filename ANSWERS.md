@@ -3,6 +3,35 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 01:05 CET (fill the caching gaps)
+
+**Owner:** Yes please fill those 2 gaps thoroughly.
+
+- An Opus agent is working on it on branch `worktree-agent-cachegaps`.
+- **Gap 1, cache markers:** a per-provider setting sends `cache_control` markers over OpenAI-compatible gateways.
+  - With the default `auto`, the markers go only to Claude ids, and to Gemini ids if the gateways accept them there.
+  - The markers sit where the Anthropic path puts them, and the cache writes and reads the gateways report are counted.
+- **Gap 2, OpenAI:** `prompt_cache_key` is sent, keyed by the session.
+  - With `auto`, it is sent to OpenAI's own URL.
+  - If OpenAI's retention options exist, they become settings too.
+- Docs, tests and a CHANGELOG entry are included. It will be released after merge.
+
+## 2026-12-08 01:00 CET (prompt caching per provider)
+
+**Owner:** Is there prompt caching done for all providers? e.g. anthropic and others?
+
+- **Anthropic Messages API (any base URL):** yes, the way Claude Code 2.1.337 does it (CACHE-01..12).
+  - `cache_control` is placed on the system blocks and on the last two messages; the lifetime is 5m by default and 1h when set.
+  - It can be switched off.
+  - The first-party-only scope and betas are added only for Anthropic's own URL, or when `SXH_ASSUME_FIRST_PARTY_BASE_URL` is set.
+- **OpenAI-compatible providers:** sxh sends no cache markers and relies on the provider's automatic prefix caching, as OpenAI and DeepSeek do.
+  - It keeps the prefix stable for that: changing notices go in as new messages, not as edits to the system prompt.
+  - It reads the cached-token counts from `prompt_tokens_details.cached_tokens` and DeepSeek's `prompt_cache_hit_tokens`, so `/cost` and the status line show cache hits.
+- **Gaps:**
+  1. Behind an OpenAI-compatible gateway (LiteLLM, OpenRouter) in front of Claude or Gemini models, nothing caches, because those models need explicit `cache_control`.
+  2. sxh does not send OpenAI's `prompt_cache_key`.
+  - Both are small optional additions, offered to the owner.
+
 ## 2026-12-08 00:20 CET (last subagent, CHANGELOG, tool names)
 
 **Owner:** What is the last subagent waiting for? Also, can you record that in a CHANGELOG.md?

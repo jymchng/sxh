@@ -463,6 +463,63 @@ endpoint is slow; **r** in `/model` fetches it again.
 There is no limit on the number of providers. Names are yours (no
 spaces, no `/`).
 
+### Prompt caching over OpenAI-compatible providers
+
+An `anthropic` provider caches as Claude Code does, with nothing to set.
+Two cases on an `openai` provider need sxh to send more:
+
+- **Claude through a gateway** (LiteLLM, OpenRouter) caches only what
+  the request marks with `cache_control`. With `cacheControl` at its
+  default `"auto"`, sxh sends Claude Code's breakpoints for every model
+  whose id contains `claude` (`anthropic/claude-…`,
+  `bedrock/…anthropic.claude…`, `vertex_ai/claude-…`). Other models get
+  the plain request. Set `"cacheControl": true` on a model whose id hides
+  a Claude model, and `false` to turn the marks off.
+- **OpenAI** keeps a conversation on the same prompt cache when the
+  request carries `prompt_cache_key`. sxh sends the session's id, shared
+  by its subagents. With `promptCacheKey` at its default `"auto"`, the key
+  goes to api.openai.com, Azure OpenAI, OpenRouter, xAI, Moonshot and
+  Fireworks. `promptCacheRetention` (`"in_memory"` or `"24h"`) is sent
+  with it.
+
+```json
+{
+  "model": "litellm/anthropic/claude-sonnet-4-6",
+  "providers": {
+    "litellm": {
+      "type": "openai",
+      "baseUrl": "http://localhost:4000/v1",
+      "apiKeyEnv": "LITELLM_API_KEY",
+      "models": [
+        "anthropic/claude-sonnet-4-6",
+        { "id": "team-model", "cacheControl": true },
+        { "id": "gemini-2.5-pro", "cacheControl": false }
+      ]
+    },
+    "openrouter": {
+      "type": "openai",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "models": ["anthropic/claude-opus-5-5"]
+    },
+    "openai": {
+      "type": "openai",
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "models": ["gpt-6-luna"],
+      "promptCacheRetention": "24h"
+    }
+  }
+}
+```
+
+`team-model` is an alias the gateway maps to a Claude model. Without the
+id saying so, it needs `"cacheControl": true`. The breakpoints follow
+`DISABLE_PROMPT_CACHING`, `promptCacheTtl` and the other cache settings.
+`/cost` counts the gateway's cache reads and writes. Unset cache prices
+of such a Claude model are Anthropic's (a read 0.1, a write 1.25, a
+one-hour write 2 times the input price). Details and sources:
+[cc-parity/prompt-caching.md](cc-parity/prompt-caching.md#beyond-claude-code).
+
 ### Authentication
 
 Never write a key in a settings file. A provider gets its credentials
