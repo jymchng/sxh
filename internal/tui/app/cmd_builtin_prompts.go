@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -8,7 +9,10 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Claude Code 2.1.337's built-in prompt commands whose prompt is
@@ -28,6 +32,7 @@ func init() {
 		{"team-onboarding", "Help teammates ramp on sxh with a guide from your usage"},
 		{"insights", "Generate a report analyzing your sxh sessions"},
 	} {
+		builtinProgress[c.name] = "running"
 		name := c.name
 		commands.Register(&commands.Command{
 			Name: name, Description: c.desc, Prompt: true,
@@ -41,6 +46,43 @@ func init() {
 			},
 		})
 	}
+	builtinProgress["insights"] = "analyzing your sessions"
+	// While the prompt is made, the command line shows with Claude Code's
+	// progress message; Esc stops waiting for it.
+	RegisterLiveRows(func(m *Model, w int) []string { return m.builtinPromptLiveRows(w) })
+	RegisterKeyHook(func(m *Model, msg tea.KeyPressMsg, _ keymap.Action) (tea.Cmd, bool) {
+		p := builtinPending(m)
+		if p.cancel == nil || msg.String() != "esc" || m.dlg.Len() > 0 {
+			return nil, false
+		}
+		p.cancel()
+		*p = builtinPendingState{}
+		return nil, true
+	})
+}
+
+// builtinProgress is each command's progressMessage.
+var builtinProgress = map[string]string{}
+
+// builtinPendingState is the prompt being made.
+type builtinPendingState struct {
+	name, args string
+	cancel     context.CancelFunc
+	seq        int
+}
+
+func builtinPending(m *Model) *builtinPendingState {
+	return feature[builtinPendingState](m, "builtin_prompt.pending")
+}
+
+func (m *Model) builtinPromptLiveRows(w int) []string {
+	p := builtinPending(m)
+	if p.cancel == nil {
+		return nil
+	}
+	o := m.trOptions()
+	out := transcript.UserPrompt(strings.TrimSpace("/"+p.name+" "+p.args), w, o, transcript.UserPromptStyle{Glyph: true, Plain: true})
+	return append(out, "  "+o.Theme.Render(theme.Subtle, builtinProgress[p.name]+"…"))
 }
 
 // builtinPrompt is the result of commands.builtin_prompt.
@@ -61,16 +103,40 @@ func (m *Model) runBuiltinPrompt(name, args string) tea.Cmd {
 			prefs.Change{Pref: teamOnboardingUsed, Value: m.now.UnixMilli()})
 	}
 	params := map[string]any{"session_id": m.sid(), "name": name, "arguments": args}
-	render := call(m, "commands.builtin_prompt", params, func(m *Model, r builtinPrompt, err error) tea.Cmd {
-		if err != nil {
-			m.customFailed(name, args, err)
-			return nil
-		}
-		if strings.TrimSpace(r.Prompt) == "" {
-			m.toast("/"+name+" rendered an empty prompt", 4*time.Second)
-			return nil
-		}
-		return m.sendCommandTurn(name, args, r.Prompt, r.Effort)
-	})
+	// /insights makes many model calls: the call waits past the RPC
+	// timeout until it answers or Esc cancels it.
+	p := builtinPending(m)
+	if p.cancel != nil {
+		p.cancel()
+	}
+	ctx, cancel := context.WithCancel(daemonlink.LongCall(m.ctx))
+	seq := p.seq + 1
+	*p = builtinPendingState{name: name, args: args, cancel: cancel, seq: seq}
+	link := m.o.Link
+	render := func() tea.Msg {
+		var r builtinPrompt
+		err := link.Call(ctx, "commands.builtin_prompt", params, &r)
+		return callMsg{then: func(m *Model) tea.Cmd {
+			p := builtinPending(m)
+			if p.seq != seq || p.cancel == nil {
+				return nil // cancelled with Esc
+			}
+			p.cancel()
+			*p = builtinPendingState{seq: seq}
+			return m.builtinPromptDone(name, args, r, err)
+		}}
+	}
 	return tea.Batch(stamp, render)
+}
+
+func (m *Model) builtinPromptDone(name, args string, r builtinPrompt, err error) tea.Cmd {
+	if err != nil {
+		m.customFailed(name, args, err)
+		return nil
+	}
+	if strings.TrimSpace(r.Prompt) == "" {
+		m.toast("/"+name+" rendered an empty prompt", 4*time.Second)
+		return nil
+	}
+	return m.sendCommandTurn(name, args, r.Prompt, r.Effort)
 }

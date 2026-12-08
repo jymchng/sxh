@@ -266,3 +266,36 @@ func TestSandboxManagedAndDeps(t *testing.T) {
 		t.Fatalf("description %q", d)
 	}
 }
+
+// /insights: the command line and "analyzing your sessions…" show while
+// the daemon makes the prompt; the prompt is then a command turn. Esc
+// stops waiting and drops the late answer.
+func TestInsightsProgressAndCancel(t *testing.T) {
+	link := newScriptLink("builtin_prompts", gateCommandInvocation)
+	link.on("commands.builtin_prompt", func(p map[string]any) (any, error) {
+		return map[string]any{"name": p["name"], "prompt": "INSIGHTS-PROMPT"}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	cmd := f.m.runBuiltinPrompt("insights", "")
+	rows := strings.Join(f.m.builtinPromptLiveRows(80), "\n")
+	if !strings.Contains(rows, "/insights") || !strings.Contains(rows, "analyzing your sessions…") {
+		t.Fatalf("live rows %q", rows)
+	}
+	f.key("esc")
+	if len(f.m.builtinPromptLiveRows(80)) != 0 {
+		t.Fatal("esc left the progress rows")
+	}
+	f.run(cmd, 3)
+	if n := len(f.link.CallsTo("turn.submit")); n != 0 {
+		t.Fatalf("a cancelled /insights submitted %d turns", n)
+	}
+	f.typeText("/insights")
+	f.key("enter")
+	calls := f.link.CallsTo("turn.submit")
+	if len(calls) != 1 {
+		t.Fatalf("turn.submit = %+v", calls)
+	}
+	if o, _ := calls[0].Args[2].(daemonlink.SubmitOptions); o.Command == nil || o.Command.Name != "insights" || o.Command.Prompt != "INSIGHTS-PROMPT" {
+		t.Fatalf("submit command = %+v", o.Command)
+	}
+}
