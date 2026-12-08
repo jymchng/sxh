@@ -681,11 +681,12 @@ func TestTUI5TasksLogsGateClosed(t *testing.T) {
 
 func TestTUI5CommandsClosedGates(t *testing.T) {
 	f := tui5Fixture(t, "none")
-	// The slash menu lists each command dimmed with its reason; a typed
-	// command line toasts the reason and calls nothing.
+	// The slash menu leaves the commands out (Claude Code does not list
+	// the commands it turned off); a typed command line says why it
+	// cannot run and calls nothing.
 	for _, c := range []string{"/tasks", "/agents", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
 		f.typeText(c)
-		f.has("needs")
+		f.lacks("needs")
 		f.m.comp.SetValue("")
 		f.typeText(c + " x y")
 		f.key("enter")
