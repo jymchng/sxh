@@ -17,7 +17,7 @@ func codeReviewLink(t *testing.T, fork bool) *scriptLink {
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{
 			{"name": "code-review", "kind": "skill", "scope": "bundled", "source": "bundled", "aliases": []string{"review"},
-				"description": "Review the current diff, or a PR number/branch/path target, for correctness bugs",
+				"description":      "Review the current diff, or a PR number/branch/path target, for correctness bugs",
 				"menu_description": "Review the current diff or a PR for bugs", "argument_hint": "[low|medium|high|xhigh|max]"},
 			{"name": "simplify", "kind": "skill", "scope": "bundled", "source": "bundled",
 				"description": "Review the changed code for reuse", "menu_description": "Clean up the changed code without changing behavior"},
