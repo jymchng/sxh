@@ -2,6 +2,7 @@ package app
 
 import (
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -37,7 +38,6 @@ var sessionColors = map[string]ansi.Color{
 // ccColorOrder is Claude Code's order of the colours in /color's hint.
 var ccColorOrder = []string{"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
 
-func colorNames() []string { return slices.Sorted(maps.Keys(sessionColors)) }
 
 func init() {
 	commands.Register(&commands.Command{
@@ -46,7 +46,7 @@ func init() {
 		Description: "Set the prompt bar color for this session",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m
-			return m.setSessionColor(strings.ToLower(strings.TrimSpace(args)))
+			return m.setSessionColor(args)
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
@@ -56,17 +56,15 @@ func init() {
 		return func(m *Model, msg tea.Msg) tea.Cmd {
 			r := msg.(colorSetMsg)
 			if r.err != nil {
-				m.toasts.Show("/color failed: "+r.err.Error(), m.now, 6*time.Second)
-				return nil
+				return m.recordFailed("color", r.args, "/color", r.err)
 			}
 			cs := feature[colorState](m, "color")
 			cs.local, cs.set, cs.seen = r.color, true, maps.Clone(m.s.Info().Metadata)
+			txt := "Session color set to: " + r.color
 			if r.color == "" {
-				m.toasts.Show("Session color reset to default", m.now, 4*time.Second)
-			} else {
-				m.toasts.Show("Session color set to: "+r.color, m.now, 4*time.Second)
+				txt = "Session color reset to default"
 			}
-			return nil
+			return m.recordColor(r.args, txt)
 		}
 	})
 }
@@ -82,21 +80,32 @@ type colorState struct {
 }
 
 type colorSetMsg struct {
+	args  string
 	color string
 	info  state.SessionInfo
 	err   error
 }
 
-func (m *Model) setSessionColor(name string) tea.Cmd {
+// colorResets are the /color words that reset the colour (Claude Code's).
+var colorResets = []string{"default", "reset", "none", "gray", "grey"}
+
+// recordColor keeps a /color outcome as Claude Code does: every result is
+// a system record.
+func (m *Model) recordColor(args, text string) tea.Cmd {
+	return m.record("color", args, text, recSystem, toastFallback(text, 4*time.Second))
+}
+
+// setSessionColor is /color [args]: no argument picks a random colour,
+// as Claude Code does.
+func (m *Model) setSessionColor(args string) tea.Cmd {
+	name := strings.ToLower(strings.TrimSpace(args))
 	if name == "" {
-		m.toasts.Show("usage: /color <"+strings.Join(colorNames(), "|")+"|default>", m.now, 5*time.Second)
-		return nil
+		name = ccColorOrder[rand.IntN(len(ccColorOrder))]
 	}
-	if name == "default" || name == "reset" || name == "none" {
+	if slices.Contains(colorResets, name) {
 		name = ""
 	} else if _, ok := sessionColors[name]; !ok {
-		m.toasts.Show("unknown color "+name+" · one of "+strings.Join(colorNames(), ", ")+", default", m.now, 5*time.Second)
-		return nil
+		return m.recordColor(args, `"`+name+`" isn't an available color. Options: `+strings.Join(ccColorOrder, ", ")+", default")
 	}
 	meta := maps.Clone(m.s.Info().Metadata)
 	if meta == nil {
@@ -111,7 +120,7 @@ func (m *Model) setSessionColor(name string) tea.Cmd {
 	return func() tea.Msg {
 		var info state.SessionInfo
 		err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "metadata": meta}, &info)
-		return colorSetMsg{color: name, info: info, err: err}
+		return colorSetMsg{args: args, color: name, info: info, err: err}
 	}
 }
 

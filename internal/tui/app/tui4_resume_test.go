@@ -290,7 +290,8 @@ func TestClearKeepsTheOldSessionResumable(t *testing.T) {
 			t.Fatalf("/clear called %s", m)
 		}
 	}
-	if !strings.Contains(f.toastText(), "the previous one stays in sxh-daemon") {
+	// Claude Code's /clear shows nothing.
+	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }

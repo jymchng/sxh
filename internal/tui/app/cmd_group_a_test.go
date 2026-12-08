@@ -1,0 +1,99 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// Session-flow commands with Claude Code 2.1.337's outcomes (group A of
+// docs/cc-parity/commands-audit.md).
+
+func TestFocusRecordsAsClaudeCode(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.command("/focus")
+	wantRecord(t, f, "focus", "", "Focus view enabled", "system", false)
+	f.command("/focus")
+	wantRecord(t, f, "focus", "", "Focus view disabled", "system", false)
+}
+
+func colorFixture(t *testing.T) *fixture {
+	return newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.update", func(p any) (any, error) {
+			return map[string]any{"id": "ses-1", "metadata": p.(map[string]any)["metadata"]}, nil
+		})
+	}), recFeatures...)
+}
+
+func TestColorRecordsAsClaudeCode(t *testing.T) {
+	f := colorFixture(t)
+	f.command("/color teal")
+	wantRecord(t, f, "color", "teal", `"teal" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default`, "system", false)
+	f.command("/color Pink")
+	wantRecord(t, f, "color", "Pink", "Session color set to: pink", "system", false)
+	for _, w := range []string{"gray", "grey", "none", "reset", "default"} {
+		f.command("/color " + w)
+		wantRecord(t, f, "color", w, "Session color reset to default", "system", false)
+	}
+	// No argument picks a random colour.
+	f.command("/color")
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	c, ok := strings.CutPrefix(p.out(), "Session color set to: ")
+	if _, known := sessionColors[c]; !ok || !known {
+		t.Fatalf("random colour record %q", p.out())
+	}
+}
+
+func TestClearNamesTheNewSessionSilently(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear  my next task ")
+	create := f.link.CallsTo("session.create")
+	if len(create) != 1 || create[0].Args[0] != "my next task" {
+		t.Fatalf("session.create %+v", create)
+	}
+	if f.toastText() != "" || recordCount(f) != 0 {
+		t.Fatalf("toast %q records %d", f.toastText(), recordCount(f))
+	}
+}
+
+func TestClearCarriesLoopsOver(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("schedule.list", map[string]any{"schedules": []map[string]any{
+			{"id": "sch_a", "session_id": "ses-1", "prompt": "check CI", "kind": "recurring", "interval_ms": 600000, "enabled": true, "run_count": 2},
+			{"id": "sch_b", "session_id": "ses-1", "prompt": "nightly", "kind": "recurring", "cron": "0 3 * * *", "enabled": false, "max_runs": 5, "run_count": 1},
+			{"id": "sch_c", "session_id": "ses-1", "prompt": "done", "kind": "recurring", "interval_ms": 600000, "enabled": true, "end_reason": "expired"},
+		}})
+		n := 0
+		l.Handle("schedule.create", func(any) (any, error) {
+			n++
+			return map[string]any{"id": "sch_new" + string(rune('0'+n))}, nil
+		})
+		l.Respond("schedule.update", map[string]any{})
+		l.Respond("schedule.delete", map[string]any{"deleted": true})
+	}, "schedules")
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear")
+	cr := f.link.CallsTo("schedule.create")
+	if len(cr) != 2 {
+		t.Fatalf("schedule.create %+v", cr)
+	}
+	var a, b map[string]any
+	_ = daemonlink.Params(cr[0], &a)
+	_ = daemonlink.Params(cr[1], &b)
+	if a["session_id"] != "ses-fake" || a["prompt"] != "check CI" || a["interval_ms"] != float64(600000) {
+		t.Fatalf("first %v", a)
+	}
+	if b["cron"] != "0 3 * * *" || b["max_runs"] != float64(4) {
+		t.Fatalf("second %v", b)
+	}
+	if u := f.link.CallsTo("schedule.update"); len(u) != 1 {
+		t.Fatalf("paused loop not paused again: %+v", u)
+	}
+	if d := f.link.CallsTo("schedule.delete"); len(d) != 2 {
+		t.Fatalf("schedule.delete %+v", d)
+	}
+}
