@@ -18,7 +18,7 @@ import (
 
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
-	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_git", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "user_shell", "todos")
+	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_git", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "user_shell", "todos", "tasks")
 	// shell_respond: session.shell {respond} starts the model turn that
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).
@@ -397,6 +397,19 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				out.UpdatedAt = &at
 			}
 			return out, nil
+		}},
+		{Method: methods.SessionTasks, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			id, list, err := app.TaskListOf(ctx, p.SessionID)
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return map[string]any{"task_list_id": id, "tasks": application.TasksPayload(list)}, nil
 		}},
 	}
 }

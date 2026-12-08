@@ -37,6 +37,8 @@ const (
 	SessionRecordLocalCommand = "session.record_local_command"
 	// SessionTodos returns the session's latest todo list.
 	SessionTodos = "session.todos"
+	// SessionTasks returns the session's task list (TaskCreate, ...).
+	SessionTasks = "session.tasks"
 	// InstructionsList resolves the session's instruction files.
 	InstructionsList = "instructions.list"
 	// InstructionsInitPrompt returns the "/init" prompt.
