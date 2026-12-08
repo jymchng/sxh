@@ -256,13 +256,16 @@ func latestSystem(req providers.Request) string {
 
 func TestInstructionsChainImportsRulesAndInitPrompt(t *testing.T) {
 	repo := gitRepo(t, map[string]string{
-		"AGENTS.md":          "Project rule ALPHA-MARKER.\n@docs/extra.md\n<!-- hidden COMMENT-MARKER -->\n",
-		"docs/extra.md":      "Imported BETA-MARKER.\n@../AGENTS.md\n",
-		"CLAUDE.local.md":    "Local LOCAL-MARKER.\n",
-		".sxh/rules/go.md":   "---\npaths: \"**/*.go\"\n---\nGo rule DELTA-MARKER.\n",
-		".sxh/rules/all.md":  "Always EPSILON-MARKER.\n",
-		"cmd/main.go":        "package main\n",
-		"secret/outside.txt": "x",
+		"AGENTS.md":     "Project rule ALPHA-MARKER.\n@docs/extra.md\n<!-- hidden COMMENT-MARKER -->\n",
+		"docs/extra.md": "Imported BETA-MARKER.\n@../AGENTS.md\n",
+		// sxh's own local file: a CLAUDE.local.md would make this a
+		// CLAUDE.md project, where AGENTS.md does not load
+		// (cc-plugin-agents-md's default).
+		".sxh/instructions.local.md": "Local LOCAL-MARKER.\n",
+		".sxh/rules/go.md":           "---\npaths: \"**/*.go\"\n---\nGo rule DELTA-MARKER.\n",
+		".sxh/rules/all.md":          "Always EPSILON-MARKER.\n",
+		"cmd/main.go":                "package main\n",
+		"secret/outside.txt":         "x",
 	})
 	d, userDir := startWS(t)
 	writeFile(t, userDir, "AGENTS.md", "User GAMMA-MARKER.\n")

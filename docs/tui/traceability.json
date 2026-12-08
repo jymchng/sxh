@@ -5100,5 +5100,77 @@
     "notes": "",
     "status": "done",
     "tests": "internal/workflow: TestWorkflowStopAndRPCs (workflow.save: project file, conflict text, overwrite, bad scope); tests/tui: TestWorkflowsDialog"
+  },
+  "AGENT-35": {
+    "impl": "internal/application subagentRunsInBackground; internal/tools/builtin/task.go (AgentTool, RunInBackground)",
+    "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/application/agents_bgmode_test.go: TestSubagentRunsInBackgroundAsClaudeCode"
+  },
+  "TOOL-112": {
+    "impl": "internal/application search opt-in (Glob, Grep per session from --tools/--allowedTools); Monitor deferred",
+    "notes": "Owner decision 2026-12-08. Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/application/search_optin_test.go: TestNamesSearchTool"
+  },
+  "TOOL-113": {
+    "impl": "internal/providers/anthropic/defer.go",
+    "notes": "Fallback: owner decision 2026-12-08. Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/providers/anthropic/defer_test.go: TestDeferredToolWire, TestDeferredMCPToolKeepsGlobalScope"
+  },
+  "PERM-37": {
+    "impl": "cmd/sxh bypass launch rules; internal/envx IS_SANDBOX, CLAUDE_CODE_BUBBLEWRAP",
+    "notes": "allowBypass: owner decision 2026-12-08 (differences-from-cc.md section 8). Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "cmd/sxh/tui3_test.go: TestBypassLaunchRules, TestDaemonAllowsBypassLiftsRootRefusal"
+  },
+  "PERM-38": {
+    "impl": "internal/permissions auto mode",
+    "notes": "Owner decision 2026-12-08. Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/permissions/l3_automode_test.go: TestL3AutoModeBlocksWhenClassifierFails"
+  },
+  "NET-24": {
+    "impl": "internal/providers stream idle timeout; docs/cc-parity/networking.md A2",
+    "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/providers/retry_test.go"
+  },
+  "EXT-25": {
+    "impl": "internal/hooks (Events, MatchEvent, MatcherSubject, TimeoutOf); internal/extensions/module hooks*.go, hooks_files.go; homestore envFileEvents; feature hook_events_cc35; docs/protocol/extensions.md",
+    "notes": "TaskCreated/TaskCompleted from the task tools (TOOL-98); TeammateIdle never runs; FileChanged through fsnotify (polling fallback). Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/extensions/module/hooks_cc35_e2e_test.go: TestToolFailureAndBatchHooks, TestPostToolBatchStops, TestUserPromptExpansionHook, TestModelSwitchHooks, TestPreSkillShellCommandHook, TestInterruptHook, TestCwdAndFileChangedHooks, TestFileChangedWatchesTrees, TestModelSwitchHookAsk, TestDirectoryAddedHook, TestMessageDisplayHook; internal/hooks"
+  },
+  "MEM-21": {
+    "impl": "internal/instructions/agentsmd.go; internal/application/workspace.go instructionOptions",
+    "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/instructions/agentsmd_test.go: TestAgentsMDModes, TestAgentsModeSetting; internal/server context_l3_test.go, instructions_mem_l3_test.go"
+  },
+  "MEM-20": {
+    "impl": "internal/application/autodream.go; internal/permissions/memoryagent.go; internal/ccprompt/dream.go",
+    "notes": "Off by default: owner decision 2026-12-08. Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/application/settingskeys/autodream_l3_test.go: TestSettingsAutoDream, TestSettingsAutoDreamRuleBlocks; internal/permissions/memoryagent_test.go: TestMemoryAgentRemoval"
+  },
+  "REND-26": {
+    "impl": "internal/tui/anim (loop, ReducedGlyph, ReducedPulse); internal/tui/statusline/spinner.go",
+    "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/tui/anim/anim_test.go, spinner_test.go"
+  },
+  "REND-27": {
+    "impl": "internal/tui/app transcript mode",
+    "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/tui/app/tmode_test.go: TestTranscriptModePrintAndEditor, TestTranscriptEditorHintAsClaudeCode"
+  },
+  "HUB-37": {
+    "impl": "internal/tui/hub",
+    "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
+    "status": "done",
+    "tests": "internal/tui/hub/hub_list_test.go; internal/tui/app/compq_test.go; tests/tui/composer_keys_test.go"
   }
 }

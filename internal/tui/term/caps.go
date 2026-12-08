@@ -76,6 +76,8 @@ func Probe(env Env, stdoutTTY, linearFlag bool) Caps {
 	}
 	if truthy("SXH_TUI_ASCII") || truthy("RUNEWIDTH_EASTASIAN") {
 		c.Glyphs = ASCIIGlyphs
+	} else if termName == "xterm-ghostty" {
+		c.Glyphs = Ghostty
 	}
 	if truthy("SXH_TUI_DISABLE_MOUSE") {
 		c.Mouse = false

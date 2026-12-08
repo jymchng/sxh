@@ -11,6 +11,7 @@ func init() {
 	Register("message.created", reduceMessageCreated)
 	Register("message.updated", reduceMessageCreated)
 	Register("message.delta", reduceMessageDelta)
+	Register("hook.message_display", reduceMessageDisplay)
 	Register("agent.thinking", reduceThinking)
 	Register("agent.progress", reduceProgress)
 }
@@ -201,4 +202,23 @@ func reduceProgress(s *Session, e Event) Change {
 		}
 	}
 	return ch
+}
+
+// reduceMessageDisplay handles hook.message_display {item_id,
+// display_content}: a MessageDisplay hook's on-screen text of an
+// assistant message.
+func reduceMessageDisplay(s *Session, e Event) Change {
+	var p struct {
+		ItemID         string `json:"item_id"`
+		DisplayContent string `json:"display_content"`
+	}
+	_ = e.Decode(&p)
+	it := s.itemIndex[p.ItemID]
+	if it == nil {
+		return Change{}
+	}
+	d := p.DisplayContent
+	it.Display = &d
+	it.Rev = s.nextRev()
+	return Change{Items: []string{it.ID}}
 }

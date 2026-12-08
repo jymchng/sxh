@@ -47,7 +47,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 	if len(hl.Hooks) != 3 || len(hl.Events) < 17 || !slices.Contains(hl.Events, "TaskCreated") || !slices.Contains(hl.Events, "TaskCompleted") {
 		t.Fatalf("hooks.list = %+v", hl)
 	}
-	if h := hl.Hooks[0]; h.Event != "PreToolUse" || h.Matcher != "Read" || h.Scope != "user" || h.Source != "config:hooks" || h.TimeoutMS != 60000 {
+	if h := hl.Hooks[0]; h.Event != "PreToolUse" || h.Matcher != "Read" || h.Scope != "user" || h.Source != "config:hooks" || h.TimeoutMS != 600000 {
 		t.Fatalf("hook[0] = %+v", h)
 	}
 	if hl.Hooks[1].TimeoutMS != 1000 {

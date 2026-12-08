@@ -8,6 +8,7 @@ package anim
 import (
 	"fmt"
 	"hash/fnv"
+	"math"
 	"sync"
 	"time"
 
@@ -157,24 +158,56 @@ func Earliest(ts ...time.Time) time.Time {
 
 // ---- spinner ----
 
-// SpinnerPeriod is one ping-pong loop in the conversation view.
+// SpinnerPeriod is one loop of the conversation spinner: Claude Code
+// 2.1.337's (bundle: `zB=2000`, `tF(t)=round((1-cos(2πt/2000))/2 ·
+// (frames-1))`), so the glyph eases out from · to ✽ and back in 2.0 s,
+// dwelling at both ends (measured 2.0 s, docs/cc-parity/animation-research.md §4.1).
 const SpinnerPeriod = 2 * time.Second
 
-// spinnerOrder maps the 12 ping-pong steps to base-frame indices: the end
-// glyphs show for two steps (· ✢ * ✶ ✻ ✽ ✽ ✻ ✶ * ✢ ·).
-var spinnerOrder = [12]int{0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0}
+// spinnerIndex is Claude Code's frame index at elapsed e for n frames.
+func spinnerIndex(e time.Duration, n int) int {
+	ph := float64(e%SpinnerPeriod) / float64(SpinnerPeriod)
+	return int(math.Round((1 - math.Cos(2*math.Pi*ph)) / 2 * float64(n-1)))
+}
 
-// SpinnerStep is the duration of one spinner step.
-const SpinnerStep = SpinnerPeriod / 12
+// spinnerChanges are the instants within one period where the frame
+// index of 6 frames changes (the half-way points between frames).
+var spinnerChanges = func() []time.Duration {
+	const n = 6
+	var out []time.Duration
+	for k := 0; k < n-1; k++ {
+		y := (float64(k) + 0.5) / float64(n-1)
+		th := math.Acos(1 - 2*y)
+		out = append(out, time.Duration(th/(2*math.Pi)*float64(SpinnerPeriod)))
+	}
+	for k := n - 2; k >= 0; k-- {
+		out = append(out, SpinnerPeriod-out[k])
+	}
+	return out
+}()
+
+// ReducedGlyph is the spinner glyph under reduced or off motion:
+// Claude Code 2.1.337's "●" (qxr), which breathes (ReducedPulse).
+const ReducedGlyph = "\u25cf"
+
+// ReducedPulse is the brightness of the reduced-motion glyph at elapsed
+// time e: 1 - (1-cos(2πe/2s))/2, from 1 (full colour) to 0 (half
+// towards black, dim when below 0.5) and back every 2 seconds (Wkt).
+func ReducedPulse(e time.Duration) float64 {
+	return 1 - (1-math.Cos(2*math.Pi*e.Seconds()/2))/2
+}
 
 // SpinnerGlyph returns the glyph for elapsed time e. frames is the glyph
-// set's 6 base frames. Under reduced or off motion the glyph is the
-// static frames[4] (✻).
+// set's 6 base frames. Under reduced or off motion the glyph is
+// ReducedGlyph (an ASCII glyph set keeps its own static frames[4]).
 func SpinnerGlyph(frames []string, e time.Duration, m Motion) string {
 	if len(frames) == 0 {
 		return "*"
 	}
 	if m != MotionFull {
+		if len(frames) > 4 && frames[4] == "\u273b" {
+			return ReducedGlyph
+		}
 		if len(frames) > 4 {
 			return frames[4]
 		}
@@ -183,12 +216,26 @@ func SpinnerGlyph(frames []string, e time.Duration, m Motion) string {
 	if e < 0 {
 		e = 0
 	}
-	step := int(e/SpinnerStep) % 12
-	idx := spinnerOrder[step]
+	idx := spinnerIndex(e, min(len(frames), 6))
 	if idx >= len(frames) {
 		idx = len(frames) - 1
 	}
 	return frames[idx]
+}
+
+// nextSpinnerChange is the first frame change after now.
+func nextSpinnerChange(start, now time.Time) time.Time {
+	e := now.Sub(start)
+	if e < 0 {
+		return start
+	}
+	base := e - e%SpinnerPeriod
+	for _, c := range spinnerChanges {
+		if base+c > e {
+			return start.Add(base + c)
+		}
+	}
+	return start.Add(base + SpinnerPeriod + spinnerChanges[0])
 }
 
 // SpinnerDeadline is the next instant the spinner glyph changes; under
@@ -196,7 +243,7 @@ func SpinnerGlyph(frames []string, e time.Duration, m Motion) string {
 func SpinnerDeadline(start, now time.Time, m Motion) time.Time {
 	switch m {
 	case MotionFull:
-		return Earliest(NextBoundary(start, now, SpinnerStep), NextBoundary(start, now, time.Second))
+		return Earliest(nextSpinnerChange(start, now), NextBoundary(start, now, time.Second))
 	case MotionReduced:
 		return NextBoundary(start, now, time.Second)
 	}

@@ -60,7 +60,7 @@ var Aliases = []Alias{
 	{"SXH_MAX_RETRIES", "CLAUDE_CODE_MAX_RETRIES", Read, "retries of a failed model request (default 10, at most 15)"},
 	{"SXH_OVERLOADED_RETRY_BASE_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS", Read, "base backoff of overloaded (529/503) retries, milliseconds"},
 	{"SXH_OVERLOADED_RETRY_MAX_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS", Read, "backoff cap of overloaded retries, milliseconds"},
-	{"SXH_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_STREAM_IDLE_TIMEOUT_MS", Read, "stream idle timeout in milliseconds (raised to 5 min, at most 30); SXH_STREAM_IDLE_TIMEOUT (a duration) wins over both"},
+	{"SXH_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_STREAM_IDLE_TIMEOUT_MS", Read, "stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both"},
 	{"SXH_DISABLE_RESPONSE_COMPRESSION", "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION", Read, "ask servers for uncompressed responses"},
 	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic"},
 	// Proxy and TLS.
@@ -123,6 +123,9 @@ var Aliases = []Alias{
 	{"SXH_TASK_LIST_ID", "CLAUDE_CODE_TASK_LIST_ID", Read, "the task list a session works on (the directory under ~/.sxh/tasks/); by default the id of its main session, shared with its subagents"},
 	{"SXH_TODO_REMINDER_MODE", "CLAUDE_CODE_TODO_REMINDER_MODE", Read, "off stops the reminder to use the task tools (or TodoWrite) after 10 assistant messages without them"},
 	// Permissions (sxh-daemon).
+	{"SXH_IS_SANDBOX", "IS_SANDBOX", Read, "1 says the machine is a sandbox: the superuser may use --dangerously-skip-permissions"},
+	{"SXH_SESSIONEND_HOOKS_TIMEOUT_MS", "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS", Read, "time budget of SessionEnd hooks in milliseconds (default 1.5 s, or the largest hook timeout up to 60 s; at most an hour)"},
+	{"SXH_BUBBLEWRAP", "CLAUDE_CODE_BUBBLEWRAP", Read, "set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions"},
 	{"SXH_DISABLE_DANGEROUS_RM_TIMEOUT", "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT", Read, "the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes"},
 	// Terminal client (sxh).
 	{"SXH_AFK_TIMEOUT_MS", "CLAUDE_AFK_TIMEOUT_MS", Read, "idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json"},

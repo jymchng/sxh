@@ -76,9 +76,12 @@ const (
 //   - header: SXH_API_TIMEOUT or API_TIMEOUT_MS, else the provider's
 //     timeout, else network.api_timeout, else 10 minutes (0 = none);
 //   - idle: API_FORCE_IDLE_TIMEOUT=0 turns it off; else
-//     SXH_STREAM_IDLE_TIMEOUT (a duration), else SXH_STREAM_IDLE_TIMEOUT_MS
-//     or CLAUDE_STREAM_IDLE_TIMEOUT_MS (raised to 5 minutes, capped at 30),
-//     else network.stream_idle_timeout, else 5 minutes (0 = off).
+//     SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is), else
+//     SXH_STREAM_IDLE_TIMEOUT_MS or CLAUDE_STREAM_IDLE_TIMEOUT_MS (raised
+//     to 5 minutes, never capped: Claude Code 2.1.337's
+//     Math.max(env, 300000)), else network.stream_idle_timeout (capped at
+//     30 minutes, as Claude Code caps only the server-provided
+//     stream_idle_timeout_ms), else 5 minutes (0 = off).
 //
 // provider, apiTimeout and idle are nil when not configured.
 func ResolveTimeouts(lookup netx.Lookup, provider, apiTimeout, idle *time.Duration) (header, idleOut time.Duration) {
@@ -100,10 +103,10 @@ func ResolveTimeouts(lookup netx.Lookup, provider, apiTimeout, idle *time.Durati
 		return header, 0
 	}
 	if d, ok := netx.Duration(lookup, "SXH_STREAM_IDLE_TIMEOUT"); ok {
-		return header, min(d, MaxStreamIdle)
+		return header, d
 	}
 	if d, ok := netx.Millis(lookup, "CLAUDE_STREAM_IDLE_TIMEOUT_MS"); ok {
-		return header, min(max(d, MinStreamIdle), MaxStreamIdle)
+		return header, max(d, MinStreamIdle)
 	}
 	if idle != nil {
 		return header, min(*idle, MaxStreamIdle)

@@ -244,6 +244,9 @@ func closeTicks(txt string, from, n int) int {
 // (server time, REND-15).
 func renderAssistant(it *state.Item, c RenderCtx) []string {
 	txt := it.Text()
+	if it.Display != nil {
+		txt = *it.Display // a MessageDisplay hook's text, on screen only
+	}
 	if strings.TrimSpace(txt) == "" {
 		return nil
 	}

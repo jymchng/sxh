@@ -18,8 +18,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -50,12 +51,41 @@ const (
 	// Setup runs on request (Claude Code's --init, --init-only and
 	// --maintenance; matcher: the trigger, "init" or "maintenance").
 	Setup = "Setup"
-	// TaskCreated and TaskCompleted run when TaskCreate adds a task and
-	// when TaskUpdate marks one completed; a block (exit code 2) stops
-	// the change and its stderr goes to the model.
-	TaskCreated   = "TaskCreated"
-	TaskCompleted = "TaskCompleted"
+
+	// The other events of Claude Code 2.1.337 (its 35-event list).
+	PostToolUseFailure   = "PostToolUseFailure"
+	PostToolBatch        = "PostToolBatch"
+	UserPromptExpansion  = "UserPromptExpansion"
+	StopFailure          = "StopFailure"
+	Interrupt            = "Interrupt"
+	PreModelSwitch       = "PreModelSwitch"
+	PostModelSwitch      = "PostModelSwitch"
+	PermissionDenied     = "PermissionDenied"
+	TeammateIdle         = "TeammateIdle"
+	TaskCreated          = "TaskCreated"
+	TaskCompleted        = "TaskCompleted"
+	Elicitation          = "Elicitation"
+	ElicitationResult    = "ElicitationResult"
+	WorktreeCreate       = "WorktreeCreate"
+	WorktreeRemove       = "WorktreeRemove"
+	CwdChanged           = "CwdChanged"
+	FileChanged          = "FileChanged"
+	DirectoryAdded       = "DirectoryAdded"
+	MessageDisplay       = "MessageDisplay"
+	PreSkillShellCommand = "PreSkillShellCommand"
 )
+
+// Events lists every hook event, in Claude Code 2.1.337's order.
+var Events = []string{
+	PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Notification,
+	UserPromptSubmit, UserPromptExpansion, SessionStart, SessionEnd, Stop,
+	StopFailure, Interrupt, SubagentStart, SubagentStop, PreCompact,
+	PostCompact, PreModelSwitch, PostModelSwitch, PermissionRequest,
+	PermissionDenied, Setup, TeammateIdle, TaskCreated, TaskCompleted,
+	Elicitation, ElicitationResult, ConfigChange, WorktreeCreate,
+	WorktreeRemove, InstructionsLoaded, CwdChanged, FileChanged,
+	DirectoryAdded, MessageDisplay, PreSkillShellCommand,
+}
 
 // MatcherSubject says what the matcher of an event is compared with
 // (Claude Code's matcher semantics); events not listed have no matcher
@@ -74,10 +104,78 @@ var MatcherSubject = map[string]string{
 	ConfigChange:       "source",
 	PermissionRequest:  "tool_name",
 	Setup:              "trigger",
+
+	PostToolUseFailure:   "tool_name",
+	PermissionDenied:     "tool_name",
+	PreSkillShellCommand: "tool_name",
+	UserPromptExpansion:  "command_name",
+	Interrupt:            "source",
+	PreModelSwitch:       "to_model",
+	PostModelSwitch:      "to_model",
+	StopFailure:          "error",
+	Elicitation:          "mcp_server_name",
+	ElicitationResult:    "mcp_server_name",
+	DirectoryAdded:       "source",
+	FileChanged:          "file_path", // its base name
 }
 
-// DefaultTimeout bounds a hook without an explicit timeout.
-const DefaultTimeout = 60 * time.Second
+// commaLists are the events whose matcher may list names separated by
+// commas and spaces as well as "|" (Claude Code's Rcn).
+var commaLists = map[string]bool{
+	PreToolUse: true, PostToolUse: true, PostToolUseFailure: true, PermissionRequest: true,
+	PermissionDenied: true, UserPromptExpansion: true, SessionStart: true, SessionEnd: true,
+	Setup: true, PreCompact: true, PostCompact: true, PreModelSwitch: true, PostModelSwitch: true,
+	Notification: true, SubagentStart: true, SubagentStop: true, Elicitation: true,
+	ElicitationResult: true, ConfigChange: true, InstructionsLoaded: true, DirectoryAdded: true,
+	PreSkillShellCommand: true, Interrupt: true,
+}
+
+// DefaultTimeout bounds a hook without an explicit timeout: 10 minutes,
+// Claude Code 2.1.337's ng (600000 ms).
+const DefaultTimeout = 10 * time.Minute
+
+// eventTimeouts are the events whose hooks default to a shorter bound
+// (Claude Code 2.1.337: UserPromptSubmit, Interrupt, PreModelSwitch and
+// PostModelSwitch 30 s; MessageDisplay 10 s).
+var eventTimeouts = map[string]time.Duration{
+	UserPromptSubmit: 30 * time.Second, Interrupt: 30 * time.Second,
+	PreModelSwitch: 30 * time.Second, PostModelSwitch: 30 * time.Second,
+	MessageDisplay: 10 * time.Second,
+}
+
+// SessionEnd hooks share Claude Code's exit budget: 1.5 s, or the
+// largest hook timeout up to 60 s, or CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS
+// (SXH_SESSIONEND_HOOKS_TIMEOUT_MS) up to an hour.
+const (
+	sessionEndFloor = 1500 * time.Millisecond
+	sessionEndCap   = time.Minute
+	sessionEndMax   = time.Hour
+)
+
+// sessionEndEnv is the environment override of the SessionEnd budget.
+func sessionEndEnv() time.Duration {
+	for _, k := range []string{"SXH_SESSIONEND_HOOKS_TIMEOUT_MS", "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS"} {
+		if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(k))); err == nil && v > 0 {
+			return min(time.Duration(v)*time.Millisecond, sessionEndMax)
+		}
+	}
+	return 0
+}
+
+// TimeoutOf is the bound of a hook: its own timeout, else its event's
+// default; SessionEnd hooks are bounded by the exit budget.
+func TimeoutOf(h Hook) time.Duration {
+	if h.Event == SessionEnd {
+		return max(sessionEndFloor, min(h.Timeout, sessionEndCap), sessionEndEnv())
+	}
+	if h.Timeout > 0 {
+		return h.Timeout
+	}
+	if t, ok := eventTimeouts[h.Event]; ok {
+		return t
+	}
+	return DefaultTimeout
+}
 
 // maxOutput bounds captured stdout and stderr (each).
 const maxOutput = 64 << 10
@@ -183,26 +281,52 @@ func ParseHooksJSON(b []byte, key string) (map[string][]config.HookSpec, error) 
 }
 
 // Match reports whether a matcher selects subject (a tool name, or the
-// trigger of events without tools). "" and "*" match everything;
-// alternatives are separated by "|"; each alternative is a glob.
-func Match(matcher, subject string) bool {
-	matcher = strings.TrimSpace(matcher)
+// trigger of events without tools), with Claude Code's rules for events
+// that take "," lists (see MatchEvent).
+func Match(matcher, subject string) bool { return match(matcher, subject, true) }
+
+var (
+	nameList      = regexp.MustCompile(`^[a-zA-Z0-9_|]+$`)
+	nameListComma = regexp.MustCompile(`^[a-zA-Z0-9_|, -]+$`)
+)
+
+// MatchEvent is Claude Code 2.1.337's matcher test (g1n): "" and "*"
+// match everything; a list of names ("Edit|Write", and for most events
+// "Edit, Write") is compared name by name, each name trimmed; anything
+// else is a regular expression searched in the subject (an invalid one
+// matches nothing). An event without a matcher subject (PostToolBatch,
+// CwdChanged, ...) runs every hook. For PreModelSwitch and
+// PostModelSwitch a "[1m]" or "[2m]" suffix of a name is dropped (A_o).
+func MatchEvent(event, matcher, subject string) bool {
+	if _, ok := MatcherSubject[event]; !ok {
+		return true
+	}
+	if event == PreModelSwitch || event == PostModelSwitch {
+		if m := contextSuffix.ReplaceAllString(matcher, "$1"); strings.TrimSpace(m) != "" {
+			matcher = m
+		}
+	}
+	return match(matcher, subject, commaLists[event])
+}
+
+// contextSuffix is A_o's /\[[12]m\](?=\s*(?:[|,]|$))/gi without the
+// look-ahead Go lacks: the suffix is cut, what follows it is kept.
+var contextSuffix = regexp.MustCompile(`(?i)\[[12]m\](\s*(?:[|,]|$))`)
+
+func match(matcher, subject string, commas bool) bool {
 	if matcher == "" || matcher == "*" {
 		return true
 	}
-	for _, alt := range strings.Split(matcher, "|") {
-		alt = strings.TrimSpace(alt)
-		if alt == "" {
-			continue
+	if nameList.MatchString(matcher) || commas && nameListComma.MatchString(matcher) {
+		for _, n := range strings.FieldsFunc(matcher, func(r rune) bool { return r == '|' || commas && r == ',' }) {
+			if strings.TrimSpace(n) == subject {
+				return true
+			}
 		}
-		if alt == subject {
-			return true
-		}
-		if ok, err := path.Match(alt, subject); err == nil && ok {
-			return true
-		}
+		return false
 	}
-	return false
+	re, err := regexp.Compile(matcher)
+	return err == nil && re.MatchString(subject)
 }
 
 // Select returns the hooks of list that apply to event and subject, in
@@ -210,7 +334,7 @@ func Match(matcher, subject string) bool {
 func Select(list []Hook, event, subject string) []Hook {
 	var out []Hook
 	for _, h := range list {
-		if h.Event == event && Match(h.Matcher, subject) {
+		if h.Event == event && MatchEvent(event, h.Matcher, subject) {
 			out = append(out, h)
 		}
 	}
@@ -270,12 +394,68 @@ type Payload struct {
 	Globs           []string `json:"globs,omitempty"`
 	TriggerFilePath string   `json:"trigger_file_path,omitempty"`
 	ParentFilePath  string   `json:"parent_file_path,omitempty"`
-	// TaskCreated and TaskCompleted.
+
+	// PostToolUseFailure: the error, whether it was an interrupt, and how
+	// long the tool ran. StopFailure: error is the API error kind.
+	Error       string `json:"error,omitempty"`
+	IsInterrupt *bool  `json:"is_interrupt,omitempty"`
+	DurationMS  *int64 `json:"duration_ms,omitempty"`
+	// StopFailure.
+	ErrorDetails string `json:"error_details,omitempty"`
+	// PostToolBatch: every call of the batch with its result.
+	ToolCalls []BatchCall `json:"tool_calls,omitempty"`
+	// UserPromptExpansion ("slash_command"|"mcp_prompt"); PreSkillShellCommand
+	// also names the command (command_name, command_source).
+	ExpansionType string `json:"expansion_type,omitempty"`
+	CommandName   string `json:"command_name,omitempty"`
+	CommandArgs   string `json:"command_args,omitempty"`
+	CommandSource string `json:"command_source,omitempty"`
+	// PreSkillShellCommand: "user"|"claude"|"other".
+	InvokedBy string `json:"invoked_by,omitempty"`
+	// Interrupt: "terminal"|"client" when known.
+	Via string `json:"via,omitempty"`
+	// PreModelSwitch / PostModelSwitch.
+	FromModel      string          `json:"from_model,omitempty"`
+	ToModel        string          `json:"to_model,omitempty"`
+	RequestedModel *NullableString `json:"requested_model,omitempty"`
+	ContextTokens  *int64          `json:"context_tokens,omitempty"`
+	// TaskCreated / TaskCompleted / TeammateIdle.
 	TaskID          string `json:"task_id,omitempty"`
 	TaskSubject     string `json:"task_subject,omitempty"`
 	TaskDescription string `json:"task_description,omitempty"`
 	TeammateName    string `json:"teammate_name,omitempty"`
 	TeamName        string `json:"team_name,omitempty"`
+	// Elicitation / ElicitationResult.
+	MCPServerName   string          `json:"mcp_server_name,omitempty"`
+	Mode            string          `json:"mode,omitempty"`
+	URL             string          `json:"url,omitempty"`
+	ElicitationID   string          `json:"elicitation_id,omitempty"`
+	RequestedSchema json.RawMessage `json:"requested_schema,omitempty"`
+	Action          string          `json:"action,omitempty"`
+	Content         json.RawMessage `json:"content,omitempty"`
+	// WorktreeCreate (the suggested slug) / WorktreeRemove.
+	Name         string `json:"name,omitempty"`
+	WorktreePath string `json:"worktree_path,omitempty"`
+	// CwdChanged.
+	OldCwd string `json:"old_cwd,omitempty"`
+	NewCwd string `json:"new_cwd,omitempty"`
+	// FileChanged ("change"|"add"|"unlink").
+	Event string `json:"event,omitempty"`
+	// DirectoryAdded.
+	Directory string `json:"directory,omitempty"`
+	// MessageDisplay.
+	MessageID string  `json:"message_id,omitempty"`
+	Index     *int    `json:"index,omitempty"`
+	Final     *bool   `json:"final,omitempty"`
+	Delta     *string `json:"delta,omitempty"`
+}
+
+// BatchCall is one call of a PostToolBatch payload.
+type BatchCall struct {
+	ToolName     string          `json:"tool_name"`
+	ToolInput    json.RawMessage `json:"tool_input"`
+	ToolUseID    string          `json:"tool_use_id"`
+	ToolResponse any             `json:"tool_response"`
 }
 
 // NullableString marshals as its text, or as JSON null when empty.
@@ -313,6 +493,25 @@ type Outcome struct {
 	PlainOutput bool
 	Stdout      string
 	Stderr      string
+
+	// Stopped: the hook answered continue: false (StopReason its
+	// stopReason); SystemMessage is its systemMessage.
+	Stopped       bool
+	StopReason    string
+	SystemMessage string
+	// Event-specific answers (hookSpecificOutput): PermissionDenied's
+	// retry, Elicitation's action and content, MessageDisplay's
+	// displayContent, CwdChanged's and FileChanged's watchPaths,
+	// WorktreeCreate's worktreePath, UserPromptExpansion's
+	// suppressOriginalPrompt, PreSkillShellCommand's updatedInput.
+	Retry                  bool
+	Action                 string
+	Content                json.RawMessage
+	DisplayContent         *string
+	WatchPaths             []string
+	WorktreePath           string
+	SuppressOriginalPrompt bool
+	UpdatedInput           json.RawMessage
 }
 
 type stdoutDoc struct {
@@ -331,6 +530,14 @@ type stdoutDoc struct {
 			Behavior string `json:"behavior"`
 			Message  string `json:"message"`
 		} `json:"decision"`
+		Retry                  bool            `json:"retry"`
+		Action                 string          `json:"action"`
+		Content                json.RawMessage `json:"content"`
+		DisplayContent         *string         `json:"displayContent"`
+		WatchPaths             []string        `json:"watchPaths"`
+		WorktreePath           string          `json:"worktreePath"`
+		SuppressOriginalPrompt bool            `json:"suppressOriginalPrompt"`
+		UpdatedInput           json.RawMessage `json:"updatedInput"`
 	} `json:"hookSpecificOutput"`
 }
 
@@ -394,10 +601,7 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 			payload.AgentTranscriptPath = r.TranscriptPath(ctx, payload.AgentID)
 		}
 	}
-	timeout := h.Timeout
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
+	timeout := TimeoutOf(h)
 	input, err := json.Marshal(payload)
 	if err != nil {
 		out.Message = "hook payload: " + err.Error()
@@ -495,7 +699,13 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 					reason = dd.Message
 				}
 			}
+			sp := doc.Specific
+			out.Retry, out.Action, out.Content = sp.Retry, strings.ToLower(sp.Action), sp.Content
+			out.DisplayContent, out.WatchPaths, out.WorktreePath = sp.DisplayContent, sp.WatchPaths, sp.WorktreePath
+			out.SuppressOriginalPrompt, out.UpdatedInput = sp.SuppressOriginalPrompt, sp.UpdatedInput
+			out.SystemMessage = clip(doc.SystemMessage)
 			if doc.Continue != nil && !*doc.Continue {
+				out.Stopped, out.StopReason = true, clip(doc.StopReason)
 				out.Decision = "block"
 				if reason == "" {
 					reason = doc.StopReason
@@ -515,7 +725,8 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 			if out.Message == "" {
 				out.Message = clip(doc.SystemMessage)
 			}
-		} else if h.Event == UserPromptSubmit || h.Event == SessionStart || h.Event == SubagentStart {
+		} else if h.Event == UserPromptSubmit || h.Event == SessionStart || h.Event == SubagentStart ||
+			h.Event == UserPromptExpansion || h.Event == PostModelSwitch {
 			// Plain stdout of these events is context for the model.
 			out.AdditionalContext = clip(strings.TrimSpace(out.Stdout))
 			out.PlainOutput = out.AdditionalContext != ""

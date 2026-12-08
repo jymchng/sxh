@@ -100,9 +100,11 @@ const (
 // names are the instruction files looked up in every chain directory, in
 // load order: Claude Code's two, then sxh's in the slot Claude Code keeps
 // for extra names. The local files are loaded after the directory's rules.
+// AGENTS.md and .claude/AGENTS.md follow cc-plugin-agents-md
+// (agentsmd.go).
 var names = []string{
 	"CLAUDE.md", filepath.Join(".claude", "CLAUDE.md"),
-	"AGENTS.md", filepath.Join(".sxh", "instructions.md"), filepath.Join(".sxh", "AGENTS.md"),
+	filepath.Join(".sxh", "instructions.md"), filepath.Join(".sxh", "AGENTS.md"),
 }
 
 // localNames are a directory's personal files, loaded after its rules.
@@ -202,6 +204,9 @@ type Options struct {
 	// (AGENTS.md, CLAUDE.md and their rules) load as project files
 	// (Claude Code's --instruction-dirs).
 	InstructionDirs []string
+	// AgentsMode is cc-plugin-agents-md's instructionFiles mode
+	// (AgentsMode; "" = AgentsFallback).
+	AgentsMode string
 }
 
 // Bundle is the result of a discovery.
@@ -376,13 +381,14 @@ func Discover(opts Options) Bundle {
 	if opts.ManagedFile != "" {
 		rules(managedRules(opts), ScopeManaged)
 	}
-	if opts.UserDir != "" {
+	managedOnly := agentsMode(opts) == AgentsManagedOnly
+	if opts.UserDir != "" && !managedOnly {
 		for _, n := range userNames {
 			ld.load(filepath.Join(opts.UserDir, n), ScopeUser, nil, nil)
 		}
 		rules(filepath.Join(opts.UserDir, "rules"), ScopeUserRule)
 	}
-	if opts.ClaudeUserDir != "" {
+	if opts.ClaudeUserDir != "" && !managedOnly {
 		ld.load(filepath.Join(opts.ClaudeUserDir, "CLAUDE.md"), ScopeUser, nil, nil)
 		rules(filepath.Join(opts.ClaudeUserDir, "rules"), ScopeUserRule)
 	}
@@ -393,6 +399,9 @@ func Discover(opts Options) Bundle {
 	}
 	ld.lay = lay
 	for _, dir := range lay.chain {
+		if managedOnly {
+			break
+		}
 		scope := ScopeAncestor
 		if dir == lay.wsRoot {
 			scope = ScopeProject
@@ -411,6 +420,9 @@ func Discover(opts Options) Bundle {
 	}
 
 	for _, dir := range opts.InstructionDirs {
+		if managedOnly {
+			break
+		}
 		for _, n := range names {
 			ld.load(filepath.Join(dir, n), ScopeProject, nil, nil)
 		}
@@ -427,6 +439,9 @@ func Discover(opts Options) Bundle {
 			continue
 		}
 		if isNestedInstruction(lay, p) {
+			if isAgentsFile(p) && !nestedAgentsAllowed(opts, lay, p) {
+				continue
+			}
 			ld.load(p, ScopeNested, nil, &File{OnDemand: true})
 			continue
 		}
@@ -442,6 +457,9 @@ func Discover(opts Options) Bundle {
 	}
 	sort.Slice(rest, func(i, j int) bool { return rest[i].Path < rest[j].Path })
 	ld.bundle.Available = rest
+	if !managedOnly {
+		ld.loadAgents(lay)
+	}
 	return ld.finish()
 }
 
@@ -596,7 +614,7 @@ func isNestedInstruction(lay layout, p string) bool {
 	base := filepath.Base(rel)
 	switch parent := filepath.Base(dir); {
 	case parent == ".sxh" && (base == "AGENTS.md" || base == "instructions.md" || base == "instructions.local.md"),
-		parent == ".claude" && base == "CLAUDE.md":
+		parent == ".claude" && (base == "CLAUDE.md" || base == "AGENTS.md"):
 		dir = filepath.Dir(dir)
 	case base != "AGENTS.md" && base != "CLAUDE.md" && base != "CLAUDE.local.md":
 		return false
@@ -911,6 +929,7 @@ func OnDemandFor(opts Options, touched string) []string {
 			match(lay.wsRoot, rulesUnder(filepath.Join(userDir, "rules"), ScopeUserRule))
 		}
 	}
+	isClaude := agentsMode(opts) == AgentsFallback && claudeProject(lay)
 	if rel, err := filepath.Rel(lay.wsRoot, full); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
 		dir := lay.wsRoot
 		for _, part := range strings.Split(filepath.Dir(rel), string(filepath.Separator)) {
@@ -918,8 +937,12 @@ func OnDemandFor(opts Options, touched string) []string {
 				continue
 			}
 			dir = filepath.Join(dir, part)
-			for _, n := range append(append([]string(nil), names...), localNames...) {
-				p := filepath.Join(dir, n)
+			files := append(append([]string(nil), names...), localNames...)
+			for i := range files {
+				files[i] = filepath.Join(dir, files[i])
+			}
+			files = append(files, nestedAgents(opts, lay, dir, &isClaude)...)
+			for _, p := range files {
 				if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
 					if real, err := filepath.EvalSymlinks(p); err == nil && isNestedInstruction(lay, real) {
 						add(filepath.Clean(real))

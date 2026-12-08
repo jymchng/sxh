@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -242,5 +243,38 @@ func TestBypassLaunchRules(t *testing.T) {
 	t.Setenv("IS_SANDBOX", "1")
 	if rootOutsideSandbox() {
 		t.Error("IS_SANDBOX=1 is refused")
+	}
+	t.Setenv("IS_SANDBOX", "")
+	t.Setenv("CLAUDE_CODE_BUBBLEWRAP", "1")
+	if rootOutsideSandbox() {
+		t.Error("CLAUDE_CODE_BUBBLEWRAP is refused")
+	}
+	t.Setenv("CLAUDE_CODE_BUBBLEWRAP", "")
+	t.Setenv("SXH_BUBBLEWRAP", "1")
+	if rootOutsideSandbox() {
+		t.Error("SXH_BUBBLEWRAP is refused")
+	}
+}
+
+// Owner decision 2026-12-08: daemon.permissions.allowBypass is the
+// explicit opt-in that also lifts the refusal under root.
+func TestDaemonAllowsBypassLiftsRootRefusal(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("SXH_CONFIG_DIR", filepath.Join(dir, ".sxh"))
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, ".claude"))
+	off := filepath.Join(dir, "off.json")
+	on := filepath.Join(dir, "on.json")
+	if err := os.WriteFile(off, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(on, []byte(`{"daemon":{"permissions":{"allowBypass":true}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if daemonAllowsBypass(off) {
+		t.Error("allowBypass off reads as on")
+	}
+	if !daemonAllowsBypass(on) {
+		t.Error("allowBypass on is not read")
 	}
 }

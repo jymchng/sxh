@@ -33,7 +33,7 @@ func (s *Services) SetGuideSetup(f GuideSetupFunc) {
 func (m *AgentsModule) builtinAgent(ctx context.Context, parent *session.Session, cfg map[string]string, def agents.Definition) agents.Definition {
 	switch def.Name {
 	case agents.Guide:
-		search := m.s.cfg.Tools.SearchToolsOn()
+		search := m.s.searchToolsOn(parent)
 		if !search {
 			def.Tools = []string{"Bash", "Read", "WebFetch", "WebSearch"}
 		}

@@ -141,7 +141,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			st.WorktreePath, st.Branch = info.Path, info.Branch
 			verb, note = "Resumed", wtResumed
 		} else {
-			wt, err := workspace.CreateSessionWorktree(ctx, s.worktreeSpecFor(ctx, s.sessionSettings(ctx, sess.ID, sess.WorkspacePath), workspace.WorktreeSpec{
+			wt, err := workspace.CreateSessionWorktree(s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath), s.worktreeSpecFor(ctx, s.sessionSettings(ctx, sess.ID, sess.WorkspacePath), workspace.WorktreeSpec{
 				Repo: top, Name: worktreeLabel(name), Branch: branch, Path: path,
 			}))
 			if err != nil {
@@ -261,7 +261,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if strings.HasPrefix(branch, "-") {
 		branch = ""
 	}
-	if _, err := workspace.RemoveWorktree(rctx, st.RepoRoot, st.WorktreePath, branch); err != nil {
+	if _, err := workspace.RemoveWorktree(m.s.worktreeCtx(rctx, sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch); err != nil {
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s: %s. %s",
 			st.WorktreePath, strings.TrimSpace(err.Error()), backNote), Data: data}, nil
 	}

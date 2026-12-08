@@ -108,6 +108,10 @@ func TestLifecycleHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	sid := e.session(e.c, "admin")
+	// Driven as by -p: the subagent runs in the foreground.
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+		t.Fatal(err)
+	}
 
 	hl, err := e.c.HooksList(ctx, sid)
 	if err != nil {

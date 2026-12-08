@@ -202,6 +202,10 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   means "not given", other JSON values are stored as compact JSON text.
   An unknown key fails with -32602 listing the accepted keys; any
   rejected value rejects the whole call. Emits `session.config_changed`.
+  With feature `model_switch_confirm`: `confirm_model_switch: true` (not
+  a key) says the user confirmed a model switch a `PreModelSwitch` hook
+  asked about (refused with -32004 data `{reason: "confirm_required",
+  hook_event, model, message}`); the hooks do not run again.
   With feature `system_prompt_flags` (Claude Code's `--system-prompt` and
   `--append-system-prompt`, CONF-53): `system_prompt_replace` (`"true"`
   or `"false"`) makes `system_prompt` replace the daemon's base

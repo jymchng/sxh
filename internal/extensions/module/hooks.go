@@ -27,6 +27,11 @@ const (
 	// the 1-based hook that is running (state "running"); "done" closes
 	// the group.
 	EventHookProgress = "hook.progress"
+	// EventHookMessageDisplay (durable): a MessageDisplay hook replaced
+	// how an assistant message is shown (display only: the stored
+	// message and what the model sees are unchanged). Payload:
+	// {item_id, turn_id, display_content}.
+	EventHookMessageDisplay = "hook.message_display"
 	// EventHookStopOverridden (durable): Stop hooks blocked the end of a
 	// turn more times in a row than the cap allows; the block was
 	// overridden. Payload: {turn_id, blocks, message}.
@@ -50,6 +55,9 @@ func clipText(s string, n int) string {
 
 // record persists one hook run as a durable hook.executed event.
 func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome) {
+	if sessionID == "" {
+		return // no session yet (a worktree made before its session)
+	}
 	payload := map[string]any{
 		"event":       o.Hook.Event,
 		"matcher":     o.Hook.Matcher,
@@ -97,6 +105,9 @@ type hookRun struct {
 // one durable hook.executed per hook.
 func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subject, dir string, payload hooks.Payload) hooks.Result {
 	progress := func(state string, index, total int, status string) {
+		if hr.log == "" {
+			return
+		}
 		p := map[string]any{"event": ev, "state": state, "index": index, "total": total, "status": status}
 		if hr.turnID != "" {
 			p["turn_id"] = hr.turnID
@@ -162,10 +173,12 @@ func (m *Module) loopHooks() *agent.Hooks {
 			{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice},
 			{Kind: noticeHookStart, Order: agent.NoticeOrderHookStart, Build: m.hookNotice(func(n hookNotes) []string { return n.start })},
 			{Kind: noticeHookPrompt, Order: agent.NoticeOrderHookPrompt, Build: m.hookNotice(func(n hookNotes) []string { return n.prompt })},
+			{Kind: "hook_notes", Order: agent.NoticeOrderHookPrompt, Build: m.modelSwitchNotice},
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse, m.permissionDenied},
+		AfterToolBatch:  []func(context.Context, agent.TurnInfo, []agent.ToolBatchCall) agent.ToolBatchOutcome{m.postToolBatch},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
 	}
 }
@@ -252,12 +265,17 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 // cannot undo it: the reason (and any additional context) is appended
 // to the result the model sees.
 func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, result *tools.Result) {
-	snap := m.sessionView(ctx, call.SessionID)
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostToolUse, call.Name)) == 0 {
+	// A call that never ran (refused, denied, or blocked by a
+	// PreToolUse hook) has neither hook, as in Claude Code.
+	if result.NotRun || result.Data != nil && result.Data["blocked_by"] == "hook" {
 		return
 	}
-	// A result produced by a blocking PreToolUse hook is not a tool run.
-	if result.Data != nil && result.Data["blocked_by"] == "hook" {
+	if result.IsError {
+		m.postToolUseFailure(ctx, call, result)
+		return
+	}
+	snap := m.sessionView(ctx, call.SessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostToolUse, call.Name)) == 0 {
 		return
 	}
 	response := map[string]any{"output": clipText(result.Output, 64<<10), "is_error": result.IsError}
@@ -307,6 +325,17 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 		m.afterSubagentStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 		return
 	}
+	switch {
+	case end.Err != nil && turnInterrupted(end.Err):
+		// Claude Code runs Interrupt hooks, not Stop hooks, when the
+		// turn was interrupted.
+		m.interrupt(ctx, snap, end)
+		return
+	case end.Err != nil:
+		// An API error ended the turn: StopFailure instead of Stop.
+		m.stopFailure(ctx, snap, end)
+		return
+	}
 	if len(hooks.Select(snap.hooks, hooks.Stop, "")) == 0 {
 		return
 	}
@@ -340,6 +369,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		// Plugin monitors start with the session (BG-20), off the session
 		// actor (starting one commits records and spawns a process).
 		go m.armPluginMonitors(context.WithoutCancel(ctx), t.SessionID, snap, "")
+		m.ensureFileWatch(t.SessionID, snap) // FileChanged hooks
 	}
 	parent, agentType, isSubagent := "", "", false
 	if first {
@@ -381,6 +411,11 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	// or end, a process-exit or agent-completion notice, a scheduled
 	// prompt, a peer message), once per input; "source" tells it from a
 	// typed prompt.
+	if d := m.userPromptExpansion(ctx, snap, t); d.Block {
+		return d, nil
+	} else if d.AdditionalContext != "" {
+		prompt = append(prompt, d.AdditionalContext)
+	}
 	{
 		d := m.userPromptSubmit(ctx, snap, t)
 		if d.Block {
@@ -640,6 +675,7 @@ func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
 	if !m.firstSeen(env.ID) {
 		return
 	}
+	m.stopFileWatch(env.SessionID)
 	var p struct {
 		Reason string `json:"reason"`
 	}

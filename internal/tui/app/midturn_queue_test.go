@@ -150,7 +150,7 @@ func TestSendNowLeavesQueuedCommands(t *testing.T) {
 // one, with its own pointer, not dimmed, a blank row between them, and
 // the Queued row under the last.
 func TestQueueViewDrawsEachPrompt(t *testing.T) {
-	f, _ := queueFixture(t, false)
+	f, _ := queueFixture(t)
 	rows := f.m.queueRows(80)
 	plain := make([]string, len(rows))
 	for i, r := range rows {

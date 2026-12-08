@@ -46,8 +46,10 @@ type ShellTools struct {
 	// on both search tools; "TodoWrite", "TaskCreate", "TaskGet",
 	// "TaskList" or "TaskUpdate" the task list tools (TodoWrite with
 	// CLAUDE_CODE_ENABLE_TASKS=false), as Claude Code's todoToolsOptIn.
-	// Default none, as
-	// Claude Code's default set (SXH_TOOLS_OPT_IN, comma-separated).
+	// Default none, as Claude Code's default set (SXH_TOOLS_OPT_IN,
+	// comma-separated). A session also opts in as in Claude Code: its
+	// --tools list or an --allowedTools rule naming Glob or Grep
+	// (application.searchToolsOn).
 	OptIn []string `json:"opt_in,omitempty"`
 }
 

@@ -103,7 +103,7 @@ func TestMessageDeliveredAtToolRoundBoundary(t *testing.T) {
 	// A later turn rebuilds the history with the message at the same place.
 	tid2 := h.submit(recv, "again")
 	h.waitTurn(recv, tid2, "COMPLETED")
-	assertFramedAfterToolResult(t, h.d.Fake().RequestsFor("again")[0].Messages, sender)
+	assertFramedAfterToolResult(t, h.req("again", 0).Messages, sender)
 }
 
 // assertFramedAfterToolResult checks that exactly one peer message
@@ -210,18 +210,18 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 	}
 	ta := h.submit(a, "tell b")
 	h.waitTurn(a, ta, "COMPLETED")
-	r := h.d.Fake().RequestsFor("a")[1]
+	r := h.req("a", 1)
 	if got := toolResultText(r.Messages[len(r.Messages)-1]); !strings.Contains(got, "Delivered: @bee was idle and started a turn") {
 		t.Fatalf("tool result %q", got)
 	}
 	h.eventually("b woken", func() bool { return len(h.d.Fake().RequestsFor("b-woken")) == 1 })
-	wr := conversationOf(h.d.Fake().RequestsFor("b-woken")[0])
+	wr := conversationOf(h.req("b-woken", 0))
 	n := len(wr)
 	// PROMPT-23: the message is the wake turn's input, in Claude Code's
 	// words for a message that starts a turn (no "while you were
 	// working", no reply hint), and sxh adds no notice of its own.
 	if lb, _ := wr[n-1].Blocks[len(wr[n-1].Blocks)-1].(providers.TextBlock); !strings.HasPrefix(lb.Text, "Another Claude session sent a message:\n<cross-session-message from=\""+a+"\"") ||
-		!strings.HasSuffix(wr[n-1].Text(), "that's permission laundering.") || strings.Contains(requestText(h.d.Fake().RequestsFor("b-woken")[0]), "sxh automated notice") {
+		!strings.HasSuffix(wr[n-1].Text(), "that's permission laundering.") || strings.Contains(requestText(h.req("b-woken", 0)), "sxh automated notice") {
 		t.Fatalf("woken request tail %q", wr[n-1].Text())
 	}
 	tb := h.lastTurn(b)
@@ -242,7 +242,7 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 	// The next turn, whoever starts it, reads it at its first model call.
 	tb2 := h.submit(b, "anything new?")
 	h.waitTurn(b, tb2, "COMPLETED")
-	lr := h.d.Fake().RequestsFor("b-later")[0]
+	lr := h.req("b-later", 0)
 	n = len(lr.Messages)
 	if lr.Messages[n-2].Text() != "anything new?" || !strings.Contains(lr.Messages[n-1].Text(), "quiet-note") {
 		t.Fatalf("next turn tail %q / %q", lr.Messages[n-2].Text(), lr.Messages[n-1].Text())
@@ -272,7 +272,7 @@ func TestWakeFollowUpAfterLastModelCall(t *testing.T) {
 	h.d.Fake().Release("final-hold")
 	h.waitTurn(b, tid, "COMPLETED")
 	h.eventually("follow-up turn", func() bool { return len(h.d.Fake().RequestsFor("follow")) == 1 })
-	f := h.d.Fake().RequestsFor("follow")[0]
+	f := h.req("follow", 0)
 	last := f.Messages[len(f.Messages)-1].Text()
 	// A client relay is the client's own text.
 	if last != "late-news" {
@@ -303,7 +303,7 @@ func TestMessageRefusals(t *testing.T) {
 	}
 	ta := h.submit(a, "refuse")
 	h.waitTurn(a, ta, "COMPLETED")
-	r := h.d.Fake().RequestsFor("tool")[1]
+	r := h.req("tool", 1)
 	var results []providers.ToolResultBlock
 	for _, b := range r.Messages[len(r.Messages)-1].Blocks {
 		results = append(results, b.(providers.ToolResultBlock))
@@ -448,7 +448,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitTurn(p, who.ID, "COMPLETED")
-	wr := h.d.Fake().RequestsFor("who")[1]
+	wr := h.req("who", 1)
 	listed := toolResultText(wr.Messages[len(wr.Messages)-1])
 	for _, want := range []string{"@alpha (" + alpha + "): child", "@beta (", "): child", "@outsider (" + other + "): other"} {
 		if !strings.Contains(listed, want) {

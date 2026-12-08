@@ -21,10 +21,17 @@ func TestMatch(t *testing.T) {
 		{"Bash", "execute_shell2", false},
 		{"Write|Edit", "Edit", true},
 		{"Write|Edit", "Read", false},
+		// Claude Code 2.1.337 (g1n): anything but a name list is a
+		// regular expression searched in the subject; no glob reading.
 		{"mcp__*", "mcp__db__query", true},
 		{"mcp__db__*", "mcp__web__get", false},
-		{" write_* | git_* ", "git_commit", true},
-		{"[", "[", true}, // an invalid glob still matches literally
+		{"mcp__.*__query", "mcp__db__query", true},
+		{" write_* | git_* ", "git_commit", false},
+		{"Write, Edit", "Edit", true},
+		{"Write Edit", "Edit", false},
+		{"general-*", "general-purpose", true},
+		{"git_*_x", "git_commit_x", false},
+		{"[", "[", false}, // an invalid expression matches nothing
 		{"[", "x", false},
 	}
 	for _, c := range cases {

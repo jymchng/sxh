@@ -206,6 +206,10 @@ type Item struct {
 	Rev int64 `json:"-"`
 	// Missing marks a stub whose content could not be fetched.
 	Missing bool `json:"-"`
+	// Display replaces an assistant message's text on screen (a
+	// MessageDisplay hook's displayContent; hook.message_display). The
+	// stored text, copies and the model keep the original.
+	Display *string `json:"-"`
 }
 
 // Approval is the daemon's Approval DTO, including the contract fields

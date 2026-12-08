@@ -22,6 +22,7 @@ type jsonAgent struct {
 	Effort          json.RawMessage `json:"effort"`
 	Memory          string          `json:"memory"`
 	Color           string          `json:"color"`
+	Background      bool            `json:"background"`
 }
 
 // ParseJSONAgents parses Claude Code's --agents JSON: an object of agent
@@ -54,7 +55,7 @@ func ParseJSONAgents(data []byte) ([]Definition, error) {
 			return nil, fmt.Errorf("agent %q: prompt is required", name)
 		}
 		d := Definition{Name: name, Description: a.Description, SystemPrompt: strings.TrimSpace(a.Prompt),
-			Model: a.Model, PermissionMode: a.PermissionMode, Color: a.Color, Source: SourceFlag}
+			Model: a.Model, PermissionMode: a.PermissionMode, Color: a.Color, Background: a.Background, Source: SourceFlag}
 		if strings.EqualFold(d.Model, "inherit") {
 			d.Model = ""
 		}

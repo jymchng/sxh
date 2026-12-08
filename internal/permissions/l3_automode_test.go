@@ -751,6 +751,11 @@ func TestL3AutoModeSubagentBlockReachesParent(t *testing.T) {
 	if mode != client.ModeAuto {
 		t.Fatalf("mode %q", mode)
 	}
+	// Driven as by -p, where a subagent may run in the foreground (an
+	// interactive session runs every subagent in the background).
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	st, err := c.Subscribe(ctx, sid, 0, 256)
 	if err != nil {
 		t.Fatal(err)

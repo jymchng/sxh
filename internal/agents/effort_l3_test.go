@@ -45,7 +45,7 @@ func TestSubagentEffortPrecedence(t *testing.T) {
 		}},
 		{Name: "child", Match: "^EFFORT", Then: "repeat_last", Steps: []fake.ScriptStep{text("ok")}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "go")
 	h.waitTurn(sid, tid, "COMPLETED")
 
