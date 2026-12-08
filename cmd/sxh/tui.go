@@ -26,6 +26,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -612,6 +613,11 @@ func firstNonEmpty(vs ...string) string {
 // printExitLine prints the resume hint (design §1.3).
 func printExitLine(w io.Writer, info app.ExitInfo) {
 	if info.SessionID == "" {
+		return
+	}
+	if info.Backgrounded {
+		// /background: Claude Code's block, no resume hint.
+		fmt.Fprint(w, backgroundedText(runtimedir.SessionShort(info.SessionID)))
 		return
 	}
 	// Claude Code: `Resume this session with: claude --resume <id>`;

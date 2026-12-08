@@ -324,3 +324,30 @@ func TestPowerup(t *testing.T) {
 	f.key("esc")
 	wantRecord(t, f, "powerup", "", "Power-ups closed", "system", false)
 }
+
+func TestBackgroundCommand(t *testing.T) {
+	f := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.update", map[string]any{})
+	}), recFeatures...)
+	f.command("/bg")
+	wantRecord(t, f, "background", "", "Nothing to background yet. Send a message first.", "", false)
+	if f.m.Exit().Backgrounded {
+		t.Fatal("backgrounded with nothing to carry on")
+	}
+	f.command("/background run the tests")
+	if !f.m.Exit().Backgrounded {
+		var p recParams
+		lastParams(t, f.link, "session.record_local_command", &p)
+		t.Fatalf("not backgrounded: %q", p.out())
+	}
+	var upd struct {
+		Metadata map[string]string `json:"metadata"`
+	}
+	lastParams(t, f.link, "session.update", &upd)
+	if upd.Metadata["background"] != "1" {
+		t.Fatalf("session.update metadata %v", upd.Metadata)
+	}
+	if calls := f.link.CallsTo("turn.submit"); len(calls) != 1 || calls[0].Args[1] != "run the tests" {
+		t.Fatalf("turn.submit %+v", calls)
+	}
+}
