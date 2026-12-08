@@ -384,7 +384,7 @@ are removed if the child left no uncommitted file and no commit; otherwise
 they stay, and the task result (foreground) or the task notification
 (background) ends with Claude Code's lines `worktreePath: <path>` and
 `worktreeBranch: <branch>`. A removed worktree is made again when the child
-is sent more work. `isolation: "remote"` is refused. See
+is sent more work. `isolation: "remote"` runs the agent on a remote sxh daemon ([agents.md §2.5](agents.md#25-remote-agents-isolation-remote)). See
 [agents.md](agents.md#2-tool-task).
 
 ## User shell (`!`)

@@ -88,6 +88,7 @@ These rules apply to every human or AI contributor, including subagents.
 
 - Plan, decisions and ownership: `docs/tui/plan.md`.
 - Deliberate differences from Claude Code (owner decisions): `docs/differences-from-cc.md`.
+- Everything learned about Claude Code 2.1.337 (facts by area, how to research it): `docs/cc-parity/KNOWLEDGE.md`.
 - Research inputs: `docs/tui/research/` (requirements, backend audit, TUI
   design, test plan) and `docs/cc-parity/` (the Claude Code study, copied
   from a Rust-era project: its "sxh today" columns do not describe this Go

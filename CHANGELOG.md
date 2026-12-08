@@ -37,6 +37,39 @@
   limits the list to one task in progress; its result is Claude Code's.
 - `homestore` no longer mirrors the todo list into `tasks/`: that
   directory is the task store.
+## v0.1.44 — 2026-12-08 — Agent model and remote isolation
+
+### Changed
+- **Agent `model`** is Claude Code 2.1.337's enum (`sonnet`, `opus`,
+  `haiku`, `fable`) and description; the Agent tool's schema is Claude
+  Code's, unedited (`model` and `isolation` restored). Precedence as Claude
+  Code: the call, the agent definition, `agents.subagent_model`
+  (`SXH_SUBAGENT_MODEL` / `CLAUDE_CODE_SUBAGENT_MODEL`), the parent. An
+  alias maps onto the session's provider: the provider's own
+  `models[].aliases`, then on anthropic `ANTHROPIC_DEFAULT_<ALIAS>_MODEL`
+  or Claude Code's table, else the parent's model (AGENT-30..33).
+
+### Added
+- **`isolation: "remote"`** runs the agent on a remote sxh daemon
+  configured in `daemon.remotes` (`url`, `tokenEnv` or `tokenHelper`,
+  `workspace`, `gitRemote`, `default`, `blockedAfter`, `lostAfter`). The
+  parent's state, uncommitted files included, is pushed to a branch
+  `worktree-agent-<hex>`; the remote daemon runs the agent in a worktree on
+  it, commits and pushes its work; the local daemon follows it over the
+  client protocol, fetches the branch and notifies the parent with Claude
+  Code's remote `<task-notification>` (`<task-type>remote_agent</task-type>`).
+  Blocked, cancelled, restart and refusal cases as in Claude Code; without a
+  configured remote the call is refused (REMOTE-01..14).
+- Protocol methods `agent.remote_start` and `agent.remote_finish`
+  (controller); features `agent_model_aliases`, `remote_agents`,
+  `remote_agent_host`. Setup and TLS or SSH-tunnel guidance in
+  docs/configuration.md "Remote agents" and docs/daemon-settings.md
+  "remotes".
+
+## v0.1.43 — 2026-12-08 — Claude Code knowledge base (docs)
+
+### Added
+- `docs/cc-parity/KNOWLEDGE.md` and `docs/cc-parity/knowledge/`: everything learned about Claude Code 2.1.337 while building sxh, in 20 areas (about 2,380 facts). Each fact gives its bundle source, the study it comes from and sxh's status. Also included: 40 contradictions between earlier notes, resolved against the bundle, and "How to research Claude Code" (extracting the bundle, searching it, the capture proxy, pitfalls). AGENTS.md and CLAUDE.md link to it.
 
 ## v0.1.42 — 2026-12-08 — compaction strategy as Claude Code's (COMPACT)
 
