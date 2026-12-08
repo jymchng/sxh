@@ -721,7 +721,7 @@ model sees it with its next request. Feature `local_commands`.
 
 Records a command that ran in the client. Role: controller.
 
-Params: `{session_id, command, args?, stdout? | stderr?, display?, idempotency_key?}`.
+Params: `{session_id, command, args?, stdout? | stderr?, display?, notice?, idempotency_key?}`.
 `command` is the name, with or without the leading `/` (no spaces or angle
 brackets, at most 256 bytes); `args` at most 64 KiB; exactly one of
 `stdout` and `stderr` (at most 256 KiB). A repeated `idempotency_key`
@@ -731,9 +731,13 @@ returns the first result. `display` (feature `local_command_display`) is
 `local_command` messages (cancellations, dismissals and some errors, such
 as `Kept model as …` or `Resume cancelled`); the model sees such a record
 without the caveat. Both are drawn the same way.
+`notice` (feature `bundled_skills`, at most 64 KiB) is shown under the
+command line, above the output, and never sent to the model: the notice
+of a forked `/code-review` that reuses the level typed last
+(`commands.render` `notice`).
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
-`{command, args, stdout | stderr, display?}` (`display` only when
+`{command, args, stdout | stderr, display?, notice?}` (`display` only when
 `"system"`) appended with `message.created` (no
 turn). While a turn is active it waits (`deferred: true`, event
 `local_command.deferred`) and is appended, in order with deferred `!`

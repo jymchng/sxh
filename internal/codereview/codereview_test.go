@@ -83,6 +83,13 @@ func TestNoticeMatchesClaudeCode(t *testing.T) {
 		if got := Notice(c.Args, env); got != c.Notice {
 			t.Errorf("notice %+v:\n got %q\nwant %q", c, got, c.Notice)
 		}
+		// getDefaultEffort's value: the effort of a run without a typed
+		// level.
+		if ParseArgs(c.Args).Explicit == "" {
+			if got := Effort(c.Args, env); got != c.Value {
+				t.Errorf("effort %+v: got %q want %q", c, got, c.Value)
+			}
+		}
 	}
 }
 

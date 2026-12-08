@@ -14,7 +14,12 @@ import (
 // (docs/protocol/extensions.md "Running a command").
 const FeatureCommandInvocation = "command_invocation"
 
-func init() { RegisterFeatures(FeatureCommandInvocation) }
+// FeatureBundledSkills advertises the bundled /code-review and
+// /simplify skills, their aliases, menu lines and notices, and the
+// ReportFindings tool (docs/protocol/extensions.md).
+const FeatureBundledSkills = "bundled_skills"
+
+func init() { RegisterFeatures(FeatureCommandInvocation, FeatureBundledSkills) }
 
 // commandParam is turn.submit's command.
 type commandParam struct {
