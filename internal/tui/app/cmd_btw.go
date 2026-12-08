@@ -47,7 +47,7 @@ func init() {
 		return nil
 	})
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
-		if ev.Type != "side_query.delta" {
+		if ev.Type != "side_query.delta" && ev.Type != "side_query.retrying" {
 			return nil
 		}
 		p, _ := m.dlg.Get(btw.ID).(*btw.Panel)
@@ -55,12 +55,24 @@ func init() {
 			return nil
 		}
 		var d struct {
-			QueryID string `json:"query_id"`
-			Delta   string `json:"delta"`
+			QueryID      string `json:"query_id"`
+			Delta        string `json:"delta"`
+			Attempt      int    `json:"attempt"`
+			MaxRetries   int    `json:"max_retries"`
+			RetryDelayMs int64  `json:"retry_delay_ms"`
+			ErrorStatus  int    `json:"error_status"`
 		}
-		if ev.Decode(&d) == nil && d.QueryID == p.QueryID {
-			p.Delta(d.Delta)
+		if ev.Decode(&d) != nil || d.QueryID != p.QueryID {
+			return nil
 		}
+		if ev.Type == "side_query.retrying" {
+			// Claude Code's "<API error> · retrying in Ns · attempt N/M".
+			p.Retry = &btw.Retry{Attempt: d.Attempt, MaxRetries: d.MaxRetries, Status: d.ErrorStatus,
+				At: m.now.Add(time.Duration(d.RetryDelayMs) * time.Millisecond)}
+			return nil
+		}
+		p.Retry = nil
+		p.Delta(d.Delta)
 		return nil
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {
@@ -74,6 +86,10 @@ func init() {
 		}
 		if !p.Done && p.Answer == "" {
 			ds = append(ds, anim.SpinnerDeadline(p.Started, m.now, m.motion()))
+			if p.Retry != nil && p.Retry.At.After(m.now) {
+				// The countdown ticks each second.
+				ds = append(ds, m.now.Add(p.Retry.At.Sub(m.now)%time.Second+time.Millisecond))
+			}
 		}
 		return anim.Earliest(ds...)
 	})

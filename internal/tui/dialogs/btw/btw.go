@@ -7,6 +7,7 @@
 package btw
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -131,6 +132,9 @@ type Panel struct {
 	// Motion and Started drive the Answering… spinner.
 	Motion  anim.Motion
 	Started time.Time
+	// Retry is the side query's last announced retry (side_query.retrying;
+	// nil while none is pending).
+	Retry *Retry
 	// Earlier holds the earlier exchanges of this session, oldest first.
 	Earlier []Exchange
 
@@ -140,6 +144,27 @@ type Panel struct {
 	forking  bool
 	// From the last View: the answer's rows and the box height.
 	contentH, boxH int
+}
+
+// Retry is a retry of the side query: Claude Code's "<API error> ·
+// retrying in Ns · attempt N/M" row.
+type Retry struct {
+	Attempt, MaxRetries int
+	Status              int
+	At                  time.Time // when the request is sent again
+}
+
+// retryLabel is Claude Code's label for a failed request's status.
+func retryLabel(status int) string {
+	switch status {
+	case 429:
+		return "Rate limited"
+	case 529:
+		return "API overloaded"
+	case 401, 403:
+		return "Authentication failed"
+	}
+	return "API error"
 }
 
 // New opens a panel for a question.
@@ -433,6 +458,15 @@ func (p *Panel) body(env dialogs.Env, w int) []string {
 			out = append(out, env.Theme.Render(theme.Error, l))
 		}
 		return out
+	case p.Answer == "" && p.Retry != nil:
+		g := anim.SpinnerGlyph(env.Glyphs.Spinner, env.Now.Sub(p.Started), p.Motion)
+		secs := int(math.Ceil(p.Retry.At.Sub(env.Now).Seconds()))
+		when := " · retrying in " + strconv.Itoa(secs) + "s"
+		if secs <= 0 {
+			when = " · retrying" + env.Glyphs.Ellipsis
+		}
+		return []string{pad + env.Theme.Render(theme.Warning, g) + " " + env.Theme.Render(theme.Warning, retryLabel(p.Retry.Status)) +
+			env.Theme.Render(theme.Subtle, when+" · attempt "+strconv.Itoa(p.Retry.Attempt)+"/"+strconv.Itoa(p.Retry.MaxRetries))}
 	case p.Answer == "":
 		g := anim.SpinnerGlyph(env.Glyphs.Spinner, env.Now.Sub(p.Started), p.Motion)
 		return []string{pad + env.Theme.Render(theme.Accent, g) + " " + env.Theme.Render(theme.Subtle, "Answering"+env.Glyphs.Ellipsis)}
