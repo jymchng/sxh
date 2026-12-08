@@ -73,11 +73,18 @@ type Module struct {
 	// hookNotes holds, per session, the hook texts of the turn that ran
 	// them, until the turn's model call announces them.
 	hookNotes map[string]hookNotes
-	app       *application.Services
-	cfg       *config.Config
-	userDir   string
-	runner    *hooks.Runner
-	pool      *mcp.Pool
+	// modelBefore is a session's model before a session.configure that
+	// changes it; modelNotes the PostModelSwitch output for its next
+	// model call (hooks_events.go).
+	modelBefore map[string]string
+	modelNotes  map[string][]string
+	// hookWorktrees are the worktrees WorktreeCreate hooks made.
+	hookWorktrees map[string]bool
+	app           *application.Services
+	cfg           *config.Config
+	userDir       string
+	runner        *hooks.Runner
+	pool          *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -275,6 +282,9 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
+	s.OnEvent(event.SessionConfigChanged, m.postModelSwitch)
+	s.RegisterWorktreeHookProvider(m.worktreeHookFor)
+	s.RegisterConfigValidator(application.ConfigModel, m.preModelSwitch)
 	s.RegisterConfigChangeObserver(m.onConfigChange)
 	s.RegisterConfigChangeGate(m.gateConfigChange)
 	return nil

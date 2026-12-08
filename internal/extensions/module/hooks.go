@@ -50,6 +50,9 @@ func clipText(s string, n int) string {
 
 // record persists one hook run as a durable hook.executed event.
 func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome) {
+	if sessionID == "" {
+		return // no session yet (a worktree made before its session)
+	}
 	payload := map[string]any{
 		"event":       o.Hook.Event,
 		"matcher":     o.Hook.Matcher,
@@ -97,6 +100,9 @@ type hookRun struct {
 // one durable hook.executed per hook.
 func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subject, dir string, payload hooks.Payload) hooks.Result {
 	progress := func(state string, index, total int, status string) {
+		if hr.log == "" {
+			return
+		}
 		p := map[string]any{"event": ev, "state": state, "index": index, "total": total, "status": status}
 		if hr.turnID != "" {
 			p["turn_id"] = hr.turnID
@@ -162,6 +168,7 @@ func (m *Module) loopHooks() *agent.Hooks {
 			{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice},
 			{Kind: noticeHookStart, Order: agent.NoticeOrderHookStart, Build: m.hookNotice(func(n hookNotes) []string { return n.start })},
 			{Kind: noticeHookPrompt, Order: agent.NoticeOrderHookPrompt, Build: m.hookNotice(func(n hookNotes) []string { return n.prompt })},
+			{Kind: "hook_post_model_switch", Order: agent.NoticeOrderHookPrompt, Build: m.modelSwitchNotice},
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},

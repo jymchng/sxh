@@ -457,7 +457,7 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	if sm := s.settingsMod(); sm != nil {
 		snap = sm.snapshot(ctx, filepath.Clean(opts.WorkspacePath))
 	}
-	wt, err = workspace.CreateSessionWorktree(ctx, s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
+	wt, err = workspace.CreateSessionWorktree(s.worktreeCtx(ctx, "", opts.WorkspacePath), s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
 	}))

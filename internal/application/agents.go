@@ -943,7 +943,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
 		psnap := m.s.sessionSettings(ctx, parent.ID, parent.WorkspacePath)
-		path, wtMeta, err := isolationWorktree(ctx, parent.WorkspacePath, func(spec workspace.WorktreeSpec) workspace.WorktreeSpec {
+		path, wtMeta, err := isolationWorktree(m.s.worktreeCtx(ctx, parent.ID, parent.WorkspacePath), parent.WorkspacePath, func(spec workspace.WorktreeSpec) workspace.WorktreeSpec {
 			return m.s.worktreeSpecFor(ctx, psnap, spec)
 		})
 		if err != nil {
@@ -973,7 +973,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		m.spawnMu.Unlock()
 		if wsPath != parent.WorkspacePath {
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-			_, _ = workspace.RemoveWorktree(cctx, meta[MetaWorktreeRepo], wsPath, meta[MetaWorktreeBranch])
+			_, _ = workspace.RemoveWorktree(m.s.worktreeCtx(cctx, parent.ID, parent.WorkspacePath), meta[MetaWorktreeRepo], wsPath, meta[MetaWorktreeBranch])
 			cancel()
 		}
 		return taskError("task: could not create the subagent session: %v", err)

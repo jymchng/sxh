@@ -6,15 +6,22 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"net/http"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 // The hook events of Claude Code 2.1.337 beyond the original set: their
@@ -290,3 +297,338 @@ func (m *Module) userPromptExpansion(ctx context.Context, snap *snapshot, t appl
 	}
 	return application.TurnStartDecision{AdditionalContext: strings.Join(hookTexts(hooks.UserPromptExpansion, "", res), "\n\n")}
 }
+
+// modelSwitchSource is the source of a model change made through
+// session.configure (Claude Code's "command" for /model; "sdk" for its
+// set_model control request, what a headless client sends).
+func (m *Module) modelSwitchSource(sess *session.Session) string {
+	if sess.Config[application.ConfigEntrypoint] == application.EntrypointHeadless {
+		return "sdk"
+	}
+	return "command"
+}
+
+// preModelSwitch runs PreModelSwitch hooks before session.configure
+// changes the session's model (a ConfigModel validator): exit 2,
+// "block" or permissionDecision deny refuse the change with Claude
+// Code's text; "ask" is refused as Claude Code refuses it where it
+// cannot ask. The model before the change is remembered for the
+// PostModelSwitch hooks.
+func (m *Module) preModelSwitch(ctx context.Context, c application.ConfigCheck) error {
+	if c.Session == nil {
+		return nil
+	}
+	_, from := m.app.ModelSelection(c.Session)
+	next := *c.Session
+	next.Config = map[string]string{}
+	for k, v := range c.Current {
+		next.Config[k] = v
+	}
+	for k, v := range c.Pending {
+		if v == "" {
+			delete(next.Config, k)
+		} else {
+			next.Config[k] = v
+		}
+	}
+	_, to := m.app.ModelSelection(&next)
+	if from == to {
+		return nil
+	}
+	m.mu.Lock()
+	if m.modelBefore == nil {
+		m.modelBefore = map[string]string{}
+	}
+	m.modelBefore[c.Session.ID] = from
+	m.mu.Unlock()
+	snap := m.sessionView(ctx, c.Session.ID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PreModelSwitch, to)) == 0 {
+		return nil
+	}
+	var requested *hooks.NullableString
+	if v := c.Pending[application.ConfigModel]; v != "" {
+		r := hooks.NullableString(v)
+		requested = &r
+	} else {
+		r := hooks.NullableString("")
+		requested = &r
+	}
+	res := m.run(ctx, snap, hookRun{log: c.Session.ID}, hooks.PreModelSwitch, to, snap.workspace, hooks.Payload{
+		SessionID: c.Session.ID, FromModel: from, ToModel: to, RequestedModel: requested, Source: m.modelSwitchSource(c.Session),
+	})
+	headless := c.Session.Config[application.ConfigEntrypoint] == application.EntrypointHeadless
+	for _, o := range res.Outcomes {
+		switch {
+		case o.Blocked:
+			reason := nonEmpty(o.Message, "Blocked by hook")
+			if headless {
+				return errors.New("Model switch blocked by a PreModelSwitch hook: " + reason)
+			}
+			return errors.New("Model switch to " + to + " was blocked by a PreModelSwitch hook: " + reason)
+		case o.Decision == "ask":
+			return errors.New("Model switch blocked by a PreModelSwitch hook: confirmation required, and this session cannot ask")
+		case o.TimedOut:
+			return errors.New("PreModelSwitch hook " + o.Hook.Command + " did not respond before its timeout")
+		}
+	}
+	return nil
+}
+
+// postModelSwitch runs PostModelSwitch hooks after the session's model
+// changed: their stdout and additionalContext reach the model with the
+// next request; exit 2 does not block.
+func (m *Module) postModelSwitch(ctx context.Context, env events.Envelope) {
+	var p struct {
+		Changed map[string]any `json:"changed"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil {
+		return
+	}
+	_, model := p.Changed[application.ConfigModel]
+	_, provider := p.Changed[application.ConfigProvider]
+	if !model && !provider {
+		return
+	}
+	m.mu.Lock()
+	from, known := m.modelBefore[env.SessionID]
+	delete(m.modelBefore, env.SessionID)
+	m.mu.Unlock()
+	sess, err := m.app.SessionGet(ctx, env.SessionID)
+	if err != nil {
+		return
+	}
+	_, to := m.app.ModelSelection(sess)
+	if !known || from == to {
+		return
+	}
+	snap := m.sessionView(ctx, env.SessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostModelSwitch, to)) == 0 {
+		return
+	}
+	res := m.run(ctx, snap, hookRun{log: env.SessionID, cannotBlock: "PostModelSwitch hooks cannot block"}, hooks.PostModelSwitch, to, snap.workspace, hooks.Payload{
+		SessionID: env.SessionID, FromModel: from, ToModel: to, Source: m.modelSwitchSource(sess),
+	})
+	if texts := hookTexts(hooks.PostModelSwitch, "", res); len(texts) > 0 {
+		m.mu.Lock()
+		if m.modelNotes == nil {
+			m.modelNotes = map[string][]string{}
+		}
+		m.modelNotes[env.SessionID] = append(m.modelNotes[env.SessionID], texts...)
+		m.mu.Unlock()
+	}
+}
+
+// modelSwitchNotice gives the PostModelSwitch hooks' output to the next
+// model call, once.
+func (m *Module) modelSwitchNotice(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	m.mu.Lock()
+	texts := m.modelNotes[info.SessionID]
+	delete(m.modelNotes, info.SessionID)
+	m.mu.Unlock()
+	if len(texts) == 0 {
+		return "", announced, nil
+	}
+	return strings.Join(texts, "\n\n"), newHookID(), nil
+}
+
+// elicitationHook runs Elicitation hooks before an MCP server's question
+// reaches the user: an answer (action accept, decline or cancel, with
+// content) is sent instead of asking; exit 2 or "block" declines.
+func (m *Module) elicitationHook(ctx context.Context, req interactions.ElicitRequest, mode string) (map[string]any, bool) {
+	if req.SessionID == "" {
+		return nil, false
+	}
+	snap := m.sessionView(ctx, req.SessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.Elicitation, req.Server)) == 0 {
+		return nil, false
+	}
+	if mode == "" {
+		mode = "form"
+	}
+	res := m.run(ctx, snap, hookRun{log: req.SessionID, turnID: req.TurnID, tool: req.Tool, callID: req.CallID}, hooks.Elicitation, req.Server, snap.workspace, hooks.Payload{
+		SessionID: req.SessionID, TurnID: req.TurnID, MCPServerName: req.Server, Message: req.Message,
+		Mode: mode, RequestedSchema: req.RequestedSchema,
+	})
+	return elicitAnswer(res, ctx.Err() != nil, nil)
+}
+
+// elicitAnswer reads the answer of Elicitation or ElicitationResult
+// hooks: a block declines; otherwise a cancel from any hook wins, then
+// the managed hooks' answer, then the last one. An accept after the
+// request was dropped becomes cancel.
+func elicitAnswer(res hooks.Result, aborted bool, userContent json.RawMessage) (map[string]any, bool) {
+	if res.Blocked {
+		return map[string]any{"action": interactions.ActionDecline}, true
+	}
+	var pick *hooks.Outcome
+	for i := range res.Outcomes {
+		o := &res.Outcomes[i]
+		switch o.Action {
+		case interactions.ActionCancel:
+			return map[string]any{"action": interactions.ActionCancel}, true
+		case interactions.ActionAccept, interactions.ActionDecline:
+			if pick == nil || o.Hook.Scope == "managed" || pick.Hook.Scope != "managed" {
+				pick = o
+			}
+		}
+	}
+	if pick == nil {
+		return nil, false
+	}
+	if pick.Action == interactions.ActionDecline {
+		return map[string]any{"action": interactions.ActionDecline}, true
+	}
+	if aborted {
+		return map[string]any{"action": interactions.ActionCancel}, true
+	}
+	out := map[string]any{"action": interactions.ActionAccept}
+	content := pick.Content
+	if len(content) == 0 {
+		content = userContent
+	}
+	if len(content) > 0 {
+		var c any
+		if json.Unmarshal(content, &c) == nil {
+			out["content"] = c
+		}
+	}
+	return out, true
+}
+
+// elicitationResultHook runs ElicitationResult hooks on the user's
+// answer before it goes to the server; they may replace it, and exit 2
+// declines.
+func (m *Module) elicitationResultHook(ctx context.Context, req interactions.ElicitRequest, mode string, answer map[string]any) map[string]any {
+	if req.SessionID == "" {
+		return answer
+	}
+	snap := m.sessionView(ctx, req.SessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.ElicitationResult, req.Server)) == 0 {
+		return answer
+	}
+	action, _ := answer["action"].(string)
+	var content json.RawMessage
+	if c, ok := answer["content"]; ok {
+		content, _ = json.Marshal(c)
+	}
+	if mode == "" {
+		mode = "form"
+	}
+	res := m.run(context.WithoutCancel(ctx), snap, hookRun{log: req.SessionID, turnID: req.TurnID, tool: req.Tool, callID: req.CallID}, hooks.ElicitationResult, req.Server, snap.workspace, hooks.Payload{
+		SessionID: req.SessionID, TurnID: req.TurnID, MCPServerName: req.Server, Mode: mode, Action: action, Content: content,
+	})
+	if out, ok := elicitAnswer(res, false, content); ok {
+		answer = out
+	}
+	// Claude Code then sends an elicitation_response notification.
+	if len(hooks.Select(snap.hooks, hooks.Notification, "elicitation_response")) > 0 {
+		final, _ := answer["action"].(string)
+		m.run(context.WithoutCancel(ctx), snap, hookRun{log: req.SessionID, turnID: req.TurnID, cannotBlock: "Notification hooks cannot block"},
+			hooks.Notification, "elicitation_response", snap.workspace, hooks.Payload{
+				SessionID: req.SessionID, TurnID: req.TurnID, NotificationType: "elicitation_response",
+				Message: "Elicitation response for server \"" + req.Server + "\": " + final,
+			})
+	}
+	return answer
+}
+
+// worktreeHooks implements workspace.WorktreeHook with the WorktreeCreate
+// and WorktreeRemove hooks of a session or workspace.
+type worktreeHooks struct {
+	m         *Module
+	sessionID string
+	snap      *snapshot
+}
+
+// worktreeHookFor is the application's WorktreeHookProvider.
+func (m *Module) worktreeHookFor(ctx context.Context, sessionID, workspacePath string) workspace.WorktreeHook {
+	var snap *snapshot
+	if sessionID != "" {
+		snap = m.sessionView(ctx, sessionID)
+	} else if workspacePath != "" {
+		snap = m.viewFor(ctx, "", workspacePath, nil, false)
+	}
+	if snap == nil || snap.off {
+		return nil
+	}
+	if len(hooks.Select(snap.hooks, hooks.WorktreeCreate, "")) == 0 && len(hooks.Select(snap.hooks, hooks.WorktreeRemove, "")) == 0 {
+		return nil
+	}
+	return &worktreeHooks{m: m, sessionID: sessionID, snap: snap}
+}
+
+// CreateWorktree runs the WorktreeCreate hooks: the worktree is the last
+// non-empty stdout line of the first hook that succeeds (or its
+// hookSpecificOutput.worktreePath); a relative path is taken from cwd.
+func (w *worktreeHooks) CreateWorktree(ctx context.Context, cwd, name string) (string, bool, error) {
+	if len(hooks.Select(w.snap.hooks, hooks.WorktreeCreate, "")) == 0 {
+		return "", false, nil
+	}
+	res := w.m.run(ctx, w.snap, hookRun{log: w.logSession(), cannotBlock: "WorktreeCreate hooks cannot block"}, hooks.WorktreeCreate, "", cwd, hooks.Payload{
+		SessionID: w.sessionID, Cwd: cwd, Name: name,
+	})
+	if len(res.Outcomes) == 0 {
+		return "", true, errors.New("WorktreeCreate hook failed: hook is configured but did not run (workspace not trusted or matcher mismatch)")
+	}
+	var failures []string
+	for _, o := range res.Outcomes {
+		if o.ExitCode != 0 {
+			failures = append(failures, o.Hook.Command+": "+nonEmpty(o.Message, strings.TrimSpace(o.Stderr)))
+			continue
+		}
+		path := o.WorktreePath
+		if path == "" {
+			lines := strings.Split(strings.TrimSpace(o.Stdout), "\n")
+			path = strings.TrimSpace(lines[len(lines)-1])
+		}
+		if path == "" {
+			return "", true, errors.New("WorktreeCreate hook failed: hook succeeded but returned no worktree path (command: echo the path to stdout; http/callback: return hookSpecificOutput.worktreePath)")
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(cwd, path)
+		}
+		path = filepath.Clean(path)
+		w.m.mu.Lock()
+		if w.m.hookWorktrees == nil {
+			w.m.hookWorktrees = map[string]bool{}
+		}
+		w.m.hookWorktrees[path] = true
+		w.m.mu.Unlock()
+		return path, true, nil
+	}
+	return "", true, errors.New("WorktreeCreate hook failed: " + strings.Join(failures, "; "))
+}
+
+// RemoveWorktree runs the WorktreeRemove hooks for a worktree a hook
+// made; without such hooks git removes it (Claude Code's fallback).
+func (w *worktreeHooks) RemoveWorktree(ctx context.Context, cwd, path string) (bool, error) {
+	if len(hooks.Select(w.snap.hooks, hooks.WorktreeRemove, "")) == 0 {
+		return false, nil
+	}
+	path = filepath.Clean(path)
+	w.m.mu.Lock()
+	made := w.m.hookWorktrees[path]
+	w.m.mu.Unlock()
+	if !made && len(hooks.Select(w.snap.hooks, hooks.WorktreeCreate, "")) == 0 {
+		return false, nil
+	}
+	res := w.m.run(ctx, w.snap, hookRun{log: w.logSession(), cannotBlock: "WorktreeRemove hooks cannot block"}, hooks.WorktreeRemove, "", cwd, hooks.Payload{
+		SessionID: w.sessionID, Cwd: cwd, WorktreePath: path,
+	})
+	for _, o := range res.Outcomes {
+		if o.ExitCode != 0 {
+			if _, err := os.Stat(path); os.IsNotExist(err) {
+				break // gone anyway: removed
+			}
+			first, _, _ := strings.Cut(strings.TrimSpace(o.Stderr), "\n")
+			return true, fmt.Errorf("WorktreeRemove hook failed [%s]: exited %d (%s)", o.Hook.Command, o.ExitCode, nonEmpty(first, o.Message))
+		}
+	}
+	w.m.mu.Lock()
+	delete(w.m.hookWorktrees, path)
+	w.m.mu.Unlock()
+	return true, nil
+}
+
+// logSession is the session whose log records the worktree hooks.
+func (w *worktreeHooks) logSession() string { return w.sessionID }

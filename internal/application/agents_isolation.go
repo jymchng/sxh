@@ -103,7 +103,7 @@ func (m *AgentsModule) settleIsolation(ctx context.Context, childID string) {
 	if strings.HasPrefix(branch, "-") {
 		branch = ""
 	}
-	if _, err := workspace.RemoveWorktree(gctx, sess.Metadata[MetaWorktreeRepo], path, branch); err != nil {
+	if _, err := workspace.RemoveWorktree(m.s.worktreeCtx(gctx, sess.ParentSessionID, sess.Metadata[MetaWorktreeRepo]), sess.Metadata[MetaWorktreeRepo], path, branch); err != nil {
 		m.s.log.Warn("agents: remove an unchanged agent worktree", "child", childID, "path", path, "err", err)
 	}
 }
@@ -149,7 +149,7 @@ func (m *AgentsModule) restoreIsolation(ctx context.Context, sessionID string) {
 	gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
 	_, sparse, links := m.s.worktreeSettings(m.s.sessionSettings(gctx, sess.ID, sess.WorkspacePath))
-	if _, err := workspace.CreateSessionWorktree(gctx, workspace.WorktreeSpec{
+	if _, err := workspace.CreateSessionWorktree(m.s.worktreeCtx(gctx, sess.ParentSessionID, sess.Metadata[MetaWorktreeRepo]), workspace.WorktreeSpec{
 		Repo: sess.Metadata[MetaWorktreeRepo], Name: sess.Metadata[MetaWorktreeName],
 		Branch: sess.Metadata[MetaWorktreeBranch], Path: path, SparsePaths: sparse, SymlinkDirs: links,
 	}); err != nil {

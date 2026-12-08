@@ -1,6 +1,7 @@
 package extmodule_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -32,6 +33,11 @@ func TestSubagentStopHookBlockContinues(t *testing.T) {
 				c.Hooks.SubagentStop = hookList(config.HookSpec{Command: cmd})
 			})
 			sid := e.session(e.c, "admin")
+			// Driven as by -p, where run_in_background: false runs the
+			// subagent in the foreground.
+			if err := e.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+				t.Fatal(err)
+			}
 			args, _ := json.Marshal(map[string]any{"description": "count", "prompt": "CHILD count", "run_in_background": background})
 			e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 				{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
