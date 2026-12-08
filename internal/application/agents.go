@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"slices"
 	"strings"
 	"sync"
@@ -912,8 +913,12 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			return taskError("task: could not fork the conversation: %v", err)
 		}
 	}
+	input := req.Prompt
+	if fork {
+		input = ccprompt.ForkDirective(req.Prompt)
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
-		SessionID: child.ID, Input: req.Prompt, Source: SourceSubagent,
+		SessionID: child.ID, Input: input, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
 	})
 	if err != nil {

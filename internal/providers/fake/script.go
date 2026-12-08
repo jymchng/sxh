@@ -450,7 +450,7 @@ func analyze(req providers.Request, defModel string) selection {
 	last := -1
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		m := req.Messages[i]
-		if m.Role == providers.RoleUser && hasText(m) {
+		if (m.Role == providers.RoleUser || m.Role == providers.RoleTool) && hasText(m) {
 			last = i
 			break
 		}

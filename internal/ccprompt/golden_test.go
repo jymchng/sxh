@@ -132,3 +132,14 @@ func TestMCPInstructionsText(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// The fork's first message (docs/cc-parity/captures/prompts/031).
+func TestForkDirectiveMatchesClaudeCode(t *testing.T) {
+	want, err := os.ReadFile("testdata/fork-directive.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ForkDirective("Run `wc -l calc.py` in the project working directory and report its output."); got != string(want) {
+		t.Fatalf("got %q", got)
+	}
+}

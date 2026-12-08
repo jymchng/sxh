@@ -11,6 +11,13 @@ import (
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
+// Claude Code 2.1.337's results of the forking response's calls in the
+// fork (bundle QBs, ZBs).
+const (
+	ForkStarted    = "Fork started \u2014 that fork is you."
+	ForkParentCall = "This is the parent's call, not yours. It may not have run yet, and its result goes to the parent."
+)
+
 // copyForAgentFork copies the conversation of src, as it stands when its
 // tool call callID runs, into dst: the Agent tool's subagent_type "fork"
 // (Claude Code 2.1.337: "the fork inherits your full conversation
@@ -43,10 +50,35 @@ func (m *Module) copyForAgentFork(ctx context.Context, src, dst, callID string) 
 			answered[callID2(it)] = true
 		}
 	}
-	var items []conversation.Item
+	respOf := func(it conversation.Item) string {
+		var p struct {
+			ResponseID string `json:"response_id"`
+		}
+		_ = json.Unmarshal(it.Content, &p)
+		return p.ResponseID
+	}
+	// The calls of the forking response stay, as in Claude Code: the
+	// fork's own call answered "Fork started — that fork is you.", the
+	// others as the parent's.
+	var own conversation.Item
 	for _, it := range visible {
+		if it.Seq == cut {
+			own = it
+		}
+	}
+	sameResponse := func(it conversation.Item) bool {
+		return cut >= 0 && it.Type == conversation.ToolCall && it.TurnID == own.TurnID &&
+			(it.Seq == cut || respOf(own) != "" && respOf(it) == respOf(own))
+	}
+	var items, pendingCalls []conversation.Item
+	for _, it := range visible {
+		if sameResponse(it) && !answered[callID2(it)] {
+			items = append(items, it)
+			pendingCalls = append(pendingCalls, it)
+			continue
+		}
 		if cut >= 0 && it.Seq >= cut {
-			break
+			continue
 		}
 		if it.Type == conversation.ToolCall && !answered[callID2(it)] {
 			continue
@@ -91,6 +123,19 @@ func (m *Module) copyForAgentFork(ctx context.Context, src, dst, callID string) 
 				return fmt.Errorf("history: fork item: %w", err)
 			}
 			last = it.Seq
+		}
+		for _, call := range pendingCalls {
+			text := ForkParentCall
+			if callID2(call) == callID {
+				text = ForkStarted
+			}
+			content, _ := json.Marshal(map[string]any{"call_id": callID2(call), "output": text, "is_error": false})
+			last++
+			res := conversation.Item{ID: domain.NewItemID(), SessionID: dst, TurnID: turnMap[call.TurnID],
+				Type: conversation.ToolResult, Content: content, Seq: last, CreatedAt: call.CreatedAt}
+			if err := m.hist.InsertCopyTx(ctx, tx, &res); err != nil {
+				return fmt.Errorf("history: fork result: %w", err)
+			}
 		}
 		return m.hist.SetItemSequenceTx(ctx, tx, dst, last)
 	})

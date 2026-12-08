@@ -155,9 +155,11 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
 			} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
 				out = append(out, MidTurnMessage(content.Text))
-			} else if last := len(out) - 1; last >= 0 && endsInterrupted(out[last]) {
-				// The prompt after a refusal that ended the turn: one
-				// message with the results and the interruption.
+			} else if last := len(out) - 1; last >= 0 && (endsInterrupted(out[last]) ||
+				out[last].Role == providers.RoleTool && strings.HasPrefix(content.Text, "<fork-boilerplate>")) {
+				// The prompt after a refusal that ended the turn, and a
+				// fork's directive after the forking call's results, join
+				// the message before them, as in Claude Code's requests.
 				out[last].Blocks = append(out[last].Blocks, providers.TextBlock{Text: noticeText(content.Source, content.Text)})
 			} else {
 				out = append(out, providers.Message{Role: providers.RoleUser,
