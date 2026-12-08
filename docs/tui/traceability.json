@@ -2319,6 +2319,12 @@
     "status": "partial",
     "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestClassifyShell, TestGroupShellWording, TestGroupBackgroundShellKeepsRow, TestGroupMCPWording, TestGroupMemoryWording, TestRunningTailAndTimeout, TestClickExpandsCollapsedTool, TestUntrustedTextNeutralised, transcript TestGolden tool_groups, tools, tools_detailed; app TestClickExpandsAndCollapses, TestFlowSubmitStreamToolApprove, TestL2SubmitStreamToolApprove, TestBackgroundHintAfterFifteenSeconds, TestRunningCommandOutsideRootAndAppliedTimeout, TestShellResultNotes, TestToolCompletionFlash, TestOtherToolLines; app TestBackgroundHintOnScreen, TestFullOutputClickAndFailure"
   },
+  "REND-25": {
+    "impl": "internal/tui/transcript/items.go (hideModelOnlyContext, modelOnlyContext)",
+    "notes": "Owner report 2026-12-08 (v0.1.38, Anthropic API, an MCP server inline).",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestTotalTokensReminderHidden"
+  },
   "SESS-01": {
     "impl": "session.snapshot (cursor first), durable steering inputs, compaction and snapshots survive restart | internal/tui (TUI-4): app/cmd_resume.go resumeSession over the hub's switchTo (/resume reattach replays from the snapshot; the previous session is parked and detached)",
     "notes": "reattach through /resume and -r | daemon: Daemon side done for the BE-B state.",
@@ -3488,6 +3494,28 @@
     "status": "done",
     "tests": "internal/usage: TestGatewayClaudeCachePrices; internal/history: TestL3GatewayPromptCache"
   },
+  "CACHE-18": {
+    "impl": "internal/providers/cachemarks.go (SystemLayout, InlineMCPTools, SystemBreakpoints); internal/providers/anthropic/cache.go (systemLayout); anthropic.go (CreateResponse)",
+    "notes": "Owner report 2026-12-08 (v0.1.38, Anthropic API, an MCP server inline). Claude Code's skipGlobalCacheForSystemPrompt (bundle: Hu = firstParty && tools.some(isMcp && !deferred)) and BRa's tool_based layout. sxh never sends defer_loading, so every MCP tool of the request counts.",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestFirstPartyScopeWithMCPTools"
+  },
+  "CACHE-19": {
+    "impl": "internal/providers/anthropic/cache.go (refuseScope), anthropic.go (CreateResponse: one retry)",
+    "notes": "Owner report 2026-12-08 (v0.1.38, Anthropic API, an MCP server inline).",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestScopeRefusedRetry, TestScopeBetaRefusedRetry, TestScopeRefusalOtherErrors"
+  },
+  "CACHE-20": {
+    "impl": "internal/providers/anthropic/anthropic.go (Adapter.scopeRefused, betaRefused); cache.go (systemLayout, cacheBetas)",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestScopeRefusedRetry, TestScopeBetaRefusedRetry"
+  },
+  "CACHE-21": {
+    "impl": "internal/providers/anthropic/cache.go (systemLayout); internal/providers/openai/cache.go (LayoutPlain)",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestScopeNotFirstParty, TestPromptCacheGoldens; internal/providers/openai: existing cache tests"
+  },
   "CONF-01": {
     "impl": "internal/config/settingsfile.go (RuntimeSources, applySources, UserSettingsPath, ManagedSettingsPath, ManagedDropIns, FlagSettings), discovery.go (LoadRuntime, ResolvePath, DefaultPath); cmd/sxh-daemon/main.go (-settings); cmd/sxh/tui.go, dispatch.go (--daemon-settings); internal/cli/main.go (daemon start --settings); internal/tui/daemonlink/autostart.go",
     "status": "done",
@@ -4114,6 +4142,12 @@
     "impl": "internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go; internal/tui/app/chatview.go; internal/tui/transcript/chat.go; internal/tui/theme (briefLabelYou, briefLabelClaude); internal/tui/anim/clock.go (Stamp)",
     "status": "done",
     "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable; internal/tui/app: TestDefaultViewChat; internal/tui/transcript: TestChatView, TestChatStamp"
+  },
+  "CONF-180": {
+    "impl": "internal/settings/compact.go (TokensReminderModel, tokensReminderModels, TotalTokensReminder); internal/settings/status.go",
+    "notes": "Owner report 2026-12-08 (v0.1.38, Anthropic API, an MCP server inline).",
+    "status": "done",
+    "tests": "internal/settings: TestTotalTokensReminder; internal/application/settingskeys: TestTokensReminderModes"
   },
   "CONF-117": {
     "impl": "internal/mcp/mcpsettings/mcpsettings.go (Values.Locked); internal/mcp/mcpcli/add.go, load.go, diag.go; internal/extensions/module/mcp_scopes.go (loadServers); docs/extensions.md",

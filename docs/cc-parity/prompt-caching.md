@@ -48,7 +48,7 @@ proves the sxh side of each case.
 | Field order | `model, messages, system, tools, metadata, max_tokens, thinking, context_management, output_config, stream` | `model, messages, system, tools, …, stream`: the same order for the fields sxh sends (`internal/providers/anthropic/anthropic.go`) |
 | System | Always an array of blocks: the billing header (no breakpoint), the identity line (breakpoint), then `"\n"` + the rest of the prompt (breakpoint). On a first-party base URL: the identity line (none), `"\n"` + the static part (`{"type":"ephemeral","scope":"global"}`), the dynamic part (breakpoint) | The same two layouts. The prompt opens with `You are sxh, …` (`agent.Hooks.Identity`; an output style replaces the line), then the static part, then the session's part (`providers.ConversationBlocks`). sxh has no billing header. |
 | Static / dynamic split (`wY`, `tUs`, `__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__`) | Sections the same for everyone (intro, system, doing tasks, actions, tools, tone) before the boundary; the session's sections (memory, environment, language, output style, …) after it | Static: `agent.StaticGuidance` and `Hooks.Static` paragraphs (the agent-message paragraph): the same bytes in every session and project. Dynamic: the user's or agent's prompt, `Available tools:` (MCP tools vary), then every context section (instructions, memory, output style, plan and auto mode, mentions). Nothing session-specific (workspace path, platform, model, date, skills, deferred tools) is in the prompt any more. |
-| First party (`Que` = `lb() && Zi()`) | `lb`: not `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`; `Zi`: `ANTHROPIC_BASE_URL` unset or `api.anthropic.com`, or `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL`. Betas `prompt-caching-scope-2026-01-05` and `cache-diagnosis-2026-04-07` on every request | Same test on the effective base URL of the request (`anthropic.globalScope`, session environment first); same betas, added to a configured `anthropic-beta` header without duplicates |
+| First party (`Que` = `lb() && Zi()`) | `lb`: not `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`; `Zi`: `ANTHROPIC_BASE_URL` unset or `api.anthropic.com`, or `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL`. Betas `prompt-caching-scope-2026-01-05` and `cache-diagnosis-2026-04-07` on every request | Same test on the effective base URL of the request (`anthropic.globalScope`, session environment first); same betas, added to a configured `anthropic-beta` header without duplicates. With MCP tools inline, no global scope (see "First party with MCP tools inline") |
 | Tools | No breakpoint (the first system breakpoint covers them: tools come first in the cache prefix) | No breakpoint |
 | Message breakpoints | On the last block of the last message that can take one, and of the message before it that can take one. Every user message can. An assistant message can when its last block is not `thinking`/`redacted_thinking` and not empty or blank text. | Same (`cacheMarkers`, `stampable`) |
 | Forks (`/btw`, `/compact`, prompt suggestion: `skipCacheWrite`) | One breakpoint, on the message before the last | Same (`PromptCache.SkipWrite`): `/btw` and compaction |
@@ -164,6 +164,37 @@ Caching off keeps the blocks and betas without breakpoints (golden `first
 party caching disabled`); `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` falls
 back to the two-block layout without betas (golden `first party
 experimental betas disabled`).
+
+### First party with MCP tools inline (CACHE-18..21)
+
+The API refuses a `scope: "global"` block placed after content with a
+narrower scope, and MCP tool definitions (rendered before `system`) are
+such content. The owner hit it on v0.1.38 with an HTTP MCP server whose
+few tools sxh sent inline:
+
+```
+`cache_control.scope: "global"` is only valid when every preceding block is
+also globally scoped. ... Note that tool definitions render before `system`
+blocks, so `scope: "global"` on `system[0]` is not a true prefix when tools
+are present.
+```
+
+| Claude Code 2.1.337 | sxh |
+|---|---|
+| `Hu = Que() && tools.some(t => t.isMcp && !deferred(t))` (`skipGlobalCacheForSystemPrompt`). The `prompt-caching-scope` beta is still sent. | `providers.InlineMCPTools`: any `mcp__` tool in the request. sxh never sends `defer_loading` (deferred tools stay out of the request until `ToolSearch` loads them), so every MCP tool on the wire counts, a loaded one included. Same betas. |
+| `BRa` with the skip and no boundary marker: the "tool_based" layout: billing header (none), identity `"org"`, rest `"org"`. `wwe` writes `scope` only for `"global"`, so these are plain breakpoints. | `providers.LayoutPlain`: identity `E`, rest `E` (golden `mcp tools inline`). With only built-in tools (MCP tools deferred) the global layout stays (golden `mcp tools deferred`). |
+| `KUi(..., {scopeRefused: Ma(state, prompt-caching-scope)})`: once the beta is marked rejected, the blocks keep their layout and lose the scope. The beta is marked rejected when a 400 names it (`Sar`, `dLt`, `tengu_beta_400_healed`); the request is rebuilt (`Zh = Jh()`) and retried. | `Adapter.refuseScope`: an HTTP 400 naming `cache_control.scope` (on a request with a global block) or the `prompt-caching-scope-2026-01-05` beta sets a sticky per-provider state, logs a warning, and retries the request once with `providers.LayoutUnscoped` (identity `-`, static `E`, dynamic `E`); a rejected beta is no longer sent. A second refusal is the turn's error. Beyond Claude Code: Claude Code only heals the beta-named 400; sxh also heals the scope-named one, so a turn never fails on it. |
+
+Every request goes through the adapter, so subagents, compaction, the
+classifier, `/btw` and helpers each get the layout their own tools call
+for. The OpenAI-compatible path always uses `LayoutPlain` and never sends
+a scope. Tests: `internal/providers/anthropic/scope_test.go`.
+
+Note: in Claude Code the MCP tools are deferred by default
+(`ENABLE_TOOL_SEARCH` unset = `tst`, always on), so a first-party session
+with MCP servers keeps the global scope. sxh's `mcp.tool_search` default is
+`auto` (defer when the MCP definitions take 10% of the context window), so
+a server with a few tools is sent inline and gets the tool_based layout.
 
 ### After a compaction (c8/req-010; golden `notice after compaction`)
 
