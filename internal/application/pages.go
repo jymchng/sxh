@@ -174,18 +174,27 @@ func (m *PagesModule) session(id string) *pages.Session {
 }
 
 func (m *PagesModule) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-	if info.SessionID == "" {
-		return nil, nil
+	if t := m.SessionTool(ws, info.SessionID); t != nil {
+		return []tools.Tool{t}, nil
 	}
-	ps := m.settings(context.Background(), info.SessionID)
+	return nil, nil
+}
+
+// SessionTool is the Artifact tool of a session (nil when it is not
+// offered: no server can serve a page, or the settings turn it off).
+func (m *PagesModule) SessionTool(ws *workspace.Workspace, sessionID string) *pages.Tool {
+	if sessionID == "" {
+		return nil
+	}
+	ps := m.settings(context.Background(), sessionID)
 	link := m.Linker(ps)
 	if ps.Disabled || link == nil {
-		return nil, nil
+		return nil
 	}
-	return []tools.Tool{&pages.Tool{
+	return &pages.Tool{
 		Store: m.store, Link: link, MirrorDir: ps.PublishDir,
-		Workspace: ws, SessionID: info.SessionID,
-		CacheDir: filepath.Join(m.store.Dir, ".sessions", info.SessionID),
-		Session:  m.session(info.SessionID),
-	}}, nil
+		Workspace: ws, SessionID: sessionID,
+		CacheDir: filepath.Join(m.store.Dir, ".sessions", sessionID),
+		Session:  m.session(sessionID),
+	}
 }

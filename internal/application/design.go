@@ -99,3 +99,24 @@ func (m *DesignModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 		Plans: m.sessionPlans(info.SessionID),
 	}}, nil
 }
+
+// DesignOf returns the daemon's DesignSync module (nil when not loaded).
+func DesignOf(s *Services) *DesignModule {
+	for _, m := range s.moduleList() {
+		if d, ok := m.(*DesignModule); ok {
+			return d
+		}
+	}
+	return nil
+}
+
+// Projects lists the design-system projects of a session's store (nil,
+// "" when DesignSync is off for it).
+func (m *DesignModule) Projects(ctx context.Context, sessionID string) ([]*design.Project, string, error) {
+	dir := m.StoreDir(ctx, sessionID)
+	if dir == "" {
+		return nil, "", nil
+	}
+	ps, err := (&design.Store{Dir: dir}).List()
+	return ps, dir, err
+}
