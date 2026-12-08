@@ -364,3 +364,17 @@ func TestGatewayCacheUsage(t *testing.T) {
 		}
 	}
 }
+
+// Without caching, a prompt its caller cut for its own breakpoints is
+// sent as the one text it was cut from.
+func TestCallerBlocksWithoutCaching(t *testing.T) {
+	got := capture(t, Options{}, providers.Request{
+		Model: "claude-opus-5-5",
+		Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
+			text("<transcript>\n"), providers.TextBlock{Text: "entry\n", CacheBreakpoint: true}, text("</transcript>\n"),
+		}}},
+	})
+	if m := messagesJSON(t, got.body); m != `[{"role":"user","content":"\u003ctranscript\u003e\nentry\n\u003c/transcript\u003e\n"}]` {
+		t.Fatalf("got %s", m)
+	}
+}

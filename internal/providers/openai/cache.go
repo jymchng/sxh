@@ -116,7 +116,7 @@ func chatMessages(req providers.Request, markers bool) []chatMessage {
 		case providers.RoleUser, providers.RoleSystem:
 			g.slot.Stampable = true
 			if !markers {
-				out = append(out, chatMessage{Role: string(m.Role), Content: m.Text()})
+				out = append(out, chatMessage{Role: string(m.Role), Content: plainText(m)})
 				break
 			}
 			var parts []any
@@ -260,4 +260,23 @@ func (a *Adapter) CacheBreakpointsFor(model string) bool {
 		model = a.model
 	}
 	return a.cacheControl.For(model)
+}
+
+// plainText is a user message's text without breakpoints: its blocks
+// joined by newlines, or, for a prompt its caller cut into blocks for its
+// own breakpoints (TextBlock.CacheBreakpoint, the auto mode classifier),
+// the blocks put back together as they were cut.
+func plainText(m providers.Message) string {
+	var b strings.Builder
+	for _, bl := range m.Blocks {
+		if tb, ok := bl.(providers.TextBlock); ok && tb.CacheBreakpoint {
+			for _, bl := range m.Blocks {
+				if tb, ok := bl.(providers.TextBlock); ok {
+					b.WriteString(tb.Text)
+				}
+			}
+			return b.String()
+		}
+	}
+	return m.Text()
 }
