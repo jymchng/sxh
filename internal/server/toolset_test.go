@@ -33,6 +33,13 @@ func TestToolsListIsClaudeCodes(t *testing.T) {
 		"ToolSearch":     "offered when tools are deferred (a session request), not in tools.list",
 		"ReportFindings": "owner decision: not implemented",
 		"Workflow":       "owner decision: not implemented",
+		// Claude Code's todo tools, offered by its gates (cwe/SQ: tools.opt_in,
+		// an older Claude model, a background session,
+		// CLAUDE_CODE_ENABLE_TODO_TOOLS) to a session, never in the default
+		// set (internal/application/tasklist.go).
+		"TaskCreate": "gated per session", "TaskGet": "gated per session",
+		"TaskList": "gated per session", "TaskUpdate": "gated per session",
+		"TodoWrite": "gated per session (CLAUDE_CODE_ENABLE_TASKS=false)",
 	}
 	// Claude Code tools gated off in the captured default set (setting
 	// modelProposedGoals): sxh lists them
