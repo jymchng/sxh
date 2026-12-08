@@ -1,0 +1,4 @@
+● Code review(low · 1 finding)
+  ⎿  calc.py
+       ● 2 [important] [correctness] The summation loop starts at index 1, so it skips the first value and computes
+                                     an incorrect average. Include index 0 in the sum.

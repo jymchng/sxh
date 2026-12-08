@@ -1,0 +1,9 @@
+● Code review(high · 5 findings)
+  ⎿  calc.py
+       ●   3 [important]    [correctness]            Loop skips xs[0].
+       ●  10 [pre-existing] [correctness]            last_n(xs,0) returns all elements. [skipped]
+       ✓ 120                                         Fixed thing.
+     util/other.py
+       ●                    [a-very-long-category-sl No line, no change needed. [no change needed]
+                            ug-here-xyz]
+       ●   7                                         Plain finding without severity or verdict.
