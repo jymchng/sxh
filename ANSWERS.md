@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (bug: "tool Write failed: path is required")
+
+**Owner:** Why does the sxh foreground agent consistently face "Error: tool Write failed: path is required"? Study the cause, align with Claude Code and fix it.
+
+- **Cause (owner's database, read only):** the same 4,096-token output cap as the empty subagent reports.
+  - All 5 failed Write calls (in one session) came from replies cut at exactly 4,096 output tokens while the model was writing a large file.
+  - The cut fell inside the tool call's JSON input. sxh turned the partial input into `{}` and still ran the call, which failed with "path is required".
+  - The model retried the same large Write and was cut again, in a loop.
+- **Claude Code instead:**
+  - It uses the model's real output limit, so this rarely happens.
+  - When a reply is cut in the middle of a tool call, it never runs the call. It tells the model the output limit was hit and to break the work into smaller pieces, then continues.
+  - Its validation errors read "Write failed due to the following issues: The required parameter `file_path` is missing", not sxh's text.
+- **Fix:** added to the output-limit agent (`worktree-agent-outlimit`):
+  - the output limit on every provider;
+  - no execution of cut-off tool calls;
+  - Claude Code's recovery texts;
+  - Claude Code's validation error texts for every built-in tool;
+  - tests.
+
 ## 2026-12-08 CET (SXH_ counterpart for CLAUDE_CODE_MAX_OUTPUT_TOKENS)
 
 **Owner:** CLAUDE_CODE_MAX_OUTPUT_TOKENS: also, we agreed there will be a corresponding env var for sxh too.
