@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.38 — 2026-12-08 — daemon shutdown waits for the event dispatcher
+
+### Fixed
+- Shutdown now stops the outbox dispatcher and waits for it before closing
+  the database. A query still in flight used to keep a connection open past
+  the close, so SQLite's final checkpoint wrote `sxh.db` after shutdown had
+  returned. This failed the v0.1.37 release build
+  (`TestPermissionSettingsSources`: "directory not empty"). v0.1.37 was
+  never published; v0.1.38 carries its changes.
+
 ## v0.1.37 — 2026-12-08 — prompt caching over OpenAI-compatible providers (CACHE-13..17)
 
 ### Added

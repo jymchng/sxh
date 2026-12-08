@@ -84,6 +84,8 @@ type Services struct {
 	// worker manager.
 	execCtx    context.Context
 	execCancel context.CancelCauseFunc
+	// dispCancel stops the outbox dispatcher (Close).
+	dispCancel context.CancelFunc
 }
 
 // Accessors used by the server layer.

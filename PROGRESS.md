@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.38, fix for the failed v0.1.37 release
+
+- **v0.1.37:** the release `verify` job failed in `TestPermissionSettingsSources`, with "TempDir RemoveAll cleanup: directory not empty". v0.1.37 was not published.
+- **Cause:** `Services.Close` never stopped the outbox dispatcher, which ran on the caller's context. A query still in flight held a SQLite connection past `db.Close`, and its final checkpoint wrote `sxh.db` after Close had returned.
+- **Fix:** the dispatcher runs on its own cancellable context, and Close cancels it and waits on `Done()` before closing the database (`internal/application/daemon.go`).
+- **Checks:** the CI-equivalent `go test -short ./...` is clean. v0.1.38 carries the v0.1.37 changes (CACHE-13..17).
+
 ## 2026-12-08 CET: v0.1.37, prompt caching over OpenAI-compatible providers (CACHE-13..17)
 
 - **Merged:** `worktree-agent-cachegaps` (head bd7a603e).
