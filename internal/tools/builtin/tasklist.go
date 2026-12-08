@@ -44,18 +44,9 @@ type TaskEnv struct {
 	// session and returns the messages of the hooks that blocked (nil:
 	// no hooks).
 	Hooks func(ctx context.Context, event string, t tasks.Task) []string
-	// Used records that the calling session used the task list (the
-	// task reminder counts turns from there; nil: nothing).
-	Used func(ctx context.Context)
 }
 
 func (e TaskEnv) list(ctx context.Context) string { return e.ListID(ctx) }
-
-func (e TaskEnv) used(ctx context.Context) {
-	if e.Used != nil {
-		e.Used(ctx)
-	}
-}
 
 // NewTaskTools builds the four task tools.
 func NewTaskTools(env TaskEnv) []tools.Tool {
@@ -232,7 +223,6 @@ func (t *taskGet) Execute(ctx context.Context, input json.RawMessage) (tools.Res
 	if task == nil {
 		return tools.Result{Output: "Task not found", Data: map[string]any{"task": nil}}, nil
 	}
-	t.env.used(ctx)
 	// Blockers that are completed are left out (missing ones stay).
 	var open []string
 	for _, b := range task.BlockedBy {
@@ -290,7 +280,6 @@ func (t *taskList) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if len(shown) == 0 {
 		return tools.Result{Output: "No tasks found", Data: map[string]any{"tasks": []any{}}}, nil
 	}
-	t.env.used(ctx)
 	done := map[string]bool{}
 	for _, task := range shown {
 		if task.Status == tasks.Completed {
@@ -382,7 +371,6 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		data["success"], data["updatedFields"], data["error"] = false, []string{}, "Task not found"
 		return tools.Result{Output: "Task not found", Data: data}, nil
 	}
-	t.env.used(ctx)
 	var fields []string
 	change := tasks.Task{}
 	set := map[string]bool{}

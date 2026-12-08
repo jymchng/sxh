@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tasks"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -42,10 +45,9 @@ type tasksModule struct {
 
 	mu       sync.Mutex
 	sessions map[string]map[string]bool // list id -> sessions using it
-	// used is when each session last used a task tool (TaskGet,
-	// TaskList, TaskUpdate on an existing task, TaskCreate): the task
-	// reminder counts turns from there.
-	used map[string]time.Time
+	// counts are the assistant messages of each session since its last
+	// TaskCreate/TaskUpdate (TodoWrite) call and since its last reminder.
+	counts map[string]*reminderCount
 }
 
 func (m *tasksModule) Name() string { return tasksModuleName }
@@ -53,10 +55,14 @@ func (m *tasksModule) Name() string { return tasksModuleName }
 func (m *tasksModule) Init(s *Services) error {
 	m.s = s
 	m.sessions = map[string]map[string]bool{}
-	m.used = map[string]time.Time{}
+	m.counts = map[string]*reminderCount{}
 	m.store = tasks.New(sxhhome.For(s.cfg.DataDir).Join(sxhhome.TasksDir))
 	m.store.Subscribe(m.publish)
 	s.RegisterToolProvider(m.provider)
+	s.AddHooks(&agent.Hooks{
+		Notices:        []agent.Notice{{Kind: NoticeTaskReminder, Order: agent.NoticeOrderPlanMode + 5, Build: m.reminderNotice}},
+		AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){m.countMessage},
+	})
 	return nil
 }
 
@@ -256,6 +262,24 @@ func nonNil(l []string) []string {
 	return l
 }
 
+// sessionMode is the todo tool mode of a session: todoFeatureEnabled
+// false turns the feature off, and an agent that runs in the background
+// gets only Claude Code's async allowlist, which leaves the task tools
+// out (bundle Tu, UFn); a foreground one works on its main session's
+// list.
+func (m *tasksModule) sessionMode(ctx context.Context, sess *session.Session, wsPath string) string {
+	s := m.s
+	if on, set := s.sessionSettings(ctx, sess.ID, wsPath).Bool("todoFeatureEnabled"); set && !on {
+		return todoToolsOff
+	}
+	if sess.Kind == session.KindSubagent {
+		if run, err := (sqlite.AgentRepo{}).GetRunTx(ctx, s.db.SQL(), sess.ID); err != nil || run == nil || run.Background {
+			return todoToolsOff
+		}
+	}
+	return m.todoToolsMode(ctx, sess)
+}
+
 // provider offers the task list tools, or TodoWrite, as Claude Code's
 // gates decide (todoToolsMode).
 func (m *tasksModule) provider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
@@ -268,11 +292,7 @@ func (m *tasksModule) provider(_ *workspace.Workspace, info builtin.SessionInfo)
 	if err != nil {
 		return nil, nil
 	}
-	if on, set := s.sessionSettings(ctx, info.SessionID, info.WorkspacePath).Bool("todoFeatureEnabled"); set && !on {
-		// todoFeatureEnabled false: the task list feature is off.
-		return nil, nil
-	}
-	switch m.todoToolsMode(ctx, sess) {
+	switch m.sessionMode(ctx, sess, info.WorkspacePath) {
 	case todoToolsTasks:
 		m.track(m.taskListID(ctx, sess), sess.ID)
 		return builtin.NewTaskTools(builtin.TaskEnv{
@@ -303,15 +323,6 @@ func (m *tasksModule) provider(_ *workspace.Workspace, info builtin.SessionInfo)
 				}
 				return out
 			},
-			Used: func(ctx context.Context) {
-				id := callSessionID(ctx)
-				if id == "" {
-					id = sess.ID
-				}
-				m.mu.Lock()
-				m.used[id] = time.Now()
-				m.mu.Unlock()
-			},
 		}), nil
 	case todoToolsWrite:
 		return m.s.todoWriteTools(info)
@@ -325,4 +336,110 @@ func callSessionID(ctx context.Context) string {
 		return cc.SessionID
 	}
 	return ""
+}
+
+// ---- the task reminder (Claude Code's task_reminder / todo_reminder) ----
+
+// NoticeTaskReminder is Claude Code's task_reminder attachment (and
+// todo_reminder in the TodoWrite mode).
+const NoticeTaskReminder = "task_reminder"
+
+// Claude Code's Pie: a reminder comes when the model has not called
+// TaskCreate or TaskUpdate for 10 assistant messages and 10 have passed
+// since the last reminder.
+const (
+	reminderTurnsSinceWrite       = 10
+	reminderTurnsBetweenReminders = 10
+)
+
+type reminderCount struct{ sinceUse, sinceReminder int }
+
+// Texts of bundle 2.1.337 (case "task_reminder", "todo_reminder").
+const (
+	taskReminderText = "The task tools haven't been used recently. If you're working on tasks that would benefit from tracking progress, consider using TaskCreate to add new tasks and TaskUpdate to update task status (set to in_progress when starting, completed when done). Also consider cleaning up the task list if it has become stale. Only use these if relevant to the current work. This is just a gentle reminder - ignore if not applicable.\n"
+	todoReminderText = "The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, consider using the TodoWrite tool to track progress. Also consider cleaning up the todo list if has become stale and no longer matches what you are working on. Only use it if it's relevant to the current work. This is just a gentle reminder - ignore if not applicable.\n"
+)
+
+// countMessage counts an assistant message (Claude Code's t4t): one
+// that calls TaskCreate or TaskUpdate (TodoWrite) restarts the count
+// since the last use.
+func (m *tasksModule) countMessage(_ context.Context, cs *agent.CallState, res *agent.ModelResult) {
+	if res == nil {
+		return
+	}
+	used := false
+	for _, b := range res.Message.Blocks {
+		if tu, ok := b.(providers.ToolUseBlock); ok {
+			switch tu.Name {
+			case builtin.TaskCreateName, builtin.TaskUpdateName, "TodoWrite":
+				used = true
+			}
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := m.counts[cs.SessionID]
+	if c == nil {
+		c = &reminderCount{}
+		m.counts[cs.SessionID] = c
+	}
+	c.sinceReminder++
+	if used {
+		c.sinceUse = 0
+	} else {
+		c.sinceUse++
+	}
+}
+
+// reminderNotice is the task reminder (f2i/c2i): off with
+// CLAUDE_CODE_TODO_REMINDER_MODE=off, only when the session has the
+// tools.
+func (m *tasksModule) reminderNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	m.mu.Lock()
+	c := m.counts[info.SessionID]
+	due := c != nil && c.sinceUse >= reminderTurnsSinceWrite && c.sinceReminder >= reminderTurnsBetweenReminders
+	m.mu.Unlock()
+	if !due {
+		return "", announced, nil
+	}
+	sess, err := m.s.SessionGet(ctx, info.SessionID)
+	if err != nil {
+		return "", announced, nil
+	}
+	if v, ok := m.s.sessionLookup(ctx, sess)("CLAUDE_CODE_TODO_REMINDER_MODE"); ok && v == "off" {
+		return "", announced, nil
+	}
+	var text string
+	switch m.sessionMode(ctx, sess, info.WorkspacePath) {
+	case todoToolsTasks:
+		text = taskReminderText
+		list := m.store.List(m.taskListID(ctx, sess))
+		var lines []string
+		for _, t := range list {
+			if internal, _ := t.Metadata["_internal"].(bool); internal {
+				continue
+			}
+			lines = append(lines, "#"+t.ID+". ["+t.Status+"] "+t.Subject)
+		}
+		if len(lines) > 0 {
+			text += "\n\nHere are the existing tasks:\n\n" + strings.Join(lines, "\n")
+		}
+	case todoToolsWrite:
+		text = todoReminderText
+		if snap, err := m.s.SessionTodos(ctx, sess.ID); err == nil && len(snap.Todos) > 0 {
+			var lines []string
+			for i, t := range snap.Todos {
+				lines = append(lines, strconv.Itoa(i+1)+". ["+t.Status+"] "+t.Content)
+			}
+			text += "\n\nHere are the existing contents of your todo list:\n\n[" + strings.Join(lines, "\n") + "]"
+		}
+	default:
+		return "", announced, nil
+	}
+	m.mu.Lock()
+	if c := m.counts[info.SessionID]; c != nil {
+		c.sinceReminder = 0
+	}
+	m.mu.Unlock()
+	return text, info.TurnID + "#" + strconv.Itoa(info.Iteration), nil
 }
