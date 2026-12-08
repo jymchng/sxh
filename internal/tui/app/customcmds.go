@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -69,6 +70,7 @@ type customCmd struct {
 }
 
 type renderedMsg struct {
+	seq        int // a render shown with its progress message (renderProgress)
 	name, args string
 	prompt     string
 	shellExp   bool     // the template has !`cmd`
@@ -281,8 +283,26 @@ func (m *Model) isCustom(name string) bool {
 // With skill_shell the daemon runs the template's !`cmd` expansions as
 // shell tool calls of the session: a command that needs an approval
 // shows the usual permission dialog while the render waits.
+// renderProgress is Claude Code's progressMessage of the prompt commands
+// whose prompt takes a while to make: the command line shows with it
+// until the prompt is ready (Esc stops waiting).
+var renderProgress = map[string]string{
+	"security-review": "analyzing code changes for security risks",
+}
+
 func (m *Model) renderCustom(name, args string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	var seq int
+	if msg := renderProgress[name]; msg != "" {
+		p := builtinPending(m)
+		if p.cancel != nil {
+			p.cancel()
+		}
+		c, cancel := context.WithCancel(ctx)
+		ctx, seq = c, p.seq+1
+		*p = builtinPendingState{name: name, args: args, cancel: cancel, seq: seq}
+		builtinProgress[name] = msg
+	}
 	runShell, invocation := m.gate(gateSkillShell), m.gate(gateCommandInvocation)
 	return func() tea.Msg {
 		var res struct {
@@ -302,7 +322,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			params["invocation"] = true
 		}
 		err := link.Call(ctx, "commands.render", params, &res)
-		return renderedMsg{name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
+		return renderedMsg{seq: seq, name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
 			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, err: err}
 	}
@@ -361,6 +381,14 @@ func (m *Model) customFailed(name, args string, err error) {
 }
 
 func (m *Model) rendered(r renderedMsg) tea.Cmd {
+	if r.seq != 0 {
+		p := builtinPending(m)
+		if p.seq != r.seq || p.cancel == nil {
+			return nil // Esc stopped waiting for it
+		}
+		p.cancel()
+		*p = builtinPendingState{seq: r.seq}
+	}
 	if r.err != nil {
 		m.customFailed(r.name, r.args, r.err)
 		return nil
