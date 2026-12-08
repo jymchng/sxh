@@ -96,6 +96,9 @@ type Config struct {
 	// Worktree configures the worktrees EnterWorktree and isolated
 	// subagents create (config/worktree.go).
 	Worktree Worktree `json:"worktree"`
+	// Remotes are the remote sxh daemons that run agents launched with
+	// isolation "remote" (config/remotes.go).
+	Remotes Remotes `json:"remotes"`
 
 	// SystemSettings holds the per-session keys (permissions, env, ...)
 	// of the daemon's own flag settings (sxh-daemon --settings): the
