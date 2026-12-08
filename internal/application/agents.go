@@ -104,6 +104,8 @@ type AgentsModule struct {
 	s    *Services
 	runs sqlite.AgentRepo
 	msgs sqlite.MessageRepo
+	// listCursors are ListAgents' page cursors.
+	listCursors listCursors
 
 	ctx    context.Context
 	cancel context.CancelFunc
