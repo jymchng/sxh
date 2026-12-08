@@ -211,3 +211,28 @@ func TestOutputLimitRestateShorter(t *testing.T) {
 		t.Fatalf("continuations = %q / %q", lastUserText(reqs[1]), lastUserText(reqs[2]))
 	}
 }
+
+// OUT-13: a response cut while it was still reasoning (no text, no
+// tool call) does not end the turn empty: it is continued with Claude
+// Code's text for reasoning that was not kept.
+func TestOutputLimitWhileReasoning(t *testing.T) {
+	providers.ForgetMaxTokens()
+	env := newP0Env(t)
+	f := fake.New("fake-1",
+		fake.MultiToolCallStep{Reasoning: "thinking for a long time", StopReason: providers.StopMaxTokens},
+		fake.TextStep{Chunks: []string{"the answer"}},
+	)
+	loop := env.loop(f, DefaultConfig())
+	env.store.addUser(t, "trn_o8", "think")
+	if final, err := loop.Run(context.Background(), env.turn("trn_o8")); err != nil || final != "the answer" {
+		t.Fatalf("run: %q %v", final, err)
+	}
+	reqs := f.Requests()
+	if len(reqs) != 2 || lastUserText(reqs[1]) != OutputLimitThinking {
+		t.Fatalf("continuation = %q", lastUserText(reqs[len(reqs)-1]))
+	}
+	// It joins the prompt: no two user messages in a row.
+	if n := len(reqs[1].Messages); n != 1 {
+		t.Fatalf("messages = %+v", reqs[1].Messages)
+	}
+}

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -27,6 +28,11 @@ const (
 	// and of a subagent whose response was not cut in its text.
 	OutputLimitResume = "Output token limit hit. Resume directly — no apology, no recap of what you were doing. " +
 		"Pick up mid-thought if that is where the cut happened. Break remaining work into smaller pieces."
+	// OutputLimitThinking is the continuation of a response cut while it
+	// was still reasoning, before any text or tool call (bundle sEs):
+	// sxh does not keep a cut response's reasoning, which is the case
+	// this text describes.
+	OutputLimitThinking = "Output token limit hit while you were still reasoning, before this response produced any text or tool call. That reasoning was not kept and is not part of this conversation, so there is nothing to resume. Continue from the conversation above: reason much more briefly and produce your answer or next tool call well within the output limit."
 	// OutputLimitRestate is the continuation of a subagent cut in its
 	// text: its caller only gets a whole answer.
 	OutputLimitRestate = "Output token limit hit. Your caller does not receive an answer in pieces. " +
@@ -44,10 +50,15 @@ func OutputLimitError(maxTokens int) string {
 }
 
 // outputLimitNudge picks the continuation message (Claude Code's NR
-// for a CLI session): a subagent whose response was cut in non-empty
+// for a CLI session): a response that only reasoned is told its
+// reasoning was not kept (sEs, Claude Code's text when it discards the
+// reasoning of a cut response); a subagent whose response was cut in non-empty
 // text, before the last attempt, is asked to restate its answer (more
 // shortly the second time); everything else resumes.
-func outputLimitNudge(msg providers.Message, subagent bool, attempt int, last string) string {
+func outputLimitNudge(msg providers.Message, reasoning string, subagent bool, attempt int, last string) string {
+	if len(msg.Blocks) == 0 && strings.TrimSpace(reasoning) != "" {
+		return OutputLimitThinking
+	}
 	cutInText := false
 	if n := len(msg.Blocks); n > 0 {
 		if tb, ok := msg.Blocks[n-1].(providers.TextBlock); ok && trimmed(tb.Text) != "" {

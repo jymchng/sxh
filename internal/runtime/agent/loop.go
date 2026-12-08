@@ -420,7 +420,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if cut {
 			cuts++
 			if cuts <= OutputLimitAttempts {
-				nudge := outputLimitNudge(res.Message, settings.ChildAgent, cuts, lastNudge)
+				nudge := outputLimitNudge(res.Message, res.Reasoning, settings.ChildAgent, cuts, lastNudge)
 				lastNudge = nudge
 				item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
 					"text": nudge, "source": ContextSourceOutputLimit,
