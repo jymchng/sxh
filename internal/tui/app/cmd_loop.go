@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -134,18 +136,32 @@ func (m *Model) scheduleOp(r dialogs.ScheduleIntent) tea.Cmd {
 	})
 }
 
-// goal runs /goal.
+// goalClearWords are Claude Code's words that clear the goal.
+var goalClearWords = []string{"clear", "stop", "off", "reset", "none", "cancel"}
+
+// goalMaxLen is Claude Code's limit on a goal condition.
+const goalMaxLen = 4000
+
+// goal runs /goal, as Claude Code 2.1.337: no argument opens the panel;
+// a clear word clears the goal (`Goal cleared: <condition>` is the
+// transcript's row, `No goal set` a system record); otherwise the
+// condition is set (`Goal set: <condition>` is the transcript's row).
+// Refusals are system records.
 func (m *Model) goal(args string) tea.Cmd {
+	raw := args
 	args = strings.TrimSpace(args)
 	if args == "" {
 		return m.Push(dialogs.NewGoal())
+	}
+	sys := func(m *Model, text string) tea.Cmd {
+		return m.record("goal", raw, text, recSystem, toastFallback(text, 5*time.Second))
 	}
 	if !m.o.Role.CanSubmit() {
 		m.toasts.Show("/goal needs a controller role", m.now, 3*time.Second)
 		return nil
 	}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	if strings.EqualFold(args, "clear") {
+	if slices.Contains(goalClearWords, strings.ToLower(args)) {
 		return async(func() func(*Model) tea.Cmd {
 			var r struct {
 				Cleared bool `json:"cleared"`
@@ -154,23 +170,24 @@ func (m *Model) goal(args string) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				switch {
 				case err != nil:
-					m.toasts.Show("/goal clear failed: "+rpcErrText(err), m.now, 5*time.Second)
+					return sys(m, errText(err))
 				case !r.Cleared:
-					m.toasts.Show("No goal is set", m.now, 3*time.Second)
-				default:
-					// The transcript's `⎿  Goal cleared: <condition>` says
-					// it (as in Claude Code); no notice.
+					return sys(m, "No goal set")
 				}
+				// The transcript's `⎿  Goal cleared: <condition>` says
+				// it (as in Claude Code).
 				return nil
 			}
 		})
+	}
+	if n := jsLen(args); n > goalMaxLen {
+		return sys(m, fmt.Sprintf("Goal condition is limited to %d characters (got %d)", goalMaxLen, n))
 	}
 	return async(func() func(*Model) tea.Cmd {
 		err := link.Call(ctx, "session.goal.set", map[string]any{"session_id": sid, "condition": args}, nil)
 		return func(m *Model) tea.Cmd {
 			if err != nil {
-				m.toasts.Show("/goal failed: "+rpcErrText(err), m.now, 6*time.Second)
-				return nil
+				return sys(m, errText(err))
 			}
 			// No toast: the transcript's `⎿  Goal set: <condition>` row
 			// says it, as in Claude Code, and a toast would push the

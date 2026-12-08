@@ -138,7 +138,7 @@ func TestLiveTUI5Loop(t *testing.T) {
 	l.key("esc")
 	l.typeText("/goal clear")
 	l.key("enter")
-	l.waitText("No goal is set")
+	l.waitText("No goal set")
 }
 
 // TestLiveTUI5Hub: the hub against sxh-daemon. Another client's session waits

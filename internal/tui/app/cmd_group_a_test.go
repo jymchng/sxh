@@ -120,3 +120,21 @@ func TestCompactFailureAndDimSuccess(t *testing.T) {
 		t.Fatalf("not dim: %q", rows)
 	}
 }
+
+func TestGoalRecordsAsClaudeCode(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.goal.clear", map[string]any{"cleared": false})
+		l.Handle("session.goal.set", func(any) (any, error) {
+			return nil, &daemonlink.RPCError{Code: -32002, Message: "Goals are turned off in this workspace"}
+		})
+	}), append([]string{"goals"}, recFeatures...)...)
+	for _, w := range []string{"clear", "STOP", "off", "reset", "none", "cancel"} {
+		f.command("/goal " + w)
+		wantRecord(t, f, "goal", w, "No goal set", "system", false)
+	}
+	long := strings.Repeat("x", 4001)
+	f.command("/goal " + long)
+	wantRecord(t, f, "goal", long, "Goal condition is limited to 4000 characters (got 4001)", "system", false)
+	f.command("/goal tests pass")
+	wantRecord(t, f, "goal", "tests pass", "Goals are turned off in this workspace", "system", false)
+}
