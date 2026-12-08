@@ -392,9 +392,9 @@ type snapshot struct {
 	hooksOff         string
 	hooksManagedOnly bool
 	hooksConfigured  int
-	servers  []serverEntry
-	plugins  []pluginEntry
-	problems []extensions.Problem
+	servers          []serverEntry
+	plugins          []pluginEntry
+	problems         []extensions.Problem
 	// pluginErrors counts the plugin load problems (discovery, policy):
 	// Claude Code's "N errors during load" of /reload-plugins.
 	pluginErrors int
