@@ -16,6 +16,7 @@ package state
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"strings"
 	"time"
 
@@ -426,6 +427,10 @@ func (it *Item) Text() string {
 		Text string `json:"text"`
 	}
 	_ = json.Unmarshal(it.Content, &c)
+	if it.Type == ItemUser {
+		// A person reads pasted text without its <pasted_content> tags.
+		return ccprompt.UntagPastes(c.Text)
+	}
 	return c.Text
 }
 

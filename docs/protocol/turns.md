@@ -522,3 +522,32 @@ ordinary event stream (they resume by sequence).
 Queued turns of a session whose turn is resumed stay queued (automatic
 inputs included) and start after it. Background shells survive too
 ([processes](processes.md#background-shells-outlive-the-daemon-feature-shell_adopt-arch-19)).
+
+## 7. Pasted text in a prompt
+
+As Claude Code 2.1.337 sends it (PROMPT-26; bundle `FQ`, `NQ`, `Z0e`), the
+terminal UI puts each paste of a prompt between `<pasted_content>` tags in the
+`turn.submit` input, and every main system prompt's `# Harness` section ends
+with Claude Code's bullet on those tags (`Text inside <pasted_content> tags was
+pasted into the message by the user from somewhere else …`):
+
+```text
+review
+
+<pasted_content id="3f9a">
+…the pasted text…
+</pasted_content id="3f9a">
+```
+
+- The id is the first 4 hex digits of the SHA-256 of the session id, the same
+  on both tags.
+- A collapsed paste (`[Pasted text #N +L lines]`) is tagged, and so is a paste
+  left in the prompt as text when it is at least 20 characters long (trimmed).
+- A block is `\n\n<open>text\n<close>`, followed by a line break when the next
+  typed text does not start with one. Paste tags inside a paste or typed in the
+  prompt are neutralised as Claude Code does it (`<\pasted_content`,
+  `<\/pasted_content`).
+- Slash commands and `!` commands are sent as typed.
+
+The daemon stores and replays the input as sent; clients show a user message
+or a turn's input without the tags (the TUI's `Item.Text`).

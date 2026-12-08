@@ -24,6 +24,7 @@ package composer
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -105,7 +106,11 @@ type Result struct {
 
 // Submission is a submitted draft.
 type Submission struct {
-	Text    string // placeholders expanded, trailing newlines trimmed
+	Text string // placeholders expanded, trailing newlines trimmed
+	// Parts is a prompt's text split into typed text and pastes (nil for
+	// a command or a "!" command): Claude Code sends each paste between
+	// <pasted_content> tags (ccprompt.TagPastes).
+	Parts   []ccprompt.PasteSegment
 	Command string // "help" for "/help x" (lowercased, without the slash)
 	Args    string // "x"
 	Queue   bool   // composer:queueSubmit (deferred send)
@@ -150,6 +155,9 @@ type Model struct {
 	pastes    map[int]string
 	pasteN    int
 	lastPaste int
+	// inline are the pastes left in the draft as text that are long
+	// enough to be tagged as pasted (ccprompt.PasteMinChars).
+	inline []string
 
 	undo           []snapshot
 	redo           []snapshot
@@ -784,6 +792,9 @@ func (m *Model) HandlePaste(content string) Result {
 		return Result{Handled: true, Toast: toast, ToastFor: 4 * time.Second}
 	}
 	m.insertRunes([]rune(s))
+	if t := strings.TrimSpace(s); utf8.RuneCountInString(t) >= ccprompt.PasteMinChars {
+		m.inline = append(m.inline, t)
+	}
 	if note != "" {
 		return Result{Handled: true, Toast: note, ToastFor: 3 * time.Second}
 	}
@@ -931,6 +942,9 @@ func (m *Model) submit(queue bool) Result {
 	}
 	text, removed := stripInvisible(text)
 	sub := &Submission{Text: text, Queue: queue, Shell: m.shell}
+	if !m.shell && !(strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ') {
+		sub.Parts = m.pasteParts()
+	}
 	if !m.shell && strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ' {
 		body := text[1:]
 		name, args, _ := strings.Cut(body, " ")
@@ -964,6 +978,7 @@ func (m *Model) submit(queue bool) Result {
 	m.shell = false
 	m.pastes = map[int]string{}
 	m.pasteN, m.lastPaste = 0, 0
+	m.inline = nil
 	m.undo, m.redo = nil, nil
 	m.lastWordInsert = false
 	m.scroll = 0
@@ -1011,6 +1026,51 @@ func (m *Model) expand(rs []rune) string {
 	}
 	b.WriteString(string(rs[prev:]))
 	return b.String()
+}
+
+// pasteParts splits the draft into typed text and pastes, as Claude
+// Code's composer does (bundle Be, ut): a collapsed paste is a paste,
+// and so is a paste left as text that is still in the draft.
+func (m *Model) pasteParts() []ccprompt.PasteSegment {
+	var parts []ccprompt.PasteSegment
+	typed := func(s string) {
+		s, _ = stripInvisible(s)
+		if s == "" {
+			return
+		}
+		left := append([]string(nil), m.inline...)
+		for len(left) > 0 {
+			at, k := -1, -1
+			for j, p := range left {
+				if i := strings.Index(s, p); i >= 0 && (at < 0 || i < at) {
+					at, k = i, j
+				}
+			}
+			if at < 0 {
+				break
+			}
+			p := left[k]
+			left = append(left[:k], left[k+1:]...)
+			if at > 0 {
+				parts = append(parts, ccprompt.PasteSegment{Text: s[:at]})
+			}
+			parts = append(parts, ccprompt.PasteSegment{Text: p, Paste: true})
+			s = s[at+len(p):]
+		}
+		if s != "" {
+			parts = append(parts, ccprompt.PasteSegment{Text: s})
+		}
+	}
+	rs := m.buf
+	prev := 0
+	for _, sp := range placeholderSpans(rs, m.pastes) {
+		typed(string(rs[prev:sp.start]))
+		p, _ := stripInvisible(m.pastes[sp.n])
+		parts = append(parts, ccprompt.PasteSegment{Text: p, Paste: true})
+		prev = sp.end
+	}
+	typed(strings.TrimRight(string(rs[prev:]), "\n"))
+	return parts
 }
 
 // ---- editing primitives ----

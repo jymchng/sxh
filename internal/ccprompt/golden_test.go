@@ -29,8 +29,6 @@ func adapt(s string) string {
 }
 
 var adaptations = [][2]string{
-	// sxh does not tag pasted text.
-	{"\n - " + PastedContentNote, ""},
 	// The product line: sxh is a terminal CLI only.
 	{"Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).", ProductAvailability},
 	// No /fast in sxh: the bullet Claude Code leaves out without fast mode.

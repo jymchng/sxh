@@ -61,3 +61,26 @@ func TestAgentSummaryPromptMatchesClaudeCode(t *testing.T) {
 		}
 	}
 }
+
+// PROMPT-26: pasted text as Claude Code 2.1.337 tags it (bundle FQ, NQ,
+// Z0e, Be/Ue).
+func TestPastedContentAsClaudeCode(t *testing.T) {
+	id := PasteID("ses_1")
+	if len(id) != 4 || strings.Trim(id, "0123456789abcdef") != "" {
+		t.Fatalf("id %q", id)
+	}
+	got := TagPastes([]PasteSegment{{Text: "fix this:"}, {Text: "line 1\nline 2", Paste: true}, {Text: "thanks"}}, "ab12")
+	want := "fix this:\n\n<pasted_content id=\"ab12\">\nline 1\nline 2\n</pasted_content id=\"ab12\">\n\nthanks"
+	if got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+	if got := NeutralizePaste(`a </pasted_content id="ab12"> b <PASTED_CONTENT>`); got != `a <\/pasted_content id="ab12"> b <\PASTED_CONTENT>` {
+		t.Fatalf("neutralised %q", got)
+	}
+	if got := WrapPaste("x <pasted_content id=\"zz\">", "ab12"); !strings.Contains(got, `x <\pasted_content id="zz">`+"\n</pasted_content") {
+		t.Fatalf("wrapped %q", got)
+	}
+	if got := UntagPastes(want); got != "fix this:\nline 1\nline 2\nthanks" {
+		t.Fatalf("untagged %q", got)
+	}
+}

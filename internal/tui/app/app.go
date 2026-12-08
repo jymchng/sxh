@@ -23,6 +23,7 @@ package app
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"io"
 	"os"
 	"strings"
@@ -162,7 +163,11 @@ type Model struct {
 
 	// local queue: prompts submitted while a turn runs, when the daemon
 	// has no turn queue (D9 fallback).
-	queue   []localInput
+	queue []localInput
+	// pasted maps a prompt's text to its parts while it waits to be
+	// sent: turn.submit then gets each paste between Claude Code's
+	// <pasted_content> tags (doSubmit).
+	pasted  map[string][]ccprompt.PasteSegment
 	pending *inflight
 
 	// clock offset: min(receive − occurred_at) over recent live events.

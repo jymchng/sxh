@@ -49,7 +49,7 @@ func Static(m Main) string {
 	if m.SystemTurns {
 		turns = SystemTurnsNote
 	}
-	return opening + "\n\n" + Security + "\n\n" + harnessHead + " - " + turns + hooksNote + harnessTail
+	return opening + "\n\n" + Security + "\n\n" + harnessHead + " - " + turns + hooksNote + "\n - " + PastedContentNote + harnessTail
 }
 
 // Sections returns the session's sections in Claude Code's order (bundle
