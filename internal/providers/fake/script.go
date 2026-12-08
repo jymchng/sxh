@@ -450,7 +450,7 @@ func analyze(req providers.Request, defModel string) selection {
 	last := -1
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		m := req.Messages[i]
-		if (m.Role == providers.RoleUser || m.Role == providers.RoleTool) && hasText(m) {
+		if m.Role == providers.RoleUser && hasText(m) || m.Role == providers.RoleTool && holdsPrompt(m) {
 			last = i
 			break
 		}
@@ -476,7 +476,7 @@ func analyze(req providers.Request, defModel string) selection {
 func turnText(m providers.Message) string {
 	var typed []string
 	for _, b := range m.Blocks {
-		if t, ok := b.(providers.TextBlock); ok && !strings.HasPrefix(t.Text, "<system-reminder>") {
+		if t, ok := b.(providers.TextBlock); ok && !strings.HasPrefix(t.Text, "<system-reminder>") && t.Text != interruptedForToolUse {
 			typed = append(typed, t.Text)
 		}
 	}
@@ -485,6 +485,21 @@ func turnText(m providers.Message) string {
 	}
 	return strings.Join(typed, "\n")
 }
+
+// holdsPrompt reports whether a tool-result message carries a prompt
+// that joined it: a fork's directive, or the prompt after a refusal that
+// ended the turn.
+func holdsPrompt(m providers.Message) bool {
+	for _, b := range m.Blocks {
+		if t, ok := b.(providers.TextBlock); ok && (strings.HasPrefix(t.Text, "<fork-boilerplate>") || t.Text == interruptedForToolUse) {
+			return true
+		}
+	}
+	return false
+}
+
+// interruptedForToolUse is tools.InterruptedForToolUse.
+const interruptedForToolUse = "[Request interrupted by user for tool use]\n"
 
 func hasText(m providers.Message) bool {
 	for _, b := range m.Blocks {

@@ -131,7 +131,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			}
 			flush()
 			if last := len(out) - 1; last >= 0 && (out[last].Role == providers.RoleUser ||
-				content.Source == ContextSourceInterrupt && out[last].Role == providers.RoleTool) {
+				(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup) && out[last].Role == providers.RoleTool) {
 				if content.Source == ContextSourceCommand {
 					// Claude Code joins the command message and its prompt
 					// message with a newline after the tags.

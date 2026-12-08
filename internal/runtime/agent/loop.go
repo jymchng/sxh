@@ -404,6 +404,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		results := make([]providers.ContentBlock, 0, len(uses))
+		var followups []string
 		rejected := false
 		for i, use := range uses {
 			if rejected {
@@ -460,6 +461,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			}
 			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
 			rejected = rejected || out.Output == tools.UserRejected
+			if out.Followup != "" {
+				followups = append(followups, out.Followup)
+			}
+		}
+		for _, f := range followups {
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": f, "source": ContextSourceFollowup,
+			}))
+			if err != nil {
+				continue
+			}
+			if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+				return "", fmt.Errorf("agent: persist tool followup: %w", err)
+			}
+			results = append(results, providers.TextBlock{Text: f})
 		}
 		messages = append(messages, providers.Message{Role: providers.RoleTool, Blocks: results})
 		if rejected {

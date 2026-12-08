@@ -3,6 +3,7 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/providers"
 	"os"
 	"path/filepath"
 	"strings"
@@ -424,5 +425,46 @@ func TestSkillFork(t *testing.T) {
 	}
 	if _, err := obs.SkillsRun(ctx, sid, "research", ""); rpcCode(err) != -32004 {
 		t.Fatalf("skills.run as observer: %v", err)
+	}
+}
+
+// PROMPT: the Skill tool answers as Claude Code 2.1.337 does: "Launching
+// skill: <name>", the skill's content after it in the same message, and
+// on a second identical call a line saying it is already loaded.
+func TestSkillToolResultAsClaudeCode(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/greet/SKILL.md": "---\ndescription: Greets.\n---\nGREET-BODY\n",
+	}, nil)
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "one", Match: "^greet one$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("g1", "greet", "")}},
+			{Text: []string{"hi"}},
+		}},
+		{Name: "two", Match: "^greet two$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("g2", "greet", "")}},
+			{Text: []string{"hi again"}},
+		}},
+	}})
+	for _, p := range []string{"greet one", "greet two"} {
+		if tr := e.run(e.c, sid, p); tr.Status != "COMPLETED" {
+			t.Fatalf("turn = %+v", tr)
+		}
+	}
+	lastTool := func(rule string) providers.Message {
+		reqs := e.d.Fake().RequestsFor(rule)
+		msgs := reqs[len(reqs)-1].Messages
+		return msgs[len(msgs)-1]
+	}
+	m := lastTool("one")
+	if len(m.Blocks) != 2 || m.Blocks[0].(providers.ToolResultBlock).Content != "Launching skill: greet" ||
+		!strings.HasPrefix(m.Blocks[1].(providers.TextBlock).Text, "Base directory for this skill: ") ||
+		!strings.Contains(m.Blocks[1].(providers.TextBlock).Text, "\n\nGREET-BODY") {
+		t.Fatalf("first call: %+v", m.Blocks)
+	}
+	m = lastTool("two")
+	if len(m.Blocks) != 2 || m.Blocks[1].(providers.TextBlock).Text != "Skill /greet is already loaded above; instructions unchanged." {
+		t.Fatalf("second call: %+v", m.Blocks)
 	}
 }

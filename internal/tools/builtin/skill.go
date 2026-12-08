@@ -28,6 +28,10 @@ type LoadedSkill struct {
 	// Result, when set, replaces the instructions as the tool result: a
 	// "context: fork" skill ran in a subagent and this is its result.
 	Result *tools.Result
+	// Followup, when set, is what follows the "Launching skill:" result
+	// (Claude Code's skill content message); Prompt is the result
+	// otherwise.
+	Followup string
 }
 
 // SkillLoader resolves skills for one session. Load returns ok=false
@@ -90,6 +94,14 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	t.loader.Loaded(ctx, sk)
 	if sk.Result != nil {
 		return *sk.Result, nil
+	}
+	if sk.Followup != "" {
+		// Claude Code 2.1.337: the result says the skill launched; its
+		// content follows in the same message.
+		return tools.Result{
+			Output: "Launching skill: " + sk.Name, Followup: sk.Followup,
+			Data: map[string]any{"name": sk.Name, "dir": sk.Dir, "path": sk.Path},
+		}, nil
 	}
 	return tools.Result{
 		Output: sk.Prompt,

@@ -32,6 +32,10 @@ const ContextSourceReminder = "reminder"
 // in Claude Code's requests.
 const ContextSourceInterrupt = "interrupt"
 
+// ContextSourceFollowup is the source of the context item carrying a
+// tool result's Followup: it joins the tool results before it.
+const ContextSourceFollowup = "tool_followup"
+
 // RejectedSiblingText is Claude Code's result of a call that came after
 // a refused one in the same response (bundle rF).
 const RejectedSiblingText = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/providers"
 	"os"
 	"path/filepath"
 	"slices"
@@ -285,6 +286,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if isCommand {
 		// A command has no skill directory: its prompt is the template.
 		prompt, err = extensions.Render(sk.Body, arguments, run)
+	} else if inCall {
+		// Claude Code's skill content after "Launching skill:".
+		prompt, err = extensions.SkillInvocationPrompt(sk, arguments, run)
 	} else {
 		prompt, err = extensions.SkillPromptWith(sk, arguments, run)
 	}
@@ -312,7 +316,45 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		return out, true
 	}
 	l.m.setTurnEffort(cc.TurnID, effort)
+	if inCall && l.sessionID != "" {
+		out.Followup = l.m.skillFollowup(ctx, l.sessionID, sk.Name, sk.Dir, arguments, prompt)
+	}
 	return out, true
+}
+
+// skillFollowup is what follows "Launching skill: <name>" as Claude
+// Code words it (bundle Bn): the skill's content, or, when the same
+// content is already in the conversation, a line that says so; when an
+// earlier copy of the skill differs, the content after a re-invocation
+// note.
+func (m *Module) skillFollowup(ctx context.Context, sessionID, name, dir, arguments, prompt string) string {
+	p, err := m.app.PreviewRequest(ctx, sessionID)
+	if err != nil || p == nil {
+		return prompt
+	}
+	header := "Base directory for this skill: " + dir + "\n\n"
+	same, earlier := false, false
+	for _, msg := range p.Messages {
+		for _, b := range msg.Blocks {
+			tb, ok := b.(providers.TextBlock)
+			if !ok {
+				continue
+			}
+			same = same || strings.Contains(tb.Text, prompt)
+			earlier = earlier || strings.Contains(tb.Text, header)
+		}
+	}
+	args := ""
+	if strings.TrimSpace(arguments) != "" {
+		args = " Arguments: " + arguments
+	}
+	switch {
+	case same:
+		return "Skill /" + name + " is already loaded above; instructions unchanged." + args
+	case earlier:
+		return "(Re-invocation of /" + name + " \u2014 the skill instructions were previously loaded; the arguments or dynamic output below are new.)\n\n" + prompt
+	}
+	return prompt
 }
 
 func (l *skillLoader) Names() []string {
