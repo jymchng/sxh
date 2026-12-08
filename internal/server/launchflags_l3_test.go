@@ -147,10 +147,10 @@ func TestPlanModeFlags(t *testing.T) {
 	}
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	reqs := d.Fake().Requests()
-	sys := reqs[len(reqs)-1].System
-	for _, want := range []string{"Plan mode is active.", "1. Write the test first.", "call ExitPlanMode"} {
+	sys := requestText(reqs[len(reqs)-1]) // the plan-mode reminder is in the conversation
+	for _, want := range []string{"Plan mode is active.", "1. Write the test first.", "### Call ExitPlanMode"} {
 		if !strings.Contains(sys, want) {
-			t.Fatalf("system prompt lacks %q:\n%s", want, sys)
+			t.Fatalf("request lacks %q:\n%s", want, sys)
 		}
 	}
 	if strings.Contains(sys, "### Phase 4") {

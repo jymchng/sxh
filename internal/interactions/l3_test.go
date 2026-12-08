@@ -405,8 +405,8 @@ func TestL3PlanApprovalRoundTrip(t *testing.T) {
 		t.Fatalf("plan mode asked instead of denying: %+v", list)
 	}
 	reqs := d.Fake().Requests()
-	if !strings.Contains(reqs[0].System, "Plan mode is active") {
-		t.Fatalf("system prompt lacks the plan-mode section: %q", reqs[0].System)
+	if txt := messagesText(reqs[0]); !strings.Contains(txt, "Plan mode is active") {
+		t.Fatalf("request lacks the plan-mode reminder: %q", txt)
 	}
 	offered := false
 	for _, td := range reqs[0].Tools {
@@ -531,7 +531,7 @@ func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
 	if res := toolResult(t, d.Fake(), "p1"); res.IsError || res.Content != want {
 		t.Fatalf("plan result = %+v", res)
 	}
-	sys := d.Fake().Requests()[0].System
+	sys := messagesText(d.Fake().Requests()[0])
 	if !strings.Contains(sys, "No plan file exists yet. You should create your plan at "+planPath+" using the Write tool.") {
 		t.Fatalf("plan-mode section lacks the plan file: %q", sys)
 	}
@@ -834,5 +834,72 @@ func TestL3PlanApprovalIntoAutoMode(t *testing.T) {
 			t.Fatalf("disabled=%v: mode after approval: %v %+v", off, err, sess)
 		}
 		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	}
+}
+
+// messagesText joins the texts of a request's messages.
+func messagesText(req providers.Request) string {
+	var b strings.Builder
+	for _, m := range req.Messages {
+		for _, blk := range m.Blocks {
+			if tb, ok := blk.(providers.TextBlock); ok {
+				b.WriteString(tb.Text + "\n")
+			}
+		}
+	}
+	return b.String()
+}
+
+// PROMPT: the plan-mode reminders come as Claude Code's do: the full one
+// when planning starts, the short one five user prompts later, the exit
+// text after plan mode ends, and the re-entry text when planning starts
+// again with a plan file.
+func TestL3PlanModeReminderCadence(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	ctl := d.Client(t)
+	sid := session(t, d, ctl, "controller")
+	mode := func(m string) {
+		if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(m)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn := func(text string) string {
+		d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+		tr, err := ctl.TurnSubmitWith(ctx, sid, text, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+		reqs := d.Fake().Requests()
+		last := reqs[len(reqs)-1]
+		// The newest user message: what this turn added.
+		m := last.Messages[len(last.Messages)-1]
+		var b strings.Builder
+		for _, blk := range m.Blocks {
+			if tb, ok := blk.(providers.TextBlock); ok {
+				b.WriteString(tb.Text + "\n")
+			}
+		}
+		return b.String()
+	}
+	mode(client.ModePlan)
+	if got := turn("p1"); !strings.Contains(got, "## Plan Workflow") {
+		t.Fatalf("turn 1 lacks the full reminder: %q", got)
+	}
+	for i := 2; i <= 5; i++ {
+		if got := turn("p"); strings.Contains(got, "Plan mode") {
+			t.Fatalf("turn %d repeats the reminder: %q", i, got)
+		}
+	}
+	if got := turn("p6"); !strings.Contains(got, "Plan mode still active (see full instructions earlier in conversation).") {
+		t.Fatalf("turn 6 lacks the sparse reminder: %q", got)
+	}
+	mode(client.ModeDefault)
+	if got := turn("go"); !strings.Contains(got, "## Exited Plan Mode\n\nYou have exited plan mode.") {
+		t.Fatalf("no exit text: %q", got)
+	}
+	if got := turn("again"); strings.Contains(got, "Plan Mode") {
+		t.Fatalf("exit text repeated: %q", got)
 	}
 }
