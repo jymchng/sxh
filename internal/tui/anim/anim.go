@@ -186,14 +186,28 @@ var spinnerChanges = func() []time.Duration {
 	return out
 }()
 
+// ReducedGlyph is the spinner glyph under reduced or off motion:
+// Claude Code 2.1.337's "●" (qxr), which breathes (ReducedPulse).
+const ReducedGlyph = "\u25cf"
+
+// ReducedPulse is the brightness of the reduced-motion glyph at elapsed
+// time e: 1 - (1-cos(2πe/2s))/2, from 1 (full colour) to 0 (half
+// towards black, dim when below 0.5) and back every 2 seconds (Wkt).
+func ReducedPulse(e time.Duration) float64 {
+	return 1 - (1-math.Cos(2*math.Pi*e.Seconds()/2))/2
+}
+
 // SpinnerGlyph returns the glyph for elapsed time e. frames is the glyph
-// set's 6 base frames. Under reduced or off motion the glyph is the
-// static frames[4] (✻).
+// set's 6 base frames. Under reduced or off motion the glyph is
+// ReducedGlyph (an ASCII glyph set keeps its own static frames[4]).
 func SpinnerGlyph(frames []string, e time.Duration, m Motion) string {
 	if len(frames) == 0 {
 		return "*"
 	}
 	if m != MotionFull {
+		if len(frames) > 4 && frames[4] == "\u273b" {
+			return ReducedGlyph
+		}
 		if len(frames) > 4 {
 			return frames[4]
 		}

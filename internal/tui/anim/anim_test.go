@@ -50,8 +50,8 @@ func TestSpinnerGlyphPingPong(t *testing.T) {
 func TestSpinnerStaticUnderReducedMotion(t *testing.T) {
 	for _, m := range []Motion{MotionReduced, MotionOff} {
 		for _, e := range []time.Duration{0, 300 * time.Millisecond, 1100 * time.Millisecond, time.Hour} {
-			if g := SpinnerGlyph(frames, e, m); g != "✻" {
-				t.Errorf("%s at %v = %q, want ✻", m, e, g)
+			if g := SpinnerGlyph(frames, e, m); g != "●" {
+				t.Errorf("%s at %v = %q, want ●", m, e, g)
 			}
 		}
 		if g := SpinnerGlyph([]string{"x", "y"}, 0, m); g != "y" {

@@ -68,7 +68,11 @@ func (r SpinnerRow) Render(w int) string {
 	}
 
 	var b strings.Builder
-	b.WriteString(base.Render(glyph + " "))
+	gs := base
+	if sp.Motion != anim.MotionFull && anim.ReducedPulse(f.Elapsed) < 0.5 {
+		gs.Faint = true // the reduced-motion glyph breathes (Claude Code's Wkt)
+	}
+	b.WriteString(gs.Render(glyph) + base.Render(" "))
 	if f.ShimmerLo < f.ShimmerHi {
 		pre := ansi.Truncate(verb, f.ShimmerLo, "")
 		mid := ansi.Cut(verb, f.ShimmerLo, f.ShimmerHi)
