@@ -12,32 +12,25 @@ var t0 = time.Date(2026, 3, 4, 12, 58, 0, 0, time.UTC)
 
 var frames = []string{"·", "✢", "*", "✶", "✻", "✽"}
 
+// Claude Code 2.1.337's spinner: frame round((1-cos(2πt/2s))/2·5) of
+// · ✢ * ✶ ✻ ✽, so a 2.0 s loop that dwells at both ends.
 func TestSpinnerGlyphPingPong(t *testing.T) {
-	want := []string{"·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "✶", "*", "✢", "·"}
+	want := []string{"·", "·", "·", "✢", "*", "*", "✶", "✻", "✽", "✽", "✽", "✽", "✽", "✻", "✶", "✶", "*", "✢", "·", "·"}
 	var got []string
-	for k := 0; k < 12; k++ {
-		e := time.Duration(k)*SpinnerStep + SpinnerStep/2
-		got = append(got, SpinnerGlyph(frames, e, MotionFull))
+	for ms := 0; ms < 2000; ms += 100 {
+		got = append(got, SpinnerGlyph(frames, time.Duration(ms)*time.Millisecond, MotionFull))
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("sequence = %v, want %v", got, want)
 	}
-	// The loop repeats every SpinnerPeriod.
-	for k := 0; k < 12; k++ {
-		e := time.Duration(k) * SpinnerStep
+	for ms := 0; ms < 2000; ms += 37 {
+		e := time.Duration(ms) * time.Millisecond
 		if a, b := SpinnerGlyph(frames, e, MotionFull), SpinnerGlyph(frames, e+3*SpinnerPeriod, MotionFull); a != b {
-			t.Errorf("step %d: %q vs %q one period later", k, a, b)
+			t.Errorf("%v: %q vs %q three periods later", e, a, b)
 		}
 	}
-	// Step boundaries are exact.
-	if g := SpinnerGlyph(frames, SpinnerStep-1, MotionFull); g != "·" {
-		t.Errorf("just before step 1 = %q", g)
-	}
-	if g := SpinnerGlyph(frames, SpinnerStep, MotionFull); g != "✢" {
-		t.Errorf("at step 1 = %q", g)
-	}
-	if SpinnerPeriod != 2*time.Second || SpinnerStep != SpinnerPeriod/12 {
-		t.Errorf("SpinnerStep=%v SpinnerPeriod=%v", SpinnerStep, SpinnerPeriod)
+	if SpinnerPeriod != 2*time.Second {
+		t.Errorf("SpinnerPeriod=%v", SpinnerPeriod)
 	}
 	if g := SpinnerGlyph(frames, -time.Second, MotionFull); g != "·" {
 		t.Errorf("negative elapsed = %q", g)
@@ -46,8 +39,8 @@ func TestSpinnerGlyphPingPong(t *testing.T) {
 		t.Errorf("no frames = %q", g)
 	}
 	short := []string{"a", "b", "c"}
-	for k := 0; k < 12; k++ {
-		g := SpinnerGlyph(short, time.Duration(k)*SpinnerStep, MotionFull)
+	for ms := 0; ms < 2000; ms += 50 {
+		g := SpinnerGlyph(short, time.Duration(ms)*time.Millisecond, MotionFull)
 		if g != "a" && g != "b" && g != "c" {
 			t.Fatalf("short frame set gave %q", g)
 		}
@@ -56,7 +49,7 @@ func TestSpinnerGlyphPingPong(t *testing.T) {
 
 func TestSpinnerStaticUnderReducedMotion(t *testing.T) {
 	for _, m := range []Motion{MotionReduced, MotionOff} {
-		for _, e := range []time.Duration{0, SpinnerStep, 7 * SpinnerStep, time.Hour} {
+		for _, e := range []time.Duration{0, 300 * time.Millisecond, 1100 * time.Millisecond, time.Hour} {
 			if g := SpinnerGlyph(frames, e, m); g != "✻" {
 				t.Errorf("%s at %v = %q, want ✻", m, e, g)
 			}
@@ -68,21 +61,24 @@ func TestSpinnerStaticUnderReducedMotion(t *testing.T) {
 }
 
 func TestSpinnerDeadline(t *testing.T) {
-	now := t0.Add(10 * time.Millisecond)
-	if got := SpinnerDeadline(t0, now, MotionFull); !got.Equal(t0.Add(SpinnerStep)) {
-		t.Errorf("full = %v, want start+step", got.Sub(t0))
-	}
-	// At 990ms the next step (6 steps ≈ 1s) and the next second nearly
-	// coincide. SpinnerStep is 2s/12 truncated to whole nanoseconds, so the
-	// step boundary lands a few ns before the second; either is fine.
-	now = t0.Add(990 * time.Millisecond)
-	if got := SpinnerDeadline(t0, now, MotionFull); got.Sub(t0) < 6*SpinnerStep || got.Sub(t0) > time.Second {
-		t.Errorf("full at 990ms = %v, want ≈1s", got.Sub(t0))
-	}
-	// Between steps the full-motion deadline is the next step boundary.
-	now = t0.Add(1200 * time.Millisecond)
-	if got := SpinnerDeadline(t0, now, MotionFull); !got.Equal(t0.Add(8 * SpinnerStep)) {
-		t.Errorf("full at 1.2s = %v, want step 8", got.Sub(t0))
+	// Every deadline is the first instant the glyph (or the second)
+	// changes, strictly in the future.
+	for ms := 0; ms < 4000; ms += 13 {
+		now := t0.Add(time.Duration(ms) * time.Millisecond)
+		d := SpinnerDeadline(t0, now, MotionFull)
+		if !d.After(now) {
+			t.Fatalf("deadline %v not after now %v", d.Sub(t0), now.Sub(t0))
+		}
+		g := SpinnerGlyph(frames, now.Sub(t0), MotionFull)
+		sec := now.Sub(t0) / time.Second
+		for x := now.Add(time.Millisecond); x.Before(d.Add(-time.Millisecond)); x = x.Add(time.Millisecond) {
+			if SpinnerGlyph(frames, x.Sub(t0), MotionFull) != g || x.Sub(t0)/time.Second != sec {
+				t.Fatalf("at %v the glyph changed before the deadline %v", x.Sub(t0), d.Sub(t0))
+			}
+		}
+		if SpinnerGlyph(frames, d.Sub(t0)+time.Microsecond, MotionFull) == g && d.Sub(t0)%time.Second != 0 {
+			t.Fatalf("deadline %v changes nothing", d.Sub(t0))
+		}
 	}
 	if got := SpinnerDeadline(t0, t0.Add(10*time.Millisecond), MotionReduced); !got.Equal(t0.Add(time.Second)) {
 		t.Errorf("reduced = %v, want 1s", got.Sub(t0))
@@ -92,15 +88,6 @@ func TestSpinnerDeadline(t *testing.T) {
 	}
 	if got := SpinnerDeadline(t0, t0.Add(time.Second), MotionOff); !got.IsZero() {
 		t.Errorf("off = %v, want zero", got)
-	}
-	// The deadline is always strictly in the future.
-	for ms := 0; ms < 3000; ms += 37 {
-		now := t0.Add(time.Duration(ms) * time.Millisecond)
-		for _, m := range []Motion{MotionFull, MotionReduced} {
-			if d := SpinnerDeadline(t0, now, m); !d.After(now) {
-				t.Fatalf("%s deadline %v not after now %v", m, d.Sub(t0), now.Sub(t0))
-			}
-		}
 	}
 }
 

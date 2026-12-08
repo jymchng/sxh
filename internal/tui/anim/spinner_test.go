@@ -140,7 +140,7 @@ func TestSpinnerDeadlines(t *testing.T) {
 	}
 	full := Spinner{Start: s0, Motion: MotionFull, Colorful: true, VerbCells: 10}
 	d := full.Deadline(now)
-	if !d.After(now) || d.Sub(now) > SpinnerStep {
+	if !d.After(now) || d.Sub(now) > SpinnerPeriod/2 {
 		t.Fatalf("full deadline %v after %v", d.Sub(now), now)
 	}
 	// Every deadline is in the future and the frame changes at most then.
