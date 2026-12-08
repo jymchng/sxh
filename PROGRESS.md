@@ -4,6 +4,39 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-08 CET: v0.1.46, output limit stopgap
+
+- **Hotfix on main** (ff24e97f): the Anthropic default max_tokens goes from 4,096 to 32,000.
+  - Root cause of the owner's three reports: empty subagent results, Write "path is required", and turns ending while thinking.
+  - Audit: 20 of 272 turn calls were cut at 4,096.
+- **Short suite:** clean.
+- **Still to come:** the full fix on `worktree-agent-outlimit` (per-model limits, recovery, OpenAI providers, side calls).
+- **Ready to merge:** `worktree-agent-cloudtools` (PushNotification, Artifact, DesignSync). The agent is applying the owner's decisions first.
+
+## 2026-12-08 CET: v0.1.45, remote approvals relayed, no small models
+
+- **Merged `worktree-agent-agentremote`** (54316a46, AGENT-34, REMOTE-15..18):
+  - remote agents' permission prompts are relayed to the local session, as Claude Code does;
+  - `CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS` / `SXH_SUBAGENT_NO_SMALL_MODELS` work on every provider (an owner decision and a deviation).
+- **Full suite** under load (up to 64): 5 failures in internal/agents, history and procs. Each passes when rerun alone, so they are load flakes.
+- **In flight:**
+  - `worktree-agent-outlimit`: the output limit and recovery, which fixes the empty subagent reports. It covers all providers and adds `SXH_MAX_OUTPUT_TOKENS`.
+  - parity2, tasktools, workflow, cloudtools, commands.
+
+## 2026-12-08 CET: v0.1.44, the Agent model parameter and remote isolation
+
+- **Merged `worktree-agent-agentremote`** (f91c4a3d, AGENT-30..33, REMOTE-01..14):
+  - the Agent `model` enum, precedence and alias mapping;
+  - `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`;
+  - `isolation: "remote"` on a configured remote sxh daemon (`daemon.remotes`), using `agent.remote_start` and `agent.remote_finish`.
+- **Full suite:** under load (about 40) internal/server and tests/tui hit the 10-minute timeout. Rerun alone, both pass (430 s and 818 s). Everything else is clean.
+- **Found:** a bug where subagent reports are empty.
+  - The Anthropic adapter sends max_tokens 4096 whenever a turn leaves it unset, and turns always do.
+  - The final response is cut at 4096 tokens and dropped, so the turn ends with an empty result.
+  - Claude Code uses the model's output limit and its output-limit recovery instead.
+  - The fix goes to a separate agent.
+- **In flight:** parity2, tasktools, workflow, cloudtools, commands, and agentremote follow-ups (approval relay, no small models).
+
 ## 2026-12-08 CET: v0.1.43, the Claude Code knowledge base (docs only)
 
 - **Merged `worktree-agent-ccnotes`** (d10af22d): docs/cc-parity/KNOWLEDGE.md plus 20 area files (823 KB), and a link in AGENTS.md and CLAUDE.md. No code changed; build checked.

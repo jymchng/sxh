@@ -21,6 +21,26 @@ type Agents struct {
 	// task call and agent definition give none ("" = the parent's;
 	// env SXH_SUBAGENT_EFFORT; Claude Code CLAUDE_CODE_SUBAGENT_EFFORT).
 	SubagentEffort string `json:"subagent_effort,omitempty"`
+	// SubagentModel is the default model of subagents whose task call
+	// and agent definition name none ("" or "inherit" = the parent's;
+	// an alias sonnet, opus, haiku or fable is mapped to the session's
+	// provider; env SXH_SUBAGENT_MODEL; Claude Code
+	// CLAUDE_CODE_SUBAGENT_MODEL).
+	SubagentModel string `json:"subagent_model,omitempty"`
+	// SubagentModelForce makes SubagentModel win over the task call's
+	// model and the agent definition's (a call's "inherit" still means
+	// the parent's; env SXH_SUBAGENT_MODEL_FORCE; Claude Code
+	// CLAUDE_CODE_SUBAGENT_MODEL_FORCE).
+	SubagentModelForce bool `json:"subagent_model_force,omitempty"`
+	// SubagentNoSmallModels keeps subagents off small models (a model
+	// whose id or display name says sonnet or haiku): such a choice is
+	// replaced by the provider's opus, else the parent's model, and a
+	// subagent with no larger model is not started (env
+	// SXH_SUBAGENT_NO_SMALL_MODELS; Claude Code
+	// CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS, which Claude Code honours
+	// only for a host-managed provider; sxh on every provider, owner
+	// decision 2026-12-08).
+	SubagentNoSmallModels bool `json:"subagent_no_small_models,omitempty"`
 	// DisableBackgroundTasks runs every subagent in the foreground
 	// (run_in_background is ignored; env SXH_DISABLE_BACKGROUND_TASKS;
 	// Claude Code CLAUDE_CODE_DISABLE_BACKGROUND_TASKS). By default

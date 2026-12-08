@@ -24,7 +24,7 @@ required fields and the first line of every description):
 
 | Claude Code 2.1.337 | Loaded | sxh | Edits to Claude Code's text |
 |---|---|---|---|
-| Agent | yes | `Agent` | no SDK agents; model enum dropped (any configured model); `isolation` only `worktree`; foreground sentences with `agents.disable_background_tasks`. Agent types in a system message. `fork` implemented |
+| Agent | yes | `Agent` | no SDK agents; Claude Code's schema unedited: the model enum maps onto the session's provider (AGENT-30..33), `isolation: "remote"` runs on a configured remote sxh daemon (REMOTE-01..14); foreground sentences with `agents.disable_background_tasks`. Agent types in a system message. `fork` implemented |
 | AskUserQuestion | yes | `AskUserQuestion` | none (the preview variant and the extended questions keep sxh's additions behind their settings) |
 | Bash | yes | `Bash` | `run_in_background` only with a process runner; `dangerouslyDisableSandbox` dropped when the sandbox forbids leaving it |
 | Edit / Read / Write | yes | same | none |
@@ -243,7 +243,7 @@ EnterPlanMode was missing. It is added as **`enter_plan_mode`** (TOOL-37):
 
 | Aspect | Claude Code | sxh | Status |
 |---|---|---|---|
-| Schema | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` (worktree/remote), `cwd` | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` | aligned for the shared fields. `name` titles the child (send_message reaches it by title; sxh's generated handles stay). `isolation: "worktree"`: **aligned** (TOOL-53, §2.13b); `remote` refused with a clear text. `cwd`: not applicable |
+| Schema | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` (worktree/remote), `cwd` | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` | aligned for the shared fields. `name` titles the child (send_message reaches it by title; sxh's generated handles stay). `isolation: "worktree"`: **aligned** (TOOL-53, §2.13b); `remote`: **aligned** on a remote sxh daemon instead of Anthropic's cloud (REMOTE-01..14, docs/protocol/agents.md "Remote agents"). `model`: Claude Code's enum, mapped onto the session's provider (AGENT-30..33). `cwd`: not applicable |
 | Background by default | yes, same sentence | same | aligned |
 | Call aliases | `Agent`, `Task` | **added** (TOOL-38) | aligned |
 

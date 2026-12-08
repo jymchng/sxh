@@ -3,6 +3,120 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (agent stops while thinking; artifacts decisions)
+
+**Owner:** It looks like the agent suddenly stops because its thinking tokens exceed the limit too. (Pasted: "can you organize the work in waves?" → 30 s of thinking, then nothing.)
+
+- **Confirmed** (owner's database, read only):
+  - That turn made one model call, which stopped at exactly 4,096 output tokens, all of it thinking, with no text and no tool call. sxh then ended the turn as "completed" with nothing shown.
+  - It is the same 4,096 cap: thinking counts against the output limit.
+- **Stopgap:** the Anthropic default limit goes from 4,096 to 32,000 (Claude Code's default), released as soon as the short suite passes.
+- **Full fix:** on `worktree-agent-outlimit`:
+  - per-model limits;
+  - Claude Code's recovery for a cut while still reasoning ("Output token limit hit while you were still reasoning… reason much more briefly and produce your answer");
+  - the cut mid-text and mid-tool-call cases;
+  - every side call.
+
+**Owner (answers on the cloud tools):**
+- **When Artifact is offered:** follow what Claude Code does.
+- **Companion skills:** bundle Claude Code's companion skills (/design-sync, artifact-design), adapted to the self-hosted backends.
+
+- **PushNotification, Artifact and DesignSync** (`worktree-agent-cloudtools`) are otherwise done. The agent is applying these two decisions, the ctrl+] key and the "Design: <summary>" title.
+
+## 2026-12-08 CET (what else does the 4,096 cap affect?)
+
+**Owner:** Can you also investigate whether other aspects of sxh might be affected by this?
+
+- **Yes. Every sxh model call was audited** (the owner's database read only):
+  - **Main and subagent turns:** 20 of 272 Anthropic model calls (7%), in 6 sessions, stopped at exactly 4,096 tokens. Results: empty subagent reports, Write calls run with empty input, and long answers cut off.
+  - **Compaction summaries:** no limit set, so 4,096 on Anthropic. A long conversation's summary would be cut, losing context; the summary-block retry then accepts a truncated summary. No compaction has happened in the current database yet, so this is latent, but serious.
+  - **`/btw` side questions and session titles:** no limit set, so 4,096 (harmless for titles, which are short).
+  - **Fixed limits** (WebFetch summarizer and brief advisor 4,096, auto-mode critique 4,096, goal check 512, the classifier): to be checked against Claude Code's values.
+  - **The auto-mode classifier:** 149 calls, none cut.
+  - **OpenAI-compatible providers:** the gateway's default applies to all of the above.
+- **Fix:** added to the output-limit agent (`worktree-agent-outlimit`):
+  - Claude Code's value for every call site;
+  - compaction handling a cut summary as Claude Code does, never accepting it silently;
+  - cut text responses kept or continued as Claude Code does;
+  - a table of every call site in the knowledge base.
+
+## 2026-12-08 CET (bug: "tool Write failed: path is required")
+
+**Owner:** Why does the sxh foreground agent consistently face "Error: tool Write failed: path is required"? Study the cause, align with Claude Code and fix it.
+
+- **Cause (owner's database, read only):** the same 4,096-token output cap as the empty subagent reports.
+  - All 5 failed Write calls (in one session) came from replies cut at exactly 4,096 output tokens while the model was writing a large file.
+  - The cut fell inside the tool call's JSON input. sxh turned the partial input into `{}` and still ran the call, which failed with "path is required".
+  - The model retried the same large Write and was cut again, in a loop.
+- **Claude Code instead:**
+  - It uses the model's real output limit, so this rarely happens.
+  - When a reply is cut in the middle of a tool call, it never runs the call. It tells the model the output limit was hit and to break the work into smaller pieces, then continues.
+  - Its validation errors read "Write failed due to the following issues: The required parameter `file_path` is missing", not sxh's text.
+- **Fix:** added to the output-limit agent (`worktree-agent-outlimit`):
+  - the output limit on every provider;
+  - no execution of cut-off tool calls;
+  - Claude Code's recovery texts;
+  - Claude Code's validation error texts for every built-in tool;
+  - tests.
+
+## 2026-12-08 CET (SXH_ counterpart for CLAUDE_CODE_MAX_OUTPUT_TOKENS)
+
+**Owner:** CLAUDE_CODE_MAX_OUTPUT_TOKENS: also, we agreed there will be a corresponding env var for sxh too.
+
+- **Yes.** The output-limit agent is told to add `SXH_MAX_OUTPUT_TOKENS` next to `CLAUDE_CODE_MAX_OUTPUT_TOKENS`:
+  - registered in internal/envx, so the alias test enforces it;
+  - the SXH_ name takes precedence;
+  - both names are documented and tested.
+- The same applies to any other Claude Code variable it adds.
+
+## 2026-12-08 CET (does the max output bug hit OpenAI providers?)
+
+**Owner:** Will OpenAI providers hit the same max output tokens bug? If yes, fix it too.
+
+- **Partly, yes:**
+  - The OpenAI adapter sends no `max_tokens`, so the gateway's or server's default applies. Gateways that proxy Claude models (LiteLLM and similar) often default to 4,096, which gives the same cut.
+  - The drop is provider-independent: a reply ending on finish_reason "length" is thrown away and the turn ends with an empty result, as on Anthropic.
+- **Fix, added to the same agent (`worktree-agent-outlimit`):**
+  - Every provider sends an explicit output limit: Claude Code's table for Claude models, otherwise the catalog's limit, and CLAUDE_CODE_MAX_OUTPUT_TOKENS (or its SXH_ alias) overrides it.
+  - `max_completion_tokens` is used where OpenAI requires it, with one retry in the other field after a refusal.
+  - Claude Code's output-limit recovery applies to every provider.
+
+## 2026-12-08 CET (bug: subagents never finish their task)
+
+**Owner:** It looks like subagents are never able to complete their assigned task. Why is that so? (Pasted: a review agent finishing twice with no report.)
+
+- **Cause, found in the owner's database (read only):**
+  - The review agent's last model call produced exactly 4,096 output tokens and was cut off.
+  - sxh's Anthropic adapter caps every reply at 4,096 tokens unless the turn sets a limit, and no turn ever sets one. This applies to the main session too.
+  - The cut-off reply was dropped, so the turn "completed" with an empty result, and the notification had no `<result>`.
+  - Longer tasks such as reviews hit the cap and short ones do not, which is why the review agents failed while the small test agents worked.
+- **Claude Code instead:**
+  - It uses the model's own output limit (32k or more, overridable with CLAUDE_CODE_MAX_OUTPUT_TOKENS).
+  - When a reply is still cut off, it recovers: it keeps the partial reply, sends "Output token limit hit. Resume directly…", retries, and in the end reports an error instead of an empty result.
+- **Fix:** an Opus agent in `.claude/worktrees/agent-outlimit`, on branch `worktree-agent-outlimit`, is implementing Claude Code's limit and recovery with tests. It ships as soon as it is ready.
+- **Also:** v0.1.44 (Agent model parameter and remote isolation) is released.
+
+## 2026-12-08 CET (slash commands review)
+
+**Owner:** Have a review for all commands in sxh and in Claude Code; their descriptions and every other aspect must align. For example, Claude Code's `/model` description tells the user the current model, and sxh's does not.
+
+- **Under way:** an Opus agent in `.claude/worktrees/agent-commands`, on branch `worktree-agent-commands`. It commits and pushes after every step.
+- **What it does:**
+  1. Lists every Claude Code 2.1.337 command from the bundle: names, aliases, descriptions (including the dynamic ones such as /model's current model), argument hints, gates, whether the command runs during a turn, outputs and dialogs, effects on the transcript, and how the `/` menu shows it.
+  2. Compares each with sxh in docs/cc-parity/commands-audit.md.
+  3. Fixes every difference and implements the missing commands. Account, billing and telemetry commands stay hidden, as Claude Code hides them for third-party setups.
+  4. Lists the sxh-only commands for the owner to decide on.
+
+## 2026-12-08 CET (remote agents: approvals and small models)
+
+**Owner (answers):**
+- **Remote agents' approval prompts:** relay them to the local session, as Claude Code does.
+- **CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS:** implement it anyway, on every provider. This is a deviation from Claude Code, which honours it only for host-managed providers; it is recorded.
+
+- **Status:**
+  - The Agent `model` parameter and `isolation: "remote"` (on a remote sxh daemon) are merged into integration; the full suite is running before v0.1.44.
+  - The agent is now adding the approval relay and the small-models switch on its branch.
+
 ## 2026-12-08 CET (who is fixing the gaps)
 
 **Owner:** Which agents are fixing these gaps? Give their worktree location and branch name, and ask them to commit and push to the remote regularly.

@@ -1,5 +1,65 @@
 # Changelog
 
+## v0.1.46 — 2026-12-08 — output limit stopgap
+
+### Fixed
+- **Anthropic replies were capped at 4,096 output tokens.** No turn sets a limit, so the adapter's 4,096 default applied, thinking included. Long answers, large tool calls and long thinking were cut and dropped. The owner saw:
+  - empty subagent reports;
+  - Write failing with "path is required";
+  - turns ending silently while thinking.
+- **The default is now 32,000, Claude Code's default.** Per-model limits and Claude Code's output-limit recovery follow (`worktree-agent-outlimit`).
+
+## v0.1.45 — 2026-12-08 — remote approvals, no small models
+
+### Added
+- **Remote approvals**: a remote agent's permission prompts appear in the
+  local session as the subagent's prompts, and the local answer goes back
+  to the remote daemon, as Claude Code relays a cloud session's prompts.
+  Relayed prompts are decided in the parent's mode (acceptEdits and
+  bypassPermissions ask), offer "Yes" once only and run no
+  PermissionRequest hook. Escalated prompts (user ask rules, protected
+  paths, paths outside the working directories), questions, MCP, Skill
+  and plan mode tools stay on the remote daemon. A task is reported
+  blocked only when nobody here can answer (REMOTE-15..18).
+  `permission.requested` carries `escalated`; the local daemon attaches
+  to the remote session as `approver` (remote token role `approver`).
+  Feature `remote_approvals`.
+- **`CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS`** (`SXH_SUBAGENT_NO_SMALL_MODELS`,
+  `agents.subagent_no_small_models`): no subagent runs on a sonnet or
+  haiku model; the provider's opus, else the parent's model, replaces it,
+  else the subagent is not started with Claude Code's text. On every
+  provider (Claude Code: host-managed providers only; owner decision)
+  (AGENT-34). Feature `subagent_no_small_models`.
+
+## v0.1.44 — 2026-12-08 — Agent model and remote isolation
+
+### Changed
+- **Agent `model`** is Claude Code 2.1.337's enum (`sonnet`, `opus`,
+  `haiku`, `fable`) and description; the Agent tool's schema is Claude
+  Code's, unedited (`model` and `isolation` restored). Precedence as Claude
+  Code: the call, the agent definition, `agents.subagent_model`
+  (`SXH_SUBAGENT_MODEL` / `CLAUDE_CODE_SUBAGENT_MODEL`), the parent. An
+  alias maps onto the session's provider: the provider's own
+  `models[].aliases`, then on anthropic `ANTHROPIC_DEFAULT_<ALIAS>_MODEL`
+  or Claude Code's table, else the parent's model (AGENT-30..33).
+
+### Added
+- **`isolation: "remote"`** runs the agent on a remote sxh daemon
+  configured in `daemon.remotes` (`url`, `tokenEnv` or `tokenHelper`,
+  `workspace`, `gitRemote`, `default`, `blockedAfter`, `lostAfter`). The
+  parent's state, uncommitted files included, is pushed to a branch
+  `worktree-agent-<hex>`; the remote daemon runs the agent in a worktree on
+  it, commits and pushes its work; the local daemon follows it over the
+  client protocol, fetches the branch and notifies the parent with Claude
+  Code's remote `<task-notification>` (`<task-type>remote_agent</task-type>`).
+  Blocked, cancelled, restart and refusal cases as in Claude Code; without a
+  configured remote the call is refused (REMOTE-01..14).
+- Protocol methods `agent.remote_start` and `agent.remote_finish`
+  (controller); features `agent_model_aliases`, `remote_agents`,
+  `remote_agent_host`. Setup and TLS or SSH-tunnel guidance in
+  docs/configuration.md "Remote agents" and docs/daemon-settings.md
+  "remotes".
+
 ## v0.1.43 — 2026-12-08 — Claude Code knowledge base (docs)
 
 ### Added
