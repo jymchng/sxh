@@ -433,7 +433,7 @@ func TestDaemonAddDir(t *testing.T) {
 	}
 	f.command("/add-dir sub")
 	f.pump()
-	f.mustContain("sub is already accessible within the current working directory")
+	f.mustContain("sub is inside the current working directory")
 	// Without a path: Claude Code's dialog (TOOL-66). A missing directory
 	// is refused in the dialog; Esc keeps "Did not add a working
 	// directory.".

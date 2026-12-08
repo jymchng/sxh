@@ -68,6 +68,10 @@ type LocalCommandOptions struct {
 	// Retry makes the record a retry grant of /permissions (internal:
 	// no protocol method sets it; PermissionBlockedRetry does).
 	Retry *RetryGrant
+	// Meta are texts for the model only (Claude Code's onDone
+	// metaMessages, feature local_command_meta): sent after the record
+	// in the same user message, never shown.
+	Meta []string
 }
 
 // RetryGrant is the grant a /permissions record carries when the user
@@ -98,6 +102,8 @@ type localCommandContent struct {
 	Display string `json:"display,omitempty"`
 	// Retry: a retry grant (RetryGrant); the model reads its text only.
 	Retry *RetryGrant `json:"retry,omitempty"`
+	// Meta: texts for the model only (LocalCommandOptions.Meta).
+	Meta []string `json:"meta,omitempty"`
 }
 
 // LocalCommandDisplaySystem is the display of a record Claude Code keeps
@@ -135,7 +141,14 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	if len(*out) > maxLocalCommandOutput {
 		return nil, invalidParams("output exceeds %d bytes", maxLocalCommandOutput)
 	}
-	for _, v := range []string{name, opts.Args, *out} {
+	metaLen := 0
+	for _, t := range opts.Meta {
+		metaLen += len(t)
+	}
+	if metaLen > maxLocalCommandOutput {
+		return nil, invalidParams("meta exceeds %d bytes", maxLocalCommandOutput)
+	}
+	for _, v := range append([]string{name, opts.Args, *out}, opts.Meta...) {
 		if strings.ContainsRune(v, 0) {
 			return nil, invalidParams("the record contains a NUL byte")
 		}
@@ -163,6 +176,11 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		content.Display = LocalCommandDisplaySystem
 	}
 	content.Retry = opts.Retry
+	for _, t := range opts.Meta {
+		if t = strings.ToValidUTF8(t, "\uFFFD"); strings.TrimSpace(t) != "" {
+			content.Meta = append(content.Meta, t)
+		}
+	}
 	v := strings.ToValidUTF8(*out, "�")
 	if opts.Stdout != nil {
 		content.Stdout = &v
@@ -242,7 +260,7 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 		texts = texts[1:]
 	}
 	var blocks []providers.ContentBlock
-	for _, t := range texts {
+	for _, t := range append(texts, c.Meta...) {
 		blocks = append(blocks, providers.TextBlock{Text: t})
 	}
 	return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true

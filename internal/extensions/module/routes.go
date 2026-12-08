@@ -28,6 +28,8 @@ var Features = []string{
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",
+	// directory_added_hooks: hooks.run_directory_added (/add-dir).
+	"directory_added_hooks",
 	// non_interactive_interactions: a -p session (mcp_non_interactive)
 	// is offered AskUserQuestion, EnterPlanMode and ExitPlanMode only
 	// with a permission prompt tool, which then answers them; its folder
@@ -121,6 +123,16 @@ func requireSession(id string) error {
 func routes(s *server.Server) []server.RouteSpec {
 	ctl, apr, adm := attachment.Controller, attachment.Approver, attachment.Admin
 	return []server.RouteSpec{
+		{Method: MethodHooksRunDirectoryAdded, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Directory string `json:"directory"`
+			Source    string `json:"source"`
+		}) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.RunDirectoryAdded(ctx, p.SessionID, p.Directory, p.Source)
+		})},
 		{Method: MethodHooksRunSetup, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
 			Trigger   string `json:"trigger"`

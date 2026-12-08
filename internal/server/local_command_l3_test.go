@@ -252,3 +252,34 @@ func withoutUserContext(req providers.Request) providers.Request {
 	req.Messages = msgs
 	return req
 }
+
+// local_command_meta: texts for the model only follow the record (Claude
+// Code's onDone metaMessages; /cd).
+func TestRecordLocalCommandMeta(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	caps, err := c.Capabilities(ctx)
+	if err != nil || !hasString(caps.Features, "local_command_meta") {
+		t.Fatalf("capabilities lack local_command_meta: %v %v", err, caps.Features)
+	}
+	meta := "<system-reminder>\nThe session's working directory has changed to /srv (via /cd).\n</system-reminder>"
+	if err := c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "cd", "args": "/srv", "stdout": "Moved to /srv", "display": "system", "meta": []string{meta, "  "},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the item", func() bool { return len(itemsOfType(listItems(t, c, sid), "local_command")) == 1 })
+	submitAndWait(t, d, c, sid, "go on", "COMPLETED")
+	req := withoutUserContext(lastRequest(t, d))
+	for _, m := range req.Messages {
+		if tb, ok := m.Blocks[0].(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "<command-name>/cd<") {
+			if len(m.Blocks) != 3 || m.Blocks[2].(providers.TextBlock).Text != meta {
+				t.Fatalf("blocks: %+v", m.Blocks)
+			}
+			return
+		}
+	}
+	t.Fatalf("record missing:\n%s", strings.Join(userTexts(req), "\n"))
+}

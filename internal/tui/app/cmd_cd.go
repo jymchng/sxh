@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,6 +15,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -113,8 +117,8 @@ func (m *Model) cdMove(args, path string) tea.Cmd {
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			_, need, _ := TrustNeeded(ctx, link, caps, dir)
-			return cdTrustMsg{args: args, dir: dir, ask: need}
+			info, need, err := TrustNeeded(ctx, link, caps, dir)
+			return cdTrustMsg{args: args, dir: dir, ask: need, info: info, err: err}
 		}
 	})
 }
@@ -123,38 +127,166 @@ func (m *Model) cdMove(args, path string) tea.Cmd {
 type cdTrustMsg struct {
 	args, dir string
 	ask       bool
+	info      dialogs.TrustInfo
+	err       error
 }
 
-func (m *Model) cdTrusted(msg cdTrustMsg) tea.Cmd {
-	if !msg.ask {
-		return m.cdDo(msg.args, msg.dir, false)
+// listJoin is Claude Code's list text (cT): "a", "a and b", "a, b, and
+// c"; past max items "a, b, and N more".
+func listJoin(items []string, max int) string {
+	switch {
+	case len(items) == 0:
+		return ""
+	case max > 0 && len(items) > max:
+		head := items[:max]
+		if len(head) == 1 {
+			return fmt.Sprintf("%s and %d more", head[0], len(items)-max)
+		}
+		return fmt.Sprintf("%s, and %d more", strings.Join(head, ", "), len(items)-max)
+	case len(items) == 1:
+		return items[0]
+	case len(items) == 2:
+		return items[0] + " and " + items[1]
 	}
+	return strings.Join(items[:len(items)-1], ", ") + ", and " + items[len(items)-1]
+}
+
+// dirTrust is Claude Code 2.1.337's directory trust prompt (zXn) for /cd
+// ("Moving to a new directory:") and /add-dir ("Adding a new
+// directory:").
+type dirTrust struct {
+	id     string
+	dir    string
+	info   dialogs.TrustInfo
+	adding bool
+	yes    func() tea.Cmd
+	no     func() tea.Cmd
+}
+
+func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 	env := m.env()
-	stay := func() tea.Cmd {
-		line := "Staying in " + m.showPath(m.cwdPath())
-		return tea.Batch(dialogs.Close(cdAskID, ""), m.record("cd", msg.args, line, recUser, noticeFallback(line)))
+	th, g := env.Theme, env.Glyphs
+	heading, yes, no := "Moving to a new directory:", "Yes, move here", "No, stay put"
+	if t.adding {
+		heading, yes, no = "Adding a new directory:", "Yes, add it", "No, leave it out"
 	}
-	return m.Push(&kit.Menu{
-		PaneID: cdAskID, Heading: env.Theme.Render(theme.Warning, "Moving to a new directory:"),
-		Subtitle: []string{
-			"  " + env.Theme.Render(theme.TextStrong, m.showPath(msg.dir)),
-			"",
-			"  This session hasn't worked here before. Is this a directory you created or one you trust?",
-			"  sxh'll be able to read, edit, and execute files here.",
+	sel := dialogs.NewSelect([]dialogs.Option{{Label: no, Value: "no"}, {Label: yes, Value: "yes"}})
+	sel.HideIndexes = true
+	info := t.info
+	return &kit.Menu{
+		PaneID: t.id, Heading: th.Render(theme.Warning, heading),
+		Subtitle: []string{"  " + th.Render(theme.TextStrong, m.showPath(t.dir))},
+		Wrapped: func(env dialogs.Env, w int) []string {
+			tw := max(w-4, 20)
+			var out []string
+			para := func(render func(string) string, text string) {
+				out = append(out, "")
+				for _, l := range term.Wrap(text, tw) {
+					out = append(out, "  "+render(l))
+				}
+			}
+			plain := func(s string) string { return s }
+			if info.RepoRoot != "" {
+				para(plain, "This directory is part of the repository at "+m.showPath(info.RepoRoot)+". Trusting it trusts that whole repository, including its other worktrees and subdirectories.")
+			}
+			body := "sxh'll be able to read, edit, and execute files here."
+			if t.adding {
+				body += " Its skills, commands, and agents load and can run commands, and so can the git settings of its repository. Your answer holds for this session. Starting sxh in this directory and trusting it there lasts, and covers its whole repository or everything below it."
+			}
+			para(plain, "This session hasn't worked here before. Is this a directory you created or one you trust?")
+			for _, l := range term.Wrap(body, tw) {
+				out = append(out, "  "+l)
+			}
+			warn := func(s string) string { return th.Spec(theme.Warning).Merge(theme.Spec{Bold: true}).Render(s) }
+			dim := func(s string) string { return th.Render(theme.Subtle, s) }
+			first := true
+			wline := func(text string) {
+				if first {
+					out = append(out, "")
+					first = false
+				}
+				for _, l := range term.Wrap(g.Warning+" "+text, tw) {
+					out = append(out, "  "+warn(l))
+				}
+			}
+			if d := info.Disclosures; d != nil {
+				if len(d.AllowRules.Sources) > 0 {
+					wline(fmt.Sprintf("This directory pre-approves %d %s in %s: %s", d.AllowRules.Count, pluralWord(d.AllowRules.Count, "tool permission", "tool permissions"),
+						listJoin(d.AllowRules.Sources, 0), listJoin(d.AllowRules.Items, 8)))
+				}
+				if len(d.AdditionalDirectories.Sources) > 0 {
+					wline(fmt.Sprintf("This directory grants access to %d additional %s in %s: %s", d.AdditionalDirectories.Count, pluralWord(d.AdditionalDirectories.Count, "directory", "directories"),
+						listJoin(d.AdditionalDirectories.Sources, 0), listJoin(d.AdditionalDirectories.Items, 6)))
+				}
+				if len(d.HookSources) > 0 {
+					wline("This directory configures hooks that run commands, declared in " + listJoin(d.HookSources, 0))
+				}
+				if len(d.HelperSources) > 0 {
+					wline("This directory runs commands on the session's behalf (auth / header helpers), declared in " + listJoin(d.HelperSources, 0))
+				}
+				if !first {
+					for _, l := range term.Wrap("These will apply to this session as soon as you move. Only proceed if you trust this configuration.", tw) {
+						out = append(out, "  "+dim(l))
+					}
+				}
+			}
+			out = append(out, "")
+			if d := info.Disclosures; d != nil && len(d.SettingsFiles) > 0 {
+				for _, l := range term.Wrap("Trusting it loads "+listJoin(d.SettingsFiles, 0)+".", tw) {
+					out = append(out, "  "+l)
+				}
+			}
+			out = append(out, "  "+dim("Security guide"))
+			return out
 		},
-		Sel: dialogs.NewSelect([]dialogs.Option{
-			{Label: "No, stay put", Value: "no"},
-			{Label: "Yes, move here", Value: "yes"},
-		}),
+		Sel:  sel,
 		Hint: "Enter to confirm · Esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value != "yes" {
-				return stay()
+				return t.no()
 			}
-			return tea.Batch(dialogs.Close(cdAskID, ""), m.cdDo(msg.args, msg.dir, true))
+			return t.yes()
 		},
-		Cancel: stay,
-	})
+		Cancel: t.no,
+	}
+}
+
+// pluralWord picks the singular or plural form.
+func pluralWord(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func (m *Model) cdTrusted(msg cdTrustMsg) tea.Cmd {
+	if msg.err != nil || (msg.info.Disclosures != nil && msg.info.Disclosures.Unreadable) {
+		// Claude Code: the settings of the target can't be read, so the
+		// prompt could not say what trusting applies.
+		line := "Couldn't move to " + m.showPath(msg.dir) + ": its settings can't be checked from here. Run sxh there to review them."
+		return m.record("cd", msg.args, line, recUser, noticeFallback(line))
+	}
+	if !msg.ask {
+		return m.cdDo(msg.args, msg.dir, false)
+	}
+	return m.Push(m.dirTrustMenu(dirTrust{
+		id: cdAskID, dir: msg.dir, info: msg.info,
+		yes: func() tea.Cmd { return tea.Batch(dialogs.Close(cdAskID, ""), m.cdDo(msg.args, msg.dir, true)) },
+		no: func() tea.Cmd {
+			line := "Staying in " + m.showPath(m.cwdPath())
+			return tea.Batch(dialogs.Close(cdAskID, ""), m.record("cd", msg.args, line, recUser, noticeFallback(line)))
+		},
+	}))
+}
+
+// cdModelMessage is what the model is told after /cd (Claude Code's
+// modelMessage of the move, in a system reminder). sxh rebuilds the
+// environment block and reads the instruction files at every model call,
+// so Claude Code's notes on a stale environment block and the new
+// CLAUDE.md text are not needed.
+func cdModelMessage(dir string) string {
+	return "<system-reminder>\nThe session's working directory has changed to " + dir + " (via /cd). All tool calls and relative paths now resolve from " + dir +
+		". Project settings (permission rules, hooks), project MCP servers, and project skills now come from " + dir + "; its instruction files, if any, are in the system prompt.\n</system-reminder>"
 }
 
 // cdDo trusts dir when asked to, then moves the session there.
@@ -165,8 +297,14 @@ func (m *Model) cdDo(args, dir string, trust bool) tea.Cmd {
 				line := "Couldn't move to " + m.showPath(dir) + ". The directory may no longer exist, or the session couldn't be moved. Staying in " + m.showPath(m.cwdPath()) + "."
 				return m.record("cd", args, line, recUser, func(m *Model) tea.Cmd { return m.failed("/cd", err) })
 			}
-			line := "Moved to " + m.showPath(r.Primary)
-			return m.record("cd", args, line, recSystem, noticeFallback(line))
+			lines := []string{"Moved to " + m.showPath(r.Primary)}
+			if m.s.PermissionMode() == ModeBypass && len(state.PendingMCP(m.s)) > 0 {
+				// Project MCP servers wait for approval; bypass mode does
+				// not approve them (Claude Code's note).
+				lines = append(lines, "MCP servers here that aren't approved yet stayed off · run sxh here without bypass permissions to approve them")
+			}
+			line := strings.Join(lines, "\n")
+			return m.recordMeta("cd", args, line, recSystem, []string{cdModelMessage(r.Primary)}, noticeFallback(line))
 		})
 	}
 	if !trust {
@@ -184,4 +322,26 @@ func (m *Model) cwdPath() string {
 		return d
 	}
 	return m.workspacePath()
+}
+
+// Claude Code prints the directories of /cd's texts in bold.
+var cdBold = []*regexp.Regexp{
+	regexp.MustCompile(`^Moved to (.+)$`),
+	regexp.MustCompile(`^Already in (.+)\.$`),
+	regexp.MustCompile(`^Staying in (.+)$`),
+	regexp.MustCompile(`^Couldn't find a directory at (.+)\.$`),
+	regexp.MustCompile(`^(.+) isn't a directory\. Did you mean (.+)\?$`),
+	regexp.MustCompile(`^Couldn't move to (.+?): its settings can't be checked from here\.`),
+	regexp.MustCompile(`^Couldn't move to (.+?)\. The directory may no longer exist, or the session couldn't be moved\. Staying in (.+)\.$`),
+}
+
+func init() {
+	styleRecords["cd"] = func(th *theme.Theme, line string) string {
+		for _, re := range cdBold {
+			if re.MatchString(line) {
+				return styleMatches(th, re, line)
+			}
+		}
+		return line
+	}
 }

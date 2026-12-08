@@ -30,6 +30,7 @@ var HookEvents = []string{
 	"SessionStart", "Notification", "PreCompact",
 	"SessionEnd", "SubagentStart", "SubagentStop", "PostCompact",
 	"InstructionsLoaded", "ConfigChange", "PermissionRequest", "Setup",
+	"DirectoryAdded",
 }
 
 // Hooks configures user-scope hooks: shell commands the daemon runs at
@@ -52,6 +53,7 @@ type Hooks struct {
 	ConfigChange       HookList `json:"ConfigChange,omitempty"`
 	PermissionRequest  HookList `json:"PermissionRequest,omitempty"`
 	Setup              HookList `json:"Setup,omitempty"`
+	DirectoryAdded     HookList `json:"DirectoryAdded,omitempty"`
 }
 
 // ByEvent returns the configured hooks keyed by event name (events
@@ -78,6 +80,7 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 	add("ConfigChange", h.ConfigChange)
 	add("PermissionRequest", h.PermissionRequest)
 	add("Setup", h.Setup)
+	add("DirectoryAdded", h.DirectoryAdded)
 	return out
 }
 

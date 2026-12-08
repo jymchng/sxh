@@ -36,6 +36,9 @@ func init() {
 	// "system"} records what Claude Code keeps as system local_command
 	// messages (sent to the model without the caveat).
 	RegisterFeatures(FeatureLocalCommandDisplay)
+	// local_command_meta: session.record_local_command {meta} adds texts
+	// for the model only (Claude Code's onDone metaMessages; /cd).
+	RegisterFeatures(FeatureLocalCommandMeta)
 	// shell_async: session.shell {async: true} returns once the command
 	// has started and runs it as the session's shell job (Claude Code's
 	// `!` job of the agents view). overview_shell: session.overview
@@ -87,6 +90,9 @@ const FeatureLocalCommands = "local_commands"
 // FeatureLocalCommandDisplay advertises session.record_local_command
 // {display}.
 const FeatureLocalCommandDisplay = "local_command_display"
+
+// FeatureLocalCommandMeta advertises session.record_local_command {meta}.
+const FeatureLocalCommandMeta = "local_command_meta"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {
@@ -360,20 +366,21 @@ func workspaceRoutes(s *Server) []RouteSpec {
 		}},
 		{Method: methods.SessionRecordLocalCommand, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				SessionID      string  `json:"session_id"`
-				Command        string  `json:"command"`
-				Args           string  `json:"args"`
-				Stdout         *string `json:"stdout"`
-				Stderr         *string `json:"stderr"`
-				Display        string  `json:"display"`
-				IdempotencyKey string  `json:"idempotency_key"`
+				SessionID      string   `json:"session_id"`
+				Command        string   `json:"command"`
+				Args           string   `json:"args"`
+				Stdout         *string  `json:"stdout"`
+				Stderr         *string  `json:"stderr"`
+				Display        string   `json:"display"`
+				IdempotencyKey string   `json:"idempotency_key"`
+				Meta           []string `json:"meta"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
-				Display: p.Display, IdempotencyKey: p.IdempotencyKey,
+				Display: p.Display, IdempotencyKey: p.IdempotencyKey, Meta: p.Meta,
 			})
 			if err != nil {
 				return nil, MapError(err)

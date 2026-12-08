@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
@@ -73,5 +75,54 @@ func TestCdMovesSession(t *testing.T) {
 	}
 	if strings.Contains(f.screen(), "Moving to a new directory:") {
 		t.Fatal("the prompt stayed open")
+	}
+}
+
+// Claude Code 2.1.337's /cd prompt: no option numbers, the repository
+// line and the settings disclosures; a move tells the model (meta), and
+// settings that can't be read refuse the move.
+func TestCdPromptDisclosesAndTellsTheModel(t *testing.T) {
+	unreadable := false
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.move", func(p any) (any, error) {
+			path := p.(map[string]any)["path"].(string)
+			return map[string]any{"primary": path, "previous": "/home/dev/src/calc", "changed": true}, nil
+		})
+		l.Handle("workspace.trust.get", func(p any) (any, error) {
+			return map[string]any{"path": p.(map[string]any)["path"], "trusted": false, "required": true, "repo_root": "/srv",
+				"disclosures": map[string]any{
+					"allow_rules":            map[string]any{"count": 1, "items": []string{"Bash(npm test)"}, "sources": []string{".sxh/settings.local.json"}},
+					"additional_directories": map[string]any{"count": 3, "items": []string{"/a", "/b"}, "sources": []string{".sxh/settings.json"}},
+					"hook_sources":           []string{}, "command_helper_sources": []string{".sxh/settings.json"},
+					"settings_files":         []string{".sxh/settings.json", ".sxh/settings.local.json"}, "unreadable": unreadable}}, nil
+		})
+		l.Respond("workspace.trust.set", map[string]any{})
+	}), append([]string{"session_move", "workspace_trust", "local_command_meta"}, recFeatures...)...)
+	f.send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	f.command("/cd /srv/new")
+	f.mustContain("Moving to a new directory:", "This directory is part of the repository at /srv. Trusting it trusts that whole repository",
+		"This directory pre-approves 1 tool permission in .sxh/settings.local.json: Bash(npm test)",
+		"This directory grants access to 3 additional directories in .sxh/settings.json: /a and /b",
+		"This directory runs commands on the session's behalf (auth / header helpers), declared in .sxh/settings.json",
+		"These will apply to this session as soon as you move. Only proceed if you trust this configuration.",
+		"Trusting it loads .sxh/settings.json and .sxh/settings.local.json.", "Security guide")
+	if strings.Contains(f.screen(), "1. No") {
+		t.Fatalf("numbered options:\n%s", f.screen())
+	}
+	f.key("down")
+	f.key("enter")
+	wantRecord(t, f, "cd", "/srv/new", "Moved to /srv/new", "system", false)
+	var p map[string]any
+	lastParams(t, f.link, "session.record_local_command", &p)
+	meta, _ := p["meta"].([]any)
+	if len(meta) != 1 || !strings.Contains(meta[0].(string), "The session's working directory has changed to /srv/new (via /cd).") {
+		t.Fatalf("meta %v", p["meta"])
+	}
+
+	unreadable = true
+	f.command("/cd /srv/locked")
+	wantRecord(t, f, "cd", "/srv/locked", "Couldn't move to /srv/locked: its settings can't be checked from here. Run sxh there to review them.", "", false)
+	if f.topID() == cdAskID {
+		t.Fatal("asked about unreadable settings")
 	}
 }

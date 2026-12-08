@@ -50,6 +50,10 @@ const (
 	// Setup runs on request (Claude Code's --init, --init-only and
 	// --maintenance; matcher: the trigger, "init" or "maintenance").
 	Setup = "Setup"
+	// DirectoryAdded runs after /add-dir added a working directory
+	// (matcher: the source, "slash_command"); a hook's systemMessage is
+	// shown to the user.
+	DirectoryAdded = "DirectoryAdded"
 )
 
 // MatcherSubject says what the matcher of an event is compared with
@@ -69,6 +73,7 @@ var MatcherSubject = map[string]string{
 	ConfigChange:       "source",
 	PermissionRequest:  "tool_name",
 	Setup:              "trigger",
+	DirectoryAdded:     "source",
 }
 
 // DefaultTimeout bounds a hook without an explicit timeout.
@@ -255,6 +260,8 @@ type Payload struct {
 	AgentID             string `json:"agent_id,omitempty"`
 	AgentType           string `json:"agent_type,omitempty"`
 	AgentTranscriptPath string `json:"agent_transcript_path,omitempty"`
+	// DirectoryAdded: the directory added.
+	Directory string `json:"directory,omitempty"`
 	// InstructionsLoaded and ConfigChange.
 	FilePath string `json:"file_path,omitempty"`
 	// InstructionsLoaded: memory_type is "User", "Project", "Local" or

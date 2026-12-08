@@ -401,7 +401,7 @@ func TestAddDirDialogRecords(t *testing.T) {
 	if f.topID() != "add-dir" {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Add directory to workspace", "Directory path:", "../other-project")
+	f.mustContain("Add directory to workspace", "Directory path", "../other-project", "sxh will be able to read files in this directory and make edits when auto-acce")
 	f.key("esc")
 	wantRecord(t, f, "add-dir", "", "Did not add a working directory.", "", false)
 	if len(f.link.CallsTo("workspace.roots")) != 0 {
@@ -409,6 +409,11 @@ func TestAddDirDialogRecords(t *testing.T) {
 	}
 
 	f.command("/add-dir")
+	f.key("enter") // an empty field
+	f.mustContain("Give a directory path.")
+	if f.topID() != "add-dir" || recordCount(f) != 1 {
+		t.Fatalf("an empty path closed the dialog: top %q", f.topID())
+	}
 	f.typeText("/nope")
 	f.key("enter")
 	if f.topID() != "add-dir" || recordCount(f) != 1 {
@@ -432,10 +437,31 @@ func TestAddDirDialogRecords(t *testing.T) {
 	if f.topID() != "" {
 		t.Fatalf("top %q after adding", f.topID())
 	}
-	wantRecord(t, f, "add-dir", "", "Added ~/src/lib as a working directory for this session · /remove-dir to remove it", "", false)
+	wantRecord(t, f, "add-dir", "", "Added ~/src/lib as a working directory for this session · /permissions to manage", "", false)
+
+	// A directory inside the original working directory: Claude Code's
+	// text for it, the dialog closes; one inside an additional directory
+	// stays in the field.
+	f.command("/add-dir")
+	f.typeText("~/src/shared/x")
+	f.key("enter")
+	f.mustContain("~/src/shared/x is already accessible within the additional working") // wrapped
+	if f.topID() != "add-dir" {
+		t.Fatalf("a covered directory closed the dialog: top %q", f.topID())
+	}
+	for range "~/src/shared/x" {
+		f.key("backspace")
+	}
+	f.typeText("~/src/calc/sub")
+	f.key("enter")
+	if f.topID() != "" {
+		t.Fatalf("top %q after a subdirectory of the working directory", f.topID())
+	}
+	inside := "~/src/calc/sub is inside the current working directory ~/src/calc; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded."
+	wantRecord(t, f, "add-dir", "", inside, "", false)
 
 	f.command("/add-dir sub")
-	wantRecord(t, f, "add-dir", "sub", "~/src/calc/sub is already accessible within the current working directory ~/src/calc.", "", false)
+	wantRecord(t, f, "add-dir", "sub", inside, "", false)
 	f.command("/add-dir ~/src/shared/x")
 	wantRecord(t, f, "add-dir", "~/src/shared/x", "~/src/shared/x is already accessible within the additional working directory ~/src/shared.", "", false)
 
