@@ -21,6 +21,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -133,6 +134,49 @@ var commaLists = map[string]bool{
 // DefaultTimeout bounds a hook without an explicit timeout: 10 minutes,
 // Claude Code 2.1.337's ng (600000 ms).
 const DefaultTimeout = 10 * time.Minute
+
+// eventTimeouts are the events whose hooks default to a shorter bound
+// (Claude Code 2.1.337: UserPromptSubmit, Interrupt, PreModelSwitch and
+// PostModelSwitch 30 s; MessageDisplay 10 s).
+var eventTimeouts = map[string]time.Duration{
+	UserPromptSubmit: 30 * time.Second, Interrupt: 30 * time.Second,
+	PreModelSwitch: 30 * time.Second, PostModelSwitch: 30 * time.Second,
+	MessageDisplay: 10 * time.Second,
+}
+
+// SessionEnd hooks share Claude Code's exit budget: 1.5 s, or the
+// largest hook timeout up to 60 s, or CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS
+// (SXH_SESSIONEND_HOOKS_TIMEOUT_MS) up to an hour.
+const (
+	sessionEndFloor = 1500 * time.Millisecond
+	sessionEndCap   = time.Minute
+	sessionEndMax   = time.Hour
+)
+
+// sessionEndEnv is the environment override of the SessionEnd budget.
+func sessionEndEnv() time.Duration {
+	for _, k := range []string{"SXH_SESSIONEND_HOOKS_TIMEOUT_MS", "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS"} {
+		if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(k))); err == nil && v > 0 {
+			return min(time.Duration(v)*time.Millisecond, sessionEndMax)
+		}
+	}
+	return 0
+}
+
+// TimeoutOf is the bound of a hook: its own timeout, else its event's
+// default; SessionEnd hooks are bounded by the exit budget.
+func TimeoutOf(h Hook) time.Duration {
+	if h.Event == SessionEnd {
+		return max(sessionEndFloor, min(h.Timeout, sessionEndCap), sessionEndEnv())
+	}
+	if h.Timeout > 0 {
+		return h.Timeout
+	}
+	if t, ok := eventTimeouts[h.Event]; ok {
+		return t
+	}
+	return DefaultTimeout
+}
 
 // maxOutput bounds captured stdout and stderr (each).
 const maxOutput = 64 << 10
@@ -568,10 +612,7 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 			payload.AgentTranscriptPath = r.TranscriptPath(ctx, payload.AgentID)
 		}
 	}
-	timeout := h.Timeout
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
+	timeout := TimeoutOf(h)
 	input, err := json.Marshal(payload)
 	if err != nil {
 		out.Message = "hook payload: " + err.Error()

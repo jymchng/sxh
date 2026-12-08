@@ -163,3 +163,33 @@ mirror).
   fails the compaction ("Failed to generate conversation summary - the
   model's reply has no <summary> block"); sxh keeps that reply as the
   summary, since OpenAI-compatible models often leave the tags out.
+- **Root and bypass permissions** (owner decision, 2026-12-08). As in
+  Claude Code 2.1.337, `--dangerously-skip-permissions` (or the
+  bypassPermissions mode) run as root exits with code 1 and Claude
+  Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
+  (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
+  refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
+- **Hook matchers**: Claude Code reads a matcher as a name list
+  (`Bash|Edit`) or a regular expression. sxh does the same, and when a
+  regular expression does not match it also tries the matcher as a glob
+  (`mcp__*`, `general-*`), as sxh's earlier matchers did.
+- **FileChanged hooks** watch their files by polling every 500 ms;
+  Claude Code uses a file watcher that waits for writes to settle. The
+  events (`change`, `add`, `unlink`), the payload and the matcher are
+  Claude Code's.
+- **TeammateIdle hooks** are accepted and listed but never run: sxh has
+  no agent teams.
+- **Auto-dream is off by default** (owner decision, 2026-12-08). Claude
+  Code turns it on from a server-side flag (`tengu_onyx_plover`); sxh
+  runs it only when the setting `autoDreamEnabled` is `true`. Claude
+  Code's team-memory and connector notes in the dream prompt, and its
+  organization sign-in check of the transcripts, do not apply to sxh.
+- **Deferred tools on a gateway that refuses them** (owner decision,
+  2026-12-08). sxh sends Claude Code's deferred-loading shape
+  (`DeferredToolPlaceholder`, `tool_reference` results, `defer_loading`)
+  to Anthropic endpoints. When a gateway refuses it (HTTP 400 naming one
+  of them), sxh retries once in its own shape (loaded tools inline) and
+  keeps that shape for the provider.
+- **Glob and Grep are off by default on every provider** (owner
+  decision, 2026-12-08), as in Claude Code 2.1.337 (its embedded search
+  replaces them); `--tools` or `--allowedTools` naming them turns them on.

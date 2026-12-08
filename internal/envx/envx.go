@@ -109,6 +109,7 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", Read, "the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too)"},
 	// Permissions (sxh-daemon).
 	{"SXH_IS_SANDBOX", "IS_SANDBOX", Read, "1 says the machine is a sandbox: the superuser may use --dangerously-skip-permissions"},
+	{"SXH_SESSIONEND_HOOKS_TIMEOUT_MS", "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS", Read, "time budget of SessionEnd hooks in milliseconds (default 1.5 s, or the largest hook timeout up to 60 s; at most an hour)"},
 	{"SXH_BUBBLEWRAP", "CLAUDE_CODE_BUBBLEWRAP", Read, "set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions"},
 	{"SXH_DISABLE_DANGEROUS_RM_TIMEOUT", "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT", Read, "the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes"},
 	// Terminal client (sxh).

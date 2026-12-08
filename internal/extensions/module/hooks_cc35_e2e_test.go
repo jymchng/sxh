@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -194,5 +195,111 @@ func TestInterruptHook(t *testing.T) {
 	}
 	if got := log.read("Stop"); len(got) != 0 {
 		t.Fatalf("Stop ran on an interrupt: %v", got)
+	}
+}
+
+// CwdChanged runs when the shell's directory changes (old_cwd, new_cwd);
+// its watchPaths make FileChanged watch those files; FileChanged runs
+// on a change with file_path and event, its matcher the base name.
+func TestCwdAndFileChangedHooks(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	var ws string
+	e := fullEnv(t, map[string]string{"sub/.envrc": "A=1\n"}, func(c *config.Config) {
+		c.Hooks.CwdChanged = hookList(log.spec("Cwd", "", `printf '{"hookSpecificOutput":{"hookEventName":"CwdChanged","watchPaths":["%s"]}}' "$(pwd)/watched.txt"`))
+		c.Hooks.FileChanged = hookList(log.spec("File", ".envrc|watched.txt", ""))
+	})
+	ws = e.ws
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "settings": `{"permissions":{"allow":["Bash"]}}`}, nil); err != nil {
+		t.Fatal(err)
+	}
+	cd, _ := json.Marshal(map[string]any{"command": "cd sub"})
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "p", Match: "^move$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "b1", Name: "Bash", Args: cd}}},
+			{Text: []string{"moved"}},
+		}},
+	}})
+	if tr := e.run(e.c, sid, "move"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	p := log.wait("Cwd", 1)[0]
+	if p["hook_event_name"] != "CwdChanged" || p["old_cwd"] != ws || p["new_cwd"] != filepath.Join(ws, "sub") {
+		t.Fatalf("CwdChanged payload %v", p)
+	}
+	// The watcher takes its first look, then sees the changes.
+	time.Sleep(1500 * time.Millisecond)
+	// Matcher names are relative to the working directory (now sub).
+	if err := os.WriteFile(filepath.Join(ws, "sub", ".envrc"), []byte("A=2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "sub", "watched.txt"), []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := log.wait("File", 2)
+	seen := map[string]string{}
+	for _, f := range got {
+		seen[f["file_path"].(string)] = f["event"].(string)
+	}
+	if seen[filepath.Join(ws, "sub", ".envrc")] != "change" || seen[filepath.Join(ws, "sub", "watched.txt")] != "add" {
+		t.Fatalf("FileChanged payloads %v", got)
+	}
+}
+
+// DirectoryAdded runs after /add-dir (source slash_command); its
+// systemMessage reaches the model on the next call.
+func TestDirectoryAddedHook(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	extra := t.TempDir()
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.DirectoryAdded = hookList(log.spec("Dir", "slash_command", `echo '{"systemMessage":"DIR-NOTE"}'`))
+	})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	if err := e.c.Do(ctx, "session.add_dir", map[string]any{"session_id": sid, "path": extra}, nil); err != nil {
+		t.Fatal(err)
+	}
+	p := log.wait("Dir", 1)[0]
+	if p["hook_event_name"] != "DirectoryAdded" || p["source"] != "slash_command" || p["directory"] == "" {
+		t.Fatalf("DirectoryAdded payload %v", p)
+	}
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "n", Match: "^next$", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}}}})
+	time.Sleep(200 * time.Millisecond)
+	e.run(e.c, sid, "next")
+	reqs := e.d.Fake().RequestsFor("n")
+	if len(reqs) == 0 || !strings.Contains(reqText(reqs[0]), "DirectoryAdded hook: DIR-NOTE") {
+		t.Fatal("the DirectoryAdded systemMessage did not reach the model")
+	}
+}
+
+// MessageDisplay: a hook's displayContent replaces an assistant
+// message on screen only (hook.message_display); the stored message is
+// unchanged.
+func TestMessageDisplayHook(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.MessageDisplay = hookList(log.spec("Display", "", `echo '{"hookSpecificOutput":{"hookEventName":"MessageDisplay","displayContent":"SHOWN"}}'`))
+	})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "m", Match: "^hi$", Steps: []fake.ScriptStep{{Text: []string{"ORIGINAL"}}}}}})
+	e.run(e.c, sid, "hi")
+	p := log.wait("Display", 1)[0]
+	if p["delta"] != "ORIGINAL" || p["final"] != true || p["index"] != float64(0) || p["message_id"] == "" {
+		t.Fatalf("MessageDisplay payload %v", p)
+	}
+	var evs []map[string]any
+	waitFor(t, "hook.message_display", func() bool {
+		evs = e.events(sid, "hook.message_display")
+		return len(evs) > 0
+	})
+	if evs[0]["display_content"] != "SHOWN" || evs[0]["item_id"] != p["message_id"] {
+		t.Fatalf("hook.message_display %v", evs[0])
 	}
 }

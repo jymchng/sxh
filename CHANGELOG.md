@@ -1,5 +1,55 @@
 # Changelog
 
+## Unreleased — parity fixes from the knowledge base
+
+### Changed
+- **Subagents run in the background as in Claude Code 2.1.337**: always in an
+  interactive session; under `-p` the main session's unless
+  `run_in_background: false`, a nested subagent's only with
+  `run_in_background: true`; `background: true` in an agent's frontmatter
+  forces the background, `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` the
+  foreground. Forked skills keep their own mode.
+- **Glob and Grep are opt-in** on every provider (`--tools` or
+  `--allowedTools` naming them), Monitor is deferred behind ToolSearch.
+- **Deferred tools in Claude Code's wire shape** on Anthropic endpoints:
+  `DeferredToolPlaceholder` before the last tool, ToolSearch results as
+  `tool_reference` blocks, loaded tools with `defer_loading`, the
+  `advanced-tool-use-2025-11-20` beta; the system prompt keeps its global
+  cache scope (CACHE-18). A gateway that refuses the shape gets one retry in
+  sxh's own shape, kept for the provider.
+- **Root and bypass permissions**: refused with Claude Code's text and exit
+  code 1 unless `IS_SANDBOX=1`, `CLAUDE_CODE_BUBBLEWRAP` or
+  `daemon.permissions.allowBypass`.
+- **Stream idle timeout** floored at 5 minutes and no longer capped.
+- **Hooks**: all 35 events of Claude Code 2.1.337 (new: PostToolUseFailure,
+  PostToolBatch, PermissionDenied, StopFailure, Interrupt,
+  UserPromptExpansion, PreSkillShellCommand, PreModelSwitch,
+  PostModelSwitch, Elicitation, ElicitationResult, WorktreeCreate,
+  WorktreeRemove, CwdChanged, FileChanged, DirectoryAdded, MessageDisplay;
+  TaskCreated, TaskCompleted and TeammateIdle are accepted) with Claude
+  Code's matcher rules (name lists, regular expressions), payloads and
+  answers; `CLAUDE_ENV_FILE` for Setup, CwdChanged and FileChanged too;
+  default hook timeout 10 minutes (Interrupt and PreModelSwitch: 30 s).
+  New durable event `hook.message_display`.
+- **AGENTS.md as cc-plugin-agents-md loads it**: by default only in a
+  project without CLAUDE.md (`claude-md-or-agents-md`); the plugin option
+  `instructionFiles` (in `pluginConfigs["cc-plugin-agents-md@builtin"]`,
+  legacy `projectInstructions`) selects `claude-md-and-agents-md`,
+  `claude-md` or `managed-only`; `.claude/AGENTS.md` is read too; a
+  directory's AGENTS.md goes after its CLAUDE files.
+- **Spinner**: Claude Code's 2.0 s cosine-eased loop; under reduced motion
+  the breathing `●`.
+- **Footer** of the detailed transcript: "v to open in <editor>" and the `v`
+  key.
+- **Agents hub**: Ctrl+X "remove", `✢` for /loop sessions; the queue
+  selection hints are gone, as in Claude Code.
+
+### Added
+- **Auto-dream** (setting `autoDreamEnabled`, off by default): Claude Code's
+  background memory consolidation, 24 hours and 5 sessions after the last
+  one, in a background fork limited to the memory directory; the session
+  then shows "Improved N memories".
+
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 
 ### Fixed

@@ -20,6 +20,10 @@ Environment quirks seen while recording (not parity targets):
   InstructionsLoaded, CwdChanged, FileChanged, ConfigChange, TaskCreated,
   TaskCompleted, TeammateIdle, WorktreeCreate, WorktreeRemove, Elicitation,
   ElicitationResult. **UserPromptExpansion** is new relative to the older study.
+  The full 2.1.337 list has 35 events (bundle, 2026-12-08): the above plus
+  PostToolBatch, StopFailure, Interrupt, PreSkillShellCommand,
+  PreModelSwitch, PostModelSwitch, DirectoryAdded and MessageDisplay. See
+  section 4 for each one and sxh's status.
 - User-level hooks fire before project-level hooks for the same event
   (`stop_hook_summary` lists them in that order).
 
@@ -543,6 +547,55 @@ key?`, then the Security notes screen, `Press Enter to continue`). Then:
 - `SessionEnd` for `/exit` has `reason:"prompt_input_exit"`.
 
 ---
+
+## 4. The 35 hook events (bundle, 2026-12-08) and sxh
+
+Read from the 2.1.337 bundle (event list, `Ccn` matcher subjects, `g1n`
+matcher rules, each event's dispatch site). sxh status as of branch
+worktree-agent-parity2 (docs/protocol/extensions.md has sxh's table).
+
+**Matchers** (`g1n`): `""` or `*` match all; a matcher of `[A-Za-z0-9_|]`
+(for some events also `,`, space and `-`) is a list of exact names;
+anything else is an unanchored regular expression. Subjects (`Ccn`): tool
+events → `tool_name`; UserPromptExpansion → `command_name`; SessionStart,
+Interrupt → `source`; Setup, PreCompact, PostCompact → `trigger`;
+Pre/PostModelSwitch → `to_model` (`[1m]`/`[2m]` stripped from the
+matcher); Notification → `notification_type`; SessionEnd → `reason`;
+StopFailure → `error`; SubagentStart/Stop → `agent_type`;
+Elicitation/ElicitationResult → `mcp_server_name`; ConfigChange,
+DirectoryAdded → `source`; InstructionsLoaded → `load_reason`;
+FileChanged → base name of `file_path`. No subject (every hook runs):
+PostToolBatch, TeammateIdle, TaskCreated, TaskCompleted, WorktreeCreate,
+WorktreeRemove, CwdChanged, MessageDisplay. sxh: same (it also tries a
+non-matching regular expression as a glob).
+
+**Timeouts**: a command hook without `timeout` gets 600 s (`ng`);
+Interrupt and PreModelSwitch hooks 30 s. sxh: same.
+
+**CLAUDE_ENV_FILE**: SessionStart, Setup, CwdChanged, FileChanged only.
+**Plain stdout to the model**: SessionStart, UserPromptSubmit,
+UserPromptExpansion (sxh also for PostModelSwitch, whose stdout joins the
+next request as in the bundle).
+
+| Event | When, payload | Answer | sxh |
+|---|---|---|---|
+| PostToolUseFailure | a call threw or was aborted; `error`, `is_interrupt`, `duration_ms` | exit 2: "PostToolUseFailure:<Tool> hook blocking error from command: …" to the model; additionalContext | same |
+| PostToolBatch | once per model response, after all its calls; `tool_calls[]` | additionalContext once; exit 2 / block / continue:false stop the loop ("Execution stopped by PostToolBatch hook") | same |
+| UserPromptExpansion | a typed slash command expands; `expansion_type`, `command_name`, `command_args`, `command_source`, `prompt` | exit 2: "UserPromptExpansion operation blocked by hook:\n<err>\n\nOriginal prompt: /cmd args"; continue:false "Operation stopped by hook: <stopReason>" | same |
+| StopFailure | instead of Stop on an API error; `error`, `error_details`, `last_assistant_message` | ignored | same |
+| Interrupt | the user stopped the turn; `source`, `reason`, `via` | ignored | same (`via` left out: sxh's clients are not told apart) |
+| PreModelSwitch | before /model; `from_model`, `to_model`, `requested_model`, `source`, `context_tokens`, … | deny/exit 2: "Model switch to <m> was blocked by a PreModelSwitch hook: <reason>"; ask: confirmation | same; `ask` is refused (owner question) |
+| PostModelSwitch | after any model change | stdout and additionalContext with the next request | same |
+| PermissionDenied | auto-mode classifier denial; `reason` | `retry: true` → "The PermissionDenied hook indicated you may retry this tool call." | same |
+| Elicitation / ElicitationResult | MCP elicitation before / after | action+content answer; exit 2 declines | same |
+| WorktreeCreate / WorktreeRemove | replace git worktree add / remove | path = last stdout line; Claude Code's errors | same |
+| CwdChanged | `old_cwd`, `new_cwd` | watchPaths; systemMessage to the user | same |
+| FileChanged | watcher (chokidar) on matcher names and watchPaths; `file_path`, `event` | systemMessage to the user | same, polled every 500 ms |
+| DirectoryAdded | /add-dir; `directory`, `source` | systemMessage → "DirectoryAdded hook: <msg>" to the model | same |
+| MessageDisplay | assistant text (headless: once per message); `message_id`, `index`, `final`, `delta` | displayContent replaces the text on screen only | once per message (`hook.message_display`) |
+| PreSkillShellCommand | before each `` !`cmd` ``; `tool_input.command`, `command_name`, `invoked_by` | exit 2/deny/ask/updatedInput: "[not run: blocked by hook: <reason>]" | same |
+| TaskCreated / TaskCompleted | TaskCreate / TaskUpdate→completed | exit 2: "TaskCreated hook feedback:\n<stderr>" | worktree-agent-tasktools |
+| TeammateIdle | agent teams | | accepted, never runs (no teams) |
 
 ## Appendix: other captured facts
 
