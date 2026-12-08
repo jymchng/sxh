@@ -912,6 +912,13 @@ func TestRowGlyphLikeClaudeCode(t *testing.T) {
 		{"never ran", Entry{Status: StatusIdle}, false, false, anim.MotionFull, "∙", theme.Subtle},
 		{"failed", Entry{Status: StatusFailed, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Error},
 		{"interrupted", Entry{Status: StatusInterrupted, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Subtle},
+		// Claude Code 2.1.337 (bundle `Zr`): a /loop session takes ✢
+		// where others take ✻; a busy one still spins.
+		{"loop done", Entry{Status: StatusIdle, TurnID: "t", Intent: "/loop 5m check the build"}, false, false, anim.MotionFull, "✢", theme.Success},
+		{"loop quiet", Entry{Status: StatusRunning, Intent: "  /LOOP check"}, false, false, anim.MotionFull, "✢", theme.Subtle},
+		{"loop needs you", Entry{Status: StatusNeedsInput, PendingApprovals: 1, Intent: "/loop x"}, false, false, anim.MotionFull, "✢", theme.Warning},
+		{"loop spinning", Entry{Status: StatusRunning, LastActivityAt: fresh, Intent: "/loop x"}, true, false, anim.MotionFull, "", theme.Subtle},
+		{"not a loop", Entry{Status: StatusIdle, TurnID: "t", Intent: "run /loop later"}, false, false, anim.MotionFull, "✻", theme.Success},
 	}
 	for _, c := range cases {
 		e := c.e

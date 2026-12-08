@@ -9,8 +9,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/state"
-	"github.com/sxh-io/sxh/internal/tui/theme"
-	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // The tests below follow the decision table of
@@ -20,12 +18,11 @@ import (
 
 // queueFixture is a session with a running turn and the daemon-queued
 // prompts "fix a" (q1, the oldest) and "fix b" (q2).
-func queueFixture(t *testing.T, selectFlow bool, features ...string) (*fixture, *scriptLink) {
+func queueFixture(t *testing.T, features ...string) (*fixture, *scriptLink) {
 	t.Helper()
 	link := newScriptLink(append([]string{"turn_queue"}, features...)...)
 	link.on("turn.queue.remove", ok(nil))
 	f := newFixtureWith(t, fixtureOpts{link: link})
-	queueUI(f.m).selectFlow = selectFlow
 	queueUI(f.m).enterSends = false
 	f.turnStarted("t1", "work")
 	f.turnQueued("q1", "fix a")
@@ -55,7 +52,7 @@ func addHistory(f *fixture, text string) {
 // U4: Up on the first row takes all queued prompts back above the
 // draft; the caret keeps its place in the draft.
 func TestQueueRowU4TakeAllAboveDraft(t *testing.T) {
-	f, link := queueFixture(t, false)
+	f, link := queueFixture(t)
 	if f.m.comp.Placeholder() != "Press up to edit queued messages" {
 		t.Fatalf("placeholder %q", f.m.comp.Placeholder())
 	}
@@ -72,7 +69,7 @@ func TestQueueRowU4TakeAllAboveDraft(t *testing.T) {
 
 // U4 with an empty composer: the caret ends after the prompts.
 func TestQueueRowU4EmptyComposer(t *testing.T) {
-	f, _ := queueFixture(t, false)
+	f, _ := queueFixture(t)
 	f.key("up")
 	if got := caretOf(f); got != "fix a\nfix b|" {
 		t.Fatalf("draft after take-back = %q", got)
@@ -82,7 +79,7 @@ func TestQueueRowU4EmptyComposer(t *testing.T) {
 // U2 before U4: in a multi-line draft Up moves the caret first and only
 // takes the queue back from the first row.
 func TestQueueRowU2CaretBeforeQueue(t *testing.T) {
-	f, link := queueFixture(t, false)
+	f, link := queueFixture(t)
 	f.m.comp.SetValue("one\ntwo")
 	f.key("up")
 	if got := caretOf(f); got != "one|\ntwo" || removed(link) != "" {
@@ -120,7 +117,7 @@ func TestQueueRowU3ClearedDraftBeforeQueue(t *testing.T) {
 // A queued turn that already started (or that another client took)
 // cannot be taken back: it leaves the draft again and a toast says so.
 func TestQueueTakeBackConflict(t *testing.T) {
-	f, link := queueFixture(t, false)
+	f, link := queueFixture(t)
 	link.on("turn.queue.remove", func(p map[string]any) (any, error) {
 		if p["turn_id"] == "q1" {
 			return nil, errors.New("turn is not queued")
@@ -164,7 +161,7 @@ func TestQueueUpNotForObserversOrShellDrafts(t *testing.T) {
 		t.Fatalf("observer: placeholder %q removed %q", f.m.comp.Placeholder(), removed(link))
 	}
 
-	f, link = queueFixture(t, false)
+	f, link = queueFixture(t)
 	f.typeText("!")
 	if !f.m.comp.ShellMode() {
 		t.Skip("shell mode is not available in this fixture")
@@ -179,7 +176,7 @@ func TestQueueUpNotForObserversOrShellDrafts(t *testing.T) {
 // E2: Enter on an empty composer does nothing by default, and sends the
 // queued prompts now with SXH_QUEUE_ENTER_SENDS.
 func TestQueueRowE2EmptyEnter(t *testing.T) {
-	f, link := queueFixture(t, false, "turn_steer")
+	f, link := queueFixture(t, "turn_steer")
 	link.on("turn.steer", func(p map[string]any) (any, error) {
 		return map[string]any{"input_id": "inp-1", "outcome": "pending"}, nil
 	})
@@ -199,7 +196,7 @@ func TestQueueRowE2EmptyEnter(t *testing.T) {
 	}
 
 	// Without the steer capability the hint and the key stay as before.
-	f, link = queueFixture(t, false)
+	f, link = queueFixture(t)
 	queueUI(f.m).enterSends = true
 	f.key("right")
 	if got := f.m.comp.Placeholder(); got != "Press up to edit queued messages" {
@@ -211,208 +208,28 @@ func TestQueueRowE2EmptyEnter(t *testing.T) {
 	}
 }
 
-// U5, U6, U7 and the hints: Up selects the newest queued prompt, then
-// the older one, then goes on to history.
-func TestQueueSelectRowsU5U6U7(t *testing.T) {
-	f, link := queueFixture(t, true)
-	addHistory(f, "old prompt")
-	if got := f.m.comp.Placeholder(); got != "Press up to select a queued message, then Enter to edit it" {
+// Claude Code 2.1.337 has no queue selection flow: the hints of
+// 2.1.335's CLAUDE_CODE_KB_COHESION_FIXES flow are gone, and the
+// variable no longer changes what Up does.
+func TestQueueNoSelectionFlow(t *testing.T) {
+	t.Setenv("SXH_KB_COHESION_FIXES", "1")
+	t.Setenv("CLAUDE_CODE_KB_COHESION_FIXES", "1")
+	f, link := queueFixture(t)
+	if got := f.m.comp.Placeholder(); got != "Press up to edit queued messages" {
 		t.Fatalf("placeholder %q", got)
 	}
-	// Claude Code 2.1.336: every queued prompt has its pointer while
-	// nothing is selected.
-	if scr := f.screen(); !strings.Contains(scr, f.m.g.Prompt+" fix a") || !strings.Contains(scr, f.m.g.Prompt+" fix b") {
-		t.Fatalf("queue view without a selection:\n%s", scr)
-	}
 	f.key("up")
-	if f.m.queueSelIndex() != 1 || f.m.comp.Placeholder() != "Press Enter to edit the selected message, or up again for an older one" {
-		t.Fatalf("first up: sel %d placeholder %q", f.m.queueSelIndex(), f.m.comp.Placeholder())
+	if got := f.m.comp.Value(); got != "fix a\nfix b" || removed(link) != "q1,q2" {
+		t.Fatalf("up: %q removed %q", got, removed(link))
 	}
-	scr := f.screen()
-	if !strings.Contains(scr, f.m.g.Prompt+" fix b") || strings.Contains(scr, f.m.g.Prompt+" fix a") || !strings.Contains(scr, "  fix a") {
-		t.Fatalf("selected row not marked:\n%s", scr)
-	}
-	if !strings.Contains(scr, "Press Enter to edit the selected message, or up again for an older one") {
-		t.Fatalf("hint not on screen:\n%s", scr)
-	}
-	f.key("up")
-	if f.m.queueSelIndex() != 0 || f.m.comp.Placeholder() != "Press Enter to edit the selected message, or up again for history" {
-		t.Fatalf("second up: sel %d placeholder %q", f.m.queueSelIndex(), f.m.comp.Placeholder())
-	}
-	if scr := f.screen(); !strings.Contains(scr, f.m.g.Prompt+" fix a") || strings.Contains(scr, f.m.g.Prompt+" fix b") {
-		t.Fatalf("selected row not marked:\n%s", scr)
-	}
-	f.key("up")
-	if f.m.queueSelIndex() != -1 || f.m.comp.Value() != "old prompt" || removed(link) != "" {
-		t.Fatalf("third up: sel %d draft %q removed %q", f.m.queueSelIndex(), f.m.comp.Value(), removed(link))
-	}
-}
-
-// The selected row is drawn in the selection colour, the others stay
-// subtle.
-func TestQueueSelectedRowColour(t *testing.T) {
-	f, _ := queueFixture(t, true)
-	f.key("up")
-	rows := strings.Join(f.m.liveArea(80, false), "\n")
-	o := f.m.trOptions()
-	sel := transcript.UserPrompt("fix b", 80, o, transcript.UserPromptStyle{Glyph: true, Selected: true, MaxLines: 2})[0]
-	other := transcript.UserPrompt("fix a", 80, o, transcript.UserPromptStyle{Dim: true, MaxLines: 2})[0]
-	plain := transcript.UserPrompt("fix b", 80, o, transcript.UserPromptStyle{Glyph: true, MaxLines: 2})[0]
-	if f.m.th.Spec(theme.Suggestion).FG == nil || sel == plain {
-		t.Fatalf("the selected row is not in the suggestion colour: %q", sel)
-	}
-	if strings.Contains(other, f.m.g.Prompt) {
-		t.Fatalf("an unselected row keeps the pointer: %q", other)
-	}
-	for _, want := range []string{sel, other} {
-		if !strings.Contains(rows, want) {
-			t.Fatalf("queue view lacks %q:\n%q", want, rows)
-		}
-	}
-}
-
-// E1: Enter takes the selected prompt back above the draft, and only
-// that one.
-func TestQueueSelectRowE1EnterEdits(t *testing.T) {
-	f, link := queueFixture(t, true)
-	f.typeText("note")
-	f.key("up")
-	f.key("up")
-	if f.m.queueSelIndex() != 0 || f.m.comp.Value() != "note" {
-		t.Fatalf("selection with a draft: sel %d draft %q", f.m.queueSelIndex(), f.m.comp.Value())
-	}
-	f.key("enter")
-	if got := caretOf(f); got != "fix a\nnote|" || removed(link) != "q1" {
-		t.Fatalf("after Enter: %q removed %q", got, removed(link))
-	}
-	if f.m.queueSelIndex() != -1 || len(link.callsTo("turn.submit")) != 0 {
-		t.Fatalf("Enter submitted or kept the selection")
-	}
-}
-
-// E1 for the local queue: the selected entry leaves it.
-func TestQueueSelectRowE1LocalQueue(t *testing.T) {
-	f := newFixtureWith(t, fixtureOpts{noConnect: true})
-	queueUI(f.m).selectFlow = true
-	for _, s := range []string{"one", "two", "three"} {
-		f.typeText(s)
-		f.key("enter")
-	}
-	f.key("up")
-	f.key("up")
-	f.key("enter")
-	if got := f.m.comp.Value(); got != "two" || strings.Join(f.m.localPrompts(), ",") != "one,three" {
-		t.Fatalf("draft %q queue %v", got, f.m.queue)
-	}
-}
-
-// D3: Down moves the selection back toward the newest prompt and then
-// leaves it.
-func TestQueueSelectRowD3Down(t *testing.T) {
-	f, _ := queueFixture(t, true)
-	f.key("up")
-	f.key("up")
-	f.key("down")
-	if f.m.queueSelIndex() != 1 {
-		t.Fatalf("down: sel %d", f.m.queueSelIndex())
-	}
-	f.key("down")
-	if f.m.queueSelIndex() != -1 || f.m.comp.Value() != "" {
-		t.Fatalf("down from the newest: sel %d draft %q", f.m.queueSelIndex(), f.m.comp.Value())
-	}
-	if got := f.m.comp.Placeholder(); got != "Press up to select a queued message, then Enter to edit it" {
-		t.Fatalf("placeholder %q", got)
-	}
-}
-
-// X1: Esc leaves the selection and does nothing else; the next Esc
-// interrupts the turn as usual.
-func TestQueueSelectRowX1Esc(t *testing.T) {
-	f, link := queueFixture(t, true)
-	cancels := func() int { return len(link.FakeLink.CallsTo("turn.cancel")) }
-	f.key("up")
-	f.key("esc")
-	if f.m.queueSelIndex() != -1 || cancels() != 0 {
-		t.Fatalf("esc: sel %d cancels %d", f.m.queueSelIndex(), cancels())
-	}
-	f.key("esc")
-	if cancels() != 1 {
-		t.Fatalf("second esc did not interrupt: %d", cancels())
-	}
-}
-
-// X2: typing, or an editing key that changes nothing, leaves the
-// selection.
-func TestQueueSelectRowX2Edits(t *testing.T) {
-	f, link := queueFixture(t, true)
-	f.key("up")
-	f.typeText("x")
-	if f.m.queueSelIndex() != -1 || f.m.comp.Value() != "x" {
-		t.Fatalf("typing: sel %d draft %q", f.m.queueSelIndex(), f.m.comp.Value())
-	}
-	f.key("backspace")
-	f.key("up")
-	if f.m.queueSelIndex() != 1 {
-		t.Fatalf("up again: sel %d", f.m.queueSelIndex())
-	}
-	f.key("backspace")
-	if f.m.queueSelIndex() != -1 || removed(link) != "" {
-		t.Fatalf("backspace on the empty composer: sel %d", f.m.queueSelIndex())
-	}
-	f.key("enter") // no selection: Enter is an ordinary (empty) submit
-	if removed(link) != "" {
-		t.Fatalf("Enter took a prompt back without a selection")
-	}
-}
-
-// X3: the selection follows its prompt and ends when the prompt leaves
-// the queue.
-func TestQueueSelectRowX3QueueChanges(t *testing.T) {
-	f, _ := queueFixture(t, true)
-	f.key("up") // q2, index 1
-	gone := f.ev("turn.cancelled", map[string]any{"turn_id": "q1"})
-	gone.Turn = &state.Turn{ID: "q1", SessionID: "ses-1", Input: "fix a", Status: state.TurnCancelled, CreatedAt: f.clock.Now()}
-	f.emit(gone)
-	if f.m.queueSelIndex() != 0 || f.m.comp.Placeholder() != "Press Enter to edit the selected message, or up again for history" {
-		t.Fatalf("after q1 left: sel %d placeholder %q", f.m.queueSelIndex(), f.m.comp.Placeholder())
-	}
-	gone = f.ev("turn.cancelled", map[string]any{"turn_id": "q2"})
-	gone.Turn = &state.Turn{ID: "q2", SessionID: "ses-1", Input: "fix b", Status: state.TurnCancelled, CreatedAt: f.clock.Now()}
-	f.emit(gone)
-	if f.m.queueSelIndex() != -1 || f.m.comp.Placeholder() != "" {
-		t.Fatalf("after q2 left: sel %d placeholder %q", f.m.queueSelIndex(), f.m.comp.Placeholder())
-	}
-}
-
-// S1: with a selection, send-now sends the queued prompts, not the
-// draft.
-func TestQueueSelectRowS1SendNow(t *testing.T) {
-	f, link := queueFixture(t, true, "turn_steer")
-	link.on("turn.steer", func(p map[string]any) (any, error) {
-		return map[string]any{"input_id": "inp-1", "outcome": "pending"}, nil
-	})
-	f.typeText("keep")
-	f.key("up")
-	f.key("alt+s")
-	calls := link.callsTo("turn.steer")
-	if len(calls) != 1 || calls[0].params["input"] != "fix a\n\nfix b" || f.m.comp.Value() != "keep" {
-		t.Fatalf("turn.steer = %+v draft %q", calls, f.m.comp.Value())
-	}
-}
-
-// The selection hints with Enter-sends-now.
-func TestQueueSelectHintWithEnterSends(t *testing.T) {
-	f, _ := queueFixture(t, true, "turn_steer")
-	queueUI(f.m).enterSends = true
-	f.key("right")
-	if got := f.m.comp.Placeholder(); got != "Press up to select a queued message to edit, or Enter to send them now" {
-		t.Fatalf("placeholder %q", got)
+	if scr := f.screen(); strings.Contains(scr, "select a queued message") || strings.Contains(scr, "up again for") {
+		t.Fatalf("a selection hint shows:\n%s", scr)
 	}
 }
 
 // V1: in vim NORMAL mode `k` on the first line acts as Up for the queue.
 func TestQueueRowV1VimK(t *testing.T) {
-	f, link := queueFixture(t, false)
+	f, link := queueFixture(t)
 	f.m.comp.SetVim(true, nil)
 	f.typeText("ab")
 	f.key("esc")
@@ -424,19 +241,6 @@ func TestQueueRowV1VimK(t *testing.T) {
 		t.Fatalf("k at the top: %q removed %q", got, removed(link))
 	}
 
-	f, _ = queueFixture(t, true)
-	f.m.comp.SetVim(true, nil)
-	f.typeText("ab")
-	f.key("esc")
-	f.key("k")
-	f.key("k")
-	if f.m.queueSelIndex() != 0 {
-		t.Fatalf("k k: sel %d", f.m.queueSelIndex())
-	}
-	f.key("j")
-	if f.m.queueSelIndex() != 1 || f.m.comp.Value() != "ab" {
-		t.Fatalf("j: sel %d draft %q", f.m.queueSelIndex(), f.m.comp.Value())
-	}
 }
 
 // D5 (KEY-08): Down on the last row focuses the footer pill, with text
@@ -485,7 +289,7 @@ func TestFooterRowD5DownWithDraft(t *testing.T) {
 
 // D6: without a footer pill Down on the last row does nothing.
 func TestFooterRowD6NothingToFocus(t *testing.T) {
-	f, link := queueFixture(t, false)
+	f, link := queueFixture(t)
 	f.typeText("text")
 	f.key("down")
 	if f.m.focus() != nil || f.m.comp.Value() != "text" || removed(link) != "" {
@@ -515,13 +319,12 @@ func queuedNotice(f *fixture, id string, pos int) {
 // A queued system notice alone: no queued preview, no hint, and Up, send
 // now and /unqueue leave it alone.
 func TestQueuedNoticeIsNotAQueuedPrompt(t *testing.T) {
-	for _, selectFlow := range []bool{false, true} {
+	for _, selectFlow := range []bool{false} {
 		link := newScriptLink("turn_queue", "turn_steer")
 		link.on("turn.queue.remove", ok(nil))
 		link.on("turn.steer", ok(nil))
 		f := newFixtureWith(t, fixtureOpts{link: link})
-		queueUI(f.m).selectFlow = selectFlow
-		queueUI(f.m).enterSends = true
+			queueUI(f.m).enterSends = true
 		f.turnStarted("t1", "work")
 		queuedNotice(f, "n1", 1)
 		scr := f.screen()
@@ -535,7 +338,7 @@ func TestQueuedNoticeIsNotAQueuedPrompt(t *testing.T) {
 		}
 		f.key("up")
 		f.key("enter")
-		if f.m.comp.Value() != "" || f.m.queueSelIndex() != -1 || removed(link) != "" {
+		if f.m.comp.Value() != "" || removed(link) != "" {
 			t.Fatalf("select=%v: Up touched the notice: draft %q removed %q", selectFlow, f.m.comp.Value(), removed(link))
 		}
 		f.key("alt+s")
@@ -578,25 +381,18 @@ func TestQueuedNoticeBesideUserPrompt(t *testing.T) {
 		t.Fatalf("send now: %+v removed %q", calls, removed(link))
 	}
 
-	f, link = queueFixture(t, false)
+	f, link = queueFixture(t)
 	queuedNotice(f, "n1", 3)
 	f.key("up")
 	if got := f.m.comp.Value(); got != "fix a\nfix b" || removed(link) != "q1,q2" {
 		t.Fatalf("take-back with a notice queued: %q removed %q", got, removed(link))
-	}
-
-	f, link = queueFixture(t, true)
-	queuedNotice(f, "n1", 3)
-	f.key("up")
-	if f.m.queueSelIndex() != 1 || f.m.queuedRefs()[1].id != "q2" {
-		t.Fatalf("selection with a notice queued: sel %d", f.m.queueSelIndex())
 	}
 }
 
 // The source may come with the event payload only (the turn itself was
 // not fetched).
 func TestQueuedNoticeSourceFromPayload(t *testing.T) {
-	f, _ := queueFixture(t, false)
+	f, _ := queueFixture(t)
 	q := f.ev("turn.queued", map[string]any{"turn_id": "n9", "position": 3, "source": "monitor"})
 	q.Turn = &state.Turn{ID: "n9", SessionID: "ses-1", Input: "[monitor mon_1 \"logs\"] line", Status: state.TurnQueued, CreatedAt: f.clock.Now()}
 	f.emit(q)

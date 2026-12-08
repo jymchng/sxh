@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
@@ -14,9 +13,7 @@ import (
 
 const (
 	hintQueued          = "Press up to edit queued messages"
-	hintQueuedSelect    = "Press up to select a queued message, then Enter to edit it"
-	hintSelectedOlder   = "Press Enter to edit the selected message, or up again for an older one"
-	hintSelectedOldest  = "Press Enter to edit the selected message, or up again for history"
+	hintQueuedSelect    = "Press up to select a queued message, then Enter to edit it" // gone in Claude Code 2.1.337
 	envQueueSelectFlow  = "SXH_KB_COHESION_FIXES=1"
 	queuedRowMark       = "Queued"
 	footerTasksFocused  = "enter to view tasks"
@@ -50,11 +47,14 @@ func pointerRow(s harness.Screen, text string) bool {
 // back into the composer as one draft; Enter queues the draft again.
 func TestComposerQueueTakeAllBack(t *testing.T) {
 	f := newFixture(t)
+	// Claude Code 2.1.337 has no selection flow: the variable that
+	// turned it on in 2.1.335 changes nothing.
+	f.env = []string{envQueueSelectFlow}
 	term := f.start(classic)
 	queueTwo(f, term)
 	s := term.WaitFor(hintQueued)
 	if s.Contains(hintQueuedSelect) {
-		t.Fatalf("the selection hint shows without %s:\n%s", envQueueSelectFlow, s.Framed())
+		t.Fatalf("the selection hint shows with %s:\n%s", envQueueSelectFlow, s.Framed())
 	}
 	term.Checkpoint("queued")
 
@@ -81,84 +81,6 @@ func TestComposerQueueTakeAllBack(t *testing.T) {
 	f.waitTurnsSettled(f.sessionID())
 	term.Send(harness.KeyEnter)
 	term.WaitFlat("(fake) queued-alpha")
-	waitIdle(term)
-}
-
-// Selection flow (SXH_KB_COHESION_FIXES=1): Up selects the newest queued
-// prompt, Up again the older one, Up again goes to history; Esc leaves
-// the selection; Enter takes the selected prompt back for editing.
-func TestComposerQueueSelectAndEdit(t *testing.T) {
-	f := newFixture(t)
-	f.env = []string{envQueueSelectFlow}
-	term := f.start(classic)
-	queueTwo(f, term)
-	s := term.WaitFor(hintQueuedSelect)
-	// Claude Code 2.1.336: every queued prompt has its pointer while
-	// nothing is selected.
-	if !pointerRow(s, "queued-alpha") || !pointerRow(s, "queued-beta") {
-		t.Fatalf("queue view without a selection:\n%s", s.Framed())
-	}
-
-	// Up: the newest; Up: the older one.
-	term.Send(harness.KeyUp)
-	s = term.WaitFor(hintSelectedOlder)
-	if !pointerRow(s, "queued-beta") || pointerRow(s, "queued-alpha") {
-		t.Fatalf("the newest queued prompt is not the selected row:\n%s", s.Framed())
-	}
-	term.Checkpoint("selected-newest")
-	term.Send(harness.KeyUp)
-	s = term.WaitFor(hintSelectedOldest)
-	if !pointerRow(s, "queued-alpha") || pointerRow(s, "queued-beta") {
-		t.Fatalf("the older queued prompt is not the selected row:\n%s", s.Framed())
-	}
-	term.Checkpoint("selected-oldest")
-
-	// Esc leaves the selection and does not interrupt the turn.
-	term.Send(harness.KeyEsc)
-	s = term.WaitFor(hintQueuedSelect)
-	if !s.Contains(hintInterrupt) || !s.Contains(queuedRowMark) {
-		t.Fatalf("Esc in selection mode did more than leave it:\n%s", s.Framed())
-	}
-
-	// Up, Up, Up: past the oldest prompt into history (the newest entry
-	// is the prompt queued last). Both prompts stay queued.
-	term.Send(harness.KeyUp)
-	term.WaitFor(hintSelectedOlder)
-	term.Send(harness.KeyUp)
-	term.WaitFor(hintSelectedOldest)
-	term.Send(harness.KeyUp)
-	s = term.WaitFor("History 3/3")
-	if s.Count("queued-beta") != 2 || !s.Contains(queuedRowMark) {
-		t.Fatalf("want the newest history entry in the composer and both prompts still queued:\n%s", s.Framed())
-	}
-	term.Checkpoint("history")
-	term.Send(harness.KeyDown)
-	term.WaitFor(hintQueuedSelect)
-
-	// Up, Up, Enter: the older prompt comes back for editing; the newer
-	// one stays queued.
-	term.Send(harness.KeyUp)
-	term.WaitFor(hintSelectedOlder)
-	term.Send(harness.KeyUp)
-	term.WaitFor(hintSelectedOldest)
-	term.Send(harness.KeyEnter)
-	s = term.WaitFor(func(s harness.Screen) bool {
-		return s.Count("queued-alpha") == 1 && s.Contains(queuedRowMark) && !strings.Contains(s.String(), hintSelectedOldest)
-	})
-	if s.LastRow("queued-alpha") < s.LastRow(queuedRowMark) || s.Row("queued-beta") > s.LastRow(queuedRowMark) {
-		t.Fatalf("want queued-alpha in the composer and queued-beta still queued:\n%s", s.Framed())
-	}
-	term.Type("-edited")
-	term.WaitFor("queued-alpha-edited")
-	term.Checkpoint("editing")
-
-	// The turn ends, the queued prompt runs, then the edited one is sent.
-	f.d.Release("stream")
-	term.WaitFlat(streamCompleteMark)
-	term.WaitFlat("(fake) queued-beta")
-	f.waitTurnsSettled(f.sessionID()) // no interrupt hint behind the draft
-	term.Send(harness.KeyEnter)
-	term.WaitFlat("(fake) queued-alpha-edited")
 	waitIdle(term)
 }
 
