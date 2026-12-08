@@ -49,7 +49,8 @@ func TestExportToFile(t *testing.T) {
 		Format    string `json:"format"`
 	}
 	lastParams(t, f.link, "session.export", &p)
-	if p.SessionID != "ses-1" || p.Format != "markdown" {
+	// Claude Code writes the plain-text render whatever the extension.
+	if p.SessionID != "ses-1" || p.Format != "text" {
 		t.Fatalf("params %+v", p)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "notes.md"))
@@ -149,7 +150,7 @@ func TestExportError(t *testing.T) {
 		l.Handle("session.export", func(any) (any, error) { return nil, errors.New("boom") })
 	}, "session_export")
 	f.command("/export a.txt")
-	if f.toastText() != "export failed: boom" {
+	if f.toastText() != "Couldn't export conversation: boom" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
@@ -162,37 +163,66 @@ func reply(f *fixture, id string, seq int64, text string) {
 
 func TestCopyLastAndNthReply(t *testing.T) {
 	got := fakeNativeCopy(t, nil)
-	f := newTUI4Fixture(t, nil)
+	t.Setenv("TMPDIR", t.TempDir())
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
 	f.command("/copy")
-	if f.toastText() != "No reply to copy yet" {
-		t.Fatalf("toast %q", f.toastText())
-	}
+	wantRecord(t, f, "copy", "", "No assistant message to copy", "", false)
 	reply(f, "a1", 1, "first **reply**")
 	reply(f, "a2", 2, "second reply")
 	f.command("/copy")
+	path := filepath.Join(copyDir(), "response.md")
+	wantRecord(t, f, "copy", "", "Copied to clipboard (12 characters, 1 line)\nAlso written to "+path, "", false)
+	if b, err := os.ReadFile(path); err != nil || string(b) != "second reply" {
+		t.Fatalf("file %q %v", b, err)
+	}
 	f.command("/copy 2")
 	if len(*got) != 2 || (*got)[0] != "second reply" || (*got)[1] != "first **reply**" {
 		t.Fatalf("clipboard %q", *got)
 	}
 	f.command("/copy 5")
-	if f.toastText() != "Only 2 replies in this session" {
-		t.Fatalf("toast %q", f.toastText())
+	wantRecord(t, f, "copy", "5", "Only 2 assistant messages available to copy", "", false)
+	f.command("/copy x")
+	wantRecord(t, f, "copy", "x", "Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: x", "", false)
+
+	// Without records: a toast.
+	g := newTUI4Fixture(t, nil)
+	g.command("/copy")
+	if g.toastText() != "No assistant message to copy" {
+		t.Fatalf("toast %q", g.toastText())
 	}
 }
 
 func TestCopyCodeBlockPicker(t *testing.T) {
 	got := fakeNativeCopy(t, term.ErrNoClipboardTool)
-	f := newTUI4Fixture(t, nil)
-	reply(f, "a1", 1, "Here:\n\n```go\nfunc main() {}\n```\n\nand\n\n```sh\ngo run .\n```\n")
+	t.Setenv("TMPDIR", t.TempDir())
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	reply(f, "a1", 1, "Here:\n\n```go\nfunc main() {}\n```\n\n> quoted\n> twice\n\nand\n\n```sh\ngo run .\n```\n")
 	f.command("/copy")
-	f.mustContain("Copy to clipboard", "1. Full response", "2. Code block 1 · go · 1 line", "3. Code block 2 · sh · 1 line")
-	f.key("3")
+	f.mustContain("Copy response", "Full response", "func main() {}", "go", "quoted", "quote · 2 lines", "go run .",
+		"Always copy full response", "Skip this picker in the future")
+	if strings.Contains(f.screen(), "1. Full") {
+		t.Fatal("Claude Code's list has no numbers")
+	}
+	f.key("down")
+	f.key("down")
+	f.key("down")
+	f.key("enter")
 	if len(*got) != 1 || (*got)[0] != "go run ." {
 		t.Fatalf("clipboard %q", *got)
 	}
-	if !strings.Contains(f.toastText(), "OSC 52") {
-		t.Fatalf("toast %q", f.toastText())
+	wantRecord(t, f, "copy", "", "Sent to your terminal's clipboard (8 characters, 1 line)\nIf paste fails, use "+filepath.Join(copyDir(), "copy.sh"), "", false)
+	// w writes the row to a file; Esc records "Copy cancelled".
+	f.command("/copy")
+	f.key("down")
+	f.key("down")
+	f.key("w")
+	wantRecord(t, f, "copy", "", "Written to "+filepath.Join(copyDir(), "copy.md"), "", false)
+	if b, _ := os.ReadFile(filepath.Join(copyDir(), "copy.md")); string(b) != "quoted\ntwice" {
+		t.Fatalf("quote file %q", b)
 	}
+	f.command("/copy")
+	f.key("esc")
+	wantRecord(t, f, "copy", "", "Copy cancelled", "system", false)
 }
 
 func TestGoldenCopyPicker(t *testing.T) {
@@ -207,15 +237,18 @@ func TestGoldenCopyPicker(t *testing.T) {
 // /copy no longer asks.
 func TestCopySkipPickerSetting(t *testing.T) {
 	got := fakeNativeCopy(t, term.ErrNoClipboardTool)
-	f := cfgFixture(t, nil, nil)
-	text := "Here:\n\n```go\nfunc main() {}\n```\n"
+	t.Setenv("TMPDIR", t.TempDir())
+	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
+	text := "Here:\n\n```go\nfunc main() {}\n```"
 	reply(f, "a1", 1, text)
 	f.command("/copy")
-	f.mustContain("3. Always copy the full response")
-	f.key("3")
-	if len(*got) != 1 || (*got)[0] != strings.TrimRight(text, "\n") && (*got)[0] != text {
+	f.mustContain("Always copy full response")
+	f.key("up")
+	f.key("enter")
+	if len(*got) != 1 || (*got)[0] != text {
 		t.Fatalf("clipboard %q", *got)
 	}
+	wantRecord(t, f, "copy", "", "Sent to your terminal's clipboard (31 characters, 5 lines)\nIf paste fails, use "+filepath.Join(copyDir(), "response.md")+"\n/copy now skips this picker. Change it in /config", "", false)
 	if globalJSON(t, f)["copyFullResponse"] != true {
 		t.Fatal("copyFullResponse not saved")
 	}
@@ -230,6 +263,19 @@ func TestCopySkipPickerSetting(t *testing.T) {
 	}
 }
 
+// /copy re-draws tables with padded columns (Claude Code's
+// normalizeTablesInMarkdown) and finds top-level blocks only.
+func TestCopyMarkdownPieces(t *testing.T) {
+	md := "Table:\n\n|a|bb|\n|:-|-:|\n|x|y|\n\nend"
+	want := "Table:\n\n| a   | bb  |\n| :-- | --: |\n| x   | y   |\n\nend"
+	if got := normalizeTables(md); got != want {
+		t.Fatalf("table\n%s\nwant\n%s", got, want)
+	}
+	bl := copyBlocksOf("- item\n  ```go\n  x\n  ```\n\n    in the list\n\ntext\n\n    indented\n\n> a\n\n> b\n")
+	if len(bl) != 2 || bl[0].text != "indented" || !bl[1].quote || bl[1].text != "a\n\nb" {
+		t.Fatalf("blocks %+v", bl)
+	}
+}
 // The default name is Claude Code's: <YYYY-MM-DD-HHMMSS>-<first prompt
 // slug>.txt, the prompt cut at 49 characters.
 func TestExportDefaultNameFromFirstPrompt(t *testing.T) {

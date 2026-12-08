@@ -38,7 +38,6 @@ var sessionColors = map[string]ansi.Color{
 // ccColorOrder is Claude Code's order of the colours in /color's hint.
 var ccColorOrder = []string{"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
 
-
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "color",

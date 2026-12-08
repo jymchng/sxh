@@ -29,12 +29,12 @@
 
 
 
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Copy to clipboard
-  This reply has code blocks. What should be copied?
+  Copy response
 
-  ❯ 1. Full response · 6 lines
-    2. Code block 1 · go · 1 line
-    3. Always copy the full response · skip this picker from now on (/config)
+  ❯ Full response              32 chars · 6 lines
+    func main() {}             go
+    Always copy full response  Skip this picker in the future (revert via /config)
 
-  Enter to select · Esc to cancel
+  Enter to copy · w to write to file · Esc to cancel
