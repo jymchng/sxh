@@ -31,6 +31,7 @@
   a page; `enableArtifact: false` in any settings scope turns it off.
 - Tools can declare per-call effects (`tools.CallEffecter`): an
   Artifact database write or a DesignSync plan asks; reads do not.
+
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 
 ### Fixed
