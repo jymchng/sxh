@@ -228,6 +228,7 @@ spaces, no `/`). Keys of one provider:
 | `cacheControl` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send Claude Code's `cache_control` breakpoints on the chat content parts; `"auto"` for model ids that contain `claude`. A `models` entry's own `cacheControl` overrides it ([prompt caching](configuration.md#prompt-caching-over-openai-compatible-providers)) |
 | `promptCacheKey` | `"auto"`, `true`, `false` | `"auto"` | `openai` only: send OpenAI's `prompt_cache_key` (the session's id); `"auto"` on api.openai.com, Azure OpenAI, OpenRouter, xAI, Moonshot and Fireworks |
 | `promptCacheRetention` | `"in_memory"`, `"24h"` | — | `openai` only: OpenAI's `prompt_cache_retention`, sent with the key |
+| `maxTokensField` | `"auto"`, `"max_tokens"`, `"max_completion_tokens"` | `"auto"` | `openai` only: the request field of the output limit. `auto` sends `max_completion_tokens` to OpenAI's reasoning models (o-series, gpt-5 and later) on api.openai.com and Azure OpenAI, `max_tokens` elsewhere; a 400 refusing the field is sent again once with the other, which the provider keeps for that model |
 | `timeout` | duration | `10m` | limit for the response headers of one request |
 
 A provider must be able to authenticate: `apiKeyEnv`, `apiKeyHelper` or
@@ -254,6 +255,35 @@ Environment overrides target the default provider: `SXH_PROVIDER_TYPE`,
 `SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`,
 `SXH_PROVIDER_CUSTOM_HEADERS` (see below); `SXH_PROVIDER_DEFAULT` names
 it.
+
+### Output limit
+
+Every model call sends an explicit output limit (`max_tokens`, or
+`max_completion_tokens` per `maxTokensField`), as Claude Code 2.1.337
+does: the model's default output limit, capped at its upper limit.
+
+- Claude models: Claude Code's table (for example `claude-sonnet-5-5`
+  128000, `claude-sonnet-5` 64000/128000, `claude-sonnet-4-5` 32000/64000,
+  `claude-opus-4-1` 32000), also when served through a gateway.
+- Other models: the limit the model catalog states (a model's
+  `max_output` in the configuration, or discovery's `max_output_tokens` /
+  `max_tokens`) becomes the upper limit and the default; with none,
+  32000 (upper limit 128000).
+- `SXH_MAX_OUTPUT_TOKENS` / `CLAUDE_CODE_MAX_OUTPUT_TOKENS` (the SXH_
+  name wins; a project's settings `env` applies) replaces the default,
+  capped at the upper limit.
+- A provider that refuses the limit and states its own (Anthropic's
+  "max_tokens: N > M", OpenAI's "supports at most M") gets the request
+  again once with M, which later requests for the model keep.
+
+A response that stops at the limit is not the turn's answer: what it
+said is kept, its tool calls do not run, and the model is asked to go
+on with Claude Code's continuation text, at most 3 times in a row.
+Then the turn ends with "API Error: Claude's response exceeded the N
+output token maximum. To configure this behavior, set the
+CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable." A compaction
+summary cut at the limit is continued the same way, or the compaction
+fails; it is never kept cut.
 
 ### API key helper
 
@@ -510,6 +540,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_STOP_HOOK_BLOCK_CAP` | `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | reads | consecutive Stop-hook blocks honoured (default 8) |
 | `SXH_SUBAGENT_EFFORT` | `CLAUDE_CODE_SUBAGENT_EFFORT` | reads | default effort of subagents (agents.subagent_effort) |
 | `SXH_SUBAGENT_MODEL` | `CLAUDE_CODE_SUBAGENT_MODEL` | reads | default model of subagents (agents.subagent_model): an alias sonnet, opus, haiku or fable, a model id, or inherit |
+| `SXH_SUBAGENT_NO_SMALL_MODELS` | `CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS` | reads | no subagent runs on a sonnet or haiku model: the provider's opus, else the parent's model, else the subagent is not started (agents.subagent_no_small_models; every provider in sxh) |
 | `SXH_SUBAGENT_MODEL_FORCE` | `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | reads | the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force) |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
 | `SXH_AUTO_COMPACT_WINDOW` | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | reads | auto-compact window in tokens ("400k", "1m"; at least 100000); wins over the autoCompactWindow settings |
@@ -619,12 +650,12 @@ setup: [configuration.md, Remote agents](configuration.md#remote-agents).
 |---|---|---|
 | `daemon.remotes.default` | — | The remote `isolation: "remote"` uses. Without it, the only configured remote; with several and no default the call is refused. |
 | `daemon.remotes.registry.<name>.url` | required | The remote daemon's WebSocket endpoint (`ws://host:port/ws`, `wss://…`), or its HTTP base (`http(s)://host:port`, `/ws` is used). `ws://`/`http://` only to a loopback host (an SSH tunnel) unless `insecureTransport`; no credentials in the URL. |
-| `daemon.remotes.registry.<name>.tokenEnv` | — | Name of the local daemon's environment variable holding a bearer token of the remote daemon (one of its `daemon.auth.tokens`, role `controller` or `admin`). |
+| `daemon.remotes.registry.<name>.tokenEnv` | — | Name of the local daemon's environment variable holding a bearer token of the remote daemon (one of its `daemon.auth.tokens`, role `approver` or `admin`, so the local session can answer the agent's permission prompts; `controller` runs the agent but leaves its prompts to the remote daemon). |
 | `daemon.remotes.registry.<name>.tokenHelper` | — | Shell command printing the token (a password manager, a secret store); run at each connection, 30 s limit. Set this or `tokenEnv`, never a token in a file. |
 | `daemon.remotes.registry.<name>.workspace` | required | Absolute path, on the remote machine, of a checkout of the same repository. It must be trusted on the remote daemon. |
 | `daemon.remotes.registry.<name>.gitRemote` | `origin` | The git remote both checkouts reach (same name on both). The base branch is pushed to it and the agent's branch comes back through it. |
 | `daemon.remotes.registry.<name>.insecureTransport` | `false` | Allow `ws://` to a host that is not loopback (a trusted private network): the token travels in clear text. |
-| `daemon.remotes.blockedAfter` | `2m` | How long the remote agent may wait on an approval or a question nobody answers before its task is reported blocked. |
+| `daemon.remotes.blockedAfter` | `2m` | How long the remote agent may wait on an approval or a question nobody here can answer (not relayed to the local session, or relayed and unanswered for 10 minutes) before its task is reported blocked. |
 | `daemon.remotes.lostAfter` | `30m` | How long the remote daemon may stay unreachable before the task fails. |
 
 Securing the link: the remote daemon's transport is plain HTTP/WebSocket
@@ -633,7 +664,7 @@ loopback and reach it through an SSH tunnel
 (`ssh -N -L 7601:127.0.0.1:7600 build-host`, then `url:
 "ws://127.0.0.1:7601/ws"`), or put a TLS reverse proxy in front of it and
 use `wss://`. Give the local daemon a dedicated token of role
-`controller` on the remote one.
+`approver` on the remote one.
 
 ## web
 

@@ -27,11 +27,18 @@ const (
 	// FeatureAgentModelAliases: the Agent tool's model is Claude Code's
 	// enum, mapped onto the session's provider.
 	FeatureAgentModelAliases = "agent_model_aliases"
+	// FeatureRemoteApprovals: a remote agent's permission prompts are
+	// relayed to the local session (requested_by "remote_agent"), and
+	// permission.requested carries escalated.
+	FeatureRemoteApprovals = "remote_approvals"
+	// FeatureSubagentNoSmallModels: agents.subagent_no_small_models
+	// (CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS).
+	FeatureSubagentNoSmallModels = "subagent_no_small_models"
 )
 
 func init() {
 	RegisterRoutes("remote_agents", remoteAgentRoutes)
-	RegisterFeatures(FeatureRemoteAgentHost, FeatureRemoteAgents, FeatureAgentModelAliases)
+	RegisterFeatures(FeatureRemoteAgentHost, FeatureRemoteAgents, FeatureAgentModelAliases, FeatureRemoteApprovals, FeatureSubagentNoSmallModels)
 }
 
 // remoteGitTimeout bounds a handler that runs networked git commands.

@@ -397,6 +397,8 @@ offered). `permission.rules.list` returns the protected names in `protected`.
 | `grant_options` | object[] | The scopes the daemon offers: `{scope, rule?: {tool_pattern, resource_pattern?}, label}`. Always contains `once`. Clients offer these and do not invent patterns. |
 | `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a low-risk file edit, else empty (not for a protected path or a path outside the working directories, which acceptEdits would still ask for). |
 | `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?}`. `{}` before. |
+| `escalated` | bool | On `permission.requested` only, present when the ask is more than the default question: an ask rule the user wrote, a protected path, a path outside the working directories, a sandbox escape (Claude Code's matched ask rule or decision reason). A daemon following this session as a remote agent does not relay such a prompt ([agents.md §2.5](agents.md#25-remote-agents-isolation-remote)). |
+| `requested_by` | string | `remote_agent` for a remote agent's prompt relayed here: offers `once` only, and no PermissionRequest hook answers it. |
 | `deny_options` | object[] | Present when a refusal has variants: `{id, label}`. Today only the choice about reads outside the working directories has them ([Reads outside the working directories](#reads-outside-the-working-directories)). |
 | `auto_block` | bool | True while a pending approval is one the daemon will block by itself at `expires_at` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
 

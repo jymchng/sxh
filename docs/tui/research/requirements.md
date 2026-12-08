@@ -549,6 +549,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | AGENT-31 | Model precedence of a subagent as Claude Code: the call's `model`, else the agent definition's, else the configured default subagent model (`CLAUDE_CODE_SUBAGENT_MODEL`; sxh `agents.subagent_model` / `SXH_SUBAGENT_MODEL`), else the parent's; `inherit` means the parent's. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` makes the default win over the call and the definition. | bundle 2.1.337 Agent tool (Oo/pXa schema, aliases table, remote_launched, Kje) | binary | applicable | P1 | daemon |
 | AGENT-32 | On an anthropic provider an alias maps as Claude Code's: `ANTHROPIC_DEFAULT_<ALIAS>_MODEL`, else Claude Code's alias table (opus claude-opus-5-5, sonnet claude-sonnet-5-5, haiku claude-haiku-5-5, fable claude-fable-5-2). | bundle 2.1.337 Agent tool (Oo/pXa schema, aliases table, remote_launched, Kje) | binary | applicable | P1 | daemon |
 | AGENT-33 | On any provider an alias the provider declares in `models[].aliases` maps to that model; on a non-anthropic provider without it the child inherits the parent's model (owner decision 2026-12-08). | bundle 2.1.337 Agent tool (Oo/pXa schema, aliases table, remote_launched, Kje) | binary | applicable | P1 | daemon |
+| AGENT-34 | `CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS` (sxh `agents.subagent_no_small_models`): no subagent runs on a model whose id or display name says sonnet or haiku; it is replaced by the provider's opus, else the parent's model; with neither the subagent is not started (`The subagent was not started: no model larger than Sonnet is available for it.`); a fork may run small. On every provider (owner decision 2026-12-08; Claude Code: host-managed providers only). | bundle 2.1.337 Wjt, ZAe, EAt, Gjt | binary | adapted: every provider | P2 | daemon |
 
 ### 1.13b REMOTE — remote agents (Agent isolation "remote")
 
@@ -568,6 +569,29 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | REMOTE-12 | `agent.cancel` and `TaskStop` stop the remote turn; the task ends killed and its branch is still pushed. | bundle 2.1.337 Agent tool (Oo/pXa schema, aliases table, remote_launched, Kje); owner decision 2026-12-08 | binary | adapted: a remote sxh daemon in place of the cloud | P1 | daemon |
 | REMOTE-13 | A remote agent cannot be continued: a turn on its local child is refused, as Claude Code's remote agents cannot be continued. | bundle 2.1.337 Agent tool (Oo/pXa schema, aliases table, remote_launched, Kje); owner decision 2026-12-08 | binary | adapted: a remote sxh daemon in place of the cloud | P1 | daemon |
 | REMOTE-14 | Without a configured remote daemon `isolation: "remote"` is refused with a clear text naming the configuration. | bundle 2.1.337 Agent tool (Oo/pXa schema, aliases table, remote_launched, Kje); owner decision 2026-12-08 | binary | adapted: a remote sxh daemon in place of the cloud | P1 | daemon |
+| REMOTE-15 | A remote agent's permission prompt is asked again in the local session, as Claude Code relays a cloud session's: on the local child session (shown as the subagent's prompt), decided by the local policy in the parent's mode with acceptEdits and bypassPermissions asking, no working-directory blocks, once only, no PermissionRequest hooks; call id `remote_` + 32 hex digits of sha256(session, call). | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| REMOTE-16 | The local answer goes back to the remote daemon: an approval (with an updated input) or a refusal with the user's words. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| REMOTE-17 | A prompt answered or cancelled on the remote daemon withdraws the local one; a new one is shown at least 1.2 s after a withdrawal; at most 8 relayed at once. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+| REMOTE-18 | Not relayed, as Claude Code: escalated asks (an ask rule the user wrote, a protected path, a path outside the working directories, a sandbox escape), questions and other interactions, MCP tools, Skill, plan mode tools, unknown tools, invalid input; the task is reported blocked only when nobody here can answer (not relayed, relay failed, or relayed and unanswered for 10 minutes) for `remotes.blockedAfter`. | bundle 2.1.337 A4n, dn, Qhs, Jhs; owner decision 2026-12-08 | binary | applicable | P1 | daemon |
+
+### 1.13c OUT — output limit and recovery
+
+| ID | Requirement | Evidence | Class | Applicability | Priority | Side |
+|---|---|---|---|---|---|---|
+| OUT-01 | Every model call states an output limit: the model's default (Claude Code's per-model table for Claude models, the catalog's served limit else, 32000 assumed), capped at its upper limit. | bundle 2.1.337 kv, KNe, tfr, baked catalog max_output_tokens | binary | applicable | P0 | daemon |
+| OUT-02 | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` / `SXH_MAX_OUTPUT_TOKENS` replaces the default, capped at the model's upper limit; invalid values keep the default. | bundle 2.1.337 Hvo, tfr | binary | applicable | P0 | daemon |
+| OUT-03 | A request refused for its max_tokens with a stated limit is sent again once with that limit, which later calls for the model keep. | bundle 2.1.337 Gqt, cHi, lowerAfter | binary | applicable | P0 | daemon |
+| OUT-04 | Every provider sends the limit: anthropic and openai; openai's finish_reason `length` is a max_tokens stop. | owner instruction 2026-12-08 | binary | applicable | P0 | daemon |
+| OUT-05 | openai `maxTokensField` (auto, max_tokens, max_completion_tokens) with a fallback on a 400 refusing the field. | owner instruction 2026-12-08 | binary | applicable | P0 | daemon |
+| OUT-06 | A response stopped at the output limit is continued (at most 3 in a row): its text is kept, its tool calls never run. | bundle 2.1.337 oS, NR, li, iS | binary | applicable | P0 | daemon |
+| OUT-07 | The continuation of a model whose limit is assumed is sent with 128000. | bundle 2.1.337 qqt.ceiling, axi | binary | applicable | P0 | daemon |
+| OUT-08 | A subagent cut in its text is asked to restate its whole answer (iEs, then sIi) before the last attempt. | bundle 2.1.337 NR, iEs, sIi, qR | binary | applicable | P0 | daemon |
+| OUT-09 | Continuations spent: the turn completes with Claude Code's output-limit error, which is its result. | bundle 2.1.337 S1o, BR | binary | applicable | P0 | daemon |
+| OUT-10 | The agent loop lowers max_tokens on a refusal stating a limit. | bundle 2.1.337 lowerAfter | binary | applicable | P0 | daemon |
+| OUT-11 | A turn's result is its last assistant text when the last response has none. | Claude Code subagent result | binary | applicable | P0 | daemon |
+| OUT-12 | Tool input is checked against the tool's schema with Claude Code's InputValidationError texts; input that is no JSON never runs. | bundle 2.1.337 zZn, bW, Cui | binary | applicable | P0 | daemon |
+| OUT-13 | A response cut while still reasoning is continued with Claude Code's sEs text. | bundle 2.1.337 sEs | binary | applicable | P0 | daemon |
+| OUT-14 | Compaction and side calls take the model's default limit; a summary cut at the limit is continued (UYt, $Ao) or fails, never kept cut. | bundle 2.1.337 NR ($Ao), HR | binary | applicable | P0 | daemon |
 
 ### 1.14 HUB — agent hub (all sessions)
 

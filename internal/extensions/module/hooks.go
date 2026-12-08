@@ -488,6 +488,10 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 
 // onPermissionRequested runs Notification hooks when a session needs
 // the user (an approval is waiting).
+// RemoteAgentRequester is the requested_by of a remote agent's
+// permission prompt relayed to this daemon (application.agents_remote).
+const RemoteAgentRequester = "remote_agent"
+
 func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope) {
 	if !m.firstSeen(env.ID) {
 		return
@@ -504,12 +508,18 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 		TurnID  string          `json:"turn_id"`
 		Input   json.RawMessage `json:"input"`
 		CallID  string          `json:"call_id"`
+		By      string          `json:"requested_by"`
 	}
 	_ = json.Unmarshal(env.Payload, &p)
-	if m.answerPermission(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool, p.Input) {
+	if p.By == RemoteAgentRequester {
+		// A remote agent's prompt relayed here is answered by a person:
+		// Claude Code runs no hook for it (forRemoteExecution).
+		p.ID = ""
+	}
+	if p.ID != "" && m.answerPermission(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool, p.Input) {
 		return // a hook answered: no prompt is shown, so no notification
 	}
-	if m.answerByPromptTool(ctx, snap, env.SessionID, p.ID, p.Tool, p.CallID, p.Input) {
+	if p.ID != "" && m.answerByPromptTool(ctx, snap, env.SessionID, p.ID, p.Tool, p.CallID, p.Input) {
 		return // the permission prompt tool answered
 	}
 	if len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {

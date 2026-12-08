@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -120,4 +121,50 @@ func (s *Services) aliasModel(ctx context.Context, provName, alias string) strin
 		return strings.TrimSpace(v)
 	}
 	return claudeCodeAliases[alias]
+}
+
+// NoLargeModelText is Claude Code 2.1.337's refusal of a subagent under
+// CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS when no larger model is
+// available (bundle EAt).
+const NoLargeModelText = "The subagent was not started: no model larger than Sonnet is available for it."
+
+// smallModelRE is Claude Code's test of a small model (bundle ZAe).
+var smallModelRE = regexp.MustCompile(`(?i)sonnet|haiku`)
+
+// smallModel reports whether model of provider provName is small: its
+// id or its configured display name says sonnet or haiku.
+func (s *Services) smallModel(provName, model string) bool {
+	if smallModelRE.MatchString(model) {
+		return true
+	}
+	if pc, ok := s.cfg.Providers.Registry[provName]; ok {
+		for _, mc := range pc.Models {
+			if mc.ID == model && smallModelRE.MatchString(mc.Display) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// largeEnoughModel applies agents.subagent_no_small_models to a child's
+// configuration (Claude Code's Wjt): a small model is replaced by the
+// provider's opus, else the parent's model, whichever is not small. id
+// is the replacement ("" = keep); ok is false when every candidate is
+// small (the subagent is not started).
+func (s *Services) largeEnoughModel(ctx context.Context, parent *session.Session, cfg map[string]string) (id string, ok bool) {
+	if !s.cfg.Agents.SubagentNoSmallModels {
+		return "", true
+	}
+	prov, model := s.ModelSelection(&session.Session{ID: parent.ID, WorkspacePath: parent.WorkspacePath, Config: cfg})
+	if !s.smallModel(prov, model) {
+		return "", true
+	}
+	_, parentModel := s.ModelSelection(parent)
+	for _, c := range []string{s.aliasModel(ctx, prov, "opus"), parentModel} {
+		if c != "" && !s.smallModel(prov, c) {
+			return c, true
+		}
+	}
+	return "", false
 }
