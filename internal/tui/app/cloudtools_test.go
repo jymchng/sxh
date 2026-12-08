@@ -46,4 +46,14 @@ func TestCloudToolArgs(t *testing.T) {
 			t.Errorf("%s: %q, want %q", in, got, want)
 		}
 	}
+	for in, want := range map[string]string{
+		`{"method":"list_files"}`:                                   "Design: List project files",
+		`{"method":"create_project","name":"Acme"}`:                 "Design: Create design system project",
+		`{"method":"finalize_plan","writes":["a"],"deletes":[]}`:    "Design: Upload design system files",
+		`{"method":"finalize_plan","writes":["a"],"deletes":["b"]}`: "Design: Upload and delete design system files",
+	} {
+		if got := designTitle(json.RawMessage(in)); got != want {
+			t.Errorf("title %s: %q, want %q", in, got, want)
+		}
+	}
 }

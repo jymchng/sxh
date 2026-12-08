@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -18,7 +19,7 @@ import (
 // page.list. `/artifacts` lists them with their links; `open [n]` opens
 // one in the browser and `copy [n]` copies its link (n from the
 // listing, or an id; by default the most recent page of this session,
-// Claude Code's ctrl+] "reopen the most recent artifact").
+// Claude Code's picker; ctrl+] opens this session's most recent one).
 
 type artifactPage struct {
 	ID        string `json:"id"`
@@ -30,6 +31,28 @@ type artifactPage struct {
 }
 
 func init() {
+	// ctrl+] (Claude Code's app:openArtifact): the most recent artifact
+	// from this session, in the browser.
+	RegisterActionHandler(keymap.AppOpenArtifact, func(m *Model, _ string) tea.Cmd {
+		if m.o.Link == nil || !m.gate(string(daemonlink.GateArtifactPages)) {
+			return m.unavailable("artifacts", string(daemonlink.GateArtifactPages))
+		}
+		return call(m, "page.list", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
+			Pages []artifactPage `json:"pages"`
+		}, err error) tea.Cmd {
+			if err != nil {
+				return m.failed("page.list", err)
+			}
+			for _, p := range r.Pages {
+				if p.SessionID == m.sid() && p.URL != "" {
+					target := p.URL
+					return func() tea.Msg { return openedMsg{target: target, err: openTarget(target)} }
+				}
+			}
+			m.toasts.Show("No artifact from this session yet", m.now, 3*time.Second)
+			return nil
+		})
+	})
 	commands.Register(&commands.Command{
 		Name: "artifacts", ArgHint: "[open|copy] [n]",
 		Description: "List the artifacts Claude published, open one or copy its link",

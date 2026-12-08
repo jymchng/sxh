@@ -427,7 +427,9 @@ document skeleton and sandboxing CSP; a page keeps data with its
 relative `_db/` endpoints and takes comments at `_comments`. Publishing
 asks nothing (pages start private); a database write, edits written
 back to the source file and saves outside the session's artifact folder
-ask as writes do. Protocol: [protocol/cloudtools.md](protocol/cloudtools.md).
+ask as writes do. With the tool come Claude Code's `artifact-design`
+and `artifact-diagramming` skills, and ctrl+] opens the session's most
+recent artifact. Protocol: [protocol/cloudtools.md](protocol/cloudtools.md).
 
 ## DesignSync
 
@@ -445,7 +447,8 @@ the `designSync` setting exists:
 git-tracked folder to share projects. `finalize_plan` and
 `create_project` ask; writes and deletes within an approved plan do
 not. Uploads read only from the plan's `localDir`, inside the session's
-working directories.
+working directories. `/design-sync`, Claude Code's skill with its
+converter scripts (Node.js), comes with the tool.
 
 ## Providers
 

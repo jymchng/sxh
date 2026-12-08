@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 80 | 15 | 0 | 0 | 0 | 95 |
-| P1 | 458 | 32 | 2 | 5 | 1 | 498 |
+| P1 | 462 | 32 | 2 | 5 | 1 | 502 |
 | P2 | 157 | 25 | 7 | 9 | 3 | 201 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 719 | 77 | 26 | 28 | 25 | 875 |
+| all | 723 | 77 | 26 | 28 | 25 | 879 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -976,7 +976,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PUSH-05 | P1 | daemon | Push when actions required: a permission prompt or question still waiting is pushed when the user is away. | done | internal/application/push.go (Push when actions required: permission prompts and questions left waiting) | internal/application: TestInputNeededPush |  |
 | ART-01 | P1 | daemon | Artifact with Claude Code's name, description and schema, edited only where sxh's store differs. | done | internal/pages/tool.go (Claude Code's definition, edited for the local store), internal/tools/ccdefs/cloudtools.json | internal/pages: TestDefinitionIsClaudeCodes |  |
 | ART-02 | P1 | daemon | Pages are stored under the data dir with Claude Code's document skeleton, Markdown style and title rules. | done | internal/pages/store.go, render.go (store under <data_dir>/pages, skeleton, Markdown, Mermaid) | internal/pages: TestPublishReadServe, TestMarkdownAndMirror |  |
-| ART-03 | P1 | daemon | Artifact is offered when the daemon's HTTP server or artifacts.publishDir can serve a page; enableArtifact, d… | done | internal/application/pages.go (offer and links: daemon HTTP or artifacts.publishDir/baseUrl; enableArtifact, disableArtifact, CLAUDE_CODE_DISABLE_ARTIFACT) | internal/application: TestCloudToolsOffered |  |
+| ART-03 | P1 | daemon | Artifact is offered when the daemon's HTTP server or artifacts.publishDir can serve a page; enableArtifact, d… | done | internal/application/pages.go (Claude Code's gate: on once sxh can serve a page; enableArtifact false in any scope, disableArtifact, CLAUDE_CODE_DISABLE_ARTIFACT) | internal/application: TestCloudToolsOffered |  |
 | ART-04 | P1 | daemon | Pages are served at /artifact/<id>/ with unguessable ids, the Host check and Claude Code's sandboxing CSP, wi… | done | internal/pages/http.go, internal/server/http.go (pages ahead of the token, Host check kept, CSP sandbox) | internal/pages: TestPublishReadServe; internal/server: TestL3ArtifactRoundTripThroughDaemonHTTP |  |
 | ART-05 | P1 | daemon | Publish edits apply all or none and are saved to the source file. | done | internal/pages/tool.go (edits, all or none, saved to the source) | internal/pages: TestPublishEdits |  |
 | ART-06 | P1 | daemon | A publish needs a read or an earlier publish of the artifact; stale versions conflict unless forced. | done | internal/pages/tool.go (publish needs a read; version conflicts; force) | internal/pages: TestPublishNeedsReadAndConflicts |  |
@@ -991,7 +991,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | DSYNC-03 | P1 | daemon | Claude Code's methods, plan tokens, reserved paths and localDir checks. | done | internal/design/tool.go (methods, plans, reserved paths, localDir checks) | internal/design: TestRoundTrip |  |
 | DSYNC-04 | P1 | daemon | Stored names, plan globs and limits as Claude Code's. | done | internal/design/store.go (stored names, globs, limits) | internal/design: TestNames |  |
 | DSYNC-05 | P1 | daemon | design.project.list and the design_sync_local capability. | done | internal/server/routes_design.go (design.project.list, design_sync_local) | internal/server build; docs/protocol/cloudtools.md |  |
-| DSYNC-06 | P1 | tui | DesignSync transcript rows with Claude Code's summaries. | done | internal/tui/app/cloudtools_render.go (Design rows) | internal/tui/app: TestCloudToolArgs |  |
+| DSYNC-06 | P1 | tui | DesignSync transcript rows: Claude Code's "Design: <summary>" title and summaries. | done | internal/tui/transcript (TitleFor), internal/tui/app/cloudtools_render.go | internal/tui/app: TestCloudToolArgs |  |
+| ART-13 | P1 | daemon | Bundled artifact-design and artifact-diagramming skills, adapted, offered with the Artifact tool. | done | internal/bundledskills (artifact-design, artifact-diagramming), internal/application/pages.go (gate) | internal/application: TestCloudToolsOffered |  |
+| ART-14 | P1 | tui | ctrl+] (app:openArtifact) opens the session's most recent artifact. | done | internal/tui/keymap (app:openArtifact ctrl+]), internal/tui/app/cmd_artifacts.go | internal/tui/keymap tests |  |
+| DSYNC-07 | P1 | daemon | Bundled /design-sync skill with its converter files, adapted to the local store, offered with DesignSync, use… | done | internal/bundledskills (design-sync and its files), internal/application/design.go (gate), internal/design/tool.go (get_project dir) | internal/application: TestCloudToolsOffered; internal/design: TestRoundTrip |  |
+| BUNDLED-01 | P1 | daemon | Bundled skills: per-session gates, files written to their own folder, closed names, disableBundledSkills and … | done | internal/extensions/bundled.go, internal/extensions/module/bundled.go | internal/extensions/module: TestBundledSkills |  |
 
 ## STANCE
 

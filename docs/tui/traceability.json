@@ -4714,7 +4714,7 @@
     "tests": "internal/pages: TestPublishReadServe, TestMarkdownAndMirror"
   },
   "ART-03": {
-    "impl": "internal/application/pages.go (offer and links: daemon HTTP or artifacts.publishDir/baseUrl; enableArtifact, disableArtifact, CLAUDE_CODE_DISABLE_ARTIFACT)",
+    "impl": "internal/application/pages.go (Claude Code's gate: on once sxh can serve a page; enableArtifact false in any scope, disableArtifact, CLAUDE_CODE_DISABLE_ARTIFACT)",
     "status": "done",
     "tests": "internal/application: TestCloudToolsOffered"
   },
@@ -4789,8 +4789,28 @@
     "tests": "internal/server build; docs/protocol/cloudtools.md"
   },
   "DSYNC-06": {
-    "impl": "internal/tui/app/cloudtools_render.go (Design rows)",
+    "impl": "internal/tui/transcript (TitleFor), internal/tui/app/cloudtools_render.go",
     "status": "done",
     "tests": "internal/tui/app: TestCloudToolArgs"
+  },
+  "ART-13": {
+    "impl": "internal/bundledskills (artifact-design, artifact-diagramming), internal/application/pages.go (gate)",
+    "status": "done",
+    "tests": "internal/application: TestCloudToolsOffered"
+  },
+  "ART-14": {
+    "impl": "internal/tui/keymap (app:openArtifact ctrl+]), internal/tui/app/cmd_artifacts.go",
+    "status": "done",
+    "tests": "internal/tui/keymap tests"
+  },
+  "DSYNC-07": {
+    "impl": "internal/bundledskills (design-sync and its files), internal/application/design.go (gate), internal/design/tool.go (get_project dir)",
+    "status": "done",
+    "tests": "internal/application: TestCloudToolsOffered; internal/design: TestRoundTrip"
+  },
+  "BUNDLED-01": {
+    "impl": "internal/extensions/bundled.go, internal/extensions/module/bundled.go",
+    "status": "done",
+    "tests": "internal/extensions/module: TestBundledSkills"
   }
 }

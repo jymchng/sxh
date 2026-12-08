@@ -20,6 +20,15 @@
 - **DesignSync**: Claude Code's tool on a local design store
   (`designSync` setting): the same methods, plans, reserved paths and
   limits; `design.project.list` (DSYNC-01 to DSYNC-06).
+- **Bundled skills**: Claude Code's `artifact-design` and
+  `artifact-diagramming` (with Artifact) and `/design-sync` with its
+  converter (with DesignSync), adapted to sxh's backends;
+  `disableBundledSkills` and `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` remove
+  them (ART-13, DSYNC-07, BUNDLED-01).
+- ctrl+] opens this session's most recent artifact (ART-14); DesignSync
+  rows are titled "Design: <summary>" (DSYNC-06).
+- Artifact follows Claude Code's gate: on by default once sxh can serve
+  a page; `enableArtifact: false` in any settings scope turns it off.
 - Tools can declare per-call effects (`tools.CallEffecter`): an
   Artifact database write or a DesignSync plan asks; reads do not.
 

@@ -12,7 +12,7 @@ import (
 // result preview below.
 func init() {
 	transcript.RegisterTool("Artifact", transcript.ToolRenderer{Title: "Artifact", Arg: artifactArg})
-	transcript.RegisterTool("DesignSync", transcript.ToolRenderer{Title: "Design", Arg: designArg})
+	transcript.RegisterTool("DesignSync", transcript.ToolRenderer{Title: "Design", TitleFor: designTitle, Arg: designArg})
 }
 
 func artifactArg(args json.RawMessage) string {
@@ -44,7 +44,42 @@ func artifactArg(args json.RawMessage) string {
 	return in.Action + " " + in.URL
 }
 
+// designTitle is Claude Code's userFacingName: "Design: " and the
+// summary ("Create design system project" for create_project).
+func designTitle(args json.RawMessage) string {
+	var in struct {
+		Method string `json:"method"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if in.Method == "create_project" {
+		return "Design: Create design system project"
+	}
+	return "Design: " + designSummary(args)
+}
+
+// designArg is Claude Code's renderToolUseMessage: the summary, or for
+// finalize_plan the project id (shortened).
 func designArg(args json.RawMessage) string {
+	var in struct {
+		Method    string `json:"method"`
+		ProjectID string `json:"projectId"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if in.Method == "finalize_plan" {
+		id := in.ProjectID
+		switch {
+		case id == "":
+			return "?"
+		case len(id) > 12:
+			return id[:8] + "…"
+		}
+		return id
+	}
+	return designSummary(args)
+}
+
+// designSummary is Claude Code's tool-use summary (ge) of a call.
+func designSummary(args json.RawMessage) string {
 	var in struct {
 		Method    string   `json:"method"`
 		ProjectID string   `json:"projectId"`
@@ -53,6 +88,8 @@ func designArg(args json.RawMessage) string {
 		Files     []any    `json:"files"`
 		Paths     []string `json:"paths"`
 		Assets    []any    `json:"assets"`
+		Writes    []string `json:"writes"`
+		Deletes   []string `json:"deletes"`
 	}
 	_ = json.Unmarshal(args, &in)
 	n := func(k int, w string) string {
@@ -74,14 +111,14 @@ func designArg(args json.RawMessage) string {
 		}
 		return "Read file"
 	case "finalize_plan":
-		id := in.ProjectID
-		if id == "" {
-			return "?"
+		w, d := len(in.Writes) > 0, len(in.Deletes) > 0
+		switch {
+		case w && d:
+			return "Upload and delete design system files"
+		case d:
+			return "Delete design system files"
 		}
-		if len(id) > 12 {
-			return id[:8] + "…"
-		}
-		return id
+		return "Upload design system files"
 	case "write_files":
 		return "Write " + n(len(in.Files), "file") + " from disk"
 	case "delete_files":

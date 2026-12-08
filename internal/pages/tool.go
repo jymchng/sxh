@@ -30,7 +30,7 @@ var descriptionEdits = []string{
 	"takes `url` (any claude.ai artifact link: claude.ai/artifact/{id} or claude.ai/code/artifact/{uuid})",
 	"takes `url` (any artifact link: <base>/artifact/{id}/, or the bare id)",
 	"in the Claude Code terminal, `/artifacts` lists the artifacts they own or were shared (o opens one in the browser, c copies its link) and ctrl+] (by default) reopens the most recent artifact from this session; on the web, the gallery at claude.ai/code/artifacts lists them.",
-	"in the sxh terminal, `/artifacts` lists the artifacts with their links, `/artifacts open [n]` opens one in the browser (by default the most recent artifact from this session) and `/artifacts copy [n]` copies its link.",
+	"in the sxh terminal, `/artifacts` lists the artifacts with their links (`/artifacts open [n]` opens one in the browser, `/artifacts copy [n]` copies its link) and ctrl+] (by default) reopens the most recent artifact from this session.",
 	"belongs in a runtime capability when this person has one, with the `artifact-capabilities` skill loaded before writing the page.",
 	"belongs in the artifact database (below), which the page reaches relative to its own URL: `_db/<collection>/<doc_id>` (GET reads, PUT sets, PATCH merges, DELETE removes) and `_db/<collection>` (GET lists).",
 	"saves that file under its published path in Claude's scratchpad directory and says where;",
