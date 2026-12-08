@@ -385,3 +385,59 @@ return 1`, true)
 		t.Fatalf("parse error %q", err)
 	}
 }
+
+func TestNamedDiscovery(t *testing.T) {
+	cfg, ws := t.TempDir(), t.TempDir()
+	write := func(dir, name, body string) {
+		_ = os.MkdirAll(dir, 0o755)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(cfg, "workflows"), "a.js", "export const meta = {name: 'alpha', description: 'user'}\nreturn 1")
+	write(filepath.Join(ws, ".sxh", "workflows"), "a.js", "export const meta = {name: 'alpha', description: 'project'}\nreturn 2")
+	write(filepath.Join(ws, ".claude", "workflows"), "b.js", "export const meta = {name: 'beta', description: 'cc'}\nreturn 3")
+	write(filepath.Join(ws, ".sxh", "workflows"), "bad.js", "const x = 1")
+	write(filepath.Join(ws, ".sxh", "workflows"), "c.ts", "x")
+	list, d := Discover(cfg, ws, true, true)
+	if got := strings.Join(Names(list), ","); got != "deep-research,alpha,beta" {
+		t.Fatalf("names %s", got)
+	}
+	if a, _ := Find(list, "alpha"); a.Description != "project" || a.Source != "projectSettings" {
+		t.Fatalf("alpha %+v", a)
+	}
+	if d.SkippedInvalidMeta != 1 || d.NearMissExt != 1 {
+		t.Fatalf("discovery %+v", d)
+	}
+	list, _ = Discover(cfg, ws, false, true)
+	if a, _ := Find(list, "alpha"); a.Description != "user" {
+		t.Fatalf("untrusted alpha %+v", a)
+	}
+	dr, ok := Find(list, "deep-research")
+	if !ok || !dr.DisableModelInvocation || len(dr.Phases) != 5 || !ValidScript(dr.Script) {
+		t.Fatalf("deep-research %+v", dr.Phases)
+	}
+}
+
+func TestTexts(t *testing.T) {
+	if got := SizeGuideline("medium", true); got != `This session has the default workflow size guideline: medium — keep workflows under 10 agents. This is a guideline, not a hard limit — follow it unless the user's prompt calls for a different scale. The user can raise or remove it with "Dynamic workflow size" in /config.` {
+		t.Fatalf("size %q", got)
+	}
+	if SizeGuideline("unrestricted", false) != "" {
+		t.Fatal("unrestricted")
+	}
+	for in, want := range map[string]bool{"ultracode fix it": true, "use ULTRACODE.": true, "/ultracode": false, "ultracode-mode": false, "ultracode?": false, "ultracodes": false} {
+		if HasKeyword(in) != want {
+			t.Fatalf("keyword %q", in)
+		}
+	}
+	if Slug("Count README lines!") != "count-readme-lines" || Slug("**") != "workflow" {
+		t.Fatal("slug")
+	}
+	if !strings.Contains(AuthoringReference(), fmt.Sprintf("capped at %d at a time", Concurrency())) {
+		t.Fatal("authoring reference")
+	}
+	if got := FrameTask("a\nb", false); !strings.HasSuffix(got, "follows:\n  a\n  b") {
+		t.Fatalf("frame %q", got)
+	}
+}
