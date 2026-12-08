@@ -186,6 +186,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				Name      string            `json:"name"`
 				Metadata  map[string]string `json:"metadata"`
 				Pause     *bool             `json:"pause"`
+				// Unique (feature session_name_unique): a name another
+				// live session holds gets a suffix, as Claude Code's
+				// /rename.
+				Unique bool `json:"unique"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -195,6 +199,12 @@ func coreRoutes(s *Server) []RouteSpec {
 			switch {
 			case p.Pause != nil:
 				sess, err = app.SessionPause(ctx, p.SessionID, !*p.Pause)
+			case p.Unique && p.Name != "" && p.Metadata == nil:
+				live := map[string]bool{}
+				for _, id := range s.hub.Clients() {
+					live[id] = true
+				}
+				sess, err = app.SessionRenameUnique(ctx, p.SessionID, p.Name, func(id string) bool { return live[id] })
 			default:
 				sess, err = app.SessionUpdate(ctx, p.SessionID, p.Name, p.Metadata)
 			}

@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -73,5 +74,33 @@ func TestGenerateNameAndRecordMeta(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("meta not sent:\n%s", strings.Join(userTexts(got), "\n"))
+	}
+}
+
+// session.update {unique}: a name another live session holds gets a
+// suffix (Claude Code's /rename collision).
+func TestRenameUniqueAmongLiveSessions(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	caps, err := c.Capabilities(ctx)
+	if err != nil || !hasString(caps.Features, "session_name_unique") {
+		t.Fatalf("capabilities: %v %v", err, caps.Features)
+	}
+	a := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	b := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	var r struct {
+		Name string `json:"name"`
+	}
+	if err := c.Do(ctx, "session.update", map[string]any{"session_id": a, "name": "Calc Fix", "unique": true}, &r); err != nil || r.Name != "Calc Fix" {
+		t.Fatalf("first: %v %q", err, r.Name)
+	}
+	if err := c.Do(ctx, "session.update", map[string]any{"session_id": b, "name": "calc  fix", "unique": true}, &r); err != nil ||
+		!regexp.MustCompile(`^calc  fix-[a-z]+-[a-z]+$`).MatchString(r.Name) {
+		t.Fatalf("collision: %v %q", err, r.Name)
+	}
+	// Without unique the name is taken as is.
+	if err := c.Do(ctx, "session.update", map[string]any{"session_id": b, "name": "Calc Fix"}, &r); err != nil || r.Name != "Calc Fix" {
+		t.Fatalf("plain: %v %q", err, r.Name)
 	}
 }

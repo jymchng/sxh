@@ -40,7 +40,9 @@ func init() {
 	// outcome's meta messages (Claude Code's metaMessages) to the model.
 	// session_generate_name: session.generate_name names a session from
 	// its conversation (Claude Code's /rename without a name).
-	RegisterFeatures(FeatureLocalCommandMeta, FeatureSessionGenerateName)
+	// session_name_unique: session.update {name, unique: true} gives a
+	// name another live session holds a suffix (Claude Code's /rename).
+	RegisterFeatures(FeatureLocalCommandMeta, FeatureSessionGenerateName, FeatureSessionNameUnique)
 	// shell_async: session.shell {async: true} returns once the command
 	// has started and runs it as the session's shell job (Claude Code's
 	// `!` job of the agents view). overview_shell: session.overview
@@ -98,6 +100,9 @@ const FeatureLocalCommandMeta = "local_command_meta"
 
 // FeatureSessionGenerateName advertises session.generate_name.
 const FeatureSessionGenerateName = "session_generate_name"
+
+// FeatureSessionNameUnique advertises session.update {unique}.
+const FeatureSessionNameUnique = "session_name_unique"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {

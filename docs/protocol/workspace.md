@@ -38,6 +38,7 @@ Conventions used below:
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
 | `local_command_meta` | `session.record_local_command {meta}`: the outcome's meta messages for the model |
 | `session_generate_name` | `session.generate_name` |
+| `session_name_unique` | `session.update {unique}` (see `docs/protocol.md`) |
 | `todos` | tool `TodoWrite`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
