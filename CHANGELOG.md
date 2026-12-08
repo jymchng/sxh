@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Agent model and remote isolation
+## v0.1.44 — 2026-12-08 — Agent model and remote isolation
 
 ### Changed
 - **Agent `model`** is Claude Code 2.1.337's enum (`sonnet`, `opus`,
