@@ -4677,5 +4677,41 @@
     "notes": "As Claude Code 2.1.337 (owner decision 2026-12-08).",
     "status": "done",
     "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules"
+  },
+  "CMD-60": {
+    "status": "done",
+    "impl": "internal/tui/composer/slashview.go; internal/tui/app/view.go",
+    "tests": "go test ./internal/tui/composer -run TestMenuView",
+    "notes": "The / menu as Claude Code 2.1.337's fullscreen overlay: above the composer, blank row, 5 rows, name column longest+6 (cap 40%), two-line descriptions, suggestion/dim colours, bold query letters, No commands match."
+  },
+  "CMD-61": {
+    "status": "done",
+    "impl": "internal/tui/composer/cmdmatch.go; internal/tui/commands/order.go",
+    "tests": "go test ./internal/tui/composer -run 'TestRankSlashCC|TestUnfilteredOrderCC|TestSelectsFirst'",
+    "notes": "Claude Code's ranking (bitap index, threshold 0.3, weights), unfiltered order (local by name, then user/project/managed prompts, then others), table-order ties, selection rule."
+  },
+  "CMD-62": {
+    "status": "done",
+    "impl": "internal/tui/composer/menu.go; internal/tui/composer/composer.go",
+    "tests": "go test ./internal/tui/composer -run TestMenuFilterNavigateAccept",
+    "notes": "Alias rows '/exit (quit)' complete the alias; turned-off commands are not listed."
+  },
+  "CMD-63": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_*.go registrations; internal/tui/app/host.go (Describe, Hint); internal/tui/commands/commands.go",
+    "tests": "go test ./internal/tui/app -run TestCommandDescriptionsCC",
+    "notes": "Descriptions, argument hints and aliases of Claude Code 2.1.337; /model 'Switch model (currently X)', /effort hint from the model's levels."
+  },
+  "CMD-64": {
+    "status": "done",
+    "impl": "internal/tui/app/customcmds.go (customLabel)",
+    "tests": "go test ./internal/tui/app -run TestCustomCommands",
+    "notes": "Custom command labels: (user), (project), (project, gitignored), (managed), (plugin) desc; MCP and bundled plain."
+  },
+  "CMD-65": {
+    "status": "done",
+    "impl": "internal/tui/app/midturn.go",
+    "tests": "go test ./internal/tui/app -run TestMidTurnImmediateCommandRunsAtOnce",
+    "notes": "Claude Code's fullscreen immediates (add-dir, config, theme, diff always; help, background without args)."
   }
 }

@@ -163,3 +163,17 @@ mirror).
   fails the compaction ("Failed to generate conversation summary - the
   model's reply has no <summary> block"); sxh keeps that reply as the
   summary, since OpenAI-compatible models often leave the tags out.
+
+## 9. Slash commands
+
+The audit of every command, Claude Code 2.1.337 against sxh, is
+[cc-parity/commands-audit.md](cc-parity/commands-audit.md). Wording
+substitutions allowed there: "Claude Code" → "sxh", `~/.claude` →
+`~/.sxh`, "Claude" (the assistant) → "the model", "Claude sessions" →
+"sxh sessions", and `/init` writes AGENTS.md (owner decision).
+
+Commands sxh has and Claude Code does not (kept, owner to review):
+`/approvals`, `/hub`, `/back`, `/interrupt` (alias `/stop`), `/steer`,
+`/unqueue`, `/msg`, `/stop-agents`, `/todos`, `/profile`, `/remember`,
+`/remove-dir`. The `/` menu lists them among the local commands, by
+name; with a query they rank after Claude Code's commands on ties.

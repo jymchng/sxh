@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — slash commands as Claude Code's
+
+### Changed
+- **The `/` menu is Claude Code 2.1.337's.** It opens right above the
+  prompt (not below the footer), shows five rows with no "more" line, and
+  every description may wrap to a second line. Commands are ranked as
+  Claude Code ranks them (fuzzy match on names, parts and aliases, then
+  description words), listed in its order when nothing is typed, and an
+  alias match reads `/exit (quit)`. Commands this daemon cannot run are
+  no longer listed.
+- **Descriptions, argument hints and aliases are Claude Code's.** `/model`
+  names the current model (`Switch model (currently gpt-6-luna)`),
+  `/effort`'s hint lists the model's levels, `/rename` gains the alias
+  `/name`, `/plugin` `/marketplace`.
+- **Custom command labels are Claude Code's**: `(user)`, `(project)`,
+  `(project, gitignored)`, `(managed)`, `(plugin) description`; MCP
+  prompts and bundled skills carry no label.
+- **Commands that run at once while a turn runs** follow Claude Code's
+  fullscreen renderer: `/config`, `/add-dir`, `/theme`, `/diff` always,
+  `/help` without arguments.
+- The audit of every command is in
+  `docs/cc-parity/commands-audit.md`.
+
 ## v0.1.46 — 2026-12-08 — output limit stopgap
 
 ### Fixed
