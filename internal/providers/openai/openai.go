@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/netx"
@@ -52,6 +55,11 @@ type Options struct {
 	// PromptCacheRetention is sent with the key when set.
 	PromptCacheKey       *bool
 	PromptCacheRetention string
+	// MaxTokensField is the request field of the output limit:
+	// "max_tokens", "max_completion_tokens" or "" / "auto"
+	// (maxTokensField: max_completion_tokens for OpenAI's reasoning
+	// models on api.openai.com and Azure, max_tokens elsewhere).
+	MaxTokensField string
 }
 
 // Adapter is the OpenAI-compatible provider.
@@ -68,6 +76,11 @@ type Adapter struct {
 	cacheControl   providers.CacheControlPolicy
 	promptCacheKey *bool
 	retention      string
+
+	// tokensField is Options.MaxTokensField; fieldFor remembers, per
+	// model, the field the endpoint accepted after it refused the other.
+	tokensField string
+	fieldFor    sync.Map
 }
 
 // New builds an adapter.
@@ -82,7 +95,8 @@ func New(opts Options) *Adapter {
 	}
 	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv}
 	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone(),
-		cacheControl: opts.CacheControl, promptCacheKey: opts.PromptCacheKey, retention: opts.PromptCacheRetention}
+		cacheControl: opts.CacheControl, promptCacheKey: opts.PromptCacheKey, retention: opts.PromptCacheRetention,
+		tokensField: opts.MaxTokensField}
 }
 
 // Name implements providers.Provider.
@@ -140,8 +154,11 @@ type chatRequest struct {
 	StreamOptions *struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options,omitempty"`
-	MaxTokens   int     `json:"max_tokens,omitempty"`
-	Temperature float64 `json:"temperature,omitempty"`
+	MaxTokens int `json:"max_tokens,omitempty"`
+	// MaxCompletionTokens replaces MaxTokens where the endpoint wants it
+	// (Options.MaxTokensField).
+	MaxCompletionTokens int     `json:"max_completion_tokens,omitempty"`
+	Temperature         float64 `json:"temperature,omitempty"`
 	// ReasoningEffort is sent only when the session sets an effort.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	// PromptCacheKey and PromptCacheRetention: OpenAI's prompt cache
@@ -216,7 +233,6 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	body := chatRequest{
 		Model:           model,
 		Stream:          true,
-		MaxTokens:       req.MaxTokens,
 		Temperature:     req.Temperature,
 		ReasoningEffort: a.reasoningEffort(req.Effort),
 	}
@@ -259,6 +275,41 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.PromptCacheKey = req.Cache.Key
 		body.PromptCacheRetention = a.retention
 	}
+	field := a.maxTokensField(baseURL, model)
+	resp, err := a.send(ctx, &body, req, field, baseURL, apiKey, header, markers, hopts)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusBadRequest && req.MaxTokens > 0 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		resp.Body.Close()
+		if other, ok := refusedField(string(b), field); ok {
+			// The endpoint refused the field: the request is sent again
+			// once with the other, which this model then keeps.
+			a.fieldFor.Store(model, other)
+			if resp, err = a.send(ctx, &body, req, other, baseURL, apiKey, header, markers, hopts); err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, providers.ClassifyResponse(a.name, resp, b)
+		}
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		return nil, providers.ClassifyResponse(a.name, resp, b)
+	}
+	return newResponseStream(a.name, resp.Body), nil
+}
+
+// send posts body with the output limit in field.
+func (a *Adapter) send(ctx context.Context, body *chatRequest, req providers.Request, field, baseURL, apiKey string, header http.Header, markers bool, hopts providers.HTTPOptions) (*http.Response, error) {
+	body.MaxTokens, body.MaxCompletionTokens = 0, 0
+	if field == fieldMaxCompletionTokens {
+		body.MaxCompletionTokens = req.MaxTokens
+	} else {
+		body.MaxTokens = req.MaxTokens
+	}
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("openai: encode request: %w", err)
@@ -281,12 +332,83 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}
-	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		return nil, providers.ClassifyResponse(a.name, resp, b)
+	return resp, nil
+}
+
+// Request fields of the output limit.
+const (
+	fieldMaxTokens           = "max_tokens"
+	fieldMaxCompletionTokens = "max_completion_tokens"
+)
+
+// maxTokensField is the field of the output limit for model at baseURL:
+// the configured one, else the one the endpoint accepted after refusing
+// the other, else max_completion_tokens for OpenAI's reasoning models
+// (o-series, gpt-5 and later) on api.openai.com and Azure OpenAI, which
+// refuse max_tokens, and max_tokens everywhere else.
+func (a *Adapter) maxTokensField(baseURL, model string) string {
+	switch a.tokensField {
+	case fieldMaxTokens, fieldMaxCompletionTokens:
+		return a.tokensField
 	}
-	return newResponseStream(a.name, resp.Body), nil
+	if v, ok := a.fieldFor.Load(model); ok {
+		return v.(string)
+	}
+	if openAIHost(baseURL) && reasoningModel(model) {
+		return fieldMaxCompletionTokens
+	}
+	return fieldMaxTokens
+}
+
+// openAIHost reports OpenAI's own API and Azure OpenAI.
+func openAIHost(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	return h == "api.openai.com" || strings.HasSuffix(h, ".openai.azure.com") || strings.HasSuffix(h, ".cognitiveservices.azure.com")
+}
+
+// reasoningModel reports OpenAI's reasoning models: o1, o3, o4-mini, …
+// and gpt-5 and later.
+func reasoningModel(model string) bool {
+	m := strings.ToLower(model)
+	if i := strings.LastIndex(m, "/"); i >= 0 {
+		m = m[i+1:]
+	}
+	if len(m) >= 2 && m[0] == 'o' && m[1] >= '1' && m[1] <= '9' {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(m, "gpt-"); ok {
+		n := 0
+		for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+			n++
+		}
+		if v, err := strconv.Atoi(rest[:n]); err == nil && v >= 5 {
+			return true
+		}
+	}
+	return false
+}
+
+// refusedField reports a 400 that refuses the field sent and names the
+// other one (OpenAI: "Unsupported parameter: 'max_tokens' is not
+// supported with this model. Use 'max_completion_tokens' instead."),
+// and returns the other field.
+func refusedField(body, sent string) (string, bool) {
+	other := fieldMaxCompletionTokens
+	if sent == fieldMaxCompletionTokens {
+		other = fieldMaxTokens
+	}
+	l := strings.ToLower(body)
+	if !strings.Contains(l, sent) {
+		return "", false
+	}
+	if strings.Contains(l, other) || strings.Contains(l, "unsupported parameter") || strings.Contains(l, "unrecognized request argument") || strings.Contains(l, "extra inputs are not permitted") {
+		return other, true
+	}
+	return "", false
 }
 
 // responseStream consumes the SSE wire format.

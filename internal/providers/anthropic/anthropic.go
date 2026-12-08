@@ -253,7 +253,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
-		maxTokens = 4096
+		// The model's default output limit (Claude Code's table), never
+		// a fixed 4096 that cuts every long answer.
+		maxTokens = providers.ModelOutputLimit(model, 0).Default
 	}
 	body := anthropicRequest{
 		Model: model, MaxTokens: maxTokens,
