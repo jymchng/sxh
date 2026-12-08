@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/artifacts"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -57,6 +58,8 @@ type Module struct {
 	// autoAt remembers the iteration of the last automatic compaction per
 	// turn (at most one per model call).
 	autoAt map[string]int
+	// track is the automatic compaction state of each running turn.
+	track map[string]*autoTrack
 	// queries are the running side queries by id.
 	queries map[string]*sideQuery
 	// pre is the background compaction summary held per session
@@ -87,6 +90,7 @@ func New() *Module {
 		pending: map[string][]pendingSnap{},
 		calib:   map[string]calibration{},
 		autoAt:  map[string]int{},
+		track:   map[string]*autoTrack{},
 		queries: map[string]*sideQuery{},
 		pre:     map[string]*precomputed{},
 		idle:    map[string]*idleTimer{},
@@ -112,6 +116,7 @@ func (m *Module) Init(s *application.Services) error {
 		HistoryViews:    []agent.HistoryView{compactionView},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.autoCompact},
 		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.recordCalibration, m.noteRequest},
+		OnPromptTooLong: []func(context.Context, *agent.CallState, providers.TooLong, error) bool{m.reactiveCompact},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.beforeTool},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.afterTool},
 		ToolEvents:      []agent.ToolEventHook{m.toolEvent},
@@ -225,6 +230,7 @@ func (m *Module) turnEnd(_ context.Context, e agent.TurnEnd) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.autoAt, e.TurnID)
+	delete(m.track, e.TurnID)
 	prefix := e.TurnID + "/"
 	for k := range m.pending {
 		if len(k) > len(prefix) && k[:len(prefix)] == prefix {

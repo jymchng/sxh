@@ -253,6 +253,13 @@ type Hooks struct {
 	// BeforeModelCall may mutate the request; an error aborts the turn.
 	// It runs after the AtToolRoundBoundary hooks.
 	BeforeModelCall []func(ctx context.Context, cs *CallState) error
+	// OnPromptTooLong runs when a model call fails because the request
+	// does not fit the model's context window (providers.PromptTooLong).
+	// A hook that made room (a reactive compaction, as Claude Code's)
+	// returns true; the loop then reloads the history and sends the
+	// request again, once per model call. Hooks run in order until one
+	// returns true.
+	OnPromptTooLong []func(ctx context.Context, cs *CallState, tooLong providers.TooLong, err error) bool
 	// AfterModelCall observes (and may modify) a completed response,
 	// including its Usage, before usage.recorded is emitted and the
 	// response is persisted. (Use an event commit hook to enrich the
@@ -318,6 +325,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.HistoryViews = append(out.HistoryViews, x.HistoryViews...)
 		out.ToolEvents = append(out.ToolEvents, x.ToolEvents...)
 		out.AfterModelCall = append(out.AfterModelCall, x.AfterModelCall...)
+		out.OnPromptTooLong = append(out.OnPromptTooLong, x.OnPromptTooLong...)
 		out.BeforeToolCall = append(out.BeforeToolCall, x.BeforeToolCall...)
 		out.AfterToolCall = append(out.AfterToolCall, x.AfterToolCall...)
 		out.OnTurnEnd = append(out.OnTurnEnd, x.OnTurnEnd...)
@@ -530,6 +538,24 @@ func (h *Hooks) beforeModel(ctx context.Context, cs *CallState) error {
 		}
 	}
 	return nil
+}
+
+// promptTooLong runs the OnPromptTooLong hooks on a failed call; true
+// when one made room for the request.
+func (h *Hooks) promptTooLong(ctx context.Context, cs *CallState, err error) bool {
+	if h == nil || len(h.OnPromptTooLong) == 0 || ctx.Err() != nil {
+		return false
+	}
+	tl, ok := providers.PromptTooLong(err)
+	if !ok {
+		return false
+	}
+	for _, f := range h.OnPromptTooLong {
+		if f != nil && f(ctx, cs, tl, err) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *Hooks) afterModel(ctx context.Context, cs *CallState, res *ModelResult) {

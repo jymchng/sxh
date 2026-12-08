@@ -58,10 +58,11 @@ func (m *Module) armPrecompute(ctx context.Context, cs *agent.CallState, current
 		return
 	}
 	m.mu.Unlock()
-	from, through, items, err := m.autoRange(ctx, cs.SessionID, cs.TurnID)
-	if err != nil || !substantive(items) {
+	plan, err := m.thresholdPlan(ctx, cs.SessionID)
+	if err != nil || !substantive(plan.items) {
 		return
 	}
+	from, through, items := plan.from, plan.through, plan.items
 	bg, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	p := &precomputed{
 		from: from, through: through, count: len(items), lastID: items[len(items)-1].ID, items: items,

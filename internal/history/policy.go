@@ -39,6 +39,12 @@ const (
 	// precomputeMinWindow: a configured window below it compacts
 	// without a background summary (Claude Code's billing boundary).
 	precomputeMinWindow = 200000
+	// warnBuffer: the warning level starts this far below the
+	// threshold (Claude Code gUs).
+	warnBuffer = 20000
+	// blockingBuffer: the blocking level is this far below the model's
+	// whole window, the answer's room deducted (Claude Code N4r).
+	blockingBuffer = 3000
 	// idleMinTokens and idleFloorTokens bound idle compaction: a
 	// conversation smaller than max(idleFloorTokens,
 	// CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS or idleMinTokens) is left alone.
@@ -74,6 +80,65 @@ type compactPolicy struct {
 	Idle bool
 	// IdleMin is the smallest context idle compaction handles.
 	IdleMin int64
+	// ManualDisabled: DISABLE_COMPACT refuses manual compaction too.
+	ManualDisabled bool
+	// PctOverride is CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (0 = unset).
+	PctOverride float64
+	// Source is Claude Code's name for what decided the window: "env",
+	// "settings", "ratio" (sxh's auto_compact_ratio), "unknown-model"
+	// (the model's window is not known: the daemon's default) or
+	// "auto" (the provider or the catalog knows the window).
+	Source string
+	// Enforced: compaction runs at the threshold. Claude Code 2.1.337
+	// does not enforce the threshold of an "auto" window: it sends the
+	// request and compacts when the provider refuses it as too long
+	// (reactive compaction).
+	Enforced bool
+	// WarnAt is the start of the warning level and Blocking the size at
+	// which a request is not sent when no compaction makes room.
+	WarnAt   int64
+	Blocking int64
+}
+
+// Context levels (Claude Code gDt).
+const (
+	LevelOK      = "ok"
+	LevelWarn    = "warn"
+	LevelCompact = "compact"
+	LevelBlocked = "blocked"
+)
+
+// Level is the context level of a context of tokens, and the share of
+// the threshold (the effective window when auto-compact is off) left.
+func (p compactPolicy) Level(tokens int64) (level string, pctLeft int) {
+	e := p.Effective
+	if p.Enabled {
+		e = p.Threshold
+	}
+	if e > 0 {
+		pctLeft = int(math.Round(float64(e-tokens) / float64(e) * 100))
+		if pctLeft < 0 {
+			pctLeft = 0
+		}
+	}
+	switch {
+	case p.Blocking > 0 && tokens >= p.Blocking:
+		return LevelBlocked, pctLeft
+	case p.Enabled && p.Threshold > 0 && tokens >= p.Threshold:
+		return LevelCompact, pctLeft
+	case p.WarnAt > 0 && tokens >= p.WarnAt:
+		return LevelWarn, pctLeft
+	}
+	return LevelOK, 0
+}
+
+// envTruthy is Claude Code's truthy environment value.
+func envTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // sessionSettings returns the merged settings of a session (nil without
@@ -100,7 +165,16 @@ func (m *Module) envLookup(ctx context.Context, sess *session.Session) netx.Look
 func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider, model string) compactPolicy {
 	snap := m.sessionSettings(ctx, sess.ID)
 	lookup := m.envLookup(ctx, sess)
+	env := func(k string) string { v, _ := lookup(k); return v }
 	p := compactPolicy{Enabled: m.autoCompactOn(sess.Config, snap)}
+	// DISABLE_COMPACT turns every compaction off, DISABLE_AUTO_COMPACT
+	// the automatic ones (Claude Code mr()).
+	if envTruthy(env("DISABLE_COMPACT")) {
+		p.Enabled, p.ManualDisabled = false, true
+	}
+	if envTruthy(env("DISABLE_AUTO_COMPACT")) {
+		p.Enabled = false
+	}
 	p.Window, p.WindowSource = m.contextWindowFor(ctx, provider, model)
 	if v, ok := lookup("CLAUDE_CODE_AUTO_COMPACT_WINDOW"); ok {
 		if n, ok := settings.ParseAutoCompactWindow(v); ok {
@@ -125,6 +199,12 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 		p.Ratio = r
 	}
 	p.Threshold = p.Effective - autoCompactBuffer
+	if v, err := strconv.ParseFloat(strings.TrimSpace(env("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")), 64); err == nil && v > 0 && v <= 100 {
+		p.PctOverride = v
+		if t := int64(math.Floor(float64(p.Effective) * v / 100)); t < p.Threshold {
+			p.Threshold = t
+		}
+	}
 	if p.Ratio > 0 {
 		if v := int64(math.Floor(float64(p.Effective) * p.Ratio)); v < p.Threshold {
 			p.Threshold = v
@@ -139,6 +219,30 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 		}
 		p.Threshold = Threshold(window, ratio)
 	}
+	// The warning starts 20000 tokens below the threshold (the effective
+	// window when auto-compact is off); the blocking limit is the model's
+	// whole window, the answer's room and 3000 tokens deducted, or
+	// CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE.
+	base := p.Effective
+	if p.Enabled {
+		base = p.Threshold
+	}
+	p.WarnAt = base - warnBuffer
+	p.Blocking = p.Window - reserve - blockingBuffer
+	if n, err := strconv.ParseInt(strings.TrimSpace(env("CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE")), 10, 64); err == nil && n > 0 {
+		p.Blocking = n
+	}
+	switch {
+	case p.ConfiguredSource != "":
+		p.Source = p.ConfiguredSource
+	case p.Ratio > 0:
+		p.Source = "ratio"
+	case p.WindowSource == "default" && !envTruthy(env("CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT")):
+		p.Source = "unknown-model"
+	default:
+		p.Source = "auto"
+	}
+	p.Enforced = p.Source != "auto"
 	if p.Enabled && boolSetting(snap, settings.KeyPrecomputeCompaction, true) &&
 		(p.Configured == 0 || window >= precomputeMinWindow) {
 		arm := p.Effective - int64(math.Round(float64(p.Effective)*precomputeFraction))

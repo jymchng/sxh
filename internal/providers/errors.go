@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -173,4 +175,62 @@ func Sanitize(s string, max int) string {
 		return s
 	}
 	return s[:max] + "..."
+}
+
+// TooLong describes a provider's refusal of a request whose prompt does
+// not fit the model's context window: the request's size and the limit,
+// in tokens, when the message gives them (0 otherwise).
+type TooLong struct {
+	Actual, Limit int64
+}
+
+// Gap is how many tokens the request is over the limit (0 = unknown).
+func (t TooLong) Gap() int64 {
+	if t.Actual > t.Limit && t.Limit > 0 {
+		return t.Actual - t.Limit
+	}
+	return 0
+}
+
+var (
+	// Anthropic: "prompt is too long: 215000 tokens > 200000 maximum".
+	tooLongAnthropic = regexp.MustCompile(`(?i)prompt is too long:\s*(\d+)\s*tokens?\s*>\s*(\d+)`)
+	// Anthropic, input and max_tokens: "input length and `max_tokens`
+	// exceed context limit: 190000 + 32000 > 200000".
+	tooLongInputMax = regexp.MustCompile(`(?i)exceed context limit:\s*(\d+)\s*\+\s*(\d+)\s*>\s*(\d+)`)
+	// OpenAI: "This model's maximum context length is 128000 tokens.
+	// However, your messages resulted in 130000 tokens".
+	tooLongOpenAI = regexp.MustCompile(`(?i)maximum context length is\s*(\d+)\s*tokens?.{0,40}?(?:resulted in|requested|you have)\s*(\d+)\s*tokens?`)
+	// Other wordings of the same refusal (no sizes).
+	tooLongWords = regexp.MustCompile(`(?i)prompt is too long|context_length_exceeded|maximum context length|exceeds? the (?:model'?s? )?(?:maximum )?context (?:window|length)|request_too_large|input is too long|too many (?:total |input )?tokens`)
+)
+
+// PromptTooLong reports whether err is a provider's refusal of a request
+// that is too long for the model (Anthropic's "prompt is too long",
+// OpenAI-compatible "context_length_exceeded"), with the sizes it gives.
+// Claude Code compacts the conversation on that refusal and sends the
+// request again (reactive compaction).
+func PromptTooLong(err error) (TooLong, bool) {
+	if err == nil {
+		return TooLong{}, false
+	}
+	pe, ok := AsError(err)
+	if !ok || (pe.Kind != ErrBadRequest && pe.Kind != ErrUnknown) {
+		return TooLong{}, false
+	}
+	msg := pe.Msg
+	num := func(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+	if m := tooLongAnthropic.FindStringSubmatch(msg); m != nil {
+		return TooLong{Actual: num(m[1]), Limit: num(m[2])}, true
+	}
+	if m := tooLongInputMax.FindStringSubmatch(msg); m != nil {
+		return TooLong{Actual: num(m[1]) + num(m[2]), Limit: num(m[3])}, true
+	}
+	if m := tooLongOpenAI.FindStringSubmatch(msg); m != nil {
+		return TooLong{Actual: num(m[2]), Limit: num(m[1])}, true
+	}
+	if tooLongWords.MatchString(msg) || pe.StatusCode == http.StatusRequestEntityTooLarge {
+		return TooLong{}, true
+	}
+	return TooLong{}, false
 }

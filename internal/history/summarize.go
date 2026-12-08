@@ -150,7 +150,10 @@ type SummaryRequest struct {
 	Messages []providers.Message
 	// Instructions are optional user directions ("focus on the API").
 	Instructions string
-	MaxTokens    int
+	// Scope is the compaction's scope: ScopeFrom and ScopeUpTo use
+	// Claude Code's partial compaction prompts.
+	Scope     string
+	MaxTokens int
 	// MaxInputChars bounds the rendered transcript (0 = 400000). When the
 	// transcript is longer its oldest part is dropped and marked.
 	MaxInputChars int
@@ -169,7 +172,7 @@ func BuildSummaryRequest(req SummaryRequest) providers.Request {
 	var b strings.Builder
 	b.WriteString(SummaryMarker)
 	b.WriteString("\n\n")
-	b.WriteString(ForkSummaryMarker + "\n\n" + summaryGuide(req.Instructions))
+	b.WriteString(ForkSummaryMarker + "\n\n" + guideFor(req))
 	b.WriteString("\n\n<transcript>\n")
 	b.WriteString(RenderTranscript(req.Messages, req.MaxInputChars))
 	b.WriteString("</transcript>")
@@ -193,7 +196,7 @@ const ForkSummaryMarker = "CRITICAL: Respond with TEXT ONLY. Do NOT call any too
 // nothing to the cache (docs/cc-parity/prompt-caching.md).
 func BuildForkSummaryRequest(req SummaryRequest, system string, blocks []providers.SystemBlock, tools []providers.ToolDef, effort string, cache providers.PromptCache) providers.Request {
 	var b strings.Builder
-	b.WriteString(ForkSummaryMarker + "\n\n" + summaryGuide(req.Instructions))
+	b.WriteString(ForkSummaryMarker + "\n\n" + guideFor(req))
 	msgs := closedToolRounds(req.Messages)
 	msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: b.String()}}})
 	cache.SkipWrite = true
