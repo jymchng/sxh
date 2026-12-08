@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // The Status and Usage tabs of the settings dialog (CMD-05: `Status ·
@@ -25,7 +26,19 @@ func init() {
 			x = &statusExtra{}
 		}
 		rows := m.statusReport(x)
-		return &linesTab{lines: func(env dialogs.Env, w int) []string { return kit.Columns(env, rows, w, 2) }}
+		diag := statusDiagnostics(x, m.o.Term.Home)
+		return &linesTab{lines: func(env dialogs.Env, w int) []string {
+			out := kit.Columns(env, rows, w, 2)
+			if len(diag) > 0 {
+				// Claude Code's "System diagnostics" section: a bold title
+				// and one warning line per finding.
+				out = append(out, "", "  "+kit.Title(env, "System diagnostics"))
+				for _, d := range diag {
+					out = append(out, kit.Para(env, "⚠ "+d, w, 2, theme.Warning)...)
+				}
+			}
+			return out
+		}}
 	})
 	RegisterConfigTab("Usage", 30, func(m *Model) cfgdlg.TabView {
 		t := state.SessionTotals(m.s)

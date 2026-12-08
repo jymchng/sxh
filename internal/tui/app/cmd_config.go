@@ -573,14 +573,20 @@ func (m *Model) setRow(r configRow, v string) tea.Cmd {
 }
 
 // OpenConfig opens the /config dialog on the tab called tab.
-func (m *Model) OpenConfig(tab string) tea.Cmd {
+func (m *Model) OpenConfig(tab string) tea.Cmd { return m.openConfigWith(tab, "") }
+
+// openConfigWith is OpenConfig with a suggestion line above the tabs
+// (/vim's redirect).
+func (m *Model) openConfigWith(tab, notice string) tea.Cmd {
 	var tabs []cfgdlg.Tab
 	for _, t := range configTabs {
 		if v := t.build(m); v != nil {
 			tabs = append(tabs, cfgdlg.Tab{Name: t.name, Order: t.order, View: v})
 		}
 	}
-	open := m.Push(cfgdlg.New(tabs, tab))
+	d := cfgdlg.New(tabs, tab)
+	d.Notice = notice
+	open := tea.Batch(m.Push(d), d.Activate())
 	if !m.gate(string(daemonlink.GateOutputStyles)) {
 		return open
 	}
@@ -803,6 +809,11 @@ func (m *Model) checkTheme(v string) string {
 // dismissed" is dropped in Claude Code's fullscreen presentation).
 func init() {
 	recordOnClose(cfgdlg.ID, func(_ *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
+		if o.command == "vim" {
+			// Claude Code's /vim stub records its redirect line on close
+			// (onClose: () => n(a)), whatever changed.
+			return vimMoved, recUser, true
+		}
 		return strings.Join(o.changes, "\n"), recUser, len(o.changes) > 0
 	})
 }

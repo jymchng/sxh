@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 )
 
 func scriptFast(l *daemonlink.FakeLink) {
@@ -131,4 +133,20 @@ func TestFastRecords(t *testing.T) {
 		t.Fatal("Esc did not cancel")
 	}
 	wantRecord(t, f, "fast", "", "Fast mode unchanged (cancelled)", "system", false)
+}
+
+// /vim is Claude Code's hidden redirect stub: Settings on Config under
+// the suggestion line, recorded on close.
+func TestVimRedirectRecord(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.command("/vim")
+	f.mustContain("/vim moved → Editor mode in /config", "Editor mode")
+	if f.topID() != cfgdlg.ID {
+		t.Fatalf("/vim top %q", f.topID())
+	}
+	f.key("esc")
+	wantRecord(t, f, "vim", "", "/vim moved → Editor mode in /config", "", false)
+	if c, _ := commands.Lookup("vim"); c == nil || !c.Hidden || c.Description != "Editor mode moved to /config" {
+		t.Fatalf("vim command %+v", c)
+	}
 }

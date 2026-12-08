@@ -45,6 +45,8 @@ type modelList struct {
 	Providers    []struct {
 		Name         string `json:"name"`
 		DefaultModel string `json:"default_model"`
+		Kind         string `json:"type"`
+		BaseURL      string `json:"base_url"`
 		Discovery    *struct {
 			State string `json:"state"`
 			Error string `json:"error"`
