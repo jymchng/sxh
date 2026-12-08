@@ -3,6 +3,30 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (decisions on the knowledge-base gaps)
+
+**Owner:** Ask me about the gaps and record my decisions.
+
+**Decisions:**
+1. **Bypass under root:** Claude Code's refusal (exit 1), which IS_SANDBOX=1 or CLAUDE_CODE_BUBBLEWRAP lifts. In sxh `daemon.permissions.allowBypass: true` also lifts it, as the explicit opt-in (a deviation, recorded).
+2. **Glob and Grep:** off by default on every provider, as Claude Code 2.1.337, with the same opt-in.
+3. **Auto-mode classifier without a verdict:** blocks the call (fails closed), as Claude Code.
+4. **Auto-dream:** built with Claude Code's behaviour and prompts, off by default, with a setting to turn it on.
+5. **Deferred tools on the wire** (`DeferredToolPlaceholder` and `defer_loading`): wherever Claude Code uses them. When a gateway refuses, sxh retries once in the current format and remembers that per provider.
+6. **Everything else, as Claude Code:**
+   - the 35 hook events;
+   - the Stop-hook cap of 8;
+   - the stream idle timeout rules;
+   - Monitor deferred;
+   - the 2.0 s spinner;
+   - the "v to open in <editor>" footer and key;
+   - the hub wording and glyph;
+   - the queue hints removed;
+   - AGENTS.md through the built-in plugin;
+   - background-only subagents (from the earlier answer).
+
+- **Status:** passed to the parity agent (`worktree-agent-parity2`).
+
 ## 2026-12-08 CET (knowledge base done; subagents background-only)
 
 - **The research notes are released in v0.1.43:** docs/cc-parity/KNOWLEDGE.md plus 20 area files, about 2,380 facts, each with its bundle source and sxh's status, plus "How to research Claude Code". AGENTS.md and CLAUDE.md link to it.
