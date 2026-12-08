@@ -116,7 +116,7 @@ func init() {
 		hidden := !todosHidden(m.s)
 		m.s.SetExt(extTodosHidden, hidden)
 		switch l := state.Todos(m.s); {
-		case len(l.Todos) == 0:
+		case len(l.Todos) == 0 && !hasTasks(m.s):
 			m.toasts.Show("No todos yet", m.now, 3*time.Second)
 		case hidden:
 			m.toasts.Show("Tasks hidden · ctrl+t to show", m.now, 3*time.Second)
@@ -142,7 +142,7 @@ func init() {
 			return "", ""
 		}
 		l := state.Todos(c.S)
-		if len(l.Todos) == 0 || (!l.Open() && c.S.ActiveTurn() == nil) {
+		if (len(l.Todos) == 0 || (!l.Open() && c.S.ActiveTurn() == nil)) && !hasTasks(c.S) {
 			return "", ""
 		}
 		k := "ctrl+t"

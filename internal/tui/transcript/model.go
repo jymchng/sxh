@@ -106,17 +106,17 @@ type Model struct {
 	anchorOff int
 	newMsgs   int
 
-	s       *state.Session
-	built   bool
-	header  Header
-	focus   bool // focus view (rebuild shows only the current turn)
-	chat    bool // chat view (rebuild shows the conversation only, chat.go)
+	s      *state.Session
+	built  bool
+	header Header
+	focus  bool // focus view (rebuild shows only the current turn)
+	chat   bool // chat view (rebuild shows the conversation only, chat.go)
 	// detailed is the view the blocks were built for (calls of
 	// ToolRenderer.BriefHidden tools only show in the detailed one).
 	detailed bool
-	w, h    int
-	o       Options
-	visible []string // keys of the blocks drawn by the last View
+	w, h     int
+	o        Options
+	visible  []string // keys of the blocks drawn by the last View
 
 	thoughts map[string][]*thought // observed reasoning segments by turn
 	expanded map[string]bool       // blocks expanded by a click

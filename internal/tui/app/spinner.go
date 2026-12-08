@@ -41,6 +41,9 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		turnID = m.pending.turnID
 	}
 	r.Verb = anim.SpinnerVerb(turnID, m.o.PlainVerbs, m.o.SpinnerVerbs)
+	if v := m.taskSpinnerVerb(); v != "" && turnID != "" {
+		r.Verb = v
+	}
 	r.Anim = anim.Spinner{Start: start, Motion: m.motion(), Colorful: true}
 	if t == nil {
 		r.Phase = m.hookPhase(turnID) // SessionStart / UserPromptSubmit hooks

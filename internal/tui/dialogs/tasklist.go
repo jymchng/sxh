@@ -190,7 +190,7 @@ func TaskPanel(th *theme.Theme, g *term.GlyphSet, l state.TaskList, cols, rows i
 			if i == 0 {
 				lead = "  " + th.Render(theme.Subtle, g.Gutter) + "  "
 			}
-			out = append(out, lead+line)
+			out = append(out, lead+term.Truncate(line, max(1, cols-5)))
 		}
 		return out
 	}
@@ -199,9 +199,9 @@ func TaskPanel(th *theme.Theme, g *term.GlyphSet, l state.TaskList, cols, rows i
 	if active > 0 {
 		head += th.Render(theme.Subtle, fmt.Sprintf(" · %d in progress", active))
 	}
-	out = append(out, "", "  "+head)
+	out = append(out, "  "+head)
 	for _, line := range body {
-		out = append(out, "  "+line)
+		out = append(out, "  "+term.Truncate(line, max(1, cols-2)))
 	}
 	return out
 }
