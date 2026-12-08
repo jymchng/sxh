@@ -307,3 +307,36 @@ func TestL3CompactionFailureBreaker(t *testing.T) {
 		t.Fatalf("summary requests = %d, compactions = %d", n, len(e.compacted(t)))
 	}
 }
+
+// OpenAI-compatible refusals compact too: the "maximum context length"
+// message and an HTTP 413 without sizes (COMPACT-12).
+func TestL3ReactiveCompactionOpenAIRefusals(t *testing.T) {
+	for name, refusal := range map[string]*providers.Error{
+		"context length": {Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400,
+			Msg: "This model's maximum context length is 50000 tokens. However, your messages resulted in 52000 tokens."},
+		"413": {Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 413, Msg: "Request Entity Too Large"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+				knownWindow(50000)(c)
+				c.SystemSettings = []byte(`{"precomputeCompactionEnabled": false}`)
+			}})
+			f := e.d.Fake()
+			f.SetSteps(
+				fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 26000}},
+				fake.ErrorStep{Err: refusal},
+				fake.TextStep{Chunks: []string{"<summary>REACTIVE-SUMMARY</summary>"}},
+				fake.TextStep{Chunks: []string{"second answer"}},
+			)
+			e.run(t, "first question")
+			e.run(t, "second question")
+			c := e.compacted(t)
+			if len(c) != 1 || c[0]["trigger"] != history.TriggerReactive {
+				t.Fatalf("session.compacted = %v", c)
+			}
+			if text := requestText(lastRequest(t, f)); hasLine(text, "first question") || !strings.Contains(text, "REACTIVE-SUMMARY") || !hasLine(text, "second question") {
+				t.Fatalf("request sent again:\n%s", text)
+			}
+		})
+	}
+}

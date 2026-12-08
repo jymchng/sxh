@@ -274,7 +274,7 @@ The context window comes from, in order: a registered window source
 the model catalog of the usage area (`model.list`: configured models
 give `"config"`, provider discovery gives `"catalog"`), the provider's
 configured models read directly when the usage area is not linked
-(`"config"`), else `history.default_context_window` (default 200000;
+(`"config"`), else `history.default_context_window` (default 1000000, Claude Code's window for an unknown model;
 `"default"`).
 
 ### Events
@@ -577,7 +577,7 @@ linked and has data.
 "history": {
   "auto_compact": true,
   "auto_compact_ratio": 0,
-  "default_context_window": 200000,
+  "default_context_window": 1000000,
   "summary_max_tokens": 0,
   "snapshot_max_file_bytes": 8388608,
   "snapshot_retention": 5000,

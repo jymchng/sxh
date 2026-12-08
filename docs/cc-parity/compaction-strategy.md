@@ -70,7 +70,7 @@ What Claude Code 2.1.337 does by default (flags at their defaults):
 
 | Item | Claude Code 2.1.337 | sxh |
 |---|---|---|
-| Model window | `wb(e)` (`Xoo`: the model's context window, 1M models with the 1M window when enabled) | `contextWindowFor`: provider, catalog, config, `history.default_context_window` |
+| Model window | `wb(e)` (`Xoo`: the model's context window, 1M models with the 1M window when enabled) | `contextWindowFor`: provider, catalog, config, `history.default_context_window` (default 1000000: Claude Code's window for an unknown model) |
 | Auto-compact window | `Ag(e,o)`: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (source `env`), else `autoCompactWindow` / per-model settings (`settings`), else `oon(e)`: client data, experiment, model default (`model-default`), `unknown-model` (unrecognized model, unless `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT`), else `auto`. `window = min(modelWindow, configured)` | `policyFor`: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, then the settings; same min |
 | Output reserve | `F4r = 20000`: `min(maxOutputTokens, 20000)` | same (`outputReserveCap`) |
 | Effective window | `xme = window − reserve` | same |
@@ -117,7 +117,7 @@ sxh: the same rule, the window source mapped as follows.
 | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | `env` | yes |
 | settings `autoCompactWindow` | `settings` | yes |
 | sxh's `auto_compact_ratio` set (session or daemon) | (sxh only: the user asked for a threshold) | yes |
-| `default` (the model is unknown: `history.default_context_window`) | `unknown-model` | yes, unless `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` |
+| `default` (the model is unknown: `history.default_context_window`, 1000000 by default as Claude Code's 1M for an unknown model) | `unknown-model` | yes, unless `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` |
 | `provider`, `catalog`, `config` (the window is known) | `auto` | no: reactive |
 
 The reactive path needs the provider's prompt-too-long error to be
@@ -273,7 +273,7 @@ sxh clears none either (no change).
 | Model | the conversation's model (`g.model ?? loopModel`), fallback model on overload (`YVe`) | the session's model |
 | Fork | `forkContextMessages`, `skipCacheWrite`, `skipTranscript`, `maxTurns: 1`, tools denied (`_Nt`) | `BuildForkSummaryRequest` (`Cache.SkipWrite`) when the range opens the conversation; else a plain transcript request |
 | Max tokens | the model's output limit (32000 in the captures) | `history.summary_max_tokens` |
-| No `<summary>` block | asked once more (`tengu_dapper_fountain`, default on) with the `JDa` paragraph, else an error "Failed to generate conversation summary - the model's reply has no <summary> block" | the text is used as it is (owner question: OpenAI-compatible models often answer without the tags, so the retry would cost a second call per compaction there) |
+| No `<summary>` block | asked once more (`tengu_dapper_fountain`, default on) with the `JDa` paragraph, else an error "Failed to generate conversation summary - the model's reply has no <summary> block" | asked once more with the same paragraph; a second reply without a block is kept as the summary (owner decision 2026-12-08, `docs/differences-from-cc.md` §8) |
 | Empty answer | error `empty_summary` | `ErrEmptySummary` |
 
 ## 10. Failures, breakers and the blocking limit (COMPACT-22, COMPACT-23)

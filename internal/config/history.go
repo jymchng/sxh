@@ -13,7 +13,8 @@ type History struct {
 	// model call triggers automatic compaction (default 0.9).
 	AutoCompactRatio float64 `json:"auto_compact_ratio,omitempty"`
 	// DefaultContextWindow is used for models without a configured
-	// context_window (default 200000 tokens).
+	// context_window (default 1000000 tokens: Claude Code 2.1.337 gives an
+	// unknown model a 1M window).
 	DefaultContextWindow int64 `json:"default_context_window,omitempty"`
 	// SummaryMaxTokens bounds the compaction summary (0 = provider
 	// default).
@@ -32,7 +33,7 @@ type History struct {
 // History defaults.
 const (
 	DefaultAutoCompactRatio     = 0.9
-	DefaultContextWindow        = 200000
+	DefaultContextWindow        = 1000000
 	DefaultSnapshotMaxFileBytes = 8 << 20
 	DefaultSnapshotRetention    = 5000
 )

@@ -4430,7 +4430,7 @@
     "tests": "internal/history: TestL3ReactiveCompaction, TestL3ThresholdKeepsLastRound"
   },
   "COMPACT-03": {
-    "impl": "internal/history/policy.go (DISABLE_COMPACT, DISABLE_AUTO_COMPACT), compact.go (compact_disabled)",
+    "impl": "internal/history/policy.go (DISABLE_COMPACT, DISABLE_AUTO_COMPACT), compact.go (compact_disabled); internal/envx/envx.go (SXH_ aliases)",
     "status": "done",
     "tests": "internal/history: TestL3CompactEnvironment"
   },
@@ -4445,7 +4445,7 @@
     "tests": "internal/tui/statusline: TestContextWarning"
   },
   "COMPACT-06": {
-    "impl": "internal/history/policy.go (unknown-model source)",
+    "impl": "internal/history/policy.go (unknown-model source); internal/config/history.go (DefaultContextWindow 1000000)",
     "status": "done",
     "tests": "internal/history: TestL3ThresholdKeepsLastRound, TestL3ReactiveCompaction"
   },
@@ -4477,7 +4477,7 @@
   "COMPACT-12": {
     "impl": "internal/providers/errors.go (PromptTooLong); internal/runtime/agent/hooks.go, loop.go (OnPromptTooLong); internal/history/strategy.go (reactiveCompact), rounds.go (keepFor)",
     "status": "done",
-    "tests": "internal/providers: TestPromptTooLong; internal/history: TestKeepFor, TestL3ReactiveCompaction"
+    "tests": "internal/providers: TestPromptTooLong; internal/history: TestKeepFor, TestL3ReactiveCompaction, TestL3ReactiveCompactionOpenAIRefusals; internal/providers/openai: TestPromptTooLongRefusals"
   },
   "COMPACT-13": {
     "impl": "internal/history/compact.go (summarizeRange)",
@@ -4520,9 +4520,10 @@
     "tests": "existing EXT-01 and PROMPT-22 tests"
   },
   "COMPACT-21": {
-    "impl": "internal/history/compact.go (summarizeRange fork, Cache.SkipWrite)",
+    "impl": "internal/history/compact.go (summarizeRange fork, Cache.SkipWrite); internal/history/summarize.go (hasSummaryBlock, summaryBlockNote: asked once more, a second reply kept)",
     "status": "done",
-    "tests": "internal/history: TestL3ThresholdKeepsLastRound, TestL3PartialFromForksConversation"
+    "tests": "internal/history: TestL3ThresholdKeepsLastRound, TestL3PartialFromForksConversation, TestSummaryBlockRetry",
+    "notes": "Owner decision 2026-12-08: a second reply without a <summary> block is kept (Claude Code fails); docs/differences-from-cc.md §8."
   },
   "COMPACT-22": {
     "impl": "internal/history/strategy.go (breakers)",

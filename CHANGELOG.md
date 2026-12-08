@@ -19,6 +19,15 @@
   tokens each, 25000 in all (COMPACT-18, COMPACT-19).
 - A compaction runs even when the system prompt and tools alone exceed the
   threshold (Claude Code logs it and compacts).
+- **Unknown models** get Claude Code's 1M window: `history.default_context_window`
+  now defaults to 1000000 (it stays an override); the threshold is enforced
+  for them (COMPACT-06).
+- **Summary without a `<summary>` block**: asked once more with Claude Code's
+  paragraph; a second such reply is kept (Claude Code fails; owner decision)
+  (COMPACT-21).
+- `SXH_` aliases of the new variables (`SXH_DISABLE_COMPACT`,
+  `SXH_DISABLE_AUTO_COMPACT`, `SXH_AUTOCOMPACT_PCT_OVERRIDE`,
+  `SXH_BLOCKING_LIMIT_OVERRIDE`, `SXH_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT`).
 
 ### Added
 - **Reactive compaction** on a provider's prompt-too-long (Anthropic and
