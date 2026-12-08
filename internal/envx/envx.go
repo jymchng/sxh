@@ -77,6 +77,7 @@ var Aliases = []Alias{
 	{"SXH_SUBAGENT_NO_SMALL_MODELS", "CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS", Read, "no subagent runs on a sonnet or haiku model: the provider's opus, else the parent's model, else the subagent is not started (agents.subagent_no_small_models; every provider in sxh)"},
 	{"SXH_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", Read, "the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force)"},
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
+	{"SXH_REPORT_FINDINGS", "CLAUDE_CODE_REPORT_FINDINGS", Read, "/code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply"},
 	// Compaction and context (internal/history, internal/application).
 	{"SXH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Read, "auto-compact window in tokens (\"400k\", \"1m\"; at least 100000); wins over the autoCompactWindow settings"},
 	{"SXH_DISABLE_COMPACT", "DISABLE_COMPACT", Read, "turn automatic and manual compaction off (session.compact answers compact_disabled)"},
@@ -90,7 +91,7 @@ var Aliases = []Alias{
 	{"SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", Read, "reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn"},
 	{"SXH_DISABLE_FAST_MODE", "CLAUDE_CODE_DISABLE_FAST_MODE", Read, "no fast mode: /fast is refused and requests never ask for fast output"},
 	// Dynamic workflows (docs/protocol/workflows.md).
-	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills or built-in workflows (deep-research, the workflow-authoring skill)"},
+	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills (code-review, simplify, security-review, the artifact and design skills) or built-in workflows (deep-research, the workflow-authoring skill)"},
 	{"SXH_DISABLE_ARTIFACT", "CLAUDE_CODE_DISABLE_ARTIFACT", Read, "turns the Artifact tool off"},
 	{"SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK", "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK", Read, "PushNotification skips the terminal focus and recent-keypress check"},
 	{"SXH_DISABLE_WORKFLOWS", "CLAUDE_CODE_DISABLE_WORKFLOWS", Read, "remove the Workflow tool and /workflows (settings.disableWorkflows)"},
@@ -116,6 +117,11 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", Read, "the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6)"},
 	{"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", Read, "the opus model DISABLE_PROMPT_CACHING_OPUS names (default claude-opus-5-5)"},
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", Read, "the fable model DISABLE_PROMPT_CACHING_FABLE names (default claude-fable-5-2; any claude-fable- model counts too)"},
+	// Task list (TaskCreate, TaskGet, TaskList, TaskUpdate; TodoWrite).
+	{"SXH_ENABLE_TODO_TOOLS", "CLAUDE_CODE_ENABLE_TODO_TOOLS", Read, "offer the task list tools (TaskCreate, TaskGet, TaskList, TaskUpdate) to every model; by default only to Claude models before claude-opus-4-8, background sessions and sessions whose tools.opt_in names one of them"},
+	{"SXH_ENABLE_TASKS", "CLAUDE_CODE_ENABLE_TASKS", Read, "false offers TodoWrite in place of the task list tools (when they are offered)"},
+	{"SXH_TASK_LIST_ID", "CLAUDE_CODE_TASK_LIST_ID", Read, "the task list a session works on (the directory under ~/.sxh/tasks/); by default the id of its main session, shared with its subagents"},
+	{"SXH_TODO_REMINDER_MODE", "CLAUDE_CODE_TODO_REMINDER_MODE", Read, "off stops the reminder to use the task tools (or TodoWrite) after 10 assistant messages without them"},
 	// Permissions (sxh-daemon).
 	{"SXH_DISABLE_DANGEROUS_RM_TIMEOUT", "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT", Read, "the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes"},
 	// Terminal client (sxh).

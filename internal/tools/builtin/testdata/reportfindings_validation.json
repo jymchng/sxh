@@ -1,0 +1,122 @@
+[
+ {
+  "input": "{\"findings\":[]}",
+  "error": "",
+  "data": "{\"findings\":[]}"
+ },
+ {
+  "input": "{\"level\":\"high\",\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"}]}",
+  "error": "",
+  "data": "{\"level\":\"high\",\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"}]}"
+ },
+ {
+  "input": "{}",
+  "error": "InputValidationError: ReportFindings failed due to the following issue:\nThe required parameter `findings` is missing",
+  "data": ""
+ },
+ {
+  "input": "{\"level\":\"ultra\",\"findings\":[]}",
+  "error": "InputValidationError: [\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"low\",\n      \"medium\",\n      \"high\",\n      \"xhigh\",\n      \"max\"\n    ],\n    \"path\": [\n      \"level\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"low\\\"|\\\"medium\\\"|\\\"high\\\"|\\\"xhigh\\\"|\\\"max\\\"\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"}],\"extra\":1,\"other\":\"x\"}",
+  "error": "InputValidationError: ReportFindings failed due to the following issues:\nAn unexpected parameter `extra` was provided\nAn unexpected parameter `other` was provided",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"line\":1.5}]}",
+  "error": "InputValidationError: ReportFindings failed due to the following issue:\nThe parameter `findings[0].line` type is expected as `int` but provided as `number`",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"line\":\"3\"}]}",
+  "error": "InputValidationError: ReportFindings failed due to the following issue:\nThe parameter `findings[0].line` type is expected as `number` but provided as `string`",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"summary\":\"s\"}]}",
+  "error": "InputValidationError: ReportFindings failed due to the following issues:\nThe required parameter `findings[0].file` is missing\nThe required parameter `findings[0].failure_scenario` is missing",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"short_summary\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}]}",
+  "error": "InputValidationError: [\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_big\",\n    \"maximum\": 60,\n    \"inclusive\": true,\n    \"path\": [\n      \"findings\",\n      0,\n      \"short_summary\"\n    ],\n    \"message\": \"Too big: expected string to have <=60 characters\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"severity\":\"major\"}]}",
+  "error": "InputValidationError: [\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"important\",\n      \"pre_existing\",\n      \"nit\"\n    ],\n    \"path\": [\n      \"findings\",\n      0,\n      \"severity\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"important\\\"|\\\"pre_existing\\\"|\\\"nit\\\"\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"severity\":\"major\",\"verdict\":\"NO\",\"category\":\"ccccccccccccccccccccccccccccccccccccccccc\"}]}",
+  "error": "InputValidationError: [\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_big\",\n    \"maximum\": 40,\n    \"inclusive\": true,\n    \"path\": [\n      \"findings\",\n      0,\n      \"category\"\n    ],\n    \"message\": \"Too big: expected string to have <=40 characters\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"important\",\n      \"pre_existing\",\n      \"nit\"\n    ],\n    \"path\": [\n      \"findings\",\n      0,\n      \"severity\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"important\\\"|\\\"pre_existing\\\"|\\\"nit\\\"\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"CONFIRMED\",\n      \"PLAUSIBLE\"\n    ],\n    \"path\": [\n      \"findings\",\n      0,\n      \"verdict\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"CONFIRMED\\\"|\\\"PLAUSIBLE\\\"\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"}]}",
+  "error": "InputValidationError: [\n  {\n    \"origin\": \"array\",\n    \"code\": \"too_big\",\n    \"maximum\": 32,\n    \"inclusive\": true,\n    \"path\": [\n      \"findings\"\n    ],\n    \"message\": \"Too big: expected array to have <=32 items\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":\"none\"}",
+  "error": "InputValidationError: ReportFindings failed due to the following issue:\nThe parameter `findings` type is expected as `array` but provided as `string`",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":null}",
+  "error": "InputValidationError: ReportFindings failed due to the following issue:\nThe parameter `findings` type is expected as `array` but provided as `null`",
+  "data": ""
+ },
+ {
+  "input": "{\"level\":3,\"findings\":[]}",
+  "error": "InputValidationError: [\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"low\",\n      \"medium\",\n      \"high\",\n      \"xhigh\",\n      \"max\"\n    ],\n    \"path\": [\n      \"level\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"low\\\"|\\\"medium\\\"|\\\"high\\\"|\\\"xhigh\\\"|\\\"max\\\"\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"severity\":\"bad\"},{\"file\":1,\"summary\":\"s\",\"failure_scenario\":\"f\"}]}",
+  "error": "InputValidationError: ReportFindings failed due to the following issues:\nThe parameter `findings[1].file` type is expected as `string` but provided as `number`\nThe parameter `findings[0].severity` is invalid: Invalid option: expected one of \"important\"|\"pre_existing\"|\"nit\"",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"unknown\":1}]}",
+  "error": "",
+  "data": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"}]}"
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\"},{}],\"level\":\"low\"}",
+  "error": "InputValidationError: ReportFindings failed due to the following issues:\nThe required parameter `findings[1].file` is missing\nThe required parameter `findings[1].summary` is missing\nThe required parameter `findings[1].failure_scenario` is missing",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[1,\"x\",null]}",
+  "error": "InputValidationError: ReportFindings failed due to the following issues:\nThe parameter `findings[0]` type is expected as `object` but provided as `number`\nThe parameter `findings[1]` type is expected as `object` but provided as `string`\nThe parameter `findings[2]` type is expected as `object` but provided as `null`",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}]}",
+  "error": "InputValidationError: ReportFindings failed due to the following issues:\nThe required parameter `findings[0].file` is missing\nThe required parameter `findings[0].summary` is missing\nThe required parameter `findings[0].failure_scenario` is missing\nThe required parameter `findings[1].file` is missing\nThe required parameter `findings[1].summary` is missing\nThe required parameter `findings[1].failure_scenario` is missing\nThe required parameter `findings[2].file` is missing\nThe required parameter `findings[2].summary` is missing\nThe required parameter `findings[2].failure_scenario` is missing\nThe required parameter `findings[3].file` is missing\nThe required parameter `findings[3].summary` is missing\nThe required parameter `findings[3].failure_scenario` is missing\nThe required parameter `findings[4].file` is missing\nThe required parameter `findings[4].summary` is missing\nThe required parameter `findings[4].failure_scenario` is missing\nThe required parameter `findings[5].file` is missing\nThe required parameter `findings[5].summary` is missing\nThe required parameter `findings[5].failure_scenario` is missing\nThe required parameter `findings[6].file` is missing\nThe required parameter `findings[6].summary` is missing\n(55 more parameters not listed)",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"line\":100000000000000000000}]}",
+  "error": "InputValidationError: [\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 9007199254740991,\n    \"note\": \"Integers must be within the safe integer range.\",\n    \"origin\": \"int\",\n    \"inclusive\": true,\n    \"path\": [\n      \"findings\",\n      0,\n      \"line\"\n    ],\n    \"message\": \"Too big: expected int to be <=9007199254740991\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"line\":-100000000000000000000}]}",
+  "error": "InputValidationError: [\n  {\n    \"code\": \"too_small\",\n    \"minimum\": -9007199254740991,\n    \"note\": \"Integers must be within the safe integer range.\",\n    \"origin\": \"int\",\n    \"inclusive\": true,\n    \"path\": [\n      \"findings\",\n      0,\n      \"line\"\n    ],\n    \"message\": \"Too small: expected int to be >=-9007199254740991\"\n  }\n]",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"<b>\",\"failure_scenario\":\"f\"}],\"we`ird\":1}",
+  "error": "InputValidationError: ReportFindings failed due to the following issue:\nAn unexpected parameter `we'ird` was provided",
+  "data": ""
+ },
+ {
+  "input": "{\"findings\":[{\"file\":\"a.go\",\"summary\":\"s\",\"failure_scenario\":\"f\",\"outcome\":\"fixed\",\"verdict\":\"CONFIRMED\",\"severity\":\"nit\",\"category\":\"x\",\"short_summary\":\"y\",\"line\":4}]}",
+  "error": "",
+  "data": "{\"findings\":[{\"file\":\"a.go\",\"line\":4,\"summary\":\"s\",\"short_summary\":\"y\",\"failure_scenario\":\"f\",\"category\":\"x\",\"severity\":\"nit\",\"verdict\":\"CONFIRMED\",\"outcome\":\"fixed\"}]}"
+ }
+]

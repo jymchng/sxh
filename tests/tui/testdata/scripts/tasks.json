@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {
+      "name": "tasks",
+      "match": "^e2e tasks",
+      "steps": [
+        {"tool_calls": [{"id": "call_ts1", "name": "ToolSearch", "args": {"query": "select:TaskCreate,TaskUpdate", "max_results": 5}}]},
+        {"tool_calls": [{"id": "call_tc1", "name": "TaskCreate", "args": {"subject": "Write alpha file", "description": "Write alpha.", "activeForm": "Writing alpha file"}}]},
+        {"tool_calls": [{"id": "call_tc2", "name": "TaskCreate", "args": {"subject": "Write beta file", "description": "Write beta.", "activeForm": "Writing beta file"}}]},
+        {"tool_calls": [{"id": "call_tc3", "name": "TaskCreate", "args": {"subject": "Write gamma file", "description": "Write gamma.", "activeForm": "Writing gamma file"}}]},
+        {"tool_calls": [{"id": "call_tu1", "name": "TaskUpdate", "args": {"taskId": "1", "status": "in_progress"}}]},
+        {"tool_calls": [{"id": "call_sl1", "name": "Bash", "args": {"command": ": ; sleep 4; echo tasks-slept", "timeout": 60000}}]},
+        {"tool_calls": [{"id": "call_tu2", "name": "TaskUpdate", "args": {"taskId": "1", "status": "completed"}}]},
+        {"tool_calls": [{"id": "call_tu3", "name": "TaskUpdate", "args": {"taskId": "3", "addBlockedBy": ["2"]}}]},
+        {"text": ["Tasks-done-marker."]}
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}

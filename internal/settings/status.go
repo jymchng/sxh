@@ -127,7 +127,7 @@ var statusTable = map[string]keyStatus{
 
 	// Skills, hooks, tools.
 	"skillOverrides":                  applied("Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override)."),
-	"disableBundledSkills":            applied("Removes the skills sxh bundles (artifact-design, artifact-diagramming, design-sync), as CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does."),
+	"disableBundledSkills":            applied("Removes the skills sxh bundles (artifact-design, artifact-diagramming, design-sync, code-review, simplify; /security-review stays typable but hidden from the model), as CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does."),
 	"disableDirectMcpSkills":          stored("sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off."),
 	"hooks":                           applied("Hook commands by event; the hooks of every source run."),
 	"disableAllHooks":                 applied("true in the managed settings runs no hook; true in another file runs only the managed settings' hooks (hooks.list lists the hooks that run). The TUI's status line command does not honour it yet."),
@@ -248,7 +248,7 @@ var statusTable = map[string]keyStatus{
 	"switchModelsOnFlag":          stored(whyAccount),
 	"autoContinueAtUsageLimit":    stored(whyAccount),
 	"fileCheckpointingEnabled":    applied("false: no file pre-images, so rewind cannot restore files; a non-interactive session honours only the managed value."),
-	"todoFeatureEnabled":          applied("false: TodoWrite is not offered to the model."),
+	"todoFeatureEnabled":          applied("false: the terminal client does not draw the task panel; the model keeps its tools."),
 	"autoMemoryEnabled":           applied("false at any scope withholds the memory tools and the memory system-prompt section."),
 	"autoMemoryDirectory":         applied("The auto-memory directory (~ expanded); ignored in project settings; relative and UNC paths are rejected."),
 	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),

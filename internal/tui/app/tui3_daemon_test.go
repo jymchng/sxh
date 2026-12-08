@@ -159,6 +159,7 @@ func toolStep(id, tool string, args any) fake.ToolCallStep {
 // drives the checklist (PLAN-08); AskUserQuestion opens the question
 // pane and the answer reaches the model (PLAN-06).
 func TestLiveModesTodosQuestion(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENABLE_TASKS", "false") // TodoWrite's mode
 	l := startLive(t, func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
 	l.open(filepath.Join(l.d.Dir, "ws"))
 	for _, g := range []daemonlink.Gate{daemonlink.GatePermissionModes, daemonlink.GateTodos, daemonlink.GateQuestions, daemonlink.GatePlanMode} {
@@ -179,9 +180,9 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 
 	l.d.Fake().SetSteps(
 		toolStep("t1", "TodoWrite", map[string]any{"todos": []map[string]any{
-			{"content": "Read calc.py", "status": "completed"},
-			{"content": "Add mod()", "status": "in_progress", "active_form": "Adding mod()"},
-			{"content": "Run the tests", "status": "pending"}}}),
+			{"content": "Read calc.py", "status": "completed", "activeForm": "Reading calc.py"},
+			{"content": "Add mod()", "status": "in_progress", "activeForm": "Adding mod()"},
+			{"content": "Run the tests", "status": "pending", "activeForm": "Running the tests"}}}),
 		toolStep("q1", "AskUserQuestion", map[string]any{"questions": []map[string]any{{
 			"question": "Which database?", "header": "Database",
 			"options": []map[string]any{{"label": "SQLite", "description": "Embedded"}, {"label": "Postgres", "description": "Server"}}}}}),

@@ -76,7 +76,7 @@ var DeferredBuiltins = []string{
 	"EnterPlanMode", "ExitPlanMode",
 	"EnterWorktree", "ExitWorktree",
 	"DesignSync", "Monitor", "NotebookEdit", "PushNotification", "SendMessage", "TaskStop",
-	"TodoWrite",
+	"TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TodoWrite",
 	"WebFetch", "WebSearch",
 }
 

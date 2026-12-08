@@ -181,3 +181,30 @@ func TestMemoryDisabled(t *testing.T) {
 		t.Fatalf("memory section injected although disabled:\n%s", req.System)
 	}
 }
+
+// MEM-19 (owner decision 2026-12-08): the user's CLAUDE.md is loaded with
+// Claude Code's label, and sxh's user memory index is shown to the
+// model, labelled as auto-memory, before the project's.
+func TestUserMemoryShown(t *testing.T) {
+	d, userDir := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	writeFile(t, userDir, "CLAUDE.md", "USER-CLAUDE-MARKER\n")
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	if _, err := c.MemoryPut(ctx, sid, "user", "MEMORY.md", "- USER-INDEX-MARKER\n", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.MemoryPut(ctx, sid, "project", "MEMORY.md", "- PROJECT-INDEX-MARKER\n", false); err != nil {
+		t.Fatal(err)
+	}
+	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
+	first := lastRequest(t, d).Messages[0].Text()
+	userMD := "Contents of " + filepath.Join(userDir, "CLAUDE.md") + " (user's private global instructions for all projects):\n\nUSER-CLAUDE-MARKER"
+	userIdx := "Contents of " + filepath.Join(d.Dir, "memory", "user", "MEMORY.md") + " (user's auto-memory, persists across conversations):\n\n- USER-INDEX-MARKER"
+	if !strings.Contains(first, userMD) || !strings.Contains(first, userIdx) {
+		t.Fatalf("user instructions or memory missing:\n%s", first)
+	}
+	if strings.Index(first, "USER-INDEX-MARKER") > strings.Index(first, "PROJECT-INDEX-MARKER") {
+		t.Fatalf("the user index must come before the project's:\n%s", first)
+	}
+}

@@ -304,6 +304,19 @@ func TestSection(t *testing.T) {
 	}
 }
 
+// TestUserIndexShown: the user memory index is shown to the model,
+// before the project's (owner decision 2026-12-08, MEM-30).
+func TestUserIndexShown(t *testing.T) {
+	s, _ := newStore(t)
+	s.Write(ScopeProject, IndexFile, "- project note", WriteAny)
+	s.Write(ScopeUser, IndexFile, "- prefers tabs", WriteAny)
+	idx := s.Indexes()
+	if len(idx) != 2 || idx[0].Path != filepath.Join(s.Root(ScopeUser), IndexFile) || idx[0].Content != "- prefers tabs" ||
+		idx[1].Path != filepath.Join(s.Root(ScopeProject), IndexFile) {
+		t.Fatalf("indexes: %+v", idx)
+	}
+}
+
 func TestRememberLine(t *testing.T) {
 	line, err := RememberLine("2026-12-02", "  prefer   tabs\nover spaces ")
 	if err != nil || line != "- 2026-12-02: prefer tabs over spaces\n" {

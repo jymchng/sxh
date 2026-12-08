@@ -381,6 +381,9 @@ type snapshot struct {
 	// off is true when extensions are disabled (session or daemon).
 	off     bool
 	trusted bool
+	// noSlash is true with slash_commands "off": no skill, bundled ones
+	// included (Claude Code's --disable-slash-commands).
+	noSlash bool
 
 	commands []extensions.Command
 	skills   []extensions.Skill
@@ -460,7 +463,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap
-		c.skills, c.commands = nil, nil
+		c.skills, c.commands, c.noSlash = nil, nil, true
 		return &c
 	}
 	return snap

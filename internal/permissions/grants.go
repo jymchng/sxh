@@ -234,8 +234,36 @@ func (s *Service) RuleSetFor(ctx context.Context, r sqlite.Runner, sessionID, wo
 			rs.Workspace = append(rs.Workspace, grantRule(g))
 		}
 	}
+	rs.Session = append(rs.Session, commandGrants(ctx, workspacePath)...)
 	if v.ManagedRulesOnly {
 		rs = managedRulesOnly(rs)
 	}
 	return rs, grants, nil
+}
+
+type commandGrantsKey struct{}
+
+// WithCommandGrants marks ctx as running a built-in command's own shell
+// commands: the command's allowed-tools are allow rules of the session
+// for the calls made under ctx, as Claude Code adds them as an
+// allowed_tools permission layer while it renders the command
+// (/security-review's git commands). Managed-rules-only drops them.
+func WithCommandGrants(ctx context.Context, allowed []string) context.Context {
+	return context.WithValue(ctx, commandGrantsKey{}, allowed)
+}
+
+func commandGrants(ctx context.Context, workspacePath string) []PolicyRule {
+	allowed, _ := ctx.Value(commandGrantsKey{}).([]string)
+	var out []PolicyRule
+	for _, text := range allowed {
+		rules, err := ParseRule(text, Allow, RuleContext{WorkspaceRoot: workspacePath})
+		if err != nil {
+			continue
+		}
+		for i := range rules {
+			rules[i].Source, rules[i].ID = SourceSession, "allowed-tools:"+text
+		}
+		out = append(out, rules...)
+	}
+	return out
 }

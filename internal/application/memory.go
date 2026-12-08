@@ -209,7 +209,10 @@ func (m *workspaceModule) memoryDirs(sessionID string) []string {
 	}
 	st := m.storeForSession(ctx, sess.ID, sess.WorkspacePath)
 	var out []string
-	for _, scope := range []string{memory.ScopeProject, memory.ScopeAgent} {
+	// The user memory is shown to the model (its index is in the
+	// instructions block), so its files are read and kept up to date
+	// without a prompt too.
+	for _, scope := range []string{memory.ScopeProject, memory.ScopeAgent, memory.ScopeUser} {
 		if dir := st.Root(scope); dir != "" {
 			out = append(out, dir)
 		}

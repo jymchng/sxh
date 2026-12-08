@@ -111,8 +111,10 @@ var localNames = []string{"CLAUDE.local.md", filepath.Join(".sxh", "instructions
 // ruleDirs are the rule folders of a chain directory, in load order.
 var ruleDirs = []string{filepath.Join(".claude", "rules"), filepath.Join(".sxh", "rules")}
 
-// userNames are the user's own files in <user dir>, in load order.
-var userNames = []string{"instructions.md", "AGENTS.md"}
+// userNames are the user's own files in <user dir>, in load order:
+// ~/.sxh/CLAUDE.md is Claude Code's ~/.claude/CLAUDE.md in sxh's
+// configuration directory (owner decision 2026-12-08).
+var userNames = []string{"CLAUDE.md", "instructions.md", "AGENTS.md"}
 
 // ManagedSettingsPath is the pseudo-path of the managed settings'
 // claudeMd text (Claude Code's "<managed-settings>").

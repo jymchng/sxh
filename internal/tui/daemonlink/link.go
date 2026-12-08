@@ -94,6 +94,8 @@ type SubmitCommand struct {
 	Name   string `json:"name"`
 	Args   string `json:"args,omitempty"`
 	Prompt string `json:"prompt"`
+	// Notice is shown under the command line (commands.render notice).
+	Notice string `json:"notice,omitempty"`
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it

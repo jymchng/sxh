@@ -256,14 +256,17 @@ func TestSettingsFileCheckpointingEnabled(t *testing.T) {
 	}
 }
 
-// todoFeatureEnabled false: TodoWrite (opted in) is not offered.
+// todoFeatureEnabled false: the task tools (opted in) are not offered.
 func TestSettingsTodoFeatureEnabled(t *testing.T) {
-	h := startKeys(t, "", func(c *config.Config) { c.Tools.OptIn = []string{"TodoWrite"} })
-	if !toolNames(h.turn(h.session(nil), "hi"))["TodoWrite"] {
-		t.Fatal("TodoWrite missing by default")
+	h := startKeys(t, "", func(c *config.Config) { c.Tools.OptIn = []string{"TaskCreate"} })
+	if !toolNames(h.turn(h.session(nil), "hi"))["TaskCreate"] {
+		t.Fatal("TaskCreate missing by default")
 	}
-	if toolNames(h.turn(h.session(map[string]any{"todoFeatureEnabled": false}), "hi"))["TodoWrite"] {
-		t.Fatal("TodoWrite offered with todoFeatureEnabled false")
+	// Claude Code's "Enable the todo / task tracking panel": false hides
+	// the client's panel only; the model keeps the tools (owner decision
+	// 2026-12-08).
+	if !toolNames(h.turn(h.session(map[string]any{"todoFeatureEnabled": false}), "hi"))["TaskCreate"] {
+		t.Fatal("TaskCreate not offered with todoFeatureEnabled false")
 	}
 }
 

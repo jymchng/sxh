@@ -17,6 +17,14 @@ import (
 // (sxh 0.1.34 and before; Skill's name before 0.1.47), which the tools still take.
 var legacyNames = map[string]string{"file_path": "path", "notebook_path": "path", "pattern": "query", "skill": "name"}
 
+// OwnInputCheck marks a tool that checks its input itself, as Claude
+// Code's does after repairing it (the task tools coerce aliases and
+// prepend their validationErrorSteer; TodoWrite checks its items): the
+// executor's schema check is skipped for it.
+type OwnInputCheck interface {
+	OwnInputCheck()
+}
+
 // maxListedParams is Claude Code's jJo.
 const maxListedParams = 20
 
