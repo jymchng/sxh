@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — fixes: global cache scope with MCP tools; total tokens reminder
+
+### Fixed
+- **Anthropic API with MCP tools.** On `api.anthropic.com`, every turn
+  failed with HTTP 400 ``cache_control.scope: "global"` is only valid when
+  every preceding block is also globally scoped`` when the request sent MCP
+  tools inline (an MCP server with few tools, below the `mcp.tool_search`
+  threshold). As Claude Code 2.1.337 does
+  (`skipGlobalCacheForSystemPrompt`), such a request now caches its system
+  prompt without the global scope. If the API refuses the scope anyway,
+  sxh logs it, retries the request once without it, and leaves it off for
+  that provider (CACHE-18..21).
+- **Total tokens reminder.** It is now on by default only for models whose
+  Claude Code catalog entry has the `total_tokens_reminder` capability.
+  `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2` and
+  `claude-mythos-5-2` no longer get it unless `totalTokensReminder` or
+  `SXH_TOTAL_TOKENS_REMINDER` asks for it (CONF-180). The TUI no longer
+  shows the reminder in the transcript, ctrl+o view included, as Claude
+  Code never does (REND-25).
 ## Unreleased — prompts as Claude Code's (PROMPT)
 
 ### Changed

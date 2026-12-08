@@ -78,14 +78,51 @@ type CachedSystemBlock struct {
 	Global bool
 }
 
+// SystemLayout selects how SystemBreakpoints cuts and scopes a system
+// prompt with a static part (Claude Code's BRa and KUi).
+type SystemLayout int
+
+const (
+	// LayoutPlain: the identity line, then the rest, each with a plain
+	// breakpoint. Off the first party, and on the first party when the
+	// request sends MCP tools inline (Claude Code's
+	// skipGlobalCacheForSystemPrompt, its "tool_based" layout).
+	LayoutPlain SystemLayout = iota
+	// LayoutGlobal: the first-party layout; the identity line without a
+	// breakpoint, the static part with a global-scope one, the session's
+	// part with a plain one.
+	LayoutGlobal
+	// LayoutUnscoped: LayoutGlobal's blocks without the global scope,
+	// once the API refused it (Claude Code's scopeRefused).
+	LayoutUnscoped
+)
+
+// InlineMCPTools reports whether a request sends MCP tools inline:
+// Claude Code's skipGlobalCacheForSystemPrompt test (bundle: Hu =
+// firstParty && tools.some(t => t.isMcp && !deferred)). sxh never sends
+// a tool with defer_loading (deferred tools stay out of the request until
+// ToolSearch loads them), so every MCP tool of the request counts. The
+// API refuses a global-scope system block after them.
+func InlineMCPTools(tools []ToolDef) bool {
+	for _, t := range tools {
+		if strings.HasPrefix(t.Name, MCPToolPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// MCPToolPrefix starts the name of every MCP tool (mcp__<server>__<tool>).
+const MCPToolPrefix = "mcp__"
+
 // SystemBreakpoints cuts a request's system prompt into the blocks an
 // adapter with explicit breakpoints sends (nil without a system prompt):
-// Request.SystemBlocks when they add up to System, else one block. scope
-// selects the first-party layout (the identity line without a
-// breakpoint, the static part with a global-scope one); without it a
-// prompt with a static part goes as the identity line and the rest.
-// Breakpoints are placed only when the request caches.
-func SystemBreakpoints(req Request, scope bool) []CachedSystemBlock {
+// Request.SystemBlocks when they add up to System, else one block. layout
+// selects the first-party layouts (LayoutGlobal, LayoutUnscoped: the
+// identity line without a breakpoint, the static part, the session's
+// part); with LayoutPlain a prompt with a static part goes as the identity
+// line and the rest. Breakpoints are placed only when the request caches.
+func SystemBreakpoints(req Request, layout SystemLayout) []CachedSystemBlock {
 	if req.System == "" {
 		return nil
 	}
@@ -97,7 +134,7 @@ func SystemBreakpoints(req Request, scope bool) []CachedSystemBlock {
 	for _, p := range parts {
 		static = static || p.Kind == SystemStatic
 	}
-	if static && !scope {
+	if static && layout == LayoutPlain {
 		// No shared prefix: the identity line, then the rest.
 		parts, static = IdentityBlocks(req.System), false
 	}
@@ -115,7 +152,7 @@ func SystemBreakpoints(req Request, scope bool) []CachedSystemBlock {
 		case static && p.Kind == SystemIdentity:
 			// The identity line before a shared static part has none.
 		case static && p.Kind == SystemStatic:
-			b.Mark, b.TTL, b.Global = true, ttl, true
+			b.Mark, b.TTL, b.Global = true, ttl, layout == LayoutGlobal
 		default:
 			b.Mark, b.TTL = true, ttl
 		}

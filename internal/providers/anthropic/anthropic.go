@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/netx"
@@ -53,6 +54,12 @@ type Adapter struct {
 	http    providers.HTTPOptions
 	think   *thinkingCache
 	header  http.Header
+	// scopeRefused: the API refused the global cache scope; the
+	// first-party layout goes without it from then on (Claude Code's
+	// scopeRefused). betaRefused: it refused the prompt-caching-scope
+	// beta itself, which is no longer sent.
+	scopeRefused atomic.Bool
+	betaRefused  atomic.Bool
 }
 
 // New builds an adapter.
@@ -250,7 +257,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
 	lookup := netx.LookupFor(ctx)
-	scope := globalScope(baseURL, lookup)
+	firstParty := globalScope(baseURL, lookup)
 	msgs := req.Messages
 	if !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.SystemAsReminders(msgs)
@@ -316,34 +323,56 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 
 	a.applyEffort(&body, req, budgetMode)
-	applyPromptCache(&body, req, marked, scope)
+	layout := a.systemLayout(firstParty, req.Tools)
+	applyPromptCache(&body, req, marked, layout)
 
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return nil, fmt.Errorf("anthropic: encode request: %w", err)
-	}
-	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
+	send := func() (*http.Response, error) {
+		payload, err := json.Marshal(body)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("anthropic: encode request: %w", err)
 		}
-		httpReq.Header.Set("Content-Type", "application/json")
-		httpReq.Header.Set("anthropic-version", a.version)
-		if apiKey != "" {
-			httpReq.Header.Set("x-api-key", apiKey)
+		scopeBeta := firstParty && !a.betaRefused.Load()
+		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
+			httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
+			if err != nil {
+				return nil, err
+			}
+			httpReq.Header.Set("Content-Type", "application/json")
+			httpReq.Header.Set("anthropic-version", a.version)
+			if apiKey != "" {
+				httpReq.Header.Set("x-api-key", apiKey)
+			}
+			providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
+			cacheBetas(httpReq.Header, req.Cache, firstParty, scopeBeta)
+			addBetas(httpReq, req.Betas)
+			return httpReq, nil
+		})
+		if err != nil {
+			return nil, providers.Classify(a.name, 0, err)
 		}
-		providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
-		cacheBetas(httpReq.Header, req.Cache, scope)
-		addBetas(httpReq, req.Betas)
-		return httpReq, nil
-	})
+		return resp, nil
+	}
+	resp, err := send()
 	if err != nil {
-		return nil, providers.Classify(a.name, 0, err)
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		return nil, providers.ClassifyResponse(a.name, resp, b)
+		resp.Body.Close()
+		if !firstParty || !a.refuseScope(resp.StatusCode, b, layout) {
+			return nil, providers.ClassifyResponse(a.name, resp, b)
+		}
+		// One retry of the refused request without the scope.
+		layout = a.systemLayout(firstParty, req.Tools)
+		body.System = systemBlocks(req, layout)
+		if resp, err = send(); err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusOK {
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+			return nil, providers.ClassifyResponse(a.name, resp, b)
+		}
 	}
 	st := newResponseStream(a.name, resp.Body)
 	st.think = a.think

@@ -200,10 +200,10 @@ func validReminderMode(v string) bool {
 // _BUDGET, _AFTER_USER_TURN, read through lookup) wins over the setting
 // (totalTokensReminder, totalTokensReminderBudget,
 // totalTokensReminderAfterUserTurn); unset, the mode is padded-countdown
-// for a Claude model (every model of Claude Code's catalog has the
-// total_tokens_reminder capability; the server-side default of the
-// feature is padded-countdown) and off for any other, the budget is
-// 15000000 and the reminder follows user prompts.
+// for a model with the total_tokens_reminder capability
+// (TokensReminderModel; the server-side default of the feature is
+// padded-countdown) and off for any other, the budget is 15000000 and the
+// reminder follows user prompts.
 func (s *Snapshot) TotalTokensReminder(lookup func(string) (string, bool), model string) TokensReminder {
 	get := func(name string) (string, bool) {
 		if lookup == nil {
@@ -217,7 +217,7 @@ func (s *Snapshot) TotalTokensReminder(lookup func(string) (string, bool), model
 		r.Mode = v
 	} else if v, _ := s.String(KeyTotalTokensReminder); validReminderMode(v) {
 		r.Mode = v
-	} else if ClaudeModel(model) {
+	} else if TokensReminderModel(model) {
 		r.Mode = ReminderPaddedCountdown
 	}
 	envBudget := false
@@ -245,6 +245,31 @@ func (s *Snapshot) TotalTokensReminder(lookup func(string) (string, bool), model
 		r.AfterUserTurn = v
 	}
 	return r
+}
+
+// tokensReminderModels are the models of Claude Code 2.1.337's catalog
+// with the total_tokens_reminder capability, by canonical id (and the
+// dated first-party id's canonical form where it differs). The newest
+// models of each family (claude-sonnet-5-5, claude-opus-5-5,
+// claude-fable-5-2, claude-mythos-5-2) lack it, and so does any model the
+// catalog does not know: Claude Code sends them no reminder by default.
+var tokensReminderModels = map[string]bool{
+	"claude-3-5-haiku": true, "claude-haiku-4-5": true, "claude-haiku-5-5": true,
+	"claude-3-5-sonnet": true, "claude-3-7-sonnet": true,
+	"claude-sonnet-4-0": true, "claude-sonnet-4": true, "claude-sonnet-4-5": true,
+	"claude-sonnet-4-6": true, "claude-sonnet-5": true,
+	"claude-opus-4-0": true, "claude-opus-4": true, "claude-opus-4-1": true,
+	"claude-opus-4-5": true, "claude-opus-4-6": true, "claude-opus-4-7": true,
+	"claude-opus-4-8": true, "claude-opus-5": true,
+	"claude-fable-5": true, "claude-fable-5-1": true,
+	"claude-mythos-5": true, "claude-mythos-5-1": true,
+}
+
+// TokensReminderModel reports whether model has Claude Code's
+// total_tokens_reminder capability (bundle: Tne, Fv over the model
+// catalog), which turns the reminder on by default.
+func TokensReminderModel(model string) bool {
+	return tokensReminderModels[canonicalModel(model)]
 }
 
 // ClaudeModel reports whether a model id names a Claude model (a

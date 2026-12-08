@@ -1,0 +1,220 @@
+package anthropic
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// CACHE-18..21: the global cache scope and MCP tools (Claude Code
+// 2.1.337's skipGlobalCacheForSystemPrompt, scopeRefused).
+
+// mcpConversation is a first-party main-conversation request whose tools
+// hold the given names.
+func mcpConversation(names ...string) providers.Request {
+	r := conversation(on5m, user("Run it."), system(environment))
+	r.Tools = nil
+	for _, n := range names {
+		r.Tools = append(r.Tools, providers.ToolDef{Name: n})
+	}
+	return r
+}
+
+// CACHE-18: a first-party request that sends MCP tools inline goes as the
+// identity line and the rest, both with plain breakpoints (Claude Code's
+// "tool_based" layout); the betas stay. With only built-in tools (the
+// MCP tools deferred behind ToolSearch) the global scope stays.
+func TestFirstPartyScopeWithMCPTools(t *testing.T) {
+	t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
+	cases := []struct {
+		name  string
+		tools []string
+		want  string
+	}{{
+		name:  "mcp tools inline",
+		tools: []string{"Bash", "Read", "mcp__linkedin__search_people"},
+		want: `beta prompt-caching-scope-2026-01-05
+beta cache-diagnosis-2026-04-07
+system "You are sxh, an autonomous" ephemeral
+system "Stay inside the workspace." ephemeral
+tools 3, 0 with cache_control
+msg 0 user string "Run it."
+msg 1 system text "# Environment" ephemeral
+`,
+	}, {
+		name:  "mcp tools deferred",
+		tools: []string{"Bash", "Read", "ToolSearch"},
+		want: `beta prompt-caching-scope-2026-01-05
+beta cache-diagnosis-2026-04-07
+system "You are sxh, an autonomous" -
+system "Stay inside the workspace." ephemeral scope global
+system "Available tools: Bash, Rea" ephemeral
+tools 3, 0 with cache_control
+msg 0 user string "Run it."
+msg 1 system text "# Environment" ephemeral
+`,
+	}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := capture(t, mcpConversation(c.tools...)); got != c.want {
+				t.Fatalf("skeleton:\n%s\nwant:\n%s", got, c.want)
+			}
+		})
+	}
+}
+
+// The API's answer to a global-scope block after narrower content (the
+// owner's report on v0.1.38).
+const scopeRefusal = `{"type":"error","error":{"type":"invalid_request_error","message":"` +
+	"`cache_control.scope: \\\"global\\\"` is only valid when every preceding block is also globally scoped. " +
+	"A block with `scope: \\\"global\\\"` was found after content with a narrower cache scope. " +
+	"Note that tool definitions render before `system` blocks, so `scope: \\\"global\\\"` on `system[0]` is not a true prefix when tools are present. " +
+	"Remove `scope: \\\"global\\\"` from the non-prefix block, or ensure all preceding content also uses `scope: \\\"global\\\"`." + `"}}`
+
+// refusingServer answers every request carrying a global scope (or, with
+// rejectBeta, the prompt-caching-scope beta) with an HTTP 400, and the
+// others with a stream. It records the skeleton of every request.
+func refusingServer(t *testing.T, rejectBeta bool) (*httptest.Server, *[]string) {
+	t.Helper()
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		beta := r.Header.Get("anthropic-beta")
+		mu.Lock()
+		seen = append(seen, skeleton(body, beta))
+		mu.Unlock()
+		switch {
+		case rejectBeta && strings.Contains(beta, betaPromptCachingScope):
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"Unexpected value(s) `+"`"+betaPromptCachingScope+"`"+` for the `+"`anthropic-beta`"+` header. Please consult our documentation at docs.anthropic.com or try again without the header."}}`)
+		case !rejectBeta && strings.Contains(string(raw), `"scope":"global"`):
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, scopeRefusal)
+		default:
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, okSSE)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &seen
+}
+
+func drain(t *testing.T, a *Adapter, req providers.Request) error {
+	t.Helper()
+	stream, err := a.CreateResponse(context.Background(), req)
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	for {
+		if _, err := stream.Next(context.Background()); err != nil {
+			if errors.Is(err, providers.ErrStreamClosed) {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+// CACHE-19, CACHE-20: the API refuses the global scope (the HTTP 400 of
+// the owner's report). The turn succeeds: the request is sent again once,
+// with the same blocks and plain breakpoints, and the scope stays off for
+// the provider's later requests (Claude Code's scopeRefused).
+func TestScopeRefusedRetry(t *testing.T) {
+	t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
+	srv, seen := refusingServer(t, false)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-test", Client: srv.Client()})
+	req := mcpConversation("Bash", "Read")
+	if err := drain(t, a, req); err != nil {
+		t.Fatalf("turn failed: %v", err)
+	}
+	if err := drain(t, a, req); err != nil {
+		t.Fatalf("second turn failed: %v", err)
+	}
+	unscoped := `beta prompt-caching-scope-2026-01-05
+beta cache-diagnosis-2026-04-07
+system "You are sxh, an autonomous" -
+system "Stay inside the workspace." ephemeral
+system "Available tools: Bash, Rea" ephemeral
+tools 2, 0 with cache_control
+msg 0 user string "Run it."
+msg 1 system text "# Environment" ephemeral
+`
+	if len(*seen) != 3 {
+		t.Fatalf("requests = %d, want 3 (refused, retry, next turn):\n%s", len(*seen), strings.Join(*seen, "\n"))
+	}
+	if !strings.Contains((*seen)[0], "scope global") {
+		t.Fatalf("first request without the global scope:\n%s", (*seen)[0])
+	}
+	for i, got := range (*seen)[1:] {
+		if got != unscoped {
+			t.Fatalf("request %d:\n%s\nwant:\n%s", i+2, got, unscoped)
+		}
+	}
+}
+
+// A refusal of the prompt-caching-scope beta itself drops the beta and
+// the scope, and the request is sent again once.
+func TestScopeBetaRefusedRetry(t *testing.T) {
+	t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
+	srv, seen := refusingServer(t, true)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-test", Client: srv.Client()})
+	if err := drain(t, a, mcpConversation("Bash", "Read")); err != nil {
+		t.Fatalf("turn failed: %v", err)
+	}
+	if len(*seen) != 2 {
+		t.Fatalf("requests = %d, want 2", len(*seen))
+	}
+	if got := (*seen)[1]; strings.Contains(got, "scope global") || strings.Contains(got, betaPromptCachingScope) {
+		t.Fatalf("retry still scoped:\n%s", got)
+	}
+}
+
+// Other HTTP 400s are not retried, and the refusal retry happens once:
+// a second refusal is the turn's error.
+func TestScopeRefusalOtherErrors(t *testing.T) {
+	t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		if n == 1 {
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"messages: at least one message is required"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, scopeRefusal)
+	}))
+	t.Cleanup(srv.Close)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-test", Client: srv.Client()})
+	if err := drain(t, a, mcpConversation("Bash")); err == nil || n != 1 {
+		t.Fatalf("other 400: err %v after %d requests, want an error after 1", err, n)
+	}
+	n = 1
+	if err := drain(t, a, mcpConversation("Bash")); err == nil || n != 3 {
+		t.Fatalf("repeated refusal: err %v after %d requests, want an error after one retry", err, n-1)
+	}
+}
+
+// CACHE-21: off the first party nothing changes: no scope, no retry.
+func TestScopeNotFirstParty(t *testing.T) {
+	got := capture(t, mcpConversation("Bash", "mcp__linkedin__search_people"))
+	if strings.Contains(got, "scope") || strings.Contains(got, betaPromptCachingScope) {
+		t.Fatalf("scope off the first party:\n%s", got)
+	}
+}

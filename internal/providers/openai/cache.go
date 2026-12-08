@@ -195,7 +195,7 @@ func chatMessages(req providers.Request, markers bool) []chatMessage {
 // breakpoints of the Anthropic adapter (no first-party global scope).
 func systemParts(req providers.Request) []any {
 	var parts []any
-	for _, b := range providers.SystemBreakpoints(req, false) {
+	for _, b := range providers.SystemBreakpoints(req, providers.LayoutPlain) {
 		p := newTextPart(b.Text)
 		if b.Mark {
 			p.CacheControl = breakpoint(b.TTL)
