@@ -649,6 +649,34 @@ Tests: `internal/server/agents_namer_l3_test.go`,
 
 ## 4. Events
 
+### 4.1 Progress labels of background subagents
+
+Feature `agent_progress_summary` (PROMPT-21), Claude Code 2.1.337's agent
+summary. Every 30 seconds while a background child's run is running, once
+its last model request has at least three messages and has grown since the
+last label, the daemon sends that request again (same system prompt, tools
+and model, so the child's prompt cache serves it) with Claude Code's
+question as a last user message:
+
+```
+Describe your most recent action in 3-5 words using present tense (-ing). Name the file or function, not the branch. Do not use tools.
+
+Previous: "<last label>" — say something NEW.   (only after a first label)
+
+Good: "Reading runAgent.ts"
+...
+```
+
+A reply that starts a tool call is dropped (the request is stopped), as is
+a reply of more than one line, over 100 characters, a heading or a code
+fence. The label goes to the parent as the ephemeral `subagent.summary
+{child_session_id, summary}` and is the child's `summary` in
+`session.overview` while the run runs; clients title the child's task row
+with it (Claude Code's `progress.summary || description`).
+`CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` (or
+`SXH_DISABLE_AGENT_PROGRESS_SUMMARIES`) turns it off. Test:
+`internal/agents/summary_l3_test.go`.
+
 Durable unless marked ephemeral. All are written to the **parent** session's
 log.
 
@@ -656,6 +684,7 @@ log.
 |---|---|
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?}` |
+| `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
 | `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |

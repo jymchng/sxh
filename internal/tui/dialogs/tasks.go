@@ -253,7 +253,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 		}
 	}
 	for _, c := range a.All() {
-		r := taskRow{kind: TaskAgent, id: c.ChildID, label: c.Label(), live: c.Live()}
+		r := taskRow{kind: TaskAgent, id: c.ChildID, label: c.RowLabel(), live: c.Live()}
 		r.status = agentStatus(c, env.Now)
 		if r.live {
 			agents = append(agents, r)

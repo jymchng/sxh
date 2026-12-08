@@ -106,6 +106,9 @@ type OverviewEntry struct {
 	TurnID          string `json:"turn_id,omitempty"`
 	TurnStatus      string `json:"turn_status,omitempty"`
 	Activity        string `json:"activity,omitempty"`
+	// Summary is a running background subagent's progress label
+	// (feature agent_progress_summary).
+	Summary string `json:"summary,omitempty"`
 	// Error, ErrorCode and Retryable describe a failed session (HUB-07).
 	Error     string `json:"error,omitempty"`
 	ErrorCode string `json:"error_code,omitempty"`

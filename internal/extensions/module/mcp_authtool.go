@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -83,12 +84,12 @@ func CompleteAuthToolDescription(name string) string {
 // remoteSession is Claude Code's Se: an SSH or remote session, where the
 // redirect page cannot load.
 func remoteSession() bool {
-	for _, k := range []string{"SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "CLAUDE_CODE_REMOTE"} {
+	for _, k := range []string{"SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"} {
 		if os.Getenv(k) != "" {
 			return true
 		}
 	}
-	return false
+	return envx.Get("CLAUDE_CODE_REMOTE") != ""
 }
 
 // redirectURI is the redirect URI of an authorization URL (Claude Code's

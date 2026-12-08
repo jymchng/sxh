@@ -100,3 +100,57 @@ func ParseSessionName(answer string) string {
 	}
 	return CleanTitle(*v.Name)
 }
+
+// AgentSummaryPrompt is Claude Code 2.1.337's request for a background
+// agent's progress label (query source agent_summary, Sa): the agent's
+// own conversation, forked, then this text; previous is the label it
+// gave last time ("" for none).
+func AgentSummaryPrompt(previous string) string {
+	prev := ""
+	if previous != "" {
+		prev = "\nPrevious: " + jsonString(previous) + " — say something NEW.\n"
+	}
+	return "Describe your most recent action in 3-5 words using present tense (-ing). Name the file or function, not the branch. Do not use tools.\n" + prev + `
+Good: "Reading runAgent.ts"
+Good: "Fixing null check in validate.ts"
+Good: "Running auth module tests"
+Good: "Adding retry logic to fetchUser"
+
+Bad (past tense): "Analyzed the branch diff"
+Bad (too vague): "Investigating the issue"
+Bad (too long): "Reviewing full branch diff and AgentTool.tsx integration"
+Bad (branch name): "Analyzed adam/background-summary branch diff"`
+}
+
+// AgentSummaryLabel is Claude Code's ha: the reply as a label, or ""
+// when it is not one (several lines, over 100 characters, a heading or
+// a code fence).
+func AgentSummaryLabel(reply string) string {
+	s := strings.TrimSpace(reply)
+	if strings.ContainsAny(s, "\n\r\u0085\u000b\u000c  ") {
+		return ""
+	}
+	s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
+	if s == "" || len([]rune(s)) > 100 {
+		return ""
+	}
+	if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") || strings.Contains(s, "```") || strings.Contains(s, "~~~") {
+		return ""
+	}
+	if i := strings.IndexFunc(s, func(r rune) bool { return r != '#' }); i >= 1 && i <= 6 && (s[i] == ' ' || s[i] == '\t') {
+		return ""
+	}
+	if strings.Trim(s, "#") == "" && len(s) <= 6 {
+		return ""
+	}
+	return s
+}
+
+// jsonString is JSON.stringify of a string.
+func jsonString(v string) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(b.String(), "\n")
+}

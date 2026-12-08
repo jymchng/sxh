@@ -138,6 +138,9 @@ type AgentsModule struct {
 	prompts map[string]string
 	// titles is the state of the session titles (session_title.go).
 	titles titleState
+	// summaries is the state of the background children's progress
+	// labels (agent_summary.go).
+	summaries agentSummaries
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
 	// waitNoticed maps a child waiting on its background work to the
@@ -237,6 +240,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		ToolFilters:     []agent.ToolFilter{m.filterTools},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
 	}
 	// Message delivery at tool-round boundaries (after core steering).
 	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.atBoundary}

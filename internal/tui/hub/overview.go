@@ -77,17 +77,20 @@ type Entry struct {
 	// Intent is the session's first prompt on one line (session.overview
 	// intent, feature overview_intent): Claude Code's job intent, whose
 	// first three words label a row without a real name.
-	Intent               string            `json:"intent,omitempty"`
-	WorkspacePath        string            `json:"workspace_path"`
-	Kind                 string            `json:"kind"`
-	ParentSessionID      string            `json:"parent_session_id"`
-	RootSessionID        string            `json:"root_session_id"`
-	Depth                int               `json:"depth"`
-	SessionStatus        string            `json:"session_status"`
-	Status               string            `json:"status"`
-	TurnID               string            `json:"turn_id"`
-	TurnStatus           string            `json:"turn_status"`
-	Activity             string            `json:"activity"`
+	Intent          string `json:"intent,omitempty"`
+	WorkspacePath   string `json:"workspace_path"`
+	Kind            string `json:"kind"`
+	ParentSessionID string `json:"parent_session_id"`
+	RootSessionID   string `json:"root_session_id"`
+	Depth           int    `json:"depth"`
+	SessionStatus   string `json:"session_status"`
+	Status          string `json:"status"`
+	TurnID          string `json:"turn_id"`
+	TurnStatus      string `json:"turn_status"`
+	Activity        string `json:"activity"`
+	// Summary is a running background subagent's progress label
+	// (feature agent_progress_summary).
+	Summary              string            `json:"summary,omitempty"`
 	PendingApprovals     int               `json:"pending_approvals"`
 	PendingInteractions  int               `json:"pending_interactions"`
 	NeedsInput           bool              `json:"needs_input"`

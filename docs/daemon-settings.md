@@ -514,12 +514,14 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TOTAL_TOKENS_REMINDER` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER` | reads | mode of the <total_tokens> reminder (off, infinite, fixed, countdown, padded-countdown); wins over totalTokensReminder |
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
 | `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
+| `SXH_REMOTE` | `CLAUDE_CODE_REMOTE` | reads | the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH) |
+| `SXH_DISABLE_AGENT_PROGRESS_SUMMARIES` | `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` | reads | no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s) |
 | `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the WebFetch tool |
 | `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long WebFetch reuses a fetched page, milliseconds (default 900000) |
 | `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one WebFetch download, redirects included, milliseconds (default 300000) |
 | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | WebSearch calls a session may make (default 200) |
-| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads WebFetch pages on an anthropic provider; the haiku model DISABLE_PROMPT_CACHING_HAIKU names (default claude-haiku-4-5) |
-| `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | Claude Code's small, fast model on an anthropic provider (session titles, plan names, WebFetch reading, used when ANTHROPIC_SMALL_FAST_MODEL is unset; default claude-haiku-5-5 on api.anthropic.com, else the session's model); the haiku model DISABLE_PROMPT_CACHING_HAIKU names |
+| `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | small, fast model of the helper requests on an anthropic provider (session titles, plan names, WebFetch reading); wins over ANTHROPIC_DEFAULT_HAIKU_MODEL |
 | `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
 | `SXH_SUBAGENT_PROMPT_CACHE_TTL` | `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl |
 | `SXH_MESSAGES_PROMPT_CACHE_TTL` | `CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL` | reads | 5m keeps the message cache breakpoints at five minutes under a one-hour lifetime |
@@ -615,9 +617,11 @@ The `WebFetch` and `WebSearch` tools, as in Claude Code
 
 **Reading a page.** `WebFetch` gives the page to a small, fast model
 with the call's prompt. The model is `daemon.web.fetch.provider`/`model` when
-set; otherwise the session's provider, with the Haiku model named by
-`ANTHROPIC_DEFAULT_HAIKU_MODEL` (then `ANTHROPIC_SMALL_FAST_MODEL`) on an
-anthropic provider, else the session's model. Pages are fetched through
+set; otherwise the session's provider with Claude Code's small, fast model:
+on an anthropic provider `ANTHROPIC_SMALL_FAST_MODEL`, then
+`ANTHROPIC_DEFAULT_HAIKU_MODEL`, then `claude-haiku-5-5` on api.anthropic.com;
+otherwise (another base URL or provider type) the session's model. Session
+titles, plan names (docs/protocol/agents.md §3.8) use the same model. Pages are fetched through
 the session's network settings (proxy, CA, the session's environment;
 see `daemon.network`).
 

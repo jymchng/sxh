@@ -120,7 +120,10 @@ type Facts struct {
 	Usage               *Usage // nil when no usage was recorded
 	LastEventAt         time.Time
 	LiveActivity        string // from live progress events ("" when none)
-	AttachedClients     int    // distinct clients attached now
+	// Summary is a running background child's progress label (Claude
+	// Code's agent summary; "" when none).
+	Summary         string
+	AttachedClients int // distinct clients attached now
 
 	// Subagent run data (kind=subagent only).
 	Description  string
@@ -195,6 +198,10 @@ type OverviewEntry struct {
 	TurnID     string `json:"turn_id,omitempty"`
 	TurnStatus string `json:"turn_status,omitempty"`
 	Activity   string `json:"activity,omitempty"`
+	// Summary is a running background subagent's progress label (Claude
+	// Code's agent summary, feature agent_progress_summary): rows show it
+	// in place of the description.
+	Summary string `json:"summary,omitempty"`
 	// Error, ErrorCode and Retryable describe the failure of a session
 	// whose status is failed (HUB-07); ErrorCode is empty for a turn
 	// that failed before codes were recorded.
@@ -434,7 +441,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			SessionID: f.SessionID, Name: f.Name, NameSource: f.NameSource, WorkspacePath: f.WorkspacePath,
 			Kind: f.Kind, ParentSessionID: f.ParentSessionID, RootSessionID: root, Depth: depth,
 			SessionStatus: f.SessionStatus, Status: f.OverviewStatus(),
-			TurnID: f.TurnID, TurnStatus: f.TurnStatus, Activity: f.Activity(),
+			TurnID: f.TurnID, TurnStatus: f.TurnStatus, Activity: f.Activity(), Summary: f.Summary,
 			PendingApprovals: f.PendingApprovals, PendingInteractions: f.PendingInteractions,
 			NeedsInput: f.NeedsInput(), QueuedTurns: f.QueuedTurns, QueuedMessages: f.QueuedMessages,
 			Children: a.total, ChildrenRunning: a.running, ChildrenNeedInput: a.needInput,

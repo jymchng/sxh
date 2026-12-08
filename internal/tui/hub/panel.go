@@ -222,6 +222,11 @@ func panelStatus(a *state.Subagent, now time.Time) string {
 func panelActivity(env dialogs.Env, a *state.Subagent) (string, theme.Token) {
 	g := env.Glyphs
 	act, tok := a.Activity, theme.Subtle
+	if a.Live() && a.Summary != "" {
+		// Claude Code's row reads the progress label of a background
+		// child.
+		act = a.Summary
+	}
 	if a.Live() && len(a.Attention) > 0 {
 		at := a.Attention[0]
 		switch {

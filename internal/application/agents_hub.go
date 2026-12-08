@@ -167,6 +167,9 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 			f.Model = run.Model
 		}
 		f.Foreground = run.Status == sqlite.RunRunning && m.isForeground(s.ID)
+		if run.Status == sqlite.RunRunning && run.Background {
+			f.Summary = m.summary(s.ID)
+		}
 		if run.Status != sqlite.RunRunning {
 			f.RunEndedAt = run.CompletedAt
 		} else if !f.ActiveTurn && f.QueuedTurns == 0 {

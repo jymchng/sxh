@@ -1,6 +1,9 @@
 package ccprompt
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // PROMPT-19: the session title request is Claude Code 2.1.337's
 // (capture 006-title).
@@ -36,5 +39,25 @@ func TestSessionNameMatchesClaudeCode(t *testing.T) {
 	diff(t, "name user message", user, SessionNameUser(plan))
 	if got := ParseSessionName("```json\n{\"name\":\"fix-calc-add\"}\n```"); got != "fix-calc-add" {
 		t.Errorf("name %q", got)
+	}
+}
+
+// PROMPT-21: the progress label request of a background agent is Claude
+// Code 2.1.337's (capture 070-agent-progress-summary).
+func TestAgentSummaryPromptMatchesClaudeCode(t *testing.T) {
+	diff(t, "agent summary prompt", fixture(t, "agent-summary-prompt.txt"), AgentSummaryPrompt(""))
+	if got := AgentSummaryPrompt("Reading calc.py"); !strings.Contains(got, "Do not use tools.\n\nPrevious: \"Reading calc.py\" — say something NEW.\n\nGood:") {
+		t.Errorf("with a previous label: %q", got)
+	}
+	for in, want := range map[string]string{
+		"  Reading calc.py ":     "Reading calc.py",
+		"Reading\ncalc.py":       "",
+		"# Reading":              "",
+		"```Reading```":          "",
+		strings.Repeat("a", 101): "",
+	} {
+		if got := AgentSummaryLabel(in); got != want {
+			t.Errorf("AgentSummaryLabel(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

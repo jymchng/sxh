@@ -11,6 +11,10 @@ const (
 	// Payload: {child_session_id, activity, tool?, phase?, tokens?,
 	// command?, call_id?, background?} (command for an Bash call).
 	SubagentProgress = "subagent.progress"
+	// SubagentSummary (ephemeral) reports a background child's progress
+	// label (Claude Code's agent summary, every 30 s while it runs).
+	// Payload: {child_session_id, summary}.
+	SubagentSummary = "subagent.summary"
 	// SubagentBlocked (ephemeral) reports that the auto mode classifier
 	// blocked a call of a child, or gave no verdict for it. It goes to
 	// every ancestor's log subscribers; the durable record is the
@@ -75,4 +79,4 @@ const (
 	MessageCancelled = "message.cancelled"
 )
 
-func init() { RegisterEphemeral(SubagentProgress, SubagentBlocked, SubagentShells) }
+func init() { RegisterEphemeral(SubagentProgress, SubagentSummary, SubagentBlocked, SubagentShells) }
