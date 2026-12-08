@@ -192,7 +192,7 @@ func (s *sliceStream) Next(ctx context.Context) (providers.StreamEvent, error) {
 func (s *sliceStream) Close() error { return nil }
 
 func TestSummarize(t *testing.T) {
-	prov := &scriptedProvider{text: "  the summary  ", usage: &providers.Usage{InputTokens: 10, OutputTokens: 3}}
+	prov := &scriptedProvider{text: "  <summary>the summary</summary>  ", usage: &providers.Usage{InputTokens: 10, OutputTokens: 3}}
 	var streamed strings.Builder
 	msgs := []providers.Message{
 		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "fix the bug"}}},
@@ -205,7 +205,7 @@ func TestSummarize(t *testing.T) {
 		Provider: prov, Model: "m", Messages: msgs, Instructions: "focus on the API",
 		OnDelta: func(d string) { streamed.WriteString(d) },
 	})
-	if err != nil || sum != "the summary" || usage == nil || usage.InputTokens != 10 {
+	if err != nil || sum != "<summary>the summary</summary>" || usage == nil || usage.InputTokens != 10 {
 		t.Fatalf("summarize = %q %+v %v", sum, usage, err)
 	}
 	if streamed.String() != prov.text {

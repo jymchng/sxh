@@ -294,9 +294,9 @@ func TestL3CompactionRoundTrip(t *testing.T) {
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
-		fake.TextStep{Chunks: []string{"RANGE-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>RANGE-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"third answer"}},
-		fake.TextStep{Chunks: []string{"FULL-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>FULL-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"fourth answer"}},
 	)
 	e.run(t, "first question")
@@ -384,7 +384,7 @@ func TestL3AutoCompactionFromUsage(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 47000, OutputTokens: 10}},
-		fake.TextStep{Chunks: []string{"AUTO-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>AUTO-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
 	e.run(t, "first question")
@@ -1060,7 +1060,7 @@ func TestL3SessionAutoCompactRatio(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 30000, OutputTokens: 10}},
-		fake.TextStep{Chunks: []string{"AUTO-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>AUTO-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
 	e.run(t, "first question")

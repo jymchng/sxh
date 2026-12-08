@@ -1,11 +1,13 @@
 package history
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/providers"
 )
 
 func strategyItem(seq int64, typ conversation.ItemType, id string, content map[string]any) conversation.Item {
@@ -123,5 +125,29 @@ func TestPartialGuide(t *testing.T) {
 	}
 	if guideFor(SummaryRequest{Scope: ScopeAll, Instructions: "x"}) != summaryGuide("x") {
 		t.Fatal("full prompt changed")
+	}
+}
+
+// A reply without a <summary> block is asked for once more with Claude
+// Code's paragraph (JDa); a second reply without one is kept (owner
+// decision; Claude Code fails), COMPACT-21.
+func TestSummaryBlockRetry(t *testing.T) {
+	prov := &scriptedProvider{text: "plain summary", usage: &providers.Usage{InputTokens: 10, OutputTokens: 3}}
+	sum, usage, err := Summarize(context.Background(), SummaryRequest{Provider: prov, Model: "m"})
+	if err != nil || sum != "plain summary" || usage.InputTokens != 20 || usage.OutputTokens != 6 {
+		t.Fatalf("summarize = %q %+v %v", sum, usage, err)
+	}
+	if text := prov.last.Messages[0].Text(); !strings.HasSuffix(text, summaryBlockNote) {
+		t.Fatalf("second request does not end with the paragraph:\n%s", text[len(text)-200:])
+	}
+	for text, want := range map[string]bool{
+		"<analysis>a</analysis>\n<summary>s</summary>": true,
+		"<summary>\n1. Primary":                        true,
+		"no block here":                                false,
+		"see <summary> above":                          false,
+	} {
+		if hasSummaryBlock(text) != want {
+			t.Errorf("hasSummaryBlock(%q) != %v", text, want)
+		}
 	}
 }

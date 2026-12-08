@@ -70,7 +70,7 @@ func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 1000}},
 		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"notes.txt"}`), Usage: providers.Usage{InputTokens: 20000}},
-		fake.TextStep{Chunks: []string{"MID-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>MID-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
 	e.run(t, "first question")
@@ -112,7 +112,7 @@ func TestL3ReactiveCompaction(t *testing.T) {
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 26000}},
 		fake.ErrorStep{Err: tooLong},
-		fake.TextStep{Chunks: []string{"REACTIVE-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>REACTIVE-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
 	e.run(t, "first question")
@@ -145,7 +145,7 @@ func TestL3ReactiveCompaction(t *testing.T) {
 	}
 
 	// A second refusal of the same call is the turn's error.
-	f.SetSteps(fake.ErrorStep{Err: tooLong}, fake.TextStep{Chunks: []string{"SUMMARY-2"}}, fake.ErrorStep{Err: tooLong})
+	f.SetSteps(fake.ErrorStep{Err: tooLong}, fake.TextStep{Chunks: []string{"<summary>SUMMARY-2</summary>"}}, fake.ErrorStep{Err: tooLong})
 	id := e.submit(t, "third question")
 	e.wait(t, id, "FAILED")
 }
@@ -209,7 +209,7 @@ func TestL3PartialFromForksConversation(t *testing.T) {
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
-		fake.TextStep{Chunks: []string{"FROM-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>FROM-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"third answer"}},
 	)
 	e.run(t, "first question")
@@ -250,7 +250,7 @@ func TestL3RestoredFiles(t *testing.T) {
 		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"small.txt"}`)},
 		fake.ToolCallStep{CallID: "r2", Tool: "Read", Args: json.RawMessage(`{"file_path":"big.txt"}`)},
 		fake.TextStep{Chunks: []string{"read them"}},
-		fake.TextStep{Chunks: []string{"RESTORE-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>RESTORE-SUMMARY</summary>"}},
 		fake.ToolCallStep{CallID: "e1", Tool: "Edit", Args: json.RawMessage(`{"file_path":"small.txt","old_string":"SMALL-LINE","new_string":"EDITED"}`)},
 		fake.TextStep{Chunks: []string{"edited"}},
 	)
