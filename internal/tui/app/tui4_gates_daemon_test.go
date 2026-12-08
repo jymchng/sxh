@@ -61,10 +61,11 @@ var tui4Gates = map[daemonlink.Gate][]string{
 	daemonlink.GateToolOutput:       {"tool.output_tail"},
 }
 
-// tui4Commands are the slash commands TUI-4 implements.
+// tui4Commands are the slash commands TUI-4 implements (/doctor is now
+// the daemon's bundled skill, CMD-71).
 var tui4Commands = []string{
 	"add-dir", "branch", "btw", "compact", "config", "context", "copy",
-	"diff", "doctor", "effort", "export", "feedback", "fork", "hooks",
+	"diff", "effort", "export", "feedback", "fork", "hooks",
 	"init", "mcp", "memory", "model", "output-style", "plugin",
 	"release-notes", "reload-plugins", "reload-skills", "remember",
 	"remove-dir", "rename", "resume", "rewind", "skills", "status",
