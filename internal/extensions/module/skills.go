@@ -388,12 +388,10 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 	if snap.off {
 		return dto.SkillRun{}, notFound("skill %q (extensions are off for this session)", name)
 	}
-	sk, ok := snap.skill(name)
-	if !ok {
-		if b, isB := bundledSkill(snap, name); isB {
-			return m.runBundledFork(ctx, sessionID, b, arguments)
-		}
+	if b, isB := bundledSkill(snap, name); isB {
+		return m.runBundledFork(ctx, sessionID, b, arguments)
 	}
+	sk, ok := snap.skill(name)
 	if !ok || !sk.UserInvocable {
 		return dto.SkillRun{}, notFound("skill %q", name)
 	}

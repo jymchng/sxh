@@ -344,3 +344,26 @@ func TestBundledSkills(t *testing.T) {
 		t.Fatalf("files not written: %v", err)
 	}
 }
+
+// SXH_DISABLE_BUNDLED_SKILLS (CLAUDE_CODE_DISABLE_BUNDLED_SKILLS) removes
+// every bundled skill, /code-review and /simplify too; /security-review,
+// a built-in command in Claude Code, stays typable.
+func TestBundledSkillsDisabled(t *testing.T) {
+	t.Setenv("SXH_DISABLE_BUNDLED_SKILLS", "1")
+	e := fullEnv(t, nil, nil)
+	sid := e.session(e.c, "admin")
+	l, err := e.c.CommandsList(context.Background(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec := false
+	for _, c := range l.Commands {
+		if c.Name == "code-review" || c.Name == "simplify" {
+			t.Fatalf("%s listed with bundled skills disabled", c.Name)
+		}
+		sec = sec || c.Name == "security-review"
+	}
+	if !sec {
+		t.Fatal("/security-review is not typable")
+	}
+}

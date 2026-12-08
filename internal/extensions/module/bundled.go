@@ -3,13 +3,13 @@ package extmodule
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/codereview"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
@@ -24,17 +24,27 @@ const keyDisableBundledSkills = "disableBundledSkills"
 // project's skills: a skill of the same name there wins, except over a
 // bundled skill closed to repositories, which a project skill cannot
 // take. disableBundledSkills and CLAUDE_CODE_DISABLE_BUNDLED_SKILLS
-// remove them all, as in Claude Code 2.1.337.
+// remove them all, as in Claude Code 2.1.337; /security-review, a
+// built-in command there, stays typable but is hidden from the model.
 func (m *Module) withBundledSkills(ctx context.Context, sessionID string, snap *snapshot) *snapshot {
-	if snap == nil || snap.off || sessionID == "" || bundledOff() {
+	if snap == nil || snap.off || sessionID == "" {
 		return snap
 	}
-	if s := m.sessionSettings(ctx, sessionID); s != nil {
-		if off, _ := s.Bool(keyDisableBundledSkills); off {
-			return snap
-		}
+	off := bundledOff()
+	if s := m.sessionSettings(ctx, sessionID); s != nil && !off {
+		off, _ = s.Bool(keyDisableBundledSkills)
 	}
 	list := extensions.OfferedBundledSkills(ctx, sessionID)
+	if off {
+		var builtins []extensions.Skill
+		for _, b := range list {
+			if b.Name == codereview.SecurityName {
+				b.DisableModelInvocation = true
+				builtins = append(builtins, b)
+			}
+		}
+		list = builtins
+	}
 	if len(list) == 0 {
 		return snap
 	}
@@ -64,7 +74,7 @@ func (m *Module) withBundledSkills(ctx context.Context, sessionID string, snap *
 }
 
 func bundledOff() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"))) {
+	switch strings.ToLower(strings.TrimSpace(envx.Get("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"))) {
 	case "1", "true", "yes", "on":
 		return true
 	}
