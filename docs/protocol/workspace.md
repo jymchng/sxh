@@ -36,6 +36,8 @@ Conventions used below:
 | `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
 | `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
+| `local_command_meta` | `session.record_local_command {meta}`: the outcome's meta messages for the model |
+| `session_generate_name` | `session.generate_name` |
 | `todos` | tool `TodoWrite`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
@@ -721,7 +723,7 @@ model sees it with its next request. Feature `local_commands`.
 
 Records a command that ran in the client. Role: controller.
 
-Params: `{session_id, command, args?, stdout? | stderr?, display?, idempotency_key?}`.
+Params: `{session_id, command, args?, stdout? | stderr?, display?, meta?, idempotency_key?}`.
 `command` is the name, with or without the leading `/` (no spaces or angle
 brackets, at most 256 bytes); `args` at most 64 KiB; exactly one of
 `stdout` and `stderr` (at most 256 KiB). A repeated `idempotency_key`
@@ -730,7 +732,12 @@ returns the first result. `display` (feature `local_command_display`) is
 "system"})`, which keeps the command and its output as system
 `local_command` messages (cancellations, dismissals and some errors, such
 as `Kept model as …` or `Resume cancelled`); the model sees such a record
-without the caveat. Both are drawn the same way.
+without the caveat. Both are drawn the same way. `meta` (feature
+`local_command_meta`, at most 8 non-empty strings of at most 16 KiB) are
+Claude Code's `metaMessages` of the outcome, such as /rename's `The user
+named this session "X". This may indicate the session's focus or intent.`:
+not shown, sent to the model after the record's blocks, each one wrapped in
+`<system-reminder>\n…\n</system-reminder>`.
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
 `{command, args, stdout | stderr, display?}` (`display` only when
@@ -761,6 +768,20 @@ section in markdown.
 Errors: `-32602` for a missing or invalid command, oversized fields, a NUL
 byte, not exactly one of `stdout`/`stderr`, or another `display`; `-32002` (conflict) for an
 archived or deleted session; `-32004` below controller.
+
+### `session.generate_name`
+
+Names a session from its conversation, as Claude Code 2.1.337's `/rename`
+without a name (query source `rename_generate_name`). Role: controller.
+Feature `session_generate_name`.
+
+Params: `{session_id}`. Result: `{name}`. The daemon joins the text of the
+session's user and assistant messages with newlines, keeps the last 1000
+characters, and asks the session's small, fast model for a short kebab-case
+name (Claude Code's prompt and JSON schema `{name}`, the conversation inside
+`<conversation>` tags). `name` is `""` when the session has no conversation
+yet or the request gives no name. The session is not renamed: the client
+calls `session.update {name}`.
 
 ### Event `local_command.deferred` (durable)
 

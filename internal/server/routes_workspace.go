@@ -36,6 +36,11 @@ func init() {
 	// "system"} records what Claude Code keeps as system local_command
 	// messages (sent to the model without the caveat).
 	RegisterFeatures(FeatureLocalCommandDisplay)
+	// local_command_meta: session.record_local_command {meta} sends the
+	// outcome's meta messages (Claude Code's metaMessages) to the model.
+	// session_generate_name: session.generate_name names a session from
+	// its conversation (Claude Code's /rename without a name).
+	RegisterFeatures(FeatureLocalCommandMeta, FeatureSessionGenerateName)
 	// shell_async: session.shell {async: true} returns once the command
 	// has started and runs it as the session's shell job (Claude Code's
 	// `!` job of the agents view). overview_shell: session.overview
@@ -87,6 +92,12 @@ const FeatureLocalCommands = "local_commands"
 // FeatureLocalCommandDisplay advertises session.record_local_command
 // {display}.
 const FeatureLocalCommandDisplay = "local_command_display"
+
+// FeatureLocalCommandMeta advertises session.record_local_command {meta}.
+const FeatureLocalCommandMeta = "local_command_meta"
+
+// FeatureSessionGenerateName advertises session.generate_name.
+const FeatureSessionGenerateName = "session_generate_name"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {
@@ -360,25 +371,39 @@ func workspaceRoutes(s *Server) []RouteSpec {
 		}},
 		{Method: methods.SessionRecordLocalCommand, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				SessionID      string  `json:"session_id"`
-				Command        string  `json:"command"`
-				Args           string  `json:"args"`
-				Stdout         *string `json:"stdout"`
-				Stderr         *string `json:"stderr"`
-				Display        string  `json:"display"`
-				IdempotencyKey string  `json:"idempotency_key"`
+				SessionID      string   `json:"session_id"`
+				Command        string   `json:"command"`
+				Args           string   `json:"args"`
+				Stdout         *string  `json:"stdout"`
+				Stderr         *string  `json:"stderr"`
+				Display        string   `json:"display"`
+				Meta           []string `json:"meta"`
+				IdempotencyKey string   `json:"idempotency_key"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
-				Display: p.Display, IdempotencyKey: p.IdempotencyKey,
+				Display: p.Display, Meta: p.Meta, IdempotencyKey: p.IdempotencyKey,
 			})
 			if err != nil {
 				return nil, MapError(err)
 			}
 			return res, nil
+		}},
+		{Method: methods.SessionGenerateName, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			name, err := app.SessionGenerateName(ctx, p.SessionID)
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return map[string]any{"name": name}, nil
 		}},
 		{Method: methods.SessionTodos, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
