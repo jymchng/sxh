@@ -759,7 +759,8 @@ func TestMenuFilterNavigateAccept(t *testing.T) {
 	if !m.MenuOpen() {
 		t.Fatal("menu closed")
 	}
-	if it, _ := m.selectedItem(); it.Name != "clear" {
+	// Claude Code 2.1.337: the shortest name the query starts comes first.
+	if it, _ := m.selectedItem(); it.Name != "cost" {
 		t.Fatalf("first %q", it.Name)
 	}
 	m.Do(ActionMenuNext)
@@ -768,9 +769,10 @@ func TestMenuFilterNavigateAccept(t *testing.T) {
 		t.Fatalf("after 2 down %q", it.Name)
 	}
 	press(m, "up")
-	if it, _ := m.selectedItem(); it.Name != "compact" {
+	if it, _ := m.selectedItem(); it.Name != "clear" {
 		t.Fatalf("after up %q", it.Name)
 	}
+	m.SetValue("/comp")
 	if r := m.Do(ActionMenuAccept); !r.Handled {
 		t.Fatal("accept unhandled")
 	}
@@ -789,16 +791,32 @@ func TestMenuFilterNavigateAccept(t *testing.T) {
 	if it, _ := m.selectedItem(); it.Name != "config" {
 		t.Fatalf("reset selection %q", it.Name)
 	}
-	// Aliases and wrap-around.
+	// An alias match shows "/exit (quit)" and completes the alias.
 	m.SetValue("/qu")
 	if it, _ := m.selectedItem(); it.Name != "exit" {
 		t.Fatalf("alias %q", it.Name)
 	}
+	if got := stripAll(m.SlashMenuView(60)); len(got) < 2 || !strings.HasPrefix(got[1], "  ❯ /exit (q…") {
+		t.Fatalf("alias row %q", got)
+	}
+	m.Do(ActionMenuAccept)
+	if m.Value() != "/quit " {
+		t.Fatalf("alias accepted %q", m.Value())
+	}
+	// Nothing typed: local commands by name; Up wraps to the last.
 	m.SetValue("/")
 	m.Do(ActionMenuPrev)
-	if it, _ := m.selectedItem(); it.Name != "rewind" && it.Name != "resume" {
-		// all items, alphabetical; wrap to the last
+	if it, _ := m.selectedItem(); it.Name != "resume" {
 		t.Fatalf("wrap %q", it.Name)
+	}
+	// A fuzzy-only best row is not selected until an arrow moves.
+	m.SetValue("/cmpact")
+	if _, ok := m.selectedItem(); ok {
+		t.Fatal("fuzzy row selected")
+	}
+	m.Do(ActionMenuNext)
+	if it, _ := m.selectedItem(); it.Name != "compact" {
+		t.Fatalf("after down %q", it.Name)
 	}
 }
 
@@ -809,25 +827,18 @@ func TestMenuSubmitSelected(t *testing.T) {
 	if r.Submit == nil || r.Submit.Command != "help" || r.Submit.Text != "/help" {
 		t.Fatalf("%+v", r.Submit)
 	}
-	typeText(m, "/rew")
-	r = m.Do(ActionSubmit)
-	if r.Submit != nil || !strings.Contains(r.Toast, "needs checkpoints") {
-		t.Fatalf("unavailable: %+v", r)
+	// A command this daemon cannot run is not listed (Claude Code leaves
+	// out the commands it turned off); typed in full it is submitted and
+	// the app says why it cannot run.
+	typeText(m, "/rewind")
+	if m.MenuOpen() && len(m.rowsFor(m.activeToken())) > 0 {
+		if it, ok := m.selectedItem(); ok && it.Name == "rewind" {
+			t.Fatal("unavailable command listed")
+		}
 	}
-	// The unavailable command's text is cleared (recoverable with Up), so
-	// the next command typed is not glued onto it.
-	if m.Value() != "" {
-		t.Fatalf("unavailable left %q in the draft", m.Value())
+	if r = m.Do(ActionSubmit); r.Submit == nil || r.Submit.Command != "rewind" {
+		t.Fatalf("unavailable: %+v", r.Submit)
 	}
-	typeText(m, "/he")
-	if r = m.Do(ActionSubmit); r.Submit == nil || r.Submit.Text != "/help" {
-		t.Fatalf("after unavailable: %+v", r.Submit)
-	}
-	m.Do(ActionHistoryPrev)
-	if m.Value() != "/rew" {
-		t.Fatalf("Up after clear: %q", m.Value())
-	}
-	m.SetValue("")
 	// Unknown commands submit as typed (the app answers "did you mean").
 	m.SetValue("/zzz")
 	r = m.Do(ActionSubmit)
@@ -868,58 +879,55 @@ func TestCloseMenuReopensOnEdit(t *testing.T) {
 func TestMenuView(t *testing.T) {
 	m := menuModel(t)
 	typeText(m, "/c")
-	for _, w := range []int{40, 60, 80, 120} {
-		got := m.MenuView(w, 8)
+	for _, w := range []int{12, 40, 60, 80, 120} {
+		got := m.SlashMenuView(w)
 		assertWidths(t, got, w, "menu")
-		if len(got) == 0 || len(got) > 8 {
-			t.Fatalf("w=%d rows %d", w, len(got))
+		if len(got) < 2 || len(got) > 6 || got[0] != "" {
+			t.Fatalf("w=%d rows %q", w, got)
 		}
 	}
-	// 120 columns: name column 35 (30% of 120 capped), selected row marked,
-	// long selected description wraps to two lines.
+	// 120 columns: a blank row, then the rows; the name column is the
+	// longest name + 6 ("context" → 13).
 	m.SetValue("/comp")
-	got := stripAll(m.MenuView(120, 6))
-	want := []string{
-		"❯ /compact" + strings.Repeat(" ", 27) + "Clear conversation history but keep a summary in context. Optional: pass",
-		strings.Repeat(" ", 37) + "summarization instructions",
-	}
-	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+	got := stripAll(m.SlashMenuView(120))
+	want := []string{"", "  ❯ /compact   Clear conversation history but keep a summary in context. Optional: pass summarization instructions"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("120:\n%s", strings.Join(got, "\n"))
 	}
-	// 40 columns: name column 18; unselected rows end in "…".
+	// 40 columns: every long description wraps once; five rows at most.
 	m.SetValue("/c")
-	m.Do(ActionMenuNext) // select compact (index 1)
-	got = stripAll(m.MenuView(40, 4))
+	m.Do(ActionMenuNext) // select clear (index 1)
+	got = stripAll(m.SlashMenuView(40))
 	want = []string{
-		"  /clear            Clear conversation…",
-		"❯ /compact          Clear conversation",
-		"                    history but keep a…",
-		"  ↓ 3 more",
+		"",
+		"    /cost      Show the total cost and",
+		"               duration of the curren…",
+		"  ❯ /clear     Clear conversation",
+		"               history and free up co…",
+		"    /config    Open config panel",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("40:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	// Scrolls to keep the selection visible.
+	// Scrolls to keep the selection visible, two rows above it.
 	for i := 0; i < 3; i++ {
 		m.Do(ActionMenuNext)
 	}
-	got = stripAll(m.MenuView(40, 4))
-	if !strings.HasPrefix(got[len(got)-2], "❯ /cost") && !strings.HasPrefix(got[len(got)-1], "❯ /cost") {
+	got = stripAll(m.SlashMenuView(40))
+	if !strings.Contains(strings.Join(got, "\n"), "❯ /context") {
 		t.Fatalf("selection not visible:\n%s", strings.Join(got, "\n"))
 	}
 	// No match.
 	m.SetValue("/xyz")
-	got = stripAll(m.MenuView(60, 4))
-	if len(got) != 1 || got[0] != `  No commands match "/xyz"` {
+	got = stripAll(m.SlashMenuView(60))
+	if len(got) != 2 || got[1] != `  No commands match "/xyz"` {
 		t.Fatalf("no match %q", got)
 	}
-	// Narrow: names only, still within width.
-	m.SetValue("/c")
-	assertWidths(t, m.MenuView(12, 3), 12, "narrow menu")
 	// ASCII glyphs.
+	m.SetValue("/c")
 	m.SetGlyphs(term.ASCIIGlyphs)
-	if got := stripAll(m.MenuView(60, 3)); !strings.HasPrefix(got[0], "> /clear") {
-		t.Fatalf("ascii %q", got[0])
+	if got := stripAll(m.SlashMenuView(60)); !strings.HasPrefix(got[1], "  > /cost") {
+		t.Fatalf("ascii %q", got[1])
 	}
 }
 
