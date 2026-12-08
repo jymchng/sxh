@@ -63,7 +63,7 @@ type Service struct {
 	memoryDirs MemoryDirsFunc
 	// memoryAgentDir names the memory-agent sessions (memoryagent.go).
 	memoryAgentDir MemoryAgentDirFunc
-	planMu     sync.RWMutex
+	planMu         sync.RWMutex
 	// settings is the settings-file layer (nil without the settings
 	// module).
 	settings SettingsSource
