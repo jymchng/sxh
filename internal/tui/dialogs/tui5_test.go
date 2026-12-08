@@ -192,36 +192,6 @@ func TestPeersPane(t *testing.T) {
 	}
 }
 
-func TestAgentsPane(t *testing.T) {
-	s := bgSession(t)
-	e := env(s, "session_tree", "agent_definitions")
-	d := NewAgents(true, true)
-	d.SetTree(&state.TreeNode{SessionID: "ses-1", Children: []state.TreeNode{
-		{SessionID: "c1", Kind: "subagent", Status: state.AgentRunning, Description: "Review the diff", SubagentType: "reviewer",
-			Children: []state.TreeNode{{SessionID: "g1", Kind: "subagent", Status: "completed", Description: "nested"}}},
-	}}, "")
-	d.SetDefinitions(&AgentDefinitions{Definitions: []AgentDefinition{{Name: "reviewer", Description: "Reviews diffs", Source: "project"}}}, "")
-	out := plain(d.View(e, 80, 24))
-	for _, want := range []string{"In this session", "Review the diff", "nested", "Definitions", "Reviews diffs"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q:\n%s", want, out)
-		}
-	}
-	for _, sz := range tui5Sizes {
-		checkWidth(t, d.View(e, sz[0], sz[1]), sz[0])
-	}
-	if m, ok := act(t, e, d, key("x")).(TaskStopIntent); !ok || m.ID != "c1" || m.Kind != TaskAgent {
-		t.Fatalf("x: %#v", m)
-	}
-	if m, ok := act(t, e, d, key("enter")).(TaskViewAgentIntent); !ok || m.ChildID != "c1" {
-		t.Fatalf("enter: %#v", m)
-	}
-	closed := NewAgents(false, false)
-	if out := plain(closed.View(env(s), 80, 24)); !strings.Contains(out, "needs daemon subagent support (session_tree)") {
-		t.Fatalf("closed gates:\n%s", out)
-	}
-}
-
 // runAll flattens a batch result into messages.
 func runAll(m tea.Msg) []tea.Msg {
 	if b, ok := m.(tea.BatchMsg); ok {

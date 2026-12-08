@@ -312,13 +312,6 @@ func TestLiveTUI5Subagents(t *testing.T) {
 	l.waitText(`Agent "Inspect long file" finished`)
 	l.waitText("The agent reported 400 lines.")
 
-	// /agents: the running tree (session.tree) and the definitions.
-	l.typeText("/agents")
-	l.key("enter")
-	l.waitText("general-purpose")
-	l.waitText("Inspect long file")
-	l.key("esc")
-
 	// The child's own transcript; /back returns (Esc does not, as in
 	// Claude Code).
 	l.run(l.m.viewChild(child), 0)

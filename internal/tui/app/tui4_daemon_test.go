@@ -290,7 +290,7 @@ func TestDaemonInitProducesATurn(t *testing.T) {
 	}
 	f.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"I will write ", "the instruction file."}})
 	f.command("/init")
-	if f.toastText() != "Asking the model to write "+want.Target {
+	if f.toastText() != "" { // Claude Code 2.1.337 shows no toast
 		t.Fatalf("toast %q", f.toastText())
 	}
 	f.wait("the model's reply", func() bool { return strings.Contains(f.screen(), "I will write the instruction file.") })
@@ -324,7 +324,7 @@ func TestDaemonInitWithExistingFile(t *testing.T) {
 	f.need(daemonlink.GateInitPrompt)
 	f.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"Suggested changes follow."}})
 	f.command("/init")
-	if f.toastText() != "AGENTS.md exists: the model will suggest changes to it" {
+	if f.toastText() != "" { // Claude Code 2.1.337 shows no toast
 		t.Fatalf("toast %q", f.toastText())
 	}
 	f.wait("the model's reply", func() bool { return strings.Contains(f.screen(), "Suggested changes follow.") })

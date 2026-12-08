@@ -469,15 +469,6 @@ func TestTUI5GoldenChildApproval(t *testing.T) {
 	})
 }
 
-func TestTUI5GoldenAgentsPane(t *testing.T) {
-	tui5Golden(t, "agents", func(f *fixture) {
-		subagents(f)
-		f.route(agentsRouter())
-		f.typeText("/agents")
-		f.key("enter")
-	})
-}
-
 func TestTUI5GoldenLoopAndGoal(t *testing.T) {
 	tui5Golden(t, "loop", func(f *fixture) {
 		f.emit(f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{
@@ -690,7 +681,7 @@ func TestTUI5CommandsClosedGates(t *testing.T) {
 	f := tui5Fixture(t, "none")
 	// The slash menu lists each command dimmed with its reason; a typed
 	// command line toasts the reason and calls nothing.
-	for _, c := range []string{"/tasks", "/agents", "/loop", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
+	for _, c := range []string{"/tasks", "/loop", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
 		f.typeText(c)
 		f.has("needs")
 		f.m.comp.SetValue("")
@@ -1175,20 +1166,6 @@ func TestTUI5ChildApprovalUsesTUI3Pane(t *testing.T) {
 	}
 	if len(f.link.CallsTo("turn.cancel")) != 0 {
 		t.Fatal("the parent's turn was cancelled")
-	}
-}
-
-func TestTUI5AgentsPane(t *testing.T) {
-	f := tui5Fixture(t)
-	f.route(agentsRouter())
-	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
-	subagents(f)
-	f.typeText("/agents")
-	f.key("enter")
-	f.has("In this session", "Inspect long file boundaries", "needs approval", "Definitions", "reviewer", "missing description")
-	f.key("enter")
-	if f.m.s.ID() != "ses-c1" {
-		t.Fatalf("enter did not open the child: %s", f.m.s.ID())
 	}
 }
 
