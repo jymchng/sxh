@@ -96,6 +96,9 @@ type Config struct {
 	// Worktree configures the worktrees EnterWorktree and isolated
 	// subagents create (config/worktree.go).
 	Worktree Worktree `json:"worktree"`
+	// Remotes are the remote sxh daemons that run agents launched with
+	// isolation "remote" (config/remotes.go).
+	Remotes Remotes `json:"remotes"`
 
 	// SystemSettings holds the per-session keys (permissions, env, ...)
 	// of the daemon's own flag settings (sxh-daemon --settings): the
@@ -311,6 +314,9 @@ func (c *Config) DerivePaths() {
 func applyEnv(c *Config) {
 	envStr("SXH_DATA_DIR", &c.DataDir)
 	envStr("SXH_SUBAGENT_EFFORT", &c.Agents.SubagentEffort)
+	envStr("SXH_SUBAGENT_MODEL", &c.Agents.SubagentModel)
+	envBool("SXH_SUBAGENT_MODEL_FORCE", &c.Agents.SubagentModelForce)
+	envBool("SXH_SUBAGENT_NO_SMALL_MODELS", &c.Agents.SubagentNoSmallModels)
 	envBool("SXH_DISABLE_BACKGROUND_TASKS", &c.Agents.DisableBackgroundTasks)
 	envDur("SXH_SHUTDOWN_TIMEOUT", &c.ShutdownTimeout)
 	envStr("SXH_DB_PATH", &c.Database.Path)

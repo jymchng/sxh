@@ -182,6 +182,7 @@ daemon, has no key for. Keys are camelCase. The sections:
 | `daemon.mcp` | limits of the MCP client | `{"startupTimeout": "30s", "callTimeout": "2m"}` |
 | `daemon.network` | proxy, CA certificates, client certificate, retries | `{"proxy": "http://proxy.example.com:3128"}` |
 | `daemon.web` | `WebFetch` and `WebSearch` | `{"search": {"backend": "provider"}}` |
+| `daemon.remotes` | the remote sxh daemons of the Agent tool's `isolation: "remote"` | [Remote agents](#remote-agents) |
 | `daemon.workers`, `daemon.actor`, `daemon.tools`, `daemon.processes`, `daemon.monitors`, `daemon.goals`, `daemon.schedules`, `daemon.memory`, `daemon.history`, `daemon.agents`, `daemon.worktree`, `daemon.extensions`, `daemon.instructions`, `daemon.artifacts`, `daemon.database`, `daemon.debug` | limits and switches of those areas | [daemon-settings.md](daemon-settings.md) |
 
 A misspelt key under `daemon`, `providers` or `sandbox` stops the daemon
@@ -193,6 +194,47 @@ at start with the file, the key and the nearest known key:
 
 Most `daemon` keys also have an `SXH_*` environment variable, which wins
 over the files (listed in the reference).
+
+### Remote agents
+
+The Agent tool's `isolation: "remote"` (Claude Code: an agent in a cloud
+session, always in the background) runs the agent on another sxh daemon,
+in a worktree of a checkout of the same repository. The work goes there
+and comes back through a git remote both machines reach. Setup:
+
+1. On the remote machine: clone the repository (both clones must reach
+   the same git remote, under the same name, `origin` by default), trust
+   the folder (start `sxh` there once), and run a daemon with the HTTP
+   transport on loopback and a token for the local daemon:
+
+   ```json
+   { "daemon": {
+       "http": { "enabled": true, "listen": "127.0.0.1:7600" },
+       "auth": { "tokens": { "<long random token>": "approver" } }
+   } }
+   ```
+
+   The remote daemon pushes the agent's branch: its user needs push
+   access to the git remote.
+2. On the local machine: open a tunnel (`ssh -N -L 7601:127.0.0.1:7600
+   build-host`, or a TLS proxy and `wss://`), put the token in the
+   environment the local daemon starts with (`SXH_BUILD_TOKEN`), and
+   declare the remote:
+
+   ```json
+   { "daemon": { "remotes": { "registry": { "build": {
+       "url": "ws://127.0.0.1:7601/ws",
+       "tokenEnv": "SXH_BUILD_TOKEN",
+       "workspace": "/home/me/src/project"
+   } } } } }
+   ```
+
+Each remote agent pushes a branch `worktree-agent-<hex>` (the parent's
+HEAD, plus its uncommitted files as one extra commit), runs there, and
+when it ends the branch holds its work; the local daemon fetches it as
+`origin/worktree-agent-<hex>` and the notice to the model names it.
+Without a configured remote, `isolation: "remote"` is refused. All keys:
+[daemon-settings.md, remotes](daemon-settings.md#remotes).
 
 ## The `env` block
 

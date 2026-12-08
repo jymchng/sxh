@@ -35,6 +35,19 @@ provider defines for its own models.
 A setup with only `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the
 environment and no `providers` key works as one provider, as before.
 
+The Agent tool's `model` is Claude Code's enum (`sonnet`, `opus`,
+`haiku`, `fable`) with its precedence (the call, the agent definition,
+the default subagent model, the parent). sxh maps the alias onto the
+session's provider: a model of the provider that declares the alias in
+`models[].aliases`; on an `anthropic` provider, else
+`ANTHROPIC_DEFAULT_<ALIAS>_MODEL` or Claude Code's own table; on another
+provider without that alias, the parent's model
+([protocol/agents.md §2](protocol/agents.md#2-tool-agent)).
+`CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS` (keep subagents off sonnet and
+haiku models) works on every provider; Claude Code honours it only when
+a host such as Claude Desktop manages the provider (owner decision
+2026-12-08).
+
 ## 2. The daemon
 
 Claude Code is one process per session. sxh has a daemon
@@ -128,6 +141,24 @@ where the service differs; nothing goes to Anthropic.
   claude.ai/design: no login, consent or moved-project notices. sxh
   ships no `/design-sync` skill; one installed by the user drives the
   tool as in Claude Code.
+
+### Remote agents run on a remote sxh daemon (owner decision)
+
+Claude Code's Agent tool with `isolation: "remote"` runs the agent in
+Anthropic's cloud (a cloud session on claude.ai, a GitHub app on the
+repository). sxh runs it on another sxh daemon the user configures in
+`daemon.remotes` ([daemon-settings.md](daemon-settings.md#remotes)): the
+parent's state (uncommitted files included) is pushed to a new branch
+`worktree-agent-<hex>` of a git remote both machines reach, the remote
+daemon runs the agent in a worktree of its checkout on that branch, then
+commits what the agent left and pushes the branch, which the local
+daemon fetches. Without a configured remote the call is refused.
+Differences in what the model sees: the launch result says "Remote agent
+launched" and names the remote session and the branch in place of a
+claude.ai URL; the completion notice adds the agent's `<result>`, the
+branch (`<worktree><worktreeBranch>`) and a `<note>` on fetching it; a
+stopped task's summary reads "was stopped"
+([protocol/agents.md §2.5](protocol/agents.md#25-remote-agents-isolation-remote)).
 
 ## 7. Releases
 
