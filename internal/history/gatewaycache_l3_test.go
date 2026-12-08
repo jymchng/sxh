@@ -38,7 +38,7 @@ func TestL3GatewayPromptCache(t *testing.T) {
 		c.Providers.Registry["gw"] = config.ProviderConfig{
 			Type: "openai", BaseURL: srv.URL, APIKeyEnv: "SXH_TEST_GW_KEY", Model: "anthropic/claude-opus-5-5",
 			PromptCacheKey: config.AutoBoolTrue,
-			Models: []config.ModelConfig{{ID: "anthropic/claude-opus-5-5", Pricing: &config.ModelPricing{InputPerMTok: 8, OutputPerMTok: 40}}},
+			Models:         []config.ModelConfig{{ID: "anthropic/claude-opus-5-5", Pricing: &config.ModelPricing{InputPerMTok: 8, OutputPerMTok: 40}}},
 		}
 		c.Providers.Default = "gw"
 	}})
