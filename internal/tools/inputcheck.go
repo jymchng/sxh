@@ -32,6 +32,16 @@ func UnparsedInputText(tool string) string {
 // parameters, unexpected ones (a schema with additionalProperties
 // false) and parameters of the wrong type, in that order, at most 20.
 func CheckInput(tool string, schema, input json.RawMessage) string {
+	return checkInput(tool, schema, input, false)
+}
+
+// CheckInputStrict is CheckInput that also refuses parameters the
+// schema does not list (Claude Code's "An unexpected parameter").
+func CheckInputStrict(tool string, schema, input json.RawMessage) string {
+	return checkInput(tool, schema, input, true)
+}
+
+func checkInput(tool string, schema, input json.RawMessage, strict bool) string {
 	if _, ok := providers.Unparsed(input); ok {
 		return UnparsedInputText(tool)
 	}
@@ -79,7 +89,11 @@ func CheckInput(tool string, schema, input json.RawMessage) string {
 		if !known {
 			// A call in sxh's older spelling may carry its older
 			// parameters too.
-			if s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
+			// sxh's tools take parameters their schema does not list
+			// (older spellings, run_in_background where the schema
+			// leaves it out): an extra parameter is only refused when
+			// the tool asks for it (StrictInput).
+			if strict && s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
 				unexpected = append(unexpected, "An unexpected parameter `"+k+"` was provided")
 			}
 			continue

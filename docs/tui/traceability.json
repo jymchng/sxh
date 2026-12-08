@@ -4745,7 +4745,7 @@
     "tests": "TestTurnResultIsLastText"
   },
   "OUT-12": {
-    "impl": "tool input checked against the tool's schema before anything else, Claude Code's InputValidationError texts (bW, Cui): missing, unexpected, wrong-type parameters; input that is no JSON is recorded unparsed and never runs; sxh's older parameter spellings still accepted",
+    "impl": "tool input checked against the tool's schema before anything else, Claude Code's InputValidationError texts (bW, Cui): missing and wrong-type parameters (unexpected ones only for a strict check: sxh tools take extra parameters their schema omits); input that is no JSON is recorded unparsed and never runs; sxh's older parameter spellings still accepted",
     "notes": "",
     "status": "done",
     "tests": "TestCheckInputGolden"
