@@ -68,7 +68,7 @@ func TestL3AutoCompactWindowSettings(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 170000, OutputTokens: 10}},
-		fake.TextStep{Chunks: []string{"WINDOW-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>WINDOW-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
 	e.run(t, "first question")
@@ -97,9 +97,11 @@ func TestL3AutoCompactEnabledSetting(t *testing.T) {
 	}
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 47000}},
+		// Over the threshold (17000), under the blocking limit (27000:
+		// with auto-compact off a request at that limit is not sent).
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 24000}},
 		fake.TextStep{Chunks: []string{"second answer"}},
-		fake.TextStep{Chunks: []string{"MANUAL-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>MANUAL-SUMMARY</summary>"}},
 	)
 	e.run(t, "first question")
 	e.run(t, "second question")
@@ -184,7 +186,7 @@ func TestL3PrecomputedCompaction(t *testing.T) {
 				t.Fatalf("session.context = %+v", rep)
 			}
 			f := e.d.Fake()
-			f.SetScript(summaryScript("PRE-SUMMARY", map[string]int64{
+			f.SetScript(summaryScript("<summary>PRE-SUMMARY</summary>", map[string]int64{
 				"first question": 190000, "second question": 220000, "third question": 1000,
 			}))
 			e.run(t, "first question")
@@ -217,10 +219,14 @@ func TestL3PrecomputedCompaction(t *testing.T) {
 				}
 			}
 			text := requestText(main)
-			if strings.Contains(text, "first question") || !strings.Contains(text, "PRE-SUMMARY") || !strings.Contains(text, "third question") {
+			if hasLine(text, "first question") || !strings.Contains(text, "PRE-SUMMARY") || !hasLine(text, "third question") {
 				t.Fatalf("after compaction:\n%s", text)
 			}
-			if kept := strings.Contains(text, "second question"); kept != on {
+			// On, the background summary covered the first round: the
+			// rest is kept. Off, the compaction at the threshold keeps
+			// the last round only (the second answer and the third
+			// question), as Claude Code's.
+			if kept := hasLine(text, "second question"); kept != on {
 				t.Fatalf("second question kept = %v, want %v:\n%s", kept, on, text)
 			}
 			c := e.compacted(t)
@@ -275,7 +281,7 @@ func TestL3IdleCompaction(t *testing.T) {
 		}
 		e.sid = s.ID
 		e.attach(t)
-		e.d.Fake().SetScript(summaryScript("IDLE-SUMMARY", map[string]int64{
+		e.d.Fake().SetScript(summaryScript("<summary>IDLE-SUMMARY</summary>", map[string]int64{
 			"big question": 250000, "small question": 1000,
 		}))
 		take()

@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"crypto/sha256"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -186,3 +187,36 @@ const (
 	// changed since it was read but the edit applied cleanly.
 	noteStaleRecovered = " (note: the file had been modified on disk since you last read it \u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"
 )
+
+// RecentFileReads returns the files the session has read or written,
+// the most recently modified first (Claude Code sorts its read state by
+// timestamp when it restores files after a compaction).
+func RecentFileReads(sessionID string) []string {
+	type entry struct {
+		path  string
+		mtime int64
+	}
+	var es []entry
+	withSessionFiles(sessionID, func(s *sessionFiles) {
+		for el := s.order.Front(); el != nil; el = el.Next() {
+			p := el.Value.(string)
+			es = append(es, entry{p, s.reads[p].mtime})
+		}
+	})
+	sort.SliceStable(es, func(i, j int) bool { return es[i].mtime > es[j].mtime })
+	out := make([]string, len(es))
+	for i, e := range es {
+		out[i] = e.path
+	}
+	return out
+}
+
+// RestoreFileRead records that the session saw the whole of data, the
+// file at path, again: a file Claude Code attaches after a compaction
+// can be edited without a new read.
+func RestoreFileRead(sessionID, path string, data []byte) {
+	recordRead(sessionID, path, data, 0, 0, false)
+}
+
+// NumberLines is Read's cat -n rendering of content from line 1.
+func NumberLines(content string) string { return numberLines(content, 1) }

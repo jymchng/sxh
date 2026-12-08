@@ -60,6 +60,10 @@ type Adapter struct {
 	// beta itself, which is no longer sent.
 	scopeRefused atomic.Bool
 	betaRefused  atomic.Bool
+	// contextRefused: the API refused context_management ("Extra
+	// inputs are not permitted"); it is no longer sent (Claude Code
+	// drops it the same way).
+	contextRefused atomic.Bool
 }
 
 // New builds an adapter.
@@ -227,16 +231,18 @@ type anthropicTool struct {
 // anthropicRequest is the request body, its keys in Claude Code's order
 // (model, messages, system, tools, ..., stream).
 type anthropicRequest struct {
-	Model        string             `json:"model"`
-	Messages     []anthropicMessage `json:"messages"`
-	System       []systemBlock      `json:"system,omitempty"`
-	Tools        []anthropicTool    `json:"tools,omitempty"`
-	MaxTokens    int                `json:"max_tokens"`
-	Temperature  float64            `json:"temperature,omitempty"`
-	Thinking     *thinkingParam     `json:"thinking,omitempty"`
-	OutputConfig *outputConfig      `json:"output_config,omitempty"`
-	Speed        string             `json:"speed,omitempty"`
-	Stream       bool               `json:"stream"`
+	Model       string             `json:"model"`
+	Messages    []anthropicMessage `json:"messages"`
+	System      []systemBlock      `json:"system,omitempty"`
+	Tools       []anthropicTool    `json:"tools,omitempty"`
+	MaxTokens   int                `json:"max_tokens"`
+	Temperature float64            `json:"temperature,omitempty"`
+	Thinking    *thinkingParam     `json:"thinking,omitempty"`
+	// ContextManagement is Claude Code's API context management.
+	ContextManagement *contextManagement `json:"context_management,omitempty"`
+	OutputConfig      *outputConfig      `json:"output_config,omitempty"`
+	Speed             string             `json:"speed,omitempty"`
+	Stream            bool               `json:"stream"`
 }
 
 // CreateResponse implements providers.Provider.
@@ -344,6 +350,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.Speed = req.Speed
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaFastMode)
 	}
+	contextBeta := a.applyContextManagement(&body, model, lookup)
 	layout := a.systemLayout(firstParty, req.Tools)
 	applyPromptCache(&body, req, marked, layout)
 
@@ -365,6 +372,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 			providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
 			cacheBetas(httpReq.Header, req.Cache, firstParty, scopeBeta)
+			if contextBeta && body.ContextManagement != nil {
+				addBetas(httpReq, []string{betaContextManagement})
+			}
 			addBetas(httpReq, req.Betas)
 			return httpReq, nil
 		})
@@ -380,12 +390,18 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
-		if !firstParty || !a.refuseScope(resp.StatusCode, b, layout) {
+		switch {
+		case body.ContextManagement != nil && refusesContextManagement(resp.StatusCode, b):
+			// One retry without context_management.
+			a.contextRefused.Store(true)
+			body.ContextManagement = nil
+		case firstParty && a.refuseScope(resp.StatusCode, b, layout):
+			// One retry of the refused request without the scope.
+			layout = a.systemLayout(firstParty, req.Tools)
+			body.System = systemBlocks(req, layout)
+		default:
 			return nil, providers.ClassifyResponse(a.name, resp, b)
 		}
-		// One retry of the refused request without the scope.
-		layout = a.systemLayout(firstParty, req.Tools)
-		body.System = systemBlocks(req, layout)
 		if resp, err = send(); err != nil {
 			return nil, err
 		}
@@ -925,4 +941,45 @@ func (a *Adapter) SystemTurns(ctx context.Context, model string) bool {
 		model = a.model
 	}
 	return providers.AcceptsMidConversationSystem(model, netx.LookupFor(ctx))
+}
+
+// betaContextManagement is the beta of context_management.
+const betaContextManagement = "context-management-2025-06-27"
+
+// contextManagement is the context_management body field.
+type contextManagement struct {
+	Edits []contextEdit `json:"edits"`
+}
+
+type contextEdit struct {
+	Type string `json:"type"`
+	Keep string `json:"keep,omitempty"`
+}
+
+// applyContextManagement adds Claude Code's API context management
+// (bundle wBo): with thinking on, the clear_thinking_20251015 edit
+// keeping every thinking block ("all": nothing is cleared, so the
+// cached prefix stays the same), under the context-management beta.
+// Claude Code sends it on every model but claude-3-*, through a gateway
+// too, unless experimental betas are off; once the API refused it, it
+// is no longer sent. It reports whether the beta is to be sent.
+func (a *Adapter) applyContextManagement(body *anthropicRequest, model string, lookup func(string) (string, bool)) bool {
+	if body.Thinking == nil || a.contextRefused.Load() || strings.HasPrefix(strings.ToLower(model), "claude-3-") ||
+		providers.EnvTruthy(lookup, "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS") {
+		return false
+	}
+	body.ContextManagement = &contextManagement{Edits: []contextEdit{{Type: "clear_thinking_20251015", Keep: "all"}}}
+	return true
+}
+
+// refusesContextManagement reports whether an API error refuses
+// context_management ("context_management: Extra inputs are not
+// permitted", or its beta).
+func refusesContextManagement(status int, body []byte) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	t := string(body)
+	return strings.Contains(t, "context_management") && strings.Contains(t, "Extra inputs are not permitted") ||
+		strings.Contains(t, betaContextManagement)
 }

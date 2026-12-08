@@ -152,6 +152,16 @@ func requestText(req providers.Request) string {
 	return b.String()
 }
 
+// hasLine reports whether text has a line that is exactly line.
+func hasLine(text, line string) bool {
+	for _, l := range strings.Split(text, "\n") {
+		if l == line {
+			return true
+		}
+	}
+	return false
+}
+
 func lastRequest(t *testing.T, f *fake.Fake) providers.Request {
 	t.Helper()
 	reqs := f.Requests()
@@ -284,9 +294,9 @@ func TestL3CompactionRoundTrip(t *testing.T) {
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
-		fake.TextStep{Chunks: []string{"RANGE-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>RANGE-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"third answer"}},
-		fake.TextStep{Chunks: []string{"FULL-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>FULL-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"fourth answer"}},
 	)
 	e.run(t, "first question")
@@ -374,7 +384,7 @@ func TestL3AutoCompactionFromUsage(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 47000, OutputTokens: 10}},
-		fake.TextStep{Chunks: []string{"AUTO-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>AUTO-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
 	e.run(t, "first question")
@@ -407,7 +417,8 @@ func TestL3AutoCompactionFromUsage(t *testing.T) {
 	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "auto_compact": "false"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	f.SetSteps(fake.TextStep{Chunks: []string{"third"}, Usage: providers.Usage{InputTokens: 49000}}, fake.TextStep{Chunks: []string{"fourth"}})
+	// Over the threshold, under the blocking limit (27000).
+	f.SetSteps(fake.TextStep{Chunks: []string{"third"}, Usage: providers.Usage{InputTokens: 24000}}, fake.TextStep{Chunks: []string{"fourth"}})
 	e.run(t, "third question")
 	e.run(t, "fourth question")
 	if n := len(f.Requests()); n != 5 {
@@ -1049,7 +1060,7 @@ func TestL3SessionAutoCompactRatio(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 30000, OutputTokens: 10}},
-		fake.TextStep{Chunks: []string{"AUTO-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"<summary>AUTO-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
 	e.run(t, "first question")

@@ -42,14 +42,45 @@ range (one tool-less call; usage is recorded as `usage.recorded` with
 `session.compacted`, in one transaction. Nothing is deleted: the model
 context is built from the latest compaction on, and rewind still works.
 
-When the range opens the conversation (scope `all` or `up_to`, the usual
-`/compact` and auto compaction), the call forks the conversation as Claude
-Code's `/compact` does: the next request's system prompt, tools and
-messages, then a user message that opens with `CRITICAL: Respond with TEXT
-ONLY. Do NOT call any tools.`; it places one prompt cache breakpoint, on
-the message before that prompt, so it reads the conversation's cache
-([cc-parity/prompt-caching.md](../cc-parity/prompt-caching.md)). A `from`
-range sends the transcript to summarise, with no cache breakpoint.
+When the request can read the conversation as the model sees it, the
+call forks the conversation as Claude Code's `/compact` does: the next
+request's system prompt, tools and messages, then a user message that
+opens with `CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.`; it
+places one prompt cache breakpoint, on the message before that prompt, so
+it reads the conversation's cache
+([cc-parity/prompt-caching.md](../cc-parity/prompt-caching.md)). This is
+the case for scopes `all` and `up_to` (the request holds the replaced
+part) and for `from` (the request holds the whole conversation, as
+Claude Code's partial compaction). Otherwise it sends the transcript to
+summarise, with no cache breakpoint.
+
+The prompt depends on the scope, as in Claude Code 2.1.337: `all` uses
+the full compaction prompt; `from` the partial prompt that summarises
+only the RECENT portion (the earlier messages are kept); `up_to` the
+partial prompt whose summary is placed before the newer messages. The
+`instructions` follow as `Additional Instructions:` (`User context: …`).
+
+Scope `all` keeps the last round verbatim (Claude Code's cut point): a
+round starts at each model response and holds its tool calls, their
+results and what followed; every round but the last is summarised, and
+a conversation of one round has nothing to compact.
+
+After a compaction the next request attaches the files the session had
+read, as Claude Code does: the 5 most recently modified, each whole when
+it holds at most 5000 tokens (else the note `Note: <path> was read
+before the last conversation was summarized, but the contents are too
+large to include. Use Read tool if you need to access it.`), at most
+50000 tokens in all, as `Called the Read tool with the following input:
+{"file_path":"<path>"}` and `Result of calling the Read tool:` with the
+numbered lines (notice kind `post_compact_files`; feature
+`post_compact_files`). A file whose Read
+call the compaction kept, an instructions file (`CLAUDE.md`,
+`CLAUDE.local.md`, `AGENTS.md`, memory) and the plan file are left out.
+An attached file counts as read again (Edit and Write need no new read);
+the others must be read first. The skills given again after a compaction
+(`invoked_skills`) are the most recent first, each cut to 5000 tokens
+(marked `[... skill content truncated for compaction; use Read on the
+skill path if you need the full text]`), 25000 tokens in all.
 
 The summary reaches the model as Claude Code 2.1.337's summary message
 (PROMPT-22): the preamble, the tools used before the summary, `Summary:`
@@ -76,7 +107,8 @@ Range:
 Errors: -32602 both turn params, unknown turn of the session;
 -32002 `session_busy {turn_id}` while a turn is active or queued
 (compaction never queues); -32002 `nothing_to_compact` when the range is
-empty. A failed model call ends the turn `FAILED` and stores nothing.
+empty; -32002 `compact_disabled` when `DISABLE_COMPACT` is set (Claude
+Code turns `/compact` off with it). A failed model call ends the turn `FAILED` and stores nothing.
 
 ### `compaction` item
 
@@ -121,32 +153,81 @@ context size with the session's threshold, computed as Claude Code
   these reserves (below about 33000 tokens; no Claude model has one) the
   threshold is the ratio's share of the window (default 0.9).
 
-The context size is the larger of the estimate of the request
-about to be sent and a calibrated figure: the provider-reported input of
-the session's previous model call (input + cache read + cache write) plus
-the growth of the estimated request since that call. The calibration is
-kept in memory (it starts empty after a daemon restart and is cleared by
-every compaction), so until the first reported usage the estimate alone
-decides. When the size crosses the threshold the daemon compacts inline,
-inside the running turn, at most once per model call:
+Environment variables (the daemon's or the session's settings `env`), as
+in Claude Code: `DISABLE_COMPACT` turns automatic and manual compaction
+off; `DISABLE_AUTO_COMPACT` turns automatic compaction off;
+`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (1-100) lowers the threshold to that
+percent of the effective window (never above the effective window minus
+13000); `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE` sets the blocking limit.
+
+Automatic compaction is on unless switched off: `DISABLE_COMPACT` and
+`DISABLE_AUTO_COMPACT` win, then the session key `auto_compact`
+(`session.configure {auto_compact: "false"}`), then the settings key
+`autoCompactEnabled`, then the daemon's `history.auto_compact`. Manual
+compaction (`session.compact`) works either way, except under
+`DISABLE_COMPACT`. `session.context` reports the threshold, the switch,
+the ratio when one is set, the auto-compact window in force and its
+source, the effective window, and the level of the context.
+
+The context size is the provider-reported input of the session's
+previous model call (input + cache read + cache write) plus the growth
+of the estimated request since that call, else the estimate. The
+calibration is kept in memory (it starts empty after a daemon restart
+and is cleared by every compaction).
+
+**Enforced or reactive.** Claude Code 2.1.337 compacts at the threshold
+only when the window was configured or is not known; with a model whose
+window it knows and no configured auto-compact window it sends the
+request and compacts when the API refuses it as too long. sxh does the
+same: the threshold is *enforced* when the auto-compact window comes
+from the environment or settings, when a ratio is set, or when the
+model's window is the default (`history.default_context_window`: an
+unknown model; `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT`
+turns that case off); otherwise (a window from the provider, catalog or
+configured models) it is not, and `session.context` reports
+`enforced: false`, `threshold_source: "auto"`.
+
+**Threshold compaction** (enforced). When the size reaches the
+threshold before a model call of an ordinary turn, the daemon compacts
+inline, inside the running turn, at most once per model call:
 
 - the range of the background summary when one is ready (below),
-  otherwise everything before the running turn when that exists (the
-  turn's own prompt and tool rounds stay verbatim), otherwise everything
-  so far;
+  otherwise every round but the last (the summary request reads the
+  conversation as sent, the last round included; the last round stays
+  verbatim);
 - ephemeral `session.compacting {session_id, turn_id, automatic: true, phase: "started"}`,
   then the `compaction` item and `session.compacted {automatic: true}`;
 - the turn's next model call is built from the compacted history;
 - on failure `session.compacting {phase: "failed", error}` and the turn
   continues uncompacted.
 
-Automatic compaction is on unless switched off: the session key
-`auto_compact` (`session.configure {auto_compact: "false"}`) wins, then
-the settings key `autoCompactEnabled`, then the daemon's
-`history.auto_compact`. Manual compaction (`session.compact`) works
-either way. `session.context` reports the threshold, the switch, the
-ratio when one is set, the auto-compact window in force and its source,
-and the effective window.
+Breakers, as Claude Code's: after 3 failed automatic compactions in a
+row a turn stops trying; when the context reaches the threshold again
+within 3 model calls of a compaction 3 times in a row, the daemon stops
+compacting (at the blocking limit the call fails with `Autocompact is
+thrashing: …`).
+
+**Reactive compaction** (feature `reactive_compaction`). When the
+provider refuses a model call as too long (Anthropic `prompt is too
+long: N tokens > M maximum`, an OpenAI-compatible `maximum context
+length`, `context_length_exceeded`, HTTP 413), the daemon compacts the
+oldest rounds and sends the call again, once per call. It keeps the
+newest rounds whose size (scaled to the provider's count) covers the
+excess, at most all but one (half when that would keep nearly all), and
+summarises the rest from a fork of the conversation; a summary request
+itself too long reads fewer rounds (up to 3 requests). It uses the
+background summary when that covers no more. `session.compacted`
+carries `trigger: "reactive"`. When automatic compaction is off, or the
+compaction fails, the turn fails with the provider's error. This is the
+client-side equivalent of Claude Code's path for every provider.
+
+**Blocking limit.** The blocking limit is the model's window minus the
+room for the answer minus 3000 (or `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE`).
+When automatic compaction is off, or it is enforced and could not make
+room, a call at that limit is not sent and the turn fails with `Prompt
+is too long` (`Prompt is too long · automatic compaction failed: <error>`
+after a failed compaction); the TUI shows Claude Code's `Context limit
+reached · /compact or /clear to continue`.
 
 #### Background summary
 
@@ -193,12 +274,13 @@ The context window comes from, in order: a registered window source
 the model catalog of the usage area (`model.list`: configured models
 give `"config"`, provider discovery gives `"catalog"`), the provider's
 configured models read directly when the usage area is not linked
-(`"config"`), else `history.default_context_window` (default 200000;
+(`"config"`), else `history.default_context_window` (default 1000000, Claude Code's window for an unknown model;
 `"default"`).
 
 ### Events
 
-Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?, precomputed?, trigger?, notice?}`.
+Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?, precomputed?, trigger?, notice?}`
+(`trigger`: `"idle"` or `"reactive"`).
 Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?}`.
 
 ## 2. Context accounting
@@ -215,10 +297,27 @@ Params: `{session_id}` — role observer (read).
  "threshold": 167000, "auto_compact": true, "auto_compact_ratio": 0,
  "auto_compact_window": 200000, "auto_compact_window_source": "settings",
  "effective_window": 180000,
+ "level": "ok|warn|compact|blocked", "percent_left": 42,
+ "warn_at": 147000, "blocking_limit": 177000, "context_tokens": 96000,
+ "enforced": true, "threshold_source": "env|settings|ratio|unknown-model|auto",
+ "compact_disabled": false,
  "breakdown": {"system": 900, "instructions": 300, "memory": 0,
                "tools": 2400, "messages": 8600, "compaction_summary": 145},
  "items": 57, "compactions": 1}
 ```
+
+`level` (feature `context_level`) is Claude Code's context level for `context_tokens` (the
+calibrated size of the next request): `warn` from `warn_at` (20000 below
+the threshold, or below the effective window when automatic compaction
+is off), `compact` from the threshold (automatic compaction on),
+`blocked` from `blocking_limit`. `percent_left` is the share of the
+threshold left (of the effective window when automatic compaction is
+off). `enforced` and `threshold_source` say whether the threshold
+compacts or the provider's refusal does (see Automatic compaction);
+`compact_disabled` reports `DISABLE_COMPACT`. The TUI shows Claude
+Code's warning from them: `N% until auto-compact` (`auto-compact next`
+at 0), `N% context used` when not enforced, `Context low (N% remaining)
+· /compact to free up space` when automatic compaction is off.
 
 `estimated_tokens` and every `breakdown` figure are estimates of the next
 request (4 bytes per token) and are labelled so (`estimated: true`).
@@ -478,7 +577,7 @@ linked and has data.
 "history": {
   "auto_compact": true,
   "auto_compact_ratio": 0,
-  "default_context_window": 200000,
+  "default_context_window": 1000000,
   "summary_max_tokens": 0,
   "snapshot_max_file_bytes": 8388608,
   "snapshot_retention": 5000,

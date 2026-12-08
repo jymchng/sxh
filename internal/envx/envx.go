@@ -75,6 +75,11 @@ var Aliases = []Alias{
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
 	// Compaction and context (internal/history, internal/application).
 	{"SXH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Read, "auto-compact window in tokens (\"400k\", \"1m\"; at least 100000); wins over the autoCompactWindow settings"},
+	{"SXH_DISABLE_COMPACT", "DISABLE_COMPACT", Read, "turn automatic and manual compaction off (session.compact answers compact_disabled)"},
+	{"SXH_DISABLE_AUTO_COMPACT", "DISABLE_AUTO_COMPACT", Read, "turn automatic compaction off"},
+	{"SXH_AUTOCOMPACT_PCT_OVERRIDE", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", Read, "auto-compact threshold as a percent of the effective window (1-100; never above the effective window minus 13000)"},
+	{"SXH_BLOCKING_LIMIT_OVERRIDE", "CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE", Read, "context size at which a request is not sent, tokens (default: window minus the answer room minus 3000)"},
+	{"SXH_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT", "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT", Read, "an unknown model's window waits for the provider's refusal instead of compacting at the threshold"},
 	{"SXH_IDLE_COMPACT_MIN_TOKENS", "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", Read, "smallest conversation idle compaction handles, tokens (default 200000, at least 100000)"},
 	{"SXH_TOTAL_TOKENS_REMINDER", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER", Read, "mode of the <total_tokens> reminder (off, infinite, fixed, countdown, padded-countdown); wins over totalTokensReminder"},
 	{"SXH_TOTAL_TOKENS_REMINDER_BUDGET", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET", Read, "starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget"},

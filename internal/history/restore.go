@@ -1,0 +1,136 @@
+package history
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+)
+
+// Claude Code 2.1.337 attaches, after a compaction, the files the model
+// had read (bundle Bzs): the restoreFiles most recently modified, each
+// whole when it holds at most restoreFileTokens tokens (else a note
+// that it was read), at most restoreTotalTokens in all; a file whose
+// Read call the compaction kept, an instructions (memory) file and the
+// plan file are left out. The files attached count as read again: Edit
+// and Write need no new read.
+const (
+	restoreFiles       = 5     // hNt
+	restoreFileTokens  = 5000  // J5
+	restoreTotalTokens = 50000 // Azs
+	// restoreCandidates bounds the paths a compaction records.
+	restoreCandidates = 50
+)
+
+// NoticeRestoredFiles is the kind of the files attached after a
+// compaction (Claude Code's file and compact_file_reference
+// attachments).
+const NoticeRestoredFiles = "post_compact_files"
+
+// instructionFiles are the memory files Claude Code never restores.
+var instructionFiles = map[string]bool{"CLAUDE.md": true, "CLAUDE.local.md": true, "AGENTS.md": true}
+
+// restoredFilesNotice gives the files read before the latest
+// compaction, once per compaction (the state is its id).
+func (m *Module) restoredFilesNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if info.SessionID == "" {
+		return "", announced, nil
+	}
+	visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), info.SessionID)
+	if err != nil {
+		return "", announced, nil
+	}
+	view := View(visible)
+	at := -1
+	for i, it := range view {
+		if it.Type == ItemCompaction {
+			at = i
+		}
+	}
+	if at < 0 || view[at].ID == announced {
+		return "", announced, nil
+	}
+	c, err := DecodeCompaction(view[at])
+	if err != nil || len(c.RestoreFiles) == 0 {
+		return "", view[at].ID, nil
+	}
+	kept := keptReads(view[at+1:], info.WorkspacePath)
+	plan, _ := m.svc.PlanFile(info.SessionID)
+	var blocks []string
+	var total int64
+	n := 0
+	for _, path := range c.RestoreFiles {
+		if n == restoreFiles {
+			break
+		}
+		if kept[path] || path == plan || instructionFiles[filepath.Base(path)] || strings.Contains(path, string(filepath.Separator)+"memory"+string(filepath.Separator)) {
+			continue
+		}
+		st, err := os.Stat(path)
+		if err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		n++
+		var text string
+		data, err := os.ReadFile(path)
+		if err == nil && utf8.Valid(data) && EstimateText(string(data)) <= restoreFileTokens {
+			input, _ := json.Marshal(map[string]string{"file_path": path})
+			text = "Called the Read tool with the following input: " + string(input) + "\n\n" +
+				"Result of calling the Read tool:\n" + builtin.NumberLines(strings.ReplaceAll(strings.TrimPrefix(string(data), "\ufeff"), "\r\n", "\n"))
+		} else {
+			text = "Note: " + path + " was read before the last conversation was summarized, but the contents are too large to include. Use Read tool if you need to access it."
+			data = nil
+		}
+		t := EstimateText(text)
+		if total+t > restoreTotalTokens {
+			continue
+		}
+		total += t
+		if data != nil {
+			builtin.RestoreFileRead(info.SessionID, path, data)
+		}
+		blocks = append(blocks, text)
+	}
+	return strings.Join(blocks, agent.SystemNoticeSeparator), view[at].ID, nil
+}
+
+// keptReads are the files whose Read call items holds (absolute paths).
+func keptReads(items []conversation.Item, workspace string) map[string]bool {
+	out := map[string]bool{}
+	for _, it := range items {
+		if it.Type != conversation.ToolCall {
+			continue
+		}
+		var c struct {
+			Name      string `json:"name"`
+			Arguments struct {
+				FilePath string `json:"file_path"`
+				Path     string `json:"path"`
+			} `json:"arguments"`
+		}
+		if json.Unmarshal(it.Content, &c) != nil || c.Name != "Read" {
+			continue
+		}
+		p := c.Arguments.FilePath
+		if p == "" {
+			p = c.Arguments.Path
+		}
+		if p == "" {
+			continue
+		}
+		if !filepath.IsAbs(p) && workspace != "" {
+			p = filepath.Join(workspace, p)
+		}
+		out[filepath.Clean(p)] = true
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			out[r] = true
+		}
+	}
+	return out
+}

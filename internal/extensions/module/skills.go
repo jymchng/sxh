@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/extensions"
@@ -453,6 +454,7 @@ func (m *Module) invokedSkillsNotice(ctx context.Context, info agent.TurnInfo, a
 	}
 	seen := map[string]bool{}
 	var blocks []string
+	total := 0
 	for i := len(evs) - 1; i >= 0; i-- {
 		ev := evs[i]
 		if ev.OccurredAt.After(at) {
@@ -463,10 +465,40 @@ func (m *Module) invokedSkillsNotice(ctx context.Context, info agent.TurnInfo, a
 			continue
 		}
 		seen[p.Name] = true
-		blocks = append([]string{"### Skill: " + p.Name + "\nPath: " + p.Source + "\n\n" + p.Content}, blocks...)
+		// Claude Code's budgets (Pzs, KVe): the most recent skills
+		// first, each cut to 5000 tokens, 25000 in all.
+		content := truncateSkill(p.Content)
+		if total+skillTokens(content) > skillsTotalTokens {
+			continue
+		}
+		total += skillTokens(content)
+		blocks = append([]string{"### Skill: " + p.Name + "\nPath: " + p.Source + "\n\n" + content}, blocks...)
 	}
 	if len(blocks) == 0 {
 		return "", id, nil
 	}
 	return ccprompt.InvokedSkills(blocks), id, nil
+}
+
+// Claude Code 2.1.337's budgets of the skills given after a compaction
+// (bundle Pzs, KVe, Kzs, NAt).
+const (
+	skillTokensEach   = 5000
+	skillsTotalTokens = 25000
+	skillTruncated    = "\n\n[... skill content truncated for compaction; use Read on the skill path if you need the full text]"
+)
+
+// skillTokens is Claude Code's rough token count (4 characters a token).
+func skillTokens(s string) int { return (len(s) + 3) / 4 }
+
+// truncateSkill cuts a skill to skillTokensEach tokens, marked (Kzs).
+func truncateSkill(s string) string {
+	if skillTokens(s) <= skillTokensEach {
+		return s
+	}
+	n := skillTokensEach*4 - len(skillTruncated)
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + skillTruncated
 }

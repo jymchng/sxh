@@ -1,0 +1,337 @@
+package history
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+)
+
+// The compaction strategy of Claude Code 2.1.337
+// (docs/cc-parity/compaction-strategy.md):
+//
+//   - before every model call (mid-turn included) the context is
+//     measured; at the threshold, when the threshold is enforced, the
+//     conversation is compacted: every round but the last is summarized
+//     (rounds.go), the last round kept verbatim;
+//   - a threshold that is not enforced (the model's window is known and
+//     no auto-compact window is configured) waits for the provider to
+//     refuse the request as too long: the oldest rounds are then
+//     summarized, as many recent rounds kept as the summary request
+//     needs to fit, and the request is sent again (reactiveCompact);
+//   - three failed automatic compactions in a turn stop the attempts;
+//     three compactions in a row each within three model calls of the
+//     previous one trip the thrash breaker;
+//   - a request at the blocking limit is not sent when no compaction
+//     made room: auto-compact is off, or it failed.
+
+const (
+	// maxAutoFailures is Claude Code's G6r: consecutive failed automatic
+	// compactions after which a turn stops trying.
+	maxAutoFailures = 3
+	// rapidRefillCalls and maxRapidRefills are Claude Code's KXs and
+	// $io: a compaction within rapidRefillCalls model calls of the
+	// previous one is a rapid refill; maxRapidRefills of them in a row
+	// trip the breaker.
+	rapidRefillCalls = 3
+	maxRapidRefills  = 3
+	// summaryAttempts bounds the summary requests of one compaction
+	// (the first one, then the requests that keep more rounds after the
+	// summary request itself was too long).
+	summaryAttempts = 3
+)
+
+// Claude Code's texts of a request that is not sent (bundle K6, IZd, B4r,
+// jad).
+const (
+	PromptTooLongText = "Prompt is too long"
+	thrashingText     = "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row. A file being read or a tool output is likely too large for the context window. Try reading in smaller chunks, or use /clear to start fresh."
+)
+
+// ErrBlockingLimit is the error of a model call that is not made: the
+// context is at the blocking limit and no compaction made room.
+var ErrBlockingLimit = errors.New(PromptTooLongText)
+
+// autoTrack is the automatic compaction state of one turn (Claude
+// Code's compactTracking).
+type autoTrack struct {
+	compacted bool // a compaction ran in this turn
+	calls     int  // model calls since that compaction
+	failures  int  // consecutive failed compactions
+	refills   int  // consecutive rapid refills
+}
+
+// trackFor returns the turn's tracking state, counting the call.
+func (m *Module) trackFor(turnID string) *autoTrack {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.track[turnID]
+	if t == nil {
+		t = &autoTrack{}
+		m.track[turnID] = t
+	}
+	if t.compacted {
+		t.calls++
+	}
+	return t
+}
+
+// currentTokens is the context of the call about to be made: the
+// provider-reported size of the session's last call plus the estimated
+// growth since, or the estimate of the request when no call was seen.
+func (m *Module) currentTokens(cs *agent.CallState) (int64, bool) {
+	est := requestEstimate(cs.Request)
+	m.mu.Lock()
+	cal, ok := m.calib[cs.SessionID]
+	m.mu.Unlock()
+	if ok {
+		if v := cal.real + (est - cal.estimate); v > est {
+			return v, true
+		}
+	}
+	return est, ok
+}
+
+// autoCompact is the BeforeModelCall hook of automatic compaction. It
+// also starts the background summary (precompute.go) once the context
+// reaches the policy's ArmAt.
+func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
+	sess, err := m.svc.SessionGet(ctx, cs.SessionID)
+	if err != nil {
+		return nil
+	}
+	pol := m.policyFor(ctx, sess, cs.ProviderName, cs.Request.Model)
+	tr := m.trackFor(cs.TurnID)
+	current, calibrated := m.currentTokens(cs)
+	level, _ := pol.Level(current)
+	if !pol.Enabled {
+		// Nothing makes room: a request at the blocking limit is not
+		// sent (Claude Code: "Context limit reached").
+		if level == LevelBlocked {
+			return ErrBlockingLimit
+		}
+		return nil
+	}
+	if pol.ArmAt > 0 && current >= pol.ArmAt && (current < pol.Threshold || !pol.Enforced) {
+		m.armPrecompute(ctx, cs, current, calibrated)
+	}
+	if !pol.Enforced {
+		// Claude Code 2.1.337 sends the request and compacts when the
+		// provider refuses it (reactiveCompact).
+		return nil
+	}
+	m.mu.Lock()
+	last, done := m.autoAt[cs.TurnID]
+	m.mu.Unlock()
+	if current < pol.Threshold || pol.Threshold <= 0 || (done && last == cs.Iteration) {
+		return nil
+	}
+	// The system prompt and tool definitions alone crossing the threshold
+	// cannot be fixed by compacting the conversation; Claude Code logs it
+	// (nKs) and compacts all the same.
+	if overhead := EstimateText(cs.Request.System) + EstimateTools(cs.Request.Tools); overhead >= pol.Threshold {
+		m.svc.Logger().Debug("auto-compaction cannot help: system prompt and tools exceed the threshold",
+			"session", cs.SessionID, "overhead", overhead, "threshold", pol.Threshold)
+	}
+	if tr.failures >= maxAutoFailures {
+		return m.blockedIf(level, "")
+	}
+	refills := 0
+	if tr.compacted && tr.calls < rapidRefillCalls {
+		refills = tr.refills + 1
+	}
+	if refills >= maxRapidRefills {
+		m.svc.Logger().Warn("auto-compaction: rapid-refill breaker tripped", "session", cs.SessionID, "turn", cs.TurnID)
+		if level == LevelBlocked {
+			return errors.New(thrashingText)
+		}
+		return nil
+	}
+	m.mu.Lock()
+	m.autoAt[cs.TurnID] = cs.Iteration
+	m.mu.Unlock()
+
+	// A background summary written earlier covers its own range;
+	// otherwise every round but the last.
+	pre := m.takePrecompute(ctx, cs.SessionID)
+	var plan compactPlan
+	if pre != nil {
+		plan = compactPlan{from: pre.from, through: pre.through, items: pre.items}
+	} else if plan, err = m.thresholdPlan(ctx, cs.SessionID); err != nil || !substantive(plan.items) {
+		return m.blockedIf(level, "")
+	}
+	ev := m.svc.Events()
+	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
+		"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "started",
+		"tokens": current, "threshold": pol.Threshold,
+	})
+	c := Compaction{
+		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated,
+		Automatic: true, Scope: ScopeAll,
+	}
+	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, plan.seen, pre); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		tr.failures++
+		ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
+			"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
+		})
+		m.svc.Logger().Warn("auto-compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err)
+		return m.blockedIf(level, err.Error())
+	}
+	tr.compacted, tr.calls, tr.failures, tr.refills = true, 0, 0, refills
+	cs.ReloadHistory = true
+	return nil
+}
+
+// blockedIf is the error of a call at the blocking limit that no
+// compaction made room for (nil below the limit).
+func (m *Module) blockedIf(level, failure string) error {
+	if level != LevelBlocked {
+		return nil
+	}
+	if failure != "" {
+		return fmt.Errorf("%s · automatic compaction failed: %s", PromptTooLongText, failure)
+	}
+	return ErrBlockingLimit
+}
+
+// compactPlan is what one compaction replaces: the first and last
+// replaced sequence and the replaced view entries; seen, when set, is
+// what the summary request reads instead of items (a threshold
+// compaction reads the conversation as sent, the kept round included).
+type compactPlan struct {
+	from, through int64
+	items, seen   []conversation.Item
+}
+
+// viewRounds returns the session's current view in rounds.
+func (m *Module) viewRounds(ctx context.Context, sessionID string) ([][]conversation.Item, error) {
+	visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return Rounds(View(visible)), nil
+}
+
+// keepLast plans a compaction of every round but the last keep ones.
+func keepLast(rounds [][]conversation.Item, keep int) compactPlan {
+	if keep < 1 {
+		keep = 1
+	}
+	if len(rounds)-keep < 1 {
+		return compactPlan{}
+	}
+	head := flatten(rounds[:len(rounds)-keep])
+	return compactPlan{from: 1, through: lastSeq(rounds[len(rounds)-keep-1]), items: head}
+}
+
+// thresholdPlan is the plan of a compaction at the threshold: the rounds
+// before the last are replaced; the summary request reads them and the
+// last round too (Claude Code reads the conversation as it was sent).
+func (m *Module) thresholdPlan(ctx context.Context, sessionID string) (compactPlan, error) {
+	rounds, err := m.viewRounds(ctx, sessionID)
+	if err != nil {
+		return compactPlan{}, err
+	}
+	p := keepLast(rounds, 1)
+	if len(p.items) > 0 {
+		p.seen = flatten(rounds)
+	}
+	return p, nil
+}
+
+// reactiveCompact is the OnPromptTooLong hook: the provider refused the
+// request as too long; the oldest rounds are summarized, keeping the
+// newest rounds whose size covers the gap and the summary prompt (the
+// summary request forks the conversation and must fit), as Claude Code's
+// reactive compaction does (bundle W6r, W4o, aNt).
+func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl providers.TooLong, cause error) bool {
+	sess, err := m.svc.SessionGet(ctx, cs.SessionID)
+	if err != nil {
+		return false
+	}
+	pol := m.policyFor(ctx, sess, cs.ProviderName, cs.Request.Model)
+	if !pol.Enabled {
+		return false
+	}
+	rounds, err := m.viewRounds(ctx, cs.SessionID)
+	if err != nil || len(rounds) < 2 {
+		return false
+	}
+	plan := m.reactivePlan(cs, rounds, tl)
+	pre := m.takePrecompute(ctx, cs.SessionID)
+	if pre != nil && pre.through <= plan.through {
+		// A background summary ready now covers the oldest rounds: it is
+		// used, what follows it kept.
+		plan = compactPlan{from: pre.from, through: pre.through, items: pre.items}
+	} else if pre != nil {
+		m.recordDropped(cs.SessionID, pre)
+		pre = nil
+	}
+	if !substantive(plan.items) {
+		return false
+	}
+	ev := m.svc.Events()
+	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
+		"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "started",
+		"tokens": tl.Actual, "reactive": true,
+	})
+	c := Compaction{
+		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: tl.Actual, TokensEstimated: tl.Actual == 0,
+		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive,
+	}
+	if c.TokensBefore == 0 {
+		c.TokensBefore, _ = m.currentTokens(cs)
+	}
+	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, nil, pre); err != nil {
+		if ctx.Err() == nil {
+			ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
+				"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
+			})
+			m.svc.Logger().Warn("reactive compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err, "cause", cause)
+		}
+		return false
+	}
+	tr := m.trackFor(cs.TurnID)
+	tr.compacted, tr.calls, tr.failures = true, 0, 0
+	return true
+}
+
+// TriggerReactive is the trigger of a compaction made because the
+// provider refused a request as too long.
+const TriggerReactive = "reactive"
+
+// reactivePlan sizes a reactive compaction: the rounds' estimates are
+// scaled to the provider's count of the refused request; the newest
+// rounds whose size covers the gap plus the summary prompt (less the
+// last round, kept anyway) stay; the older ones are summarized.
+func (m *Module) reactivePlan(cs *agent.CallState, rounds [][]conversation.Item, tl providers.TooLong) compactPlan {
+	n := len(rounds)
+	sizes := make([]int64, n)
+	var sum int64
+	for i, r := range rounds {
+		sizes[i] = EstimateMessages(m.svc.HistoryMessages(r))
+		sum += sizes[i]
+	}
+	keep := 1
+	if gap := tl.Gap(); gap > 0 && n > 3 {
+		scale := 1.0
+		if sum > 0 {
+			sys := EstimateText(cs.Request.System) + EstimateTools(cs.Request.Tools)
+			if s := float64(tl.Actual-sys) / float64(sum); s > 1 {
+				scale = s
+			}
+		}
+		need := int64(float64(gap)/scale) + EstimateText(summaryGuide("")) - sizes[n-1]
+		if need > 0 {
+			keep = 1 + keepFor(sizes, n-1, need)
+		}
+	}
+	return keepLast(rounds, keep)
+}

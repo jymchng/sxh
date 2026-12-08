@@ -32,6 +32,8 @@ const (
 // Compaction error reasons (-32002 coded errors).
 const (
 	ReasonNothingToCompact = "nothing_to_compact"
+	// ReasonCompactDisabled: DISABLE_COMPACT is set.
+	ReasonCompactDisabled = "compact_disabled"
 )
 
 const codeConflict = -32002
@@ -64,6 +66,13 @@ func (m *Module) Compact(ctx context.Context, opts CompactOptions) (*turn.Turn, 
 		tr, err := m.svc.TurnLookup(ctx, anchor)
 		if err != nil || tr.SessionID != opts.SessionID {
 			return nil, fmt.Errorf("%w: turn %s is not a turn of session %s", errInvalid, anchor, opts.SessionID)
+		}
+	}
+	if sess, err := m.svc.SessionGet(ctx, opts.SessionID); err == nil {
+		if ms, err := m.svc.ModelSettings(ctx, opts.SessionID); err == nil && m.policyFor(ctx, sess, ms.ProviderName, ms.Model).ManualDisabled {
+			// DISABLE_COMPACT turns manual compaction off too, as in
+			// Claude Code.
+			return nil, application.NewCodedError(codeConflict, ReasonCompactDisabled, nil)
 		}
 	}
 	input := "/compact"
@@ -118,6 +127,15 @@ func (m *Module) compactionRange(ctx context.Context, sessionID, scope, anchor s
 	}
 	latest := visible[len(visible)-1].Seq
 	from, through = 1, latest
+	if anchor == "" {
+		// Every round but the last, which stays verbatim (Claude Code's
+		// /compact keeps the last response).
+		p := keepLast(Rounds(View(visible)), 1)
+		if len(p.items) == 0 {
+			return 1, 0, nil, nil
+		}
+		return p.from, p.through, p.items, nil
+	}
 	if anchor != "" {
 		first, _, ok, err := m.hist.TurnBoundsTx(ctx, db, sessionID, anchor)
 		if err != nil {
@@ -171,7 +189,16 @@ func (m *Module) runCompaction(ctx context.Context, run application.TurnRun) (st
 	if run.Meta[metaTrigger] == TriggerIdle {
 		c.Automatic, c.Trigger, c.Notice = true, TriggerIdle, IdleNotice
 	}
-	item, err := m.summarizeAndCommit(ctx, run.SessionID, run.TurnID, 0, settings.Provider, settings.ProviderName, settings.Model, c, items, nil)
+	var seen []conversation.Item
+	if c.Scope == ScopeFrom {
+		// "Summarize from here" reads the whole conversation (its prefix
+		// is the conversation's cache) with the prompt that summarizes
+		// only the recent part, as Claude Code's partial compaction.
+		if visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), run.SessionID); err == nil {
+			seen = View(visible)
+		}
+	}
+	item, err := m.summarizeAndCommit(ctx, run.SessionID, run.TurnID, 0, settings.Provider, settings.ProviderName, settings.Model, c, items, seen, nil)
 	if err != nil {
 		return "", err
 	}
@@ -182,9 +209,11 @@ func (m *Module) runCompaction(ctx context.Context, run application.TurnRun) (st
 // the compaction item, message.created, session.compacted and the call's
 // usage.recorded (purpose "compaction") in one transaction.
 //
-// pre, when not nil, is a background summary of exactly items: its text
-// and usage are used instead of a new summary call.
-func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID string, iteration int, prov providers.Provider, provName, model string, c Compaction, items []conversation.Item, pre *precomputed) (*conversation.Item, error) {
+// seen, when not nil, is what the summary request reads instead of items
+// (items, then the rounds kept after them). pre, when not nil, is a
+// background summary of exactly items: its text and usage are used
+// instead of a new summary call.
+func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID string, iteration int, prov providers.Provider, provName, model string, c Compaction, items, seen []conversation.Item, pre *precomputed) (*conversation.Item, error) {
 	// PreCompact hooks (EXT-01) run before the summary call and may
 	// cancel the compaction; PostCompact hooks run once it is stored.
 	trigger := "manual"
@@ -213,28 +242,27 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		c.Precomputed = true
 		provName, model = pre.provider, pre.model
 	} else {
-		sreq := SummaryRequest{
-			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(items),
-			Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens,
-		}
-		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
-			// The range opens the conversation: fork it, as Claude Code's
-			// /compact does, so the call reads the conversation's cache
-			// (its messages as sent, the user context included).
-			fork := sreq
-			fork.Messages = p.Messages[:len(sreq.Messages)]
-			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
-			sreq.Request = &r
-		}
-		var err error
-		summary, usage, err = Summarize(ctx, sreq)
+		var (
+			err     error
+			covered []conversation.Item
+		)
+		summary, usage, covered, err = m.summarizeRange(ctx, sessionID, prov, model, c, items, seen)
 		if err != nil {
 			return nil, err
+		}
+		if len(covered) < len(items) {
+			// The summary request read less (it was too long): the
+			// compaction replaces what it read.
+			items = covered
+			c.ThroughSeq = lastSeq(covered)
 		}
 		elapsed = time.Since(start)
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
 	c.ToolsUsed = toolsUsed(items)
+	if files := builtin.RecentFileReads(sessionID); len(files) > 0 {
+		c.RestoreFiles = files[:min(len(files), restoreCandidates)]
+	}
 	if hs, ok := m.svc.Module("homestore").(interface {
 		TranscriptPath(context.Context, string) string
 	}); ok {
@@ -294,6 +322,74 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		hooks.RunPostCompact(context.WithoutCancel(ctx), sessionID, turnID, trigger, summary)
 	}
 	return item, nil
+}
+
+// summarizeRange runs the summary request of a compaction of items: a
+// fork of the conversation when the items open it (Claude Code's
+// reactive-compact fork: the conversation's system prompt, tools and
+// messages, the compaction prompt last, nothing written to the cache),
+// else a transcript request. seen, when set, is what the request reads
+// (a threshold compaction reads the conversation as sent). A summary
+// request that is itself too long reads less: the newest rounds of what
+// it reads leave it, as Claude Code's gap-guided step does, up to
+// summaryAttempts requests in all.
+//
+// It returns the summary and the items it stands for: items, or the
+// first part of them the last request read.
+func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov providers.Provider, model string, c Compaction, items, seen []conversation.Item) (string, *providers.Usage, []conversation.Item, error) {
+	read := items
+	if len(seen) > 0 {
+		read = seen
+	}
+	var lastErr error
+	for attempt := 0; attempt < summaryAttempts && len(read) > 0; attempt++ {
+		sreq := SummaryRequest{
+			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(read),
+			Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens, Scope: c.Scope,
+		}
+		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
+			fork := sreq
+			fork.Messages = p.Messages[:len(sreq.Messages)]
+			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
+			sreq.Request = &r
+		}
+		summary, usage, err := Summarize(ctx, sreq)
+		if err == nil {
+			return summary, usage, items, nil
+		}
+		lastErr = err
+		tl, tooLong := providers.PromptTooLong(err)
+		if !tooLong || ctx.Err() != nil || c.Scope == ScopeFrom {
+			return "", usage, nil, err
+		}
+		// Read fewer rounds: those that cover the gap leave the request
+		// (half of them when the gap is not known).
+		rounds := Rounds(read)
+		if len(rounds) < 2 {
+			break
+		}
+		sizes := make([]int64, len(rounds))
+		for i, r := range rounds {
+			sizes[i] = EstimateMessages(m.svc.HistoryMessages(r))
+		}
+		drop := (len(rounds) + 1) / 2
+		if gap := tl.Gap(); gap > 0 {
+			drop = keepFor(sizes, len(rounds), gap)
+		}
+		if drop >= len(rounds) {
+			drop = len(rounds) - 1
+		}
+		read = flatten(rounds[:len(rounds)-drop])
+		if len(seen) == 0 || len(read) < len(items) {
+			// The summary now covers less than the plan: it stands for
+			// what it read (the caller replaces items).
+			items = read
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New("nothing to summarize")
+	}
+	return "", nil, nil, lastErr
 }
 
 // estimateAfter estimates the next request once c is stored.
@@ -361,8 +457,16 @@ func (m *Module) recordCalibration(_ context.Context, cs *agent.CallState, res *
 	if real <= 0 {
 		return
 	}
+	// Claude Code's anchor is the whole usage of the last response, its
+	// output included (the response is part of the next request); the
+	// estimate then covers what came after the response.
+	est := requestEstimate(cs.Request)
+	if u.OutputTokens > 0 {
+		real += u.OutputTokens
+		est += EstimateMessages([]providers.Message{res.Message})
+	}
 	m.mu.Lock()
-	m.calib[cs.SessionID] = calibration{real: real, estimate: requestEstimate(cs.Request), turnID: cs.TurnID}
+	m.calib[cs.SessionID] = calibration{real: real, estimate: est, turnID: cs.TurnID}
 	m.mu.Unlock()
 }
 
@@ -412,106 +516,6 @@ func (m *Module) contextWindowFor(ctx context.Context, provider, model string) (
 func (m *Module) ContextWindow(ctx context.Context, provider, model string) int64 {
 	w, _ := m.contextWindowFor(ctx, provider, model)
 	return w
-}
-
-// autoCompact is the BeforeModelCall hook of automatic compaction. It
-// also starts the background summary (precompute.go) once the context
-// reaches the policy's ArmAt.
-func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
-	sess, err := m.svc.SessionGet(ctx, cs.SessionID)
-	if err != nil {
-		return nil
-	}
-	pol := m.policyFor(ctx, sess, cs.ProviderName, cs.Request.Model)
-	if !pol.Enabled {
-		return nil
-	}
-	est := requestEstimate(cs.Request)
-	current := est
-	m.mu.Lock()
-	cal, calibrated := m.calib[cs.SessionID]
-	last, done := m.autoAt[cs.TurnID]
-	m.mu.Unlock()
-	if calibrated {
-		if v := cal.real + (est - cal.estimate); v > current {
-			current = v
-		}
-	}
-	if current < pol.Threshold || pol.Threshold <= 0 || (done && last == cs.Iteration) {
-		if pol.ArmAt > 0 && current >= pol.ArmAt && current < pol.Threshold {
-			m.armPrecompute(ctx, cs, current, calibrated)
-		}
-		return nil
-	}
-	// The system prompt and tool definitions alone crossing the threshold
-	// cannot be fixed by compacting the conversation.
-	if overhead := EstimateText(cs.Request.System) + EstimateTools(cs.Request.Tools); overhead >= pol.Threshold {
-		m.svc.Logger().Debug("auto-compaction skipped: system prompt and tools exceed the threshold",
-			"session", cs.SessionID, "overhead", overhead, "threshold", pol.Threshold)
-		return nil
-	}
-	m.mu.Lock()
-	m.autoAt[cs.TurnID] = cs.Iteration
-	m.mu.Unlock()
-
-	// A background summary written earlier covers its own range;
-	// otherwise everything before the running turn, or when that is
-	// empty, everything so far (the turn's completed tool rounds
-	// included).
-	pre := m.takePrecompute(ctx, cs.SessionID)
-	var from, through int64
-	var items []conversation.Item
-	if pre != nil {
-		from, through, items = pre.from, pre.through, pre.items
-	} else if from, through, items, err = m.autoRange(ctx, cs.SessionID, cs.TurnID); err != nil || !substantive(items) {
-		return nil
-	}
-	ev := m.svc.Events()
-	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
-		"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "started",
-		"tokens": current, "threshold": pol.Threshold,
-	})
-	c := Compaction{
-		FromSeq: from, ThroughSeq: through, TokensBefore: current, TokensEstimated: !calibrated,
-		Automatic: true, Scope: ScopeAll,
-	}
-	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, items, pre); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
-			"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
-		})
-		m.svc.Logger().Warn("auto-compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err)
-		return nil
-	}
-	cs.ReloadHistory = true
-	return nil
-}
-
-func (m *Module) autoRange(ctx context.Context, sessionID, turnID string) (int64, int64, []conversation.Item, error) {
-	db := m.svc.DB().SQL()
-	visible, err := m.hist.VisibleTx(ctx, db, sessionID)
-	if err != nil || len(visible) == 0 {
-		return 0, 0, nil, err
-	}
-	view := View(visible)
-	if first, _, ok, err := m.hist.TurnBoundsTx(ctx, db, sessionID, turnID); err == nil && ok && first > 1 {
-		if items := Range(view, 1, first-1); substantive(items) {
-			return 1, first - 1, items, nil
-		}
-	}
-	// Nothing before the running turn: compact the turn itself, but only
-	// once it has a completed tool round (its prompt alone is never worth
-	// a summary).
-	latest := visible[len(visible)-1].Seq
-	items := Range(view, 1, latest)
-	for _, it := range items {
-		if it.Type == conversation.ToolResult && it.TurnID == turnID {
-			return 1, latest, items, nil
-		}
-	}
-	return 0, 0, nil, nil
 }
 
 // lastRealInput returns the input size (input + cache read + cache write)

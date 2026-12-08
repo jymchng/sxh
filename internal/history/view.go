@@ -54,6 +54,10 @@ type Compaction struct {
 	// before the compaction follow it, kept as they were.
 	ToolsUsed []string `json:"tools_used,omitempty"`
 	Kept      bool     `json:"kept,omitempty"`
+	// RestoreFiles are the files the session had read, the most recently
+	// modified first: the next request attaches some of them again
+	// (Claude Code's post-compact file restoration).
+	RestoreFiles []string `json:"restore_files,omitempty"`
 	// TranscriptPath is the session's transcript file when the
 	// compaction was made (~/.sxh/projects/<project>/<session>.jsonl,
 	// the home store's mirror): the summary message points to it, as

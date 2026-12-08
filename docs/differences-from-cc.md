@@ -124,3 +124,11 @@ mirror).
   word: bypass is refused, and Shift+Tab moves past it, unless
   `daemon.permissions.allowBypass` is on and no settings file sets
   `permissions.disableBypassPermissionsMode: "disable"`.
+- **A compaction summary without a `<summary>` block is kept** (owner
+  decision, 2026-12-08). Like Claude Code 2.1.337, sxh asks once more,
+  with Claude Code's paragraph ("For this reply only: write what the
+  instructions above ask for, with the summary inside <summary></summary>
+  tags. ..."). When the second reply has no block either, Claude Code
+  fails the compaction ("Failed to generate conversation summary - the
+  model's reply has no <summary> block"); sxh keeps that reply as the
+  summary, since OpenAI-compatible models often leave the tags out.

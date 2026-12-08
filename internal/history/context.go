@@ -96,10 +96,32 @@ type ContextReport struct {
 	// EffectiveWindow is the window compaction is computed against: the
 	// context window (or the smaller auto-compact window) minus the
 	// room kept for the answer.
-	EffectiveWindow int64     `json:"effective_window"`
-	Breakdown       Breakdown `json:"breakdown"`
-	Items           int       `json:"items"`
-	Compactions     int       `json:"compactions"`
+	EffectiveWindow int64 `json:"effective_window"`
+	// Level is Claude Code's context level of the next request: "ok",
+	// "warn" (from WarnAt), "compact" (at the threshold, auto-compact
+	// on) or "blocked" (at BlockingLimit); PercentLeft the share of the
+	// threshold (the effective window when auto-compact is off) left.
+	Level       string `json:"level"`
+	PercentLeft int    `json:"percent_left"`
+	WarnAt      int64  `json:"warn_at"`
+	// BlockingLimit is the size at which a request is not sent when no
+	// compaction makes room.
+	BlockingLimit int64 `json:"blocking_limit"`
+	// Enforced: automatic compaction runs at the threshold; false when
+	// it waits for the provider to refuse a request as too long
+	// (reactive compaction, the model's window being known).
+	// ThresholdSource says what decided: "env", "settings", "ratio",
+	// "unknown-model" or "auto".
+	Enforced        bool   `json:"enforced"`
+	ThresholdSource string `json:"threshold_source"`
+	// CompactDisabled: DISABLE_COMPACT refuses session.compact.
+	CompactDisabled bool `json:"compact_disabled,omitempty"`
+	// ContextTokens is the size Level is computed from: the last call's
+	// reported size plus the estimate of what followed it.
+	ContextTokens int64     `json:"context_tokens"`
+	Breakdown     Breakdown `json:"breakdown"`
+	Items         int       `json:"items"`
+	Compactions   int       `json:"compactions"`
 }
 
 // Context reports the session's context accounting: an estimate of the
@@ -124,6 +146,8 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 		AutoCompactWindow: pol.Configured, AutoCompactWindowSource: pol.ConfiguredSource,
 		EffectiveWindow: pol.Effective,
 		Breakdown:       b, Items: len(p.Items),
+		WarnAt: pol.WarnAt, BlockingLimit: pol.Blocking,
+		Enforced: pol.Enforced, ThresholdSource: pol.Source, CompactDisabled: pol.ManualDisabled,
 	}
 	for _, it := range p.Items {
 		if it.Type == ItemCompaction {
@@ -133,6 +157,9 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 	if n, tid, ok := m.lastRealInput(ctx, sessionID); ok {
 		rep.LastInputTokens, rep.LastInputTurnID = &n, tid
 	}
+	cur, _ := m.contextSize(ctx, sessionID)
+	rep.Level, rep.PercentLeft = pol.Level(cur)
+	rep.ContextTokens = cur
 	return rep, nil
 }
 

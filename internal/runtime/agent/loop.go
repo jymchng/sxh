@@ -225,6 +225,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	}
 
 	finalText := ""
+	// reactiveAt is the iteration whose call was made room for after the
+	// provider refused it as too long (one reactive compaction a call).
+	reactiveAt := 0
 	for {
 		iteration++
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
@@ -317,6 +320,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		})
 		res, err := l.callProvider(ctx, cs, domain.NewItemID())
 		if err != nil {
+			// The request is too long for the model: a hook may compact
+			// the conversation (Claude Code's reactive compaction), and
+			// the call is made again, once.
+			if reactiveAt != iteration && hooks.promptTooLong(ctx, cs, err) {
+				reactiveAt = iteration
+				if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
+					return fail(err)
+				}
+				iteration--
+				continue
+			}
 			return fail(err)
 		}
 		// AfterModelCall hooks run first so they may adjust the response

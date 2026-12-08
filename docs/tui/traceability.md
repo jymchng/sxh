@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 80 | 15 | 0 | 0 | 0 | 95 |
-| P1 | 389 | 32 | 2 | 5 | 1 | 429 |
+| P1 | 413 | 32 | 2 | 5 | 1 | 453 |
 | P2 | 156 | 25 | 7 | 9 | 3 | 200 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 649 | 77 | 26 | 28 | 25 | 805 |
+| all | 673 | 77 | 26 | 28 | 25 | 829 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -917,6 +917,30 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PROMPT-27 | P1 | daemon | /fast as Claude Code's: faster output per provider (anthropic speed and beta, OpenAI priority tier) or a swit… | done | internal/providers/fastmode.go; internal/application/fastmode.go; internal/usage/fastmode.go; internal/tui/app/cmd_fast.go; cmd/sxh/headless.go | internal/usage: TestFastModeSameModel, TestFastModeSwitchesAnthropicModel; internal/providers/anthropic: TestFastModeSpeed; internal/providers/openai: TestFastModeServiceTier; internal/tui/app: TestFastCommandSavesChoice; cmd/sxh: TestHeadlessFastCommand |  |
 | PROMPT-28 | P1 | daemon | Claude Code's claude, claude-code-guide and statusline-setup built-in agents with its texts, adapted to sxh. | done | internal/ccprompt/agents_cc.go, agents_cc_adapt.go; internal/agents/definition.go; internal/application/agents_builtin.go; internal/extensions/module/guide_setup.go | internal/ccprompt: TestBuiltinAgentTextsAsClaudeCode; internal/agents: TestClaudeCodeBuiltinAgents |  |
 | PROMPT-29 | P1 | daemon | No attribution guidance in the Bash description or the context (owner decision 2026-12-08). | done | internal/tools/builtin/shell.go; internal/application/usercontext.go | internal/ccprompt: golden tests |  |
+| COMPACT-01 | P1 | daemon | Auto-compact threshold as Claude Code's: window (auto-compact window applied) minus min(max output, 20000) mi… | done | internal/history/policy.go (threshold, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) | internal/history: TestL3AutoCompactWindowSettings, TestL3CompactEnvironment |  |
+| COMPACT-02 | P1 | daemon | Threshold enforced only when the window is configured or unknown; a known window waits for the provider's pro… | done | internal/history/policy.go (Source, Enforced), strategy.go (autoCompact) | internal/history: TestL3ReactiveCompaction, TestL3ThresholdKeepsLastRound |  |
+| COMPACT-03 | P1 | daemon | DISABLE_COMPACT turns automatic and manual compaction off; DISABLE_AUTO_COMPACT automatic compaction. | done | internal/history/policy.go (DISABLE_COMPACT, DISABLE_AUTO_COMPACT), compact.go (compact_disabled); internal/envx/envx.go (SXH_ aliases) | internal/history: TestL3CompactEnvironment |  |
+| COMPACT-04 | P1 | daemon | Context levels: warn 20000 below the threshold, compact, blocked at the blocking limit (window − reserve − 30… | done | internal/history/policy.go (Level), context.go (level, percent_left, warn_at, blocking_limit, context_tokens) | internal/history: TestPolicyLevel, TestL3ThresholdKeepsLastRound |  |
+| COMPACT-05 | P1 | daemon | The TUI's token warning: N% until auto-compact, auto-compact next, N% context used, Context low (N% remaining… | done | internal/tui/statusline/contextwarn.go, notice.go; internal/tui/app/cmd_contextwarn.go | internal/tui/statusline: TestContextWarning |  |
+| COMPACT-06 | P1 | daemon | Unknown-model windows are enforced (CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT turns that off). | done | internal/history/policy.go (unknown-model source); internal/config/history.go (DefaultContextWindow 1000000) | internal/history: TestL3ThresholdKeepsLastRound, TestL3ReactiveCompaction |  |
+| COMPACT-07 | P1 | daemon | Context size: the last call's reported usage plus the estimate of what followed. | done | internal/history/strategy.go (currentTokens), compact.go (contextSize, recordCalibration) | internal/history: TestL3AutoCompactionFromUsage |  |
+| COMPACT-08 | P1 | daemon | Rounds: a new round at each model response; tool calls and results stay in their round. | done | internal/history/rounds.go (Rounds) | internal/history: TestRounds |  |
+| COMPACT-09 | P1 | daemon | Threshold compaction keeps the last round verbatim; the summary request reads the conversation as sent. | done | internal/history/strategy.go (thresholdPlan, keepLast) | internal/history: TestL3ThresholdKeepsLastRound, TestL3PrecomputedCompaction |  |
+| COMPACT-10 | P1 | daemon | Manual /compact keeps the last round; one round has nothing to compact. | done | internal/history/compact.go (compactionRange) | internal/history: TestL3CompactionRoundTrip, TestL3RestoredFiles |  |
+| COMPACT-11 | P1 | daemon | Partial compaction: summarize from here forks the whole conversation with the recent-portion prompt; up to he… | done | internal/history/summarize_partial.go, compact.go | internal/history: TestPartialGuide, TestL3PartialFromForksConversation |  |
+| COMPACT-12 | P1 | daemon | Reactive compaction on the provider's prompt-too-long: keep the newest rounds that cover the excess, summariz… | done | internal/providers/errors.go (PromptTooLong); internal/runtime/agent/hooks.go, loop.go (OnPromptTooLong); internal/history/strategy.go (reactiveCompact), rounds.go (keepFor) | internal/providers: TestPromptTooLong; internal/history: TestKeepFor, TestL3ReactiveCompaction, TestL3ReactiveCompactionOpenAIRefusals; internal/providers/openai: TestPromptTooLongRefusals |  |
+| COMPACT-13 | P1 | daemon | A summary request itself too long reads fewer rounds (gap-guided), up to 3 requests. | done | internal/history/compact.go (summarizeRange) | internal/history: TestL3ReactiveCompaction |  |
+| COMPACT-14 | P1 | daemon | Microcompaction and tool result clearing: flag-gated off in Claude Code; nothing sent. | done | nothing to send: Claude Code's paths are off by default (docs/cc-parity/compaction-strategy.md §6.1) | n/a |  |
+| COMPACT-15 | P1 | daemon | API context management: clear_thinking_20251015 keep all with its beta when thinking is on; dropped when refu… | done | internal/providers/anthropic/anthropic.go (applyContextManagement) | internal/providers/anthropic: TestContextManagement |  |
+| COMPACT-16 | P1 | daemon | Precomputed summary also used by the reactive path. | done | internal/history/precompute.go, strategy.go (reactiveCompact takes the summary) | internal/history: TestL3PrecomputedCompaction |  |
+| COMPACT-17 | P1 | daemon | Idle compaction keeps the last round. | done | internal/history/idle.go via compactionRange | internal/history: TestL3IdleCompaction |  |
+| COMPACT-18 | P1 | daemon | After a compaction the 5 most recent files read come back (5000 tokens each, 50000 in all), counted as read. | done | internal/history/restore.go, view.go (restore_files); internal/tools/builtin/filestate.go (RecentFileReads, RestoreFileRead) | internal/history: TestL3RestoredFiles |  |
+| COMPACT-19 | P1 | daemon | Skills given again after a compaction: 5000 tokens each, 25000 in all, cut with Claude Code's marker. | done | internal/extensions/module/skills.go (truncateSkill) | internal/extensions/module: TestTruncateSkill |  |
+| COMPACT-20 | P1 | daemon | Plan, hooks and announcements after a compaction as Claude Code's. | done | internal/application/permissions.go; internal/extensions/module/hooks.go; prompts area (PROMPT-22) | existing EXT-01 and PROMPT-22 tests |  |
+| COMPACT-21 | P1 | daemon | Summary request: fork of the conversation, nothing written to the cache, one turn. | done | internal/history/compact.go (summarizeRange fork, Cache.SkipWrite); internal/history/summarize.go (hasSummaryBlock, summaryBlockNote: asked once more, a second reply kept) | internal/history: TestL3ThresholdKeepsLastRound, TestL3PartialFromForksConversation, TestSummaryBlockRetry | Owner decision 2026-12-08: a second reply without a <summary> block is kept (Claude Code fails); docs/differences-from-cc.md §8. |
+| COMPACT-22 | P1 | daemon | Breakers: 3 failed automatic compactions; 3 rapid refills (thrashing text). | done | internal/history/strategy.go (breakers) | internal/history: TestL3CompactionFailureBreaker |  |
+| COMPACT-23 | P1 | daemon | Blocking limit: a request at the limit is not sent (Prompt is too long). | done | internal/history/strategy.go (ErrBlockingLimit, blockedIf) | internal/history: TestL3BlockingLimit, TestL3AutoCompactEnabledSetting |  |
+| COMPACT-24 | P1 | daemon | Subagents compact the same way. | done | internal/history/module.go (the same hooks for subagent sessions) | existing subagent compaction tests |  |
 
 ## STANCE
 
