@@ -351,3 +351,146 @@ func TestWorkflowCommandsSkillAndKeyword(t *testing.T) {
 		}
 	}
 }
+
+// WF-14: the /workflows dialog's controls. x on an agent skips it (its
+// agent() call returns null), r restarts it (attempt 2, "user-retry"),
+// p pauses the run (status paused, Claude Code's notice) and resumes it
+// (a system turn asks the model to call Workflow with resumeFromRunId).
+func TestWorkflowControls(t *testing.T) {
+	h := startWF(t)
+	script := "export const meta = {name: 'ctl', description: 'Control run'}\n" +
+		"const a = await agent('TASK-SKIP wait', {label: 'skipper'})\n" +
+		"const b = await agent('TASK-RETRY wait', {label: 'retrier'})\n" +
+		"return {a, b}"
+	pauseScript := "export const meta = {name: 'p', description: 'Pause run'}\n" +
+		"return await agent('TASK-PAUSE wait', {label: 'pauser'})"
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w1", map[string]any{"script": script})}},
+			{Text: []string{"launched"}},
+		}},
+		{Name: "parent2", Match: "^again$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w2", map[string]any{"script": pauseScript})}},
+			{Text: []string{"launched"}},
+		}},
+		{Name: "skip", Match: "(?s)computed task.*TASK-SKIP", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "g1"}}},
+		{Name: "retry", Match: "(?s)computed task.*TASK-RETRY", Steps: []fake.ScriptStep{
+			{Text: []string{"second try"}, Hold: "g2"}}},
+		{Name: "pause", Match: "(?s)computed task.*TASK-PAUSE", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "g3"}}},
+		{Name: "resume", Match: "Resume the paused workflow", Steps: []fake.ScriptStep{{Text: []string{"resuming"}}}},
+		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	running := func(label string) (task, agent string) {
+		h.eventually("agent "+label, func() bool {
+			list, err := h.c.WorkflowList(h.ctx, sid)
+			if err != nil || len(list) == 0 {
+				return false
+			}
+			for _, r := range list[0].Progress {
+				if r.Type == "workflow_agent" && r.Label == label && r.State == "start" && r.AgentID != "" {
+					task, agent = list[0].TaskID, r.AgentID
+					return true
+				}
+			}
+			return false
+		})
+		return task, agent
+	}
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "go", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	task, skipper := running("skipper")
+	if ok, err := h.c.WorkflowAgentSkip(h.ctx, task, skipper); err != nil || !ok {
+		t.Fatalf("skip %v %v", ok, err)
+	}
+	if ok, _ := h.c.WorkflowAgentSkip(h.ctx, task, skipper); ok {
+		t.Fatal("a skipped agent was skipped twice")
+	}
+	_, retrier := running("retrier")
+	if ok, err := h.c.WorkflowAgentRetry(h.ctx, task, retrier); err != nil || !ok {
+		t.Fatalf("retry %v %v", ok, err)
+	}
+	// The restarted agent is a new subagent: its request parks on the
+	// same gate, released now.
+	h.eventually("the restarted agent", func() bool {
+		w, _ := h.c.WorkflowGet(h.ctx, task)
+		for _, r := range w.Progress {
+			if r.Label == "retrier" && r.Attempt == 2 && r.AgentID != "" && r.AgentID != retrier {
+				return true
+			}
+		}
+		return false
+	})
+	if err := h.d.Fake().WaitHeld(h.ctx, "g2"); err != nil {
+		t.Fatal(err)
+	}
+	h.d.Fake().Release("g2")
+	h.eventually("the run's notification", func() bool { return len(h.d.Fake().RequestsFor("notice")) > 0 })
+	w, err := h.c.WorkflowGet(h.ctx, task)
+	if err != nil || w.Status != "completed" || string(w.Result) != `{"a":null,"b":"second try"}` {
+		t.Fatalf("run %+v %v", w, err)
+	}
+	var skipped, retried bool
+	for _, r := range w.Progress {
+		if r.Label == "skipper" && r.Skipped && r.Error == "skipped" {
+			skipped = true
+		}
+		if r.Label == "retrier" && r.State == "done" && r.Attempt == 2 && r.LastAttemptReason == "user-retry" && r.AgentID != retrier {
+			retried = true
+		}
+	}
+	if !skipped || !retried {
+		t.Fatalf("rows %+v", w.Progress)
+	}
+	if !strings.Contains(strings.Join(w.Logs, "\n"), `[stall] agent "retrier" retry requested by user after `) ||
+		!strings.Contains(strings.Join(w.Logs, "\n"), "— retrying (1/5)") {
+		t.Fatalf("logs %q", w.Logs)
+	}
+
+	// Pause and resume.
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "again", client.SubmitOptions{Queue: true}); err != nil {
+		t.Fatal(err)
+	}
+	var ptask string
+	h.eventually("the paused run's agent", func() bool {
+		list, _ := h.c.WorkflowList(h.ctx, sid)
+		for _, wf := range list {
+			for _, r := range wf.Progress {
+				if r.Label == "pauser" && r.State == "start" && r.AgentID != "" {
+					ptask = wf.TaskID
+					return true
+				}
+			}
+		}
+		return false
+	})
+	if ok, err := h.c.WorkflowPause(h.ctx, ptask); err != nil || !ok {
+		t.Fatalf("pause %v %v", ok, err)
+	}
+	pw, _ := h.c.WorkflowGet(h.ctx, ptask)
+	if pw.Status != "paused" {
+		t.Fatalf("status %q", pw.Status)
+	}
+	h.eventually("the pause notice", func() bool {
+		return strings.Contains(allText(h.d.Fake().RequestsFor("notice")), `was paused by the user`)
+	})
+	note := allText(h.d.Fake().RequestsFor("notice"))
+	for _, want := range []string{`<summary>Task "Pause run" was paused by the user</summary>`,
+		"<note>It is not running, and no result follows until it is resumed. The user can resume it from /workflows.</note>",
+		"<recovery>Its finished agent calls are saved. Only if the user asks you to resume it, call: Workflow({scriptPath: '" + pw.ScriptPath + "', resumeFromRunId: '" + pw.RunID + "'})</recovery>"} {
+		if !strings.Contains(note, want) {
+			t.Fatalf("pause notice lacks %q:\n%s", want, note)
+		}
+	}
+	if err := h.c.WorkflowResume(h.ctx, task); err == nil {
+		t.Fatal("a completed run was resumed")
+	}
+	if err := h.c.WorkflowResume(h.ctx, ptask); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("the resume turn", func() bool { return len(h.d.Fake().RequestsFor("resume")) > 0 })
+	if txt := allText(h.d.Fake().RequestsFor("resume")); !strings.Contains(txt, "Resume the paused workflow by calling: Workflow({scriptPath: '"+pw.ScriptPath+"', resumeFromRunId: '"+pw.RunID+"'}) — agent() calls return cached results up to the first one that failed, no longer matches or never started.") {
+		t.Fatalf("resume prompt:\n%s", txt)
+	}
+}

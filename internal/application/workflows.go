@@ -55,6 +55,10 @@ const (
 	WorkflowCompleted = "completed"
 	WorkflowFailed    = "failed"
 	WorkflowKilled    = "killed"
+	// WorkflowPaused: the user paused the run (/workflows p); its journal
+	// is kept and "resume" has the model call Workflow with
+	// resumeFromRunId (Claude Code's kkt and qna).
+	WorkflowPaused = "paused"
 )
 
 func init() {
@@ -107,6 +111,8 @@ type wfRun struct {
 
 	cancel  context.CancelFunc
 	stopped bool
+	paused  bool
+	control *workflow.Control
 	done    chan struct{}
 }
 
@@ -540,8 +546,15 @@ func (m *workflowsModule) execute(run *wfRun, body string, journal *workflow.Jou
 	for _, p := range run.Phases {
 		seed = append(seed, p.Title)
 	}
+	run.mu.Lock()
+	if run.control == nil {
+		run.control = &workflow.Control{}
+	}
+	control := run.control
+	run.mu.Unlock()
 	opts := workflow.Options{
-		RunID: run.RunID, Args: run.Args, Spawner: &wfSpawner{m: m, run: run, relay: relay}, Journal: journal,
+		Control: control,
+		RunID:   run.RunID, Args: run.Args, Spawner: &wfSpawner{m: m, run: run, relay: relay}, Journal: journal,
 		SessionID: run.SessionID, SeedPhases: seed, DefaultModel: run.DefaultModel,
 		OnProgress: func(p workflow.Progress) { m.progress(run, p) },
 		Resolve: func(ctx context.Context, name, path string) (workflow.Child, error) {
@@ -628,6 +641,8 @@ func (m *workflowsModule) finish(run *wfRun, res workflow.Result) {
 	run.mu.Lock()
 	status := WorkflowCompleted
 	switch {
+	case run.paused:
+		status = WorkflowPaused
 	case run.stopped:
 		status = WorkflowKilled
 	case res.Error != "":
@@ -637,7 +652,7 @@ func (m *workflowsModule) finish(run *wfRun, res workflow.Result) {
 	for i, p := range run.Progress {
 		if p.Type == "workflow_agent" && (p.State == "start" || p.State == "progress") {
 			run.Progress[i].State = "error"
-			if status == WorkflowKilled {
+			if status == WorkflowKilled || status == WorkflowPaused {
 				run.Progress[i].Error = "stopped"
 			} else {
 				run.Progress[i].Error = "ended with the run"
@@ -667,6 +682,9 @@ func (m *workflowsModule) finish(run *wfRun, res workflow.Result) {
 	_ = m.s.events.Durable(context.Background(), run.SessionID, EventWorkflowEnded, payload)
 
 	notice := workflowNotification(&snapshot, res, status)
+	if status == WorkflowPaused {
+		notice = pausedNotification(&snapshot)
+	}
 	sid := run.SessionID
 	go func() {
 		if _, err := m.s.deliverNotice(context.Background(), sid, notice, SourceSubagent, map[string]string{
@@ -860,6 +878,108 @@ func (m *workflowsModule) Stop(taskID string) (*wfRun, bool) {
 		}
 	}
 	return run, running
+}
+
+// Pause pauses a running workflow (Claude Code's kkt): the run stops
+// with status "paused", its finished agent calls stay in the journal,
+// and the model gets a notice that no result follows until the user
+// resumes it.
+func (m *workflowsModule) Pause(taskID string) (*wfRun, bool) {
+	m.mu.Lock()
+	run := m.runs[taskID]
+	m.mu.Unlock()
+	if run == nil {
+		return nil, false
+	}
+	run.mu.Lock()
+	running := run.Status == WorkflowRunning
+	if running {
+		run.paused = true
+	}
+	run.mu.Unlock()
+	if !running {
+		return run, false
+	}
+	return m.Stop(taskID)
+}
+
+// pausedNotification is the notice of a paused run (Claude Code's kkt).
+func pausedNotification(run *wfRun) string {
+	body := "\n<note>It is not running, and no result follows until it is resumed. The user can resume it from /workflows.</note>" + recoveryNote(run)
+	return procs.TaskNotification{TaskID: run.TaskID,
+		Summary: xmlEscapeText(fmt.Sprintf("Task %q was paused by the user", run.Description)), Body: body}.XML()
+}
+
+// resumeCall is Claude Code's noa: the Workflow call that resumes a run.
+func resumeCall(run *wfRun) string {
+	args := ""
+	if len(run.Args) > 0 {
+		args = ", args: " + string(run.Args)
+	}
+	return fmt.Sprintf("Workflow({scriptPath: '%s', resumeFromRunId: '%s'%s})", run.ScriptPath, run.RunID, args)
+}
+
+// recoveryNote is Claude Code's X$r.
+func recoveryNote(run *wfRun) string {
+	if run.ScriptPath == "" || run.RunID == "" {
+		return ""
+	}
+	return "\n<recovery>" + xmlEscapeText("Its finished agent calls are saved. Only if the user asks you to resume it, call: "+resumeCall(run)) + "</recovery>"
+}
+
+// ResumePrompt is Claude Code's qna: the prompt the /workflows dialog
+// sends to resume a paused run.
+func ResumePrompt(run *wfRun) string {
+	return "Resume the paused workflow by calling: " + resumeCall(run) +
+		" \u2014 agent() calls return cached results up to the first one that failed, no longer matches or never started."
+}
+
+// Resume resumes a paused run: the resume prompt goes to the model as
+// a system turn (queued when the session is busy), which calls Workflow
+// with resumeFromRunId.
+func (m *workflowsModule) Resume(ctx context.Context, taskID string) error {
+	m.mu.Lock()
+	run := m.runs[taskID]
+	m.mu.Unlock()
+	if run == nil {
+		return fmt.Errorf("%w: workflow task %s", ErrNotFound, taskID)
+	}
+	run.mu.Lock()
+	st, sid, ok := run.Status, run.SessionID, run.ScriptPath != "" && run.RunID != ""
+	prompt := ResumePrompt(run)
+	run.mu.Unlock()
+	if st != WorkflowPaused || !ok {
+		return fmt.Errorf("%w: workflow task %s is %s, not paused", ErrConflict, taskID, st)
+	}
+	_, err := m.s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sid, Input: prompt, Source: SourceSystem, Queue: true,
+		Meta: map[string]string{MetaTrigger: "workflow_resume", "workflow_task_id": taskID}})
+	return err
+}
+
+// SkipAgent and RetryAgent stop one running agent of a run (Claude
+// Code's Wvt and ixn): skipped, its agent() call returns null; retried,
+// it starts again. false when the run or the agent is not running.
+func (m *workflowsModule) SkipAgent(taskID, agentID string) bool {
+	return m.agentControl(taskID).SkipAgent(agentID)
+}
+
+func (m *workflowsModule) RetryAgent(taskID, agentID string) bool {
+	return m.agentControl(taskID).RetryAgent(agentID)
+}
+
+func (m *workflowsModule) agentControl(taskID string) *workflow.Control {
+	m.mu.Lock()
+	run := m.runs[taskID]
+	m.mu.Unlock()
+	if run == nil {
+		return nil
+	}
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	if run.Status != WorkflowRunning {
+		return nil
+	}
+	return run.control
 }
 
 // stopFromTool is TaskStop for a workflow task.
