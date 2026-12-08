@@ -21,29 +21,39 @@ import (
 var sessionLogs sync.Map // session id -> *sessionLog
 
 type sessionLog struct {
-	mu   sync.Mutex
-	path string
-	f    *os.File
+	mu     sync.Mutex
+	path   string
+	f      *os.File
+	failed bool
 }
 
-// EnableSessionDebug turns on the debug log of a session at path
-// (created 0600, appended to). wasOn reports that it was already on.
+// EnableSessionDebug turns on the debug log of a session at path. The
+// file (0600, appended to) is created by the first record, as Claude
+// Code's. wasOn reports that it was already on.
 func EnableSessionDebug(sessionID, path string) (wasOn bool, err error) {
-	if _, ok := sessionLogs.Load(sessionID); ok {
-		return true, nil
+	_, loaded := sessionLogs.LoadOrStore(sessionID, &sessionLog{path: path})
+	return loaded, nil
+}
+
+func (l *sessionLog) write(line string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f == nil {
+		if l.failed {
+			return
+		}
+		if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
+			l.failed = true
+			return
+		}
+		f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			l.failed = true
+			return
+		}
+		l.f = f
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return false, err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return false, err
-	}
-	if _, loaded := sessionLogs.LoadOrStore(sessionID, &sessionLog{path: path, f: f}); loaded {
-		f.Close()
-		return true, nil
-	}
-	return false, nil
+	_, _ = l.f.WriteString(line)
 }
 
 // SessionDebugOn reports whether a session's debug log is on.
@@ -57,7 +67,10 @@ func DisableSessionDebug(sessionID string) {
 	if v, ok := sessionLogs.LoadAndDelete(sessionID); ok {
 		l := v.(*sessionLog)
 		l.mu.Lock()
-		l.f.Close()
+		if l.f != nil {
+			l.f.Close()
+		}
+		l.f, l.failed = nil, true
 		l.mu.Unlock()
 	}
 }
@@ -118,10 +131,7 @@ func (h *sessionTee) Handle(ctx context.Context, r slog.Record) error {
 		return true
 	})
 	b.WriteByte('\n')
-	l := v.(*sessionLog)
-	l.mu.Lock()
-	_, _ = l.f.WriteString(b.String())
-	l.mu.Unlock()
+	v.(*sessionLog).write(b.String())
 	return err
 }
 

@@ -1,4 +1,4 @@
 {
-  "description": "Enable auto-memory for this project. When false, Claude will not read from or write to the auto-memory directory.",
+  "description": "Enable auto-memory for this project. When false, the model will not read from or write to the auto-memory directory.",
   "type": "boolean"
 }

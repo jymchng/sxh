@@ -1,4 +1,4 @@
 {
-  "description": "Allow Claude to push proactive mobile notifications",
+  "description": "Allow the model to push proactive mobile notifications",
   "type": "boolean"
 }

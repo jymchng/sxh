@@ -1,5 +1,5 @@
 {
-  "description": "Git worktree configuration: the CLI --worktree flag, EnterWorktree and agent isolation, plus the location Claude Code Desktop uses for SSH-session worktrees on this machine.",
+  "description": "Git worktree configuration: the CLI --worktree flag, EnterWorktree and agent isolation, plus the location sxh Desktop uses for SSH-session worktrees on this machine.",
   "type": "object",
   "properties": {
     "symlinkDirectories": {
@@ -33,7 +33,7 @@
       ]
     },
     "location": {
-      "description": "Directory under which Claude Code Desktop creates the worktrees of SSH sessions that run on this machine (an absolute path or one starting with ~/), instead of <project>/.claude/worktrees. Read by the desktop app from the SSH host user settings; a location chosen in the desktop app's SSH connection settings takes precedence. The CLI (--worktree, EnterWorktree, agent isolation) does not read it yet.",
+      "description": "Directory under which sxh Desktop creates the worktrees of SSH sessions that run on this machine (an absolute path or one starting with ~/), instead of <project>/.sxh/worktrees. Read by the desktop app from the SSH host user settings; a location chosen in the desktop app's SSH connection settings takes precedence. The CLI (--worktree, EnterWorktree, agent isolation) does not read it yet.",
       "type": "string"
     }
   }

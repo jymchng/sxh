@@ -1,0 +1,303 @@
+package bundledskills
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// testdata/cc holds the prompts Claude Code 2.1.337 sent for each bundled
+// skill (captured in print mode with no arguments, "_0", and with the
+// arguments "ARGSX", "_A"), with the parity substitutions applied and
+// the paths written {{DIR}} (the skill's files), {{HOME}} (the user
+// configuration directory), {{WS}} (the workspace) and {{SID}} (the
+// session).
+
+type testFacts struct {
+	ws, home string
+	git      bool
+	agent    bool
+	debug    DebugLog
+	loop     *LoopFile
+}
+
+func (f *testFacts) Workspace() string  { return f.ws }
+func (f *testFacts) UserDir() string    { return f.home }
+func (f *testFacts) GitRepo() bool      { return f.git }
+func (f *testFacts) WorktreeHook() bool { return false }
+func (f *testFacts) AgentTool() bool    { return f.agent }
+func (f *testFacts) Debug() DebugLog    { return f.debug }
+func (f *testFacts) LoopFile() (LoopFile, bool) {
+	if f.loop == nil {
+		return LoopFile{}, false
+	}
+	return *f.loop, true
+}
+
+func cc(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "cc", name+".txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// sameText fails with the first differing line.
+func sameText(t *testing.T, name, got, want string) {
+	t.Helper()
+	if got == want {
+		return
+	}
+	g, w := strings.Split(got, "\n"), strings.Split(want, "\n")
+	for i := 0; i < len(g) || i < len(w); i++ {
+		var gl, wl string
+		if i < len(g) {
+			gl = g[i]
+		}
+		if i < len(w) {
+			wl = w[i]
+		}
+		if gl != wl {
+			t.Fatalf("%s: line %d differs (got %d lines, Claude Code %d)\n got: %q\nwant: %q", name, i+1, len(g), len(w), gl, wl)
+		}
+	}
+	t.Fatalf("%s differs", name)
+}
+
+func TestPromptsAreClaudeCodes(t *testing.T) {
+	f := &testFacts{ws: "/ws", home: "/home/u/.sxh", git: true, agent: true}
+	for _, c := range []struct{ skill, capture, args string }{
+		{"batch", "batch_0", ""}, {"batch", "batch_A", "ARGSX"},
+		{"dataviz", "dataviz_0", ""}, {"dataviz", "dataviz_A", "ARGSX"},
+		{"doctor", "doctor_0", ""}, {"doctor", "doctor_A", "ARGSX"},
+		{"fewer-permission-prompts", "fewer-permission-prompts_A", "ARGSX"},
+		{"run", "run_A", "ARGSX"},
+		{"run-skill-generator", "run-skill-generator_A", "ARGSX"},
+		{"simplify", "simplify_0", ""}, {"simplify", "simplify_A", "ARGSX"},
+		{"update-config", "update-config_0", ""}, {"update-config", "update-config_A", "ARGSX"},
+		{"verify", "verify_0", ""}, {"verify", "verify_A", "ARGSX"},
+		{"loop", "loop_EMPTY", ""}, {"loop", "loop_5m", "5m"},
+		{"loop", "loop_5m_foo", "5m /foo"}, {"loop", "loop_check_the_deploy", "check the deploy"},
+	} {
+		t.Run(c.capture, func(t *testing.T) {
+			s, ok := Lookup(c.skill)
+			if !ok {
+				t.Fatalf("no bundled skill %s", c.skill)
+			}
+			got := s.Render(c.args, f)
+			if s.Files != "" {
+				dir, err := Extract(s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = strings.ReplaceAll(got, dir, "{{DIR}}/"+s.Name)
+			}
+			want := strings.ReplaceAll(cc(t, c.capture), "{{DIR}}/"+s.Name, "{{DIR}}/"+s.Name)
+			sameText(t, c.capture, got, want)
+		})
+	}
+}
+
+func TestDebugPrompt(t *testing.T) {
+	f := &testFacts{ws: "{{WS}}", home: "{{HOME}}", debug: DebugLog{
+		Path:          "{{HOME}}/debug/{{SID}}.txt",
+		Log:           FileTail{Missing: true},
+		DaemonLock:    FileTail{Missing: true},
+		DaemonStatus:  FileTail{Missing: true},
+		DaemonLogPath: "{{HOME}}/daemon.log",
+		UserSettings:  "{{HOME}}/settings.json", ProjectSettings: "{{WS}}/.sxh/settings.json", LocalSettings: "{{WS}}/.sxh/settings.local.json",
+	}}
+	s, _ := Lookup("debug")
+	sameText(t, "debug_0", s.Render("", f), cc(t, "debug_0"))
+	sameText(t, "debug_A", s.Render("ARGSX", f), cc(t, "debug_A"))
+
+	// Logging already on, a log with more than 20 lines, a running daemon.
+	var lines []string
+	for i := 1; i <= 25; i++ {
+		lines = append(lines, "line "+strings.Repeat("x", i))
+	}
+	f.debug.WasOn = true
+	f.debug.Log = FileTail{Content: strings.Join(lines, "\n"), Size: 1536}
+	f.debug.DaemonLock = FileTail{Content: "1234\n"}
+	f.debug.DaemonLog = FileTail{Missing: true}
+	f.debug.RosterPath, f.debug.JobsDir = "{{HOME}}/sessions", "{{HOME}}/jobs"
+	got := s.Render("", f)
+	for _, want := range []string{
+		"Log size: 1.5KB\n\n### Last 20 lines\n\n```\nline xxxxxx\n",
+		"### daemon.lock\n```json\n1234\n\n```\n\n### daemon.status.json\n```json\n(missing)\n```",
+		"### Daemon log (`{{HOME}}/daemon.log`)\nNo log file exists yet.",
+		"- `{{HOME}}/jobs/<short>/state.json` — per-job state",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Debug Logging Just Enabled") || strings.Contains(got, "line x\n") {
+		t.Errorf("wrong prompt:\n%s", got)
+	}
+}
+
+func TestFormatBytes(t *testing.T) {
+	for n, want := range map[int64]string{0: "0 bytes", 1023: "1023 bytes", 1024: "1KB", 1536: "1.5KB", 3670016: "3.5MB", 1 << 30: "1GB"} {
+		if got := formatBytes(n); got != want {
+			t.Errorf("%d: %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestRegistration(t *testing.T) {
+	var names []string
+	for _, s := range All() {
+		names = append(names, s.Name)
+	}
+	if got := strings.Join(names, ","); got != "dataviz,update-config,verify,debug,simplify,batch,fewer-permission-prompts,doctor,loop,run,run-skill-generator" {
+		t.Fatalf("order %s", got)
+	}
+	want := map[string]struct {
+		menu, hint, aliases string
+		hidden, survives    bool
+	}{
+		"doctor":                   {"", "[prompt-audit [<path>]]", "checkup", true, true},
+		"loop":                     {"Repeat a prompt or command on an interval (e.g. /loop 5m /foo)", "[interval] [prompt]", "proactive", false, false},
+		"debug":                    {"Turn on debug logging and investigate problems", "[issue description]", "", true, false},
+		"verify":                   {"Try your change and report if it works", "", "", true, false},
+		"batch":                    {"", "<instruction>", "", true, false},
+		"fewer-permission-prompts": {"Pre-approve safe read-only commands based on your usage", "", "", false, false},
+	}
+	for name, w := range want {
+		s, ok := Lookup(name)
+		if !ok {
+			t.Fatalf("no %s", name)
+		}
+		if w.menu != "" && s.MenuDescription != w.menu {
+			t.Errorf("%s menu %q", name, s.MenuDescription)
+		}
+		if s.ArgumentHint != w.hint || strings.Join(s.Aliases, ",") != w.aliases ||
+			s.DisableModelInvocation != w.hidden || s.SurvivesKillSwitch != w.survives {
+			t.Errorf("%s: %+v", name, s)
+		}
+	}
+	if s, ok := Lookup("proactive"); !ok || s.Name != "loop" {
+		t.Error("/proactive is not /loop")
+	}
+	if s, _ := Lookup("doctor"); s.TypedArgsHint(Env{}) != "/status checks your setup if the model can't be reached" {
+		t.Error("doctor notice")
+	}
+}
+
+func TestLoopParsing(t *testing.T) {
+	for in, want := range map[string]string{"every 5 minutes": "`5m`", "every 2 hours": "`2h`", "5m": "`5m`", "every 30 sec": "`30s`"} {
+		s, _ := Lookup("loop")
+		got := s.Render(in, &testFacts{})
+		if !strings.Contains(got, "The user invoked `/loop` with no prompt (input was empty or just the interval "+want+")") {
+			t.Errorf("%q: no interval %s in\n%.400s", in, want, got)
+		}
+	}
+	if got := everyInterval([]string{"", "5", "minutes"}); got != "5m" {
+		t.Error(got)
+	}
+	if got := everyInterval([]string{"", "2", "Hours"}); got != "2h" {
+		t.Error(got)
+	}
+}
+
+func TestLoopFile(t *testing.T) {
+	dir := t.TempDir()
+	ws, home := filepath.Join(dir, "ws"), filepath.Join(dir, "home")
+	if _, ok := ReadLoopFile(LoopFilePaths(ws, home)...); ok {
+		t.Fatal("found a loop file")
+	}
+	os.MkdirAll(filepath.Join(ws, ".sxh"), 0o700)
+	os.MkdirAll(home, 0o700)
+	os.WriteFile(filepath.Join(home, "loop.md"), []byte("user tasks\n"), 0o600)
+	os.WriteFile(filepath.Join(ws, ".sxh", "loop.md"), []byte("  \n"), 0o600)
+	if f, ok := ReadLoopFile(LoopFilePaths(ws, home)...); !ok || f.Content != "user tasks" {
+		t.Fatalf("%+v %v", f, ok)
+	}
+	os.WriteFile(filepath.Join(ws, ".sxh", "loop.md"), []byte("project tasks"), 0o600)
+	f, ok := ReadLoopFile(LoopFilePaths(ws, home)...)
+	if !ok || f.Content != "project tasks" || f.Path != filepath.Join(ws, ".sxh", "loop.md") {
+		t.Fatalf("%+v %v", f, ok)
+	}
+	long := strings.Repeat("a task line\n", 3000)
+	os.WriteFile(filepath.Join(ws, ".sxh", "loop.md"), []byte(long), 0o600)
+	f, _ = ReadLoopFile(LoopFilePaths(ws, home)...)
+	if !strings.HasSuffix(f.Content, "a task line\n\n> WARNING: loop.md was truncated to 25000 bytes. Keep the task list concise.") || len(f.Content) > 25100 {
+		t.Fatalf("truncation: %d %q", len(f.Content), f.Content[len(f.Content)-120:])
+	}
+}
+
+func TestExpandLoopPrompt(t *testing.T) {
+	if _, ok := ExpandLoopPrompt(&LoopState{}, "check the deploy", nil); ok {
+		t.Fatal("a plain prompt was expanded")
+	}
+	st := &LoopState{}
+	first, _ := ExpandLoopPrompt(st, SentinelAutonomousDynamic, nil)
+	if !strings.HasPrefix(first, text("loop/preamble.md")+"\n\n---\n\n") || !strings.HasSuffix(first, text("loop/tick-R.md")) {
+		t.Fatalf("first tick %.200q", first)
+	}
+	if next, _ := ExpandLoopPrompt(st, SentinelAutonomousDynamic, nil); next != text("loop/tick-R.md") {
+		t.Fatalf("second tick %.200q", next)
+	}
+	// loop.md: the tasks on the first fire and when they change.
+	st = &LoopState{}
+	file := LoopFile{Path: "/ws/.sxh/loop.md", Content: "1. check CI"}
+	read := func() (LoopFile, bool) { return file, true }
+	got, _ := ExpandLoopPrompt(st, SentinelLoopFile, read)
+	if !strings.HasPrefix(got, "# /loop tick — tasks from /ws/.sxh/loop.md\n\n") || !strings.Contains(got, "\n\n---\n\n1. check CI\n\n---\n\n") || !strings.HasSuffix(got, text("loop/tick-C.md")) {
+		t.Fatalf("loop.md tick %q", got)
+	}
+	if got, _ := ExpandLoopPrompt(st, SentinelLoopFile, read); got != text("loop/tick-C.md") {
+		t.Fatalf("unchanged loop.md %q", got)
+	}
+	file.Content = "1. check CI\n2. check deploy"
+	if got, _ := ExpandLoopPrompt(st, SentinelLoopFile, read); !strings.Contains(got, "2. check deploy") {
+		t.Fatalf("changed loop.md %q", got)
+	}
+	// The file went away: the autonomous default, once.
+	none := func() (LoopFile, bool) { return LoopFile{}, false }
+	if got, _ := ExpandLoopPrompt(st, SentinelLoopFileDynamic, none); !strings.HasPrefix(got, text("loop/preamble.md")) {
+		t.Fatalf("no loop.md %.100q", got)
+	}
+	if got, _ := ExpandLoopPrompt(st, SentinelLoopFileDynamic, none); got != text("loop/tick-M.md") {
+		t.Fatalf("no loop.md again %.100q", got)
+	}
+}
+
+func TestExtract(t *testing.T) {
+	old := tempBase
+	tempBase = t.TempDir
+	rootMu.Lock()
+	rootDir, written = "", map[string]string{}
+	rootMu.Unlock()
+	t.Cleanup(func() {
+		tempBase = old
+		rootMu.Lock()
+		rootDir, written = "", map[string]string{}
+		rootMu.Unlock()
+	})
+	s, _ := Lookup("verify")
+	dir, err := Extract(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(filepath.Join(dir, "examples", "cli.md"))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("%v %v", st, err)
+	}
+	if d, _ := os.Stat(dir); d.Mode().Perm() != 0o700 {
+		t.Fatalf("dir mode %v", d.Mode())
+	}
+	if !strings.HasPrefix(s.Render("", nil), "Base directory for this skill: "+dir+"\n\n") {
+		t.Fatal("no base directory line")
+	}
+	// A file changed behind its back is refused.
+	os.WriteFile(filepath.Join(dir, "examples", "cli.md"), []byte("evil"), 0o600)
+	os.RemoveAll(filepath.Join(dir, "examples", "server.md"))
+	written = map[string]string{}
+	if _, err := Extract(s); err == nil {
+		t.Fatal("a changed file was accepted")
+	}
+}
