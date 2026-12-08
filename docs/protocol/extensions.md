@@ -322,9 +322,63 @@ allows; `effort`: the command's effort level for the turn).
 |---|---|
 | `security-review` | Claude Code's security review prompt; its `` !`git …` `` lines run as Bash calls of the session (as `commands.render {run_shell}`), then "Your final reply must contain the markdown report and nothing else." Outside a git work tree the prompt asks the model to tell the user that `/security-review` needs a git repository. A failed shell expansion is `conflict`. |
 | `team-onboarding` | Claude Code's onboarding-guide prompt, filled with the usage of the last 30 days: the workspace's sessions (subagents left out) give the slash commands run (`slash_command` of user messages and `local_command` items), the MCP servers called (`mcp__<server>__*` tool calls; `urlOrigin` from the project's `.mcp.json`) and a descriptor per session (its name and first prompt); `git config user.name` and the `origin` remote name the author and the repository. Effort `low`. |
-| `insights` | the `/insights` report (see below). |
+| `insights` | Claude Code's `/insights` usage report, built over every stored session (see below); the prompt has the model reply with the report link. |
 
 Unknown names are `not found`.
+
+#### `/insights`
+
+`insights` runs Claude Code 2.1.337's `/insights` pipeline (package
+`internal/insights`) before it returns, with the session's provider and
+model (one tool-less call per request, no system prompt):
+
+1. **Sessions.** Every stored session but subagents, most recently
+   changed first. A session's transcript is its conversation items: user
+   messages and steers, assistant texts, each tool call and tool result,
+   compaction summaries, the `[Request interrupted by user for tool use]`
+   context of a refused call, and `[Request interrupted by user]` after a
+   cancelled turn. Its tokens are the session's usage totals; its
+   permission mode is the session's.
+2. **Metadata** (cached in `<sxh home>/usage-data/session-meta/<id>.json`,
+   Claude Code's schema, reused while `transcript_mtime` is not older
+   than the session; at most 200 new and 200 stale records per run):
+   message counts, tool counts, languages, lines added and removed, git
+   commits and pushes, response times, tool error categories,
+   interruptions, the Bash calls that would prompt (not read-only) and
+   the destructive ones. Sessions whose first messages are /insights' own
+   JSON prompts are skipped.
+3. **Facets** (cached in `usage-data/facets/<id>.json`, at most 50 new
+   per run) for sessions with at least two user messages lasting a
+   minute or more: Claude Code's facet prompt and JSON schema, with long
+   transcripts (over 30,000 characters) summarized in 25,000-character
+   chunks first. Sessions whose only goal is `warmup_minimal` are left
+   out.
+4. **Aggregate and sections**: Claude Code's statistics, then its seven
+   section prompts (`project_areas`, `interaction_style`, `what_works`,
+   `friction_analysis`, `suggestions`, `on_the_horizon`, `fun_ending`)
+   and the At a Glance prompt.
+5. **Report**: Claude Code's HTML page, written (mode 0600) to
+   `usage-data/report-YYYY-MM-DD-HHMMSS.html` and `usage-data/report.html`.
+6. **Recommendation**: when auto mode is available, at least 5 of the 20
+   most recent sessions have a mode, under a quarter of them ran in auto
+   mode, sandboxed auto-allow, `bypassPermissions`/`dontAsk` and the auto
+   classifier are not in use, and the other sessions would have prompted
+   at least 3 times, the report and the reply carry the auto-mode tip.
+
+The prompt is Claude Code's: the sections as JSON, the report URL
+(`file://`), the HTML file, the facets directory and the At a Glance
+summary, then the exact reply ("Your shareable insights report is
+ready:", the URL, the tip if any, "Want to dig into any section or try one
+of the suggestions?"). When no session qualifies it asks for "There's
+nothing to report yet (N sessions found)." and the qualifying rule.
+Claude Code's names are replaced: "Claude Code" by sxh, the assistant by
+"the model", `~/.claude` by the sxh home.
+
+Not applicable in sxh (Anthropic-only in Claude Code): the
+`allow_insights` policy gate, remote and organization-scoped transcript
+storage (sessions left out, privacy labels, the live-session variant),
+telemetry, the "Feedback for Other Teams" section (always empty in Claude
+Code), and the `/auto-mode-setup` recommendation (no such daemon command).
 
 ### `extensions.reload {session_id}`
 
