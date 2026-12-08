@@ -463,7 +463,12 @@ dialog (↑/↓, Space, Enter, Esc).
   machine. If the browser runs elsewhere, paste the URL it was sent to with
   `/mcp auth <server> <url>`. The grant is kept in the daemon's data
   directory (`mcp-oauth.json`, readable only by you) and refreshed when it
-  expires; **Clear authentication** forgets it.
+  expires; **Clear authentication** forgets it. As in Claude Code, the
+  model can start the sign-in too: while a server waits for one, it offers
+  `mcp__<server>__authenticate` (answers with the page for you to open)
+  and `mcp__<server>__complete_authentication` (takes the redirect URL you
+  paste when the page could not load) in place of its tools. Both are
+  deferred behind `ToolSearch` and need no approval.
 - **Tools** are named `mcp__<server>__<tool>` and have the `network` effect,
   so permission rules can target them: `mcp__github__*`, `mcp__*`.
   Server-provided hints such as "read only" are shown but never trusted:

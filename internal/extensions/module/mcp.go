@@ -199,6 +199,14 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 	seen := map[string]bool{}
 	var mcpTools []*mcpTool
 	for _, st := range m.pool.States(snap.key) {
+		if st.Status == mcp.StatusNeedsAuth {
+			// A server waiting for a sign-in offers its sign-in tools
+			// (Claude Code's auth stubs).
+			if e, ok := snap.server(st.Name); ok && e.gate == "" {
+				out = append(out, m.authTools(snap.key, e.cfg)...)
+			}
+			continue
+		}
 		if st.Status != mcp.StatusConnected {
 			continue
 		}
