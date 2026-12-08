@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,6 +27,14 @@ import (
 //     the session's part; the request carries the prompt-caching-scope
 //     and cache-diagnosis betas. Elsewhere the static part joins the
 //     session's part after the identity line.
+//   - a first-party request that sends MCP tools inline goes as the
+//     identity line and the rest, without the global scope (Claude
+//     Code's skipGlobalCacheForSystemPrompt): the API refuses a
+//     global-scope block after them. When the API refuses the scope all
+//     the same (an HTTP 400 naming cache_control.scope or the
+//     prompt-caching-scope beta), the adapter retries the request once
+//     without it and leaves it off from then on (Claude Code's
+//     scopeRefused).
 //   - message breakpoints, each on the last block of its message: the
 //     last message that can take one, and the one before it that can
 //     take one. A trailing mid-conversation system message takes the
@@ -60,10 +69,9 @@ type systemBlock struct {
 }
 
 // systemBlocks is the system array of a request (nil when it has no
-// system prompt). scope: the global-scope layout applies
-// (providers.SystemBreakpoints).
-func systemBlocks(req providers.Request, scope bool) []systemBlock {
-	parts := providers.SystemBreakpoints(req, scope)
+// system prompt), cut by layout (providers.SystemBreakpoints).
+func systemBlocks(req providers.Request, layout providers.SystemLayout) []systemBlock {
+	parts := providers.SystemBreakpoints(req, layout)
 	if parts == nil {
 		return nil
 	}
@@ -99,6 +107,52 @@ func globalScope(baseURL string, lookup func(string) (string, bool)) bool {
 	}
 	u, err := url.Parse(baseURL)
 	return err == nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), firstPartyHost)
+}
+
+// systemLayout is the system prompt layout of a request: on a
+// first-party base URL the global-scope one, unless the request sends MCP
+// tools inline (Claude Code's tool_based layout) or the API refused the
+// scope (scopeRefused).
+func (a *Adapter) systemLayout(firstParty bool, tools []providers.ToolDef) providers.SystemLayout {
+	switch {
+	case !firstParty, providers.InlineMCPTools(tools):
+		return providers.LayoutPlain
+	case a.scopeRefused.Load():
+		return providers.LayoutUnscoped
+	}
+	return providers.LayoutGlobal
+}
+
+// refuseScope reports whether a failed first-party request was refused
+// for its cache scope and can be retried without it: an HTTP 400 that
+// names cache_control.scope, or that names the prompt-caching-scope beta
+// (Claude Code heals a rejected beta the same way: tengu_beta_400_healed,
+// then the system blocks rebuilt with scopeRefused). It records the
+// refusal, which holds for the adapter's later requests, and logs it.
+func (a *Adapter) refuseScope(status int, body []byte, layout providers.SystemLayout) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	msg := string(body)
+	scopeErr := layout == providers.LayoutGlobal && strings.Contains(msg, "cache_control.scope")
+	betaErr := !a.betaRefused.Load() && strings.Contains(msg, betaPromptCachingScope)
+	if !scopeErr && !betaErr {
+		return false
+	}
+	a.scopeRefused.Store(true)
+	if betaErr {
+		a.betaRefused.Store(true)
+	}
+	slog.Warn("anthropic: the API refused the global prompt cache scope; retrying without it and leaving it off for this provider",
+		"provider", a.name, "beta_rejected", betaErr, "error", truncate(msg, 300))
+	return true
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "..."
 }
 
 // stampable reports whether message m can carry a breakpoint: every user
@@ -169,22 +223,25 @@ func stampMessages(msgs []anthropicMessage, cache providers.PromptCache, marked 
 }
 
 // applyPromptCache sets the system blocks and the breakpoints of body.
-func applyPromptCache(body *anthropicRequest, req providers.Request, marked [][2]int, scope bool) {
-	body.System = systemBlocks(req, scope)
+func applyPromptCache(body *anthropicRequest, req providers.Request, marked [][2]int, layout providers.SystemLayout) {
+	body.System = systemBlocks(req, layout)
 	stampMessages(body.Messages, req.Cache, marked)
 }
 
 // cacheBetas adds the beta headers of the cache: extended-cache-ttl for
-// one-hour breakpoints; prompt-caching-scope and cache-diagnosis on a
-// first-party base URL (scope), as Claude Code sends them on every
-// request there. A configured anthropic-beta header (ApplyHeaders ran
-// before) keeps its values.
-func cacheBetas(h http.Header, cache providers.PromptCache, scope bool) {
+// one-hour breakpoints; prompt-caching-scope (scopeBeta: unless the API
+// rejected it) and cache-diagnosis on a first-party base URL, as Claude
+// Code sends them on every request there, MCP tools inline or not. A
+// configured anthropic-beta header (ApplyHeaders ran before) keeps its
+// values.
+func cacheBetas(h http.Header, cache providers.PromptCache, firstParty, scopeBeta bool) {
 	if cache.On && !cache.NoBetas && cache.SystemTTL() == providers.CacheTTL1h {
 		addBeta(h, providers.BetaExtendedCacheTTL)
 	}
-	if scope {
-		addBeta(h, betaPromptCachingScope)
+	if firstParty {
+		if scopeBeta {
+			addBeta(h, betaPromptCachingScope)
+		}
 		addBeta(h, betaCacheDiagnosis)
 	}
 }
