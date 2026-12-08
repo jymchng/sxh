@@ -254,7 +254,9 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	}
 	if e.skill != nil && isBundled(*e.skill) {
 		out := dto.CommandRender{Kind: e.info.Kind}
-		m.renderBundled(ctx, sessionID, *e.skill, arguments, o, &out)
+		if err := m.renderBundled(ctx, sessionID, snap, *e.skill, arguments, o, &out); err != nil {
+			return dto.CommandRender{}, err
+		}
 		return out, nil
 	}
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}

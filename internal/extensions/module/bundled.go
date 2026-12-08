@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
@@ -13,8 +14,9 @@ import (
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
-// Bundled skills: Claude Code 2.1.337's /code-review (alias /review) and
-// /simplify (docs/cc-parity/code-review.md), built into sxh. They are
+// Bundled skills: Claude Code 2.1.337's /code-review (alias /review),
+// /simplify (docs/cc-parity/code-review.md) and its built-in prompt
+// command /security-review, built into sxh. They are
 // listed to the model after the user's, project's and plugins' skills,
 // in Claude Code's order, and a skill or command of the same name
 // shadows them. Their prompts are built for each run (internal/
@@ -44,6 +46,11 @@ var bundled = []extensions.Skill{
 	{
 		Name: codereview.SimplifyName, Description: codereview.SimplifyDescription,
 		ArgumentHint: codereview.SimplifyArgumentHint, UserInvocable: true, Scope: ScopeBundled, Source: SourceBundled,
+	},
+	{
+		// Claude Code's built-in prompt command /security-review.
+		Name: codereview.SecurityName, Description: codereview.SecurityDescription,
+		AllowedTools: codereview.SecurityAllowedTools, UserInvocable: true, Scope: ScopeBundled, Source: SourceBundled,
 	},
 }
 
@@ -136,14 +143,50 @@ func bundledInvocable(sk *extensions.Skill) invocable {
 
 // renderBundled fills commands.render for a bundled skill: a forked run
 // is started by skills.run; an inline one is a command turn.
-func (m *Module) renderBundled(ctx context.Context, sessionID string, sk extensions.Skill, arguments string, o RenderOptions, out *dto.CommandRender) {
+func (m *Module) renderBundled(ctx context.Context, sessionID string, snap *snapshot, sk extensions.Skill, arguments string, o RenderOptions, out *dto.CommandRender) error {
+	if sk.Name == codereview.SecurityName {
+		var run extensions.ShellFunc
+		if o.RunShell {
+			run = m.shellRunner(ctx, sessionID, "", "", "command:"+sk.Name, &out.ShellRan)
+		}
+		out.Name, out.AllowedTools = sk.Name, sk.AllowedTools
+		p, err := m.securityReview(ctx, sessionID, snap.shellFor(run))
+		if err != nil {
+			return renderError(ctx, err)
+		}
+		out.Prompt = p
+		// Expansions are left to run without run_shell (none outside a
+		// repository, nor under disableSkillShellExecution).
+		out.ShellExpansion = !o.RunShell && !snap.noShell && extensions.HasShellExpansion(p)
+		return nil
+	}
 	r := m.runBundled(ctx, sessionID, sk, arguments, o.Invocation)
 	out.Name, out.Effort, out.Notice = sk.Name, r.effort, r.notice
 	if r.fork && o.RunShell {
 		out.Fork = true
-		return
+		return nil
 	}
 	out.Prompt = r.prompt
+	return nil
+}
+
+// securityReview is the /security-review prompt of a session (Claude
+// Code's r4n): outside a git repository, what to tell the user;
+// otherwise the template with its git commands run, and the reply rule.
+// Arguments are not used, as in Claude Code.
+func (m *Module) securityReview(ctx context.Context, sessionID string, run extensions.ShellFunc) (string, error) {
+	cwd := ""
+	if sess, err := m.app.SessionGet(ctx, sessionID); err == nil {
+		cwd = application.SessionCwd(sess)
+	}
+	if !codereview.InGitRepo(cwd) {
+		return codereview.SecurityNotRepo(cwd), nil
+	}
+	body, err := extensions.Render(codereview.SecurityTemplate, "", run)
+	if err != nil {
+		return "", err
+	}
+	return codereview.SecurityPrompt(body), nil
 }
 
 // runBundledFork is skills.run of a bundled skill: the review starts in
@@ -194,6 +237,24 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 // forked result only for a command the user ran in the foreground).
 func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, arguments string) builtin.LoadedSkill {
 	out := builtin.LoadedSkill{Name: sk.Name, Source: "bundled:" + sk.Name}
+	if sk.Name == codereview.SecurityName {
+		cc, inCall := tools.CallFrom(ctx)
+		var run extensions.ShellFunc
+		if inCall && l.sessionID != "" {
+			run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
+		}
+		p, err := l.m.securityReview(ctx, l.sessionID, l.snap.shellFor(run))
+		if err != nil {
+			res := tools.Result{Output: err.Error(), IsError: true}
+			out.Result = &res
+			return out
+		}
+		out.Prompt = p
+		if inCall && l.sessionID != "" {
+			out.Followup = p
+		}
+		return out
+	}
 	r := l.m.runBundled(ctx, l.sessionID, sk, arguments, false)
 	out.Prompt = r.prompt
 	cc, inCall := tools.CallFrom(ctx)
