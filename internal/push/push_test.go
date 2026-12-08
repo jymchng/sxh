@@ -176,7 +176,9 @@ func TestPresenceCheckCanBeDisabled(t *testing.T) {
 	tool := &Tool{
 		Settings: func(context.Context) (*Config, bool) { return &Config{Webhook: &Webhook{URL: "https://w"}}, true },
 		Presence: func() Presence { return Presence{Interactive: true, FocusKnown: true, Focused: true} },
-		Getenv:   func(k string) string { return map[string]string{"CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK": "1"}[k] },
+		Getenv: func(k string) string {
+			return map[string]string{"CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK": "1"}[k]
+		},
 	}
 	res, _ := tool.Execute(context.Background(), json.RawMessage(`{"message":"m"}`))
 	if res.Output != "Terminal notification sent. Mobile push requested." {

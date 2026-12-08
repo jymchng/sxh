@@ -92,8 +92,8 @@ var sxhKeys = []*Key{
 		),
 		Description: "Channels of PushNotification and of \"Push when actions required\": an ntfy server and topic, a webhook URL; the token and the header value come from the environment variables tokenEnv and headerEnv name. Setting it turns PushNotification on (docs/configuration.md, \"Push notifications\")."},
 	{Name: KeyArtifacts, Origin: "sxh", Sources: SourceTrusted,
-		SourceNote: "Read from the user, flag and managed settings only.",
-		schema: obj(opt("publishDir", str().minLength(1)), opt("baseUrl", str().url())),
+		SourceNote:  "Read from the user, flag and managed settings only.",
+		schema:      obj(opt("publishDir", str().minLength(1)), opt("baseUrl", str().url())),
 		Description: "Where the Artifact tool publishes pages: publishDir, a directory a static web server serves at baseUrl, instead of the daemon's HTTP server (docs/configuration.md, \"Artifacts\")."},
 }
 
