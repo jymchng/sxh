@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain"
@@ -14,7 +15,7 @@ import (
 const MaxPlanBytes = 1 << 20
 
 // PlanStore keeps one daemon-owned plan file per session:
-// <dir>/<session-id>.md. ExitPlanMode writes it, clients read and
+// <dir>/<name>.md, the name Claude Code's plan slug (NameFor). ExitPlanMode writes it, clients read and
 // rewrite it through plan.get and plan.update (to edit it in $EDITOR), and
 // the content at approval time is what the model is told to follow.
 type PlanStore struct {
@@ -22,6 +23,10 @@ type PlanStore struct {
 	// DirFor, when set, returns the plan directory of a session ("" =
 	// the store directory): the plansDirectory setting.
 	DirFor func(sessionID string) string
+	// NameFor, when set, returns the file name (without .md) of a
+	// session's plan in dir (Claude Code's plan slug); "" or unset: the
+	// session id.
+	NameFor func(sessionID, dir string) string
 }
 
 // NewPlanStore returns a store rooted at dir (conventionally
@@ -46,7 +51,14 @@ func (p *PlanStore) Path(sessionID string) (string, error) {
 	if err := domain.ValidID(domain.PrefixSession, sessionID); err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	return filepath.Join(p.dirOf(sessionID), sessionID+".md"), nil
+	dir := p.dirOf(sessionID)
+	name := sessionID
+	if p.NameFor != nil {
+		if n := p.NameFor(sessionID, dir); n != "" && !strings.ContainsAny(n, `/\`) && n != "." && n != ".." {
+			name = n
+		}
+	}
+	return filepath.Join(dir, name+".md"), nil
 }
 
 func (p *PlanStore) dirOf(sessionID string) string {
@@ -98,7 +110,7 @@ func (p *PlanStore) Write(sessionID, content string) (Plan, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Plan{}, fmt.Errorf("interactions: plan directory: %w", err)
 	}
-	tmp, err := os.CreateTemp(dir, "."+sessionID+".*.tmp")
+	tmp, err := os.CreateTemp(dir, "."+strings.TrimSuffix(filepath.Base(path), ".md")+".*.tmp")
 	if err != nil {
 		return Plan{}, fmt.Errorf("interactions: plan file: %w", err)
 	}

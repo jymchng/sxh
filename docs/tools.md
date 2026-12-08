@@ -63,7 +63,7 @@ every definition with Claude Code's (`TestDefinitionsAreClaudeCodes` in
 | `Skill` | yes | the skills are listed in a system message |
 | `ToolSearch` | yes | loads deferred tools (extension module) |
 | `CronCreate` / `CronDelete` / `CronList` | deferred | session-scoped scheduled prompts |
-| `EnterPlanMode` / `ExitPlanMode` | deferred | the plan is the plan file (`~/.sxh/plans/<session>.md`), written with Write/Edit; `ExitPlanMode` reads it |
+| `EnterPlanMode` / `ExitPlanMode` | deferred | the plan is the plan file (`~/.sxh/plans/<slug>.md`), written with Write/Edit; `ExitPlanMode` reads it |
 | `EnterWorktree` / `ExitWorktree` | deferred | move the session into a worktree under `<repo>/.sxh-worktrees/` and back ([workspace](protocol/workspace.md#worktrees-the-session-moves-into-worktree_tools)) |
 | `Monitor` | deferred | streams a background command's output lines |
 | `NotebookEdit` | deferred | one cell of a `.ipynb` |

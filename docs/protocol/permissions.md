@@ -218,7 +218,7 @@ grants, right after the deny rules (verdict source `settings`):
   /add-dir, or to remove that setting.` (`<path> resolves through a
   symlink to <target>, which is outside …` for a link). The files sxh
   keeps for the session are not refused: its plan file
-  (`~/.sxh/plans/<session>.md`), its background job folder
+  (`~/.sxh/plans/<slug>.md`), its background job folder
   (`~/.sxh/jobs/<short id>`) and the project's auto-memory folder
   (`~/.sxh/projects/<project>/memory`); a write there is decided as
   without the setting. sxh has no scratchpad folder;

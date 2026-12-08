@@ -26,3 +26,15 @@ func TestParseSessionTitle(t *testing.T) {
 		}
 	}
 }
+
+// PROMPT-20: the session-name request at plan approval is Claude Code
+// 2.1.337's (capture 105-plan-namer).
+func TestSessionNameMatchesClaudeCode(t *testing.T) {
+	diff(t, "name system prompt", fixture(t, "session-name-system.txt"), SessionNameSystem)
+	user := fixture(t, "session-name-user.txt")
+	plan := user[len("<conversation>\n") : len(user)-len("\n</conversation>")]
+	diff(t, "name user message", user, SessionNameUser(plan))
+	if got := ParseSessionName("```json\n{\"name\":\"fix-calc-add\"}\n```"); got != "fix-calc-add" {
+		t.Errorf("name %q", got)
+	}
+}

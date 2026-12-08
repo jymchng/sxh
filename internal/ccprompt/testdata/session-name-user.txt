@@ -1,0 +1,4 @@
+<conversation>
+Context: `calc.py:add` returns `a - b`, so it fails to add its arguments; no tests or callers were found.
+Plan: Change the return to `a + b` and verify with direct checks for positive, negative, and zero inputs (or add focused tests if a test harness exists).
+</conversation>

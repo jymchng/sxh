@@ -68,10 +68,13 @@ type msgUpdateSession struct {
 	Metadata map[string]string
 	SetName  bool
 	Name     string
-	// AutoName: Name is a generated name (agents_namer.go): it is set
+	// AutoName: Name is a generated name (session_title.go): it is set
 	// with name_source "auto", and only while the session has no real
 	// name (the user may have renamed it meanwhile).
 	AutoName bool
+	// Replace: an AutoName replaces an earlier generated name (not a
+	// user's): the name from an approved plan over the session's title.
+	Replace bool
 	// Merge sets single metadata keys and keeps the others.
 	Merge map[string]string
 }
@@ -562,10 +565,14 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 		return err
 	}
 	if m.AutoName {
-		if session.Named(sess.Metadata) {
+		if sess.Metadata[session.MetaNameSource] == session.NameSourceUser || (!m.Replace && session.Named(sess.Metadata)) {
 			return nil
 		}
-		m.SetName, m.Merge = true, map[string]string{session.MetaNameSource: session.NameSourceAuto}
+		merge := map[string]string{session.MetaNameSource: session.NameSourceAuto}
+		for k, v := range m.Merge {
+			merge[k] = v
+		}
+		m.SetName, m.Merge = true, merge
 	}
 	if m.SetName {
 		sess.Name = m.Name

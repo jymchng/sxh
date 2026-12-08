@@ -38,20 +38,11 @@ type titleState struct {
 	// fallback is the text a failed request was for, with the unusable
 	// answers it may still get (Claude Code's fallback, two).
 	fallback map[string]titleText
-	// complete replaces the model call (tests).
-	complete func(ctx context.Context, sessionID string, req providers.Request) (string, error)
 }
 
 type titleText struct {
 	text string
 	left int
-}
-
-// SetTitleForTest replaces the title request's model call.
-func (m *AgentsModule) SetTitleForTest(fn func(ctx context.Context, sessionID string, req providers.Request) (string, error)) {
-	m.titles.mu.Lock()
-	m.titles.complete = fn
-	m.titles.mu.Unlock()
 }
 
 // titleProse is the text of a prompt a title is asked for (Claude Code's
@@ -174,25 +165,68 @@ func (m *AgentsModule) requestTitle(ctx context.Context, sess *session.Session, 
 		OutputSchema: json.RawMessage(ccprompt.SessionTitleSchema),
 		Thinking:     providers.ThinkingDisabled,
 	}
-	m.titles.mu.Lock()
-	fn := m.titles.complete
-	m.titles.mu.Unlock()
-	if fn != nil {
-		answer, err := fn(ctx, sess.ID, req)
-		if err != nil {
-			return "", err
-		}
-		return ccprompt.ParseSessionTitle(answer), nil
-	}
-	ms, err := m.s.modelSettingsNoCache(sess)
-	if err != nil {
-		return "", err
-	}
-	ctx = m.s.WithSessionEnv(ctx, sess)
-	req.Model = m.s.smallFastModel(ctx, ms.Provider, ms.ProviderName, ms.Model)
-	answer, err := completeText(ctx, ms.Provider, req)
+	answer, err := m.s.helperComplete(ctx, sess, req)
 	if err != nil {
 		return "", err
 	}
 	return ccprompt.ParseSessionTitle(answer), nil
 }
+
+// helperComplete makes one of Claude Code's helper requests (title,
+// name) for a session: its provider, the small, fast model.
+func (s *Services) helperComplete(ctx context.Context, sess *session.Session, req providers.Request) (string, error) {
+	ms, err := s.modelSettingsNoCache(sess)
+	if err != nil {
+		return "", err
+	}
+	ctx = s.WithSessionEnv(ctx, sess)
+	req.Model = s.smallFastModel(ctx, ms.Provider, ms.ProviderName, ms.Model)
+	return completeText(ctx, ms.Provider, req)
+}
+
+// planNameMax is how much of the plan the name request reads (Claude
+// Code's 1000 characters).
+const planNameMax = 1000
+
+// NameSessionFromPlan names a session when the user approves its plan,
+// as Claude Code does (rename_generate_name over the plan's first 1000
+// characters): in the background, the kebab-case name stored with
+// name_source "auto", unless the session already has a name of its own
+// (a user's, or one from an earlier plan). agents.auto_name false turns
+// it off.
+func (s *Services) NameSessionFromPlan(ctx context.Context, sessionID, plan string) {
+	if !s.cfg.Agents.AutoNameOn() || strings.TrimSpace(plan) == "" {
+		return
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil || sess.Metadata[session.MetaNameSource] == session.NameSourceUser || sess.Metadata[MetaPlanNamed] != "" {
+		return
+	}
+	if r := []rune(plan); len(r) > planNameMax {
+		plan = string(r[:planNameMax])
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), titleTimeout)
+		defer cancel()
+		answer, err := s.helperComplete(ctx, sess, providers.Request{
+			System:       ccprompt.SessionNameSystem,
+			Messages:     []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: ccprompt.SessionNameUser(plan)}}}},
+			OutputSchema: json.RawMessage(ccprompt.SessionNameSchema),
+			Thinking:     providers.ThinkingDisabled,
+		})
+		if err != nil {
+			s.log.Debug("plan name", "session", sessionID, "error", err.Error())
+			return
+		}
+		name := ccprompt.ParseSessionName(answer)
+		if name == "" {
+			return
+		}
+		if _, err := s.askActor(ctx, sessionID, msgUpdateSession{Name: name, AutoName: true, Replace: true, Merge: map[string]string{MetaPlanNamed: "1"}}); err != nil {
+			s.log.Debug("plan name not stored", "session", sessionID, "error", err.Error())
+		}
+	}()
+}
+
+// MetaPlanNamed marks ("1") a session named from its approved plan.
+const MetaPlanNamed = "plan_named"
