@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (remote agents: approvals and small models)
+
+**Owner (answers):**
+- **Remote agents' approval prompts:** relay them to the local session, as Claude Code does.
+- **CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS:** implement it anyway, on every provider. This is a deviation from Claude Code, which honours it only for host-managed providers; it is recorded.
+
+- **Status:**
+  - The Agent `model` parameter and `isolation: "remote"` (on a remote sxh daemon) are merged into integration; the full suite is running before v0.1.44.
+  - The agent is now adding the approval relay and the small-models switch on its branch.
+
 ## 2026-12-08 CET (who is fixing the gaps)
 
 **Owner:** Which agents are fixing these gaps? Give their worktree location and branch name, and ask them to commit and push to the remote regularly.
