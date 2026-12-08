@@ -265,6 +265,10 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		// as Claude Code titles it (BG-15).
 		detail.Title = "Monitor"
 	}
+	if req.Tool == "Workflow" {
+		// Claude Code's workflow prompt (WF-15).
+		detail.Title = "Run a dynamic workflow?"
+	}
 
 	// Register the waiter before the approval is committed: a client
 	// sees the approval as soon as it is committed and may decide it (or
