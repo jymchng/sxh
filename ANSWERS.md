@@ -3,6 +3,26 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-08 CET (agent stops while thinking; artifacts decisions)
+
+**Owner:** It looks like the agent suddenly stops because its thinking tokens exceed the limit too. (Pasted: "can you organize the work in waves?" → 30 s of thinking, then nothing.)
+
+- **Confirmed** (owner's database, read only):
+  - That turn made one model call, which stopped at exactly 4,096 output tokens, all of it thinking, with no text and no tool call. sxh then ended the turn as "completed" with nothing shown.
+  - It is the same 4,096 cap: thinking counts against the output limit.
+- **Stopgap:** the Anthropic default limit goes from 4,096 to 32,000 (Claude Code's default), released as soon as the short suite passes.
+- **Full fix:** on `worktree-agent-outlimit`:
+  - per-model limits;
+  - Claude Code's recovery for a cut while still reasoning ("Output token limit hit while you were still reasoning… reason much more briefly and produce your answer");
+  - the cut mid-text and mid-tool-call cases;
+  - every side call.
+
+**Owner (answers on the cloud tools):**
+- **When Artifact is offered:** follow what Claude Code does.
+- **Companion skills:** bundle Claude Code's companion skills (/design-sync, artifact-design), adapted to the self-hosted backends.
+
+- **PushNotification, Artifact and DesignSync** (`worktree-agent-cloudtools`) are otherwise done. The agent is applying these two decisions, the ctrl+] key and the "Design: <summary>" title.
+
 ## 2026-12-08 CET (what else does the 4,096 cap affect?)
 
 **Owner:** Can you also investigate whether other aspects of sxh might be affected by this?
