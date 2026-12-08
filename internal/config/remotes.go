@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Remotes configures the remote sxh daemons that run the agents the
@@ -34,6 +35,29 @@ type Remotes struct {
 	Default string `json:"default,omitempty"`
 	// Registry holds the remotes by name.
 	Registry map[string]Remote `json:"registry,omitempty"`
+	// BlockedAfter is how long a remote agent may wait on an approval
+	// or a question nobody answers before its task is reported blocked
+	// (0 = 2m; Claude Code: a cloud session waiting on input).
+	BlockedAfter Duration `json:"blocked_after,omitempty"`
+	// LostAfter is how long the remote daemon may stay unreachable
+	// before a remote agent's task fails (0 = 30m).
+	LostAfter Duration `json:"lost_after,omitempty"`
+}
+
+// Blocked is BlockedAfter with its default.
+func (r Remotes) Blocked() time.Duration {
+	if r.BlockedAfter > 0 {
+		return r.BlockedAfter.D()
+	}
+	return 2 * time.Minute
+}
+
+// Lost is LostAfter with its default.
+func (r Remotes) Lost() time.Duration {
+	if r.LostAfter > 0 {
+		return r.LostAfter.D()
+	}
+	return 30 * time.Minute
 }
 
 // Remote is one remote sxh daemon.
@@ -76,6 +100,9 @@ var gitRemoteRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$`)
 func init() { RegisterValidator("remotes", func(c *Config) error { return c.Remotes.validate() }) }
 
 func (r Remotes) validate() error {
+	if r.BlockedAfter < 0 || r.LostAfter < 0 {
+		return fmt.Errorf("config: remotes.blocked_after and remotes.lost_after must not be negative")
+	}
 	for name, rm := range r.Registry {
 		if !remoteNameRE.MatchString(name) {
 			return fmt.Errorf("config: remotes.registry: invalid remote name %q", name)

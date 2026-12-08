@@ -7,12 +7,14 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // git runs git in dir with a hermetic configuration.
@@ -39,7 +41,7 @@ type remoteSetup struct {
 
 const remoteToken = "remote-secret-token-0123456789"
 
-func newRemoteSetup(t *testing.T) *remoteSetup {
+func newRemoteSetup(t *testing.T, configure ...func(*config.Config)) *remoteSetup {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
@@ -63,6 +65,9 @@ func newRemoteSetup(t *testing.T) *remoteSetup {
 		c.Agents.UserDir = t.TempDir()
 		c.Auth.Tokens = map[string]string{remoteToken: "admin"}
 		allowTools(c)
+		for _, f := range configure {
+			f(c)
+		}
 	}})
 	return &remoteSetup{bare: bare, checkout: checkout, remote: remote}
 }
@@ -202,5 +207,146 @@ func TestRemoteAgentRefusedWithoutRemote(t *testing.T) {
 	}
 	if kids := h.children(sid); len(kids) != 0 {
 		t.Fatalf("children: %v", kids)
+	}
+}
+
+// launchRemote starts a parent turn that launches one remote agent with
+// prompt and returns the parent session and the local child.
+func launchRemote(t *testing.T, h *harness, prompt string) (sid, child string) {
+	t.Helper()
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(toolCall("a1", "Agent", map[string]any{"description": "remote job", "prompt": prompt, "isolation": "remote"})),
+			text("launched"),
+		}},
+		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid = h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	kids := h.children(sid)
+	if len(kids) != 1 {
+		t.Fatalf("children: %v\n%s", kids, allToolResults(h.d.Fake()))
+	}
+	return sid, kids[0]
+}
+
+// remoteCompleted waits for the remote run's subagent.completed.
+func remoteCompleted(h *harness, sid string) map[string]any {
+	h.t.Helper()
+	var done map[string]any
+	h.eventually("remote run ended", func() bool {
+		for _, env := range h.events(sid, event.SubagentCompleted) {
+			done = payload(env)
+			return true
+		}
+		return false
+	})
+	return done
+}
+
+// remoteNotice waits for the remote task notice the parent's model got.
+func remoteNotice(h *harness) string {
+	h.t.Helper()
+	var notice string
+	h.eventually("remote notice", func() bool {
+		for _, rq := range h.d.Fake().Requests() {
+			if txt := requestText(rq); strings.Contains(txt, "<task-type>remote_agent</task-type>") {
+				notice = txt
+				return true
+			}
+		}
+		return false
+	})
+	return notice
+}
+
+// REMOTE-12: agent.cancel (and TaskStop) on a remote agent stops its turn
+// on the remote daemon; the parent is told the task was stopped.
+func TestRemoteAgentCancel(t *testing.T) {
+	r := newRemoteSetup(t)
+	t.Setenv("SXH_TEST_REMOTE_TOKEN", remoteToken)
+	h := start(t, allowTools, r.configure)
+	gitIn(t, filepath.Dir(h.ws), "clone", "-q", r.bare, h.ws)
+	r.remote.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "remote", Match: "^SLOW$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "g"}}},
+	}})
+	sid, child := launchRemote(t, h, "SLOW")
+	if err := r.remote.Fake().WaitHeld(h.ctx, "g"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := h.c.AgentCancel(h.ctx, child)
+	if err != nil || !res.Cancelled {
+		t.Fatalf("cancel: %+v %v", res, err)
+	}
+	r.remote.Fake().ReleaseAll()
+	if done := remoteCompleted(h, sid); done["status"] != "cancelled" {
+		t.Fatalf("subagent.completed: %v", done)
+	}
+	if n := remoteNotice(h); !strings.Contains(n, `Remote task "remote job" was stopped`) || !strings.Contains(n, "<status>killed</status>") {
+		t.Fatalf("notice:\n%s", n)
+	}
+	// The local child refuses turns: a remote agent is not continued here.
+	tr, err := h.d.App.TurnSubmit(h.ctx, child, "more", "")
+	if err == nil {
+		h.waitTurn(child, tr.ID, "CANCELLED")
+		got, _ := h.d.App.TurnGet(h.ctx, child, tr.ID)
+		if !strings.Contains(got.Error, "cannot be continued here") {
+			t.Fatalf("turn on the remote child: %+v", got)
+		}
+	}
+}
+
+// REMOTE-10: a remote agent waiting on an approval nobody answers is
+// reported blocked, as Claude Code reports a cloud session waiting on
+// input.
+func TestRemoteAgentBlocked(t *testing.T) {
+	r := newRemoteSetup(t, func(c *config.Config) { c.Permissions.Rules, c.Permissions.DefaultEffect = nil, "ask" })
+	t.Setenv("SXH_TEST_REMOTE_TOKEN", remoteToken)
+	h := start(t, allowTools, r.configure, func(c *config.Config) { c.Remotes.BlockedAfter = config.Duration(300 * time.Millisecond) })
+	gitIn(t, filepath.Dir(h.ws), "clone", "-q", r.bare, h.ws)
+	r.remote.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "remote", Match: "^ASK$", Steps: []fake.ScriptStep{
+			calls(toolCall("w1", "Write", map[string]any{"file_path": "x.txt", "content": "x\n"})),
+			text("after"),
+		}},
+	}})
+	sid, _ := launchRemote(t, h, "ASK")
+	if done := remoteCompleted(h, sid); done["status"] != "failed" || !strings.Contains(done["error"].(string), "blocked") {
+		envs, _ := r.remote.App.EventsReplay(h.ctx, done["remote_session_id"].(string), 0, 1000, nil)
+		for _, e := range envs {
+			t.Logf("%s %s", e.Type, e.Payload)
+		}
+		t.Fatalf("subagent.completed: %v", done)
+	}
+	if n := remoteNotice(h); !strings.Contains(n, `Remote task "remote job" is blocked: the remote session is waiting on input`) || !strings.Contains(n, "<status>blocked</status>") {
+		t.Fatalf("notice:\n%s", n)
+	}
+}
+
+// REMOTE-11: a local daemon restart while a remote agent runs follows
+// it again; the run completes and the parent is notified.
+func TestRemoteAgentSurvivesLocalRestart(t *testing.T) {
+	r := newRemoteSetup(t)
+	t.Setenv("SXH_TEST_REMOTE_TOKEN", remoteToken)
+	h := start(t, allowTools, r.configure)
+	gitIn(t, filepath.Dir(h.ws), "clone", "-q", r.bare, h.ws)
+	r.remote.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "remote", Match: "^SLOW$", Steps: []fake.ScriptStep{{Text: []string{"slow report"}, Hold: "g"}}},
+	}})
+	sid, _ := launchRemote(t, h, "SLOW")
+	if err := r.remote.Fake().WaitHeld(h.ctx, "g"); err != nil {
+		t.Fatal(err)
+	}
+	h.d.Restart(t)
+	h.c = h.d.Client(t, client.Options{ClientID: "owner"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	r.remote.Fake().ReleaseAll()
+	if done := remoteCompleted(h, sid); done["status"] != "completed" {
+		t.Fatalf("subagent.completed: %v", done)
+	}
+	if n := remoteNotice(h); !strings.Contains(n, "<result>slow report</result>") {
+		t.Fatalf("notice:\n%s", n)
 	}
 }

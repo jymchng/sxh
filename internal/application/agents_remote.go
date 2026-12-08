@@ -63,15 +63,6 @@ const (
 	MetaRemoteRepo = "remote_repo"
 )
 
-// remoteBlockedAfter is how long the remote session may wait on an
-// approval or a question nobody answers before the task is reported
-// blocked (Claude Code: a cloud session waiting on input).
-var remoteBlockedAfter = 2 * time.Minute
-
-// remoteLostAfter is how long the remote daemon may stay unreachable
-// before the task fails.
-var remoteLostAfter = 30 * time.Minute
-
 // RemoteLaunchText is Claude Code 2.1.337's result of an Agent call with
 // isolation "remote" (status remote_launched), with sxh's remote daemon
 // in place of the cloud: "Cloud agent" reads "Remote agent", the
@@ -392,7 +383,7 @@ func (m *AgentsModule) watchRemote(ctx context.Context, childID string, w *remot
 				if lostSince.IsZero() {
 					lostSince = time.Now()
 				}
-				if time.Since(lostSince) > remoteLostAfter {
+				if time.Since(lostSince) > m.s.cfg.Remotes.Lost() {
 					m.finishRemote(ctx, sess, remoteEnd{status: procs.TaskFailed, errText: fmt.Sprintf("lost contact with the remote sxh daemon %q: %v", sess.Metadata[MetaRemoteName], err)})
 					return
 				}
@@ -466,7 +457,7 @@ func (m *AgentsModule) followRemote(ctx context.Context, childID string, sess *s
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for {
-		nctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		nctx, cancel := context.WithTimeout(ctx, time.Second)
 		env, ok := stream.Next(nctx)
 		cancel()
 		if ctx.Err() != nil {
@@ -508,7 +499,7 @@ func (m *AgentsModule) followRemote(ctx context.Context, childID string, sess *s
 			}
 		default:
 		}
-		if !pending.IsZero() && time.Since(pending) >= remoteBlockedAfter {
+		if !pending.IsZero() && time.Since(pending) >= m.s.cfg.Remotes.Blocked() {
 			return &remoteEnd{status: procs.TaskBlocked, blocked: "the remote session is waiting on input (a question, or a permission prompt this session couldn't answer for it). Answer it on the remote sxh daemon \"" +
 				sess.Metadata[MetaRemoteName] + "\" (session " + rsid + "), or relaunch with an agent whose permission mode doesn't prompt."}, false
 		}
