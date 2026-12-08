@@ -4608,87 +4608,117 @@
   },
   "REMOTE-01": {
     "impl": "internal/tools/builtin/task.go; internal/application/agents_remote.go runRemoteTask; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-02": {
     "impl": "internal/config/remotes.go; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-03": {
     "impl": "internal/workspace/remotegit.go SnapshotCommit, PushCommit; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-04": {
     "impl": "internal/application/agents_remote.go remoteError; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-05": {
     "impl": "internal/application/remote_host.go RemoteAgentStart; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-06": {
     "impl": "internal/application/remote_host.go, agents_remote.go remoteMode; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-07": {
     "impl": "internal/server/routes_remote.go, pkg/client/remote_agents.go; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-08": {
     "impl": "internal/application/remote_host.go RemoteAgentFinish; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-09": {
     "impl": "internal/application/agents_remote.go RemoteLaunchText, watchRemote, recordRemoteEvent; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-10": {
     "impl": "internal/procs/notification.go RemoteAgentNotification; agents_remote.go finishRemote, followRemote (blocked); docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-11": {
     "impl": "internal/application/agents.go Recover; agents_remote.go watchRemote; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-12": {
     "impl": "internal/application/agents_remote.go cancelRemote; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-13": {
     "impl": "internal/application/agents.go onTurnStart (remoteTurnRefusal); docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
   },
   "REMOTE-14": {
     "impl": "internal/application/agents_remote.go RemoteNotConfiguredText; docs/protocol/agents.md §2.5, docs/daemon-settings.md remotes; features remote_agents, remote_agent_host",
-    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts of the remote session are answered on the remote daemon (Claude Code relays them): owner question.",
+    "notes": "Runs on a remote sxh daemon, not Anthropic's cloud (owner decision 2026-12-08; docs/differences-from-cc.md). Permission prompts are relayed to the local session (REMOTE-15..18).",
     "status": "done",
-    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentBlocked, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentRunsOnRemoteDaemon, TestRemoteAgentRefusedWithoutRemote, TestRemoteAgentCancel, TestRemoteAgentEscalatedPromptBlocks, TestRemoteAgentSurvivesLocalRestart (two daemons, bare git remote); internal/config: TestRemotesValidate"
+  },
+  "AGENT-34": {
+    "impl": "internal/application/agents_model.go largeEnoughModel, smallModel, NoLargeModelText; runTask (agents.go); config agents.subagent_no_small_models, SXH_SUBAGENT_NO_SMALL_MODELS (envx alias); docs/protocol/agents.md §2, daemon-settings.md; feature subagent_no_small_models",
+    "notes": "Claude Code's semantics (small = /sonnet|haiku/i on the id or display name; opus, then the parent's model; refusal text). Every provider: owner decision 2026-12-08 (docs/differences-from-cc.md §1). sxh has no fallbackModel, so Claude Code's filtering of it has nothing to apply to.",
+    "status": "done",
+    "tests": "internal/application: TestSubagentNoSmallModels; internal/agents: TestSubagentNoSmallModelsL3"
+  },
+  "REMOTE-15": {
+    "impl": "internal/application/agents_remote_relay.go relayRemotePrompt, remoteRelayCallID; internal/permissions (CheckRequest.ForRemote: remoteMode, once-only grants); internal/extensions/module/hooks.go (no hook for requested_by remote_agent); docs/protocol/agents.md §2.5, permissions.md; feature remote_approvals",
+    "notes": "As Claude Code 2.1.337 (owner decision 2026-12-08).",
+    "status": "done",
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules"
+  },
+  "REMOTE-16": {
+    "impl": "internal/application/agents_remote_relay.go (PermissionApprove with updated_input, PermissionDenyWith relayNote); attachRemote (approver); docs/protocol/agents.md §2.5, permissions.md; feature remote_approvals",
+    "notes": "As Claude Code 2.1.337 (owner decision 2026-12-08).",
+    "status": "done",
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules"
+  },
+  "REMOTE-17": {
+    "impl": "internal/application/agents_remote_relay.go remoteRelays.withdraw, remoteRelayDelay, remoteRelayMax; docs/protocol/agents.md §2.5, permissions.md; feature remote_approvals",
+    "notes": "As Claude Code 2.1.337 (owner decision 2026-12-08).",
+    "status": "done",
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules"
+  },
+  "REMOTE-18": {
+    "impl": "internal/application/agents_remote_relay.go relayRefusal, waitingSince; internal/permissions Verdict.Escalated, permission.requested escalated; agents_remote.go followRemote; docs/protocol/agents.md §2.5, permissions.md; feature remote_approvals",
+    "notes": "As Claude Code 2.1.337 (owner decision 2026-12-08).",
+    "status": "done",
+    "tests": "internal/agents/remote_l3_test.go: TestRemoteAgentApprovalRelayed, TestRemoteAgentDenialRelayed, TestRemoteAgentRelayWithdrawn, TestRemoteAgentEscalatedPromptBlocks (two daemons); internal/application: TestRemoteRelayRules"
   },
   "TOOL-100": {
     "status": "done",

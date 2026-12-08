@@ -845,6 +845,16 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if id := m.s.agentModel(ctx, parent, cfg, m.subagentModelChoice(req.Model, def.Model)); id != "" {
 		cfg[ConfigModel] = id
 	}
+	// agents.subagent_no_small_models (AGENT-34): a fork may run small.
+	if !fork {
+		id, ok := m.s.largeEnoughModel(ctx, parent, cfg)
+		if !ok {
+			return taskError("%s", NoLargeModelText)
+		}
+		if id != "" {
+			cfg[ConfigModel] = id
+		}
+	}
 	// Effort (AGENT-19): the task call's, else the definition's, else
 	// agents.subagent_effort, else the parent's (inherited above).
 	effort, effortFrom := req.Effort, "task"

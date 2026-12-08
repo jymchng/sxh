@@ -509,6 +509,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_STOP_HOOK_BLOCK_CAP` | `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | reads | consecutive Stop-hook blocks honoured (default 8) |
 | `SXH_SUBAGENT_EFFORT` | `CLAUDE_CODE_SUBAGENT_EFFORT` | reads | default effort of subagents (agents.subagent_effort) |
 | `SXH_SUBAGENT_MODEL` | `CLAUDE_CODE_SUBAGENT_MODEL` | reads | default model of subagents (agents.subagent_model): an alias sonnet, opus, haiku or fable, a model id, or inherit |
+| `SXH_SUBAGENT_NO_SMALL_MODELS` | `CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS` | reads | no subagent runs on a sonnet or haiku model: the provider's opus, else the parent's model, else the subagent is not started (agents.subagent_no_small_models; every provider in sxh) |
 | `SXH_SUBAGENT_MODEL_FORCE` | `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | reads | the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force) |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
 | `SXH_REPORT_FINDINGS` | `CLAUDE_CODE_REPORT_FINDINGS` | reads | /code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply |
@@ -623,12 +624,12 @@ setup: [configuration.md, Remote agents](configuration.md#remote-agents).
 |---|---|---|
 | `daemon.remotes.default` | — | The remote `isolation: "remote"` uses. Without it, the only configured remote; with several and no default the call is refused. |
 | `daemon.remotes.registry.<name>.url` | required | The remote daemon's WebSocket endpoint (`ws://host:port/ws`, `wss://…`), or its HTTP base (`http(s)://host:port`, `/ws` is used). `ws://`/`http://` only to a loopback host (an SSH tunnel) unless `insecureTransport`; no credentials in the URL. |
-| `daemon.remotes.registry.<name>.tokenEnv` | — | Name of the local daemon's environment variable holding a bearer token of the remote daemon (one of its `daemon.auth.tokens`, role `controller` or `admin`). |
+| `daemon.remotes.registry.<name>.tokenEnv` | — | Name of the local daemon's environment variable holding a bearer token of the remote daemon (one of its `daemon.auth.tokens`, role `approver` or `admin`, so the local session can answer the agent's permission prompts; `controller` runs the agent but leaves its prompts to the remote daemon). |
 | `daemon.remotes.registry.<name>.tokenHelper` | — | Shell command printing the token (a password manager, a secret store); run at each connection, 30 s limit. Set this or `tokenEnv`, never a token in a file. |
 | `daemon.remotes.registry.<name>.workspace` | required | Absolute path, on the remote machine, of a checkout of the same repository. It must be trusted on the remote daemon. |
 | `daemon.remotes.registry.<name>.gitRemote` | `origin` | The git remote both checkouts reach (same name on both). The base branch is pushed to it and the agent's branch comes back through it. |
 | `daemon.remotes.registry.<name>.insecureTransport` | `false` | Allow `ws://` to a host that is not loopback (a trusted private network): the token travels in clear text. |
-| `daemon.remotes.blockedAfter` | `2m` | How long the remote agent may wait on an approval or a question nobody answers before its task is reported blocked. |
+| `daemon.remotes.blockedAfter` | `2m` | How long the remote agent may wait on an approval or a question nobody here can answer (not relayed to the local session, or relayed and unanswered for 10 minutes) before its task is reported blocked. |
 | `daemon.remotes.lostAfter` | `30m` | How long the remote daemon may stay unreachable before the task fails. |
 
 Securing the link: the remote daemon's transport is plain HTTP/WebSocket
@@ -637,7 +638,7 @@ loopback and reach it through an SSH tunnel
 (`ssh -N -L 7601:127.0.0.1:7600 build-host`, then `url:
 "ws://127.0.0.1:7601/ws"`), or put a TLS reverse proxy in front of it and
 use `wss://`. Give the local daemon a dedicated token of role
-`controller` on the remote one.
+`approver` on the remote one.
 
 ## web
 
