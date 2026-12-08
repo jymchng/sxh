@@ -48,7 +48,16 @@ type Skill struct {
 	Path     string // the SKILL.md file
 	Dir      string // the skill directory (scripts and references live here)
 	Body     string
+	// MenuDescription is the "/" menu's text of a bundled skill when it
+	// differs from Description (what the model reads); Aliases are its
+	// other names. A bundled skill (Scope ScopeBundled) has no file: its
+	// prompt is generated (internal/bundledskills) and Body is empty.
+	MenuDescription string
+	Aliases         []string
 }
+
+// Bundled reports a skill that ships with sxh.
+func (s Skill) Bundled() bool { return s.Scope == ScopeBundled }
 
 // EstimatedTokens approximates the context cost of loading the body
 // (bytes/4); the always-on cost is the name and description only.

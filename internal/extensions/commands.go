@@ -16,6 +16,9 @@ type Scope string
 const (
 	ScopeUser    Scope = "user"    // the user's sxh config directory
 	ScopeProject Scope = "project" // inside the workspace (trusted workspaces only)
+	// ScopeBundled is a skill that ships with sxh, as Claude Code's
+	// bundled skills do (internal/bundledskills).
+	ScopeBundled Scope = "bundled"
 )
 
 // Kind classifies an invocable entry of the command list.
@@ -33,6 +36,8 @@ const (
 	SourceSxh    = ".sxh"
 	SourceClaude = ".claude"
 	SourceUser   = "user"
+	// SourceBundled is the source of the skills that ship with sxh.
+	SourceBundled = "bundled"
 )
 
 // maxFileBytes bounds a command or skill file.
