@@ -81,7 +81,8 @@ release" means. Locally, run the packages you changed (`go test
 | portability | build, vet and the TUI unit tests on macOS (Intel) |
 
 A tag `v<version>` triggers [release.yml](../.github/workflows/release.yml):
-it runs the ci workflow first, then builds `sxh` and `sxh-daemon` for
+it first checks that ci passed on `main` for the tagged commit
+(`scripts/release-gate.sh`; a version is tagged only after that), then builds `sxh` and `sxh-daemon` for
 Linux and macOS on amd64 and arm64 (`CGO_ENABLED=0`, `-trimpath`) and
 publishes `sxh_<version>_<os>_<arch>.tar.gz`, `checksums.txt` and
 `install.sh` on the GitHub release.
