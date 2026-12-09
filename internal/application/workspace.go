@@ -1262,7 +1262,11 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 func fileRefs(files []instructions.File) []map[string]any {
 	out := make([]map[string]any, 0, len(files))
 	for _, f := range files {
-		out = append(out, map[string]any{"path": f.Path, "scope": string(f.Scope), "bytes": f.Bytes})
+		ref := map[string]any{"path": f.Path, "scope": string(f.Scope), "bytes": f.Bytes}
+		if f.ImportedBy != "" {
+			ref["imported_by"] = f.ImportedBy // an @import of that file
+		}
+		out = append(out, ref)
 	}
 	return out
 }
@@ -1398,7 +1402,7 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 		}
 		return nil
 	}, evm(event.InstructionsLoaded, map[string]any{
-		"turn_id": call.TurnID, "trigger": "path", "touched": path, "files": fileRefs(loaded),
+		"turn_id": call.TurnID, "call_id": call.CallID, "trigger": "path", "touched": path, "files": fileRefs(loaded),
 	}))
 	if err != nil && ctx.Err() == nil {
 		s.log.Warn("workspace: activate instructions", "session", sess.ID, "error", err.Error())

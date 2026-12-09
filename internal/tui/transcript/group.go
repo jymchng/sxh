@@ -666,6 +666,21 @@ func shellMeta(v *toolView, o Options) string {
 
 // renderGroup renders a group collapsed, or its members when expanded.
 func (m *Model) renderGroup(b *block, c RenderCtx) []string {
+	ls := m.renderGroupRows(b, c)
+	if c.O.Detailed {
+		return ls // the members carry their own rows
+	}
+	for i := range b.members {
+		if it := b.members[i].item; it != nil && it.Type == state.ItemToolCall {
+			if cid, _, _ := it.ToolCall(); cid != "" {
+				ls = append(ls, loadedRows(m.s.LoadedBy(cid), c)...)
+			}
+		}
+	}
+	return ls
+}
+
+func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 	if b.spawn && !c.O.Detailed {
 		items := make([]*state.Item, len(b.members))
 		for i := range b.members {

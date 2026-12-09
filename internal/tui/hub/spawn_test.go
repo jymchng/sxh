@@ -60,3 +60,25 @@ func TestAgentTypeColour(t *testing.T) {
 		t.Fatalf("the reviewer row is not purple:\n%q", raw)
 	}
 }
+
+// MEM-04: a tool call that activated on-demand instruction files shows
+// Claude Code's `⎿  Loaded <path>` rows, the path relative to the cwd.
+func TestLoadedInstructionRows(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "S1", Name: "calc", WorkspacePath: "/w"}})
+	f := &fx{t: t, s: s}
+	f.turn("t1", nil, state.TurnRunning)
+	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "Edit", "arguments": map[string]any{"file_path": "/w/src/a.py", "old_string": "a", "new_string": "b"}})
+	f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "k1", "output": map[string]any{"output": "ok"}})
+	f.ev("instructions.loaded", map[string]any{"turn_id": "t1", "call_id": "k1", "trigger": "path", "files": []map[string]any{{"path": "/w/.claude/rules/python.md"}, {"path": "/w/src/CLAUDE.md"}}}, nil, nil)
+	out := f.render(80, false)
+	for _, want := range []string{"  ⎿  Loaded .claude/rules/python.md", "  ⎿  Loaded src/CLAUDE.md"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	f.ev("instructions.loaded", map[string]any{"turn_id": "t1", "trigger": "turn_start", "files": []map[string]any{{"path": "/w/AGENTS.md"}}}, nil, nil)
+	if strings.Contains(f.render(80, false), "AGENTS.md") {
+		t.Fatal("turn-start files get no row")
+	}
+}

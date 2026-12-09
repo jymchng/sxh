@@ -59,6 +59,28 @@ const interruptedText = "What should the agent do instead?"
 // renderItem dispatches to the registered renderer. A Missing stub (the
 // content could not be fetched) renders as a dim placeholder.
 func renderItem(it *state.Item, c RenderCtx) []string {
+	ls := renderItemRows(it, c)
+	if it.Type == state.ItemToolCall && !it.Missing && c.S != nil {
+		if cid, _, _ := it.ToolCall(); cid != "" {
+			ls = append(ls, loadedRows(c.S.LoadedBy(cid), c)...)
+		}
+	}
+	return ls
+}
+
+// loadedRows are Claude Code's `⎿  Loaded <path>` rows (MEM-04): the
+// instruction files a tool call loaded, the path in bold.
+func loadedRows(paths []string, c RenderCtx) []string {
+	var out []string
+	for _, p := range paths {
+		l := connector(c).prefixed()
+		l = append(l, plainSpan("Loaded "), span{text: term.Sanitize(p, term.Inline), sp: theme.Spec{Bold: true}})
+		out = append(out, fitLines([]sline{l}, c.W)...)
+	}
+	return out
+}
+
+func renderItemRows(it *state.Item, c RenderCtx) []string {
 	if it.Missing {
 		return renderMissing(c)
 	}
