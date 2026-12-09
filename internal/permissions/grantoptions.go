@@ -208,6 +208,16 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 	floor := floorOf(q)
 	once := floor != "" || riskOf(q, floor) == RiskHigh
 	shell := isShellTool(q.Effects)
+	if folder, home := settingsFolderOf(q); folder != "" && floor != "" && criticalFloor(q) == "" {
+		// Claude Code: "Yes, and allow Claude to edit files in this
+		// project's .claude folder for this session" (a session rule
+		// Edit(/.claude/**)), "in its ~/.claude folder" for the home's.
+		label := "Yes, and allow sxh to edit files in this project's " + SettingsFolderName + " folder for this session"
+		if home {
+			label = "Yes, and allow sxh to edit files in its ~/" + SettingsFolderName + " folder for this session"
+		}
+		out = append(out, GrantOption{Scope: ScopeSession, Rule: settingsFolderRule(folder), Label: label})
+	}
 	if !once {
 		switch {
 		case outsidePath(q):

@@ -29,7 +29,11 @@ they come (`internal/tui/dialogs/permission.go`).
 
 The last answer is `No`; for `WebFetch` it is `No, and tell Claude what to
 do differently`. A request on a protected path and a high-risk command
-offer `Yes` and `No` only (sxh's floor). The local answer is not offered
+offer `Yes` and `No` only (sxh's floor). An edit in the project's
+`.claude` folder or in `~/.claude` offers `Yes, and allow Claude to edit
+files in this project's .claude folder for this session` (`… in its
+~/.claude folder …`; a session rule `Edit(/.claude/**)`, bundle value
+`yes-claude-folder`); sxh offers it for `.sxh` and `~/.sxh`. The local answer is not offered
 in an untrusted workspace or with the local settings turned off.
 
 ## Layouts

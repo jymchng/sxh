@@ -383,6 +383,14 @@ them. In `auto` and `bypassPermissions` that prompt answers itself
 Such requests have `risk: "high"` and can only be approved once (no grant is
 offered). `permission.rules.list` returns the protected names in `protected`.
 
+One exception, as in Claude Code: a file edit in the project's `.sxh` folder
+or in `~/.sxh` also offers a `session` answer (`Yes, and allow sxh to edit
+files in this project's .sxh folder for this session`, or `… in its ~/.sxh
+folder …`) with the rule `{tool_pattern: "Edit", resource_pattern:
+"<folder>/*"}`. The grant it leaves allows every file edit tool in that
+folder for the session, in every mode except `plan`; a settings ask rule
+still asks.
+
 ## Approvals
 
 `permission.requested` (durable) and the approval objects returned by

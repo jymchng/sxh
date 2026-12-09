@@ -624,3 +624,53 @@ func TestL3RefusalTextsAsClaudeCode(t *testing.T) {
 		t.Fatalf("last message texts = %q", texts)
 	}
 }
+
+// "Yes, and allow sxh to edit files in this project's .sxh folder for
+// this session": the answer of an edit in the project's settings folder
+// (Claude Code's .claude folder answer). Later edits there do not ask;
+// another protected path still does.
+func TestL3SettingsFolderSessionAnswer(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(writeStep("c1", ".sxh/commands/a.md"), text("one"),
+		writeStep("c2", ".sxh/commands/b.md"), text("two"),
+		writeStep("c3", ".vscode/settings.json"), text("three"))
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	sid := newSession(t, d, c, ws, "approver")
+
+	tr := submit(t, c, sid, "write a")
+	a := pendingApproval(t, c, sid)
+	var opt *client.GrantOption
+	for i := range a.GrantOptions {
+		if a.GrantOptions[i].Scope == client.ScopeSession {
+			opt = &a.GrantOptions[i]
+		}
+	}
+	if opt == nil || opt.Label != "Yes, and allow sxh to edit files in this project's .sxh folder for this session" {
+		t.Fatalf("grant options = %+v", a.GrantOptions)
+	}
+	if got, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeSession}); err != nil || got.State != "APPROVED" {
+		t.Fatalf("approve: %v %+v", err, got)
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+
+	tr2 := submit(t, c, sid, "write b")
+	waitTurn(t, d, sid, tr2, "COMPLETED")
+	if _, err := os.Stat(filepath.Join(ws, ".sxh", "commands", "b.md")); err != nil {
+		t.Fatalf("the second edit in .sxh did not run: %v", err)
+	}
+	if list, _ := c.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid}); len(list) != 1 {
+		t.Fatalf("the second edit asked: %d approvals", len(list))
+	}
+
+	tr3 := submit(t, c, sid, "write c")
+	waitTurn(t, d, sid, tr3, "WAITING_FOR_APPROVAL")
+	b := pendingApproval(t, c, sid)
+	if b.Resource != ".vscode/settings.json" || len(b.GrantOptions) != 1 {
+		t.Fatalf("another protected path: %+v", b)
+	}
+	if _, err := c.PermissionDeny(ctx, b.ID, "no"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -681,6 +681,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return v
 	}
 
+	// "Yes, and allow sxh to edit files in this project's .sxh folder
+	// for this session": the session rule that answer left lifts the
+	// protected-path prompt for the edit tools.
+	if r := settingsFolderGrant(rs.Session, q); r != nil {
+		return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
+	}
+
 	// The read block: the file tools refuse a read outside the working
 	// directories in every mode, unless an allow rule names the path.
 	if q.BlockOutsideReads && outsideRead(q) {

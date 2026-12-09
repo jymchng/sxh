@@ -12,6 +12,13 @@
   <host>` (WebFetch), `Yes, and don't ask again for <tool> commands in
   <cwd>`, a plain `No`. Tab turns `Yes` or `No` into the answer with a
   note. The key row reads `Tab to amend · Esc to cancel`.
+- **An edit in the project's `.sxh` folder or in `~/.sxh` offers `Yes,
+  and allow sxh to edit files in this project's .sxh folder for this
+  session`**, as Claude Code does for its `.claude` folders. Other
+  protected paths keep `Yes` and `No`.
+- **The detailed view shows a refused write with its absolute path**, and
+  `ctrl+x ctrl+k` stops background agents while a permission prompt is
+  open.
 - **MCP, WebFetch, WebSearch and Agent prompts are laid out as Claude
   Code's**; an MCP prompt shows the `About the <server> — <tool> Tool:`
   block with the tool's description.

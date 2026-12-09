@@ -31,7 +31,7 @@ func TestTODOExternalEditorAndVimMode(t *testing.T) {
 // the daemon advertises permission modes.
 
 func TestTODOScopedApprovals(t *testing.T) {
-	todo(t, "TUI-3", "\"Yes, and don't ask again for …\" scoped grants (permission_grants) and /permissions")
+	todo(t, "TUI-3", "/permissions (the \"Yes, and don't ask again for …\" answer has TestToolApprovalDontAskAgain)")
 }
 
 func TestTODOQuestionPane(t *testing.T) {
