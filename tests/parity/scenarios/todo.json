@@ -1,0 +1,54 @@
+{
+  "name": "todo",
+  "description": "The model calls TodoWrite (absent from both tool lists in 2.1.339).",
+  "prompt": "parity todo: plan the work",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "script": {
+    "rules": [
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity todo",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "TodoWrite",
+              "input": {
+                "todos": [
+                  {
+                    "content": "First task",
+                    "status": "in_progress",
+                    "activeForm": "Doing the first task"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity todo",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Planned."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

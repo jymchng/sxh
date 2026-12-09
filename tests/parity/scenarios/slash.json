@@ -1,0 +1,59 @@
+{
+  "name": "slash",
+  "description": "Slash commands given as the -p prompt.",
+  "prompt": "/context",
+  "modes": [
+    "text"
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "init",
+        "match": {
+          "prompt": "CLAUDE.md",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Init done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "context"
+    },
+    {
+      "name": "compact-empty",
+      "prompt": "/compact"
+    },
+    {
+      "name": "model",
+      "prompt": "/model"
+    },
+    {
+      "name": "cost",
+      "prompt": "/cost"
+    },
+    {
+      "name": "unknown",
+      "prompt": "/no-such-command"
+    },
+    {
+      "name": "clear",
+      "prompt": "/clear"
+    },
+    {
+      "name": "context-json",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    }
+  ]
+}

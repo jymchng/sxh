@@ -1,0 +1,190 @@
+// Command parity-run runs the parity scenarios against Claude Code and
+// sxh, compares what they did and writes the report. scripts/parity/run.sh
+// is the usual way to call it.
+//
+//	parity-run -cc ~/.local/share/claude/versions/2.1.339 -sxh ./bin/sxh -out /tmp/parity \
+//	    -report docs/cc-parity/harness-report.md -golden tests/parity/testdata/golden
+//
+// -compare-only rebuilds the report from the results of an earlier
+// run in -out (after a change to known.json, for example).
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/tests/parity"
+)
+
+func main() {
+	ccBin := flag.String("cc", "/root/.local/share/claude/versions/2.1.339", "Claude Code binary")
+	sxhBin := flag.String("sxh", "", "sxh binary (sxh-daemon beside it)")
+	scenarios := flag.String("scenarios", "tests/parity/scenarios", "scenario directory")
+	knownPath := flag.String("known", "tests/parity/known.json", "classified differences")
+	out := flag.String("out", "", "directory for the runs' files (default: a new temporary directory)")
+	only := flag.String("run", "", "regular expression: only the runs whose id (scenario[/variant].mode) matches")
+	reportPath := flag.String("report", "", "markdown report to write")
+	jsonPath := flag.String("json", "", "JSON report to write")
+	golden := flag.String("golden", "", "directory to write Claude Code's normalized shapes of the CI runs to")
+	parallel := flag.Int("parallel", 3, "runs at a time")
+	compareOnly := flag.Bool("compare-only", false, "do not run anything: compare the results already in -out")
+	flag.Parse()
+
+	scs, err := parity.LoadScenarios(*scenarios)
+	check(err)
+	known, err := parity.LoadKnown(*knownPath)
+	check(err)
+	var re *regexp.Regexp
+	if *only != "" {
+		re = regexp.MustCompile(*only)
+	}
+	var runs []parity.Run
+	for _, s := range scs {
+		for _, r := range s.Runs() {
+			if re == nil || re.MatchString(r.ID()) {
+				runs = append(runs, r)
+			}
+		}
+	}
+	if *out == "" {
+		*out, err = os.MkdirTemp("", "parity-")
+		check(err)
+	}
+	*out, _ = filepath.Abs(*out)
+	fmt.Fprintf(os.Stderr, "parity: %d runs, files in %s\n", len(runs), *out)
+
+	progs := []parity.Program{{Name: parity.ClaudeCode, Bin: abs(*ccBin)}, {Name: parity.Sxh, Bin: abs(*sxhBin)}}
+	type pair struct{ cc, sx *parity.Result }
+	results := make([]pair, len(runs))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, *parallel)
+	for i, r := range runs {
+		for _, p := range progs {
+			wg.Add(1)
+			go func(i int, r parity.Run, p parity.Program) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				dir := filepath.Join(*out, p.Name, r.FileID())
+				var res *parity.Result
+				var err error
+				if *compareOnly {
+					res, err = load(filepath.Join(dir, "result.json"))
+				} else {
+					t0 := time.Now()
+					res, err = parity.Exec(context.Background(), p, r, dir)
+					fmt.Fprintf(os.Stderr, "parity: %-40s %-12s %s\n", r.ID(), p.Name, time.Since(t0).Round(time.Millisecond))
+				}
+				if err != nil {
+					res = &parity.Result{Program: p.Name, Run: r.ID(), Error: err.Error()}
+				}
+				if p.Name == parity.ClaudeCode {
+					results[i].cc = res
+				} else {
+					results[i].sx = res
+				}
+			}(i, r, p)
+		}
+	}
+	wg.Wait()
+
+	rep := &parity.Report{
+		Generated: time.Now().UTC().Format("2006-01-02 15:04 UTC"),
+		CCVersion: filepath.Base(*ccBin),
+		SxhCommit: sxhVersion(*sxhBin),
+		Known:     known,
+	}
+	for i, r := range runs {
+		cc, sx := results[i].cc, results[i].sx
+		ccs, sxs := parity.ShapeOf(cc, r.Mode), parity.ShapeOf(sx, r.Mode)
+		writeJSON(filepath.Join(*out, parity.ClaudeCode, r.FileID(), "shape.json"), ccs)
+		writeJSON(filepath.Join(*out, parity.Sxh, r.FileID(), "shape.json"), sxs)
+		if *golden != "" && r.CI && cc.Error == "" {
+			check(os.MkdirAll(*golden, 0o755))
+			writeJSON(filepath.Join(*golden, r.FileID()+".json"), ccs)
+		}
+		ds := parity.Classify(parity.Compare(ccs, sxs), known)
+		rep.Diffs = append(rep.Diffs, ds...)
+		rep.Runs = append(rep.Runs, parity.RunSummary{
+			Run: r.ID(), Desc: r.Desc, Mode: r.Mode,
+			CCExit: cc.ExitCode, SxhExit: sx.ExitCode, CCError: cc.Error, SxhError: sx.Error,
+			CCReqs: len(cc.Records), SxhReqs: len(sx.Records), Diffs: len(ds),
+			CCScreens: ccs.Screens, SxhScreens: sxs.Screens,
+		})
+	}
+	sort.SliceStable(rep.Diffs, func(i, j int) bool { return rep.Diffs[i].Run < rep.Diffs[j].Run })
+	if *jsonPath != "" {
+		writeJSON(*jsonPath, rep)
+	}
+	if *reportPath != "" {
+		intro := ""
+		if b, err := os.ReadFile(filepath.Join(*scenarios, "..", "report-intro.md")); err == nil {
+			intro = string(b)
+		}
+		check(os.WriteFile(*reportPath, []byte(rep.Markdown(intro)), 0o644))
+	}
+	unclassified := 0
+	for _, d := range rep.Diffs {
+		if d.Class == "" {
+			unclassified++
+		}
+	}
+	fmt.Fprintf(os.Stderr, "parity: %d differences, %d not classified\n", len(rep.Diffs), unclassified)
+}
+
+func load(path string) (*parity.Result, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var r parity.Result
+	return &r, json.Unmarshal(b, &r)
+}
+
+func sxhVersion(bin string) string {
+	home, err := os.MkdirTemp("", "parity-version-")
+	if err != nil {
+		return "?"
+	}
+	defer os.RemoveAll(home)
+	// Never with the caller's HOME: sxh must not touch the real one.
+	cmd := exec.Command(abs(bin), "--version")
+	cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "XDG_RUNTIME_DIR=" + home}
+	out, err := cmd.Output()
+	if err != nil {
+		return "?"
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func abs(p string) string {
+	a, err := filepath.Abs(p)
+	if err != nil {
+		return p
+	}
+	return a
+}
+
+func writeJSON(path string, v any) {
+	b, err := json.MarshalIndent(v, "", " ")
+	check(err)
+	check(os.MkdirAll(filepath.Dir(path), 0o755))
+	check(os.WriteFile(path, append(b, '\n'), 0o644))
+}
+
+func check(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "parity-run:", err)
+		os.Exit(1)
+	}
+}

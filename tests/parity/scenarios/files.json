@@ -1,0 +1,96 @@
+{
+  "name": "files",
+  "description": "Read, Edit and Write on a workspace file (acceptEdits).",
+  "prompt": "parity files: change the notes",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "files": {
+    "notes.txt": "alpha line\nsecond line\n"
+  },
+  "args": [
+    "--permission-mode",
+    "acceptEdits"
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "read",
+        "match": {
+          "prompt": "parity files",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "edit",
+        "match": {
+          "prompt": "parity files",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "write",
+        "match": {
+          "prompt": "parity files",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/new.txt",
+                "content": "created by parity\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity files",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Files done."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

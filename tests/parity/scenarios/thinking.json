@@ -1,0 +1,110 @@
+{
+  "name": "thinking",
+  "description": "An answer with a thinking block; effort levels and thinking turned off.",
+  "prompt": "parity thinking: think first",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "script": {
+    "rules": [
+      {
+        "name": "main",
+        "match": {
+          "prompt": "parity thinking",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "Let me think about the parity check."
+            },
+            {
+              "type": "text",
+              "text": "Thought about it."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "default"
+    },
+    {
+      "name": "low",
+      "args": [
+        "--effort",
+        "low"
+      ]
+    },
+    {
+      "name": "medium",
+      "args": [
+        "--effort",
+        "medium"
+      ]
+    },
+    {
+      "name": "high",
+      "args": [
+        "--effort",
+        "high"
+      ]
+    },
+    {
+      "name": "xhigh",
+      "args": [
+        "--effort",
+        "xhigh"
+      ],
+      "ci": false
+    },
+    {
+      "name": "max",
+      "args": [
+        "--effort",
+        "max"
+      ]
+    },
+    {
+      "name": "off",
+      "settings": {
+        "alwaysThinkingEnabled": false
+      }
+    },
+    {
+      "name": "budget",
+      "env": {
+        "MAX_THINKING_TOKENS": "8000"
+      },
+      "ci": false
+    },
+    {
+      "name": "tui",
+      "modes": [
+        "tui"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Thought about it",
+          "timeout": 60
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "answered"
+        }
+      ]
+    }
+  ]
+}

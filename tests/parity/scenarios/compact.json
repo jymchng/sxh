@@ -1,0 +1,68 @@
+{
+  "name": "compact",
+  "description": "/compact on a conversation continued with -c.",
+  "prompt": "/compact",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "args": [
+    "-c"
+  ],
+  "before": [
+    {
+      "prompt": "parity compact: first turn"
+    }
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "summary",
+        "match": {
+          "last": "summary"
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>"
+            }
+          ]
+        }
+      },
+      {
+        "name": "first",
+        "match": {
+          "prompt": "parity compact",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "First answer."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "plain"
+    },
+    {
+      "name": "instructions",
+      "prompt": "/compact keep the parity marker",
+      "ci": false
+    },
+    {
+      "name": "text",
+      "modes": [
+        "text"
+      ],
+      "ci": false
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "name": "bash",
+  "description": "The model runs a Bash command: denied in -p without a rule, allowed with --allowedTools, approved at the prompt interactively, and in auto mode.",
+  "prompt": "parity bash: create the marker file",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "script": {
+    "rules": [
+      {
+        "name": "main-1",
+        "match": {
+          "prompt": "parity bash",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "I will create it."
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch parity-marker.txt && echo created",
+                "description": "Create the marker file"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "main-2",
+        "match": {
+          "prompt": "parity bash",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The marker file is there."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "denied"
+    },
+    {
+      "name": "allowed",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "modes": [
+        "stream-json",
+        "text"
+      ]
+    },
+    {
+      "name": "prompt",
+      "modes": [
+        "tui"
+      ],
+      "args": [
+        "--permission-mode",
+        "default"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Do you want to proceed",
+          "timeout": 60
+        },
+        {
+          "settle": 1500
+        },
+        {
+          "capture": "permission"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": "marker file is there",
+          "timeout": 60
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "done"
+        }
+      ]
+    },
+    {
+      "name": "auto",
+      "args": [
+        "--permission-mode",
+        "auto"
+      ],
+      "ci": false
+    }
+  ]
+}
