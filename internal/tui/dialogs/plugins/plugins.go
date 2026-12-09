@@ -281,6 +281,8 @@ type Dialog struct {
 	onMarket string
 	// picked are the Discover rows ticked with Space ("name@marketplace").
 	picked map[string]bool
+	// inst are the MCP servers and skills of the Installed tab.
+	inst installed
 }
 
 // New builds the dialog over a plugin.list result (Installed tab).
@@ -432,39 +434,20 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	case tabMarkets:
 		return d.marketRows(env)
 	}
-	var out []kit.Row
-	add := func(label string, keep func(Plugin) bool) {
-		first := true
-		for _, p := range d.list.Plugins {
-			if !keep(p) {
-				continue
-			}
-			if first {
-				out = append(out, kit.Row{Text: label})
-				first = false
-			}
-			g, tok, word := status(env, p)
-			meta := []string{kit.Clean(p.Scope)}
-			if p.Status != "enabled" || attention(p) {
-				meta = append(meta, word)
-			}
-			if c := p.CountSummary(); c != "" {
-				meta = append(meta, c)
-			}
-			out = append(out, kit.Row{Key: key(p), Glyph: g, Tok: tok, Text: kit.Clean(p.Name), Detail: "Plugin  " + kit.Join(meta...)})
-		}
+	return d.installedRows(env)
+}
+
+// pluginRow is a plugin's row in the Installed tab.
+func (d *Dialog) pluginRow(env dialogs.Env, p Plugin) kit.Row {
+	g, tok, word := status(env, p)
+	meta := []string{kit.Clean(p.Scope)}
+	if p.Status != "enabled" || attention(p) {
+		meta = append(meta, word)
 	}
-	add("Needs attention", attention)
-	scopes := []string{"project", "user"}
-	for _, p := range d.list.Plugins {
-		if p.Scope != "project" && p.Scope != "user" && !slicesContains(scopes, p.Scope) {
-			scopes = append(scopes, p.Scope)
-		}
+	if c := p.CountSummary(); c != "" {
+		meta = append(meta, c)
 	}
-	for _, scope := range scopes {
-		add(scopeLabel(scope), func(p Plugin) bool { return p.Scope == scope && !attention(p) })
-	}
-	return out
+	return kit.Row{Key: key(p), Glyph: g, Tok: tok, Text: kit.Clean(p.Name), Detail: kindPlugin + kit.Join(meta...)}
 }
 
 func slicesContains(l []string, s string) bool {
@@ -553,7 +536,7 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 		return out
 	}
 	empty := ""
-	if len(d.list.Plugins) == 0 {
+	if len(d.list.Plugins) == 0 && len(d.inst.servers) == 0 && len(d.listedSkills()) == 0 {
 		empty = "No plugins installed yet. Put a plugin directory under plugins/ in ~/.sxh or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. Marketplace plugins are in the Discover tab."
 	} else if q := strings.ToLower(d.Query()); q != "" && !d.matches(q) {
 		empty = "No installed items match \"" + kit.Clean(d.Query()) + "\""
@@ -571,7 +554,7 @@ func (d *Dialog) matches(q string) bool {
 			return true
 		}
 	}
-	return false
+	return d.installedMatches(q)
 }
 
 func (d *Dialog) hint(w int, detail bool) string {
@@ -609,6 +592,10 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool,
 	if a == keymap.SelectAccept && d.Tabs.Index == tabMarkets && d.Opened() == "" && d.Current(env) == addMarketKey {
 		return true, func() tea.Msg { return AddMarketplace{} }
 	}
+	if a == keymap.SelectAccept && d.Tabs.Index == tabInstalled && d.Opened() == "" && d.Current(env) == disabledKey {
+		d.inst.showDisabled = !d.inst.showDisabled
+		return true, nil
+	}
 	tab := d.Tabs.Index
 	ok, cmd := d.Browser.HandleAction(env, a, k)
 	defer d.track(env)
@@ -629,6 +616,9 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 		}
 	}
 	if msg.String() == "space" && d.Opened() == "" && d.Tabs.Index == tabInstalled {
+		if cmd, mine := d.installedSpace(env); mine {
+			return true, cmd
+		}
 		p, ok := d.find(d.Current(env))
 		if !ok {
 			return true, nil
@@ -647,6 +637,9 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 // parent: the trust prompt and the uninstall question return to the
 // plugin's view.
 func (d *Dialog) parent(k string) string {
+	if p, mine := d.installedParent(k); mine {
+		return p
+	}
 	for _, pre := range []string{enablePrefix, uninstallPrefix} {
 		if rest, ok := strings.CutPrefix(k, pre); ok {
 			return rest
@@ -660,6 +653,9 @@ func (d *Dialog) parent(k string) string {
 
 func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	if doc, ok, mine := d.marketDetail(env, w, k); mine {
+		return doc, ok
+	}
+	if doc, ok, mine := d.installedDetail(env, w, k); mine {
 		return doc, ok
 	}
 	if k == kit.ProblemsKey {
@@ -766,6 +762,9 @@ func (d *Dialog) trustPrompt(env dialogs.Env, w int, p Plugin) kit.Doc {
 
 func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
 	if cmd, mine := d.marketChoose(k, o); mine {
+		return cmd
+	}
+	if cmd, mine := d.installedChoose(k, o); mine {
 		return cmd
 	}
 	if rest := d.parent(k); rest != "" {
