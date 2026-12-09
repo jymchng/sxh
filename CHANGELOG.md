@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — slash commands as Claude Code's
+## v0.1.51 — 2026-12-09 — slash commands as Claude Code's
 
 ### Changed
 - **The `/` menu is Claude Code 2.1.337's.** It opens right above the
