@@ -153,7 +153,47 @@ type Input struct {
 	Version       string          `json:"version,omitempty"`
 	Cost          *InputCost      `json:"cost,omitempty"`
 	ContextWindow *InputContext   `json:"context_window,omitempty"`
-	Sxh           *InputSxh       `json:"sxh,omitempty"`
+	// RateLimits are the provider's windows by name (five_hour,
+	// seven_day, … or requests, tokens, …), each only while it has not
+	// reset (SESS-26).
+	RateLimits map[string]InputRateLimit `json:"rate_limits,omitempty"`
+	// PromptCache is Claude Code's prompt_cache object (SESS-20),
+	// present after the first response.
+	PromptCache *InputPromptCache `json:"prompt_cache,omitempty"`
+	Sxh         *InputSxh         `json:"sxh,omitempty"`
+}
+
+// InputRateLimit is one rate-limit window.
+type InputRateLimit struct {
+	UsedPercentage float64 `json:"used_percentage"`
+	ResetsAt       *int64  `json:"resets_at,omitempty"`
+}
+
+// InputPromptCache is Claude Code 2.1.337's status line prompt_cache
+// object (Unix seconds).
+type InputPromptCache struct {
+	Warm                bool             `json:"warm"`
+	CachingObserved     bool             `json:"caching_observed"`
+	TTL                 string           `json:"ttl"`
+	ExpiresAt           *int64           `json:"expires_at"`
+	Requests            int64            `json:"requests"`
+	Misses              int64            `json:"misses"`
+	ExpectedRebuilds    int64            `json:"expected_rebuilds"`
+	HitRatio            *float64         `json:"hit_ratio"`
+	CacheWriteTokens    int64            `json:"cache_write_tokens"`
+	MissRecacheTokens   int64            `json:"miss_recache_tokens"`
+	LastMissAt          *int64           `json:"last_miss_at"`
+	LastMissCause       *InputMissCause  `json:"last_miss_cause"`
+	MissCauses          map[string]int64 `json:"miss_causes"`
+	RecacheTokensIfCold *int64           `json:"recache_tokens_if_cold"`
+}
+
+// InputMissCause is the likely cause of the last miss.
+type InputMissCause struct {
+	Causes          []string `json:"causes"`
+	ToolsAdded      *int64   `json:"tools_added,omitempty"`
+	ToolsRemoved    *int64   `json:"tools_removed,omitempty"`
+	SystemCharDelta *int64   `json:"system_char_delta,omitempty"`
 }
 
 // InputModel names the session's model.
