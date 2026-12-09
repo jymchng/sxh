@@ -83,6 +83,10 @@ type installed struct {
 	values map[string]string
 	// showDisabled expands "Show disabled (N)".
 	showDisabled bool
+	// favorites are Claude Code's favoritePlugins ids.
+	favorites []string
+	// focused is the row under the cursor at the last draw (the hint).
+	focused string
 }
 
 // SetServers replaces the MCP servers (mcp.list).
@@ -263,7 +267,7 @@ func serverGlyph(env dialogs.Env, s mcpdlg.Server) (string, theme.Token) {
 }
 
 // serverMeta is the text after "MCP": nothing for a connected server.
-func serverMeta(s mcpdlg.Server, attention bool) string {
+func serverMeta(s mcpdlg.Server, from bool) string {
 	var word string
 	switch {
 	case serverOff(s):
@@ -276,20 +280,20 @@ func serverMeta(s mcpdlg.Server, attention bool) string {
 	default:
 		word = s.StatusWord()
 	}
-	if attention && s.Plugin != "" {
+	if from && s.Plugin != "" {
 		return kit.Join(word, "from "+kit.Clean(s.Plugin))
 	}
 	return word
 }
 
-func (d *Dialog) serverRow(env dialogs.Env, s mcpdlg.Server, child, attention bool) kit.Row {
+func (d *Dialog) serverRow(env dialogs.Env, s mcpdlg.Server, child, from bool) kit.Row {
 	g, tok := serverGlyph(env, s)
 	text := kit.Clean(serverLabel(s))
 	if child {
 		text = childIndent + text
 	}
 	return kit.Row{Key: mcpPrefix + s.Name, Glyph: g, Tok: tok, Text: text,
-		Detail: strings.TrimRight(kindMCP+serverMeta(s, attention), " ")}
+		Detail: strings.TrimRight(kindMCP+serverMeta(s, from && !child), " ")}
 }
 
 // serverLabel: a plugin's server is listed by its own name ("echoer" for
@@ -314,30 +318,130 @@ func serverGroup(s mcpdlg.Server) string {
 	return s.Scope
 }
 
+// Sections of the tab, in Claude Code's order: Needs attention,
+// Favorites, Not used recently, the scopes, Skills; turned-off items
+// last, under "Show disabled (N)".
+const (
+	secAttention = "\x00attention"
+	secFavorites = "\x00favorites"
+	secUnused    = "\x00unused"
+	secSkills    = "\x00skills"
+	secOff       = "\x00off"
+	secPlugin    = "plugin" // servers of a plugin that is not listed
+)
+
+// Not used recently, measured on Claude Code 2.1.339: an enabled plugin
+// last used at least 14 days and 10 client starts ago.
+const (
+	unusedAfter         = 14 * 24 * time.Hour
+	unusedAfterStartups = 10
+)
+
+// unusedDays is how many days ago an enabled plugin was last used, when
+// that makes it "Not used recently" (ok false otherwise).
+func (d *Dialog) unusedDays(env dialogs.Env, p Plugin) (int, bool) {
+	if p.Status != "enabled" || attention(p) || p.LastUsedAt <= 0 || env.Now.IsZero() {
+		return 0, false
+	}
+	ago := env.Now.Sub(time.UnixMilli(p.LastUsedAt))
+	if ago < unusedAfter || d.list.NumStartups-p.LastUsedNumStartups < unusedAfterStartups {
+		return 0, false
+	}
+	return int(ago / (24 * time.Hour)), true
+}
+
+func (d *Dialog) pluginSection(env dialogs.Env, p Plugin) string {
+	switch {
+	case attention(p):
+		return secAttention
+	case pluginOff(p):
+		return secOff
+	case d.IsFavorite(PluginFavorite(p)):
+		return secFavorites
+	}
+	if _, ok := d.unusedDays(env, p); ok {
+		return secUnused
+	}
+	return p.Scope
+}
+
+func (d *Dialog) serverSection(s mcpdlg.Server) string {
+	switch {
+	case serverAttention(s):
+		return secAttention
+	case serverOff(s):
+		return secOff
+	case d.IsFavorite(ServerFavorite(s)):
+		return secFavorites
+	}
+	if s.Plugin != "" {
+		if p, ok := d.pluginNamed(s.Plugin); ok {
+			return p.Scope
+		}
+		return secPlugin
+	}
+	return serverGroup(s)
+}
+
+func (d *Dialog) skillSection(s skillsdlg.Skill) string {
+	if d.IsFavorite(SkillFavorite(s)) {
+		return secFavorites
+	}
+	return secSkills
+}
+
+func sectionLabel(sec string) string {
+	switch sec {
+	case secAttention:
+		return "Needs attention"
+	case secFavorites:
+		return "Favorites"
+	case secUnused:
+		return "Not used recently"
+	case secSkills:
+		return "Skills"
+	case secPlugin:
+		return "Plugin"
+	}
+	return scopeLabel(sec)
+}
+
+// sectionRows lists one section: each plugin with its servers of the same
+// section under it ("└ name"), then the other servers ("· from <plugin>"
+// for a plugin's), then the skills.
+func (d *Dialog) sectionRows(env dialogs.Env, sec string) []kit.Row {
+	var rows []kit.Row
+	placed := map[string]bool{}
+	for _, p := range d.list.Plugins {
+		if d.pluginSection(env, p) != sec {
+			continue
+		}
+		rows = append(rows, d.pluginRow(env, p))
+		for _, s := range d.inst.servers {
+			if s.Plugin == p.Name && d.serverSection(s) == sec {
+				rows = append(rows, d.serverRow(env, s, true, false))
+				placed[s.Name] = true
+			}
+		}
+	}
+	for _, s := range d.inst.servers {
+		if !placed[s.Name] && d.serverSection(s) == sec {
+			rows = append(rows, d.serverRow(env, s, false, true))
+		}
+	}
+	for _, s := range d.listedSkills() {
+		if d.skillSection(s) == sec {
+			rows = append(rows, d.skillRow(env, s))
+		}
+	}
+	return rows
+}
+
 // installedRows builds the Installed tab.
 func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 	if d.Query() != "" {
 		return d.searchRows(env)
 	}
-	var out []kit.Row
-	group := func(label string, rows []kit.Row) {
-		if len(rows) > 0 {
-			out = append(out, kit.Row{Text: label})
-			out = append(out, rows...)
-		}
-	}
-	var needs []kit.Row
-	for _, p := range d.list.Plugins {
-		if attention(p) {
-			needs = append(needs, d.pluginRow(env, p))
-		}
-	}
-	for _, s := range d.inst.servers {
-		if serverAttention(s) {
-			needs = append(needs, d.serverRow(env, s, false, true))
-		}
-	}
-	group("Needs attention", needs)
 	scopes := []string{"project", "local", "user"}
 	add := func(scope string) {
 		if !slicesContains(scopes, scope) {
@@ -352,42 +456,25 @@ func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 			add(serverGroup(s))
 		}
 	}
-	for _, scope := range scopes {
-		var rows []kit.Row
-		for _, p := range d.list.Plugins {
-			if p.Scope == scope && !attention(p) && !pluginOff(p) {
-				rows = append(rows, d.pluginRow(env, p))
-				rows = append(rows, d.pluginServers(env, p, func(s mcpdlg.Server) bool { return !serverAttention(s) && !serverOff(s) })...)
-			}
-		}
-		for _, s := range d.inst.servers {
-			if s.Plugin == "" && serverGroup(s) == scope && !serverAttention(s) && !serverOff(s) {
-				rows = append(rows, d.serverRow(env, s, false, false))
-			}
-		}
-		group(scopeLabel(scope), rows)
-	}
-	// A plugin's servers whose plugin is not listed.
-	var orphans []kit.Row
-	for _, s := range d.inst.servers {
-		if s.Plugin != "" && !serverAttention(s) && !serverOff(s) && !d.hasPlugin(s.Plugin) {
-			orphans = append(orphans, d.serverRow(env, s, false, false))
+	add(secPlugin)
+	var out []kit.Row
+	order := append(append([]string{secAttention, secFavorites, secUnused}, scopes...), secSkills)
+	for _, sec := range order {
+		if rows := d.sectionRows(env, sec); len(rows) > 0 {
+			out = append(out, kit.Row{Text: sectionLabel(sec)})
+			out = append(out, rows...)
 		}
 	}
-	group("Plugin", orphans)
-	var skills []kit.Row
-	for _, s := range d.listedSkills() {
-		skills = append(skills, d.skillRow(env, s))
-	}
-	group("Skills", skills)
 	offPlugins, offServers := d.offPlugins(), d.offServers()
 	if n := len(offPlugins) + len(offServers); n > 0 {
 		word := "Show"
 		if d.inst.showDisabled {
 			word = "Hide"
 		}
-		out = append(out, kit.Row{Key: disabledKey, Text: word + " disabled (" + itoa(n) + ")"})
+		// A spacer: Claude Code leaves one blank line before the row.
+		out = append(out, kit.Row{}, kit.Row{Key: disabledKey, Text: word + " disabled (" + itoa(n) + ")"})
 		if d.inst.showDisabled {
+			first := true
 			for _, scope := range scopes {
 				var rows []kit.Row
 				for _, p := range offPlugins {
@@ -396,22 +483,37 @@ func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 					}
 				}
 				for _, s := range offServers {
-					if serverGroup(s) == scope {
+					if offGroup(s) == scope {
 						rows = append(rows, d.serverRow(env, s, false, false))
 					}
 				}
-				group(scopeLabel(scope), rows)
-			}
-			var rest []kit.Row
-			for _, s := range offServers {
-				if !slicesContains(scopes, serverGroup(s)) {
-					rest = append(rest, d.serverRow(env, s, false, false))
+				if len(rows) > 0 {
+					// The first heading sits right under "Hide disabled".
+					out = append(out, kit.Row{Text: sectionLabel(scope), Tight: first})
+					out = append(out, rows...)
+					first = false
 				}
 			}
-			group("Plugin", rest)
 		}
 	}
 	return out
+}
+
+// offGroup is the group of a turned-off server.
+func offGroup(s mcpdlg.Server) string {
+	if s.Plugin != "" {
+		return secPlugin
+	}
+	return serverGroup(s)
+}
+
+func (d *Dialog) pluginNamed(name string) (Plugin, bool) {
+	for _, p := range d.list.Plugins {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return Plugin{}, false
 }
 
 // searchRows: every kind flat, a plugin's servers under it.
@@ -540,7 +642,7 @@ func (d *Dialog) skillDoc(env dialogs.Env, w int, s skillsdlg.Skill) kit.Doc {
 	head = append(head, kit.Columns(env, rows, w, 2)...)
 	head = append(head, "", "  "+env.Theme.Render(theme.TextStrong, "State:"))
 	cur := d.skillValue(s)
-	doc := kit.Doc{Title: kit.Clean(s.Name), Head: head, HideIndexes: true}
+	doc := kit.Doc{Title: kit.Clean(s.Name), Head: head, HideIndexes: true, NoGap: true}
 	doc.Actions = append(doc.Actions, dialogs.Option{Label: env.Glyphs.Check + " " + cur, Value: statePrefix + cur})
 	for _, v := range skillsdlg.States {
 		if v != cur {
@@ -644,3 +746,97 @@ func (d *Dialog) installedSpace(env dialogs.Env) (tea.Cmd, bool) {
 
 // SkillSaveFailed drops a state that could not be written.
 func (d *Dialog) SkillSaveFailed(name string) { delete(d.inst.values, name) }
+
+// Favorites, as Claude Code 2.1.339 keeps them in its global state file
+// (favoritePlugins: "<name>@<marketplace>" for a plugin, "mcp:<server>"
+// for an MCP server, "skill:<source>:<name>" for a skill, with Claude
+// Code's source names userSettings, projectSettings, policySettings).
+// "f" adds the focused item or takes it out; favorites are listed in
+// their own group after "Needs attention".
+
+// ToggleFavorite asks the app to save Favorites, the new list.
+type ToggleFavorite struct{ Favorites []string }
+
+// PluginFavorite is a plugin's favorite id.
+func PluginFavorite(p Plugin) string {
+	if p.ID != "" {
+		return p.ID
+	}
+	if p.Marketplace != "" {
+		return p.Name + "@" + p.Marketplace
+	}
+	return p.Name
+}
+
+// ServerFavorite is an MCP server's favorite id.
+func ServerFavorite(s mcpdlg.Server) string { return "mcp:" + s.Name }
+
+// SkillFavorite is a skill's favorite id.
+func SkillFavorite(s skillsdlg.Skill) string {
+	source := s.Scope
+	switch s.Scope {
+	case "user":
+		source = "userSettings"
+	case "project":
+		source = "projectSettings"
+	case "managed":
+		source = "policySettings"
+	}
+	return "skill:" + source + ":" + s.Name
+}
+
+// SetFavorites replaces the favorites (the app reads them from the global
+// state file).
+func (d *Dialog) SetFavorites(ids []string) { d.inst.favorites = append([]string(nil), ids...) }
+
+// Favorites returns the favorites.
+func (d *Dialog) Favorites() []string { return append([]string(nil), d.inst.favorites...) }
+
+// IsFavorite reports whether id is a favorite.
+func (d *Dialog) IsFavorite(id string) bool { return slicesContains(d.inst.favorites, id) }
+
+// favoriteOf is the favorite id of a row or view key ("" for none).
+func (d *Dialog) favoriteOf(k string) string {
+	if rest, ok := strings.CutPrefix(k, mcpPrefix); ok {
+		if s, found := d.Server(rest); found {
+			return ServerFavorite(s)
+		}
+		return ""
+	}
+	if rest, ok := strings.CutPrefix(k, skillPrefix); ok {
+		if s, found := d.findSkill(rest); found {
+			return SkillFavorite(s)
+		}
+		return ""
+	}
+	if p, ok := d.find(k); ok {
+		return PluginFavorite(p)
+	}
+	return ""
+}
+
+// toggleFavorite adds id to the favorites or takes it out, and asks the
+// app to save the list.
+func (d *Dialog) toggleFavorite(id string) tea.Cmd {
+	if id == "" {
+		return nil
+	}
+	var next []string
+	found := false
+	for _, f := range d.inst.favorites {
+		if f == id {
+			found = true
+			continue
+		}
+		next = append(next, f)
+	}
+	if !found {
+		next = append(next, id)
+	}
+	if next == nil {
+		next = []string{}
+	}
+	d.inst.favorites = next
+	list := append([]string(nil), next...)
+	return func() tea.Msg { return ToggleFavorite{Favorites: list} }
+}

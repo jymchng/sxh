@@ -10,6 +10,7 @@ import (
 	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
 	plugdlg "github.com/sxh-io/sxh/internal/tui/dialogs/plugins"
 	skillsdlg "github.com/sxh-io/sxh/internal/tui/dialogs/skills"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -23,11 +24,24 @@ import (
 func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case plugdlg.LoadInstalled, plugdlg.MCPAction, plugdlg.SkillState:
+		case plugdlg.LoadInstalled, plugdlg.MCPAction, plugdlg.SkillState, plugdlg.ToggleFavorite:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.pluginInstalledIntent(msg) }
 		}
 		return nil
 	})
+}
+
+// favoritePlugins is Claude Code's list of favorites in the global state
+// file (~/.sxh.json for sxh): plugin ids, "mcp:<server>" and
+// "skill:<source>:<name>".
+var favoritePlugins = prefs.G("favoritePlugins")
+
+func (m *Model) pluginFavorites() []string {
+	var out []string
+	if raw, ok := m.prefs.Raw(favoritePlugins); ok {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
 }
 
 func (m *Model) pluginDialog() *plugdlg.Dialog {
@@ -51,6 +65,9 @@ func (m *Model) pluginOpenList() tea.Cmd {
 // pluginLoadInstalled reads the session's MCP servers and skills into the
 // open dialog (each when sxh-daemon serves it).
 func (m *Model) pluginLoadInstalled() tea.Cmd {
+	if d := m.pluginDialog(); d != nil {
+		d.SetFavorites(m.pluginFavorites())
+	}
 	p := map[string]any{"session_id": m.sid()}
 	var cmds []tea.Cmd
 	if m.gate(string(daemonlink.GateMCP)) {
@@ -99,6 +116,8 @@ func (m *Model) pluginInstalledIntent(msg tea.Msg) tea.Cmd {
 		})
 	case plugdlg.MCPAction:
 		return m.pluginServerAction(v)
+	case plugdlg.ToggleFavorite:
+		return m.setPref(favoritePlugins, v.Favorites)
 	}
 	return nil
 }

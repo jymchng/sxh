@@ -213,3 +213,100 @@ func TestInstalledSearchIsFlatWithPluginServersNested(t *testing.T) {
 	d.HandleKey(env, tea.KeyPressMsg{Code: 'q', Text: "qq"})
 	mustShow(t, screen(d, env), `No installed items match "eqq"`)
 }
+
+// f adds the focused item to Claude Code's favorites (plugin id,
+// "mcp:<server>", "skill:userSettings:<name>") and takes it out again;
+// favorites are listed under "Favorites", a favorite plugin's favorite
+// server under it.
+func TestInstalledFavorites(t *testing.T) {
+	d, env := installedFixture(t)
+	d.list.Plugins[0].ID, d.list.Plugins[0].Marketplace = "hello@localmkt", "localmkt"
+	echo, _ := d.Server("plugin:hello:echoer")
+	echo.Status = "connected"
+	srv, _ := d.Server("srvone")
+	d.SetServers([]mcpdlg.Server{echo, srv})
+	s := screen(d, env)
+	mustShow(t, s, "✔ hello", "Plugin  localmkt", "└ echoer", "f to favorite")
+	press := func(k string) []string {
+		t.Helper()
+		d.Focus(env, k)
+		_, cmd := d.HandleKey(env, tea.KeyPressMsg{Code: 'f', Text: "f"})
+		if cmd == nil {
+			t.Fatalf("f on %q: no intent", k)
+		}
+		return cmd().(ToggleFavorite).Favorites
+	}
+	press("user/hello")
+	press(mcpPrefix + "plugin:hello:echoer")
+	got := press(skillPrefix + "greet")
+	if strings.Join(got, ",") != "hello@localmkt,mcp:plugin:hello:echoer,skill:userSettings:greet" {
+		t.Fatalf("favorites %v", got)
+	}
+	s = screen(d, env)
+	fav, user := strings.Index(s, "Favorites"), strings.Index(s, "User")
+	if fav < 0 || user < 0 || fav > user || strings.Index(s, "greet") > user || strings.Index(s, "└ echoer") > user {
+		t.Fatalf("Favorites first, with the plugin, its server under it and the skill:\n%s", s)
+	}
+	// A server whose plugin is elsewhere says where it is from.
+	press("user/hello")
+	s = screen(d, env)
+	mustShow(t, s, "echoer", "MCP     from hello")
+	if strings.Contains(s, "└ echoer") {
+		t.Fatalf("not nested once its plugin is in another group:\n%s", s)
+	}
+	// The plugin's view offers the same.
+	d.Focus(env, "user/hello")
+	d.HandleAction(env, keymap.SelectAccept, "enter")
+	mustShow(t, screen(d, env), "Add to favorites")
+	d.HandleAction(env, keymap.SelectCancel, "esc")
+	// Typing searches: f is a letter there.
+	d.HandleKey(env, tea.KeyPressMsg{Code: 'g', Text: "g"})
+	if _, cmd := d.HandleKey(env, tea.KeyPressMsg{Code: 'f', Text: "f"}); cmd != nil {
+		t.Fatal("f toggled a favorite while searching")
+	}
+}
+
+// Not used recently: an enabled plugin last used at least 14 days and 10
+// client starts ago (Claude Code 2.1.339).
+func TestInstalledNotUsedRecently(t *testing.T) {
+	d, env := installedFixture(t)
+	d.list.NumStartups = 100
+	p := &d.list.Plugins[0]
+	p.Marketplace, p.LastUsedNumStartups = "localmkt", 90
+	p.LastUsedAt = env.Now.Add(-60 * 24 * time.Hour).UnixMilli()
+	mustShow(t, screen(d, env), "Not used recently", "✔ hello", "Plugin  localmkt · not used in 60 days")
+	for _, c := range []struct {
+		days, startups int
+		want           bool
+	}{{14, 90, true}, {13, 90, false}, {60, 91, false}} {
+		p.LastUsedAt = env.Now.Add(-time.Duration(c.days)*24*time.Hour - time.Minute).UnixMilli()
+		p.LastUsedNumStartups = c.startups
+		if got := strings.Contains(screen(d, env), "Not used recently"); got != c.want {
+			t.Errorf("%d days, %d starts ago: listed %v, want %v", c.days, 100-c.startups, got, c.want)
+		}
+	}
+}
+
+// The layout as captured: a blank line before "Show disabled", the first
+// group right under "Hide disabled", and the skill's states right under
+// "State:".
+func TestInstalledLayoutAsCaptured(t *testing.T) {
+	d, env := installedFixture(t)
+	srv, _ := d.Server("srvone")
+	srv.Status, srv.Enabled = "disabled", false
+	d.SetServers([]mcpdlg.Server{srv})
+	s := screen(d, env)
+	if !strings.Contains(s, "never used\n\n    Show disabled (1)") {
+		t.Fatalf("one blank line before Show disabled:\n%s", s)
+	}
+	d.Focus(env, disabledKey)
+	d.HandleAction(env, keymap.SelectAccept, "enter")
+	if s := screen(d, env); !strings.Contains(s, "Hide disabled (1)\n  User\n") {
+		t.Fatalf("the first group right under Hide disabled:\n%s", s)
+	}
+	d.Focus(env, skillPrefix+"greet")
+	d.HandleAction(env, keymap.SelectAccept, "enter")
+	if s := screen(d, env); !strings.Contains(s, "State:\n  ❯ ✔ on") {
+		t.Fatalf("the states right under State:\n%s", s)
+	}
+}

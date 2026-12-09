@@ -26,15 +26,15 @@
 
 
 
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mPlugins[m  Discover  [38;5;231;48;5;24m Installed [m  Marketplaces   Errors (3)  
 
   ⌕ [38;5;246mSearch installed items…[m
 
   [38;5;231mNeeds attention[m
-    [38;5;220m⚠[m lint             [38;5;246mPlugin  project · partly loaded · 1 skill[m
-  [38;5;153m❯[m [38;5;220m⚠[m [38;5;153mnotes          [m  [38;5;246mPlugin  user · changed since enabled · not loaded · 2 commands[m
+    [38;5;220m⚠[m lint             [38;5;246mPlugin  partly loaded · project[m
+  [38;5;153m❯[m [38;5;220m⚠[m [38;5;153mnotes          [m  [38;5;246mPlugin  changed since enabled · not loaded · user[m
+
     Show disabled (1)
 
-  [38;5;246m↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close[m
+  [38;5;246m↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close[m
