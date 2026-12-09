@@ -3,11 +3,14 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // hookRowsOf returns the hook rows (system items with a subtype) of a
@@ -111,5 +114,121 @@ func TestHookRows(t *testing.T) {
 		if txt := reqText(req); strings.Contains(txt, "heads up") || strings.Contains(txt, "non-blocking status") {
 			t.Fatalf("a hook row reached the model: %s", txt)
 		}
+	}
+}
+
+// TestQuestionDialogHooks (EXT-01): an AskUserQuestion dialog runs the
+// hooks of Claude Code's permission prompt for the tool. A
+// PermissionRequest hook (matcher AskUserQuestion) gets {questions} and
+// may answer with updatedInput.answers; when no hook answers, the
+// permission_prompt Notification ("Claude needs your permission") runs
+// once the dialog has waited.
+func TestQuestionDialogHooks(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "hooks.jsonl")
+	script := `in=$(cat); printf '%s\n' "$in" >> '` + logf + `'; case "$in" in ` +
+		`*'Which color?'*) echo '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"answers":{"Which color?":"Blue"}}}}}';; esac`
+	e := newEnv(t, envOpts{interactions: true, configure: func(c *config.Config) {
+		c.Hooks.PermissionRequest = hookList(config.HookSpec{Matcher: "AskUserQuestion", Command: script})
+		c.Hooks.Notification = hookList(config.HookSpec{Command: `cat >> '` + logf + `'; echo >> '` + logf + `'`})
+	}})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	read := func(event string) []map[string]any {
+		b, _ := os.ReadFile(logf)
+		var out []map[string]any
+		for _, l := range strings.Split(string(b), "\n") {
+			var m map[string]any
+			if json.Unmarshal([]byte(l), &m) == nil && m["hook_event_name"] == event {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	question := func(q string) json.RawMessage {
+		return json.RawMessage(`{"questions":[{"question":"` + q + `","header":"Pick","multiSelect":false,"options":[{"label":"Blue","description":"b"},{"label":"Red","description":"r"}]}]}`)
+	}
+
+	// No hook answers: the dialog waits, the notification runs.
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "q1", Tool: "AskUserQuestion", Args: question("Which database?")},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	tr := e.submit(sid, "ask")
+	waitFor(t, "the permission_prompt notification", func() bool {
+		for _, n := range read("Notification") {
+			if n["notification_type"] == "permission_prompt" {
+				return n["message"] == "Claude needs your permission"
+			}
+		}
+		return false
+	})
+	reqs := read("PermissionRequest")
+	if len(reqs) != 1 || reqs[0]["tool_name"] != "AskUserQuestion" {
+		t.Fatalf("PermissionRequest inputs = %v", reqs)
+	}
+	if in, _ := reqs[0]["tool_input"].(map[string]any); in == nil || in["questions"] == nil {
+		t.Fatalf("PermissionRequest tool_input = %v", reqs[0]["tool_input"])
+	}
+	list, err := e.c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid, State: "PENDING"})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("pending interactions = %v (%v)", list, err)
+	}
+	if _, err := e.c.InteractionAnswer(ctx, list[0].ID, map[string]any{"answers": map[string]any{"Which database?": "Blue"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(sid, tr.ID)
+
+	// The hook answers: nobody is asked.
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "q2", Tool: "AskUserQuestion", Args: question("Which color?")},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	if tr := e.run(e.c, sid, "ask again"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	all := e.d.Fake().Requests()
+	if txt := reqText(all[len(all)-1]); !strings.Contains(txt, `\"Which color?\"=\"Blue\"`) {
+		t.Fatalf("the hook's answer did not reach the model: %s", txt)
+	}
+}
+
+// TestBackgroundAgentNotification (EXT-01): a background agent that
+// ends runs the parent session's agent_completed Notification hooks
+// with Claude Code's "<label> finished".
+func TestBackgroundAgentNotification(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "notify.jsonl")
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.Notification = hookList(config.HookSpec{Matcher: "agent_completed", Command: `cat >> '` + logf + `'; echo >> '` + logf + `'`})
+	})
+	if _, err := e.c.WorkspaceTrustSet(context.Background(), e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	taskArgs, _ := json.Marshal(map[string]any{"description": "look around", "prompt": "CHILD look around", "run_in_background": true})
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: taskArgs}}},
+			{Text: []string{"parent done"}},
+		}},
+		{Name: "child", Match: "^CHILD", Steps: []fake.ScriptStep{{Text: []string{"child found 42"}}}},
+		{Name: "rest", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}},
+	}})
+	if tr := e.run(e.c, sid, "delegate"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	var n map[string]any
+	waitFor(t, "the agent_completed notification", func() bool {
+		b, _ := os.ReadFile(logf)
+		for _, l := range strings.Split(string(b), "\n") {
+			if json.Unmarshal([]byte(l), &n) == nil && n["notification_type"] == "agent_completed" {
+				return true
+			}
+		}
+		return false
+	})
+	if n["message"] != "look around finished" || n["session_id"] != sid || n["hook_event_name"] != "Notification" {
+		t.Fatalf("notification = %v", n)
 	}
 }

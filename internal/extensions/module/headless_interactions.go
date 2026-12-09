@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -72,14 +74,11 @@ func (m *Module) onInteractionRequested(ctx context.Context, env events.Envelope
 	var p struct {
 		ID      string          `json:"interaction_id"`
 		Kind    string          `json:"kind"`
+		TurnID  string          `json:"turn_id"`
 		CallID  string          `json:"call_id"`
 		Payload json.RawMessage `json:"payload"`
 	}
-	if json.Unmarshal(env.Payload, &p) != nil || (p.Kind != string(interactions.KindPlan) && p.Kind != string(interactions.KindQuestion)) {
-		return
-	}
-	nonInteractive, promptTool, _ := m.headlessOf(ctx, env.SessionID)
-	if !nonInteractive || promptTool == "" {
+	if json.Unmarshal(env.Payload, &p) != nil {
 		return
 	}
 	snap := m.sessionView(ctx, env.SessionID)
@@ -87,7 +86,106 @@ func (m *Module) onInteractionRequested(ctx context.Context, env events.Envelope
 	if snap == nil || im == nil {
 		return
 	}
-	go m.answerInteraction(context.WithoutCancel(ctx), snap, im, promptTool, p.ID, interactions.Kind(p.Kind), p.CallID, p.Payload)
+	nonInteractive, promptTool, _ := m.headlessOf(ctx, env.SessionID)
+	switch interactions.Kind(p.Kind) {
+	case interactions.KindElicitation:
+		// Claude Code's elicitation dialog notifies like a permission
+		// prompt nobody answers ("Claude Code needs your input").
+		if !snap.off && !nonInteractive {
+			m.notifyDialog(ctx, snap, im, env.SessionID, p.ID, p.TurnID, "elicitation_dialog", notifyElicitation)
+		}
+	case interactions.KindPlan, interactions.KindQuestion:
+		if nonInteractive && promptTool != "" {
+			go m.answerInteraction(context.WithoutCancel(ctx), snap, im, promptTool, p.ID, interactions.Kind(p.Kind), p.CallID, p.Payload)
+			return
+		}
+		if !snap.off {
+			go m.interactionHooks(context.WithoutCancel(ctx), snap, im, env.SessionID, p.ID, p.TurnID, interactions.Kind(p.Kind), p.Payload, nonInteractive)
+		}
+	}
+}
+
+// interactionHooks runs, for an AskUserQuestion or ExitPlanMode dialog,
+// the hooks Claude Code runs for the tool's permission prompt:
+// PermissionRequest hooks (matcher: the tool name), which may answer it
+// (allow with updatedInput.answers answers the questions, allow approves
+// the plan, deny declines the questions or rejects the plan with the
+// hook's message), then the permission_prompt Notification when nobody
+// answered.
+func (m *Module) interactionHooks(ctx context.Context, snap *snapshot, im *interactions.Module, sessionID, id, turnID string, kind interactions.Kind, payload json.RawMessage, headless bool) {
+	const by = "hook:PermissionRequest"
+	tool := "AskUserQuestion"
+	var input json.RawMessage
+	var q interactions.QuestionPayload
+	if kind == interactions.KindPlan {
+		tool = "ExitPlanMode"
+		var pl interactions.PlanPayload
+		_ = json.Unmarshal(payload, &pl)
+		input, _ = json.Marshal(map[string]any{"plan": pl.Plan, "planFilePath": pl.PlanPath})
+	} else {
+		_ = json.Unmarshal(payload, &q)
+		input, _ = json.Marshal(map[string]any{"questions": ccQuestions(q.Questions)})
+	}
+	ans := m.permissionHooks(ctx, snap, sessionID, turnID, tool, input, nil)
+	if ans.decided {
+		var raw json.RawMessage
+		switch {
+		case kind == interactions.KindPlan && ans.approved:
+			raw, _ = json.Marshal(map[string]any{"approved": true})
+		case kind == interactions.KindPlan:
+			answer := map[string]any{"approved": false}
+			if ans.note != "" {
+				answer["feedback"] = ans.note
+			}
+			raw, _ = json.Marshal(answer)
+		case ans.approved:
+			var given struct {
+				Answers map[string]string `json:"answers"`
+			}
+			_ = json.Unmarshal(ans.updatedInput, &given)
+			if answers := questionAnswers(q.Questions, given.Answers); answers != nil {
+				raw, _ = json.Marshal(map[string]any{"answers": answers})
+			}
+			// An allow without answers leaves the questions to the user.
+		default:
+			if _, err := im.Service().Cancel(ctx, id, by, ans.note); err == nil {
+				return
+			}
+		}
+		if raw != nil {
+			if _, err := im.Answer(ctx, id, by, raw, ""); err == nil {
+				return
+			}
+		}
+		if ans.interrupt && turnID != "" {
+			_, _ = m.app.TurnCancel(ctx, sessionID, turnID)
+			return
+		}
+	}
+	if headless {
+		return // nobody is there to notify
+	}
+	m.notifyDialog(ctx, snap, im, sessionID, id, turnID, "permission_prompt", notifyPermission)
+}
+
+// notifyDialog runs the Notification hooks of a dialog (a question, a
+// plan, an elicitation) still open after PermissionNotificationDelay,
+// as Claude Code notifies for a dialog nobody answers.
+func (m *Module) notifyDialog(ctx context.Context, snap *snapshot, im *interactions.Module, sessionID, id, turnID, kind, msg string) {
+	if len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+		return
+	}
+	bg := context.WithoutCancel(ctx)
+	go func() {
+		time.Sleep(PermissionNotificationDelay)
+		if in, err := im.Service().Get(bg, id); err != nil || in.State != "PENDING" {
+			return
+		}
+		m.run(bg, snap, hookRun{log: sessionID, turnID: turnID, cannotBlock: "Notification hooks cannot block"},
+			hooks.Notification, kind, snap.workspace, hooks.Payload{
+				SessionID: sessionID, Message: msg, NotificationType: kind,
+			})
+	}()
 }
 
 func (m *Module) answerInteraction(ctx context.Context, snap *snapshot, im *interactions.Module, promptTool, id string, kind interactions.Kind, callID string, payload json.RawMessage) {

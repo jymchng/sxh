@@ -2,7 +2,12 @@ package extmodule
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/events"
 
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/hooks"
@@ -21,6 +26,8 @@ var (
 const (
 	notifyPermission = "Claude needs your permission"
 	notifyIdle       = "Claude is waiting for your input"
+	// notifyElicitation is the text of an open MCP elicitation dialog.
+	notifyElicitation = "Claude Code needs your input"
 )
 
 // notifyPermissionPrompt runs the permission_prompt Notification hooks
@@ -83,4 +90,75 @@ func (m *Module) scheduleIdleNotification(ctx context.Context, snap *snapshot, s
 				SessionID: sessionID, Message: notifyIdle, NotificationType: kind,
 			})
 	}()
+}
+
+// needsMax is where Claude Code cuts what a background agent needs.
+const needsMax = 80
+
+// onSubagentCompleted runs the agent_completed Notification hooks of
+// the parent session when a background agent ends: "<label> finished",
+// or "<label> failed" (Claude Code says nothing for an agent the user
+// stopped).
+func (m *Module) onSubagentCompleted(ctx context.Context, env events.Envelope) {
+	const kind = "agent_completed"
+	var p struct {
+		Child      string `json:"child_session_id"`
+		Status     string `json:"status"`
+		Background bool   `json:"background"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || !p.Background || !m.firstSeen(env.ID) {
+		return
+	}
+	outcome := "finished"
+	switch p.Status {
+	case agents.StatusFailed:
+		outcome = "failed"
+	case agents.StatusCompleted:
+	default:
+		return // cancelled or interrupted: the user stopped it
+	}
+	m.agentNotification(ctx, env.SessionID, p.Child, kind, func(label string) string { return label + " " + outcome })
+}
+
+// onSubagentAttention runs the agent_needs_input Notification hooks of
+// the parent session when a background agent waits for an approval or
+// an answer: "<label> needs your input[: <what>]".
+func (m *Module) onSubagentAttention(ctx context.Context, env events.Envelope) {
+	const kind = "agent_needs_input"
+	var p struct {
+		Child   string `json:"child_session_id"`
+		State   string `json:"state"`
+		Via     string `json:"via_session_id"`
+		Tool    string `json:"tool"`
+		Summary string `json:"summary"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || p.State != "requested" || p.Via != "" || !m.firstSeen(env.ID) {
+		return
+	}
+	needs := strings.Join(strings.Fields(nonEmpty(p.Summary, p.Tool)), " ")
+	if r := []rune(needs); len(r) > needsMax {
+		needs = string(r[:needsMax-1]) + "…"
+	}
+	m.agentNotification(ctx, env.SessionID, p.Child, kind, func(label string) string {
+		if needs == "" {
+			return label + " needs your input"
+		}
+		return label + " needs your input: " + needs
+	})
+}
+
+func (m *Module) agentNotification(ctx context.Context, parentID, childID, kind string, text func(label string) string) {
+	snap := m.sessionView(ctx, parentID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+		return
+	}
+	label, ok := m.app.BackgroundAgentLabel(ctx, childID)
+	if !ok {
+		return
+	}
+	bg := context.WithoutCancel(ctx)
+	go m.run(bg, snap, hookRun{log: parentID, cannotBlock: "Notification hooks cannot block"},
+		hooks.Notification, kind, snap.workspace, hooks.Payload{
+			SessionID: parentID, Message: text(label), NotificationType: kind,
+		})
 }

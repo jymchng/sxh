@@ -292,6 +292,8 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent("interaction.requested", m.onInteractionRequested)
+	s.OnEvent(event.SubagentCompleted, m.onSubagentCompleted)
+	s.OnEvent(event.SubagentAttention, m.onSubagentAttention)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(EventSkillLoaded, m.onSkillLoaded)
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {

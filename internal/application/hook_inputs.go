@@ -138,3 +138,25 @@ func (s *Services) AppendHookRow(ctx context.Context, sessionID, turnID string, 
 	}, NewEvent(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type)}))
 	return err
 }
+
+// BackgroundAgentLabel names a subagent run for the agent_needs_input
+// and agent_completed notifications: its description (else its agent
+// type). ok is false when the child is not a background run.
+func (s *Services) BackgroundAgentLabel(ctx context.Context, childID string) (label string, ok bool) {
+	m := s.Agents()
+	if m == nil {
+		return "", false
+	}
+	run, err := m.runs.GetRunTx(ctx, s.db.SQL(), childID)
+	if err != nil || !run.Background {
+		return "", false
+	}
+	label = run.Description
+	if label == "" {
+		label = run.SubagentType
+	}
+	if label == "" {
+		label = "Agent"
+	}
+	return label, true
+}
