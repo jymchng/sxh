@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 23:20 CET (is the whole release process recorded?)
+
+**Owner:** "is the whole new release process recorded?"
+
+**Answer:** Yes. CLAUDE.md and AGENTS.md hold it word for word; the memory files `release-process` and `full-suite-in-ci-only` hold the same rules.
+1. **Agent:** runs only the tests of its changes and its new tests, never ci on its branch (Acceptance checks).
+2. **Merge:** the integration owner merges, runs gofmt, vet, build and the changed code's tests, bumps VERSION, and pushes main (release steps 1–2).
+3. **ci on main:** the full suite, once. A failure is fixed at its cause before anything else; a red main blocks the next merge ("No local re-runs of CI's work").
+4. **Tag:** only a commit whose main ci passed. Main is kept quiet until then: ANSWERS.md and PROGRESS.md commits wait locally (step 3).
+5. **Release:** the gate (`scripts/release-gate.sh`) checks main's ci for the tagged commit, with no failure behind a re-run, then builds and publishes. No second ci (step 4).
+6. **Failed release:** delete the tag and the GitHub release, fix, wait for ci, and retag the same version. A successful release is never touched (step 5).
+7. **The standard:** a passing ci means sxh is production ready, and flaky tests are fixed at the cause, never skipped or retried away.
+
 ## 2026-12-09 23:15 CET (changelog; v0.1.68 without ci?; recording the rule)
 
 **Owner:** Is this in the changelog? v0.1.68 looks like it was released without passing the ci. Have you recorded this new rule?
