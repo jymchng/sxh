@@ -198,7 +198,7 @@ func sandboxFromSettings(base config.Sandbox, snap *settings.Snapshot) config.Sa
 	if err != nil {
 		return base
 	}
-	return applySandboxScopes(base, out, snap)
+	return sandboxWithRules(applySandboxScopes(base, out, snap), snap)
 }
 
 // sandboxStrict reports Claude Code's strict sandbox policy: the managed

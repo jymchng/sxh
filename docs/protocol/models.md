@@ -79,6 +79,9 @@ free. Line counts exist only for edits whose delta is derivable.
   provider's default model when nothing else names it.
 - `source`: `config` (a `models[]` entry), `discovery` (listed by the
   endpoint only) or `default` (the provider's single `model`).
+- `assumed_context_window` (session model only): the window the daemon
+  works with when the model's is not known (the configured default);
+  clients name it in their unknown-model warning.
 - Unknown figures (`display`, `context_window`, `max_output`) are
   omitted. Discovery fills them for configured entries that leave them
   unset.

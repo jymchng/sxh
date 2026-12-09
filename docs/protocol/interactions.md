@@ -236,8 +236,10 @@ auto mode` first). On approval the session leaves plan mode (the answer's
 You can now start coding. …`, the plan file's path, and `## Approved Plan:`
 (`## Approved Plan (edited by user):` when the user edited it) followed by
 the plan **as it stands in the plan file at that moment**. With an empty
-plan file the result is `User has approved exiting plan mode. You can now
-proceed.` On rejection the session stays in plan mode and the (error)
+plan file the request is still asked, as Claude Code asks it: clients show
+`Exit plan mode?` with `Yes, and switch to default (ask each time) for
+this session` and `No`, and the result is `User has approved exiting plan
+mode. You can now proceed.` On rejection the session stays in plan mode and the (error)
 result is Claude Code's `The user doesn't want to proceed with this tool
 use. …`, with `To tell you how to proceed, the user said:` and the feedback
 when there is some.

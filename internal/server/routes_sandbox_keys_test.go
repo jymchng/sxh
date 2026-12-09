@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -105,6 +106,14 @@ func TestSandboxSettingsKeysConfineCommands(t *testing.T) {
 	}
 }
 
+// wantDenyRead is the denyRead list of a managed document of the test.
+func wantDenyRead(managed string) string {
+	if strings.Contains(managed, `"denyRead": ["/srv"]`) {
+		return "/srv"
+	}
+	return ""
+}
+
 // PERM-17: which settings files count for the sandbox's lists, as
 // Claude Code 2.1.337: the managed-only switches, strictAllowlist, the
 // user's own proxy ports and the lists the project's files lose under a
@@ -125,6 +134,8 @@ func TestSandboxSettingsKeysScopes(t *testing.T) {
 		} `json:"network"`
 		Filesystem struct {
 			AllowRead []string `json:"allow_read"`
+			DenyRead  []string `json:"deny_read"`
+			DenyWrite []string `json:"deny_write"`
 			Disabled  bool     `json:"disabled"`
 		} `json:"filesystem"`
 	}
@@ -132,9 +143,12 @@ func TestSandboxSettingsKeysScopes(t *testing.T) {
 	project := `{"sandbox": {"excludedCommands": ["docker *"], "enableWeakerNestedSandbox": true,
 		"network": {"allowedDomains": ["project.example"], "deniedDomains": ["marker.example"], "httpProxyPort": 9001, "allowUnixSockets": ["/run/p.sock"],
 			"allowAllUnixSockets": true, "allowLocalBinding": true},
-		"filesystem": {"allowRead": ["/srv/project"]}}}`
+		"filesystem": {"allowRead": ["/srv/project"]}},
+		"permissions": {"allow": ["WebFetch(domain:project-rule.example)"]}}`
 	userDoc := `{"sandbox": {"excludedCommands": ["make *"], "network": {"allowedDomains": ["user.example"], "socksProxyPort": 9002,
-		"allowUnixSockets": ["/run/u.sock"], "allowLocalBinding": true}, "filesystem": {"allowRead": ["/srv/user"], "disabled": true}}}`
+		"allowUnixSockets": ["/run/u.sock"], "allowLocalBinding": true}, "filesystem": {"allowRead": ["/srv/user"], "disabled": true}},
+		"permissions": {"allow": ["WebFetch(domain:user-rule.example)"],
+			"deny": ["WebFetch(domain:bad.example)", "Read(//opt/secret/**)", "Edit(//opt/fixed)", "Read(.env)"]}}`
 	get := func(t *testing.T, managed string) status {
 		t.Helper()
 		user := filepath.Join(t.TempDir(), "settings.json")
@@ -156,8 +170,14 @@ func TestSandboxSettingsKeysScopes(t *testing.T) {
 		var st status
 		waitFor(t, "the project's sandbox keys", func() bool {
 			// The denied domains count from every file.
-			return e.c.Do(ctx, "sandbox.status", map[string]any{"session_id": e.sid}, &st) == nil && len(st.Network.Denied) == 1
+			return e.c.Do(ctx, "sandbox.status", map[string]any{"session_id": e.sid}, &st) == nil && strings.Contains(strings.Join(st.Network.Denied, ","), "marker.example")
 		})
+		// The permission rules join the lists: denied domains, denied
+		// reads and writes from every file.
+		if join := strings.Join; join(st.Network.Denied, ",") != "marker.example,bad.example" || join(st.Filesystem.DenyRead, ",") != strings.TrimPrefix(wantDenyRead(managed)+",/opt/secret", ",") ||
+			join(st.Filesystem.DenyWrite, ",") != "/opt/fixed" {
+			t.Errorf("rules in the sandbox lists: denied %v, deny read %v, deny write %v", st.Network.Denied, st.Filesystem.DenyRead, st.Filesystem.DenyWrite)
+		}
 		if managed == "" {
 			// allowManagedExcludedCommandsOnly is not set: /sandbox exclude
 			// is not refused as managed.
@@ -178,7 +198,12 @@ func TestSandboxSettingsKeysScopes(t *testing.T) {
 		if join(st.Excluded) != "docker *,make *" && join(st.Excluded) != "make *,docker *" {
 			t.Errorf("excluded: %v", st.Excluded)
 		}
-		if len(st.Network.Allowed) != 2 || st.Network.HTTPProxyPort != 9001 || st.Network.SocksProxyPort != 9002 || st.Network.Mode != "own_proxy" ||
+		allowed := append([]string(nil), st.Network.Allowed...)
+		sort.Strings(allowed)
+		if join(allowed) != "project-rule.example,project.example,user-rule.example,user.example" {
+			t.Errorf("allowed: %v", st.Network.Allowed)
+		}
+		if st.Network.HTTPProxyPort != 9001 || st.Network.SocksProxyPort != 9002 || st.Network.Mode != "own_proxy" ||
 			len(st.Network.AllowUnixSockets) != 2 || !st.Network.AllowAllUnix || !st.Network.AllowLocal || len(st.Filesystem.AllowRead) != 2 ||
 			!st.Filesystem.Disabled || join(st.Weaker) != "enableWeakerNestedSandbox,filesystem.disabled,network.allowAllUnixSockets" {
 			t.Errorf("status: %+v", st)
@@ -186,7 +211,7 @@ func TestSandboxSettingsKeysScopes(t *testing.T) {
 	})
 	t.Run("strict sandbox", func(t *testing.T) {
 		st := get(t, `{"sandbox": {"allowUnsandboxedCommands": false}}`)
-		if join(st.Excluded) != "make *" || join(st.Network.Allowed) != "user.example" || st.Network.HTTPProxyPort != 0 ||
+		if join(st.Excluded) != "make *" || join(st.Network.Allowed) != "user.example,user-rule.example" || st.Network.HTTPProxyPort != 0 ||
 			st.Network.SocksProxyPort != 9002 || join(st.Network.AllowUnixSockets) != "/run/u.sock" || st.Network.AllowAllUnix ||
 			!st.Network.AllowLocal || join(st.Weaker) != "filesystem.disabled" {
 			t.Errorf("status: %+v", st)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/settings"
 )
 
@@ -292,4 +293,63 @@ func sandboxViolationIgnored(line, command string, ignore map[string][]string) b
 		}
 	}
 	return false
+}
+
+// sandboxWithRules adds what the permission rules of the settings files
+// say to the sandbox's lists, as Claude Code 2.1.337 merges them:
+// WebFetch(domain:...) allow rules with network.allowedDomains and deny
+// rules with deniedDomains, Edit(...) allow rules with
+// filesystem.allowWrite and deny rules with denyWrite, Read(...) deny
+// rules with denyRead. The allowing rules of the project's files are
+// left out where the project's own lists are (applySandboxScopes), and
+// only the managed ones count with allowManagedDomainsOnly.
+func sandboxWithRules(cfg config.Sandbox, snap *settings.Snapshot) config.Sandbox {
+	locked := sandboxStrict(snap) || cfg.Network.AllowManagedDomainsOnly
+	add := func(list []string, v string) []string { return config.UnionStrings(list, []string{v}) }
+	for _, r := range snap.Rules {
+		if r.NotInEffect || r.ResourcePattern == "" || (r.Effect != permissions.Allow && r.Effect != permissions.Deny) {
+			continue
+		}
+		scope := settings.Scope(r.Scope)
+		allow := r.Effect == permissions.Allow
+		switch {
+		case r.Match == permissions.MatchDomain && r.ToolPattern == "WebFetch":
+			switch {
+			case !allow:
+				cfg.Network.DeniedDomains = add(cfg.Network.DeniedDomains, r.ResourcePattern)
+			case cfg.Network.AllowManagedDomainsOnly && scope != settings.ScopeManaged:
+			case (locked || cfg.Network.StrictAllowlist) && sandboxUntrusted(scope):
+			default:
+				cfg.Network.AllowedDomains = add(cfg.Network.AllowedDomains, r.ResourcePattern)
+			}
+		case r.Match == permissions.MatchPath:
+			p, ok := sandboxRulePath(r.ResourcePattern)
+			if !ok {
+				continue
+			}
+			switch {
+			case r.ToolPattern == "Edit" && allow:
+				if !(locked && sandboxUntrusted(scope)) {
+					cfg.Filesystem.AllowWrite = add(cfg.Filesystem.AllowWrite, p)
+				}
+			case r.ToolPattern == "Edit":
+				cfg.Filesystem.DenyWrite = add(cfg.Filesystem.DenyWrite, p)
+			case r.ToolPattern == "Read" && !allow:
+				cfg.Filesystem.DenyRead = add(cfg.Filesystem.DenyRead, p)
+			}
+		}
+	}
+	return cfg
+}
+
+// sandboxRulePath is the path a file rule's anchored pattern names for
+// the sandbox: the pattern itself, or the directory of "dir/**". A
+// pattern with "**" elsewhere has no single path and is left to the
+// permission check.
+func sandboxRulePath(pattern string) (string, bool) {
+	p := strings.TrimSuffix(strings.TrimSuffix(pattern, "/**"), "/*")
+	if !filepath.IsAbs(p) || p == "/" || strings.Contains(p, "**") {
+		return "", false
+	}
+	return p, true
 }

@@ -301,6 +301,36 @@ mirror).
   Code's is `<repo>_worktree-<name>`; the rule that derives the name is
   Claude Code's.
 
+- **Permission prompts** follow Claude Code 2.1.339
+  ([cc-parity/permission-prompts.md](cc-parity/permission-prompts.md)).
+  They differ in the following ways:
+  - **Protected paths and high-risk commands** can only be approved
+    once: the prompt offers `Yes` and `No`, no "don't ask again" answer
+    and no mode switch.
+  - **Plan mode after bypass.** Claude Code's plan mode does not ask in a
+    session *started* with bypass permissions. sxh offers bypass in every
+    session's mode cycle (owner decision 2026-12-08), so the rule applies
+    to a session that started in or entered bypass; plan mode still
+    denies writes there.
+  - **`/diff`** is a panel above the composer, which stays usable (typed
+    text goes to the composer, Esc returns to the panel). Claude Code
+    2.1.339 draws the diff beside the conversation.
+- **The command sandbox** applies the keys of Claude Code's sandbox
+  settings ([protocol/sandbox.md](protocol/sandbox.md#configuration)).
+  It differs in the following ways:
+  - **No credential masking.** A `credentials` entry of mode `mask` hides
+    the file or unsets the variable, as `deny` does (Claude Code does the
+    same on macOS and Windows), and `network.tlsTerminate` has no effect:
+    sxh's proxy does not terminate TLS or put credentials into requests.
+    Owner decision pending.
+  - **The proxy never asks.** A host off the allow list is refused, with
+    or without `network.strictAllowlist`; the key only decides which
+    settings files supply the list.
+  - **`filesystem.disabled`** keeps the daemon's own state hidden.
+  - **Violations** are reported for refused hosts only; there is no
+    monitor of refused file writes.
+  - **`windows`, `ripgrep`, `socatPath`** are accepted and not applied.
+
 ## 9. Slash commands
 
 The audit of every command, Claude Code 2.1.337 against sxh, is

@@ -236,7 +236,7 @@ var statusTable = map[string]keyStatus{
 	"forceRemoteSettingsRefresh":            stored(whyAccount),
 
 	// Sandbox.
-	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration; under the strict sandbox (allowUnsandboxedCommands false in the managed or --settings scope) only the managed, --settings and user scopes' excludedCommands count. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored."),
+	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration, with Claude Code's rules on which files may set which key (docs/protocol/sandbox.md). Every member is applied except windows, ripgrep and socatPath; network.tlsTerminate has no effect, and a credentials entry of mode mask hides the credential as deny does (sxh has no credential masking)."),
 
 	// Compaction, memory, checkpoints.
 	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),
