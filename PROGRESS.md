@@ -4,6 +4,29 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.54, input as Claude Code's (wave 2B)
+
+- **Merged `worktree-agent-input2`** (29f389aa; COMP-10/17/18/24/25/30, PERM-05, EXT-06, CMD-48, CMD-55/56, KEY-05/15, SESS-22, REND-23 partial):
+  - image paste and image turn input (`[Image #N]`, `input.image.upload`);
+  - amend before approve, re-validated (`permission_amend`);
+  - `@` mentions attach file and MCP resource content;
+  - several skills in one message (`command_stack`);
+  - prompt suggestions off by default, as Claude Code;
+  - thinking toggle, effort keys and `CLAUDE_CODE_EFFORT_LEVEL`;
+  - the warm-cache confirmation, now gated on the daemon's prompt-cache state;
+  - Ctrl+Enter, Ultracode and spell check.
+- **Fixed during the merge:** TestConfigWritesTheUserSettings failed about one run in three even on a quiet machine, and had also failed at v0.1.52.
+  - Cause: the Config tab sent its change as an async message, so an Esc typed right after could close the panel first, losing the change and its summary.
+  - The tab now applies the change synchronously (`Settings.OnChange`). The test passes 8/8.
+- **Full suite:** that test was the only failure.
+- **Decisions (default rule):**
+  - `promptSuggestionEnabled: true` alone turns suggestions on.
+  - The example placeholder takes `<file>` from `workspace.files`.
+  - The Attachments key context for the question dialog's "Other" field moves to 3E.
+  - The reduced modes stay in 3C; Alt+V stays "expand paste".
+- **Open checks for wave 5:** mention attachment order and MCP resource wrapping need a live capture. The real clipboard readers are untested on a desktop.
+- **In flight:** wave 2 agents and rendering (`worktree-agent-agents2`, finished; merges next as v0.1.55).
+
 ## 2026-12-09 CET: v0.1.53, usage and sessions as Claude Code's (wave 2C)
 
 - **Merged `worktree-agent-usage2`** (3e52b8d9; SESS-17, SESS-20, SESS-23, SESS-25, SESS-26, CMD-13, HEAD-22, EXT-08):

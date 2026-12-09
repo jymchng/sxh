@@ -456,7 +456,9 @@ func (m *Model) settingRows() []cfgdlg.Setting {
 
 func init() {
 	RegisterConfigTab(ConfigTabName, 20, func(m *Model) cfgdlg.TabView {
-		return cfgdlg.NewSettings(m.settingRows())
+		s := cfgdlg.NewSettings(m.settingRows())
+		s.OnChange = m.applyConfigChange
+		return s
 	})
 	commands.Register(&commands.Command{
 		Name: "config", Aliases: []string{"settings"}, ArgHint: "[key=value]",
@@ -477,15 +479,7 @@ func init() {
 		switch msg.(type) {
 		case cfgdlg.Changed:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
-				c := msg.(cfgdlg.Changed)
-				r, ok := findRow(c.Key)
-				if !ok {
-					return nil
-				}
-				cmd := m.setRow(r, c.Value)
-				m.noteConfigChange(r.id, "Set "+r.label+" to "+m.setting(r).Shown())
-				m.refreshSettings()
-				return cmd
+				return m.applyConfigChange(msg.(cfgdlg.Changed))
 			}
 		case cfgdlg.Opened:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
@@ -616,6 +610,19 @@ func (m *Model) openConfigWith(tab, notice string) tea.Cmd {
 }
 
 // refreshSettings pushes the live values back into an open dialog.
+// applyConfigChange sets a row the Config tab changed, notes it for the
+// close summary and refreshes the list.
+func (m *Model) applyConfigChange(c cfgdlg.Changed) tea.Cmd {
+	r, ok := findRow(c.Key)
+	if !ok {
+		return nil
+	}
+	cmd := m.setRow(r, c.Value)
+	m.noteConfigChange(r.id, "Set "+r.label+" to "+m.setting(r).Shown())
+	m.refreshSettings()
+	return cmd
+}
+
 func (m *Model) refreshSettings() {
 	d, ok := m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog)
 	if !ok {

@@ -360,6 +360,9 @@ type Settings struct {
 	offset int
 	// sub is the open submenu (nil: the list).
 	sub *submenu
+	// OnChange, when set, applies a changed value synchronously (see
+	// change); the app sets it.
+	OnChange func(Changed) tea.Cmd
 	// group is the open group ("" = the whole list).
 	group string
 	// groupCur is the list position the group row had.
@@ -494,6 +497,17 @@ func change(key, value string) tea.Cmd {
 	return func() tea.Msg { return c }
 }
 
+// change applies a value through OnChange when the app set it: at once,
+// inside the key's update, so a key typed right after (Esc closing the
+// panel) cannot overtake the change. Without OnChange the change is a
+// Changed message.
+func (s *Settings) change(key, value string) tea.Cmd {
+	if s.OnChange != nil {
+		return s.OnChange(Changed{Key: key, Value: value})
+	}
+	return change(key, value)
+}
+
 // step moves an Enum or Bool row to its next (dir > 0) or previous value.
 func (s *Settings) step(r Setting, dir int) tea.Cmd {
 	if r.Locked != "" {
@@ -501,7 +515,7 @@ func (s *Settings) step(r Setting, dir int) tea.Cmd {
 	}
 	switch r.Kind {
 	case Bool:
-		return change(r.Key, OnOff(r.Value != On))
+		return s.change(r.Key, OnOff(r.Value != On))
 	case Enum:
 		if len(r.Options) == 0 {
 			return nil
@@ -516,7 +530,7 @@ func (s *Settings) step(r Setting, dir int) tea.Cmd {
 			i = 0
 		}
 		next := r.Options[((i+dir)%len(r.Options)+len(r.Options))%len(r.Options)]
-		return change(r.Key, next.Value)
+		return s.change(r.Key, next.Value)
 	}
 	return nil
 }
@@ -564,10 +578,10 @@ func (s *Settings) subAction(a keymap.Action) (bool, tea.Cmd) {
 	case keymap.SelectAccept:
 		s.sub = nil
 		if sub.row.Kind == Text {
-			return true, change(sub.row.Key, strings.TrimSpace(string(sub.text)))
+			return true, s.change(sub.row.Key, strings.TrimSpace(string(sub.text)))
 		}
 		if sub.cur < n && sub.row.Options[sub.cur].Value != sub.row.Value {
-			return true, change(sub.row.Key, sub.row.Options[sub.cur].Value)
+			return true, s.change(sub.row.Key, sub.row.Options[sub.cur].Value)
 		}
 	case keymap.SelectCancel, keymap.AppEscape:
 		s.sub = nil

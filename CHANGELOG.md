@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — input as Claude Code's (wave 2B)
+## v0.1.54 — 2026-12-09 — input as Claude Code's (wave 2B)
 
 ### Added
 - **Image paste.** Ctrl+V puts the clipboard's image in the prompt as an
@@ -36,6 +36,12 @@
   permission dialog is validated and evaluated against the deny rules
   before it runs (feature `permission_amend`); the editor has a caret.
 - The `@` menu opens with no row selected; Tab takes the first row.
+
+### Fixed
+- **A `/config` change is no longer lost when Esc follows quickly.** The
+  Config tab applies a toggled or chosen value during the key itself, so
+  a key typed right after it (Esc closing the panel) cannot overtake the
+  change and its "Set … to …" summary line.
 
 ## v0.1.53 — 2026-12-09 — usage and sessions as Claude Code's
 
