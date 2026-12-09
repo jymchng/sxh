@@ -103,7 +103,13 @@ const (
 	wtAlreadyIn = "Already in a worktree session. Pass `path` to switch into another existing worktree, or use ExitWorktree to leave this one before creating a new worktree."
 	// A subagent isolated in a worktree (Claude Code's refusals for an
 	// agent with a cwd override).
-	wtEnterIsolated = "EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it."
+	// The last sentence depends on where the agent runs (wtEnterIsolatedText).
+	// Claude Code's Agent schema shown to the model has no `cwd` (bundle
+	// 2.1.337: `ln=vr().omit({cwd:!0})`; only a plugin's agent.spawn hook
+	// sets it), and its refusal names the parameter all the same.
+	wtEnterIsolated        = "EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. "
+	wtEnterIsolatedManaged = "To switch this agent into an existing worktree managed by Claude Code (under .claude/worktrees/ of this repository), call EnterWorktree with `path`. To work in any other directory, spawn an Agent with `cwd` set to it."
+	wtEnterIsolatedOther   = "To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it."
 	wtExitIsolated  = "ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it."
 	wtLeaveHint     = "Use ExitWorktree to leave mid-session."
 	wtNoop          = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
@@ -124,6 +130,22 @@ func wtError(format string, args ...any) (tools.Result, error) {
 	return tools.Result{Output: fmt.Sprintf(format, args...), IsError: true}, nil
 }
 
+// wtEnterIsolatedText is Claude Code's refusal of EnterWorktree without
+// `path` in an agent whose working directory was pinned: an agent that
+// runs below its repository's main folder (a worktree kept inside it) is
+// told about `path`.
+func wtEnterIsolatedText(ctx context.Context, cwd string) string {
+	if real, err := filepath.EvalSymlinks(cwd); err == nil {
+		cwd = real
+	}
+	cwd = filepath.Clean(cwd)
+	root := workspace.RepoKey(ctx, cwd)
+	if root != cwd && strings.HasPrefix(cwd, root+string(filepath.Separator)) {
+		return wtEnterIsolated + wtEnterIsolatedManaged
+	}
+	return wtEnterIsolated + wtEnterIsolatedOther
+}
+
 // EnterWorktree implements builtin.WorktreeMover.
 func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeEnter) (tools.Result, error) {
 	s := m.s
@@ -136,7 +158,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		return wtError("EnterWorktree: calling session not found")
 	}
 	if isolated(sess) && req.Path == "" {
-		return wtError("%s", wtEnterIsolated)
+		return wtError("%s", wtEnterIsolatedText(ctx, SessionCwd(sess)))
 	}
 	prev := worktreeSessionOf(sess)
 	if prev != nil && req.Path == "" {
