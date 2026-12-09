@@ -546,6 +546,9 @@ func (ss *SessionSockets) writeRegistry(so *sessionSock, sess *session.Session) 
 	}
 	if waiting != "" {
 		rec["waiting_for"] = waiting
+		// Claude Code's key and value for a pending permission prompt
+		// (2.1.337: waitingFor "permission prompt").
+		rec["waitingFor"] = "permission prompt"
 	}
 	// The same facts under the keys of Claude Code's sessions/<pid>.json
 	// (status and kind already have its values), for a reader that

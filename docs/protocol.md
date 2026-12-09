@@ -448,6 +448,13 @@ Key `hub` holds the hub's choices (the shape the TUI writes; the daemon does
 not interpret it): `{pinned: [session_id], order: {group: [session_id]},
 collapsed: [group], group_by: "" | "workspace", seen: {session_id:
 last_activity_at}, warned: [workspace_path]}`.
+The TUI reads it when the agents view opens (with none stored it sends its
+local copy, `<state>/tui/hub.json`, which it keeps as the fallback for a
+daemon without `client_prefs`), writes it on every change (last writer wins)
+and reads it again on `client.prefs.changed`. The grouping itself is the
+machine's, as in Claude Code: `fleetViewGroupMode` (`state` or `directory`)
+in `~/.sxh.json`, read when the view opens and written by its switch-views
+key; `group_by` of the document counts only where that key is unset.
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`

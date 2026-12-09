@@ -62,6 +62,9 @@ func TestBackgroundSessionCommands(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].SessionID != sid || list[0].ID != short || list[0].Kind != "background" || list[0].Name != "fix the tests" {
 		t.Fatalf("agents --json: %+v %v", list, err)
 	}
+	if list[0].Status != "idle" || list[0].WaitingFor != "" {
+		t.Fatalf("an idle session: status %q waitingFor %q", list[0].Status, list[0].WaitingFor)
+	}
 	if l, _ := agentSessions(ctx, c, false, filepath.Join(d.Dir, "elsewhere")); len(l) != 0 {
 		t.Fatalf("--cwd elsewhere: %+v", l)
 	}
@@ -159,5 +162,36 @@ func TestDoctorKeybindings(t *testing.T) {
 	doctor(context.Background(), &out)
 	if !strings.Contains(out.String(), "- "+kpath+": ") || !strings.Contains(out.String(), "delete it to use the default keys") {
 		t.Fatalf("doctor output:\n%s", out.String())
+	}
+}
+
+// `sxh agents --json` has Claude Code's status values and waitingFor
+// (2.1.337: busy, waiting, idle; "permission prompt", "worker request",
+// "input needed"); waitingFor is left out unless the session waits.
+func TestAgentsJSONStatusAndWaitingFor(t *testing.T) {
+	for _, tc := range []struct {
+		e               client.OverviewEntry
+		status, waiting string
+	}{
+		{client.OverviewEntry{Status: "running"}, "busy", ""},
+		{client.OverviewEntry{Status: "queued"}, "busy", ""},
+		{client.OverviewEntry{Status: "idle"}, "idle", ""},
+		{client.OverviewEntry{Status: "failed"}, "idle", ""},
+		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, PendingApprovals: 2}, "waiting", "permission prompt"},
+		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, PendingInteractions: 1}, "waiting", "input needed"},
+		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, ChildrenNeedInput: 1}, "waiting", "worker request"},
+		{client.OverviewEntry{Status: "needs_input", NeedsInput: true}, "waiting", "input needed"},
+	} {
+		if st, w := jsonStatus(tc.e); st != tc.status || w != tc.waiting {
+			t.Errorf("%+v: got %q %q, want %q %q", tc.e.Status, st, w, tc.status, tc.waiting)
+		}
+	}
+	b, _ := json.Marshal(AgentSession{Status: "idle"})
+	if strings.Contains(string(b), "waitingFor") {
+		t.Fatalf("waitingFor of an idle session: %s", b)
+	}
+	b, _ = json.Marshal(AgentSession{Status: "waiting", WaitingFor: "permission prompt"})
+	if !strings.Contains(string(b), `"waitingFor":"permission prompt"`) {
+		t.Fatalf("waitingFor: %s", b)
 	}
 }

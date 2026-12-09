@@ -151,7 +151,7 @@ migration: owner decision).
 
 | Claude Code | sxh |
 |---|---|
-| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `id`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status`, `state`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
+| `agents [options]` | the agent hub; `--json` prints Claude Code's array (`pid`, `id`, `cwd`, `kind`, `startedAt`, `sessionId`, `name`, `status` `busy`, `waiting` or `idle`, `state`, and for a waiting session `waitingFor`: `permission prompt`, `input needed` or, for a subagent's request, `worker request`) of the active and background sessions, `--all` adds stopped background sessions, `--cwd` keeps those under a path; the other options are defaults of the sessions dispatched from the hub |
 | `attach <id\|name>` | the session in this terminal (short id, id, name or part of it) |
 | `logs <id\|name>` | the session's recent output (last 200 lines of its text export) |
 | `stop\|kill <id>` | cancels its turns and shell job, `stopped <short>`; the conversation stays |
@@ -257,6 +257,20 @@ the denied call's error result, and one `result` (`subtype`
 `modelUsage`, `permission_denials`, `total_cost_usd` when the model has a
 price). `json` prints the `result` object alone, or the whole list with
 `--verbose`.
+
+`stream-json` also carries Claude Code's task messages for the session's
+subagents (`task_type` `local_agent`), background commands (`local_bash`)
+and dynamic workflows (`local_workflow`): `system`/`task_started`
+(`task_id`, `tool_use_id`, `description`, `subagent_type`,
+`is_backgrounded`, `spawn_depth`, `task_type`, `workflow_name`, `prompt`),
+`system`/`task_progress` for a working subagent (`usage {total_tokens,
+tool_uses, duration_ms}`, `last_tool_name`, `summary`),
+`system`/`task_updated` (`patch` with `status`, `end_time`, `error` or
+`is_backgrounded`), `system`/`task_notification` when a task ends
+(`status` `completed`, `failed` or `stopped`, `summary`, `output_file`,
+`usage`, `duration_ms`), and `system`/`background_tasks_changed` with
+every live background task after each change. `task_id` is the child
+session's id, the process id or the workflow's task id.
 
 Slash commands and skills run in print mode as in Claude Code: `/cost`,
 `/context`, `/compact`, `/fast`, `/output-style`, a custom command or a

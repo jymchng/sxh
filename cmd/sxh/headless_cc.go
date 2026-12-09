@@ -33,6 +33,8 @@ import (
 // ccOut turns the session's events into Claude Code's messages. One
 // lives for a whole print run (every turn of --input-format stream-json).
 type ccOut struct {
+	// tasks tracks the task messages written (headless_tasks.go).
+	tasks    *ccTaskState
 	sid      string
 	model    string
 	initDone bool
@@ -393,6 +395,8 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		r.emit(msg)
 	case "hook.executed":
 		r.ccHook(e)
+	default:
+		r.ccTask(s, e)
 	}
 }
 

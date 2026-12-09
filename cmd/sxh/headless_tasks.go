@@ -1,0 +1,336 @@
+package main
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// The task messages of Claude Code's SDK stream (2.1.337/2.1.339
+// `-p --output-format stream-json`): the system messages task_started,
+// task_progress, task_updated, task_notification and
+// background_tasks_changed, written from sxh's subagent.*, process.* and
+// workflow.* events.
+//
+//   - task_started {task_id, tool_use_id, description, subagent_type,
+//     is_backgrounded, spawn_depth, task_type, workflow_name, prompt}
+//     when a task is registered: task_type local_agent (a subagent),
+//     local_bash (a background command) or local_workflow.
+//   - task_progress {task_id, tool_use_id, description, subagent_type,
+//     usage {total_tokens, tool_uses, duration_ms}, last_tool_name,
+//     summary} while a subagent works.
+//   - task_updated {task_id, patch}: the changed fields (status,
+//     end_time, error, is_backgrounded), written before the task's
+//     notification, as Claude Code does.
+//   - task_notification {task_id, tool_use_id, status completed | failed
+//     | stopped, output_file, summary, usage, duration_ms} when it ends.
+//   - background_tasks_changed {tasks}: every live background task after
+//     a change of membership (replace semantics).
+//
+// task_id is the child session's id, the process id or the workflow's
+// task id: the ids the Agent, Bash and Workflow tool results name.
+
+type ccTaskState struct {
+	started  map[string]bool   // task_started was written
+	ended    map[string]bool   // task_notification was written
+	progress map[string]string // the last task_progress written, by task
+	live     string            // the last background_tasks_changed set
+}
+
+func (c *ccOut) taskState() *ccTaskState {
+	if c.tasks == nil {
+		c.tasks = &ccTaskState{started: map[string]bool{}, ended: map[string]bool{}, progress: map[string]string{}}
+	}
+	return c.tasks
+}
+
+func (r headlessRun) taskMsg(subtype, taskID string, at state.Event, fields map[string]any) map[string]any {
+	msg := map[string]any{"type": "system", "subtype": subtype,
+		"uuid": ccUUID(r.sid, subtype, taskID, fmt.Sprint(at.Sequence), ccTime(at.At())), "session_id": r.sid}
+	if taskID != "" {
+		msg["task_id"] = taskID
+	}
+	for k, v := range fields {
+		switch x := v.(type) {
+		case string:
+			if x == "" {
+				continue
+			}
+		case nil:
+			continue
+		}
+		msg[k] = v
+	}
+	return msg
+}
+
+// agentTaskStatus maps a subagent's end to Claude Code's task status
+// (running, completed, failed, killed) and notification status
+// (completed, failed, stopped).
+func agentTaskStatus(status string) (task, notif string) {
+	switch status {
+	case state.AgentCompleted:
+		return "completed", "completed"
+	case state.AgentFailed:
+		return "failed", "failed"
+	}
+	return "killed", "stopped"
+}
+
+// ccTask writes the task messages one daemon event stands for (after the
+// event was applied to the mirror s).
+func (r headlessRun) ccTask(s *state.Session, e state.Event) {
+	c := r.cc
+	if c == nil || r.format != formatStreamJSON {
+		return
+	}
+	ts := c.taskState()
+	switch e.Type {
+	case "subagent.started":
+		var p struct {
+			ChildID       string `json:"child_session_id"`
+			WorkflowRunID string `json:"workflow_run_id"`
+		}
+		if e.Decode(&p) != nil || p.ChildID == "" || p.WorkflowRunID != "" {
+			return
+		}
+		a := s.Agents().Get(p.ChildID)
+		if a == nil {
+			return
+		}
+		delete(ts.ended, a.ChildID)
+		ts.started[a.ChildID] = true
+		f := map[string]any{"tool_use_id": a.CallID, "description": a.Description, "subagent_type": a.Type,
+			"is_backgrounded": a.Background, "task_type": "local_agent", "prompt": a.Prompt}
+		if a.Depth > 0 {
+			f["spawn_depth"] = a.Depth
+		}
+		r.emit(r.taskMsg("task_started", a.ChildID, e, f))
+		r.ccLiveTasks(s, e)
+	case "subagent.progress", "subagent.summary":
+		var p struct {
+			ChildID string `json:"child_session_id"`
+		}
+		if e.Decode(&p) != nil {
+			return
+		}
+		a := s.Agents().Get(p.ChildID)
+		if a == nil || !ts.started[a.ChildID] || ts.ended[a.ChildID] {
+			return
+		}
+		// One message per change of the tool count, the last tool or the
+		// summary (the daemon's progress also carries streaming phases).
+		key := fmt.Sprint(a.ToolUseCount, "\x00", a.Tool, "\x00", a.Summary)
+		if ts.progress[a.ChildID] == key {
+			return
+		}
+		ts.progress[a.ChildID] = key
+		r.emit(r.taskMsg("task_progress", a.ChildID, e, map[string]any{
+			"tool_use_id": a.CallID, "description": a.Description, "subagent_type": a.Type,
+			"usage":          map[string]any{"total_tokens": a.Tokens, "tool_uses": a.ToolUseCount, "duration_ms": max(e.At().Sub(a.StartedAt).Milliseconds(), 0)},
+			"last_tool_name": a.Tool, "summary": a.Summary,
+		}))
+	case "subagent.backgrounded":
+		var p struct {
+			ChildID string `json:"child_session_id"`
+		}
+		if e.Decode(&p) != nil || !ts.started[p.ChildID] || ts.ended[p.ChildID] {
+			return
+		}
+		r.emit(r.taskMsg("task_updated", p.ChildID, e, map[string]any{"patch": map[string]any{"is_backgrounded": true}}))
+		r.ccLiveTasks(s, e)
+	case "subagent.completed":
+		var p struct {
+			ChildID string `json:"child_session_id"`
+		}
+		if e.Decode(&p) != nil {
+			return
+		}
+		a := s.Agents().Get(p.ChildID)
+		if a == nil || !ts.started[a.ChildID] || ts.ended[a.ChildID] {
+			return
+		}
+		ts.ended[a.ChildID] = true
+		task, notif := agentTaskStatus(a.Status)
+		patch := map[string]any{"status": task, "end_time": e.At().UnixMilli()}
+		if a.Error != "" && task == "failed" {
+			patch["error"] = a.Error
+		}
+		r.emit(r.taskMsg("task_updated", a.ChildID, e, map[string]any{"patch": patch}))
+		label := a.Description
+		if label == "" {
+			label = a.Type
+		}
+		summary := fmt.Sprintf("Agent %q completed", label)
+		switch notif {
+		case "failed":
+			cause := a.Error
+			if cause == "" {
+				cause = "Unknown error"
+			}
+			summary = fmt.Sprintf("Agent %q failed: %s", label, cause)
+		case "stopped":
+			summary = fmt.Sprintf("Agent %q was stopped", label)
+		}
+		f := map[string]any{"tool_use_id": a.CallID, "status": notif, "output_file": "", "summary": summary}
+		msg := r.taskMsg("task_notification", a.ChildID, e, f)
+		msg["output_file"] = "" // required by the schema, empty for an agent
+		if u := a.Usage; u != nil {
+			msg["usage"] = map[string]any{"total_tokens": u.Total(), "tool_uses": a.ToolUseCount, "duration_ms": a.DurationMs}
+		}
+		r.emit(msg)
+		r.ccLiveTasks(s, e)
+	case "process.started":
+		var p struct {
+			ID        string `json:"id"`
+			ProcessID string `json:"process_id"`
+		}
+		if e.Decode(&p) != nil {
+			return
+		}
+		id := firstOf(p.ID, p.ProcessID)
+		proc := s.Background().Process(id)
+		if proc == nil || ts.started[id] || s.Background().MonitorOfProcess(id) != nil {
+			return
+		}
+		ts.started[id] = true
+		r.emit(r.taskMsg("task_started", id, e, map[string]any{"tool_use_id": proc.CallID,
+			"description": firstOf(proc.Name, proc.Command), "is_backgrounded": true, "task_type": "local_bash"}))
+		r.ccLiveTasks(s, e)
+	case "process.exited":
+		var p struct {
+			ProcessID  string `json:"process_id"`
+			DurationMs int64  `json:"duration_ms"`
+		}
+		if e.Decode(&p) != nil || !ts.started[p.ProcessID] || ts.ended[p.ProcessID] {
+			return
+		}
+		proc := s.Background().Process(p.ProcessID)
+		if proc == nil {
+			return
+		}
+		ts.ended[p.ProcessID] = true
+		desc := firstOf(proc.Name, proc.Command)
+		code := 0
+		if proc.ExitCode != nil {
+			code = *proc.ExitCode
+		}
+		task, notif := "completed", "completed"
+		summary := fmt.Sprintf("Background command %q completed (exit code %d)", desc, code)
+		switch {
+		case proc.Signal != "" || proc.Status == state.ProcKilled:
+			task, notif = "killed", "stopped"
+			summary = fmt.Sprintf("Background command %q was stopped", desc)
+		case code != 0:
+			task, notif = "failed", "failed"
+			summary = fmt.Sprintf("Background command %q failed with exit code %d", desc, code)
+		}
+		r.emit(r.taskMsg("task_updated", p.ProcessID, e, map[string]any{"patch": map[string]any{"status": task, "end_time": e.At().UnixMilli()}}))
+		msg := r.taskMsg("task_notification", p.ProcessID, e, map[string]any{"tool_use_id": proc.CallID, "status": notif, "summary": summary})
+		msg["output_file"] = ""
+		if p.DurationMs > 0 {
+			msg["duration_ms"] = p.DurationMs
+		}
+		r.emit(msg)
+		r.ccLiveTasks(s, e)
+	case "workflow.started", "workflow.ended":
+		var p struct {
+			TaskID string `json:"task_id"`
+		}
+		if e.Decode(&p) != nil || p.TaskID == "" {
+			return
+		}
+		w := s.Workflow(p.TaskID)
+		if w == nil {
+			return
+		}
+		if e.Type == "workflow.started" {
+			if ts.started[w.TaskID] {
+				return
+			}
+			ts.started[w.TaskID] = true
+			r.emit(r.taskMsg("task_started", w.TaskID, e, map[string]any{"tool_use_id": w.CallID,
+				"description": firstOf(w.Description, w.Name), "task_type": "local_workflow", "workflow_name": w.Name}))
+			r.ccLiveTasks(s, e)
+			return
+		}
+		if !ts.started[w.TaskID] || ts.ended[w.TaskID] {
+			return
+		}
+		ts.ended[w.TaskID] = true
+		task, notif := "completed", "completed"
+		summary := fmt.Sprintf("Dynamic workflow %q completed", firstOf(w.Description, w.Name))
+		switch w.Status {
+		case "failed":
+			task, notif = "failed", "failed"
+			summary = fmt.Sprintf("Dynamic workflow %q failed", firstOf(w.Description, w.Name))
+			if w.Error != "" {
+				summary += ": " + w.Error
+			}
+		case "killed":
+			task, notif = "killed", "stopped"
+			summary = fmt.Sprintf("Dynamic workflow %q was stopped", firstOf(w.Description, w.Name))
+		}
+		patch := map[string]any{"status": task, "end_time": e.At().UnixMilli()}
+		if w.Error != "" && task == "failed" {
+			patch["error"] = w.Error
+		}
+		r.emit(r.taskMsg("task_updated", w.TaskID, e, map[string]any{"patch": patch}))
+		msg := r.taskMsg("task_notification", w.TaskID, e, map[string]any{"tool_use_id": w.CallID, "status": notif, "summary": summary})
+		msg["output_file"] = ""
+		msg["usage"] = map[string]any{"total_tokens": w.Tokens, "tool_uses": w.ToolCalls, "duration_ms": w.Elapsed(e.At()).Milliseconds()}
+		r.emit(msg)
+		r.ccLiveTasks(s, e)
+	}
+}
+
+// ccLiveTasks writes background_tasks_changed when the set of live
+// background tasks changed: every running background subagent,
+// background command and workflow of the session.
+func (r headlessRun) ccLiveTasks(s *state.Session, e state.Event) {
+	ts := r.cc.taskState()
+	tasks := []map[string]any{}
+	for _, a := range s.Agents().All() {
+		if !a.Live() || !a.Background || !ts.started[a.ChildID] {
+			continue
+		}
+		t := map[string]any{"task_id": a.ChildID, "task_type": "local_agent", "description": a.Description, "start_time": a.StartedAt.UnixMilli()}
+		if a.Type != "" {
+			t["subagent_type"] = a.Type
+		}
+		tasks = append(tasks, t)
+	}
+	b := s.Background()
+	for _, p := range b.Processes() {
+		if !p.Running() || !ts.started[p.ID] {
+			continue
+		}
+		tasks = append(tasks, map[string]any{"task_id": p.ID, "task_type": "local_bash", "description": firstOf(p.Name, p.Command), "start_time": p.StartedAt.UnixMilli()})
+	}
+	for _, w := range s.Workflows() {
+		if !w.Running() || !ts.started[w.TaskID] {
+			continue
+		}
+		tasks = append(tasks, map[string]any{"task_id": w.TaskID, "task_type": "local_workflow", "description": firstOf(w.Description, w.Name), "start_time": w.StartedAt.UnixMilli()})
+	}
+	sort.SliceStable(tasks, func(i, j int) bool {
+		a, b := tasks[i]["start_time"].(int64), tasks[j]["start_time"].(int64)
+		if a != b {
+			return a < b
+		}
+		return tasks[i]["task_id"].(string) < tasks[j]["task_id"].(string)
+	})
+	key := ""
+	for _, t := range tasks {
+		key += t["task_id"].(string) + "\x00"
+	}
+	if key == ts.live {
+		return
+	}
+	ts.live = key
+	msg := r.taskMsg("background_tasks_changed", "", e, nil)
+	msg["uuid"] = ccUUID(r.sid, "background_tasks_changed", key, fmt.Sprint(e.Sequence))
+	msg["tasks"] = tasks
+	r.emit(msg)
+}

@@ -49,6 +49,9 @@ var Features = []string{
 	// idle_prompt, elicitation_dialog, elicitation_response,
 	// agent_needs_input and agent_completed.
 	"hook_handler_types", "hook_rows", "hook_notifications",
+	// agent_view_notifications: hooks.notify, the agents view's
+	// agent_needs_input and agent_completed notifications (HUB-17).
+	FeatureAgentViewNotifications,
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",
@@ -145,6 +148,7 @@ func requireSession(id string) error {
 func routes(s *server.Server) []server.RouteSpec {
 	ctl, apr, adm := attachment.Controller, attachment.Approver, attachment.Admin
 	return []server.RouteSpec{
+		agentViewNotifyRoute(s),
 		{Method: MethodHooksRunSetup, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
 			Trigger   string `json:"trigger"`
