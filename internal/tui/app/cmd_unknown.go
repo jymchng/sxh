@@ -49,6 +49,15 @@ var ccServiceCommands = map[string]bool{
 	"remote-control": true, "remote-env": true, "schedule": true, "slides": true,
 	"teleport": true, "ultrareview": true, "upgrade": true, "usage-credits": true, "voice": true,
 	"web-setup": true,
+	// The other commands Claude Code 2.1.339 runs in a session with
+	// another provider that need Anthropic's account, apps or models
+	// (live check, docs/cc-parity/commands-audit.md §10): sign-in, guest
+	// passes, the plan-trial options, the mobile app's QR code, the
+	// Bedrock and Vertex set-up of Anthropic's models, and the claude-api
+	// and plugin-authoring skills (Anthropic's API, Claude Code's mods).
+	"login": true, "mobile": true, "ios": true, "android": true, "passes": true,
+	"pro-trial-expired": true, "setup-bedrock": true, "setup-vertex": true,
+	"claude-api": true, "plugin-authoring": true,
 }
 
 // featureAvailabilityURL is Claude Code's page on what each provider

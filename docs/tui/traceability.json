@@ -5574,5 +5574,11 @@
     "impl": "internal/application/autofix_pr.go (checks, agent start, watcher); internal/autofixpr (gh poller, sxh-daemon autofix-watch); internal/server/routes_autofix_pr.go (agent.autofix_pr, feature autofix_pr); internal/application/agents.go + agents_waiting.go (agent.cancel stops a waiting run's shells); internal/tui/app/cmd_autofix_pr.go; internal/tui/dialogs/autofix_pr.go",
     "tests": "go test ./internal/autofixpr; go test ./internal/agents -run TestAutofixPR; go test ./internal/tui/app -run TestAutofixPR",
     "notes": "/autofix-pr as Claude Code 2.1.339 (bundle autofix-pr chunk: name, description, notice, progress pane, checks and texts); owner decision 2026-12-09: a background agent in the user's daemon on the user's model, watched with gh, instead of the cloud session. Cloud-only parts in docs/differences-from-cc.md."
+  },
+  "CMD-76": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_unknown.go (ccServiceCommands: login, mobile/ios/android, passes, pro-trial-expired, setup-bedrock, setup-vertex, claude-api, plugin-authoring); internal/tui/app/cmd_workflow_launch.go (hidden stub)",
+    "tests": "go test ./internal/tui/app -run 'TestAnthropicOnlyCommandsNotice|TestWorkflowLaunchExecStub|TestServiceCommandNotice'",
+    "notes": "Command list diff against Claude Code 2.1.339 (live menu, live checks, registry): docs/cc-parity/commands-audit.md §10."
   }
 }

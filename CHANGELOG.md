@@ -11,6 +11,12 @@
   stops like any background agent. Daemon method `agent.autofix_pr`
   (feature `autofix_pr`); `agent.cancel` now stops a waiting agent's
   background shells.
+- **Every command of Claude Code 2.1.339 is accounted for**
+  (docs/cc-parity/commands-audit.md §10): `/login`, `/mobile` (`/ios`,
+  `/android`), `/passes`, `/pro-trial-expired`, `/setup-bedrock`,
+  `/setup-vertex`, `/claude-api` and `/plugin-authoring` answer `isn't
+  available with <provider>`, as Claude Code's do; `/workflow-launch-exec`
+  is a hidden stub with Claude Code's answer.
 - **Slash commands complete their arguments**, as in Claude Code: `/cd`
   and `/add-dir` list the folders of the path being typed, `/resume
   <text>` the sessions whose title holds the text, and `/color`, `/tui`,

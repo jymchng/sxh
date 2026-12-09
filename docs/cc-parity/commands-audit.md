@@ -1363,3 +1363,174 @@ Daemon methods `permission.auto_mode.setup.status|propose|cancel|write`
 `internal/automodesetup`, the TUI `internal/tui/app/cmd_auto_mode_setup.go`
 and `internal/tui/dialogs/automode_setup.go`. `/insights` recommends the
 command as Claude Code does. Requirement CMD-74.
+
+## 10. Every command of Claude Code 2.1.339 against sxh (wave 3H, 2026-12-09)
+
+Owner request 2026-12-09: list every slash command Claude Code 2.1.339
+registers, hidden ones included, diff it against sxh's registry, and give
+each missing one a treatment: built as Claude Code, Claude Code's
+`isn't available` line when it needs Anthropic's services, or a hidden
+stub.
+
+Sources:
+
+- **Live `/` menu** of 2.1.339 (tmux, 160×50, isolated config, API key
+  with a local gateway, so the third-party shape sxh has): every row,
+  scrolled to the end (80 rows: 59 built-in commands and 21 skills).
+- **Registry**: 2.1.339 ships its command modules as bytecode, so the
+  command objects (name, type, `isEnabled`, `isHidden`, `availability`,
+  `userInvocable`) were read from 2.1.337's JavaScript (the table `nfd()`
+  and the bundled-skill registrations) and each name checked in 2.1.339's
+  string table. The only name new in 2.1.339 is `/limit-reset`
+  (`/limit-reset to reset your 5-hour limit now`); `/wellbeing`,
+  `/design-consent` and `/design-revoke` are gone from it.
+- **Live check of every missing name** in that session: typed and run,
+  to see whether Claude Code runs it or answers `Unknown command`
+  (`isEnabled` false, a feature flag, or `availability: ["claude-ai"]`).
+- **sxh**: `commands.All()` of the TUI (80 entries with aliases) and the
+  daemon's `commands.list` (bundled skills, workflows).
+
+Treatments: "isn't available" is `∷ /<name> isn't available with
+<provider>. See https://code.claude.com/docs/en/feature-availability`
+(`ccServiceCommands`, CMD-49/CMD-76); "unknown in both" needs no change,
+Claude Code itself calls the command unknown in a session like sxh's.
+No missing command is buildable locally beyond `/autofix-pr` (CMD-75)
+and the `/workflow-launch-exec` stub: the rest need Anthropic's account,
+cloud, apps or models.
+
+| Command | Claude Code 2.1.339 | sxh before this item | Treatment |
+|---|---|---|---|
+| /add-dir | in the `/` menu | command | present |
+| /cloud-plugins | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /advisor | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /agents | registered; hidden or gated in this session | command | present |
+| /auto-mode-setup | in the `/` menu | command | present |
+| /autocompact | in the `/` menu | command | present |
+| /fork | in the `/` menu | command | present |
+| /subtask | in the `/` menu | command | present |
+| /branch | in the `/` menu | command | present |
+| /btw | in the `/` menu | command | present |
+| /cd | in the `/` menu | command | present |
+| /chrome | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /clear | in the `/` menu | command | present |
+| /color | in the `/` menu | command | present |
+| /compact | in the `/` menu | command | present |
+| /config | in the `/` menu | command | present |
+| /vim | registered; hidden or gated in this session | command | present |
+| /output-style | in the `/` menu | command | present |
+| /copy | in the `/` menu | command | present |
+| /desktop | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /context | in the `/` menu | command | present |
+| /diff | in the `/` menu | command | present |
+| /background | in the `/` menu | command | present |
+| /stop | registered; hidden or gated in this session | alias of /interrupt | kept (HUB-14) |
+| /effort | in the `/` menu | command | present |
+| /wellbeing | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (`isEnabled` false) |
+| /exit | in the `/` menu | command | present |
+| /fast | in the `/` menu | command | present |
+| /focus | in the `/` menu | command | present |
+| /heapdump | registered; hidden or gated in this session | command | present |
+| /help | in the `/` menu | command | present |
+| /ide | in the `/` menu | command | present |
+| /init | in the `/` menu | command | present |
+| /keybindings | in the `/` menu | command | present |
+| /install-github-app | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /install-slack-app | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /mcp | in the `/` menu | command | present |
+| /memory | in the `/` menu | command | present |
+| /import | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /mobile | in the `/` menu | missing | isn't available (Claude mobile app QR code; aliases ios, android) |
+| /pause-memory | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (`isEnabled` false) |
+| /model | in the `/` menu | command | present |
+| /remote-env | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /use-case | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /access | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /plugin | in the `/` menu | command | present |
+| /project | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /release-notes | in the `/` menu | command | present |
+| /reload-plugins | in the `/` menu | command | present |
+| /reload-skills | in the `/` menu | command | present |
+| /rename | in the `/` menu | command | present |
+| /resume | in the `/` menu | command | present |
+| /setup-bedrock | registered; hidden or gated in this session | missing | isn't available (Bedrock set-up of Anthropic's models) |
+| /setup-vertex | registered; hidden or gated in this session | missing | isn't available (Vertex set-up of Anthropic's models) |
+| /session | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (alias remote too) |
+| /skills | in the `/` menu | command | present |
+| /status | in the `/` menu | command | present |
+| /statusline | in the `/` menu | command | present |
+| /stickers | in the `/` menu | command | hidden stub (owner decision) |
+| /theme | in the `/` menu | command | present |
+| /tui | in the `/` menu | command | present |
+| /feedback | in the `/` menu | command | present |
+| /bug | in the `/` menu | command | present |
+| /ultrareview | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /ultraplan | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /rewind | in the `/` menu | command | present |
+| /security-review | in the `/` menu | bundled skill | present |
+| /terminal-setup | in the `/` menu | command | present |
+| /scroll-speed | in the `/` menu | command | present |
+| /restart | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /upgrade | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /usage-credits | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /usage | in the `/` menu | command | present |
+| /insights | in the `/` menu | command | present |
+| /list-agents | in the `/` menu | command | present |
+| /recap | in the `/` menu | command | present |
+| /workflows | in the `/` menu | command | present |
+| /remote-control | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /daemon | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /voice | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /skill-doctor | registered; hidden or gated in this session | command | present |
+| /permissions | in the `/` menu | command | present |
+| /plan | in the `/` menu | command | present |
+| /powerup | in the `/` menu | command | present |
+| /privacy-settings | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /goal | in the `/` menu | command | present |
+| /hooks | in the `/` menu | command | present |
+| /export | in the `/` menu | command | present |
+| /sandbox | in the `/` menu | command | present |
+| /login | in the `/` menu | missing | isn't available (Anthropic sign-in) |
+| /logout | in the `/` menu | isn't available | isn't available (CMD-49) |
+| /passes | registered; hidden or gated in this session | missing | isn't available (guest passes) |
+| /tasks | in the `/` menu | command | present |
+| /autofix-pr | registered; hidden or gated in this session | command | built (CMD-75) |
+| /teleport | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /artifacts | registered; hidden or gated in this session | command | present |
+| /team-onboarding | in the `/` menu | command | present |
+| /radio | in the `/` menu | command | hidden stub (owner decision) |
+| /brief | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (feature flag) |
+| /design-consent | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /design-login | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /design-revoke | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /extra-usage | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too |
+| /install | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (`sxh install` is the CLI's) |
+| /pro-trial-expired | registered; hidden or gated in this session | missing | isn't available (plan trial options) |
+| /rate-limit-options | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /version | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (`isEnabled` false; `sxh --version`) |
+| /web-setup | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
+| /workflow-launch-exec | registered; hidden or gated in this session | missing | hidden stub with Claude Code's no-hand-off answer (claude.ai hand-off) |
+| /dataviz | in the `/` menu (bundled skill) | bundled skill | present |
+| /update-config | in the `/` menu (bundled skill) | bundled skill | present |
+| /keybindings-help | registered; hidden or gated in this session (bundled skill) | missing | not a slash command (`userInvocable: false`); model-only skill |
+| /code-review | in the `/` menu (bundled skill) | bundled skill | present |
+| /verify | in the `/` menu (bundled skill) | bundled skill | present |
+| /debug | in the `/` menu (bundled skill) | bundled skill | present |
+| /simplify | in the `/` menu (bundled skill) | bundled skill | present |
+| /batch | in the `/` menu (bundled skill) | bundled skill | present |
+| /fewer-permission-prompts | in the `/` menu (bundled skill) | bundled skill | present |
+| /doctor | in the `/` menu (bundled skill) | bundled skill | present |
+| /loop | in the `/` menu (bundled skill) | bundled skill | present |
+| /claude-api | in the `/` menu (bundled skill) | missing | isn't available (Anthropic API reference skill) |
+| /workflow-authoring | in the `/` menu (bundled skill) | daemon command | present (workflows area, bundled skill, daemon `commands.list`) |
+| /run | in the `/` menu (bundled skill) | bundled skill | present |
+| /plugin-authoring | in the `/` menu (bundled skill) | missing | isn't available (Claude Code mods skill) |
+| /run-skill-generator | in the `/` menu (bundled skill) | bundled skill | present |
+| /claude-in-chrome | registered; hidden or gated in this session (bundled skill) | isn't available | isn't available (CMD-49) |
+| /deep-research | in the `/` menu | daemon command | present (workflows area, built-in workflow `/deep-research`) |
+| /limit-reset | registered; hidden or gated in this session | missing | unknown in both: Claude Code answers `Unknown command` in a session with another provider (live), sxh too (new in 2.1.339; subscription limit reset) |
+
+sxh's own commands, which Claude Code does not have: `/approvals`,
+`/back`, `/hub`, `/interrupt` (alias `/stop`, HUB-14), `/msg`,
+`/profile`, `/remember`, `/remove-dir`, `/steer`, `/stop-agents`,
+`/todos`, `/unqueue`, and the hidden test commands `/midturn-async` and
+`/midturn-probe`.

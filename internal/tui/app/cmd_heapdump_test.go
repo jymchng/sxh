@@ -101,3 +101,37 @@ func TestServiceCommandNotice(t *testing.T) {
 		t.Fatal("the composer keeps the command")
 	}
 }
+
+// CMD-76: the commands Claude Code 2.1.339 registers that need
+// Anthropic's account, cloud or apps answer the same way
+// (docs/cc-parity/commands-audit.md §10).
+func TestAnthropicOnlyCommandsNotice(t *testing.T) {
+	for _, name := range []string{"login", "mobile", "passes", "setup-vertex", "claude-api"} {
+		f := newTUI4Fixture(t, nil)
+		f.command("/" + name)
+		scr := strings.Join(strings.Fields(f.screen()), " ")
+		if !strings.Contains(scr, "∷ /"+name+" isn't available with gateway.") {
+			t.Fatalf("/%s:\n%s", name, f.screen())
+		}
+	}
+	// Claude Code calls these unknown in such a session; so does sxh.
+	for _, name := range []string{"limit-reset", "ultraplan", "version"} {
+		f := newTUI4Fixture(t, nil)
+		f.command("/" + name)
+		if scr := strings.Join(strings.Fields(f.screen()), " "); !strings.Contains(scr, "∷ Unknown command: /"+name) {
+			t.Fatalf("/%s:\n%s", name, f.screen())
+		}
+	}
+}
+
+// CMD-76: /workflow-launch-exec is a hidden stub with Claude Code's
+// answer when no hand-off is pending.
+func TestWorkflowLaunchExecStub(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.command("/workflow-launch-exec")
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if p.out() != workflowLaunchNone {
+		t.Fatalf("recorded %q", p.out())
+	}
+}
