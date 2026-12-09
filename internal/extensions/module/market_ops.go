@@ -209,7 +209,8 @@ func (m *Module) PluginInstall(ctx context.Context, sessionID, plugin, scope str
 		return dto.PluginInstallResult{}, marketErr(err)
 	}
 	m.marketChanged(ctx, workspace, res.Scope, "plugin_installed")
-	return dto.PluginInstallResult{ID: res.ID, Scope: res.Scope, Version: res.Version, Already: res.Already, Dir: res.ReadFrom, Message: res.Message()}, nil
+	return dto.PluginInstallResult{ID: res.ID, Scope: res.Scope, Version: res.Version, Already: res.Already, Dir: res.ReadFrom, Message: res.Message(),
+		Dependencies: res.Dependencies, Unresolved: res.Unresolved}, nil
 }
 
 // PluginUpdate implements plugin.update.

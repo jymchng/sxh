@@ -529,6 +529,11 @@ type PluginInstallResult struct {
 	OldVersion string `json:"old_version,omitempty"`
 	Dir        string `json:"dir,omitempty"`
 	Message    string `json:"message"`
+	// Dependencies are the plugin's dependencies installed or turned on
+	// with it; Unresolved those left out while non-essential traffic is
+	// off (plugin_dependencies).
+	Dependencies []string `json:"dependencies,omitempty"`
+	Unresolved   []string `json:"unresolved,omitempty"`
 }
 
 // PluginListResult is the result of plugin.list.

@@ -39,7 +39,10 @@ var gatedTools = []string{"Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "
 // Options are the flags of a run.
 type Options struct {
 	// Exe is the sxh executable the runs start (print mode).
-	Exe             string
+	Exe string
+	// MockExe serves the MCP mocks (`<MockExe> plugin eval
+	// --mock-server <config>`); Exe when empty.
+	MockExe         string
 	Runs            int
 	Concurrency     int
 	Model           string
@@ -447,7 +450,7 @@ func (r *runner) runOne(ctx context.Context, c *Case, j job) RunResult {
 			dir := src
 			if r.opts.Mocks != "off" {
 				dir = filepath.Join(tmp, fmt.Sprintf("plugin-%d", i+1), filepath.Base(src))
-				mocked, dropped, err := preparePlugin(src, dir, r.mockDirsFor(c), r.mockConfigFor(c, tmp, mockLog), r.opts.Exe, r.opts.AllowRealServer)
+				mocked, dropped, err := preparePlugin(src, dir, r.mockDirsFor(c), r.mockConfigFor(c, tmp, mockLog), r.mockExe(), r.opts.AllowRealServer)
 				if err != nil {
 					out.Error = err.Error()
 					return out
@@ -539,6 +542,13 @@ func (r *runner) runOne(ctx context.Context, c *Case, j job) RunResult {
 	b, _ := json.MarshalIndent(out, "", "  ")
 	_ = os.WriteFile(filepath.Join(runDir, "result.json"), b, 0o644)
 	return out
+}
+
+func (r *runner) mockExe() string {
+	if r.opts.MockExe != "" {
+		return r.opts.MockExe
+	}
+	return r.opts.Exe
 }
 
 // casePlugins are the plugin folders a case loads: its plugins list,

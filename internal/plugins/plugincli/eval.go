@@ -79,8 +79,33 @@ var evalSpec = map[string]string{
 	"--json": "json", "--mock-server": "mockserver=",
 }
 
-// evalExe is the sxh executable the runs start.
-var evalExe = func() (string, error) { return os.Executable() }
+// evalExe is the sxh client the runs start: `sxh plugin` runs inside
+// sxh-daemon's binary, so the client is the "sxh" next to it, else the
+// one on PATH.
+var evalExe = func() (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if filepath.Base(self) == "sxh" {
+		return self, nil
+	}
+	if p := filepath.Join(filepath.Dir(self), "sxh"); isExec(p) {
+		return p, nil
+	}
+	if p, err := exec.LookPath("sxh"); err == nil {
+		return p, nil
+	}
+	return "", fmt.Errorf("sxh not found next to %s or on PATH", self)
+}
+
+// mockExe runs `plugin eval --mock-server` (this binary).
+var mockExe = os.Executable
+
+func isExec(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0
+}
 
 // eval runs `sxh plugin eval`. Exit codes: 0 the suite passed; 1 a case
 // below the threshold, a case that failed to load, no cases, a run that
@@ -206,6 +231,9 @@ func (c *cli) eval(args []string) int {
 		return c.fail("%v", err)
 	}
 	opts.Exe = exe
+	if opts.MockExe, err = mockExe(); err != nil {
+		return c.fail("%v", err)
+	}
 	stamp := time.Now().UTC().Format("2006-01-02T15-04-05.000Z")
 	opts.ResultsDir = o.vals["outdir"]
 	if opts.ResultsDir == "" {
