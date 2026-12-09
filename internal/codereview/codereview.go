@@ -77,6 +77,13 @@ type Args struct {
 	// MaxFindings is "" (not typed), "all", "default" or a number.
 	MaxFindings        string
 	MaxFindingsIgnored bool
+	// IncludeNits and IncludePreExisting are Claude Code 2.1.339's
+	// --include-nits and --include-pre-existing. They are read and taken
+	// out of the target. They change nothing else here: the filter they
+	// lift (nits and bugs that predate the change left out of a review)
+	// is switched on from Anthropic's server and is off in a Claude Code
+	// that asks no server, as captured from 2.1.339.
+	IncludeNits, IncludePreExisting bool
 }
 
 var levelLike = regexp.MustCompile(`(?i)^(low|med|hig|xhi|max)[a-z]*$`)
@@ -221,8 +228,9 @@ func ParseArgs(e string) Args {
 		m := matches[i]
 		stripped = stripped[:m.start] + stripped[m.end:]
 	}
-	_, flags, rest := stripFlags(stripped, []string{"comment", "fix", "post", "no-post"})
-	a := Args{Comment: flags["comment"], Fix: flags["fix"], Post: flags["post"]}
+	_, flags, rest := stripFlags(stripped, []string{"comment", "fix", "post", "no-post", "include-nits", "include-pre-existing"})
+	a := Args{Comment: flags["comment"], Fix: flags["fix"], Post: flags["post"],
+		IncludeNits: flags["include-nits"], IncludePreExisting: flags["include-pre-existing"]}
 	if len(matches) > 0 {
 		m := matches[len(matches)-1]
 		w := strings.ToLower(m.value)
