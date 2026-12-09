@@ -283,3 +283,25 @@ func TestCopyNativeNoTools(t *testing.T) {
 		t.Errorf("CopyNative over SSH = %v, want ErrNoClipboardTool", err)
 	}
 }
+
+// A11Y-03: CLAUDE_AX_SCREEN_READER, when set, stands in place of the
+// axScreenReader setting (Claude Code 2.1.339's isEnabled: flag, then
+// the variable, then the settings).
+func TestScreenReaderEnv(t *testing.T) {
+	for _, tc := range []struct {
+		env     map[string]string
+		on, set bool
+	}{
+		{nil, false, false},
+		{map[string]string{"CLAUDE_AX_SCREEN_READER": ""}, false, false},
+		{map[string]string{"CLAUDE_AX_SCREEN_READER": "1"}, true, true},
+		{map[string]string{"CLAUDE_AX_SCREEN_READER": "0"}, false, true},
+		{map[string]string{"SXH_AX_SCREEN_READER": "false"}, false, true},
+		{map[string]string{"SXH_AX_SCREEN_READER": "true", "CLAUDE_AX_SCREEN_READER": "0"}, true, true},
+		{map[string]string{"SXH_TUI_SCREEN_READER": "yes"}, true, true},
+	} {
+		if on, set := ScreenReaderEnv(MapEnv(tc.env)); on != tc.on || set != tc.set {
+			t.Errorf("ScreenReaderEnv(%v) = %v, %v; want %v, %v", tc.env, on, set, tc.on, tc.set)
+		}
+	}
+}

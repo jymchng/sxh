@@ -43,6 +43,24 @@ func MapEnv(m map[string]string) Env {
 	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
 }
 
+// ScreenReaderEnv reads the screen-reader variable: Claude Code's
+// CLAUDE_AX_SCREEN_READER (and SXH_AX_SCREEN_READER,
+// SXH_TUI_SCREEN_READER). set reports that one of them has a value; on
+// is that value. As in Claude Code 2.1.339 the variable, when set, stands
+// in place of the axScreenReader setting: "0" turns off a mode the
+// settings turn on. Only the --ax-screen-reader flag is above it.
+func ScreenReaderEnv(env Env) (on, set bool) {
+	for _, k := range []string{"SXH_TUI_SCREEN_READER", "SXH_AX_SCREEN_READER", "CLAUDE_AX_SCREEN_READER"} {
+		v, ok := env(k)
+		v = strings.ToLower(strings.TrimSpace(v))
+		if !ok || v == "" {
+			continue
+		}
+		return v != "0" && v != "false" && v != "no" && v != "off", true
+	}
+	return false, false
+}
+
 // Probe inspects the environment. stdoutTTY reports whether stdout is a
 // terminal; linearFlag is the --linear flag.
 func Probe(env Env, stdoutTTY, linearFlag bool) Caps {

@@ -382,8 +382,11 @@ type Stream struct {
 	ThinkingEnd   time.Time // first non-thinking activity after reasoning
 	Phase         string    // "thinking" | "tool_call" | "awaiting_approval" | "" (from agent.progress)
 	Tool          string    // tool named by the latest progress event
-	LastActivity  time.Time // last delta/progress/output (stall detection)
-	Rev           int64
+	// Attempt and Limit come with the phase "output_limit_recovery": the
+	// continuation number of a response cut at the output limit.
+	Attempt, Limit int
+	LastActivity   time.Time // last delta/progress/output (stall detection)
+	Rev            int64
 	// EstTokens is the daemon's estimate of the output of the model call
 	// streaming now (usage.estimated); usage.recorded replaces it.
 	EstTokens int64

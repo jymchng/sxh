@@ -51,7 +51,7 @@ func TestSpinnerRowThinkingPhraseAndRamp(t *testing.T) {
 	}
 	r.EffortSuffix = ""
 	r.Anim.ThinkingFrom = now.Add(-30 * time.Second) // 55s
-	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "thinking very hard (55s))") {
+	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "deep in thought)") {
 		t.Fatalf("long thinking: %q", got)
 	}
 	// From 18.6 s the glyph and verb are the last ramp colour (220 bold).

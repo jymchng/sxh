@@ -336,6 +336,11 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, "sxh: warning: preferences not read:", perr)
 	}
 	tc := configFrom(pv, os.Getenv)
+	// CLAUDE_AX_SCREEN_READER, when set, replaces the axScreenReader
+	// setting (A11Y-03): a falsy value turns the settings' mode off.
+	if on, set := term.ScreenReaderEnv(term.OSEnv); set {
+		tc.ScreenReader = on
+	}
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)

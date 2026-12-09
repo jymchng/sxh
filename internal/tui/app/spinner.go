@@ -78,6 +78,11 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		if st != nil && st.Phase == "tool_call" && st.Tool != "" {
 			r.Phase = "running " + transcript.ToolDisplayName(st.Tool)
 		}
+		// A response cut at the output limit is being continued: Claude
+		// Code's "picking the thought back up (2 of 3)".
+		if st != nil && st.Phase == "output_limit_recovery" {
+			r.Phase = anim.RecoveryPhrase(st.Attempt, st.Limit)
+		}
 		// Hooks running for this turn (EXT-01): "<status>… n/m".
 		if hp := m.hookPhase(t.ID); hp != "" {
 			r.Phase = hp
