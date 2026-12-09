@@ -47,6 +47,8 @@ type Alias struct {
 var Aliases = []Alias{
 	// Settings, MCP and terminal.
 	{"SXH_API_KEY_HELPER_TTL_MS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", Read, "how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins"},
+	{"SXH_RESUME_TOKEN_THRESHOLD", "CLAUDE_CODE_RESUME_TOKEN_THRESHOLD", Read, "conversation size in tokens from which resuming an idle session asks first (default 100000)"},
+	{"SXH_RESUME_THRESHOLD_MINUTES", "CLAUDE_CODE_RESUME_THRESHOLD_MINUTES", Read, "idle minutes before the resume size notice applies, when longer than the prompt cache lifetime"},
 	{"SXH_BASH_EDIT_DIFF", "CLAUDE_CODE_BASH_EDIT_DIFF", Read, "diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting)"},
 	{"SXH_MCP_SERVER_NAME", "CLAUDE_CODE_MCP_SERVER_NAME", Set, "name of the MCP server a headersHelper command runs for"},
 	{"SXH_MCP_SERVER_URL", "CLAUDE_CODE_MCP_SERVER_URL", Set, "URL of the MCP server a headersHelper command runs for"},

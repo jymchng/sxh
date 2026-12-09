@@ -606,6 +606,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_BUBBLEWRAP` | `CLAUDE_CODE_BUBBLEWRAP` | reads | set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
+| `SXH_RESUME_TOKEN_THRESHOLD` | `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` | reads | conversation size in tokens from which resuming an idle session asks first (default 100000) |
+| `SXH_RESUME_THRESHOLD_MINUTES` | `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES` | reads | idle minutes before the resume size notice applies, when longer than the prompt cache lifetime |
 | `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |

@@ -4,6 +4,27 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.53, usage and sessions as Claude Code's (wave 2C)
+
+- **Merged `worktree-agent-usage2`** (3e52b8d9; SESS-17, SESS-20, SESS-23, SESS-25, SESS-26, CMD-13, HEAD-22, EXT-08):
+  - prompt-cache state (daemon, `/usage` line, status line `prompt_cache`);
+  - usage attribution with Claude Code's "Approximate · sessions on this machine only" text;
+  - provider rate-limit headers (Limits block, footer warning, status line `rate_limits`);
+  - the resume size notice;
+  - `/context` categories as Claude Code;
+  - `/metrics` token, cost and request series;
+  - the MCP output limit (`MAX_MCP_OUTPUT_TOKENS`, saved file).
+- **Fixed during the merge:**
+  - `/metrics` now uses valid Prometheus text format: label values are quoted, and histogram `_count`, `_sum` and `_bucket` come before the labels.
+  - SXH_ aliases and doc rows were added for `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` and `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES`.
+- **Decisions:**
+  - SESS-22 has one dialog, group B's, which will use usage's `state.CacheMissNeedsConfirm` gate once B merges main.
+  - The resume notice triggers without a subscription quota (recorded in `docs/differences-from-cc.md` §6).
+  - SESS-23's verbose size clause is dropped, since Claude Code has none.
+  - The `/context` on-demand marker form is left to wave 5's side-by-side check.
+- **Full suite:** failures were TestSourceNamesHaveAliases (fixed) and TestScreenReaderUserSettingAndTurnMarks, which passes 3/3 alone (load flake; load average was about 34).
+- **In flight:** wave 2 input (`worktree-agent-input2`) and agents/rendering (`worktree-agent-agents2`).
+
 ## 2026-12-09 CET: v0.1.52, hooks as Claude Code's (wave 2A)
 
 - **Session restart:** the four wave 2 agents had stopped at the weekly usage limit (04:49). Their uncommitted work was saved as WIP commits on their branches, and all four were relaunched on Fable in the same worktrees.
