@@ -743,7 +743,11 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			out = append(out, wrapSpans([]span{{text: tail, sp: sub}}, c.W, c.W)...)
 		}
 	case state.TurnFailed:
-		if msg := strings.TrimSpace(t.Error); msg != "" {
+		if msg := strings.TrimSpace(t.ErrorMessage); msg != "" {
+			// A provider failure, worded by the daemon as Claude Code
+			// words it.
+			out = append(out, apiErrorRows(msg, c)...)
+		} else if msg := strings.TrimSpace(t.Error); msg != "" {
 			out = append(out, failureRows(msg, c)...)
 		}
 		txt := g.Summary + " Failed"

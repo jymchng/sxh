@@ -500,7 +500,7 @@ func connectionMessage(pe *Error, chain error) APIErrorMessage {
 func certificateDetail(msg string) string {
 	l := strings.ToLower(msg)
 	switch {
-	case strings.Contains(l, "not yet valid") || strings.Contains(l, "expired or is not yet valid") && strings.Contains(l, "is before"):
+	case strings.Contains(l, "not yet valid") && strings.Contains(l, "is before"):
 		return "Unable to connect to API: SSL certificate is not yet valid"
 	case strings.Contains(l, "expired"):
 		return "Unable to connect to API: SSL certificate has expired"
