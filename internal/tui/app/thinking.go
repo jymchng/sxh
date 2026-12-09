@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -142,9 +143,15 @@ func (m *Model) confirmThinking(want bool) tea.Cmd {
 	th := m.env().Theme
 	return m.Push(&kit.Menu{
 		PaneID: thinkingConfirmID, Heading: "Change thinking mode?", HeadingTok: theme.Warning, RuleTok: theme.Warning,
-		Subtitle: []string{
-			"  " + th.Render(theme.Warning, m.env().Glyphs.Warning+" Changing thinking mode mid-conversation slows responses and may lower quality."),
-			"  " + th.Render(theme.Subtle, "For best results, set it at the start of a session."),
+		Wrapped: func(env dialogs.Env, w int) []string {
+			var out []string
+			for _, l := range term.Wrap(env.Glyphs.Warning+" Changing thinking mode mid-conversation slows responses and may lower quality.", max(w-4, 10)) {
+				out = append(out, "  "+th.Render(theme.Warning, l))
+			}
+			for _, l := range term.Wrap("For best results, set it at the start of a session.", max(w-4, 10)) {
+				out = append(out, "  "+th.Render(theme.Subtle, l))
+			}
+			return out
 		},
 		Sel:  dialogs.NewSelect(nil),
 		Hint: "Enter to confirm · Esc to cancel",
