@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -216,5 +217,50 @@ func TestDiscoverRejectsNameMismatch(t *testing.T) {
 	}
 	if list, problems := Discover(filepath.Join(parent, "none"), ScopeUser); list != nil || problems != nil {
 		t.Fatal("missing parent must yield nothing")
+	}
+}
+
+// EXT-13: themes and monitors belong under "experimental" (Claude Code
+// 2.1.129+); the top-level keys still load and validation warns with
+// Claude Code's text. "skills": ["./"] makes the plugin folder a skill.
+func TestExperimentalManifestKeys(t *testing.T) {
+	for _, tc := range []struct {
+		manifest string
+		warn     bool
+	}{
+		{`{"name":"expk","version":"1.0.0","description":"d","themes":"./looks","monitors":"./mon/monitors.json"}`, true},
+		{`{"name":"expk","version":"1.0.0","description":"d","experimental":{"themes":"./looks","monitors":"./mon/monitors.json","bogus":1}}`, false},
+	} {
+		dir := filepath.Join(t.TempDir(), "expk")
+		write(t, filepath.Join(dir, ".claude-plugin", "plugin.json"), tc.manifest, 0o644)
+		write(t, filepath.Join(dir, "looks", "night.json"), `{"name":"Night","base":"dark","overrides":{}}`, 0o644)
+		write(t, filepath.Join(dir, "mon", "monitors.json"), `[{"name":"tail","command":"tail -f log","description":"log"}]`, 0o644)
+		p, err := Load(dir, ScopeUser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Themes) != 1 || len(p.Monitors) != 1 {
+			t.Fatalf("%s: %d themes, %d monitors; problems %v", tc.manifest, len(p.Themes), len(p.Monitors), p.Problems)
+		}
+		r := Validate(dir)
+		top := "themes: 'themes' is an experimental component; declare it under 'experimental.themes' instead of at the top level. Top-level still loads for now but will be removed in a future release."
+		if got := slices.Contains(r.Warnings, top); got != tc.warn {
+			t.Fatalf("%s: warnings = %q", tc.manifest, r.Warnings)
+		}
+		if !tc.warn && !slices.Contains(r.Warnings, "experimental.bogus: Unknown field 'bogus'. Claude Code ignores it at load time.") {
+			t.Fatalf("warnings = %q", r.Warnings)
+		}
+	}
+
+	dir := filepath.Join(t.TempDir(), "selfskill")
+	write(t, filepath.Join(dir, ".claude-plugin", "plugin.json"), `{"name":"selfskill","version":"1.0.0","description":"d","skills":["./"]}`, 0o644)
+	write(t, filepath.Join(dir, "SKILL.md"), "---\ndescription: The plugin itself.\n---\nbody\n", 0o644)
+	write(t, filepath.Join(dir, "skills", "more", "SKILL.md"), "---\ndescription: One more.\n---\nbody\n", 0o644)
+	p, err := Load(dir, ScopeUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Skills) != 2 || p.Skills[0].Name != "selfskill:more" || p.Skills[1].Name != "selfskill:selfskill" {
+		t.Fatalf("skills = %+v; problems %v", p.Skills, p.Problems)
 	}
 }

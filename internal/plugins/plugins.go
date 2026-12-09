@@ -98,6 +98,13 @@ type Manifest struct {
 	// Monitors is a path or an inline array (default
 	// monitors/monitors.json; see monitors.go).
 	Monitors json.RawMessage `json:"monitors,omitempty"`
+	// Experimental holds the experimental components (Claude Code
+	// 2.1.129+): themes and monitors belong here; at the top level they
+	// still load, and validation warns.
+	Experimental struct {
+		Themes   PathList        `json:"themes,omitempty"`
+		Monitors json.RawMessage `json:"monitors,omitempty"`
+	} `json:"experimental,omitempty"`
 
 	// Hosts declares the network hosts the plugin contacts ("*.x.com"
 	// wildcards allowed). Validate flags every other host it finds.
@@ -256,6 +263,13 @@ func Load(dir, scope string) (*Plugin, error) {
 	var m Manifest
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("%s: invalid manifest: %w", mp, err)
+	}
+	// The experimental block wins over the same key at the top level.
+	if len(m.Experimental.Themes) > 0 {
+		m.Themes = m.Experimental.Themes
+	}
+	if len(m.Experimental.Monitors) > 0 {
+		m.Monitors = m.Experimental.Monitors
 	}
 	if !ValidName(m.Name) {
 		return nil, fmt.Errorf("%s: plugin name %q is invalid (lowercase letters, digits, '-' and '_')", mp, m.Name)

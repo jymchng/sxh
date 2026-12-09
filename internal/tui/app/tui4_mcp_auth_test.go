@@ -25,7 +25,7 @@ func scriptMCPAuth(l *daemonlink.FakeLink) {
 			r["tools"] = []obj{{"name": "issues"}}
 		}
 		return obj{"workspace": "/home/dev/src/calc", "trusted": true, "servers": []obj{
-			{"name": "mine", "scope": "local", "source": "/home/dev/.config/sxh/mcp-local.json", "transport": "sse", "summary": "https://legacy.example/sse",
+			{"name": "mine", "scope": "local", "source": "/home/dev/.sxh.json", "transport": "sse", "summary": "https://legacy.example/sse",
 				"status": "connected", "enabled": true, "approval": "not_required", "auth": "none", "tools": []obj{{"name": "a"}}},
 			r,
 		}}, nil
@@ -62,7 +62,7 @@ func TestMCPAuthenticateFromDetail(t *testing.T) {
 	f := newTUI4Fixture(t, scriptMCPAuth, "mcp")
 	f.send(tea.WindowSizeMsg{Width: 110, Height: 50})
 	f.command("/mcp")
-	f.mustContain("Local MCPs (/home/dev/.config/sxh/mcp-local.json [project: /home/dev/src/calc])", "✔ mine", "User MCPs (config:mcp.servers)", "⚠ remote", "needs sign-in")
+	f.mustContain("Local MCPs (/home/dev/.sxh.json [project: /home/dev/src/calc])", "✔ mine", "User MCPs (config:mcp.servers)", "⚠ remote", "needs sign-in")
 	if s := f.screen(); strings.Index(s, "Local MCPs") > strings.Index(s, "User MCPs") {
 		t.Fatalf("local servers come before user ones:\n%s", s)
 	}
