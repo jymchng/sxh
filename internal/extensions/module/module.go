@@ -78,6 +78,9 @@ type Module struct {
 	// hookNotes holds, per session, the hook texts of the turn that ran
 	// them, until the turn's model call announces them.
 	hookNotes map[string]hookNotes
+	// subagentStart holds, per subagent session, the context its
+	// SubagentStart hooks gave at its latest start (hooks_subagent.go).
+	subagentStart map[string]string
 	// asyncNotes holds, per session, what background hooks said for the
 	// model's next request; onceDone the once hooks that already ran.
 	asyncNotes map[string][]string

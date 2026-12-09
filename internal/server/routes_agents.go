@@ -17,7 +17,7 @@ import (
 func init() {
 	RegisterRoutes("agents", agentRoutes)
 	RegisterFeatures("subagents", "background_agents", "agent_definitions", "session_tree", "hub_child_decisions", "agent_mentions",
-		"subagent_waiting", "agent_tool_counts", "agent_background", "agent_foreground", "subagent_effort", "subagent_shells", "agent_fork_directive", "agent_worktree", "subagent_tool_use", "agent_cancel_all")
+		"subagent_waiting", "agent_tool_counts", "agent_background", "agent_foreground", "subagent_effort", "subagent_shells", "agent_fork_directive", "agent_worktree", "subagent_tool_use", "agent_cancel_all", "subagent_retry", "agent_max_budget")
 }
 
 // agentsModule returns the loaded agents module or an unavailable error.

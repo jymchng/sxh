@@ -124,6 +124,42 @@ func (m *AgentsModule) notifyIfIdle(ctx context.Context, sessionID string, ended
 	}
 }
 
+// expireIdleSubscriptions drops the notify_when_idle requests that
+// waited messaging.IdleSubscriptionTTL without their session going
+// idle, and tells each asking session that no idle notice will come
+// (Claude Code: "expired_unfired" on the asked side, the "expired"
+// notice on the asking side).
+func (m *AgentsModule) expireIdleSubscriptions(ctx context.Context, now time.Time) {
+	due, err := m.msgs.NotifyExpiredTx(ctx, m.s.db.SQL(), now.Add(-messaging.IdleSubscriptionTTL))
+	if err != nil || len(due) == 0 {
+		return
+	}
+	for _, orig := range due {
+		var ok bool
+		if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+			var err error
+			ok, err = m.msgs.MarkNotifiedTx(ctx, tx, orig.ID)
+			return err
+		}); err != nil || !ok || orig.FromSessionID == "" {
+			continue
+		}
+		asker, err := m.s.SessionGet(ctx, orig.FromSessionID)
+		if err != nil {
+			continue
+		}
+		label := orig.ToSessionID
+		if to, err := m.s.SessionGet(ctx, orig.ToSessionID); err == nil {
+			label = handleOrID(to)
+		}
+		m.appendNotice(ctx, asker, messaging.NoticeContent{
+			Kind: messaging.NoticeIdleExpired, MessageID: orig.ID, PeerSessionID: orig.ToSessionID, PeerLabel: label,
+			Text: messaging.IdleExpiredLine(label),
+		})
+		// The model of the asking session learns it with its next turn.
+		_ = m.s.holdNotice(ctx, asker.ID, messaging.NoticeIdleExpired, messaging.IdleExpiredText(label))
+	}
+}
+
 func handleOrID(s *session.Session) string {
 	if h := handleOf(s); h != "" {
 		return h
@@ -204,6 +240,7 @@ func (m *AgentsModule) expiryLoop() {
 			return
 		case <-t.C:
 			m.expireDue(m.ctx, "")
+			m.expireIdleSubscriptions(m.ctx, time.Now().UTC())
 		}
 	}
 }

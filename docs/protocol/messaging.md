@@ -390,6 +390,17 @@ written. A notice that cannot be sent (for example the sender was archived)
 is reported in the item instead. Children may be watched (CC restricts this
 to teammates).
 
+A request waits 12 hours (Claude Code's limit). After that it is dropped:
+the asking session gets a `message_notice` item `idle_notice_expired` (`No
+idle signal from <handle> within 12 h — idle subscription expired.`) and its
+model is told with its next turn (`[Cross-session idle notice] No idle signal
+arrived from "<handle>" within 12 hours; the subscription has expired …`).
+
+In auto mode the classifier reviews `SendMessage` calls, as it reviews
+`Agent` calls. Without a classifier the call is answered `Auto mode is
+unavailable: its safety check does not run for this session, so SendMessage
+was not run. …`.
+
 ## 6. Events
 
 | Event | Log | Payload |

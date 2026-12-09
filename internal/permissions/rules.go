@@ -753,10 +753,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			if !classifiable {
 				return v
 			}
-			if v.Effect == Allow && (isShellTool(q.Effects) || q.Tool == SubagentTool) && r == nil && src == SourceDefault && !isPreapproved(q) {
+			if v.Effect == Allow && (isShellTool(q.Effects) || q.Tool == SubagentTool || q.Tool == MessageTool) && r == nil && src == SourceDefault && !isPreapproved(q) {
 				// default_effect "allow" does not answer for a shell
 				// command or for starting a subagent, as no rule on the
-				// whole tool does (Claude Code reviews Agent calls too).
+				// whole tool does (Claude Code reviews Agent and
+				// SendMessage calls too).
 				v.Effect, v.Reason = Ask, "default policy"
 			}
 			// Reading outside the working directories stays the user's
