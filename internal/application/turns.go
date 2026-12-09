@@ -160,7 +160,11 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 		return nil, err
 	}
 	id, _ := res.(string)
-	return s.repos.Turns.GetTx(ctx, s.db.SQL(), id)
+	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), id)
+	if err == nil && tr.Status == turn.Queued {
+		s.watchMessageMove(opts.SessionID) // sendnow.go
+	}
+	return tr, err
 }
 
 // cmdSubmit is the serialized submit decision.

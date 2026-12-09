@@ -109,6 +109,7 @@ func (m *ProcsModule) Init(s *Services) error {
 		BackgroundDeadline: s.backgroundDeadline,
 		SessionBusy:        func(id string) bool { return s.sessionBusy(context.Background(), id) },
 		LastUserInput:      s.lastUserInput,
+		BackgroundDisabled: s.backgroundTasksDisabled,
 		Logger:             s.log,
 	})
 	if err != nil {
@@ -119,7 +120,7 @@ func (m *ProcsModule) Init(s *Services) error {
 	if c.Agents.DisableBackgroundTasks {
 		autoAfter = -1 // Claude Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS
 	}
-	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: autoAfter, defaultTimeout: c.Tools.ShellTimeout.D()})
+	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: autoAfter, defaultTimeout: c.Tools.ShellTimeout.D(), disabled: s.backgroundTasksDisabled})
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 		return builtin.ProcessTools(mgr, ws, info, s.taskStopperList()...), nil
 	})
@@ -481,6 +482,8 @@ func (st procStore) TakeNotices(ctx context.Context, sessionID string) ([]string
 type procShellRunner struct {
 	mgr       *procs.Manager
 	autoAfter time.Duration
+	// disabled reports a session with background tasks off.
+	disabled func(sessionID string) bool
 	// defaultTimeout is tools.shell_timeout: an auto_background_after at
 	// or above it means "at the timeout".
 	defaultTimeout time.Duration
@@ -512,6 +515,9 @@ func (r procShellRunner) autoBackgroundAfter(callTimeout time.Duration) time.Dur
 
 func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest) (execution.Result, *builtin.BackgroundProcess, error) {
 	autoAfter := r.autoBackgroundAfter(req.Timeout)
+	if r.disabled != nil && r.disabled(req.SessionID) {
+		autoAfter = 0 // background tasks are off in this session
+	}
 	if builtin.StartsWithSleep(req.Command) {
 		// Claude Code's exemption (the bundle's d8i): a command whose
 		// first word is sleep is stopped at its timeout, never moved.
@@ -536,7 +542,7 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 			after = autoAfter
 		}
 		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout,
-			ForMessage: procs.ForMessage(res.Via) && res.Via != procs.ViaAgentReport, ForAgentReport: res.Via == procs.ViaAgentReport}, nil
+			ForMessage: procs.ForMessage(res.Via), ForAgentReport: res.Via == procs.ViaAgentReport || res.Via == procs.ViaSleep}, nil
 	}
 	return out, nil, nil
 }
@@ -715,17 +721,8 @@ const ConfigPrintSingleShot = "print_single_shot"
 // session and its maximum; 0, 0 for a session someone watches.
 func (s *Services) backgroundLimits(sessionID string) (def, max time.Duration) {
 	ctx := context.Background()
-	sess, err := s.SessionGet(ctx, sessionID)
-	if err != nil {
-		return 0, 0
-	}
-	root := sess
-	if am := s.Agents(); am != nil && sess.Kind == session.KindSubagent {
-		if r, err := s.SessionGet(ctx, am.rootOf(ctx, sess.ID)); err == nil {
-			root = r
-		}
-	}
-	if root.Config[ConfigEntrypoint] != EntrypointHeadless && root.Config[ConfigNonInteractive] != "true" {
+	root, unattended := s.unattendedRoot(ctx, sessionID)
+	if !unattended {
 		return 0, 0
 	}
 	lookup := s.SessionEnvLookup(ctx, sessionID)
@@ -766,6 +763,34 @@ func (s *Services) backgroundLimits(sessionID string) (def, max time.Duration) {
 	return def, max
 }
 
+// unattendedRoot returns the root session of sessionID's tree and
+// whether nobody watches it (Claude Code's non-interactive session: -p,
+// the SDK).
+func (s *Services) unattendedRoot(ctx context.Context, sessionID string) (*session.Session, bool) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, false
+	}
+	root := sess
+	if am := s.Agents(); am != nil && sess.Kind == session.KindSubagent {
+		if r, err := s.SessionGet(ctx, am.rootOf(ctx, sess.ID)); err == nil {
+			root = r
+		}
+	}
+	return root, root.Config[ConfigEntrypoint] == EntrypointHeadless || root.Config[ConfigNonInteractive] == "true"
+}
+
+// Unattended reports a session nobody watches (-p, the SDK).
+func (s *Services) Unattended(ctx context.Context, sessionID string) bool {
+	_, un := s.unattendedRoot(ctx, sessionID)
+	return un
+}
+
+// BackgroundTasksDisabled is backgroundTasksDisabled for other modules.
+func (s *Services) BackgroundTasksDisabled(sessionID string) bool {
+	return s.backgroundTasksDisabled(sessionID)
+}
+
 // backgroundDeadline is procs.Deps.BackgroundDeadline: the limit of a
 // command started with the given timeout.
 func (s *Services) backgroundDeadline(sessionID string, requested time.Duration) (limit, max time.Duration) {
@@ -793,4 +818,22 @@ func (s *Services) lastUserInput(sessionID string) time.Time {
 		return time.Time{}
 	}
 	return time.Unix(0, at.Int64)
+}
+
+// envDisableBackgroundTasks is Claude Code's switch that turns every
+// background task off.
+const envDisableBackgroundTasks = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"
+
+// backgroundTasksDisabled reports a session in which nothing runs in
+// the background (Claude Code's v_): agents.disable_background_tasks
+// (the daemon's SXH_DISABLE_BACKGROUND_TASKS), or the variable in the
+// session's environment (settings env). Bash then has no
+// run_in_background, Ctrl+B (tool.background) answers "Background
+// tasks are disabled in this session.", nothing is moved for a message
+// or at a timeout, and MCP calls are not moved either.
+func (s *Services) backgroundTasksDisabled(sessionID string) bool {
+	if s.cfg.Agents.DisableBackgroundTasks {
+		return true
+	}
+	return EnvTruthy(s.SessionEnvLookup(context.Background(), sessionID), envDisableBackgroundTasks)
 }

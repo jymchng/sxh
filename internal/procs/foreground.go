@@ -329,6 +329,11 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 // registered its process yet.
 const fgRegisterWait = 3 * time.Second
 
+// ErrBackgroundDisabled is Claude Code's answer to a request to move a
+// command to the background in a session with background tasks off
+// (the bundle's qTn).
+var ErrBackgroundDisabled = fmt.Errorf("%w: Background tasks are disabled in this session.", ErrConflict)
+
 func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Process, error) {
 	return m.BackgroundVia(ctx, sessionID, callID, ViaToolBackground)
 }
@@ -338,6 +343,9 @@ func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Pr
 func (m *Manager) BackgroundVia(ctx context.Context, sessionID, callID, via string) (*Process, error) {
 	if sessionID == "" || callID == "" {
 		return nil, fmt.Errorf("%w: session_id and call_id are required", ErrInvalid)
+	}
+	if m.deps.BackgroundDisabled != nil && m.deps.BackgroundDisabled(sessionID) {
+		return nil, ErrBackgroundDisabled
 	}
 	// The client sees the call running as soon as the tool starts; the
 	// command registers here a moment later, once its process exists.
@@ -364,6 +372,21 @@ func (m *Manager) BackgroundVia(ctx context.Context, sessionID, callID, via stri
 		return nil, err
 	}
 	return m.promote(p, via)
+}
+
+// ForegroundCall returns the command and start time of the session's
+// running foreground shell execution of a call; ok is false when the
+// call runs no registered foreground command.
+func (m *Manager) ForegroundCall(sessionID, callID string) (command string, startedAt time.Time, ok bool) {
+	m.mu.Lock()
+	p := m.fg[fgKey(sessionID, callID)]
+	m.mu.Unlock()
+	if p == nil {
+		return "", time.Time{}, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.rec.Command, p.rec.StartedAt, true
 }
 
 // ForegroundCalls lists the call ids of the session's running foreground

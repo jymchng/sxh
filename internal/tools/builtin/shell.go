@@ -288,6 +288,10 @@ func (t *executeShell) outputLimit() int {
 	return DefaultOutputLimit
 }
 
+// backgrounds reports whether a command of this session can run in the
+// background at all.
+func (t *executeShell) backgrounds() bool { return t.cfg.Runner != nil && !t.cfg.NoBackground }
+
 func (t *executeShell) Definition() tools.Definition {
 	// Claude Code 2.1.337's Bash text and schema; the timeouts are the
 	// configured ones (tools.shell_timeout, tools.shell_max_timeout).
@@ -298,11 +302,12 @@ func (t *executeShell) Definition() tools.Definition {
 		"default 120000, max 600000 for a foreground command", fmt.Sprintf("default %d, max %d for a foreground command", def, max),
 		"\n- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.", "")
 	schemaRepl := []string{"(max 600000 for a foreground command)", fmt.Sprintf("(max %d for a foreground command)", max)}
-	if t.cfg.Runner == nil {
-		// No process manager: nothing runs in the background.
+	if !t.backgrounds() {
+		// No process manager, or background tasks are off: nothing runs
+		// in the background.
 		desc = ccReplace("Bash", desc, []string{"\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition.", ""})
 	}
-	bgLimit := t.cfg.Runner != nil && t.cfg.BackgroundLimit > 0 && t.cfg.BackgroundMax > 0
+	bgLimit := t.backgrounds() && t.cfg.BackgroundLimit > 0 && t.cfg.BackgroundMax > 0
 	if bgLimit {
 		// A session nobody watches (-p, SDK): Claude Code's background
 		// time limit (QXr, JXr).
@@ -320,7 +325,7 @@ func (t *executeShell) Definition() tools.Definition {
 		}
 	}
 	schema := ClaudeCodeSchema("Bash", schemaRepl...)
-	if t.cfg.Runner == nil {
+	if !t.backgrounds() {
 		schema = ccdefs.WithoutProperties("Bash", schema, "run_in_background")
 	}
 	if t.cfg.Sandbox.Enabled && !t.cfg.Sandbox.AllowEscape {
@@ -394,7 +399,7 @@ func blockedSleep(command string) string {
 // to send it to, and the command runs.
 func (t *executeShell) Validate(_ context.Context, input json.RawMessage) string {
 	var a shellArgs
-	if json.Unmarshal(input, &a) != nil || a.RunInBackground || t.cfg.Runner == nil {
+	if json.Unmarshal(input, &a) != nil || (a.RunInBackground && t.backgrounds()) || !t.backgrounds() {
 		return ""
 	}
 	what := blockedSleep(a.Command)
@@ -455,7 +460,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		a.Description = strings.ToValidUTF8(a.Description[:200], "")
 	}
 	cc, _ := tools.CallFrom(ctx)
-	if a.RunInBackground {
+	if a.RunInBackground && t.backgrounds() {
 		return t.startBackground(ctx, cc, a)
 	}
 	timeout, clamped := t.timeoutFor(a.Timeout)

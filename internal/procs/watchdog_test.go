@@ -1,6 +1,8 @@
 package procs
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -168,5 +170,48 @@ func TestQuietCheckin(t *testing.T) {
 	}
 	if c := (Config{QuietCheckin: time.Second}).withDefaults(); c.QuietCheckin != 0 {
 		t.Fatal("an interval under 10s is off, as Claude Code's")
+	}
+}
+
+// Claude Code's test of a command that waits by sleeping (tMe).
+func TestSleeping(t *testing.T) {
+	for cmd, want := range map[string]bool{
+		"sleep 20":                                true,
+		"sleep 19":                                false,
+		"sleep 1m && make":                        true,
+		"make test; sleep -s 30":                  true,
+		"while true; do curl x; sleep 2; done":    true,
+		"until sleep 1; do :; done":               true,
+		"for i in 1 2; do echo $i; done; sleep 3": false,
+		"make test":                               false,
+		"echo sleeping 30":                        false,
+	} {
+		if got := Sleeping(cmd); got != want {
+			t.Errorf("Sleeping(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+	if Sleeping("sleep 30 #" + strings.Repeat("x", 10000)) {
+		t.Error("a command over 10000 characters counts as sleeping")
+	}
+}
+
+// CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: a request to move a running
+// command to the background is answered with Claude Code's text and the
+// command keeps running in the foreground.
+func TestBackgroundDisabled(t *testing.T) {
+	h := newHarness(t, nil)
+	h.m.deps.BackgroundDisabled = func(sessionID string) bool { return sessionID == "ses_1" }
+	done := make(chan ForegroundResult, 1)
+	go func() {
+		res, _ := h.m.RunForeground(context.Background(), ForegroundSpec{SessionID: "ses_1", CallID: "call_1", Cwd: h.dir, Command: "sleep 0.6; echo end"})
+		done <- res
+	}()
+	eventually(t, "the foreground run to be registered", func() bool { return len(h.m.ForegroundCalls("ses_1")) == 1 })
+	_, err := h.m.Background(context.Background(), "ses_1", "call_1")
+	if !errors.Is(err, ErrBackgroundDisabled) || !errors.Is(err, ErrConflict) || !strings.HasSuffix(err.Error(), "Background tasks are disabled in this session.") {
+		t.Fatalf("Background: %v", err)
+	}
+	if res := <-done; res.Backgrounded != nil || !strings.Contains(string(res.Stdout), "end") {
+		t.Fatalf("the command did not finish in the foreground: %+v", res)
 	}
 }

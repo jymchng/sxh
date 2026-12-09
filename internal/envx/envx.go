@@ -84,7 +84,10 @@ var Aliases = []Alias{
 	{"SXH_TMUX_SESSION", "CLAUDE_CODE_TMUX_SESSION", Set, "the tmux session `sxh -w --tmux` opened this client in; the client shows `tmux session: <name> · detach with <prefix> d` at start"},
 	{"SXH_TMUX_PREFIX", "CLAUDE_CODE_TMUX_PREFIX", Set, "the tmux prefix key of that session (`C-b`), named in the start notice"},
 	{"SXH_TMUX_PREFIX_CONFLICTS", "CLAUDE_CODE_TMUX_PREFIX_CONFLICTS", Set, "1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice"},
-	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
+	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "nothing runs in the background: subagents run in the foreground, Bash has no run_in_background, Ctrl+B (tool.background) answers \"Background tasks are disabled in this session.\", and no command or MCP call is moved (agents.disable_background_tasks; also read from the session's settings env)"},
+	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call moves to the background (0 = never; wins over mcp.auto_background)"},
+	{"SXH_AUTO_BACKGROUND_TASKS", "CLAUDE_AUTO_BACKGROUND_TASKS", Read, "lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do"},
+	{"SXH_DISABLE_CRON", "CLAUDE_CODE_DISABLE_CRON", Read, "scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs"},
 	{"SXH_REPORT_FINDINGS", "CLAUDE_CODE_REPORT_FINDINGS", Read, "/code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply"},
 	// Compaction and context (internal/history, internal/application).
 	{"SXH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Read, "auto-compact window in tokens (\"400k\", \"1m\"; at least 100000); wins over the autoCompactWindow settings"},

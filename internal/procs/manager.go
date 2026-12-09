@@ -174,7 +174,12 @@ type Deps struct {
 	// LastUserInput is when the user last wrote to the session (zero
 	// when unknown). May be nil.
 	LastUserInput func(sessionID string) time.Time
-	Logger        *slog.Logger
+	// BackgroundDisabled, when set, reports a session in which nothing
+	// moves to the background (Claude Code's
+	// CLAUDE_CODE_DISABLE_BACKGROUND_TASKS): Background fails with
+	// ErrBackgroundDisabled.
+	BackgroundDisabled func(sessionID string) bool
+	Logger             *slog.Logger
 }
 
 // Input sources and kinds used with Deps.Enqueue.

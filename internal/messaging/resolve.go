@@ -347,6 +347,17 @@ func known(candidates []Candidate) string {
 	return "; known targets: " + strings.Join(parts, ", ")
 }
 
+// QueuedForAgentText is Claude Code 2.1.337's answer to a message for a
+// running subagent; moved is what it adds about the recipient's running
+// tool calls ("" when nothing was tried).
+func QueuedForAgentText(name, moved string) string {
+	if name == "" {
+		name = "the recipient"
+	}
+	return "Message queued for delivery to " + name + " at its next tool round." + moved +
+		" If it finishes first, it is resumed with the message and notifies again, so wait for that notification before resending."
+}
+
 // ResultText is the model-facing text of a successful send.
 func ResultText(outcome, name string, queued int) string {
 	if name == "" {

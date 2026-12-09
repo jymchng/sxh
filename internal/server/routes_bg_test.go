@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,8 @@ func TestBGCronToolsCreateListDelete(t *testing.T) {
 	})))
 	e.submit("schedule it")
 	out := e.lastRequest()
-	if !strings.Contains(out, "Scheduled recurring job sch_") || !strings.Contains(out, "(Every 5 minutes)") ||
+	// Claude Code's job id: 8 hexadecimal characters.
+	if !regexp.MustCompile(`Scheduled recurring job [0-9a-f]{8} \(Every 5 minutes\)\. Next run: `).MatchString(out) ||
 		!strings.Contains(out, " Session-only (not kept across a restart, dies when sxh-daemon exits). ") ||
 		!strings.Contains(out, "Auto-expires after 30 days. Use CronDelete to cancel sooner.") {
 		t.Fatalf("CronCreate result:\n%s", out)

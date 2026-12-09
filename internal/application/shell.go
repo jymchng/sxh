@@ -240,6 +240,7 @@ func (s *Services) configureShell(c *builtin.ShellConfig, sessionID string) {
 	}
 	// The background time limit of a session nobody watches (procs.go).
 	c.BackgroundLimit, c.BackgroundMax = s.backgroundLimits(sessionID)
+	c.NoBackground = s.backgroundTasksDisabled(sessionID)
 }
 
 // ---- environment ----

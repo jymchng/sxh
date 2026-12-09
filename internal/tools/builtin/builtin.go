@@ -50,6 +50,11 @@ type ShellConfig struct {
 	// limit of a session nobody watches: -p, SDK). Zero: no limit.
 	BackgroundLimit time.Duration
 	BackgroundMax   time.Duration
+	// NoBackground: background tasks are off in the session (Claude
+	// Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS): the tool has no
+	// run_in_background parameter, ignores one that is sent, and does
+	// not block a foreground sleep.
+	NoBackground bool
 }
 
 // ShellSandbox describes the command sandbox to the model.

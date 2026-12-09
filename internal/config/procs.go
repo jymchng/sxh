@@ -52,6 +52,15 @@ type Processes struct {
 	// check-in. 0, the default, = off, as Claude Code's flag
 	// (tengu_silent_heron) without its server; values under 10s are off.
 	QuietCheckin Duration `json:"quiet_checkin"`
+	// MoveForAgentReport moves a foreground command that has run for a
+	// minute to the background when a subagent's message or report
+	// waits behind it, so the turn reads it (Claude Code 2.1.337's
+	// rule; off by default, as its flag without its server).
+	MoveForAgentReport bool `json:"move_for_agent_report"`
+	// MoveSleepingForMessage does the same, at once, for a person's
+	// message behind a command that waits by sleeping (off by default,
+	// as Claude Code's flag without its server).
+	MoveSleepingForMessage bool `json:"move_sleeping_for_message"`
 }
 
 // Monitors configures monitors.

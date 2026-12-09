@@ -97,13 +97,14 @@ func (m *SchedulerModule) Init(s *Services) error {
 		},
 		TurnQueued: s.turnQueued, SessionBusy: s.sessionBusy,
 		Notice: s.holdNotice, Expand: m.expandLoop, Logger: s.log,
+		Disabled: s.cronDisabled,
 	})
 	if err != nil {
 		return err
 	}
 	m.svc = svc
 	s.RegisterToolProvider(func(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-		return builtin.ScheduleTools(svc, info, builtin.ScheduleToolOptions{BackgroundAgents: s.runningBackgroundAgents}), nil
+		return builtin.ScheduleTools(svc, info, builtin.ScheduleToolOptions{BackgroundAgents: s.runningBackgroundAgents, Disabled: s.cronDisabled}), nil
 	})
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
 		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) {
@@ -228,4 +229,15 @@ func (s *Services) TurnInterrupt(ctx context.Context, sessionID, turnID string) 
 		s.log.Warn("scheduler: cancel wake-ups on interrupt", "session", sessionID, "err", err)
 	}
 	return tr, nil
+}
+
+// envDisableCron is Claude Code's switch that turns scheduled tasks off.
+const envDisableCron = "CLAUDE_CODE_DISABLE_CRON"
+
+// cronDisabled reports a session whose scheduled tasks are off: the
+// variable is set in its environment (settings env, then the daemon's).
+// CronCreate is then not offered and nothing the session scheduled
+// fires; CronList says so and CronDelete still removes jobs.
+func (s *Services) cronDisabled(ctx context.Context, sessionID string) bool {
+	return EnvTruthy(s.SessionEnvLookup(ctx, sessionID), envDisableCron)
 }
