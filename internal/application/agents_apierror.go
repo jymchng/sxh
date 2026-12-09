@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -113,18 +114,19 @@ func validateMaxBudget(_ context.Context, c ConfigCheck) error {
 	return nil
 }
 
-// budgetRefusal is Claude Code's refusal of an Agent call in a session
-// tree that has spent its budget ("" below the limit or without one).
-func (m *AgentsModule) budgetRefusal(ctx context.Context, sessionID string) string {
+// budgetOf is the spending limit of the session tree a session
+// belongs to and what the tree has spent, in US dollars. limit is "" for
+// a tree without one.
+func (m *AgentsModule) budgetOf(ctx context.Context, sessionID string) (root *session.Session, spent float64, limit string, reached bool) {
 	rootID := m.rootOf(ctx, sessionID)
 	root, err := m.s.SessionGet(ctx, rootID)
 	if err != nil {
-		return ""
+		return nil, 0, "", false
 	}
 	raw := strings.TrimSpace(root.Config[ConfigMaxBudgetUSD])
 	max, err := strconv.ParseFloat(raw, 64)
 	if err != nil || max <= 0 {
-		return ""
+		return root, 0, "", false
 	}
 	ids := []string{rootID}
 	if kids, err := m.descendants(ctx, rootID); err == nil {
@@ -134,15 +136,64 @@ func (m *AgentsModule) budgetRefusal(ctx context.Context, sessionID string) stri
 	}
 	usage, err := m.runs.UsageBySessionTx(ctx, m.s.db.SQL(), ids)
 	if err != nil {
-		return ""
+		return root, 0, raw, false
 	}
 	var micro int64
 	for _, u := range usage {
 		micro += u.CostMicroUSD
 	}
-	spent := float64(micro) / 1e6
-	if spent < max {
+	spent = float64(micro) / 1e6
+	return root, spent, raw, spent >= max
+}
+
+// budgetRefusal is Claude Code's refusal of an Agent call in a session
+// tree that has spent its budget ("" below the limit or without one).
+func (m *AgentsModule) budgetRefusal(ctx context.Context, sessionID string) string {
+	_, spent, limit, reached := m.budgetOf(ctx, sessionID)
+	if !reached {
 		return ""
 	}
-	return fmt.Sprintf("Budget limit reached ($%.2f spent of the $%s maximum). New agents cannot be started. Complete the remaining work directly with your tools, or wrap up with the results you already have.", spent, raw)
+	return fmt.Sprintf("Budget limit reached ($%.2f spent of the $%s maximum). New agents cannot be started. Complete the remaining work directly with your tools, or wrap up with the results you already have.", spent, limit)
+}
+
+// haltOverBudget stops the background subagents of a headless session
+// tree that has spent its budget, as "claude -p" does ("print budget
+// halt"): the agents end without a notice of their own, and the root
+// session's log gets agent.budget_halt with Claude Code's line for the
+// standard error stream.
+func (m *AgentsModule) haltOverBudget(ctx context.Context, sessionID string) {
+	root, spent, limit, reached := m.budgetOf(ctx, sessionID)
+	if !reached || root.Config[ConfigEntrypoint] != EntrypointHeadless {
+		return
+	}
+	kids, err := m.descendants(ctx, root.ID)
+	if err != nil {
+		return
+	}
+	stopped := []string{}
+	for _, k := range kids {
+		if k.Kind != session.KindSubagent {
+			continue
+		}
+		run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), k.ID)
+		if err != nil || run.Status != sqlite.RunRunning || !run.Background {
+			continue
+		}
+		m.markGroupStopped(k.ID, true)
+		if cancelled, _, err := m.Cancel(ctx, k.ID); err != nil || !cancelled {
+			m.markGroupStopped(k.ID, false)
+			continue
+		}
+		stopped = append(stopped, k.ID)
+	}
+	if len(stopped) == 0 {
+		return
+	}
+	text := fmt.Sprintf("Budget limit reached ($%.2f of $%s); stopping background agents.", spent, limit)
+	m.s.log.Info("agents: budget halt", "session", root.ID, "spent_usd", spent, "max_budget_usd", limit, "stopped", len(stopped))
+	if err := m.s.events.Durable(ctx, root.ID, event.AgentBudgetHalt, map[string]any{
+		"spent_usd": spent, "max_budget_usd": limit, "stopped": stopped, "message": text,
+	}); err != nil {
+		m.s.log.Warn("agents: budget halt event", "session", root.ID, "err", err)
+	}
 }

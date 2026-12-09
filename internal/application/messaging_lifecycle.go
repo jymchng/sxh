@@ -130,7 +130,7 @@ func (m *AgentsModule) notifyIfIdle(ctx context.Context, sessionID string, ended
 // (Claude Code: "expired_unfired" on the asked side, the "expired"
 // notice on the asking side).
 func (m *AgentsModule) expireIdleSubscriptions(ctx context.Context, now time.Time) {
-	due, err := m.msgs.NotifyExpiredTx(ctx, m.s.db.SQL(), now.Add(-messaging.IdleSubscriptionTTL))
+	due, err := m.msgs.NotifyExpiredTx(ctx, m.s.db.SQL(), now.Add(-m.s.cfg.Agents.IdleNoticeTTL()))
 	if err != nil || len(due) == 0 {
 		return
 	}
@@ -221,9 +221,11 @@ func (m *AgentsModule) endPending(ctx context.Context, msg *sqlite.SessionMessag
 // expiryLoop sweeps expired messages periodically.
 func (m *AgentsModule) expiryLoop() {
 	defer m.wg.Done()
-	ttl := m.s.cfg.Agents.MessageTTL()
-	if ttl <= 0 {
-		return
+	// The shorter of the two waits sets the pace: an undelivered
+	// message's, and an idle notice request's.
+	ttl := m.s.cfg.Agents.IdleNoticeTTL()
+	if mt := m.s.cfg.Agents.MessageTTL(); mt > 0 && mt < ttl {
+		ttl = mt
 	}
 	every := ttl / 4
 	if every > time.Minute {

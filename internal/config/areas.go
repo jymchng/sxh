@@ -97,6 +97,10 @@ type Agents struct {
 	// MessageTTLSeconds is how long an undelivered message waits before
 	// it expires (0 = default 7 days; negative = never).
 	MessageTTLSeconds int `json:"message_ttl_seconds"`
+	// IdleNoticeTTLSeconds is how long a notify_when_idle request
+	// waits for its session to go idle before it is dropped and the
+	// asking session told (0 = default 12 hours, as Claude Code).
+	IdleNoticeTTLSeconds int `json:"idle_notice_ttl_seconds,omitempty"`
 	// StallAfterSeconds is how long a running turn may go without
 	// progress (no durable event and no live stream, tool output or child
 	// progress) before session.overview marks it stalled and

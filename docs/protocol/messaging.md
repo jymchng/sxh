@@ -390,7 +390,7 @@ written. A notice that cannot be sent (for example the sender was archived)
 is reported in the item instead. Children may be watched (CC restricts this
 to teammates).
 
-A request waits 12 hours (Claude Code's limit). After that it is dropped:
+A request waits 12 hours (Claude Code's limit; `agents.idle_notice_ttl_seconds`). After that it is dropped:
 the asking session gets a `message_notice` item `idle_notice_expired` (`No
 idle signal from <handle> within 12 h — idle subscription expired.`) and its
 model is told with its next turn (`[Cross-session idle notice] No idle signal
@@ -464,6 +464,7 @@ backs `/peers` and `@` completion.
 | `agents.message_burst` | `20` | messages one sender may store for one recipient per minute (negative: no limit) |
 | `agents.message_dedupe_seconds` | `30` | duplicate-suppression window (negative: off) |
 | `agents.message_ttl_seconds` | `604800` (7 days) | undelivered messages expire after it (negative: never) |
+| `agents.idle_notice_ttl_seconds` | `43200` (12 hours) | a `notify_when_idle` request is dropped after it and the asking session told (§5.2) |
 | `agents.stall_after_seconds` | `120` | a running turn without progress this long is `stalled` in `session.overview` (agents.md §3.5; negative: off) |
 
 Session config keys (through `session.configure`): `handle`, the session's

@@ -1957,6 +1957,9 @@ func (m *AgentsModule) onUsage(ctx context.Context, env events.Envelope) {
 	if m.subagentParent(ctx, env.SessionID) == "" {
 		return
 	}
+	// A subagent's spending may take its tree over the budget.
+	sessionID := env.SessionID
+	m.goAsync(func(actx context.Context) { m.haltOverBudget(actx, sessionID) })
 	var p struct {
 		TurnID string `json:"turn_id"`
 		In     int64  `json:"input_tokens"`

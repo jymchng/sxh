@@ -964,6 +964,7 @@ log.
 | `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
 | `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
+| `agent.budget_halt` | on the root session: `{spent_usd, max_budget_usd, stopped, message}` (§6, feature `agent_max_budget`) |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
 | `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
 | `subagent.waiting` | `{child_session_id, call_id, child_turn_id, description, shells, agents, descriptions?, since, run, activity, duration_ms}` (§2.4) |
@@ -1169,6 +1170,12 @@ in US dollars. Once the tree has spent it, `Agent` starts nothing and
 answers `Budget limit reached ($<spent> spent of the $<limit> maximum). New
 agents cannot be started. Complete the remaining work directly with your
 tools, or wrap up with the results you already have.`
+In a headless (`-p`) tree the background subagents still running are then
+stopped, without a notice of their own, and the root session's log gets
+`agent.budget_halt {spent_usd, max_budget_usd, stopped: [child ids],
+message}`, `message` being Claude Code's line for the standard error stream
+(`Budget limit reached ($<spent> of $<limit>); stopping background
+agents.`).
 
 A child whose turn ended on a provider error answers the parent with Claude
 Code's `Agent terminated early due to an API error: <message>`. When the

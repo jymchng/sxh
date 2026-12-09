@@ -18,6 +18,11 @@ const (
 	// max_retries, retry_delay_ms, error_status (null when the failure
 	// had no HTTP status), error_category}.
 	SubagentRetry = "subagent.retry"
+	// AgentBudgetHalt (durable, on the root session) reports that the
+	// background subagents of a headless session tree were stopped
+	// because the tree spent its budget (max_budget_usd). Payload:
+	// {spent_usd, max_budget_usd, stopped: [child ids], message}.
+	AgentBudgetHalt = "agent.budget_halt"
 	// SubagentSummary (ephemeral) reports a background child's progress
 	// label (Claude Code's agent summary, every 30 s while it runs).
 	// Payload: {child_session_id, summary}.
